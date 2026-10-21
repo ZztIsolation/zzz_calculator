@@ -748,6 +748,7 @@ export const useInventoryStore = defineStore("inventory", {
       }
       return freezeDriveDiscInventoryImportPlan(inventoryPlan, {
         transactionId: globalThis.crypto?.randomUUID?.(),
+        requireCurrentOwner: Boolean(draft.options.captureImport),
       })
     },
     async previewImportPayload(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null) {

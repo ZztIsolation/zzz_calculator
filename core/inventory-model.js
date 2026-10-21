@@ -785,6 +785,7 @@ function normalizeNativeDriveDisc(rawItem, index, options) {
             sourceAccountKey: options.sourceAccountKey ?? null,
             sourceAccountId: options.sourceAccountId ?? null,
             sourceAccountLabel: options.sourceAccountLabel ?? null,
+            ...(options.captureImport ? { exporter: "zzz-drive-exporter" } : {}),
         },
     })
     return withDriveDiscProvenance({
@@ -1082,7 +1083,7 @@ function mergeReconciledDriveDisc(existing, imported, { sourceKind, matchReason,
         ownerId: existing.ownerId ?? imported.ownerId,
         locked: sourceKind === "enka"
             ? Boolean(imported.locked)
-            : sourceKind === "calculatorJson" && strongNativeMatch
+            : sourceKind === "calculatorJson" && (strongNativeMatch || (options.captureImport && matchReason === "resolved-identity"))
                 ? Boolean(imported.locked)
                 : Boolean(existing.locked),
         equippedBy: sourceKind === "enka"
@@ -1236,6 +1237,31 @@ export function planDriveDiscReconciliation({
             if (candidates.length) matchReason = "same-content"
         }
 
+        // Packet captures have stable item IDs. Content/shape equality with an
+        // older Scanner/manual record is only a candidate, never proof of identity.
+        if (options.captureImport && !["same-native-source"].includes(matchReason)
+            && !(matchReason === "same-native-id" && sourceWasAlreadyObserved(candidates[0], imported, sourceKind))) {
+            const weakCandidates = candidates.length ? candidates : identityCandidates(currentItems, imported)
+                .filter(item => !excludesDifferentStrongIdentity(item, imported))
+            if (weakCandidates.length) {
+                const key = reconciliationKey(sourceKind, imported, index)
+                const resolution = resolutions[key]
+                if (resolution?.action === "add") {
+                    candidates = []
+                } else if (resolution?.action === "update") {
+                    const selected = weakCandidates.find(item => String(item.id) === String(resolution.existingId))
+                    if (!selected || matchedExistingIds.has(String(selected.id))) {
+                        throw new Error("疑似同盘的选择已失效或被另一张盘占用，请重新预览。")
+                    }
+                    candidates = [selected]
+                    matchReason = "resolved-identity"
+                } else {
+                    conflicts.push({ key, imported, candidates: weakCandidates, reason: "capture-identity-unconfirmed" })
+                    return
+                }
+            }
+        }
+
         if (candidates.length) {
             candidates.sort(candidateSort(sourceKind))
             const existing = candidates[0]
@@ -1358,12 +1384,13 @@ export function reconcileDriveDiscLoadoutSlots(loadouts = [], {
 }
 
 export function buildScannerImportPlan(currentStore, input, options = {}) {
+    const removeMissing = Boolean(options.removeMissing)
     const normalizedCurrentStore = normalizeInventoryStore(currentStore, options)
     const effectiveOwnerId = options.ownerId ?? normalizedCurrentStore.currentOwnerId
     const normalized = normalizeDriveDiscImport(input, {
         ...options,
         ownerId: effectiveOwnerId,
-        removeMissing: Boolean(options.removeMissing),
+        removeMissing,
     })
     const nativeImport = normalized.importRecord.type === DRIVE_DISC_EXPORT_FORMAT
     const sourceKind = sourceKindForImport(normalized.importRecord)
@@ -1410,7 +1437,7 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
         ? new Set(options.removeMissingRarities.map(value => String(value).trim().toUpperCase()).filter(Boolean))
         : null
 
-    if (options.removeMissing) {
+    if (removeMissing) {
         for (const disc of existingSameOwner) {
             if (removeMissingRarities?.size && !removeMissingRarities.has(String(disc.rarity ?? "").toUpperCase())) {
                 continue
@@ -1517,7 +1544,7 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
             sourceKind,
             importType: normalized.importRecord.type,
             sourcePath: normalized.importRecord.sourcePath,
-            removeMissing: Boolean(options.removeMissing),
+            removeMissing,
             removeMissingRarities: removeMissingRarities ? [...removeMissingRarities] : null,
             currentCount: existingSameOwner.length,
             nextCount: nextSameOwner.size,

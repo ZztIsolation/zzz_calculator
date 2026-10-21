@@ -208,6 +208,10 @@ export async function commitDriveDiscImportPlan(plan: any): Promise<any> {
       await recoverPendingUnlocked(frozenPlan.ownerId)
     }
     const before = await currentState()
+    if (frozenPlan.requireCurrentOwner && (before.store.currentOwnerId !== frozenPlan.ownerId
+      || !before.store.owners.some((owner: any) => owner.id === frozenPlan.ownerId))) {
+      throw new Error("目标账号已切换或删除，请切回目标账号后重新预览。")
+    }
     if (!driveDiscImportBaseMatches({ ...before, journal: frozenPlan.journal })
       || !driveDiscImportSnapshotMatches({ ...before, journal: frozenPlan.journal }, "before")) {
       throw new Error("预览后相关配置或库存已变化，请重新生成预览。")
@@ -316,6 +320,7 @@ export async function freezeDriveDiscInventoryImportPlan(inventoryPlan: any, opt
   }
   return {
     ...transactionPlan,
+    requireCurrentOwner: Boolean(options.requireCurrentOwner),
     preview,
     summary: plainSnapshot(inventoryPlan.summary ?? null),
     conflicts: plainSnapshot(inventoryPlan.reconciliation?.conflicts ?? inventoryPlan.preview?.conflicts ?? []),
