@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 7998067..822edf4 100644
+index 1bfef79..6f31931 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -495,8 +495,6 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
@@ -12,7 +12,7 @@ index 7998067..822edf4 100644
   "async-stream",
   "cidr",
 diff --git a/Cargo.toml b/Cargo.toml
-index 372bae0..7b65b56 100644
+index 4310f3a..7dbd113 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -8,6 +8,9 @@ description = "Capture Zenless Zone Zero drive discs and export ZOOD and zzz_cal
@@ -25,8 +25,30 @@ index 372bae0..7b65b56 100644
  [dependencies]
  anyhow = "1.0"
  chrono = { version = "0.4", default-features = false, features = ["clock"] }
+diff --git a/resources/zzz_cn31_disc_sets.json b/resources/zzz_cn31_disc_sets.json
+index 52178e3..a7b7957 100644
+--- a/resources/zzz_cn31_disc_sets.json
++++ b/resources/zzz_cn31_disc_sets.json
+@@ -6,6 +6,7 @@
+   "31400": {"setKey": "HormonePunk", "calculatorSetId": "hormone_punk", "nameZh": "激素朋克"},
+   "31500": {"setKey": "SoulRock", "calculatorSetId": "soul_rock", "nameZh": "灵魂摇滚"},
+   "31600": {"setKey": "SwingJazz", "calculatorSetId": "swing_jazz", "nameZh": "摇摆爵士"},
++  "31800": {"setKey": "ChaosJazz", "calculatorSetId": "chaos_jazz", "nameZh": "混沌爵士"},
+   "31900": {"setKey": "ProtoPunk", "calculatorSetId": "proto_punk", "nameZh": "原始朋克"},
+   "32200": {"setKey": "InfernoMetal", "calculatorSetId": "inferno_metal", "nameZh": "炎狱重金属"},
+   "32300": {"setKey": "ChaoticMetal", "calculatorSetId": "chaotic_metal", "nameZh": "混沌重金属"},
+@@ -22,7 +23,8 @@
+   "33400": {"setKey": "MoonlightLullaby", "calculatorSetId": "moonlight_lullaby", "nameZh": "月光骑士颂"},
+   "33500": {"setKey": "WhiteWaterBallad", "calculatorSetId": "scanner-set-fcf8ae93d798", "nameZh": "沧浪行歌"},
+   "33600": {"setKey": "ShiningAria", "calculatorSetId": "astral_voice", "nameZh": "流光咏叹"},
+-  "33800": {"setKey": "BunnyInWonderland", "calculatorSetId": "zzz_wiki_1907", "nameZh": "雪兔梦游仙境"},
++  "33700": {"setKey": "BunnyInWonderland", "calculatorSetId": "zzz_wiki_1907", "nameZh": "雪兔梦游仙境"},
++  "33800": {"setKey": "NotesFromTheChained", "calculatorSetId": "zzz_wiki_1906", "nameZh": "囚徒手记"},
+   "33900": {"setKey": "WutheringSalon", "calculatorSetId": "zzz_wiki_2038", "nameZh": "呼啸沙龙"},
+   "34000": {"setKey": "TheSkyAblaze", "calculatorSetId": "zzz_wiki_2029", "nameZh": "拂晓行纪"},
+   "34100": {"setKey": "FeatheredFate", "calculatorSetId": "zzz_wiki_2116", "nameZh": "谶羽之誓"},
 diff --git a/src/export_api.rs b/src/export_api.rs
-index 7e2903d..8e80ef7 100644
+index d70f426..fe7d777 100644
 --- a/src/export_api.rs
 +++ b/src/export_api.rs
 @@ -23,10 +23,33 @@ pub enum ExporterOutcome {
@@ -72,7 +94,7 @@ index 7e2903d..8e80ef7 100644
      capture
          .add_filter(PktMonFilter {
              name: "ZZZ UDP".to_string(),
-@@ -59,6 +82,7 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
+@@ -60,6 +83,7 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
      );
  
      let mut stream = capture.stream().context("opening pktmon stream")?;
@@ -80,7 +102,7 @@ index 7e2903d..8e80ef7 100644
      let (packet_tx, mut packet_rx) = tokio::sync::mpsc::unbounded_channel();
      let capture_task = tokio::spawn(async move {
          while let Some(packet) = stream.next().await {
-@@ -75,6 +99,7 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
+@@ -76,6 +100,7 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
      let mut message_index = 0_u64;
      let mut target_seen = false;
  
@@ -88,7 +110,7 @@ index 7e2903d..8e80ef7 100644
      'capture: loop {
          let packet = tokio::select! {
              packet = packet_rx.recv() => {
-@@ -83,8 +108,9 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
+@@ -84,8 +109,9 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
              }
              _ = tokio::signal::ctrl_c() => {
                  warn!("capture interrupted before automatic completion");
@@ -99,7 +121,7 @@ index 7e2903d..8e80ef7 100644
          };
  
          packet_index += 1;
-@@ -96,6 +122,7 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
+@@ -97,6 +123,7 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
          };
  
          kept_index += 1;
@@ -107,17 +129,17 @@ index 7e2903d..8e80ef7 100644
          kept_bytes += udp.payload.len() as u64;
  
          let packet_row = PacketRow {
-@@ -168,6 +195,9 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
-                         "preview_hex": hex::encode(&message[..message.len().min(32)]),
-                     })
+@@ -171,6 +198,9 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
                  )?;
+                 // Keep completed messages usable even if the user interrupts a stale capture.
+                 message_manifest.flush()?;
 +                if envelope.command_id == schema.command_id && envelope.body.len() < 8192 {
 +                    return Err(ExporterFailure("SMALL_INVENTORY_UNSUPPORTED").into());
 +                }
                  if envelope.command_id == schema.command_id && envelope.body.len() >= 8192 {
                      target_seen = true;
                      info!(
-@@ -182,9 +212,14 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
+@@ -185,9 +215,14 @@ pub async fn capture_until_current_equip(output_root: &Path) -> Result<PathBuf>
      }
  
      message_manifest.flush()?;
@@ -132,38 +154,23 @@ index 7e2903d..8e80ef7 100644
      fs::write(
          extracted_dir.join("summary.txt"),
          format!(
-@@ -245,22 +280,24 @@ pub fn process_exporter_capture(
-     replace_calculator: bool,
- ) -> Result<ExporterOutcome> {
-     prepare_exporter_capture(run_dir)?;
--    if explicit_baseline.is_none()
--        && let Ok((_pad_path, equip_json, disc_count)) = single_session_export(
-+    if explicit_baseline.is_none() {
-+        match single_session_export(
-             run_dir,
-             zood_output,
-             calculator_output,
-             replace_zood,
-             replace_calculator,
--        )
--    {
--            return Ok(ExporterOutcome::ExportedSingleSession {
-+        ) {
-+            Ok((_pad_path, equip_json, disc_count)) => return Ok(ExporterOutcome::ExportedSingleSession {
-                 capture: run_dir.to_path_buf(),
-                 equip_json,
-                 zood_json: zood_output.to_path_buf(),
-                 calculator_json: calculator_output.to_path_buf(),
-                 disc_count,
--            });
-+            }),
-+            Err(error) if error.downcast_ref::<ExporterFailure>().is_some_and(|failure| failure.0 == "RECOVERY_UNAVAILABLE") => {},
+@@ -265,7 +300,14 @@ pub fn process_exporter_capture(
+                     disc_count,
+                 });
+             }
+-            Err(error) => warn!("single-session export did not complete: {error:#}"),
++            Err(error)
++                if error
++                    .downcast_ref::<ExporterFailure>()
++                    .is_some_and(|failure| failure.0 == "RECOVERY_UNAVAILABLE") =>
++            {
++                warn!("single-session export did not complete: {error:#}")
++            }
 +            Err(error) => return Err(error),
-+        }
+         }
      }
- 
      let candidates = baseline_candidates(run_dir, capture_root, explicit_baseline)?;
-@@ -386,7 +423,7 @@ fn single_session_export(
+@@ -401,7 +443,7 @@ fn single_session_export(
          break;
      }
      if !recovered {
@@ -172,7 +179,7 @@ index 7e2903d..8e80ef7 100644
      }
      let equip_json = commands_dir.join("equip.json");
      decode_equip(DecodeEquipArgs {
-@@ -450,8 +487,8 @@ pub fn export_formats_from_equip(
+@@ -465,8 +507,8 @@ pub fn export_formats_from_equip(
      if zood_output == calculator_output {
          bail!("ZOOD and zzz_calculator outputs must use different paths");
      }
@@ -183,7 +190,7 @@ index 7e2903d..8e80ef7 100644
  
      let data: Value = serde_json::from_slice(
          &fs::read(equip_json).with_context(|| format!("reading {}", equip_json.display()))?,
-@@ -461,16 +498,16 @@ pub fn export_formats_from_equip(
+@@ -476,16 +518,16 @@ pub fn export_formats_from_equip(
          .and_then(Value::as_array)
          .context("equip.json has no equip_list array")?;
      if records.is_empty() {
@@ -206,10 +213,50 @@ index 7e2903d..8e80ef7 100644
      Ok(records.len())
  }
  
-@@ -861,6 +898,15 @@ mod exporter_tests {
+@@ -819,7 +861,7 @@ mod exporter_tests {
+         let equip_path = temp_dir.join("equip.json");
+         let zood_path = temp_dir.join("zzz-drives-zood-v1.json");
+         let calculator_path = temp_dir.join("zzz-drives-zzz-calculator-v1.json");
+-        let equip = json!({
++        let mut equip = json!({
+             "equip_list": [
+                 {
+                     "uid": 42,
+@@ -847,6 +889,14 @@ mod exporter_tests {
+                 }
+             ]
+         });
++        // These adjacent live suit IDs must remain distinct in both export formats.
++        let mut bunny = equip["equip_list"][0].clone();
++        bunny["uid"] = json!(44);
++        bunny["suit_id"] = json!(33700);
++        let mut chained = equip["equip_list"][1].clone();
++        chained["uid"] = json!(45);
++        chained["suit_id"] = json!(33800);
++        equip["equip_list"].as_array_mut().unwrap().extend([bunny, chained]);
+         fs::write(&equip_path, serde_json::to_vec(&equip).unwrap()).unwrap();
+ 
+         let count = export_formats_from_equip(
+@@ -861,7 +911,7 @@ mod exporter_tests {
+         let calculator: Value =
+             serde_json::from_slice(&fs::read(&calculator_path).unwrap()).unwrap();
+ 
+-        assert_eq!(count, 2);
++        assert_eq!(count, 4);
+         assert_eq!(zood["format"], "ZOOD");
+         assert_eq!(zood["version"], 1);
+         assert_eq!(zood["discs"][0]["mainStatKey"], "anomMas_");
+@@ -875,6 +925,21 @@ mod exporter_tests {
+         assert_eq!(calculator["driveDiscs"][0]["subStats"][0]["value"], 4.8);
          assert_eq!(calculator["driveDiscs"][1]["mainStat"]["stat"], "windDmg");
          assert_eq!(calculator["driveDiscs"][1]["mainStat"]["value"], 7.5);
- 
++        assert_eq!(zood["discs"][2]["setKey"], "BunnyInWonderland");
++        assert_eq!(zood["discs"][3]["setKey"], "NotesFromTheChained");
++        assert_eq!(calculator["driveDiscs"][2]["setId"], "zzz_wiki_1907");
++        assert_eq!(calculator["driveDiscs"][2]["setName"], "雪兔梦游仙境");
++        assert_eq!(calculator["driveDiscs"][3]["setId"], "zzz_wiki_1906");
++        assert_eq!(calculator["driveDiscs"][3]["setName"], "囚徒手记");
++
 +        // A write or mapping failure must not be reclassified as a request to log in again.
 +        let write_error = export_formats_from_equip(&equip_path, &zood_path, &calculator_path, false, false).unwrap_err();
 +        assert_eq!(write_error.downcast_ref::<ExporterFailure>().unwrap().0, "RESULT_WRITE");
@@ -218,10 +265,9 @@ index 7e2903d..8e80ef7 100644
 +        fs::write(&equip_path, serde_json::to_vec(&unmapped).unwrap()).unwrap();
 +        let mapping_error = export_formats_from_equip(&equip_path, &zood_path, &calculator_path, true, true).unwrap_err();
 +        assert_eq!(mapping_error.downcast_ref::<ExporterFailure>().unwrap().0, "VERSION_MAPPING");
-+
+ 
          fs::remove_dir_all(temp_dir).unwrap();
      }
- }
 diff --git a/src/main.rs b/src/main.rs
 index 747435b..2fcc8be 100644
 --- a/src/main.rs

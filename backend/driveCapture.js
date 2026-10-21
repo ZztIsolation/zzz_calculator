@@ -1,14 +1,20 @@
 import { createHash, randomUUID } from "node:crypto"
 import { spawn } from "node:child_process"
-import { mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises"
+import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { normalizeDeclaredUid, validateCaptureExport } from "../core/drive-disc-capture.js"
 
 const TERMINAL = new Set(["ready", "failed", "cancelled", "timed_out"])
-const PHASES = new Set(["preparing", "waiting_login", "capturing", "parsing", "needs_second_login", "succeeded", "failed", "cancelled", "timed_out"])
+const PHASES = new Set(["preparing", "waiting_login", "capturing", "parsing", "succeeded", "failed", "cancelled", "timed_out"])
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex")
+// 配对用的早前会话：最近 2 小时内、最多 3 份
+const PAIRING_WINDOW_MS = 2 * 60 * 60_000
+const PAIRING_SESSION_LIMIT = 3
+// 旧任务自动清理：超过 3 天的删除，但始终保留最近 5 个，便于查看最近的失败原因
+const TASK_RETENTION_MS = 3 * 24 * 60 * 60_000
+const TASK_KEEP_RECENT = 5
 
 export class CaptureError extends Error {
     constructor(code, message, status = 400) { super(message); this.code = code; this.status = status }
@@ -75,7 +81,7 @@ export class DriveCaptureManager {
     async status() {
         await this.initialized
         return { available: this.platform === "win32" && existsSync(this.executable),
-            supportedClient: "国服正式 Windows PC · CNPRODWin3.2.0", task: this.view(), error: this.restoreError ?? null }
+            supportedClient: "国服正式 Windows PC · CNPRODWin3.3.0", task: this.view(), error: this.restoreError ?? null }
     }
     async start(input) {
         await this.initialized
@@ -100,6 +106,8 @@ export class DriveCaptureManager {
             await this.save()
             await atomicJson(path.join(this.tasksDir, "current.json"), { id })
             await writeFile(path.join(this.directory(), "lease"), id)
+            await this.seedPairingSessions()
+            await this.pruneOldTasks()
             this.childExited = false
             this.exitCode = null
             try {
@@ -109,6 +117,54 @@ export class DriveCaptureManager {
             } catch (error) { this.childExited = true; await this.fail("START_FAILED", error.message) }
             return this.view()
         } finally { this.busy = false }
+    }
+    // 单次登录不一定带完整握手（例如游戏内“返回登录”后再进），导出器这时需要一份库存相同的
+    // 早前会话来配对解密。导出器只在本任务目录的 captures 里查找，所以把最近几次已保存的会话
+    // 复制进来；它会逐份校验，库存不同或不同游戏账号的会话会被跳过，不会产生错误结果。
+    async seedPairingSessions() {
+        let entries
+        try { entries = await readdir(this.tasksDir, { withFileTypes: true }) } catch { return }
+        const sessions = []
+        for (const entry of entries) {
+            if (!entry.isDirectory() || !ID.test(entry.name) || entry.name === this.current.id) continue
+            const taskDir = path.join(this.tasksDir, entry.name)
+            let task
+            try { task = await jsonFile(path.join(taskDir, "task.json")) } catch { continue }
+            if (task.id !== entry.name || !(this.now() - Number(task.startedAt) <= PAIRING_WINDOW_MS)) continue
+            if (task.phase !== "ready" && task.errorCode !== "RECOVERY_UNAVAILABLE") continue
+            let runs
+            try { runs = await readdir(path.join(taskDir, "captures"), { withFileTypes: true }) } catch { continue }
+            for (const run of runs) {
+                const source = path.join(taskDir, "captures", run.name)
+                if (run.isDirectory() && existsSync(path.join(source, "extracted", "commands", "commands.jsonl"))) {
+                    sessions.push({ name: run.name, source })
+                }
+            }
+        }
+        sessions.sort((a, b) => b.name.localeCompare(a.name))
+        const target = path.join(this.directory(), "captures")
+        for (const session of sessions.slice(0, PAIRING_SESSION_LIMIT)) {
+            // 复制失败只会少一份配对候选，不影响本次采集
+            await cp(session.source, path.join(target, session.name), { recursive: true }).catch(() => {})
+        }
+    }
+    // 每次新建任务时清理过期的任务目录（含网络采集文件），只删任务 UUID 命名的目录，不碰当前任务
+    async pruneOldTasks() {
+        let entries
+        try { entries = await readdir(this.tasksDir, { withFileTypes: true }) } catch { return }
+        const tasks = []
+        for (const entry of entries) {
+            if (!entry.isDirectory() || !ID.test(entry.name) || entry.name === this.current.id) continue
+            let startedAt = 0
+            try { startedAt = Number((await jsonFile(path.join(this.tasksDir, entry.name, "task.json"))).startedAt) || 0 } catch { /* 读不到按最旧处理 */ }
+            tasks.push({ name: entry.name, startedAt })
+        }
+        tasks.sort((a, b) => b.startedAt - a.startedAt)
+        for (const task of tasks.slice(TASK_KEEP_RECENT - 1)) {
+            if (this.now() - task.startedAt <= TASK_RETENTION_MS) continue
+            // 删除失败只是少清理一次，下次新建任务会再试
+            await rm(path.join(this.tasksDir, task.name), { recursive: true, force: true }).catch(() => {})
+        }
     }
     requireTask(id) {
         if (!ID.test(id) || this.current?.id !== id) throw new CaptureError("TASK_NOT_FOUND", "采集任务已失效，请重新打开面板。", 404)
@@ -121,19 +177,6 @@ export class DriveCaptureManager {
         this.current.phase = "cancelling"
         this.current.phaseAt = this.now()
         await writeFile(path.join(this.directory(), "cancel"), id)
-        await this.save()
-        return this.view()
-    }
-    async continueSecond(id) {
-        await this.initialized
-        this.requireTask(id)
-        if (this.current.phase !== "needs_second_login" || this.current.round !== 1) {
-            throw new CaptureError("INVALID_PHASE", "当前任务不在等待第二次登录。", 409)
-        }
-        await writeFile(path.join(this.directory(), "continue-second"), id, { flag: "wx" })
-        this.current.phase = "preparing"
-        this.current.phaseAt = this.now()
-        this.current.round = 2
         await this.save()
         return this.view()
     }
@@ -165,6 +208,9 @@ export class DriveCaptureManager {
         if (event) {
             if (event.protocolVersion !== 1 || event.taskId !== task.id || !PHASES.has(event.phase)
                 || !Number.isSafeInteger(event.seq) || event.seq < 1 || ![1, 2].includes(event.round)) {
+                if (event.phase === "needs_second_login") {
+                    return this.fail("RECOVERY_UNAVAILABLE", "第一次采集无法完成会话恢复，本次任务已结束，请重新开始抓包。")
+                }
                 return this.fail("PROTOCOL_INVALID", "导出器状态协议或任务标识不匹配。")
             }
             if (event.seq > task.seq && task.phase !== "cancelling") {

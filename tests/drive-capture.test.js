@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { EventEmitter } from "node:events"
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { DriveCaptureManager } from "../backend/driveCapture.js"
 import { validateCaptureExport, normalizeDeclaredUid } from "../core/drive-disc-capture.js"
 import { buildScannerImportPlan, createEmptyInventoryStore, normalizeInventoryStore } from "../core/inventory-model.js"
+import { buildDriveDiscImportTransactionPlan, driveDiscImportBaseMatches } from "../core/drive-disc-import/transaction-plan.js"
 
 const fixture = JSON.parse(await readFile(new URL("./fixtures/drive-capture-v1.json", import.meta.url), "utf8"))
 const sets = [{ id: "woodpecker_electro" }]
@@ -64,6 +65,156 @@ test("equal attributes with different item IDs stay distinct; legacy identity re
     assert.equal(buildScannerImportPlan(merged.nextStore, payload(), options).hasUnresolvedConflicts, false)
     const separate = buildScannerImportPlan(store, payload(), { ...options, resolutions: { [conflict.key]: { action: "add" } } })
     assert.equal(separate.nextStore.driveDiscs.length, 2)
+})
+
+test("capture overwrite keeps confirmed local identity and removes missing discs of every rarity only for its owner", () => {
+    const input = payload()
+    const store = buildScannerImportPlan(createEmptyInventoryStore(), input, options).nextStore
+    const confirmed = store.driveDiscs[0]
+    confirmed.id = "my-local-disc"
+    confirmed.equippedBy = "hoshimi_miyabi"
+    confirmed.reservedForAgentId = "hoshimi_miyabi"
+    confirmed.excludedForAgentIds = ["ellen_joe"]
+    const missing = ["S", "A", "B"].map(rarity => ({
+        ...structuredClone(input.driveDiscs[0]), id: `old-${rarity}`, ownerId: "default", rarity,
+        level: 0, maxLevel: { S: 15, A: 12, B: 9 }[rarity], source: { type: "manual" },
+    }))
+    const otherDisc = { ...structuredClone(missing[0]), ownerId: "other" }
+    store.owners.push({ id: "other", label: "Other" })
+    store.driveDiscs.push(...missing, otherDisc)
+    store.driveDiscLoadouts = [
+        { id: "mine", ownerId: "default", driveDiscIdsBySlot: { 6: confirmed.id } },
+        { id: "theirs", ownerId: "other", driveDiscIdsBySlot: { 6: otherDisc.id } },
+    ]
+    const before = normalizeInventoryStore(store)
+    const beforeSnapshot = structuredClone(before)
+    input.driveDiscs[0].locked = false
+    input.driveDiscs[0].level = 12
+    const plan = buildScannerImportPlan(before, input, {
+        ...options, captureOverwrite: true, removeMissingRarities: ["S"],
+    })
+    assert.equal(plan.hasUnresolvedConflicts, false)
+    assert.equal(plan.preview.captureOverwrite, true)
+    assert.equal(plan.preview.removeMissing, true)
+    assert.equal(plan.preview.removeMissingRarities, null)
+    assert.equal(plan.preview.nextCount, 1)
+    assert.equal(plan.summary.added, 0)
+    assert.equal(plan.summary.updated, 1)
+    assert.equal(plan.summary.removed, 3)
+    assert.deepEqual(new Set(plan.deletedDriveDiscIds), new Set(missing.map(disc => disc.id)))
+    const after = plan.nextStore.driveDiscs.find(disc => disc.ownerId === "default")
+    assert.equal(after.id, "my-local-disc")
+    assert.equal(after.level, 12)
+    assert.equal(after.locked, false)
+    for (const field of ["equippedBy", "reservedForAgentId", "excludedForAgentIds"]) {
+        assert.deepEqual(after[field], before.driveDiscs[0][field])
+    }
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts, before.driveDiscLoadouts)
+    assert.deepEqual(plan.nextStore.driveDiscs.filter(disc => disc.ownerId === "other"), before.driveDiscs.filter(disc => disc.ownerId === "other"))
+    assert.deepEqual(before, beforeSnapshot)
+})
+
+test("capture overwrite replaces unverified same-ID records without inheriting restrictions or references", () => {
+    const input = payload()
+    const oldId = input.driveDiscs[0].id
+    const legacy = {
+        ...structuredClone(input.driveDiscs[0]), ownerId: "default", source: { type: "manual" },
+        equippedBy: "hoshimi_miyabi", reservedForAgentId: "hoshimi_miyabi", excludedForAgentIds: ["ellen_joe"],
+    }
+    const store = normalizeInventoryStore({
+        ...createEmptyInventoryStore(), driveDiscs: [legacy],
+        driveDiscLoadouts: [{ id: "mine", ownerId: "default", driveDiscIdsBySlot: { 6: oldId }, idsBySlot: { 6: oldId } }],
+    })
+    const selection = {
+        version: 2, currentOwnerId: "default", byOwner: {
+            default: { byAgent: { miyabi: { manualDriveDiscIdsBySlot: { 6: oldId }, manualDriveDiscsBySlot: { 6: oldId }, driveDiscIdsBySlot: { 6: oldId } } } },
+            other: { byAgent: { ellen: { manualDriveDiscIdsBySlot: { 6: oldId } } } },
+        },
+    }
+    const plan = buildScannerImportPlan(store, input, { ...options, captureOverwrite: true })
+    assert.equal(plan.hasUnresolvedConflicts, false)
+    assert.equal(plan.summary.added, 1)
+    assert.equal(plan.summary.removed, 1)
+    assert.equal(plan.nextStore.driveDiscs.length, 1)
+    const replacement = plan.nextStore.driveDiscs[0]
+    assert.notEqual(replacement.id, oldId)
+    assert.equal(replacement.equippedBy, null)
+    assert.equal(replacement.reservedForAgentId ?? null, null)
+    assert.deepEqual(replacement.excludedForAgentIds, [])
+    assert.deepEqual(plan.driveDiscIdRemap, {})
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts[0].driveDiscIdsBySlot, {})
+    const transaction = buildDriveDiscImportTransactionPlan({
+        kind: "calculatorJson", ownerId: "default", store, nextStore: plan.nextStore,
+        buildSelection: selection, legacySelection: selection,
+        deletedDriveDiscIds: plan.deletedDriveDiscIds, driveDiscIdRemap: plan.driveDiscIdRemap,
+    })
+    assert.deepEqual(transaction.nextStore.driveDiscLoadouts[0].idsBySlot, {})
+    assert.equal(transaction.nextStore.driveDiscLoadouts[0].status, "incomplete")
+    for (const document of [transaction.nextBuildSelection, transaction.nextLegacySelection]) {
+        for (const field of ["manualDriveDiscIdsBySlot", "manualDriveDiscsBySlot", "driveDiscIdsBySlot"]) {
+            assert.deepEqual(document.byOwner.default.byAgent.miyabi[field], {})
+        }
+        assert.deepEqual(document.byOwner.other, selection.byOwner.other)
+    }
+    assert.equal(driveDiscImportBaseMatches({ store, buildSelection: selection, legacySelection: selection, journal: transaction.journal }), true)
+    const changedStore = structuredClone(store)
+    changedStore.driveDiscs[0].locked = !changedStore.driveDiscs[0].locked
+    assert.equal(driveDiscImportBaseMatches({ store: changedStore, buildSelection: selection, legacySelection: selection, journal: transaction.journal }), false)
+})
+
+test("capture overwrite deletes duplicate historical strong identities and clears only deleted references", () => {
+    const input = payload()
+    const store = buildScannerImportPlan(createEmptyInventoryStore(), input, options).nextStore
+    const first = store.driveDiscs[0]
+    first.id = "canonical"
+    first.createdAt = "2026-10-19T00:00:00.000Z"
+    const duplicate = { ...structuredClone(first), id: input.driveDiscs[0].id, createdAt: "2026-10-20T00:00:00.000Z" }
+    store.driveDiscs.push(duplicate)
+    store.driveDiscLoadouts = [
+        { id: "canonical-build", ownerId: "default", driveDiscIdsBySlot: { 6: first.id } },
+        { id: "duplicate-build", ownerId: "default", driveDiscIdsBySlot: { 6: duplicate.id } },
+    ]
+    const plan = buildScannerImportPlan(store, input, { ...options, captureOverwrite: true })
+    assert.equal(plan.summary.historicalDuplicates, 1)
+    assert.equal(plan.summary.removed, 1)
+    assert.deepEqual(plan.nextStore.driveDiscs.map(disc => disc.id), [first.id])
+    assert.deepEqual(plan.driveDiscIdRemap, {})
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts[0].driveDiscIdsBySlot, { 6: first.id })
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts[1].driveDiscIdsBySlot, {})
+    assert.ok(plan.preview.warnings.every(warning => !warning.includes("未新增或删除历史记录")))
+})
+
+test("capture overwrite keeps equal-content game IDs distinct and is repeatable without legacy conflicts", () => {
+    const input = payload()
+    input.driveDiscs.push({ ...structuredClone(input.driveDiscs[0]), id: "10000000000000002" })
+    const store = {
+        ...createEmptyInventoryStore(), driveDiscs: [
+            { ...structuredClone(input.driveDiscs[0]), id: "scanner-old", ownerId: "default", source: { type: "zzz-scanner", sequence: 7 } },
+        ],
+    }
+    const first = buildScannerImportPlan(store, input, { ...options, captureOverwrite: true })
+    assert.equal(first.hasUnresolvedConflicts, false)
+    assert.equal(first.summary.added, 2)
+    assert.equal(first.summary.removed, 1)
+    assert.deepEqual(first.nextStore.driveDiscs.map(disc => disc.provenance.calculatorJson.sourceRecordId), input.driveDiscs.map(disc => disc.id))
+    const repeat = buildScannerImportPlan(first.nextStore, input, { ...options, captureOverwrite: true })
+    assert.equal(repeat.hasUnresolvedConflicts, false)
+    assert.equal(repeat.summary.added, 0)
+    assert.equal(repeat.summary.removed, 0)
+    assert.equal(repeat.summary.updated, 0)
+    assert.equal(repeat.nextStore.driveDiscs.length, 2)
+})
+
+test("capture overwrite is rejected for empty captures and ordinary native import sources", () => {
+    for (const mutate of [
+        input => { input.driveDiscs = [] },
+        input => { input.sourceAccount.label = "ordinary-backup" },
+        input => { input.sourceAccount.id = "unverified-account" },
+    ]) {
+        const input = payload(); mutate(input)
+        assert.throws(() => buildScannerImportPlan(createEmptyInventoryStore(), input, { ...options, captureOverwrite: true }), /覆盖库存/)
+    }
+    assert.throws(() => buildScannerImportPlan(createEmptyInventoryStore(), payload(), { ...options, captureImport: false, captureOverwrite: true }), /覆盖库存/)
 })
 
 test("capture rejects unsupported versions, sets, stats, units, numbers and duplicate item IDs", () => {
@@ -131,24 +282,62 @@ test("failed new task never reads the previous task's successful file", async t 
     await assert.rejects(h.manager.result(first.id))
 })
 
-test("exit zero with needs_second_login is never treated as success", async t => {
+test("a new task receives recent saved sessions so a second login can pair and decrypt", async t => {
+    const h = await harness(t)
+    const session = async (name, withManifest = true) => {
+        const dir = path.join(h.manager.directory(), "captures", name, "extracted", "commands")
+        await mkdir(dir, { recursive: true })
+        if (withManifest) await writeFile(path.join(dir, "commands.jsonl"), "{}\n")
+    }
+    const first = await h.start()
+    await session("zzz-exporter-capture-20261022-005547-586")
+    await h.report("failed", { errorCode: "RECOVERY_UNAVAILABLE" })
+    h.exit(1); await h.manager.tick()
+    assert.equal(h.manager.current.errorCode, "RECOVERY_UNAVAILABLE")
+    const cancelled = await h.start()
+    await session("zzz-exporter-capture-20261022-005600-000")
+    await h.manager.cancel(cancelled.id); h.exit(1); await h.manager.tick()
+    assert.equal(h.manager.current.phase, "cancelled")
+
+    const second = await h.start()
+    const copied = await readdir(path.join(h.rootDir, ".local-runtime", "drive-exporter", "tasks", second.id, "captures"))
+    // 只带上解密失败或成功过的会话；取消的任务不带
+    assert.deepEqual(copied, ["zzz-exporter-capture-20261022-005547-586"])
+    assert.notEqual(second.id, first.id)
+    h.exit(1); await h.manager.tick()
+
+    h.advance(3 * 60 * 60_000)
+    const late = await h.start()
+    await assert.rejects(readdir(path.join(h.rootDir, ".local-runtime", "drive-exporter", "tasks", late.id, "captures")))
+})
+
+test("starting a task prunes task folders older than three days but keeps the five most recent", async t => {
+    const h = await harness(t)
+    const tasksDir = path.join(h.rootDir, ".local-runtime", "drive-exporter", "tasks")
+    const day = 24 * 60 * 60_000
+    const fake = async (index, ageMs) => {
+        const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`
+        await mkdir(path.join(tasksDir, id, "captures"), { recursive: true })
+        await writeFile(path.join(tasksDir, id, "task.json"), JSON.stringify({ id, startedAt: Date.now() - ageMs, phase: "failed" }))
+        return id
+    }
+    const old = []
+    for (let index = 1; index <= 6; index += 1) old.push(await fake(index, (3 + index) * day))
+    const recent = await fake(9, 2 * day)
+    await mkdir(path.join(tasksDir, "not-a-task"), { recursive: true })
+    const current = await h.start()
+    const left = (await readdir(tasksDir)).sort()
+    // 当前任务 + 最近的 4 个保留；更早且超过 3 天的删除；非任务目录不碰
+    assert.deepEqual(left, [old[0], old[1], old[2], recent, current.id, "current.json", "not-a-task"].sort())
+})
+
+test("legacy needs_second_login status is rejected and never treated as success", async t => {
     const h = await harness(t); const task = await h.start()
     await h.write("calculator.json", payload()); await h.report("needs_second_login")
     h.exit(0); await h.manager.tick()
     assert.equal(h.manager.current.phase, "failed")
+    assert.equal(h.manager.current.errorCode, "RECOVERY_UNAVAILABLE")
     await assert.rejects(h.manager.result(task.id))
-})
-
-test("second round requires an explicit confirmation and pairing failure stays terminal", async t => {
-    const h = await harness(t); const task = await h.start()
-    await assert.rejects(h.manager.continueSecond(task.id))
-    await h.report("needs_second_login"); await h.manager.tick()
-    assert.equal(h.manager.current.phase, "needs_second_login")
-    await h.manager.continueSecond(task.id)
-    await assert.rejects(h.manager.continueSecond(task.id))
-    await h.report("failed", { round: 2, errorCode: "PAIRING_FAILED" }); h.exit(1); await h.manager.tick()
-    await assert.rejects(h.manager.result(task.id))
-    assert.equal(h.manager.current.errorCode, "PAIRING_FAILED")
 })
 
 for (const scenario of ["half-json", "bad-version", "wrong-count", "missing-file", "escaped-path", "wrong-task", "wrong-protocol"]) {

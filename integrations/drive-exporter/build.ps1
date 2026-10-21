@@ -6,8 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $taskRepo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $taskRuntime = Join-Path $taskRepo '.local-runtime\drive-exporter'
-$taskSource = Join-Path $taskRuntime 'source'
-$taskRevision = '8efb171b5e6b33ec464e8b43a28e5fb792fbc160'
+$taskRevision = 'b5da8ffa51e02b5c71ee97fd282ecf7ebe4c4de6'
+# 每个固定版本使用独立源码目录，升级时不覆盖旧版本已打补丁的源码
+$taskSource = Join-Path $taskRuntime ('source-' + $taskRevision.Substring(0, 7))
 $taskCrateHash = '138ba8229225b0334707e461dee957b8bbb0ca61c9be21d773991443e4364a08'
 $taskGitOptions = @()
 if ($Proxy) { $taskGitOptions = @('-c', "http.proxy=$Proxy") }

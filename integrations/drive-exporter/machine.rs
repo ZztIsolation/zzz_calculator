@@ -103,28 +103,13 @@ async fn execute(directory: &Path, reporter: Arc<Mutex<Reporter>>) -> Result<()>
     reporter.lock().unwrap().emit("preparing", json!({}))?;
     let first = capture(directory, started, reporter.clone()).await?;
     reporter.lock().unwrap().emit("parsing", json!({}))?;
-    let outcome = process(directory, first.clone(), None, started).await?;
-    let outcome = if matches!(outcome, ExporterOutcome::NeedsSecondSession { .. }) {
-        reporter.lock().unwrap().emit("needs_second_login", json!({}))?;
-        let confirmed = async {
-            while !directory.join("continue-second").exists() {
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
-        };
-        tokio::select! {
-            _ = confirmed => {},
-            code = interrupted(directory, started) => return Err(ExporterFailure(code).into()),
-            _ = tokio::time::sleep(Duration::from_secs(180)) => return Err(ExporterFailure("CONFIRM_TIMEOUT").into()),
-        }
-        reporter.lock().unwrap().round = 2;
-        let second = capture(directory, started, reporter.clone()).await?;
-        reporter.lock().unwrap().emit("parsing", json!({}))?;
-        process(directory, second, Some(first), started).await?
-    } else { outcome };
+    let outcome = process(directory, first, None, started).await?;
     let count = match outcome {
         ExporterOutcome::ExportedSingleSession { disc_count, .. }
         | ExporterOutcome::ExportedPaired { disc_count, .. } => disc_count,
-        ExporterOutcome::NeedsSecondSession { .. } => return Err(ExporterFailure("PAIRING_FAILED").into()),
+        // A single capture is the complete user flow. If recovery needs a
+        // baseline, fail this task and let the UI start a fresh capture.
+        ExporterOutcome::NeedsSecondSession { .. } => return Err(ExporterFailure("RECOVERY_UNAVAILABLE").into()),
     };
     if let Some(code) = control_error(directory, started) { return Err(ExporterFailure(code).into()); }
     // Commit both complete files, then publish success. Neither rename alone is a success marker.
@@ -178,9 +163,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("zzz-machine-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut reporter = Reporter { directory: dir.clone(), task_id: "test".into(), seq: 0, round: 1 };
-        reporter.emit("needs_second_login", json!({})).unwrap();
+        reporter.emit("failed", json!({ "errorCode": "RECOVERY_UNAVAILABLE" })).unwrap();
         let value: Value = serde_json::from_slice(&fs::read(dir.join("status.json")).unwrap()).unwrap();
-        assert_eq!(value["phase"], "needs_second_login");
+        assert_eq!(value["phase"], "failed");
+        assert_eq!(value["errorCode"], "RECOVERY_UNAVAILABLE");
         assert!(value.get("resultFile").is_none());
         assert_eq!(control_error(&dir, Instant::now()), Some("SERVICE_LOST"));
         fs::write(dir.join("lease"), b"1").unwrap();

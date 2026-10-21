@@ -28,7 +28,7 @@ onMounted(async () => {
         <p>在游戏登录过程中读取完整驱动盘数据，包含等级与锁定状态。</p>
         <ul>
           <li>无需逐页翻看，登录完成即可</li>
-          <li>仅新增与更新，不删除已有驱动盘</li>
+          <li>默认保留已有驱动盘，也可选择以本次读取结果为准</li>
         </ul>
         <span class="import-entry-requirement">要求：本机版计算器 · 国服 PC 客户端 · 管理员授权</span>
         <span v-if="!checking && !capture.available" class="import-entry-unavailable" role="note">

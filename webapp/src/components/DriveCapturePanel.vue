@@ -9,9 +9,9 @@ import { formatStoredStatValue, storedStatLabel } from "@/utils/format"
 import { CAPTURE_ERROR_DETAILS, captureFailureCategory, captureFailureGuide } from "@/utils/drive-capture-failures"
 import { normalizeDeclaredUid } from "@core/drive-disc-capture.js"
 
-// 抓包导入向导：一步一屏，每屏一个主操作。步骤由任务阶段推导，后端与任务状态机不变。
+// 抓包导入向导：一步一屏，每屏一个主操作。步骤由任务阶段推导。
 type DraftStep = "intro" | "target" | "prepare"
-type Step = DraftStep | "unavailable" | "authorize" | "login" | "working" | "second" | "review" | "done" | "failed"
+type Step = DraftStep | "unavailable" | "authorize" | "login" | "working" | "review" | "done" | "failed"
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ "update:show": [show: boolean], "use-scanner": [] }>()
@@ -25,7 +25,6 @@ const ownerId = ref("")
 const uid = ref("")
 const mismatch = ref("")
 const acknowledgeMismatch = ref(false)
-const secondConfirmed = ref(false)
 const gameAtLogin = ref(false)
 const noOtherCapture = ref(false)
 const introDismissChecked = ref(false)
@@ -35,7 +34,8 @@ const draftStep = ref<DraftStep>("target")
 const composing = ref(true)
 const showDetails = ref(false)
 const now = ref(Date.now())
-const decodeFailures = ref(new Set<string>())
+// 本次打开面板以来各类失败出现过的任务，用于连续失败时调整建议
+const failedTasks = ref(new Map<string, string>())
 let polling: ReturnType<typeof setInterval> | null = null
 let refreshing = false
 
@@ -51,7 +51,9 @@ const step = computed<Step>(() => {
     if (["awaiting_elevation", "preparing"].includes(phase)) return "authorize"
     if (phase === "waiting_login") return "login"
     if (["capturing", "parsing", "cancelling"].includes(phase)) return "working"
-    if (phase === "needs_second_login") return "second"
+    // Older tasks may still contain this phase. The single-session flow no
+    // longer asks the user to log in again; treat it as a retryable failure.
+    if (phase === "needs_second_login") return "failed"
     if (phase === "ready") return "review"
     if (["failed", "timed_out", "cancelled"].includes(phase)) return "failed"
     return "working"
@@ -59,7 +61,7 @@ const step = computed<Step>(() => {
   return draftStep.value
 })
 const stepGroup = computed(() => ({
-  intro: 0, target: 0, prepare: 1, authorize: 1, login: 2, working: 2, second: 2, review: 3, done: 3,
+  intro: 0, target: 0, prepare: 1, authorize: 1, login: 2, working: 2, review: 3, done: 3,
 } as Record<string, number>)[step.value] ?? -1)
 const stepLabels = ["账号", "准备", "登录", "入库"]
 
@@ -77,6 +79,21 @@ const targetLine = computed(() => {
   return `将导入到：${label} · ${declared ? `声明 UID ${declared}（未核验）` : "未提供 UID"}`
 })
 const switchingAccount = computed(() => !!ownerId.value && ownerId.value !== accounts.currentOwnerId)
+// 每个计算器账号各自抓包：已结束的任务只在属于当前账号时展示，不挡住其他账号新建采集
+const TERMINAL_PHASES = ["ready", "failed", "timed_out", "cancelled", "needs_second_login"]
+function taskBelongsElsewhere(task: any) {
+  return Boolean(task && !capture.active && TERMINAL_PHASES.includes(task.phase) && task.ownerId !== accounts.currentOwnerId)
+}
+// 账号问题只在正在展示该任务时提示；为新账号准备采集时不再显示旧任务的警告
+const showingTaskProblem = computed(() => Boolean(capture.ownerProblem && capture.task
+  && (capture.active || !composing.value) && step.value !== "failed"))
+// 其他账号还有一份未入库的结果：提示开始新采集会替换它，并提供切过去处理的入口
+const pendingOtherResult = computed(() => {
+  const task = capture.task
+  if (!task || capture.active || capture.imported || task.phase !== "ready" || task.ownerId === ownerId.value) return null
+  const owner = accounts.owners.find((item: any) => item.id === task.ownerId)
+  return owner ? { ownerId: owner.id, label: owner.label, count: task.discCount } : null
+})
 const canLeaveTarget = computed(() => !!ownerId.value && !uidInvalid.value && (!mismatch.value || acknowledgeMismatch.value))
 const canStart = computed(() => capture.available && canLeaveTarget.value && gameAtLogin.value && noOtherCapture.value
   && !capture.active && !capture.busy)
@@ -86,6 +103,13 @@ const countdown = computed(() => {
   const remaining = Math.max(0, Math.ceil((phaseAt + LOGIN_LIMIT_MS - now.value) / 1000))
   return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
 })
+// 采集阶段超过 60 秒仍没读到驱动盘列表：多半是游戏刚更新、导出器还不认识新的指令号
+const CAPTURE_STALL_HINT_MS = 60_000
+const captureStalled = computed(() => {
+  const phaseAt = Number(capture.task?.phaseAt)
+  return capture.task?.phase === "capturing" && Number.isFinite(phaseAt) && phaseAt > 0
+    && now.value - phaseAt >= CAPTURE_STALL_HINT_MS
+})
 const workingLabel = computed(() => ({
   capturing: "正在采集登录数据", parsing: "正在解析驱动盘", cancelling: "正在停止采集",
 } as Record<string, string>)[capture.task?.phase] ?? "正在读取任务状态")
@@ -93,13 +117,19 @@ const failure = computed(() => {
   const task = capture.task
   if (!task) return null
   if (task.phase === "cancelled") {
-    return { title: "采集已取消", description: "可重新开始。", detail: "", primaryLabel: "重新开始", primaryAction: "restart" as const, code: "" }
+    return {
+      title: "采集已取消", description: "可重新开始。", detail: "", primaryLabel: "重新开始",
+      primaryAction: "restart" as const, secondaryLabel: undefined, secondaryAction: undefined, code: "",
+    }
   }
-  const code = task.errorCode ?? ""
-  return { ...captureFailureGuide(code, decodeFailures.value.size), detail: CAPTURE_ERROR_DETAILS[code] || task.error || "", code }
+  const code = task.errorCode ?? (task.phase === "needs_second_login" ? "RECOVERY_UNAVAILABLE" : "")
+  const category = captureFailureCategory(code)
+  const repeats = [...failedTasks.value.values()].filter(item => item === category).length
+  return { ...captureFailureGuide(code, repeats), detail: CAPTURE_ERROR_DETAILS[code] || task.error || "", code }
 })
 const preview = computed(() => capture.plan?.preview)
 const changedRows = computed(() => [
+  ...(preview.value?.removed ?? []).map((disc: any) => ({ key: `remove-${disc.id}`, kind: "移除", before: disc })),
   ...(preview.value?.added ?? []).map((disc: any) => ({ key: `add-${disc.id}`, kind: "新增", after: disc })),
   ...(preview.value?.updated ?? []).map((entry: any) => ({ ...entry, key: `update-${entry.id}`, kind: "更新" })),
   ...(preview.value?.sourceMerged ?? []).map((entry: any) => ({ ...entry, key: `merge-${entry.id}`, kind: "合并来源" })),
@@ -144,8 +174,11 @@ function restart(target: DraftStep = "prepare") {
   capture.error = ""
 }
 function failurePrimary() {
-  if (failure.value?.primaryAction === "scan") emit("use-scanner")
-  else restart("prepare")
+  failureAction(failure.value?.primaryAction)
+}
+function failureAction(action?: "restart" | "scan") {
+  if (action === "scan") emit("use-scanner")
+  else if (action === "restart") restart("prepare")
 }
 async function copyDiagnostics() {
   const task = capture.task
@@ -155,6 +188,20 @@ async function copyDiagnostics() {
 async function start() {
   await run(async () => { await capture.start(ownerId.value, uid.value, acknowledgeMismatch.value); composing.value = false })
 }
+// 放弃本次读取结果（不入库），回到准备步骤为当前账号重新采集
+function discardAndRestart() {
+  capture.invalidatePreview()
+  selectOwner(accounts.currentOwnerId ?? ownerId.value)
+  restart("prepare")
+}
+// 切到还有未入库结果的账号，继续预览入库
+async function reviewPendingResult(target: string) {
+  await run(async () => {
+    await accounts.switchTo(target)
+    selectOwner(target)
+    composing.value = false
+  })
+}
 
 watch(() => props.show, async show => {
   if (polling) clearInterval(polling)
@@ -163,11 +210,11 @@ watch(() => props.show, async show => {
   await run(async () => { await Promise.all([accounts.load(), catalog.load()]); await capture.refresh() })
   if (!props.show) return
   const task = capture.task
-  composing.value = !task || capture.imported || task.phase === "cancelled"
+  composing.value = !task || capture.imported || task.phase === "cancelled" || taskBelongsElsewhere(task)
   introShown.value = !readIntroDismissed()
   draftStep.value = introShown.value ? "intro" : "target"
   showDetails.value = false
-  ownerId.value = task?.ownerId && accounts.owners.some((owner: any) => owner.id === task.ownerId)
+  ownerId.value = !composing.value && task?.ownerId && accounts.owners.some((owner: any) => owner.id === task.ownerId)
     ? task.ownerId : accounts.currentOwnerId ?? ""
   uid.value = task?.ownerId === ownerId.value ? task.declaredUid : capture.declaredUid(ownerId.value)
   polling = setInterval(refresh, 1000)
@@ -179,13 +226,19 @@ watch([ownerId, uid], async () => {
   try { const warning = await capture.uidMismatch(ownerId.value, uid.value); if (generation === mismatchGeneration) mismatch.value = warning }
   catch (error: any) { if (generation === mismatchGeneration) mismatch.value = error.message }
 })
-watch(() => accounts.currentOwnerId, () => capture.invalidatePreview())
-watch(() => capture.task?.phase, () => { secondConfirmed.value = false })
+watch(() => accounts.currentOwnerId, current => {
+  capture.invalidatePreview()
+  // 采集已结束时切换了账号：回到新账号的采集准备，不再停在上一个账号的结果上
+  if (!composing.value && taskBelongsElsewhere(capture.task)) {
+    selectOwner(current ?? "")
+    restart("target")
+  }
+})
 watch(() => capture.task?.id, () => { showDetails.value = false })
 watch(() => [capture.task?.id, capture.task?.phase, capture.task?.errorCode], () => {
   const task = capture.task
-  if (task && ["failed", "timed_out"].includes(task.phase) && captureFailureCategory(task.errorCode) === "decode") {
-    decodeFailures.value = new Set([...decodeFailures.value, task.id])
+  if (task && ["failed", "timed_out"].includes(task.phase) && !failedTasks.value.has(task.id)) {
+    failedTasks.value = new Map([...failedTasks.value, [task.id, captureFailureCategory(task.errorCode)]])
   }
 })
 onBeforeUnmount(() => {
@@ -214,7 +267,7 @@ onBeforeUnmount(() => {
         <ol class="capture-intro">
           <li><strong>工作方式</strong><span>在游戏登录过程中读取本机收到的驱动盘数据。不修改游戏文件，数据仅保存在本机。</span></li>
           <li><strong>使用条件</strong><span>{{ capture.supportedClient }}；需授予一次 Windows 管理员权限，并重新登录游戏。</span></li>
-          <li><strong>数据安全</strong><span>仅新增与更新，不删除已有驱动盘；配装、角色专属与排除设置保持不变。入库前可预览全部变化。已分解的驱动盘不会自动移除。</span></li>
+          <li><strong>数据安全</strong><span>默认保留计算器里已有的驱动盘，只添加和更新；也可以选择以本次读取结果为准，删除游戏中已没有的驱动盘。入库前都会先预览，确认后才保存。</span></li>
         </ol>
         <NCheckbox v-model:checked="introDismissChecked">下次不再显示</NCheckbox>
       </template>
@@ -247,7 +300,16 @@ onBeforeUnmount(() => {
         <NCheckbox v-model:checked="gameAtLogin">游戏已停在登录页面</NCheckbox>
         <NCheckbox v-model:checked="noOtherCapture">未运行其他抓包工具</NCheckbox>
         <p class="capture-hint">开始后 Windows 将请求管理员授权，请选择“是”。在出现“请登录游戏”提示前，请勿登录。</p>
+        <p class="capture-hint">建议完全退出游戏、重新启动后停在登录页。在游戏里“返回登录”后直接再登录，有时需要多登录一次才能读出数据。</p>
+        <p class="capture-hint">每个计算器账号的库存相互独立：本次结果只写入「{{ ownerLabel(ownerId) }}」，其他账号不受影响。</p>
       </template>
+
+      <div v-if="pendingOtherResult && ['target', 'prepare'].includes(step)" class="capture-pending" role="status" data-testid="capture-pending-other">
+        <span>「{{ pendingOtherResult.label }}」还有一份未入库的抓包结果（{{ pendingOtherResult.count }} 张）。开始新的采集后，这份结果会被替换。</span>
+        <button type="button" class="capture-link" :disabled="capture.busy" @click="reviewPendingResult(pendingOtherResult.ownerId)">
+          切换到「{{ pendingOtherResult.label }}」先入库
+        </button>
+      </div>
 
       <template v-else-if="step === 'authorize'">
         <p class="capture-target">{{ targetLine }}</p>
@@ -275,28 +337,37 @@ onBeforeUnmount(() => {
           <h2 class="capture-title">{{ workingLabel }}</h2>
           <p>无需操作，请稍候。</p>
         </div>
-      </template>
-
-      <template v-else-if="step === 'second'">
-        <p class="capture-target">{{ targetLine }}</p>
-        <h2 class="capture-title">需要再次登录</h2>
-        <p>首次读取的数据需要再次核对，并非错误。</p>
-        <ol class="capture-list">
-          <li>完全退出游戏，重新启动并停在登录页面。</li>
-          <li>两次登录之间不要获取、分解、强化、穿戴、锁定或解锁驱动盘，也不要更换游戏版本。</li>
-          <li>开始后，等再次出现“请登录游戏”提示时再登录。</li>
-        </ol>
-        <NCheckbox v-model:checked="secondConfirmed">同一游戏账号与版本，库存未变化，游戏已停在登录页面</NCheckbox>
+        <p v-if="captureStalled" class="capture-stalled-hint" role="status" data-testid="capture-stalled-hint">
+          已经登录但超过 1 分钟仍没读到驱动盘数据。如果游戏刚更新了版本，抓包可能还没适配新版本，会在 3 分钟时超时结束；可以先取消，改用扫描助手。
+        </p>
       </template>
 
       <template v-else-if="step === 'review'">
         <p class="capture-target">{{ targetLine }}</p>
         <h2 class="capture-title">已读取 {{ capture.task.discCount }} 张驱动盘</h2>
-        <p v-if="!preview">尚未入库。请先预览与本地库存的差异。</p>
+        <fieldset class="capture-import-mode" aria-label="入库方式">
+          <legend>入库方式</legend>
+          <label class="capture-choice capture-import-choice" :class="{ 'is-selected': capture.importMode === 'merge' }">
+            <input type="radio" name="capture-import-mode" value="merge" :checked="capture.importMode === 'merge'"
+              :disabled="capture.busy || !!capture.ownerProblem" @change="run(() => capture.setImportMode('merge'))">
+            <span class="capture-choice-text"><strong>保留已有驱动盘（推荐）</strong><small>添加新读取到的驱动盘，更新等级、锁定等变化；计算器里已有的驱动盘全部保留。</small></span>
+          </label>
+          <label class="capture-choice capture-import-choice" :class="{ 'is-selected': capture.importMode === 'overwrite' }">
+            <input type="radio" name="capture-import-mode" value="overwrite" :checked="capture.importMode === 'overwrite'"
+              :disabled="capture.busy || !!capture.ownerProblem" @change="run(() => capture.setImportMode('overwrite'))">
+            <span class="capture-choice-text"><strong>以本次读取结果为准</strong><small>本次没有读取到的驱动盘（例如已在游戏中分解）会从计算器删除。</small></span>
+          </label>
+        </fieldset>
+        <NAlert v-if="capture.importMode === 'overwrite'" type="warning" :show-icon="false">
+          被删除的驱动盘如果用在套装预设或自选方案里，对应位置会变为空。确认前可先查看变化预览。
+        </NAlert>
+        <p v-if="!preview">尚未入库。点击“预览变化”查看将新增、更新的驱动盘，确认无误后再入库。</p>
         <template v-else>
+          <p class="capture-counts">当前库存 {{ preview.currentCount }} 张 → 入库后 {{ preview.nextCount }} 张</p>
           <div class="capture-numbers">
             <div><strong class="is-added">{{ preview.summary.added }}</strong><span>新增</span></div>
             <div><strong class="is-updated">{{ preview.summary.updated }}</strong><span>更新</span></div>
+            <div><strong class="is-removed">{{ preview.summary.removed ?? 0 }}</strong><span>移除</span></div>
             <div><strong>{{ preview.summary.skipped }}</strong><span>无变化</span></div>
           </div>
           <div v-if="preview.summary.sourceMerged || preview.summary.conflicts" class="capture-tags">
@@ -304,7 +375,7 @@ onBeforeUnmount(() => {
             <NTag v-if="preview.summary.conflicts" type="warning">待确认 {{ preview.summary.conflicts }}</NTag>
           </div>
           <NAlert v-for="warning in preview.warnings" :key="warning" type="warning">{{ warning }}</NAlert>
-          <DriveDiscConflictResolver :conflicts="capture.plan.conflicts" :resolutions="capture.draft.resolutions"
+          <DriveDiscConflictResolver v-if="!preview.captureOverwrite" :conflicts="capture.plan.conflicts" :resolutions="capture.draft.resolutions"
             :disabled="capture.busy || !!capture.ownerProblem" :meta="catalog.meta" @resolve="resolution => run(() => capture.resolve(resolution))" />
           <button v-if="changedRows.length" type="button" class="capture-link" :aria-expanded="showDetails" @click="showDetails = !showDetails">
             {{ showDetails ? '收起变化明细' : `查看变化明细（共 ${changedRows.length} 条）` }}
@@ -312,19 +383,20 @@ onBeforeUnmount(() => {
           <div v-if="showDetails" class="capture-differences">
             <p v-if="changedRows.length > 30" class="capture-hint">仅展示前 30 条。</p>
             <article v-for="row in changedRows.slice(0, 30)" :key="row.key">
-              <strong>{{ row.kind }} · {{ row.after.setName }} · {{ row.after.partition }} 号位</strong>
+              <strong>{{ row.kind }} · {{ (row.after ?? row.before).setName }} · {{ (row.after ?? row.before).partition }} 号位</strong>
               <span v-if="row.before">原记录：等级 {{ row.before.level }}，{{ row.before.locked ? '游戏已锁定' : '游戏未锁定' }}，{{ statText(row.before.mainStat) }}；{{ row.before.subStats.map(statText).join('、') }}</span>
-              <span>本次：等级 {{ row.after.level }}，{{ row.after.locked ? '游戏已锁定' : '游戏未锁定' }}，{{ statText(row.after.mainStat) }}；{{ row.after.subStats.map(statText).join('、') }}</span>
+              <span v-if="row.after">本次：等级 {{ row.after.level }}，{{ row.after.locked ? '游戏已锁定' : '游戏未锁定' }}，{{ statText(row.after.mainStat) }}；{{ row.after.subStats.map(statText).join('、') }}</span>
             </article>
           </div>
-          <p class="capture-hint">仅新增与更新，不删除缺失的驱动盘；配装、角色专属、排除与穿戴关系保持不变。</p>
+          <p v-if="preview.captureOverwrite" class="capture-hint">确认后，当前账号库存将以本次抓包为准；移除旧盘时会清空对应配装槽位，其他账号库存不变。</p>
+          <p v-else class="capture-hint">仅新增与更新，不删除缺失的驱动盘；配装、角色专属、排除与穿戴关系保持不变。</p>
         </template>
       </template>
 
       <template v-else-if="step === 'done'">
         <div class="capture-center">
           <h2 class="capture-title">已导入本地库存</h2>
-          <p v-if="capture.summary">新增 {{ capture.summary.added ?? 0 }}，更新 {{ capture.summary.updated ?? 0 }}。</p>
+          <p v-if="capture.summary">新增 {{ capture.summary.added ?? 0 }}，更新 {{ capture.summary.updated ?? 0 }}，移除 {{ capture.summary.removed ?? 0 }}。</p>
           <p class="capture-hint">再次导入相同驱动盘不会产生重复记录。</p>
         </div>
       </template>
@@ -341,8 +413,8 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <NAlert v-if="capture.ownerProblem && step !== 'failed'" type="warning">{{ capture.ownerProblem }}</NAlert>
-      <NButton v-if="capture.ownerProblem && step !== 'failed' && accounts.owners.some((owner: any) => owner.id === capture.task?.ownerId)"
+      <NAlert v-if="showingTaskProblem" type="warning">{{ capture.ownerProblem }}</NAlert>
+      <NButton v-if="showingTaskProblem && accounts.owners.some((owner: any) => owner.id === capture.task?.ownerId)"
         :disabled="capture.busy" @click="run(() => accounts.switchTo(capture.task.ownerId))">切回采集目标账号</NButton>
       <NAlert v-if="capture.notice" type="info">{{ capture.notice }}</NAlert>
       <NAlert v-if="capture.error" type="error" role="alert">{{ capture.error }}</NAlert>
@@ -352,7 +424,8 @@ onBeforeUnmount(() => {
         <NButton v-if="step === 'target' && introShown" @click="draftStep = 'intro'">上一步</NButton>
         <NButton v-else-if="step === 'prepare'" @click="draftStep = 'target'">上一步</NButton>
         <NButton v-else-if="['authorize', 'login'].includes(step)" :disabled="capture.busy" @click="cancelTask">取消采集</NButton>
-        <NButton v-else-if="step === 'review' && capture.plan" :disabled="capture.busy || !!capture.ownerProblem" @click="run(() => capture.preview())">重新预览</NButton>
+        <NButton v-else-if="step === 'review' && capture.plan && !capture.ownerProblem" :disabled="capture.busy" @click="run(() => capture.preview())">重新预览</NButton>
+        <NButton v-if="step === 'review'" quaternary :disabled="capture.busy" data-testid="capture-discard" @click="discardAndRestart">放弃本次结果，重新采集</NButton>
         <NButton v-else-if="step === 'done'" @click="restart('target')">再次采集</NButton>
         <span class="capture-footer-spacer" />
         <NButton :disabled="capture.busy" @click="close">{{ capture.active ? '取消采集并关闭' : '关闭' }}</NButton>
@@ -362,20 +435,34 @@ onBeforeUnmount(() => {
         <NButton v-else-if="step === 'prepare'" type="primary" :disabled="!canStart" :loading="capture.busy" @click="start">
           {{ switchingAccount ? '切换到所选账号并开始采集' : '开始采集' }}
         </NButton>
-        <NButton v-else-if="step === 'second'" type="primary" :disabled="!secondConfirmed || !!capture.ownerProblem || capture.busy"
-          @click="run(() => capture.continueSecond())">开始第二轮采集</NButton>
         <NButton v-else-if="step === 'review' && !capture.plan" type="primary" :loading="capture.busy"
           :disabled="capture.busy || !!capture.ownerProblem" @click="run(() => capture.preview())">预览变化</NButton>
         <NButton v-else-if="step === 'review'" type="primary" :loading="capture.busy"
-          :disabled="capture.busy || !!capture.ownerProblem || capture.plan.hasUnresolvedConflicts" @click="run(() => capture.confirm())">确认入库</NButton>
+          :disabled="capture.busy || !!capture.ownerProblem || capture.plan.hasUnresolvedConflicts" @click="run(() => capture.confirm())">
+          {{ preview?.captureOverwrite ? '确认覆盖入库' : '确认入库' }}
+        </NButton>
         <NButton v-else-if="step === 'done'" type="primary" @click="emit('update:show', false)">完成</NButton>
         <NButton v-else-if="step === 'failed' && failure" type="primary" :disabled="!!capture.task?.processRunning" @click="failurePrimary">{{ failure.primaryLabel }}</NButton>
+        <NButton v-if="step === 'failed' && failure?.secondaryLabel" quaternary
+          :disabled="!!capture.task?.processRunning" @click="failureAction(failure.secondaryAction)">
+          {{ failure.secondaryLabel }}
+        </NButton>
       </div>
     </template>
   </NModal>
 </template>
 
 <style scoped>
+.capture-stalled-hint {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--app-amber-soft);
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .capture-body { display: grid; gap: 12px; min-width: 0; max-height: 65vh; overflow-y: auto; overflow-wrap: anywhere; }
 .capture-body p { margin: 0; line-height: 1.6; }
 .capture-body label { display: grid; gap: 6px; min-width: 0; }
@@ -405,18 +492,32 @@ onBeforeUnmount(() => {
 .capture-choice:focus-visible, .capture-link:focus-visible { outline: var(--app-focus-ring); }
 .capture-center { display: grid; justify-items: center; gap: 12px; padding: 24px 0; text-align: center; }
 .capture-countdown { color: var(--app-blue); font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.capture-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-@container (max-width: 360px) { .capture-numbers { grid-template-columns: minmax(0, 1fr); } }
+.capture-import-mode { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.capture-import-mode legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.capture-body .capture-import-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.capture-import-choice input { margin: 0; accent-color: var(--app-blue); }
+.capture-choice-text { display: grid; gap: 2px; min-width: 0; }
+.capture-choice-text small { color: var(--app-muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
+.capture-import-choice:has(input:disabled) { cursor: default; opacity: 0.6; }
+.capture-import-choice:has(input:focus-visible) { outline: var(--app-focus-ring); }
+.capture-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@container (max-width: 360px) { .capture-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .capture-numbers div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--app-radius-lg); background: var(--app-panel-muted); }
 .capture-numbers strong { font-size: 26px; color: var(--app-text); }
 .capture-numbers strong.is-added { color: var(--app-green); }
 .capture-numbers strong.is-updated { color: var(--app-blue); }
+.capture-numbers strong.is-removed { color: var(--app-amber-strong); }
 .capture-numbers span { color: var(--app-muted); font-size: 12px; }
 .capture-tags, .capture-diagnostics { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .capture-diagnostics { color: var(--app-muted); font-size: 12px; }
 .capture-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--app-blue); font: inherit; font-size: 13px; cursor: pointer; }
 .capture-safe { padding: 10px 14px; border-radius: var(--app-radius); background: var(--app-green-soft); color: var(--app-green-strong); font-size: 14px; }
 .capture-differences { display: grid; gap: 8px; }
+.capture-pending {
+  display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--app-blue-line);
+  border-radius: var(--app-radius); background: var(--app-blue-soft); color: var(--app-text); font-size: 13px; line-height: 1.6;
+}
+.capture-link:disabled { cursor: default; opacity: 0.6; }
 .capture-differences article { display: grid; gap: 6px; padding: 12px; background: var(--app-panel-muted); border-radius: 8px; }
 .capture-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .capture-footer-spacer { flex: 1; }

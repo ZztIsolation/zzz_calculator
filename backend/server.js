@@ -2553,7 +2553,7 @@ async function routeApi(req, res, pathname, searchParams) {
                 sendSameOriginJson(res, 200, { ok: true, ...await driveCapture.status() })
                 return
             }
-            const match = pathname.match(/^\/api\/drive-capture\/([0-9a-f-]+)\/(cancel|continue|result)$/)
+            const match = pathname.match(/^\/api\/drive-capture\/([0-9a-f-]+)\/(cancel|result)$/)
             if (req.method === "GET" && match?.[2] === "result") {
                 sendSameOriginJson(res, 200, { ok: true, ...await driveCapture.result(match[1]) })
                 return
@@ -2565,8 +2565,7 @@ async function routeApi(req, res, pathname, searchParams) {
             const input = JSON.parse(await readBody(req, 8192) || "{}")
             const task = pathname === "/api/drive-capture"
                 ? await driveCapture.start(input)
-                : match?.[2] === "cancel" ? await driveCapture.cancel(match[1])
-                    : match?.[2] === "continue" ? await driveCapture.continueSecond(match[1]) : null
+                : match?.[2] === "cancel" ? await driveCapture.cancel(match[1]) : null
             sendSameOriginJson(res, task ? 200 : 404, { ok: Boolean(task), task })
         } catch (error) {
             sendSameOriginJson(res, error.status ?? 400, { ok: false, code: error.code ?? "CAPTURE_REQUEST_FAILED", error: error.message })

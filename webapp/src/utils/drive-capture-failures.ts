@@ -1,5 +1,5 @@
 // 抓包失败按“下一步该做什么”归类：每类只给一个主操作，错误码退为诊断信息。
-export type CaptureFailureCategory = "retry" | "environment" | "pairing" | "unsupported" | "decode"
+export type CaptureFailureCategory = "retry" | "relogin" | "environment" | "pairing" | "unsupported" | "decode"
 
 export interface CaptureFailureGuide {
   category: CaptureFailureCategory
@@ -7,10 +7,13 @@ export interface CaptureFailureGuide {
   description: string
   primaryLabel: string
   primaryAction: "restart" | "scan"
+  secondaryLabel?: string
+  secondaryAction?: "restart" | "scan"
 }
 
 export const CAPTURE_FAILURE_CODES: Record<CaptureFailureCategory, readonly string[]> = {
   retry: ["UAC_REJECTED", "TASK_TIMEOUT", "RESPONSE_TIMEOUT", "CONFIRM_TIMEOUT", "SERVICE_LOST", "SERVICE_RESTARTED", "PROCESS_EXITED"],
+  relogin: ["RECOVERY_UNAVAILABLE"],
   environment: ["CAPTURE_BUSY", "CAPTURE_PERMISSION", "CAPTURE_FAILED", "START_FAILED", "CAPTURE_MUTEX_FAILED", "TASK_IO", "RESULT_WRITE"],
   pairing: ["PAIRING_FAILED"],
   unsupported: ["VERSION_MAPPING", "SMALL_INVENTORY_UNSUPPORTED", "EMPTY_INVENTORY"],
@@ -41,14 +44,31 @@ export const CAPTURE_ERROR_DETAILS: Record<string, string> = {
   SERVICE_LOST: "本地服务连接中断，采集已停止。",
   SERVICE_RESTARTED: "本地服务已重启，本次任务已作废。",
   PROCESS_EXITED: "采集进程已退出，未交付本次结果。",
+  RECOVERY_UNAVAILABLE: "这次登录没有带完整的加密握手（常见于在游戏里返回登录页后直接再登录），单靠这一次无法解密。",
 }
 
 const GUIDES: Record<CaptureFailureCategory, Omit<CaptureFailureGuide, "category">> = {
   retry: { title: "本次采集未完成", description: "未在时限内完成授权或登录，可直接重新开始。", primaryLabel: "重新开始", primaryAction: "restart" },
   environment: { title: "采集环境需要处理", description: "本机环境阻止了采集，处理后可重新开始。", primaryLabel: "已处理，重新开始", primaryAction: "restart" },
   pairing: { title: "两次登录数据不一致", description: "两次登录之间账号、版本或库存发生了变化，需要重新采集。", primaryLabel: "重新采集", primaryAction: "restart" },
-  unsupported: { title: "当前情况暂不支持抓包", description: "并非操作问题，本次无法通过抓包读取，可改用扫描助手。", primaryLabel: "改用扫描助手", primaryAction: "scan" },
+  unsupported: {
+    title: "当前任务未能完成抓包",
+    description: "导出器没有交付可入库的数据。可以重新开始一次，或改用扫描助手。",
+    primaryLabel: "重新开始抓包",
+    primaryAction: "restart",
+    secondaryLabel: "改用扫描助手",
+    secondaryAction: "scan",
+  },
   decode: { title: "数据解析失败", description: "本次数据未能解析，可重新开始。", primaryLabel: "重新开始", primaryAction: "restart" },
+  // 这次登录的数据已保存；再登录一次时会自动与它配对解密
+  relogin: {
+    title: "还需要再登录一次",
+    description: "这次登录的数据已保存。请保持驱动盘不变，点“再登录一次”并按提示重新登录游戏，会自动和这次的数据配对完成。完全退出游戏再启动，成功率最高。",
+    primaryLabel: "再登录一次",
+    primaryAction: "restart",
+    secondaryLabel: "改用扫描助手",
+    secondaryAction: "scan",
+  },
 }
 
 const CATEGORY_BY_CODE = new Map(Object.entries(CAPTURE_FAILURE_CODES)
@@ -58,11 +78,15 @@ export function captureFailureCategory(code: string | null | undefined): Capture
   return CATEGORY_BY_CODE.get(String(code ?? "")) ?? "retry"
 }
 
-// 解析类失败连续出现时不再建议重试，改为引导扫描助手。
-export function captureFailureGuide(code: string | null | undefined, decodeFailures = 0): CaptureFailureGuide {
+// repeats：本次打开面板以来同一类失败出现的次数（含本次）。
+// 解析类连续失败改为引导扫描助手；需要再登录的情况连续失败，说明两次之间库存可能变了。
+export function captureFailureGuide(code: string | null | undefined, repeats = 0): CaptureFailureGuide {
   const category = captureFailureCategory(code)
   const guide = { category, ...GUIDES[category] }
-  if (category === "decode" && decodeFailures >= 2) {
+  if (category === "relogin" && repeats >= 2) {
+    return { ...guide, description: "两次登录的数据仍未能配对，可能两次之间驱动盘有变化。请完全退出游戏、重新启动并停在登录页，再登录一次；保持驱动盘不变即可。" }
+  }
+  if (category === "decode" && repeats >= 2) {
     return { ...guide, description: "数据连续两次未能解析，建议改用扫描助手。", primaryLabel: "改用扫描助手", primaryAction: "scan" }
   }
   return guide
