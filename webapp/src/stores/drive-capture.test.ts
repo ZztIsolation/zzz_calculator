@@ -5,6 +5,7 @@ import { useAccountStore } from "./account"
 import { useCatalogStore } from "./catalog"
 import { useInventoryStore } from "./inventory"
 import { loadUserDriveDiscStoreFresh, saveUserDriveDiscStore } from "@runtime/local-store.js"
+import { commitDriveDiscImportPlan, previewLastDriveDiscImportUndo } from "@runtime/drive-disc-import-transaction"
 import fixture from "../../../tests/fixtures/drive-capture-v1.json"
 
 let task: any
@@ -66,6 +67,45 @@ describe("capture browser import transaction", () => {
     await store.confirm()
     expect((await loadUserDriveDiscStoreFresh()).driveDiscs).toHaveLength(1)
   })
+  it.each(["merge", "overwrite"] as const)("blocks switched/deleted owners before and after preview (%s)", async mode => {
+    const store = useDriveCaptureStore()
+    await store.refresh()
+    store.importMode = mode
+    await store.refresh()
+    await useAccountStore().switchTo("alt")
+    await expect(store.preview()).rejects.toThrow("切回")
+    await useAccountStore().switchTo("default")
+    await store.preview()
+    await useAccountStore().switchTo("alt")
+    await expect(store.confirm()).rejects.toThrow("切回")
+    expect((await loadUserDriveDiscStoreFresh()).driveDiscs).toHaveLength(0)
+    await useAccountStore().remove("default")
+    await expect(store.preview()).rejects.toThrow("删除")
+  })
+  it.each(["merge", "overwrite"] as const)("invalidates a stale preview without discarding the capture (%s)", async mode => {
+    const store = useDriveCaptureStore()
+    await store.refresh()
+    store.importMode = mode
+    await store.refresh(); await store.preview()
+    const current = await loadUserDriveDiscStoreFresh()
+    current.driveDiscs.push({ ...copy(fixture.driveDiscs[0]), id: "unrelated-disc", ownerId: "default", level: 12 })
+    await saveUserDriveDiscStore(current)
+    await expect(store.confirm()).rejects.toThrow("变化")
+    expect(store.plan).toBeNull()
+    expect(store.task.phase).toBe("ready")
+    expect(store.imported).toBe(false)
+  })
+  it.each(["merge", "overwrite"] as const)("retains the capture and never claims success after a commit failure (%s)", async mode => {
+    const store = useDriveCaptureStore()
+    await store.refresh()
+    store.importMode = mode
+    await store.refresh(); await store.preview()
+    vi.spyOn(useInventoryStore(), "commitFrozenImport").mockRejectedValueOnce(new Error("disk full"))
+    await expect(store.confirm()).rejects.toThrow("disk full")
+    expect(store.imported).toBe(false)
+    expect(store.task.phase).toBe("ready")
+    expect((await loadUserDriveDiscStoreFresh()).driveDiscs).toHaveLength(0)
+  })
   it("rejects a result for another frozen owner", async () => {
     const store = useDriveCaptureStore()
     await store.refresh()
@@ -73,6 +113,57 @@ describe("capture browser import transaction", () => {
     await expect(store.preview()).rejects.toThrow("不一致")
     expect(store.plan).toBeNull()
   })
-
+  it("previews full capture replacement, clears deleted references and can undo the confirmed overwrite", async () => {
+    const old = { ...copy(fixture.driveDiscs[0]), id: "scanner-old", ownerId: "default", source: { type: "zzz-scanner", sequence: 7 } }
+    const missing = { ...copy(old), id: "manual-missing", level: 12, source: { type: "manual" } }
+    const other = { ...copy(old), id: "other-disc", ownerId: "alt" }
+    const initial = { ...base(), driveDiscs: [old, missing, other], driveDiscLoadouts: [
+      { id: "main-loadout", ownerId: "default", driveDiscIdsBySlot: { 6: old.id } },
+      { id: "alt-loadout", ownerId: "alt", driveDiscIdsBySlot: { 6: other.id } },
+    ] }
+    await saveUserDriveDiscStore(initial)
+    const before = await loadUserDriveDiscStoreFresh()
+    const store = useDriveCaptureStore()
+    await store.refresh(); await store.preview()
+    expect(store.importMode).toBe("merge")
+    expect(store.plan.hasUnresolvedConflicts).toBe(true)
+    const mergePlan = store.plan
+    await store.setImportMode("overwrite")
+    expect(store.plan).not.toBe(mergePlan)
+    expect(store.plan.preview.captureOverwrite).toBe(true)
+    expect(store.draft.options.removeMissing).toBe(true)
+    expect(store.plan.preview.currentCount).toBe(2)
+    expect(store.plan.preview.nextCount).toBe(1)
+    expect(store.plan.summary.removed).toBe(2)
+    expect(store.plan.hasUnresolvedConflicts).toBe(false)
+    expect(await loadUserDriveDiscStoreFresh()).toEqual(before)
+    await store.confirm()
+    const persisted = await loadUserDriveDiscStoreFresh()
+    expect(persisted.driveDiscs.filter((disc: any) => disc.ownerId === "default").map((disc: any) => disc.id)).toEqual([fixture.driveDiscs[0].id])
+    expect(persisted.driveDiscs.find((disc: any) => disc.id === other.id)).toEqual(before.driveDiscs.find((disc: any) => disc.id === other.id))
+    expect(persisted.driveDiscLoadouts.find((row: any) => row.id === "main-loadout").driveDiscIdsBySlot).toEqual({})
+    expect(persisted.driveDiscLoadouts.find((row: any) => row.id === "alt-loadout")).toEqual(before.driveDiscLoadouts.find((row: any) => row.id === "alt-loadout"))
+    const undo = await previewLastDriveDiscImportUndo("default")
+    await commitDriveDiscImportPlan(undo)
+    const restored = await loadUserDriveDiscStoreFresh()
+    expect(restored.driveDiscs).toEqual(before.driveDiscs)
+    expect(restored.driveDiscLoadouts).toEqual(before.driveDiscLoadouts)
+  })
+  it("keeps a failed mode-change preview uncommittable and resets the mode for a new capture", async () => {
+    const store = useDriveCaptureStore()
+    await store.refresh(); await store.preview()
+    vi.spyOn(useInventoryStore(), "createFrozenImportPlan").mockRejectedValueOnce(new Error("preview failed"))
+    await expect(store.setImportMode("overwrite")).rejects.toThrow("preview failed")
+    expect(store.plan).toBeNull()
+    expect(store.draft).toBeNull()
+    expect((await loadUserDriveDiscStoreFresh()).driveDiscs).toHaveLength(0)
+    await store.setImportMode("merge")
+    expect(store.plan.preview.captureOverwrite).toBe(false)
+    await store.setImportMode("overwrite")
+    task = { ...task, id: "cccccccc-cccc-4ccc-cccc-cccccccccccc" }
+    await store.refresh()
+    expect(store.importMode).toBe("merge")
+    expect(store.plan).toBeNull()
+  })
 
 })

@@ -20,7 +20,6 @@ import {
 } from "@runtime/drive-disc-import-transaction"
 import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
 import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
-import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "@core/driveDiscAnalysis-core.js"
 import { ScannerBridge } from "@runtime/scanner-bridge.js"
 import { loadScannerPreferences, saveScannerPreferences, type ScannerPreferences } from "@runtime/scanner-preferences"
 import {
@@ -50,6 +49,10 @@ const SCAN_CLIENTS = {
   cloud: {
     processName: "Zenless Zone Zero Cloud",
     visualProfileClient: "cloud",
+  },
+  beta: {
+    processName: "ZenlessZoneZeroBeta",
+    visualProfileClient: "local",
   },
 } as const
 
@@ -749,10 +752,11 @@ export const useInventoryStore = defineStore("inventory", {
       return freezeDriveDiscInventoryImportPlan(inventoryPlan, {
         transactionId: globalThis.crypto?.randomUUID?.(),
         requireCurrentOwner: Boolean(draft.options.captureImport),
+        recordUndo: !draft.options.captureImport || Boolean(draft.options.captureOverwrite),
       })
     },
-    async previewImportPayload(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null) {
-      const draft = this.createImportDraft(payload, removeMissing, sourcePath, removeMissingRarities)
+    async previewImportPayload(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null, ownerId?: string) {
+      const draft = this.createImportDraft(payload, removeMissing, sourcePath, removeMissingRarities, ownerId)
       const plan = await this.createFrozenImportPlan(draft)
       this.importDraft = draft
       this.importResolutions = {}
@@ -907,15 +911,6 @@ export const useInventoryStore = defineStore("inventory", {
       this.scanMessage = this.scanConnected ? "已放弃本次扫描结果，可以重新扫描" : "已放弃本次扫描结果"
       this.scanProgressText = this.scanMessage
     },
-    analyze(catalog: any, input: any, view: "diff" | "substats" | "gains" = "diff") {
-      if (view === "substats") {
-        return analyzeDriveDiscSubstats(catalog, input)
-      }
-      if (view === "gains") {
-        return analyzeDriveDiscStatGains(catalog, input)
-      }
-      return analyzeDriveDiscStatDiffs(catalog, input)
-    },
     ensureScannerBridge() {
       scanner = scanner ?? new ScannerBridge()
       return scanner
@@ -948,7 +943,7 @@ export const useInventoryStore = defineStore("inventory", {
         return
       }
       const session = createScanTelemetrySession({
-        client: this.scanClient,
+        client: SCAN_CLIENTS[this.scanClient].visualProfileClient,
         settings: {
           rarities: this.selectedScanRarities(),
           maxItems: Number(this.scanMaxItems) || 0,
@@ -1777,7 +1772,7 @@ export const useInventoryStore = defineStore("inventory", {
         this.scanTerminalHandledNonce = -1
         lastFailureTelemetryKey = ""
         activeScanTelemetry = createScanTelemetrySession({
-          client: request.client,
+          client: client.visualProfileClient,
           settings: {
             rarities,
             maxItems: request.maxItems,
@@ -1792,14 +1787,13 @@ export const useInventoryStore = defineStore("inventory", {
           processName: client.processName,
           visualProfileClient: client.visualProfileClient,
           visualProfileQuality: "current",
-          // Cloud templates misclassified a live 1080p substat; use verified ordinary OCR.
-          fastMode: request.client !== "cloud",
+          fastMode: true,
           captureMode: "dxgi",
           profileRouting: "strict",
-          overlapConflictMode: request.client === "cloud" ? "recheck" : "recover",
+          overlapConflictMode: "recover",
           panelAcceptMode: "safe",
-          panelStabilityMode: request.client === "cloud" ? "panel" : "text-core",
-          scrollAcceptMode: request.client === "cloud" ? "safe" : "early-one-row",
+          panelStabilityMode: "text-core",
+          scrollAcceptMode: "early-one-row",
           postScrollPanelAcceptMode: "safe",
           panelMinAcceptFloorMs: 120,
         })

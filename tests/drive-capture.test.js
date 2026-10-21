@@ -67,6 +67,156 @@ test("equal attributes with different item IDs stay distinct; legacy identity re
     assert.equal(separate.nextStore.driveDiscs.length, 2)
 })
 
+test("capture overwrite keeps confirmed local identity and removes missing discs of every rarity only for its owner", () => {
+    const input = payload()
+    const store = buildScannerImportPlan(createEmptyInventoryStore(), input, options).nextStore
+    const confirmed = store.driveDiscs[0]
+    confirmed.id = "my-local-disc"
+    confirmed.equippedBy = "hoshimi_miyabi"
+    confirmed.reservedForAgentId = "hoshimi_miyabi"
+    confirmed.excludedForAgentIds = ["ellen_joe"]
+    const missing = ["S", "A", "B"].map(rarity => ({
+        ...structuredClone(input.driveDiscs[0]), id: `old-${rarity}`, ownerId: "default", rarity,
+        level: 0, maxLevel: { S: 15, A: 12, B: 9 }[rarity], source: { type: "manual" },
+    }))
+    const otherDisc = { ...structuredClone(missing[0]), ownerId: "other" }
+    store.owners.push({ id: "other", label: "Other" })
+    store.driveDiscs.push(...missing, otherDisc)
+    store.driveDiscLoadouts = [
+        { id: "mine", ownerId: "default", driveDiscIdsBySlot: { 6: confirmed.id } },
+        { id: "theirs", ownerId: "other", driveDiscIdsBySlot: { 6: otherDisc.id } },
+    ]
+    const before = normalizeInventoryStore(store)
+    const beforeSnapshot = structuredClone(before)
+    input.driveDiscs[0].locked = false
+    input.driveDiscs[0].level = 12
+    const plan = buildScannerImportPlan(before, input, {
+        ...options, captureOverwrite: true, removeMissingRarities: ["S"],
+    })
+    assert.equal(plan.hasUnresolvedConflicts, false)
+    assert.equal(plan.preview.captureOverwrite, true)
+    assert.equal(plan.preview.removeMissing, true)
+    assert.equal(plan.preview.removeMissingRarities, null)
+    assert.equal(plan.preview.nextCount, 1)
+    assert.equal(plan.summary.added, 0)
+    assert.equal(plan.summary.updated, 1)
+    assert.equal(plan.summary.removed, 3)
+    assert.deepEqual(new Set(plan.deletedDriveDiscIds), new Set(missing.map(disc => disc.id)))
+    const after = plan.nextStore.driveDiscs.find(disc => disc.ownerId === "default")
+    assert.equal(after.id, "my-local-disc")
+    assert.equal(after.level, 12)
+    assert.equal(after.locked, false)
+    for (const field of ["equippedBy", "reservedForAgentId", "excludedForAgentIds"]) {
+        assert.deepEqual(after[field], before.driveDiscs[0][field])
+    }
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts, before.driveDiscLoadouts)
+    assert.deepEqual(plan.nextStore.driveDiscs.filter(disc => disc.ownerId === "other"), before.driveDiscs.filter(disc => disc.ownerId === "other"))
+    assert.deepEqual(before, beforeSnapshot)
+})
+
+test("capture overwrite replaces unverified same-ID records without inheriting restrictions or references", () => {
+    const input = payload()
+    const oldId = input.driveDiscs[0].id
+    const legacy = {
+        ...structuredClone(input.driveDiscs[0]), ownerId: "default", source: { type: "manual" },
+        equippedBy: "hoshimi_miyabi", reservedForAgentId: "hoshimi_miyabi", excludedForAgentIds: ["ellen_joe"],
+    }
+    const store = normalizeInventoryStore({
+        ...createEmptyInventoryStore(), driveDiscs: [legacy],
+        driveDiscLoadouts: [{ id: "mine", ownerId: "default", driveDiscIdsBySlot: { 6: oldId }, idsBySlot: { 6: oldId } }],
+    })
+    const selection = {
+        version: 2, currentOwnerId: "default", byOwner: {
+            default: { byAgent: { miyabi: { manualDriveDiscIdsBySlot: { 6: oldId }, manualDriveDiscsBySlot: { 6: oldId }, driveDiscIdsBySlot: { 6: oldId } } } },
+            other: { byAgent: { ellen: { manualDriveDiscIdsBySlot: { 6: oldId } } } },
+        },
+    }
+    const plan = buildScannerImportPlan(store, input, { ...options, captureOverwrite: true })
+    assert.equal(plan.hasUnresolvedConflicts, false)
+    assert.equal(plan.summary.added, 1)
+    assert.equal(plan.summary.removed, 1)
+    assert.equal(plan.nextStore.driveDiscs.length, 1)
+    const replacement = plan.nextStore.driveDiscs[0]
+    assert.notEqual(replacement.id, oldId)
+    assert.equal(replacement.equippedBy, null)
+    assert.equal(replacement.reservedForAgentId ?? null, null)
+    assert.deepEqual(replacement.excludedForAgentIds, [])
+    assert.deepEqual(plan.driveDiscIdRemap, {})
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts[0].driveDiscIdsBySlot, {})
+    const transaction = buildDriveDiscImportTransactionPlan({
+        kind: "calculatorJson", ownerId: "default", store, nextStore: plan.nextStore,
+        buildSelection: selection, legacySelection: selection,
+        deletedDriveDiscIds: plan.deletedDriveDiscIds, driveDiscIdRemap: plan.driveDiscIdRemap,
+    })
+    assert.deepEqual(transaction.nextStore.driveDiscLoadouts[0].idsBySlot, {})
+    assert.equal(transaction.nextStore.driveDiscLoadouts[0].status, "incomplete")
+    for (const document of [transaction.nextBuildSelection, transaction.nextLegacySelection]) {
+        for (const field of ["manualDriveDiscIdsBySlot", "manualDriveDiscsBySlot", "driveDiscIdsBySlot"]) {
+            assert.deepEqual(document.byOwner.default.byAgent.miyabi[field], {})
+        }
+        assert.deepEqual(document.byOwner.other, selection.byOwner.other)
+    }
+    assert.equal(driveDiscImportBaseMatches({ store, buildSelection: selection, legacySelection: selection, journal: transaction.journal }), true)
+    const changedStore = structuredClone(store)
+    changedStore.driveDiscs[0].locked = !changedStore.driveDiscs[0].locked
+    assert.equal(driveDiscImportBaseMatches({ store: changedStore, buildSelection: selection, legacySelection: selection, journal: transaction.journal }), false)
+})
+
+test("capture overwrite deletes duplicate historical strong identities and clears only deleted references", () => {
+    const input = payload()
+    const store = buildScannerImportPlan(createEmptyInventoryStore(), input, options).nextStore
+    const first = store.driveDiscs[0]
+    first.id = "canonical"
+    first.createdAt = "2026-10-19T00:00:00.000Z"
+    const duplicate = { ...structuredClone(first), id: input.driveDiscs[0].id, createdAt: "2026-10-20T00:00:00.000Z" }
+    store.driveDiscs.push(duplicate)
+    store.driveDiscLoadouts = [
+        { id: "canonical-build", ownerId: "default", driveDiscIdsBySlot: { 6: first.id } },
+        { id: "duplicate-build", ownerId: "default", driveDiscIdsBySlot: { 6: duplicate.id } },
+    ]
+    const plan = buildScannerImportPlan(store, input, { ...options, captureOverwrite: true })
+    assert.equal(plan.summary.historicalDuplicates, 1)
+    assert.equal(plan.summary.removed, 1)
+    assert.deepEqual(plan.nextStore.driveDiscs.map(disc => disc.id), [first.id])
+    assert.deepEqual(plan.driveDiscIdRemap, {})
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts[0].driveDiscIdsBySlot, { 6: first.id })
+    assert.deepEqual(plan.nextStore.driveDiscLoadouts[1].driveDiscIdsBySlot, {})
+    assert.ok(plan.preview.warnings.every(warning => !warning.includes("未新增或删除历史记录")))
+})
+
+test("capture overwrite keeps equal-content game IDs distinct and is repeatable without legacy conflicts", () => {
+    const input = payload()
+    input.driveDiscs.push({ ...structuredClone(input.driveDiscs[0]), id: "10000000000000002" })
+    const store = {
+        ...createEmptyInventoryStore(), driveDiscs: [
+            { ...structuredClone(input.driveDiscs[0]), id: "scanner-old", ownerId: "default", source: { type: "zzz-scanner", sequence: 7 } },
+        ],
+    }
+    const first = buildScannerImportPlan(store, input, { ...options, captureOverwrite: true })
+    assert.equal(first.hasUnresolvedConflicts, false)
+    assert.equal(first.summary.added, 2)
+    assert.equal(first.summary.removed, 1)
+    assert.deepEqual(first.nextStore.driveDiscs.map(disc => disc.provenance.calculatorJson.sourceRecordId), input.driveDiscs.map(disc => disc.id))
+    const repeat = buildScannerImportPlan(first.nextStore, input, { ...options, captureOverwrite: true })
+    assert.equal(repeat.hasUnresolvedConflicts, false)
+    assert.equal(repeat.summary.added, 0)
+    assert.equal(repeat.summary.removed, 0)
+    assert.equal(repeat.summary.updated, 0)
+    assert.equal(repeat.nextStore.driveDiscs.length, 2)
+})
+
+test("capture overwrite is rejected for empty captures and ordinary native import sources", () => {
+    for (const mutate of [
+        input => { input.driveDiscs = [] },
+        input => { input.sourceAccount.label = "ordinary-backup" },
+        input => { input.sourceAccount.id = "unverified-account" },
+    ]) {
+        const input = payload(); mutate(input)
+        assert.throws(() => buildScannerImportPlan(createEmptyInventoryStore(), input, { ...options, captureOverwrite: true }), /覆盖库存/)
+    }
+    assert.throws(() => buildScannerImportPlan(createEmptyInventoryStore(), payload(), { ...options, captureImport: false, captureOverwrite: true }), /覆盖库存/)
+})
+
 test("capture rejects unsupported versions, sets, stats, units, numbers and duplicate item IDs", () => {
     for (const mutate of [
         x => { x.version = 2 }, x => { x.driveDiscs = [] },

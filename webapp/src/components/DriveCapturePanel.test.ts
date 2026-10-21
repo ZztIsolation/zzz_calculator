@@ -45,6 +45,78 @@ const button = (wrapper: any, label: string) => {
 }
 
 describe("DriveCapturePanel wizard", () => {
+  it("invalidates the old preview while switching to overwrite and requires the new preview before confirmation", async () => {
+    task = { id: "eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee", ownerId: "default", ownerLabel: "主账号", declaredUid: "", phase: "ready", discCount: 1 }
+    const wrapper = await mountPanel()
+    const capture = useDriveCaptureStore()
+    const plan = (captureOverwrite: boolean) => ({
+      preview: { captureOverwrite, currentCount: 2, nextCount: captureOverwrite ? 1 : 3,
+        summary: { added: 1, updated: 0, skipped: 0, removed: captureOverwrite ? 2 : 0 }, warnings: [] },
+      conflicts: [], hasUnresolvedConflicts: false,
+    })
+    capture.draft = { resolutions: {} }
+    capture.plan = plan(false)
+    await flushPromises()
+    expect((wrapper.get('input[value="merge"]').element as HTMLInputElement).checked).toBe(true)
+    expect(button(wrapper, "确认入库").exists()).toBe(true)
+
+    let finishPreview!: () => void
+    const preview = vi.spyOn(capture, "preview").mockImplementation(async () => {
+      capture.busy = true
+      await new Promise<void>(resolve => { finishPreview = resolve })
+      capture.draft = { resolutions: {} }
+      capture.plan = plan(capture.importMode === "overwrite")
+      capture.busy = false
+    })
+    const confirm = vi.spyOn(capture, "confirm").mockResolvedValue(undefined)
+    await wrapper.get('input[value="overwrite"]').setValue(true)
+    await flushPromises()
+    expect(preview).toHaveBeenCalledOnce()
+    expect(capture.plan).toBeNull()
+    expect(wrapper.findAll("button").some(item => item.text().trim().startsWith("确认"))).toBe(false)
+    expect(wrapper.text()).toContain("对应位置会变为空")
+
+    finishPreview()
+    await flushPromises()
+    expect(wrapper.text()).toContain("当前库存 2 张 → 入库后 1 张")
+    expect((wrapper.get('input[value="overwrite"]').element as HTMLInputElement).checked).toBe(true)
+    await button(wrapper, "确认覆盖入库").trigger("click")
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it("renders removed discs without an after record and takes the confirmation label from the frozen preview", async () => {
+    task = { id: "ffffffff-ffff-4fff-ffff-ffffffffffff", ownerId: "default", ownerLabel: "主账号", declaredUid: "", phase: "ready", discCount: 1 }
+    const wrapper = await mountPanel()
+    const capture = useDriveCaptureStore()
+    capture.draft = { resolutions: {} }
+    capture.plan = {
+      preview: { captureOverwrite: true, currentCount: 2, nextCount: 1,
+        summary: { added: 0, updated: 0, skipped: 1, removed: 1 }, warnings: [],
+        removed: [{ id: "old-disc", setName: "摇摆爵士", partition: 2, level: 15, locked: false,
+          mainStat: { stat: "atkFlat", value: 316, mode: "flat" }, subStats: [] }],
+      },
+      conflicts: [], hasUnresolvedConflicts: false,
+    }
+    await flushPromises()
+    expect(capture.importMode).toBe("merge")
+    expect(button(wrapper, "确认覆盖入库").exists()).toBe(true)
+    await button(wrapper, "查看变化明细（共 1 条）").trigger("click")
+    const removedRow = wrapper.get(".capture-differences article")
+    expect(removedRow.text()).toContain("移除 · 摇摆爵士 · 2 号位")
+    expect(removedRow.text()).toContain("原记录：等级 15")
+    expect(removedRow.text()).not.toContain("本次：")
+    expect(wrapper.get(".is-removed").text()).toBe("1")
+
+    capture.summary = { added: 0, updated: 0, removed: 1 }
+    capture.importedTaskId = task.id
+    await flushPromises()
+    expect(stepOf(wrapper)).toBe("done")
+    expect(wrapper.text()).toContain("新增 0，更新 0，移除 1")
+    wrapper.unmount()
+  })
+
   it("shows the introduction once and skips it after it is dismissed", async () => {
     const first = await mountPanel()
     expect(stepOf(first)).toBe("intro")

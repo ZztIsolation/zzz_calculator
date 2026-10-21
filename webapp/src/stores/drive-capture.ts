@@ -28,7 +28,7 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
   state: () => ({
     available: false, supportedClient: "国服正式 Windows PC · CNPRODWin3.3.0", loaded: false,
     task: null as any, busy: false, error: "", notice: "", draft: null as any, plan: null as any,
-    importedTaskId: "", summary: null as any,
+    importedTaskId: "", summary: null as any, importMode: "merge" as "merge" | "overwrite",
   }),
   getters: {
     active: state => Boolean(state.task && (!TERMINAL.includes(state.task.phase) || state.task.processRunning)),
@@ -55,7 +55,7 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
     },
     async refresh() {
       const response = await captureRequest()
-      if (this.task?.id !== response.task?.id) { this.draft = null; this.plan = null; this.summary = null }
+      if (this.task?.id !== response.task?.id) { this.draft = null; this.plan = null; this.summary = null; this.importMode = "merge" }
       this.available = response.available
       this.supportedClient = response.supportedClient
       this.task = response.task
@@ -82,6 +82,7 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
         const owner = store.owners.find((entry: any) => entry.id === ownerId)
         const response = await captureRequest("", { ownerId, ownerLabel: owner.label, declaredUid })
         this.task = response.task
+        this.importMode = "merge"
         this.draft = null
         this.plan = null
         this.summary = null
@@ -97,6 +98,13 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
       if (!this.task || this.busy) return
       this.task = (await captureRequest(`/${this.task.id}/cancel`, {})).task
     },
+    async setImportMode(mode: "merge" | "overwrite") {
+      if (this.busy || !["merge", "overwrite"].includes(mode) || this.importMode === mode) return
+      this.importMode = mode
+      this.invalidatePreview()
+      this.error = ""
+      if (this.task?.phase === "ready") await this.preview()
+    },
     async preview() {
       if (this.busy || this.task?.phase !== "ready") return
       this.busy = true
@@ -104,13 +112,14 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
       this.plan = null
       try {
         const task = { ...this.task }
+        const overwrite = this.importMode === "overwrite"
         assertCaptureOwner(await loadUserDriveDiscStoreFresh(), task.ownerId)
         const response = await captureRequest(`/${task.id}/result`)
         if (response.task.id !== task.id || response.task.ownerId !== task.ownerId) throw new Error("结果与被冻结的采集目标不一致。")
         validateCaptureExport(response.payload, { driveDiscSets: useCatalogStore().driveDiscSets, expectedCount: task.discCount })
         const inventory = useInventoryStore()
-        const draft = inventory.createImportDraft(response.payload, false, `drive-capture:${task.id}`, null, task.ownerId)
-        Object.assign(draft.options, { captureImport: true })
+        const draft = inventory.createImportDraft(response.payload, overwrite, `drive-capture:${task.id}`, null, task.ownerId)
+        Object.assign(draft.options, { captureImport: true, captureOverwrite: overwrite })
         const plan = await inventory.createFrozenImportPlan(draft)
         assertCaptureOwner(await loadUserDriveDiscStoreFresh(), task.ownerId)
         if (this.task.id !== task.id) throw new Error("采集任务已改变，请重新预览。")
@@ -120,7 +129,7 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
       finally { this.busy = false }
     },
     async resolve(resolution: any) {
-      if (this.busy || !this.draft) return
+      if (this.busy || !this.draft || this.importMode === "overwrite") return
       this.busy = true
       try {
         assertCaptureOwner(await loadUserDriveDiscStoreFresh(), this.task.ownerId)
@@ -139,6 +148,9 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
       let committed = false
       try {
         assertCaptureOwner(await loadUserDriveDiscStoreFresh(), this.task.ownerId)
+        if (Boolean(this.plan.preview?.captureOverwrite) !== (this.importMode === "overwrite")) {
+          throw new Error("入库方式已变化，请重新预览。")
+        }
         if (this.plan.ownerId !== this.task.ownerId || this.plan.hasUnresolvedConflicts) throw new Error("请先完成目标账号的差异预览和冲突确认。")
         this.summary = await useInventoryStore().commitFrozenImport(this.plan)
         committed = true

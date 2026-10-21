@@ -129,6 +129,7 @@ const failure = computed(() => {
 })
 const preview = computed(() => capture.plan?.preview)
 const changedRows = computed(() => [
+  ...(preview.value?.removed ?? []).map((disc: any) => ({ key: `remove-${disc.id}`, kind: "移除", before: disc })),
   ...(preview.value?.added ?? []).map((disc: any) => ({ key: `add-${disc.id}`, kind: "新增", after: disc })),
   ...(preview.value?.updated ?? []).map((entry: any) => ({ ...entry, key: `update-${entry.id}`, kind: "更新" })),
   ...(preview.value?.sourceMerged ?? []).map((entry: any) => ({ ...entry, key: `merge-${entry.id}`, kind: "合并来源" })),
@@ -266,7 +267,7 @@ onBeforeUnmount(() => {
         <ol class="capture-intro">
           <li><strong>工作方式</strong><span>在游戏登录过程中读取本机收到的驱动盘数据。不修改游戏文件，数据仅保存在本机。</span></li>
           <li><strong>使用条件</strong><span>{{ capture.supportedClient }}；需授予一次 Windows 管理员权限，并重新登录游戏。</span></li>
-          <li><strong>数据安全</strong><span>保留计算器里已有的驱动盘，只添加和更新；入库前会先预览，确认后才保存。</span></li>
+          <li><strong>数据安全</strong><span>默认保留计算器里已有的驱动盘，只添加和更新；也可以选择以本次读取结果为准，删除游戏中已没有的驱动盘。入库前都会先预览，确认后才保存。</span></li>
         </ol>
         <NCheckbox v-model:checked="introDismissChecked">下次不再显示</NCheckbox>
       </template>
@@ -344,11 +345,29 @@ onBeforeUnmount(() => {
       <template v-else-if="step === 'review'">
         <p class="capture-target">{{ targetLine }}</p>
         <h2 class="capture-title">已读取 {{ capture.task.discCount }} 张驱动盘</h2>
+        <fieldset class="capture-import-mode" aria-label="入库方式">
+          <legend>入库方式</legend>
+          <label class="capture-choice capture-import-choice" :class="{ 'is-selected': capture.importMode === 'merge' }">
+            <input type="radio" name="capture-import-mode" value="merge" :checked="capture.importMode === 'merge'"
+              :disabled="capture.busy || !!capture.ownerProblem" @change="run(() => capture.setImportMode('merge'))">
+            <span class="capture-choice-text"><strong>保留已有驱动盘（推荐）</strong><small>添加新读取到的驱动盘，更新等级、锁定等变化；计算器里已有的驱动盘全部保留。</small></span>
+          </label>
+          <label class="capture-choice capture-import-choice" :class="{ 'is-selected': capture.importMode === 'overwrite' }">
+            <input type="radio" name="capture-import-mode" value="overwrite" :checked="capture.importMode === 'overwrite'"
+              :disabled="capture.busy || !!capture.ownerProblem" @change="run(() => capture.setImportMode('overwrite'))">
+            <span class="capture-choice-text"><strong>以本次读取结果为准</strong><small>本次没有读取到的驱动盘（例如已在游戏中分解）会从计算器删除。</small></span>
+          </label>
+        </fieldset>
+        <NAlert v-if="capture.importMode === 'overwrite'" type="warning" :show-icon="false">
+          被删除的驱动盘如果用在套装预设或自选方案里，对应位置会变为空。确认前可先查看变化预览。
+        </NAlert>
         <p v-if="!preview">尚未入库。点击“预览变化”查看将新增、更新的驱动盘，确认无误后再入库。</p>
         <template v-else>
+          <p class="capture-counts">当前库存 {{ preview.currentCount }} 张 → 入库后 {{ preview.nextCount }} 张</p>
           <div class="capture-numbers">
             <div><strong class="is-added">{{ preview.summary.added }}</strong><span>新增</span></div>
             <div><strong class="is-updated">{{ preview.summary.updated }}</strong><span>更新</span></div>
+            <div><strong class="is-removed">{{ preview.summary.removed ?? 0 }}</strong><span>移除</span></div>
             <div><strong>{{ preview.summary.skipped }}</strong><span>无变化</span></div>
           </div>
           <div v-if="preview.summary.sourceMerged || preview.summary.conflicts" class="capture-tags">
@@ -356,7 +375,7 @@ onBeforeUnmount(() => {
             <NTag v-if="preview.summary.conflicts" type="warning">待确认 {{ preview.summary.conflicts }}</NTag>
           </div>
           <NAlert v-for="warning in preview.warnings" :key="warning" type="warning">{{ warning }}</NAlert>
-          <DriveDiscConflictResolver :conflicts="capture.plan.conflicts" :resolutions="capture.draft.resolutions"
+          <DriveDiscConflictResolver v-if="!preview.captureOverwrite" :conflicts="capture.plan.conflicts" :resolutions="capture.draft.resolutions"
             :disabled="capture.busy || !!capture.ownerProblem" :meta="catalog.meta" @resolve="resolution => run(() => capture.resolve(resolution))" />
           <button v-if="changedRows.length" type="button" class="capture-link" :aria-expanded="showDetails" @click="showDetails = !showDetails">
             {{ showDetails ? '收起变化明细' : `查看变化明细（共 ${changedRows.length} 条）` }}
@@ -369,14 +388,15 @@ onBeforeUnmount(() => {
               <span v-if="row.after">本次：等级 {{ row.after.level }}，{{ row.after.locked ? '游戏已锁定' : '游戏未锁定' }}，{{ statText(row.after.mainStat) }}；{{ row.after.subStats.map(statText).join('、') }}</span>
             </article>
           </div>
-          <p class="capture-hint">仅新增与更新，不删除缺失的驱动盘；配装、角色专属、排除与穿戴关系保持不变。</p>
+          <p v-if="preview.captureOverwrite" class="capture-hint">确认后，当前账号库存将以本次抓包为准；移除旧盘时会清空对应配装槽位，其他账号库存不变。</p>
+          <p v-else class="capture-hint">仅新增与更新，不删除缺失的驱动盘；配装、角色专属、排除与穿戴关系保持不变。</p>
         </template>
       </template>
 
       <template v-else-if="step === 'done'">
         <div class="capture-center">
           <h2 class="capture-title">已导入本地库存</h2>
-          <p v-if="capture.summary">新增 {{ capture.summary.added ?? 0 }}，更新 {{ capture.summary.updated ?? 0 }}。</p>
+          <p v-if="capture.summary">新增 {{ capture.summary.added ?? 0 }}，更新 {{ capture.summary.updated ?? 0 }}，移除 {{ capture.summary.removed ?? 0 }}。</p>
           <p class="capture-hint">再次导入相同驱动盘不会产生重复记录。</p>
         </div>
       </template>
@@ -419,7 +439,7 @@ onBeforeUnmount(() => {
           :disabled="capture.busy || !!capture.ownerProblem" @click="run(() => capture.preview())">预览变化</NButton>
         <NButton v-else-if="step === 'review'" type="primary" :loading="capture.busy"
           :disabled="capture.busy || !!capture.ownerProblem || capture.plan.hasUnresolvedConflicts" @click="run(() => capture.confirm())">
-          确认入库
+          {{ preview?.captureOverwrite ? '确认覆盖入库' : '确认入库' }}
         </NButton>
         <NButton v-else-if="step === 'done'" type="primary" @click="emit('update:show', false)">完成</NButton>
         <NButton v-else-if="step === 'failed' && failure" type="primary" :disabled="!!capture.task?.processRunning" @click="failurePrimary">{{ failure.primaryLabel }}</NButton>
@@ -437,7 +457,7 @@ onBeforeUnmount(() => {
   margin: 12px 0 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fff8d8;
+  background: var(--app-amber-soft);
   color: var(--app-text);
   font-size: 13px;
   line-height: 1.6;
@@ -453,40 +473,49 @@ onBeforeUnmount(() => {
 .capture-steps li {
   padding: 2px 10px; border-radius: 999px; background: var(--app-panel-muted); color: var(--app-muted); font-size: 12px;
 }
-.capture-steps li.is-done { color: var(--app-muted); }
-.capture-steps li.is-current { background: #edf4ff; color: var(--app-blue); font-weight: 600; }
+.capture-steps li.is-done { color: var(--app-text-secondary); }
+.capture-steps li.is-current { background: var(--app-blue-soft); color: var(--app-blue-strong); font-weight: 600; }
 .capture-intro, .capture-list { display: grid; gap: 12px; margin: 0; padding-left: 20px; }
 .capture-intro li { padding-left: 4px; }
 .capture-intro strong { display: block; color: var(--app-text); }
-.capture-intro span, .capture-list li { color: var(--app-muted); font-size: 14px; line-height: 1.6; }
+.capture-intro span, .capture-list li { color: var(--app-text-secondary); font-size: 14px; line-height: 1.6; }
 .capture-mismatch {
-  display: grid; gap: 10px; padding: 14px 16px; border: 1px solid #f3d46f;
-  border-radius: var(--app-radius); background: #fff8d8; color: var(--app-amber);
+  display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--app-amber-line);
+  border-radius: var(--app-radius-lg); background: var(--app-amber-soft); color: var(--app-amber-strong);
 }
 .capture-choice {
   min-height: 44px; padding: 10px 14px; border: 1px solid var(--app-border-strong); border-radius: var(--app-radius);
   background: var(--app-panel); color: var(--app-text); font: inherit; text-align: left; cursor: pointer;
 }
 .capture-choice:hover { border-color: var(--app-blue); }
-.capture-choice.is-selected { border: 2px solid var(--app-blue); color: var(--app-blue); font-weight: 600; }
-.capture-choice:focus-visible, .capture-link:focus-visible { outline: 3px solid rgba(47, 125, 246, 0.35); }
+.capture-choice.is-selected { border: 2px solid var(--app-blue); color: var(--app-blue-strong); font-weight: 600; }
+.capture-choice:focus-visible, .capture-link:focus-visible { outline: var(--app-focus-ring); }
 .capture-center { display: grid; justify-items: center; gap: 12px; padding: 24px 0; text-align: center; }
 .capture-countdown { color: var(--app-blue); font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.capture-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-@container (max-width: 360px) { .capture-numbers { grid-template-columns: minmax(0, 1fr); } }
-.capture-numbers div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--app-radius); background: var(--app-panel-muted); }
+.capture-import-mode { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.capture-import-mode legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.capture-body .capture-import-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.capture-import-choice input { margin: 0; accent-color: var(--app-blue); }
+.capture-choice-text { display: grid; gap: 2px; min-width: 0; }
+.capture-choice-text small { color: var(--app-muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
+.capture-import-choice:has(input:disabled) { cursor: default; opacity: 0.6; }
+.capture-import-choice:has(input:focus-visible) { outline: var(--app-focus-ring); }
+.capture-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@container (max-width: 360px) { .capture-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.capture-numbers div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--app-radius-lg); background: var(--app-panel-muted); }
 .capture-numbers strong { font-size: 26px; color: var(--app-text); }
 .capture-numbers strong.is-added { color: var(--app-green); }
 .capture-numbers strong.is-updated { color: var(--app-blue); }
+.capture-numbers strong.is-removed { color: var(--app-amber-strong); }
 .capture-numbers span { color: var(--app-muted); font-size: 12px; }
 .capture-tags, .capture-diagnostics { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .capture-diagnostics { color: var(--app-muted); font-size: 12px; }
 .capture-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--app-blue); font: inherit; font-size: 13px; cursor: pointer; }
-.capture-safe { padding: 10px 14px; border-radius: var(--app-radius); background: #ecfdf5; color: var(--app-green); font-size: 14px; }
+.capture-safe { padding: 10px 14px; border-radius: var(--app-radius); background: var(--app-green-soft); color: var(--app-green-strong); font-size: 14px; }
 .capture-differences { display: grid; gap: 8px; }
 .capture-pending {
-  display: grid; gap: 6px; padding: 10px 14px; border: 1px solid #bcd4fb;
-  border-radius: var(--app-radius); background: #edf4ff; color: var(--app-text); font-size: 13px; line-height: 1.6;
+  display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--app-blue-line);
+  border-radius: var(--app-radius); background: var(--app-blue-soft); color: var(--app-text); font-size: 13px; line-height: 1.6;
 }
 .capture-link:disabled { cursor: default; opacity: 0.6; }
 .capture-differences article { display: grid; gap: 6px; padding: 12px; background: var(--app-panel-muted); border-radius: 8px; }
