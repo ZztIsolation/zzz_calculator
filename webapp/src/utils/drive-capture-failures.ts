@@ -41,14 +41,14 @@ export const CAPTURE_ERROR_DETAILS: Record<string, string> = {
   DECODE_FAILED: "驱动盘数据恢复或解码失败。",
   DECODE_TIMEOUT: "解析超过时间限制，已停止本次任务。",
   CONFIRM_TIMEOUT: "等待第二次登录超时。",
-  SERVICE_LOST: "本地服务连接中断，采集已停止。",
+  SERVICE_LOST: "抓包程序超过 15 秒没有收到计算器本地服务的响应，已自动停止。常见原因：计算器的服务窗口被关闭或卡住、电脑进入休眠，或项目放在网盘同步文件夹中。",
   SERVICE_RESTARTED: "本地服务已重启，本次任务已作废。",
   PROCESS_EXITED: "采集进程已退出，未交付本次结果。",
   RECOVERY_UNAVAILABLE: "这次登录没有带完整的加密握手（常见于在游戏里返回登录页后直接再登录），单靠这一次无法解密。",
 }
 
 const GUIDES: Record<CaptureFailureCategory, Omit<CaptureFailureGuide, "category">> = {
-  retry: { title: "本次采集未完成", description: "未在时限内完成授权或登录，可直接重新开始。", primaryLabel: "重新开始", primaryAction: "restart" },
+  retry: { title: "本次采集未完成", description: "采集中途停止，原因见下方说明；本地库存没有变化，可以直接重新开始。", primaryLabel: "重新开始", primaryAction: "restart" },
   environment: { title: "采集环境需要处理", description: "本机环境阻止了采集，处理后可重新开始。", primaryLabel: "已处理，重新开始", primaryAction: "restart" },
   pairing: { title: "两次登录数据不一致", description: "两次登录之间账号、版本或库存发生了变化，需要重新采集。", primaryLabel: "重新采集", primaryAction: "restart" },
   unsupported: {

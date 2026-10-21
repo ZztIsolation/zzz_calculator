@@ -33,7 +33,7 @@ Node 生成 UUID，创建独立 `tasks/<uuid>/`，通过 `launch.ps1` 仅对 EXE
 EXE 只接收 `--machine-task-dir` 和 `--task-id`。机器模式使用固定文件名，普通 CLI 的输出路径选项不参与机器模式。
 
 - `task.json`：Node 保存冻结的计算器 ownerId、账号显示名、声明 UID/跳过状态。
-- `lease`：Node 每 500 ms 续期；EXE 检查超过 15 秒未续期便停止，服务崩溃也适用。
+- `lease`：Node 每 500 ms 续期；EXE 检查超过 15 秒未续期便停止，服务崩溃也适用。文件时间略晚于当前时间（FAT/exFAT 把写入时间向上取整到 2 秒、网络共享用服务器时钟）视为刚续期，不判为断联。
 - `status.json`：EXE 临时文件写入、sync、同目录 rename 后发布；包含 protocolVersion、taskId、seq、phase、round。
 - `cancel`：仅本任务的取消。
 - 会话配对：单次登录握手不完整时 EXE 报 `RECOVERY_UNAVAILABLE`。Node 新建任务时把最近 2 小时内失败（`RECOVERY_UNAVAILABLE`）或成功任务的会话（最多 3 份）复制进本任务的 `captures/`，EXE 仍只在本任务目录内用上游自动 baseline 搜索配对并校验；网页提示用户再登录一次。

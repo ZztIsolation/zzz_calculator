@@ -51,8 +51,11 @@ fn atomic_json(path: &Path, value: &Value) -> Result<()> {
 fn control_error(directory: &Path, started: Instant) -> Option<&'static str> {
     if directory.join("cancel").exists() { return Some("CANCELLED"); }
     if started.elapsed() > Duration::from_secs(600) { return Some("TASK_TIMEOUT"); }
+    // A missing or unreadable lease is a lost service. A timestamp slightly in the
+    // future (FAT/exFAT round write times up to 2 s; network shares use their own
+    // clock) means it was just renewed, not that the service is gone.
     let age = fs::metadata(directory.join("lease")).and_then(|file| file.modified()).ok()
-        .and_then(|time| SystemTime::now().duration_since(time).ok());
+        .map(|time| SystemTime::now().duration_since(time).unwrap_or(Duration::ZERO));
     if age.is_none_or(|age| age > Duration::from_secs(15)) { return Some("SERVICE_LOST"); }
     None
 }
@@ -171,6 +174,13 @@ mod tests {
         assert_eq!(control_error(&dir, Instant::now()), Some("SERVICE_LOST"));
         fs::write(dir.join("lease"), b"1").unwrap();
         assert_eq!(control_error(&dir, Instant::now()), None);
+        // FAT/exFAT may store the renewal time up to 2 s ahead; that is still a live lease.
+        fs::File::options().write(true).open(dir.join("lease")).unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(2)).unwrap();
+        assert_eq!(control_error(&dir, Instant::now()), None);
+        fs::File::options().write(true).open(dir.join("lease")).unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(20)).unwrap();
+        assert_eq!(control_error(&dir, Instant::now()), Some("SERVICE_LOST"));
         fs::write(dir.join("cancel"), b"1").unwrap();
         assert_eq!(control_error(&dir, Instant::now()), Some("CANCELLED"));
         fs::remove_dir_all(&dir).unwrap();
