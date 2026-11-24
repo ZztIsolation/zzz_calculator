@@ -174,7 +174,7 @@ describe("DriveCapturePanel wizard", () => {
     wrapper.unmount()
   })
 
-  it("requires both preparation checks before starting and then follows the task phase", async () => {
+  it("starts directly from preparation and then follows the task phase", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     localStorage.setItem("zzz-calculator.capture-intro-dismissed.v1", "1")
     const wrapper = await mountPanel()
@@ -182,8 +182,8 @@ describe("DriveCapturePanel wizard", () => {
     expect(stepOf(wrapper)).toBe("prepare")
     expect(wrapper.text()).toContain("成功后自动同步到「主账号」")
     expect(wrapper.text()).toContain("删除本次完整结果里没有的驱动盘")
-    expect(button(wrapper, "开始采集").attributes("disabled")).toBeDefined()
-    for (const box of wrapper.findAll(".n-checkbox")) await box.trigger("click")
+    expect(wrapper.find(".n-checkbox").exists()).toBe(false)
+    expect(button(wrapper, "开始采集").attributes("disabled")).toBeUndefined()
     await button(wrapper, "开始采集").trigger("click")
     await flushPromises()
     expect(stepOf(wrapper)).toBe("authorize")
@@ -279,7 +279,7 @@ describe("DriveCapturePanel wizard", () => {
     expect(stepOf(wrapper)).toBe("review")
     await wrapper.get('[data-testid="capture-discard"]').trigger("click")
     expect(stepOf(wrapper)).toBe("prepare")
-    expect(button(wrapper, "开始采集").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "开始采集").attributes("disabled")).toBeUndefined()
     wrapper.unmount()
   })
 
