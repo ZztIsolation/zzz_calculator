@@ -294,7 +294,12 @@ onBeforeUnmount(() => {
       <template v-else-if="step === 'prepare'">
         <p class="capture-target">{{ targetLine }}</p>
         <h2 class="capture-title">准备游戏</h2>
-        <p class="capture-hint">请让游戏停在登录页，并关闭其他抓包工具。</p>
+        <p class="capture-hint">已在游戏内，想直接导入当前库存？打开驱动盘背包，选择「使用扫描助手」，无需退出账号。</p>
+        <NButton :disabled="capture.busy || !canLeaveTarget" @click="run(async () => {
+          if (switchingAccount) await accounts.switchTo(ownerId)
+          emit('use-scanner')
+        })">使用扫描助手</NButton>
+        <p class="capture-hint">使用抓包时，请让游戏停在登录页，并关闭其他抓包工具。</p>
         <p class="capture-hint">开始后 Windows 将请求管理员授权，请选择“是”。在出现“请登录游戏”提示前，请勿登录。</p>
         <p class="capture-hint">建议完全退出游戏、重新启动后停在登录页。在游戏里“返回登录”后直接再登录，有时需要多登录一次才能读出数据。</p>
         <p class="capture-hint">成功后自动同步到「{{ ownerLabel(ownerId) }}」，并删除本次完整结果里没有的驱动盘。已引用这些盘的配装槽位会清空。</p>

@@ -25,10 +25,9 @@ onMounted(async () => {
           <strong>抓包导入</strong>
           <span class="import-entry-badge">推荐</span>
         </header>
-        <p>在游戏登录过程中读取完整驱动盘数据，包含等级与锁定状态。</p>
+        <p>停在游戏登录页时选抓包。看到「请登录游戏」后进入游戏，即可读取完整库存。</p>
         <ul>
-          <li>无需逐页翻看，登录完成即可</li>
-          <li>默认保留已有驱动盘，也可选择以本次读取结果为准</li>
+          <li>读取成功后自动覆盖所选计算器账号的库存</li>
         </ul>
         <span class="import-entry-requirement">要求：本机版计算器 · 国服 PC 客户端 · 管理员授权</span>
         <span v-if="!checking && !capture.available" class="import-entry-unavailable" role="note">
@@ -41,7 +40,7 @@ onMounted(async () => {
           <span class="import-entry-icon" aria-hidden="true"><ScanLine :size="20" /></span>
           <strong>扫描助手</strong>
         </header>
-        <p>通过界面识别读取背包中的全部驱动盘。</p>
+        <p>已经在游戏里？保持当前账号在线，打开驱动盘背包，用扫描助手读取当前库存。</p>
         <span class="import-entry-requirement">适用于云游戏、Beta 客户端，或抓包暂不支持的情况。耗时较长。</span>
         <NButton @click="emit('scan')">使用扫描助手</NButton>
       </article>
@@ -51,7 +50,6 @@ onMounted(async () => {
       <template v-if="enkaEnabled"><button type="button" @click="emit('enka')">Enka 展柜（仅展柜角色）</button> · </template>
       <button type="button" @click="emit('json')">导入 JSON 文件</button>
     </p>
-    <p class="import-entry-note">导入前均可预览变化；已用其他方式录入的驱动盘会提示合并，不会重复记录。</p>
   </div>
 </template>
 
