@@ -49,7 +49,7 @@ function declarations(): Record<string, string> {
 
 export const useDriveCaptureStore = defineStore("drive-capture", {
   state: () => ({
-    available: false, supportedClient: "国服正式 Windows PC · CNPRODWin3.3.0", loaded: false,
+    available: false, gameRunning: null as boolean | null, supportedClient: "国服正式 Windows PC · CNPRODWin3.3.0", loaded: false,
     task: null as any, busy: false, error: "", notice: "", draft: null as any, plan: null as any,
     statusRequest: 0, receiptKey: "", receiptRevision: -1, receiptStatus: "" as "" | "committed" | "undone",
     pendingForTask: false, autoAttempts: 0, retryAfter: 0,
@@ -97,6 +97,7 @@ export const useDriveCaptureStore = defineStore("drive-capture", {
         this.importMode = matchesPending(task) ? "overwrite" : "merge"
       }
       this.available = response.available
+      this.gameRunning = typeof response.gameRunning === "boolean" ? response.gameRunning : null
       this.supportedClient = response.supportedClient
       this.task = response.task
       this.loaded = true

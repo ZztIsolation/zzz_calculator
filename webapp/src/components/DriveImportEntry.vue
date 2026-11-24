@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { NButton } from "naive-ui"
 import { Radar, ScanLine } from "lucide-vue-next"
 import { useDriveCaptureStore } from "@/stores/drive-capture"
@@ -9,6 +9,7 @@ defineProps<{ enkaEnabled?: boolean }>()
 const emit = defineEmits<{ capture: [], scan: [], json: [], enka: [] }>()
 const capture = useDriveCaptureStore()
 const checking = ref(!capture.loaded)
+const captureRunning = computed(() => capture.active || capture.autoImportPending)
 
 onMounted(async () => {
   try { await capture.refresh() } catch { capture.available = false }
@@ -23,25 +24,28 @@ onMounted(async () => {
         <header>
           <span class="import-entry-icon" aria-hidden="true"><Radar :size="20" /></span>
           <strong>抓包导入</strong>
-          <span class="import-entry-badge">推荐</span>
+          <span class="import-entry-badge">{{ captureRunning ? "进行中" : "推荐" }}</span>
         </header>
-        <p>停在游戏登录页时选抓包。看到「请登录游戏」后进入游戏，即可读取完整库存。</p>
+        <p>登录游戏瞬间秒读完整驱动盘库存，成功后自动全量覆盖所选账号。</p>
         <ul>
-          <li>读取成功后自动覆盖所选计算器账号的库存</li>
+          <li>未开游戏或在登录页：点开始抓包后进入游戏，一次完成</li>
+          <li>已经在游戏内：点开始抓包后按 ESC 返回登录页重新进入即可</li>
         </ul>
         <span class="import-entry-requirement">要求：本机版计算器 · 国服 PC 客户端 · 管理员授权</span>
-        <span v-if="!checking && !capture.available" class="import-entry-unavailable" role="note">
+        <span v-if="!checking && !capture.available && !captureRunning" class="import-entry-unavailable" role="note">
           当前环境不可用，需要使用本机版计算器并安装导出器。
         </span>
-        <NButton type="primary" :disabled="checking || !capture.available" :loading="checking" @click="emit('capture')">开始抓包</NButton>
+        <NButton type="primary" :disabled="(checking || !capture.available) && !captureRunning" :loading="checking" @click="emit('capture')">
+          {{ captureRunning ? "查看抓包进度" : "开始抓包" }}
+        </NButton>
       </article>
       <article class="import-entry-card" data-testid="import-entry-scan">
         <header>
           <span class="import-entry-icon" aria-hidden="true"><ScanLine :size="20" /></span>
           <strong>扫描助手</strong>
         </header>
-        <p>已经在游戏里？保持当前账号在线，打开驱动盘背包，用扫描助手读取当前库存。</p>
-        <span class="import-entry-requirement">适用于云游戏、Beta 客户端，或抓包暂不支持的情况。耗时较长。</span>
+        <p>不想退回登录页？保持账号在线，打开游戏驱动盘背包自动翻页识别。</p>
+        <span class="import-entry-requirement">适用于不方便重新登录、云游戏、Beta 客户端或抓包暂未适配新版本时。</span>
         <NButton @click="emit('scan')">使用扫描助手</NButton>
       </article>
     </div>
@@ -71,12 +75,11 @@ onMounted(async () => {
 .import-entry-card--recommended .import-entry-icon { background: var(--app-blue); color: #fff; }
 .import-entry-badge { padding: 1px 8px; border-radius: 999px; background: var(--app-blue); color: #fff; font-size: 12px; font-weight: 600; }
 .import-entry-card p, .import-entry-card ul { margin: 0; color: var(--app-text); font-size: 14px; line-height: 1.6; }
-.import-entry-card ul { padding-left: 18px; color: var(--app-text-secondary); font-size: 13px; }
+.import-entry-card ul { display: grid; gap: 4px; padding-left: 18px; color: var(--app-text-secondary); font-size: 13px; }
 .import-entry-requirement { color: var(--app-muted); font-size: 12px; line-height: 1.5; }
 .import-entry-unavailable { color: var(--app-amber-strong); font-size: 12px; line-height: 1.5; }
 .import-entry-card :deep(.n-button) { align-self: flex-start; margin-top: auto; height: auto; min-height: 36px; white-space: normal; }
-.import-entry-others, .import-entry-note { margin: 0; color: var(--app-muted); font-size: 13px; overflow-wrap: anywhere; }
-.import-entry-note { font-size: 12px; }
+.import-entry-others { margin: 0; color: var(--app-muted); font-size: 13px; overflow-wrap: anywhere; }
 .import-entry-others button { padding: 0; border: 0; background: none; color: var(--app-blue); font: inherit; cursor: pointer; }
 .import-entry-others button:hover { color: var(--app-blue-strong); text-decoration: underline; }
 .import-entry-others button:focus-visible { outline: var(--app-focus-ring); border-radius: 2px; }

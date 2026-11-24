@@ -38,13 +38,49 @@ export function launchCapture({ rootDir, directory, id, executable }) {
     })
 }
 
+const GAME_PROBE_TTL_MS = 2_000
+
+// 使用 Get-Process 直接查询内核进程表，避免 tasklist 初始化 WMI 带来的卡顿
+export function detectGameRunning() {
+    return new Promise(resolve => {
+        let output = ""
+        let settled = false
+        let child
+        const finish = value => {
+            if (settled) return
+            settled = true
+            clearTimeout(timer)
+            resolve(value)
+        }
+        try {
+            child = spawn("powershell.exe", [
+                "-NoProfile", "-NonInteractive", "-Command",
+                "if (Get-Process -Name ZenlessZoneZero -ErrorAction SilentlyContinue) { '1' } else { '0' }",
+            ], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"], shell: false })
+        } catch {
+            finish(null)
+            return
+        }
+        const timer = setTimeout(() => { try { child.kill() } catch {} finish(null) }, 2_000)
+        timer.unref?.()
+        child.stdout?.on("data", chunk => { if (output.length < 64) output += chunk.toString("utf8") })
+        child.once("error", () => finish(null))
+        child.once("close", code => {
+            if (code !== 0) return finish(null)
+            const trimmed = output.trim()
+            finish(trimmed === "1" ? true : trimmed === "0" ? false : null)
+        })
+    })
+}
+
 export class DriveCaptureManager {
-    constructor({ rootDir, driveDiscSets, launch = launchCapture, platform = process.platform, now = Date.now, pollMs = 500 }) {
+    constructor({ rootDir, driveDiscSets, launch = launchCapture, probeGame = detectGameRunning, platform = process.platform, now = Date.now, pollMs = 500 }) {
         this.rootDir = rootDir
         this.tasksDir = path.join(rootDir, ".local-runtime", "drive-exporter", "tasks")
         this.executable = path.join(rootDir, ".local-runtime", "drive-exporter", "bin", "zzz-drive-exporter.exe")
         this.driveDiscSets = driveDiscSets
         this.launch = launch
+        this.probeGame = probeGame
         this.platform = platform
         this.now = now
         this.current = null
@@ -52,6 +88,9 @@ export class DriveCaptureManager {
         this.childExited = true
         this.busy = false
         this.tickRunning = false
+        this.gameRunningCache = null
+        this.gameProbeAt = -Infinity
+        this.gameProbing = null
         this.initialized = this.restore()
         this.timer = setInterval(() => this.tick().catch(error => this.fail("TASK_IO", error.message)), pollMs)
         this.timer.unref?.()
@@ -78,9 +117,26 @@ export class DriveCaptureManager {
         const task = this.current
         return task ? { ...task, processRunning: !this.childExited } : null
     }
+    async checkGameRunning() {
+        if (this.platform !== "win32" || typeof this.probeGame !== "function") return null
+        if (this.current && !TERMINAL.has(this.current.phase)) return this.gameRunningCache
+        const now = this.now()
+        if (now - this.gameProbeAt < GAME_PROBE_TTL_MS && this.gameRunningCache !== undefined) return this.gameRunningCache
+        if (!this.gameProbing) {
+            this.gameProbing = Promise.resolve().then(() => this.probeGame()).then(result => {
+                const normalized = typeof result === "boolean" ? result : null
+                this.gameRunningCache = normalized
+                this.gameProbeAt = this.now()
+                return normalized
+            }).catch(() => null).finally(() => { this.gameProbing = null })
+        }
+        return this.gameProbing
+    }
     async status() {
         await this.initialized
-        return { available: this.platform === "win32" && existsSync(this.executable),
+        const available = this.platform === "win32" && existsSync(this.executable)
+        const gameRunning = available ? await this.checkGameRunning() : null
+        return { available, gameRunning,
             supportedClient: "国服正式 Windows PC · CNPRODWin3.3.0", task: this.view(), error: this.restoreError ?? null }
     }
     async start(input) {

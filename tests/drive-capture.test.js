@@ -272,11 +272,11 @@ test("capture rejects unsupported versions, sets, stats, units, numbers and dupl
     }
 })
 
-async function harness(t) {
+async function harness(t, { probeGame = async () => false } = {}) {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "zzz-capture-test-"))
     let time = Date.now()
     let child
-    const manager = new DriveCaptureManager({ rootDir, driveDiscSets: sets, platform: "win32", now: () => time,
+    const manager = new DriveCaptureManager({ rootDir, driveDiscSets: sets, platform: "win32", now: () => time, probeGame,
         launch: () => { child = new EventEmitter(); return child } })
     clearInterval(manager.timer)
     await mkdir(path.dirname(manager.executable), { recursive: true })
@@ -431,4 +431,23 @@ test("service restart cancels incomplete work; ready results remain recoverable"
     assert.equal(reopened.current.phase, "ready")
     assert.equal((await reopened.result(readyTask.id)).payload.driveDiscs.length, 1)
     await reopened.close()
+})
+
+
+test("status reports cached gameRunning state when idle and skips extra probes during active capture", async t => {
+    let running = false
+    let probes = 0
+    const h = await harness(t, { probeGame: async () => { probes += 1; return running } })
+    assert.equal((await h.manager.status()).gameRunning, false)
+    assert.equal(probes, 1)
+    running = true
+    assert.equal((await h.manager.status()).gameRunning, false)
+    assert.equal(probes, 1)
+    h.advance(2_500)
+    assert.equal((await h.manager.status()).gameRunning, true)
+    assert.equal(probes, 2)
+    await h.start()
+    h.advance(5_000)
+    await h.manager.status()
+    assert.equal(probes, 2)
 })
