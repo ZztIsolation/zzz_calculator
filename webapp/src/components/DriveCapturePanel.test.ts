@@ -174,6 +174,23 @@ describe("DriveCapturePanel wizard", () => {
     wrapper.unmount()
   })
 
+  it("keeps an in-game user out of capture until they return and explicitly start", async () => {
+    localStorage.setItem("zzz-calculator.capture-intro-dismissed.v1", "1")
+    const wrapper = await mountPanel()
+    await button(wrapper, "下一步").trigger("click")
+    await button(wrapper, "我已经进游戏了").trigger("click")
+    expect(stepOf(wrapper)).toBe("inGame")
+    expect(wrapper.text()).toContain("本次尚未开始抓包")
+    expect(wrapper.findAll("button").some(item => item.text().includes("开始抓包"))).toBe(false)
+    await button(wrapper, "已回到登录页").trigger("click")
+    expect(stepOf(wrapper)).toBe("prepare")
+    expect(task).toBeNull()
+    await button(wrapper, "我在登录页，开始抓包").trigger("click")
+    await flushPromises()
+    expect(stepOf(wrapper)).toBe("authorize")
+    wrapper.unmount()
+  })
+
   it("starts directly from preparation and then follows the task phase", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     localStorage.setItem("zzz-calculator.capture-intro-dismissed.v1", "1")
@@ -183,8 +200,8 @@ describe("DriveCapturePanel wizard", () => {
     expect(wrapper.text()).toContain("成功后自动同步到「主账号」")
     expect(wrapper.text()).toContain("删除本次完整结果里没有的驱动盘")
     expect(wrapper.find(".n-checkbox").exists()).toBe(false)
-    expect(button(wrapper, "开始采集").attributes("disabled")).toBeUndefined()
-    await button(wrapper, "开始采集").trigger("click")
+    expect(button(wrapper, "我在登录页，开始抓包").attributes("disabled")).toBeUndefined()
+    await button(wrapper, "我在登录页，开始抓包").trigger("click")
     await flushPromises()
     expect(stepOf(wrapper)).toBe("authorize")
 
@@ -279,7 +296,7 @@ describe("DriveCapturePanel wizard", () => {
     expect(stepOf(wrapper)).toBe("review")
     await wrapper.get('[data-testid="capture-discard"]').trigger("click")
     expect(stepOf(wrapper)).toBe("prepare")
-    expect(button(wrapper, "开始采集").attributes("disabled")).toBeUndefined()
+    expect(button(wrapper, "我在登录页，开始抓包").attributes("disabled")).toBeUndefined()
     wrapper.unmount()
   })
 

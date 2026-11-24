@@ -11,7 +11,7 @@ import { CAPTURE_ERROR_DETAILS, captureFailureCategory, captureFailureGuide } fr
 import { normalizeDeclaredUid } from "@core/drive-disc-capture.js"
 
 // 抓包导入向导：一步一屏，每屏一个主操作。步骤由任务阶段推导。
-type DraftStep = "intro" | "target" | "prepare"
+type DraftStep = "intro" | "target" | "prepare" | "inGame"
 type Step = DraftStep | "unavailable" | "authorize" | "login" | "working" | "sync" | "review" | "done" | "failed"
 
 const props = defineProps<{ show: boolean }>()
@@ -61,7 +61,7 @@ const step = computed<Step>(() => {
   return draftStep.value
 })
 const stepGroup = computed(() => ({
-  intro: 0, target: 0, prepare: 1, authorize: 1, login: 2, working: 2, sync: 3, review: 3, done: 3,
+  intro: 0, target: 0, prepare: 1, inGame: 1, authorize: 1, login: 2, working: 2, sync: 3, review: 3, done: 3,
 } as Record<string, number>)[step.value] ?? -1)
 const stepLabels = ["账号", "准备", "登录", "入库"]
 
@@ -95,7 +95,7 @@ const pendingOtherResult = computed(() => {
   return owner ? { ownerId: owner.id, label: owner.label, count: task.discCount } : null
 })
 const canLeaveTarget = computed(() => !!ownerId.value && !uidInvalid.value && (!mismatch.value || acknowledgeMismatch.value))
-const canStart = computed(() => capture.available && canLeaveTarget.value && !capture.active && !capture.busy)
+const canStart = computed(() => step.value === "prepare" && capture.available && canLeaveTarget.value && !capture.active && !capture.busy)
 const countdown = computed(() => {
   const phaseAt = Number(capture.task?.phaseAt)
   if (!Number.isFinite(phaseAt) || phaseAt <= 0) return ""
@@ -183,6 +183,7 @@ async function copyDiagnostics() {
   try { await navigator.clipboard.writeText([task.errorCode, task.id, task.phase, task.error].filter(Boolean).join(" ")) } catch { /* 剪贴板不可用时忽略 */ }
 }
 async function start() {
+  if (!canStart.value) return
   await run(async () => { await capture.start(ownerId.value, uid.value, acknowledgeMismatch.value); composing.value = false })
 }
 // 放弃本次读取结果（不入库），回到准备步骤为当前账号重新采集
@@ -293,16 +294,20 @@ onBeforeUnmount(() => {
 
       <template v-else-if="step === 'prepare'">
         <p class="capture-target">{{ targetLine }}</p>
-        <h2 class="capture-title">准备游戏</h2>
-        <p class="capture-hint">已在游戏内，想直接导入当前库存？打开驱动盘背包，选择「使用扫描助手」，无需退出账号。</p>
+        <h2 class="capture-title">游戏现在停在哪里？</h2>
+        <p>抓包需要在进入游戏前启动，才能收到登录时发送的库存。</p>
+        <NButton :disabled="capture.busy" @click="draftStep = 'inGame'">我已经进游戏了</NButton>
+        <p class="capture-hint">停在登录页时，关闭其他抓包工具，点击下方的开始按钮。允许 Windows 授权后，等计算器显示「请登录游戏」再登录。</p>
+        <p class="capture-hint">成功后自动同步到「{{ ownerLabel(ownerId) }}」，并删除本次完整结果里没有的驱动盘。已引用这些盘的配装槽位会清空。</p>
+      </template>
+
+      <template v-else-if="step === 'inGame'">
+        <h2 class="capture-title">本次尚未开始抓包</h2>
+        <p>你已经错过了本次登录发送库存的时机。可以关闭窗口继续玩。想重新抓取时，先回到游戏登录页，再点「已回到登录页」。</p>
         <NButton :disabled="capture.busy || !canLeaveTarget" @click="run(async () => {
           if (switchingAccount) await accounts.switchTo(ownerId)
           emit('use-scanner')
         })">使用扫描助手</NButton>
-        <p class="capture-hint">使用抓包时，请让游戏停在登录页，并关闭其他抓包工具。</p>
-        <p class="capture-hint">开始后 Windows 将请求管理员授权，请选择“是”。在出现“请登录游戏”提示前，请勿登录。</p>
-        <p class="capture-hint">建议完全退出游戏、重新启动后停在登录页。在游戏里“返回登录”后直接再登录，有时需要多登录一次才能读出数据。</p>
-        <p class="capture-hint">成功后自动同步到「{{ ownerLabel(ownerId) }}」，并删除本次完整结果里没有的驱动盘。已引用这些盘的配装槽位会清空。</p>
       </template>
 
       <div v-if="pendingOtherResult && ['target', 'prepare'].includes(step)" class="capture-pending" role="status" data-testid="capture-pending-other">
@@ -439,8 +444,9 @@ onBeforeUnmount(() => {
         <NButton v-if="step === 'unavailable'" type="primary" @click="emit('use-scanner')">改用扫描助手</NButton>
         <NButton v-else-if="step === 'intro'" type="primary" @click="finishIntro">下一步</NButton>
         <NButton v-else-if="step === 'target'" type="primary" :disabled="!canLeaveTarget" @click="draftStep = 'prepare'">下一步</NButton>
+        <NButton v-else-if="step === 'inGame'" @click="draftStep = 'prepare'">已回到登录页</NButton>
         <NButton v-else-if="step === 'prepare'" type="primary" :disabled="!canStart" :loading="capture.busy" @click="start">
-          {{ switchingAccount ? '切换到所选账号并开始采集' : '开始采集' }}
+          {{ switchingAccount ? '我在登录页，切换计算器账号并开始抓包' : '我在登录页，开始抓包' }}
         </NButton>
         <NButton v-else-if="step === 'review' && !capture.plan" type="primary" :loading="capture.busy"
           :disabled="capture.busy || !!capture.ownerProblem" @click="run(() => capture.preview())">预览变化</NButton>
