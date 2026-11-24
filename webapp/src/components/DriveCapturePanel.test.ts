@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { pendingCaptureRecoveryKey } from "@runtime/pending-capture-import"
 import DriveCapturePanel from "@/components/DriveCapturePanel.vue"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
@@ -45,6 +46,33 @@ const button = (wrapper: any, label: string) => {
 }
 
 describe("DriveCapturePanel wizard", () => {
+  it("leaves authorized periodic status reads to the app while the panel is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const capture = useDriveCaptureStore()
+    await capture.start("default", "")
+    const refresh = vi.spyOn(capture, "refresh")
+    const wrapper = mount(DriveCapturePanel, {
+      props: { show: true },
+      global: { provide: { [pendingCaptureRecoveryKey]: true } },
+    })
+    await flushPromises()
+    const initialReads = refresh.mock.calls.length
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(refresh.mock.calls).toHaveLength(initialReads)
+    wrapper.unmount()
+  })
+
+  it("shows synchronization without a competing confirm button for an authorized ready result", async () => {
+    task = { id: "eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee", ownerId: "default", ownerLabel: "主账号", phase: "ready", discCount: 3 }
+    const capture = useDriveCaptureStore()
+    vi.spyOn(capture, "autoImportPending", "get").mockReturnValue(true)
+    const wrapper = await mountPanel()
+    expect(stepOf(wrapper)).toBe("sync")
+    expect(wrapper.text()).toContain("正在同步 3 张驱动盘")
+    expect(wrapper.findAll("button").some(item => item.text() === "预览变化")).toBe(false)
+    wrapper.unmount()
+  })
+
   it("invalidates the old preview while switching to overwrite and requires the new preview before confirmation", async () => {
     task = { id: "eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee", ownerId: "default", ownerLabel: "主账号", declaredUid: "", phase: "ready", discCount: 1 }
     const wrapper = await mountPanel()
@@ -152,6 +180,8 @@ describe("DriveCapturePanel wizard", () => {
     const wrapper = await mountPanel()
     await button(wrapper, "下一步").trigger("click")
     expect(stepOf(wrapper)).toBe("prepare")
+    expect(wrapper.text()).toContain("成功后自动同步到「主账号」")
+    expect(wrapper.text()).toContain("删除本次完整结果里没有的驱动盘")
     expect(button(wrapper, "开始采集").attributes("disabled")).toBeDefined()
     for (const box of wrapper.findAll(".n-checkbox")) await box.trigger("click")
     await button(wrapper, "开始采集").trigger("click")
@@ -211,7 +241,7 @@ describe("DriveCapturePanel wizard", () => {
     await button(wrapper, "下一步").trigger("click")
     expect(stepOf(wrapper)).toBe("prepare")
     expect(wrapper.text()).toContain("将导入到：主账号")
-    expect(wrapper.text()).toContain("本次结果只写入「主账号」")
+    expect(wrapper.text()).toContain("成功后自动同步到「主账号」")
     wrapper.unmount()
   })
 

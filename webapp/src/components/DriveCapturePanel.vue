@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { computed, inject, onBeforeUnmount, ref, watch } from "vue"
 import { NAlert, NButton, NCheckbox, NInput, NModal, NSelect, NSpin, NTag } from "naive-ui"
 import DriveDiscConflictResolver from "./DriveDiscConflictResolver.vue"
-import { useDriveCaptureStore } from "@/stores/drive-capture"
+import { pendingCaptureRecoveryKey } from "@runtime/pending-capture-import"
+import { hasPendingCaptureImport, useDriveCaptureStore } from "@/stores/drive-capture"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { formatStoredStatValue, storedStatLabel } from "@/utils/format"
@@ -11,11 +12,12 @@ import { normalizeDeclaredUid } from "@core/drive-disc-capture.js"
 
 // 抓包导入向导：一步一屏，每屏一个主操作。步骤由任务阶段推导。
 type DraftStep = "intro" | "target" | "prepare"
-type Step = DraftStep | "unavailable" | "authorize" | "login" | "working" | "review" | "done" | "failed"
+type Step = DraftStep | "unavailable" | "authorize" | "login" | "working" | "sync" | "review" | "done" | "failed"
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ "update:show": [show: boolean], "use-scanner": [] }>()
 const capture = useDriveCaptureStore()
+const appRecoversImports = inject(pendingCaptureRecoveryKey, false)
 const accounts = useAccountStore()
 const catalog = useCatalogStore()
 const INTRO_KEY = "zzz-calculator.capture-intro-dismissed.v1"
@@ -54,14 +56,14 @@ const step = computed<Step>(() => {
     // Older tasks may still contain this phase. The single-session flow no
     // longer asks the user to log in again; treat it as a retryable failure.
     if (phase === "needs_second_login") return "failed"
-    if (phase === "ready") return "review"
+    if (phase === "ready") return capture.autoImportPending && !capture.ownerProblem ? "sync" : "review"
     if (["failed", "timed_out", "cancelled"].includes(phase)) return "failed"
     return "working"
   }
   return draftStep.value
 })
 const stepGroup = computed(() => ({
-  intro: 0, target: 0, prepare: 1, authorize: 1, login: 2, working: 2, review: 3, done: 3,
+  intro: 0, target: 0, prepare: 1, authorize: 1, login: 2, working: 2, sync: 3, review: 3, done: 3,
 } as Record<string, number>)[step.value] ?? -1)
 const stepLabels = ["账号", "准备", "登录", "入库"]
 
@@ -142,7 +144,7 @@ async function run(action: () => Promise<any>) {
 }
 async function refresh() {
   now.value = Date.now()
-  if (refreshing || capture.busy) return
+  if (refreshing || capture.busy || (appRecoversImports && hasPendingCaptureImport() && capture.retryAfter !== Infinity)) return
   refreshing = true
   try { await capture.refresh() } catch { capture.error = "无法连接本机采集服务。恢复连接后重新打开可查看本次状态。" }
   finally { refreshing = false }
@@ -190,7 +192,7 @@ async function start() {
 }
 // 放弃本次读取结果（不入库），回到准备步骤为当前账号重新采集
 function discardAndRestart() {
-  capture.invalidatePreview()
+  capture.discardPendingImport()
   selectOwner(accounts.currentOwnerId ?? ownerId.value)
   restart("prepare")
 }
@@ -267,7 +269,7 @@ onBeforeUnmount(() => {
         <ol class="capture-intro">
           <li><strong>工作方式</strong><span>在游戏登录过程中读取本机收到的驱动盘数据。不修改游戏文件，数据仅保存在本机。</span></li>
           <li><strong>使用条件</strong><span>{{ capture.supportedClient }}；需授予一次 Windows 管理员权限，并重新登录游戏。</span></li>
-          <li><strong>数据安全</strong><span>默认保留计算器里已有的驱动盘，只添加和更新；也可以选择以本次读取结果为准，删除游戏中已没有的驱动盘。入库前都会先预览，确认后才保存。</span></li>
+          <li><strong>数据安全</strong><span>开始新任务后，完整结果将自动同步到所选计算器账号。同步会移除游戏中已没有的驱动盘，清空关联的配装槽位。</span></li>
         </ol>
         <NCheckbox v-model:checked="introDismissChecked">下次不再显示</NCheckbox>
       </template>
@@ -301,7 +303,7 @@ onBeforeUnmount(() => {
         <NCheckbox v-model:checked="noOtherCapture">未运行其他抓包工具</NCheckbox>
         <p class="capture-hint">开始后 Windows 将请求管理员授权，请选择“是”。在出现“请登录游戏”提示前，请勿登录。</p>
         <p class="capture-hint">建议完全退出游戏、重新启动后停在登录页。在游戏里“返回登录”后直接再登录，有时需要多登录一次才能读出数据。</p>
-        <p class="capture-hint">每个计算器账号的库存相互独立：本次结果只写入「{{ ownerLabel(ownerId) }}」，其他账号不受影响。</p>
+        <p class="capture-hint">成功后自动同步到「{{ ownerLabel(ownerId) }}」，并删除本次完整结果里没有的驱动盘。已引用这些盘的配装槽位会清空。</p>
       </template>
 
       <div v-if="pendingOtherResult && ['target', 'prepare'].includes(step)" class="capture-pending" role="status" data-testid="capture-pending-other">
@@ -341,6 +343,12 @@ onBeforeUnmount(() => {
           已经登录但超过 1 分钟仍没读到驱动盘数据。如果游戏刚更新了版本，抓包可能还没适配新版本，会在 3 分钟时超时结束；可以先取消，改用扫描助手。
         </p>
       </template>
+
+      <div v-else-if="step === 'sync'" class="capture-center" role="status" aria-live="polite">
+        <h2 class="capture-title">正在同步 {{ capture.task.discCount }} 张驱动盘</h2>
+        <p>{{ targetLine }}</p>
+        <p class="capture-hint">现在可以关闭窗口。库存同步完成后，在驱动盘仓库查看结果。</p>
+      </div>
 
       <template v-else-if="step === 'review'">
         <p class="capture-target">{{ targetLine }}</p>

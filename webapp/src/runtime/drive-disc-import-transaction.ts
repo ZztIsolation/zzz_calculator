@@ -45,7 +45,10 @@ function ownerItemIds(items: any[], ownerId: string): Set<string> {
 function actualDriveDiscReferenceChanges(inventoryPlan: any, ownerId: string, options: any) {
   const currentIds = ownerItemIds(inventoryPlan.currentStore?.driveDiscs, ownerId)
   const nextIds = ownerItemIds(inventoryPlan.nextStore?.driveDiscs, ownerId)
-  const resolvedEntries = asEntries(inventoryPlan.reconciliation?.resolvedIds)
+  // An overwrite can allocate a new local ID when a game ID collides with an
+  // unverified record. Only the core plan's explicit reference remap is valid.
+  const resolvedEntries = inventoryPlan.preview?.captureOverwrite
+    ? [] : asEntries(inventoryPlan.reconciliation?.resolvedIds)
   const inferredRemap = Object.fromEntries(resolvedEntries.filter(([from, to]) => (
     from !== to && currentIds.has(from) && !nextIds.has(from) && nextIds.has(to)
   )))
@@ -131,6 +134,39 @@ function undoContext(snapshot: any, ownerId: string) {
   }
 }
 
+function captureReceipt(record: any) {
+  if (record?.type !== "zzz-calculator-drive-disc-export" || typeof record.sourcePath !== "string"
+    || !record.sourcePath.startsWith("drive-capture:") || !record.id) return null
+  return {
+    sourcePath: record.sourcePath,
+    importRecordId: record.id,
+    captureDigest: record.captureDigest ?? null,
+    sourceExportedAt: record.sourceExportedAt ?? null,
+    summary: record.summary ?? null,
+  }
+}
+
+function journalCaptureReceipt(journal: any) {
+  const entries = journal?.after?.inventory?.imports?.entries ?? []
+  return captureReceipt(entries.find((entry: any) => entry.id === journal.metadata?.importRecordId
+    && String(entry.value?.ownerId ?? "default") === journal.ownerId)?.value)
+}
+
+export function getDriveCaptureReceipt(store: any, ownerId: string, sourcePath: string) {
+  if (!sourcePath.startsWith("drive-capture:")) return null
+  const state = store?.driveDiscImportState?.byOwner?.[ownerId]
+  const undone = state?.undoneCaptures?.[sourcePath]
+  if (undone) return { ...undone, status: "undone" as const }
+  const pending = state?.pendingJournal
+  // A prepared store already contains the new inventory and import record.
+  const pendingRecordId = pending?.status === "prepared" ? pending.metadata?.importRecordId : null
+  const row = (store?.imports ?? []).find((record: any) =>
+    String(record.ownerId ?? "default") === ownerId && record.sourcePath === sourcePath
+    && record.type === "zzz-calculator-drive-disc-export" && record.id !== pendingRecordId)
+  const receipt = captureReceipt(row)
+  return receipt ? { ...receipt, status: "committed" as const } : null
+}
+
 function finishImportJournal(store: any, journal: any) {
   const next = clearPendingDriveDiscImportJournal(store, journal.ownerId, journal.id)
   const ownerState = next.driveDiscImportState.byOwner[journal.ownerId] ?? {}
@@ -149,6 +185,10 @@ function finishImportJournal(store: any, journal: any) {
     }
     next.driveDiscImportState.byOwner[journal.ownerId] = ownerState
   } else if (journal.kind === "drive-disc-undo") {
+    const receipt = journal.metadata?.undoneCapture
+    if (receipt) {
+      ownerState.undoneCaptures = { ...ownerState.undoneCaptures, [receipt.sourcePath]: receipt }
+    }
     delete ownerState.undoJournal
     next.driveDiscImportState.byOwner[journal.ownerId] = ownerState
   }
@@ -175,13 +215,17 @@ export async function previewLastDriveDiscImportUndo(ownerId: string): Promise<a
   }
   const target = applyDriveDiscImportSnapshot({ ...current, journal }, "before")
   const transactionId = globalThis.crypto?.randomUUID?.() ?? `drive-disc-undo-${Date.now()}`
-  return buildDriveDiscImportTransactionPlan({
-    kind: "drive-disc-undo", ownerId, transactionId,
-    store: current.store, nextStore: target.store,
-    buildSelection: current.buildSelection, legacySelection: current.legacySelection,
-    nextBuildSelection: target.buildSelection, nextLegacySelection: target.legacySelection,
-    metadata: { revertedImport: journal.id },
-  })
+  return {
+    ...buildDriveDiscImportTransactionPlan({
+      kind: "drive-disc-undo", ownerId, transactionId,
+      store: current.store, nextStore: target.store,
+      buildSelection: current.buildSelection, legacySelection: current.legacySelection,
+      nextBuildSelection: target.buildSelection, nextLegacySelection: target.legacySelection,
+      metadata: { revertedImport: journal.id, undoneCapture: journalCaptureReceipt(journal) },
+    }),
+    requireCurrentOwner: true,
+    importedAt: journal.createdAt,
+  }
 }
 
 export { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
@@ -212,6 +256,17 @@ export async function commitDriveDiscImportPlan(plan: any): Promise<any> {
       || !before.store.owners.some((owner: any) => owner.id === frozenPlan.ownerId))) {
       throw new Error("目标账号已切换或删除，请切回目标账号后重新预览。")
     }
+    const capture = journalCaptureReceipt(frozenPlan.journal)
+    if (capture) {
+      const receipt = getDriveCaptureReceipt(before.store, frozenPlan.ownerId, capture.sourcePath)
+      if (receipt) {
+        if (capture.captureDigest && receipt.captureDigest && capture.captureDigest !== receipt.captureDigest) {
+          throw new Error("同一次采集任务的结果摘要已变化，请重新采集。")
+        }
+        return { transactionId: frozenPlan.transactionId, ownerId: frozenPlan.ownerId,
+          kind: frozenPlan.kind, duplicate: true, receipt }
+      }
+    }
     if (!driveDiscImportBaseMatches({ ...before, journal: frozenPlan.journal })
       || !driveDiscImportSnapshotMatches({ ...before, journal: frozenPlan.journal }, "before")) {
       throw new Error("预览后相关配置或库存已变化，请重新生成预览。")
@@ -236,8 +291,10 @@ export async function commitDriveDiscImportPlan(plan: any): Promise<any> {
       if (preparedSaved) {
         try {
           const current = await currentState()
-          const journal = pendingDriveDiscImportJournal(current.store, frozenPlan.ownerId) ?? frozenPlan.journal
-          await persistState(applyDriveDiscImportSnapshot({ ...current, journal }, "before"))
+          const journal = pendingDriveDiscImportJournal(current.store, frozenPlan.ownerId)
+          if (journal?.id === frozenPlan.transactionId) {
+            await persistState(applyDriveDiscImportSnapshot({ ...current, journal }, "before"))
+          }
         } catch (rollbackError) {
           throw new Error(`导入失败且自动回滚未完成；刷新页面将再次恢复。原错误：${error instanceof Error ? error.message : String(error)}；回滚错误：${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`)
         }
