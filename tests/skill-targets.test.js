@@ -188,17 +188,17 @@ for (const { target, path } of storedTargets) {
     }
 }
 // Local Nekomata, Harumasa and Evelyn catalogs add 20 moves and 54 rows.
-assert.equal(moveCount, 220)
-assert.equal(rowCount, 511)
+assert.equal(moveCount, 248)
+assert.equal(rowCount, 586)
 assert.deepEqual(Object.fromEntries(skillTagCounts), {
-    dashAttack: 19,
-    assistAttack: 25,
-    exSpecial: 27,
+    dashAttack: 22,
+    assistAttack: 30,
+    exSpecial: 33,
     fireSuppression: 3,
-    dodgeCounter: 10,
+    dodgeCounter: 12,
 })
 // Upstream field Buffs plus nine targets from the preserved local characters.
-const expectedTargetCount = 117
+const expectedTargetCount = 119
 assert.equal(storedTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, storedTargets))
 
 // Check diagnostic output using an in-memory omission, without changing catalog data.
@@ -207,7 +207,7 @@ const incompleteTargets = storedTargets.slice(1)
 assert.throws(
     () => assert.equal(incompleteTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, incompleteTargets)),
     error => error.code === "ERR_ASSERTION"
-        && error.message.includes("expected 117, actual 116")
+        && error.message.includes(`expected ${expectedTargetCount}, actual ${expectedTargetCount - 1}`)
         && error.message.includes("data/agents.json:")
         && error.message.includes("data/combat_buffs.json:")
         && error.message.includes(`${omittedTarget.ownerId}:`),

@@ -80,6 +80,10 @@
     "1611": {
       "id": "claret",
       "name": "克拉蕾·弗林特"
+    },
+    "1601": {
+      "id": "sunbringer",
+      "name": "挽昼"
     }
   },
   "wEngines": {
@@ -370,6 +374,10 @@
     "14161": {
       "id": "zzz_wiki_2188",
       "name": "猩红渴望"
+    },
+    "14160": {
+      "id": "dragonfire_mirage",
+      "name": "蜃炎梦火"
     }
   },
   "driveDiscSuits": {
