@@ -434,20 +434,24 @@ test("service restart cancels incomplete work; ready results remain recoverable"
 })
 
 
-test("status reports cached gameRunning state when idle and skips extra probes during active capture", async t => {
-    let running = false
-    let probes = 0
-    const h = await harness(t, { probeGame: async () => { probes += 1; return running } })
-    assert.equal((await h.manager.status()).gameRunning, false)
-    assert.equal(probes, 1)
-    running = true
-    assert.equal((await h.manager.status()).gameRunning, false)
-    assert.equal(probes, 1)
-    h.advance(2_500)
-    assert.equal((await h.manager.status()).gameRunning, true)
-    assert.equal(probes, 2)
-    await h.start()
-    h.advance(5_000)
-    await h.manager.status()
-    assert.equal(probes, 2)
+test("pollTask marks immediateTraffic only when UDP 20501 packets arrive right after waiting_login", async t => {
+    const fast = await harness(t)
+    await fast.start()
+    await fast.report("waiting_login")
+    await fast.manager.tick()
+    fast.advance(600)
+    await fast.report("capturing")
+    await fast.manager.tick()
+    assert.equal(fast.manager.current.immediateTraffic, true)
+    assert.equal(typeof fast.manager.current.waitingLoginAt, "number")
+    assert.equal(typeof fast.manager.current.capturingAt, "number")
+
+    const normal = await harness(t)
+    await normal.start()
+    await normal.report("waiting_login")
+    await normal.manager.tick()
+    normal.advance(5_000)
+    await normal.report("capturing")
+    await normal.manager.tick()
+    assert.equal(normal.manager.current.immediateTraffic, false)
 })

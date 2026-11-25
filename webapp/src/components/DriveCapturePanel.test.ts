@@ -14,7 +14,6 @@ vi.mock("naive-ui", async original => ({
 }))
 
 let task: any
-let gameRunning: boolean | null
 const base = () => ({ version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }, { id: "alt", label: "小号" }], driveDiscs: [], driveDiscLoadouts: [], imports: [] })
 
 beforeEach(async () => {
@@ -24,14 +23,13 @@ beforeEach(async () => {
   await useAccountStore().load()
   useCatalogStore().loaded = true as any
   task = null
-  gameRunning = false
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any) => {
     if (init?.method === "POST" && url === "/api/drive-capture") {
       task = { id: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", ...JSON.parse(init.body), phase: "awaiting_elevation", round: 1, phaseAt: Date.now() }
     } else if (init?.method === "POST" && url.endsWith("/cancel")) {
       task = { ...task, phase: "cancelled", errorCode: "CANCELLED", processRunning: false }
     }
-    return { ok: true, json: async () => ({ ok: true, available: true, gameRunning, supportedClient: "国服正式 Windows PC", task }) }
+    return { ok: true, json: async () => ({ ok: true, available: true, supportedClient: "国服正式 Windows PC", task }) }
   }))
   vi.spyOn(useCatalogStore(), "load").mockResolvedValue(undefined as any)
 })
@@ -49,28 +47,17 @@ const button = (wrapper: any, label: string) => {
   return match
 }
 
-describe("DriveCapturePanel one-screen flow and foolproofing", () => {
-  it("opens directly on the single-screen prepare view without intro or UID steps", async () => {
-    gameRunning = false
+describe("DriveCapturePanel visual one-screen flow and UDP foolproofing", () => {
+  it("opens directly on a clean visual 3-step prepare screen without false in-game warnings or UID clutter", async () => {
     const wrapper = await mountPanel()
     expect(stepOf(wrapper)).toBe("prepare")
-    expect(wrapper.get('[data-testid="capture-target-card"]').text()).toContain("成功后自动同步到「主账号」")
-    expect(wrapper.get('[data-testid="capture-target-card"]').text()).toContain("删除本次完整结果里没有的驱动盘")
-    expect(wrapper.get('[data-testid="capture-foolproof-card"]').text()).toContain("检测到《绝区零》尚未运行")
+    expect(wrapper.get('[data-testid="capture-target-card"]').text()).toContain("覆盖导入至")
+    expect(wrapper.get('[data-testid="capture-steps-card"]').text()).toContain("1. 点开始抓包")
+    expect(wrapper.get('[data-testid="capture-steps-card"]').text()).toContain("2. 进入游戏")
+    expect(wrapper.get('[data-testid="capture-steps-card"]').text()).toContain("3. 自动入库")
+    expect(wrapper.text()).not.toContain("检测到《绝区零》正在运行")
     expect(wrapper.find(".n-input").exists()).toBe(false)
     expect(wrapper.find(".n-checkbox").exists()).toBe(false)
-    expect(button(wrapper, "开始抓包").attributes("disabled")).toBeUndefined()
-    wrapper.unmount()
-  })
-
-  it("shows an amber in-game logout/re-enter guide when ZenlessZoneZero.exe is already running", async () => {
-    gameRunning = true
-    const wrapper = await mountPanel()
-    expect(stepOf(wrapper)).toBe("prepare")
-    const card = wrapper.get('[data-testid="capture-foolproof-card"]')
-    expect(card.text()).toContain("检测到《绝区零》正在运行")
-    expect(card.text()).toContain("切勿直接在街区里挂机空等")
-    expect(card.text()).toContain("ESC → 左下角登出/返回登录页 → 重新进入")
     expect(button(wrapper, "开始抓包").attributes("disabled")).toBeUndefined()
     await button(wrapper, "改用扫描助手").trigger("click")
     expect(wrapper.emitted("use-scanner")).toHaveLength(1)
@@ -121,20 +108,23 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     wrapper.unmount()
   })
 
-  it("nudges an in-game user after 8 seconds of capturing packets without equip data, and escalates after 60 seconds", async () => {
-    task = { id: "dddddddd-dddd-4ddd-dddd-dddddddddddd", ownerId: "default", ownerLabel: "主账号", declaredUid: "", phase: "capturing", round: 1, phaseAt: Date.now() - 3_000 }
-    const early = await mountPanel()
-    expect(stepOf(early)).toBe("working")
-    expect(early.find('[data-testid="capture-ingame-nudge"]').exists()).toBe(false)
-    expect(early.find('[data-testid="capture-stalled-hint"]').exists()).toBe(false)
-    early.unmount()
+  it("uses immediateTraffic timing (3.5s) vs normal login timing (7s) for in-game keycap guidance, and escalates after 60s", async () => {
+    // Normal login at 4s: still reading quietly, no in-game warning
+    task = { id: "dddddddd-dddd-4ddd-dddd-dddddddddddd", ownerId: "default", ownerLabel: "主账号", declaredUid: "", phase: "capturing", round: 1, immediateTraffic: false, phaseAt: Date.now() - 4_000 }
+    const normalLogin = await mountPanel()
+    expect(stepOf(normalLogin)).toBe("working")
+    expect(normalLogin.find('[data-testid="capture-ingame-nudge"]').exists()).toBe(false)
+    normalLogin.unmount()
 
-    task = { ...task, phaseAt: Date.now() - 10_000 }
-    const mid = await mountPanel()
-    expect(mid.get('[data-testid="capture-ingame-nudge"]').text()).toContain("你很可能人还在游戏街区里")
-    expect(mid.get('[data-testid="capture-ingame-nudge"]').text()).toContain("ESC → 返回登录页 → 重新点击进入游戏")
-    mid.unmount()
+    // Immediate UDP 20501 heartbeat at 4s: shows visual keycap relogin guide
+    task = { ...task, immediateTraffic: true, phaseAt: Date.now() - 4_000 }
+    const inGameFast = await mountPanel()
+    expect(inGameFast.get('[data-testid="capture-ingame-nudge"]').text()).toContain("ESC 菜单")
+    expect(inGameFast.get('[data-testid="capture-ingame-nudge"]').text()).toContain("返回登录页")
+    expect(inGameFast.get('[data-testid="capture-ingame-nudge"]').text()).toContain("点击进入游戏")
+    inGameFast.unmount()
 
+    // Stalled > 60s: offers scanner fallback
     task = { ...task, phaseAt: Date.now() - 70_000 }
     const stalled = await mountPanel()
     expect(stalled.get('[data-testid="capture-stalled-hint"]').text()).toContain("扫描助手")
@@ -144,7 +134,7 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     stalled.unmount()
   })
 
-  it("starts directly from prepare, shows login countdown, and immediately starts round 2 on RECOVERY_UNAVAILABLE relogin click", async () => {
+  it("shows clean login prompt on waiting_login and directly starts round 2 on RECOVERY_UNAVAILABLE relogin click", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const wrapper = await mountPanel()
     expect(stepOf(wrapper)).toBe("prepare")
@@ -156,7 +146,7 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     await vi.advanceTimersByTimeAsync(1100)
     await flushPromises()
     expect(stepOf(wrapper)).toBe("login")
-    expect(wrapper.text()).toContain("请登录游戏")
+    expect(wrapper.text()).toContain("请点击进入游戏")
     expect(wrapper.text()).toMatch(/2:(29|30)/)
 
     task = { ...task, phase: "failed", errorCode: "RECOVERY_UNAVAILABLE", processRunning: false }
@@ -215,7 +205,7 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     expect(preview).toHaveBeenCalledOnce()
     expect(capture.plan).toBeNull()
     expect(wrapper.findAll("button").some(item => item.text().trim().startsWith("确认"))).toBe(false)
-    expect(wrapper.text()).toContain("对应位置会变为空")
+    expect(wrapper.text()).toContain("对应槽位会清空")
 
     finishPreview()
     await flushPromises()
@@ -253,7 +243,8 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     capture.importedTaskId = task.id
     await flushPromises()
     expect(stepOf(wrapper)).toBe("done")
-    expect(wrapper.text()).toContain("新增 0，更新 0，移除 1")
+    expect(wrapper.text()).toContain("已导入本地库存")
+    expect(wrapper.get(".capture-numbers").text()).toContain("移除")
     wrapper.unmount()
   })
 
@@ -263,7 +254,7 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     expect(stepOf(wrapper)).toBe("prepare")
     expect(wrapper.text()).not.toContain("目标账号已被删除")
     expect(wrapper.find('[data-testid="capture-pending-other"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain("将导入到：主账号")
+    expect(wrapper.get('[data-testid="capture-target-card"]').text()).toContain("覆盖导入至")
     wrapper.unmount()
   })
 
@@ -272,12 +263,12 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     const wrapper = await mountPanel()
     expect(stepOf(wrapper)).toBe("prepare")
     const notice = wrapper.get('[data-testid="capture-pending-other"]')
-    expect(notice.text()).toContain("「小号」还有一份未入库的抓包结果（300 张）")
-    await button(wrapper, "切换到「小号」先入库").trigger("click")
+    expect(notice.text()).toContain("「小号」有 300 张未入库结果")
+    await button(wrapper, "先去入库").trigger("click")
     await flushPromises()
     expect(useAccountStore().currentOwnerId).toBe("alt")
     expect(stepOf(wrapper)).toBe("review")
-    expect(wrapper.text()).toContain("将导入到：小号")
+    expect(wrapper.text()).toContain("导入账号：小号")
     wrapper.unmount()
   })
 
@@ -288,7 +279,7 @@ describe("DriveCapturePanel one-screen flow and foolproofing", () => {
     await useAccountStore().switchTo("alt")
     await flushPromises()
     expect(stepOf(wrapper)).toBe("prepare")
-    expect(wrapper.find('[data-testid="capture-pending-other"]').text()).toContain("「主账号」还有一份未入库的抓包结果")
+    expect(wrapper.find('[data-testid="capture-pending-other"]').text()).toContain("「主账号」有 12 张未入库结果")
     wrapper.unmount()
   })
 
