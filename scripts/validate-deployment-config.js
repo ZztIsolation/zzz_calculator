@@ -155,6 +155,9 @@ for (const token of [
 for (const command of [
     "node scripts/classify-ci-change.js",
     "npm run test:ci-group-${{ matrix.group }}",
+    "name: Prepare fixed Node path for production contract tests",
+    "if: matrix.group == 'integration'",
+    "/usr/bin/node",
     "actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809",
     "npm run build:webapp",
     "playwright test --workers=2 --shard=",

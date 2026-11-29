@@ -210,6 +210,15 @@ jobs:
       - name: Install webapp dependencies
         run: npm --prefix webapp ci
 
+      - name: Prepare fixed Node path for production contract tests
+        if: matrix.group == 'integration'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -x /usr/bin/node ]]; then
+            sudo ln -s -- "$(command -v node)" /usr/bin/node
+          fi
+
       - name: Run CI test group
         run: npm run test:ci-group-${{ matrix.group }}
 
