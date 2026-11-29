@@ -47,6 +47,11 @@ const workflow = await readFile(
 )
 const eligibilityScript = await readGithubScript("Validate explicit promotion candidate")
 const promotionScript = await readGithubScript("Validate explicit request and fast-forward deploy")
+// The production script deliberately waits for ref propagation. The behavior
+// harness verifies the retry loop, so replace only its wall-clock delay with an
+// immediate timer and keep the production 5-second wait intact.
+assert.match(promotionScript, /setTimeout\(resolve, 5000\)/)
+const promotionScriptForTest = promotionScript.replaceAll("setTimeout(resolve, 5000)", "setTimeout(resolve, 0)")
 
 assert.match(workflow, /on:\s*\n\s*workflow_dispatch:/)
 assert.match(workflow, /candidate_sha:[\s\S]*required: true[\s\S]*type: string/)
@@ -314,7 +319,7 @@ async function executePromotion(overrides = {}) {
                 "context",
                 "core",
                 "require",
-                promotionScript,
+                promotionScriptForTest,
             )
             await run(github, context, core, requireForScript)
         })

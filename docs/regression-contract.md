@@ -1,6 +1,6 @@
 # 长期回归契约
 
-状态：现行行为约定。核对日期：2026-11-18；基准提交：`9d51640c23697a849bdd3674b7f645a30c9f76b0`。本次核对为源码与既有测试静态审查，不代表重新运行全部业务测试或线上验收。
+状态：现行行为约定。核对日期：2026-11-29；基准提交：`9d51640c23697a849bdd3674b7f645a30c9f76b0`。本次核对为源码与既有测试静态审查，不代表重新运行全部业务测试或线上验收。
 
 本文档只记录**改了容易坏、且不看文档想不到**的跨角色不变量和测试入口。公式与机制语义见[建模说明](modeling.md)；角色专属验收边界见[角色文档索引](characters/README.md)；布局见[布局契约](frontend-layout-contract.md)；本地数据细节见[本地数据](local-data.md)。目录配置是当前事实，历史样例不是恢复默认值的依据。
 
@@ -127,7 +127,7 @@
 - Vue 路由包括 `/`、`/discs`、`/accounts`、`/import`、`/settings`、受保护的 `/internal/scans` 和配置开启时的 `/maintenance`；旧 HTML 入口兼容跳转按服务端映射维护；角色导入和维护另有运行配置门禁。
 - Node 只服务 Vue 构建产物，不回退到旧静态前端，缺少产物时开发服务给出明确构建提示；非法 URL 百分号编码返回 400 且不得终止服务进程，路径只解码一次。
 - `dist/`、`output/`、`downloads/`、日志和本地用户数据不进入 Git；`examples/`、业务数据、源代码和回归测试必须保留。
-- main 的 Pull Request、push 和手动 CI 负责验证，成功的 main CI 可提供同 SHA 不可变产物；生产只由显式 `Promote deploy` 晋级，失败恢复使用 `Resume deploy`，推送 main 不部署生产；Pages 仅 `workflow_dispatch` 手动备用，默认不含维护页面。门禁与参数见[生产发布手册](production-deployment-runbook.md#工作流门禁表)。
+- main 的 Pull Request、push 和手动 CI 负责验证。PR CI 由四组 Node 回归、生产控制面 lane、四路 Playwright shard 和打包 lane 并行执行，必需检查仍为 `verify`；合并后的 main CI 只有在 tree SHA、CI workflow/lockfile 指纹、矩阵版本、同仓库 PR 及全部必需 lane 结果与成功 PR 证明一致时才复用测试，仍重新生成绑定当前 main 完整 SHA 的不可变产物，未匹配时回到完整验证。生产只由显式 `Promote deploy` 晋级，失败恢复使用 `Resume deploy`，推送 main 不部署生产；Pages 仅 `workflow_dispatch` 手动备用，默认不含维护页面。门禁与参数见[生产发布手册](production-deployment-runbook.md#工作流门禁表)。
 - 生产计算/分析/优化 API 返回 403，退役账号与库存 API 返回 410；开发保留的预约、排除和配装适配器不代表生产恢复服务端库存。状态见[建模说明](modeling.md#接口状态)。
 
 ## 验收要求

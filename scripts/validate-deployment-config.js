@@ -28,6 +28,7 @@ const files = {
     sshGatewayIntegration: await read("tests/production-ssh-gateway.integration.sh"),
     sudoers: await read("deploy/production/zzz-calculator-deploy.sudoers"),
     storageRoundtrip: await read("scripts/production-storage-roundtrip.mjs"),
+    playwrightMatrixValidator: await read("scripts/validate-playwright-matrix.js"),
     serverPackager: await read("scripts/package-server-release.js"),
     systemdService: await read("deploy/systemd/zzz-calculator.service"),
     productionRuntimeConfig: await read("backend/production-runtime-config.json"),
@@ -59,6 +60,7 @@ const workflows = {
 const expectedActionRefs = new Set([
     "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
     "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+    "actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809",
     "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
     "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
     "actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b",
@@ -109,10 +111,33 @@ for (const [triggerName, trigger] of [["pull request", ciPullRequestTrigger], ["
     assert.match(trigger, /^\s*- main\s*$/m, `CI ${triggerName} must target main.`)
     assert.doesNotMatch(trigger, /^\s*- deploy\s*$/m, `CI ${triggerName} must not target the production deploy branch.`)
 }
-requireText(files.ci, "timeout-minutes: 35", "CI must use the reviewed 35-minute timeout.")
+requireText(files.ci, "timeout-minutes: 20", "CI must bound the longest parallel verification lane.")
 requireText(files.ci, "cancel-in-progress: true", "CI must cancel superseded runs.")
+for (const token of [
+    "name: prepare",
+    "name: browser (${{ matrix.shard }}/4)",
+    "name: package release",
+    "name: documentation checks",
+    "github.rest.repos.listPullRequestsAssociatedWithCommit",
+    "github.rest.actions.listWorkflowRuns",
+    "github.rest.actions.listWorkflowRunArtifacts",
+    "github.rest.actions.listJobsForWorkflowRun",
+    "ci-proof-v2",
+    "workflowFingerprint",
+    "lockfileFingerprint",
+    "matrixVersion",
+    "jobResults",
+    "CI_MATRIX_VERSION: ci-optimized-v1",
+    "execution_mode",
+    "if: always()",
+]) {
+    requireText(files.ci, token, `CI acceleration contract is missing: ${token}`)
+}
 requireText(files.packageJson, '"test:deployment-workflows": "node tests/deploy-promotion-workflows.test.js"', "npm test must expose executable promotion behavior checks.")
 requireText(files.packageJson, "npm run test:deployment-workflows", "The full npm test chain must run promotion behavior checks.")
+for (const group of ["foundation", "calculation", "optimizer", "integration"]) {
+    requireText(files.packageJson, `"test:ci-group-${group}": "node scripts/ci-test-groups.js --run ${group}"`, `CI test group is missing: ${group}.`)
+}
 for (const token of [
     '"non-owner requester"',
     '"non-owner rerunner"',
@@ -127,8 +152,40 @@ for (const token of [
 ]) {
     requireText(files.promotionWorkflowTest, token, `Executable promotion behavior coverage is missing: ${token}`)
 }
-for (const command of ["npm test", "npm run build:webapp", "npm run test:layout:ci", "npm run build:server", "npm run build:pages"]) {
+for (const command of [
+    "node scripts/classify-ci-change.js",
+    "npm run test:ci-group-${{ matrix.group }}",
+    "actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809",
+    "npm run build:webapp",
+    "playwright test --workers=2 --shard=",
+    "PLAYWRIGHT_CI_MATRIX: optimized",
+    "node ../scripts/validate-playwright-matrix.js",
+    "npm run build:server",
+    "npm run build:pages",
+]) {
     requireText(files.ci, command, `CI is missing required command: ${command}`)
+}
+for (const token of [
+    "name: Cache isolated browser dependencies",
+    "steps.browser-candidate.outputs.lockfile_sha256",
+    "~/.cache/ms-playwright",
+    "npm --prefix \"$CANDIDATE_DIR/webapp\" ci --ignore-scripts",
+]) {
+    requireText(files.deploy, token, `Deployment browser cache contract is missing: ${token}`)
+}
+for (const token of [
+    'PLAYWRIGHT_CI_MATRIX: matrix',
+    'listTests("full")',
+    'listTests("optimized")',
+    'desktop-1920',
+    'desktop-1440',
+    'mobile-390',
+    "optimized desktop-1920 must retain the complete baseline test set",
+]) {
+    requireText(files.playwrightMatrixValidator, token, `Playwright matrix contract is missing: ${token}`)
+}
+for (const group of ["foundation", "calculation", "optimizer", "integration"]) {
+    requireText(files.ci, `          - ${group}`, `CI matrix is missing test group: ${group}.`)
 }
 requireText(
     files.ci,

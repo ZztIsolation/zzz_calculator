@@ -1,6 +1,6 @@
 # ZZZ Calculator 生产发布手册
 
-状态：当前生产操作入口。核对日期：2026-11-18；基准提交：`9d51640c23697a849bdd3674b7f645a30c9f76b0`。
+状态：当前生产操作入口。核对日期：2026-11-29；基准提交：`9d51640c23697a849bdd3674b7f645a30c9f76b0`。
 
 本文只描述当前 `main` → `deploy` → production 流程。旧手动切换、历史迁移和事故时序保存在 [归档发布手册](archive/production-deployment-runbook-before-2026-10-08.md)；恢复操作见 [恢复手册](../deploy/production/RECOVERY.md)，部署控制面安装见 [管理器说明](../deploy/production/README.md)。文档本身不授权发布，也不包含密钥。
 
@@ -29,6 +29,14 @@
 | [Deploy production — 复用入口](../.github/workflows/deploy-production.yml) | 仅允许 Promote/main、Resume/deploy、Audit deploy baseline/main 三种调用方与 workflow ref 组合 | Promote/Resume 必须为 `true`；Audit 必须为 `false` | `candidate_sha`、`ci_run_id`：必填 string；`promotion_run_id`：声明为可选 string，但 deploy 模式校验要求有效数字run；`operation_mode`：可选 string，默认 `deploy`，Promote/Resume 只允许 `deploy`，Audit 只允许 `audit` / `dry-run` |
 
 Promote、Resume、Rollback、Audit 及 Deploy production 的手动入口还校验发起者和重跑者均为仓库所有者。CI 仅对符合文件条件的 main push/手动运行生成生产 artifact；PR 验证通过不等于已有可晋级产物。上表只描述 YAML 的分支门禁，不推断仓库外部环境保护配置。
+
+### CI 加速后的验证路径
+
+CI 的必需检查仍为 `verify`，但现在由汇总 job 统一报告并等待四组 Node 回归、按变更分类的生产控制面检查、四路 Playwright shard，以及服务器发布打包。Playwright 的 `desktop-1920` 执行全部浏览器用例；其他项目只执行明确依赖响应式或触控的 spec，导入、持久化和 Worker 对拍场景在主桌面项目执行一次，仍保留这些 spec 内部声明的 320/390/1440 等尺寸检查。
+
+PR 的 `verify` 成功后会上传带 tree SHA、CI workflow 指纹、webapp lockfile 指纹、矩阵版本和各验证 lane job ID/结论的短期证明 artifact。合并后的 main push 只有在这些指纹、当前 tree SHA、同仓库 PR、成功 PR CI 和全部必需 lane 全部匹配时才复用测试结果；此时 main CI 仍重新构建并上传绑定当前 main 完整 SHA 的发布 artifact。没有匹配证明时（包括管理员绕过分支保护直接推送）自动回到完整验证。这样不会把 PR 检查误当成生产 artifact，也不会改变 Promote 的候选 SHA、artifact、owner 和生产门禁。
+
+只改文档的 PR 走文档差异检查；涉及部署脚本、workflow、lockfile、发布打包或生产控制面的改动会继续运行控制面 lane。仓库本地的完整串行入口仍是 `npm test`；CI 分组由 `scripts/ci-test-groups.js --check` 校验，确保四组脚本与完整入口逐项一致。Playwright 浏览器和 Promote 的隔离存储回读会按 lockfile 指纹缓存 npm/Chromium 下载；浏览器 shard 还会运行优化矩阵的覆盖清单校验。
 
 ## 发布前冻结
 
