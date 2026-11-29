@@ -844,24 +844,38 @@ async function main() {
             options.currentUrl,
             "current-rollback",
             "/",
-            activePage => activePage.getByTestId("luminescence-parameter-fields"),
+            activePage => activePage.locator(".workbench-grid"),
             pageErrors,
         )
-        await assertLuminescenceUi(page, true)
+        const currentSupportsLuminescence = await page.getByTestId("luminescence-parameter-fields").count() > 0
+        if (currentSupportsLuminescence) await assertLuminescenceUi(page, true)
         const rollback = await readBrowserStorage(page, storageKeys)
         assertDatabaseContract(rollback)
         assert.deepEqual(rollback.store, candidateFirst.store, "rollback release changed IndexedDB data")
-        const rollbackBuild = JSON.parse(rollback.localStorage["zzz-calculator.webapp.build.v1"])
-        const rollbackHome = JSON.parse(rollback.localStorage["zzz-calculator.homeSelection.v1"])
-        assertSnapshotHashesSynchronized(rollbackBuild, rollbackHome, "rollback load")
-        assertLuminescenceBuildCompatibility(luminescenceStore, rollbackBuild)
-        assertLuminescenceBuildCompatibility(luminescenceStore, rollbackHome, { checkAltOwner: false })
+        if (currentSupportsLuminescence) {
+            const rollbackBuild = JSON.parse(rollback.localStorage["zzz-calculator.webapp.build.v1"])
+            const rollbackHome = JSON.parse(rollback.localStorage["zzz-calculator.homeSelection.v1"])
+            assertSnapshotHashesSynchronized(rollbackBuild, rollbackHome, "rollback load")
+            assertLuminescenceBuildCompatibility(luminescenceStore, rollbackBuild)
+            assertLuminescenceBuildCompatibility(luminescenceStore, rollbackHome, { checkAltOwner: false })
+        } else {
+            // A currently deployed bundle may predate a candidate-only role or
+            // UI. It must still leave the candidate's unknown configuration
+            // untouched so the next candidate load can recover it.
+            for (const key of ["zzz-calculator.webapp.build.v1", "zzz-calculator.homeSelection.v1"]) {
+                assert.equal(
+                    rollback.localStorage[key],
+                    candidateLocalAfterWrite.localStorage[key],
+                    `rollback release changed candidate-only localStorage key ${key}`,
+                )
+            }
+        }
         for (const [key, value] of Object.entries(initialLocalStorage)) {
             if (!["zzz-calculator.webapp.build.v1", "zzz-calculator.homeSelection.v1", "zzz-calculator.webapp.optimizer.v1"].includes(key)) {
                 assert.equal(rollback.localStorage[key], candidateLocalAfterWrite.localStorage[key], `rollback release changed localStorage key ${key}`)
             }
         }
-        evidence.sequence.push({ release: "current", phase: "rollback", ok: true })
+        evidence.sequence.push({ release: "current", phase: "rollback", ok: true, supportsLuminescence: currentSupportsLuminescence })
 
         await visitRelease(
             page,
