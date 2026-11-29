@@ -4,6 +4,13 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-11-30 — Scanner 1.0.52 集成
+
+- 问题：部分 DPI 和重绘时序下，Scanner 1.0.51 可能在最后一次点击尚未完成重绘时采集滚动基准，导致误报滚动冲突或存在漏行风险。
+- 变化：集成 Scanner 1.0.52 的 schema-v3 manifest；Helper 1.3.1、协议 v4 和导出格式保持不变。Scanner 在滚轮前连续确认选中框与最后点击格子一致。
+- 关键边界：本地客户端继续使用 fast-mode；云端普通 PP-OCR、panel 稳定判定、safe 滚动接受和 recheck 重叠复核保持不变。
+- 验证：Scanner Release 由合并提交 `29aedf0833126398c5b1da7d894fde99b5817f4e` 构建；Calculator 的 manifest、Scanner bridge 和仓库完整性断言同步到 1.0.52。
+
 ## 2026-11-23 — 柏妮思核心被动的技能目标显示简化
 
 - 问题：核心被动的“技能目标伤害加成%”由局内异常精通公式产生，Buff 卡片直接展示 `clamp(floor(max(x, 0) / 10) * 1, 0, 30)` 和来源属性，读起来像公式而不是结果。
