@@ -984,6 +984,9 @@ for (const token of [
     "zzz_wiki_2116",
     "zzz_wiki_2121",
     "assertOnlySetIdentityChanged",
+    "currentSupportsLuminescence",
+    "candidate-only localStorage key",
+    "supportsLuminescence",
 ]) {
     requireText(files.storageRoundtrip, token, `Storage roundtrip is missing compatibility assertion: ${token}`)
 }

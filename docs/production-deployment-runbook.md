@@ -36,7 +36,7 @@ CI 的必需检查仍为 `verify`，但现在由汇总 job 统一报告并等待
 
 PR 的 `verify` 成功后会上传带 tree SHA、CI workflow 指纹、webapp lockfile 指纹、矩阵版本和各验证 lane job ID/结论的短期证明 artifact。合并后的 main push 只有在这些指纹、当前 tree SHA、同仓库 PR、成功 PR CI 和全部必需 lane 全部匹配时才复用测试结果；此时 main CI 仍重新构建并上传绑定当前 main 完整 SHA 的发布 artifact。没有匹配证明时（包括管理员绕过分支保护直接推送）自动回到完整验证。这样不会把 PR 检查误当成生产 artifact，也不会改变 Promote 的候选 SHA、artifact、owner 和生产门禁。
 
-只改文档的 PR 走文档差异检查；涉及部署脚本、workflow、lockfile、发布打包或生产控制面的改动会继续运行控制面 lane。仓库本地的完整串行入口仍是 `npm test`；CI 分组由 `scripts/ci-test-groups.js --check` 校验，确保四组脚本与完整入口逐项一致。Playwright 浏览器和 Promote 的隔离存储回读会按 lockfile 指纹缓存 npm/Chromium 下载；浏览器 shard 还会运行优化矩阵的覆盖清单校验。
+只改文档的 PR 走文档差异检查；涉及部署脚本、workflow、lockfile、发布打包或生产控制面的改动会继续运行控制面 lane。仓库本地的完整串行入口仍是 `npm test`；CI 分组由 `scripts/ci-test-groups.js --check` 校验，确保四组脚本与完整入口逐项一致。Playwright 浏览器和 Promote 的隔离存储回读会按 lockfile 指纹缓存 npm/Chromium 下载；浏览器 shard 还会运行优化矩阵的覆盖清单校验。若当前线上 bundle 尚不认识候选版本新增角色，回读门禁验证其保留候选配置并由候选 bundle 完成第二次 UI 验收。
 
 ## 发布前冻结
 
