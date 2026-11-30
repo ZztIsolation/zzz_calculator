@@ -69,6 +69,7 @@ export const CI_TEST_GROUPS = Object.freeze({
     integration: [
         "test:server-production",
         "test:drive-disc-analysis",
+        "test:drive-capture",
         "test:drive-disc-import",
         "test:drive-disc-reconciliation",
         "test:drive-disc-import-transaction",
