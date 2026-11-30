@@ -210,6 +210,18 @@ function button(wrapper: any, label: string) {
   return match
 }
 
+async function openScannerEntry(wrapper: any) {
+  await wrapper.get('[data-testid="open-drive-import-entry"]').trigger("click")
+  await flushPromises()
+  const entries = wrapper.findAll('[data-layout-surface="drive-import-entry"]')
+  const entry = entries[entries.length - 1]
+  if (!entry) {
+    throw new Error("Drive import entry not found")
+  }
+  await button(entry, "使用扫描助手").trigger("click")
+  await flushPromises()
+}
+
 async function setSubStat(wrapper: any, index: number, stat: string, rolls: number) {
   const row = wrapper.findAll(".substat-editor-row")[index]
   const selects = row.findAll("select")
@@ -616,8 +628,7 @@ describe("DiscsView", () => {
     inventoryStore.scanHelperVersion = "1.3.1"
     inventoryStore.scanScannerVersion = "1.0.43"
 
-    await button(wrapper, "扫描").trigger("click")
-    await flushPromises()
+    await openScannerEntry(wrapper)
 
     expect(wrapper.find(".scan-runtime-status").text()).toBe("Helper 1.3.1 · Scanner 1.0.43 · 后台运行")
     const reminder = wrapper.find(".scan-prerequisite-alert")
@@ -634,8 +645,7 @@ describe("DiscsView", () => {
     const wrapper = await mountView()
     const inventoryStore = useInventoryStore()
     inventoryStore.$patch({ scanConnected: true, scanStatus: "ready", scanHelperVersion: "1.3.1", scanScannerVersion: "1.0.49" })
-    await button(wrapper, "扫描").trigger("click")
-    await flushPromises()
+    await openScannerEntry(wrapper)
     inventoryStore.updateScanPreferences({ runAsAdmin: true })
     inventoryStore.applyScannerFailure({ code, phase: "launch", message: "拒绝访问。", diagnosticId: "view-launch" })
     await flushPromises()
