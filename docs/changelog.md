@@ -16,6 +16,27 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-11-30 — Scanner 1.0.52 集成
+
+- 问题：部分 DPI 和重绘时序下，Scanner 1.0.51 可能在最后一次点击尚未完成重绘时采集滚动基准，导致误报滚动冲突或存在漏行风险。
+- 变化：集成 Scanner 1.0.52 的 schema-v3 manifest；Helper 1.3.1、协议 v4 和导出格式保持不变。Scanner 在滚轮前连续确认选中框与最后点击格子一致。
+- 关键边界：本地客户端继续使用 fast-mode；云端普通 PP-OCR、panel 稳定判定、safe 滚动接受和 recheck 重叠复核保持不变。
+- 验证：Scanner Release 由合并提交 `29aedf0833126398c5b1da7d894fde99b5817f4e` 构建；Calculator 的 manifest、Scanner bridge 和仓库完整性断言同步到 1.0.52。
+
+## 2026-11-23 — 柏妮思核心被动的技能目标显示简化
+
+- 问题：核心被动的“技能目标伤害加成%”由局内异常精通公式产生，Buff 卡片直接展示 `clamp(floor(max(x, 0) / 10) * 1, 0, 30)` 和来源属性，读起来像公式而不是结果。
+- 变化：[shared-combat.js](../core/shared-combat.js) 的局内公式文本新增“作用于指定招式的伤害加成”分支：有面板时显示“技能目标伤害加成%：提升17%（技能：柏妮思·怀特/核心被动：余烬/余烬伤害倍率）”，无面板时显示“提升待计算”，不再拼接表达式；专属测试加入 12%/30% 两档文案断言。
+- 关键边界：只影响 `stat: dmgBonus` 且 `target.kind: skill` 的自身局内公式（此前后者没有可用路径），其他公式、固定值与潜能行文案不变。
+- 验证：`test:burnice-damage`、`test:shared-combat`、`test:webapp`（1048 项）、`build:webapp` 通过；8787 服务已加载新 bundle，卡片文案实测为“技能目标伤害加成%：提升17%”。
+
+## 2026-11-23 — 柏妮思·怀特完整建模
+
+- 问题：柏妮思·怀特（`burnice_white`）此前只有队友条目（影画二热意洞穿），工作台、优化器和 Enka 导入都不能选她为主控；专武灼心摇壶也没有绑定角色。
+- 变化：新增 `data/agents.json` 角色条目（60 级面板、核心 A–F、核心被动、额外能力、影画 1/2/4/6、潜能觉醒、推荐盘与默认目标“0影单次余烬”）、`data/agent_skills.json` 技能表（15 个招式、47 行，含核心被动余烬与六影特殊余烬）、`zzz_wiki_841.relatedAgentId`、队友条目补充额外能力的灼伤时长 +3 秒、`1171 → burnice_white` 的 Enka 映射、角色专题与来源快照索引。
+- 关键边界：余烬按核心 1–7 级取 175/205/235/262/290/320/350%，一影 +100 个百分点；精通加成用局内公式只作用于余烬，公式输出到指定招式的 `dmgBonus` 需要放宽 `isAllowedInCombatFormulaOutput`，潜能参数来源需要 `materializePotentialVisionRule` 支持 `parameterSources`，两处扩展都有专属断言。未建模：燃点/能量与 1.35–1.5 秒节奏、+65% 火属性积蓄、流火与灼热抛接法（官方无直伤倍率）、六影额外灼烧结算 1800%、混合招式的物理占比。
+- 验证：`test:burnice-damage`、`test:skill-targets`、`test:maintenance-validation`、`test:repository-integrity`、`test:enka-import`、`test:formula`、`test:damage-whitebox`、`test:compiled-score`、`test:compiled-panel-score`、`test:optimizer`、`test:anomaly-damage`、`test:shared-combat`、`test:default-calculation-config`、`test:effect-rule-targets` 通过。均为本地检查，不代表远端 CI 或生产验收。
+
 ## 2026-11-22 — 赛维里安公开显示
 
 - 问题：赛维里安与专武禁罪囚笼此前为 `hidden: true`，工作台、优化器选择和公开 Enka 导入都不可用。
