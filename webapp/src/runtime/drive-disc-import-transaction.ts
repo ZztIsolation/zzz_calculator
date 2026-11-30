@@ -147,6 +147,7 @@ function captureReceipt(record: any) {
 }
 
 function journalCaptureReceipt(journal: any) {
+  if (journal?.captureReceipt?.sourcePath) return plainSnapshot(journal.captureReceipt)
   const entries = journal?.after?.inventory?.imports?.entries ?? []
   return captureReceipt(entries.find((entry: any) => entry.id === journal.metadata?.importRecordId
     && String(entry.value?.ownerId ?? "default") === journal.ownerId)?.value)
@@ -171,6 +172,7 @@ function finishImportJournal(store: any, journal: any) {
   const next = clearPendingDriveDiscImportJournal(store, journal.ownerId, journal.id)
   const ownerState = next.driveDiscImportState.byOwner[journal.ownerId] ?? {}
   if (UNDOABLE_IMPORT_KINDS.includes(journal.kind)) {
+    const capture = journalCaptureReceipt(journal)
     ownerState.undoJournal = {
       version: UNDO_JOURNAL_VERSION,
       id: journal.id,
@@ -181,6 +183,7 @@ function finishImportJournal(store: any, journal: any) {
       before: plainSnapshot(journal.before),
       afterFingerprint: driveDiscImportUndoJournalFingerprint(journal),
       undoContext: plainSnapshot(journal.metadata?.undoContext ?? null),
+      ...(capture ? { captureReceipt: capture } : {}),
       status: "committed",
     }
     next.driveDiscImportState.byOwner[journal.ownerId] = ownerState
