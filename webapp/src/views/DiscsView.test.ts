@@ -370,23 +370,22 @@ describe("DiscsView", () => {
     expect(wrapper.text()).not.toContain("词条分析")
   })
 
-  it("keeps scan as the only primary command and exposes bulk export directly", async () => {
+  it("uses one primary drive import entry and exposes bulk export directly", async () => {
     const wrapper = await mountView()
     const toolbar = wrapper.find('[data-layout-surface="drive-discs-page"] > .panel > .panel-header .toolbar')
 
     expect(toolbar.findAll("button").map(item => item.text().trim())).toEqual([
       "新增单个",
       "撤销上次导入",
-      "批量导入",
       "批量导出",
-      "扫描",
+      "导入驱动盘",
     ])
     expect(toolbar.text()).not.toContain("刷新")
     expect(toolbar.text()).not.toContain("更多")
     expect(toolbar
       .findAll("button")
       .filter(item => item.attributes("data-button-type") === "primary")
-      .map(item => item.text().trim())).toEqual(["扫描"])
+      .map(item => item.text().trim())).toEqual(["导入驱动盘"])
   })
 
   it("reloads inventory when the browser tab becomes visible again", async () => {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from "vue"
-import { routeLocationKey } from "vue-router"
+import { routeLocationKey, routerKey } from "vue-router"
 import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
-import { Ban, Download, FileText, LockKeyhole, Plus, Radar, Upload, X } from "lucide-vue-next"
+import { Ban, Download, LockKeyhole, Plus, X } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
@@ -13,6 +13,8 @@ import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import ScannerErrorState from "@/components/ScannerErrorState.vue"
+import DriveCapturePanel from "@/components/DriveCapturePanel.vue"
+import DriveImportEntry from "@/components/DriveImportEntry.vue"
 import { formatNumber, statLabel, labelOf } from "@/utils/format"
 import { thumbnailForAgent, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
@@ -33,6 +35,7 @@ const accountStore = useAccountStore()
 defineOptions({ name: "DiscsView" })
 const pageActive = ref(true)
 const route = inject(routeLocationKey, null)
+const router = inject(routerKey, null)
 const message = useMessage()
 // 仓库每页数量可选（5 / 10 / 20 / 50），默认 5，并记住上次的选择
 const { pageSize: discPageSizeSetting, pageSizeOptions: discPageSizeOptions } = usePersistedPageSize("zzz-calculator.webapp.discs.pageSize.v2")
@@ -117,6 +120,22 @@ const confirmRemoveMissingImport = ref(false)
 const pendingDangerImport = ref<"paste" | "">("")
 
 const showScan = ref(false)
+const showCapture = ref(false)
+const showImportEntry = ref(false)
+const enkaImportEnabled = computed(() => Boolean(appConfigStore.config.enkaImportEnabled))
+
+function openImportMethod(method: "capture" | "scan" | "json" | "enka") {
+  showImportEntry.value = false
+  if (method === "capture") showCapture.value = true
+  else if (method === "scan") showScan.value = true
+  else if (method === "json") showImport.value = true
+  else void router?.push("/import")
+}
+
+function switchCaptureToScanner() {
+  showCapture.value = false
+  showScan.value = true
+}
 
 async function loadWarehouse() {
   await Promise.all([catalogStore.load(), inventoryStore.ensureLoaded(accountStore.currentOwnerId)])
@@ -137,7 +156,7 @@ onDeactivated(() => {
   pageActive.value = false
   for (const visible of [showDiscEditor, confirmDelete, showDiscReservation,
     showReservationConflict, showDiscExclusions, showLoadoutEditor,
-    showLoadoutDiscPicker, showImport, confirmRemoveMissingImport, showScan]) {
+    showLoadoutDiscPicker, showImport, confirmRemoveMissingImport, showScan, showCapture, showImportEntry]) {
     visible.value = false
   }
   deleteLoadoutId.value = ""
@@ -1178,10 +1197,6 @@ function clearAllFilters() {
             新增单个
           </NButton>
           <DriveDiscImportUndo v-if="pageActive" />
-          <NButton @click="showImport = true">
-            <template #icon><Upload :size="16" /></template>
-            批量导入
-          </NButton>
           <NButton
             :disabled="inventoryStore.loading || !inventoryStore.hasDriveDiscs"
             :title="inventoryStore.hasDriveDiscs ? '导出当前账号的全部驱动盘' : '当前账号没有可导出的驱动盘'"
@@ -1190,9 +1205,8 @@ function clearAllFilters() {
             <template #icon><Download :size="16" /></template>
             批量导出
           </NButton>
-          <NButton type="primary" @click="showScan = true">
-            <template #icon><Radar :size="16" /></template>
-            扫描
+          <NButton type="primary" data-testid="open-drive-import-entry" @click="showImportEntry = true">
+            导入驱动盘
           </NButton>
         </div>
       </div>
@@ -1250,21 +1264,10 @@ function clearAllFilters() {
           </div>
         </div>
         <div v-if="!inventoryStore.hasDriveDiscs" class="scan-empty-state">
-          <div class="scan-empty-icon">
-            <Radar :size="32" :stroke-width="1.6" />
-          </div>
           <h3 class="scan-empty-title">还没有驱动盘</h3>
-          <p class="scan-empty-subtext">使用扫描助手一键从游戏读取，或从 JSON 导入。</p>
-          <div class="scan-empty-actions">
-            <NButton type="primary" size="large" @click="showScan = true">
-              <template #icon><Radar :size="16" /></template>
-              立即扫描
-            </NButton>
-            <NButton size="large" @click="showImport = true">
-              <template #icon><FileText :size="16" /></template>
-              粘贴 JSON 导入
-            </NButton>
-          </div>
+          <p class="scan-empty-subtext">选择一种方式导入驱动盘。</p>
+          <DriveImportEntry class="scan-empty-entry" :enka-enabled="enkaImportEnabled" @capture="openImportMethod('capture')"
+            @scan="openImportMethod('scan')" @json="openImportMethod('json')" @enka="openImportMethod('enka')" />
         </div>
         <div v-else class="panel inventory-table-panel" style="max-height: 620px; overflow: auto;">
           <table class="data-table inventory-table">
@@ -1708,6 +1711,12 @@ function clearAllFilters() {
     @select="selectLoadoutDisc"
     @clear="clearLoadoutDiscSlot"
   />
+
+  <NModal v-model:show="showImportEntry" preset="card" title="导入驱动盘" style="width: min(760px, calc(100vw - 16px))">
+    <DriveImportEntry v-if="showImportEntry" :enka-enabled="enkaImportEnabled" @capture="openImportMethod('capture')"
+      @scan="openImportMethod('scan')" @json="openImportMethod('json')" @enka="openImportMethod('enka')" />
+  </NModal>
+  <DriveCapturePanel v-model:show="showCapture" @use-scanner="switchCaptureToScanner" />
 
   <NModal
     :show="showImport"
@@ -2618,18 +2627,6 @@ function clearAllFilters() {
   text-align: center;
 }
 
-.scan-empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 60px;
-  height: 60px;
-  border-radius: 999px;
-  background: var(--app-panel-muted);
-  color: var(--app-blue);
-  margin-bottom: 4px;
-}
-
 .scan-empty-title {
   margin: 0;
   font-size: 18px;
@@ -2645,12 +2642,11 @@ function clearAllFilters() {
   line-height: 1.6;
 }
 
-.scan-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
+.scan-empty-entry {
+  width: 100%;
+  max-width: 720px;
   margin-top: 8px;
+  text-align: left;
 }
 
 .active-filter-chips {
