@@ -2181,6 +2181,9 @@ function validateCalculationSkillGroups(errors, groups, path, context = {}, agen
         if (group.authoredCountRange !== undefined && group.authoredCountRange !== true) {
             add(errors, `${groupPath}.authoredCountRange`, "仅在需要保留游戏规则限定的次数范围时设为 true。")
         }
+        if (group.orderSensitive !== undefined && typeof group.orderSensitive !== "boolean") {
+            add(errors, `${groupPath}.orderSensitive`, "顺序敏感标记必须是布尔值。")
+        }
         const minCount = validateSkillGroupCount(errors, group.minCount ?? 0, `${groupPath}.minCount`)
         const defaultCount = validateSkillGroupCount(errors, group.defaultCount ?? 0, `${groupPath}.defaultCount`)
         const step = requireFinite(errors, group.step ?? 1, `${groupPath}.step`)
@@ -2802,6 +2805,34 @@ function validateAgent(item, context) {
             for (const [key, label] of [["baseLacerationDmgPct", "基础锐暴伤害"], ["critRateCapPct", "暴击上限"], ["initialCritDmgToCritRateRatio", "初始暴伤转化比例"]]) {
                 const value = requireFinite(errors, profile[key], `sharpProfile.${key}`)
                 if (Number.isFinite(value) && value < 0) add(errors, `sharpProfile.${key}`, `${label}不能小于 0。`)
+            }
+            if (profile.ember !== undefined) {
+                const ember = profile.ember
+                if (!ember || typeof ember !== "object" || Array.isArray(ember)) {
+                    add(errors, "sharpProfile.ember", "烬痕结算档案必须是对象。")
+                } else {
+                    for (const [key, label] of [["primaryMoves", "主积攒招式列表"], ["releaseMoves", "结算招式列表"]]) {
+                        if (!Array.isArray(ember[key]) || !ember[key].length || ember[key].some(id => !String(id ?? "").trim())) {
+                            add(errors, `sharpProfile.ember.${key}`, `${label}必须是非空招式 ID 数组。`)
+                        }
+                    }
+                    for (const [key, label] of [["maimRow", "毁伤倍率行"], ["spearMove", "投枪招式"], ["ultimateReleaseMove", "终结技结算招式"]]) {
+                        if (!String(ember[key] ?? "").trim()) {
+                            add(errors, `sharpProfile.ember.${key}`, `${label}必填。`)
+                        }
+                    }
+                    for (const [key, label] of [
+                        ["primaryPct", "主招式积攒比例"],
+                        ["maimPct", "毁伤积攒比例"],
+                        ["cinema2OtherPct", "2影其余招式积攒比例"],
+                        ["cinema2BuildupBonusPct", "2影积攒量提升"],
+                        ["cinema4FirstReleaseBonusPct", "4影首次结算额外提升"],
+                        ["cinema6UltimateRepeatPct", "6影追加烬灭比例"],
+                    ]) {
+                        const value = requireFinite(errors, ember[key], `sharpProfile.ember.${key}`)
+                        if (Number.isFinite(value) && value < 0) add(errors, `sharpProfile.ember.${key}`, `${label}不能小于 0。`)
+                    }
+                }
             }
         }
     } else if (item?.specialty === "armorer") {

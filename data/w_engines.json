@@ -9875,6 +9875,7 @@
       "rarity": "S",
       "specialty": "armorer",
       "relatedAgentId": "sunbringer",
+      "hidden": false,
       "images": {
         "icon": "/assets/w-engines/dragonfire_mirage.webp",
         "source": "https://static.nanoka.cc/assets/zzz/Weapon_S_1601.webp"

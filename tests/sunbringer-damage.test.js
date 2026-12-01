@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { fileURLToPath } from "node:url"
 import { calculateInCombatPanel, createInCombatPanelCalculator, loadCalculatorContext } from "../backend/calculator.js"
+import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 
 const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
 const agentId = "sunbringer"
@@ -140,5 +141,47 @@ assert.deepEqual(echoRows.map(event => event.id), ["wish::ember", "wish::echo", 
 const wishDamage = directValues(6).wish
 close(echoRows[1].finalDamage, .80 * 1.20 * wishDamage, "first echo includes M4")
 close(echoRows[3].finalDamage, .80 * .81 * wishDamage, "second echo uses the second wish deposit")
+
+// Teammate buff: 额外能力「领袖之证」only buffs armorer teammates (+25% lacerationDmg).
+const teammateBuffId = "sunbringer.additional.shared_will"
+const claretBase = calculateInCombatPanel(catalog, {
+    agentId: "claret", wEngineId: "demara_battery_mark_ii", coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [] },
+})
+const claretWithSunbringer = calculateInCombatPanel(catalog, {
+    agentId: "claret", wEngineId: "demara_battery_mark_ii", coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [teammateBuffId] },
+})
+close(claretWithSunbringer.inCombat.panel.lacerationDmg - claretBase.inCombat.panel.lacerationDmg, 0.25, "teammate buff adds +25% lacerationDmg to armorer")
+const evelynBase = calculateInCombatPanel(catalog, {
+    agentId: "evelyn_chevalier", wEngineId: "demara_battery_mark_ii", coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [] },
+})
+const evelynWithSunbringer = calculateInCombatPanel(catalog, {
+    agentId: "evelyn_chevalier", wEngineId: "demara_battery_mark_ii", coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [teammateBuffId] },
+})
+close((evelynWithSunbringer.inCombat.buffTotals.lacerationDmg ?? 0) - (evelynBase.inCombat.buffTotals.lacerationDmg ?? 0), 0, "teammate buff does not apply to non-armorer")
+
+// Maintenance validation covers sharpProfile.ember and skillGroups[].orderSensitive.
+const sunbringerEntry = structuredClone(catalog.agentsMap.get(agentId))
+assert.equal(sunbringerEntry.hidden, false)
+const validationContext = {
+    agents: catalog.agents,
+    agentSkills: catalog.agentSkills,
+    wEngines: catalog.wEngines,
+    driveDiscSets: catalog.driveDiscSets,
+    anomalyEffects: catalog.anomalyEffects,
+    teammates: catalog.combatBuffs?.teammates ?? [],
+    currentId: agentId,
+}
+assert.deepEqual(validateMaintenanceItem("agents", sunbringerEntry, validationContext), { ok: true, errors: [] })
+const invalidEmber = structuredClone(sunbringerEntry)
+invalidEmber.sharpProfile.ember.primaryPct = -5
+invalidEmber.skillGroups[0].orderSensitive = "yes"
+const invalidResult = validateMaintenanceItem("agents", invalidEmber, validationContext)
+assert.equal(invalidResult.ok, false)
+assert.ok(invalidResult.errors.some(err => err.includes("sharpProfile.ember.primaryPct")))
+assert.ok(invalidResult.errors.some(err => err.includes("skillGroups[0].orderSensitive")))
 
 console.log("sunbringer damage and optimizer scoring passed")

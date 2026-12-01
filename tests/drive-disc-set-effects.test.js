@@ -487,4 +487,54 @@ for (const pieces of [0, 2, 3, 4]) {
     approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, "Star Monument optimized mixed events")
 }
 
+// Bloodwing Nocturne (赤翼夜曲): 2pc Energy Regen +20%, 4pc self CRIT DMG +30%, 4pc team Sharp DMG +8% (exclusiveGroup).
+const bloodwingId = "bloodwing_nocturne"
+const bloodwingSet = catalog.driveDiscSetsMap.get(bloodwingId)
+assert.equal(bloodwingSet.name.zhCN, "赤翼夜曲")
+assert.ok(existsSync(path.join(rootDir, "webapp", "public", bloodwingSet.images.icon)), "Bloodwing Nocturne local icon should exist")
+const bloodwingEvents = {
+    target: { defense: 0, levelCoefficient: 794, resistance: 0 },
+    events: [
+        { id: "sharp-fire", kind: "sharp", damageElement: "fire", skillMultiplier: 100, critMode: "nonCrit" },
+        { id: "direct-fire", kind: "direct", damageElement: "fire", skillMultiplier: 100, critMode: "nonCrit" },
+    ],
+}
+const bloodwingNone = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [] }, damage: bloodwingEvents,
+}, { round: false })
+const bloodwingTwo = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 2),
+    combatBuffs: { activeBuffIds: [] }, damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingTwo.outOfCombat.panel.energyRegen, bloodwingNone.outOfCombat.panel.energyRegen * 1.2, "Bloodwing Nocturne 2pc Energy Regen +20%")
+approx(bloodwingTwo.inCombat.panel.energyRegen, bloodwingNone.inCombat.panel.energyRegen * 1.2, "Bloodwing Nocturne 2pc in-combat Energy Regen +20%")
+
+const bloodwingFourSelf = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`, `driveDisc4pc:${bloodwingId}.team`] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingFourSelf.inCombat.panel.critDmg - bloodwingFourSelf.outOfCombat.panel.critDmg, 0.30, "Bloodwing Nocturne 4pc self CRIT DMG +30%")
+approx(bloodwingFourSelf.damage.events[0].multipliers.sharpDmg, 1.08, "Bloodwing Nocturne 4pc team Sharp DMG +8% applies to sharp event")
+approx(bloodwingFourSelf.damage.events[1].multipliers.dmg, 1, "Bloodwing Nocturne 4pc team Sharp DMG does not apply to direct event")
+
+// External teammate wearing Bloodwing Nocturne 4pc grants +8% Sharp DMG without self CRIT DMG.
+const bloodwingExternalTeam = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingExternalTeam.inCombat.panel.critDmg - bloodwingExternalTeam.outOfCombat.panel.critDmg, 0, "External Bloodwing Nocturne team buff does not grant self CRIT DMG")
+approx(bloodwingExternalTeam.damage.events[0].multipliers.sharpDmg, 1.08, "External Bloodwing Nocturne team buff grants +8% Sharp DMG")
+
+// exclusiveGroup prevents double-counting when both wearer and external teammate activate Bloodwing Nocturne 4pc team buff.
+const bloodwingDedup = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.team`], teammateDriveDiscSetIds: [bloodwingId] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingDedup.damage.events[0].multipliers.sharpDmg, 1.08, "Bloodwing Nocturne 4pc exclusiveGroup deduplicates wearer and teammate copies")
+assert.ok(bloodwingDedup.inCombat.ignoredEffects.some(effect => effect.reason === "exclusiveGroup" && effect.exclusiveGroup === "bloodwing_nocturne_4pc_team_sharp_dmg"))
+
 console.log("drive disc set effect tests passed")

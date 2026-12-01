@@ -15453,7 +15453,6 @@
       "combatBuffs": {
         "corePassive": {
           "scope": "inCombat",
-          "defaultChecked": true,
           "name": {
             "zhCN": "核心被动：梦现=源质重构"
           },
@@ -15862,7 +15861,13 @@
       "verification": {
         "sourceVersion": "3.4.12+20749856",
         "sourceId": 1601,
-        "level60Stats": "60级满突破，初始暴击 5%，核心 A 至 F 各增加 4.8%，暴伤转暴率由局外效果计算。"
+        "level60Stats": "60级满突破，初始暴击 5%，核心 A 至 F 各增加 4.8%，暴伤转暴率由局外效果计算。",
+        "acquiredAt": "2026-11-24",
+        "unsupportedMechanics": [
+          "锐能回复与冷却、愿火上限与消耗、旗令/链齿/愿核、喧响值回复与上限、整备次数等资源循环机制",
+          "残痕积蓄效率与敌方受击/击败触发节奏、队友快速支援与支援突击触发时序",
+          "烬痕覆盖目标全部剩余生命值时的直接击溃机制"
+        ]
       },
       "hidden": false,
       "skillGroups": [
@@ -15871,12 +15876,12 @@
           "name": {
             "zhCN": "失衡前常规招式"
           },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
           "description": {
             "zhCN": "斩棘全串三次、支援突击三次、晦尽（改）两次、曦生（改）一次。"
           },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
           "events": [
             {
               "id": "slash1-1",
@@ -15969,8 +15974,7 @@
                 "rowId": "damage"
               }
             }
-          ],
-          "orderSensitive": true
+          ]
         },
         {
           "id": "maim",
@@ -16001,12 +16005,12 @@
           "name": {
             "zhCN": "单投轮可调毁伤（1次）"
           },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
           "description": {
             "zhCN": "保持次数为1，切换此组的「失衡」可在单投轮1次或2次失衡内毁伤间切换。"
           },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
           "events": [
             {
               "id": "maim-1",
@@ -16160,8 +16164,7 @@
                 "rowId": "damage"
               }
             }
-          ],
-          "orderSensitive": true
+          ]
         },
         {
           "id": "first_double",
@@ -16276,8 +16279,7 @@
                 "rowId": "damage"
               }
             }
-          ],
-          "orderSensitive": true
+          ]
         },
         {
           "id": "second_single",
@@ -16392,15 +16394,14 @@
                 "rowId": "damage"
               }
             }
-          ],
-          "orderSensitive": true
+          ]
         }
       ],
       "defaultCalculationConfig": {
         "mode": "custom",
         "cinemaLevel": 0,
         "name": {
-          "zhCN": "失衡内双投"
+          "zhCN": "0影失衡内双投"
         },
         "events": [
           {
@@ -16527,7 +16528,7 @@
             "mode": "custom",
             "cinemaLevel": 6,
             "name": {
-              "zhCN": "失衡内双投（六影）"
+              "zhCN": "6影失衡内双投"
             },
             "events": [
               {
@@ -16651,7 +16652,69 @@
             "selectedEventId": "1-javelin"
           }
         ]
-      }
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "隐世的虚狩"
+          },
+          "description": {
+            "zhCN": "挽昼进入战场时立即获得120点[愿火]，在勘域模式中此效果180秒内最多触发一次；敌人被击败时，挽昼回复80点[愿火]，该回复效果每60秒最多触发一次；挽昼的残痕积蓄效率提升10%，发动招式造成的伤害无视敌人15%的火属性伤害抗性。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "继承者的叛旗"
+          },
+          "description": {
+            "zhCN": "挽昼发动其他招式命中敌人造成锐化伤害时，也可使目标积攒[烬痕]，积攒量等同于该次实际伤害的30%；全队触发[毁伤]和挽昼使敌人积攒[烬痕]时，最终结算的[烬痕]量提升35%；挽昼发动[普通攻击：执旌·聚锋]后，额外回复200点喧响值；挽昼的喧响值上限提升1000点。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "三分的期许"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。按仓库约定，工作台技能等级输入为最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "奉献者的虚像"
+          },
+          "description": {
+            "zhCN": "进入战场时，挽昼立即获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；进入战场时，挽昼首次发动[普通攻击：执旌·聚锋]后，下次发动的[强化特殊技：燃灯·永昼之炬]或[终结技：「此愿，重塑万象」]使目标积攒[烬痕]时，[影画：继承者的叛旗]中的[烬痕]积攒量提升效果额外提升65%，在勘域模式中此效果180秒内最多触发一次；挽昼造成的伤害提升10%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "彼此的归处"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。按仓库约定，工作台技能等级输入为最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "破晓的希冀"
+          },
+          "description": {
+            "zhCN": "进入战场时，挽昼获得1次额外的[整备]效果，在勘域模式中此效果180秒内最多触发一次；挽昼发动[终结技：「此愿，重塑万象」]触发[烬灭]后，将快速衔接发动一次特殊的[强化特殊技：燃灯·永昼之炬]，无需消耗[旗令]；该次[强化特殊技：燃灯·永昼之炬]不造成实际伤害，但会直接为目标附加[烬痕]，附加量等同于前一次[终结技：「此愿，重塑万象」]为目标积攒的[烬痕]量的80%，随后消除目标所有[烬痕]，触发一次[烬灭]；挽昼发动招式造成的伤害无视目标15%的防御力。"
+          },
+          "modeled": true
+        }
+      ]
     }
   ]
 }

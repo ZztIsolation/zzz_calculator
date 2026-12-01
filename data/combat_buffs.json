@@ -5330,6 +5330,58 @@
         "officialVersion": "1788411769",
         "modelingAssumptions": "毁伤触发由选中该 Buff 表示已满足；效果只对锋御（armorer）主控生效；克拉蕾自身的锐化、毁伤和抗性无视等效果不进入队友条目。"
       }
+    },
+    {
+      "id": "sunbringer",
+      "name": {
+        "zhCN": "挽昼"
+      },
+      "attribute": "fire",
+      "specialty": "armorer",
+      "images": {
+        "icon": "/assets/agents/sunbringer.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/IconRoleCircle1601.webp"
+      },
+      "buffs": [
+        {
+          "id": "sunbringer.additional.shared_will",
+          "source": {
+            "zhCN": "额外能力：领袖之证"
+          },
+          "description": {
+            "zhCN": "队伍中存在[击破]角色、[防护]角色或其他[锋御]角色时触发：进入战斗时，或挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]、[连携技]、[冲刺攻击：巡征·影域穿袭]时，全队[锋御]代理人进入[众愿一心]状态，[众愿一心]状态下，锐暴伤害提升25%，持续45秒；重复进入[众愿一心]状态时刷新持续时间。选中本 Buff 表示额外能力条件与触发已满足，仅对锋御角色生效。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "sunbringer-additional-shared-will-laceration",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "lacerationDmg",
+              "mode": "flat",
+              "value": 25,
+              "requirement": {
+                "specialty": "armorer"
+              },
+              "durationSeconds": 45,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "sourceId": 1601,
+        "sourceVersion": "3.4.12+20749856",
+        "modelingAssumptions": "额外能力触发条件由选中本 Buff 表示已满足；效果仅对锋御（armorer）主控生效；挽昼自身锐化、极昼、烬痕/烬灭等仅作用于自身或特定协同角色的效果不进入队友条目。"
+      }
     }
   ],
   "fieldBuffs": [

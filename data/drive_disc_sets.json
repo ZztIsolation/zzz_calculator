@@ -8,6 +8,77 @@
   ],
   "sets": [
     {
+      "id": "bloodwing_nocturne",
+      "name": {
+        "zhCN": "赤翼夜曲",
+        "en": "Bloodwing Nocturne"
+      },
+      "images": {
+        "icon": "/assets/drive-discs/bloodwing_nocturne.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/SuitBloodwingNocturne.webp"
+      },
+      "sources": [
+        "https://zzz.nanoka.cc/equipment/34400",
+        "https://static.nanoka.cc/zzz/3.4.12+20749856/zh/equipment/34400.json"
+      ],
+      "verification": {
+        "sourceId": 34400,
+        "sourceVersion": "3.4.12+20749856"
+      },
+      "twoPiece": {
+        "effects": [
+          {
+            "id": "bloodwing-2pc-energy-regen",
+            "type": "fixed",
+            "stat": "energyRegen",
+            "value": 20,
+            "mode": "pct"
+          }
+        ]
+      },
+      "fourPiece": {
+        "effectText": {
+          "zhCN": "装备者暴击伤害提升30%，攻击造成的失衡值提升5%。装备者为[击破]角色时，发动[强化特殊技]或[连携技]时若自身暴击率大于等于50%，会使全队角色造成的锐化伤害提升8%，持续25秒，重复触发时刷新持续时间，该效果全队唯一。"
+        },
+        "selfBuff": {
+          "effects": [
+            {
+              "id": "bloodwing-4pc-crit-dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "value": 30,
+              "mode": "flat"
+            }
+          ],
+          "buffModifiers": []
+        },
+        "teamBuff": {
+          "condition": "装备者为[击破]角色，发动强化特殊技或连携技且自身暴击率大于等于50%",
+          "durationSeconds": 25,
+          "exclusiveGroup": "bloodwing_nocturne_4pc_team_sharp_dmg",
+          "effects": [
+            {
+              "id": "bloodwing-4pc-team-sharp-dmg",
+              "type": "fixed",
+              "stat": "sharpDmgBonus",
+              "value": 8,
+              "mode": "flat",
+              "label": "全队锐化伤害提升",
+              "condition": "装备者为[击破]角色，发动强化特殊技或连携技且自身暴击率大于等于50%",
+              "durationSeconds": 25,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      }
+    },
+    {
       "id": "monument_of_the_star",
       "name": {
         "zhCN": "星之碑",
