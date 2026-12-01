@@ -72,7 +72,7 @@ npm run build:pages
 
 ## 扫描器集成
 
-当前正式线为 ZZZ Scanner Next `1.0.52`、Helper `1.3.1`、协议 v4，使用 schema-v3 manifest。Scanner 1.0.52 在发送滚轮前确认选中框基准，避免使用滞后的帧作导航判断。网页数据保持本地；Helper负责 `zzz-scanner://` 桥接和包生命周期。当前支持、哈希和兼容范围以 `config/scanner-manifest.json`、`config/helper-manifest.json` 以及 [ZZZ-Scanner.Next 仓库](https://github.com/ZztIsolation/ZZZ-Scanner.Next)为准。[1.0.43验收证据](docs/archive/scanner-integration-1.0.43.md)只用于历史追溯。
+当前正式线为 ZZZ Scanner Next `1.0.53`、Helper `1.3.1`、协议 v4，使用 schema-v3 manifest。Scanner 1.0.53 在 1.0.52 滚轮前选中框基准确认的基础上新增 3.4 版本两套驱动盘（星之碑、赤翼夜曲）名称目录。网页数据保持本地；Helper负责 `zzz-scanner://` 桥接和包生命周期。当前支持、哈希和兼容范围以 `config/scanner-manifest.json`、`config/helper-manifest.json` 以及 [ZZZ-Scanner.Next 仓库](https://github.com/ZztIsolation/ZZZ-Scanner.Next)为准。[1.0.43验收证据](docs/archive/scanner-integration-1.0.43.md)只用于历史追溯。
 
 ## 第三方服务与致谢
 

@@ -4,6 +4,13 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-02 — 3.4 新驱动盘支持与 Scanner 1.0.53 集成
+
+- 问题：3.4 版本新增两套驱动盘「星之碑」「赤翼夜曲」，计算器目录、Scanner 导入别名表、Enka 套装映射及扫描器清单尚停留在 1.0.52。
+- 变化：在 `data/drive_disc_sets.json` 新增「星之碑」（2件防御力 +16%，4件暴击率 +12%、火属性锐化伤害无视 20% 防御）与「赤翼夜曲」（2件能量自动回复 +20%，4件自身暴击伤害 +30%、击破队友全队锐化伤害 +8%），补充图标、缩略图、Scanner 导入别名与 Enka 预览映射；在 `core/calculator-core.js` 与 `core/maintenanceValidation.js` 补齐 `eventDamageKind` 过滤及密集锐化评分路径的按元素无视防御汇总；同步集成 Scanner 1.0.53 的 schema-v3 manifest。
+- 关键边界：赤翼夜曲 4 件套 5% 失衡值不进入伤害乘区、仅保留说明；Helper 1.3.1、协议 v4 与扫描/导出行为不变。
+- 验证：Scanner Release 由合并提交 `ff1fa5e69ad1b5b34217386d42afee559c24ac04` 构建；驱动盘效果（含密集优化器对拍）、导入别名、维护校验、仓库完整性与 Scanner bridge 回归全部通过。
+
 ## 2026-11-30 — Scanner 1.0.52 集成
 
 - 问题：部分 DPI 和重绘时序下，Scanner 1.0.51 可能在最后一次点击尚未完成重绘时采集滚动基准，导致误报滚动冲突或存在漏行风险。

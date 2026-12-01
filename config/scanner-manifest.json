@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
   "launcherMinVersion": "1.3.1",
-  "scannerVersion": "1.0.52",
+  "scannerVersion": "1.0.53",
   "support": {
     "os": "windows",
     "architectures": [
@@ -14,20 +14,20 @@
       "id": "win-x64-fdd",
       "mode": "framework-dependent",
       "packageUrls": [
-        "https://download.zzzcaculator.top/downloads/zzz-scanner/1.0.52/ZZZ-Scanner.Next-win-x64-fdd.zip",
-        "https://zzzcaculator.top/downloads/zzz-scanner/1.0.52/ZZZ-Scanner.Next-win-x64-fdd.zip",
-        "./1.0.52/ZZZ-Scanner.Next-win-x64-fdd.zip",
-        "https://github.com/ZztIsolation/ZZZ-Scanner.Next/releases/download/scanner-1.0.52/ZZZ-Scanner.Next-win-x64-fdd.zip"
+        "https://download.zzzcaculator.top/downloads/zzz-scanner/1.0.53/ZZZ-Scanner.Next-win-x64-fdd.zip",
+        "https://zzzcaculator.top/downloads/zzz-scanner/1.0.53/ZZZ-Scanner.Next-win-x64-fdd.zip",
+        "./1.0.53/ZZZ-Scanner.Next-win-x64-fdd.zip",
+        "https://github.com/ZztIsolation/ZZZ-Scanner.Next/releases/download/scanner-1.0.53/ZZZ-Scanner.Next-win-x64-fdd.zip"
       ],
-      "sha256": "2819bca3b9212fd9212bc4a18a3eba6a942d0176ab6848e65ebe6fef35ddd4d9",
-      "size": 21886637,
-      "expandedSize": 41466753,
+      "sha256": "bd66ed4b7927c5d7ca2a6a57e9ca3241a0ca5ce43aa2a7887fcbff1da0bf575b",
+      "size": 21886686,
+      "expandedSize": 41467040,
       "entry": "ZZZ-Scanner.Next.exe",
       "files": [
         {
           "path": "Data/drive_discs.json",
-          "size": 5463,
-          "sha256": "b1b448c363b4b4d036a35d15fca14df0e45a005240773c6079c3b4618a12fa40"
+          "size": 5750,
+          "sha256": "ba929eae2758078d3f89034541137fc54b4156b541bf5a86c1f3a057c3ce462b"
         },
         {
           "path": "Data/ocr_fast_templates.json",
@@ -172,17 +172,17 @@
         {
           "path": "ZZZ-Scanner.Next.deps.json",
           "size": 9354,
-          "sha256": "a13834ea1df12d58946d33b778749dea9976f2657e83ef3822de0decce2a1b46"
+          "sha256": "2c4f6fce3a0479a5b6ca39901b923a4adb6fab0a83ed401c1d65cc16dc15a9af"
         },
         {
           "path": "ZZZ-Scanner.Next.dll",
           "size": 1070592,
-          "sha256": "76025a11e802a8635ac52a0d686bbce8bf055a813981c3d135a6897362484b8e"
+          "sha256": "fb82f00d79d8f618a94bea3af4058677d40588ce7ed7ae63534753e590b93859"
         },
         {
           "path": "ZZZ-Scanner.Next.exe",
           "size": 152064,
-          "sha256": "bcb1bf4c60acb8b5aa2432d0edc78b1c3c562c3c87323b6a0b6f77bc727fb993"
+          "sha256": "62e1ba92434d6e85fbca063396db1108958eb72b9319f7884aa3c6f0b4764fe5"
         },
         {
           "path": "ZZZ-Scanner.Next.runtimeconfig.json",
@@ -200,14 +200,14 @@
       "id": "win-x64-self-contained",
       "mode": "self-contained",
       "packageUrls": [
-        "https://download.zzzcaculator.top/downloads/zzz-scanner/1.0.52/ZZZ-Scanner.Next-win-x64-self-contained.zip",
-        "https://zzzcaculator.top/downloads/zzz-scanner/1.0.52/ZZZ-Scanner.Next-win-x64-self-contained.zip",
-        "./1.0.52/ZZZ-Scanner.Next-win-x64-self-contained.zip",
-        "https://github.com/ZztIsolation/ZZZ-Scanner.Next/releases/download/scanner-1.0.52/ZZZ-Scanner.Next-win-x64-self-contained.zip"
+        "https://download.zzzcaculator.top/downloads/zzz-scanner/1.0.53/ZZZ-Scanner.Next-win-x64-self-contained.zip",
+        "https://zzzcaculator.top/downloads/zzz-scanner/1.0.53/ZZZ-Scanner.Next-win-x64-self-contained.zip",
+        "./1.0.53/ZZZ-Scanner.Next-win-x64-self-contained.zip",
+        "https://github.com/ZztIsolation/ZZZ-Scanner.Next/releases/download/scanner-1.0.53/ZZZ-Scanner.Next-win-x64-self-contained.zip"
       ],
-      "sha256": "15f65c14601639f842a5892dc207401f65dc40bfd5dd4ad90b18ae31bb5af15a",
-      "size": 84966140,
-      "expandedSize": 185932821,
+      "sha256": "f1c651fe07b77a98f2581fd64c73a032b29f5a51cae1252be79909e2bae84cd8",
+      "size": 84966188,
+      "expandedSize": 185933108,
       "entry": "ZZZ-Scanner.Next.exe",
       "files": [
         {
@@ -242,8 +242,8 @@
         },
         {
           "path": "Data/drive_discs.json",
-          "size": 5463,
-          "sha256": "b1b448c363b4b4d036a35d15fca14df0e45a005240773c6079c3b4618a12fa40"
+          "size": 5750,
+          "sha256": "ba929eae2758078d3f89034541137fc54b4156b541bf5a86c1f3a057c3ce462b"
         },
         {
           "path": "Data/ocr_fast_templates.json",
@@ -1598,17 +1598,17 @@
         {
           "path": "ZZZ-Scanner.Next.deps.json",
           "size": 44100,
-          "sha256": "2bc97ed0d604c822e8abd9202eff2013a930d360403e6c71a398aac7f98e45f7"
+          "sha256": "4aa7e01acbf5c24a14e991fdf22ed9412f5c1a44350bfed70ccfd0ba8fa2c04d"
         },
         {
           "path": "ZZZ-Scanner.Next.dll",
           "size": 1070592,
-          "sha256": "76025a11e802a8635ac52a0d686bbce8bf055a813981c3d135a6897362484b8e"
+          "sha256": "fb82f00d79d8f618a94bea3af4058677d40588ce7ed7ae63534753e590b93859"
         },
         {
           "path": "ZZZ-Scanner.Next.exe",
           "size": 152064,
-          "sha256": "bcb1bf4c60acb8b5aa2432d0edc78b1c3c562c3c87323b6a0b6f77bc727fb993"
+          "sha256": "62e1ba92434d6e85fbca063396db1108958eb72b9319f7884aa3c6f0b4764fe5"
         },
         {
           "path": "ZZZ-Scanner.Next.runtimeconfig.json",

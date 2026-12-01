@@ -459,4 +459,97 @@ approx(vowTwoPiece.outOfCombat.panel.anomalyProficiency - vowNoSet.outOfCombat.p
 approx(vowFourPiece.inCombat.panel.anomalyProficiency - vowFourPiece.outOfCombat.panel.anomalyProficiency, 50, "Vow four-piece Anomaly Proficiency")
 approx(vowFourPiece.damage.multipliers.attributeAnomalyDamage, 1, "Vow anomaly bonus must reject non-Lumiflux wearers")
 
+// Monument of the Star (3.4): 2pc DEF +16%; 4pc CRIT Rate +12%, Fire Sharp DMG ignores 20% DEF.
+const monumentId = "monument_of_the_star"
+const monumentSet = catalog.driveDiscSetsMap.get(monumentId)
+assert.equal(monumentSet.name.zhCN, "星之碑")
+assert.ok(existsSync(path.join(rootDir, "webapp", "public", monumentSet.images.icon)), "Monument of the Star local icon should exist")
+const monumentInput = {
+    agentId: "claret",
+    wEngineId,
+    coreSkillLevel: "none",
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${monumentId}.self`] },
+    damage: {
+        target: { defense: 953, levelCoefficient: 794, resistance: 0 },
+        events: [["sharp", "fire"], ["direct", "fire"], ["sharp", "electric"]]
+            .map(([kind, damageElement]) => ({
+                id: `${kind}-${damageElement}`,
+                kind,
+                damageElement,
+                skillMultiplier: 100,
+                critMode: "nonCrit",
+            })),
+    },
+}
+for (const pieces of [0, 2, 3, 4]) {
+    const build = calculateInCombatPanel(catalog, { ...monumentInput, driveDiscs: discs(monumentId, pieces) }, { round: false })
+    const initialDefense = build.outOfCombat.baseBreakdown.agent.def + build.outOfCombat.baseBreakdown.wEngine.def
+    approx(build.outOfCombat.panel.def, initialDefense * (pieces >= 2 ? 1.16 : 1), `Monument of the Star DEF at ${pieces} pieces`)
+    approx(build.inCombat.panel.critRate - build.outOfCombat.panel.critRate, pieces === 4 ? 0.12 : 0, `Monument of the Star CRIT Rate at ${pieces} pieces`)
+    for (const event of build.damage.events) {
+        const ignore = pieces === 4 && event.id === "sharp-fire" ? 0.20 : 0
+        approx(event.multipliers.defense, 794 / (794 + 953 * (1 - ignore)), `Monument of the Star DEF gate: ${event.id} @ ${pieces}pc`)
+    }
+    const prepared = createInCombatPanelCalculator(catalog, { ...monumentInput, driveDiscs: [] })
+    const fixed = prepared.compileDensePanelScoreTarget({ statIds: [], setIds: [monumentId] })
+        .compileForSetCounts(Int16Array.of(pieces))
+    approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, `Monument of the Star dense score parity @ ${pieces}pc`)
+}
+
+// Bloodwing Nocturne (3.4): 2pc Energy Regen +20%; 4pc self CRIT DMG +30%, Stun teammate teamBuff Sharp DMG +8%.
+const bloodwingId = "bloodwing_nocturne"
+const bloodwingSet = catalog.driveDiscSetsMap.get(bloodwingId)
+assert.equal(bloodwingSet.name.zhCN, "赤翼夜曲")
+assert.ok(existsSync(path.join(rootDir, "webapp", "public", bloodwingSet.images.icon)), "Bloodwing Nocturne local icon should exist")
+const bloodwingBaseInput = {
+    agentId: "claret",
+    wEngineId,
+    coreSkillLevel: "none",
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`] },
+    damage: {
+        target: { defense: 953, levelCoefficient: 794, resistance: 0 },
+        events: [
+            { id: "sharp-electric", kind: "sharp", damageElement: "electric", skillMultiplier: 100, critMode: "crit" },
+            { id: "direct-electric", kind: "direct", damageElement: "electric", skillMultiplier: 100, critMode: "crit" },
+        ],
+    },
+}
+const bloodwingNoSet = calculateInCombatPanel(catalog, { ...bloodwingBaseInput, driveDiscs: [] }, { round: false })
+for (const pieces of [0, 2, 3, 4]) {
+    const build = calculateInCombatPanel(catalog, { ...bloodwingBaseInput, driveDiscs: discs(bloodwingId, pieces) }, { round: false })
+    approx(
+        build.outOfCombat.panel.energyRegen,
+        bloodwingNoSet.outOfCombat.panel.energyRegen * (pieces >= 2 ? 1.2 : 1),
+        `Bloodwing Nocturne Energy Regen at ${pieces} pieces`,
+    )
+    approx(
+        build.inCombat.panel.critDmg - build.outOfCombat.panel.critDmg,
+        pieces === 4 ? 0.30 : 0,
+        `Bloodwing Nocturne 4pc CRIT DMG at ${pieces} pieces`,
+    )
+    const prepared = createInCombatPanelCalculator(catalog, { ...bloodwingBaseInput, driveDiscs: [] })
+    const fixed = prepared.compileDensePanelScoreTarget({ statIds: [], setIds: [bloodwingId] })
+        .compileForSetCounts(Int16Array.of(pieces))
+    approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, `Bloodwing Nocturne self dense score parity @ ${pieces}pc`)
+}
+const bloodwingTeamBuild = calculateInCombatPanel(catalog, {
+    ...bloodwingBaseInput,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+}, { round: false })
+const sharpNoTeam = bloodwingNoSet.damage.events.find(event => event.id === "sharp-electric")
+const sharpWithTeam = bloodwingTeamBuild.damage.events.find(event => event.id === "sharp-electric")
+const directNoTeam = bloodwingNoSet.damage.events.find(event => event.id === "direct-electric")
+const directWithTeam = bloodwingTeamBuild.damage.events.find(event => event.id === "direct-electric")
+approx(sharpWithTeam.finalDamage / sharpNoTeam.finalDamage, 1.08, "Bloodwing Nocturne teammate 4pc Sharp DMG +8%")
+approx(directWithTeam.finalDamage, directNoTeam.finalDamage, "Bloodwing Nocturne teammate 4pc must not boost direct DMG")
+const bloodwingTeamPrepared = createInCombatPanelCalculator(catalog, {
+    ...bloodwingBaseInput,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+})
+const bloodwingTeamFixed = bloodwingTeamPrepared.compileDensePanelScoreTarget({ statIds: [], setIds: [] })
+    .compileForSetCounts(Int16Array.of())
+approx(bloodwingTeamFixed.scoreScalar([]).finalDamage, bloodwingTeamBuild.damage.totalFinalDamage, "Bloodwing Nocturne teamBuff dense score parity")
+
 console.log("drive disc set effect tests passed")
