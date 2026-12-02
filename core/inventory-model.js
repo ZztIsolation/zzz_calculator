@@ -787,6 +787,7 @@ function normalizeNativeDriveDisc(rawItem, index, options) {
             sourceAccountKey: options.sourceAccountKey ?? null,
             sourceAccountId: options.sourceAccountId ?? null,
             sourceAccountLabel: options.sourceAccountLabel ?? null,
+            ...(options.captureImport ? { exporter: "zzz-drive-exporter" } : {}),
         },
     })
     return withDriveDiscProvenance({
@@ -847,6 +848,8 @@ function normalizeNativeDriveDiscExport(input, options = {}) {
             sourcePath,
             sourceAccount: cloneJsonValue(input.sourceAccount),
             sourceExportedAt: input.exportedAt,
+            ...(options.captureImport && options.captureDigest ? { captureDigest: options.captureDigest } : {}),
+            ...(options.captureImport && Number.isFinite(options.captureStartedAt) ? { captureStartedAt: options.captureStartedAt } : {}),
             importedAt,
             itemCount: driveDiscs.length,
             warnings: [],
@@ -1084,7 +1087,7 @@ function mergeReconciledDriveDisc(existing, imported, { sourceKind, matchReason,
         ownerId: existing.ownerId ?? imported.ownerId,
         locked: sourceKind === "enka"
             ? Boolean(imported.locked)
-            : sourceKind === "calculatorJson" && strongNativeMatch
+            : sourceKind === "calculatorJson" && (strongNativeMatch || (options.captureImport && matchReason === "resolved-identity"))
                 ? Boolean(imported.locked)
                 : Boolean(existing.locked),
         equippedBy: sourceKind === "enka"
@@ -1132,6 +1135,25 @@ function sourceWasAlreadyObserved(existing, imported, sourceKind) {
     return Boolean(importedKey && calculatorJsonProvenanceKey(existing) === importedKey)
 }
 
+function assertCaptureSnapshotIsCurrent(currentStore, record, options) {
+    if (!options.captureImport || !options.captureOverwrite) return
+    const time = Date.parse(record.sourceExportedAt)
+    for (const prior of currentStore.imports ?? []) {
+        if (prior.ownerId !== record.ownerId || prior.type !== DRIVE_DISC_EXPORT_FORMAT
+            || prior.sourceAccount?.label !== "zzz-drive-exporter" || prior.sourceAccount?.id != null) continue
+        const priorTime = Date.parse(prior.sourceExportedAt)
+        if (priorTime > time) throw new Error("本次抓包结果已过期，不能覆盖较新的库存。")
+        if (priorTime !== time) continue
+        if (Number.isFinite(prior.captureStartedAt) && Number.isFinite(record.captureStartedAt)) {
+            if (prior.captureStartedAt > record.captureStartedAt) throw new Error("本次抓包任务早于已入库的任务。")
+            if (prior.captureStartedAt < record.captureStartedAt) continue
+        }
+        if (prior.captureDigest && record.captureDigest && prior.captureDigest !== record.captureDigest) {
+            throw new Error("相同时间的抓包结果内容不同，无法确定最新库存。")
+        }
+    }
+}
+
 export function planDriveDiscReconciliation({
     existingDiscs = [],
     importedDiscs = [],
@@ -1142,6 +1164,7 @@ export function planDriveDiscReconciliation({
     options = {},
 }) {
     const normalizedOwnerId = String(ownerId ?? "default")
+    const captureOverwrite = Boolean(options.captureImport && options.captureOverwrite && sourceKind === "calculatorJson")
     const mismatchedExisting = existingDiscs.find(disc => String(disc?.ownerId ?? "default") !== normalizedOwnerId)
     const mismatchedImported = importedDiscs.find(disc => disc?.ownerId != null
         && String(disc.ownerId) !== normalizedOwnerId)
@@ -1161,6 +1184,14 @@ export function planDriveDiscReconciliation({
         : { blockingErrors: [], hasBlockingErrors: false }
     const nextById = new Map(normalizedExisting.map(disc => [String(disc.id), disc]))
     const initialIds = new Set(nextById.keys())
+    const calculatorSourceIndex = captureOverwrite ? new Map() : null
+    for (const disc of calculatorSourceIndex ? nextById.values() : []) {
+        const key = calculatorJsonProvenanceKey(disc)
+        if (!key) continue
+        const ids = calculatorSourceIndex.get(key) ?? []
+        ids.push(String(disc.id))
+        calculatorSourceIndex.set(key, ids)
+    }
     const added = []
     const updated = []
     const unchanged = []
@@ -1210,7 +1241,7 @@ export function planDriveDiscReconciliation({
         const isWeakDuplicate = !incomingEnkaKey && !hasUnknownStats && seenWeakContent.has(weakContentKey)
         if (!incomingEnkaKey && !hasUnknownStats) seenWeakContent.add(weakContentKey)
 
-        const currentItems = [...nextById.values()]
+        const currentItems = (!captureOverwrite || incomingEnkaKey) ? [...nextById.values()] : []
         let candidates = incomingEnkaKey
             ? currentItems.filter(item => enkaProvenanceKey(item) === incomingEnkaKey)
             : []
@@ -1219,9 +1250,10 @@ export function planDriveDiscReconciliation({
         if (!candidates.length && sourceKind === "calculatorJson" && !hasUnknownStats) {
             const sourceRecordId = calculatorJsonProvenanceKey(imported)
             if (sourceRecordId) {
-                candidates = currentItems
-                    .filter(item => calculatorJsonProvenanceKey(item) === sourceRecordId)
-                    .filter(item => !excludesDifferentStrongIdentity(item, imported))
+                const sourceMatches = calculatorSourceIndex
+                    ? (calculatorSourceIndex.get(sourceRecordId) ?? []).map(id => nextById.get(id))
+                    : currentItems.filter(item => calculatorJsonProvenanceKey(item) === sourceRecordId)
+                candidates = sourceMatches.filter(item => !excludesDifferentStrongIdentity(item, imported))
                 if (candidates.length) matchReason = "same-native-source"
             }
         }
@@ -1232,10 +1264,41 @@ export function planDriveDiscReconciliation({
                 matchReason = "same-native-id"
             }
         }
-        if (!candidates.length && !hasUnknownStats) {
+        if (!candidates.length && !hasUnknownStats && !captureOverwrite) {
             candidates = contentCandidates(currentItems, imported)
                 .filter(item => !excludesDifferentStrongIdentity(item, imported))
             if (candidates.length) matchReason = "same-content"
+        }
+
+        // Packet captures have stable item IDs. Content/shape equality with an
+        // older Scanner/manual record is only a candidate, never proof of identity.
+        if (options.captureImport && !["same-native-source"].includes(matchReason)
+            && !(matchReason === "same-native-id" && sourceWasAlreadyObserved(candidates[0], imported, sourceKind))) {
+            if (captureOverwrite) {
+                // A complete capture replaces unverified legacy identities instead
+                // of transferring their local references or usage restrictions.
+                candidates = []
+            } else {
+                const weakCandidates = candidates.length ? candidates : identityCandidates(currentItems, imported)
+                    .filter(item => !excludesDifferentStrongIdentity(item, imported))
+                if (weakCandidates.length) {
+                    const key = reconciliationKey(sourceKind, imported, index)
+                    const resolution = resolutions[key]
+                    if (resolution?.action === "add") {
+                        candidates = []
+                    } else if (resolution?.action === "update") {
+                        const selected = weakCandidates.find(item => String(item.id) === String(resolution.existingId))
+                        if (!selected || matchedExistingIds.has(String(selected.id))) {
+                            throw new Error("疑似同盘的选择已失效或被另一张盘占用，请重新预览。")
+                        }
+                        candidates = [selected]
+                        matchReason = "resolved-identity"
+                    } else {
+                        conflicts.push({ key, imported, candidates: weakCandidates, reason: "capture-identity-unconfirmed" })
+                        return
+                    }
+                }
+            }
         }
 
         if (candidates.length) {
@@ -1243,8 +1306,10 @@ export function planDriveDiscReconciliation({
             const existing = candidates[0]
             if (candidates.length > 1) {
                 historicalDuplicates += candidates.length - 1
-                for (const candidate of candidates) protectedHistoricalIds.add(String(candidate.id))
-                warnings.push(`驱动盘 ${imported.setName ?? imported.setId} ${imported.partition}号位存在 ${candidates.length} 条历史重复；本次未新增或删除历史记录。`)
+                if (!captureOverwrite) {
+                    for (const candidate of candidates) protectedHistoricalIds.add(String(candidate.id))
+                    warnings.push(`驱动盘 ${imported.setName ?? imported.setId} ${imported.partition}号位存在 ${candidates.length} 条历史重复；本次未新增或删除历史记录。`)
+                }
             }
             const observed = sourceWasAlreadyObserved(existing, imported, sourceKind)
             const after = mergeReconciledDriveDisc(existing, imported, { sourceKind, matchReason, now, options })
@@ -1360,14 +1425,22 @@ export function reconcileDriveDiscLoadoutSlots(loadouts = [], {
 }
 
 export function buildScannerImportPlan(currentStore, input, options = {}) {
+    const captureOverwrite = Boolean(options.captureOverwrite)
+    const removeMissing = captureOverwrite || Boolean(options.removeMissing)
     const normalizedCurrentStore = normalizeInventoryStore(currentStore, options)
     const effectiveOwnerId = options.ownerId ?? normalizedCurrentStore.currentOwnerId
     const normalized = normalizeDriveDiscImport(input, {
         ...options,
         ownerId: effectiveOwnerId,
-        removeMissing: Boolean(options.removeMissing),
+        removeMissing,
     })
     const nativeImport = normalized.importRecord.type === DRIVE_DISC_EXPORT_FORMAT
+    if (captureOverwrite && (!options.captureImport || !nativeImport || !normalized.driveDiscs.length
+        || normalized.importRecord.sourceAccount?.label !== "zzz-drive-exporter"
+        || normalized.importRecord.sourceAccount?.id != null)) {
+        throw new Error("覆盖库存仅支持已校验且非空的本次抓包结果，请重新读取并预览。")
+    }
+    assertCaptureSnapshotIsCurrent(normalizedCurrentStore, normalized.importRecord, options)
     const sourceKind = sourceKindForImport(normalized.importRecord)
     const ownerId = normalized.importRecord.ownerId
     const owners = normalizedCurrentStore.owners?.some(owner => owner.id === ownerId)
@@ -1408,11 +1481,11 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
         historicalDuplicates: reconciliation.historicalDuplicates,
         warnings,
     }
-    const removeMissingRarities = Array.isArray(options.removeMissingRarities)
+    const removeMissingRarities = !captureOverwrite && Array.isArray(options.removeMissingRarities)
         ? new Set(options.removeMissingRarities.map(value => String(value).trim().toUpperCase()).filter(Boolean))
         : null
 
-    if (options.removeMissing) {
+    if (removeMissing) {
         for (const disc of existingSameOwner) {
             if (removeMissingRarities?.size && !removeMissingRarities.has(String(disc.rarity ?? "").toUpperCase())) {
                 continue
@@ -1443,11 +1516,15 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
         summary.sourceDetached = sourceDetached.length
     }
 
-    for (const [importedId, canonicalId] of Object.entries(reconciliation.resolvedIds)) {
-        const fromId = String(importedId)
-        const toId = String(canonicalId)
-        if (fromId !== toId && deletedIds.has(fromId) && nextSameOwner.has(toId)) {
-            remappedIds.set(fromId, toId)
+    // In overwrite mode, deleted records have no confirmed identity match.
+    // Even an ID collision must clear their references, not move them to a new disc.
+    if (!captureOverwrite) {
+        for (const [importedId, canonicalId] of Object.entries(reconciliation.resolvedIds)) {
+            const fromId = String(importedId)
+            const toId = String(canonicalId)
+            if (fromId !== toId && deletedIds.has(fromId) && nextSameOwner.has(toId)) {
+                remappedIds.set(fromId, toId)
+            }
         }
     }
 
@@ -1519,7 +1596,8 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
             sourceKind,
             importType: normalized.importRecord.type,
             sourcePath: normalized.importRecord.sourcePath,
-            removeMissing: Boolean(options.removeMissing),
+            captureOverwrite,
+            removeMissing,
             removeMissingRarities: removeMissingRarities ? [...removeMissingRarities] : null,
             currentCount: existingSameOwner.length,
             nextCount: nextSameOwner.size,

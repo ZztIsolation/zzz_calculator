@@ -210,6 +210,18 @@ function button(wrapper: any, label: string) {
   return match
 }
 
+async function openScannerEntry(wrapper: any) {
+  await wrapper.get('[data-testid="open-drive-import-entry"]').trigger("click")
+  await flushPromises()
+  const entries = wrapper.findAll('[data-layout-surface="drive-import-entry"]')
+  const entry = entries[entries.length - 1]
+  if (!entry) {
+    throw new Error("Drive import entry not found")
+  }
+  await button(entry, "使用扫描助手").trigger("click")
+  await flushPromises()
+}
+
 async function setSubStat(wrapper: any, index: number, stat: string, rolls: number) {
   const row = wrapper.findAll(".substat-editor-row")[index]
   const selects = row.findAll("select")
@@ -370,23 +382,22 @@ describe("DiscsView", () => {
     expect(wrapper.text()).not.toContain("词条分析")
   })
 
-  it("keeps scan as the only primary command and exposes bulk export directly", async () => {
+  it("uses one primary drive import entry and exposes bulk export directly", async () => {
     const wrapper = await mountView()
     const toolbar = wrapper.find('[data-layout-surface="drive-discs-page"] > .panel > .panel-header .toolbar')
 
     expect(toolbar.findAll("button").map(item => item.text().trim())).toEqual([
       "新增单个",
       "撤销上次导入",
-      "批量导入",
       "批量导出",
-      "扫描",
+      "导入驱动盘",
     ])
     expect(toolbar.text()).not.toContain("刷新")
     expect(toolbar.text()).not.toContain("更多")
     expect(toolbar
       .findAll("button")
       .filter(item => item.attributes("data-button-type") === "primary")
-      .map(item => item.text().trim())).toEqual(["扫描"])
+      .map(item => item.text().trim())).toEqual(["导入驱动盘"])
   })
 
   it("reloads inventory when the browser tab becomes visible again", async () => {
@@ -617,8 +628,7 @@ describe("DiscsView", () => {
     inventoryStore.scanHelperVersion = "1.3.1"
     inventoryStore.scanScannerVersion = "1.0.43"
 
-    await button(wrapper, "扫描").trigger("click")
-    await flushPromises()
+    await openScannerEntry(wrapper)
 
     expect(wrapper.find(".scan-runtime-status").text()).toBe("Helper 1.3.1 · Scanner 1.0.43 · 后台运行")
     const reminder = wrapper.find(".scan-prerequisite-alert")
@@ -635,8 +645,7 @@ describe("DiscsView", () => {
     const wrapper = await mountView()
     const inventoryStore = useInventoryStore()
     inventoryStore.$patch({ scanConnected: true, scanStatus: "ready", scanHelperVersion: "1.3.1", scanScannerVersion: "1.0.49" })
-    await button(wrapper, "扫描").trigger("click")
-    await flushPromises()
+    await openScannerEntry(wrapper)
     inventoryStore.updateScanPreferences({ runAsAdmin: true })
     inventoryStore.applyScannerFailure({ code, phase: "launch", message: "拒绝访问。", diagnosticId: "view-launch" })
     await flushPromises()
