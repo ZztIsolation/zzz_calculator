@@ -6,7 +6,7 @@
 | 首页与优化器 | **可见**（`hidden: false`，已完成 3.4 正式服官方百科核对与 Enka 映射） |
 | 专武 | 蜃炎梦火（`zzz_wiki_2330`，`legacyIds: ["dragonfire_mirage"]`，游戏 ID `14160`） |
 | 资料来源 | 官方百科词条 `2290`（修订 `1796207825`，2026-12-03）：[角色官方快照](../sources/sunbringer-official-1796207825.json) · 词条 `2330`（修订 `1796178443`）：[专武官方快照](../sources/sunbringer-official-weapon-1796178443.json) · Nanoka `3.4` 正式服：[角色快照](../sources/sunbringer-nanoka-3.4.json) · [专武快照](../sources/dragonfire-mirage-nanoka-3.4.json) |
-| 实现核对 | 2026-12-05；分支 `feat/sunbringer-alignment` |
+| 实现核对 | 2026-12-06；分支 `feat/sunbringer-alignment` |
 | 验证入口 | `npm run test:sunbringer` |
 
 本文件记录挽昼的 3.4 正式服来源口径、烬痕/烬灭专属机制、默认目标与交付核对。通用锋御与计算规则见[建模说明](../modeling.md)与[角色建模手册](../character-modeling-handbook.md)。
@@ -29,7 +29,7 @@
 | 6–7 | 第二次长按普攻「执旌·聚锋」→「焚夜·长暗终焉」 | 同左 |
 | 8–9 | 一段终结技「此行，共赴前路」→ 二段终结技「此愿，重塑万象」，触发烬灭 | 同左，二段终结技额外触发 6 影追加烬灭 |
 
-默认配置与保留的 7 个技能组均以 [data/agents.json](../../data/agents.json) 为准，其中多招顺次结算组（`first_single`、`first_double`、`second_single`）均启用 `orderSensitive: true`。推荐驱动盘通过 `preferredDriveDiscs` 配置（默认 4 件套 `monument_of_the_star`，2 件套候选 `inferno_metal`、`soul_rock`、`woodpecker_electro`、`zzz_wiki_2121`），不在工作台引入角色专属硬编码参考盘。
+默认配置与 4 个技能组均以 [data/agents.json](../../data/agents.json) 为准：按常用度依次为 `first_double`（0–5影失衡内双投，与默认轴一致）、`cinema6_double`（6影失衡内双投，与 6 影默认轴一致）、`first_single`（失衡内单投，毁伤置于连携后且收尾采用正式服更高倍率的 `以挽昼之名 → 焚夜·曦生（改）`）和 `preparation`（失衡前常规招式，含大/中挽交替招式与 3 次毁伤；自定义轴加入时需手动关闭本组的「失衡」开关）。前三组多招顺次结算组均启用 `orderSensitive: true`。推荐驱动盘通过 `preferredDriveDiscs` 配置（默认 4 件套 `monument_of_the_star`，2 件套候选 `inferno_metal`、`soul_rock`、`woodpecker_electro`、`zzz_wiki_2121`），不在工作台引入角色专属硬编码参考盘。
 
 ## 专属机制与建模假设
 

@@ -3,7 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 import { buildMeta, calculateInCombatPanel, loadCalculatorContext } from "../../../backend/calculator.js"
-import { activeDriveDisc4pcRuntimeInputs, defaultDamageConfig, hasAdminDefaultCalculation, normalizeDamageModeForAgent, useBuildStore } from "@/stores/build"
+import {
+  APPLIED_DEFAULT_AGENT_STORAGE_KEY,
+  activeDriveDisc4pcRuntimeInputs,
+  clearAppliedDefaultAgentForOwner,
+  defaultDamageConfig,
+  hasAdminDefaultCalculation,
+  markDefaultAgentAppliedForMeta,
+  normalizeDamageModeForAgent,
+  useBuildStore,
+} from "@/stores/build"
 import { readBuildSelectionDocument, readLegacySelectionDocument } from '@runtime/build-storage'
 
 function teammateWEngineMeta() {
@@ -2275,5 +2284,98 @@ describe("build store", () => {
     expect(store.buildInput(catalog, meta, []).damage.events[0]).toMatchObject({ kind: "direct", skillMultiplier: 100, count: 1 })
     const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
     expect(saved.byOwner.default.byAgent.velina.damage.mode).toBe("single")
+  })
+
+  it("exposes sunbringer as the catalog defaultAgentId and switches each account once per featured default release", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    expect(catalog.defaultAgentId).toBe("sunbringer")
+    expect(meta.defaultAgentId).toBe("sunbringer")
+
+    // Seed two existing accounts that had previously selected older characters before the update.
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2,
+      currentOwnerId: "default",
+      byOwner: {
+        default: {
+          currentAgentId: "ye_shunguang",
+          byAgent: { ye_shunguang: { agentLevel: 50 } },
+        },
+        alt: {
+          currentAgentId: "hoshimi_miyabi",
+          byAgent: { hoshimi_miyabi: { agentLevel: 55 } },
+        },
+      },
+    }))
+
+    // First load for account "default": switches once to sunbringer and preserves ye_shunguang config.
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const first = useBuildStore()
+    first.initialize(catalog, meta)
+    expect(first.agentId).toBe("sunbringer")
+    await first.persist()
+    const afterFirstSwitch = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
+    expect(afterFirstSwitch.byOwner.default.byAgent.ye_shunguang.agentLevel).toBe(50)
+    expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!)).toEqual({
+      version: 1,
+      byOwner: { default: "sunbringer" },
+    })
+
+    // User switches back to ye_shunguang on "default"; reloading stays on ye_shunguang.
+    first.selectAgent("ye_shunguang", meta)
+    await first.persist()
+    expect(first.agentLevel).toBe(50)
+    setActivePinia(createPinia())
+    const reloadedDefault = useBuildStore()
+    reloadedDefault.initialize(catalog, meta)
+    expect(reloadedDefault.agentId).toBe("ye_shunguang")
+    expect(reloadedDefault.agentLevel).toBe(50)
+
+    // Switching to account "alt": applies sunbringer once for "alt", then respects user's choice.
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "alt")
+    setActivePinia(createPinia())
+    const altStore = useBuildStore()
+    altStore.initialize(catalog, meta)
+    expect(altStore.agentId).toBe("sunbringer")
+    await altStore.persist()
+    altStore.selectAgent("hoshimi_miyabi", meta)
+    await altStore.persist()
+    setActivePinia(createPinia())
+    const reloadedAlt = useBuildStore()
+    reloadedAlt.initialize(catalog, meta)
+    expect(reloadedAlt.agentId).toBe("hoshimi_miyabi")
+    expect(reloadedAlt.agentLevel).toBe(55)
+
+    // Next website release changes defaultAgentId: switches account "alt" once again.
+    const nextMeta = { ...meta, defaultAgentId: "aria" }
+    setActivePinia(createPinia())
+    const nextRelease = useBuildStore()
+    nextRelease.initialize({ ...catalog, defaultAgentId: "aria" }, nextMeta)
+    expect(nextRelease.agentId).toBe("aria")
+    expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!).byOwner.alt).toBe("aria")
+
+    // Deleting an account clears its applied marker, and malformed marker storage degrades safely.
+    clearAppliedDefaultAgentForOwner("alt")
+    expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!).byOwner.alt).toBeUndefined()
+    localStorage.setItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY, "{broken-json")
+    setActivePinia(createPinia())
+    const recovered = useBuildStore()
+    recovered.initialize(catalog, meta)
+    expect(recovered.agentId).toBe("sunbringer")
+    expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!).byOwner.alt).toBe("sunbringer")
+
+    // Preserving saved selection (e.g. post-import refresh) keeps the imported character and marks current default applied.
+    localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    setActivePinia(createPinia())
+    const postImport = useBuildStore()
+    postImport.initialize(catalog, meta, { preserveSavedSelection: true })
+    expect(postImport.agentId).toBe("ye_shunguang")
+    expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!).byOwner.default).toBe("sunbringer")
+
+    // Helper remains available for explicit callers too.
+    localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+    markDefaultAgentAppliedForMeta(meta, "default", catalog)
+    expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!).byOwner.default).toBe("sunbringer")
   })
 })

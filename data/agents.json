@@ -1,6 +1,7 @@
 {
   "$schema": "./schemas/agents.schema.json",
   "version": 1,
+  "defaultAgentId": "sunbringer",
   "notes": [
     "v1 stores only level 60 values.",
     "HP, ATK, and DEF should be verified against in-game panels before a production calculator release.",
@@ -15897,190 +15898,14 @@
       "hidden": false,
       "skillGroups": [
         {
-          "id": "preparation",
+          "id": "first_double",
           "name": {
-            "zhCN": "失衡前常规招式"
+            "zhCN": "0–5影失衡内双投"
           },
           "description": {
-            "zhCN": "斩棘全串三次、支援突击三次、晦尽（改）两次、曦生（改）一次。"
+            "zhCN": "执旌·聚锋 → 焚夜·长暗终焉 → 燃灯·永昼之炬（首次烬灭）→ 连携技 → 三次毁伤 → 执旌·聚锋 → 焚夜·长暗终焉 → 一段终结技 → 二段终结技（二次烬灭），与0–5影默认失衡轴一致。"
           },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "slash1-1",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_1"
-              }
-            },
-            {
-              "id": "slash2-2",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_2"
-              }
-            },
-            {
-              "id": "slash3-3",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_3"
-              }
-            },
-            {
-              "id": "slash4-4",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_4"
-              }
-            },
-            {
-              "id": "assist-5",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "assist",
-                "moveId": "move_1601025",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "dusk-6",
-              "kind": "sharp",
-              "count": 2,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601011",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "dawn-7",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601008",
-                "rowId": "damage"
-              }
-            }
-          ]
-        },
-        {
-          "id": "maim",
-          "name": {
-            "zhCN": "毁伤"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "maim-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
-              }
-            }
-          ]
-        },
-        {
-          "id": "variable_maim",
-          "name": {
-            "zhCN": "单投轮可调毁伤（1次）"
-          },
-          "description": {
-            "zhCN": "保持次数为1，切换此组的「失衡」可在单投轮1次或2次失衡内毁伤间切换。"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "maim-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
-              }
-            }
-          ]
-        },
-        {
-          "id": "extra_yellow",
-          "name": {
-            "zhCN": "第二轮失衡前黄星"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "yellow-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601009",
-                "rowId": "damage"
-              }
-            }
-          ]
-        },
-        {
-          "id": "first_single",
-          "name": {
-            "zhCN": "单投参考轴"
-          },
+          "orderSensitive": true,
           "defaultCount": 1,
           "minCount": 0,
           "step": 1,
@@ -16099,28 +15924,28 @@
               }
             },
             {
-              "id": "maim-2",
+              "id": "yellow-2",
               "kind": "sharp",
               "count": 1,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
               }
             },
             {
-              "id": "first-3",
+              "id": "red-3",
               "kind": "sharp",
               "count": 1,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601020",
+                "categoryId": "special",
+                "moveId": "move_1601012",
                 "rowId": "damage"
               }
             },
@@ -16135,6 +15960,270 @@
                 "categoryId": "chain",
                 "moveId": "move_1601018",
                 "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-5",
+              "kind": "sharp",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "maim"
+              }
+            },
+            {
+              "id": "javelin-6",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yellow-7",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "first-8",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601020",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "final-9",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601021",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cinema6_double",
+          "name": {
+            "zhCN": "6影失衡内双投"
+          },
+          "description": {
+            "zhCN": "利用6影入场「整备」将首次结算换为二段终结技「此愿，重塑万象」（触发两次烬灭与两次6影追加烬灭），与6影默认失衡轴一致。"
+          },
+          "orderSensitive": true,
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "javelin-1",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yellow-2",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "final-3",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601021",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "chain-4",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601018",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-5",
+              "kind": "sharp",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "maim"
+              }
+            },
+            {
+              "id": "javelin-6",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yellow-7",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "first-8",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601020",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "final-9",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601021",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "first_single",
+          "name": {
+            "zhCN": "失衡内单投"
+          },
+          "description": {
+            "zhCN": "执旌·聚锋 → 一段终结技 → 连携技「筑万众之梦」→ 毁伤 → 焚夜·长暗终焉 → 连携技「以挽昼之名」→ 焚夜·曦生（改）→ 二段终结技（末尾统一烬灭；适用于无入场「整备」的单投轮）。"
+          },
+          "orderSensitive": true,
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "javelin-1",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "first-2",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601020",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "chain-3",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601018",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-4",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "maim"
               }
             },
             {
@@ -16159,12 +16248,12 @@
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "chain",
-                "moveId": "move_1601018",
+                "moveId": "move_1601019",
                 "rowId": "damage"
               }
             },
             {
-              "id": "dusk-7",
+              "id": "dawn-7",
               "kind": "sharp",
               "count": 1,
               "stunned": true,
@@ -16172,7 +16261,7 @@
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "special",
-                "moveId": "move_1601011",
+                "moveId": "move_1601008",
                 "rowId": "damage"
               }
             },
@@ -16192,231 +16281,184 @@
           ]
         },
         {
-          "id": "first_double",
+          "id": "preparation",
           "name": {
-            "zhCN": "第一轮失衡内双投"
+            "zhCN": "失衡前常规招式"
+          },
+          "description": {
+            "zhCN": "斩棘全串两次、执旌全串一次、支援突击「不灭热忱」两次与「虔志如初」一次、曦生（改）两次、晦尽（改）一次、毁伤三次（攒满120愿火）；加入自定义轴时请关闭本组的「失衡」开关。"
           },
           "defaultCount": 1,
           "minCount": 0,
           "step": 1,
           "events": [
             {
-              "id": "javelin-1",
+              "id": "slash1-1",
               "kind": "sharp",
-              "count": 1,
-              "stunned": true,
+              "count": 2,
+              "stunned": false,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "basic",
-                "moveId": "move_1601004",
+                "moveId": "move_1601001",
+                "rowId": "damage_1"
+              }
+            },
+            {
+              "id": "slash2-2",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "damage_2"
+              }
+            },
+            {
+              "id": "slash3-3",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "damage_3"
+              }
+            },
+            {
+              "id": "slash4-4",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "damage_4"
+              }
+            },
+            {
+              "id": "banner1-5",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_1"
+              }
+            },
+            {
+              "id": "banner2-6",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_2"
+              }
+            },
+            {
+              "id": "banner3-7",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_3"
+              }
+            },
+            {
+              "id": "banner4-8",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_4"
+              }
+            },
+            {
+              "id": "assist-lindwynn-9",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "assist",
+                "moveId": "move_1601025",
                 "rowId": "damage"
               }
             },
             {
-              "id": "maim-2",
+              "id": "assist-elda-10",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "assist",
+                "moveId": "move_1601026",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "dawn-11",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601008",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "dusk-12",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601011",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-13",
               "kind": "sharp",
               "count": 3,
-              "stunned": true,
+              "stunned": false,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "basic",
                 "moveId": "move_1601001",
                 "rowId": "maim"
-              }
-            },
-            {
-              "id": "yellow-3",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601009",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "red-4",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601012",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "chain-5",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601018",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "javelin-6",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601004",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "first-7",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601020",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "final-8",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601021",
-                "rowId": "damage"
-              }
-            }
-          ]
-        },
-        {
-          "id": "second_single",
-          "name": {
-            "zhCN": "第二轮失衡内单投"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "javelin-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601004",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "maim-2",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
-              }
-            },
-            {
-              "id": "yellow-3",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601009",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "chain-4",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601018",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "first-5",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601020",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "chain-6",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601018",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "dusk-7",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601011",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "final-8",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601021",
-                "rowId": "damage"
               }
             }
           ]

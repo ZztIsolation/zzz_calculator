@@ -1512,6 +1512,7 @@ function cleanCalculationSkillGroups(groups = [], options = {}) {
                 id,
                 ...(group.name ? { name: zhOnly(group.name) } : {}),
                 ...(cleanOptionalZh(group.description) ? { description: cleanOptionalZh(group.description) } : {}),
+                ...(group.orderSensitive === true ? { orderSensitive: true } : {}),
                 ...(group.authoredCountRange === true
                     ? {
                         authoredCountRange: true,

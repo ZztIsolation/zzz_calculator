@@ -50,6 +50,7 @@ import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { readSafeJson } from "@runtime/storage-guard.js"
 
 export const STORAGE_KEY = WEBAPP_BUILD_STORAGE_KEY
+export const APPLIED_DEFAULT_AGENT_STORAGE_KEY = "zzz-calculator.webapp.defaultAgentApplied.v1"
 const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
@@ -950,6 +951,73 @@ export function savedAnomalySourceSnapshotForAgent(agentId: string) {
   return normalizeAnomalySourceSnapshot(savedConfigForAgent(agentId)?.lastAnomalySourceSnapshot)
 }
 
+function readAppliedDefaultAgents(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const byOwner = parsed.byOwner && typeof parsed.byOwner === "object" && !Array.isArray(parsed.byOwner)
+      ? parsed.byOwner
+      : {}
+    return Object.fromEntries(
+      Object.entries(byOwner)
+        .map(([ownerId, agentId]) => [String(ownerId), String(agentId ?? "").trim()])
+        .filter(([ownerId, agentId]) => ownerId && agentId),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function writeAppliedDefaultAgents(byOwner: Record<string, string>) {
+  try {
+    if (!Object.keys(byOwner).length) {
+      localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      byOwner,
+    }))
+  } catch {
+    // Discard best-effort UI preference write errors without interrupting builds.
+  }
+}
+
+function configuredDefaultAgentId(meta: any, catalog: any = null, agents: any[] = displayAgents(meta)) {
+  const candidate = String(meta?.defaultAgentId ?? catalog?.defaultAgentId ?? "").trim()
+  if (!candidate) return ""
+  return agents.some((item: any) => item?.id === candidate) ? candidate : ""
+}
+
+function appliedDefaultAgentIdForOwner(ownerId = activeOwnerId()) {
+  return readAppliedDefaultAgents()[ownerId] ?? ""
+}
+
+function markDefaultAgentApplied(agentId: string, ownerId = activeOwnerId()) {
+  const normalized = String(agentId ?? "").trim()
+  if (!normalized || !ownerId) return
+  const byOwner = readAppliedDefaultAgents()
+  if (byOwner[ownerId] === normalized) return
+  writeAppliedDefaultAgents({ ...byOwner, [ownerId]: normalized })
+}
+
+export function markDefaultAgentAppliedForMeta(meta: any, ownerId = activeOwnerId(), catalog: any = null) {
+  const defaultAgentId = configuredDefaultAgentId(meta, catalog, displayAgents(meta))
+  if (defaultAgentId) {
+    markDefaultAgentApplied(defaultAgentId, ownerId)
+  }
+}
+
+export function clearAppliedDefaultAgentForOwner(ownerId: string) {
+  if (!ownerId) return
+  const byOwner = readAppliedDefaultAgents()
+  if (!Object.prototype.hasOwnProperty.call(byOwner, ownerId)) return
+  delete byOwner[ownerId]
+  writeAppliedDefaultAgents(byOwner)
+}
+
 function savedCurrentAgentId() {
   const saved = webappOwnerSelection()
   const legacy = legacyOwnerSelection()
@@ -1196,10 +1264,22 @@ export const useBuildStore = defineStore("build", {
     },
   },
   actions: {
-    initialize(catalog: any, meta: any) {
+    initialize(catalog: any, meta: any, options: { preserveSavedSelection?: boolean } = {}) {
       const agents = displayAgents(meta)
-      const initialAgentId = savedCurrentAgentId() || agents[0]?.id || ""
-      const agent = agents.find((item: any) => item.id === initialAgentId) ?? agents[0]
+      const ownerId = activeOwnerId()
+      const savedAgentId = savedCurrentAgentId()
+      const defaultAgentId = configuredDefaultAgentId(meta, catalog, agents)
+      const shouldApplyFeaturedDefault = Boolean(
+        !options.preserveSavedSelection
+        && defaultAgentId
+        && appliedDefaultAgentIdForOwner(ownerId) !== defaultAgentId,
+      )
+      const initialAgentId = shouldApplyFeaturedDefault
+        ? defaultAgentId
+        : (savedAgentId || defaultAgentId || agents[0]?.id || "")
+      const agent = agents.find((item: any) => item.id === initialAgentId)
+        ?? (defaultAgentId ? agents.find((item: any) => item.id === defaultAgentId) : null)
+        ?? agents[0]
       if (!agent) {
         this.agentId = ""
         this.wEngineId = ""
@@ -1207,12 +1287,20 @@ export const useBuildStore = defineStore("build", {
         this.outOfCombat = null
         return
       }
+      if (defaultAgentId) {
+        markDefaultAgentApplied(defaultAgentId, ownerId)
+      }
       this.applyAgentConfig(agent.id, meta, savedConfigForAgent(agent.id))
     },
     applyAgentConfig(agentId: string, meta: any, config: any = {}) {
-      const agent = displayAgents(meta).find((item: any) => item.id === agentId)
+      const agents = displayAgents(meta)
+      const agent = agents.find((item: any) => item.id === agentId)
       if (!agent) {
         return
+      }
+      const defaultAgentId = configuredDefaultAgentId(meta, null, agents)
+      if (defaultAgentId) {
+        markDefaultAgentApplied(defaultAgentId, activeOwnerId())
       }
       const availableWEngines = displayWEngines(meta)
       const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)

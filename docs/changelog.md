@@ -4,6 +4,20 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-06 — 默认展示最新主打角色（`defaultAgentId`）与按账号一次性切换
+
+- 问题：工作台默认选中角色此前固定回退到 `meta.displayAgents[0]`（叶瞬光），而 [webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 中仍残留着过时的 `claret`（克拉蕾）下拉置顶硬编码；且已访问过的老用户浏览器中已持久化 `currentAgentId`，网站更新推出新角色后无法自动看到新角色。
+- 变化：在 [data/agents.json](../data/agents.json) 顶层新增 `"defaultAgentId": "sunbringer"` 并经 [core/calculator-core.js](../core/calculator-core.js) 透传至 `catalog` 与 `meta`（隐藏或缺失时安全回退）；[webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 移除 `claret` 硬编码，改为按 `defaultAgentId` 自动置顶；[webapp/src/stores/build.ts](../webapp/src/stores/build.ts) 新增独立存储键 `zzz-calculator.webapp.defaultAgentApplied.v1` 按账号记录已应用的 `defaultAgentId`，每次发版更新 `defaultAgentId` 后每个账号首次打开自动切到最新角色一次（保留其他角色全部已存配置，后续刷新尊重用户自行切换），并在 Enka 导入/撤销后刷新（[ImportView.vue](../webapp/src/views/ImportView.vue)）与账号删除（[account.ts](../webapp/src/stores/account.ts)）保持一致；同步单测、Playwright e2e 与 [scripts/production-storage-roundtrip.mjs](../scripts/production-storage-roundtrip.mjs) 存储回读门禁。
+- 关键边界：`zzz-calculator.webapp.defaultAgentApplied.v1` 属轻量 UI 偏好键，坏 JSON 容错忽略且不阻断启动，不改写 `zzz-calculator.webapp.build.v1` 与 `zzz-calculator.homeSelection.v1` 结构，不影响导入撤销与完整个人备份；以后换新主打角色只需修改 `data/agents.json` 的 `defaultAgentId`。
+- 验证：将在本次发布前统一执行完整本地回归、部署校验、打包、PR CI 与生产晋级验收。
+
+## 2026-12-06 — 挽昼技能组精简对齐与维护保存 `orderSensitive` 保留修复
+
+- 问题：挽昼在 `data/agents.json` 保留的 7 个旧版技能组存在明显重复与口径冲突——`variable_maim` 与 `maim` 事件完全相同、`second_single` 与 `first_single` 全影画计算结果 100% 一致、`extra_yellow` 仅为旧两轮轴单招碎片；`first_double` 漏掉第二次投枪后的第 2 颗黄星并将 3 次毁伤错置于投枪后，导致与管理员默认「0影失衡内双投」不一致；缺少「6影失衡内双投」技能组；`preparation` 仍按旧测试服倍率配比、未体现大/中挽交替且缺少失衡前毁伤，同时排在首位导致工作台新增技能组默认以 `stunned: true` 插入失衡前招式；此外 `backend/server.js` 的 `cleanCalculationSkillGroups` 在保存清洗时静默丢弃 `orderSensitive`，且 `data/agents.json` 缺失 `orderSensitive: true` 导致 `test:sunbringer` 失败。
+- 变化：在 [backend/server.js](../backend/server.js) 的 `cleanCalculationSkillGroups` 中保留 `orderSensitive: true`；将挽昼 `skillGroups` 精简重构为 4 组并调整顺序——`first_double`（0–5影失衡内双投，补回第 2 颗黄星并将 3 次毁伤移至连携后，与默认轴同值）、`cinema6_double`（6影失衡内双投，与 6 影默认轴同值）、`first_single`（失衡内单投，毁伤置于连携后，收尾同步 3.4 正式服更高倍率的 `以挽昼之名 → 焚夜·曦生（改）`）和置于末位的 `preparation`（失衡前常规招式：斩棘×2、执旌×1、不灭热忱×2、虔志如初×1、曦生（改）×2、晦尽（改）×1、毁伤×3）；前三组顺次结算组均开启 `orderSensitive: true`；补充 [tests/sunbringer-rotation.test.js](../tests/sunbringer-rotation.test.js) 与 [tests/agent-maintenance-api.test.js](../tests/agent-maintenance-api.test.js) 的技能组结构、默认轴同值、失衡前毁伤顺延烬痕及维护保存 `orderSensitive` 回读测试，并同步[挽昼专题](characters/sunbringer.md)。
+- 关键边界：管理员默认轴（`defaultCalculationConfig`）保持原有 9 行内联结构不变；技能组展开仍由技能组引用事件的 `stunned` 统一覆盖组内子事件，因此在自定义轴添加 `preparation` 时需手动关闭该组「失衡」开关（已在描述中标明）；本次改动未提交、未推送、未部署。
+- 验证：本地运行 `npm run test:sunbringer`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:maintenance-api`、`test:repository-integrity`、`test:skill-targets`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-05 — 橘福福 3.4 潜能觉醒、知更鸟队友 Buff、专武「星韵流彩」修正与独立最终伤害乘区
 
 - 问题：3.4 橘福福潜能觉醒 P1–P6 的失衡易伤与连携技/终结技最终伤害此前错归进普通额外能力与影画二（仅录 P2 一档且混入普通 `dmgBonus`），核心被动还混入两条仅限自身的 `impactFlat` 规则导致工作台出现重复输入框；知更鸟 `[守护咏叹]` 错归核心被动且缺少影画三/五的 14/16 级成长，影画二抗性无视错用 `enemyResReduction`；知更鸟专武「星韵流彩」此前使用了测试服旧数值（16%/10%）、HoYoLAB 词条 ID `zzz_wiki_1238`，且把全队锐暴伤害错写成 `sharpDmgBonus`。

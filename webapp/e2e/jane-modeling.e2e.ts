@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import { readdirSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -11,12 +12,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 test("Jane P6 default, explicit P0, C6 selection and single Assault survive reload", async ({ page, request }, testInfo) => {
   const errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("jane-seeded")) return
     sessionStorage.setItem("jane-seeded", "1")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 2, currentOwnerId: "default",
       byOwner: { default: { currentAgentId: "jane_doe", byAgent: { jane_doe: {} } } } }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   const potential = page.locator(".compact-field").filter({ has: page.getByText("潜能影像", { exact: true }) })
   await expect(potential).toContainText("P6")
@@ -146,7 +148,7 @@ test(`Jane built browser Worker matches ${critMode} Top 10 and supports cancella
 }
 
 test("Jane anomaly outcomes persist while Core CRIT and Frenzy stay independent", async ({ page }, testInfo) => {
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("jane-crit-seeded")) return
     sessionStorage.setItem("jane-crit-seeded", "1")
     const config = { coreSkillLevel: "F", potentialLevel: 0, cinemaLevel: 0, wEngineId: "zzz_wiki_760", discMode: "manual",
@@ -154,7 +156,8 @@ test("Jane anomaly outcomes persist while Core CRIT and Frenzy stay independent"
         anomalyEffect: "assault", count: 1, procCount: 1, stunned: true, critMode: "expected" }] } }
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 2, currentOwnerId: "default",
       byOwner: { default: { currentAgentId: "jane_doe", byAgent: { jane_doe: config } } } }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   await expect(page.locator(".damage-current-mode")).toHaveText("当前模式：期望")
   for (const label of ["暴击", "非暴击"]) {

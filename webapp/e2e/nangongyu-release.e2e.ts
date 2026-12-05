@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import { readdirSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -9,12 +10,13 @@ import { nangongyuReleaseInput, nangongyuReleaseStore } from "../../tests/fixtur
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 test("Nangongyu C2 release preview survives save and reload", async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("nangongyu-seeded")) return
     sessionStorage.setItem("nangongyu-seeded", "1")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 2, currentOwnerId: "default",
       byOwner: { default: { currentAgentId: "nangongyu", byAgent: { nangongyu: { cinemaLevel: 2 } } } } }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   await page.getByTestId("open-calculation-config").click()
   await expect(page.locator('[data-layout-field="event-multiplier"]')).toContainText("1,080%")

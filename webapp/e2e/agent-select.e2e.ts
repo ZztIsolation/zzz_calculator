@@ -32,6 +32,39 @@ test("searches roles across specialties and selects with the keyboard", async ({
   await expect(control).toContainText("爱芮")
 })
 
+test("defaults to sunbringer on first visit and switches returning accounts once per featured release", async ({ page }) => {
+  await page.goto("/")
+  const control = page.locator(".agent-select")
+  await expect(control).toContainText("挽昼")
+
+  // Simulate an existing account returning from an older version before sunbringer was applied.
+  await page.evaluate(() => {
+    localStorage.removeItem("zzz-calculator.webapp.defaultAgentApplied.v1")
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2,
+      currentOwnerId: "default",
+      byOwner: {
+        default: {
+          currentAgentId: "ye_shunguang",
+          byAgent: { ye_shunguang: { agentLevel: 55 } },
+        },
+      },
+    }))
+    localStorage.removeItem("zzz-calculator.homeSelection.v1")
+  })
+  await page.reload()
+  await expect(control).toContainText("挽昼")
+
+  // After switching manually, reloading keeps the user's chosen character and preserved config.
+  await control.locator(".n-base-selection").click()
+  await control.locator("input").fill("叶瞬光")
+  await control.locator("input").press("ArrowDown")
+  await control.locator("input").press("Enter")
+  await expect(control).toContainText("叶瞬光")
+  await page.reload()
+  await expect(control).toContainText("叶瞬光")
+})
+
 test("keeps the role menu inside the viewport at narrow and short sizes", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-1920", "The standard projects cover desktop and mobile viewport classes")
   await page.goto("/")
