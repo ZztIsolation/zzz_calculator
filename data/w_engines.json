@@ -7387,11 +7387,11 @@
                   12
                 ]
               },
-              "mode": "flat",
+              "mode": "pct",
               "target": {
                 "kind": "default"
               },
-              "basis": "baseDef",
+              "basis": "outOfCombatDef",
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -7413,11 +7413,11 @@
                   12
                 ]
               },
-              "mode": "flat",
+              "mode": "pct",
               "target": {
                 "kind": "default"
               },
-              "basis": "baseDef"
+              "basis": "outOfCombatDef"
             }
           ],
           "buffModifiers": []
@@ -9570,6 +9570,7 @@
               "type": "fixed",
               "stat": "defPct",
               "mode": "pct",
+              "basis": "outOfCombatDef",
               "value": 20,
               "modificationValues": {
                 "value": [
@@ -9867,7 +9868,7 @@
       ]
     },
     {
-      "id": "dragonfire_mirage",
+      "id": "zzz_wiki_2330",
       "name": {
         "zhCN": "蜃炎梦火",
         "en": "Dragonfire Mirage"
@@ -9877,8 +9878,8 @@
       "relatedAgentId": "sunbringer",
       "hidden": false,
       "images": {
-        "icon": "/assets/w-engines/dragonfire_mirage.webp",
-        "source": "https://static.nanoka.cc/assets/zzz/Weapon_S_1601.webp"
+        "icon": "/assets/w-engines/zzz_wiki_2330.webp",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2330/detail?mhy_presentation_style=fullscreen"
       },
       "level60": {
         "defBase": 446,
@@ -9995,16 +9996,141 @@
         "teamBuff": null
       },
       "sources": [
-        "https://zzz.nanoka.cc/weapon/14160",
-        "https://static.nanoka.cc/zzz/3.4.12%2B20749856/zh/weapon/14160.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/2330/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2330&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14160.json"
       ],
       "verification": {
+        "officialEntryPageId": "2330",
+        "officialEntryVersion": "1796178443",
         "sourceId": 14160,
-        "sourceVersion": "3.4.12+20749856",
-        "level60Stats": "Nanoka 3.4.12+20749856, weapon 14160, level 60 and ascension 5",
-        "effectText": "Nanoka weapon 14160, talents 1–5",
+        "sourceVersion": "3.4",
+        "level60Stats": "官方百科词条 2330 与 Nanoka 3.4 正式服核对：满级基础防御力 446，高级属性防御力 +48%。",
+        "effectText": "官方百科词条 2330 与 Nanoka 3.4 正式服核对：精炼 1–5 阶五档完整枚举。",
         "effectBuff": "锋御装备者常驻暴击率，强化特殊技或接战后刷新 25 秒火属性增伤与火属性锐化增伤。",
-        "acquiredAt": "2026-11-24"
+        "acquiredAt": "2026-12-03"
+      },
+      "legacyIds": [
+        "dragonfire_mirage"
+      ]
+    },
+    {
+      "id": "zzz_wiki_2333",
+      "name": {
+        "zhCN": "星韵流彩"
+      },
+      "rarity": "S",
+      "specialty": "defense",
+      "images": {
+        "icon": "/assets/w-engines/zzz_wiki_2333.webp",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2333/detail?mhy_presentation_style=fullscreen"
+      },
+      "level60": {
+        "atkBase": 713,
+        "advancedStat": {
+          "stat": "hpPct",
+          "value": 30,
+          "mode": "pct"
+        }
+      },
+      "modification": {
+        "minLevel": 1,
+        "maxLevel": 5,
+        "defaultLevel": 1
+      },
+      "effect": {
+        "name": {
+          "zhCN": "华章夜曲"
+        },
+        "requirement": {
+          "specialty": "defense",
+          "label": {
+            "zhCN": "对于【防护】角色，能够触发以下效果",
+            "en": "For Defense Agents, the following effects can be triggered."
+          }
+        },
+        "description": {
+          "zhCN": "装备者施加的护盾值提升15%/17.3%/19.5%/21.8%/24%；施加护盾时使全队角色锐暴伤害提升15%/17.3%/19.5%/21.8%/24%，持续20秒，重复触发延长持续时间，最高不超过30秒，该效果全队唯一；装备者发动[追加攻击]时，使全队角色伤害提升8.5%/9.8%/11%/12.3%/13.6%，持续20秒，最多可叠加2层，重复触发刷新持续时间，该效果全队唯一。"
+        },
+        "selfBuff": null,
+        "teamBuff": {
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "effect_wiki_2333_team_laceration_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "lacerationDmg",
+              "mode": "flat",
+              "value": 15,
+              "modificationValues": {
+                "value": [
+                  15,
+                  17.3,
+                  19.5,
+                  21.8,
+                  24
+                ]
+              },
+              "condition": "shieldApplied",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_2333_team_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "valuePerStack": 8.5,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "modificationValues": {
+                "valuePerStack": [
+                  8.5,
+                  9.8,
+                  11,
+                  12.3,
+                  13.6
+                ]
+              },
+              "condition": "additionalAttack",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false
+        }
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/2333/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2333&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14166.json",
+        "https://wiki.hoyolab.com/m/zzz/entry/1238?lang=zh-cn"
+      ],
+      "verification": {
+        "officialEntryPageId": "2333",
+        "officialEntryVersion": "1796178526",
+        "sourceId": 14166,
+        "sourceVersion": "3.4",
+        "level60Stats": "官方百科词条 2333、HoYoLAB 词条 1238 与 Nanoka 3.4 正式服核对：满级基础攻击力 713，高级属性生命值 +30%。",
+        "effectText": "三源核对精炼 1–5 阶数值完全一致（15%/17.3%/19.5%/21.8%/24% 与 8.5%/9.8%/11%/12.3%/13.6%）；国服百科词条标题写作「星韵流转」，游戏内/Nanoka/HoYoLAB/Enka 均为「星韵流彩」，目录采用「星韵流彩」。",
+        "effectBuff": "施加护盾提供全队锐暴伤害（lacerationDmg），发动追加攻击提供最多2层全队增伤（dmgBonus）；护盾值提升、持续时间延长上限和全队唯一性保留在描述中。",
+        "acquiredAt": "2026-12-05"
       }
     }
   ]

@@ -21,8 +21,14 @@ const DEFAULT_SEED_CUTOFF_ATTEMPTS = 768
 const SUFFIX_TOPK_BOUND_MAX_LEAVES = 64
 const FREE_TWO_PIECE_INSUFFICIENT_REASON = "已有驱动盘太少，无法组成 4+2 或 6 件同套。"
 const SCORE_TIE_EPSILON = 1e-8
+const SCORE_TIE_RELATIVE_EPSILON = 1e-12
 const SUFFIX_TOPK_PRUNE_EPSILON = SCORE_TIE_EPSILON
 const SUFFIX_TOPK_SCORE_SAFETY_EPSILON = 1e-6
+
+function scoreTieEpsilon(left = 0, right = 0) {
+    const scale = Math.max(1, Math.abs(Number(left) || 0), Math.abs(Number(right) || 0))
+    return Math.max(SCORE_TIE_EPSILON, scale * SCORE_TIE_RELATIVE_EPSILON)
+}
 const COMPLEXITY_LEVELS = [
     { level: "low", max: 100_000, label: "较快" },
     { level: "medium", max: 1_000_000, label: "中等" },
@@ -238,7 +244,7 @@ function finishHotMetricSample(metrics, key, sample) {
 
 function compareTopResult(left, right) {
     const scoreDelta = Number(right.score) - Number(left.score)
-    if (Math.abs(scoreDelta) > SCORE_TIE_EPSILON) {
+    if (Math.abs(scoreDelta) > scoreTieEpsilon(left.score, right.score)) {
         return scoreDelta
     }
     return compareStable(left, right)
@@ -1289,10 +1295,11 @@ function shouldKeepTopCandidate(results, score, driveDiscs, limit = RESULT_LIMIT
     }
 
     const cutoff = results.at(-1)
-    if (Number(score) > Number(cutoff.score) + SCORE_TIE_EPSILON) {
+    const tieEpsilon = scoreTieEpsilon(score, cutoff.score)
+    if (Number(score) > Number(cutoff.score) + tieEpsilon) {
         return true
     }
-    if (Number(score) + SCORE_TIE_EPSILON < Number(cutoff.score)) {
+    if (Number(score) + tieEpsilon < Number(cutoff.score)) {
         return false
     }
 
@@ -1827,7 +1834,7 @@ function shouldPruneByUpperBound(catalog, input, state, index, fourCount, twoCou
     }
     try {
         const upperBound = optimisticUpperBoundScore(catalog, input, state, index, fourCount, twoCount)
-        if (Number.isFinite(upperBound) && upperBound + SCORE_TIE_EPSILON < cutoff) {
+        if (Number.isFinite(upperBound) && upperBound + scoreTieEpsilon(upperBound, cutoff) < cutoff) {
             state.metrics.prunedByUpperBound += 1
             return true
         }
@@ -2933,22 +2940,25 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
     }
     recordBoundCheckKind(state, kind, beforeChecks)
     let prunedBySuffixTopK = false
+    const boundEpsilon = scoreTieEpsilon(upperBound, cutoff)
     if (
-        !(usableBoundScore(upperBound) && upperBound + SCORE_TIE_EPSILON < cutoff)
+        !(usableBoundScore(upperBound) && upperBound + boundEpsilon < cutoff)
         && shouldRunSuffixTopKBound(state, kind, prunedLeafCount, upperBound, cutoff)
     ) {
         const suffixBound = suffixTopKReachableBoundScore(state, superPlan, nextOrderIndex, prunedLeafCount)
+        const suffixEpsilon = Math.max(SUFFIX_TOPK_PRUNE_EPSILON, scoreTieEpsilon(suffixBound, cutoff))
         if (
             suffixBound !== null
             && usableBoundScore(suffixBound)
             && suffixBound < upperBound
-            && suffixBound + SUFFIX_TOPK_PRUNE_EPSILON < cutoff
+            && suffixBound + suffixEpsilon < cutoff
         ) {
             upperBound = suffixBound
             prunedBySuffixTopK = true
         }
     }
-    if (usableBoundScore(upperBound) && upperBound + SCORE_TIE_EPSILON < cutoff) {
+    const finalEpsilon = scoreTieEpsilon(upperBound, cutoff)
+    if (usableBoundScore(upperBound) && upperBound + finalEpsilon < cutoff) {
         const count = Math.max(1, Number(prunedLeafCount ?? 1))
         state.metrics.prunedBySuperBound += count
         state.metrics.prunedByUpperBound += count
@@ -2961,7 +2971,7 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
         if (
             Number.isFinite(cutoffParts.globalCutoff)
             && cutoffParts.globalCutoff >= Math.max(cutoffParts.resultCutoff, cutoffParts.seedCutoff)
-            && upperBound + SCORE_TIE_EPSILON < cutoffParts.globalCutoff
+            && upperBound + scoreTieEpsilon(upperBound, cutoffParts.globalCutoff) < cutoffParts.globalCutoff
         ) {
             state.metrics.prunedByGlobalCutoff += count
         }

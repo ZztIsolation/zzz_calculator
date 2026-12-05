@@ -38,14 +38,14 @@ const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.
 for (const cinemaLevel of [0, 2, 4, 6]) {
     const events = rotation(cinemaLevel)
     const request = {
-        agentId: agent.id, cinemaLevel, coreSkillLevel: "F", wEngineId: "dragonfire_mirage", driveDiscs: [],
+        agentId: agent.id, cinemaLevel, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
         damage: { mode: "custom", selectedEventId: events[0].id, events },
     }
     const result = calculateInCombatPanel(catalog, request).damage
     const hits = result.events.filter(event => event.kind === "sharp").map(event => event.finalDamage)
     const releases = result.events.filter(event => event.kind === "emberSettlement")
     const mainRate = cinemaLevel >= 2 ? .81 : .60
-    const openingRate = cinemaLevel >= 4 ? 1.20 : mainRate
+    const openingRate = cinemaLevel >= 4 ? 1.6875 : mainRate
     const first = mainRate * (hits[0] + hits[1]) + openingRate * hits[2]
     const second = (cinemaLevel >= 2 ? .405 * hits[3] + .54 * hits[4] : .40 * hits[4])
         + mainRate * (hits[5] + hits[6] + hits[7] + hits[8])
@@ -104,4 +104,37 @@ assert.deepEqual(deposits(repeated(0.5).events), { red: 1, wish: 4, pending: 3.5
 source.skillGroups[0].events.push({ ...source.skillGroups[0].events.at(-1), id: "second-tail" })
 const explicit = Array.from({ length: 65 }, () => repeated(1).events).flat()
 assert.deepEqual(deposits(repeated(65).events), deposits(explicit), "多个末尾命中的烬痕按原顺序留到下一轮")
+
+// End-to-end regression: orderSensitive skill groups repeated N times must not multiply count by N^2 in calculateInCombatPanel.
+for (const groupId of ["first_single", "first_double", "second_single"]) {
+    const group = agent.skillGroups.find(item => item.id === groupId)
+    assert.equal(group?.orderSensitive, true, `${groupId} 应开启按顺序展开`)
+    for (const repeatCount of [2, 3]) {
+        const fromGroup = calculateInCombatPanel(catalog, {
+            agentId: agent.id, cinemaLevel: 4, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+            damage: {
+                mode: "custom",
+                selectedEventId: "g1",
+                events: [{ id: "g1", kind: "skillGroup", skillGroupId: groupId, count: repeatCount, stunned: true }],
+                target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+            },
+        }).damage
+        const manualEvents = Array.from({ length: repeatCount }, (_, pass) =>
+            group.events.map(child => ({ ...child, id: `p${pass}_${child.id}`, stunned: true }))
+        ).flat()
+        const fromManual = calculateInCombatPanel(catalog, {
+            agentId: agent.id, cinemaLevel: 4, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+            damage: {
+                mode: "custom",
+                selectedEventId: manualEvents[0].id,
+                events: manualEvents,
+                target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+            },
+        }).damage
+        assert.ok(
+            Math.abs(fromGroup.totalFinalDamage - fromManual.totalFinalDamage) <= 1e-9 * Math.max(1, fromManual.totalFinalDamage),
+            `${groupId} x${repeatCount} 技能组展开总伤应等于手工重复 ${repeatCount} 轮`,
+        )
+    }
+}
 console.log("sunbringer rotation tests passed")

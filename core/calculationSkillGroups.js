@@ -171,7 +171,7 @@ export function expandCalculationEvents(events = [], source = {}, options = {}) 
                 next.count = childCount * weight
                 next.skillGroupExpansion = {
                     groupId: event.skillGroupId,
-                    repeatCount: groupCount,
+                    repeatCount: weight,
                     childCount,
                     ...(passIndex === null ? {} : { orderedRepeat: passIndex }),
                 }

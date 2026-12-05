@@ -247,13 +247,14 @@ const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 const ANOMALY_VARIANT_VALUES = new Set(["normal", "polarizedAssault"])
 const CALCULATION_MODE_VALUES = new Set(["single", "sheer", "sharp", "anomaly", "custom"])
 const SHEER_DAMAGE_MODIFIER_KIND_VALUES = ["sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg"]
-const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
+const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_DAMAGE_MODIFIER_KIND_VALUES = new Set(["directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus"])
 const DAMAGE_MODIFIER_VALUE_UNIT_VALUES = new Set(["decimal"])
 const RULE_TARGET_KIND_VALUES = new Set(["default", "skill", "anomaly"])
-const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
+const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_STAT_VALUES = new Set([
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "penRatio",
     "allResIgnore",
     "physicalResIgnore",
@@ -2821,6 +2822,32 @@ function validateAgent(item, context) {
                             add(errors, `sharpProfile.ember.${key}`, `${label}必填。`)
                         }
                     }
+                    const ownSkillEntry = (context.agentSkills ?? []).find(entry => entry?.agentId === item?.id || entry?.id === item?.id)
+                    if (ownSkillEntry) {
+                        const ownMoves = (ownSkillEntry.categories ?? []).flatMap(category => category?.moves ?? [])
+                        const ownMoveIds = new Set(ownMoves.map(move => String(move?.id ?? "").trim()).filter(Boolean))
+                        const ownRowIds = new Set(ownMoves.flatMap(move => (move?.rows ?? []).map(row => String(row?.id ?? "").trim())).filter(Boolean))
+                        for (const [key, label] of [["primaryMoves", "主积攒招式列表"], ["releaseMoves", "结算招式列表"]]) {
+                            if (Array.isArray(ember[key])) {
+                                ember[key].forEach((moveId, idx) => {
+                                    const normalized = String(moveId ?? "").trim()
+                                    if (normalized && !ownMoveIds.has(normalized)) {
+                                        add(errors, `sharpProfile.ember.${key}[${idx}]`, `${label}中的招式 ${normalized} 不存在于当前角色技能表。`)
+                                    }
+                                })
+                            }
+                        }
+                        for (const [key, label] of [["spearMove", "投枪招式"], ["ultimateReleaseMove", "终结技结算招式"]]) {
+                            const normalized = String(ember[key] ?? "").trim()
+                            if (normalized && !ownMoveIds.has(normalized)) {
+                                add(errors, `sharpProfile.ember.${key}`, `${label} ${normalized} 不存在于当前角色技能表。`)
+                            }
+                        }
+                        const normalizedMaimRow = String(ember.maimRow ?? "").trim()
+                        if (normalizedMaimRow && !ownRowIds.has(normalizedMaimRow)) {
+                            add(errors, "sharpProfile.ember.maimRow", `毁伤倍率行 ${normalizedMaimRow} 不存在于当前角色技能表。`)
+                        }
+                    }
                     for (const [key, label] of [
                         ["primaryPct", "主招式积攒比例"],
                         ["maimPct", "毁伤积攒比例"],
@@ -2967,6 +2994,18 @@ function validateDriveDiscSet(item, context) {
         }
         validateEffectSet(errors, selfBuff, "fourPiece.selfBuff", { sourceType: "driveDisc4pc", context })
         validateEffectSet(errors, teamBuff, "fourPiece.teamBuff", { sourceType: "driveDisc4pcTeam", context })
+        if (teamBuff?.wearerRequirement !== undefined && teamBuff?.wearerRequirement !== null) {
+            if (typeof teamBuff.wearerRequirement !== "object" || Array.isArray(teamBuff.wearerRequirement)) {
+                add(errors, "fourPiece.teamBuff.wearerRequirement", "装备者条件必须是对象。")
+            } else {
+                if (teamBuff.wearerRequirement.specialty !== undefined) {
+                    requireEnum(errors, teamBuff.wearerRequirement.specialty, SPECIALTY_VALUES, "fourPiece.teamBuff.wearerRequirement.specialty")
+                }
+                if (teamBuff.wearerRequirement.attribute !== undefined) {
+                    requireEnum(errors, teamBuff.wearerRequirement.attribute, ATTRIBUTE_VALUES, "fourPiece.teamBuff.wearerRequirement.attribute")
+                }
+            }
+        }
     }
 
     validateDuplicateId(errors, item?.id, context, "id")

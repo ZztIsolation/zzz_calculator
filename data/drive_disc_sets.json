@@ -18,12 +18,16 @@
         "source": "https://static.nanoka.cc/assets/zzz/SuitBloodwingNocturne.webp"
       },
       "sources": [
-        "https://zzz.nanoka.cc/equipment/34400",
-        "https://static.nanoka.cc/zzz/3.4.12+20749856/zh/equipment/34400.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/2345/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2345&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/equipment.json"
       ],
       "verification": {
+        "officialEntryPageId": "2345",
+        "officialEntryVersion": "1796181099",
         "sourceId": 34400,
-        "sourceVersion": "3.4.12+20749856"
+        "sourceVersion": "3.4",
+        "acquiredAt": "2026-12-03"
       },
       "twoPiece": {
         "effects": [
@@ -32,13 +36,18 @@
             "type": "fixed",
             "stat": "energyRegen",
             "value": 20,
-            "mode": "pct"
+            "mode": "pct",
+            "target": {
+              "kind": "default"
+            }
           }
-        ]
+        ],
+        "buffModifiers": []
       },
       "fourPiece": {
         "effectText": {
-          "zhCN": "装备者暴击伤害提升30%，攻击造成的失衡值提升5%。装备者为[击破]角色时，发动[强化特殊技]或[连携技]时若自身暴击率大于等于50%，会使全队角色造成的锐化伤害提升8%，持续25秒，重复触发时刷新持续时间，该效果全队唯一。"
+          "zhCN": "装备者暴击伤害提升30%，攻击造成的失衡值提升5%。装备者为[击破]角色时，发动[强化特殊技]或[连携技]时若自身暴击率大于等于50%，会使全队角色造成的锐化伤害提升8%，持续25秒，重复触发时刷新持续时间，该效果全队唯一。",
+          "en": "The equipper's CRIT DMG increases by 30%, and Daze dealt by attacks increases by 5%. If the equipper is a Stun character, using an EX Special Attack or Chain Attack while their CRIT Rate is greater than or equal to 50% increases all squad members' Sharp DMG dealt by 8% for 25s. Repeated triggers reset the duration. Only one instance of this effect can exist in the same squad."
         },
         "selfBuff": {
           "effects": [
@@ -56,6 +65,9 @@
           "condition": "装备者为[击破]角色，发动强化特殊技或连携技且自身暴击率大于等于50%",
           "durationSeconds": 25,
           "exclusiveGroup": "bloodwing_nocturne_4pc_team_sharp_dmg",
+          "wearerRequirement": {
+            "specialty": "stun"
+          },
           "effects": [
             {
               "id": "bloodwing-4pc-team-sharp-dmg",
@@ -75,6 +87,9 @@
             }
           ],
           "buffModifiers": []
+        },
+        "modelingNotes": {
+          "zhCN": "自身 4 件套的攻击失衡值提升 5% 属于失衡构建机制，当前伤害计算未建模；全队锐化伤害提升 8% 需击破装备者暴击率不低于 50% 并在发动强化特殊技或连携技后触发，作为队友 4 件套全队唯一效果建模。"
         }
       }
     },
@@ -89,12 +104,16 @@
         "source": "https://static.nanoka.cc/assets/zzz/SuitMonumentoftheStar.webp"
       },
       "sources": [
-        "https://zzz.nanoka.cc/equipment/34300",
-        "https://static.nanoka.cc/zzz/3.4.12+20749856/zh/equipment/34300.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/2347/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2347&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/equipment.json"
       ],
       "verification": {
+        "officialEntryPageId": "2347",
+        "officialEntryVersion": "1796181105",
         "sourceId": 34300,
-        "sourceVersion": "3.4.12+20749856"
+        "sourceVersion": "3.4",
+        "acquiredAt": "2026-12-03"
       },
       "twoPiece": {
         "effects": [
@@ -109,7 +128,8 @@
       },
       "fourPiece": {
         "effectText": {
-          "zhCN": "装备者的暴击率提升12%，装备者造成火属性锐化伤害时，无视敌人20%防御力。"
+          "zhCN": "装备者的暴击率提升12%，装备者造成火属性锐化伤害时，无视敌人20%防御力。",
+          "en": "The equipper's CRIT Rate increases by 12%. When the equipper deals Fire Sharp DMG, they ignore 20% of the enemy's DEF."
         },
         "selfBuff": {
           "effects": [

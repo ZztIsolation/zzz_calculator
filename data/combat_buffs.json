@@ -2553,7 +2553,7 @@
             "zhCN": "额外能力：星火燎原"
           },
           "description": {
-            "zhCN": "队伍中任意角色对敌人施加[灼烧]效果时，该效果的持续时间提升3秒。选中本 Buff 表示队伍中存在其他[异常]角色或与柏妮思同阵营的角色，额外能力已满足。"
+            "zhCN": "队伍中任意角色对敌人施加[灼烧]效果时，该效果的持续时间提升3秒。"
           },
           "scope": "inCombat",
           "effects": [
@@ -3350,6 +3350,353 @@
               "stat": "dmgBonus",
               "mode": "flat",
               "value": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "juhufu.potential.fierce_tiger",
+          "source": {
+            "zhCN": "潜能觉醒"
+          },
+          "description": {
+            "zhCN": "潜能觉醒一阶（猛虎下山 I）额外能力增强：队伍中存在[强攻]或[命破]角色时，[虎啸]状态下的角色攻击命中敌人使其失衡易伤倍率提升20%，失衡结束时移除。潜能觉醒二至六阶（侠肝义胆，P2–P6）：[虎啸]状态下，角色的[连携技]/[终结技]造成的最终伤害提升3%/8%、4.7%/12%、6.4%/16%、8.1%/20%、10%/25%。"
+          },
+          "scope": "inCombat",
+          "runtimeParameters": [
+            {
+              "id": "potentialLevel",
+              "label": {
+                "zhCN": "潜能觉醒等级"
+              },
+              "kind": "enum",
+              "values": [
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5",
+                "P6"
+              ],
+              "defaultValue": "P6"
+            }
+          ],
+          "effects": [
+            {
+              "id": "juhufu_potential_p1_stun_multiplier",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "stunDmgMultiplierBonus",
+              "mode": "flat",
+              "value": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p2",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 3,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P2"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p2",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 8,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P2"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p3",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 4.7,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P3"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p3",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 12,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P3"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p4",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 6.4,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P4"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p4",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 16,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P4"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p5",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 8.1,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P5"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p5",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 20,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P5"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p6",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 10,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P6"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p6",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 25,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P6"
+                  ]
+                }
+              },
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -4363,7 +4710,7 @@
             "zhCN": "影画四"
           },
           "description": {
-            "zhCN": "队伍中任意角色对敌人触发[强击]或[紊乱]效果时，全队造成的属性异常伤害提升18%，持续15秒。选中本 Buff 表示触发条件已经满足。"
+            "zhCN": "队伍中任意角色对敌人触发[强击]或[紊乱]效果时，全队造成的属性异常伤害提升18%，持续15秒。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5024,7 +5371,7 @@
             "zhCN": "核心被动：涅槃（F）"
           },
           "description": {
-            "zhCN": "队伍中任意角色对敌人造成属性异常伤害时，会使其陷入[灼蚀]状态，持续20秒，重复触发刷新持续时间；[灼蚀]状态下的敌人受到属性异常伤害时有概率触发暴击，基础暴击率为30%，暴击伤害为25%（F级），若菲欧妮的初始异常掌控大于155点，每点超过的异常掌控会使得该效果的暴击率额外提升0.7%；当菲欧妮的初始异常掌控达到255点时，暴击率达到最大值。选中本 Buff 表示灼蚀状态已经满足。"
+            "zhCN": "队伍中任意角色对敌人造成属性异常伤害时，会使其陷入[灼蚀]状态，持续20秒，重复触发刷新持续时间；[灼蚀]状态下的敌人受到属性异常伤害时有概率触发暴击，基础暴击率为30%，暴击伤害为25%（F级），若菲欧妮的初始异常掌控大于155点，每点超过的异常掌控会使得该效果的暴击率额外提升0.7%；当菲欧妮的初始异常掌控达到255点时，暴击率达到最大值。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5091,7 +5438,7 @@
             "zhCN": "额外能力：黑枝王牌"
           },
           "description": {
-            "zhCN": "队伍中存在其他异常角色或同阵营角色时，灼蚀目标受到属性异常伤害的暴击伤害提升15%。选中本 Buff 表示触发条件已经满足。"
+            "zhCN": "队伍中存在其他异常角色或同阵营角色时，灼蚀目标受到属性异常伤害的暴击伤害提升15%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5178,7 +5525,7 @@
             "zhCN": "额外能力：预言之泪"
           },
           "description": {
-            "zhCN": "队伍中存在其他[异常]角色或与自身属性相同的角色时触发：全队造成的[侵蚀]伤害和[侵蚀]状态被结算的[紊乱]伤害提升12%。选中本 Buff 表示触发条件已经满足。"
+            "zhCN": "队伍中存在其他[异常]角色或与自身属性相同的角色时触发：全队造成的[侵蚀]伤害和[侵蚀]状态被结算的[紊乱]伤害提升12%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5231,7 +5578,7 @@
             "zhCN": "影画一：在春天走进果园"
           },
           "description": {
-            "zhCN": "处于[薇薇安的预言]下的目标受到的所有属性异常伤害和[紊乱]伤害提升16%。选中本 Buff 表示目标处于[薇薇安的预言]。"
+            "zhCN": "处于[薇薇安的预言]下的目标受到的所有属性异常伤害和[紊乱]伤害提升16%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5297,7 +5644,7 @@
             "zhCN": "额外能力：血裔传承"
           },
           "description": {
-            "zhCN": "队伍中存在击破、其他锋御或同属性角色时触发；克拉蕾或队友造成毁伤后全队锋御进入残锋，锐暴伤害提升25%，持续40秒。选中本 Buff 表示毁伤已触发，仅对锋御角色生效。"
+            "zhCN": "队伍中存在击破、其他锋御或同属性角色时触发；克拉蕾或队友造成毁伤后全队锋御进入残锋，锐暴伤害提升25%，持续40秒。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5349,7 +5696,7 @@
             "zhCN": "额外能力：领袖之证"
           },
           "description": {
-            "zhCN": "队伍中存在[击破]角色、[防护]角色或其他[锋御]角色时触发：进入战斗时，或挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]、[连携技]、[冲刺攻击：巡征·影域穿袭]时，全队[锋御]代理人进入[众愿一心]状态，[众愿一心]状态下，锐暴伤害提升25%，持续45秒；重复进入[众愿一心]状态时刷新持续时间。选中本 Buff 表示额外能力条件与触发已满足，仅对锋御角色生效。"
+            "zhCN": "队伍中存在[击破]角色、[防护]角色或其他[锋御]角色时触发：进入战斗时，或挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]、[连携技]、[冲刺攻击：巡征·影域穿袭]时，全队[锋御]代理人进入[众愿一心]状态，[众愿一心]状态下，锐暴伤害提升25%，持续45秒；重复进入[众愿一心]状态时刷新持续时间。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5378,9 +5725,254 @@
         }
       ],
       "verification": {
+        "officialEntryPageId": "2290",
+        "officialEntryVersion": "1796207825",
         "sourceId": 1601,
-        "sourceVersion": "3.4.12+20749856",
-        "modelingAssumptions": "额外能力触发条件由选中本 Buff 表示已满足；效果仅对锋御（armorer）主控生效；挽昼自身锐化、极昼、烬痕/烬灭等仅作用于自身或特定协同角色的效果不进入队友条目。"
+        "sourceVersion": "3.4",
+        "acquiredAt": "2026-12-03",
+        "modelingAssumptions": "额外能力触发条件由选中本 Buff 表示已满足；效果仅对锋御（armorer）主控生效；挽昼自身锐化、极昼、烬痕/烬灭及单人模式下双锋御队友触发毁伤带来的 40%/54% 烬痕联动暂不进入队友条目。"
+      }
+    },
+    {
+      "id": "robin",
+      "name": {
+        "zhCN": "知更鸟"
+      },
+      "attribute": "ether",
+      "specialty": "defense",
+      "images": {
+        "icon": "/assets/agents/robin.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/IconRoleCircle1661.webp"
+      },
+      "buffs": [
+        {
+          "id": "robin.core_polyphonic_resonance",
+          "source": {
+            "zhCN": "核心被动（F级）"
+          },
+          "description": {
+            "zhCN": "知更鸟为全队提供[和鸣护盾]时，全队角色进入[激昂咏叹]状态，造成的伤害提升20%，持续20秒，重复触发刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_core_resonant_aria_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 20,
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.special.guardian_aria",
+          "source": {
+            "zhCN": "特殊技（12级）"
+          },
+          "description": {
+            "zhCN": "[幕后协奏]状态期间全队角色获得[守护咏叹]效果：知更鸟初始最大生命值大于16000点时，每多拥有1000点生命值获得80点防御力，最高不超过800点（初始最大生命值达到26000点时吃满），结束[幕后协奏]后仍保留15秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_special_guardian_aria_def",
+              "type": "formula",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "defFlat",
+              "mode": "flat",
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "知更鸟初始最大生命值"
+                },
+                "defaultValue": 26000,
+                "min": 0,
+                "step": 500
+              },
+              "formula": {
+                "expression": "clamp(floor((x - 16000) / 1000) * 80, 0, 800)",
+                "valueUnit": "storedValue"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.core_guardian_aria_beat",
+          "source": {
+            "zhCN": "重音节拍"
+          },
+          "description": {
+            "zhCN": "进入[幕后协奏]状态时若拥有[重音节拍]，消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%。"
+          },
+          "scope": "inCombat",
+          "effects": [],
+          "buffModifiers": [
+            {
+              "id": "robin_core_guardian_aria_beat_amplify",
+              "operation": "multiplyResolvedValue",
+              "factor": 1.25,
+              "targetBuffIds": [
+                "robin.special.guardian_aria"
+              ],
+              "targetEffectIds": [
+                "robin_special_guardian_aria_def"
+              ],
+              "label": {
+                "zhCN": "[守护咏叹]防御力提升效果及上限额外提升25%。"
+              }
+            }
+          ]
+        },
+        {
+          "id": "robin.additional_accent_resonance",
+          "source": {
+            "zhCN": "额外能力"
+          },
+          "description": {
+            "zhCN": "队伍中存在[锋御]或[击破]角色时触发：全队[击破]角色攻击力提升800点（60级满额）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_additional_break_atk",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "atkFlat",
+              "mode": "flat",
+              "value": 800,
+              "requirement": {
+                "specialty": "stun"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.cinema_1.symphonic_blessing",
+          "source": {
+            "zhCN": "影画一"
+          },
+          "description": {
+            "zhCN": "每次消耗[重音节拍]时，全队角色造成的伤害无视目标20%防御力，持续80秒，重复触发刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_cinema_1_def_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 20,
+              "durationSeconds": 80,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.cinema_2.diligent_effort",
+          "source": {
+            "zhCN": "影画二"
+          },
+          "description": {
+            "zhCN": "知更鸟发动[追加攻击]时，全队角色造成的伤害无视敌人15%全属性伤害抗性，持续20秒，重复触发刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_cinema_2_res_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "allResIgnore",
+              "mode": "flat",
+              "value": 15,
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.cinema_6.sky_bird_destination",
+          "source": {
+            "zhCN": "影画六"
+          },
+          "description": {
+            "zhCN": "全队拥有[守护咏叹]效果的角色造成的锐化伤害提升15%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_cinema_6_sharp_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "sharpDmgBonus",
+              "mode": "flat",
+              "value": 15,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryPageId": "2293",
+        "officialEntryVersion": "1796356867",
+        "sourceVersion": "3.4",
+        "sourceId": 1661,
+        "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1661.json",
+        "acquiredAt": "2026-12-05",
+        "modelingAssumptions": "[守护咏叹]按特殊技12级建模（同卢西娅口径，不单建影画三/五）；资源回复、护盾叠加时长与后台追加攻击频率不模拟。"
       }
     }
   ],

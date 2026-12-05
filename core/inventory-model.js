@@ -31,8 +31,8 @@ const DRIVE_DISC_SET_ALIASES = {
     "拂晓行纪": { id: "zzz_wiki_2029", name: { zhCN: "拂晓行纪" } },
     "棘刺玫瑰": { id: "zzz_wiki_2121", name: { zhCN: "棘刺玫瑰" } },
     "谶羽之誓": { id: "zzz_wiki_2116", name: { zhCN: "谶羽之誓" } },
-    "星之碑": { id: "monument_of_the_star", name: { zhCN: "星之碑" } },
-    "赤翼夜曲": { id: "bloodwing_nocturne", name: { zhCN: "赤翼夜曲" } },
+    "星之碑": { id: "monument_of_the_star", name: { zhCN: "星之碑", en: "Monument of the Star" } },
+    "赤翼夜曲": { id: "bloodwing_nocturne", name: { zhCN: "赤翼夜曲", en: "Bloodwing Nocturne" } },
 }
 
 export const DRIVE_DISC_EXPORT_FORMAT = "zzz-calculator-drive-disc-export"

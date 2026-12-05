@@ -4,6 +4,20 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-05 — 橘福福 3.4 潜能觉醒、知更鸟队友 Buff、专武「星韵流彩」修正与独立最终伤害乘区
+
+- 问题：3.4 橘福福潜能觉醒 P1–P6 的失衡易伤与连携技/终结技最终伤害此前错归进普通额外能力与影画二（仅录 P2 一档且混入普通 `dmgBonus`），核心被动还混入两条仅限自身的 `impactFlat` 规则导致工作台出现重复输入框；知更鸟 `[守护咏叹]` 错归核心被动且缺少影画三/五的 14/16 级成长，影画二抗性无视错用 `enemyResReduction`；知更鸟专武「星韵流彩」此前使用了测试服旧数值（16%/10%）、HoYoLAB 词条 ID `zzz_wiki_1238`，且把全队锐暴伤害错写成 `sharpDmgBonus`。
+- 变化：在计算核心（[core/calculator-core.js](../core/calculator-core.js)、[core/sharpDamage.js](../core/sharpDamage.js)、[core/damageWhiteBox.js](../core/damageWhiteBox.js)、[core/shared-combat.js](../core/shared-combat.js)、[core/maintenanceValidation.js](../core/maintenanceValidation.js)）与维护选项中新增独立乘区 `finalDmgBonus`（最终伤害提升%），贯通直伤、贯穿、锐化、白盒、compiled、dense、固定套装与严格优化器；重构橘福福 `juhufu.potential.fierce_tiger`（P1 失衡易伤 +20%，P2–P6 连携/终结技独立最终伤害 3%/8% 至 10%/25%）并清理核心被动自身规则与影画二错位项；将知更鸟 `[守护咏叹]` 拆为 `robin.special.guardian_aria`（`特殊技（12级）`，同卢西娅口径不单建三/五影画，与重音节拍 ×1.25 叠加至 1000），统一精简队友短标题并修正影画二为 `allResIgnore`；将「星韵流彩」更正为国服百科 `zzz_wiki_2333`、3.4 正式服精 1–5 数值（锐暴伤害 `lacerationDmg` 15%–24%、追击全队增伤 `dmgBonus` 8.5%–13.6%×2），重命名资源/缩略图并刷新 `data/enka_zzz_mapping.json`（`14166 -> zzz_wiki_2333`）；工作台选定队友时默认勾选潜能 Buff（默认最高档），无 Enka 导入时不显示「管理员默认 / 用户修改」来源标签；统一清除全库队友描述中的“选中本 Buff 表示……”冗余提示并更新建模手册；保存 3.4 官方与 Nanoka 来源快照并补充回归测试。
+- 关键边界：队友潜能 Buff 选中角色时默认启用最高档，用户可手动取消或调档；知更鸟 `[守护咏叹]` 按特殊技 12 级与每超过 1000 点初始最大生命值向下取整计算（同仓库照/卢西娅口径），触发时序与资源回复不模拟；「星韵流彩」护盾值提升与全队唯一性保留在描述中。
+- 验证：本地运行 `npm run test:formula`、`test:damage-whitebox`、`test:teammate-team-effects`、`test:w-engine-modification`、`test:maintenance-validation`、`test:enka-import`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
+
+## 2026-12-03 — 挽昼 3.4 正式服数据同步、专武迁移、Enka 映射与核心缺陷修复
+
+- 问题：分支上挽昼仍停留在测试服 `3.4.12+20749856` 口径，缺少 3.4 正式服官方百科快照与 Enka 映射（导致 `test:enka-import` 失败）；3.4 正式服互换了「强化特殊技：焚夜·曦生（改）」与「强化特殊技：燃灯·晦尽（改）」的伤害/失衡倍率；专武 ID 仍为 `dragonfire_mirage` 而非规范的 `zzz_wiki_2330`；顺序敏感技能组在重复展开时把总次数写入单轮 `skillGroupExpansion.repeatCount`，进入 `calculateInCombatPanel` 后产生 `N²` 重复倍增；挽昼多轮技能组未开启 `orderSensitive`；核心被动「极昼」与自身额外能力缺少覆盖率配置；严格优化器 `exact-super-bound` 使用固定绝对容差 `1e-8`，在 800 万以上高总伤轴下会因浮点结合顺序差误剪第 10 名候选。
+- 变化：保存 3.4 正式服官方百科（`2290` 修订 `1796207825`、`2330` 修订 `1796178443`）与 Nanoka `3.4` 正式服快照并清理旧测试服快照；同步 `data/agent_skills.json` 两招互换倍率及正式服核心/影画描述与全角标点 `＝`；迁移专武 ID 为 `zzz_wiki_2330`（保留 `legacyIds: ["dragonfire_mirage"]`）并重命名图标与缩略图；升级 `ENKA_METADATA_COMMIT` 至 `20f2a252183db70a06bcd4efe80e3ec1e4a45492` 重新生成 `data/enka_zzz_mapping.json`（覆盖 `1601`、`14160`、`34300`、`34400`）；修复 [core/calculationSkillGroups.js](../core/calculationSkillGroups.js) 顺序展开单轮 `repeatCount` 与 [core/driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 随分数量级缩放的 `scoreTieEpsilon`；保留挽昼 7 个技能组并为 `first_single`/`first_double`/`second_single` 开启 `orderSensitive: true`；为极昼与众愿一心补齐 `durationSeconds`/`coverage`；增强 [core/maintenanceValidation.js](../core/maintenanceValidation.js) 对 `sharpProfile.ember` 招式与倍率行存在性的校验；同步[挽昼专题](characters/sunbringer.md)、[角色索引](characters/README.md)与[来源快照索引](sources/README.md)。
+- 关键边界：4 影在 3.4 正式服措辞调整后当前维持同区加算（`60% × (1 + 35% + 65%) = 120%`），已在专题标注待实机复核；2/4/6 影烬痕结算仍随 `cinemaLevel` 自动生效，未建模资源循环与斩杀线；本次仅在 `feat/sunbringer-alignment` 实施，未合入 `main`。
+- 验证：本地运行 `npm run test:sunbringer`、`test:enka-import`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:skill-targets`、`test:drive-disc-set-effects`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-11-30 — 挽昼测试服建模与系统规范对齐
 
 - 问题：主线目录缺少挽昼（1601）的锋御面板、锐化招式倍率、烬痕/烬灭结算、专属音擎「蜃炎梦火」与驱动盘套装「星之碑」；原 PR 存在测试服绕过 Enka 门禁、单角色硬编码参考盘、缺少队友条目及维护页未接入新字段等问题。

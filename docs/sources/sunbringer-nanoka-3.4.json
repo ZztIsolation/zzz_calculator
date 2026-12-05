@@ -14,7 +14,7 @@
     "id": 201,
     "name": "燎源",
     "title": "燎源属性",
-    "desc": "<color=#FF5521>燎源属性</color>会基于<color=#FF5521>火属性</color>结算伤害与增益效果，造成<color=#FF5521>燎源伤害</color>的同时，会对敌人累积<color=#FF5521>燎源异常积蓄值</color>，随之将触发特殊的<color=#FF5521>[灼烧]</color>效果；\n特殊的<color=#FF5521>[灼烧]</color>效果能够打断目标的行动，并造成<color=#FF5521>火属性伤害</color>；\n触发特殊的<color=#FF5521>[灼烧]</color>效果时，还会为目标累积少量[残痕]，该效果每0秒最多触发一次。",
+    "desc": "<color=#FF5521>燎源属性</color>会基于<color=#FF5521>火属性</color>结算伤害与增益效果，造成<color=#FF5521>燎源伤害</color>的同时，会对敌人累积<color=#FF5521>燎源异常积蓄值</color>，随之将触发特殊的<color=#FF5521>[灼烧]</color>效果，造成一次<color=#FF5521>火属性伤害</color>；\n对受到<color=#FF5521>火属性</color>克制的敌人施加<color=#FF5521>[灼烧]</color>效果时，能够打断目标的行动；\n触发特殊的<color=#FF5521>[灼烧]</color>效果时，还会为目标累积少量[残痕]，该效果每20秒最多触发一次。",
     "icon": "UI/Sprite/A1DynamicLoad/IconGeneralBuff/Packer/IconGenesisFlare.png"
   },
   "hit_type": {
@@ -25,18 +25,43 @@
   },
   "gender": 2,
   "partner_info": {
-    "inter_knot_icon": "Assets/NapResources/UI/Sprite/A1DynamicLoad/InterKnot/UnPacker/IconInterknotAvatar/IconInterKnotRole1603.png"
+    "birthday": "3/20",
+    "full_name": "艾尔妲·挽昼",
+    "gender": "女",
+    "icon_path": "UI/Sprite/A1DynamicLoad/IconRoleCircle/UnPacker/IconRoleCircle1601.png",
+    "inter_knot_icon": "Assets/NapResources/UI/Sprite/A1DynamicLoad/InterKnot/UnPacker/IconInterknotAvatar/IconInterKnotRole1603.png",
+    "impression_f": "艾尔妲之前总是面无表情的样子，最近也逐渐能看到她的笑容了呢。",
+    "impression_m": "只不过，艾尔妲对于自己到底多受罗斯凯利法居民们喜欢，依旧没有正确的认识…",
+    "impressions": [
+      "对艾尔妲的印象：\n · 艾尔妲大人也有日常生活了，这可是大新闻！",
+      " · 艾尔妲在人际交往当中，好像比想象中…稚拙？这真的不是错觉！",
+      " · 人们之所以信赖、喜爱艾尔妲，并不仅仅因为她是「挽昼大人」。"
+    ],
+    "profile_desc": "艾尔妲·挽昼，罗斯凯利法政理局总务官，同时，也是罗斯凯利法的最高负责人。\n\n在三位挽昼中，艾尔妲无疑是与初代挽昼最相似的那一个——无论是相貌、领导力还是那种有些冷峻的气质。毫无疑问，在罗斯凯利法生活的居民们，也都将她看作那位初代挽昼最直接的继承者。\n\n在另两位姐妹口中，艾尔妲强大，自律，被他人所信赖，因此，她往往会把罗斯凯利法的一切都看作自己的责任，就连林德薇恩和德蕾琪娜也是她需要守护的对象。\n\n长久以来，挽昼们都以为她们需要守护的秘密只有一个，那就是她们身为「结使」的真实身份。直到艾尔妲最先察觉了另一个真相：她们并非初代挽昼的分身，而是初代挽昼将业核一分为三后，诞生的三个全新生命。而巢主空洞也从未真正消解，只是在初代挽昼的牺牲之下，化作了罗塞塔数据的源头。\n\n艾尔妲也曾试图效仿初代挽昼，以自身为薪柴，挽救罗斯凯利法的危机。但如今，她已有了新的答案——与姐妹们一起寻找属于她们的未来，或许才是母亲真正的期许。",
+    "role_icon": "IconRole/UnPacker/IconRole1601",
+    "stature": "176",
+    "unlock_condition": [
+      "获得代理人",
+      "完成主线第三季第五章",
+      "完成委托「安比的困扰」"
+    ],
+    "trust_lv": {
+      "1": "艾尔妲·挽昼，罗斯凯利法政理局总务官，同时，也是罗斯凯利法的最高负责人。\n\n在三位挽昼中，艾尔妲无疑是与初代挽昼最相似的那一个——无论是相貌、领导力还是那种有些冷峻的气质。毫无疑问，在罗斯凯利法生活的居民们，也都将她看作那位初代挽昼最直接的继承者。\n\n在另两位姐妹口中，艾尔妲强大，自律，被他人所信赖，因此，她往往会把罗斯凯利法的一切都看作自己的责任，就连林德薇恩和德蕾琪娜也是她需要守护的对象。\n\n长久以来，挽昼们都以为她们需要守护的秘密只有一个，那就是她们身为「结使」的真实身份。直到艾尔妲最先察觉了另一个真相：她们并非初代挽昼的分身，而是初代挽昼将业核一分为三后，诞生的三个全新生命。而巢主空洞也从未真正消解，只是在初代挽昼的牺牲之下，化作了罗塞塔数据的源头。\n\n艾尔妲也曾试图效仿初代挽昼，以自身为薪柴，挽救罗斯凯利法的危机。但如今，她已有了新的答案——与姐妹们一起寻找属于她们的未来，或许才是母亲真正的期许。",
+      "2": "",
+      "3": "与另外两位挽昼相比，艾尔妲可谓几乎没有私人生活，也没有培养任何个人兴趣。这一切都源于艾尔妲认为，自己的使命就是扮演好「挽昼」，除此之外的事物都无关紧要。这份虔诚与觉悟铸就了她的强大，但也曾经抹杀了艾尔妲的自我。\n\n艾尔妲有着出色的学习能力，作为一名领袖，有着敏锐的判断力与出色的统筹能力，当然也熟知各类社交辞令。然而在姐妹眼中，艾尔妲依然在人际交往方面略显稚拙——这一点，倒也与初代挽昼十分相似。\n\n最近，艾尔妲开始尝试为自己和姐妹们留出更多时间。虽然尚未找到什么新的爱好，但显然，那个真正属于「艾尔妲」的灵魂，正在一点点生长。",
+      "4": ""
+    }
   },
   "skin": {
     "3116010": {
-      "name": "AvatarSkin_Sunbringer_Name_000",
-      "desc": "AvatarSkin_Sunbringer_Desc_000",
+      "name": "挽昼·破晓残昼",
+      "desc": "带来太阳的人，亦曾坠入无光之所；但无需忧虑，残昼犹存，她终将再照诸暗。",
       "obtain_desc": "",
       "image": "IconRole1601"
     },
     "3116011": {
-      "name": "AvatarSkin_Sunbringer_Name_001",
-      "desc": "AvatarSkin_Sunbringer_Desc_001",
+      "name": "挽昼·晴夜闲游",
+      "desc": "街巷连绵，灯火可亲。\n守望者走下高耸的灯塔，将双脚没入城市的喧嚣。\n不为职责，亦无重担，\n她们只是漫步，只是莫名地希望记得，这样明亮而平凡的星与月之夜。",
       "obtain_desc": "",
       "image": "IconRole1601_01"
     }
@@ -287,12 +312,12 @@
       "description": [
         {
           "name": "普通攻击：斩棘",
-          "desc": "点按 <IconMap:Icon_Normal> 发动：\n林德薇恩向前方进行至多四段的攻击，造成<color=#FF5521>燎源属性伤害</color>；\n第四段攻击期间若连点，可以持续斩击敌人；\n第四段攻击结尾重击命中持有<Term:3000038></Term>的敌人时，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，将消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n第四段攻击期间拥有无敌效果；\n第三、四段攻击期间抗打断等级提升，受到的伤害降低40%。",
+          "desc": "点按 <IconMap:Icon_Normal> 发动：\n林德薇恩向前方进行至多四段的攻击，造成<color=#FF5521>燎源属性伤害</color>；\n第四段攻击期间若连点，可以持续斩击敌人；\n第四段攻击结尾重击命中持有<Term:3000038></Term>的敌人时，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，将消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n发动第四段攻击的短时间内拥有无敌效果；\n第三、四段攻击期间抗打断等级提升，受到的伤害降低40%。",
           "potential": []
         },
         {
           "name": "普通攻击：执旌",
-          "desc": "点按 <IconMap:Icon_Normal> 发动：\n艾尔妲向前方进行至多四段的攻击，造成<color=#FF5521>燎源属性伤害</color>；\n第四段攻击结尾重击命中持有<Term:3000038></Term>的敌人时，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，将消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n第三、四段攻击期间抗打断等级提升，受到的伤害降低40%。",
+          "desc": "点按 <IconMap:Icon_Normal> 发动：\n艾尔妲向前方进行至多四段的攻击，造成<color=#FF5521>燎源属性伤害</color>；\n第四段攻击结尾重击命中持有<Term:3000038></Term>的敌人时，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，将消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n发动第四段攻击的短时间内拥有无敌效果；\n第三、四段攻击期间抗打断等级提升，受到的伤害降低40%。",
           "potential": []
         },
         {
@@ -995,7 +1020,7 @@
         },
         {
           "name": "切换主控：一体同心",
-          "desc": "长按 <IconMap:Icon_Evade> 发动：\n主控艾尔妲时，切换林德薇恩上场；\n主控林德薇恩时，切换德蕾琪娜上场；\n主控德蕾琪娜时，切换艾尔妲上场；\n主控德蕾琪娜期间，受到的伤害降低40%；期间受到攻击或发动<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[终结技]</color>时，将切换回林德薇恩。",
+          "desc": "长按 <IconMap:Icon_Evade> 发动：\n主控艾尔妲时，切换林德薇恩上场；\n主控林德薇恩时，切换德蕾琪娜上场；\n主控德蕾琪娜时，切换艾尔妲上场；\n主控德蕾琪娜期间，受到的伤害降低40%；期间受到攻击或发动<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[终结技]</color>时，将切换回艾尔妲或林德薇恩。",
           "potential": []
         },
         {
@@ -1352,12 +1377,12 @@
         },
         {
           "name": "强化特殊技：焚夜·曦生（改）",
-          "desc": "锐能足够时，在<color=#FFFFFF>[普通攻击：执旌]</color>的最后一段攻击、<color=#FFFFFF>[闪避反击：冷焰凝锋]</color>、<color=#FFFFFF>[支援突击：虔志如初]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>、<color=#FFFFFF>[强化特殊技：燃灯·晦尽（改）]</color>发动后点按 <IconMap:Icon_SpecialReady_Ep> 发动：\n切换林德薇恩上场，并发动三位挽昼的全体协同攻击，造成<color=#FF5521>燎源属性伤害</color>；\n重击命中持有<Term:3000038></Term>的敌人，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "desc": "锐能足够时，在<color=#FFFFFF>[普通攻击：执旌]</color>的最后一段攻击、<color=#FFFFFF>[闪避反击：冷焰凝锋]</color>、<color=#FFFFFF>[支援突击：虔志如初]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>、<color=#FFFFFF>[连携技：「以挽昼之名」]</color>、<color=#FFFFFF>[强化特殊技：燃灯·晦尽（改）]</color>发动后点按 <IconMap:Icon_SpecialReady_Ep> 发动：\n切换林德薇恩上场，并发动三位挽昼的全体协同攻击，造成<color=#FF5521>燎源属性伤害</color>；\n重击命中持有<Term:3000038></Term>的敌人，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
           "name": "强化特殊技：焚夜·长暗终焉",
-          "desc": "拥有<Term:1000058></Term>时，点按 <IconMap:Icon_Special> 发动：\n消耗<color=#FFFFFF>[链齿]</color>，切换林德薇恩上场，并发动三位挽昼的强力全体协同攻击，造成大量<color=#FF5521>燎源属性伤害</color>；\n发动该招式后，点按 <IconMap:Icon_Normal> 可快速衔接<color=#FFFFFF>[普通攻击：斩棘]</color>第四段；\n招式发动期间拥有无敌效果。",
+          "desc": "拥有<Term:1000058></Term>时，点按 <IconMap:Icon_SpecialReady_Sunbringer> 发动：\n消耗<color=#FFFFFF>[链齿]</color>，切换林德薇恩上场，并发动三位挽昼的强力全体协同攻击，造成大量<color=#FF5521>燎源属性伤害</color>；\n发动该招式后，点按 <IconMap:Icon_Normal> 可快速衔接<color=#FFFFFF>[普通攻击：斩棘]</color>第四段；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
@@ -1372,12 +1397,12 @@
         },
         {
           "name": "强化特殊技：燃灯·晦尽（改）",
-          "desc": "锐能足够时，在<color=#FFFFFF>[普通攻击：斩棘]</color>的最后一段攻击、<color=#FFFFFF>[闪避反击：潜火渐炽]</color>、<color=#FFFFFF>[支援突击：不灭热忱]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[强化特殊技：焚夜·曦生（改）]</color>发动后点按 <IconMap:Icon_SpecialReady_Ep> 发动：\n切换艾尔妲上场，并发动三位挽昼的全体协同攻击，造成<color=#FF5521>燎源属性伤害</color>；\n重击命中持有<Term:3000038></Term>的敌人，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "desc": "锐能足够时，在<color=#FFFFFF>[普通攻击：斩棘]</color>的最后一段攻击、<color=#FFFFFF>[闪避反击：潜火渐炽]</color>、<color=#FFFFFF>[支援突击：不灭热忱]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[连携技：「筑万众之梦」]</color>、<color=#FFFFFF>[强化特殊技：焚夜·曦生（改）]</color>发动后点按 <IconMap:Icon_SpecialReady_Ep> 发动：\n切换艾尔妲上场，并发动三位挽昼的全体协同攻击，造成<color=#FF5521>燎源属性伤害</color>；\n重击命中持有<Term:3000038></Term>的敌人，若<Term:1000057></Term>未达上限且挽昼仍为当前操作角色，消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
           "name": "强化特殊技：燃灯·永昼之炬",
-          "desc": "拥有<Term:1000059></Term>时，点按 <IconMap:Icon_Special> 发动：\n消耗<color=#FFFFFF>[旗令]</color>，切换艾尔妲上场，并发动三位挽昼的强力全体协同攻击，造成大量<color=#FF5521>燎源属性伤害</color>，并消除敌人所有<Term:1000061></Term>造成一次<Term:1000062></Term>效果；\n发动该招式后，点按 <IconMap:Icon_Normal> 可衔接<color=#FFFFFF>[普通攻击：执旌]</color>第四段；\n招式发动期间拥有无敌效果。",
+          "desc": "拥有<Term:1000059></Term>时，点按 <IconMap:Icon_SpecialReady_Sunbringer> 发动：\n消耗<color=#FFFFFF>[旗令]</color>，切换艾尔妲上场，并发动三位挽昼的强力全体协同攻击，造成大量<color=#FF5521>燎源属性伤害</color>，并消除敌人所有<Term:1000061></Term>造成一次<Term:1000062></Term>效果；\n发动该招式后，点按 <IconMap:Icon_Normal> 可衔接<color=#FFFFFF>[普通攻击：执旌]</color>第四段；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
@@ -1506,52 +1531,52 @@
           "param": [
             {
               "name": "伤害倍率",
-              "desc": "{Skill:1601016, Prop:1001}",
+              "desc": "{Skill:1601115, Prop:1001}",
               "param": {
-                "1601016": {
-                  "main": 71160,
-                  "growth": 6470,
+                "1601115": {
+                  "main": 76230,
+                  "growth": 6930,
                   "format": "%",
-                  "damage_percentage": 71160,
-                  "damage_percentage_growth": 6470,
-                  "stun_ratio": 41020,
-                  "stun_ratio_growth": 1870,
+                  "damage_percentage": 76230,
+                  "damage_percentage_growth": 6930,
+                  "stun_ratio": 45530,
+                  "stun_ratio_growth": 2070,
                   "sp_recovery": 0,
                   "sp_recovery_growth": 0,
-                  "fever_recovery": 1511125,
+                  "fever_recovery": 1641200,
                   "fever_recovery_growth": 0,
-                  "attribute_infliction": 45080,
+                  "attribute_infliction": 46983,
                   "sp_consume": 0,
                   "attack_data": [],
                   "rp_recovery": 0,
                   "rp_recovery_growth": 0,
-                  "ether_purify": 22050
+                  "ether_purify": 24000
                 }
               },
               "potential": []
             },
             {
               "name": "失衡倍率",
-              "desc": "{Skill:1601016, Prop:1002}",
+              "desc": "{Skill:1601115, Prop:1002}",
               "param": {
-                "1601016": {
-                  "main": 41020,
-                  "growth": 1870,
+                "1601115": {
+                  "main": 45530,
+                  "growth": 2070,
                   "format": "%",
-                  "damage_percentage": 71160,
-                  "damage_percentage_growth": 6470,
-                  "stun_ratio": 41020,
-                  "stun_ratio_growth": 1870,
+                  "damage_percentage": 76230,
+                  "damage_percentage_growth": 6930,
+                  "stun_ratio": 45530,
+                  "stun_ratio_growth": 2070,
                   "sp_recovery": 0,
                   "sp_recovery_growth": 0,
-                  "fever_recovery": 1511125,
+                  "fever_recovery": 1641200,
                   "fever_recovery_growth": 0,
-                  "attribute_infliction": 45080,
+                  "attribute_infliction": 46983,
                   "sp_consume": 0,
                   "attack_data": [],
                   "rp_recovery": 0,
                   "rp_recovery_growth": 0,
-                  "ether_purify": 22050
+                  "ether_purify": 24000
                 }
               },
               "potential": []
@@ -1748,52 +1773,52 @@
           "param": [
             {
               "name": "伤害倍率",
-              "desc": "{Skill:1601115, Prop:1001}",
+              "desc": "{Skill:1601016, Prop:1001}",
               "param": {
-                "1601115": {
-                  "main": 76230,
-                  "growth": 6930,
+                "1601016": {
+                  "main": 71160,
+                  "growth": 6470,
                   "format": "%",
-                  "damage_percentage": 76230,
-                  "damage_percentage_growth": 6930,
-                  "stun_ratio": 45530,
-                  "stun_ratio_growth": 2070,
+                  "damage_percentage": 71160,
+                  "damage_percentage_growth": 6470,
+                  "stun_ratio": 41020,
+                  "stun_ratio_growth": 1870,
                   "sp_recovery": 0,
                   "sp_recovery_growth": 0,
-                  "fever_recovery": 1641200,
+                  "fever_recovery": 1511125,
                   "fever_recovery_growth": 0,
-                  "attribute_infliction": 46983,
+                  "attribute_infliction": 45080,
                   "sp_consume": 0,
                   "attack_data": [],
                   "rp_recovery": 0,
                   "rp_recovery_growth": 0,
-                  "ether_purify": 24000
+                  "ether_purify": 22050
                 }
               },
               "potential": []
             },
             {
               "name": "失衡倍率",
-              "desc": "{Skill:1601115, Prop:1002}",
+              "desc": "{Skill:1601016, Prop:1002}",
               "param": {
-                "1601115": {
-                  "main": 45530,
-                  "growth": 2070,
+                "1601016": {
+                  "main": 41020,
+                  "growth": 1870,
                   "format": "%",
-                  "damage_percentage": 76230,
-                  "damage_percentage_growth": 6930,
-                  "stun_ratio": 45530,
-                  "stun_ratio_growth": 2070,
+                  "damage_percentage": 71160,
+                  "damage_percentage_growth": 6470,
+                  "stun_ratio": 41020,
+                  "stun_ratio_growth": 1870,
                   "sp_recovery": 0,
                   "sp_recovery_growth": 0,
-                  "fever_recovery": 1641200,
+                  "fever_recovery": 1511125,
                   "fever_recovery_growth": 0,
-                  "attribute_infliction": 46983,
+                  "attribute_infliction": 45080,
                   "sp_consume": 0,
                   "attack_data": [],
                   "rp_recovery": 0,
                   "rp_recovery_growth": 0,
-                  "ether_purify": 24000
+                  "ether_purify": 22050
                 }
               },
               "potential": []
@@ -1923,7 +1948,7 @@
         },
         {
           "name": "终结技：「此行，共赴前路」",
-          "desc": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\n林德薇恩与艾尔妲、德蕾琪娜协同攻击，并保留林德薇恩在场，造成大量<color=#FF5521>燎源属性伤害</color>；\n发动招式后，若此时已拥有<Term:1000059></Term>，将<color=#FFFFFF>[旗令]</color>转化为<Term:1000060></Term>；若此时未拥有<color=#FFFFFF>[旗令]</color>且招式命中处于失衡状态下的敌人，挽昼将获得<Term:1000065></Term>效果：下一次获得<color=#FFFFFF>[旗令]</color>时消耗<color=#FFFFFF>[整备]</color>效果，将<color=#FFFFFF>[旗令]</color>转化为<color=#FFFFFF>[愿核]</color>；\n招式发动期间拥有无敌效果。",
+          "desc": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\n林德薇恩与艾尔妲、德蕾琪娜协同攻击，并保留林德薇恩在场，造成大量<color=#FF5521>燎源属性伤害</color>；\n发动招式后，若此时已拥有<Term:1000059></Term>，将<color=#FFFFFF>[旗令]</color>转化为<Term:1000060></Term>；若此时未拥有<color=#FFFFFF>[旗令]</color>且招式命中处于失衡状态下的敌人，挽昼将获得<Term:1000065></Term>效果：下一次获得<color=#FFFFFF>[旗令]</color>时消耗<color=#FFFFFF>[整备]</color>效果，将<color=#FFFFFF>[旗令]</color>转化为<color=#FFFFFF>[愿核]</color>，该效果不可叠加；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
@@ -1933,7 +1958,7 @@
         },
         {
           "name": "终结技：「此愿，重塑万象」",
-          "desc": "拥有<Term:1000060></Term>时，点按 <IconMap:Icon_UltimateReady> 发动：\n艾尔妲利用空间扭曲展开攻击，随后发动终结一击，造成<color=#FF5521>燎源属性伤害</color>，并消除敌人所有<Term:1000061></Term>造成一次<Term:1000062></Term>效果；\n招式发动时，使所有处于失衡状态的敌人失衡持续时间提升1秒；\n<color=#FFFFFF>[愿核]</color>与[喧响值]同时足够时，优先释放该招式；\n招式视为非重击；\n招式发动期间拥有无敌效果。",
+          "desc": "拥有<Term:1000060></Term>时，点按 <IconMap:Icon_Ult_Sunbringer> 发动：\n艾尔妲利用空间扭曲展开攻击，随后发动终结一击，造成<color=#FF5521>燎源属性伤害</color>，并消除敌人所有<Term:1000061></Term>造成一次<Term:1000062></Term>效果；\n招式发动时，使所有处于失衡状态的敌人失衡持续时间提升1秒，敌人在一次失衡期间内只会受到一次该效果，且同类效果不可叠加；\n<color=#FFFFFF>[愿核]</color>与[喧响值]同时足够时，优先释放该招式；\n招式视为非重击；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
@@ -2247,12 +2272,12 @@
         },
         {
           "name": "反制支援：希望堡垒",
-          "desc": "自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 发动：\n德蕾琪娜与怪物进行角力，角力成功后，化解敌人的控制技并造成<color=#FF5521>燎源属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "desc": "自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 发动：\n德蕾琪娜与怪物进行角力，角力成功后，化解敌人的控制技并造成<color=#FF5521>燎源属性伤害</color>；\n点按 <IconMap:Icon_Switch> 换入下一人时，德蕾琪娜触发<color=#FFFFFF>[反制支援]</color>的优先级额外提升；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
           "name": "支援突击：灯塔，立于苍穹",
-          "desc": "发动<color=#FFFFFF>[反制支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\n德蕾琪娜造成大量<color=#FF5521>燎源属性伤害</color>，命中敌人时，直接为目标添加1层<Term:3000038></Term>；\n招式发动期间拥有无敌效果。",
+          "desc": "发动<color=#FFFFFF>[反制支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\n德蕾琪娜造成大量<color=#FF5521>燎源属性伤害</color>，命中敌人时，直接为目标添加1层<Term:3000038></Term>；\n招式发动后，将自动衔接艾尔妲或林德薇恩的<color=#FFFFFF>[支援突击]</color>；此次自动衔接的<color=#FFFFFF>[支援突击]</color>重击命中持有<color=#FFFFFF>[残痕]</color>的敌人时，若挽昼为操作中的代理人，且<Term:1000057></Term>未达上限，将消耗目标持有的所有<color=#FFFFFF>[残痕]</color>，最多消耗3层；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n招式发动期间拥有无敌效果。",
           "potential": []
         },
         {
@@ -2810,42 +2835,42 @@
     },
     "1601007": {
       "name": "强化特殊技：焚夜·曦生",
-      "desc": "<IconMap:Icon_SpecialReady>（操作艾尔妲时）",
+      "desc": "<IconMap:Icon_SpecialReady_Ep>（操作艾尔妲时）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
     },
     "1601008": {
       "name": "强化特殊技：焚夜·曦生（改）",
-      "desc": "<IconMap:Icon_SpecialReady>（操作艾尔妲时，发动特定招式后）",
+      "desc": "<IconMap:Icon_SpecialReady_Ep>（操作艾尔妲时，发动特定招式后）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
     },
     "1601009": {
       "name": "强化特殊技：焚夜·长暗终焉",
-      "desc": "<IconMap:Icon_Special>（操作艾尔妲时，并持有[链齿]）",
+      "desc": "<IconMap:Icon_SpecialReady_Sunbringer>（操作艾尔妲时，并持有[链齿]）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
     },
     "1601010": {
       "name": "强化特殊技：燃灯·晦尽",
-      "desc": "<IconMap:Icon_SpecialReady>（操作林德薇恩时）",
+      "desc": "<IconMap:Icon_SpecialReady_Ep>（操作林德薇恩时）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
     },
     "1601011": {
       "name": "强化特殊技：燃灯·晦尽（改）",
-      "desc": "<IconMap:Icon_SpecialReady>（操作林德薇恩时，发动特定招式后）",
+      "desc": "<IconMap:Icon_SpecialReady_Ep>（操作林德薇恩时，发动特定招式后）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
     },
     "1601012": {
       "name": "强化特殊技：燃灯·永昼之炬",
-      "desc": "<IconMap:Icon_Special>（操作林德薇恩时，并持有[旗令]）",
+      "desc": "<IconMap:Icon_SpecialReady_Sunbringer>（操作林德薇恩时，并持有[旗令]）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
@@ -2908,7 +2933,7 @@
     },
     "1601021": {
       "name": "终结技：「此愿，重塑万象」",
-      "desc": "<IconMap:Icon_UltimateReady>（持有[愿核]时）",
+      "desc": "<IconMap:Icon_Ult_Sunbringer>（持有[愿核]时）",
       "element_type": 201,
       "hit_type": 101,
       "potential": []
@@ -2973,7 +2998,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>22%</color>，造成伤害无视目标<color=#2BAD00>11%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>22%</color>，造成伤害无视目标<color=#2BAD00>11%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -2987,7 +3012,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>25%</color>，造成伤害无视目标<color=#2BAD00>12.5%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>25%</color>，造成伤害无视目标<color=#2BAD00>12.5%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -3001,7 +3026,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>28%</color>，造成伤害无视目标<color=#2BAD00>14%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>28%</color>，造成伤害无视目标<color=#2BAD00>14%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -3015,7 +3040,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>31%</color>，造成伤害无视目标<color=#2BAD00>15.5%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>31%</color>，造成伤害无视目标<color=#2BAD00>15.5%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -3029,7 +3054,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>34%</color>，造成伤害无视目标<color=#2BAD00>17%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>34%</color>，造成伤害无视目标<color=#2BAD00>17%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -3043,7 +3068,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>37%</color>，造成伤害无视目标<color=#2BAD00>18.5%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>37%</color>，造成伤害无视目标<color=#2BAD00>18.5%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -3057,7 +3082,7 @@
           "额外能力：领袖之证"
         ],
         "desc": [
-          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>40%</color>，造成伤害无视目标<color=#2BAD00>20%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼位于后场、<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
+          "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入<Term:3000038></Term>，<color=#FFFFFF>[残痕]</color>最多叠加3层，挽昼发动部分招式重击命中处于<color=#FFFFFF>[残痕]</color>状态下的敌人，且挽昼为操作中的代理人、<Term:1000057></Term>未达上限时，会消耗目标持有的所有<color=#FFFFFF>[残痕]</color>；持有<color=#FFFFFF>[残痕]</color>的敌人被击败时，也会消耗其持有的所有<color=#FFFFFF>[残痕]</color>；每消耗1层<color=#FFFFFF>[残痕]</color>，对目标触发1次<Term:3000039></Term>，额外造成范围<color=#FF5521>燎源属性伤害</color>；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算<Term:3000015></Term>加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得<Term:1000063></Term>效果，暴击率提升<color=#2BAD00>40%</color>，造成伤害无视目标<color=#2BAD00>20%</color>的防御力，<color=#FFFFFF>[极昼]</color>状态持续20秒，主控德蕾琪娜或队伍中其他角色成为操作中代理人时，持续时间不会减少，挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>时重新获得<color=#FFFFFF>[极昼]</color>效果；\n德蕾琪娜发动<color=#FFFFFF>[招架支援]</color>造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的<color=#FFFFFF>[支援突击]</color>残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发<color=#FFFFFF>[毁伤]</color>时，每消除一层<color=#FFFFFF>[残痕]</color>，挽昼获得40点<color=#FFFFFF>[愿火]</color>，<color=#FFFFFF>[愿火]</color>最多获得160点；当<color=#FFFFFF>[愿火]</color>不少于120点，且未持有<Term:1000058></Term>、<Term:1000059></Term>、<Term:1000060></Term>时，可消耗120点<color=#FFFFFF>[愿火]</color>发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>；\n队友触发<color=#FFFFFF>[毁伤]</color>时，若挽昼的<color=#FFFFFF>[愿火]</color>足够，且未持有<color=#FFFFFF>[链齿]</color>、<color=#FFFFFF>[旗令]</color>、<color=#FFFFFF>[愿核]</color>，将触发<color=#FFFFFF>[快速支援]</color>；挽昼通过此次<color=#FFFFFF>[快速支援]</color>换入前场时，将消耗120点<color=#FFFFFF>[愿火]</color>直接发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>，此效果3秒内最多触发一次；\n挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[强化特殊技：焚夜·长暗终焉]</color>、<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>命中敌人造成伤害时，均可使目标积攒<Term:1000061></Term>，<color=#FFFFFF>[烬痕]</color>量等同于招式造成的实际伤害的60%；全队代理人造成的<color=#FFFFFF>[毁伤]</color>伤害也可使目标积攒等同于该次实际伤害40%的<color=#FFFFFF>[烬痕]</color>；艾尔妲发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>、<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>的终结一击命中敌人时可消除所有<color=#FFFFFF>[烬痕]</color>造成一次<Term:1000062></Term>效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[终结技：「此行，共赴前路」]</color>重击命中首领级敌人时，若目标持有的<color=#FFFFFF>[烬痕]</color>已覆盖其全部剩余生命值，则直接击溃目标。",
           "队伍中存在<color=#FFFFFF>[击破]</color>角色、<color=#FFFFFF>[防护]</color>角色或其他<color=#FFFFFF>[锋御]</color>角色时触发：\n进入战斗时，或挽昼发动任意<color=#FFFFFF>[强化特殊技]</color>、<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>、<color=#FFFFFF>[连携技]</color>、<color=#FFFFFF>[冲刺攻击：巡征·影域穿袭]</color>时，全队<color=#FFFFFF>[锋御]</color>代理人进入<Term:1000064></Term>状态，<color=#FFFFFF>[众愿一心]</color>状态下，<Term:3000015></Term>提升<color=#FFFFFF>25%</color>，持续45秒；重复进入<color=#FFFFFF>[众愿一心]</color>状态时刷新持续时间。"
         ],
         "extra_property": {},
@@ -3098,37 +3123,37 @@
       "level": 1,
       "name": "隐世的虚狩",
       "desc": "挽昼进入战场时立即获得120点<Term:1000057></Term>，在勘域模式中此效果180秒内最多触发一次；敌人被击败时，挽昼回复80点<color=#FFFFFF>[愿火]</color>，该回复效果每60秒最多触发一次；挽昼的残痕积蓄效率提升10%，发动招式造成的伤害无视敌人15%的<color=#FF5521>火属性伤害抗性</color>。",
-      "desc2": "..."
+      "desc2": "即使飞向高处，依然无法真正抵达天空。\n可总要有人站得更高一些，哪怕只比世人多望见一寸天光，或许就能为这漫漫长夜，寻得一线转机。\n于是，在那座隐于云海的孤城中，她们将一个又一个日夜交付给守望。"
     },
     "2": {
       "level": 2,
       "name": "继承者的叛旗",
-      "desc": "挽昼发动其他招式命中敌人造成锐化伤害时，也可使目标积攒<Term:1000061></Term>，积攒量等同于该次实际伤害的30%；全队触发<Term:3000039></Term>和挽昼使敌人积攒<color=#FFFFFF>[烬痕]</color>时，最终结算的<color=#FFFFFF>[烬痕]</color>量提升35%；挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>后，额外回复200点喧响值；挽昼的喧响值上限提升1000点。",
-      "desc2": "..."
+      "desc": "挽昼发动其他招式命中敌人造成锐化伤害时，也可使目标积攒<Term:1000061></Term>，积攒量等同于该次实际伤害的30%；全队造成<Term:3000039></Term>伤害和挽昼使敌人积攒<color=#FFFFFF>[烬痕]</color>时，<color=#FFFFFF>[烬痕]</color>积攒量额外提升35%；挽昼发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>后，额外回复200点喧响值；挽昼的喧响值上限提升1000点。",
+      "desc2": "这是弱肉强食的世界，厮杀与吞噬是它的铁律，弱者沦为养料，为王者铺下登基的阶梯。\n最先诞生的不是恐惧，而是对命运的疑惑与厌恶。\n而后，在无数个模糊的梦中，孤独与恐惧如影随形…手中能够紧握的，唯有对空洞的叛旗。"
     },
     "3": {
       "level": 3,
       "name": "三分的期许",
       "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
-      "desc2": "..."
+      "desc2": "诞生于虚无之地的孩子们啊，愿这个世界的丰盈能够给予你们滋养——\n让迷茫化为智慧，让怯懦化为责任，让孤独化为热忱。\n让微弱的星光栖于你们的眼眸，化作斑驳的树影，孩童的欢声。"
     },
     "4": {
       "level": 4,
       "name": "奉献者的虚像",
-      "desc": "进入战场时，挽昼立即获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；进入战场时，挽昼首次发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>后，下次发动的<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>或<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>使目标积攒<Term:1000061></Term>时，<color=#FFFFFF>[影画：继承者的叛旗]</color>中的<color=#FFFFFF>[烬痕]</color>积攒量提升效果额外提升65%，在勘域模式中此效果180秒内最多触发一次；挽昼造成的伤害提升10%。",
-      "desc2": "..."
+      "desc": "挽昼造成的伤害提升10%；进入战场时，挽昼立即获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；挽昼首次发动<color=#FFFFFF>[普通攻击：执旌·聚锋]</color>后，下次发动<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>或<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>使目标积攒<Term:1000061></Term>时，该招式的<color=#FFFFFF>[烬痕]</color>积攒量额外提升65%，在勘域模式中此效果改为此后每180秒可触发一次。",
+      "desc2": "如果这个世界已不再需要她，为何这张面庞还与她如此相像？\n在银色荆棘环抱的门扉中，如她昔日那般，沉入温暖的黑暗…\n这一切皆由她成就，而我，只是奉献者的虚像。"
     },
     "5": {
       "level": 5,
       "name": "彼此的归处",
       "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
-      "desc2": "..."
+      "desc2": "漫长的岁月会磨损誓言，坚定的灵魂也会感到疲惫。所幸，当她们回过头时，总还有熟悉的身影守候在身旁。\n「如果要说我们比她多拥有了什么的话，大概就是有两个可以信任和商量的人吧。一个负责鼓励我们追寻理想，一个负责告诫我们审视现实…」\n「小德蕾负责做什么呢？」\n「我嘛，当然是想办法让她们握手言和咯~」"
     },
     "6": {
       "level": 6,
       "name": "破晓的希冀",
-      "desc": "进入战场时，挽昼获得1次额外的<Term:1000065></Term>效果，在勘域模式中此效果180秒内最多触发一次；挽昼发动<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>触发<Term:1000062></Term>后，将快速衔接发动一次特殊的<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>，无需消耗<color=#FFFFFF>[旗令]</color>；该次<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>不造成实际伤害，但会直接为目标附加<Term:1000061></Term>，附加量等同于前一次<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>为目标积攒的<color=#FFFFFF>[烬痕]</color>量的80%，随后消除目标所有<color=#FFFFFF>[烬痕]</color>，触发一次<color=#FFFFFF>[烬灭]</color>；挽昼发动招式造成的伤害无视目标15%的防御力。",
-      "desc2": "..."
+      "desc": "挽昼发动招式造成的伤害无视目标15%的防御力；进入战场时，挽昼获得1次额外的<Term:1000065></Term>效果，在勘域模式中此效果改为每180秒可触发一次；挽昼发动<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>触发<Term:1000062></Term>后，将快速衔接发动一次特殊的<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>，无需消耗<color=#FFFFFF>[旗令]</color>；该次<color=#FFFFFF>[强化特殊技：燃灯·永昼之炬]</color>不造成实际伤害，但会直接为目标附加<Term:1000061></Term>，附加量等同于此次<color=#FFFFFF>[终结技：「此愿，重塑万象」]</color>为目标积攒的<color=#FFFFFF>[烬痕]</color>量的80%，随后消除目标所有<color=#FFFFFF>[烬痕]</color>，触发一次<color=#FFFFFF>[烬灭]</color>。",
+      "desc2": "这是一场漫长的旅途，是罗塞塔数据也不能测算的前路。\n但总有一天，这个世界将不再需要这束微光，因为黎明已无需等候。"
     }
   },
   "fairy_recommend": {
@@ -3193,13 +3218,13 @@
     }
   },
   "strategy": [
-    "01",
-    "08",
-    "触发<Term:1000062></Term>造成高额真实伤害",
+    "01;08",
+    "触发<Term:1000062></Term>造成单次高额伤害",
     "<IconMap:Icon_GeneralBuff_GenesisFlare>燎源属性，<IconMap:Icon_AvatarClass_Armorer>锋御站场输出",
     "三挽昼协同作战发动各种招式\t",
-    "双终结技机制带来爆发输出"
+    "通过<Term:3000039></Term>和多种招式积攒<Term:1000061></Term>"
   ],
   "potential": [],
-  "potential_detail": {}
+  "potential_detail": {},
+  "live2_d": "UISpine_Sunbringer_01"
 }

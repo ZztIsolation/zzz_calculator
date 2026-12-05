@@ -22,6 +22,7 @@ import {
     turbulenceBaseMultiplier,
 } from "./damageEventMultipliers.js"
 import {
+    finalDamageWhiteBoxRow,
     imbuementWhiteBoxRow,
     defenseWhiteBoxRow,
     formatDamageNumber,
@@ -253,7 +254,7 @@ const COMBAT_PCT_BASIS_BY_STAT = {
         outOfCombatKey: "atkPctOutOfCombat",
     },
     defPct: {
-        defaultBasis: "baseDef",
+        defaultBasis: "outOfCombatDef",
         baseKey: "defPctBase",
         outOfCombatKey: "defPctOutOfCombat",
     },
@@ -351,9 +352,10 @@ const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 // Kept in the accepted data vocabulary for old saved effects, but this legacy
 // modifier is intentionally ignored by every calculation path.
 const IGNORED_DAMAGE_MODIFIER_KINDS = new Set(["enemyDamageTakenBonus"])
-const DAMAGE_MODIFIER_KINDS = ["imbuementDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, "lacerationDmg", "critRate", "skillMultiplierBonus", "skillMultiplierScaleBonus", ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS]
+const DAMAGE_MODIFIER_KINDS = ["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, "lacerationDmg", "critRate", "skillMultiplierBonus", "skillMultiplierScaleBonus", ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS]
 const EVENT_MODIFIER_STAT_KEYS = new Set([
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "enemyDamageTakenBonus",
     "anomalyDamageBonus",
     "turbulenceDamageBonus",
@@ -386,6 +388,7 @@ const EVENT_MODIFIER_STAT_KEYS = new Set([
 ])
 const SKILL_TARGET_STAT_KEYS = new Set([
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "penRatio",
     "allResIgnore",
     "physicalResIgnore",
@@ -510,6 +513,7 @@ const STORED_PERCENT_STATS = new Set([
     "etherDmg",
     "windDmg",
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "enemyDamageTakenBonus",
     "anomalyDamageBonus",
     "turbulenceDamageBonus",
@@ -1460,13 +1464,12 @@ function addCombatStat(totals, stat, sourceType, outOfCombat, resolvedStats) {
         return
     }
 
-    if (pctMeta && mode === "pct") {
+    if (pctMeta && (mode === "pct" || statKey === "defPct")) {
         const basis = defaultCombatBasis(stat, sourceType)
-        const key = basis === pctMeta.defaultBasis
-            ? pctMeta.baseKey
-            : COMBAT_PCT_KEY_BY_BASIS[basis] === pctMeta.outOfCombatKey
-                ? pctMeta.outOfCombatKey
-                : null
+        const resolvedKey = COMBAT_PCT_KEY_BY_BASIS[basis]
+        const key = resolvedKey === pctMeta.baseKey || resolvedKey === pctMeta.outOfCombatKey
+            ? resolvedKey
+            : null
         if (!key) {
             throw new Error(`Unsupported combat buff basis for ${statKey}: ${basis}`)
         }
@@ -1547,13 +1550,12 @@ function addDenseCombatStat(totals, stat, sourceType, outBase, outPanelValues) {
         return
     }
 
-    if (pctMeta && mode === "pct") {
+    if (pctMeta && (mode === "pct" || statKey === "defPct")) {
         const basis = defaultCombatBasis(stat, sourceType)
-        const key = basis === pctMeta.defaultBasis
-            ? pctMeta.baseKey
-            : COMBAT_PCT_KEY_BY_BASIS[basis] === pctMeta.outOfCombatKey
-                ? pctMeta.outOfCombatKey
-                : null
+        const resolvedKey = COMBAT_PCT_KEY_BY_BASIS[basis]
+        const key = resolvedKey === pctMeta.baseKey || resolvedKey === pctMeta.outOfCombatKey
+            ? resolvedKey
+            : null
         const index = COMBAT_BONUS_KEY_INDEX.get(key)
         if (index !== undefined) {
             totals[index] += value
@@ -2113,6 +2115,34 @@ function driveDiscFourPieceTeamBuff(set) {
     return effectRules(buff).length ? { ...buff, scope: "inCombat" } : null
 }
 
+function driveDiscWearerRequirementMatches(effect, agent) {
+    const req = effect?.wearerRequirement
+    if (!req || typeof req !== "object") {
+        return true
+    }
+    if (req.specialty && String(agent?.specialty ?? "") !== String(req.specialty)) {
+        return false
+    }
+    if (req.attribute && String(agent?.attribute ?? "") !== String(req.attribute)) {
+        return false
+    }
+    return true
+}
+
+function resolveEmberActiveCinemaLevels(agent, cinemaLevel, combatInput) {
+    if (!Array.isArray(combatInput?.activeBuffIds)) {
+        return null
+    }
+    const activeBuffIds = new Set(combatInput.activeBuffIds)
+    const activeLevels = new Set()
+    for (const level of [2, 4, 6]) {
+        if (Number(cinemaLevel ?? 0) >= level && activeBuffIds.has(`agent:${agent.id}.cinema.${level}`)) {
+            activeLevels.add(level)
+        }
+    }
+    return activeLevels
+}
+
 function driveDisc4pcSelfKey(setId) {
     return `driveDisc4pc:${setId}.self`
 }
@@ -2510,6 +2540,9 @@ function collectActiveBuffModifiers({
         const effect = part === "team"
             ? driveDiscFourPieceTeamBuff(set)
             : driveDiscFourPieceSelfBuff(set)
+        if (!driveDiscWearerRequirementMatches(effect, agent)) {
+            continue
+        }
         modifiers.push(...collectBuffModifiers(effect, {
             key: activeId,
             name: set.name,
@@ -4133,7 +4166,7 @@ function modifierValueForEvent(modifier = {}, event = {}) {
 
 export function damageModifierAppliesTo(modifier, event) {
     const matchingEvent = modifierMatchingEvent(modifier, event)
-    if (modifier.kind === "imbuementDmgBonus"
+    if ((modifier.kind === "imbuementDmgBonus" || modifier.kind === "finalDmgBonus")
         && !["direct", "sheer", "sharp"].includes(matchingEvent.kind)) {
         return false
     }
@@ -4330,6 +4363,7 @@ function eventTargetTotalsForElement(bonusTotals, event) {
         : 0
     return {
         imbuementDmgBonus: sumDamageModifiers(bonusTotals, event, "imbuementDmgBonus"),
+        finalDmgBonus: sumDamageModifiers(bonusTotals, event, "finalDmgBonus"),
         critRate: sumDamageModifiers(bonusTotals, event, "critRate"),
         critDmg: sumDamageModifiers(bonusTotals, event, "critDmg"),
         dmgBonus: sumDamageModifiers(bonusTotals, event, "dmgBonus"),
@@ -4533,7 +4567,7 @@ function critRateBonusWhiteBoxText(skillTargetedCritRateBonus) {
         : ""
 }
 
-function directDamageWhiteBoxRows({ event, damageBasisValue, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
+function directDamageWhiteBoxRows({ event, damageBasisValue, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -4580,6 +4614,9 @@ function directDamageWhiteBoxRows({ event, damageBasisValue, critMultiplier, cri
         stunWhiteBoxRow(targetBreakdown),
         imbuementWhiteBoxRow(imbuementMultiplier),
     ]
+    if (finalDamageMultiplier !== 1) {
+        rows.push(finalDamageWhiteBoxRow(finalDamageMultiplier))
+    }
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
@@ -4599,7 +4636,7 @@ function directDamageWhiteBoxRows({ event, damageBasisValue, critMultiplier, cri
     rows.push({
         label: "最终伤害",
         formula: event.count === 1
-            ? `${formatDamageNumber(damageBasisValue)} × ${formatDamagePercent(effectiveSkillMultiplier)} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.defenseMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
+            ? `${formatDamageNumber(damageBasisValue)} × ${formatDamagePercent(effectiveSkillMultiplier)} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.defenseMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${finalDamageMultiplier !== 1 ? ` × ${formatDamageNumber(finalDamageMultiplier, 4)}` : ""}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
             : `${formatDamageNumber(singleDamage)} × ${formatDamageNumber(event.count)}`,
         value: finalDamage,
         displayValue: formatDamageNumber(finalDamage),
@@ -4616,7 +4653,7 @@ function sheerDefenseWhiteBoxRow() {
     }
 }
 
-function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, skillDamageBonus, dmgMultiplier, imbuementMultiplier = 1, targetBreakdown, skillMultiplierBonus, effectiveSkillMultiplier, sheerDmgBonus, sheerDmgMultiplier, finalDamage, singleDamage }) {
+function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, skillDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, effectiveSkillMultiplier, sheerDmgBonus, sheerDmgMultiplier, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -4673,6 +4710,9 @@ function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, c
         stunWhiteBoxRow(targetBreakdown),
         imbuementWhiteBoxRow(imbuementMultiplier),
     ]
+    if (finalDamageMultiplier !== 1) {
+        rows.push(finalDamageWhiteBoxRow(finalDamageMultiplier))
+    }
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
@@ -4692,7 +4732,7 @@ function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, c
     rows.push({
         label: "最终伤害",
         formula: event.count === 1
-            ? `${formatDamageNumber(sheerForce)} × ${formatDamagePercent(effectiveSkillMultiplier)} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(sheerDmgMultiplier, 4)} × 1 × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
+            ? `${formatDamageNumber(sheerForce)} × ${formatDamagePercent(effectiveSkillMultiplier)} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(sheerDmgMultiplier, 4)} × 1 × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${finalDamageMultiplier !== 1 ? ` × ${formatDamageNumber(finalDamageMultiplier, 4)}` : ""}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
             : `${formatDamageNumber(singleDamage)} × ${formatDamageNumber(event.count)}`,
         value: finalDamage,
         displayValue: formatDamageNumber(finalDamage),
@@ -4915,6 +4955,7 @@ function calculateDirectDamageEventCore({ event, panel, bonusTotals, target, inc
     const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
     const eventTotals = eventTargetTotalsForElement(bonusTotals, event)
     const imbuementMultiplier = 1 + Number(eventTotals.imbuementDmgBonus ?? 0)
+    const finalDamageMultiplier = Math.max(0, 1 + Number(eventTotals.finalDmgBonus ?? 0))
     const elementDmgKey = `${event.damageElement}Dmg`
     const elementCritDmgKey = CRIT_DMG_KEY_BY_ELEMENT[event.damageElement]
     const elementCritDmgBonus = Number(eventTotals[elementCritDmgKey] ?? 0)
@@ -4934,6 +4975,7 @@ function calculateDirectDamageEventCore({ event, panel, bonusTotals, target, inc
     const baseSingleDamage = damageBasisValue
         * effectiveSkillMultiplier
         * imbuementMultiplier
+        * finalDamageMultiplier
         * dmgMultiplier
         * targetBreakdown.defenseMultiplier
         * targetBreakdown.resistanceMultiplier
@@ -4994,6 +5036,7 @@ function calculateDirectDamageEventCore({ event, panel, bonusTotals, target, inc
         },
         multipliers: {
             imbuement: imbuementMultiplier,
+            ...(finalDamageMultiplier !== 1 ? { finalDmg: finalDamageMultiplier } : {}),
             atk,
             damageBasis: event.damageBasis,
             damageBasisValue,
@@ -5031,6 +5074,7 @@ function calculateDirectDamageEventCore({ event, panel, bonusTotals, target, inc
                 directDamageBonus,
                 dmgMultiplier,
                 imbuementMultiplier,
+                finalDamageMultiplier,
                 targetBreakdown,
                 skillMultiplierBonus,
                 skillMultiplierScaleBonus,
@@ -5048,7 +5092,9 @@ function calculateSharpDamageEventCore({ event, panel, outOfCombatPanel = panel,
     const elementDmgKey = `${damageElement}Dmg`
     const elementSharpDmgKey = SHARP_DMG_KEY_BY_ELEMENT[damageElement]
     const selectedDmgBonus = selectedDmgBonusForElement(panel, damageElement)
-    const targetedDmgBonus = Number(eventTotals.dmgBonus ?? 0) + Number(eventTotals[elementDmgKey] ?? 0)
+    const targetedDmgBonus = sumDamageModifiers(bonusTotals, event, "directDamageBonus")
+        + Number(eventTotals.dmgBonus ?? 0)
+        + Number(eventTotals[elementDmgKey] ?? 0)
     const damageMultiplier = 1 + selectedDmgBonus + targetedDmgBonus
     const sharpDmgBonus = Number(eventTotals.sharpDmgBonus ?? 0)
         + Number(eventTotals[elementSharpDmgKey] ?? 0)
@@ -5105,6 +5151,7 @@ function calculateSharpDamageEventCore({ event, panel, outOfCombatPanel = panel,
             def: Number(panel.def ?? 0),
             critRate: Number(panel.critRate ?? 0),
             effectiveCritRate: sharpCrit.effectiveCritRate,
+            targetedCritRateBonus: sharpCrit.skillTargetedCritRateBonus,
             outOfCombatCritRate: Number(outOfCombatPanel?.critRate ?? 0),
             outOfCombatCritDmg: Number(outOfCombatPanel?.critDmg ?? 0),
             lacerationDmg: sharpCrit.value,
@@ -5116,6 +5163,7 @@ function calculateSharpDamageEventCore({ event, panel, outOfCombatPanel = panel,
         },
         multipliers: {
             imbuement: selectedResult.imbuementMultiplier,
+            ...(selectedResult.finalDamageMultiplier !== 1 ? { finalDmg: selectedResult.finalDamageMultiplier } : {}),
             def: selectedResult.basis,
             panelDef: selectedResult.panelBasis,
             damageBasis: "def",
@@ -5525,6 +5573,7 @@ function calculateSheerDamageEvent({ event, agent, panel, bonusTotals, target, i
     const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
     const eventTotals = eventTargetTotalsForElement(bonusTotals, event)
     const imbuementMultiplier = 1 + Number(eventTotals.imbuementDmgBonus ?? 0)
+    const finalDamageMultiplier = Math.max(0, 1 + Number(eventTotals.finalDmgBonus ?? 0))
     const elementDmgKey = `${event.damageElement}Dmg`
     const elementSheerDmgKey = SHEER_DMG_KEY_BY_ELEMENT[event.damageElement]
     const elementCritDmgKey = CRIT_DMG_KEY_BY_ELEMENT[event.damageElement]
@@ -5544,6 +5593,7 @@ function calculateSheerDamageEvent({ event, agent, panel, bonusTotals, target, i
     const baseSingleDamage = sheerForce
         * effectiveSkillMultiplier
         * imbuementMultiplier
+        * finalDamageMultiplier
         * dmgMultiplier
         * sheerDmgMultiplier
         * targetBreakdown.resistanceMultiplier
@@ -5600,6 +5650,7 @@ function calculateSheerDamageEvent({ event, agent, panel, bonusTotals, target, i
         },
         multipliers: {
             imbuement: imbuementMultiplier,
+            ...(finalDamageMultiplier !== 1 ? { finalDmg: finalDamageMultiplier } : {}),
             hp,
             atk,
             sheerForce,
@@ -5641,6 +5692,7 @@ function calculateSheerDamageEvent({ event, agent, panel, bonusTotals, target, i
                 skillDamageBonus,
                 dmgMultiplier,
                 imbuementMultiplier,
+                finalDamageMultiplier,
                 targetBreakdown,
                 skillMultiplierBonus,
                 effectiveSkillMultiplier,
@@ -6371,7 +6423,9 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
             includeWhiteBox,
         })
     })
-    const emberPlan = planEmberSettlement(damageRequest.events, agent.sharpProfile?.ember, skillOptions.cinemaLevel)
+    const emberPlan = planEmberSettlement(damageRequest.events, agent.sharpProfile?.ember, skillOptions.cinemaLevel, {
+        activeCinemaLevels: skillOptions.emberActiveCinemaLevels ?? null,
+    })
     const { events, ember } = settleEmberResults(hits, emberPlan)
     const selectedEvent = events.find(event => event.id === damageRequest.selectedEventId) ?? events[0] ?? null
     const totalFinalDamage = events.reduce((total, event) => total + Number(event.finalDamage ?? 0), 0)
@@ -6443,6 +6497,7 @@ function calculateDirectDamageFinalValueCore(event, panel, bonusTotals, target) 
     return directDamageBasisValue(panel, event)
         * effectiveSkillMultiplier
         * (1 + Number(eventTotals.imbuementDmgBonus ?? 0))
+        * Math.max(0, 1 + Number(eventTotals.finalDmgBonus ?? 0))
         * (1 + selectedDmgBonus + directDamageBonus)
         * targetDamageMultiplierForElement(panel, bonusTotals, target, event.damageElement, eventTotals, event.stunned)
         * critMultiplierForMode(
@@ -6526,6 +6581,7 @@ function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent
     return effectiveSheerForceFromPanel(agent, panel)
         * effectiveSkillMultiplier
         * (1 + Number(eventTotals.imbuementDmgBonus ?? 0))
+        * Math.max(0, 1 + Number(eventTotals.finalDmgBonus ?? 0))
         * critMultiplierForMode(
             panel,
             event.critMode,
@@ -6843,6 +6899,7 @@ function calculateCompiledDamageScoreValue({ agent, panel, outOfCombatPanel = pa
             total += directDamageBasisValue(panel, compiledEvent)
                 * effectiveSkillMultiplier
                 * (1 + compiledModifierSum(sums, "imbuementDmgBonus"))
+                * Math.max(0, 1 + compiledModifierSum(sums, "finalDmgBonus"))
                 * (1 + selectedDmgBonus + directDamageBonus)
                 * compiledTargetDamageMultiplier(panel, bonusTotals, target, compiledEvent, sums)
                 * compiledCritMultiplier(panel, compiledEvent.critMode, compiledEvent, sums)
@@ -6863,6 +6920,7 @@ function calculateCompiledDamageScoreValue({ agent, panel, outOfCombatPanel = pa
                 : 0)
                 * effectiveSkillMultiplier
                 * (1 + compiledModifierSum(sums, "imbuementDmgBonus"))
+                * Math.max(0, 1 + compiledModifierSum(sums, "finalDmgBonus"))
                 * compiledCritMultiplier(panel, compiledEvent.critMode, compiledEvent, sums)
                 * (1 + selectedDmgBonus + skillDamageBonus)
                 * compiledResistanceMultiplier(panel, bonusTotals, target, compiledEvent, sums)
@@ -7039,6 +7097,9 @@ function densePanelProxy(panelValues) {
 function denseSharpEventTotals(sums, damageElement) {
     const keys = [
         "imbuementDmgBonus",
+        "finalDmgBonus",
+        "critRate",
+        "directDamageBonus",
         "dmgBonus",
         `${damageElement}Dmg`,
         "sharpDmgBonus",
@@ -7095,6 +7156,7 @@ function calculateDenseSharpEventValue({
     const elementSharpDmgKey = compiledEvent.elementSharpDmgKey
     const selectedDmgBonus = selectedDmgBonusForElement(panelProxy, compiledEvent.damageElement)
     const damageMultiplier = 1 + selectedDmgBonus
+        + Number(eventTotals.directDamageBonus ?? 0)
         + Number(eventTotals.dmgBonus ?? 0)
         + Number(eventTotals[elementDmgKey] ?? 0)
     const sharpDamageMultiplier = 1 + Number(eventTotals.sharpDmgBonus ?? 0)
@@ -7209,6 +7271,7 @@ function calculateCompiledDamageScoreValueDense({
             total += densePanelValue(panelValues, compiledEvent.damageBasis === "anomalyProficiency" ? "anomalyProficiency" : "atk")
                 * effectiveSkillMultiplier
                 * (1 + denseModifierSum(modifierSums, "imbuementDmgBonus"))
+                * Math.max(0, 1 + denseModifierSum(modifierSums, "finalDmgBonus"))
                 * (1 + selectedDmgBonus + directDamageBonus)
                 * denseTargetDamageMultiplier(panelValues, combatValues, target, compiledEvent, modifierSums)
                 * denseCritMultiplier(panelValues, compiledEvent.critMode, compiledEvent, modifierSums)
@@ -7229,6 +7292,7 @@ function calculateCompiledDamageScoreValueDense({
                 : 0)
                 * effectiveSkillMultiplier
                 * (1 + denseModifierSum(modifierSums, "imbuementDmgBonus"))
+                * Math.max(0, 1 + denseModifierSum(modifierSums, "finalDmgBonus"))
                 * denseCritMultiplier(panelValues, compiledEvent.critMode, compiledEvent, modifierSums)
                 * (1 + selectedDmgBonus + skillDamageBonus)
                 * denseResistanceMultiplier(panelValues, combatValues, target, compiledEvent, modifierSums)
@@ -8593,7 +8657,10 @@ export function createInCombatPanelCalculator(catalog, input) {
         potentialLevel,
         buffModifiers: initialSkillBuffModifiers,
     })
-    const emberPlan = planEmberSettlement(damageRequest.events, agent.sharpProfile?.ember, input.cinemaLevel)
+    const emberActiveCinemaLevels = resolveEmberActiveCinemaLevels(agent, input.cinemaLevel, combatInput)
+    const emberPlan = planEmberSettlement(damageRequest.events, agent.sharpProfile?.ember, input.cinemaLevel, {
+        activeCinemaLevels: emberActiveCinemaLevels,
+    })
     const normalizedDamageInput = emberScoreRequest(damageRequest, emberPlan)
     const compiledDamageTarget = compileDamageScoreTarget(normalizedDamageInput, agent)
     const hasMasteryToProficiencyConversion = activeAgentBuffs.some(entry =>
@@ -8920,6 +8987,9 @@ export function createInCombatPanelCalculator(catalog, input) {
             const effect = part === "team"
                 ? driveDiscFourPieceTeamBuff(set)
                 : driveDiscFourPieceSelfBuff(set)
+            if (!driveDiscWearerRequirementMatches(effect, agent)) {
+                continue
+            }
             const setIndex = setIndexById?.get?.(setId) ?? setIds.indexOf(setId)
             if (setIndex < 0) {
                 continue
@@ -9208,6 +9278,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                     resIgnoreIndex: PANEL_KEY_LOOKUP[event.resIgnoreKey],
                     effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + denseModifierSum(sums, "skillMultiplierScaleBonus")) + denseModifierSum(sums, "skillMultiplierBonus")),
                     imbuementMultiplier: 1 + denseModifierSum(sums, "imbuementDmgBonus"),
+                    finalDamageMultiplier: Math.max(0, 1 + denseModifierSum(sums, "finalDmgBonus")),
                     directDamageBonus: denseModifierSum(sums, "directDamageBonus")
                         + denseModifierSum(sums, "dmgBonus")
                         + denseModifierSum(sums, event.elementDmgKey),
@@ -9306,6 +9377,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                     total += atk
                         * event.effectiveSkillMultiplier
                         * event.imbuementMultiplier
+                        * event.finalDamageMultiplier
                         * (1 + dmgBonus + elementDmg + event.directDamageBonus)
                         * defenseMultiplier
                         * resistanceMultiplier
@@ -9446,6 +9518,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         total += atk
                             * event.effectiveSkillMultiplier
                             * event.imbuementMultiplier
+                            * event.finalDamageMultiplier
                             * (1 + panelValues[PANEL_KEY_LOOKUP.dmgBonus] + densePanelValue(panelValues, OUTPUT_PANEL_KEYS[event.damageIndex]) + event.directDamageBonus)
                             * targetMultiplier
                             * critMultiplier
@@ -9525,6 +9598,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                     resIgnoreKey: event.resIgnoreKey,
                     effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + (event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0)) + denseModifierSum(sums, "skillMultiplierBonus")),
                     imbuementMultiplier: 1 + denseModifierSum(sums, "imbuementDmgBonus"),
+                    finalDamageMultiplier: Math.max(0, 1 + denseModifierSum(sums, "finalDmgBonus")),
                     directDamageBonus: denseModifierSum(sums, "directDamageBonus") + skillDamageBonus,
                     skillDamageBonus,
                     targetedCritDmgBonus: denseModifierSum(sums, "critDmg")
@@ -9803,6 +9877,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         total += sheerForce
                             * event.effectiveSkillMultiplier
                             * event.imbuementMultiplier
+                            * event.finalDamageMultiplier
                             * critMultiplier
                             * (1 + dmgBonus + elementDmg + event.skillDamageBonus)
                             * resistanceMultiplier
@@ -9821,6 +9896,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         total += (event.damageBasis === "anomalyProficiency" ? anomalyProficiency : atk)
                             * event.effectiveSkillMultiplier
                             * event.imbuementMultiplier
+                            * event.finalDamageMultiplier
                             * (1 + dmgBonus + elementDmg + event.directDamageBonus)
                             * defenseMultiplier
                             * resistanceMultiplier
@@ -9833,7 +9909,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                     if (event.kind === "sharp") {
                         const effectiveCritRate = clampNumber(
                             outPanelValue("critRate")
-                                + denseCombatValue(fixedCombatValues, "critRate"),
+                                + denseCombatValue(fixedCombatValues, "critRate")
+                                + Number(event.targetedCritRateBonus ?? 0),
                             0,
                             2,
                         )
@@ -9852,6 +9929,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         total += basis
                             * event.effectiveSkillMultiplier
                             * event.imbuementMultiplier
+                            * event.finalDamageMultiplier
                             * (1 + dmgBonus + elementDmg + event.directDamageBonus)
                             * (1 + Number(event.sharpDmgBonus ?? 0) + Number(event.sharpDamageBonus ?? 0))
                             * sharpCrit
@@ -10160,6 +10238,9 @@ export function createInCombatPanelCalculator(catalog, input) {
             const effect = part === "team"
                 ? driveDiscFourPieceTeamBuff(set)
                 : driveDiscFourPieceSelfBuff(set)
+            if (!driveDiscWearerRequirementMatches(effect, agent)) {
+                continue
+            }
             applyCombatEffect({
                 bonusTotals,
                 agent,
@@ -10419,6 +10500,15 @@ export function createInCombatPanelCalculator(catalog, input) {
                     continue
                 }
 
+                if (!driveDiscWearerRequirementMatches(effect, agent)) {
+                    ignoredEffects.push({
+                        key: activeId,
+                        sourceType,
+                        reason: "specialtyMismatch",
+                    })
+                    continue
+                }
+
                 applyCombatEffect({
                     bonusTotals,
                     agent,
@@ -10518,6 +10608,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                     potentialLevel,
                     outOfCombatBaseAtk: outOfCombat.base?.atk,
                     buffModifiers: activeBuffModifiers,
+                    emberActiveCinemaLevels,
                 },
             })
 
@@ -10762,6 +10853,15 @@ export function calculateInCombatPanel(catalog, input) {
             continue
         }
 
+        if (!driveDiscWearerRequirementMatches(effect, agent)) {
+            ignoredEffects.push({
+                key: activeId,
+                sourceType,
+                reason: "specialtyMismatch",
+            })
+            continue
+        }
+
         applyCombatEffect({
             bonusTotals,
             agent,
@@ -10894,6 +10994,7 @@ export function calculateInCombatPanel(catalog, input) {
             potentialLevel,
             outOfCombatBaseAtk: outOfCombat.base?.atk,
             buffModifiers: activeBuffModifiers,
+            emberActiveCinemaLevels: resolveEmberActiveCinemaLevels(agent, input.cinemaLevel, combatInput),
         },
     })
 

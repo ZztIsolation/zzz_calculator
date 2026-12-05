@@ -12,7 +12,6 @@ import { recordEnkaTeammateEdit, syncEnkaTeammates, teammateImportStatus, teamma
 import { thumbnailForBuff } from "@/utils/assets"
 import {
   inferBuffPickerState,
-  isTeammatePotentialBuff,
   clearManualTeammateKeys,
   hasManualTeammateKey,
   normalizeBuffPickerState,
@@ -128,18 +127,18 @@ function clearImportedOverride(key: string) {
 }
 
 function teammateSourceLabel(buff: any): string {
+  const owner = teammateOwnerId(buff)
+  const imported = Boolean(props.teammateSources?.uid
+    && props.teammateSources.history[owner]?.uid === props.teammateSources.uid
+    && props.teammateSources.history[owner]?.completeness === 'full')
+  if (!imported) return ''
   const enabledKey = `enabled:${buff.id}`
   const runtimeKey = `runtime:${buff.id}`
   if (hasManualTeammateKey(draftBuffPickerState.value, enabledKey)
     || hasManualTeammateKey(draftBuffPickerState.value, runtimeKey)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, runtimeKey)) return '用户修改'
-  const owner = teammateOwnerId(buff)
-  const imported = Boolean(props.teammateSources?.uid
-    && props.teammateSources.history[owner]?.uid === props.teammateSources.uid
-    && props.teammateSources.history[owner]?.completeness === 'full')
-  if (imported) return 'Enka 导入'
-  return draftBuffPickerState.value.origin === 'adminDefault' ? '管理员默认' : ''
+  return 'Enka 导入'
 }
 
 function canRestoreTeammateBuff(buff: any): boolean {
@@ -725,8 +724,7 @@ function setTeammateSlot(index: number, value: string | null) {
   draftBuffPickerState.value = { ...draftBuffPickerState.value, teammateSlots: nextSlots }
   if (teammateId) {
     for (const buff of groupedBuffs.value.teammate) {
-      if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null
-        && !isTeammatePotentialBuff(buff)) toggle(buff.id, true, false)
+      if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null) toggle(buff.id, true, false)
     }
   }
   syncTeammates({ kind: 'select', slotIndex: index })
@@ -755,13 +753,13 @@ function setTeammateCinema(index: number, value: number) {
 function teammateCinemaSource(index: number): string {
   const slot = draftBuffPickerState.value.teammateSlots[index]
   if (!slot) return ''
-  if (hasManualTeammateKey(draftBuffPickerState.value, `cinema:${slot.teammateId}`)
-    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) return '用户修改'
   const imported = Boolean(props.teammateSources?.uid
     && props.teammateSources.history[slot.teammateId]?.uid === props.teammateSources.uid
     && props.teammateSources.history[slot.teammateId]?.completeness === 'full')
-  if (imported) return 'Enka 导入'
-  return draftBuffPickerState.value.origin === 'adminDefault' ? '管理员默认' : ''
+  if (!imported) return ''
+  if (hasManualTeammateKey(draftBuffPickerState.value, `cinema:${slot.teammateId}`)
+    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) return '用户修改'
+  return 'Enka 导入'
 }
 
 function restoreTeammateCinema(index: number) {
