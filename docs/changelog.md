@@ -18,6 +18,13 @@
 - 关键边界：4 影在 3.4 正式服措辞调整后当前维持同区加算（`60% × (1 + 35% + 65%) = 120%`），已在专题标注待实机复核；2/4/6 影烬痕结算仍随 `cinemaLevel` 自动生效，未建模资源循环与斩杀线；本次仅在 `feat/sunbringer-alignment` 实施，未合入 `main`。
 - 验证：本地运行 `npm run test:sunbringer`、`test:enka-import`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:skill-targets`、`test:drive-disc-set-effects`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
 
+## 2026-12-02 — 3.4 新驱动盘支持与 Scanner 1.0.53 集成
+
+- 问题：3.4 版本新增两套驱动盘「星之碑」「赤翼夜曲」，计算器目录、Scanner 导入别名表、Enka 套装映射及扫描器清单尚停留在 1.0.52。
+- 变化：在 `data/drive_disc_sets.json` 新增「星之碑」（2件防御力 +16%，4件暴击率 +12%、火属性锐化伤害无视 20% 防御）与「赤翼夜曲」（2件能量自动回复 +20%，4件自身暴击伤害 +30%、击破队友全队锐化伤害 +8%），补充图标、缩略图、Scanner 导入别名与 Enka 预览映射；在 `core/calculator-core.js` 与 `core/maintenanceValidation.js` 补齐 `eventDamageKind` 过滤及密集锐化评分路径的按元素无视防御汇总；同步集成 Scanner 1.0.53 的 schema-v3 manifest。
+- 关键边界：赤翼夜曲 4 件套 5% 失衡值不进入伤害乘区、仅保留说明；Helper 1.3.1、协议 v4 与扫描/导出行为不变。
+- 验证：Scanner Release 由合并提交 `ff1fa5e69ad1b5b34217386d42afee559c24ac04` 构建；驱动盘效果（含密集优化器对拍）、导入别名、维护校验、仓库完整性与 Scanner bridge 回归全部通过。
+
 ## 2026-11-30 — 挽昼测试服建模与系统规范对齐
 
 - 问题：主线目录缺少挽昼（1601）的锋御面板、锐化招式倍率、烬痕/烬灭结算、专属音擎「蜃炎梦火」与驱动盘套装「星之碑」；原 PR 存在测试服绕过 Enka 门禁、单角色硬编码参考盘、缺少队友条目及维护页未接入新字段等问题。

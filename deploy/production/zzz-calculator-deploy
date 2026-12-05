@@ -2310,7 +2310,7 @@ assert_release_tree_shape() {
         || die "release usage cannot be measured"
     (( entries <= MAX_CURRENT_SNAPSHOT_ENTRIES )) || die "release exceeds the entry limit"
     (( bytes <= MAX_CURRENT_SNAPSHOT_BYTES )) || die "release exceeds the size limit"
-    max_depth="$(find "$root" -xdev -printf '%d\n' | LC_ALL=C sort -nr | head -n 1)"
+    max_depth="$(find "$root" -xdev -printf '%d\n' | awk 'BEGIN { max = 0 } $1 + 0 > max { max = $1 + 0 } END { print max }')"
     [[ "$max_depth" =~ ^[0-9]+$ && "$max_depth" -le "$MAX_RELEASE_DEPTH" ]] \
         || die "release exceeds the path depth limit"
 }
