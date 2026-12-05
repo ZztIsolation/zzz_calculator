@@ -144,7 +144,7 @@ describe("OptimizerResultSelector", () => {
     expect(multiple.get('[data-testid="optimizer-result-rank-input"] input').attributes("disabled")).toBeUndefined()
   })
 
-  it("falls back to 100 percent when no optimizer reference exists", () => {
+  it("shows 100 percent when the current score matches the optimizer reference", () => {
     const wrapper = mount(OptimizerResultSelector, {
       props: {
         modelValue: 0,

@@ -492,7 +492,7 @@ describe("WorkbenchView optimizer result details", () => {
   it("uses the unified score selector for every non-optimized scheme source", () => {
     expect(source).toContain("const currentDriveDiscScore = computed<number | null>")
     expect(source).toContain("const optimizerReferenceScore = computed<number | null>")
-    expect(source).toContain("const driveDiscReferenceScore = computed")
+    expect(source).toContain(':reference-score="optimizerReferenceScore"')
     expect(source).toContain("const showDriveDiscComparisonPercentage = computed")
     expect(source).toContain("countEffectiveDriveDiscSubstats")
     expect(source).toContain("const selectedAgentImportantSubStats = computed")
@@ -608,7 +608,7 @@ describe("WorkbenchView optimizer result details", () => {
     expect(source).toContain(':render-label="renderManualDiscSetLabel"')
     expect(source).toContain('max-tag-count="responsive"')
     expect(source).toContain("multiple")
-    expect(source).toContain('placeholder="全部套装"')
+    expect(source).toContain('placeholder="请选择套装"')
     expect(source).toContain("thumbnailForDriveDiscSet(set)")
     expect(source).not.toContain('{ label: "全部套装", value: "" }')
   })
@@ -622,7 +622,7 @@ describe("WorkbenchView optimizer result details", () => {
 
   it("formats stored drive disc stats through the shared combat formatter", () => {
     expect(source).toContain("storedStatLabel")
-    expect(source).toContain("formatStoredStatValue")
+    expect(source).toContain("formatDriveDiscStat")
   })
 })
 

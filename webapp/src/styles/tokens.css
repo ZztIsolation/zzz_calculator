@@ -154,6 +154,10 @@ textarea {
   font: inherit;
 }
 
+:is(.disc-stat-select, .manual-disc-set-select) .n-base-selection:not(.n-base-selection--disabled) .n-base-selection-placeholder {
+  color: var(--app-text-secondary);
+}
+
 .n-select .n-base-suffix {
   right: 2px;
   z-index: 2;

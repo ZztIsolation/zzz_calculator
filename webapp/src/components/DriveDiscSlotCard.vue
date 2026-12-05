@@ -6,7 +6,7 @@ import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
 import { fallbackIcon, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
-import { formatStoredStatValue, labelOf, storedStatLabel } from "@/utils/format"
+import { formatStoredStatValue, labelOf, statLabel as discStatLabel } from "@/utils/format"
 
 const props = withDefaults(defineProps<{
   slot: number
@@ -144,7 +144,7 @@ function subStatText(stat: any) {
 
 function statLabel(stat: any) {
   if (!stat?.stat) return "-"
-  return storedStatLabel(String(stat.stat), String(stat.mode ?? ""), props.meta)
+  return discStatLabel(String(stat.stat), props.meta)
 }
 
 function statValue(stat: any) {

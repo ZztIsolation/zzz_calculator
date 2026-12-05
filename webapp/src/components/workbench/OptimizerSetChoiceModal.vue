@@ -51,8 +51,8 @@ function toggleDraft(id: string) {
 </script>
 
 <template>
-  <NModal :show="show" preset="card" :title="title" style="max-width: 920px" @update:show="emit('update:show', $event)">
-    <div class="set-choice-list">
+  <NModal :show="show" preset="card" :title="title" class="calculation-modal" style="width: min(920px, calc(100vw - 16px))" @update:show="emit('update:show', $event)">
+    <div class="calculation-modal-body set-choice-list" data-layout-surface="optimizer-set-choices">
       <label
         v-for="set in sets"
         :key="set.id"
@@ -72,7 +72,7 @@ function toggleDraft(id: string) {
       </label>
     </div>
     <template #footer>
-      <div class="drawer-footer set-modal-footer">
+      <div class="drawer-footer calculation-modal-footer set-modal-footer">
         <span class="modal-summary">{{ summary }}</span>
         <span class="toolbar">
           <NButton @click="emit('update:show', false)">取消</NButton>
@@ -86,7 +86,7 @@ function toggleDraft(id: string) {
 <style scoped>
 .set-choice-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 10px;
 }
 

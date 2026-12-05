@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
+import DriveDiscPickerEmpty from "@/components/DriveDiscPickerEmpty.vue"
 import { computed, h, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue"
 import { NAlert, NButton, NInput, NInputNumber, NModal, NSelect, NTag, useMessage } from "naive-ui"
 import { Ban, CheckSquare, LineChart, LockKeyhole, UnlockKeyhole, Save, SlidersHorizontal, Sparkles, X } from "lucide-vue-next"
@@ -22,7 +24,7 @@ import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.
 import WEngineSelect from "@/components/WEngineSelect.vue"
 import { groupActiveBuffs } from "@/utils/activeBuffGroups"
 import { readBuffSectionExpanded, writeBuffSectionExpanded } from "@/utils/workbenchPreferences"
-import { fallbackIcon, thumbnailForDriveDiscSet } from "@/utils/assets"
+import { thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buffLabelForId, teammateBuffCandidates } from "@/utils/combatBuffs"
 import { inferBuffPickerState, selectedTeammateOwnerIds } from '@/utils/teammateBuffPicker'
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
@@ -34,7 +36,7 @@ import {
   damageEventSummaryTitle,
   damageModeLabel,
   formatNumber,
-  formatStoredStatValue,
+  formatDriveDiscStat,
   labelOf,
   skillCategoryLabel,
   statLabel,
@@ -829,8 +831,7 @@ const optimizerReferenceScore = computed<number | null>(() => {
   const numeric = Number(topOptimizedResultSchemes.value[0]?.score)
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
 })
-const driveDiscReferenceScore = computed(() => optimizerReferenceScore.value ?? currentDriveDiscScore.value)
-const showDriveDiscComparisonPercentage = computed(() => !optimizerResultsAreStale.value)
+const showDriveDiscComparisonPercentage = computed(() => optimizerReferenceScore.value !== null && !optimizerResultsAreStale.value)
 const selectedAgentImportantSubStats = computed(() => {
   const agentId = String(buildStore.agentId ?? "")
   const metaAgent = (catalogStore.meta?.agents ?? []).find((agent: any) => String(agent?.id ?? "") === agentId)
@@ -907,6 +908,12 @@ function renderManualDiscSetLabel(option: any) {
 
 function updateManualDiscSetFilter(value: Array<string | number> | null) {
   manualDiscSetFilterIds.value = Array.isArray(value) ? value.map(String) : []
+}
+
+function clearManualDiscFilters() {
+  manualDiscSearch.value = ""
+  manualDiscMainStatFilter.value = ""
+  manualDiscSetFilterIds.value = []
 }
 
 async function openBuffPicker() {
@@ -1397,17 +1404,7 @@ function driveDiscSetIcon(disc: any) {
 }
 
 function driveDiscStatText(stat: any) {
-  if (!stat?.stat) {
-    return "-"
-  }
-  const mode = String(stat.mode ?? "")
-  return `${storedStatLabel(String(stat.stat), mode, catalogStore.meta)} ${formatStoredStatValue(String(stat.stat), stat.value, mode)}`
-}
-
-function driveDiscSubStatText(disc: any) {
-  return (disc?.subStats ?? [])
-    .map((stat: any) => driveDiscStatText(stat))
-    .join(" / ") || "-"
+  return formatDriveDiscStat(stat, catalogStore.meta)
 }
 
 function driveDiscRarityLevelText(disc: any) {
@@ -1824,7 +1821,7 @@ function formatPercentValue(value: any) {
 
           <div class="drive-disc-analysis-strip">
             <div>
-              <span>{{ selectedDriveDiscs.length ? `${selectedDriveDiscs.length} 件驱动盘参与当前${isLuminescenceScore ? "评分" : "伤害"}计算` : "选择驱动盘后可查看词条分析" }}</span>
+              <span>{{ selectedDriveDiscs.length ? `${selectedDriveDiscs.length} 件驱动盘参与当前${isLuminescenceScore ? "评分" : "伤害"}计算` : "未选择驱动盘" }}</span>
             </div>
           </div>
 
@@ -1898,12 +1895,12 @@ function formatPercentValue(value: any) {
             </template>
           </OptimizerResultSelector>
           <OptimizerResultSelector
-            v-else
+            v-else-if="selectedDriveDiscs.length"
             class="drive-disc-mode-control"
             :model-value="0"
             :results="[]"
             :current-score="currentDriveDiscScore"
-            :reference-score="driveDiscReferenceScore"
+            :reference-score="optimizerReferenceScore"
             :show-rank="false"
             :show-controls="false"
             :show-percentage="showDriveDiscComparisonPercentage"
@@ -1987,8 +1984,8 @@ function formatPercentValue(value: any) {
     @select="selectManualDriveDisc"
     @clear="clearManualDriveDiscSlot"
   />
-  <NModal v-else v-model:show="showManualDiscPicker" preset="card" :title="manualDiscPickerTitle" style="width: min(980px, calc(100vw - 16px)); max-width: 980px">
-    <div class="section-band manual-disc-picker ui-layout-scope" data-layout-surface="manual-drive-disc-picker">
+  <NModal v-else v-model:show="showManualDiscPicker" preset="card" :title="manualDiscPickerTitle" class="calculation-modal" style="width: min(980px, calc(100vw - 16px)); max-width: 980px">
+    <div class="section-band calculation-modal-body manual-disc-picker ui-layout-scope" data-layout-surface="manual-drive-disc-picker">
       <div class="manual-disc-picker-head">
         <span>只显示当前号位的已有驱动盘</span>
         <span class="manual-disc-picker-head-actions">
@@ -2016,7 +2013,7 @@ function formatPercentValue(value: any) {
               multiple
               filterable
               clearable
-              placeholder="全部套装"
+              placeholder="请选择套装"
               @update:value="updateManualDiscSetFilter"
             />
           </dd>
@@ -2057,19 +2054,15 @@ function formatPercentValue(value: any) {
               {{ driveDiscStatText(disc.mainStat) }}
               <em v-if="manualDiscCanSortByEffective" class="manual-disc-effective" :title="`当前角色的有效副词条 ${manualDiscEffectiveRolls(disc)} 条（含强化次数）`">有效 {{ manualDiscEffectiveRolls(disc) }}</em>
             </strong>
-            <span>{{ driveDiscSubStatText(disc) }}</span>
+            <DriveDiscSubStatLine :disc="disc" :meta="catalogStore.meta" empty-text="-" />
           </span>
         </button>
       </div>
-      <div v-else class="empty-state manual-disc-empty">
-        <img :src="fallbackIcon" alt="">
-        <strong>暂无驱动盘</strong>
-        <span>暂无符合筛选条件的驱动盘</span>
-      </div>
-      <DriveDiscPagination v-model:page="manualDiscPage" :total="filteredManualDiscOptions.length" :page-size="manualDiscPageSize" />
+      <DriveDiscPickerEmpty v-else :has-slot-discs="manualDiscSlotDiscs.length > 0" @clear-filters="clearManualDiscFilters" />
+      <DriveDiscPagination v-if="filteredManualDiscOptions.length" v-model:page="manualDiscPage" :total="filteredManualDiscOptions.length" :page-size="manualDiscPageSize" />
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <span class="modal-summary">{{ activeManualDiscSlot ? `${activeManualDiscSlot} 号位` : "未选择槽位" }}</span>
         <span class="toolbar">
           <NButton
@@ -3119,8 +3112,6 @@ function formatPercentValue(value: any) {
 .manual-disc-option-list {
   display: grid;
   gap: 8px;
-  max-height: min(560px, calc(100vh - 300px));
-  overflow: auto;
 }
 
 .manual-disc-option {
@@ -3184,10 +3175,6 @@ function formatPercentValue(value: any) {
 .manual-disc-option-stat span {
   color: var(--app-muted);
   font-size: 12px;
-}
-
-.manual-disc-empty {
-  min-height: 260px;
 }
 
 .save-loadout-summary {
