@@ -39,8 +39,8 @@ export const lightThemeOverrides: GlobalThemeOverrides = {
     menuBoxShadow: "0 10px 30px rgba(15, 23, 42, 0.16)",
     peers: {
       InternalSelection: {
-        color: "#ffffff",
-        colorActive: "#ffffff",
+        color: "#edf1f6",
+        colorActive: "#edf1f6",
         colorDisabled: "#f1f5f9",
         textColor: "#0f172a",
         textColorDisabled: "#64748b",
@@ -51,7 +51,7 @@ export const lightThemeOverrides: GlobalThemeOverrides = {
         boxShadowHover: "none",
         boxShadowActive: "0 0 0 3px rgba(47, 125, 246, 0.20)",
         boxShadowFocus: "0 0 0 3px rgba(47, 125, 246, 0.20)",
-        arrowColor: "#5b6577",
+        arrowColor: "#1759b1",
         arrowColorDisabled: "#94a3b8",
         ...selectionShape,
         borderWarning: "1px solid #b7791f",
@@ -116,8 +116,8 @@ export const darkThemeOverrides: GlobalThemeOverrides = {
     menuBoxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
     peers: {
       InternalSelection: {
-        color: "#1c2332",
-        colorActive: "#1c2332",
+        color: "#293243",
+        colorActive: "#293243",
         colorDisabled: "#151a25",
         textColor: "#e6eaf2",
         textColorDisabled: "#6b7588",
@@ -128,7 +128,7 @@ export const darkThemeOverrides: GlobalThemeOverrides = {
         boxShadowHover: "none",
         boxShadowActive: "0 0 0 3px rgba(75, 141, 248, 0.25)",
         boxShadowFocus: "0 0 0 3px rgba(75, 141, 248, 0.25)",
-        arrowColor: "#939db0",
+        arrowColor: "#b8d6ff",
         arrowColorDisabled: "#6b7588",
         ...selectionShape,
       },
