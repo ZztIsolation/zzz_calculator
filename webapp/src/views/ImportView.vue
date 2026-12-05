@@ -608,7 +608,7 @@ function closePreview() {
 
 async function refreshAfterImport() {
   await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-  buildStore.initialize(catalogStore.catalog, catalogStore.meta)
+  buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
 }
 
 async function commitImportPlan(plan: any) {
@@ -786,7 +786,7 @@ async function undoImport() {
     canUndo.value = false
     try {
       await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta)
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
       rebindMode.value = false
       uid.value = binding.value?.uid ?? ""
     } catch (caught) {

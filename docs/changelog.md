@@ -4,12 +4,47 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-06 — 默认展示最新主打角色（`defaultAgentId`）与按账号一次性切换
+
+- 问题：工作台默认选中角色此前固定回退到 `meta.displayAgents[0]`（叶瞬光），而 [webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 中仍残留着过时的 `claret`（克拉蕾）下拉置顶硬编码；且已访问过的老用户浏览器中已持久化 `currentAgentId`，网站更新推出新角色后无法自动看到新角色。
+- 变化：在 [data/agents.json](../data/agents.json) 顶层新增 `"defaultAgentId": "sunbringer"` 并经 [core/calculator-core.js](../core/calculator-core.js) 透传至 `catalog` 与 `meta`（隐藏或缺失时安全回退）；[webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 移除 `claret` 硬编码，改为按 `defaultAgentId` 自动置顶；[webapp/src/stores/build.ts](../webapp/src/stores/build.ts) 新增独立存储键 `zzz-calculator.webapp.defaultAgentApplied.v1` 按账号记录已应用的 `defaultAgentId`，每次发版更新 `defaultAgentId` 后每个账号首次打开自动切到最新角色一次（保留其他角色全部已存配置，后续刷新尊重用户自行切换），并在 Enka 导入/撤销后刷新（[ImportView.vue](../webapp/src/views/ImportView.vue)）与账号删除（[account.ts](../webapp/src/stores/account.ts)）保持一致；同步单测、Playwright e2e 与 [scripts/production-storage-roundtrip.mjs](../scripts/production-storage-roundtrip.mjs) 存储回读门禁。
+- 关键边界：`zzz-calculator.webapp.defaultAgentApplied.v1` 属轻量 UI 偏好键，坏 JSON 容错忽略且不阻断启动，不改写 `zzz-calculator.webapp.build.v1` 与 `zzz-calculator.homeSelection.v1` 结构，不影响导入撤销与完整个人备份；以后换新主打角色只需修改 `data/agents.json` 的 `defaultAgentId`。
+- 验证：将在本次发布前统一执行完整本地回归、部署校验、打包、PR CI 与生产晋级验收。
+
+## 2026-12-06 — 挽昼技能组精简对齐与维护保存 `orderSensitive` 保留修复
+
+- 问题：挽昼在 `data/agents.json` 保留的 7 个旧版技能组存在明显重复与口径冲突——`variable_maim` 与 `maim` 事件完全相同、`second_single` 与 `first_single` 全影画计算结果 100% 一致、`extra_yellow` 仅为旧两轮轴单招碎片；`first_double` 漏掉第二次投枪后的第 2 颗黄星并将 3 次毁伤错置于投枪后，导致与管理员默认「0影失衡内双投」不一致；缺少「6影失衡内双投」技能组；`preparation` 仍按旧测试服倍率配比、未体现大/中挽交替且缺少失衡前毁伤，同时排在首位导致工作台新增技能组默认以 `stunned: true` 插入失衡前招式；此外 `backend/server.js` 的 `cleanCalculationSkillGroups` 在保存清洗时静默丢弃 `orderSensitive`，且 `data/agents.json` 缺失 `orderSensitive: true` 导致 `test:sunbringer` 失败。
+- 变化：在 [backend/server.js](../backend/server.js) 的 `cleanCalculationSkillGroups` 中保留 `orderSensitive: true`；将挽昼 `skillGroups` 精简重构为 4 组并调整顺序——`first_double`（0–5影失衡内双投，补回第 2 颗黄星并将 3 次毁伤移至连携后，与默认轴同值）、`cinema6_double`（6影失衡内双投，与 6 影默认轴同值）、`first_single`（失衡内单投，毁伤置于连携后，收尾同步 3.4 正式服更高倍率的 `以挽昼之名 → 焚夜·曦生（改）`）和置于末位的 `preparation`（失衡前常规招式：斩棘×2、执旌×1、不灭热忱×2、虔志如初×1、曦生（改）×2、晦尽（改）×1、毁伤×3）；前三组顺次结算组均开启 `orderSensitive: true`；补充 [tests/sunbringer-rotation.test.js](../tests/sunbringer-rotation.test.js) 与 [tests/agent-maintenance-api.test.js](../tests/agent-maintenance-api.test.js) 的技能组结构、默认轴同值、失衡前毁伤顺延烬痕及维护保存 `orderSensitive` 回读测试，并同步[挽昼专题](characters/sunbringer.md)。
+- 关键边界：管理员默认轴（`defaultCalculationConfig`）保持原有 9 行内联结构不变；技能组展开仍由技能组引用事件的 `stunned` 统一覆盖组内子事件，因此在自定义轴添加 `preparation` 时需手动关闭该组「失衡」开关（已在描述中标明）；本次改动未提交、未推送、未部署。
+- 验证：本地运行 `npm run test:sunbringer`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:maintenance-api`、`test:repository-integrity`、`test:skill-targets`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
+
+## 2026-12-05 — 橘福福 3.4 潜能觉醒、知更鸟队友 Buff、专武「星韵流彩」修正与独立最终伤害乘区
+
+- 问题：3.4 橘福福潜能觉醒 P1–P6 的失衡易伤与连携技/终结技最终伤害此前错归进普通额外能力与影画二（仅录 P2 一档且混入普通 `dmgBonus`），核心被动还混入两条仅限自身的 `impactFlat` 规则导致工作台出现重复输入框；知更鸟 `[守护咏叹]` 错归核心被动且缺少影画三/五的 14/16 级成长，影画二抗性无视错用 `enemyResReduction`；知更鸟专武「星韵流彩」此前使用了测试服旧数值（16%/10%）、HoYoLAB 词条 ID `zzz_wiki_1238`，且把全队锐暴伤害错写成 `sharpDmgBonus`。
+- 变化：在计算核心（[core/calculator-core.js](../core/calculator-core.js)、[core/sharpDamage.js](../core/sharpDamage.js)、[core/damageWhiteBox.js](../core/damageWhiteBox.js)、[core/shared-combat.js](../core/shared-combat.js)、[core/maintenanceValidation.js](../core/maintenanceValidation.js)）与维护选项中新增独立乘区 `finalDmgBonus`（最终伤害提升%），贯通直伤、贯穿、锐化、白盒、compiled、dense、固定套装与严格优化器；重构橘福福 `juhufu.potential.fierce_tiger`（P1 失衡易伤 +20%，P2–P6 连携/终结技独立最终伤害 3%/8% 至 10%/25%）并清理核心被动自身规则与影画二错位项；将知更鸟 `[守护咏叹]` 拆为 `robin.special.guardian_aria`（`特殊技（12级）`，同卢西娅口径不单建三/五影画，与重音节拍 ×1.25 叠加至 1000），统一精简队友短标题并修正影画二为 `allResIgnore`；将「星韵流彩」更正为国服百科 `zzz_wiki_2333`、3.4 正式服精 1–5 数值（锐暴伤害 `lacerationDmg` 15%–24%、追击全队增伤 `dmgBonus` 8.5%–13.6%×2），重命名资源/缩略图并刷新 `data/enka_zzz_mapping.json`（`14166 -> zzz_wiki_2333`）；工作台选定队友时默认勾选潜能 Buff（默认最高档），无 Enka 导入时不显示「管理员默认 / 用户修改」来源标签；统一清除全库队友描述中的“选中本 Buff 表示……”冗余提示并更新建模手册；保存 3.4 官方与 Nanoka 来源快照并补充回归测试。
+- 关键边界：队友潜能 Buff 选中角色时默认启用最高档，用户可手动取消或调档；知更鸟 `[守护咏叹]` 按特殊技 12 级与每超过 1000 点初始最大生命值向下取整计算（同仓库照/卢西娅口径），触发时序与资源回复不模拟；「星韵流彩」护盾值提升与全队唯一性保留在描述中。
+- 验证：本地运行 `npm run test:formula`、`test:damage-whitebox`、`test:teammate-team-effects`、`test:w-engine-modification`、`test:maintenance-validation`、`test:enka-import`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
+
+## 2026-12-03 — 挽昼 3.4 正式服数据同步、专武迁移、Enka 映射与核心缺陷修复
+
+- 问题：分支上挽昼仍停留在测试服 `3.4.12+20749856` 口径，缺少 3.4 正式服官方百科快照与 Enka 映射（导致 `test:enka-import` 失败）；3.4 正式服互换了「强化特殊技：焚夜·曦生（改）」与「强化特殊技：燃灯·晦尽（改）」的伤害/失衡倍率；专武 ID 仍为 `dragonfire_mirage` 而非规范的 `zzz_wiki_2330`；顺序敏感技能组在重复展开时把总次数写入单轮 `skillGroupExpansion.repeatCount`，进入 `calculateInCombatPanel` 后产生 `N²` 重复倍增；挽昼多轮技能组未开启 `orderSensitive`；核心被动「极昼」与自身额外能力缺少覆盖率配置；严格优化器 `exact-super-bound` 使用固定绝对容差 `1e-8`，在 800 万以上高总伤轴下会因浮点结合顺序差误剪第 10 名候选。
+- 变化：保存 3.4 正式服官方百科（`2290` 修订 `1796207825`、`2330` 修订 `1796178443`）与 Nanoka `3.4` 正式服快照并清理旧测试服快照；同步 `data/agent_skills.json` 两招互换倍率及正式服核心/影画描述与全角标点 `＝`；迁移专武 ID 为 `zzz_wiki_2330`（保留 `legacyIds: ["dragonfire_mirage"]`）并重命名图标与缩略图；升级 `ENKA_METADATA_COMMIT` 至 `20f2a252183db70a06bcd4efe80e3ec1e4a45492` 重新生成 `data/enka_zzz_mapping.json`（覆盖 `1601`、`14160`、`34300`、`34400`）；修复 [core/calculationSkillGroups.js](../core/calculationSkillGroups.js) 顺序展开单轮 `repeatCount` 与 [core/driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 随分数量级缩放的 `scoreTieEpsilon`；保留挽昼 7 个技能组并为 `first_single`/`first_double`/`second_single` 开启 `orderSensitive: true`；为极昼与众愿一心补齐 `durationSeconds`/`coverage`；增强 [core/maintenanceValidation.js](../core/maintenanceValidation.js) 对 `sharpProfile.ember` 招式与倍率行存在性的校验；同步[挽昼专题](characters/sunbringer.md)、[角色索引](characters/README.md)与[来源快照索引](sources/README.md)。
+- 关键边界：4 影在 3.4 正式服措辞调整后当前维持同区加算（`60% × (1 + 35% + 65%) = 120%`），已在专题标注待实机复核；2/4/6 影烬痕结算仍随 `cinemaLevel` 自动生效，未建模资源循环与斩杀线；本次仅在 `feat/sunbringer-alignment` 实施，未合入 `main`。
+- 验证：本地运行 `npm run test:sunbringer`、`test:enka-import`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:skill-targets`、`test:drive-disc-set-effects`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-02 — 3.4 新驱动盘支持与 Scanner 1.0.53 集成
 
 - 问题：3.4 版本新增两套驱动盘「星之碑」「赤翼夜曲」，计算器目录、Scanner 导入别名表、Enka 套装映射及扫描器清单尚停留在 1.0.52。
 - 变化：在 `data/drive_disc_sets.json` 新增「星之碑」（2件防御力 +16%，4件暴击率 +12%、火属性锐化伤害无视 20% 防御）与「赤翼夜曲」（2件能量自动回复 +20%，4件自身暴击伤害 +30%、击破队友全队锐化伤害 +8%），补充图标、缩略图、Scanner 导入别名与 Enka 预览映射；在 `core/calculator-core.js` 与 `core/maintenanceValidation.js` 补齐 `eventDamageKind` 过滤及密集锐化评分路径的按元素无视防御汇总；同步集成 Scanner 1.0.53 的 schema-v3 manifest。
 - 关键边界：赤翼夜曲 4 件套 5% 失衡值不进入伤害乘区、仅保留说明；Helper 1.3.1、协议 v4 与扫描/导出行为不变。
 - 验证：Scanner Release 由合并提交 `ff1fa5e69ad1b5b34217386d42afee559c24ac04` 构建；驱动盘效果（含密集优化器对拍）、导入别名、维护校验、仓库完整性与 Scanner bridge 回归全部通过。
+
+## 2026-11-30 — 挽昼测试服建模与系统规范对齐
+
+- 问题：主线目录缺少挽昼（1601）的锋御面板、锐化招式倍率、烬痕/烬灭结算、专属音擎「蜃炎梦火」与驱动盘套装「星之碑」；原 PR 存在测试服绕过 Enka 门禁、单角色硬编码参考盘、缺少队友条目及维护页未接入新字段等问题。
+- 变化：依据 Nanoka 测试服 `3.4.12+20749856` 录入挽昼角色条目（含核心、6 档影画说明、0/6 影失衡内双投默认轴与保留的技能组）、28 个招式 75 行倍率、专武「蜃炎梦火」、专属输出套装「星之碑」（34300）与同版本辅助套装「赤翼夜曲」（34400）及图标/缩略图与导入别名；移除工作台单角色硬编码参考盘与 Enka preview 注入；在 `data/combat_buffs.json` 新增挽昼队友条目（额外能力「领袖之证」全队锋御 +25% 锐暴伤害）；补齐 `sharpProfile.ember`、`skillGroups[].orderSensitive` 与 `requirement.eventDamageKind` 的维护校验与维护页编辑支持；在当前维护分支中将挽昼、蜃炎梦火、星之碑与赤翼夜曲设为可见，便于工作台试算；同步[挽昼专题](characters/sunbringer.md)与[来源快照索引](sources/README.md)。
+- 关键边界：烬痕按每个已结算锐化命中的实际伤害积攒，在永昼之炬或此愿结算时生成独立烬灭事件且不重复乘失衡倍率；顺序敏感技能组使用有序展开与大整数压缩；测试服条目在 Enka 上游收录并核对正式服资料前保持隐藏；未建模愿火、旗令、愿核、喧响值、残痕积蓄效率与斩杀线。
+- 验证：本地运行 `npm run test:sunbringer`、`test:maintenance-validation`、`test:skill-targets`、`test:enka-import`、`test:drive-disc-set-effects`、`test:teammate-team-effects`、`test:repository-integrity`、`test:webapp`、`build:webapp` 与 `scripts/ci-test-groups.js --check`。均为本地验证，浏览器 E2E 与线上发布另行验收。
 
 ## 2026-11-30 — Scanner 1.0.52 集成
 

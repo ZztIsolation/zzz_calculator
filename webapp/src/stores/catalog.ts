@@ -12,11 +12,14 @@ export const useCatalogStore = defineStore("catalog", {
   }),
   getters: {
     agents: state => state.meta?.agents ?? [],
+    defaultAgentId: state => String(state.meta?.defaultAgentId ?? state.catalog?.defaultAgentId ?? "").trim() || null,
     displayAgents: state => {
       const agents = state.meta?.displayAgents ?? state.catalog?.displayAgents ?? state.meta?.agents ?? []
-      const claretIndex = agents.findIndex((agent: any) => agent?.id === "claret")
-      if (claretIndex <= 0) return agents
-      return [agents[claretIndex], ...agents.slice(0, claretIndex), ...agents.slice(claretIndex + 1)]
+      const defaultAgentId = String(state.meta?.defaultAgentId ?? state.catalog?.defaultAgentId ?? "").trim()
+      if (!defaultAgentId) return agents
+      const defaultIndex = agents.findIndex((agent: any) => agent?.id === defaultAgentId)
+      if (defaultIndex <= 0) return agents
+      return [agents[defaultIndex], ...agents.slice(0, defaultIndex), ...agents.slice(defaultIndex + 1)]
     },
     displayAgentSkills: state => state.meta?.displayAgentSkills ?? state.meta?.agentSkills ?? [],
     wEngines: state => state.meta?.wEngines ?? [],

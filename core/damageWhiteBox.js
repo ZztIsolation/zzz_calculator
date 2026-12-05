@@ -9,6 +9,15 @@ export function imbuementWhiteBoxRow(multiplier = 1) {
     }
 }
 
+export function finalDamageWhiteBoxRow(multiplier = 1) {
+    return {
+        label: "最终伤害乘区",
+        formula: `1 + 最终伤害提升 ${formatDamagePercent(multiplier - 1)}`,
+        value: multiplier,
+        displayValue: formatDamageNumber(multiplier, 4),
+    }
+}
+
 export function formatDamageNumber(value, digits = 3) {
     const number = Number(value)
     if (!Number.isFinite(number)) {

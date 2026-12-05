@@ -20,7 +20,7 @@
 
 - 全局暴击率转固定攻击力必须在固定面板汇总后执行，并先于读取攻击力的伤害公式；定向技能暴击率不得参与转换，反向依赖必须被拒绝。封顶由角色公式声明；非暴击伤害目标也必须保留暴击率作为优化相关属性。验证见[赛维里安算例](../tests/severian-damage.test.js)与[浏览器 Worker](../webapp/e2e/severian.e2e.ts)。
 
-- 默认角色来自可展示 catalog，合法的旧选择尽力恢复；角色切换后推荐音擎、核心技、影画、默认循环和默认 Buff 按新角色重新解析。音擎改装等级和影画等级夹紧到合法范围，没有核心技等级的角色允许 `none`。
+- 默认角色来自可展示 catalog（优先 `data/agents.json` 顶层 `defaultAgentId`，隐藏或缺失时回退首个可见角色；下拉列表按 `defaultAgentId` 置顶）。老账号在 `defaultAgentId` 更新后通过独立键 `zzz-calculator.webapp.defaultAgentApplied.v1` 每账号一次性切换至新默认角色且保留既有角色配置，之后刷新与 Enka 导入/撤销后保持合法旧选择；角色切换后推荐音擎、核心技、影画、默认循环和默认 Buff 按新角色重新解析。音擎改装等级和影画等级夹紧到合法范围，没有核心技等级的角色允许 `none`。
 - 计算支持单事件直伤、贯穿、锐化、异常、紊乱、自定义事件和角色 `defaultCalculationConfig`；影画变体取不超过当前影画的最高已配置等级；管理员默认循环载入后必须转换为运行态 `adminDefault`。
 - 事件级 `stunned` 缺失默认 `true`，技能组引用展开时覆盖全部组内事件，各路径读取同一状态；目标配置不得保存全局 `stunned`，切换结算属性不得覆盖其他属性输入。
 - 乘区归属必须保持[建模说明“乘区归属”](modeling.md#乘区归属)的语义：`stunDmgMultiplierBonusCapAlways`、事件级 `penRatio`、`damageRatioPct`、`anomalyDamageBonus` 的作用域与异放继承、`alienationCoefficientBonus`。独立算例须同时覆盖作用目标和排除目标；`anomalyVariant: polarizedAssault` 显示为“极性强击”。
@@ -68,7 +68,7 @@
 
 **队友 Buff**
 
-- 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队友 Buff 页签用两个不可重复的槽位，按特性分组选择并保留搜索，批量添加/移除只作用于当前可见 Buff；新选队友默认勾选普通 Buff，影画选择累积切换对应影画 Buff，潜能 Buff 独立手动选择。
+- 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队友 Buff 页签用两个不可重复的槽位，按特性分组选择并保留搜索，批量添加/移除只作用于当前可见 Buff；新选队友默认勾选普通 Buff 与潜能 Buff（默认最高潜能等级，用户可手动取消或调档），影画选择累积切换对应影画 Buff；无 Enka 导入资料时不显示来源标签。
 - 程序联动不新增 `enabled:*` 手动键，用户直接编辑槽位、影画、Buff 开关或参数才记录 `manualKeys`，显式批量添加/移除也属手动。旧配置 `legacyUser` 在未接入 Enka 时普通刷新保持旧值，管理员默认可采用完整导入且已有手动覆盖优先；绑定 UID 后可显式“从导入资料重新同步”，只更新草稿，应用后保存，取消保留原配置和覆盖率等场景输入。
 - 槽位按账号和角色保存，替换队友只清理原队友的选择及运行时输入；旧配置超过两名队友且无槽位状态时，打开前保留自身及自身音擎 Buff 并持久化重置其余；保存失败恢复原配置并允许重试，重置成功后取消弹窗不得撤销已完成的迁移。队友 Buff 支持删除当前 Buff 和确认后删除整个角色组；旧版 `zzz_maintenance_vue_draft_v1` 草稿可迁移到结构化草稿。
 

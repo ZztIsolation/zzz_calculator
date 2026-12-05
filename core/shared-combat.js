@@ -62,6 +62,7 @@ export const DAMAGE_KIND_LABELS = {
 }
 export const DAMAGE_MODIFIER_KIND_LABELS = {
     imbuementDmgBonus: "浸染增伤",
+    finalDmgBonus: "最终伤害提升",
     enemyDamageTakenBonus: "敌方承伤提升",
     anomalyDamageBonus: "属性异常增伤",
     turbulenceDamageBonus: "乱流增伤",
@@ -151,6 +152,7 @@ export const CUSTOM_BUFF_STAT_OPTIONS = [
     ["sheerForceFlat", "固定贯穿力", "flat", null],
     ["dmgBonus", "通用伤害%", "flat", null],
     ["imbuementDmgBonus", "浸染增伤%", "eventModifier", null],
+    ["finalDmgBonus", "最终伤害提升%", "eventModifier", null],
     ["anomalyDamageBonus", "属性异常增伤%", "eventModifier", null],
     ["disorderDamageBonus", "紊乱增伤%", "eventModifier", null],
     ["sheerDmgBonus", "贯穿增伤%", "eventModifier", null],
@@ -183,6 +185,7 @@ export const CUSTOM_BUFF_STAT_OPTIONS = [
 ]
 export const CUSTOM_BUFF_SKILL_STAT_OPTIONS = [
     ["dmgBonus", "技能目标伤害加成%", "skill", null],
+    ["finalDmgBonus", "最终伤害提升%", "skill", null],
     ["physicalDmg", "物理伤害加成%", "skill", null],
     ["fireDmg", "火属性伤害加成%", "skill", null],
     ["iceDmg", "冰属性伤害加成%", "skill", null],
@@ -263,6 +266,7 @@ export const FALLBACK_LABELS = {
     windDmg: "风属性伤害加成",
     dmgBonus: "通用伤害加成",
     imbuementDmgBonus: "浸染增伤",
+    finalDmgBonus: "最终伤害提升",
     enemyDamageTakenBonus: "敌方承伤提升",
     enemyDefReduction: "敌方减防率",
     enemyDefIgnore: "无视防御率",
@@ -388,6 +392,7 @@ export const PERCENT_KEYS = new Set([
     "turbulenceDamageBonus",
     "turbulenceBaseMultiplierBonus",
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "enemyDamageTakenBonus",
     "enemyDefReduction",
     "enemyDefIgnore",
@@ -461,6 +466,7 @@ export const STORED_PERCENT_STATS = new Set([
     "turbulenceDamageBonus",
     "turbulenceBaseMultiplierBonus",
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "enemyDamageTakenBonus",
     "enemyDefReduction",
     "enemyDefIgnore",
@@ -525,6 +531,7 @@ export const STORED_STAT_LABELS = {
     windDmg: "风属性伤害加成%",
     dmgBonus: "通用伤害加成%",
     imbuementDmgBonus: "浸染增伤%",
+    finalDmgBonus: "最终伤害提升%",
     enemyDamageTakenBonus: "敌方承伤提升%",
     enemyDefReduction: "敌方减防率%",
     enemyDefIgnore: "无视防御率%",

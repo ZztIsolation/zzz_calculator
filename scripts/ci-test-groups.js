@@ -40,6 +40,7 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:burnice-damage",
         "test:turbulence-damage",
         "test:sharp-damage",
+        "test:sunbringer",
         "test:remielle-teammate-buffs",
         "test:roxy-teammate-buffs",
         "test:teammate-team-effects",

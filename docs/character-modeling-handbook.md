@@ -98,7 +98,7 @@
 
 火力镇压（`fireSuppression`）、追加攻击（`followUp`）是人工标注的专属标签：没有原文依据不得添加，原文已说明才标。一个招式同时属于两种机制时标两个标签（例如简的强化特殊技同时是 `exSpecial` 和 `dashAttack`）。
 
-**队友条目**：`teammates[]` 的 `id` 与角色 ID 相同，同时带 `name`、`attribute`、`specialty`、`images`（`images.icon` 指向与角色立绘相同的本地文件）；队友影画 Buff 的档位由 `source` 文本“影画N”或 ID 里的 `cinema_N` 识别，二者至少写一个；触发条件在描述末尾写“选中本 Buff 表示……已满足”；`buffs[]` 只保留对队友生效的效果，每条有 `id`、`source`、`description`、`scope`、`effects`、`buffModifiers`。角色自身 Buff 与队友条目里的效果必须口径一致，修改一处要同步另一处。
+**队友条目**：`teammates[]` 的 `id` 与角色 ID 相同，同时带 `name`、`attribute`、`specialty`、`images`（`images.icon` 指向与角色立绘相同的本地文件）；队友影画 Buff 的档位由 `source` 文本“影画N”或 ID 里的 `cinema_N` 识别，二者至少写一个；描述只保留机制说明，不加“选中本 Buff 表示……已满足”一类冗余提示；`buffs[]` 只保留对队友生效的效果，每条有 `id`、`source`、`description`、`scope`、`effects`、`buffModifiers`。角色自身 Buff 与队友条目里的效果必须口径一致，修改一处要同步另一处。
 
 ## 五、技能表
 

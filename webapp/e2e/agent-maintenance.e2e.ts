@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import path from "node:path"
 
 // This spec writes catalogs. The dedicated runner supplies a disposable data directory.
@@ -71,12 +72,13 @@ test("default two-piece choices can be edited, previewed, saved and cleared", as
 })
 
 test("Velina preserves old two-piece settings and a manual clear", async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("two-piece-seeded")) return
     sessionStorage.setItem("two-piece-seeded", "1")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "velina", byAgent: { velina: {} } } } }))
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({ version: 4, currentAgentId: "velina", byAgent: { velina: { twoPieceSetIds: ["hormone_punk"] } } }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   const field = page.locator(".optimizer-set-choice-field").filter({ hasText: "额外 2 件套" })
   await expect(field).toContainText("激素朋克")
@@ -129,21 +131,23 @@ test("role save conflict survives refresh and retains the default rotation", asy
 })
 
 async function seedFallback(page: Page) {
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("agent-maintenance-test-seeded")) return
     sessionStorage.setItem("agent-maintenance-test-seeded", "1")
     const config = { agentLevel: 60, cinemaLevel: 0, damage: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 100, count: 1, critMode: "expected", stunned: true }] } }
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "velina", byAgent: { velina: config } } } }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
 }
 
 test("a new Velina build uses the maintained Wind Corrosion default", async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("velina-default-seeded")) return
     sessionStorage.setItem("velina-default-seeded", "1")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({ version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "velina", byAgent: { velina: {} } } } }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   const section = page.locator(".workbench-calculation-section")
   await expect(section).toContainText("单次风化")

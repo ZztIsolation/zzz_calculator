@@ -164,10 +164,16 @@ function inventoryFixture() {
     }
 }
 
-function localStorageFixture(store) {
+function localStorageFixture(store, defaultAgentId = "") {
     return {
         "zzz-calculator.userStore.v1": JSON.stringify({ ...store, fallbackSentinel: "keep" }),
         "zzz-calculator.currentAccount.v1": "default",
+        ...(defaultAgentId ? {
+            "zzz-calculator.webapp.defaultAgentApplied.v1": JSON.stringify({
+                version: 1,
+                byOwner: { default: defaultAgentId },
+            }),
+        } : {}),
         "zzz-calculator.homeSelection.v1": JSON.stringify({
             version: 2,
             currentOwnerId: "default",
@@ -785,8 +791,12 @@ async function main() {
         const pageErrors = []
         page.on("pageerror", error => pageErrors.push(error.stack || error.message))
 
+        const candidateAgentsRaw = JSON.parse(await readFile(path.join(options.candidateDir, "data", "agents.json"), "utf8"))
+        const candidateDefaultAgentId = typeof candidateAgentsRaw?.defaultAgentId === "string"
+            ? candidateAgentsRaw.defaultAgentId.trim()
+            : ""
         const initialStore = inventoryFixture()
-        const initialLocalStorage = localStorageFixture(initialStore)
+        const initialLocalStorage = localStorageFixture(initialStore, candidateDefaultAgentId)
         const storageKeys = Object.keys(initialLocalStorage)
         await seedBrowserStorage(page, initialStore, initialLocalStorage)
 

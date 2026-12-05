@@ -1930,8 +1930,8 @@ describe("BuffPickerModal", () => {
     expect(payload.buffPickerState).toEqual(teammateSlotState("slot_a", "slot_b", 2))
   })
 
-  it("auto-selects ordinary Buffs and cumulatively changes cinema without changing potential or ordinary choices", async () => {
-    const wrapper = mountModal({ meta: cinemaTeammateMeta() })
+  it("auto-selects ordinary and potential Buffs (without source tags when unimported) and cumulatively changes cinema", async () => {
+    const wrapper = mountModal({ meta: cinemaTeammateMeta(), buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] } })
     await openTeammateTab(wrapper)
     await teammateSlot(wrapper, 0).setValue("slot_a")
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("0")
@@ -1940,27 +1940,30 @@ describe("BuffPickerModal", () => {
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(false)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(false)
     expect(selectedRow(wrapper, "最终增益")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(wrapper.text()).not.toContain("管理员默认")
+    expect(wrapper.text()).not.toContain("用户修改")
     expect(wrapper.findAll(".buff-row")).toHaveLength(6)
 
     await buffRowByText(wrapper, "队友甲 | 额外能力").find(".buff-row-toggle").trigger("click")
     await buffRowByText(wrapper, "潜能觉醒").find(".buff-row-toggle").trigger("click")
+    expect(wrapper.text()).not.toContain("用户修改")
     await teammateCinema(wrapper, 0).setValue("2")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(true)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(true)
     expect(selectedRow(wrapper, "最终增益")).toBe(false)
     expect(selectedRow(wrapper, "队友甲 | 额外能力")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
     await teammateCinema(wrapper, 0).setValue("1")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(true)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
 
     // The shortcut never makes high-cinema Buffs inaccessible to manual selection.
     await buffRowByText(wrapper, "最终增益").find(".buff-row-toggle").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
-    expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["slot_a.core", "nonstandard_alpha", "slot_a.potential", "slot_a.cinema.6"]))
+    expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["slot_a.core", "nonstandard_alpha", "slot_a.cinema.6"]))
     expect(payload.buffPickerState.teammateSlots).toEqual(teammateSlotState("slot_a", null, 1).teammateSlots)
     expect(payload.buffPickerState.manualKeys).toEqual(expect.arrayContaining([
       "slot:0:teammateId",
