@@ -197,7 +197,7 @@ assert.deepEqual(Object.fromEntries(skillTagCounts), {
     dodgeCounter: 23,
 })
 // Field Buff imports add skill-scoped targets; keep the catalog total explicit.
-const expectedTargetCount = 141
+const expectedTargetCount = 142
 assert.equal(storedTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, storedTargets))
 
 // Check diagnostic output using an in-memory omission, without changing catalog data.

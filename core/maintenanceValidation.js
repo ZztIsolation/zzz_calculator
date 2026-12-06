@@ -180,7 +180,7 @@ export const FIELD_BUFF_MODE_OPTIONS = Object.freeze([
         source: { zhCN: "危局强袭战", en: "Perilous Situation" },
     },
 ])
-export const FIELD_BUFF_GAME_VERSIONS = Object.freeze(["3.0", "3.1", "3.2", "3.3"])
+export const FIELD_BUFF_GAME_VERSIONS = Object.freeze(["3.0", "3.1", "3.2", "3.3", "3.4"])
 export const FIELD_BUFF_PHASE_OPTIONS = Object.freeze([
     { phaseNo: 1, phaseName: { zhCN: "第一期" } },
     { phaseNo: 2, phaseName: { zhCN: "第二期" } },
@@ -3145,7 +3145,7 @@ function validateFieldPeriod(errors, period = {}) {
     if (!version) {
         add(errors, "period.gameVersion", "必填。")
     } else if (!FIELD_BUFF_GAME_VERSION_VALUES.has(version)) {
-        add(errors, "period.gameVersion", "只能选择 3.0、3.1、3.2 或 3.3。")
+        add(errors, "period.gameVersion", "只能选择 3.0、3.1、3.2、3.3 或 3.4。")
     }
 
     const phaseNo = requireFinite(errors, period.phaseNo, "period.phaseNo")
