@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
 import { computed, inject, onMounted, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from "vue"
 import { routeLocationKey } from "vue-router"
 import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
@@ -13,9 +14,8 @@ import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import ScannerErrorState from "@/components/ScannerErrorState.vue"
-import { formatNumber, statLabel, labelOf } from "@/utils/format"
+import { formatDriveDiscStat, formatNumber, statLabel, labelOf } from "@/utils/format"
 import { thumbnailForAgent, thumbnailForDriveDiscSet } from "@/utils/assets"
-import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
 import { driveDiscScannerSequence } from "@/utils/driveDiscProvenance"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
@@ -314,17 +314,7 @@ const discDraftStoragePreview = computed(() => ({
 }))
 
 function mainStatText(disc: any) {
-  const main = disc?.mainStat ?? {}
-  return `${statLabel(main.stat, catalogStore.meta)} ${main.value ?? ""}`
-}
-
-function subStatText(disc: any) {
-  return (disc?.subStats ?? [])
-    .map((stat: any) => {
-      const additionalRollText = driveDiscAdditionalRollText(stat?.stat, stat?.value, catalogStore.meta, disc?.rarity)
-      return `${statLabel(stat.stat, catalogStore.meta)}${additionalRollText ? ` ${additionalRollText}` : ""} ${stat.value}`
-    })
-    .join(" / ")
+  return formatDriveDiscStat(disc?.mainStat, catalogStore.meta)
 }
 
 function driveDiscSetForDisc(disc: any) {
@@ -1199,7 +1189,16 @@ function clearAllFilters() {
       <div class="panel-body section-band">
         <div class="toolbar inventory-filter-toolbar">
           <NInput v-model:value="inventoryStore.search" clearable placeholder="搜索套装、主词条或 ID" style="max-width: 320px" />
-          <NSelect v-model:value="inventoryStore.mainStatFilter" clearable :options="inventoryStore.mainStatOptions.map(stat => ({ label: statLabel(stat, catalogStore.meta), value: stat }))" placeholder="主词条" style="max-width: 200px" />
+          <NSelect
+            class="disc-stat-select"
+            :value="inventoryStore.mainStatFilter || null"
+            :options="inventoryStore.mainStatOptions.map(stat => ({ label: statLabel(stat, catalogStore.meta), value: stat }))"
+            clearable
+            placeholder="请选择主词条"
+            aria-label="主词条筛选"
+            style="max-width: 200px"
+            @update:value="inventoryStore.mainStatFilter = $event ?? ''"
+          />
           <NSelect
             v-if="reservationUiEnabled && !exclusionUiEnabled"
             v-model:value="inventoryStore.reservationFilter"
@@ -1294,7 +1293,7 @@ function clearAllFilters() {
                 <td class="num">{{ disc.partition }}</td>
                 <td><span class="rarity-pill">{{ disc.rarity || "S" }} +{{ Number(disc.level ?? 0) }}</span></td>
                 <td>{{ mainStatText(disc) }}</td>
-                <td class="muted">{{ subStatText(disc) }}</td>
+                <td class="muted"><DriveDiscSubStatLine :disc="disc" :meta="catalogStore.meta" emphasize-rolls /></td>
                 <template v-if="reservationUiEnabled">
                   <td
                     data-field="usage-restriction"
@@ -1477,7 +1476,8 @@ function clearAllFilters() {
             <div class="substat-editor-fields ui-field-grid" data-layout-surface="drive-disc-substat">
               <NSelect
                 data-layout-field
-                :value="discDraft.subStats[index].stat"
+                class="disc-stat-select"
+                :value="discDraft.subStats[index].stat || null"
                 :options="subStatOptionsForRow(index)"
                 :aria-label="`副词条 ${index + 1} 类型`"
                 placeholder="选择属性"
@@ -1702,6 +1702,7 @@ function clearAllFilters() {
     :agents="catalogStore.agents"
     :target-agent-id="loadoutDraft.agentId"
     surface="loadout-drive-disc-picker"
+    inventory-in-new-tab
     clear-label="清空此槽位"
     show-reservation
     :show-exclusion="exclusionUiEnabled"
@@ -1713,15 +1714,16 @@ function clearAllFilters() {
     :show="showImport"
     preset="card"
     title="导入驱动盘 JSON"
+    class="calculation-modal"
     style="width: min(760px, calc(100vw - 16px)); max-width: 760px"
     :mask-closable="!inventoryStore.importApplying"
     :close-on-esc="!inventoryStore.importApplying"
     :closable="!inventoryStore.importApplying"
     @update:show="visible => { if (!inventoryStore.importApplying) showImport = visible }"
   >
-    <div class="section-band">
+    <div class="section-band calculation-modal-body" data-layout-surface="drive-disc-json-import">
       <div class="notranslate" translate="no">
-        <NInput v-model:value="importText" type="textarea" placeholder="粘贴扫描器或计算器导出的 JSON" aria-label="驱动盘 JSON 内容" :autosize="{ minRows: 8, maxRows: 16 }" :disabled="importControlsLocked" />
+        <NInput v-model:value="importText" type="textarea" placeholder="粘贴扫描器或计算器导出的 JSON" aria-label="驱动盘 JSON 内容" :autosize="{ minRows: 4, maxRows: 8 }" :disabled="importControlsLocked" />
       </div>
       <div class="toolbar">
         <input type="file" accept=".json,application/json" :disabled="importControlsLocked" aria-label="选择驱动盘 JSON 文件" @change="previewFileImport">
@@ -1750,7 +1752,7 @@ function clearAllFilters() {
         :meta="catalogStore.meta"
         @resolve="resolveJsonImportConflict"
       />
-      <div v-if="importPreviewSections.length" class="panel import-preview-panel" style="max-height: 300px; overflow: auto;">
+      <div v-if="importPreviewSections.length" class="panel import-preview-panel">
         <table class="data-table import-preview-table">
           <thead>
             <tr>
@@ -1780,7 +1782,7 @@ function clearAllFilters() {
       <NTag v-if="importError" type="error" role="alert">{{ importError }}</NTag>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton :disabled="inventoryStore.importApplying || inventoryStore.importResolving" @click="showImport = false">取消</NButton>
         <NButton
           type="primary"

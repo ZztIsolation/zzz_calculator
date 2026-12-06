@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
 import { useId } from "vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
-import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
-import { formatStoredStatValue, storedStatLabel } from "@/utils/format"
+import { formatDriveDiscStat } from "@/utils/format"
 
 type DriveDiscConflictResolution =
   | { action: "update", existingId: string }
@@ -89,18 +89,7 @@ function discMeta(disc: any) {
 }
 
 function statText(stat: any) {
-  if (!stat?.stat) return "-"
-  const mode = String(stat.mode ?? "")
-  return `${storedStatLabel(String(stat.stat), mode)} ${formatStoredStatValue(String(stat.stat), stat.value, mode)}`
-}
-
-function subStatsText(disc: any) {
-  return (disc?.subStats ?? []).map((stat: any) => {
-    const label = storedStatLabel(String(stat?.stat ?? ""), String(stat?.mode ?? ""), props.meta)
-    const value = formatStoredStatValue(String(stat?.stat ?? ""), stat?.value, String(stat?.mode ?? ""))
-    const additionalRollText = driveDiscAdditionalRollText(stat?.stat, stat?.value, props.meta, disc?.rarity)
-    return `${label}${additionalRollText ? ` ${additionalRollText}` : ""} ${value}`
-  }).join(" / ") || "无副词条"
+  return formatDriveDiscStat(stat, props.meta)
 }
 
 function discAriaName(disc: any) {
@@ -173,7 +162,7 @@ function detailsId(conflictIndex: number, candidateIndex: number | "imported" | 
             </div>
             <dl>
               <div><dt>主词条</dt><dd>{{ statText(conflict.imported?.mainStat) }}</dd></div>
-              <div><dt>副词条</dt><dd>{{ subStatsText(conflict.imported) }}</dd></div>
+              <div><dt>副词条</dt><dd><DriveDiscSubStatLine :disc="conflict.imported" :meta="meta" empty-text="无副词条" /></dd></div>
             </dl>
             <DriveDiscSourceTags :disc="conflict.imported" show-scanner-sequence />
           </div>
@@ -206,7 +195,7 @@ function detailsId(conflictIndex: number, candidateIndex: number | "imported" | 
                 <span>{{ discMeta(candidate) }}</span>
               </span>
               <span class="drive-disc-conflict-stat"><b>主词条</b>{{ statText(candidate?.mainStat) }}</span>
-              <span class="drive-disc-conflict-stat"><b>副词条</b>{{ subStatsText(candidate) }}</span>
+              <span class="drive-disc-conflict-stat"><b>副词条</b><DriveDiscSubStatLine :disc="candidate" :meta="meta" empty-text="无副词条" /></span>
               <DriveDiscSourceTags :disc="candidate" show-scanner-sequence />
             </span>
             <span class="drive-disc-conflict-action">更新此盘</span>

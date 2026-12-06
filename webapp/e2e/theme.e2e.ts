@@ -38,9 +38,9 @@ test("navigation indicator follows reduced motion preference", async ({ page }) 
   })).toBeLessThanOrEqual(2)
 })
 
-// Composite transparent surfaces, including the score bar's separate fill layer.
-async function expectReadable(locator: Locator, overlay?: string) {
-  const measureContrast = () => locator.evaluate((element, overlaySelector) => {
+// Composite transparent surfaces to measure contrast against the visible background.
+async function expectReadable(locator: Locator) {
+  const measureContrast = () => locator.evaluate(element => {
     const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number)
     const blend = (front: number[], back: number[]) => {
       const alpha = front[3] ?? 1
@@ -50,10 +50,6 @@ async function expectReadable(locator: Locator, overlay?: string) {
     for (let node: Element | null = element; node; node = node.parentElement) chain.unshift(node)
     let background = [255, 255, 255]
     for (const node of chain) background = blend(parse(getComputedStyle(node).backgroundColor), background)
-    if (overlaySelector) {
-      const fill = element.parentElement!.querySelector(overlaySelector)!
-      background = blend(parse(getComputedStyle(fill).backgroundColor), background)
-    }
     const foreground = blend(parse(getComputedStyle(element).color), background)
     const luminance = (rgb: number[]) => rgb.map(channel => {
       const s = channel / 255
@@ -61,7 +57,7 @@ async function expectReadable(locator: Locator, overlay?: string) {
     }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0)
     const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
     return (values[0]! + 0.05) / (values[1]! + 0.05)
-  }, overlay)
+  })
   await expect.poll(measureContrast, { message: `text contrast for ${locator}` }).toBeGreaterThanOrEqual(4.5)
 }
 
@@ -73,7 +69,8 @@ for (const width of [1440, 390, 320]) {
     const button = page.getByTestId("theme-toggle")
     const resultScore = page.locator(".optimizer-result-score-value")
     await expect(button).toHaveAccessibleName("主题：跟随系统（点击切换为浅色）")
-    await expect(resultScore).toBeVisible()
+    await expect(page.getByText("未选择驱动盘", { exact: true }).first()).toBeVisible()
+    await expect(resultScore).toHaveCount(0)
     await button.focus()
     await expect(button).toBeFocused()
     expect(await button.evaluate(el => parseFloat(getComputedStyle(el).outlineWidth))).toBeGreaterThanOrEqual(2)
@@ -86,9 +83,7 @@ for (const width of [1440, 390, 320]) {
     for (const selector of [".drive-disc-source-label", ".selected-set-chip", ".optimizer-set-select-button"]) {
       await expectReadable(page.locator(selector).first())
     }
-    await expectReadable(resultScore, ".optimizer-result-ratio-fill")
     await expectReadable(page.locator(".drive-disc-analysis-strip span"))
-    await expectReadable(page.locator(".optimizer-result-effective-substats"))
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath(`dark-${width}.png`) })
     await expect(page.locator(".nav")).toBeVisible()
     const overflow = await page.locator(".app-topbar").evaluate(el => ({
@@ -188,12 +183,32 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
     }],
   })
   await page.emulateMedia({ colorScheme: "dark" })
+  const subStats = "暴击率 +3 9.6% / 暴击伤害 +3 19.2% / 攻击力 +2 9% / 攻击力 +2 57"
+  await page.goto("/discs")
+  const inventoryStats = page.getByRole("cell", { name: subStats, exact: true })
+  const rolls = inventoryStats.locator(".disc-roll-count")
+  await expect(rolls).toHaveText(["+3", "+3", "+2", "+2"])
+  await expect(rolls.first()).toHaveCSS("font-weight", "800")
+  await expect(rolls.first()).toHaveCSS("color", "rgb(230, 234, 242)")
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(rolls.first()).toHaveCSS("color", "rgb(15, 23, 42)")
+  await page.emulateMedia({ colorScheme: "dark" })
   await page.goto("/")
   await page.locator(".disc-slot-card").filter({ hasText: "1号位" }).first().click()
   const option = page.locator(".manual-disc-option").first()
+  await expect(option.locator(".manual-disc-option-stat > span")).toHaveText(subStats)
+  await expect(option.locator(".disc-roll-count")).toHaveCount(0)
   await expect(option).toBeVisible()
   await expectReadable(option.locator("strong").first())
   await option.click()
+  const importantRoll = page.locator(".disc-slot-card-sub-stat-rolls-important").first()
+  await expect(importantRoll).toHaveCSS("color", "rgb(251, 146, 60)")
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(importantRoll).toHaveCSS("color", "rgb(249, 115, 22)")
+  await page.emulateMedia({ colorScheme: "dark" })
+  await expectReadable(page.locator(".optimizer-result-score-value"))
+  await expectReadable(page.locator(".optimizer-result-effective-substats"))
+  await expect(page.locator(".optimizer-result-ratio")).toHaveCount(0)
   await page.getByTestId("open-drive-disc-analysis").click()
   const analysis = page.locator('[data-layout-surface="drive-disc-analysis"]')
   await expect(analysis).toBeVisible()
@@ -214,4 +229,10 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
     await page.keyboard.press("Escape")
     await expect(dialog).not.toBeVisible()
   }
+  await page.reload()
+  await expect(page.locator(".optimizer-result-score-value")).toBeVisible()
+  await page.locator(".disc-slot-card").filter({ hasText: "1号位" }).first().click()
+  await page.getByRole("button", { name: "卸下此槽位" }).click()
+  await expect(page.locator(".drive-disc-analysis-strip")).toHaveText("未选择驱动盘")
+  await expect(page.locator(".optimizer-result-score-value")).toHaveCount(0)
 })

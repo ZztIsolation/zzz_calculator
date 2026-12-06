@@ -52,7 +52,7 @@ const legacyStore = {
   }],
 }
 
-async function seedLegacyLocalStorage(page: Page) {
+async function seedLegacyLocalStorage(page: Page, store = legacyStore) {
   await page.addInitScript(store => {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
     localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify(store))
@@ -60,7 +60,7 @@ async function seedLegacyLocalStorage(page: Page) {
     localStorage.setItem("zzz-calculator.homeSelection.v1", JSON.stringify({ byOwner: { default: { currentAgentId: "anby_demara" } } }))
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({ algorithm: "exact-super-bound" }))
     localStorage.setItem("zzz_maintenance_vue_draft_v3", JSON.stringify({ kind: "legacy-draft" }))
-  }, legacyStore)
+  }, store)
 }
 
 async function mockRestrictionUi(page: Page, reservations: boolean, exclusions = false) {
@@ -122,6 +122,28 @@ test("reservation UI stays absent when the runtime flag is disabled", async ({ p
   await expect(page.locator(".entity-grid")).toBeVisible()
   await expect(page.getByText("旧数据六槽预设", { exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => localStorage.getItem("zzz-calculator.reservation-e2e-sentinel"))).toBe("preserve-me")
+})
+
+test("empty preset picker keeps the draft open when visiting the warehouse", async ({ page }) => {
+  await seedLegacyLocalStorage(page, { ...legacyStore, driveDiscs: legacyDiscs.slice(0, 1) })
+  await mockRestrictionUi(page, true)
+  await openDiscs(page)
+  await page.locator(".loadout-visual-card").first().getByRole("button", { name: "编辑", exact: true }).click()
+  const slots = page.locator(".loadout-editor-slot-grid")
+  await slots.locator('[data-slot="1"]').click()
+  await page.getByPlaceholder("套装、属性、序号").fill("zzzz9999")
+  await page.getByRole("button", { name: "清除筛选", exact: true }).click()
+  await expect(page.locator(".manual-disc-option")).toHaveCount(1)
+  await page.getByRole("button", { name: "关闭", exact: true }).last().click()
+  await slots.locator('[data-slot="2"]').click()
+  const link = page.getByRole("link", { name: "前往驱动盘仓库（新标签页）" })
+  await expect(link).toBeInViewport({ ratio: 1 })
+  const opened = page.waitForEvent("popup")
+  await link.click()
+  const warehouse = await opened
+  await expect(warehouse).toHaveURL(/\/discs$/)
+  await warehouse.close()
+  await expect(link).toBeVisible()
 })
 
 test("reservation UI preserves legacy data and supports per-disc visual workflows", async ({ page }) => {

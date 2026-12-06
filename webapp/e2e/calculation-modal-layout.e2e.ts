@@ -114,6 +114,49 @@ test("calculation dialogs keep actions pinned while every Buff category stays us
   await exerciseOtherModals(page)
 })
 
+test("disc dialogs keep their actions visible with long lists and JSON previews", async ({ page }) => {
+  const dialog = page.getByRole("dialog")
+  async function checkLongContent(action: string, lastItem: Locator) {
+    await expect(dialog).toHaveCSS("transform", "none")
+    const button = dialog.getByRole("button", { name: action, exact: true })
+    const header = dialog.locator(".n-card-header")
+    await expect(header).toBeInViewport({ ratio: 1 })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    const body = dialog.locator(".calculation-modal-body")
+    const before = await button.boundingBox()
+    await body.evaluate(element => { element.scrollTop = element.scrollHeight })
+    await expect(lastItem).toBeInViewport({ ratio: 1 })
+    await expect(header).toBeInViewport({ ratio: 1 })
+    expect((await button.boundingBox())!.y).toBeCloseTo(before!.y, 0)
+  }
+
+  await page.goto("/")
+  await page.locator(".optimizer-set-select-button").first().click()
+  await checkLongContent("应用限制", dialog.locator(".set-choice").last())
+  await dialog.getByRole("button", { name: "取消", exact: true }).click()
+
+  await page.goto("/discs")
+  await page.getByRole("button", { name: "批量导入", exact: true }).click()
+  const discs = Array.from({ length: 24 }, (_, i) => ({
+    序号: i + 1, 名称: ["啄木鸟电音", "摇摆爵士", "自由蓝调", "混沌重金属"][i % 4], 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
+    主属性: { 生命值: 2200 },
+    副属性: [{ 暴击率: "2.4%" }, { 暴击伤害: "4.8%" }, { 攻击力: "3%" }, { 攻击力: 19 * (1 + Math.floor(i / 4)) }],
+  }))
+  await dialog.locator("textarea").fill(JSON.stringify(discs, null, 2))
+  await dialog.getByRole("button", { name: "预览", exact: true }).click()
+  await expect(dialog.locator(".import-preview-table tbody tr")).toHaveCount(12)
+  await checkLongContent("确认导入", dialog.locator(".import-preview-table tbody tr").last())
+  await dialog.getByRole("button", { name: "确认导入", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.goto("/")
+  await page.locator('.disc-slot-card[data-slot="1"]').first().click()
+  await expect(dialog.locator(".manual-disc-option")).toHaveCount(20)
+  await checkLongContent("关闭", dialog.locator(".manual-disc-option").last())
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
 for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 576 }]) {
   test(`short calculation dialogs at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     // 1024x576 is the CSS viewport of a 1280x720 content area at 125% browser zoom.

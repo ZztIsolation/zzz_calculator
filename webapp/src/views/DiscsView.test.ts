@@ -758,7 +758,7 @@ describe("DiscsView", () => {
     await wrapper.find('[aria-label="驱动盘主词条"]').setValue("critRate")
     await flushPromises()
     expect(wrapper.findAll(".substat-editor-row")).toHaveLength(4)
-    expect(wrapper.find('[aria-label="副词条 1 类型"]').attributes("value")).toBe("")
+    expect(wrapper.get<HTMLSelectElement>('[aria-label="副词条 1 类型"]').element.value).toBe("")
     expect(wrapper.find(".disc-editor-warning").text()).toContain("四个副词条")
   })
 
