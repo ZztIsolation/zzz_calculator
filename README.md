@@ -6,11 +6,11 @@ Language: [简体中文](README.zh-CN.md)
 
 ## Upload Update Summaries
 
-- **2026-11-19 — Critical Assault 3.3 phase-three Field Buffs and encounters**: added the Field Buffs 掠霜, 奔霆 and 极魄 plus four encounters (熔狱行赭, 库萨里库, 焚昼余火·法厄同 and 异构·基塔布鲁); 异构·基塔布鲁 gained a versioned record because its weakness data changed, and the Field-Buff picker now defaults to Critical Assault 3.3 phase 3.
-- **2026-11-18 — Documentation overhaul**: AGENTS.md gained a project overview and a task routing table; character-specific docs moved under `docs/characters/`; the regression contract was cut to cross-character invariants; a periodic catalog maintenance handbook was added; committed investigation artifacts were removed. No calculation, catalog, deployment or user-data behavior changed.
-- **2026-11-06 — Critical Assault 3.3 phase-two bosses and Field Buffs**: added the phase-two Field Buffs, four encounters and three local boss icons; unsupported mechanics remain descriptive, and the maintenance-page adjustment is preserved as saved.
-- **2026-11-03 — Nekomata and Asaba Harumasa temporarily hidden**: their models, skills, Buffs, icons, Enka mappings and maintenance entries remain, but they stay out of the workbench, optimizer and Enka choice lists until review is complete; Evelyn remains visible.
-- **2026-11-01 — Completed Evelyn skill multiplier catalog**: filled the Basic, Dodge, Assist and Basic Special multiplier tables under the current complete-skill model boundary.
+- **2026-12-06 — Version 3.4 Field Buffs and Critical Assault bosses**: added all 18 Version 3.4 Field Buffs across 6 phases, 3 boss records (with 2 local boss icons), and 12 Critical Assault encounters across 3 phases; Critical Assault 3.4 phase 1 (`淬火`, `环缭`, `炽灭` and 4 encounters) is live while upcoming phases remain hidden, and the Field-Buff picker now defaults to Critical Assault 3.4 phase 1.
+- **2026-12-06 — Armorer/Rupture skill-event guard and disc analysis forwarding**: matched workbench and maintenance skill-add controls to agent specialty, auto-migrated legacy misconfigured `direct` events to `sharp`/`sheer` on load, and forwarded agent/cinema/potential/W-Engine levels in Drive Disc analysis.
+- **2026-12-06 — Featured default agent and Sunbringer skill-group alignment**: added `defaultAgentId` (currently Sunbringer) with one-time per-account switching, aligned Sunbringer's default skill groups, and preserved `orderSensitive` on maintenance save.
+- **2026-12-05 — Jufufu potential, Robin teammate Buffs, W-Engine fixes, and `finalDmgBonus`**: added an independent `finalDmgBonus` multiplier across all calculation/optimizer paths, updated Jufufu's 3.4 potential and Robin's teammate Buffs, corrected Starlight Aria's live R1–R5 values and Enka mapping, and defaulted teammate potential Buffs to max level when selected.
+- **2026-12-02 — Version 3.4 Drive Disc sets, live Sunbringer sync, and Scanner 1.0.53**: added the two Version 3.4 Drive Disc sets (Monument of the Star and Bloodwing Nocturne), integrated Scanner 1.0.53, and synced live 3.4 Sunbringer multipliers, W-Engine ID, Enka mapping, and optimizer tie-epsilon handling.
 
 Older release and implementation history is in the [archived summaries](docs/archive) and the [current changelog](docs/changelog.md).
 
