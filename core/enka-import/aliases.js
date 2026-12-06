@@ -28,6 +28,4 @@ export const WENGINE_ID_OVERRIDES = Object.freeze({
   "14143": "cloudcleave_radiance",
 })
 
-export const DRIVE_DISC_SET_NAME_ALIASES = Object.freeze({
-  "荆棘玫瑰": "棘刺玫瑰",
-})
+export const DRIVE_DISC_SET_NAME_ALIASES = Object.freeze({})

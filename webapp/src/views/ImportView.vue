@@ -12,6 +12,7 @@ import {
   useMessage,
 } from "naive-ui"
 import { ArrowLeftRight, ChevronRight, Eye, RefreshCw, RotateCcw, Upload, X } from "lucide-vue-next"
+import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import { useAccountStore } from "@/stores/account"
@@ -1108,6 +1109,8 @@ onBeforeUnmount(() => {
         </template>
       </NCard>
     </NModal>
+
+    <AccountSnapshotImportPanel @imported="refreshBindingAndUndo" />
   </section>
 </template>
 

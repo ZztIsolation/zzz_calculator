@@ -3,6 +3,7 @@ import { computed, inject, onMounted, onActivated, onDeactivated, onBeforeUnmoun
 import { routeLocationKey } from "vue-router"
 import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
 import { Ban, Download, FileText, LockKeyhole, Plus, Radar, Upload, X } from "lucide-vue-next"
+import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
@@ -21,7 +22,12 @@ import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { useAccountStore } from "@/stores/account"
-import { driveDiscReservationStateForLoadout, driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { isAccountSnapshotPayload } from "@core/account-import/index.js"
+import {
+  driveDiscReservationStateForLoadout,
+  driveDiscUsageStateForAgent,
+  resolveDriveDiscDisplaySetName,
+} from "@core/inventory-model.js"
 import { DRIVE_DISC_STORE_BUSY } from "@runtime/drive-disc-import-lock"
 import { DRIVE_DISC_STORAGE_TIMEOUT } from "@runtime/local-store.js"
 import { scanTelemetryPreferenceEnabled } from "@runtime/scan-telemetry"
@@ -115,6 +121,8 @@ const removeMissing = ref(false)
 const importError = ref("")
 const confirmRemoveMissingImport = ref(false)
 const pendingDangerImport = ref<"paste" | "">("")
+const showAccountSnapshot = ref(false)
+const accountSnapshotInitialText = ref("")
 
 const showScan = ref(false)
 
@@ -347,7 +355,7 @@ function driveDiscSetForDisc(disc: any) {
 }
 
 function driveDiscSetName(disc: any) {
-  return disc?.setName || labelOf(driveDiscSetForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(driveDiscSetForDisc(disc)))
 }
 
 function agentForId(agentId: string | null | undefined) {
@@ -1035,8 +1043,30 @@ const scannerErrorSecondaryLabel = computed(() => {
   return inventoryStore.scanHelperCanSelfUpdate ? "手动下载最新版" : "重新检测"
 })
 
+function openAccountSnapshot(initialText = "") {
+  accountSnapshotInitialText.value = initialText
+  showAccountSnapshot.value = true
+}
+
+function redirectSnapshotImportIfDetected(rawText: string): boolean {
+  try {
+    const parsed = JSON.parse(rawText)
+    if (isAccountSnapshotPayload(parsed)) {
+      showImport.value = false
+      importText.value = ""
+      importError.value = ""
+      openAccountSnapshot(rawText)
+      return true
+    }
+  } catch {
+    // Let normal JSON error reporting handle malformed JSON.
+  }
+  return false
+}
+
 async function previewImport() {
   importError.value = ""
+  if (redirectSnapshotImportIfDetected(importText.value)) return
   try {
     await inventoryStore.previewImportText(importText.value, removeMissing.value)
   } catch (error) {
@@ -1120,7 +1150,9 @@ async function previewFileImport(event: Event) {
   }
   importError.value = ""
   try {
-    importText.value = await file.text()
+    const text = await file.text()
+    if (redirectSnapshotImportIfDetected(text)) return
+    importText.value = text
     await inventoryStore.previewImportText(importText.value, removeMissing.value)
   } catch (error) {
     importError.value = error instanceof Error ? error.message : String(error)
@@ -1791,6 +1823,23 @@ function clearAllFilters() {
       </div>
     </template>
   </NModal>
+
+  <NModal
+    :show="showAccountSnapshot"
+    preset="card"
+    title="账号快照 JSON 导入与导出"
+    style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
+    @update:show="visible => { showAccountSnapshot = visible; if (!visible) accountSnapshotInitialText = '' }"
+  >
+    <AccountSnapshotImportPanel
+      :initial-text="accountSnapshotInitialText"
+      :show-undo="false"
+      compact
+      @imported="() => { showAccountSnapshot = false; accountSnapshotInitialText = '' }"
+    />
+  </NModal>
+
+  <AccountSnapshotImportPanel :show-undo="false" />
 
   <NDrawer
     :show="showScan"

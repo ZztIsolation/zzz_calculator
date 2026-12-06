@@ -4,6 +4,16 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-06 — 游戏数字 ID 映射底座、开放账号快照导入导出（含潜能）与「荆棘玫瑰」正名修复
+
+- 问题：驱动盘/音擎目录长期混用英文 slug、`zzz_wiki_*` 与 `scanner-set-*` 内部 ID，外部导出工具与未来本地抓包工具难以按游戏官方数字 ID 对接；本地 JSON 导入此前仅支持纯驱动盘，无法一键导入带影画、核心技、技能等级、潜能、音擎和穿戴驱动盘的完整代理人数据；此外 `zzz_wiki_2121` 在目录中被错录为「棘刺玫瑰」并在 [core/enka-import/aliases.js](../core/enka-import/aliases.js) 反向将正名「荆棘玫瑰」映射为错名（Issue #134）。
+- 变化：
+  - 将 [data/drive_disc_sets.json](../data/drive_disc_sets.json) 中 `zzz_wiki_2121` 正名为「荆棘玫瑰」，移除反向别名并经 `npm run update:enka-metadata` 重新生成 [data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)；在 [core/inventory-model.js](../core/inventory-model.js) 保留「棘刺玫瑰 → 荆棘玫瑰」向后兼容别名与 `resolveDriveDiscDisplaySetName`，前端展示与仓库搜索自动回正旧盘名称且不改写存量 IndexedDB 或驱动盘指纹。
+  - 新增 [core/game-id-mapping.js](../core/game-id-mapping.js) 并在 [backend/calculator.js](../backend/calculator.js) 与 [core/calculator-core.js](../core/calculator-core.js) 通过 catalog 统一向服务端、浏览器与 Pages 静态构建下发轻量 `gameIdMapping` 与派生 `gameIdIndex`；原有 `zzz-calculator-drive-disc-export` v1 导入新增支持数字 `setId` / `equipmentId` / `propertyId` 及未收录新套装 `game-set-<id>` 占位对齐，导出附加可选 `gameSetId`。
+  - 新增 [core/account-import/](../core/account-import/index.js) 实现 `zzz-calculator-account-snapshot` v1（规范见 [docs/import-format.md](import-format.md)）的解析、映射、多源对账（支持游戏实例 `uid` 原位更新与内容指纹去重）、角色局部配置合并（含 `potentialLevel` 与 `skillLevelMode: "base" | "effective"`）与数字 ID 快照导出；接入 [webapp/src/runtime/account-snapshot-import-transaction.ts](../webapp/src/runtime/account-snapshot-import-transaction.ts) 复用既有账号锁、两阶段持久化、失败回滚、中断恢复与一键撤销；新增 [AccountSnapshotImportPanel.vue](../webapp/src/components/AccountSnapshotImportPanel.vue) 挂入 [ImportView.vue](../webapp/src/views/ImportView.vue) 与 [DiscsView.vue](../webapp/src/views/DiscsView.vue)（仓库批量导入误传快照 JSON 时自动识别跳转）。
+- 关键边界：项目内部主键保持不变以零风险兼容存量浏览器数据、备份与驱动盘指纹；开放账号快照使用独立 `provenance.accountSnapshot`，不改写 Enka UID 绑定与 `provenance.enkaZzz`，不清空用户手工配置的队友、Buff、事件或敌人；`ZZZ-Scanner.Next` 的 OCR 字典更名保留到 Scanner 下次发版同步，当前计算器侧已通过兼容别名完全兜底。
+- 验证：本地完成未改动基线录制与修改后真实持久化浏览器升级回归（977 张真实扫描盘含 8 张旧名玫瑰盘、旧版 v1 导出回导、旧版个人备份恢复、451 张历史多账号库存往返），并运行 `npm test`、`npm run build:webapp`、`npm run build:pages` 及 Playwright E2E（含 `account-snapshot-import.e2e.ts`、`enka-import.e2e.ts`、`unified-drive-disc-import.e2e.ts`、`personal-backup.e2e.ts` 与 `layout.e2e.ts`）。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-06 — 锋御/命破自定义事件防误加直伤、存量自动转换与词条分析影画透传修复
 
 - 问题：工作台 [CalculationConfigModal.vue](../webapp/src/components/CalculationConfigModal.vue) 与维护页 [CalculationEventsEditor.vue](../webapp/src/components/maintenance/CalculationEventsEditor.vue) 的自定义事件按钮栏此前无条件展示创建普通直伤（`direct`）的「添加技能」按钮，排在「添加锐化 / 添加贯穿」之前；锋御（挽昼、克拉蕾）或命破（仪玄）用户排自定义轴时极易误点「添加技能」，导致主计算与驱动盘词条分析按普通攻击力直伤（暴击率 100% 封顶、不吃防御力、吃攻击力与爆伤）错误结算；此外 [core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 的 `scoreInput()` 漏传了 `agentLevel`、`cinemaLevel`、`potentialLevel` 与 `wEngineLevel`。

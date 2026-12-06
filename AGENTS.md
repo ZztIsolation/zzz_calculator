@@ -64,6 +64,7 @@ Vue 3 + 共享计算核心的绝区零工具：角色面板与伤害快照（含
 | [docs/catalog-maintenance.md](docs/catalog-maintenance.md) | 场地 Buff、Boss、音擎、套装的日常维护流程与必须同步的测试 |
 | [docs/frontend-layout-contract.md](docs/frontend-layout-contract.md) | 前端布局、响应式、主题、工作台与弹窗规则 |
 | [docs/local-data.md](docs/local-data.md) | 存储保护、账号与任务隔离、仓库分页与缓存、备份、导入撤销、结果缓存、扫描翻页 |
+| [docs/import-format.md](docs/import-format.md) | `zzz-calculator-account-snapshot` v1 开放账号快照导入导出 JSON 规范（游戏数字 ID） |
 | [docs/production-deployment-runbook.md](docs/production-deployment-runbook.md) | 发布流程、工作流门禁表、冻结与晋级 |
 | [deploy/production/README.md](deploy/production/README.md)、[RECOVERY.md](deploy/production/RECOVERY.md) | 部署控制面的安装与命令契约；发布失败后的有界恢复 |
 | [docs/changelog.md](docs/changelog.md) | 最近的变化记录（问题 / 变化 / 边界 / 验证）；更早条目在 `docs/archive/` |

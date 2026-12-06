@@ -18,6 +18,7 @@
 | [周期目录维护手册](catalog-maintenance.md) | 场地 Buff、Boss、音擎、套装的维护流程与必须同步的测试 | 角色建模 |
 | [布局契约](frontend-layout-contract.md) | 布局、响应式、主题、工作台与弹窗规则 | 保存与协议行为（见回归契约） |
 | [本地数据](local-data.md) | 存储保护、账号与任务隔离、仓库、备份、导入撤销、结果缓存、扫描翻页 | 路由与发布 |
+| [导入导出格式](import-format.md) | `zzz-calculator-account-snapshot` v1 开放账号快照 JSON 格式规范（游戏数字 ID） | 内部存储实现细节 |
 | [发布手册](production-deployment-runbook.md) | 发布流程、工作流门禁表、冻结与晋级 | 控制面安装细节 |
 | [管理器说明](../deploy/production/README.md)、[恢复手册](../deploy/production/RECOVERY.md) | 控制面安装与命令契约；失败后的有界恢复 | 常规发布清单 |
 | [变更日志](changelog.md) | 最近的变化：问题 / 变化 / 边界 / 验证 | 完整公式、类型声明、测试输出 |

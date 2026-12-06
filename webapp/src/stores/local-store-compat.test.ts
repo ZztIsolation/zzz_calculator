@@ -160,7 +160,7 @@ describe("local-store compatibility", () => {
       expect(migratedVow.setId).toBe("zzz_wiki_2116")
       expect(migratedVow.canonicalSetName).toEqual({ zhCN: "谶羽之誓" })
       expect(migratedThorn.setId).toBe("zzz_wiki_2121")
-      expect(migratedThorn.canonicalSetName).toEqual({ zhCN: "棘刺玫瑰" })
+      expect(migratedThorn.canonicalSetName).toEqual({ zhCN: "荆棘玫瑰" })
       expect(migrated.version).toBe(1)
       expect(migrated.updatedAt).toBe(persisted.updatedAt)
       expect(migrated.owners).toEqual(persisted.owners)
