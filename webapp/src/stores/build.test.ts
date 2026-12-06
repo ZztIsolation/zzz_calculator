@@ -2378,4 +2378,74 @@ describe("build store", () => {
     markDefaultAgentAppliedForMeta(meta, "default", catalog)
     expect(JSON.parse(localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)!).byOwner.default).toBe("sunbringer")
   })
+
+  it("auto-normalizes legacy misconfigured direct custom events to sharp for armorer and sheer for rupture agents", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+
+    store.applyAgentConfig("sunbringer", meta, {
+      damage: {
+        mode: "custom",
+        selectedEventId: "direct-1",
+        events: [
+          {
+            id: "direct-1",
+            kind: "direct",
+            skillRef: { agentSkillId: "sunbringer", categoryId: "basic", moveId: "move_1601004", rowId: "damage" },
+            critMode: "crit",
+            count: 2,
+            stunned: false,
+          },
+          {
+            id: "direct-2",
+            kind: "direct",
+            skillRef: { agentSkillId: "sunbringer", categoryId: "chain", moveId: "move_1601021", rowId: "damage" },
+            critMode: "expected",
+            count: 1,
+            stunned: true,
+          },
+        ],
+      },
+    })
+    expect(store.damageConfig.events.map((event: any) => event.kind)).toEqual(["sharp", "sharp"])
+    expect(store.damageConfig.events[0]).toMatchObject({
+      id: "direct-1",
+      kind: "sharp",
+      critMode: "sharpCrit",
+      count: 2,
+      stunned: false,
+      skillRef: { agentSkillId: "sunbringer", categoryId: "basic", moveId: "move_1601004", rowId: "damage" },
+    })
+    expect(store.damageConfig.events[1]).toMatchObject({
+      id: "direct-2",
+      kind: "sharp",
+      critMode: "expected",
+      count: 1,
+      stunned: true,
+    })
+
+    store.applyAgentConfig("yixuan", meta, {
+      damage: {
+        mode: "custom",
+        selectedEventId: "direct-1",
+        events: [{
+          id: "direct-1",
+          kind: "direct",
+          skillMultiplier: 250,
+          critMode: "expected",
+          count: 3,
+          stunned: true,
+        }],
+      },
+    })
+    expect(store.damageConfig.events[0]).toMatchObject({
+      id: "direct-1",
+      kind: "sheer",
+      skillMultiplier: 250,
+      critMode: "expected",
+      count: 3,
+      stunned: true,
+    })
+  })
 })

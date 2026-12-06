@@ -12,6 +12,7 @@ import {
 } from "@core/calculationSkillGroups.js"
 import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.js"
 import { normalizePotentialLevel } from "@core/potentialVision.js"
+import { normalizeSharpCritMode } from "@core/sharpDamage.js"
 import { normalizeSkillTargetsInValue } from "@core/skillTargets.js"
 import {
   createAnomalySourceSnapshot,
@@ -610,13 +611,17 @@ function normalizeDamageEvent(event: any, index = 0, fallbackStunned = true, age
       stunned,
     }
   }
-  const kind = ["direct", "sheer", "sharp", "anomaly", "disorder"].includes(event?.kind) ? event.kind : "direct"
+  const rawKind = ["direct", "sheer", "sharp", "anomaly", "disorder"].includes(event?.kind) ? event.kind : "direct"
+  const kind = rawKind === "direct"
+    ? (isArmorerAgent(agent) ? "sharp" : isRuptureAgent(agent) ? "sheer" : "direct")
+    : rawKind
   const fallback = defaultEvent(kind, `${kind}-${index + 1}`)
   const normalized = {
     ...fallback,
     ...clone(event ?? {}),
     id: String(event?.id ?? fallback.id),
     kind,
+    ...(kind === "sharp" ? { critMode: normalizeSharpCritMode(event?.critMode ?? fallback.critMode) } : {}),
     count: Math.max(0, numeric(event?.count, fallback.count ?? 1)),
     stunned,
   }

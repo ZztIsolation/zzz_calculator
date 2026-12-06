@@ -4,6 +4,13 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-06 — 锋御/命破自定义事件防误加直伤、存量自动转换与词条分析影画透传修复
+
+- 问题：工作台 [CalculationConfigModal.vue](../webapp/src/components/CalculationConfigModal.vue) 与维护页 [CalculationEventsEditor.vue](../webapp/src/components/maintenance/CalculationEventsEditor.vue) 的自定义事件按钮栏此前无条件展示创建普通直伤（`direct`）的「添加技能」按钮，排在「添加锐化 / 添加贯穿」之前；锋御（挽昼、克拉蕾）或命破（仪玄）用户排自定义轴时极易误点「添加技能」，导致主计算与驱动盘词条分析按普通攻击力直伤（暴击率 100% 封顶、不吃防御力、吃攻击力与爆伤）错误结算；此外 [core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 的 `scoreInput()` 漏传了 `agentLevel`、`cinemaLevel`、`potentialLevel` 与 `wEngineLevel`。
+- 变化：工作台与维护页的技能添加按钮按角色特性互斥展示——普通角色显示「添加技能」（`direct`）、命破角色仅显示「添加技能（贯穿）」（`sheer`）、锋御角色仅显示「添加技能（锐化）」（`sharp`），并在事件添加入口与维护页事件类型下拉（[CalculationEventFields.vue](../webapp/src/components/maintenance/CalculationEventFields.vue)）同步限制；[webapp/src/stores/build.ts](../webapp/src/stores/build.ts) 的 `normalizeDamageEvent` 在读取历史配置时自动将锋御误存的 `direct` 事件转为 `sharp`（同步归一 `critMode`）、将命破误存的 `direct` 事件转为 `sheer`，完整保留招式、倍率、次数与失衡开关；[core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 补齐 `agentLevel`/`cinemaLevel`/`potentialLevel`/`wEngineLevel` 透传；补充单测并同步 [webapp/e2e/layout.e2e.ts](../webapp/e2e/layout.e2e.ts)。
+- 关键边界：仅对锋御（`armorer`）与命破（`rupture`）的 `direct` 事件做自动转换，异常/紊乱/乱流/异放/耀变/技能组及其他特性角色不受影响。
+- 验证：本地运行 `npm run test:drive-disc-analysis`、聚焦 Vitest（`CalculationConfigModal.test.ts`、`build.test.ts`、`MaintenanceView.test.ts`）、`npm run build:webapp`、`npm run build:server`，并通过 PR CI 与 `Promote deploy` 全流程验收。
+
 ## 2026-12-06 — 默认展示最新主打角色（`defaultAgentId`）与按账号一次性切换
 
 - 问题：工作台默认选中角色此前固定回退到 `meta.displayAgents[0]`（叶瞬光），而 [webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 中仍残留着过时的 `claret`（克拉蕾）下拉置顶硬编码；且已访问过的老用户浏览器中已持久化 `currentAgentId`，网站更新推出新角色后无法自动看到新角色。
