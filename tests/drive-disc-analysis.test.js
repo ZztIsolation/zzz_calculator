@@ -229,3 +229,59 @@ assert.ok(
     highCritRateGain.points.every(point => point.absoluteGain === 0),
     "CRIT Rate should not gain damage after the effective rate is capped",
 )
+
+// Sunbringer sharp-damage analysis: CRIT DMG converts at 0.35x (one 4.8% roll = 0.7x of one 2.4% CRIT Rate roll),
+// DEF scales sharp damage while ATK does not, and cinemaLevel/levels pass through to baseline scoring.
+const sunbringerAgent = catalog.agentsMap.get("sunbringer")
+const sunbringerDiscs = [
+    disc("sd1", 1, { stat: "hpFlat", value: 2200 }, [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }, { stat: "defPct", value: 9.6 }]),
+    disc("sd2", 2, { stat: "atkFlat", value: 316 }, [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }]),
+    disc("sd3", 3, { stat: "defFlat", value: 184 }, [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }]),
+    disc("sd4", 4, { stat: "critDmg", value: 48 }, [{ stat: "critRate", value: 4.8 }, { stat: "defPct", value: 9.6 }]),
+    disc("sd5", 5, { stat: "penRatio", value: 24 }, [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }]),
+    disc("sd6", 6, { stat: "defPct", value: 48 }, [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }]),
+]
+const sunbringerBaseInput = {
+    agentId: "sunbringer",
+    agentLevel: 60,
+    coreSkillLevel: "F",
+    cinemaLevel: 0,
+    wEngineId: "zzz_wiki_2330",
+    wEngineLevel: 60,
+    wEngineModificationLevel: 1,
+    driveDiscs: sunbringerDiscs,
+    combatBuffs: {
+        activeBuffIds: ["agent:sunbringer.corePassive", "agent:sunbringer.additionalAbility", "wEngine:zzz_wiki_2330.self"],
+    },
+    damage: {
+        ...sunbringerAgent.defaultCalculationConfig,
+        target: { presetId: "normal-boss", defense: 953, levelCoefficient: 794, stunMultiplierPercent: 150 },
+    },
+    objective: "damage",
+}
+const sunbringerC0Baseline = calculateInCombatPanel(catalog, sunbringerBaseInput)
+const sunbringerC0Diffs = analyzeDriveDiscStatDiffs(catalog, sunbringerBaseInput)
+approx(sunbringerC0Diffs.baseline.finalDamage, finalDamage(sunbringerC0Baseline), "Sunbringer C0 analysis baseline matches full damage", 1e-3)
+const sunbringerCritRate = sunbringerC0Diffs.substatDiffs.find(item => item.stat === "critRate")
+const sunbringerCritDmg = sunbringerC0Diffs.substatDiffs.find(item => item.stat === "critDmg")
+assert.ok(sunbringerCritRate && sunbringerCritDmg, "Sunbringer sharp analysis should include CRIT Rate and CRIT DMG")
+approx(sunbringerCritDmg.absoluteDiff / sunbringerCritRate.absoluteDiff, 0.7, "One CRIT DMG roll must equal exactly 0.7x one CRIT Rate roll for Sunbringer", 1e-5)
+assert.equal(sunbringerC0Diffs.substatDiffs.some(item => item.stat === "atkPct" || item.stat === "atkFlat"), false, "ATK must not gain sharp damage for Sunbringer")
+assert.ok(sunbringerC0Diffs.substatDiffs.some(item => item.stat === "defPct" && item.absoluteDiff > 0), "DEF% must gain sharp damage for Sunbringer")
+
+const sunbringerC6Input = {
+    ...sunbringerBaseInput,
+    cinemaLevel: 6,
+    combatBuffs: {
+        activeBuffIds: [
+            ...sunbringerBaseInput.combatBuffs.activeBuffIds,
+            "agent:sunbringer.cinema.1",
+            "agent:sunbringer.cinema.4",
+            "agent:sunbringer.cinema.6",
+        ],
+    },
+}
+const sunbringerC6Baseline = calculateInCombatPanel(catalog, sunbringerC6Input)
+const sunbringerC6Diffs = analyzeDriveDiscStatDiffs(catalog, sunbringerC6Input)
+approx(sunbringerC6Diffs.baseline.finalDamage, finalDamage(sunbringerC6Baseline), "Sunbringer C6 analysis baseline must include cinemaLevel", 1e-3)
+assert.ok(sunbringerC6Diffs.baseline.finalDamage > sunbringerC0Diffs.baseline.finalDamage * 1.2, "Sunbringer C6 analysis baseline should reflect cinema bonuses")

@@ -548,7 +548,7 @@ test("administrator default-loop events remain reachable inside the modal", asyn
   }, viewportWidth <= 600 ? ".calculation-event-list" : ".calculation-master-sidebar")
   expect(lastEventIsVisible).toBe(true)
   if (viewportWidth > 600) {
-    await expect(sidebar.getByRole("button", { name: "添加技能", exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(sidebar.getByRole("button", { name: "添加技能（贯穿）", exact: true })).toBeInViewport({ ratio: 1 })
     const listMetrics = await eventList.evaluate(element => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight }))
     expect(listMetrics.scrollHeight).toBeLessThanOrEqual(listMetrics.clientHeight + 1)
   }

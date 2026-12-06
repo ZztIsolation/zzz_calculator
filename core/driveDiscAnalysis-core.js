@@ -104,8 +104,12 @@ function driveDiscSetCounts(driveDiscs = []) {
 function scoreInput(input = {}) {
     return {
         agentId: input.agentId,
+        ...(input.agentLevel !== undefined ? { agentLevel: input.agentLevel } : {}),
         coreSkillLevel: input.coreSkillLevel,
+        ...(input.cinemaLevel !== undefined ? { cinemaLevel: input.cinemaLevel } : {}),
+        ...(input.potentialLevel !== undefined ? { potentialLevel: input.potentialLevel } : {}),
         wEngineId: input.wEngineId,
+        ...(input.wEngineLevel !== undefined ? { wEngineLevel: input.wEngineLevel } : {}),
         wEngineModificationLevel: input.wEngineModificationLevel,
         combatBuffs: input.combatBuffs ?? input.combat ?? {},
         damage: input.damage,
