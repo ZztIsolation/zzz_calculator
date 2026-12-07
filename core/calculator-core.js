@@ -1,4 +1,5 @@
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
+import { buildGameIdIndex, compactGameIdMapping } from "./game-id-mapping.js"
 import { anomalyCritMultiplierForMode, anomalyDamageVariants, normalizeAnomalyCritMode, resolveAnomalyCritState, supportsAnomalyCrit } from "./anomalyCrit.js"
 import {
     damageSkillRowsWithGeneratedTotals,
@@ -8484,6 +8485,16 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
     }
 }
 
+function attachGameIdIndex(target) {
+    Object.defineProperty(target, "gameIdIndex", {
+        value: buildGameIdIndex(target.gameIdMapping ?? null, target),
+        enumerable: false,
+        configurable: true,
+        writable: true,
+    })
+    return target
+}
+
 export function normalizeCatalogPayload({
     agentsRaw = {},
     agentSkillsRaw = {},
@@ -8495,6 +8506,7 @@ export function normalizeCatalogPayload({
     statRulesRaw = {},
     exampleRaw = {},
     yeShunguangExampleRaw = {},
+    gameIdMappingRaw = null,
 } = {}) {
     const legacyCombatBuffs = legacyCombatBuffBuckets(combatBuffsRaw.buffs ?? [])
     const rawFieldBuffs = [
@@ -8546,13 +8558,20 @@ export function normalizeCatalogPayload({
         },
     }
 
+    const gameIdMapping = gameIdMappingRaw
+        ? compactGameIdMapping(gameIdMappingRaw, { catalog })
+        : null
+    if (gameIdMapping) {
+        catalog.gameIdMapping = gameIdMapping
+    }
+
     const maps = buildMaps(catalog)
     validateCatalogModeling(catalog)
-    return {
+    return attachGameIdIndex({
         ...catalog,
         ...visibleCatalogCollections(catalog),
         ...maps,
-    }
+    })
 }
 
 export function normalizeCatalog(catalog = {}) {
@@ -8560,11 +8579,11 @@ export function normalizeCatalog(catalog = {}) {
     catalog = { ...catalog, wEngines: migratedWEngines }
     const maps = buildMaps(catalog)
     validateCatalogModeling(catalog)
-    return {
+    return attachGameIdIndex({
         ...catalog,
         ...visibleCatalogCollections(catalog),
         ...maps,
-    }
+    })
 }
 
 export function buildMeta(catalog) {

@@ -1,4 +1,5 @@
 import { defineStore } from "pinia"
+import { useCatalogStore } from "@/stores/catalog"
 import {
   clearUserDriveDiscStore,
   deleteDriveDiscLoadout,
@@ -19,7 +20,7 @@ import {
   freezeDriveDiscInventoryImportPlan,
 } from "@runtime/drive-disc-import-transaction"
 import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
-import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "@core/driveDiscAnalysis-core.js"
 import { ScannerBridge } from "@runtime/scanner-bridge.js"
 import { loadScannerPreferences, saveScannerPreferences, type ScannerPreferences } from "@runtime/scanner-preferences"
@@ -391,6 +392,7 @@ export const useInventoryStore = defineStore("inventory", {
         return [
           disc.id,
           disc.setName,
+          resolveDriveDiscDisplaySetName(disc),
           disc.setId,
           disc.mainStat?.label,
           disc.mainStat?.stat,
@@ -643,7 +645,11 @@ export const useInventoryStore = defineStore("inventory", {
       return result.previous
     },
     async prepareCurrentAccountExport(now = new Date()) {
-      const payload = await exportCurrentUserDriveDiscs({ exportedAt: now.toISOString() })
+      const gameIdIndex = useCatalogStore().catalog?.gameIdIndex
+      const payload = await exportCurrentUserDriveDiscs({
+        exportedAt: now.toISOString(),
+        ...(gameIdIndex ? { gameIdIndex } : {}),
+      })
       const accountLabel = String(payload.sourceAccount?.label ?? "account")
       return {
         payload,
@@ -739,9 +745,11 @@ export const useInventoryStore = defineStore("inventory", {
       }
     },
     async createFrozenImportPlan(draft: any) {
+      const gameIdIndex = useCatalogStore().catalog?.gameIdIndex
       const inventoryPlan = await planScannerExportImport(clone(draft.payload), {
         ...clone(draft.options),
         resolutions: clone(draft.resolutions ?? {}),
+        ...(gameIdIndex ? { gameIdIndex } : {}),
       })
       if (draft.options.ownerId && !inventoryPlan.currentStore.owners.some((owner: any) => owner.id === draft.options.ownerId)) {
         throw new Error("本次扫描的目标账号已不存在，扫描结果已保留，未写入其他账号。")

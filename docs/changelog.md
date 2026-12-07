@@ -4,6 +4,16 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-07 — 游戏数字 ID 映射底座、开放账号快照导入导出（含潜能）与「荆棘玫瑰」正名修复
+
+- 问题：驱动盘/音擎目录长期混用英文 slug、`zzz_wiki_*` 与 `scanner-set-*` 内部 ID，外部导出工具与未来本地抓包工具难以按游戏官方数字 ID 对接；本地 JSON 导入此前仅支持纯驱动盘，无法一键导入带影画、核心技、技能等级、潜能、音擎和穿戴驱动盘的完整代理人数据；此外 `zzz_wiki_2121` 在目录中被错录为「棘刺玫瑰」并在 [core/enka-import/aliases.js](../core/enka-import/aliases.js) 反向将正名「荆棘玫瑰」映射为错名（Issue #134）。
+- 变化：
+  - 将 [data/drive_disc_sets.json](../data/drive_disc_sets.json) 中 `zzz_wiki_2121` 正名为「荆棘玫瑰」，移除反向别名并经 `npm run update:enka-metadata` 重新生成 [data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)；在 [core/inventory-model.js](../core/inventory-model.js) 保留「棘刺玫瑰 → 荆棘玫瑰」向后兼容别名与 `resolveDriveDiscDisplaySetName`，前端展示与仓库搜索自动回正旧盘名称且不改写存量 IndexedDB 或驱动盘指纹；同步 [scripts/production-storage-roundtrip.mjs](../scripts/production-storage-roundtrip.mjs) 对旧名 `棘刺玫瑰` 迁移后目标名 `荆棘玫瑰` 的校验断言。
+  - 新增 [core/game-id-mapping.js](../core/game-id-mapping.js) 并在 [backend/calculator.js](../backend/calculator.js)（通过 `loadEnkaMappingSnapshot` 优先读取生产打包的 `backend/enka_zzz_mapping.runtime.json` 并回退 `data/enka_zzz_mapping.json`）与 [core/calculator-core.js](../core/calculator-core.js) 通过 catalog 统一向服务端、浏览器与 Pages 静态构建下发轻量 `gameIdMapping` 与派生 `gameIdIndex`；原有 `zzz-calculator-drive-disc-export` v1 导入新增支持数字 `setId` / `equipmentId` / `propertyId` 及未收录新套装 `game-set-<id>` 占位对齐，导出附加可选 `gameSetId`。
+  - 新增 [core/account-import/](../core/account-import/index.js) 实现 `zzz-calculator-account-snapshot` v1（规范见 [docs/import-format.md](import-format.md)，音擎字段对齐游戏内术语：`phase` 1–5 精炼/叠影、`modification` 0–5 突破等级）的解析、映射、多源对账（支持游戏实例 `uid` 原位更新与内容指纹去重）、角色局部配置合并（含 `potentialLevel` 与 `skillLevelMode: "base" | "effective"`）与数字 ID 快照导出；接入 [webapp/src/runtime/account-snapshot-import-transaction.ts](../webapp/src/runtime/account-snapshot-import-transaction.ts) 复用既有账号锁、两阶段持久化、失败回滚、中断恢复与一键撤销；新增 [AccountSnapshotImportPanel.vue](../webapp/src/components/AccountSnapshotImportPanel.vue) 挂入 [ImportView.vue](../webapp/src/views/ImportView.vue) 与 [DiscsView.vue](../webapp/src/views/DiscsView.vue)（仓库批量导入误传快照 JSON 时自动识别跳转）。
+- 关键边界：项目内部主键保持不变以零风险兼容存量浏览器数据、备份与驱动盘指纹；开放账号快照使用独立 `provenance.accountSnapshot`，不改写 Enka UID 绑定与 `provenance.enkaZzz`，不清空用户手工配置的队友、Buff、事件或敌人；`ZZZ-Scanner.Next` 的 OCR 字典更名保留到 Scanner 下次发版同步，当前计算器侧已通过兼容别名完全兜底；`koleda.potential.demolition_operation` 字段问题独立后续跟进。
+- 验证：本地完成未改动基线录制与修改后真实持久化浏览器升级回归（977 张真实扫描盘含 8 张旧名玫瑰盘、旧版 v1 导出回导、旧版个人备份恢复、451 张历史多账号库存往返），并运行 `npm test`、合并 `origin/main` 后的聚焦回归与部署门禁校验、`npm run build:server` 生产产物打包以及 Playwright E2E（含 `account-snapshot-import.e2e.ts`、`enka-import.e2e.ts`、`unified-drive-disc-import.e2e.ts`、`personal-backup.e2e.ts` 与 `layout.e2e.ts`）。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-06 — 3.4 版本全部危局/防卫战场地 Buff 与危局三期 Boss 敌情入库（未开期默认隐藏）
 
 - 问题：系统目录此前停留在 3.3 第三期危局强袭战（2026-11-20 至 2026-12-02），缺少已于 2026-12-02 上线的 3.4 第一期危局强袭战场地 Buff 与 Boss 敌情，且 [core/maintenanceValidation.js](../core/maintenanceValidation.js) 的场地 Buff 版本白名单 `FIELD_BUFF_GAME_VERSIONS` 尚未包含 `"3.4"`；同时需要提前预录入 3.4 其余两期危局与三期防卫战内容并在开放前保持隐藏，不影响工作台默认选中当期。

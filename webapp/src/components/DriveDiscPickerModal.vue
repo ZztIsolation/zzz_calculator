@@ -13,7 +13,7 @@ import {
 } from "@/utils/driveDiscProvenance"
 import { driveDiscAdditionalRollText, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
 import { formatStoredStatValue, labelOf, storedStatLabel } from "@/utils/format"
-import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -146,7 +146,7 @@ function setForDisc(disc: any) {
 }
 
 function setName(disc: any) {
-  return disc?.setName || labelOf(setForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(setForDisc(disc)))
 }
 
 function statText(stat: any) {

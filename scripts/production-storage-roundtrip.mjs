@@ -456,7 +456,7 @@ function assertCanonicalSetMigration(store) {
         assert.deepEqual(byId.get(id)?.canonicalSetName, { zhCN: "谶羽之誓" })
     }
     assert.equal(byId.get("cicd-thorn-disc")?.setId, "zzz_wiki_2121")
-    assert.deepEqual(byId.get("cicd-thorn-disc")?.canonicalSetName, { zhCN: "棘刺玫瑰" })
+    assert.deepEqual(byId.get("cicd-thorn-disc")?.canonicalSetName, { zhCN: "荆棘玫瑰" })
     assert.equal(byId.get("cicd-unknown-disc")?.setId, "scanner-set-future")
     assert.equal(byId.get("cicd-unknown-disc")?.canonicalSetName, undefined)
     assert.equal(byId.get("cicd-custom-disc")?.setId, "custom-set-preserve")
@@ -544,7 +544,7 @@ async function inspectCandidateCatalog(page) {
         const catalog = await response.json()
         const sets = Array.isArray(catalog.driveDiscSets) ? catalog.driveDiscSets : []
         const checked = []
-        for (const [id, name] of [["zzz_wiki_2116", "谶羽之誓"], ["zzz_wiki_2121", "棘刺玫瑰"]]) {
+        for (const [id, name] of [["zzz_wiki_2116", "谶羽之誓"], ["zzz_wiki_2121", "荆棘玫瑰"]]) {
             const set = sets.find(item => item?.id === id)
             if (!set || set?.name?.zhCN !== name || !set?.images?.icon) {
                 throw new Error(`Catalog set ${id} is incomplete`)

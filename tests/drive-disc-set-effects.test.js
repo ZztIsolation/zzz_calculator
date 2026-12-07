@@ -369,7 +369,7 @@ for (const setId of Object.keys(expectedFourPieceRules)) {
 }
 
 const thornSet = catalog.driveDiscSetsMap.get("zzz_wiki_2121")
-assert.equal(thornSet.name.zhCN, "棘刺玫瑰")
+assert.equal(thornSet.name.zhCN, "荆棘玫瑰")
 assert.ok(existsSync(path.join(rootDir, "webapp", "public", thornSet.images.icon)), "Thorned Rose local icon should exist")
 assert.deepEqual(thornSet.twoPiece.effects.map(rule => [rule.stat, rule.value, rule.mode]), [["defPct", 16, "pct"]])
 assert.deepEqual(thornSet.fourPiece.selfBuff.effects.map(rule => [

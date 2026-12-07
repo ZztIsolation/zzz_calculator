@@ -1,7 +1,11 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { normalizeCatalogPayload } from "../core/calculator-core.js"
+import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
+
+const backendDir = path.dirname(fileURLToPath(import.meta.url))
 
 export {
     buildMeta,
@@ -20,6 +24,15 @@ async function readJson(filePath) {
     return JSON.parse(text)
 }
 
+async function readOptionalGameIdMapping(dataDir) {
+    try {
+        return await loadEnkaMappingSnapshot(backendDir, dataDir)
+    } catch (error) {
+        if (error?.code === "ENOENT") return null
+        throw error
+    }
+}
+
 export async function loadCatalog(dataDir, exampleDir) {
     const [
         agentsRaw,
@@ -32,6 +45,7 @@ export async function loadCatalog(dataDir, exampleDir) {
         statRulesRaw,
         exampleRaw,
         yeShunguangExampleRaw,
+        gameIdMappingRaw,
     ] = await Promise.all([
         readJson(path.join(dataDir, "agents.json")),
         readJson(path.join(dataDir, "agent_skills.json")),
@@ -43,6 +57,7 @@ export async function loadCatalog(dataDir, exampleDir) {
         readJson(path.join(dataDir, "stat_rules.json")),
         readJson(path.join(exampleDir, "out_of_combat_panel.example.json")),
         readJson(path.join(exampleDir, "ye_shunguang_panel.example.json")),
+        readOptionalGameIdMapping(dataDir),
     ])
 
     return normalizeCatalogPayload({
@@ -56,6 +71,7 @@ export async function loadCatalog(dataDir, exampleDir) {
         statRulesRaw,
         exampleRaw,
         yeShunguangExampleRaw,
+        gameIdMappingRaw,
     })
 }
 

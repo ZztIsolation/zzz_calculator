@@ -47,6 +47,10 @@
 - IndexedDB 可用时应用读写 IndexedDB，不读取 localStorage fallback；因此“坏 fallback 时拒绝完整备份导出、恢复时保留原始字符串”只适用于 fallback 模式（IndexedDB 不可用）。IndexedDB 模式中 fallback 里的旧原串不会被读取，也不进入备份。
 - 存在可恢复的 `personalDataRestore` 日志时，设置页的“清除网页数据”会被拒绝，必须刷新完成恢复后才能清除；存储本身不可读时清除仍然可用，作为读不到数据时的显式逃生入口。
 
+## 账号快照开放导入导出
+
+除原有驱动盘导出（`zzz-calculator-drive-disc-export` v1，保留全部字段并附加可选 `gameSetId`）和在线 Enka 展柜导入外，`/import` 与 `/discs` 提供基于游戏官方数字 ID 的 `zzz-calculator-account-snapshot` v1 导入导出面板（字段规范见[账号快照开放导入导出格式](import-format.md)）。导入通过既有账号级写入锁、跨存储两阶段事务与撤销日志落盘，仅更新角色练度（含潜能）、音擎与穿戴配装，保留用户自定义 Buff、伤害事件、敌人配置及 Enka UID 绑定；驱动盘同时支持游戏实例 `uid` 原位更新与内容指纹去重，未收录数字套装以 `game-set-<id>` 暂存并在目录更新后自动对齐。
+
 ## 撤销普通导入
 
 入口为“驱动盘 → 撤销上次导入”。只保留当前账号最近一次成功 JSON / 扫描导入的撤销记录，复用既有导入事务构造反向事务。撤销记录保存反向快照与导入后状态指纹，不保存导入后的完整副本；预览和确认都会用指纹检查数据是否变化，确认阶段继续复用既有锁、回滚与中断恢复。
@@ -78,7 +82,9 @@ Scanner 1.0.53 基于 1.0.52 新增 3.4 驱动盘（星之碑、赤翼夜曲）O
 - `webapp/src/runtime/personal-backup-indexeddb.test.ts`：IndexedDB 后端的恢复日志写入与清理、刷新时恢复中断日志、失败回滚，以及存在日志时拒绝清除数据。
 - `webapp/e2e/personal-backup.e2e.ts`：真实浏览器中的完整备份导出与恢复流程。
 - `webapp/src/runtime/drive-disc-import-transaction.test.ts`：普通导入撤销的账号隔离、指纹变化、连续导入、切角色、回退与中断恢复。
-- `node tests/drive-disc-import.test.js`：套装编号迁移幂等。
+- `node tests/drive-disc-import.test.js`：套装编号迁移幂等与旧名别名兼容。
+- `node tests/game-id-mapping.test.js`、`node tests/account-snapshot-import.test.js`：游戏数字 ID 双向映射、未知新套装占位对齐、开放账号快照解析/映射/多源合并/导出往返。
+- `webapp/src/runtime/account-snapshot-import-transaction.test.ts`、`webapp/e2e/account-snapshot-import.e2e.ts`：账号快照两阶段事务、失败回滚、中断恢复、撤销与真实浏览器端到端流程。
 - `webapp/src/stores/local-store-indexeddb-compat.test.ts`：重复读取不写回、读取后的账号隔离。
 - `webapp/src/stores/inventory-cache.test.ts`：缓存复用、刷新、写入失效、失败和请求/账号隔离。
 - `webapp/src/views/DiscsView.test.ts`：默认 5 张、切换 50 张与页大小记忆、全量搜索、标签页可见时重读、代理人过滤、未知/公共角色、保存后显示对应预设。

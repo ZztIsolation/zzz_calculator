@@ -267,7 +267,7 @@ describe("local-store IndexedDB compatibility", () => {
     expect(migratedVow.setId).toBe("zzz_wiki_2116")
     expect(migratedVow.canonicalSetName).toEqual({ zhCN: "谶羽之誓" })
     expect(migrated.driveDiscs.find((disc: any) => disc.id === "indexeddb-thorn-disc")?.canonicalSetName)
-      .toEqual({ zhCN: "棘刺玫瑰" })
+      .toEqual({ zhCN: "荆棘玫瑰" })
     expect(migrated.version).toBe(1)
     expect(migrated.updatedAt).toBe(persisted.updatedAt)
     expect(migrated.owners).toEqual(persisted.owners)

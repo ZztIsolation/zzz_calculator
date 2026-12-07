@@ -82,6 +82,8 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:enka-proxy",
         "test:enka-server",
         "test:enka-import",
+        "test:game-id-mapping",
+        "test:account-snapshot-import",
         "test:webapp",
     ],
 })
