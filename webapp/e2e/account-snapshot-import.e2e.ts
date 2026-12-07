@@ -97,6 +97,14 @@ async function readInventoryStore(page: Page) {
 }
 
 test("imports numeric-ID account snapshot end-to-end, calculates, persists, exports, and undoes cleanly", async ({ page }) => {
+  const consoleErrors: string[] = []
+  const pageErrors: string[] = []
+  page.on("pageerror", err => pageErrors.push(String(err)))
+  page.on("console", msg => {
+    if (msg.type() === "error" && !msg.text().includes("ERR_CONNECTION_REFUSED")) {
+      consoleErrors.push(msg.text())
+    }
+  })
   await mockAppConfig(page)
   await page.goto("/import", { waitUntil: "networkidle" })
   await expect(page.getByRole("heading", { name: "展柜数据导入" })).toBeVisible()
@@ -169,6 +177,8 @@ test("imports numeric-ID account snapshot end-to-end, calculates, persists, expo
   const snapshotModal = page.locator(".n-modal").filter({ hasText: "账号快照 JSON 导入与导出" })
   await expect(snapshotModal).toBeVisible()
   await expect(snapshotModal).toContainText("新增盘 3")
+  expect(pageErrors).toEqual([])
+  expect(consoleErrors).toEqual([])
 })
 
 test("renders account snapshot import cleanly on narrow mobile viewport without horizontal overflow", async ({ page }) => {

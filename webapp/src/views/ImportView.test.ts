@@ -1105,4 +1105,21 @@ describe("ImportView", () => {
     resolveApply({ transactionId: "tx" })
     await flushPromises()
   })
+
+  it("refreshes Enka binding and undo state cleanly when AccountSnapshotImportPanel emits an imported payload", async () => {
+    mocks.hasCommittedEnkaUndo.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const wrapper = mountView()
+    await flushPromises()
+    expect(button(wrapper, "撤销上次导入").attributes("disabled")).toBeUndefined()
+
+    const panel = wrapper.findComponent({ name: "AccountSnapshotImportPanel" })
+    expect(panel.exists()).toBe(true)
+    mocks.currentEnkaBinding.mockClear()
+    panel.vm.$emit("imported", { transactionId: "snap-tx-1", ownerId: "default", kind: "account-snapshot" })
+    await flushPromises()
+
+    expect(mocks.currentEnkaBinding).toHaveBeenCalledOnce()
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenLastCalledWith("default")
+    expect(wrapper.text()).not.toContain("撤销上次导入")
+  })
 })

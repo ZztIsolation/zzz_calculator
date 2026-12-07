@@ -1763,6 +1763,7 @@ export const useBuildStore = defineStore("build", {
         const input = this.buildInput(catalog, meta, driveDiscs, options)
         const outOfCombat = calculateOutOfCombatPanel(catalog, input)
         const result = calculateInCombatPanel(catalog, input)
+        const previousSnapshot = this.lastAnomalySourceSnapshot
         const anomalySourceSnapshot = createAnomalySourceSnapshot({
           agentId: this.agentId,
           agentLevel: this.agentLevel,
@@ -1771,6 +1772,13 @@ export const useBuildStore = defineStore("build", {
           buffTotals: result?.inCombat?.buffTotals,
           sourceConfigHash: configFingerprint(input),
         })
+        if (previousSnapshot && anomalySourceSnapshot) {
+          const { capturedAt: previousCapturedAt, ...previousBody } = previousSnapshot
+          const { capturedAt: _nextCapturedAt, ...nextBody } = anomalySourceSnapshot
+          if (previousCapturedAt && JSON.stringify(previousBody) === JSON.stringify(nextBody)) {
+            anomalySourceSnapshot.capturedAt = previousCapturedAt
+          }
+        }
         this.outOfCombat = outOfCombat
         this.result = result
         this.lastAnomalySourceSnapshot = anomalySourceSnapshot

@@ -218,6 +218,10 @@ async function refreshBindingAndUndo(expectedOwnerId = ownerId.value || accountS
   canUndo.value = nextCanUndo
 }
 
+function handleAccountSnapshotImported() {
+  void refreshBindingAndUndo().catch(() => {})
+}
+
 let accountContextGeneration = 0
 
 async function initializeAccountContext(options: { preserveNotice?: boolean } = {}) {
@@ -1110,7 +1114,7 @@ onBeforeUnmount(() => {
       </NCard>
     </NModal>
 
-    <AccountSnapshotImportPanel @imported="refreshBindingAndUndo" />
+    <AccountSnapshotImportPanel @imported="handleAccountSnapshotImported" />
   </section>
 </template>
 

@@ -2448,4 +2448,25 @@ describe("build store", () => {
       stunned: true,
     })
   })
+
+  it("preserves lastAnomalySourceSnapshot.capturedAt when repeated calculate produces identical snapshot content", async () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
+    const catalog = await loadCalculatorContext(repoRoot)
+    const meta = buildMeta(catalog)
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-07T10:00:00.000Z"))
+      const store = useBuildStore()
+      store.initialize(catalog, meta)
+      store.calculate(catalog, meta, [])
+      const firstCapturedAt = store.lastAnomalySourceSnapshot?.capturedAt
+      expect(firstCapturedAt).toBe("2026-12-07T10:00:00.000Z")
+
+      vi.setSystemTime(new Date("2026-12-07T10:05:00.000Z"))
+      store.calculate(catalog, meta, [])
+      expect(store.lastAnomalySourceSnapshot?.capturedAt).toBe("2026-12-07T10:00:00.000Z")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
