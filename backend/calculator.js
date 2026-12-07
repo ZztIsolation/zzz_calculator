@@ -1,7 +1,11 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { normalizeCatalogPayload } from "../core/calculator-core.js"
+import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
+
+const backendDir = path.dirname(fileURLToPath(import.meta.url))
 
 export {
     buildMeta,
@@ -20,9 +24,9 @@ async function readJson(filePath) {
     return JSON.parse(text)
 }
 
-async function readOptionalJson(filePath) {
+async function readOptionalGameIdMapping(dataDir) {
     try {
-        return await readJson(filePath)
+        return await loadEnkaMappingSnapshot(backendDir, dataDir)
     } catch (error) {
         if (error?.code === "ENOENT") return null
         throw error
@@ -53,7 +57,7 @@ export async function loadCatalog(dataDir, exampleDir) {
         readJson(path.join(dataDir, "stat_rules.json")),
         readJson(path.join(exampleDir, "out_of_combat_panel.example.json")),
         readJson(path.join(exampleDir, "ye_shunguang_panel.example.json")),
-        readOptionalJson(path.join(dataDir, "enka_zzz_mapping.json")),
+        readOptionalGameIdMapping(dataDir),
     ])
 
     return normalizeCatalogPayload({
