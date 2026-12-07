@@ -306,18 +306,18 @@ function parseWEngineEntry(rawItem, context, { requireId = true } = {}) {
   if (rawItem.level != null && rawItem.level !== "" && level == null) {
     throw new Error(`${context}.level 必须为 0 到 60 的整数。`)
   }
-  const rawModification = rawItem.modification ?? rawItem.modificationLevel ?? rawItem.refinement
-  const modificationLevel = rawModification != null && rawModification !== ""
-    ? boundedInteger(rawModification, 1, 5)
+  const rawPhase = rawItem.phase ?? rawItem.refinement
+  const modificationLevel = rawPhase != null && rawPhase !== ""
+    ? boundedInteger(rawPhase, 1, 5)
     : null
-  if (rawModification != null && rawModification !== "" && modificationLevel == null) {
-    throw new Error(`${context}.modification 必须为 1 到 5 的整数。`)
+  if (rawPhase != null && rawPhase !== "" && modificationLevel == null) {
+    throw new Error(`${context}.phase 必须为 1 到 5 的整数。`)
   }
-  const phase = rawItem.phase != null && rawItem.phase !== ""
-    ? boundedInteger(rawItem.phase, 0, 5)
+  const modification = rawItem.modification != null && rawItem.modification !== ""
+    ? boundedInteger(rawItem.modification, 0, 5)
     : null
-  if (rawItem.phase != null && rawItem.phase !== "" && phase == null) {
-    throw new Error(`${context}.phase 必须为 0 到 5 的整数。`)
+  if (rawItem.modification != null && rawItem.modification !== "" && modification == null) {
+    throw new Error(`${context}.modification 必须为 0 到 5 的整数。`)
   }
 
   return {
@@ -327,7 +327,8 @@ function parseWEngineEntry(rawItem, context, { requireId = true } = {}) {
     internalWEngineId,
     level,
     modificationLevel,
-    phase,
+    phase: modificationLevel,
+    modification,
     locked: typeof rawItem.locked === "boolean" ? rawItem.locked : null,
   }
 }

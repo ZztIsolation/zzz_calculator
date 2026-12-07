@@ -75,15 +75,15 @@
   "uid": "2001",
   "wEngineId": 14143,
   "level": 60,
-  "phase": 5,
-  "modification": 1,
+  "modification": 5,
+  "phase": 1,
   "locked": true
 }
 ```
 
 - `id`（必填）：本文件内唯一引用键。
 - `wEngineId`（必填）：官方音擎数字 ID（例如 `14143` 云霓孤光）。
-- `level`（可选，`0..60`）、`modification`（可选，精炼 `1..5`）、`phase`（可选，突破 `0..5`）、`locked`（可选）。
+- `level`（可选，`0..60`）、`modification`（可选，突破 `0..5`）、`phase`（可选，精炼/升星 `1..5`）、`locked`（可选）。
 
 ## 4. 代理人 `agents[]`
 
@@ -118,7 +118,7 @@
 - `potential`（可选）：潜能等级非负整数；无潜能系统角色传入正数时忽略并提示，超过角色上限时自动夹紧并提示，省略时保留原值。
 - `skills`（可选）：`{ basic?, dodge?, assist?, special?, chain? }`，缺项保留原值。
 - `equipped`（可选）：
-  - 音擎支持通过 `wEngineRef` 引用顶层 `wEngines[].id`（或 `uid`），也支持直接内联 `wEngine: { wEngineId, level?, modification? }`；未收录的音擎跳过并保留原音擎。
+  - 音擎支持通过 `wEngineRef` 引用顶层 `wEngines[].id`（或 `uid`），也支持直接内联 `wEngine: { wEngineId, level?, modification?, phase? }`；未收录的音擎跳过并保留原音擎。
   - `driveDiscRefs`：按槽位 `"1".."6"` 引用顶层 `driveDiscs[].id`（或 `uid`）；同一张盘不得同时分配给多个角色，槽位必须与盘体一致。
 
 ## 5. 覆盖与保留边界

@@ -128,7 +128,7 @@ export function createAccountSnapshotExport({
         wEngineId: wEngineGid ?? wEngineInternalId,
         ...(Number.isInteger(Number(config.wEngineLevel)) ? { level: Number(config.wEngineLevel) } : {}),
         ...(Number.isInteger(Number(config.wEngineModificationLevel))
-          ? { modification: Number(config.wEngineModificationLevel) }
+          ? { phase: Number(config.wEngineModificationLevel) }
           : {}),
       }
     }

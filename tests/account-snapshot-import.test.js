@@ -66,7 +66,7 @@ const sampleBase = {
     },
   ],
   wEngines: [
-    { id: "we-1", uid: "5001", wEngineId: 14109, level: 60, phase: 5, modification: 2, locked: true },
+    { id: "we-1", uid: "5001", wEngineId: 14109, level: 60, modification: 5, phase: 2, locked: true },
   ],
   agents: [
     {
@@ -91,7 +91,7 @@ const sampleBase = {
       skillLevelMode: "effective",
       skills: { basic: 16, special: 15, chain: 16 },
       equipped: {
-        wEngine: { wEngineId: 99999, level: 60, modification: 1 }, // uncatalogued wEngine -> warning & keep original
+        wEngine: { wEngineId: 99999, level: 60, modification: 5, phase: 1 }, // uncatalogued wEngine -> warning & keep original
       },
     },
     {
@@ -428,7 +428,46 @@ assert.ok(exportedS11, "exported agent must use numeric game agentId 1041")
 assert.equal(exportedS11.potential, 3)
 assert.equal(exportedS11.mindscape, 3)
 assert.equal(exportedS11.equipped.wEngine.wEngineId, 14109)
+assert.equal(exportedS11.equipped.wEngine.phase, 2, "exported W-Engine refinement must use official 'phase' field")
+assert.equal(exportedS11.equipped.wEngine.modification, undefined, "exported W-Engine must not confuse refinement with 'modification'")
 assert.equal(Object.keys(exportedS11.equipped.driveDiscRefs).length, 2)
+
+// Verify modification (ascension 0..5) alone must NOT overwrite refinement (phase 1..5)
+const ascensionOnlyPlan = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: {
+    version: 2,
+    currentOwnerId: "default",
+    byOwner: {
+      default: {
+        currentAgentId: "soldier_11",
+        byAgent: {
+          soldier_11: {
+            wEngineId: "hailfall_star_palace",
+            wEngineLevel: 60,
+            wEngineModificationLevel: 3,
+          },
+        },
+      },
+    },
+  },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    agents: [{
+      agentId: 1041,
+      equipped: { wEngine: { wEngineId: 14109, level: 60, modification: 5 } },
+    }],
+  },
+  catalog,
+})
+assert.equal(
+  ascensionOnlyPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.wEngineModificationLevel,
+  3,
+  "W-Engine 'modification' (ascension) must never overwrite refinement when 'phase' is omitted",
+)
 
 const createdCopy = createAccount(createEmptyInventoryStore(), { id: "copy", label: "回导测试号" })
 const roundTripStore = createdCopy.nextStore
@@ -506,6 +545,18 @@ const badPayloads = [
     version: 1,
     agents: [{ agentId: 1041, mindscape: 7 }],
   }, /mindscape 必须为 0 到 6/],
+  [{
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: 1,
+    driveDiscs: [],
+    wEngines: [{ id: "bad-phase", wEngineId: 14109, phase: 0 }],
+  }, /phase 必须为 1 到 5/],
+  [{
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: 1,
+    driveDiscs: [],
+    wEngines: [{ id: "bad-mod", wEngineId: 14109, modification: 6 }],
+  }, /modification 必须为 0 到 5/],
 ]
 for (const [bad, pattern] of badPayloads) {
   assert.throws(() => parseAccountSnapshot(bad, { gameIdIndex: index }), pattern)

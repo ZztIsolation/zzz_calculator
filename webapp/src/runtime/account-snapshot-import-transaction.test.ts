@@ -110,7 +110,7 @@ const sampleSnapshot = {
       potential: 4,
       skills: { basic: 11, special: 12 },
       equipped: {
-        wEngine: { wEngineId: 14109, level: 60, modification: 2 },
+        wEngine: { wEngineId: 14109, level: 60, modification: 5, phase: 2 },
         driveDiscRefs: { "1": "disc-1" },
       },
     },

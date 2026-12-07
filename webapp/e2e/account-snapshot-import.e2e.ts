@@ -39,7 +39,7 @@ const snapshotPayload = {
     },
   ],
   wEngines: [
-    { id: "e2e-we-1", uid: "we-u-1", wEngineId: 14109, level: 60, modification: 2 },
+    { id: "e2e-we-1", uid: "we-u-1", wEngineId: 14109, level: 60, modification: 5, phase: 2 },
   ],
   agents: [
     {
@@ -143,7 +143,7 @@ test("imports numeric-ID account snapshot end-to-end, calculates, persists, expo
   expect(exported.format).toBe("zzz-calculator-account-snapshot")
   expect(exported.version).toBe(1)
   expect(exported.driveDiscs).toHaveLength(3)
-  expect(exported.agents.some((a: any) => a.agentId === 1041 && a.potential === 3)).toBe(true)
+  expect(exported.agents.some((a: any) => a.agentId === 1041 && a.potential === 3 && a.equipped?.wEngine?.phase === 2)).toBe(true)
 
   // Visit /discs after reload and confirm canonical name 荆棘玫瑰 is rendered
   await page.goto("/discs", { waitUntil: "networkidle" })
