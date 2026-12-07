@@ -64,10 +64,10 @@ describe("browser optimizer worker", () => {
   })
 
   it("caps parallelism and keeps explicit serial mode", async () => {
-    expect(runtime.options.maxWorkerCount).toBe(4)
+    expect(runtime.options.maxWorkerCount).toBe(8)
     expect(typeof runtime.options.runParallel).toBe("function")
     await start({ input: { settings: { workerCount: 12 } } })
-    expect(runtime.createJob.mock.calls[0]?.[2].settings).toMatchObject({ workerCount: 4, disableParallel: false })
+    expect(runtime.createJob.mock.calls[0]?.[2].settings).toMatchObject({ workerCount: 8, disableParallel: false })
     await start({ input: { settings: { disableParallel: true } } })
     expect(runtime.createJob.mock.calls[1]?.[2].settings.disableParallel).toBe(true)
   })

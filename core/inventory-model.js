@@ -31,6 +31,8 @@ const DRIVE_DISC_SET_ALIASES = {
     "拂晓行纪": { id: "zzz_wiki_2029", name: { zhCN: "拂晓行纪" } },
     "棘刺玫瑰": { id: "zzz_wiki_2121", name: { zhCN: "棘刺玫瑰" } },
     "谶羽之誓": { id: "zzz_wiki_2116", name: { zhCN: "谶羽之誓" } },
+    "星之碑": { id: "monument_of_the_star", name: { zhCN: "星之碑", en: "Monument of the Star" } },
+    "赤翼夜曲": { id: "bloodwing_nocturne", name: { zhCN: "赤翼夜曲", en: "Bloodwing Nocturne" } },
 }
 
 export const DRIVE_DISC_EXPORT_FORMAT = "zzz-calculator-drive-disc-export"
@@ -846,6 +848,8 @@ function normalizeNativeDriveDiscExport(input, options = {}) {
             sourcePath,
             sourceAccount: cloneJsonValue(input.sourceAccount),
             sourceExportedAt: input.exportedAt,
+            ...(options.captureImport && options.captureDigest ? { captureDigest: options.captureDigest } : {}),
+            ...(options.captureImport && Number.isFinite(options.captureStartedAt) ? { captureStartedAt: options.captureStartedAt } : {}),
             importedAt,
             itemCount: driveDiscs.length,
             warnings: [],
@@ -1131,6 +1135,25 @@ function sourceWasAlreadyObserved(existing, imported, sourceKind) {
     return Boolean(importedKey && calculatorJsonProvenanceKey(existing) === importedKey)
 }
 
+function assertCaptureSnapshotIsCurrent(currentStore, record, options) {
+    if (!options.captureImport || !options.captureOverwrite) return
+    const time = Date.parse(record.sourceExportedAt)
+    for (const prior of currentStore.imports ?? []) {
+        if (prior.ownerId !== record.ownerId || prior.type !== DRIVE_DISC_EXPORT_FORMAT
+            || prior.sourceAccount?.label !== "zzz-drive-exporter" || prior.sourceAccount?.id != null) continue
+        const priorTime = Date.parse(prior.sourceExportedAt)
+        if (priorTime > time) throw new Error("本次抓包结果已过期，不能覆盖较新的库存。")
+        if (priorTime !== time) continue
+        if (Number.isFinite(prior.captureStartedAt) && Number.isFinite(record.captureStartedAt)) {
+            if (prior.captureStartedAt > record.captureStartedAt) throw new Error("本次抓包任务早于已入库的任务。")
+            if (prior.captureStartedAt < record.captureStartedAt) continue
+        }
+        if (prior.captureDigest && record.captureDigest && prior.captureDigest !== record.captureDigest) {
+            throw new Error("相同时间的抓包结果内容不同，无法确定最新库存。")
+        }
+    }
+}
+
 export function planDriveDiscReconciliation({
     existingDiscs = [],
     importedDiscs = [],
@@ -1161,6 +1184,14 @@ export function planDriveDiscReconciliation({
         : { blockingErrors: [], hasBlockingErrors: false }
     const nextById = new Map(normalizedExisting.map(disc => [String(disc.id), disc]))
     const initialIds = new Set(nextById.keys())
+    const calculatorSourceIndex = captureOverwrite ? new Map() : null
+    for (const disc of calculatorSourceIndex ? nextById.values() : []) {
+        const key = calculatorJsonProvenanceKey(disc)
+        if (!key) continue
+        const ids = calculatorSourceIndex.get(key) ?? []
+        ids.push(String(disc.id))
+        calculatorSourceIndex.set(key, ids)
+    }
     const added = []
     const updated = []
     const unchanged = []
@@ -1210,7 +1241,7 @@ export function planDriveDiscReconciliation({
         const isWeakDuplicate = !incomingEnkaKey && !hasUnknownStats && seenWeakContent.has(weakContentKey)
         if (!incomingEnkaKey && !hasUnknownStats) seenWeakContent.add(weakContentKey)
 
-        const currentItems = [...nextById.values()]
+        const currentItems = (!captureOverwrite || incomingEnkaKey) ? [...nextById.values()] : []
         let candidates = incomingEnkaKey
             ? currentItems.filter(item => enkaProvenanceKey(item) === incomingEnkaKey)
             : []
@@ -1219,9 +1250,10 @@ export function planDriveDiscReconciliation({
         if (!candidates.length && sourceKind === "calculatorJson" && !hasUnknownStats) {
             const sourceRecordId = calculatorJsonProvenanceKey(imported)
             if (sourceRecordId) {
-                candidates = currentItems
-                    .filter(item => calculatorJsonProvenanceKey(item) === sourceRecordId)
-                    .filter(item => !excludesDifferentStrongIdentity(item, imported))
+                const sourceMatches = calculatorSourceIndex
+                    ? (calculatorSourceIndex.get(sourceRecordId) ?? []).map(id => nextById.get(id))
+                    : currentItems.filter(item => calculatorJsonProvenanceKey(item) === sourceRecordId)
+                candidates = sourceMatches.filter(item => !excludesDifferentStrongIdentity(item, imported))
                 if (candidates.length) matchReason = "same-native-source"
             }
         }
@@ -1232,7 +1264,7 @@ export function planDriveDiscReconciliation({
                 matchReason = "same-native-id"
             }
         }
-        if (!candidates.length && !hasUnknownStats) {
+        if (!candidates.length && !hasUnknownStats && !captureOverwrite) {
             candidates = contentCandidates(currentItems, imported)
                 .filter(item => !excludesDifferentStrongIdentity(item, imported))
             if (candidates.length) matchReason = "same-content"
@@ -1408,6 +1440,7 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
         || normalized.importRecord.sourceAccount?.id != null)) {
         throw new Error("覆盖库存仅支持已校验且非空的本次抓包结果，请重新读取并预览。")
     }
+    assertCaptureSnapshotIsCurrent(normalizedCurrentStore, normalized.importRecord, options)
     const sourceKind = sourceKindForImport(normalized.importRecord)
     const ownerId = normalized.importRecord.ownerId
     const owners = normalizedCurrentStore.owners?.some(owner => owner.id === ownerId)

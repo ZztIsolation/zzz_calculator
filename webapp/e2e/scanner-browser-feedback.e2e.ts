@@ -29,7 +29,7 @@ async function mockLoopbackPermission(page: Page, states: string[]) {
 
 function helperCorsHeaders(route: any) {
   return {
-    "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://127.0.0.1:8787",
+    "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://127.0.0.1:8790",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Private-Network": "true",

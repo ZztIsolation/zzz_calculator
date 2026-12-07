@@ -47,6 +47,7 @@ vi.mock("@runtime/build-storage", () => ({
 import {
   commitDriveDiscImportPlan,
   freezeDriveDiscInventoryImportPlan,
+  getDriveCaptureReceipt,
   recoverPendingDriveDiscImport,
   previewLastDriveDiscImportUndo,
 } from "@runtime/drive-disc-import-transaction"
@@ -131,6 +132,88 @@ beforeEach(() => {
 })
 
 describe("drive disc import runtime transaction", () => {
+  const sourcePath = "drive-capture:task-a"
+
+  async function capturePlan(importId: string, owner = ownerId, digest = "digest-a") {
+    const next = clone(memory.store)
+    const record = { id: importId, ownerId: owner, type: "zzz-calculator-drive-disc-export",
+      sourcePath, captureDigest: digest, sourceExportedAt: "2026-11-23T08:00:00Z", summary: { added: 1 } }
+    next.imports.push(record)
+    next.driveDiscs.push({ id: "captured", ownerId: owner, level: 15 })
+    return freezeDriveDiscInventoryImportPlan({ ownerId: owner, currentStore: memory.store, nextStore: next,
+      normalized: { importRecord: record }, summary: record.summary }, { requireCurrentOwner: true })
+  }
+
+  it("returns the persisted receipt for independently frozen confirmations, including after undo", async () => {
+    const first = await capturePlan("record-a")
+    const second = await capturePlan("record-b")
+    await commitDriveDiscImportPlan(first)
+    const count = memory.storeSaveCall
+    await expect(commitDriveDiscImportPlan(second)).resolves.toMatchObject({
+      duplicate: true, receipt: { status: "committed", importRecordId: "record-a", summary: { added: 1 } },
+    })
+    expect(memory.storeSaveCall).toBe(count)
+    expect(memory.store.imports.map((record: any) => record.id)).toEqual(["record-a"])
+    await expect(commitDriveDiscImportPlan(await capturePlan("changed", ownerId, "different"))).rejects.toThrow("摘要")
+    const undo = await previewLastDriveDiscImportUndo(ownerId)
+    await commitDriveDiscImportPlan(undo)
+    expect(memory.store.imports).toEqual([])
+    await expect(commitDriveDiscImportPlan(await capturePlan("retry"))).resolves.toMatchObject({
+      duplicate: true, receipt: { status: "undone", importRecordId: "record-a" },
+    })
+    expect(memory.store.driveDiscs).toEqual(baseStore().driveDiscs)
+  })
+
+  it("commits only once when two confirmations queue on the same browser lock", async () => {
+    const left = await capturePlan("left")
+    const right = await capturePlan("right")
+    const previous = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let queue = Promise.resolve()
+    const request = vi.fn((_key: string, _options: any, callback: () => Promise<any>) => {
+      const operation = queue.then(callback)
+      queue = operation.then(() => undefined, () => undefined)
+      return operation
+    })
+    Object.defineProperty(navigator, "locks", { configurable: true, value: { request } })
+    try {
+      const results = await Promise.all([commitDriveDiscImportPlan(left), commitDriveDiscImportPlan(right)])
+      expect(results.filter(result => result.duplicate)).toHaveLength(1)
+      expect(memory.store.imports).toHaveLength(1)
+      expect(memory.savedStores).toHaveLength(2)
+      expect(request.mock.calls.map(call => call[0])).toEqual(["zzz-drive-disc-import:store", "zzz-drive-disc-import:store"])
+    } finally {
+      if (previous) Object.defineProperty(navigator, "locks", previous)
+      else Reflect.deleteProperty(navigator, "locks")
+    }
+  })
+
+  it("does not acknowledge prepared imports and deduplicates after recovery or interrupted undo", async () => {
+    const first = await capturePlan("record-a")
+    const half = await capturePlan("record-b")
+    memory.store = clone(first.preparedStore)
+    expect(getDriveCaptureReceipt(memory.store, ownerId, sourcePath)).toBeNull()
+    await expect(commitDriveDiscImportPlan(half)).resolves.toMatchObject({ duplicate: true })
+    expect(memory.storeSaveCall).toBe(1)
+    const undo = await previewLastDriveDiscImportUndo(ownerId)
+    memory.store = clone(undo.preparedStore)
+    memory.buildSelection = clone(undo.nextBuildSelection)
+    memory.legacySelection = clone(undo.nextLegacySelection)
+    await expect(recoverPendingDriveDiscImport(ownerId)).resolves.toBe("committed")
+    expect(getDriveCaptureReceipt(memory.store, ownerId, sourcePath)).toMatchObject({ status: "undone" })
+  })
+
+  it("scopes old-format receipts to their owner and checks the current account before deduplicating", async () => {
+    memory.store.owners.push({ id: "alt", label: "Other" })
+    const frozen = await capturePlan("mine")
+    memory.store.imports.push({ id: "mine-legacy", ownerId, type: "zzz-calculator-drive-disc-export", sourcePath })
+    memory.store.currentOwnerId = "alt"
+    expect(getDriveCaptureReceipt(memory.store, "alt", sourcePath)).toBeNull()
+    await expect(commitDriveDiscImportPlan(frozen)).rejects.toThrow("账号已切换")
+    await commitDriveDiscImportPlan(await capturePlan("other-record", "alt"))
+    expect(getDriveCaptureReceipt(memory.store, ownerId, sourcePath)?.importRecordId).toBe("mine-legacy")
+    expect(getDriveCaptureReceipt(memory.store, "alt", sourcePath)?.importRecordId).toBe("other-record")
+  })
+
   async function importForUndo() {
     const next = clone(memory.store)
     next.driveDiscs[0].level = 15
@@ -288,6 +371,21 @@ describe("drive disc import runtime transaction", () => {
     }, { transactionId: "tx-no-false-remap" })
 
     expect(frozen.nextBuildSelection.byOwner[ownerId].byAgent["agent-a"].manualDriveDiscIdsBySlot[1]).toBe("scanner-incoming")
+  })
+
+  it("clears references when a captured game ID collides with an unverified local ID", async () => {
+    const nextStore = clone(memory.store)
+    nextStore.driveDiscs = [{ id: "disc-new", ownerId, level: 15 }]
+    const plan = await freezeDriveDiscInventoryImportPlan({
+      ownerId, currentStore: memory.store, nextStore,
+      preview: { captureOverwrite: true },
+      reconciliation: { resolvedIds: { "disc-old": "disc-new" } },
+      driveDiscIdRemap: {}, deletedDriveDiscIds: ["disc-old"],
+    })
+    for (const document of [plan.nextBuildSelection, plan.nextLegacySelection]) {
+      expect(document.byOwner[ownerId].byAgent["agent-a"].manualDriveDiscIdsBySlot).toEqual({})
+    }
+    expect(plan.nextStore.driveDiscLoadouts[0].driveDiscIdsBySlot).toEqual({})
   })
 
   it("uses resolved IDs only when an existing canonical record is truly replaced", async () => {

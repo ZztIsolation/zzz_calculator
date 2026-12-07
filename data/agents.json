@@ -13410,6 +13410,1002 @@
       }
     },
     {
+      "id": "pheony",
+      "name": {
+        "zhCN": "菲欧妮"
+      },
+      "rarity": "S",
+      "attribute": "fire",
+      "damageElement": "fire",
+      "specialty": "anomaly",
+      "attackTypes": [
+        "slash"
+      ],
+      "faction": "坎卜斯黑枝",
+      "images": {
+        "portrait": "/assets/agents/pheony.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/IconRole1641.webp"
+      },
+      "level60": {
+        "hpBase": 7674,
+        "atkBase": 797,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 86,
+        "anomalyProficiency": 116,
+        "anomalyMastery": 118,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "defaultChecked": true,
+          "name": {
+            "zhCN": "核心被动：涅槃"
+          },
+          "description": {
+            "zhCN": "菲欧妮的异常精通提升43/50/57/64/71/78/85点；队伍中任意角色对敌人造成属性异常伤害时施加[灼蚀]。灼蚀目标受到属性异常伤害时有概率暴击，基础暴击率30%，暴击伤害12.5%/14.6%/16.7%/18.8%/20.8%/22.9%/25%；菲欧妮初始异常掌控超过155点时，每点额外提升0.7%异常暴击率，255点达到上限。灼蚀状态和资源循环按目标事件手动表达。"
+          },
+          "effects": [
+            {
+              "id": "pheony-core-anomaly-proficiency",
+              "type": "fixed",
+              "stat": "anomalyProficiency",
+              "value": 43,
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "anomalyProficiencyFlat"
+              }
+            },
+            {
+              "id": "pheony-anomaly-crit-rate",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "anomalyCritRate",
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "菲欧妮初始异常掌控（局外面板）"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "clamp(30 + max(x - 155, 0) * 0.7, 0, 100)",
+                "valueUnit": "storedPercent"
+              }
+            },
+            {
+              "id": "pheony-core-anomaly-crit-dmg",
+              "type": "fixed",
+              "stat": "anomalyCritDmg",
+              "value": 12.5,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute"
+              },
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "anomalyCritDmgPct"
+              }
+            },
+            {
+              "id": "pheony-release-crit-rate",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "anomalyCritRate",
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "菲欧妮初始异常掌控（局外面板）"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "clamp(30 + max(x - 155, 0) * 0.7, 0, 100)",
+                "valueUnit": "storedPercent"
+              }
+            },
+            {
+              "id": "pheony-core-anomaly-crit-dmg-release",
+              "type": "fixed",
+              "stat": "anomalyCritDmg",
+              "value": 12.5,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "anomalyCritDmgPct"
+              }
+            }
+          ],
+          "buffModifiers": [],
+          "mechanics": {
+            "anomalyCritRateThreshold": 155,
+            "anomalyCritRateCapMastery": 255,
+            "anomalyCritRatePerMasteryPct": 0.7,
+            "scorchIntervalSeconds": 8,
+            "scorchDamagePctByCoreLevel": [
+              25,
+              29,
+              33,
+              38,
+              42,
+              46,
+              50
+            ]
+          }
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "defaultChecked": true,
+          "name": {
+            "zhCN": "额外能力：黑枝王牌"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他异常角色或同阵营角色时，灼蚀状态下敌人受到属性异常伤害的暴击伤害提升15%。"
+          },
+          "effects": [
+            {
+              "id": "pheony-additional-anomaly-crit-dmg",
+              "type": "fixed",
+              "stat": "anomalyCritDmg",
+              "value": 15,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute"
+              },
+              "condition": "队伍中存在其他异常角色或同阵营角色"
+            },
+            {
+              "id": "pheony-additional-anomaly-crit-dmg-release",
+              "type": "fixed",
+              "stat": "anomalyCritDmg",
+              "value": 15,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "condition": "队伍中存在其他异常角色或同阵营角色"
+            }
+          ],
+          "buffModifiers": []
+        },
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "痛觉残留与刺激游行"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "description": {
+              "zhCN": "进入战场获得1点升变；灼蚀目标受到属性异常伤害的暴击伤害额外提升25%；燃烧攻击获得燔焰效率提升15%。"
+            },
+            "effects": [
+              {
+                "id": "pheony-c1-anomaly-crit-dmg",
+                "type": "fixed",
+                "stat": "anomalyCritDmg",
+                "value": 25,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "attribute"
+                }
+              },
+              {
+                "id": "pheony-c1-anomaly-crit-dmg-release",
+                "type": "fixed",
+                "stat": "anomalyCritDmg",
+                "value": 25,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "release"
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "好奇心害不死猫"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "description": {
+              "zhCN": "灼烧持续时间提升2秒；菲欧妮对灼蚀目标造成的伤害提升30%。"
+            },
+            "effects": [
+              {
+                "id": "pheony-c2-scorched-damage",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "value": 30,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                }
+              },
+              {
+                "id": "pheony-c2-burn-duration-attribute",
+                "type": "fixed",
+                "stat": "anomalyDurationBonusSeconds",
+                "value": 2,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "attribute",
+                  "anomalyEffects": [
+                    "burn"
+                  ]
+                }
+              },
+              {
+                "id": "pheony-c2-burn-duration-disorder",
+                "type": "fixed",
+                "stat": "anomalyDurationBonusSeconds",
+                "value": 2,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "disorder",
+                  "anomalyEffects": [
+                    "burn"
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "生命尽头与冷酷仙境"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "description": {
+              "zhCN": "烬火追魂和普通攻击：焚罪终结一击命中异常状态敌人时，额外触发固定600%倍率的对应属性异放。"
+            },
+            "effects": [],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "禁闭室手记"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "description": {
+              "zhCN": "菲欧妮无视目标15%全属性伤害抗性；发动强化特殊技：眩焰时获得升变；菲欧妮触发的异放无视敌人40%防御力。"
+            },
+            "effects": [
+              {
+                "id": "pheony-c6-res-ignore",
+                "type": "fixed",
+                "stat": "allResIgnore",
+                "value": 15,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                }
+              },
+              {
+                "id": "pheony-c6-release-def-ignore",
+                "type": "fixed",
+                "stat": "enemyDefIgnore",
+                "value": 40,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "release"
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "涅槃"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：涅槃"
+          },
+          "levels": [
+            {
+              "level": 1,
+              "coreSkillLevel": "initial",
+              "anomalyProficiencyFlat": 43,
+              "anomalyCritDmgPct": 12.5,
+              "scorchDamagePct": 25
+            },
+            {
+              "level": 2,
+              "coreSkillLevel": "A",
+              "anomalyProficiencyFlat": 50,
+              "anomalyCritDmgPct": 14.6,
+              "scorchDamagePct": 29
+            },
+            {
+              "level": 3,
+              "coreSkillLevel": "B",
+              "anomalyProficiencyFlat": 57,
+              "anomalyCritDmgPct": 16.7,
+              "scorchDamagePct": 33
+            },
+            {
+              "level": 4,
+              "coreSkillLevel": "C",
+              "anomalyProficiencyFlat": 64,
+              "anomalyCritDmgPct": 18.8,
+              "scorchDamagePct": 38
+            },
+            {
+              "level": 5,
+              "coreSkillLevel": "D",
+              "anomalyProficiencyFlat": 71,
+              "anomalyCritDmgPct": 20.8,
+              "scorchDamagePct": 42
+            },
+            {
+              "level": 6,
+              "coreSkillLevel": "E",
+              "anomalyProficiencyFlat": 78,
+              "anomalyCritDmgPct": 22.9,
+              "scorchDamagePct": 46
+            },
+            {
+              "level": 7,
+              "coreSkillLevel": "F",
+              "anomalyProficiencyFlat": 85,
+              "anomalyCritDmgPct": 25,
+              "scorchDamagePct": 50
+            }
+          ],
+          "defaultLevelAtCoreSkill": "F"
+        },
+        "sources": [
+          "https://static.nanoka.cc/zzz/3.3.12+19566749/zh/character/1641.json"
+        ],
+        "verification": {
+          "scaling": "Nanoka passive levels 1-7: anomaly proficiency 43/50/57/64/71/78/85, anomaly crit damage 12.5/14.6/16.7/18.8/20.8/22.9/25%, scorch tick 25/29/33/38/42/46/50% ATK."
+        }
+      },
+      "anomalyReleaseProfiles": [
+        {
+          "id": "basic_final_release",
+          "name": {
+            "zhCN": "普通攻击：焚罪异放"
+          },
+          "default": true,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "originalAnomalyRatio",
+          "expression": {
+            "value": 445,
+            "unit": "percent",
+            "label": {
+              "zhCN": "焚罪异放倍率"
+            },
+            "kind": "constant",
+            "whiteBoxRole": "conversionSource",
+            "skillCategoryId": "basic",
+            "skillValues": [
+              225,
+              245,
+              265,
+              285,
+              305,
+              325,
+              345,
+              365,
+              385,
+              405,
+              425,
+              445,
+              465,
+              485,
+              505,
+              525
+            ]
+          },
+          "critDmgBonusPct": 40
+        },
+        {
+          "id": "soul_fire_release",
+          "name": {
+            "zhCN": "烬火追魂异放"
+          },
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "originalAnomalyRatio",
+          "expression": {
+            "value": 597,
+            "unit": "percent",
+            "label": {
+              "zhCN": "烬火追魂异放倍率"
+            },
+            "kind": "constant",
+            "whiteBoxRole": "conversionSource",
+            "skillCategoryId": "chain",
+            "skillValues": [
+              300,
+              327,
+              354,
+              381,
+              408,
+              435,
+              462,
+              489,
+              516,
+              543,
+              570,
+              597,
+              624,
+              651,
+              678,
+              705
+            ]
+          },
+          "critDmgBonusPct": 40
+        },
+        {
+          "id": "potential_fixed_release",
+          "name": {
+            "zhCN": "4影额外异放"
+          },
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "value": 600,
+            "unit": "percent",
+            "label": {
+              "zhCN": "4影固定异放倍率"
+            },
+            "kind": "constant",
+            "whiteBoxRole": "conversionSource"
+          },
+          "minCinemaLevel": 4
+        }
+      ],
+      "skillGroups": [
+        {
+          "id": "basic_full",
+          "name": {
+            "zhCN": "裁生：四段普攻"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "basic-1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "pheony",
+                "categoryId": "basic",
+                "moveId": "basic_execution",
+                "rowId": "1_damage"
+              }
+            },
+            {
+              "id": "basic-2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "pheony",
+                "categoryId": "basic",
+                "moveId": "basic_execution",
+                "rowId": "2_damage"
+              }
+            },
+            {
+              "id": "basic-3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "pheony",
+                "categoryId": "basic",
+                "moveId": "basic_execution",
+                "rowId": "3_damage"
+              }
+            },
+            {
+              "id": "basic-4",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "pheony",
+                "categoryId": "basic",
+                "moveId": "basic_execution",
+                "rowId": "4_damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex_cycle",
+          "name": {
+            "zhCN": "强化特殊技：眩焰＋坠阳"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "ex-1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "pheony",
+                "categoryId": "special",
+                "moveId": "ex_blazing_spin",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "ex-2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "pheony",
+                "categoryId": "special",
+                "moveId": "ex_sunfall",
+                "rowId": "damage"
+              }
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "焚罪＋异放（默认）"
+        },
+        "events": [
+          {
+            "id": "pheony_basic_final",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "pheony",
+              "categoryId": "basic",
+              "moveId": "basic_final",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "pheony_basic_release",
+            "kind": "anomaly",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "settlementType": "release",
+            "anomalyEffect": "burn",
+            "triggerActorRef": {
+              "agentId": "pheony",
+              "profileId": "basic_final_release"
+            },
+            "anomalySource": {
+              "actorRef": {
+                "agentId": "pheony"
+              }
+            }
+          }
+        ],
+        "selectedEventId": "pheony_basic_final",
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 3,
+            "name": {
+              "zhCN": "3影焚罪＋异放"
+            },
+            "events": [
+              {
+                "id": "pheony_basic_final",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "pheony",
+                  "categoryId": "basic",
+                  "moveId": "basic_final",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "pheony_basic_release",
+                "kind": "anomaly",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "triggerActorRef": {
+                  "agentId": "pheony",
+                  "profileId": "basic_final_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "pheony"
+                  }
+                }
+              }
+            ],
+            "selectedEventId": "pheony_basic_final",
+            "skillLevelsByCategory": {
+              "basic": 14,
+              "dodge": 14,
+              "assist": 14,
+              "special": 14,
+              "chain": 14
+            }
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 4,
+            "name": {
+              "zhCN": "4影焚罪＋双异放"
+            },
+            "events": [
+              {
+                "id": "pheony_basic_final",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "pheony",
+                  "categoryId": "basic",
+                  "moveId": "basic_final",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "pheony_basic_release",
+                "kind": "anomaly",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "triggerActorRef": {
+                  "agentId": "pheony",
+                  "profileId": "basic_final_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "pheony"
+                  }
+                }
+              },
+              {
+                "id": "pheony_p4_release",
+                "kind": "anomaly",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "triggerActorRef": {
+                  "agentId": "pheony",
+                  "profileId": "potential_fixed_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "pheony"
+                  }
+                }
+              }
+            ],
+            "selectedEventId": "pheony_basic_final",
+            "skillLevelsByCategory": {
+              "basic": 14,
+              "dodge": 14,
+              "assist": 14,
+              "special": 14,
+              "chain": 14
+            }
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 5,
+            "name": {
+              "zhCN": "5影焚罪＋双异放"
+            },
+            "events": [
+              {
+                "id": "pheony_basic_final",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "pheony",
+                  "categoryId": "basic",
+                  "moveId": "basic_final",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "pheony_basic_release",
+                "kind": "anomaly",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "triggerActorRef": {
+                  "agentId": "pheony",
+                  "profileId": "basic_final_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "pheony"
+                  }
+                }
+              },
+              {
+                "id": "pheony_p4_release",
+                "kind": "anomaly",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "triggerActorRef": {
+                  "agentId": "pheony",
+                  "profileId": "potential_fixed_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "pheony"
+                  }
+                }
+              }
+            ],
+            "selectedEventId": "pheony_basic_final",
+            "skillLevelsByCategory": {
+              "basic": 16,
+              "dodge": 16,
+              "assist": 16,
+              "special": 16,
+              "chain": 16
+            }
+          }
+        ],
+        "skillLevelsByCategory": {
+          "basic": 12,
+          "dodge": 12,
+          "assist": 12,
+          "special": 12,
+          "chain": 12
+        }
+      },
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "freedom_blues",
+          "chaos_jazz",
+          "zzz_wiki_2116"
+        ],
+        "defaultTwoPieceSetIds": [
+          "phaethons_melody"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "anomalyProficiency"
+          ],
+          "5": [
+            "fireDmg"
+          ],
+          "6": [
+            "anomalyMastery"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "anomalyProficiency",
+        "atkPct"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "anomalyProficiency",
+        "anomalyMastery"
+      ],
+      "sources": [
+        "https://zzz.nanoka.cc/character/1641",
+        "https://static.nanoka.cc/zzz/3.3.12+19566749/zh/character/1641.json"
+      ],
+      "verification": {
+        "dataVersion": "3.3.12+19566749",
+        "level60Stats": "Nanoka level-60 panel arithmetic: HP 7674, ATK 797, DEF 612, Impact 86, Anomaly Proficiency 116, Anomaly Mastery 118; core A/C/E nodes add 12 Anomaly Mastery and B/D/F add 25 base ATK.",
+        "mechanics": "Nanoka talent is Cinema, not Potential; no Potential data published. Initial mastery uses out-of-combat panel. Ordinary release ratios follow skill levels 1-16; C4 adds fixed 600%. Ordinary release uses original single anomaly ratio, pending in-game validation. Scorched state is assumed while corresponding Buffs are enabled; resources and team-wide debuff propagation are not simulated.",
+        "driveDiscRecommendation": "Nanoka preferred sets retained. Its part4/5/6 labels are inconsistent with legal game slots; corrected to 4 AP, 5 Fire DMG, 6 AM. These are defaults, not an optimal-build claim."
+      },
+      "hidden": false
+    },
+    {
       "id": "sunbringer",
       "name": {
         "zhCN": "挽昼"

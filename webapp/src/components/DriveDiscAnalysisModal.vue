@@ -239,6 +239,7 @@ function substatBarWidth(item: any) {
 }
 
 function slotSourceText(source: string) {
+  if (source === "preferredDriveDiscsAndSlotPool") return "角色推荐 + 该槽位全部可选主词条"
   return source === "preferredDriveDiscs" ? "角色优先配置" : "槽位可选池"
 }
 
@@ -535,6 +536,7 @@ function lastPoint(item: any) {
 
         <section class="analysis-section">
           <h3>主词条差异计算</h3>
+          <p class="analysis-section-note">仅替换当前槽位的主词条，其他驱动盘、套装、副词条、Buff 和敌人条件保持不变。5 号位会同时列出角色推荐和该槽位的全部合法主词条，方便比较火伤与穿透。</p>
           <div v-if="!mainStatSlots.length" class="empty-state compact">暂无可分析的主词条槽位。</div>
           <div v-else class="analysis-slot-grid ui-field-grid ui-field-grid--comfortable" data-layout-surface="drive-disc-analysis-slots">
             <article v-for="slot in mainStatSlots" :key="slot.slot" class="analysis-slot-block">
@@ -588,6 +590,13 @@ function lastPoint(item: any) {
   gap: 10px 14px;
   color: var(--app-muted);
   font-size: 13px;
+}
+
+.analysis-section-note {
+  margin: -4px 0 12px;
+  color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .gain-bars {

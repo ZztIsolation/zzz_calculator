@@ -5,6 +5,7 @@ import { router } from "@/router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { recoverAllPendingDriveDiscImports } from "@runtime/drive-disc-import-transaction"
+import { installPendingCaptureImportRecovery, pendingCaptureRecoveryKey } from "@runtime/pending-capture-import"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
 import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
 import { recoverPersonalRestore } from "@runtime/personal-backup"
@@ -56,7 +57,12 @@ async function bootstrap() {
   }
 
   await Promise.race([themeReady, new Promise(resolve => setTimeout(resolve, THEME_READY_TIMEOUT_MS))])
-  createApp(App, { startupError })
+  const app = createApp(App, { startupError })
+  if (!startupError) {
+    app.provide(pendingCaptureRecoveryKey, true)
+    app.onUnmount(installPendingCaptureImportRecovery(pinia))
+  }
+  app
     .use(pinia)
     .use(router)
     .mount("#app")

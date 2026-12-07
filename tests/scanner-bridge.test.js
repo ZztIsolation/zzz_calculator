@@ -11,7 +11,7 @@ const originalWebSocket = globalThis.WebSocket
 
 function installDom() {
     const appended = []
-    globalThis.window = { location: { origin: "http://localhost:8787" } }
+    globalThis.window = { location: { origin: "http://localhost:8790" } }
     globalThis.document = {
         createElement(tag) {
             return {
@@ -162,6 +162,7 @@ try {
             scrollAcceptMode: "early-one-row",
             postScrollPanelAcceptMode: "safe",
             panelMinAcceptFloorMs: 120,
+            rowAdvanceMode: "wheel",
         },
     })
 
@@ -185,7 +186,7 @@ try {
     assert.deepEqual(completedItems, [{ name: "from child" }])
 
     bridge.launchHelper()
-    assert.equal(appended.at(-1).src, "zzz-scanner://launch?origin=http%3A%2F%2Flocalhost%3A8787")
+    assert.equal(appended.at(-1).src, "zzz-scanner://launch?origin=http%3A%2F%2Flocalhost%3A8790")
     bridge.disconnect()
     assert.ok(bridge.connectionEpoch > connectedEpoch)
 

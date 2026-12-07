@@ -1,9 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import { createPinia, setActivePinia } from "pinia"
-import { useDriveCaptureStore } from "./drive-capture"
+import { hasPendingCaptureImport, useDriveCaptureStore } from "./drive-capture"
 import { useAccountStore } from "./account"
 import { useCatalogStore } from "./catalog"
 import { useInventoryStore } from "./inventory"
+import * as localStore from "@runtime/local-store.js"
 import { loadUserDriveDiscStoreFresh, saveUserDriveDiscStore } from "@runtime/local-store.js"
 import { commitDriveDiscImportPlan, previewLastDriveDiscImportUndo } from "@runtime/drive-disc-import-transaction"
 import fixture from "../../../tests/fixtures/drive-capture-v1.json"
@@ -30,6 +31,141 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("capture browser import transaction", () => {
+  it("automatically overwrites only a newly started task, including after reopening", async () => {
+    const historical = useDriveCaptureStore()
+    await historical.refreshAndImport()
+    expect((await loadUserDriveDiscStoreFresh()).imports).toHaveLength(0)
+    await historical.start("default", "")
+    expect(hasPendingCaptureImport()).toBe(true)
+    const old = { ...copy(fixture.driveDiscs[0]), id: "missing-from-export", ownerId: "default", source: { type: "manual" } }
+    const other = { ...old, ownerId: "alt" }
+    await saveUserDriveDiscStore({ ...base(), driveDiscs: [old, other] })
+    setActivePinia(createPinia())
+    await useAccountStore().load()
+    useCatalogStore().catalog = { driveDiscSets: [{ id: "woodpecker_electro" }] } as any
+    const reopened = useDriveCaptureStore()
+    task.phase = "ready"
+    await reopened.refresh()
+    expect((await loadUserDriveDiscStoreFresh()).imports).toHaveLength(0)
+    await Promise.all([reopened.refreshAndImport(), reopened.refreshAndImport()])
+    expect(reopened.imported).toBe(true)
+    expect(hasPendingCaptureImport()).toBe(false)
+    const saved = await loadUserDriveDiscStoreFresh()
+    expect(saved.imports).toHaveLength(1)
+    expect(saved.driveDiscs.map((row: any) => [row.ownerId, row.id])).toEqual(expect.arrayContaining([
+      ["alt", old.id], ["default", fixture.driveDiscs[0].id],
+    ]))
+    expect(saved.driveDiscs).toHaveLength(2)
+    const reads = vi.spyOn(localStore, "loadUserDriveDiscStoreFresh")
+    try {
+      await reopened.refreshAndImport()
+      await reopened.refresh()
+      expect(reads).not.toHaveBeenCalled()
+    } finally { reads.mockRestore() }
+  })
+
+  it("waits for the original account and clears authorization on a terminal failure", async () => {
+    const store = useDriveCaptureStore()
+    await store.start("default", "")
+    task.phase = "ready"
+    await useAccountStore().switchTo("alt")
+    await store.refreshAndImport()
+    expect((await loadUserDriveDiscStoreFresh()).imports).toHaveLength(0)
+    expect(hasPendingCaptureImport()).toBe(true)
+    await useAccountStore().switchTo("default")
+    await store.refreshAndImport()
+    expect(store.imported).toBe(true)
+    task = { ...task, id: "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb" }
+    await store.start("alt", "")
+    task.phase = "failed"
+    await store.refreshAndImport()
+    expect(hasPendingCaptureImport()).toBe(false)
+  })
+
+  it("resumes after switching back when the account changes while building the import", async () => {
+    const store = useDriveCaptureStore()
+    const inventory = useInventoryStore()
+    const plan = inventory.createFrozenImportPlan.bind(inventory)
+    await store.start("default", "")
+    task.phase = "ready"
+    vi.spyOn(inventory, "createFrozenImportPlan").mockImplementationOnce(async draft => {
+      const frozen = await plan(draft)
+      await useAccountStore().switchTo("alt")
+      return frozen
+    })
+    await store.refreshAndImport()
+    expect((await loadUserDriveDiscStoreFresh()).imports).toHaveLength(0)
+    await useAccountStore().switchTo("default")
+    await store.refreshAndImport()
+    expect(store.imported).toBe(true)
+  })
+
+  it("honors discarding the pending task and does not retry an invalid result every poll", async () => {
+    const store = useDriveCaptureStore()
+    await store.start("default", "")
+    task.phase = "ready"
+    task.discCount = 7
+    await expect(store.refreshAndImport()).rejects.toThrow()
+    const resultRequests = () => requests.filter(row => row.url.endsWith("/result")).length
+    expect(resultRequests()).toBe(1)
+    await store.refreshAndImport()
+    expect(resultRequests()).toBe(1)
+    store.discardPendingImport()
+    expect(hasPendingCaptureImport()).toBe(false)
+    task.discCount = 1
+    await store.refreshAndImport()
+    expect((await loadUserDriveDiscStoreFresh()).imports).toHaveLength(0)
+  })
+
+  it("loads the catalog when recovering on a page that has never opened the calculator", async () => {
+    const store = useDriveCaptureStore()
+    const catalog = useCatalogStore()
+    catalog.invalidate()
+    await store.start("default", "")
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input) === "/api/catalog"
+      ? new Response(JSON.stringify({ agents: [], wEngines: [], driveDiscSets: [{ id: "woodpecker_electro" }] }))
+      : originalFetch(input, init))
+    task.phase = "ready"
+    await store.refreshAndImport()
+    expect(store.imported).toBe(true)
+    expect(catalog.driveDiscSets.some((set: any) => set.id === "woodpecker_electro")).toBe(true)
+  })
+
+  it.each([["NetworkError", true], ["QuotaExceededError", false]] as const)(
+    "handles a %s error from the storage transaction after confirming",
+    async (errorName, recoverable) => {
+      const store = useDriveCaptureStore()
+      await store.start("default", "")
+      task.phase = "ready"
+      vi.spyOn(useInventoryStore(), "commitFrozenImport").mockRejectedValueOnce(new DOMException("storage fault", errorName))
+      await expect(store.refreshAndImport()).rejects.toThrow("storage fault")
+      expect(Number.isFinite(store.retryAfter)).toBe(recoverable)
+      expect(store.imported).toBe(false)
+      if (recoverable) {
+        const now = vi.spyOn(Date, "now").mockReturnValue(store.retryAfter + 1)
+        try { await store.refreshAndImport() } finally { now.mockRestore() }
+        expect(store.imported).toBe(true)
+      }
+    },
+  )
+
+  it("ignores a status request that returns after a new task has started", async () => {
+    const store = useDriveCaptureStore()
+    const prior = copy(task)
+    let deliver!: () => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => {
+      deliver = () => resolve({ ok: true, json: async () => ({ ok: true, available: true, task: prior }) } as Response)
+    }))
+    const previousRefresh = store.refresh()
+    task = { ...task, id: "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb" }
+    await store.start("default", "")
+    deliver()
+    await previousRefresh
+    expect(store.task.id).toBe(task.id)
+    expect(hasPendingCaptureImport()).toBe(true)
+  })
+
   it("skips UID and freezes the selected owner", async () => {
     const store = useDriveCaptureStore()
     await store.start("alt", "")

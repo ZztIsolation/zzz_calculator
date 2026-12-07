@@ -863,6 +863,7 @@ function buildPersistSnapshotFor(state: any) {
     agentLevel: state.agentLevel,
     coreSkillLevel: state.coreSkillLevel,
     cinemaLevel: state.cinemaLevel,
+    pheonyDefaultsVersion: state.pheonyDefaultsVersion,
     potentialLevel: state.potentialLevel,
     skillLevels: clone(state.skillLevels),
     wEngineId: state.wEngineId,
@@ -904,6 +905,7 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
     agentLevel: snapshot.agentLevel,
     coreSkillLevel: snapshot.coreSkillLevel,
     cinemaLevel: snapshot.cinemaLevel,
+    ...(agentId === "pheony" ? { pheonyDefaultsVersion: snapshot.pheonyDefaultsVersion } : {}),
     potentialLevel: snapshot.potentialLevel,
     skillLevels: snapshot.skillLevels,
     wEngineId: snapshot.wEngineId,
@@ -1246,6 +1248,7 @@ export const useBuildStore = defineStore("build", {
     agentLevel: 60,
     coreSkillLevel: "none" as string | number,
     cinemaLevel: 0,
+    pheonyDefaultsVersion: 0,
     potentialLevel: 0,
     skillLevels: defaultSkillLevels() as Record<string, any>,
     wEngineId: "",
@@ -1293,6 +1296,16 @@ export const useBuildStore = defineStore("build", {
         return
       }
       const availableWEngines = displayWEngines(meta)
+      // Apply the requested local defaults once; later manual selections persist.
+      if (agentId === "pheony" && Number(config.pheonyDefaultsVersion ?? 0) < 1
+        && availableWEngines.some((item: any) => item.id === "nanoka_14164")) {
+        const savedDamageMode = (config.damage ?? config.damageConfig)?.mode
+        const followsDefaultDamage = !savedDamageMode || savedDamageMode === "adminDefault"
+        config = { ...config, wEngineId: "nanoka_14164", wEngineModificationLevel: 1,
+          ...(followsDefaultDamage ? { cinemaLevel: 0, skillLevels: defaultSkillLevels() } : {}),
+          pheonyDefaultsVersion: 1 }
+      }
+      this.pheonyDefaultsVersion = agentId === "pheony" ? Number(config.pheonyDefaultsVersion ?? 0) : 0
       const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)
       const wEngine = availableWEngines.find((item: any) => item.id === wEngineId)
       const combat = config.combat ?? {}

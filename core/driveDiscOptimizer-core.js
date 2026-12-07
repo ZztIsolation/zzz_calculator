@@ -960,8 +960,9 @@ function applyPreferredMainStatLimits(settings, agent) {
         const explicit = mainStatValuesForSlot(settings.mainStatLimits, slot)
         const preferred = preferredMainStatLimits[String(slot)] ?? []
         explicitMainStatLimits[String(slot)] = explicit
-        mainStatLimits[String(slot)] = explicit.length ? explicit : preferred
-        appliedPreferredMainStatLimits[String(slot)] = explicit.length ? [] : preferred
+        const hasExplicitLimit = settings.mainStatLimits?.[String(slot)] != null
+        mainStatLimits[String(slot)] = hasExplicitLimit ? explicit : preferred
+        appliedPreferredMainStatLimits[String(slot)] = hasExplicitLimit ? [] : preferred
     }
     return {
         ...settings,
@@ -4312,10 +4313,10 @@ function configuredWorkerCount(settings = {}, estimatedCombinationCount = Number
     const maxAvailableWorkers = Math.max(1, Math.min(runtimeMaxWorkerCount, available - 1))
     const estimate = Number(estimatedCombinationCount ?? 0)
     if (estimate < 8_000_000) {
-        return Math.min(maxAvailableWorkers, 2)
+        return Math.min(maxAvailableWorkers, 4)
     }
     if (estimate < 25_000_000) {
-        return Math.min(maxAvailableWorkers, 4)
+        return Math.min(maxAvailableWorkers, 6)
     }
     return maxAvailableWorkers
 }

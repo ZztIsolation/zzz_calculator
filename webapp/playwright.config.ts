@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test"
 
 const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH?.trim() || undefined
 const video = process.env.PLAYWRIGHT_DISABLE_VIDEO === "1" ? "off" : "retain-on-failure"
-const port = Number(process.env.PLAYWRIGHT_PORT || 8787)
+const port = Number(process.env.PLAYWRIGHT_PORT || 8790)
 const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({

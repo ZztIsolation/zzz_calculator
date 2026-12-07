@@ -56,6 +56,7 @@ function setDefault(index: number, value: boolean) {
         <label class="maintenance-switch-field"><span>默认方案</span><NSwitch :value="profile.default === true" :disabled="disabled" @update:value="setDefault(index, Boolean($event))" /></label>
         <label class="maintenance-field maintenance-field-wide"><span>支持属性</span><NSelect multiple v-model:value="profile.supportedElements" :options="DAMAGE_ELEMENT_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label class="maintenance-field"><span>倍率结果</span><NSelect v-model:value="profile.resultMode" :options="resultModeOptions" :disabled="disabled" @update:value="emit('change')" /></label>
+        <label class="maintenance-field"><span>此异放额外暴击伤害（%）</span><NInputNumber :value="profile.critDmgBonusPct ?? 0" :min="0" :step="1" :disabled="disabled" @update:value="profile.critDmgBonusPct = $event ?? 0; emit('change')" /></label>
         <label class="maintenance-field"><span>最低影画</span><NInputNumber :value="profile.minCinemaLevel ?? 0" :min="0" :max="6" :step="1" :disabled="disabled" @update:value="profile.minCinemaLevel = $event ?? 0; emit('change')" /></label>
       </div>
       <ReleaseExpressionEditor :node="profile.expression" :core-scaling="model.coreSkill?.corePassiveScaling" :disabled="disabled" @change="emit('change')" />

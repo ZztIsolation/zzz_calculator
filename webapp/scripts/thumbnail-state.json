@@ -109,6 +109,10 @@
       "sourceHash": "0cc20d768f82dc2f62d336accdc051603e06755be598a12d0f231fa08ff0452d",
       "thumbnailUrl": "/assets/thumbs/agents/pan_yinhu.9cac87a8fc679529.webp"
     },
+    "/assets/agents/pheony.webp": {
+      "sourceHash": "bf361519ffeccb0c7b64ab44479d188de1654337d5e2260060263c13c308914d",
+      "thumbnailUrl": "/assets/thumbs/agents/pheony.7ffd4b49a6fdc907.webp"
+    },
     "/assets/agents/pyrois.png": {
       "sourceHash": "78e7c9327568098e2746bc5ebb3bab3157d12dbee5c4f8be1e0312874600f334",
       "thumbnailUrl": "/assets/thumbs/agents/pyrois.b3e3bc604920d685.webp"
@@ -200,6 +204,10 @@
     "/assets/w-engines/hailfall_star_palace.png": {
       "sourceHash": "9bda46c197707a80e0a5533dcfe78e4b47e2e469b3c223c6dd9879ca32f87598",
       "thumbnailUrl": "/assets/thumbs/w-engines/hailfall_star_palace.e78084471f34d4fa.webp"
+    },
+    "/assets/w-engines/nanoka_14164.webp": {
+      "sourceHash": "764e54887caea07085cfcbd8469b379753d4dfb68eb516542cbc8fcb29f1ed13",
+      "thumbnailUrl": "/assets/thumbs/w-engines/nanoka_14164.836c0f23a2a19b53.webp"
     },
     "/assets/w-engines/tenfold_starforge.png": {
       "sourceHash": "8459708eb113e84c5ff8f38aa8b5d0200c3ee7b7a068acac821999714d9ec077",

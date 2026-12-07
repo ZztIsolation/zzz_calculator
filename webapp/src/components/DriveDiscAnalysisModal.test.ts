@@ -123,6 +123,7 @@ describe("DriveDiscAnalysisModal", () => {
     expect(wrapper.text()).toContain("副词条差异计算")
     expect(wrapper.text()).toContain("已有副词条替换参考")
     expect(wrapper.text()).toContain("主词条差异计算")
+    expect(wrapper.text()).toContain("仅替换当前槽位的主词条")
     expect(wrapper.text()).toContain("角色优先配置")
     expect(wrapper.text()).toContain("+121")
     expect(wrapper.text()).not.toContain("+120.75")

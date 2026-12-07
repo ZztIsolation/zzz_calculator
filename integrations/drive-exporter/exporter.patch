@@ -26,7 +26,7 @@ index 4310f3a..7dbd113 100644
  anyhow = "1.0"
  chrono = { version = "0.4", default-features = false, features = ["clock"] }
 diff --git a/resources/zzz_cn31_disc_sets.json b/resources/zzz_cn31_disc_sets.json
-index 52178e3..a7b7957 100644
+index 52178e3..f6ebe7b 100644
 --- a/resources/zzz_cn31_disc_sets.json
 +++ b/resources/zzz_cn31_disc_sets.json
 @@ -6,6 +6,7 @@
@@ -37,7 +37,7 @@ index 52178e3..a7b7957 100644
    "31900": {"setKey": "ProtoPunk", "calculatorSetId": "proto_punk", "nameZh": "原始朋克"},
    "32200": {"setKey": "InfernoMetal", "calculatorSetId": "inferno_metal", "nameZh": "炎狱重金属"},
    "32300": {"setKey": "ChaoticMetal", "calculatorSetId": "chaotic_metal", "nameZh": "混沌重金属"},
-@@ -22,7 +23,8 @@
+@@ -22,9 +23,12 @@
    "33400": {"setKey": "MoonlightLullaby", "calculatorSetId": "moonlight_lullaby", "nameZh": "月光骑士颂"},
    "33500": {"setKey": "WhiteWaterBallad", "calculatorSetId": "scanner-set-fcf8ae93d798", "nameZh": "沧浪行歌"},
    "33600": {"setKey": "ShiningAria", "calculatorSetId": "astral_voice", "nameZh": "流光咏叹"},
@@ -47,8 +47,63 @@ index 52178e3..a7b7957 100644
    "33900": {"setKey": "WutheringSalon", "calculatorSetId": "zzz_wiki_2038", "nameZh": "呼啸沙龙"},
    "34000": {"setKey": "TheSkyAblaze", "calculatorSetId": "zzz_wiki_2029", "nameZh": "拂晓行纪"},
    "34100": {"setKey": "FeatheredFate", "calculatorSetId": "zzz_wiki_2116", "nameZh": "谶羽之誓"},
+-  "34200": {"setKey": "ThornedRose", "calculatorSetId": "zzz_wiki_2121", "nameZh": "荆棘玫瑰"}
++  "34200": {"setKey": "ThornedRose", "calculatorSetId": "zzz_wiki_2121", "nameZh": "荆棘玫瑰"},
++  "34300": {"setKey": "MonumentOfTheStar", "calculatorSetId": "monument_of_the_star", "nameZh": "星之碑"},
++  "34400": {"setKey": "BloodwingNocturne", "calculatorSetId": "bloodwing_nocturne", "nameZh": "赤翼夜曲"}
+ }
+diff --git a/src/core.rs b/src/core.rs
+index 1595704..68512ad 100644
+--- a/src/core.rs
++++ b/src/core.rs
+@@ -1328,7 +1328,7 @@ struct EquipSchema {
+     property_count_xor: u64,
+ }
+ 
+-const EQUIP_SCHEMAS: [EquipSchema; 4] = [
++const EQUIP_SCHEMAS: [EquipSchema; 5] = [
+     EquipSchema {
+         name: "CNPRODWin3.0.0",
+         command_id: 0x1E40,
+@@ -1437,6 +1437,36 @@ const EQUIP_SCHEMAS: [EquipSchema; 4] = [
+         property_base_xor: 576,
+         property_count_xor: 8102,
+     },
++    // CN 3.4: two same-inventory login sessions recovered by MT seed (pad recurrence
++    // 200/200); all 2272 records parse with every constant below. The UID transport XOR
++    // has no cross-version reference yet, so UIDs are kept raw until calibrated.
++    EquipSchema {
++        name: "CNPRODWin3.4.0",
++        command_id: 0x0538,
++        equip_list_field: 8,
++        suit_ids_field: 6,
++        fallback_suit_ids_field: 13,
++        star_field: 7,
++        level_field: 4,
++        item_id_field: 3,
++        uid_field: 9,
++        uid_xor: 0,
++        lock_field: 5,
++        marked_field: None,
++        unresolved_scalar_field: 1,
++        unresolved_bool_fields: &[12],
++        main_property_field: 15,
++        sub_property_field: 10,
++        property_key_field: 14,
++        property_base_field: 15,
++        property_count_field: 6,
++        star_xor: 1745,
++        level_xor: 12619,
++        item_id_xor: 12444,
++        property_key_xor: 12470,
++        property_base_xor: 3266,
++        property_count_xor: 14808,
++    },
+ ];
+ 
+ fn parse_get_equip_data_sc_rsp(data: &[u8], schema: &EquipSchema) -> Result<GetEquipDataDecoded> {
 diff --git a/src/export_api.rs b/src/export_api.rs
-index d70f426..fe7d777 100644
+index d70f426..0f4f1bd 100644
 --- a/src/export_api.rs
 +++ b/src/export_api.rs
 @@ -23,10 +23,33 @@ pub enum ExporterOutcome {
@@ -170,7 +225,15 @@ index d70f426..fe7d777 100644
          }
      }
      let candidates = baseline_candidates(run_dir, capture_root, explicit_baseline)?;
-@@ -401,7 +443,7 @@ fn single_session_export(
+@@ -365,6 +407,7 @@ fn single_session_export(
+         (single_pad::EquipPrior::cn31(), 0x11B0_u16, EQUIP_SCHEMAS[1]),
+         (single_pad::EquipPrior::cn32(), 0x0F5D_u16, EQUIP_SCHEMAS[2]),
+         (single_pad::EquipPrior::cn33(), 0x06D0_u16, EQUIP_SCHEMAS[3]),
++        (single_pad::EquipPrior::cn34(), 0x0538_u16, EQUIP_SCHEMAS[4]),
+     ] {
+         let Some(row) = rows
+             .iter()
+@@ -401,7 +444,7 @@ fn single_session_export(
          break;
      }
      if !recovered {
@@ -179,7 +242,7 @@ index d70f426..fe7d777 100644
      }
      let equip_json = commands_dir.join("equip.json");
      decode_equip(DecodeEquipArgs {
-@@ -465,8 +507,8 @@ pub fn export_formats_from_equip(
+@@ -465,8 +508,8 @@ pub fn export_formats_from_equip(
      if zood_output == calculator_output {
          bail!("ZOOD and zzz_calculator outputs must use different paths");
      }
@@ -190,7 +253,7 @@ index d70f426..fe7d777 100644
  
      let data: Value = serde_json::from_slice(
          &fs::read(equip_json).with_context(|| format!("reading {}", equip_json.display()))?,
-@@ -476,16 +518,16 @@ pub fn export_formats_from_equip(
+@@ -476,16 +519,16 @@ pub fn export_formats_from_equip(
          .and_then(Value::as_array)
          .context("equip.json has no equip_list array")?;
      if records.is_empty() {
@@ -213,7 +276,7 @@ index d70f426..fe7d777 100644
      Ok(records.len())
  }
  
-@@ -819,7 +861,7 @@ mod exporter_tests {
+@@ -819,7 +862,7 @@ mod exporter_tests {
          let equip_path = temp_dir.join("equip.json");
          let zood_path = temp_dir.join("zzz-drives-zood-v1.json");
          let calculator_path = temp_dir.join("zzz-drives-zzz-calculator-v1.json");
@@ -222,7 +285,7 @@ index d70f426..fe7d777 100644
              "equip_list": [
                  {
                      "uid": 42,
-@@ -847,6 +889,14 @@ mod exporter_tests {
+@@ -847,6 +890,14 @@ mod exporter_tests {
                  }
              ]
          });
@@ -237,7 +300,7 @@ index d70f426..fe7d777 100644
          fs::write(&equip_path, serde_json::to_vec(&equip).unwrap()).unwrap();
  
          let count = export_formats_from_equip(
-@@ -861,7 +911,7 @@ mod exporter_tests {
+@@ -861,7 +912,7 @@ mod exporter_tests {
          let calculator: Value =
              serde_json::from_slice(&fs::read(&calculator_path).unwrap()).unwrap();
  
@@ -246,7 +309,7 @@ index d70f426..fe7d777 100644
          assert_eq!(zood["format"], "ZOOD");
          assert_eq!(zood["version"], 1);
          assert_eq!(zood["discs"][0]["mainStatKey"], "anomMas_");
-@@ -875,6 +925,21 @@ mod exporter_tests {
+@@ -875,6 +926,21 @@ mod exporter_tests {
          assert_eq!(calculator["driveDiscs"][0]["subStats"][0]["value"], 4.8);
          assert_eq!(calculator["driveDiscs"][1]["mainStat"]["stat"], "windDmg");
          assert_eq!(calculator["driveDiscs"][1]["mainStat"]["value"], 7.5);
@@ -303,3 +366,39 @@ index 747435b..2fcc8be 100644
  
      let replace_zood = cli.force || cli.output.is_none();
      let replace_calculator = cli.force || cli.calculator_output.is_none();
+diff --git a/src/single_pad.rs b/src/single_pad.rs
+index a71f2ae..d1ba826 100644
+--- a/src/single_pad.rs
++++ b/src/single_pad.rs
+@@ -90,7 +90,30 @@ impl EquipPrior {
+             count_xor: 16373,
+         }
+     }
+-    /// Current CN 3.3 schema, verified against a complete captured inventory.
++    /// Current CN 3.4 schema, verified against two complete captured sessions.
++    pub fn cn34() -> Self {
++        Self {
++            list_field: 8,
++            level_field: 4,
++            level_xor: 12619,
++            item_field: 3,
++            item_xor: 12444,
++            uid_field: 9,
++            lock_field: 5,
++            star_field: 7,
++            star_xor: 1745,
++            main_field: 15,
++            sub_field: 10,
++            key_field: 14,
++            key_xor: 12470,
++            base_field: 15,
++            base_xor: 3266,
++            count_field: 6,
++            count_xor: 14808,
++        }
++    }
++
++    /// CN 3.3 schema, verified against a complete captured inventory.
+     pub fn cn33() -> Self {
+         Self {
+             list_field: 12,

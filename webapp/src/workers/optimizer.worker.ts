@@ -4,7 +4,8 @@ import { BrowserParallelError, runBrowserParallel } from "./optimizer-parallel"
 const browserOptimizerRuntime = createDriveDiscOptimizerRuntime({
   yieldControl: () => new Promise(resolve => setTimeout(resolve, 0)),
   availableParallelism: () => navigator.hardwareConcurrency || 2,
-  maxWorkerCount: 4,
+  // 浏览器内最多 8 个计算线程：再多收益递减，且每个线程都要复制一份目录和库存
+  maxWorkerCount: 8,
   runParallel: runBrowserParallel,
 })
 
@@ -33,7 +34,7 @@ function normalizeWorkerInput(input: any = {}) {
       algorithm: algorithm ?? "exact-super-bound",
       disableParallel: input.settings?.disableParallel === true,
       workerCount: input.settings?.workerCount
-        ? Math.max(1, Math.min(4, Number(input.settings.workerCount))) : undefined,
+        ? Math.max(1, Math.min(8, Number(input.settings.workerCount))) : undefined,
     },
   }
 }

@@ -178,9 +178,14 @@ function mainStatCandidates(catalog, agent, slot) {
     const pool = mainStatPools(catalog)?.[String(slot)] ?? []
     const allowed = new Set(pool)
     const preferred = uniqueStats(preferredMainStatSource(agent, slot)).filter(stat => allowed.has(stat))
-    const values = preferred.length ? preferred : pool
+    // 5 号位常需要直接比较属性伤害与穿透；保留角色推荐，同时开放该槽位的完整合法池。
+    const values = slot === 5 && preferred.length
+        ? uniqueStats([...preferred, ...pool])
+        : preferred.length ? preferred : pool
     return {
-        source: preferred.length ? "preferredDriveDiscs" : "slotPool",
+        source: slot === 5 && preferred.length
+            ? "preferredDriveDiscsAndSlotPool"
+            : preferred.length ? "preferredDriveDiscs" : "slotPool",
         stats: uniqueStats(values),
     }
 }

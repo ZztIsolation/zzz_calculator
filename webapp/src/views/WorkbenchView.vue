@@ -218,9 +218,6 @@ async function loadWorkbench(initial = false) {
       optimizerStore.reset()
       optimizerStore.loadAgentSettings(catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId), catalogStore.catalog)
     }
-    if (!optimizerStore.fourPieceSetIds.length) {
-      optimizerStore.setFourPieceSets([catalogStore.displayDriveDiscSets[0]?.id ?? ""].filter(Boolean))
-    }
     recalculate()
     restoreOptimizerResults()
     await refreshAutomaticTeammates()
@@ -807,6 +804,7 @@ function recalculate() {
 const driveDiscContributions = ref<Record<string, DriveDiscContribution>>({})
 const DRIVE_DISC_CONTRIBUTION_DELAY_MS = 200
 let driveDiscContributionTimer: ReturnType<typeof setTimeout> | undefined
+const driveDiscContributionCache = new Map<string, Record<string, DriveDiscContribution>>()
 function updateDriveDiscContributions() {
   const catalog = catalogStore.catalog
   const meta = catalogStore.meta
@@ -814,6 +812,24 @@ function updateDriveDiscContributions() {
   const baseValue = objectiveValueOf(buildStore.result)
   if (!catalog || !meta || !discs.length || baseValue === null || baseValue <= 0 || buildStore.error) {
     driveDiscContributions.value = {}
+    return
+  }
+  const cacheKey = JSON.stringify({
+    build: buildSignature.value,
+    baseValue,
+    discs: discs.map((disc: any) => ({
+      id: disc.id,
+      partition: disc.partition,
+      setId: disc.setId,
+      level: disc.level,
+      rarity: disc.rarity,
+      mainStat: disc.mainStat,
+      subStats: disc.subStats,
+    })),
+  })
+  const cached = driveDiscContributionCache.get(cacheKey)
+  if (cached) {
+    driveDiscContributions.value = cached
     return
   }
   driveDiscContributions.value = computeDriveDiscContributions({
@@ -827,13 +843,29 @@ function updateDriveDiscContributions() {
         return null
       }
     },
+    evaluateWithoutSubstats: (disc, current) => {
+      const remaining = current.map(item => item === disc ? { ...item, subStats: [] } : item)
+      try {
+        const runtimeInputs = activeDriveDisc4pcRuntimeInputs(catalog, remaining, optimizerStore.settings)
+        return objectiveValueOf(calculateInCombatPanel(catalog, buildStore.buildInput(catalog, meta, remaining, { runtimeInputs })))
+      } catch {
+        return null
+      }
+    },
   })
+  driveDiscContributionCache.set(cacheKey, driveDiscContributions.value)
+  if (driveDiscContributionCache.size > 8) {
+    driveDiscContributionCache.delete(driveDiscContributionCache.keys().next().value as string)
+  }
 }
 watch(() => buildStore.result, () => {
   clearTimeout(driveDiscContributionTimer)
   driveDiscContributionTimer = setTimeout(updateDriveDiscContributions, DRIVE_DISC_CONTRIBUTION_DELAY_MS)
 })
-onBeforeUnmount(() => clearTimeout(driveDiscContributionTimer))
+onBeforeUnmount(() => {
+  clearTimeout(driveDiscContributionTimer)
+  driveDiscContributionCache.clear()
+})
 
 async function openBuffPicker() {
   if (openingBuffPicker.value || !buffContextReady.value) return
@@ -1330,9 +1362,7 @@ function twoPieceSetEffectText(set: any) {
 }
 
 function openFourPieceSetModal() {
-  fourPieceSetModalInitialIds.value = optimizerStore.fourPieceSetIds.length
-    ? [...optimizerStore.fourPieceSetIds]
-    : [optimizerSetChoices.value[0]?.id].filter(Boolean)
+  fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]
   showFourPieceSetModal.value = true
 }
 

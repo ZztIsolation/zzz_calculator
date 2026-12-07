@@ -81,6 +81,10 @@
       "id": "claret",
       "name": "克拉蕾·弗林特"
     },
+    "1641": {
+      "id": "pheony",
+      "name": "菲欧妮"
+    },
     "1601": {
       "id": "sunbringer",
       "name": "挽昼"
@@ -375,6 +379,10 @@
       "id": "zzz_wiki_2188",
       "name": "猩红渴望"
     },
+    "14164": {
+      "id": "nanoka_14164",
+      "name": "涅槃初翎"
+    },
     "14160": {
       "id": "dragonfire_mirage",
       "name": "蜃炎梦火"
@@ -504,6 +512,10 @@
     "34300": {
       "id": "monument_of_the_star",
       "name": "星之碑"
+    },
+    "34400": {
+      "id": "bloodwing_nocturne",
+      "name": "赤翼夜曲"
     }
   },
   "driveDiscEquipment": {

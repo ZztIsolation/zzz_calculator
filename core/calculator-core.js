@@ -3454,7 +3454,7 @@ function anomalyReleaseEventData(event = {}, agent = {}, damageElement = "physic
     if (velina && !VELINA_RELEASE_SOURCES.some(source => source.value === requestedProfileId)) {
         throw new Error("维琳娜异放来源不存在。")
     }
-    const profile = anomalyReleaseProfile(agent, requestedProfileId, damageElement, { cinemaLevel: options.cinemaLevel ?? 0 })
+    const profile = anomalyReleaseProfile(agent, requestedProfileId, damageElement, { ...options, cinemaLevel: options.cinemaLevel ?? 0 })
     if (!profile) {
         throw new Error(`角色 ${agent.id ?? "unknown"} 暂不支持 ${damageElement} 属性异放。`)
     }
@@ -4316,6 +4316,12 @@ function releaseModifierValuesForEvent(bonusTotals, event) {
     }
 }
 
+function releaseCritDamageBonusForEvent(event) {
+    return isReleaseSettlement(event) || event?.isRelease
+        ? Math.max(0, Number(event.releaseProfile?.critDmgBonusPct ?? 0)) / 100
+        : 0
+}
+
 function releaseCritRateBonusForEvent(event, panel = {}, outOfCombatPanel = panel) {
     if (!isReleaseSettlement(event) || !event.releaseProfile?.critRateBonusExpression) {
         return 0
@@ -4356,7 +4362,7 @@ export function resolveAnomalyCritForEvent(event, bonusTotals = {}, panel = {}, 
             ? releaseCritRateBonusForEvent(event, panel, outOfCombatPanel)
             : 0
     const critRate = clampNumber(baseCritRate + convertedCritRate, 0, 1)
-    const critDmg = Math.max(0, sumDamageModifiers(bonusTotals, event, "anomalyCritDmg"))
+    const critDmg = Math.max(0, sumDamageModifiers(bonusTotals, event, "anomalyCritDmg")) + releaseCritDamageBonusForEvent(event)
     return {
         baseCritRate,
         convertedCritRate,
@@ -6932,7 +6938,7 @@ function denseAnomalyCritMultiplier(compiledEvent, sums, panel = {}, outOfCombat
             ? releaseCritRateBonusForEvent(compiledEvent, panel, outOfCombatPanel)
             : 0
     const critRate = clampNumber(baseCritRate + convertedCritRate, 0, 1)
-    const critDmg = Math.max(0, denseModifierSum(sums, "anomalyCritDmg"))
+    const critDmg = Math.max(0, denseModifierSum(sums, "anomalyCritDmg")) + releaseCritDamageBonusForEvent(compiledEvent)
     return anomalyCritMultiplierForMode(critRate, critDmg, compiledEvent.critMode)
 }
 
@@ -9481,7 +9487,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         1 + (event.isTurbulence ? 0 : denseModifierSum(sums, "alienationCoefficientBonus")),
                     ),
                     anomalyCritRate: denseModifierSum(sums, "anomalyCritRate"),
-                    anomalyCritDmg: Math.max(0, denseModifierSum(sums, "anomalyCritDmg")),
+                    anomalyCritDmg: Math.max(0, denseModifierSum(sums, "anomalyCritDmg")) + releaseCritDamageBonusForEvent(event),
                     anomalyCritRatePerInitialMasteryAbove100: denseModifierSum(
                         sums,
                         "anomalyCritRatePerInitialMasteryAbove100",

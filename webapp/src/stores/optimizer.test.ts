@@ -75,6 +75,17 @@ function inventoryStore(overrides: any = {}) {
 }
 
 describe("optimizer store", () => {
+  it("applies Pheony slot defaults once and retains later manual choices", () => {
+    const agent = { id: "pheony" }
+    const store = useOptimizerStore()
+    store.initialize(catalog, agent)
+    expect(store.mainStatLimits).toEqual({ "4": ["anomalyProficiency"], "5": [], "6": ["anomalyMastery"] })
+    store.setMainStatLimits({ "4": ["atkPct"], "5": ["fireDmg"], "6": [] })
+    store.loadAgentSettings(agent, catalog)
+    expect(store.mainStatLimits).toEqual({ "4": ["atkPct"], "5": ["fireDmg"], "6": [] })
+    store.loadAgentSettings(preferredAgentA, catalog)
+    expect(store.mainStatLimits).toEqual({ "4": [], "5": [], "6": [] })
+  })
   it("seeds preferred four-piece runtime defaults once and preserves user overrides", () => {
     const agent = {
       id: "agent_a",
@@ -111,7 +122,7 @@ describe("optimizer store", () => {
     preferredDriveDiscs: { defaultSetIds: ["woodpecker_electro"], defaultTwoPieceSetIds: ["swing_jazz", "fanged_metal"] },
   }
 
-  it.each([[], ["woodpecker_electro"]])("replaces legacy two-piece settings once: %j", oldIds => {
+  it.each([{ oldIds: [] }, { oldIds: ["woodpecker_electro"] }])("preserves legacy two-piece settings while recording defaults version: $oldIds", ({ oldIds }) => {
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
       version: 4, currentAgentId: "agent_a", byAgent: {
         agent_a: { twoPieceSetIds: oldIds, fourPieceSetSource: "manual", fourPieceSetIds: ["fanged_metal"], minimums: { atk: 1234 }, minimumDefaultsVersion: 2 },
@@ -120,8 +131,8 @@ describe("optimizer store", () => {
     }))
     const store = useOptimizerStore()
     store.initialize(preferredCatalog, energyAgent)
-    expect(store.twoPieceSetIds).toEqual(["swing_jazz", "fanged_metal"])
-    expect(store.twoPieceSetSource).toBe("preferred")
+    expect(store.twoPieceSetIds).toEqual(oldIds)
+    expect(store.twoPieceSetSource).toBe("manual")
     expect(store.fourPieceSetIds).toEqual(["fanged_metal"])
     expect(store.minimums.atk).toBe(1234)
     const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!)
@@ -317,7 +328,7 @@ describe("optimizer store", () => {
     expect(store.twoPieceSetIds).toEqual([])
   })
 
-  it("uses the active agent preferred four-piece drive-disc set by default", () => {
+  it("preserves legacy four-piece choices without a source marker", () => {
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
       fourPieceSetId: "woodpecker_electro",
     }))
@@ -328,8 +339,8 @@ describe("optimizer store", () => {
       preferredDriveDiscs: { defaultSetId: "fanged_metal" },
     })
 
-    expect(store.fourPieceSetId).toBe("fanged_metal")
-    expect(store.inputWithSettings({ agentId: "agent_a" }).settings.fourPieceSetId).toBe("fanged_metal")
+    expect(store.fourPieceSetId).toBe("woodpecker_electro")
+    expect(store.inputWithSettings({ agentId: "agent_a" }).settings.fourPieceSetId).toBe("woodpecker_electro")
   })
 
   it("loads, persists, and submits multiple preferred four-piece sets", () => {
@@ -1102,6 +1113,22 @@ describe("optimizer store", () => {
     }
 
     beforeEach(() => { localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1") })
+
+    it("marks restored results from old main-stat semantics as stale", async () => {
+      const store = useOptimizerStore()
+      store.initialize(catalog, preferredAgentA)
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
+      expect(store.resultsAreStale).toBe(false)
+      const legacyFingerprint = JSON.parse(store.completedSettingsFingerprint)
+      delete legacyFingerprint.constraintSemanticsVersion
+      store.completedSettingsFingerprint = JSON.stringify(legacyFingerprint)
+      store.saveCompletedResults("default", "agent_a")
+      setActivePinia(createPinia())
+      const reloaded = useOptimizerStore()
+      reloaded.initialize(catalog, preferredAgentA)
+      expect(reloaded.restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(true)
+      expect(reloaded.resultsAreStale).toBe(true)
+    })
 
     it("restores the last completed results for the same account and agent after a reload", async () => {
       const store = useOptimizerStore()

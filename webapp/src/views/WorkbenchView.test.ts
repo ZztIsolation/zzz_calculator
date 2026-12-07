@@ -428,7 +428,7 @@ describe("WorkbenchView optimizer progress", () => {
 
   it("keeps two-piece and four-piece limits in drafts until explicitly applied", () => {
     // 草稿由 OptimizerSetChoiceModal 管理（见组件测试），这里只检查打开时的初始值和提交路径
-    expect(source).toContain("fourPieceSetModalInitialIds.value = optimizerStore.fourPieceSetIds.length")
+    expect(source).toContain("fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]")
     expect(source).toContain("optimizerStore.setFourPieceSets(ids)")
     expect(source).toContain("twoPieceSetModalInitialIds.value = [...optimizerStore.twoPieceSetIds]")
     expect(source).toContain("optimizerStore.setTwoPieceSetIds(ids)")

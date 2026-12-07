@@ -187,15 +187,15 @@ for (const { target, path } of storedTargets) {
         }
     }
 }
-// Local Nekomata, Harumasa and Evelyn catalogs add 20 moves and 54 rows.
-assert.equal(moveCount, 248)
-assert.equal(rowCount, 586)
+// Local Nekomata, Harumasa, Evelyn and Pheony catalogs add 36 moves and 94 rows.
+assert.equal(moveCount, 264)
+assert.equal(rowCount, 626)
 assert.deepEqual(Object.fromEntries(skillTagCounts), {
-    dashAttack: 22,
-    assistAttack: 30,
-    exSpecial: 33,
+    dashAttack: 23,
+    assistAttack: 31,
+    exSpecial: 37,
     fireSuppression: 3,
-    dodgeCounter: 12,
+    dodgeCounter: 13,
 })
 // Upstream field Buffs plus nine targets from the preserved local characters.
 const expectedTargetCount = 119

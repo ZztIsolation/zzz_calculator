@@ -2,7 +2,7 @@
 
 独立进程 `zzz-drive-exporter.exe`，基于上游
 <https://github.com/Treageer/zzz-drive-exporter/commit/b5da8ffa51e02b5c71ee97fd282ecf7ebe4c4de6>（上游 v0.2.1）。
-原 CLI 参数保留；机器协议版本为 1，仅支持国服正式 Windows PC，当前协议适配到 `CNPRODWin3.3.0`。
+原 CLI 参数保留；机器协议版本为 1，仅支持国服正式 Windows PC，当前协议适配到 `CNPRODWin3.4.0`（2026-12-07 本地补丁：驱动盘响应 0x0538；UID 传输混淆尚未跨版本校准，暂按原值输出）。
 
 游戏每次版本更新都可能更换驱动盘列表的指令号。导出器认不出新指令号时，采集会一直停在“采集中”，直到 180 秒超时；
 这时需要把 `build.ps1` 的固定提交升级到适配新版本的上游提交、重新应用补丁并构建。

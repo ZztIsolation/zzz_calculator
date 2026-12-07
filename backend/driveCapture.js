@@ -15,6 +15,8 @@ const PAIRING_SESSION_LIMIT = 3
 // 旧任务自动清理：超过 3 天的删除，但始终保留最近 5 个，便于查看最近的失败原因
 const TASK_RETENTION_MS = 3 * 24 * 60 * 60_000
 const TASK_KEEP_RECENT = 5
+// 监听就绪后若 1.5 秒内立即收到 UDP 20501 包，说明玩家大概率已在游戏街区内持续发心跳包（登录页不会发 20501 包）
+const IMMEDIATE_TRAFFIC_WINDOW_MS = 1_500
 
 export class CaptureError extends Error {
     constructor(code, message, status = 400) { super(message); this.code = code; this.status = status }
@@ -81,7 +83,7 @@ export class DriveCaptureManager {
     async status() {
         await this.initialized
         return { available: this.platform === "win32" && existsSync(this.executable),
-            supportedClient: "国服正式 Windows PC · CNPRODWin3.3.0", task: this.view(), error: this.restoreError ?? null }
+            supportedClient: "国服正式 Windows PC · CNPRODWin3.4.0", task: this.view(), error: this.restoreError ?? null }
     }
     async start(input) {
         await this.initialized
@@ -226,7 +228,16 @@ export class DriveCaptureManager {
                         task.resultDigest = digest
                     } catch (error) { return this.fail("RESULT_INVALID", error.message) }
                 } else {
-                    if (task.phase !== event.phase) task.phaseAt = this.now()
+                    if (task.phase !== event.phase) {
+                        const at = this.now()
+                        task.phaseAt = at
+                        if (event.phase === "waiting_login") task.waitingLoginAt = at
+                        if (event.phase === "capturing") {
+                            task.capturingAt = at
+                            task.immediateTraffic = typeof task.waitingLoginAt === "number"
+                                && at - task.waitingLoginAt <= IMMEDIATE_TRAFFIC_WINDOW_MS
+                        }
+                    }
                     task.phase = event.phase
                     task.errorCode = event.errorCode
                     task.error = event.detail

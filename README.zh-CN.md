@@ -48,10 +48,10 @@ npm --prefix webapp ci
 
 ```bash
 npm run build:webapp
-PORT=8787 npm run serve
+PORT=8790 npm run serve
 ```
 
-Windows PowerShell 使用 `$env:PORT='8787'; npm run serve`。准备完成的标准是监听器存在，并且 `/` 与 `/api/health` 返回 HTTP 200，健康结果为 `ok: true`、服务名为 `zzz_calculator`。
+Windows PowerShell 使用 `$env:PORT='8790'; npm run serve`。默认端口为 8790（8787 保留给本机投屏工具 piik，生产由 systemd 注入 8787）。准备完成的标准是监听器存在，并且 `/` 与 `/api/health` 返回 HTTP 200，健康结果为 `ok: true`、服务名为 `zzz_calculator`。
 
 ## 路由与数据边界
 

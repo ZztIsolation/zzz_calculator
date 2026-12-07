@@ -56,10 +56,10 @@ export default defineConfig({
       allow: [rootDir],
     },
     proxy: {
-      "/api": "http://127.0.0.1:8787",
-      "/assets": "http://127.0.0.1:8787",
-      "/static": "http://127.0.0.1:8787",
-      "/downloads": "http://127.0.0.1:8787",
+      "/api": "http://127.0.0.1:8790",
+      "/assets": "http://127.0.0.1:8790",
+      "/static": "http://127.0.0.1:8790",
+      "/downloads": "http://127.0.0.1:8790",
     },
   },
   build: {

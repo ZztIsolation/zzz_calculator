@@ -19,6 +19,28 @@ describe("drive disc contribution", () => {
     expect(contributions.c!.share).toBeCloseTo(-50 / 950)
   })
 
+  it("measures a disc's substats while keeping its main stat in place", () => {
+    const discs = [
+      { id: "a", mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critRate", value: 4.8 }] },
+      { id: "b", mainStat: { stat: "fireDmg", value: 30 }, subStats: [] },
+    ]
+    const contributions = computeDriveDiscContributions({
+      baseValue: 1000,
+      discs,
+      evaluate: remaining => remaining.length === 1 ? 700 : 1000,
+      evaluateWithoutSubstats: (disc, current) => {
+        const next = current.map(item => item.id === disc.id ? { ...item, subStats: [] } : item)
+        return next[0]?.id === "a" ? 900 : 1000
+      },
+    })
+
+    expect(contributions.a!.share).toBeCloseTo(0.3)
+    expect(contributions.a!.substatShare).toBeCloseTo(0.1)
+    expect(contributions.a!.withoutSubstatsValue).toBe(900)
+    expect(contributionLabel(contributions.a)).toMatchObject({ text: "副词条 10.0%" })
+    expect(contributionLabel(contributions.a)?.title).toContain("整盘影响 30.0%")
+  })
+
   it("skips discs whose evaluation fails and returns nothing for an invalid base", () => {
     const discs = [{ id: "a" }, { id: "b" }]
     expect(Object.keys(computeDriveDiscContributions({ baseValue: 100, discs, evaluate: remaining => (remaining[0]?.id === "b" ? null : 80) }))).toEqual(["b"])

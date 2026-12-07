@@ -205,6 +205,41 @@ test("capture overwrite keeps equal-content game IDs distinct and is repeatable 
     assert.equal(repeat.nextStore.driveDiscs.length, 2)
 })
 
+test("capture overwrite rejects an older snapshot after a newer snapshot was imported", () => {
+    const newer = payload()
+    newer.exportedAt = "2026-11-23T10:00:00.000Z"
+    newer.driveDiscs[0].level = 15
+    const newerPlan = buildScannerImportPlan(createEmptyInventoryStore(), newer, {
+        ...options, captureOverwrite: true, importedAt: "2026-11-23T10:01:00.000Z",
+    })
+    const older = payload()
+    older.exportedAt = "2026-11-23T09:00:00.000Z"
+    older.driveDiscs[0].level = 12
+
+    assert.throws(() => buildScannerImportPlan(newerPlan.nextStore, older, {
+        ...options, captureOverwrite: true, importedAt: "2026-11-23T10:02:00.000Z",
+    }), /过期|较早|最新/)
+})
+
+
+test("capture ordering resolves simultaneous exports per owner, including old import history", () => {
+    const base = {...options, captureOverwrite: true}
+    const snapshot = payload()
+    const store = buildScannerImportPlan(createEmptyInventoryStore(), snapshot, {
+        ...base, captureDigest: "first", captureStartedAt: 200,
+    }).nextStore
+    const plan = (target, extra) => buildScannerImportPlan(target, snapshot, {...base, ...extra})
+    assert.throws(() => plan(store, {captureDigest: "other", captureStartedAt: 100}), /早于/)
+    assert.throws(() => plan(store, {captureDigest: "other", captureStartedAt: 200}), /无法确定/)
+    assert.equal(plan(store, {captureDigest: "other", captureStartedAt: 300}).summary.skipped, 1)
+    assert.equal(plan(store, {captureDigest: "first", captureStartedAt: 200}).summary.skipped, 1)
+    assert.equal(plan(store, {ownerId: "second", captureDigest: "other", captureStartedAt: 100}).summary.added, 1)
+
+    const legacy = buildScannerImportPlan(createEmptyInventoryStore(), snapshot, base).nextStore
+    const later = {...snapshot, exportedAt: new Date(Date.parse(snapshot.exportedAt) + 1000).toISOString()}
+    assert.equal(buildScannerImportPlan(legacy, later, {...base, captureDigest: "next"}).summary.skipped, 1)
+})
+
 test("capture overwrite is rejected for empty captures and ordinary native import sources", () => {
     for (const mutate of [
         input => { input.driveDiscs = [] },
@@ -237,11 +272,11 @@ test("capture rejects unsupported versions, sets, stats, units, numbers and dupl
     }
 })
 
-async function harness(t) {
+async function harness(t, { probeGame = async () => false } = {}) {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "zzz-capture-test-"))
     let time = Date.now()
     let child
-    const manager = new DriveCaptureManager({ rootDir, driveDiscSets: sets, platform: "win32", now: () => time,
+    const manager = new DriveCaptureManager({ rootDir, driveDiscSets: sets, platform: "win32", now: () => time, probeGame,
         launch: () => { child = new EventEmitter(); return child } })
     clearInterval(manager.timer)
     await mkdir(path.dirname(manager.executable), { recursive: true })
@@ -396,4 +431,27 @@ test("service restart cancels incomplete work; ready results remain recoverable"
     assert.equal(reopened.current.phase, "ready")
     assert.equal((await reopened.result(readyTask.id)).payload.driveDiscs.length, 1)
     await reopened.close()
+})
+
+
+test("pollTask marks immediateTraffic only when UDP 20501 packets arrive right after waiting_login", async t => {
+    const fast = await harness(t)
+    await fast.start()
+    await fast.report("waiting_login")
+    await fast.manager.tick()
+    fast.advance(600)
+    await fast.report("capturing")
+    await fast.manager.tick()
+    assert.equal(fast.manager.current.immediateTraffic, true)
+    assert.equal(typeof fast.manager.current.waitingLoginAt, "number")
+    assert.equal(typeof fast.manager.current.capturingAt, "number")
+
+    const normal = await harness(t)
+    await normal.start()
+    await normal.report("waiting_login")
+    await normal.manager.tick()
+    normal.advance(5_000)
+    await normal.report("capturing")
+    await normal.manager.tick()
+    assert.equal(normal.manager.current.immediateTraffic, false)
 })

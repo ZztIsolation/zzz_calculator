@@ -1,10 +1,11 @@
 import { createServer } from "node:http"
+import { connect } from "node:net"
 import { DriveCaptureManager } from "./driveCapture.js"
 import { normalizeAnomalyCritMode } from "../core/anomalyCrit.js"
 import { createHash, randomUUID } from "node:crypto"
 import { AgentMaintenanceError, AgentMaintenanceHistory, agentRevision, agentRevisions, assertAgentRevision } from "./agentMaintenance.js"
 import { readFile, rename, rm, writeFile } from "node:fs/promises"
-import { createReadStream, existsSync, statSync } from "node:fs"
+import { createReadStream, existsSync, realpathSync, statSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -71,7 +72,8 @@ const dataDir = process.env.ZZZ_CALCULATOR_DATA_DIR
     : path.join(rootDir, "data")
 const exampleDir = path.join(rootDir, "examples")
 const pagesDir = path.join(rootDir, "dist", "pages")
-const port = Number(process.env.PORT || 8787)
+// 默认 8790：8787 留给本机投屏工具 piik。生产由 systemd 显式注入 PORT=8787。
+const port = Number(process.env.PORT || 8790)
 const host = String(process.env.HOST || "127.0.0.1").trim() || "127.0.0.1"
 const nodeEnv = String(process.env.NODE_ENV ?? "development").toLowerCase()
 const DAMAGE_ELEMENTS = new Set(["physical", "fire", "ice", "electric", "ether", "wind"])
@@ -3381,11 +3383,59 @@ const server = createServer(async (req, res) => {
     }
 })
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function resolveEntryPath(candidate) {
+    try {
+        return realpathSync.native(candidate).toLowerCase()
+    } catch {
+        return path.resolve(candidate).toLowerCase()
+    }
+}
+
+// Windows 允许 0.0.0.0:port 与 127.0.0.1:port 同时存在，listen 不会报 EADDRINUSE，
+// 结果本机回环请求被另一个进程截走。启动前先探测端口是否已有服务在监听。
+// 8787 在本机固定留给投屏工具 piik：本地开发一律不占用，仅生产（systemd 注入 PORT=8787）放行。
+const RESERVED_LOCAL_PORT = 8787
+
+async function assertPortAvailable() {
+    if (port === RESERVED_LOCAL_PORT && nodeEnv !== "production" && process.env.ZZZ_ALLOW_RESERVED_PORT !== "1") {
+        console.error(`端口 ${RESERVED_LOCAL_PORT} 固定留给本机投屏工具 piik，本地开发请使用默认 8790（PORT=<其他端口> 可覆盖）。`)
+        process.exit(1)
+    }
+    const probeHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host
+    const occupied = await new Promise(resolve => {
+        const socket = connect({ port, host: probeHost })
+        let settled = false
+        const finish = value => {
+            if (settled) return
+            settled = true
+            socket.destroy()
+            resolve(value)
+        }
+        socket.setTimeout(800, () => finish(false))
+        socket.once("connect", () => finish(true))
+        socket.once("error", () => finish(false))
+    })
+    if (!occupied) return
+    console.error(`端口 ${port} 已被占用：127.0.0.1:${port} 已有服务在监听。本机 8787 固定留给投屏工具 piik；请用 PORT=<其他端口> npm run serve，或先结束占用该端口的进程。`)
+    process.exit(1)
+}
+
+// 通过 junction/软链接别名启动时 argv[1] 是别名路径，import.meta.url 是真实路径，
+// 必须比较 realpath，否则主模块判断失败会静默退出（exit 0、无任何输出）。
+if (process.argv[1] && resolveEntryPath(process.argv[1]) === resolveEntryPath(fileURLToPath(import.meta.url))) {
+    await assertPortAvailable()
     if (!existsSync(path.join(pagesDir, "index.html"))) {
         console.warn("Vue build not found. Run `npm run build:webapp` before `npm run serve`.")
     }
     server.listen(port, host, () => {
         console.log(`ZZZ calculator running at http://${host}:${port}`)
+    })
+    server.on("error", error => {
+        if (error && error.code === "EADDRINUSE") {
+            console.error(`端口 ${port} 已被占用。可用 PORT=<其他端口> npm run serve 覆盖，或先结束占用该端口的进程。`)
+            process.exitCode = 1
+            return
+        }
+        throw error
     })
 }

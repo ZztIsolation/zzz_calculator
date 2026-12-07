@@ -975,7 +975,12 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
             requireName(errors, source.label, `${path}.source.label`)
             requireEnum(errors, source.unit, FORMULA_VALUE_UNIT_VALUES, `${path}.source.unit`)
             if (targetKind !== "default") {
-                add(errors, `${path}.target.kind`, "局外面板公式只能作用于常规属性 / 全局效果。")
+                const targetedAnomalyCrit = rule.stat === "anomalyCritRate"
+                    && targetKind === "anomaly"
+                    && ["attribute", "release"].includes(rule.target?.settlementType)
+                if (!targetedAnomalyCrit) {
+                    add(errors, `${path}.target.kind`, "局外面板公式只能作用于常规属性 / 全局效果，或属性异常、异放的异常暴击率。")
+                }
             }
         } else {
             requireName(errors, source.label ?? rule.sourceLabel, `${path}.source.label`)

@@ -83,6 +83,31 @@ function legacyBuffPickerBuild() {
 }
 
 describe("build store", () => {
+  it("repairs Pheony defaults once and preserves subsequent choices and custom events", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    store.applyAgentConfig("pheony", meta, { cinemaLevel: 6, wEngineId: "zzz_wiki_212",
+      skillLevels: { basic: 16 }, damage: { mode: "adminDefault" } })
+    expect(store.cinemaLevel).toBe(0)
+    expect(store.wEngineId).toBe("nanoka_14164")
+    expect(store.skillLevels.basic).toBe(12)
+    await store.persist()
+    const saved = readBuildSelectionDocument().byOwner.default.byAgent.pheony
+    expect(saved.pheonyDefaultsVersion).toBe(1)
+    store.applyAgentConfig("pheony", meta, { ...saved, cinemaLevel: 2, wEngineId: "zzz_wiki_212", skillLevels: { basic: 9 } })
+    expect(store.cinemaLevel).toBe(2)
+    expect(store.wEngineId).toBe("zzz_wiki_212")
+    expect(store.skillLevels.basic).toBe(9)
+    const events = [{ id: "custom-c4", kind: "anomaly", settlementType: "release", anomalyEffect: "burn",
+      triggerActorRef: { agentId: "pheony", profileId: "potential_fixed_release" }, count: 1 }]
+    store.applyAgentConfig("pheony", meta, { cinemaLevel: 4, damage: { mode: "custom", events, selectedEventId: "custom-c4" } })
+    expect(store.cinemaLevel).toBe(4)
+    expect(store.damageConfig.events[0].id).toBe("custom-c4")
+    store.applyAgentConfig("pheony", meta)
+    expect(store.cinemaLevel).toBe(0)
+    expect(store.wEngineId).toBe("nanoka_14164")
+  })
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()

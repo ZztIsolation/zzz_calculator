@@ -17,6 +17,7 @@ const whiteBoxRoleOptions = [option("", "不单独展示"), option("conversionSo
 const panelOptions = [option("outOfCombat", "局外面板"), option("inCombat", "局内面板")]
 const statOptions = [option("anomalyMastery", "异常掌控"), option("anomalyProficiency", "异常精通"), option("atk", "攻击力")]
 const releaseModifierOptions = [option("releaseProficiencyYieldBonus", "异放精通收益提升")]
+const skillCategoryOptions = [option("basic", "普通攻击"), option("dodge", "闪避"), option("assist", "支援技"), option("special", "特殊技"), option("chain", "连携技 / 终结技")]
 const coreFieldLabels: Record<string, string> = {
   anomalyProficiencyFlat: "核心被动异常精通",
   releaseCoefficientPctByElement: "异放属性系数",
@@ -59,6 +60,29 @@ function addArgument() {
   props.node.args.push({ kind: "constant", value: 0, unit: "raw" })
   emit("change")
 }
+
+function setCinemaValues(enabled: boolean) {
+  if (enabled) {
+    props.node.cinemaValues = Array(7).fill(props.node.value ?? 0)
+    delete props.node.skillValues
+    delete props.node.skillCategoryId
+  } else {
+    delete props.node.cinemaValues
+  }
+  emit("change")
+}
+
+function setSkillValues(enabled: boolean) {
+  if (enabled) {
+    props.node.skillCategoryId = "basic"
+    props.node.skillValues = Array(16).fill(props.node.value ?? 0)
+    delete props.node.cinemaValues
+  } else {
+    delete props.node.skillValues
+    delete props.node.skillCategoryId
+  }
+  emit("change")
+}
 </script>
 
 <template>
@@ -70,7 +94,9 @@ function addArgument() {
 
     <div v-if="node.kind && !node.op" class="maintenance-inline-row release-expression-leaf">
       <label v-if="node.kind === 'constant'" class="maintenance-field"><span>数值</span><NInputNumber v-model:value="node.value" :disabled="disabled" :step="0.01" @update:value="emit('change')" /></label>
-      <label v-if="node.kind === 'constant'" class="maintenance-switch-field"><span>按影画读取数值</span><NSwitch :value="Array.isArray(node.cinemaValues)" :disabled="disabled" @update:value="node.cinemaValues = $event ? Array(7).fill(node.value ?? 0) : undefined; emit('change')" /></label>
+      <label v-if="node.kind === 'constant'" class="maintenance-switch-field"><span>按影画读取数值</span><NSwitch :value="Array.isArray(node.cinemaValues)" :disabled="disabled" @update:value="setCinemaValues" /></label>
+      <label v-if="node.kind === 'constant'" class="maintenance-switch-field"><span>按技能等级读取数值</span><NSwitch :value="Array.isArray(node.skillValues)" :disabled="disabled" @update:value="setSkillValues" /></label>
+      <label v-if="node.kind === 'constant' && Array.isArray(node.skillValues)" class="maintenance-field"><span>技能类别</span><NSelect v-model:value="node.skillCategoryId" :options="skillCategoryOptions" :disabled="disabled" @update:value="emit('change')" /></label>
       <label v-if="node.kind === 'triggerStat'" class="maintenance-field"><span>面板</span><NSelect v-model:value="node.panel" :options="panelOptions" :disabled="disabled" @update:value="emit('change')" /></label>
       <label v-if="node.kind === 'triggerStat'" class="maintenance-field"><span>属性</span><NSelect v-model:value="node.stat" :options="statOptions" :disabled="disabled" @update:value="emit('change')" /></label>
       <label v-if="node.kind === 'coreSkillScaling'" class="maintenance-field"><span>倍率字段</span><NSelect filterable v-model:value="node.field" :options="coreFieldOptions()" :disabled="disabled" @update:value="emit('change')" /></label>
@@ -84,6 +110,9 @@ function addArgument() {
     </div>
     <div v-if="node.kind === 'constant' && Array.isArray(node.cinemaValues)" class="maintenance-grid">
       <label v-for="(_, index) in node.cinemaValues" :key="index" class="maintenance-field"><span>{{ index }} 影数值</span><NInputNumber v-model:value="node.cinemaValues[index]" :disabled="disabled" :step="0.01" @update:value="emit('change')" /></label>
+    </div>
+    <div v-if="node.kind === 'constant' && Array.isArray(node.skillValues)" class="maintenance-grid">
+      <label v-for="(_, index) in node.skillValues" :key="index" class="maintenance-field"><span>{{ index + 1 }} 级数值</span><NInputNumber v-model:value="node.skillValues[index]" :disabled="disabled" :step="0.01" @update:value="emit('change')" /></label>
     </div>
 
     <div v-if="node.op" class="release-expression-args">

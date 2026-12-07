@@ -136,14 +136,13 @@ assert.ok(
     "Substat diffs should hide stats with no current target relevance.",
 )
 
-const yePreferredSlot5 = catalog.agentsMap.get(payload.agentId)?.preferredDriveDiscs?.mainStatLimits?.["5"] ?? []
 const slot5Diffs = diffs.mainStatDiffsBySlot["5"]
 assert.equal(slot5Diffs.current.stat, "physicalDmg", "Fixture should keep the physical DMG slot-5 main stat.")
-assert.equal(slot5Diffs.source, "preferredDriveDiscs", "Main stat candidates should reuse the agent preferred drive-disc config.")
+assert.equal(slot5Diffs.source, "preferredDriveDiscsAndSlotPool", "Slot-5 comparison should include preferred and all legal slot-pool candidates.")
 assert.deepEqual(
     slot5Diffs.candidates.map(item => item.stat).sort(),
-    yePreferredSlot5.filter(stat => stat !== "physicalDmg").sort(),
-    "Slot-5 main stat diffs should include only preferred alternatives except the current main stat.",
+    catalog.statRules.driveDisc.mainStatPools["5"].filter(stat => stat !== "physicalDmg").sort(),
+    "Slot-5 main stat diffs should include all legal alternatives except the current main stat.",
 )
 assert.equal(
     slot5Diffs.candidates.some(item => item.stat === "physicalDmg"),

@@ -48,10 +48,10 @@ npm --prefix webapp ci
 
 ```bash
 npm run build:webapp
-PORT=8787 npm run serve
+PORT=8790 npm run serve
 ```
 
-On Windows PowerShell use `$env:PORT='8787'; npm run serve`. Readiness is the listener followed by HTTP 200 for `/` and `/api/health` with `ok: true` and service `zzz_calculator`.
+On Windows PowerShell use `$env:PORT='8790'; npm run serve`. The default port is 8790 (8787 stays reserved for the local screen-sharing tool piik; production injects 8787 via systemd). Readiness is the listener followed by HTTP 200 for `/` and `/api/health` with `ok: true` and service `zzz_calculator`.
 
 ## Routes and data boundaries
 

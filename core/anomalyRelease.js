@@ -3,6 +3,7 @@ const RELEASE_UNITS = new Set(["raw", "percent", "decimal"])
 const RELEASE_OPERATIONS = new Set(["add", "subtract", "multiply", "divide", "max", "min", "clamp", "floor"])
 const RELEASE_LEAF_KINDS = new Set(["constant", "triggerStat", "coreSkillScaling", "condition", "releaseModifier"])
 const RELEASE_TRIGGER_STATS = new Set(["atk", "anomalyProficiency", "anomalyMastery"])
+const RELEASE_SKILL_CATEGORIES = new Set(["basic", "dodge", "assist", "special", "chain"])
 const RELEASE_MODIFIER_KEYS = new Set(["releaseProficiencyYieldBonus"])
 const RELEASE_MODIFIER_LABELS = {
     releaseProficiencyYieldBonus: "异放精通收益修正",
@@ -315,17 +316,37 @@ export function anomalyReleaseProfile(agent = {}, profileId = "", damageElement 
     }
     const cinemaLevel = Math.max(0, Math.min(6, Math.trunc(Number(options.cinemaLevel ?? 0))))
     if (options.cinemaLevel !== undefined && cinemaLevel < Number(profile.minCinemaLevel ?? 0)) return null
-    // Cinema is fixed for a build. Resolve its coefficients before compiling the
-    // event, so ordinary calculation and every optimizer path share the same tree.
+    // Cinema and skill levels are fixed for a build. Resolve coefficients before
+    // compiling the event so ordinary calculation and optimization share a tree.
     const materialize = node => {
         if (!node || typeof node !== "object") return node
+        let skillValue
+        if (node.skillValues !== undefined || node.skillCategoryId !== undefined) {
+            if (node.kind !== "constant" || node.op
+                || !RELEASE_SKILL_CATEGORIES.has(node.skillCategoryId)
+                || !Array.isArray(node.skillValues) || node.skillValues.length !== 16
+                || !node.skillValues.every(value => typeof value === "number" && Number.isFinite(value))
+                || node.cinemaValues !== undefined) {
+                throw new Error("技能等级异放倍率必须使用独立的常量节点与 1 至 16 级数值表。")
+            }
+            const level = Number(options.skillLevelsByCategory?.[node.skillCategoryId] ?? 12)
+            if (!Number.isInteger(level) || level < 1 || level > 16) {
+                throw new Error(`异放 ${node.skillCategoryId} 技能等级必须是 1 至 16 的整数。`)
+            }
+            skillValue = node.skillValues[level - 1]
+        }
         return {
             ...node,
             ...(Array.isArray(node.cinemaValues) ? { value: node.cinemaValues[cinemaLevel] } : {}),
+            ...(skillValue !== undefined ? { value: skillValue } : {}),
             ...(Array.isArray(node.args) ? { args: node.args.map(materialize) } : {}),
         }
     }
-    return { ...profile, expression: materialize(profile.expression) }
+    return {
+        ...profile,
+        expression: materialize(profile.expression),
+        ...(profile.critRateBonusExpression ? { critRateBonusExpression: materialize(profile.critRateBonusExpression) } : {}),
+    }
 }
 
 export function isAriaReleaseSourceLocked(agent = {}) {
@@ -561,6 +582,10 @@ export function validateAnomalyReleaseProfile(profile = {}) {
         || profile.minCinemaLevel < 0 || profile.minCinemaLevel > 6)) {
         errors.push("异放方案最低影画必须是 0 至 6 的整数。")
     }
+    if (profile.critDmgBonusPct !== undefined && (typeof profile.critDmgBonusPct !== "number"
+        || !Number.isFinite(profile.critDmgBonusPct) || profile.critDmgBonusPct < 0)) {
+        errors.push("异放方案额外暴击伤害必须是非负有限百分数。")
+    }
     const validateNode = (node, path, allowWhiteBoxRole = true) => {
         if (!node || typeof node !== "object" || Array.isArray(node)) {
             errors.push(`${path} 必须是结构化公式节点。`)
@@ -578,6 +603,9 @@ export function validateAnomalyReleaseProfile(profile = {}) {
             }
         }
         if (node.op) {
+            if (node.skillCategoryId !== undefined || node.skillValues !== undefined) {
+                errors.push(`${path} 技能等级数值表只能用于常量叶节点。`)
+            }
             if (!RELEASE_OPERATIONS.has(node.op)) errors.push(`${path} 使用了不支持的运算。`)
             for (const [index, arg] of (node.args ?? []).entries()) validateNode(arg, `${path}.args[${index}]`, allowWhiteBoxRole)
             return
@@ -587,6 +615,16 @@ export function validateAnomalyReleaseProfile(profile = {}) {
             || !Array.isArray(node.cinemaValues) || node.cinemaValues.length !== 7
             || !node.cinemaValues.every(value => typeof value === "number" && Number.isFinite(value)))) {
             errors.push(`${path}.cinemaValues 必须是常量节点的 0 至 6 影共七个有限数值。`)
+        }
+        if (node.skillCategoryId !== undefined || node.skillValues !== undefined) {
+            if (node.kind !== "constant" || !RELEASE_SKILL_CATEGORIES.has(node.skillCategoryId)) {
+                errors.push(`${path}.skillCategoryId 必须是常量节点的普通攻击、闪避、支援技、特殊技或连携技类别。`)
+            }
+            if (!Array.isArray(node.skillValues) || node.skillValues.length !== 16
+                || !node.skillValues.every(value => typeof value === "number" && Number.isFinite(value))) {
+                errors.push(`${path}.skillValues 必须是 1 至 16 级共十六个有限数值。`)
+            }
+            if (node.cinemaValues !== undefined) errors.push(`${path} 不能同时使用技能等级与影画数值表。`)
         }
         if (!RELEASE_UNITS.has(node.unit)) errors.push(`${path}.unit 必须显式使用 raw、percent 或 decimal。`)
         if (node.kind === "triggerStat") {

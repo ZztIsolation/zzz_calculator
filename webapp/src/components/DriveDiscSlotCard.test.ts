@@ -334,4 +334,23 @@ describe("DriveDiscSlotCard important substat highlight", () => {
     await wrapper.setProps({ disc: null, contribution: { discId: "disc-1", withoutValue: 880, share: 0.12 } })
     expect(wrapper.find("[data-testid='disc-contribution']").exists()).toBe(false)
   })
+
+  it("shows substat impact while keeping the whole-disc impact in the explanation", () => {
+    const wrapper = mount(DriveDiscSlotCard, {
+      props: {
+        slot: 1,
+        disc,
+        driveDiscSets,
+        contribution: {
+          discId: "disc-1",
+          withoutValue: 820,
+          share: 0.18,
+          withoutSubstatsValue: 960,
+          substatShare: 0.04,
+        },
+      },
+    })
+    expect(wrapper.get("[data-testid='disc-contribution']").text()).toBe("副词条 4.00%")
+    expect(wrapper.get("[data-testid='disc-contribution']").attributes("title")).toContain("整盘影响 18.0%")
+  })
 })
