@@ -31,7 +31,7 @@ export function groupActiveBuffs(items: ReadonlyArray<ActiveBuffItem>): ActiveBu
     group.items.push({ id: item.id, label, title: label })
     kindGroups.set(kind.key, group)
   }
-  // 代理人组按出现顺序在前，其余按固定顺序在后
+  // 代理人组按出现顺序在前，其余按固定顺序在后。
   const orderedKinds = [...KIND_GROUPS, OTHER_GROUP].map(entry => kindGroups.get(entry.key)).filter(Boolean) as ActiveBuffGroup[]
   return [...ownerGroups.values(), ...orderedKinds]
 }

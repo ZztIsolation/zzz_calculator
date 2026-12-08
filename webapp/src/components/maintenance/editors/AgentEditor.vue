@@ -289,7 +289,7 @@ function addSkillBuff() {
 }
 
 function skillBuffCategoryOptions() {
-  return categoryOptions(props.catalog, currentAgentSkill()?.id ?? "")
+  return [{ label: "无（使用来源标签）", value: "" }, ...categoryOptions(props.catalog, currentAgentSkill()?.id ?? "")]
 }
 
 function skillBuffMoveOptions(buff: any) {
@@ -299,6 +299,11 @@ function skillBuffMoveOptions(buff: any) {
 function changeSkillBuffCategory(buff: any, value: string) {
   const skill = currentAgentSkill()
   buff.sourceSkillRef ??= {}
+  if (!value) {
+    buff.sourceSkillRef = { agentSkillId: "", categoryId: "", moveId: "" }
+    changed()
+    return
+  }
   buff.sourceSkillRef.agentSkillId = skill?.id ?? ""
   buff.sourceSkillRef.categoryId = value
   buff.sourceSkillRef.moveId = String(moveOptions(props.catalog, skill?.id ?? "", value)[0]?.value ?? "")
@@ -386,6 +391,17 @@ function addDefaultTeammate() {
         <label class="maintenance-field"><span>暴击上限%</span><NInputNumber v-model:value="model.sharpProfile.critRateCapPct" :disabled="disabled" :min="0" :max="200" :step="1" @update:value="changed" /></label>
         <label class="maintenance-field"><span>初始暴伤转暴击率</span><NInputNumber v-model:value="model.sharpProfile.initialCritDmgToCritRateRatio" :disabled="disabled" :min="0" :step="0.01" @update:value="changed" /></label>
       </div>
+      <div v-if="model.sharpProfile?.ember" class="maintenance-subcard">
+        <header class="maintenance-section-head"><div><h4>烬痕 / 烬灭结算系数</h4><p>结算招式与积攒比例随角色机制定义，修改系数会同步影响普通计算与优化评分。</p></div></header>
+        <div class="maintenance-grid">
+          <label class="maintenance-field"><span>主招式积攒比例%</span><NInputNumber v-model:value="model.sharpProfile.ember.primaryPct" :disabled="disabled" :min="0" :step="1" @update:value="changed" /></label>
+          <label class="maintenance-field"><span>毁伤积攒比例%</span><NInputNumber v-model:value="model.sharpProfile.ember.maimPct" :disabled="disabled" :min="0" :step="1" @update:value="changed" /></label>
+          <label class="maintenance-field"><span>2影其余招式积攒%</span><NInputNumber v-model:value="model.sharpProfile.ember.cinema2OtherPct" :disabled="disabled" :min="0" :step="1" @update:value="changed" /></label>
+          <label class="maintenance-field"><span>2影积攒量提升%</span><NInputNumber v-model:value="model.sharpProfile.ember.cinema2BuildupBonusPct" :disabled="disabled" :min="0" :step="1" @update:value="changed" /></label>
+          <label class="maintenance-field"><span>4影首轮额外提升%</span><NInputNumber v-model:value="model.sharpProfile.ember.cinema4FirstReleaseBonusPct" :disabled="disabled" :min="0" :step="1" @update:value="changed" /></label>
+          <label class="maintenance-field"><span>6影追加烬灭比例%</span><NInputNumber v-model:value="model.sharpProfile.ember.cinema6UltimateRepeatPct" :disabled="disabled" :min="0" :step="1" @update:value="changed" /></label>
+        </div>
+      </div>
     </MaintenanceSection>
 
     <MaintenanceSection title="优先驱动盘" description="默认 2 件套留空时自动匹配任意套装，多选时在候选套装之间择优。玩家可在工作台修改或清空。">
@@ -428,6 +444,7 @@ function addDefaultTeammate() {
         <header class="maintenance-section-head"><div><h4>{{ textOf(group.name) || `技能组 ${groupIndex + 1}` }}</h4></div><NButton quaternary type="error" :disabled="disabled" title="删除技能组" @click="model.skillGroups.splice(groupIndex, 1); changed()"><template #icon><Trash2 :size="16" /></template></NButton></header>
         <div class="maintenance-grid">
           <label class="maintenance-field"><span>名称</span><NInput :value="textOf(group.name)" :disabled="disabled" @update:value="group.name = { zhCN: String($event) }; changed()" /></label>
+          <label class="maintenance-field"><span>按顺序展开</span><NSwitch :value="Boolean(group.orderSensitive)" :disabled="disabled" @update:value="if ($event) { group.orderSensitive = true } else { delete group.orderSensitive }; changed()" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>描述</span><NInput :value="textOf(group.description)" :disabled="disabled" @update:value="group.description = { zhCN: String($event) }; changed()" /></label>
         </div>
         <CalculationEventsEditor :events="group.events" :catalog="catalog" :agent="model" :skill-groups="model.skillGroups" :disabled="disabled" :allow-skill-group="false" @change="changed" />
@@ -474,6 +491,7 @@ function addDefaultTeammate() {
         <div class="maintenance-grid">
           <label class="maintenance-field"><span>稳定 ID</span><NInput :value="buff.id" :disabled="disabled" @update:value="buff.id = String($event); changed()" /></label>
           <label class="maintenance-field"><span>Buff 名称</span><NInput :value="textOf(buff.name)" :disabled="disabled" @update:value="buff.name = { zhCN: String($event) }; changed()" /></label>
+          <label class="maintenance-field"><span>来源标签</span><NInput :value="textOf(buff.source)" placeholder="未选技能目录时显示，如：异常效果" :disabled="disabled" @update:value="buff.source = { zhCN: String($event) }; changed()" /></label>
           <label class="maintenance-field"><span>来源技能目录</span><NSelect :value="buff.sourceSkillRef?.categoryId" :options="skillBuffCategoryOptions()" :disabled="disabled || !currentAgentSkill()" @update:value="changeSkillBuffCategory(buff, String($event))" /></label>
           <label class="maintenance-field"><span>来源招式</span><NSelect :value="buff.sourceSkillRef?.moveId ?? ''" :options="skillBuffMoveOptions(buff)" :disabled="disabled || !currentAgentSkill()" @update:value="changeSkillBuffMove(buff, String($event))" /></label>
           <label class="maintenance-field"><span>生效范围</span><NSelect :value="buff.scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setBuffScope(buff, String($event))" /></label>
@@ -512,7 +530,6 @@ function addDefaultTeammate() {
           <label class="maintenance-field"><span>第几个影画</span><NSelect v-model:value="buff.cinemaLevel" :options="[1,2,3,4,5,6].map(level => option(level, `影画 ${level}`))" :disabled="disabled" @update:value="changed" /></label>
           <label class="maintenance-field"><span>影画名称</span><NInput :value="textOf(buff.cinemaName)" :disabled="disabled" @update:value="buff.cinemaName = { zhCN: String($event) }; changed()" /></label>
           <label class="maintenance-field"><span>生效范围</span><NSelect :value="buff.scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setBuffScope(buff, String($event))" /></label>
-          <label class="maintenance-switch-field"><span>默认启用</span><NSwitch v-model:value="buff.defaultChecked" :disabled="disabled" @update:value="changed" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(buff.description)" :disabled="disabled" @update:value="buff.description = { zhCN: String($event) }; changed()" /></label>
         </div>
         <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" @change="changed" />
@@ -523,7 +540,7 @@ function addDefaultTeammate() {
     <MaintenanceSection title="核心技">
       <template #actions><NSwitch :value="Boolean(model.coreSkill)" :disabled="disabled" @update:value="enableCoreSkill" /></template>
       <CoreSkillEditor v-if="model.coreSkill" :model="model.coreSkill" :disabled="disabled" @change="changed" />
-      <AnomalyReleaseProfilesEditor :model="model" :disabled="disabled" @change="changed" />
+      <AnomalyReleaseProfilesEditor :catalog="catalog" :model="model" :disabled="disabled" @change="changed" />
     </MaintenanceSection>
   </div>
 

@@ -36,11 +36,11 @@ const pages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)
 .disc-page-size select {
   height: 26px;
   padding: 0 4px;
-  border: 1px solid var(--app-border-strong);
+  border: 1px solid var(--app-border-strong, #cbd5e1);
   border-radius: 6px;
-  background: var(--app-panel);
-  color: var(--app-text);
+  background: var(--app-panel, #fff);
+  color: var(--app-text, inherit);
   font: inherit;
 }
-.disc-page-size select:focus-visible { outline: var(--app-focus-ring); outline-offset: 1px; }
+.disc-page-size select:focus-visible { outline: var(--app-focus-ring, 3px solid rgba(47, 125, 246, 0.35)); outline-offset: 1px; }
 </style>

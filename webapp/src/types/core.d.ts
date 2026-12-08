@@ -81,14 +81,16 @@ declare module "@core/damageEventMultipliers.js" {
 
 declare module "@core/anomalyRelease.js" {
   export function isReleaseSettlement(event?: any): boolean
-  export function anomalyReleaseProfiles(agent?: any): any[]
-  export function defaultAnomalyReleaseProfile(agent?: any, damageElement?: string): any
-  export function anomalyReleaseProfile(agent?: any, profileId?: string, damageElement?: string, options?: { cinemaLevel?: number }): any
+  export function anomalyReleaseProfiles(agent?: any, cinemaLevel?: number): any[]
+  export function defaultAnomalyReleaseProfile(agent?: any, damageElement?: string, cinemaLevel?: number): any
+  export function anomalyReleaseProfile(agent?: any, profileId?: string, damageElement?: string, cinemaLevel?: number): any
   export function isAriaReleaseSourceLocked(agent?: any): boolean
+  export function isFioniReleaseSourceLocked(agent?: any): boolean
   export function isVelinaReleaseAgent(agent?: any): boolean
   export function velinaReleaseSourceId(event?: any): string
   export const VELINA_RELEASE_SOURCES: ReadonlyArray<{ value: string, label: string }>
-  export function normalizeAnomalyReleaseEventForAgent(event?: any, agent?: any): any
+  export function normalizeAnomalyReleaseEventForAgent(event?: any, agent?: any, options?: any): any
+  export function resolveReleaseSkillRef(catalog: any, agent: any, skillRef?: any, options?: any): any
   export function evaluateReleaseExpression(node?: any, context?: any): any
   export function evaluateReleaseExpressionInterval(node?: any, context?: any): { min: number, max: number }
   export function evaluateAnomalyReleaseProfile(profile?: any, context?: any): any
@@ -397,6 +399,7 @@ declare module "@runtime/local-store.js" {
   export const DEFAULT_STORAGE_TIMEOUT_MS: number
   export interface LocalStoreOperationOptions {
     unreadableFallback?: string
+    personalDataRestoreTransactionId?: string
     ownerId?: string
     waitTimeoutMs?: number
     lockTimeoutMs?: number
@@ -404,6 +407,7 @@ declare module "@runtime/local-store.js" {
     purpose?: string
     signal?: AbortSignal
   }
+  export function isAppStorageKey(key: string): boolean
   export function clearAllBrowserData(): Promise<void>
   export function currentInventoryWriteRevision(): number
   export function driveDiscContentFingerprint(disc: any): string
@@ -506,6 +510,7 @@ declare module "@core/skillTargets.js" {
 }
 
 declare module "@core/effectRuleTargets.js" {
+  export function anomalySettlementTypes(target?: any): string[]
   export const DAMAGE_ELEMENTS: readonly string[]
   export const ELEMENT_CRIT_DMG_STAT_BY_ELEMENT: Readonly<Record<string, string>>
   export const ELEMENT_DEF_IGNORE_STAT_BY_ELEMENT: Readonly<Record<string, string>>
@@ -553,6 +558,8 @@ declare module "@core/drive-disc-import/transaction-plan.js" {
   export function driveDiscImportBaseMatches(input: any): boolean
   export function driveDiscImportFingerprint(input: any): string
   export function driveDiscImportSnapshotMatches(input: any, phase?: "before" | "after"): boolean
+  export function driveDiscImportUndoFingerprint(input: any): string
+  export function driveDiscImportUndoJournalFingerprint(journal: any): string
   export function pendingDriveDiscImportJournal(store: any, ownerId: string): any
   export function pendingDriveDiscImportOwners(store: any): string[]
   export function positionedOwnerItemsSnapshot(items: any[], ownerId: string, ids: Iterable<string>): any
@@ -574,6 +581,7 @@ declare module "@core/inventory-model.js" {
   export function setDriveDiscReservations(store: any, input: { ownerId?: string; discIds: string[]; reservedForAgentId: string | null; allowTransfer?: boolean; allowExclusionOverride?: boolean; expectedReservedForAgentId?: string }): any
   export function setDriveDiscExclusions(store: any, input: { ownerId?: string; discIds: string[]; excludedForAgentId: string; excluded: boolean; allowReservationRelease?: boolean }): any
   export function driveDiscUsageStateForAgent(disc: any, agentId: string): any
+  export function resolveDriveDiscDisplaySetName(disc: any, catalogSetLabel?: string): string
   export function driveDiscOptimizationInventoryFingerprint(store: any, input: { ownerId?: string; agentId?: string }): string
   export function driveDiscReservationStateForLoadout(store: any, loadout: any): any
   export function deleteDriveDisc(store: any, id: string): any
@@ -584,6 +592,41 @@ declare module "@core/inventory-model.js" {
   export function updateAccount(store: any, id: string, patch?: any): any
   export function switchAccount(store: any, id: string): any
   export function deleteAccount(store: any, id: string): any
+}
+
+declare module "@core/game-id-mapping.js" {
+  export const GAME_SET_ID_PREFIX: string
+  export function buildGameIdIndex(gameIdMapping?: any, catalog?: any): any
+  export function compactGameIdMapping(enkaMapping: any, options?: any): any
+  export function parsePositiveGameId(value: any): number | null
+  export function parseDriveDiscEquipmentId(rawEquipmentId: any): any
+  export function buildDriveDiscEquipmentId(setGameId: any, rarity: any, slot: any): number | null
+  export function resolveAgentByGameId(gameIdIndex: any, rawAgentId: any): any
+  export function resolveTeammateByGameId(gameIdIndex: any, rawAgentId: any): any
+  export function resolveWEngineByGameId(gameIdIndex: any, rawWEngineId: any): any
+  export function resolveDriveDiscSetByGameId(gameIdIndex: any, rawSetId: any): any
+  export function resolveDriveDiscEquipment(gameIdIndex: any, rawEquipmentId: any): any
+  export function resolvePropertyByGameId(gameIdIndex: any, rawPropertyId: any): any
+  export function driveDiscSetGameId(gameIdIndex: any, internalSetId: any): number | null
+  export function agentGameId(gameIdIndex: any, internalAgentId: any): number | null
+  export function wEngineGameId(gameIdIndex: any, internalWEngineId: any): number | null
+  export function propertyGameId(gameIdIndex: any, statKey: any): number | null
+}
+
+declare module "@core/account-import/index.js" {
+  export const ACCOUNT_SNAPSHOT_FORMAT: string
+  export const ACCOUNT_SNAPSHOT_VERSION: number
+  export const SKILL_CATEGORY_KEYS: readonly string[]
+  export const VALID_SKILL_LEVEL_MODES: readonly string[]
+  export function isAccountSnapshotPayload(input: any): boolean
+  export function parseAccountSnapshot(input: any, options?: any): any
+  export function mapAccountSnapshotToCatalog(parsed: any, catalog: any, options?: any): any
+  export function mergeImportedAgentConfig(currentConfig: any, agent: any, driveResult?: any, options?: any): any
+  export function readOwnerSelection(document: any, ownerId: string): any
+  export function writeOwnerAgentConfigs(document: any, ownerId: string, updatedByAgent: any): any
+  export function snapshotLoadoutId(ownerId: string, agentId: string): string
+  export function buildAccountSnapshotImportPlan(options?: any): any
+  export function createAccountSnapshotExport(options?: any): any
 }
 
 declare module "@core/driveDiscAnalysis-core.js" {

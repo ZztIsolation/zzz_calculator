@@ -603,7 +603,7 @@ test("administrator default-loop events remain reachable inside the modal", asyn
   }, viewportWidth <= 600 ? ".calculation-event-list" : ".calculation-master-sidebar")
   expect(lastEventIsVisible).toBe(true)
   if (viewportWidth > 600) {
-    await expect(sidebar.getByRole("button", { name: "添加技能", exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(sidebar.getByRole("button", { name: "添加技能（贯穿）", exact: true })).toBeInViewport({ ratio: 1 })
     const listMetrics = await eventList.evaluate(element => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight }))
     expect(listMetrics.scrollHeight).toBeLessThanOrEqual(listMetrics.clientHeight + 1)
   }
@@ -636,4 +636,14 @@ test("administrator default-loop events remain reachable inside the modal", asyn
   }
 
   expect(browserErrors).toEqual([])
+})
+
+test("inventory filter chips keep long queries inside the page at narrow width", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.goto("/discs")
+  await expect(page.locator("#app")).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  await page.getByPlaceholder("搜索套装、主词条或 ID").fill("a".repeat(40))
+  await expect(page.locator(".active-filter-chip")).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })

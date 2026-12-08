@@ -49,6 +49,10 @@
       "sourceHash": "46c6089381bfdff5d626fb50b9ea6bbfe6f4ae50e50bec6173ffe75ddfd33da7",
       "thumbnailUrl": "/assets/thumbs/agents/evelyn_chevalier.f39572fe0c20769c.webp"
     },
+    "/assets/agents/fioni.png": {
+      "sourceHash": "e1f53a152426d78e1cfbf3ae74daa24b3990560ec45ac581930879c43e7ffbb1",
+      "thumbnailUrl": "/assets/thumbs/agents/fioni.6b90a762401e8eb5.webp"
+    },
     "/assets/agents/hoshimi_miyabi.png": {
       "sourceHash": "f5ef77e9c9f85051f34ac0ba1df757a51be3fa0eeea9f1621300ce234d280ae1",
       "thumbnailUrl": "/assets/thumbs/agents/hoshimi_miyabi.2a84217a73396800.webp"
@@ -109,10 +113,6 @@
       "sourceHash": "0cc20d768f82dc2f62d336accdc051603e06755be598a12d0f231fa08ff0452d",
       "thumbnailUrl": "/assets/thumbs/agents/pan_yinhu.9cac87a8fc679529.webp"
     },
-    "/assets/agents/pheony.webp": {
-      "sourceHash": "bf361519ffeccb0c7b64ab44479d188de1654337d5e2260060263c13c308914d",
-      "thumbnailUrl": "/assets/thumbs/agents/pheony.7ffd4b49a6fdc907.webp"
-    },
     "/assets/agents/pyrois.png": {
       "sourceHash": "78e7c9327568098e2746bc5ebb3bab3157d12dbee5c4f8be1e0312874600f334",
       "thumbnailUrl": "/assets/thumbs/agents/pyrois.b3e3bc604920d685.webp"
@@ -133,6 +133,10 @@
       "sourceHash": "b76b8b5a842e97aacb3cc166747ca4aa3364f2e0be324a3c76dc2e7a6bcefaa4",
       "thumbnailUrl": "/assets/thumbs/agents/rina.754faac5bd30fc09.webp"
     },
+    "/assets/agents/robin.webp": {
+      "sourceHash": "645b83e225c8d14cde9850098e958dc27a455ab6d9f06c1aff24645b69eceaa8",
+      "thumbnailUrl": "/assets/thumbs/agents/robin.b1e27c4cd952b3f5.webp"
+    },
     "/assets/agents/roxy.png": {
       "sourceHash": "afd08bf2b325a41c3a1b3a22c7c99246e8ffd5207dd5337854bee2cabc446a5e",
       "thumbnailUrl": "/assets/thumbs/agents/roxy.52cd052f5a3d92c1.webp"
@@ -140,6 +144,10 @@
     "/assets/agents/seed.png": {
       "sourceHash": "bdab1d77a0fd4ed4b52f877ee528e513d95de8d7b173c76ed4765649b26237ad",
       "thumbnailUrl": "/assets/thumbs/agents/seed.172c7678b7f6b454.webp"
+    },
+    "/assets/agents/severian_lowell.png": {
+      "sourceHash": "1ed9a9da6ac6c430bcfc49174fdd14cdb6ffe535b30030930320366a88bf743f",
+      "thumbnailUrl": "/assets/thumbs/agents/severian_lowell.cf5530f0a409cb7a.webp"
     },
     "/assets/agents/sigrid.png": {
       "sourceHash": "8d3ba3fffe11a5b3ad5aaa70fa55223fbc745ff4af90b5f53138df8442d44123",
@@ -152,6 +160,10 @@
     "/assets/agents/soukaku.png": {
       "sourceHash": "da97c1b4657aa777fc1b5022413f6fc0e975d66a2502c7bb75b9ebf8fef37d40",
       "thumbnailUrl": "/assets/thumbs/agents/soukaku.37fbb3c0c6d4d756.webp"
+    },
+    "/assets/agents/sunbringer.webp": {
+      "sourceHash": "7c00d6a06dfec9440f9c84d64629c40f620db8562002f35fecc3c48a572e0661",
+      "thumbnailUrl": "/assets/thumbs/agents/sunbringer.9920498439e8ca03.webp"
     },
     "/assets/agents/trigger.png": {
       "sourceHash": "faab0d083a325d7e0b83cb2b84dcd49447defb6fa7d6a4ddb922e096e51b786e",
@@ -204,10 +216,6 @@
     "/assets/w-engines/hailfall_star_palace.png": {
       "sourceHash": "9bda46c197707a80e0a5533dcfe78e4b47e2e469b3c223c6dd9879ca32f87598",
       "thumbnailUrl": "/assets/thumbs/w-engines/hailfall_star_palace.e78084471f34d4fa.webp"
-    },
-    "/assets/w-engines/nanoka_14164.webp": {
-      "sourceHash": "764e54887caea07085cfcbd8469b379753d4dfb68eb516542cbc8fcb29f1ed13",
-      "thumbnailUrl": "/assets/thumbs/w-engines/nanoka_14164.836c0f23a2a19b53.webp"
     },
     "/assets/w-engines/tenfold_starforge.png": {
       "sourceHash": "8459708eb113e84c5ff8f38aa8b5d0200c3ee7b7a068acac821999714d9ec077",
@@ -537,6 +545,22 @@
       "sourceHash": "f861ad1cc37580f5d035d7935f8d2925780a2011dccc0b2b65524ef7e2623e9c",
       "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_225.50f2097ec5557c59.webp"
     },
+    "/assets/w-engines/zzz_wiki_2259.png": {
+      "sourceHash": "f1a30e6703268d01a68b423af2e6fbadc8a754b696ece9f9d0ab8de83887c6c8",
+      "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_2259.7a365c75d2120f85.webp"
+    },
+    "/assets/w-engines/zzz_wiki_2305.webp": {
+      "sourceHash": "73f100e1d04607557556177829c321919f65c8cffb83567c5d4c9ead2e7211a5",
+      "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_2305.132c2f7131df3557.webp"
+    },
+    "/assets/w-engines/zzz_wiki_2330.webp": {
+      "sourceHash": "e680d3dea692b30227c1c2cb97a3a217c2f3ee02088ce7167cea33deafdb715c",
+      "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_2330.fa1c792cc70da8b5.webp"
+    },
+    "/assets/w-engines/zzz_wiki_2333.webp": {
+      "sourceHash": "1f076641fa3110c939e4143995403741531ebc2ae5a5ca7211832ea25b5a1df0",
+      "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_2333.d184a5e1ff386cb6.webp"
+    },
     "/assets/w-engines/zzz_wiki_263.png": {
       "sourceHash": "c88e6efab4285b0f873eb35100476ac6496bff47d785ca395a1090af18343dbc",
       "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_263.e7281c60a469f26e.webp"
@@ -604,6 +628,10 @@
     "/assets/drive-discs/astral_voice.webp": {
       "sourceHash": "ee71f1c97ee4f45d04ca65e10405b45fa3433e97873e8ceb505934c5a395728c",
       "thumbnailUrl": "/assets/thumbs/drive-discs/astral_voice.d840ff4204d17af2.webp"
+    },
+    "/assets/drive-discs/bloodwing_nocturne.webp": {
+      "sourceHash": "23a6ae4e43dc82184472017323e0377947de449c131d9ea7af109a3c96944ca1",
+      "thumbnailUrl": "/assets/thumbs/drive-discs/bloodwing_nocturne.96fd63bb33a92029.webp"
     },
     "/assets/drive-discs/branch_blade_song.webp": {
       "sourceHash": "9f81a466bd865e8b26a8c4929d5e4d75062ed9b11a0abdf47b0b6d9be4996dd9",
@@ -724,14 +752,6 @@
     "/assets/drive-discs/zzz_wiki_2121.png": {
       "sourceHash": "2dad64308344331ed9b9bf10ee7917fc0d286bf5585258c493aeef63acbdf706",
       "thumbnailUrl": "/assets/thumbs/drive-discs/zzz_wiki_2121.065267253c223c76.webp"
-    },
-    "/assets/agents/sunbringer.webp": {
-      "sourceHash": "7c00d6a06dfec9440f9c84d64629c40f620db8562002f35fecc3c48a572e0661",
-      "thumbnailUrl": "/assets/thumbs/agents/sunbringer.9920498439e8ca03.webp"
-    },
-    "/assets/w-engines/dragonfire_mirage.webp": {
-      "sourceHash": "e680d3dea692b30227c1c2cb97a3a217c2f3ee02088ce7167cea33deafdb715c",
-      "thumbnailUrl": "/assets/thumbs/w-engines/dragonfire_mirage.fa1c792cc70da8b5.webp"
     }
   }
 }

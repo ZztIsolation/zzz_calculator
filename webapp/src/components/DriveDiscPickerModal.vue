@@ -11,9 +11,9 @@ import {
   driveDiscSourceDescriptors,
   driveDiscSourceText,
 } from "@/utils/driveDiscProvenance"
-import { driveDiscAdditionalRollText, driveDiscEffectiveRolls, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
+import { driveDiscAdditionalRollText, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
 import { formatStoredStatValue, labelOf, storedStatLabel } from "@/utils/format"
-import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -53,8 +53,7 @@ const search = ref("")
 const sortMode = ref<"effective" | "set">("effective")
 const importantSubStats = computed(() => importantSubStatsForAgent(props.targetAgentId, props.meta, props.agents))
 const canSortByEffective = computed(() => importantSubStats.value.length > 0)
-const effectiveRollsById = computed(() => new Map<string, number>(slotDiscs.value
-  .map(disc => [String(disc.id), driveDiscEffectiveRolls(disc, importantSubStats.value, props.meta)])))
+const effectiveRollsById = computed(() => driveDiscEffectiveRollsById(slotDiscs.value, importantSubStats.value, props.meta))
 function effectiveRolls(disc: any) {
   return effectiveRollsById.value.get(String(disc?.id)) ?? 0
 }
@@ -147,7 +146,7 @@ function setForDisc(disc: any) {
 }
 
 function setName(disc: any) {
-  return disc?.setName || labelOf(setForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(setForDisc(disc)))
 }
 
 function statText(stat: any) {
@@ -364,10 +363,10 @@ function clearSlot() {
 .manual-disc-sort select {
   height: 26px;
   padding: 0 4px;
-  border: 1px solid var(--app-border-strong);
+  border: 1px solid var(--app-border-strong, #cbd5e1);
   border-radius: 6px;
-  background: var(--app-panel);
-  color: var(--app-text);
+  background: var(--app-panel, #fff);
+  color: var(--app-text, inherit);
   font: inherit;
 }
 

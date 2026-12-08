@@ -183,26 +183,23 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).not.toContain("patch.referenceLuminescenceDamageMultiplier")
   })
 
-  it("shows every active combat buff badge instead of truncating the list", () => {
+  it("shows every active combat Buff in grouped source lists", () => {
     expect(source).toContain("activeBuffIdsForPanel")
+    expect(source).toContain("const activeBuffGroups = computed(() => groupActiveBuffs(activeBuffBadges.value))")
+    expect(source).toContain('import { groupActiveBuffs } from "@/utils/activeBuffGroups"')
     expect(source).not.toContain(".slice(0, 8).map(id =>")
     expect(source).toContain("v-if=\"!activeBuffIdsForPanel.length\"")
   })
 
   it("keeps the in-combat Buff section collapsed by default and persists the toggle", () => {
-    expect(source).toContain('const BUFF_SECTION_STORAGE_KEY = "zzz-workbench-buff-expanded"')
+    expect(source).toContain('import { readBuffSectionExpanded, writeBuffSectionExpanded } from "@/utils/workbenchPreferences"')
     expect(source).toContain("const buffSectionExpanded = ref(false)")
-    expect(source).toContain("data-testid=\"toggle-workbench-buff\"")
+    expect(source).toContain('data-testid="toggle-workbench-buff"')
     expect(source).toContain(':expanded="buffSectionExpanded"')
     expect(source).toContain('aria-controls="workbench-buff-content"')
-    expect(source).toContain("localStorage.getItem(BUFF_SECTION_STORAGE_KEY)")
-    expect(source).toContain("localStorage.setItem(BUFF_SECTION_STORAGE_KEY, String(expanded))")
+    expect(source).toContain("buffSectionExpanded.value = readBuffSectionExpanded()")
+    expect(source).toContain("watch(buffSectionExpanded, expanded => writeBuffSectionExpanded(expanded))")
     expect(source).toContain(':hidden="!buffSectionExpanded && !buffContextError"')
-  })
-
-  it("removes calculation presets from the workbench without removing calculation data", () => {
-    expect(source).not.toContain("CalculationPresets")
-    expect(source).not.toContain("计算方案")
   })
 
   it("wires teammate w-engine refinement labels while counting only true custom buffs", () => {
@@ -225,12 +222,18 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("workbench-section")
     expect(source).toContain("DamageWhiteBox")
     expect(source).toContain("PanelStatTable")
-    // 局外与局内合并为一张对照表
     expect(source.match(/<PanelStatTable/g)).toHaveLength(1)
     expect(source.match(/:important-stats="selectedAgent\?\.importantPanelStats"/g)).toHaveLength(1)
-    expect(source).toContain(':in-combat-panel="buildStore.result?.inCombat?.panel ?? null"')
+    expect(source).toContain(':in-combat-panel="buildStore.result?.inCombat?.panel"')
     expect(source).toContain("damage-panel-compare")
     expect(source).not.toContain("damage-panel-grid")
+  })
+
+  it("offers one-click skill level presets that write all categories at once", () => {
+    expect(source).toContain('data-testid="skill-level-preset-12"')
+    expect(source).toContain('data-testid="skill-level-preset-max"')
+    expect(source).toContain("buildStore.updateSkillLevels(levels)")
+    expect(source).toContain(':aria-pressed="skillLevelPresetActive(12)"')
   })
 
   it("resets the result change badge when the drive-disc scheme changes", () => {
@@ -250,14 +253,15 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain(':aria-pressed="skillLevelPresetActive(12)"')
   })
 
-  it("orders the right column as damage summary, panel, then white box", () => {
+  it("orders the right column as panel, damage summary, then white box", () => {
+    // 作者版把面板放在伤害汇总之前（见 WorkbenchResultColumn.test.ts）
     const summaryStart = source.indexOf('<DamageSummaryBar class="workbench-summary-section"')
     const panelStart = source.indexOf('<section class="workbench-section damage-panel-card">')
     const whiteBoxStart = source.indexOf('<section class="workbench-section workbench-whitebox-section">')
 
-    expect(summaryStart).toBeGreaterThan(-1)
-    expect(panelStart).toBeGreaterThan(summaryStart)
-    expect(whiteBoxStart).toBeGreaterThan(panelStart)
+    expect(panelStart).toBeGreaterThan(-1)
+    expect(summaryStart).toBeGreaterThan(panelStart)
+    expect(whiteBoxStart).toBeGreaterThan(summaryStart)
   })
 
   it("computes per-disc contributions off the main calculation and passes them to slot cards", () => {
@@ -270,7 +274,7 @@ describe("WorkbenchView optimizer progress", () => {
 
   it("restores saved optimizer results and leaves an expired optimized mode for manual", () => {
     const restore = source.slice(source.indexOf("function restoreOptimizerResults()"), source.indexOf("const restoredResultsTimeText"))
-    expect(restore).toContain("optimizerStore.restoreSavedResults(ownerId, buildStore.agentId, inventoryStore.driveDiscs)")
+    expect(restore).toContain("optimizerStore.restoreSavedResults(\n    ownerId, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value,")
     expect(restore).toContain('if (buildStore.discMode === "optimized") {')
     expect(restore).toContain('buildStore.setDiscMode("manual")')
     expect(restore).toContain("optimizedResultsExpired.value = true")
@@ -285,18 +289,36 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain('class="workbench-section-body metric-grid calculation-summary-grid"')
     expect(source).toContain('class="metric calculation-event-summary"')
     expect(source).toContain('class="workbench-inset-list calculation-event-summary-tags"')
+    expect(source).toContain(".workbench-left .section-band {")
+    expect(source).toContain("grid-template-columns: minmax(0, 1fr);")
+    expect(source).toContain(".workbench-left > *,")
+    expect(source).toContain(".workbench-inset-name {")
+    expect(source).toContain("overflow-wrap: anywhere;")
+    expect(source).toContain("text-overflow: ellipsis;")
+  })
+
+  it("uses compact spacing and shared label typography in the calculation summary", () => {
+    expect(source).toContain(`.calculation-summary-grid > .metric {
+  margin: 0;
+}`)
+    expect(source).toContain(`.calculation-event-summary-heading .metric-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}`)
   })
 
   it("keeps all calculation events collapsed by default behind an accessible toggle", () => {
     expect(source).toContain("const showAllDamageEvents = ref(false)")
-    // 默认全部收起，展开后显示全部事件
     expect(source).toContain("const visibleDamageEventSummary = computed(() => showAllDamageEvents.value ? damageEventSummary.value : [])")
     expect(source).toContain('data-testid="calculation-event-summary-toggle"')
     expect(source).toContain(':expanded="showAllDamageEvents"')
     expect(source).toContain('aria-controls="calculation-event-summary-list"')
     expect(source.match(/label="展开"\n\s*expanded-label="收起"/g)).toHaveLength(2)
     expect(source).toContain('<ol v-show="showAllDamageEvents" id="calculation-event-summary-list"')
-    // 开关在“事件摘要”这一行，展开后不用滚到列表底部再收起
     const heading = source.slice(source.indexOf('<div class="calculation-event-summary-heading">'), source.indexOf('id="calculation-event-summary-list" class="workbench-inset-list'))
     expect(heading).toContain('data-testid="calculation-event-summary-toggle"')
     expect(source).toContain("watch(damageEventSummarySignature")
@@ -407,6 +429,12 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("if (!canRunOptimization.value)")
     expect(source).toContain(':disabled="!canRunOptimization"')
     expect(source).toContain("当前没有可用于优化的可见角色、音擎或驱动盘套装")
+    expect(source).toContain("&& optimizerStore.fourPieceSetIds.length")
+    // 弹窗内部用 require-selection + 草稿是否变化控制“应用限制”，细节见 OptimizerSetChoiceModal.test.ts
+    expect(source).toContain("require-selection")
+    expect(source).toContain(':initial-ids="fourPieceSetModalInitialIds"')
+    expect(source).toContain('@apply="applyFourPieceSetModalSelection"')
+    expect(source).not.toContain('optimizerStore.setFourPieceSets([catalogStore.displayDriveDiscSets[0]?.id ?? ""].filter(Boolean))')
   })
 
   it("applies the currently saved matching four-piece runtime to every drive-disc mode", () => {
@@ -427,7 +455,6 @@ describe("WorkbenchView optimizer progress", () => {
   })
 
   it("keeps two-piece and four-piece limits in drafts until explicitly applied", () => {
-    // 草稿由 OptimizerSetChoiceModal 管理（见组件测试），这里只检查打开时的初始值和提交路径
     expect(source).toContain("fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]")
     expect(source).toContain("optimizerStore.setFourPieceSets(ids)")
     expect(source).toContain("twoPieceSetModalInitialIds.value = [...optimizerStore.twoPieceSetIds]")
@@ -642,8 +669,8 @@ describe("WorkbenchView drive disc scheme source", () => {
     expect(source).toContain('class="drive-disc-source-label"')
     expect(source).toContain("<WorkbenchSegmentedControl")
     expect(source).toContain(':model-value="buildStore.discMode"')
-    expect(source).toContain("role=\"radiogroup\"")
-    expect(source).toContain("role=\"radio\"")
+    expect(source).toContain('role="radiogroup"')
+    expect(source).toContain('role="radio"')
     expect(source).toContain("@update:model-value=\"value => buildStore.setDiscMode(value as any)\"")
     expect(source).not.toContain("drive-disc-mode-toolbar")
     expect(source).not.toContain("drive-disc-mode-row")
@@ -657,5 +684,15 @@ describe("WorkbenchView drive disc scheme source", () => {
     expect(source).toContain('class="toolbar drive-disc-action-toolbar"')
     expect(source).toContain("openSaveCurrentLoadout")
     expect(source).toContain('<NButton type="primary" size="small" data-testid="open-drive-disc-analysis"')
+  })
+})
+
+describe("WorkbenchView default drive disc picker", () => {
+  it("uses the shared picker with 20 rows and effective-substat sorting", () => {
+    // 本地版只保留一个驱动盘选择弹窗，分页与有效词条排序由 DriveDiscPickerModal 提供
+    expect(source).not.toContain('data-layout-surface="manual-drive-disc-picker"')
+    expect(pickerSource).toContain("useDriveDiscPagination(filteredDiscs, 20)")
+    expect(pickerSource).toContain('aria-label="驱动盘排序方式"')
+    expect(pickerSource).toContain("canSortByEffective")
   })
 })

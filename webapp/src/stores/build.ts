@@ -13,6 +13,7 @@ import {
 } from "@core/calculationSkillGroups.js"
 import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.js"
 import { normalizePotentialLevel } from "@core/potentialVision.js"
+import { normalizeSharpCritMode } from "@core/sharpDamage.js"
 import { normalizeSkillTargetsInValue } from "@core/skillTargets.js"
 import {
   createAnomalySourceSnapshot,
@@ -51,6 +52,7 @@ import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { readSafeJson } from "@runtime/storage-guard.js"
 
 export const STORAGE_KEY = WEBAPP_BUILD_STORAGE_KEY
+export const APPLIED_DEFAULT_AGENT_STORAGE_KEY = "zzz-calculator.webapp.defaultAgentApplied.v1"
 const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
@@ -670,7 +672,7 @@ function calculationAgentFor(metaAgent: any = null, catalog: any = null, agentId
   return metaAgent ?? catalogAgent
 }
 
-function normalizeDamageEvent(event: any, index = 0, fallbackStunned = true, agent: any = null) {
+function normalizeDamageEvent(event: any, index = 0, fallbackStunned = true, agent: any = null, cinemaLevel = 0) {
   event = cleanStoredReactiveEvent(event, agent)
   if (!event) return null
   const stunned = event?.stunned === undefined ? fallbackStunned : Boolean(event.stunned)
@@ -684,13 +686,17 @@ function normalizeDamageEvent(event: any, index = 0, fallbackStunned = true, age
       stunned,
     }
   }
-  const kind = ["direct", "sheer", "sharp", "anomaly", "disorder"].includes(event?.kind) ? event.kind : "direct"
+  const rawKind = ["direct", "sheer", "sharp", "anomaly", "disorder"].includes(event?.kind) ? event.kind : "direct"
+  const kind = rawKind === "direct"
+    ? (isArmorerAgent(agent) ? "sharp" : isRuptureAgent(agent) ? "sheer" : "direct")
+    : rawKind
   const fallback = defaultEvent(kind, `${kind}-${index + 1}`)
   const normalized = {
     ...fallback,
     ...clone(event ?? {}),
     id: String(event?.id ?? fallback.id),
     kind,
+    ...(kind === "sharp" ? { critMode: normalizeSharpCritMode(event?.critMode ?? fallback.critMode) } : {}),
     count: Math.max(0, numeric(event?.count, fallback.count ?? 1)),
     stunned,
   }
@@ -718,7 +724,7 @@ function normalizeDamageEvent(event: any, index = 0, fallbackStunned = true, age
     }
   }
   if (kind === "anomaly" && isReleaseSettlement(normalized)) {
-    return normalizeAnomalyReleaseEventForAgent(normalized, agent)
+    return normalizeAnomalyReleaseEventForAgent(normalized, agent, { cinemaLevel })
   }
   return normalized
 }
@@ -772,11 +778,11 @@ function normalizeDamageConfig(value: any, agent: any = null, cinemaLevel = 0, p
       })
     : modeAllowed && savedEvents.length ? savedEvents : eventFallback.events
   let events = Array.isArray(eventSource) && eventSource.length
-    ? eventSource.map((event: any, index: number) => normalizeDamageEvent(event, index, fallbackStunned, agent))
-    : eventFallback.events.map((event: any, index: number) => normalizeDamageEvent(event, index, fallbackStunned, agent))
+    ? eventSource.map((event: any, index: number) => normalizeDamageEvent(event, index, fallbackStunned, agent, cinemaLevel))
+    : eventFallback.events.map((event: any, index: number) => normalizeDamageEvent(event, index, fallbackStunned, agent, cinemaLevel))
   events = events.filter(Boolean)
   if (!events.length) {
-    events = eventFallback.events.map((event: any, index: number) => normalizeDamageEvent(event, index, fallbackStunned, agent)).filter(Boolean)
+    events = eventFallback.events.map((event: any, index: number) => normalizeDamageEvent(event, index, fallbackStunned, agent, cinemaLevel)).filter(Boolean)
     if (!events.length) events = primaryDamageConfigForAgent(agent).events
   }
   const selectedEventId = events.some((event: any) => event.id === value?.selectedEventId)
@@ -863,7 +869,6 @@ function buildPersistSnapshotFor(state: any) {
     agentLevel: state.agentLevel,
     coreSkillLevel: state.coreSkillLevel,
     cinemaLevel: state.cinemaLevel,
-    pheonyDefaultsVersion: state.pheonyDefaultsVersion,
     potentialLevel: state.potentialLevel,
     skillLevels: clone(state.skillLevels),
     wEngineId: state.wEngineId,
@@ -905,7 +910,6 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
     agentLevel: snapshot.agentLevel,
     coreSkillLevel: snapshot.coreSkillLevel,
     cinemaLevel: snapshot.cinemaLevel,
-    ...(agentId === "pheony" ? { pheonyDefaultsVersion: snapshot.pheonyDefaultsVersion } : {}),
     potentialLevel: snapshot.potentialLevel,
     skillLevels: snapshot.skillLevels,
     wEngineId: snapshot.wEngineId,
@@ -1028,6 +1032,73 @@ function savedConfigForAgent(agentId: string) {
 
 export function savedAnomalySourceSnapshotForAgent(agentId: string) {
   return normalizeAnomalySourceSnapshot(savedConfigForAgent(agentId)?.lastAnomalySourceSnapshot)
+}
+
+function readAppliedDefaultAgents(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const byOwner = parsed.byOwner && typeof parsed.byOwner === "object" && !Array.isArray(parsed.byOwner)
+      ? parsed.byOwner
+      : {}
+    return Object.fromEntries(
+      Object.entries(byOwner)
+        .map(([ownerId, agentId]) => [String(ownerId), String(agentId ?? "").trim()])
+        .filter(([ownerId, agentId]) => ownerId && agentId),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function writeAppliedDefaultAgents(byOwner: Record<string, string>) {
+  try {
+    if (!Object.keys(byOwner).length) {
+      localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      byOwner,
+    }))
+  } catch {
+    // Discard best-effort UI preference write errors without interrupting builds.
+  }
+}
+
+function configuredDefaultAgentId(meta: any, catalog: any = null, agents: any[] = displayAgents(meta)) {
+  const candidate = String(meta?.defaultAgentId ?? catalog?.defaultAgentId ?? "").trim()
+  if (!candidate) return ""
+  return agents.some((item: any) => item?.id === candidate) ? candidate : ""
+}
+
+function appliedDefaultAgentIdForOwner(ownerId = activeOwnerId()) {
+  return readAppliedDefaultAgents()[ownerId] ?? ""
+}
+
+function markDefaultAgentApplied(agentId: string, ownerId = activeOwnerId()) {
+  const normalized = String(agentId ?? "").trim()
+  if (!normalized || !ownerId) return
+  const byOwner = readAppliedDefaultAgents()
+  if (byOwner[ownerId] === normalized) return
+  writeAppliedDefaultAgents({ ...byOwner, [ownerId]: normalized })
+}
+
+export function markDefaultAgentAppliedForMeta(meta: any, ownerId = activeOwnerId(), catalog: any = null) {
+  const defaultAgentId = configuredDefaultAgentId(meta, catalog, displayAgents(meta))
+  if (defaultAgentId) {
+    markDefaultAgentApplied(defaultAgentId, ownerId)
+  }
+}
+
+export function clearAppliedDefaultAgentForOwner(ownerId: string) {
+  if (!ownerId) return
+  const byOwner = readAppliedDefaultAgents()
+  if (!Object.prototype.hasOwnProperty.call(byOwner, ownerId)) return
+  delete byOwner[ownerId]
+  writeAppliedDefaultAgents(byOwner)
 }
 
 function savedCurrentAgentId() {
@@ -1248,7 +1319,6 @@ export const useBuildStore = defineStore("build", {
     agentLevel: 60,
     coreSkillLevel: "none" as string | number,
     cinemaLevel: 0,
-    pheonyDefaultsVersion: 0,
     potentialLevel: 0,
     skillLevels: defaultSkillLevels() as Record<string, any>,
     wEngineId: "",
@@ -1277,10 +1347,22 @@ export const useBuildStore = defineStore("build", {
     },
   },
   actions: {
-    initialize(catalog: any, meta: any) {
+    initialize(catalog: any, meta: any, options: { preserveSavedSelection?: boolean } = {}) {
       const agents = displayAgents(meta)
-      const initialAgentId = savedCurrentAgentId() || agents[0]?.id || ""
-      const agent = agents.find((item: any) => item.id === initialAgentId) ?? agents[0]
+      const ownerId = activeOwnerId()
+      const savedAgentId = savedCurrentAgentId()
+      const defaultAgentId = configuredDefaultAgentId(meta, catalog, agents)
+      const shouldApplyFeaturedDefault = Boolean(
+        !options.preserveSavedSelection
+        && defaultAgentId
+        && appliedDefaultAgentIdForOwner(ownerId) !== defaultAgentId,
+      )
+      const initialAgentId = shouldApplyFeaturedDefault
+        ? defaultAgentId
+        : (savedAgentId || defaultAgentId || agents[0]?.id || "")
+      const agent = agents.find((item: any) => item.id === initialAgentId)
+        ?? (defaultAgentId ? agents.find((item: any) => item.id === defaultAgentId) : null)
+        ?? agents[0]
       if (!agent) {
         this.agentId = ""
         this.wEngineId = ""
@@ -1288,24 +1370,22 @@ export const useBuildStore = defineStore("build", {
         this.outOfCombat = null
         return
       }
+      if (defaultAgentId) {
+        markDefaultAgentApplied(defaultAgentId, ownerId)
+      }
       this.applyAgentConfig(agent.id, meta, savedConfigForAgent(agent.id))
     },
     applyAgentConfig(agentId: string, meta: any, config: any = {}) {
-      const agent = displayAgents(meta).find((item: any) => item.id === agentId)
+      const agents = displayAgents(meta)
+      const agent = agents.find((item: any) => item.id === agentId)
       if (!agent) {
         return
       }
-      const availableWEngines = displayWEngines(meta)
-      // Apply the requested local defaults once; later manual selections persist.
-      if (agentId === "pheony" && Number(config.pheonyDefaultsVersion ?? 0) < 1
-        && availableWEngines.some((item: any) => item.id === "nanoka_14164")) {
-        const savedDamageMode = (config.damage ?? config.damageConfig)?.mode
-        const followsDefaultDamage = !savedDamageMode || savedDamageMode === "adminDefault"
-        config = { ...config, wEngineId: "nanoka_14164", wEngineModificationLevel: 1,
-          ...(followsDefaultDamage ? { cinemaLevel: 0, skillLevels: defaultSkillLevels() } : {}),
-          pheonyDefaultsVersion: 1 }
+      const defaultAgentId = configuredDefaultAgentId(meta, null, agents)
+      if (defaultAgentId) {
+        markDefaultAgentApplied(defaultAgentId, activeOwnerId())
       }
-      this.pheonyDefaultsVersion = agentId === "pheony" ? Number(config.pheonyDefaultsVersion ?? 0) : 0
+      const availableWEngines = displayWEngines(meta)
       const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)
       const wEngine = availableWEngines.find((item: any) => item.id === wEngineId)
       const combat = config.combat ?? {}
@@ -1771,6 +1851,7 @@ export const useBuildStore = defineStore("build", {
         const input = this.buildInput(catalog, meta, driveDiscs, options)
         const outOfCombat = calculateOutOfCombatPanel(catalog, input)
         const result = calculateInCombatPanel(catalog, input)
+        const previousSnapshot = this.lastAnomalySourceSnapshot
         const anomalySourceSnapshot = createAnomalySourceSnapshot({
           agentId: this.agentId,
           agentLevel: this.agentLevel,
@@ -1779,6 +1860,13 @@ export const useBuildStore = defineStore("build", {
           buffTotals: result?.inCombat?.buffTotals,
           sourceConfigHash: configFingerprint(input),
         })
+        if (previousSnapshot && anomalySourceSnapshot) {
+          const { capturedAt: previousCapturedAt, ...previousBody } = previousSnapshot
+          const { capturedAt: _nextCapturedAt, ...nextBody } = anomalySourceSnapshot
+          if (previousCapturedAt && JSON.stringify(previousBody) === JSON.stringify(nextBody)) {
+            anomalySourceSnapshot.capturedAt = previousCapturedAt
+          }
+        }
         this.outOfCombat = outOfCombat
         this.result = result
         this.lastAnomalySourceSnapshot = anomalySourceSnapshot

@@ -369,7 +369,7 @@ for (const setId of Object.keys(expectedFourPieceRules)) {
 }
 
 const thornSet = catalog.driveDiscSetsMap.get("zzz_wiki_2121")
-assert.equal(thornSet.name.zhCN, "棘刺玫瑰")
+assert.equal(thornSet.name.zhCN, "荆棘玫瑰")
 assert.ok(existsSync(path.join(rootDir, "webapp", "public", thornSet.images.icon)), "Thorned Rose local icon should exist")
 assert.deepEqual(thornSet.twoPiece.effects.map(rule => [rule.stat, rule.value, rule.mode]), [["defPct", 16, "pct"]])
 assert.deepEqual(thornSet.fourPiece.selfBuff.effects.map(rule => [
@@ -459,32 +459,154 @@ approx(vowTwoPiece.outOfCombat.panel.anomalyProficiency - vowNoSet.outOfCombat.p
 approx(vowFourPiece.inCombat.panel.anomalyProficiency - vowFourPiece.outOfCombat.panel.anomalyProficiency, 50, "Vow four-piece Anomaly Proficiency")
 approx(vowFourPiece.damage.multipliers.attributeAnomalyDamage, 1, "Vow anomaly bonus must reject non-Lumiflux wearers")
 
-// The shared four-piece CRIT bonus applies to all hits. Only fire Sharp hits ignore DEF.
+// Monument of the Star (3.4): 2pc DEF +16%; 4pc CRIT Rate +12%, Fire Sharp DMG ignores 20% DEF.
 const monumentId = "monument_of_the_star"
+const monumentSet = catalog.driveDiscSetsMap.get(monumentId)
+assert.equal(monumentSet.name.zhCN, "星之碑")
+assert.ok(existsSync(path.join(rootDir, "webapp", "public", monumentSet.images.icon)), "Monument of the Star local icon should exist")
 const monumentInput = {
-    agentId: "sunbringer", wEngineId, coreSkillLevel: "none",
+    agentId: "sunbringer",
+    wEngineId,
+    coreSkillLevel: "none",
     combatBuffs: { activeBuffIds: [`driveDisc4pc:${monumentId}.self`] },
     damage: {
         target: { defense: 953, levelCoefficient: 794, resistance: 0 },
         events: [["sharp", "fire"], ["direct", "fire"], ["sharp", "electric"]]
             .map(([kind, damageElement]) => ({
-                id: kind + "-" + damageElement, kind, damageElement, skillMultiplier: 100, critMode: "nonCrit",
+                id: `${kind}-${damageElement}`,
+                kind,
+                damageElement,
+                skillMultiplier: 100,
+                critMode: "nonCrit",
             })),
     },
 }
 for (const pieces of [0, 2, 3, 4]) {
     const build = calculateInCombatPanel(catalog, { ...monumentInput, driveDiscs: discs(monumentId, pieces) }, { round: false })
     const initialDefense = build.outOfCombat.baseBreakdown.agent.def + build.outOfCombat.baseBreakdown.wEngine.def
-    approx(build.outOfCombat.panel.def, initialDefense * (pieces >= 2 ? 1.16 : 1), `Star Monument DEF at ${pieces} pieces`)
-    approx(build.inCombat.panel.critRate - build.outOfCombat.panel.critRate, pieces === 4 ? .12 : 0, "Star Monument CRIT Rate")
+    approx(build.outOfCombat.panel.def, initialDefense * (pieces >= 2 ? 1.16 : 1), `Monument of the Star DEF at ${pieces} pieces`)
+    approx(build.inCombat.panel.critRate - build.outOfCombat.panel.critRate, pieces === 4 ? 0.12 : 0, `Monument of the Star CRIT Rate at ${pieces} pieces`)
     for (const event of build.damage.events) {
-        const ignore = pieces === 4 && event.id === "sharp-fire" ? .20 : 0
-        approx(event.multipliers.defense, 794 / (794 + 953 * (1 - ignore)), "Star Monument DEF gate: " + event.id)
+        const ignore = pieces === 4 && event.id === "sharp-fire" ? 0.20 : 0
+        approx(event.multipliers.defense, 794 / (794 + 953 * (1 - ignore)), `Monument of the Star DEF gate: ${event.id} @ ${pieces}pc`)
     }
     const prepared = createInCombatPanelCalculator(catalog, { ...monumentInput, driveDiscs: [] })
     const fixed = prepared.compileDensePanelScoreTarget({ statIds: [], setIds: [monumentId] })
         .compileForSetCounts(Int16Array.of(pieces))
-    approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, "Star Monument optimized mixed events")
+    approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, `Monument of the Star dense score parity @ ${pieces}pc`)
 }
+
+// Bloodwing Nocturne (3.4): 2pc Energy Regen +20%, 4pc self CRIT DMG +30%, 4pc Stun team Sharp DMG +8% (exclusiveGroup).
+const bloodwingId = "bloodwing_nocturne"
+const bloodwingSet = catalog.driveDiscSetsMap.get(bloodwingId)
+assert.equal(bloodwingSet.name.zhCN, "赤翼夜曲")
+assert.ok(existsSync(path.join(rootDir, "webapp", "public", bloodwingSet.images.icon)), "Bloodwing Nocturne local icon should exist")
+const bloodwingEvents = {
+    target: { defense: 0, levelCoefficient: 794, resistance: 0 },
+    events: [
+        { id: "sharp-fire", kind: "sharp", damageElement: "fire", skillMultiplier: 100, critMode: "nonCrit" },
+        { id: "direct-fire", kind: "direct", damageElement: "fire", skillMultiplier: 100, critMode: "nonCrit" },
+    ],
+}
+const bloodwingNone = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [] }, damage: bloodwingEvents,
+}, { round: false })
+const bloodwingTwo = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 2),
+    combatBuffs: { activeBuffIds: [] }, damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingTwo.outOfCombat.panel.energyRegen, bloodwingNone.outOfCombat.panel.energyRegen * 1.2, "Bloodwing Nocturne 2pc Energy Regen +20%")
+approx(bloodwingTwo.inCombat.panel.energyRegen, bloodwingNone.inCombat.panel.energyRegen * 1.2, "Bloodwing Nocturne 2pc in-combat Energy Regen +20%")
+
+// Non-stun wearer (Sunbringer) receives 4pc self CRIT DMG +30%, but does not trigger the stun-only 4pc team Sharp DMG +8%.
+const bloodwingFourArmorer = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`, `driveDisc4pc:${bloodwingId}.team`] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingFourArmorer.inCombat.panel.critDmg - bloodwingFourArmorer.outOfCombat.panel.critDmg, 0.30, "Bloodwing Nocturne 4pc self CRIT DMG +30%")
+approx(bloodwingFourArmorer.damage.events[0].multipliers.sharpDmg, 1, "Non-stun wearer does not trigger Bloodwing Nocturne 4pc team Sharp DMG")
+assert.ok(bloodwingFourArmorer.inCombat.ignoredEffects.some(effect => effect.key === `driveDisc4pc:${bloodwingId}.team` && effect.reason === "specialtyMismatch"))
+
+// Stun wearer (Nangongyu) triggers Bloodwing Nocturne 4pc team Sharp DMG +8% on sharp events only.
+const bloodwingFourStun = calculateInCombatPanel(catalog, {
+    agentId: "nangongyu", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`, `driveDisc4pc:${bloodwingId}.team`] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingFourStun.inCombat.panel.critDmg - bloodwingFourStun.outOfCombat.panel.critDmg, 0.30, "Stun wearer receives Bloodwing Nocturne 4pc self CRIT DMG +30%")
+approx(bloodwingFourStun.damage.events[0].multipliers.sharpDmg, 1.08, "Bloodwing Nocturne 4pc team Sharp DMG +8% applies to sharp event for stun wearer")
+approx(bloodwingFourStun.damage.events[1].multipliers.dmg, 1, "Bloodwing Nocturne 4pc team Sharp DMG does not apply to direct event")
+
+// External teammate wearing Bloodwing Nocturne 4pc grants +8% Sharp DMG without self CRIT DMG.
+const bloodwingExternalTeam = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingExternalTeam.inCombat.panel.critDmg - bloodwingExternalTeam.outOfCombat.panel.critDmg, 0, "External Bloodwing Nocturne team buff does not grant self CRIT DMG")
+approx(bloodwingExternalTeam.damage.events[0].multipliers.sharpDmg, 1.08, "External Bloodwing Nocturne team buff grants +8% Sharp DMG")
+
+// exclusiveGroup prevents double-counting when both a stun wearer and external teammate activate Bloodwing Nocturne 4pc team buff.
+const bloodwingDedup = calculateInCombatPanel(catalog, {
+    agentId: "nangongyu", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.team`], teammateDriveDiscSetIds: [bloodwingId] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingDedup.damage.events[0].multipliers.sharpDmg, 1.08, "Bloodwing Nocturne 4pc exclusiveGroup deduplicates stun wearer and teammate copies")
+assert.ok(bloodwingDedup.inCombat.ignoredEffects.some(effect => effect.reason === "exclusiveGroup" && effect.exclusiveGroup === "bloodwing_nocturne_4pc_team_sharp_dmg"))
+
+// Dense optimizer parity for Bloodwing Nocturne 4pc selfBuff and teammate 4pc teamBuff.
+const bloodwingBaseInput = {
+    agentId: "claret",
+    wEngineId,
+    coreSkillLevel: "none",
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`] },
+    damage: {
+        target: { defense: 953, levelCoefficient: 794, resistance: 0 },
+        events: [
+            { id: "sharp-electric", kind: "sharp", damageElement: "electric", skillMultiplier: 100, critMode: "crit" },
+            { id: "direct-electric", kind: "direct", damageElement: "electric", skillMultiplier: 100, critMode: "crit" },
+        ],
+    },
+}
+const bloodwingNoSet = calculateInCombatPanel(catalog, { ...bloodwingBaseInput, driveDiscs: [] }, { round: false })
+for (const pieces of [0, 2, 3, 4]) {
+    const build = calculateInCombatPanel(catalog, { ...bloodwingBaseInput, driveDiscs: discs(bloodwingId, pieces) }, { round: false })
+    approx(
+        build.outOfCombat.panel.energyRegen,
+        bloodwingNoSet.outOfCombat.panel.energyRegen * (pieces >= 2 ? 1.2 : 1),
+        `Bloodwing Nocturne Energy Regen at ${pieces} pieces`,
+    )
+    approx(
+        build.inCombat.panel.critDmg - build.outOfCombat.panel.critDmg,
+        pieces === 4 ? 0.30 : 0,
+        `Bloodwing Nocturne 4pc CRIT DMG at ${pieces} pieces`,
+    )
+    const prepared = createInCombatPanelCalculator(catalog, { ...bloodwingBaseInput, driveDiscs: [] })
+    const fixed = prepared.compileDensePanelScoreTarget({ statIds: [], setIds: [bloodwingId] })
+        .compileForSetCounts(Int16Array.of(pieces))
+    approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, `Bloodwing Nocturne self dense score parity @ ${pieces}pc`)
+}
+const bloodwingTeamBuild = calculateInCombatPanel(catalog, {
+    ...bloodwingBaseInput,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+}, { round: false })
+const sharpNoTeam = bloodwingNoSet.damage.events.find(event => event.id === "sharp-electric")
+const sharpWithTeam = bloodwingTeamBuild.damage.events.find(event => event.id === "sharp-electric")
+const directNoTeam = bloodwingNoSet.damage.events.find(event => event.id === "direct-electric")
+const directWithTeam = bloodwingTeamBuild.damage.events.find(event => event.id === "direct-electric")
+approx(sharpWithTeam.finalDamage / sharpNoTeam.finalDamage, 1.08, "Bloodwing Nocturne teammate 4pc Sharp DMG +8%")
+approx(directWithTeam.finalDamage, directNoTeam.finalDamage, "Bloodwing Nocturne teammate 4pc must not boost direct DMG")
+const bloodwingTeamPrepared = createInCombatPanelCalculator(catalog, {
+    ...bloodwingBaseInput,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+})
+const bloodwingTeamFixed = bloodwingTeamPrepared.compileDensePanelScoreTarget({ statIds: [], setIds: [] })
+    .compileForSetCounts(Int16Array.of())
+approx(bloodwingTeamFixed.scoreScalar([]).finalDamage, bloodwingTeamBuild.damage.totalFinalDamage, "Bloodwing Nocturne teamBuff dense score parity")
 
 console.log("drive disc set effect tests passed")

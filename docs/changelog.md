@@ -1,155 +1,319 @@
 # 当前变更日志
 
-## 2026-11-25 — 挽昼双投轴与驱动盘
+状态：当前发布和实现摘要入口。核对日期：2026-11-18；基准提交：`9d51640c23697a849bdd3674b7f645a30c9f76b0`。
 
-- 默认目标为一次失衡窗口内双投，连携后计三次毁伤。六影把第三个动作换成二段终结技，两次二段终结技分别追加结算。
-- 空配装默认星之碑四件＋火伤二件，提供防御、啄木鸟二件变体，以及五号位穿透率的玫瑰四件＋河豚二件。数据按 Nanoka 测试服 `3.4.12+20749856` 核对。[挽昼与配装说明](characters/sunbringer.md)
+这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
-## 2026-11-23 — 挽昼与蜃炎梦火
+## 2026-12-07 — 游戏数字 ID 映射底座、开放账号快照导入导出（含潜能）与「荆棘玫瑰」正名修复
 
-- 问题：主线目录缺少挽昼（1601）的锋御面板、锐化招式倍率、烬痕/烬灭结算、默认出招轴和专属音擎，Nanoka 测试服数值无法在计算器中按版本回溯。
-- 变化：依据 Nanoka `3.4.5+20713015` 加入挽昼的角色、核心与影画规则、28 个招式的 75 行倍率、头像、Enka 映射和来源快照，加入蜃炎梦火（14160）的等级属性、五档精炼效果和图标。默认轴保留 0/1 影单投与 2 影起双投接单投的 90 秒参考轴，单投轮毁伤可切换 1 或 2 次处于失衡内，不建立队友条目。
-- 关键边界：烬痕按每个已结算锐化命中的实际伤害积攒，在永昼之炬或此愿结算时生成独立烬灭事件，结算不重复乘失衡倍率；未到结算招式的烬痕显示为待引爆值。四影、六影的局部积攒规则保留在角色配置中。顺序敏感技能组使用有序展开，大整数重复使用压缩事件，避免展开器按总次数丢失结算顺序或线性占用内存。
-- 桌面版验证通过挽昼专项、菲欧妮回归、技能目标、技能组、资源完整性和生产构建。通过桌面启动器进入 8790 工作台，实测可选择挽昼、自动推荐蜃炎梦火并显示烬灭合计。
+- 问题：驱动盘/音擎目录长期混用英文 slug、`zzz_wiki_*` 与 `scanner-set-*` 内部 ID，外部导出工具与未来本地抓包工具难以按游戏官方数字 ID 对接；本地 JSON 导入此前仅支持纯驱动盘，无法一键导入带影画、核心技、技能等级、潜能、音擎和穿戴驱动盘的完整代理人数据；此外 `zzz_wiki_2121` 在目录中被错录为「棘刺玫瑰」并在 [core/enka-import/aliases.js](../core/enka-import/aliases.js) 反向将正名「荆棘玫瑰」映射为错名（Issue #134）。
+- 变化：
+  - 将 [data/drive_disc_sets.json](../data/drive_disc_sets.json) 中 `zzz_wiki_2121` 正名为「荆棘玫瑰」，移除反向别名并经 `npm run update:enka-metadata` 重新生成 [data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)；在 [core/inventory-model.js](../core/inventory-model.js) 保留「棘刺玫瑰 → 荆棘玫瑰」向后兼容别名与 `resolveDriveDiscDisplaySetName`，前端展示与仓库搜索自动回正旧盘名称且不改写存量 IndexedDB 或驱动盘指纹；同步 [scripts/production-storage-roundtrip.mjs](../scripts/production-storage-roundtrip.mjs) 对旧名 `棘刺玫瑰` 迁移后目标名 `荆棘玫瑰` 的校验断言。
+  - 新增 [core/game-id-mapping.js](../core/game-id-mapping.js) 并在 [backend/calculator.js](../backend/calculator.js)（通过 `loadEnkaMappingSnapshot` 优先读取生产打包的 `backend/enka_zzz_mapping.runtime.json` 并回退 `data/enka_zzz_mapping.json`）与 [core/calculator-core.js](../core/calculator-core.js) 通过 catalog 统一向服务端、浏览器与 Pages 静态构建下发轻量 `gameIdMapping` 与派生 `gameIdIndex`；原有 `zzz-calculator-drive-disc-export` v1 导入新增支持数字 `setId` / `equipmentId` / `propertyId` 及未收录新套装 `game-set-<id>` 占位对齐，导出附加可选 `gameSetId`。
+  - 新增 [core/account-import/](../core/account-import/index.js) 实现 `zzz-calculator-account-snapshot` v1（规范见 [docs/import-format.md](import-format.md)，音擎字段对齐游戏内术语：`phase` 1–5 精炼/叠影、`modification` 0–5 突破等级）的解析、映射、多源对账（支持游戏实例 `uid` 原位更新与内容指纹去重）、角色局部配置合并（含 `potentialLevel` 与 `skillLevelMode: "base" | "effective"`）与数字 ID 快照导出；接入 [webapp/src/runtime/account-snapshot-import-transaction.ts](../webapp/src/runtime/account-snapshot-import-transaction.ts) 复用既有账号锁、两阶段持久化、失败回滚、中断恢复与一键撤销；新增 [AccountSnapshotImportPanel.vue](../webapp/src/components/AccountSnapshotImportPanel.vue) 挂入 [ImportView.vue](../webapp/src/views/ImportView.vue) 与 [DiscsView.vue](../webapp/src/views/DiscsView.vue)（仓库批量导入误传快照 JSON 时自动识别跳转）。
+- 关键边界：项目内部主键保持不变以零风险兼容存量浏览器数据、备份与驱动盘指纹；开放账号快照使用独立 `provenance.accountSnapshot`，不改写 Enka UID 绑定与 `provenance.enkaZzz`，不清空用户手工配置的队友、Buff、事件或敌人；`ZZZ-Scanner.Next` 的 OCR 字典更名保留到 Scanner 下次发版同步，当前计算器侧已通过兼容别名完全兜底；`koleda.potential.demolition_operation` 字段问题独立后续跟进。
+- 验证：本地完成未改动基线录制与修改后真实持久化浏览器升级回归（977 张真实扫描盘含 8 张旧名玫瑰盘、旧版 v1 导出回导、旧版个人备份恢复、451 张历史多账号库存往返），并运行 `npm test`、合并 `origin/main` 后的聚焦回归与部署门禁校验、`npm run build:server` 生产产物打包以及 Playwright E2E（含 `account-snapshot-import.e2e.ts`、`enka-import.e2e.ts`、`unified-drive-disc-import.e2e.ts`、`personal-backup.e2e.ts` 与 `layout.e2e.ts`）。均为本地验证，不代表远端 CI 或生产验收。
 
-状态：当前发布和实现摘要入口。核对日期：2026-10-08；基准提交：`6355fbd310cc5836aff0e78bc3fb46e68a5356f8`。
+## 2026-12-06 — 3.4 版本全部危局/防卫战场地 Buff 与危局三期 Boss 敌情入库（未开期默认隐藏）
 
-这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+- 问题：系统目录此前停留在 3.3 第三期危局强袭战（2026-11-20 至 2026-12-02），缺少已于 2026-12-02 上线的 3.4 第一期危局强袭战场地 Buff 与 Boss 敌情，且 [core/maintenanceValidation.js](../core/maintenanceValidation.js) 的场地 Buff 版本白名单 `FIELD_BUFF_GAME_VERSIONS` 尚未包含 `"3.4"`；同时需要提前预录入 3.4 其余两期危局与三期防卫战内容并在开放前保持隐藏，不影响工作台默认选中当期。
+- 变化：在 [core/maintenanceValidation.js](../core/maintenanceValidation.js) 中将 `"3.4"` 加入 `FIELD_BUFF_GAME_VERSIONS`，并在 [webapp/src/utils/combatBuffs.ts](../webapp/src/utils/combatBuffs.ts) 的 `fieldBuffCandidates`/`bossBuffCandidates` 补齐 `hidden !== true` 兜底过滤；依据 Nanoka `3.5.1+21067791` 来源 JSON（危局 `690511`/`690521`/`690531`、防卫战 `62063`/`62064`/`62065`）在 [data/combat_buffs.json](../data/combat_buffs.json) 新增 3.4 全部 6 期共 18 条场地 Buff（`fieldBuffs` 60→78，仅 3.4 危局第一期「淬火」「环缭」「炽灭」公开，其余 5 期 15 条均设 `hidden: true`）；在 [data/bosses.json](../data/bosses.json) 新增 3 个 Boss 条目（`boss.newborn_knot_nameless_vessel`、`boss.integrated_kusariku` 与 `hidden: true` 的火电弱点变体 `boss.integrated_girtablullu_stagnant_aberrant.v3_4`，下载并保存 2 张本地 `.webp` 头像至 `webapp/public/assets/bosses/`）及 3.4 危局三期共 12 条敌情（Boss 26→29、可见 28；总敌情 38→50、可见 42；仅 3.4 第一期 4 条公开，第二/三期 8 条均设 `hidden: true`）；同步 `tests/field-buffs.test.js`、`tests/boss-catalog.test.js`、`tests/skill-targets.test.js`、`tests/maintenance-validation.test.js` 与 `webapp/src/components/BuffPickerModal.test.ts` 基线及可见/隐藏过滤断言。
+- 关键边界：3.4 危局第一期「异构·库萨里库」经用户实机确认无异常伤害减免；「异构·基塔布鲁·滞变畸兽」3.4 第二/三期中的 `侵蚀壁垒` 受到伤害 +25% 属壁垒破盾机制，不建模为通用增伤，仅保留在描述中；异常积蓄效率、能量/喧响值回复、失衡值累积、操作得分与触发冷却等未建模机制只保留在描述中；`zone_type: 1002` 阶段沿用 3.2/3.3 惯例归入 `critical_assault`；到期解锁时只需将对应期数场地 Buff 与 Boss/敌情的 `hidden` 改为 `false` 并更新测试基线。待核实：3.4 危局第一期「异构·库萨里库」在来源 JSON 中 `monster_weakness` 为火属性、`monster.element` 各项为 0，当前按火弱点、无抗性录入；3.4 未来五期在正式开服解锁前如游戏内文案或数值有热更，解锁时再核对调整。
+- 验证：本地运行 `test:field-buffs`、`test:boss-catalog`、`test:maintenance-validation`、`test:percent-sanity`、`test:skill-targets`、`test:catalog-loader`、`test:effect-rule-targets`、`test:repository-integrity`、`BuffPickerModal.test.ts` 与 `npm run build:webapp`；均为本地检查，不代表远端 CI 或生产验收。
 
-## 2026-10-19 — 同步作者主分支并更新本地版
+## 2026-12-06 — 锋御/命破自定义事件防误加直伤、存量自动转换与词条分析影画透传修复
 
-- 更新：本地 `main` 同步至作者 `5516b54`；个人分支合入防卫战第三期 Buff 和选择器更新，保留本地角色、扫描入口、优化器和默认配置。
-- 合并：去除重复加入的南宫羽记录，接入作者新增字段；本地技能目录数量基线按保留角色更新。备份、分支职责和逐记录核验见[本次合并记录](local-update-2026-10-19.md)。
-- 验证：仓库完整性、场地 Buff、技能目标、预约和维护测试通过；253 项相关前端测试、类型检查、资源检查和构建通过。重启后健康/API 正常，Edge 页面显示新的默认场地。仅更新本机，未推送或部署作者网站。
+- 问题：工作台 [CalculationConfigModal.vue](../webapp/src/components/CalculationConfigModal.vue) 与维护页 [CalculationEventsEditor.vue](../webapp/src/components/maintenance/CalculationEventsEditor.vue) 的自定义事件按钮栏此前无条件展示创建普通直伤（`direct`）的「添加技能」按钮，排在「添加锐化 / 添加贯穿」之前；锋御（挽昼、克拉蕾）或命破（仪玄）用户排自定义轴时极易误点「添加技能」，导致主计算与驱动盘词条分析按普通攻击力直伤（暴击率 100% 封顶、不吃防御力、吃攻击力与爆伤）错误结算；此外 [core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 的 `scoreInput()` 漏传了 `agentLevel`、`cinemaLevel`、`potentialLevel` 与 `wEngineLevel`。
+- 变化：工作台与维护页的技能添加按钮按角色特性互斥展示——普通角色显示「添加技能」（`direct`）、命破角色仅显示「添加技能（贯穿）」（`sheer`）、锋御角色仅显示「添加技能（锐化）」（`sharp`），并在事件添加入口与维护页事件类型下拉（[CalculationEventFields.vue](../webapp/src/components/maintenance/CalculationEventFields.vue)）同步限制；[webapp/src/stores/build.ts](../webapp/src/stores/build.ts) 的 `normalizeDamageEvent` 在读取历史配置时自动将锋御误存的 `direct` 事件转为 `sharp`（同步归一 `critMode`）、将命破误存的 `direct` 事件转为 `sheer`，完整保留招式、倍率、次数与失衡开关；[core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 补齐 `agentLevel`/`cinemaLevel`/`potentialLevel`/`wEngineLevel` 透传；补充单测并同步 [webapp/e2e/layout.e2e.ts](../webapp/e2e/layout.e2e.ts)。
+- 关键边界：仅对锋御（`armorer`）与命破（`rupture`）的 `direct` 事件做自动转换，异常/紊乱/乱流/异放/耀变/技能组及其他特性角色不受影响。
+- 验证：本地运行 `npm run test:drive-disc-analysis`、聚焦 Vitest（`CalculationConfigModal.test.ts`、`build.test.ts`、`MaintenanceView.test.ts`）、`npm run build:webapp`、`npm run build:server`，并通过 PR CI 与 `Promote deploy` 全流程验收。
 
-## 2026-10-19 — 优化器计算耗时与等待体验
+## 2026-12-06 — 默认展示最新主打角色（`defaultAgentId`）与按账号一次性切换
 
-- 问题：未填写的最低面板被转为零下限，关闭快速评分；后缀剪枝验证扫描了已经足以判定不能剪枝的剩余候选。长任务期间只能等待最终方案，相同请求重复计算。
-- 变化：分别修复空值规范化和后缀检查早停；进度携带临时 Top 10，完成后替换为正式方案；Worker 仅缓存最近一次完整请求。浏览器大任务可复用核心严格任务协议并行计算，最多四个任务 Worker，任务池失败后保持原输入回退串行。
-- 精度回归：大库存对照发现回溯加减累积误差会误剪同分方案，改为恢复父层属性快照，保持原同分顺序；补齐并行任务评分计数的初始化，避免指标出现 `NaN`。
-- 重复运行：通用 dense 微基准不能代表固定套装专用评分的耗时；存在已启用的专用路径时保留该路径及其一致性校验，避免短时计时结果关闭专用内核，导致后续相同规模任务突然变慢。
-- 关键边界：不收窄候选、不改伤害公式和真实下限；临时结果不可保存/锁定，缓存随完整输入或目录变化失效。浏览器多核属于本次明确授权的执行策略变更，取消与失败须清理全部任务 Worker。规则见[优化器回归契约](regression-contract.md#优化器)。
-- 验证：核心优化、进度、160-seed fuzz、编译评分、浏览器本地计算、API、维琳娜上界回归及构建通过；Edge 中雅的多核/单核与穷举 Top 10 一致，过程结果、缓存、取消后重算通过，原维琳娜浏览器回归通过。性能数据使用合成库存，不代表用户真实库存的固定加速比。新增可复现入口 `node benchmarks/miyabi-optimizer-benchmark.js`；未推送或部署生产。
+- 问题：工作台默认选中角色此前固定回退到 `meta.displayAgents[0]`（叶瞬光），而 [webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 中仍残留着过时的 `claret`（克拉蕾）下拉置顶硬编码；且已访问过的老用户浏览器中已持久化 `currentAgentId`，网站更新推出新角色后无法自动看到新角色。
+- 变化：在 [data/agents.json](../data/agents.json) 顶层新增 `"defaultAgentId": "sunbringer"` 并经 [core/calculator-core.js](../core/calculator-core.js) 透传至 `catalog` 与 `meta`（隐藏或缺失时安全回退）；[webapp/src/stores/catalog.ts](../webapp/src/stores/catalog.ts) 移除 `claret` 硬编码，改为按 `defaultAgentId` 自动置顶；[webapp/src/stores/build.ts](../webapp/src/stores/build.ts) 新增独立存储键 `zzz-calculator.webapp.defaultAgentApplied.v1` 按账号记录已应用的 `defaultAgentId`，每次发版更新 `defaultAgentId` 后每个账号首次打开自动切到最新角色一次（保留其他角色全部已存配置，后续刷新尊重用户自行切换），并在 Enka 导入/撤销后刷新（[ImportView.vue](../webapp/src/views/ImportView.vue)）与账号删除（[account.ts](../webapp/src/stores/account.ts)）保持一致；同步单测、Playwright e2e 与 [scripts/production-storage-roundtrip.mjs](../scripts/production-storage-roundtrip.mjs) 存储回读门禁。
+- 关键边界：`zzz-calculator.webapp.defaultAgentApplied.v1` 属轻量 UI 偏好键，坏 JSON 容错忽略且不阻断启动，不改写 `zzz-calculator.webapp.build.v1` 与 `zzz-calculator.homeSelection.v1` 结构，不影响导入撤销与完整个人备份；以后换新主打角色只需修改 `data/agents.json` 的 `defaultAgentId`。
+- 验证：将在本次发布前统一执行完整本地回归、部署校验、打包、PR CI 与生产晋级验收。
 
-## 2026-10-16 — 本地Beta客户端扫描入口
+## 2026-12-06 — 挽昼技能组精简对齐与维护保存 `orderSensitive` 保留修复
 
-- 变化：扫描客户端新增“绝区零Beta（私服）”，指定 `ZenlessZoneZeroBeta` 进程，选择单独保存为 `beta`；未找到窗口时补充客户端选择提示。
-- 关键边界：复用现有Scanner的指定进程能力，本地画面模板和匿名诊断客户端类型仍为 `local`。不保存游戏安装路径；原生包、Helper、manifest和协议未修改。Beta背包布局与正式服模板是否匹配，仍需实际游戏读盘确认。
-- 验证：Vue类型检查、175项缩略图检查、Vite构建及差异检查通过；独立临时浏览器连接本机Helper 1.3.1/Scanner 1.0.49，选择Beta、刷新后重新打开扫描弹窗仍保留选择。未启动游戏自动扫描、导入盘子或运行自动测试套件。
+- 问题：挽昼在 `data/agents.json` 保留的 7 个旧版技能组存在明显重复与口径冲突——`variable_maim` 与 `maim` 事件完全相同、`second_single` 与 `first_single` 全影画计算结果 100% 一致、`extra_yellow` 仅为旧两轮轴单招碎片；`first_double` 漏掉第二次投枪后的第 2 颗黄星并将 3 次毁伤错置于投枪后，导致与管理员默认「0影失衡内双投」不一致；缺少「6影失衡内双投」技能组；`preparation` 仍按旧测试服倍率配比、未体现大/中挽交替且缺少失衡前毁伤，同时排在首位导致工作台新增技能组默认以 `stunned: true` 插入失衡前招式；此外 `backend/server.js` 的 `cleanCalculationSkillGroups` 在保存清洗时静默丢弃 `orderSensitive`，且 `data/agents.json` 缺失 `orderSensitive: true` 导致 `test:sunbringer` 失败。
+- 变化：在 [backend/server.js](../backend/server.js) 的 `cleanCalculationSkillGroups` 中保留 `orderSensitive: true`；将挽昼 `skillGroups` 精简重构为 4 组并调整顺序——`first_double`（0–5影失衡内双投，补回第 2 颗黄星并将 3 次毁伤移至连携后，与默认轴同值）、`cinema6_double`（6影失衡内双投，与 6 影默认轴同值）、`first_single`（失衡内单投，毁伤置于连携后，收尾同步 3.4 正式服更高倍率的 `以挽昼之名 → 焚夜·曦生（改）`）和置于末位的 `preparation`（失衡前常规招式：斩棘×2、执旌×1、不灭热忱×2、虔志如初×1、曦生（改）×2、晦尽（改）×1、毁伤×3）；前三组顺次结算组均开启 `orderSensitive: true`；补充 [tests/sunbringer-rotation.test.js](../tests/sunbringer-rotation.test.js) 与 [tests/agent-maintenance-api.test.js](../tests/agent-maintenance-api.test.js) 的技能组结构、默认轴同值、失衡前毁伤顺延烬痕及维护保存 `orderSensitive` 回读测试，并同步[挽昼专题](characters/sunbringer.md)。
+- 关键边界：管理员默认轴（`defaultCalculationConfig`）保持原有 9 行内联结构不变；技能组展开仍由技能组引用事件的 `stunned` 统一覆盖组内子事件，因此在自定义轴添加 `preparation` 时需手动关闭该组「失衡」开关（已在描述中标明）；本次改动未提交、未推送、未部署。
+- 验证：本地运行 `npm run test:sunbringer`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:maintenance-api`、`test:repository-integrity`、`test:skill-targets`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
 
-## 2026-10-15 — 整套解锁与伊芙琳单招模型
+## 2026-12-05 — 橘福福 3.4 潜能觉醒、知更鸟队友 Buff、专武「星韵流彩」修正与独立最终伤害乘区
 
-- 变化：整套锁定按钮在六张盘属于当前角色时切换为可点击的“一键解锁”，解除后回到“一键锁定”；解锁写入前核对最新归属，保留游戏锁定字段和主动排除记录。新增伊芙琳两种大招、强化技子段、核心与影画、精1心弦夜响关联、头像/缩略图及Enka 1321映射；用户确认河豚/朋克两套、开启额外能力队伍条件。
-- 关键边界：伊芙琳80%局内暴击门槛自动控制大招原倍率乘1.25，不进入普通增伤区，强化技不获得该提升。新增直伤技能倍率乘算字段贯通普通/白盒/编译/稠密/固定套装路径；详见[角色专题](evelyn-modeling.md)。河豚/朋克沿用当前维护的不同攻击基准，不把软件参考比较宣称为游戏全局最优。
-- 验证：新目录维护校验、79.99%/80%/80.01%门槛算例、编译/稠密/固定套装回读及强化技排除目标核对通过；其他角色/技能/音擎目录逐条语义比对未变。前端类型检查、175项缩略图检查与构建完成。本地服务正常；独立临时浏览器导入六张示例盘，真实Worker优化与参考算式一致，完成锁定→解锁，刷新后六张盘无专属、原游戏锁定和其他角色排除均保留；前端无控制台错误。归属在写入前变化的纯函数算例整批拒绝且原数据不变。未运行自动测试套件或游戏实测，未推送/部署。
+- 问题：3.4 橘福福潜能觉醒 P1–P6 的失衡易伤与连携技/终结技最终伤害此前错归进普通额外能力与影画二（仅录 P2 一档且混入普通 `dmgBonus`），核心被动还混入两条仅限自身的 `impactFlat` 规则导致工作台出现重复输入框；知更鸟 `[守护咏叹]` 错归核心被动且缺少影画三/五的 14/16 级成长，影画二抗性无视错用 `enemyResReduction`；知更鸟专武「星韵流彩」此前使用了测试服旧数值（16%/10%）、HoYoLAB 词条 ID `zzz_wiki_1238`，且把全队锐暴伤害错写成 `sharpDmgBonus`。
+- 变化：在计算核心（[core/calculator-core.js](../core/calculator-core.js)、[core/sharpDamage.js](../core/sharpDamage.js)、[core/damageWhiteBox.js](../core/damageWhiteBox.js)、[core/shared-combat.js](../core/shared-combat.js)、[core/maintenanceValidation.js](../core/maintenanceValidation.js)）与维护选项中新增独立乘区 `finalDmgBonus`（最终伤害提升%），贯通直伤、贯穿、锐化、白盒、compiled、dense、固定套装与严格优化器；重构橘福福 `juhufu.potential.fierce_tiger`（P1 失衡易伤 +20%，P2–P6 连携/终结技独立最终伤害 3%/8% 至 10%/25%）并清理核心被动自身规则与影画二错位项；将知更鸟 `[守护咏叹]` 拆为 `robin.special.guardian_aria`（`特殊技（12级）`，同卢西娅口径不单建三/五影画，与重音节拍 ×1.25 叠加至 1000），统一精简队友短标题并修正影画二为 `allResIgnore`；将「星韵流彩」更正为国服百科 `zzz_wiki_2333`、3.4 正式服精 1–5 数值（锐暴伤害 `lacerationDmg` 15%–24%、追击全队增伤 `dmgBonus` 8.5%–13.6%×2），重命名资源/缩略图并刷新 `data/enka_zzz_mapping.json`（`14166 -> zzz_wiki_2333`）；工作台选定队友时默认勾选潜能 Buff（默认最高档），无 Enka 导入时不显示「管理员默认 / 用户修改」来源标签；统一清除全库队友描述中的“选中本 Buff 表示……”冗余提示并更新建模手册；保存 3.4 官方与 Nanoka 来源快照并补充回归测试。
+- 关键边界：队友潜能 Buff 选中角色时默认启用最高档，用户可手动取消或调档；知更鸟 `[守护咏叹]` 按特殊技 12 级与每超过 1000 点初始最大生命值向下取整计算（同仓库照/卢西娅口径），触发时序与资源回复不模拟；「星韵流彩」护盾值提升与全队唯一性保留在描述中。
+- 验证：本地运行 `npm run test:formula`、`test:damage-whitebox`、`test:teammate-team-effects`、`test:w-engine-modification`、`test:maintenance-validation`、`test:enka-import`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
 
-## 2026-10-13 — 本地新增浅羽悠真与复用录入流程
+## 2026-12-03 — 挽昼 3.4 正式服数据同步、专武迁移、Enka 映射与核心缺陷修复
 
-- 变化：按用户新口径仅录入悠真的终结技/强化特殊技及其潜能形态，默认单次完整大招、六层锋芒、4如影；加入核心/潜能定向效果、专武关联、头像/缩略图与Enka 1201映射。机械生成面板、核心节点增量、倍率表和保护旧目录的追加流程提取为本地复用脚本，详见[悠真专题](harumasa-modeling.md)。
-- 关键边界：潜能大招的核心暴击和锋芒暴伤不作用于强化技，潜能电抗无视和专武冲刺电伤不作用于两类招式；未确认队友时超频关闭。不录入其他招式、箭矢和六影爆炸，也不模拟资源、时间或自动叠层；此前角色和人工设置保持原样。
-- 验证：新角色/技能/关联音擎维护校验通过；其他目录记录语义比对无变化。P0/P1/P2/P6与强化技回读、来源独立单招算式、Vue类型检查、174项缩略图资源检查和构建通过；独立临时浏览器显示P6、专武、单次完整大招及唯一4如影候选，伤害与独立算式一致。本地健康和维护接口正常。未执行自动测试套件、真实优化搜索或游戏实测，未推送/部署。
+- 问题：分支上挽昼仍停留在测试服 `3.4.12+20749856` 口径，缺少 3.4 正式服官方百科快照与 Enka 映射（导致 `test:enka-import` 失败）；3.4 正式服互换了「强化特殊技：焚夜·曦生（改）」与「强化特殊技：燃灯·晦尽（改）」的伤害/失衡倍率；专武 ID 仍为 `dragonfire_mirage` 而非规范的 `zzz_wiki_2330`；顺序敏感技能组在重复展开时把总次数写入单轮 `skillGroupExpansion.repeatCount`，进入 `calculateInCombatPanel` 后产生 `N²` 重复倍增；挽昼多轮技能组未开启 `orderSensitive`；核心被动「极昼」与自身额外能力缺少覆盖率配置；严格优化器 `exact-super-bound` 使用固定绝对容差 `1e-8`，在 800 万以上高总伤轴下会因浮点结合顺序差误剪第 10 名候选。
+- 变化：保存 3.4 正式服官方百科（`2290` 修订 `1796207825`、`2330` 修订 `1796178443`）与 Nanoka `3.4` 正式服快照并清理旧测试服快照；同步 `data/agent_skills.json` 两招互换倍率及正式服核心/影画描述与全角标点 `＝`；迁移专武 ID 为 `zzz_wiki_2330`（保留 `legacyIds: ["dragonfire_mirage"]`）并重命名图标与缩略图；升级 `ENKA_METADATA_COMMIT` 至 `20f2a252183db70a06bcd4efe80e3ec1e4a45492` 重新生成 `data/enka_zzz_mapping.json`（覆盖 `1601`、`14160`、`34300`、`34400`）；修复 [core/calculationSkillGroups.js](../core/calculationSkillGroups.js) 顺序展开单轮 `repeatCount` 与 [core/driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 随分数量级缩放的 `scoreTieEpsilon`；保留挽昼 7 个技能组并为 `first_single`/`first_double`/`second_single` 开启 `orderSensitive: true`；为极昼与众愿一心补齐 `durationSeconds`/`coverage`；增强 [core/maintenanceValidation.js](../core/maintenanceValidation.js) 对 `sharpProfile.ember` 招式与倍率行存在性的校验；同步[挽昼专题](characters/sunbringer.md)、[角色索引](characters/README.md)与[来源快照索引](sources/README.md)。
+- 关键边界：4 影在 3.4 正式服措辞调整后当前维持同区加算（`60% × (1 + 35% + 65%) = 120%`），已在专题标注待实机复核；2/4/6 影烬痕结算仍随 `cinemaLevel` 自动生效，未建模资源循环与斩杀线；本次仅在 `feat/sunbringer-alignment` 实施，未合入 `main`。
+- 验证：本地运行 `npm run test:sunbringer`、`test:enka-import`、`test:calculation-skill-groups`、`test:maintenance-validation`、`test:skill-targets`、`test:drive-disc-set-effects`、`test:repository-integrity`、`test:optimizer`、`npm test` 与 `npm run build:webapp`。均为本地验证，不代表远端 CI 或生产验收。
 
-## 2026-10-13 — 本地新增猫又与如影两件套
+## 2026-12-02 — 3.4 新驱动盘支持与 Scanner 1.0.53 集成
 
-- 变化：新增猫又角色/技能、原版与潜能普攻组、核心与潜能暴伤、影画、自身Buff、精1专武默认关联、头像/缩略图及Enka 1021映射；按用户确认设置失衡1大2强化技3套普攻＋10爪印、三套盘子预叠状态。补齐如影两件套的正式追加攻击/冲刺攻击15%增伤，详见[猫又专题](nekomata-modeling.md)。
-- 关键边界：没有确认队友，猫步秀默认关闭；爪印正式追加攻击分类待核实，暂不赋标签。爪印次数、普攻命中次数与触发覆盖率是明确输入，不模拟资源和动作时间；其他角色、技能组和个人设置未改。
-- 验证：新角色、技能、关联音擎和如影记录维护校验通过；旧目录逐项语义比对保持其他记录。P0/P1/P6倍率与面板回读、Vue类型检查、173项缩略图资源检查和WebApp构建通过。本地维护接口回读及健康接口正常；独立临时浏览器选择猫又，默认P6/专武/参考组与三套候选显示正确，刷新后保留，控制台无错误。未运行自动测试套件或游戏逐帧实测；未推送或部署作者网站。
+- 问题：3.4 版本新增两套驱动盘「星之碑」「赤翼夜曲」，计算器目录、Scanner 导入别名表、Enka 套装映射及扫描器清单尚停留在 1.0.52。
+- 变化：在 `data/drive_disc_sets.json` 新增「星之碑」（2件防御力 +16%，4件暴击率 +12%、火属性锐化伤害无视 20% 防御）与「赤翼夜曲」（2件能量自动回复 +20%，4件自身暴击伤害 +30%、击破队友全队锐化伤害 +8%），补充图标、缩略图、Scanner 导入别名与 Enka 预览映射；在 `core/calculator-core.js` 与 `core/maintenanceValidation.js` 补齐 `eventDamageKind` 过滤及密集锐化评分路径的按元素无视防御汇总；同步集成 Scanner 1.0.53 的 schema-v3 manifest。
+- 关键边界：赤翼夜曲 4 件套 5% 失衡值不进入伤害乘区、仅保留说明；Helper 1.3.1、协议 v4 与扫描/导出行为不变。
+- 验证：Scanner Release 由合并提交 `ff1fa5e69ad1b5b34217386d42afee559c24ac04` 构建；驱动盘效果（含密集优化器对拍）、导入别名、维护校验、仓库完整性与 Scanner bridge 回归全部通过。
 
-## 2026-10-13 — 本地优化方案整套锁定与驱动盘顺序
+## 2026-11-30 — 挽昼测试服建模与系统规范对齐
 
-- 变化：优化结果方案数字左侧增加“一键锁定”，将当前方案六张盘设为当前角色专属；优化、自选、已有套装统一按 `1、6 / 2、5 / 3、4` 排列。
-- 关键边界：复用既有整批预约与持久化；缺盘禁用、全部锁定显示“已锁定”；专属或主动排除冲突先列明再确认。操作冻结账号、角色和六张盘，账号或角色切换后不继续旧确认。窄屏保留两列关系，卡片内部按容器压缩。
-- 验证：Vue类型检查与WebApp构建通过；独立临时浏览器会话用六张示例盘完成优化、整套锁定、刷新后数据库回读、主动排除冲突取消与确认操作。1280、390、320像素宽度核对槽位位置，390和320像素下页面及卡片未见横向溢出。未操作原浏览器库存，未运行自动测试套件；存储故障注入与账号切换竞态仅做源码审查。未推送或部署作者网站。
+- 问题：主线目录缺少挽昼（1601）的锋御面板、锐化招式倍率、烬痕/烬灭结算、专属音擎「蜃炎梦火」与驱动盘套装「星之碑」；原 PR 存在测试服绕过 Enka 门禁、单角色硬编码参考盘、缺少队友条目及维护页未接入新字段等问题。
+- 变化：依据 Nanoka 测试服 `3.4.12+20749856` 录入挽昼角色条目（含核心、6 档影画说明、0/6 影失衡内双投默认轴与保留的技能组）、28 个招式 75 行倍率、专武「蜃炎梦火」、专属输出套装「星之碑」（34300）与同版本辅助套装「赤翼夜曲」（34400）及图标/缩略图与导入别名；移除工作台单角色硬编码参考盘与 Enka preview 注入；在 `data/combat_buffs.json` 新增挽昼队友条目（额外能力「领袖之证」全队锋御 +25% 锐暴伤害）；补齐 `sharpProfile.ember`、`skillGroups[].orderSensitive` 与 `requirement.eventDamageKind` 的维护校验与维护页编辑支持；在当前维护分支中将挽昼、蜃炎梦火、星之碑与赤翼夜曲设为可见，便于工作台试算；同步[挽昼专题](characters/sunbringer.md)与[来源快照索引](sources/README.md)。
+- 关键边界：烬痕按每个已结算锐化命中的实际伤害积攒，在永昼之炬或此愿结算时生成独立烬灭事件且不重复乘失衡倍率；顺序敏感技能组使用有序展开与大整数压缩；测试服条目在 Enka 上游收录并核对正式服资料前保持隐藏；未建模愿火、旗令、愿核、喧响值、残痕积蓄效率与斩杀线。
+- 验证：本地运行 `npm run test:sunbringer`、`test:maintenance-validation`、`test:skill-targets`、`test:enka-import`、`test:drive-disc-set-effects`、`test:teammate-team-effects`、`test:repository-integrity`、`test:webapp`、`build:webapp` 与 `scripts/ci-test-groups.js --check`。均为本地验证，浏览器 E2E 与线上发布另行验收。
 
-## 2026-10-13 — 队友来源追踪与浏览器回归修复
+## 2026-11-30 — Scanner 1.0.52 集成
 
-- 问题：自动勾选沿用了用户操作入口，错误记录手动覆盖；浏览器测试仍使用无效来源值和旧保存结构，显式重同步缺少界面入口。
-- 变化：区分默认联动与直接编辑，批量移除记录用户选择；绑定 UID 后在队友页签提供“从导入资料重新同步”，应用前可取消。测试分别验证默认采用、旧配置保护、来源元数据和保存回读。
-- 关键边界：保留已有来源优先级与持久化结构，不清理无法区分来源的历史手动键；完整规则见[队友回归契约](regression-contract.md#维护功能)。
-- 验证：聚焦单测101项、完整WebApp单测879项、`npm test` 与WebApp构建通过；完整布局回归256项通过、104项条件跳过。`build:server` 的前端构建通过，打包被未提交工作区门禁阻止；尚未提交、推送或部署，本地验证不代表远端CI或生产验收。
+- 问题：部分 DPI 和重绘时序下，Scanner 1.0.51 可能在最后一次点击尚未完成重绘时采集滚动基准，导致误报滚动冲突或存在漏行风险。
+- 变化：集成 Scanner 1.0.52 的 schema-v3 manifest；Helper 1.3.1、协议 v4 和导出格式保持不变。Scanner 在滚轮前连续确认选中框与最后点击格子一致。
+- 关键边界：本地客户端继续使用 fast-mode；云端普通 PP-OCR、panel 稳定判定、safe 滚动接受和 recheck 重叠复核保持不变。
+- 验证：Scanner Release 由合并提交 `29aedf0833126398c5b1da7d894fde99b5817f4e` 构建；Calculator 的 manifest、Scanner bridge 和仓库完整性断言同步到 1.0.52。
 
-## 2026-10-11 — 队友默认、Enka 与用户覆盖优先级
+## 2026-11-23 — 柏妮思核心被动的技能目标显示简化
 
-- 变化：共享队友状态记录管理员默认来源、Enka 自动来源和用户手动覆盖；普通刷新遵循“用户手动修改 > 完整 Enka 导入 > 管理员默认”。
-- 关键边界：艾莲首次默认队伍只在没有保存队伍配置时生成；旧配置没有来源标记时按用户配置迁移。首次接入 Enka 不会把管理员默认的未选影画 Buff 伪装成用户覆盖。
-- 验证：补充同步、状态持久化、艾莲默认队伍和用户手动影画回归；完整验证以本次分支实际运行结果为准。
+- 问题：核心被动的“技能目标伤害加成%”由局内异常精通公式产生，Buff 卡片直接展示 `clamp(floor(max(x, 0) / 10) * 1, 0, 30)` 和来源属性，读起来像公式而不是结果。
+- 变化：[shared-combat.js](../core/shared-combat.js) 的局内公式文本新增“作用于指定招式的伤害加成”分支：有面板时显示“技能目标伤害加成%：提升17%（技能：柏妮思·怀特/核心被动：余烬/余烬伤害倍率）”，无面板时显示“提升待计算”，不再拼接表达式；专属测试加入 12%/30% 两档文案断言。
+- 关键边界：只影响 `stat: dmgBonus` 且 `target.kind: skill` 的自身局内公式（此前后者没有可用路径），其他公式、固定值与潜能行文案不变。
+- 验证：`test:burnice-damage`、`test:shared-combat`、`test:webapp`（1048 项）、`build:webapp` 通过；8787 服务已加载新 bundle，卡片文案实测为“技能目标伤害加成%：提升17%”。
 
-## 2026-10-11 — 艾莲默认轴重复事件聚合
+## 2026-11-23 — 柏妮思·怀特完整建模
 
-- 变化：终结技与急冻普攻组各合并为次数2，潜能轴冰刃浪组为次数2、霜锋为次数3；强化E两招与连携保持独立。默认轴语义与边界见[艾莲专题](ellen-modeling.md)。
-- 验证：艾莲专项测试核对P0/P1/P6事件计数、原顺序轴与聚合轴总伤害等价，以及普通/编译评分一致。已有用户自定义轴不强制迁移；未部署。
+- 问题：柏妮思·怀特（`burnice_white`）此前只有队友条目（影画二热意洞穿），工作台、优化器和 Enka 导入都不能选她为主控；专武灼心摇壶也没有绑定角色。
+- 变化：新增 `data/agents.json` 角色条目（60 级面板、核心 A–F、核心被动、额外能力、影画 1/2/4/6、潜能觉醒、推荐盘与默认目标“0影单次余烬”）、`data/agent_skills.json` 技能表（15 个招式、47 行，含核心被动余烬与六影特殊余烬）、`zzz_wiki_841.relatedAgentId`、队友条目补充额外能力的灼伤时长 +3 秒、`1171 → burnice_white` 的 Enka 映射、角色专题与来源快照索引。
+- 关键边界：余烬按核心 1–7 级取 175/205/235/262/290/320/350%，一影 +100 个百分点；精通加成用局内公式只作用于余烬，公式输出到指定招式的 `dmgBonus` 需要放宽 `isAllowedInCombatFormulaOutput`，潜能参数来源需要 `materializePotentialVisionRule` 支持 `parameterSources`，两处扩展都有专属断言。未建模：燃点/能量与 1.35–1.5 秒节奏、+65% 火属性积蓄、流火与灼热抛接法（官方无直伤倍率）、六影额外灼烧结算 1800%、混合招式的物理占比。
+- 验证：`test:burnice-damage`、`test:skill-targets`、`test:maintenance-validation`、`test:repository-integrity`、`test:enka-import`、`test:formula`、`test:damage-whitebox`、`test:compiled-score`、`test:compiled-panel-score`、`test:optimizer`、`test:anomaly-damage`、`test:shared-combat`、`test:default-calculation-config`、`test:effect-rule-targets` 通过。均为本地检查，不代表远端 CI 或生产验收。
 
-## 2026-10-10 — 艾莲、潜能成长与参考循环
+## 2026-11-22 — 赛维里安公开显示
 
-- 变化：新增艾莲角色及1–16级技能倍率，接入核心暴伤、潜能风暴潮叠层/阈值、体型霜锋、琉音＋千夏默认队友、参考循环、专武覆盖率和Enka映射；详见[角色专题](ellen-modeling.md)。
-- 关键边界：默认0影、P6、大体型，所有参考伤害事件处于失衡。双大为明确事件，资源、喧响、时间和自动Buff覆盖率不作模拟；盘子列表仅为搜索候选。已有保存的队友选择优先，其他角色维护记录保持原样。
-- 验证：本地维护接口保存回读及WebApp构建完成；未执行自动测试、浏览器回归或游戏实测。PR分支构建结果在提交说明中单独记录。
+- 问题：赛维里安与专武禁罪囚笼此前为 `hidden: true`，工作台、优化器选择和公开 Enka 导入都不可用。
+- 变化：`data/agents.json` 的 `severian_lowell.hidden` 与 `data/w_engines.json` 的 `zzz_wiki_2305.hidden` 改为 `false`；[角色专题](characters/severian_lowell.md)的“首页与优化器”“专武”“验收边界”同步改为公开显示，专属测试的 `agent.hidden`/`weapon.hidden` 与 `displayAgents`/`displayWEngines` 断言改为公开状态，维护页草稿断言改为读取目录值。
+- 关键边界：公开只影响选择与导入可见性，不改角色数值、默认循环、Buff 默认值或 Enka 映射；维护页仍可编辑。隐藏期间的历史条目保留原记录。
+- 验证：`test:severian-damage`、`test:enka-import`、`test:maintenance-api`、`test:webapp`（1047 项）通过。
 
-## 2026-10-11 — 极地重金属四件套建模
+## 2026-11-22 — 赛维里安浸染描述修正
 
-- 变化：在艾莲集成分支补齐极地重金属四件套，基础20%作用于普通攻击和显式冲刺攻击；冻结或碎冰后的额外20%以12秒局内覆盖率建模，并接入现有计算、编译和优化路径。
-- 关键边界：冻结/碎冰触发不由时间轴自动推导，覆盖率默认按已触发窗口计算，可在Buff选择器或优化器中手动调整；套装增益只属于装备者，不生成队友四件套 Buff。
-- 维护：维护编辑器支持同一规则同时维护通用技能大类和通用招式标签，避免保存时隐藏或删除其中一类目标。
-- 验证：补充目录、普通计算、技能目标、覆盖率、四件套门槛和非目标技能回归；维护页面混合目标回归通过，完整验证结果以本次分支实际运行记录为准。
+- 问题：浸染 Buff 描述写成“队伍中角色触发其他属性异常形成浸染”，与机制不符：浸染由风化状态下首次非风属性伤害触发，不需要先触发另一种异常。
+- 变化：`severian_lowell.combatBuffs.skillBuffs.imbuement.description` 改为“敌人处于风化状态时，队伍中角色首次对其造成非风属性（火、冰、电、物理、以太）伤害，形成对应属性的浸染……”并删去结尾的推导说明；效果 `condition` 同步改为“敌人处于风化状态且队伍首次造成非风属性伤害形成浸染”。文案依据见[角色专题](characters/severian_lowell.md)与官方维琳娜机制前瞻。
+- 关键边界：只改文案，`imbuementDmgBonus` 10%、默认勾选与覆盖率口径不变；`system.imbuement` 仍保留旧文案并保持隐藏。单人风属性队伍仍无法实际触发浸染，默认按条件满足计算仍是偏乐观假设，但不再用“触发异常”表述。
+- 验证：`test:maintenance-validation`、`test:severian-damage`、`test:webapp` 通过；8787 目录 API 回读新文案。
 
-## 2026-10-09 — 队友菜单与文档独立提交
+## 2026-11-22 — 赛维里安普通攻击疾锋技能组
 
-- 变化：从整合工作区拆出队友选择菜单自适应和文档体系整理，以危局强袭战 3.2 第三期已进入的 main 为基线；历史文档保留原始证据。
-- 关键边界：本条只交付菜单布局和文档，不包含简主控、实时精通公式扩展或异常暴击三档；它们的实现、测试及配套说明保留在功能分支。未执行生产部署。
-- 验证：本次完整 `npm test` 通过（前端58个文件、838项），211个当前文档本地链接及锚点、仓库完整性、部署配置静态检查和差异检查通过。浏览器回归及合并门禁以本次 PR 的实际检查结果为准，不复用下方历史验收数量。
+- 问题：赛维里安此前只能把普通攻击：疾锋的一至四段分别加四个独立事件，不能作为一个按钮组合整体重复；按用户要求需要把这一套普攻收成一个技能组。
+- 变化：在 `severian_lowell.skillGroups` 新增 `gale_edge_sequence`（显示名“疾锋1至4段（不含第四段极限闪避分支）”，`defaultCount` 1、`minCount` 0、`step` 1），子事件为 `basic`/`basic_move_1` 的 `row_1`（一段）、`damage_2`（二段）、`damage_3`（三段）、`damage_4`（四段），全部 `kind: "direct"`、`count: 1`、`stunned: true`、`critMode: "expected"`。第四段取普通命中，`basic_gale_edge_dodge_fourth`（第四段极限闪避成功）保持独立替代招式，不并入组内，避免多段合计时重复求和。同步[角色专题](characters/severian_lowell.md)的取值边界、默认目标与交付核对，并把专属测试的“无技能组”断言改为校验组结构、展开结果与替代段排除。
+- 关键边界：技能组只表达四段倍率本身，不含极限闪避成功后的倍率提升、流息累积、无敌帧、动作时间或段数打断判定，也不复制第四段替代招式；默认循环不引用该组，仍直接使用原四个事件（技能组重复次数由工作台选择）。
+- 验证：`test:severian-damage`（用 `tmp/` 中性化 `hidden` 断言的副本通过；原命令仍因工作区既有 `hidden` 冲突在首条断言失败）、`test:maintenance-validation`、`test:repository-integrity`（201 项目录资源）、`test:calculation-skill-groups`、`test:catalog-loader`、`test:damage-whitebox`、`test:compiled-score`、`test:optimizer`、`test:default-calculation-config`、`test:maintenance-api` 通过；`node tmp/verify_severian_skillgroup.mjs` 确认维护校验、清洗与严格展开为四行。均为本地检查，不代表远端 CI 或生产验收。
 
-## 2026-10-08 — 队友角色选择菜单自适应
+## 2026-11-22 — 赛维里安浸染独立乘区
 
-- 问题：队友角色菜单会被 Buff 弹窗裁剪；初次恢复原生滚动条时又误将分类列和横向轨道一起显示，挤压了分类文字。
-- 变化：左侧分类列固定 100px、不滚动，极矮窗口中缩小分类行距以显示全部分类；右侧角色列仅在垂直溢出时显示明显的常驻滚动条，两列都没有横向滚动条。菜单传送到 `body`，按输入框两侧实际空间限高并校正窄屏横向位置；极矮弹窗保留可访问的队友选择区域。
-- 关键边界：本次只改变队友选择器的菜单定位和滚动呈现，不改变主角色、音擎、Buff 数据、持久化或计算逻辑。
-- 验证：13 组额外尺寸覆盖 2560×1440 至 320×400，包含 640×320 横屏；检查分类文字和真实滚动条占位、3/8/10 人列表、滚轮/拖动、键盘选择、关闭与取消回读。队友浏览器测试取消无头 Chromium 的隐藏滚动条参数，保留真实截图；125% 项目为视口/DPR 模拟。最终相关单测 69 项、构建及完整性检查通过；完整浏览器回归 209 项通过、90 项条件跳过，另 1 项优化按钮时序超时在单独复跑后通过。本地验证不代表已部署。
+- 问题：赛维里安作为风属性角色可吃到浸染的 10% 独立乘区，但通用条目 `system.imbuement` 隐藏，工作台选不到。
+- 变化：在 `severian_lowell.combatBuffs.skillBuffs` 新增 `imbuement`（`imbuementDmgBonus` +10%，`defaultChecked: true`，覆盖率默认1，只作用于普通、贯穿、锐化直伤）。与洛克茜额外能力可同时选择，沿用既有“同类取最高”，不叠加；`system.imbuement` 保持隐藏且未改。
+- 关键边界：默认循环因此整体 ×1.1，默认按“敌人已风化、队伍首次造成非风属性伤害形成浸染”计算，而该角色无默认队友，属偏乐观假设。来源不是技能，故不挂 `sourceSkillRef`，改用 `source` 标签“异常效果”，界面显示“异常效果｜浸染”；为此放宽 `skillBuffs` 校验（无 `sourceSkillRef` 且有来源标签即合法，半填的技能引用仍报错）、服务端清洗（有标签且未选技能时不写空引用）和维护页编辑器（新增“来源标签”输入与“无”目录选项）。
+- 验证：`test:severian-damage`（用 `tmp/` 中性化 `hidden` 断言的副本通过；原命令仍因工作区既有 `hidden` 冲突失败）、`test:maintenance-validation`、`test:repository-integrity`、`test:damage-whitebox`、`test:compiled-score`、`test:optimizer`、`test:default-calculation-config`、`test:maintenance-api`、`test:enka-import`、`test:field-buffs`、`BuffPickerModal.test.ts`、`combatBuffs.test.ts` 通过；`test:webapp` 1047 项中仅工作区既有的 `draft.hidden` 断言失败。本地检查，不代表远端 CI 或生产验收。
 
-## 2026-10-08 — 文档、角色制作与维护经验整理
+## 2026-11-22 — 赛维里安默认计算循环
 
-- 问题：建模、回归、发布和角色案例中同时存在现行规则、历史方案与旧操作，后续制作角色需要反复从历史中重新判断。
-- 变化：新增 `AGENTS.md`、`docs/README.md` 和 `docs/character-authoring-guide.md`；归档旧版 Scanner/建模/发布/恢复/变更摘要；将角色、维护、存储和发布规则按主文档归位。
-- 关键边界：历史档案保留证据但不作为操作规范；维护目录中的人工修改属于需要保护的内容；文档整理不替代代码或数据修复。
-- 验证：核对当前目录、代码路径、工作流、测试入口和历史归档链接；执行文档差异、链接、仓库完整性及部署配置静态检查。
+- 问题：赛维里安（`severian_lowell`）此前按约定没有 `defaultCalculationConfig`，工作台只能从单个手动事件起步，与用户当前要求的固定循环不符。
+- 变化：按用户要求新增默认循环“0影2强普2连携1大招1强特”（`mode: "custom"`、`cinemaLevel: 0`、本配置无 `variants`）：普通攻击：苍风影猎（`basic`/`basic_move_3`/`row_1`）×2、连携技：冽刃收割（`chain`/`chain_move_1`/`row_1`）×2、终结技：戮灭的风灾（`chain`/`chain_move_2`/`row_1`）×1、强化特殊技：瞬风裂毁（`special`/`special_move_2`/`row_1`）×1，四个事件均为 `direct`、`stunned: true`、`critMode: "expected"`，同类事件合并为一个 `count`。同步[角色专题](characters/severian_lowell.md)的“默认计算目标”与“交付核对”，并把专属测试中“无默认配置”的断言改为校验事件结构。
+- 关键边界：按期望暴击和失衡状态计算，不模拟 `[流息]` 上限与回复（苍风影猎×2 只看倍率）、烁影/凭风/风起、自动闪避、无敌帧、喧响和计时器。强化特殊技的 `row_1`（组合技伤害倍率）与 `damage_2`（风刃最大伤害倍率）是点按与长按两种互斥用法，默认循环按用户要求的点按组合技只取 `row_1`，不叠加长按风刃；`energy_cost_*` 与 `daze_*` 行不入循环。技能组与 `defaultTeammates` 仍不创建，其他角色条目未改动。待核实：本次只改默认循环，未处理工作区中角色/专武 `hidden` 标记的未提交改动，因此角色专题“验收边界”的“继续隐藏”与专属测试的 `hidden: true` 断言仍需与那次改动一并核对。
+- 验证：本地 `test:maintenance-validation`、`test:repository-integrity`（201 项目录资源）、`test:catalog-loader`、`test:skill-targets`、`test:percent-sanity`、`test:effect-rule-targets`、`test:field-buffs`、`test:boss-catalog`、`test:default-calculation-config`、`test:calculation-skill-groups`、`test:maintenance-api`、`test:enka-import`、`test:damage-whitebox`、`test:compiled-score`、`test:optimizer` 与 `build:webapp` 通过；`node tmp/verify_severian_loop.mjs` 确认新配置能通过维护校验、清洗不丢字段，并解析出四个事件与`selectedEventId`。`test:severian-damage` 中新增的默认循环断言通过（用 `tmp/` 里仅中性化 `hidden` 断言的副本验证）；原命令仍在 `agent.hidden`/`weapon.hidden` 两条断言失败，`test:webapp` 亦在 `maintenance-model.test.ts` 的 `draft.hidden` 断言失败——两处都是工作区既有 `hidden: false` 与测试 `hidden: true` 的冲突，不由本次默认循环改动引起。均为本地检查，不代表远端 CI 或生产验收。
 
-## 2026-10-07 — W-Engine 目录与缩略图
+## 2026-11-19 — 危局强袭战 3.3 第三期场地 Buff 与敌情
 
-- 问题：新增或更新音擎记录后，目录资源和内容版本缩略图必须保持一致。
-- 变化：补齐音擎资料并生成提交的缩略图/路径清单。
-- 关键边界：缩略图是构建资源，不在生产服务器实时生成；图片来源与计算效果仍分开维护。
-- 验证：资源存在性、目录完整性和 WebApp 构建检查。
+- 问题：3.3 版本第三期危局（2026-11-20 04:00 至 2026-12-02 03:59）此前未入库，场地页签与 Boss 页签在 3.3 只能默认到第二期，第三期的场地 Buff 与敌情数据缺失。
+- 变化：依据 [nanoka.cc/boss/690501](https://zzz.nanoka.cc/boss/690501) 页面内嵌来源 JSON（`https://static.nanoka.cc/zzz/3.4.4+20539349/zh/boss/690501.json`，周期 2026-11-20 04:00 至 2026-12-02 03:59），在 `data/combat_buffs.json` 新增三条 `field.critical_assault.v3_3.p3.*` 场地 Buff（`fieldBuffs` 共 60 项）：**掠霜**建模风属性伤害 +30% 与风属性伤害抗性无视 30%，以及 `[强攻]` 特性暴击伤害 +40%、`[普通攻击]` 伤害 +50%；**奔霆**建模防御力 +10%（按局外防御力）、锐化伤害 +15%，以及发动 `[强化特殊技]`/`[特殊技]`/`[终结技]` 后电属性与风属性伤害 +20%（持续 15 秒，独立覆盖率）；**极魄**建模 `[异常]` 特性攻击力 +10%（按局外攻击力）与触发式属性异常伤害 +20%（持续 20 秒，独立覆盖率）。`data/bosses.json` 新增本期四条敌情：熔狱行赭（`boss_encounter.molten_hunt.v3_3.p3`）、库萨里库（`boss_encounter.kusariku.v3_3.p3`）、焚昼余火·法厄同（`boss_encounter.scorched_horizon_phaethon.v3_3.p3`）与异构·基塔布鲁（新建 `boss.integrated_girtablullu.v3_3` 记录及 `boss_encounter.integrated_girtablullu.v3_3.p3`）；Boss 目录 25→26、敌情 34→38，未新增图片资源。异构·基塔布鲁本期目标数据（弱点风/火）与此前记录（弱点与抗性均为空）不同，按维护手册新建带版本后缀的 Boss 条目，旧条目保持原样。
+- 关键边界：火属性和风属性异常积蓄效率、全队获得 20 点能量、`[紊相值]` 积累、操作得分、部位破坏、失衡与触发冷却等未建模机制只保留在逐字来源文本中，不生成效果规则；`[紊相]` 按固定窗口描述，触发类效果使用独立覆盖率而不推导触发时机。同一来源页面还包含 `zone_type 1002` 模式（mode 690502）的异构·基塔布鲁阶段；3.2 第三期、3.3 第一期与第二期均按 `critical_assault` 记录该阶段，本期沿用。场地页默认期依据“同版本取最高期号”变为 `危局强袭战 · 3.3版本 · 第三期`，默认显示不等于自动勾选，旧期内容与用户勾选保持不变。待核实：`boss.integrated_girtablullu` 与 `boss.integrated_girtablullu.v3_2` 的弱点/抗性为空，而本期来源为风/火，未回溯修改旧期数据；掠霜、奔霆、极魄的拼音 ID（`lueshuang`、`benting`、`jipo`）为本项目命名，来源无拼音依据；熔狱行赭本期敌情文本与第二期相同，仍按各期独立条目录入。
+- 验证：本地运行 `test:field-buffs`（新增 3.3 第三期数值与排除断言）、`test:boss-catalog`（Boss 26、敌情 38、条目 69、效果 82 基线）、`test:maintenance-validation`、`test:skill-targets`（技能目标 122→123）、`test:percent-sanity`、`test:effect-rule-targets`、`test:catalog-loader`、`test:repository-integrity`（201 项目录资源，无新增资源）、`test:default-calculation-config`、`test:maintenance-api` 与 `build:webapp`；`BuffPickerModal.test.ts` 71 项通过，真实目录默认 `critical_assault|3.3|3`。均为本地检查，不代表远端 CI 或生产验收。
 
-## 2026-10-04 — Web 运行时与扫描器设置保护
+## 2026-11-19 — 防卫战第二期与隐藏赛维里安整合
 
-- 问题：网页提权重试、紧凑目录缓存和内容版本资源会影响用户设置或旧标签页行为。
-- 变化：保留扫描器设置跨重试，使用 ETag/内容版本资源重新验证目录和静态资源。
-- 关键边界：网页数据仍保存在浏览器；Scanner/Helper manifest 与 Calculator 版本独立。
-- 验证：相关 WebApp、Scanner bridge、加载性能和布局回归。
+- 问题：防卫战3.3第二期与赛维里安停留在旧分支，main未包含这批资料；角色初稿存在核心成长未引用、暴击率转攻击力静默失效、六影错录、多段技能仅采首值与专武导入缺失。
+- 变化：从当前main增量加入「岚火燎天」「炽阳焚夜」「极凛破界」（场地共57项，来源 Nanoka `3.4.3+20291004/zh/shiyu/62061.json`）；修订后加入[赛维里安](characters/severian_lowell.md)、禁罪囚笼、头像/缩略图及生成的Enka映射。核心效果读取七档成长；额外能力允许全局暴击率转固定攻击力并先于伤害公式计算；六影对完整苍风影猎固定加350个百分点；技能保留39行来源资料，另派生一影登场替代招式，补齐支援/强化特殊技标签。专武使用官方词条2305，旧ID14163兼容；同风、影画和专武触发效果有独立覆盖率。新增来源快照、角色专题、专属算例与浏览器测试，并把多行提取、公式支持范围和ID区分补回手册。
+- 整合边界：按角色/目录条目提取，原main所有既有记录逐项保持相同；旧分支对其他角色的影画说明/空条目删除及其配套测试不混入此次防卫战和赛维里安交付，保留本会话已确定的当前main规则。三/五影只保留说明，六档影画说明齐全；不创建管理员循环、技能组或队友预设。角色与专武均为 `hidden: true`，工作台、优化器选择和公开Enka导入继续隐藏；维护页保留编辑入口。不模拟资源、自动闪避和时间线，苍风影猎只支持完整招式加算，不伪造末击基础倍率；场地Buff不模拟触发时间与计分。没有生产晋级。
+- 验证：完整 `npm test` 通过（前端79个文件、1045项）；`build:webapp`、缩略图179项与201项目录资源检查通过。角色专项覆盖独立算例、核心/影画/精炼档位、合法和排除目标、旧ID兼容、普通/compiled/indexed/dense/固定套装以及独立穷举Top10、Node Worker；桌面1440和移动390共6项浏览器检查通过，包含维护保存回读、隐藏状态与真实浏览器Worker。均为本地验证；远端检查以PR运行结果为准。
 
-## 2026-10-03 — 有界生产审计与恢复
+## 2026-11-18 — 蕾米埃尔头像改用本地资源
 
-- 问题：远程部署超时不能区分等待、验证和服务状态，容易被误判为“没有发生变化”。
-- 变化：为 manager、audit、dry-run、Resume 和 evidence 增加阶段边界与恢复诊断。
-- 关键边界：CI 不部署；生产仍须 owner 显式 exact-SHA Promote，失败使用冻结候选 Resume/回滚。
-- 验证：部署工作流、超时、系统服务沙箱、树哈希和恢复矩阵检查。
+- 问题：蕾米埃尔·丹的角色头像仍指向官方远程链接，未使用仓库已有的本地头像和缩略图；手册误记为本地资源缺失。
+- 变化：重新下载官方头像，确认其 SHA-256 与已提交的 `webapp/public/assets/agents/remielle_dan.png` 一致；将角色的 `images.portrait` 改为 `/assets/agents/remielle_dan.png`，与队友条目复用同一资源；重新生成缩略图，并移除手册中已解决的偏差。
+- 关键边界：原图为 300×300 PNG，缩略图为 192×192 WebP；重新生成后的图片、清单和内容哈希均无变化。保留官方来源链接，不改变角色机制或计算配置。
+- 验证：本地 `test:repository-integrity`（199 项目录资源）、`test:maintenance-validation`、`test:remielle-teammate-buffs`、`test:luminescence` 与 `build:webapp` 通过；构建内缩略图检查通过（177 张），并查看生成的缩略图确认内容完整。未运行浏览器端到端测试，不代表线上验收。
 
-## 2026-10-02 — Enka 队友 Buff 与维护面板
+## 2026-11-18 — 手册偏差处理与三个队友条目
 
-- 问题：展柜资料、原生队友 Buff 选择和手工维护面板需要共享来源并保留用户修改。
-- 变化：接入 Enka 队友 Buff 同步，增加洛克茜规则，保留 `importantPanelStats` 和来源详情。
-- 关键边界：角色目录存在不等于 Enka 映射存在；保存冲突、旧草稿和失败重试不能丢数据。
-- 验证：导入、映射、Buff、维护 API/界面及相关 Worker/优化路径。
+- 问题：手册第十一节列出的偏差：dodgeCounter、assistAttack、dashAttack、exSpecial 标签在 20 个招式上漏标（`dodgeCounter` 晚于 7 个旧角色加入且未回填，其余是新角色没有按既有写法补标），以这些标签为目标的音擎与套装增伤会漏算；简和菲欧妮的头像写在 `images.icon`，维护页编辑器绑定 `portrait`；菲欧妮、薇薇安、克拉蕾的全队效果没有队友条目（原先的测试和文档明确写“不建立灼蚀队友 Buff”，现按用户决定改为必须建立）。
+- 变化：按招式名前缀补齐 20 个招式的标签（闪避反击 7、快速支援与支援突击 8、冲刺攻击 2、强化特殊技 3）；简和菲欧妮改用 `images.portrait`，`officialPage` 地址已在 `sources` 中，不再单独保存；新增三个队友条目：菲欧妮（灼蚀异常暴击率与暴击伤害，核心 F 级、额外能力 +15%、影画一 +25%，外部初始异常掌控默认 255）、薇薇安（额外能力全队侵蚀伤害与紊乱 +12%，影画一预言易伤 +16%）、克拉蕾（残锋锐暴伤害 +25%，仅锋御主控生效）；新增 `test:teammate-team-effects` 并接入 `npm test`；`test:skill-targets` 增加招式名前缀与标签对应检查，`test:maintenance-validation` 增加角色 `images.portrait` 检查；`test:formula` 与 `test:fioni-damage` 的队友目录断言同步。
+- 关键边界：补标会改变装备了这些音擎或套装时相关角色的计算结果：防暴者Ⅵ型、旋钻机-赤轴、残心青囊、如影相随、极地重金属现在作用于克拉蕾和维琳娜的冲刺攻击，鎏金花信与混沌爵士作用于维琳娜的强化特殊技，混沌爵士的支援增伤作用于爱芮、佩洛伊斯、维琳娜、艾莲、南宫羽、菲欧妮、猫又的快速支援与支援突击；标签依据是官方招式名前缀，未逐一用游戏内实测核对。克拉蕾残锋条目目前没有可见的实际使用者（目录中只有她自己是锋御）。菲欧妮外部掌控默认 255 是项目假设。星见雅、爱丽丝的队友条目按用户决定暂不建模；南宫羽等既有队友 Buff ID 不改名。
+- 验证：完整 `npm test` 通过（前端 79 个文件、1043 项用例），缩略图 `--check` 通过（177 张）；队友条目的独立算例覆盖菲欧妮掌控 0 至 400 的暴击率分段、三条效果叠加、不命中紊乱、命中乱流，薇薇安侵蚀与非侵蚀的区分，克拉蕾对锋御与非锋御主控的区别。未运行浏览器端到端测试，不代表线上验收。
 
-## 2026-10-01 — 维琳娜风属性异常与维护模型
+## 2026-11-18 — 角色建模手册
 
-- 问题：风化、乱流、异放的来源和结算属性容易被同一字段混用，旧默认异放循环也会覆盖手工配置。
-- 变化：区分非风基底、乱流和维琳娜专属 `releaseSource`；加入候选相关能量/异常转换、六影作用范围、维护保存和推荐两件套。
-- 关键边界：当前默认目录为“单次风化”；已有直伤、自定义和异放配置不自动恢复或覆盖；Aria/Vivian通用双来源模型保留。
-- 验证：维琳娜公式、六影、乱流、优化器、维护和浏览器回归。
+- 问题：新角色常在录入后经多轮返工才达到预期。原因之一是既有建模习惯没有成文：生成者只能从 20 个已有角色里猜写法；专武和 Enka 映射在指南里各只有一句话；效果清单要求填写却不存档；已有数据在命名、影画 Buff 档位、默认方案取值上互不一致。
+- 变化：新增[角色建模手册](character-modeling-handbook.md)：生成顺序与分诊、交付包清单（含专武、队友条目、Enka、头像、测试基线）、命名与标识约定、原文句式到数据结构的对照、技能表与默认方案规则、专武和 Enka 流程、推荐配装模板、询问边界和已知偏差。AGENTS 路由表、文档索引、制作指南和角色模板同步链接；模板新增必填的效果清单表和“交付核对”一节。约定均来自 20 个已有角色数据的横向比对和已确认的用户决定。
+- 关键边界：只改文档，不改数据；手册第十一节列出与新约定不一致的现有数据（技能标签漏标、队友条目缺失、图片字段不统一），它们是否有意待核实。Enka 上游缺失时让角色保持隐藏是本次采用的假设，尚待用户确认。
+- 验证：新增文档与相关入口共 96 个相对链接和锚点逐一核对无失效；`test:repository-integrity` 与 `git diff --check` 见本次提交；未运行业务测试。
 
-## 维护规则
+## 2026-11-18 — 克拉蕾终结技类型、Enka 映射与影画默认启用修正
 
-- 新增角色或通用机制先更新[角色指南](character-authoring-guide.md)与适用专题，再在这里写一段短摘要。
-- 手工维护的角色技能组、默认循环、描述、重要属性和删除记录必须在发布候选中逐项对照。
-- 只记录已核对的事实；未部署、未浏览器验证或仍待来源确认的内容明确写出边界。
-- 不在变更日志复制完整公式、类型声明、测试输出或生产操作；请链接到主文档和证据。
+- 问题：克拉蕾「终结技：血华誓·千锤百炼」的 `skillType` 误存为 `chain`，通用终结技增伤漏算、通用连携技增伤误算；菲欧妮专武（Enka 14164）及另外 28 个目录音擎没有 Enka 映射，Enka 导入时提示音擎无法映射；映射文件靠手工补丁维护，生成脚本在固定提交上无法重新生成（11号、希格莉德缺名称覆盖），简的映射名与目录名不一致；13 个影画 Buff 带有无效的 `defaultChecked: true`（运行时按影画等级自动启用，不读取该字段），维护页还提供了会误导的“默认启用”开关。
+- 变化：克拉蕾终结技改为 `ultimate`，影画四的精确目标和一处测试输入同步；`ENKA_METADATA_COMMIT` 升至 `9780bb7`，补两个名称覆盖后用 `update-enka-metadata.js` 重新生成（新增 29 个音擎映射，简的名称改为“简·杜”）；13 个影画 Buff 的 `defaultChecked` 改为 `false`，维护页移除影画 Buff 的“默认启用”开关，维护校验拒绝影画 Buff 的 `defaultChecked: true`。新增三项自动检查：“终结技：”招式类型、可见角色与音擎的 Enka 映射覆盖、目录中无默认启用的影画 Buff。
+- 关键边界：未改任何公式；影画 Buff 仍按所选影画等级自动启用。星见雅、爱丽丝以及薇薇安、克拉蕾、菲欧妮的全队效果尚未建立队友条目，另行处理。dodgeCounter、assistAttack、dashAttack、exSpecial 标签在部分角色招式上缺失，仍待核实游戏语义，本次未改。Enka 映射的生成输出会重排原先手写的角色条目顺序，语义差异只有简的名称。
+- 验证：完整 `npm test` 通过（前端 79 个文件、1043 项用例），`npm run build:webapp` 通过；`test:skill-targets`、`test:enka-import`、`test:enka-server`、`test:maintenance-validation` 含新增检查；未运行浏览器端到端测试，不代表线上验收。
+
+## 2026-11-18 — 异放影画修复与回归入口补齐
+
+- 问题：南宫羽六影方案使用旧门槛字段，二影常量成长未进入公式求值；工作台缺少南宫羽层数方案选择器。佩洛伊斯元数据仍引用已移动文档，艾莲集成测试未进入默认测试链。
+- 变化：迁移南宫羽八个方案的门槛字段，运行时兼容旧名，维护保存拒绝冲突；七档常量按当前构筑影画进入普通、白盒、倍率预览、暴击附加公式、编译和区间评分。维护页增加七档数值编辑，工作台为多方案异放显示受影画门槛约束的选择器。修正文档路径并增加引用检查，南宫羽专项与艾莲集成测试接入 `npm test`。
+- 关键边界：保留当前人工维护目录，仅修改八个门槛字段及一处文档路径；简和南宫羽仍无人工技能组。核心四层颤音在0/1影乘2，2–6影乘2.4，六影颤音改仍乘2；未增加自动时间轴、联合优化或游戏实测结论，见[南宫羽边界](characters/nangongyu.md#未建模边界与测试覆盖)。未提交、推送或部署。
+- 验证：完整 `npm test` 通过（包含79个前端测试文件、1043项用例），前端构建通过；南宫羽专项核对独立倍率、固定套装上界、64套独立穷举Top 10及Node/浏览器运行时路径。真实Chrome通过五种尺寸的15项南宫羽浏览器用例，覆盖方案选择与持久化、临时目录保存回读、控件边界和Worker连续影画计算；`test:layout -- -- layout.e2e.ts fioni-modeling.e2e.ts --workers=1`另通过72项、按既有条件跳过8项（包含匹配到的计算弹窗布局文件）。159处本地文档链接检查及 `git diff --check` 通过。均为本地验证，不代表线上验收。
+
+## 2026-11-18 — 文档体系重组
+
+- 问题：现行文档约 8.4 万 token，仅回归契约就占约 2.2 万；角色专属规则散落在回归契约、制作指南和专题里；变更日志日期乱序、验证行冗长；部分内容与代码或数据不符；已提交的 `tmp/` 调查产物会干扰检索；周期目录维护（每期场地 Buff 与 Boss）没有操作文档。
+- 变化：
+  - 入口：[AGENTS.md](../AGENTS.md) 增加项目概览、代码布局和任务路由表（角色与计算 / 周期目录维护 / 界面与本地功能 / 发布与部署）；本文档索引降级为分工与格式标准；双语 README 的文档区只链接索引，更新摘要保留最近五条。
+  - 结构：10 个角色/机制专题与新增的 8 个角色文件移入 `docs/characters/<角色ID>.md`（低优先级，按[角色索引](characters/README.md)读取）；回归契约重写为跨角色不变量（476 行降到 135 行）；建模说明翻译为中文并并入通用的紊乱/乱流规则与乘区归属；新增[周期目录维护手册](catalog-maintenance.md)；本地数据工具与驱动盘性能合并为[本地数据](local-data.md)；布局契约按功能重组；部署管理器与恢复手册翻译为中文并去掉与门禁表重复的内容；本变更日志按日期倒序，2026-10-01 至 13 日的条目移入[归档](archive/changelog-2026-10.md)。
+  - 修正：发布手册新增工作流门禁表与 Resume 前置步骤；分页（可选 5/10/20/50，选盘弹窗 20）与切回标签页重读、顶栏高度变量、菲欧妮灼蚀作用范围、简与南宫羽无人工技能组、异常三档说明等与代码或数据不符之处。
+  - 移出：已提交的 `tmp/` 和根目录 `.tmp_*` 调查产物（58 个文件），并加入忽略规则。
+- 关键边界：不改代码或数据。文档记录了几处与实现不符、需另行处理的问题：南宫羽异放方案的六影门槛（数据字段 `minCinemaLevel` 与代码读取的 `minimumCinemaLevel` 不一致）和二影常量成长（`cinemaValues` 无人读取）已在[南宫羽](characters/nangongyu.md#已知缺陷)记录并给出复现命令；顶栏高度变量窄屏不更新、`tests/ellen-integration.test.js` 未接入 `npm test`、`data/agents.json` 佩洛伊斯记录的 `modelingNotes` 仍指向已移动的旧路径 `docs/pyrois-modeling.md`，均仅记录，未修改。
+- 验证：本地运行 `test:repository-integrity`、`validate-deployment-config.js`、部署工作流与超时测试、临时链接与锚点检查（42 个文件 0 失效）和 `git diff --check`；未运行业务测试，不代表远端 CI 或生产验收。
+
+## 2026-11-06 — 危局强袭战 3.3 第二期 Boss 与场地 Buff
+
+- 问题：3.3 版本第二期危局（2026-11-06 至 2026-11-20）此前未入库，场地页签与 Boss 页签在 3.3 只能默认到第一期。条目收尾时用户在维护页调整了锋蚀的穿透率规则，本次按维护页保存结果发布。
+- 变化：依据 [nanoka.cc/boss/690491](https://zzz.nanoka.cc/boss/690491) 页面内嵌来源 JSON（`https://static.nanoka.cc/zzz/3.4.2+20052336/zh/boss/690491.json`，周期 2026-11-06 04:00 至 2026-11-20 03:59）与用户提供的游戏内截图，在 `data/combat_buffs.json` 新增三条 `field.critical_assault.v3_3.p2.*` 场地 Buff（`fieldBuffs` 共 54 项）：**灼曜**建模 `[异常]` 特性攻击力 +10%（按局外攻击力）、触发后全队异常精通 +30 点与属性异常伤害 +10%（持续 15 秒，独立覆盖率）；**岚劫**建模风属性伤害 +40%、风属性暴击伤害 +40%，以及 `[强攻]` 特性攻击力 +25% 与 `[普通攻击]` 伤害 +40%；**锋蚀**建模电属性伤害 +30%、锐化伤害 +10%、穿透率 +20%（维护页后续调整为不限定特性）与 `[强攻]`/`[锋御]` 特性 `[特殊技]`/`[强化特殊技]` 伤害 +30%（按特性拆成两条同值规则）。`data/bosses.json` 新增本期四条敌情与区域增益：僭越者（`boss.hollow_venger`，弱点火/抗性冰）、熔狱行赭（在既有 Boss 上追加本期敌情）、自律强袭单位·「提丰·破坏者型」（`boss.typhon_destroyer`，弱点电/风/抗性火）与复写体·猎血清道夫（本期弱点火/风、抗性物理，因目标数据不同新建 `boss.replica_blood_hunter_janitor.v3_3` 版本条目；3.1 条目保持不变）；Boss 目录 22→25、敌情 30→34，并新增三张本地 Boss 头像。
+- 关键边界：火属性异常积蓄效率、异常积蓄效率、失衡值提升/积累、部位破坏、能量、支援点数、抗打断与操作得分等未建模机制只保留在逐字来源文本中，不生成效果规则；站点占位标题 `(Test1)TBD` 不作为 Buff 名称，条目按机制命名；维护页将锋蚀的 `[锋御]` 重复穿透率规则并入一条不限定特性规则，本次按维护结果保留；`[强攻]` 或 `[锋御]` 无法由单条 requirement 表达，特殊技伤害按特性拆成同值规则；「无视首领 40% 防御力」按 `enemyDefIgnore` 处理；提丰抗性按来源元素表与游戏内截图记为火（来源 JSON 的 `monster_resistance` 为空），保留截图口径。只新增目录数据，不改变计算语义、弹窗布局或用户勾选；同版本更高期的场地数据优先，真实目录默认显示 `危局强袭战 · 3.3版本 · 第二期`，默认显示不等于自动勾选。待核实：3.3 第一期既有 `boss.ether_mutant_trivia` 与本期的僭越者引用同一个 nanoka 头像来源（`Monster_HollowVenger.webp`），且 3.3 第一期来源页的 69048101 现显示为僭越者；本期不回溯修改第一期数据，保留差异另行核对。
+- 验证：本地运行 `test:field-buffs`、`test:boss-catalog`、`test:maintenance-validation`、`test:repository-integrity`（199 项目录资源，较基线新增三张头像）、`test:percent-sanity`、`test:skill-targets`（目标数 118→121）、`test:catalog-loader`、`test:effect-rule-targets` 与 `build:webapp`；`BuffPickerModal.test.ts` 71 项通过，真实目录默认 `critical_assault|3.3|2`。均为本地检查，不代表远端 CI 或生产验收。
+
+## 2026-11-03 — 暂时隐藏猫又与浅羽悠真
+
+- 问题：11-01 重建 PR81 时将尚未核对完毕的[猫又](characters/nekomata.md)、[浅羽悠真](characters/asaba_harumasa.md)与已交付的[伊芙琳](characters/evelyn_chevalier.md)一并写入 `main`；前台工作台因此可选中未完成核对的角色。
+- 变化：仅将两人目录记录改为 `hidden: true`，沿用维护页「首页/优化器显示」开关。模型、技能、Buff、头像、Enka 映射和测试算例保留；伊芙琳保持可见。
+- 关键边界：不撤回角色内容，不隐藏专武钢铁肉垫、残心青囊；维护页仍可编辑。工作台、优化器和 Enka 导入不再列出这两人，已保存的浏览器配置不会删除。
+- 验证：未在本条记录；提交进入 `main` 后按发布手册走 Promote，不直接 push `deploy`。
+
+## 2026-11-01 — 补全伊芙琳技能倍率表
+
+- 变化：补齐普通攻击、闪避攻击、支援和普通特殊技，共14个带倍率表的招式、42行数值；目录仅保存核对后的最终1–16级数值，现有四个招式的ID及倍率保持兼容。
+- 范围：遵循[伊芙琳专题](characters/evelyn_chevalier.md)的普攻火伤约定；不新增技能组、重复状态倍率、六影追击事件或相关Buff。保留当前单次终结技默认目标及人工维护的角色描述。
+- 验证：本地完整 `npm test`（前端 1041 项）与前端构建通过；专项覆盖倍率、排除目标、独立算例、分段合计、各评分路径、独立穷举 Top 10 及 Node/浏览器 Worker；Playwright 在隔离数据副本验证技能资料保存回读和工作台刷新恢复。均为本地验证。
+
+## 2026-11-01 — 基于当前 main 重建 PR81 三角色分支
+
+- 问题：PR81 后续分支 `58cfc0b` 落后于当前 main，包含旧异放接口和过时的目录测试基线，不能整体覆盖。
+- 变化：以 main `b857be0` 为基线建立 `codex/pr81-characters-refresh`，迁入[猫又](characters/nekomata.md)、[浅羽悠真](characters/asaba_harumasa.md)、[伊芙琳](characters/evelyn_chevalier.md)及技能、默认目标、Buff、三把专武关联、头像/缩略图和 Enka 映射；接入直伤技能倍率乘算与如影相随定向两件套。保留原作者 George0590 与 GuanshanJoy 的贡献归属。
+- 关键边界：按 ID 比较确认已有角色、技能记录保持不变，装备只修改三把专武和如影相随；未迁入旧南宫羽异放改造，未改变当前菲欧妮及 Release 接口。保留三角色已有来源版本、固定状态假设和未建模范围，不模拟时间轴或自动资源收支；没有推送、合并或生产发布。
+- 验证：本地完整 `npm test`（前端 1041 项）、`build:webapp` 与缩略图校验通过；新增三角色独立算例、作用/排除目标、各评分路径、独立穷举 Top 10（含不足十套）、Node Worker、维护清洗和 Enka 解析映射检查。
+- 浏览器验收：Playwright 在隔离目录副本验证三角色的维护保存回读、工作台选择与刷新恢复、1440/390px 无横向溢出，以及构建后 Worker 的 Top 10、进度、取消和复用；截图保存在本地 `output/`，不进入发布目录，不代表远端 CI 或线上验收。
+
+## 2026-10-31 — 防卫战 3.3 第一期场地 Buff（补齐危局强袭战同期条目）
+
+- 问题：3.3 版本第一期此前只有危局强袭战的炽陨、烁穹、极韵入库，防卫战 v5 同期没有场地 Buff；场地页签在 3.3 只能默认到危局强袭战。
+- 变化：依据用户提供的游戏内截图与 [nanoka.cc/shiyu/62060](https://zzz.nanoka.cc/shiyu/62060)（页面内嵌来源 JSON `https://static.nanoka.cc/zzz/3.4.1+19851435/zh/shiyu/62060.json`，周期 2026-10-30 04:00 至 2026-11-13 03:59），在 `data/combat_buffs.json` 新增三条 `field.defense_v5.v3_3.p1.*` 场地 Buff（`fieldBuffs` 共 51 项）：**焚韵燃竭**建模火属性伤害 +20%（仅 `[异常]` 特性）与触发式属性异常伤害加成 +30%（触发后持续 20 秒，覆盖率可调）；**刃铠裂宸**建模锐化伤害加成 +20% 与防御力 +20%（按局外防御力）；**凝能霜爆**建模以太伤害 +20%、冰属性伤害 +20% 与暴击伤害 +40%（仅 `[强攻]` 特性）。场地页签沿用既有“同版本同阶段双模式并存时优先防卫战”的排序，因此真实目录默认显示 `防卫战 v5 · 3.3版本 · 第一期`。
+- 关键边界：能量恢复、喧响值回复、敌人失衡恢复速度降低 15%（持续 15 秒）以及“每 20 秒可触发一次”的触发冷却只保留在机制描述中，未建模资源变化或自动覆盖率（[建模说明](modeling.md#范围与架构)明确不模拟能量、喧响值、资源转换与自动 Buff 覆盖率）；属性异常暴击触发条件保留为描述并由手动覆盖率表达，不自动推算触发。只新增目录数据，不改变计算语义、弹窗布局、分组或交互；默认显示不等于自动勾选，旧期条目与用户勾选保持不变。
+- 验证：本地运行 `test:field-buffs`、`test:maintenance-validation`、`test:percent-sanity`、`test:skill-targets`、`test:repository-integrity`（193 项目录资源）与 `build:webapp`；`BuffPickerModal.test.ts` 覆盖真实目录默认 `defense_v5|3.3|1`。均为本地检查，不代表远端 CI 或生产验收。
+
+## 2026-10-30 — 控制面审计期限放宽（#113）
+
+- 变化：控制面审计超时由 30 秒调整为 90 秒，清理宽限由 15 秒调整为 30 秒；恢复流程 runner 总预算同步为 125 秒（120 秒执行加 5 秒终止）。详细期限只维护在[部署控制面说明](../deploy/production/README.md)和[恢复手册](../deploy/production/RECOVERY.md)。
+- 验证：以 #113 的 CI 为准；期限校验见 `tests/production-deployment-timeouts.test.js`。
+
+## 2026-10-29 — 发布前加固（清除数据保护、IndexedDB 备份测试与文档同步）
+
+- 问题：`clearAllBrowserData()` 绕过全局库存锁直接删除 IndexedDB 与本地键，可能在存在可恢复 `personalDataRestore` 日志时清掉唯一的恢复前快照；完整备份此前只有 localStorage 路径的单测，IndexedDB 后端与真实浏览器恢复流程缺少回归入口；工作台右栏吸顶偏移仍写死像素。
+- 变化：`clearAllBrowserData()` 参与全局库存锁，并在存在可恢复 `personalDataRestore` 日志时拒绝删除数据，提示刷新完成恢复后再清除；存储本身不可读时仍可清除，保留显式逃生入口。新增 IndexedDB 个人备份单测 `webapp/src/runtime/personal-backup-indexeddb.test.ts` 与浏览器完整备份/恢复 e2e `webapp/e2e/personal-backup.e2e.ts`；工作台右栏吸顶偏移改为 `calc(var(--app-topbar-height) + 18px)`；文档核对基准、布局契约、本地数据、回归条款与双语 README 摘要同步。
+- 关键边界：不改变存储键、数据结构、IndexedDB 数据库/object store/版本、目录数据或计算语义；清除数据仍删除全部应用键并重建数据库，不触碰无关站点键；不改变发布流程和部署产物。
+- 验证：本地 `npm test`（webapp 1032 项）、`test:layout:ci`（326 passed / 109 skipped）、`validate-deployment-config.js` 与 `build:webapp` 通过；`build:server`/`build:pages` 按 CI 命令复核。本地运行不代表远端 CI 或生产验收。
+
+## 2026-10-28 — 工作台 Buff/事件交互与 Buff 选择弹窗（#111，收敛 #104–#106）
+
+- 问题：工作台「局内 Buff」与事件摘要平铺、难以扫读；方案来源用普通单选按钮；Buff 弹窗所有说明和参数一次性展开，长列表难浏览；工作台也缺少统一的展开按钮与顶栏高度基准。
+- 变化：局内 Buff 默认收起并持久化、按来源分组、标题显示已启用数量；事件摘要默认收起，开关固定在标题行；方案来源改为支持方向键的分段控件；Buff 弹窗改为一行一个 Buff、效果/特性筛选、已选置顶与页签计数、长技能列表折叠、固定宽高；新增 `ExpandToggle`、顶栏高度变量与工作台区块圆角/间距统一。
+- 关键边界：**不改变布局结构**——工作台仍使用普通页面滚动，右栏仍为「面板 → 最终伤害 → 白盒」；既有右栏在 >1280px 下保留吸顶定位，偏移由 `--app-topbar-height` 派生，未新增吸顶、三栏等高、栏内滚动或结果优先；不包含吸附/响应式重排、视觉截图基线；#104 原布局改版与其前置依赖一并收敛到本 PR。
+- 验证：本地 webapp 单测、构建、根目录回归和 Playwright 主题+布局/Buff 弹窗场景通过；远端 CI 以该 PR 检查为准。
+
+## 2026-10-27 — PR #103 工作台结果栏与套装选择弹窗拆分（内部重构）
+
+- 问题：`WorkbenchView` 同时承担左/中/右三栏与结果、白盒、套装弹窗逻辑，文件过大且样式在主视图与子组件间重复，后续工作台改版难以分层。
+- 变化：右栏（面板 → 结果条 → 伤害白盒）抽成 `components/workbench/WorkbenchResultColumn.vue`；4/2 件套弹窗抽成 `components/workbench/OptimizerSetChoiceModal.vue`（草稿仅点“应用限制”提交）；共用区块样式移到全局 `styles/workbench.css`。
+- 关键边界：纯内部重构，不改变计算、持久化键、右侧栏目顺序、弹窗草稿语义与视觉；保留 #93 任务清理、#94 结果恢复提示、#97“不预填 4 件套首套”行为；不包含吸顶布局、分段控件、Buff 弹窗改版等后续层。实现边界见[布局契约](frontend-layout-contract.md#工作台)。
+- 验证：本地 webapp 单测、构建、根目录回归和 Playwright 主题+布局 19/19 通过；远端 CI 以该 PR 检查为准。
+
+## 2026-10-26 — PR #102 驱动盘分析副词条收益条形图
+
+- 问题：词条分析只有精确表格，难以一眼看出“再刷一条时哪个副词条收益最高”。
+- 变化：在差异计算上方增加边际收益条形图，按每加一条副词条的伤害提升排序；最佳项常驻显示百分比，其余项在悬停或键盘聚焦时显示；攻击力百分比与固定值自动补 `%` /“（固定）” 区分；精确数据表与替换参考保留。完整规则见[布局契约](frontend-layout-contract.md#工作台)。
+- 关键边界：只增加展示层，不改变分析计算与收益排序口径；无正收益时条长为 0 且不标记最佳；弹窗窄屏不得横向溢出；不包含抓包、数据文件或其他 UI 改版。
+- 验证：本地 webapp 单测、构建、根目录回归和 Playwright 主题+布局 19/19（含分析弹窗深色可读性）通过；远端 CI 以该 PR 检查为准。
+
+## 2026-10-25 — PR #101 工作台结果区细节与技能快捷设置
+
+- 问题：面板区用两张表分别展示局外/局内，对照关系需要来回看；白盒推导全部展开、信息密度高；逐项调整技能等级步骤多；手动/已有套装评分与有效副词条分散在不同位置。
+- 变化：面板改为一张「属性 / 局外 / 局内」表，只显示原始数值（不推导差值，任一侧无数据时显示 `—`）；评分与有效副词条分卡展示；白盒推导默认折叠并提供“全部展开/全部收起”；新增“全 Lv12 / 全满级”技能等级快捷设置；驱动盘空槽显示可点击占位。完整规则见[布局契约](frontend-layout-contract.md#工作台)。
+- 关键边界：不改变伤害计算、配置结构与持久化键；快捷设置只在用户点击时批量写入有变化的类别并一次性持久化；面板不再用 0 冒充缺失的局内数据，也不展示任何增量结论。
+- 验证：本地 webapp 单测、构建、根目录回归和 Playwright 主题+布局 19/19 通过；远端 CI 以该 PR 检查为准。
+
+## 2026-10-25 — PR #100 设置与库存操作整理
+
+- 问题：账号页是横向面板列表，当前账号不突出；库存工具栏常驻“刷新/批量导出”按钮，筛选条件多时看不到当前生效项；设置页的“清除网页数据”与普通存储信息混在一起，容易误触。
+- 变化：账号改为卡片网格并突出当前账号；库存工具栏保留“扫描”为唯一主按钮，批量导出保留为常驻按钮，删除“刷新库存”按钮并改为切回浏览器标签页时自动重读库存；新增“已筛选”标签（可单独清除/全部清除）；设置页把清除网页数据移入页面末尾的红色危险操作区。完整规则见[布局契约](frontend-layout-contract.md#驱动盘仓库与设置)。
+- 关键边界：只调整入口与呈现，不改变库存/账号数据语义；刷新行为改为标签页可见时重读当前账号库存（其他标签页改写数据不再需要手动按钮，同一页面内的外部改动仍需整页刷新）；筛选标签限宽换行，不得造成页面横向溢出；不包含后续工作台改版（pr6 链）的任何文件。
+- 验证：本地 webapp 单测、构建、根目录回归通过；Playwright 主题+布局用例含 320px 长搜索词无横向溢出断言；远端 CI 以该 PR 检查为准。
+
+## 2026-10-25 — PR #99 主导航滑块与窄屏可滚动导航
+
+- 问题：主导航原来靠每个链接各自的选中底色，切页时没有连续反馈；窄屏下链接被压扁，空间不足时文字被裁切且导航不能局部滚动。
+- 变化：主导航改为胶囊容器 + 当前页滑块，切页时用缓存的链接坐标只做 `transform` 动画（0.34s），首帧用静态选中底色兜底；尺寸、功能开关与最终路由变化时重新测量；`prefers-reduced-motion` 下关闭过渡并跳过切页等待。≤900px 导航恢复独立横向滚动，链接宽度由内容决定。完整规则见[布局契约](frontend-layout-contract.md#顶栏导航)。
+- 关键边界：只改导航呈现与滚动容器，不改变路由、页面结构、计算、角色数据或本地偏好存储；滑块阴影改用 `tokens.css` 的 `--app-shadow-sm` 语义变量；不包含后续工作台改版（pr6 链）的任何文件。
+- 验证：本地 webapp 单测、构建、根目录回归通过；Playwright 覆盖六个入口点击、`aria-current`、滑块对齐（≤2px）、320/360/390px 局部滚动与减少动画偏好；远端 CI 以该 PR 检查为准。
+
+## 2026-10-24 — 本地数据与优化器体验批次（#91–#94、#96–#98）
+
+- #91 完整个人备份/恢复：整份替换，提供预览、恢复前副本、`personalDataRestore` 事务日志与刷新启动恢复；范围包含浏览器级设置，不改变 IndexedDB schema 或数据库版本。规则见[本地数据工具](local-data.md#完整个人备份)。
+- #92 普通导入撤销：只处理当前账号最近一次 JSON / 扫描导入，构造反向事务并核对导入后指纹；撤销会恢复导入时的当前角色，记录按账号隔离。规则见[本地数据工具](local-data.md#撤销普通导入)。
+- #93 账号与优化任务隔离；#94 刷新恢复最近一次完整优化结果（最多 6 组，按目录与逐盘内容指纹校验；旧结果只用于查看与继续保存，临时结果从不保存）。
+- #96 驱动盘分页（5/10/20/50，选盘弹窗固定 20，按有效副词条条数排序）；#97 优化器偏好语义（主词条显式空数组表示不限，旧版自动保存的空数组可能扩大搜索范围与耗时；两件套旧值按用户选择保留，不再被静默替换为推荐）；#98 首屏分包与级联选择器延迟初始化。
+- 关键边界：批次包含用户可见的交互与性能变化（分页、刷新后恢复结果、偏好语义、首屏加载），但不包含数据文件、目录内容或服务端接口变更；#96/#98 只改变渲染与加载路径，#97 只改变优化约束解释与候选空间（可能改变优化方案与耗时，但不改变伤害计算口径），#94 只缓存既有完整结果。
+- 验证：各 PR 的测试与构建结果见对应 PR 的检查记录；本次文档同步未重跑该批次，不把历史记录当作当前验证。分页与缓存边界见[回归契约](regression-contract.md#本地数据与账号)，偏好语义见[优化器](regression-contract.md#优化器)。
+
+## 2026-10-24 — 菲欧妮精准优化剪枝修复
+
+- 问题：默认异放事件叠加初始异常掌控→异常暴击率 clamp 公式后，固定套装 objective 内核无法给出异放区间上界，`releaseIntervalBound=false`，精准优化退化为全枚举；真实库存 283,708 组合实测约 186s。
+- 变化：新增 `compileInitialMasteryAnomalyCritFormula` 白名单解析器，仅编译可证明单调的 `clamp(base + max(x - threshold, 0) * rate, 0, cap)`；固定套装 objective 内核以区间上界纳入该项，`releaseIntervalBound` 可为 true；严格优化器 metrics 新增 `releaseIntervalBoundEnabled` 与 `releaseBoundFallbackReason` 诊断。机制见[菲欧妮专题](characters/fioni.md#优化器)，验收边界见[回归契约](regression-contract.md#优化器)。
+- 关键边界：只支持上述可证明形状，其他动态公式或无法证明的区间继续返回无限上界并全枚举；伤害语义不变，Top 10 与 `exact-legacy` 全等，`scoredCombinationCount + prunedBySuperBound === estimatedCombinationCount`。
+- 验证：`npm test` 全部通过（含菲欧妮、固定评分、Worker、优化器与 WebApp 883 项）；`npm run build:server` 通过并生成绑定当前 SHA 的服务器制品。当前仍需通过远端 CI/CD 后才能视为生产发布。
+
+## 2026-10-23 — CI 浏览器布局套件并行（#109）
+
+- 问题：CI 的浏览器布局回归单进程运行，是发布检查的主要耗时项；部署配置静态校验仍要求旧的 `npm run test:layout`。
+- 变化：新增 `test:layout:ci`（`npm --prefix webapp run test:layout -- --workers=2`），CI 在已完成的 `build:webapp` 之后用它运行布局套件，不重复根构建；`scripts/validate-deployment-config.js` 的必需命令同步为 `npm run test:layout:ci`。
+- 关键边界：只影响 CI 并行度与静态校验期望，本地 `npm run test:layout` 语义不变，不改变生产行为、构建产物或部署流程。
+- 验证：该 PR 同时更新了静态校验期望；实际布局通过数量以对应 CI run 为准，本文不预写结果。
+
+## 2026-10-23 — PR #90 主题切换与深色可读性
+
+- 问题：三态偏好只有运行时接口，没有用户按钮；工作台和部分弹窗的浅色硬编码导致深色文字不可读。
+- 变化：参考本地“绝区零计算器”打包版的顶栏按钮交互，增加电脑/太阳/月亮三态切换；Naive UI 深色主题同步导入，移除独立下载、重试和启动等待，集中共享主题配置；修复工作台、选盘、分析、Buff、配置弹窗和库存的主题颜色。完整规则见[布局契约](frontend-layout-contract.md#深色模式与颜色变量)。
+- 关键边界：沿用偏好存储键；只改变呈现，不改变计算、排序、角色数据、账号管理或工作台结构。没有引入其他待合并 PR 的导航动画或工作台重排；不宣称首屏减包或彻底消除闪烁。
+- 验证：本地 WebApp 单测 911 项、类型检查与生产构建通过；主题浏览器聚焦测试 6 项覆盖 1440/390/320px、键盘、刷新、路由、系统变化、弹窗草稿和关键文本对比度；仓库完整性与链接检查通过；未在本地重跑完整计算与布局套件，未合并或部署。
+
+## 2026-10-23 — 危局强袭战 3.3 第一期 Boss 与场地 Buff
+
+- 来源：[nanoka.cc 690481](https://zzz.nanoka.cc/boss/690481)，本期为 2026-10-23 至 2026-11-06。新增炽陨、烁穹、极韵，以及特里薇亚、未知复合侵蚀体、薇斯珀、异构·基塔布鲁·滞变畸兽的本期敌情与 Buff。
+- 场地和 Boss 选择器按最新版本默认显示 3.3 第一期；默认显示不等于自动选中，旧期内容和用户勾选仍保留。
+- 炽陨队伍异常人数使用手动人数输入；触发增益使用独立覆盖率。火属性异常额外增伤只指定灼烧来源；极韵额外 25% 使用事件失衡条件。凋蚀印记两条增伤共享 0–3 层，锐化使用独立锐化伤害加成。
+- 沿用现有快照模型，不模拟异常积蓄、失衡值积累与恢复速度、能量、喧响值、操作得分、部位和壁垒伤害。触发与持续时间保留在正常机制描述中，不自动推算覆盖率。
+- 本次为独立工作树本地预览，不代表线上发布。
+- 验证：本地运行场地数值回归、Boss 目录及层数回归、compiled-score、资源完整性；`BuffPickerModal.test.ts` 62 项与 WebApp 构建通过；真实浏览器确认两类筛选默认 3.3 第一期、三场地和四 Boss 可见、四张头像加载成功、页面无横向溢出。均为本地验证。
+
+## 2026-10-16 — 防卫战 3.2 第三期 Buff 与默认选择
+
+- 变化：新增鸣风刺电、秦音共振和刹那熔光三条场地 Buff，并让同版本同一期同时存在危局强袭战与防卫战时默认显示防卫战（默认选择规则见[周期目录维护手册](catalog-maintenance.md#一场地-buff)）。本条原只载于 README 更新摘要。

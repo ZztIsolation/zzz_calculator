@@ -1333,6 +1333,117 @@
             }
           ],
           "hidden": false
+        },
+        {
+          "id": "boss_encounter.dream_bound_ye_shiyuan.v3_4.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 2,
+              "startDate": "2026-12-18",
+              "endDate": "2027-01-01"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "索贝克与魇缚者每次交替上场时，可使魇缚者获得1层[合契]与一层[舍身]，[合契]与[舍身]最多叠加3层，每层[合契]可使全属性异常积蓄抗性提升15%，每层[舍身]可使魇缚者防御降低8%；魇缚者进入失衡状态时，受到暴击伤害提升50%。\n代理人使索贝克与魇缚者进入虚弱状态时，可获得1500操作得分；代理人击杀索贝克时，可获得2000操作得分，最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "stun"
+          ],
+          "playerBuffs": [
+            {
+              "id": "dream_bound_ye_shiyuan_v3_4_p2_sacrifice",
+              "name": {
+                "zhCN": "舍身"
+              },
+              "description": {
+                "zhCN": "每层[舍身]可使魇缚者防御降低8%，最多叠加3层。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "dream_bound_ye_shiyuan_v3_4_p2_sacrifice_def_reduction",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "enemyDefReduction",
+                  "mode": "flat",
+                  "valuePerStack": 8,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "dream_bound_ye_shiyuan_v3_4_p2_sacrifice_stacks",
+                  "stackLabel": {
+                    "zhCN": "舍身层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "dream_bound_ye_shiyuan_v3_4_p2_stunned_crit_damage",
+              "name": {
+                "zhCN": "失衡暴击易伤"
+              },
+              "description": {
+                "zhCN": "魇缚者进入失衡状态时，受到暴击伤害提升50%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "dream_bound_ye_shiyuan_v3_4_p2_stunned_crit_damage_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "value": 50,
+                  "condition": "魇缚者进入失衡状态时",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "dream_bound_ye_shiyuan_v3_4_p2_pact",
+              "name": {
+                "zhCN": "合契"
+              },
+              "description": {
+                "zhCN": "每层[合契]可使魇缚者全属性异常积蓄抗性提升15%，最多叠加3层。"
+              },
+              "calculationStatus": "descriptiveOnly",
+              "unmodeledReason": {
+                "zhCN": "异常积蓄抗性不在伤害计算范围内。"
+              },
+              "effects": [],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690521"
+            }
+          ],
+          "hidden": true
         }
       ],
       "hidden": false
@@ -1676,6 +1787,132 @@
             }
           ],
           "hidden": false
+        },
+        {
+          "id": "boss_encounter.girtablullu.v3_4.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 2,
+              "startDate": "2026-12-18",
+              "endDate": "2027-01-01"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人每次对首领施加异常状态时，会给首领施加1层[残翳]，每层[残翳]会令首领受到的异常伤害提升7.5%，受到的[乱流]伤害额外提升5%，持续10秒，[残翳]最多累计3层，每层效果单独结算持续时间；[侵蚀壁垒]持续期间，首领被施加[残翳]时还会额外削减[侵蚀壁垒]最大值的20%，并累积15%的失衡值（15秒内不会重复触发）；[侵蚀壁垒]被击破时，首领立刻获得最大层数的[残翳]；首领进入失衡状态时，会移除所有[残翳]，并施加相同层数的[裂伤]，每层[裂伤]会降低首领5%异常积蓄抗性，并增加其10%失衡易伤倍率；首领失衡状态结束时，移除所有[裂伤]。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "girtablullu_v3_4_p2_residual_veil",
+              "name": {
+                "zhCN": "残翳"
+              },
+              "description": {
+                "zhCN": "每层[残翳]会令首领受到的异常伤害提升7.5%，受到的[乱流]伤害额外提升5%，持续10秒，最多累计3层。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "girtablullu_v3_4_p2_residual_veil_anomaly_damage",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 7.5,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "girtablullu_v3_4_p2_residual_veil_stacks",
+                  "stackLabel": {
+                    "zhCN": "残翳层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "girtablullu_v3_4_p2_residual_veil_turbulence_damage",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "anomaly",
+                    "settlementType": "turbulence"
+                  },
+                  "stat": "turbulenceDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 5,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "girtablullu_v3_4_p2_residual_veil_stacks",
+                  "stackLabel": {
+                    "zhCN": "残翳层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "girtablullu_v3_4_p2_laceration",
+              "name": {
+                "zhCN": "裂伤"
+              },
+              "description": {
+                "zhCN": "首领进入失衡状态时，每层[残翳]转换为1层[裂伤]；每层使失衡易伤倍率提升10%，最多3层。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "girtablullu_v3_4_p2_laceration_stun_vulnerable",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "stunDmgMultiplierBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "girtablullu_v3_4_p2_laceration_stacks",
+                  "stackLabel": {
+                    "zhCN": "裂伤层数"
+                  },
+                  "condition": "首领进入失衡状态时",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690521"
+            }
+          ],
+          "hidden": true
         }
       ],
       "hidden": false
@@ -2325,6 +2562,198 @@
             }
           ],
           "hidden": false
+        },
+        {
+          "id": "boss_encounter.kusariku.v3_3.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 3,
+              "startDate": "2026-11-20",
+              "endDate": "2026-12-02"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "库萨里库受到的属性异常伤害降低40%。\n代理人成功使用[招架支援]应对库萨里库的「裂界闪袭」时，将对其施加1层[识破]，使库萨里库进入失衡状态时，对其施加2层[识破]。每层[识破]会使其受到的锐暴伤害提升20%，[识破]最多叠加4层，持续30秒，重复触发时刷新持续时间。\n在库萨里库开启[侵蚀壁垒]后，使用[招架支援]反制库萨里库的「裂界闪袭」并对其造成部位破坏，可获得1000操作得分；成功通过[招架支援]应对「裂界闪袭」时，可获得700操作得分；[完美反制]库萨里库的[控制技]时，可获得2000操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "armorer"
+          ],
+          "playerBuffs": [
+            {
+              "id": "kusariku_v3_3_p3_see_through",
+              "name": {
+                "zhCN": "识破"
+              },
+              "description": {
+                "zhCN": "代理人成功使用[招架支援]应对库萨里库的「裂界闪袭」时，将对其施加1层[识破]，使库萨里库进入失衡状态时，对其施加2层[识破]。每层[识破]会使其受到的锐暴伤害提升20%，[识破]最多叠加4层，持续30秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "kusariku_v3_3_p3_see_through_laceration_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "valuePerStack": 20,
+                  "maxStacks": 4,
+                  "defaultStacks": 4,
+                  "stackGroup": "kusariku_v3_3_p3_see_through_stacks",
+                  "stackLabel": {
+                    "zhCN": "识破层数"
+                  },
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "kusariku_v3_3_p3_anomaly_damage_reduction",
+              "name": {
+                "zhCN": "属性异常伤害减免"
+              },
+              "description": {
+                "zhCN": "库萨里库受到的属性异常伤害降低40%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "kusariku_v3_3_p3_anomaly_damage_reduction_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": -40,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第三期敌人数据与效果（nanoka.cc 690501）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690501"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.kusariku.v3_4.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 3,
+              "startDate": "2027-01-01",
+              "endDate": "2027-01-15"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "库萨里库受到的属性异常伤害降低40%。\n代理人成功使用[招架支援]应对库萨里库的「裂界闪袭」时，将对其施加1层[识破]，使库萨里库进入失衡状态时，对其施加2层[识破]。每层[识破]会使其受到的锐暴伤害提升15%，[识破]最多叠加4层，持续40秒，重复触发时刷新持续时间。\n在库萨里库开启[侵蚀壁垒]后，使用[招架支援]反制库萨里库的「裂界闪袭」并对其造成部位破坏，可获得1000操作得分；成功通过[招架支援]应对「裂界闪袭」时，可获得700操作得分；[完美反制]库萨里库的[控制技]时，可获得2000操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "armorer"
+          ],
+          "playerBuffs": [
+            {
+              "id": "kusariku_v3_4_p3_see_through",
+              "name": {
+                "zhCN": "识破"
+              },
+              "description": {
+                "zhCN": "代理人成功使用[招架支援]应对库萨里库的「裂界闪袭」时，将对其施加1层[识破]，使库萨里库进入失衡状态时，对其施加2层[识破]。每层[识破]会使其受到的锐暴伤害提升15%，[识破]最多叠加4层，持续40秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "kusariku_v3_4_p3_see_through_laceration_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "valuePerStack": 15,
+                  "maxStacks": 4,
+                  "defaultStacks": 4,
+                  "stackGroup": "kusariku_v3_4_p3_see_through_stacks",
+                  "stackLabel": {
+                    "zhCN": "识破层数"
+                  },
+                  "durationSeconds": 40,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "kusariku_v3_4_p3_anomaly_damage_reduction",
+              "name": {
+                "zhCN": "属性异常伤害减免"
+              },
+              "description": {
+                "zhCN": "库萨里库受到的属性异常伤害降低40%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "kusariku_v3_4_p3_anomaly_damage_reduction_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": -40,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第三期敌人数据与效果（nanoka.cc 690531）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690531"
+            }
+          ],
+          "hidden": true
         }
       ],
       "hidden": false
@@ -2845,6 +3274,214 @@
             }
           ],
           "hidden": false
+        },
+        {
+          "id": "boss_encounter.scorched_horizon_phaethon.v3_3.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 3,
+              "startDate": "2026-11-20",
+              "endDate": "2026-12-02"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "焚昼余火开启[焚风]状态后，获得5层[赴火]，每层[赴火]使自身造成的伤害提升10%，且受到的暴击伤害降低25%。焚昼余火拥有[赴火]时，每次进入异常状态将失去一层[赴火]，并使后续受到的异放伤害提升10%，最多叠加3层，持续15秒，重复触发时刷新持续时间。\n焚昼余火处于[焚风]状态期间，对焚昼余火造成部位破坏时，可获得1250操作得分；代理人将在空中发动攻击的焚昼余火击落时，可获得1500操作得分；[完美反制]焚昼余火的[控制技]时，可获得2000操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "scorched_horizon_phaethon_v3_3_anomaly_damage",
+              "name": {
+                "zhCN": "赴火·异放伤害"
+              },
+              "description": {
+                "zhCN": "焚昼余火开启[焚风]状态后，获得5层[赴火]，每层[赴火]使自身造成的伤害提升10%，且受到的暴击伤害降低25%。焚昼余火拥有[赴火]时，每次进入异常状态将失去一层[赴火]，并使后续受到的异放伤害提升10%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "scorched_horizon_phaethon_v3_3_anomaly_damage_value",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "anomaly",
+                    "settlementType": "release"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "scorched_horizon_phaethon_v3_3_anomaly_damage_stacks",
+                  "stackLabel": {
+                    "zhCN": "异放伤害提升层数"
+                  },
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "焚昼余火拥有[赴火]时，每次进入异常状态"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "scorched_horizon_phaethon_v3_3_departing_flame",
+              "name": {
+                "zhCN": "赴火"
+              },
+              "description": {
+                "zhCN": "焚昼余火开启[焚风]状态后，获得5层[赴火]，每层[赴火]使自身造成的伤害提升10%，且受到的暴击伤害降低25%。焚昼余火拥有[赴火]时，每次进入异常状态将失去一层[赴火]，并使后续受到的异放伤害提升10%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "scorched_horizon_phaethon_v3_3_departing_flame_crit_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "valuePerStack": -25,
+                  "maxStacks": 5,
+                  "defaultStacks": 0,
+                  "stackGroup": "scorched_horizon_phaethon_v3_3_departing_flame_stacks",
+                  "stackLabel": {
+                    "zhCN": "赴火层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第三期敌人数据与效果（nanoka.cc 690501）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690501"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.scorched_horizon_phaethon.v3_4.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 1,
+              "startDate": "2026-12-02",
+              "endDate": "2026-12-18"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "焚昼余火开启[焚风]状态后，获得5层[赴火]，每层[赴火]使自身造成的伤害提升10%，且受到的暴击伤害降低25%。焚昼余火拥有[赴火]时，每次进入异常状态将失去一层[赴火]，并使后续受到的异放伤害提升10%，最多叠加3层，持续15秒，重复触发时刷新持续时间。\n焚昼余火处于[焚风]状态期间，对焚昼余火造成部位破坏时，可获得1250操作得分；代理人将在空中发动攻击的焚昼余火击落时，可获得1500操作得分；[完美反制]焚昼余火的[控制技]时，可获得2000操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "scorched_horizon_phaethon_v3_4_p1_anomaly_damage",
+              "name": {
+                "zhCN": "赴火·异放伤害"
+              },
+              "description": {
+                "zhCN": "焚昼余火开启[焚风]状态后，获得5层[赴火]，每层[赴火]使自身造成的伤害提升10%，且受到的暴击伤害降低25%。焚昼余火拥有[赴火]时，每次进入异常状态将失去一层[赴火]，并使后续受到的异放伤害提升10%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "scorched_horizon_phaethon_v3_4_p1_anomaly_damage_value",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "anomaly",
+                    "settlementType": "release"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "scorched_horizon_phaethon_v3_4_p1_anomaly_damage_stacks",
+                  "stackLabel": {
+                    "zhCN": "异放伤害提升层数"
+                  },
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "焚昼余火拥有[赴火]时，每次进入异常状态"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "scorched_horizon_phaethon_v3_4_p1_departing_flame",
+              "name": {
+                "zhCN": "赴火"
+              },
+              "description": {
+                "zhCN": "焚昼余火开启[焚风]状态后，获得5层[赴火]，每层[赴火]使自身造成的伤害提升10%，且受到的暴击伤害降低25%。焚昼余火拥有[赴火]时，每次进入异常状态将失去一层[赴火]，并使后续受到的异放伤害提升10%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "scorched_horizon_phaethon_v3_4_p1_departing_flame_crit_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "valuePerStack": -25,
+                  "maxStacks": 5,
+                  "defaultStacks": 0,
+                  "stackGroup": "scorched_horizon_phaethon_v3_4_p1_departing_flame_stacks",
+                  "stackLabel": {
+                    "zhCN": "赴火层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第一期敌人数据与效果（nanoka.cc 690511）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690511"
+            }
+          ],
+          "hidden": false
         }
       ],
       "hidden": false
@@ -2966,9 +3603,2091 @@
             }
           ],
           "hidden": false
+        },
+        {
+          "id": "boss_encounter.molten_hunt.v3_3.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 2,
+              "startDate": "2026-11-06",
+              "endDate": "2026-11-20"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "熔狱行赭进入[熔狱]状态后，其受到的属性异常伤害降低30%；每击碎一颗燧石，全队额外恢复20点能量；每触发一次[连携招架]首领会获得1层[过热]；累计触发两次[招架支援]或[极限闪避]首领会获得1层[过热]，每层[过热]会使全队代理人暴击伤害提升25%。最多叠加3层，持续20秒，触发[招架支援]或重复触发[过热]时刷新持续时间。\n成功触发[完美反制]时，可获得2000操作得分；每击碎一颗燧石可获得1000操作分，最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "molten_hunt_v3_3_p2_overheat",
+              "name": {
+                "zhCN": "过热"
+              },
+              "description": {
+                "zhCN": "每触发一次[连携招架]首领会获得1层[过热]；累计触发两次[招架支援]或[极限闪避]首领会获得1层[过热]，每层[过热]会使全队代理人暴击伤害提升25%。最多叠加3层，持续20秒，触发[招架支援]或重复触发[过热]时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "molten_hunt_v3_3_p2_overheat_crit_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "valuePerStack": 25,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "molten_hunt_v3_3_p2_overheat_stacks",
+                  "stackLabel": {
+                    "zhCN": "过热层数"
+                  },
+                  "durationSeconds": 20,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "每触发一次[连携招架]；累计触发两次[招架支援]或[极限闪避]"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "molten_hunt_v3_3_p2_anomaly_damage_reduction",
+              "name": {
+                "zhCN": "属性异常伤害减免"
+              },
+              "description": {
+                "zhCN": "熔狱行赭进入[熔狱]状态后，其受到的属性异常伤害降低30%"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "molten_hunt_v3_3_p2_anomaly_damage_reduction_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": -30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "熔狱行赭进入[熔狱]状态后"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第二期敌人数据与效果（nanoka.cc 690491）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690491"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.molten_hunt.v3_3.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 3,
+              "startDate": "2026-11-20",
+              "endDate": "2026-12-02"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "熔狱行赭进入[熔狱]状态后，其受到的属性异常伤害降低30%；每击碎一颗燧石，全队额外恢复20点能量；每触发一次[连携招架]首领会获得1层[过热]；累计触发两次[招架支援]或[极限闪避]首领会获得1层[过热]，每层[过热]会使全队代理人暴击伤害提升25%。最多叠加3层，持续20秒，触发[招架支援]或重复触发[过热]时刷新持续时间。\n成功触发[完美反制]时，可获得2000操作得分；每击碎一颗燧石可获得1000操作分，最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "molten_hunt_v3_3_p3_overheat",
+              "name": {
+                "zhCN": "过热"
+              },
+              "description": {
+                "zhCN": "每触发一次[连携招架]首领会获得1层[过热]；累计触发两次[招架支援]或[极限闪避]首领会获得1层[过热]，每层[过热]会使全队代理人暴击伤害提升25%。最多叠加3层，持续20秒，触发[招架支援]或重复触发[过热]时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "molten_hunt_v3_3_p3_overheat_crit_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "valuePerStack": 25,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "molten_hunt_v3_3_p3_overheat_stacks",
+                  "stackLabel": {
+                    "zhCN": "过热层数"
+                  },
+                  "durationSeconds": 20,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "每触发一次[连携招架]；累计触发两次[招架支援]或[极限闪避]"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "molten_hunt_v3_3_p3_anomaly_damage_reduction",
+              "name": {
+                "zhCN": "属性异常伤害减免"
+              },
+              "description": {
+                "zhCN": "熔狱行赭进入[熔狱]状态后，其受到的属性异常伤害降低30%"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "molten_hunt_v3_3_p3_anomaly_damage_reduction_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": -30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "熔狱行赭进入[熔狱]状态后"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第三期敌人数据与效果（nanoka.cc 690501）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690501"
+            }
+          ],
+          "hidden": false
         }
       ],
       "hidden": false
+    },
+    {
+      "id": "boss.ether_mutant_trivia",
+      "name": {
+        "zhCN": "以太异体·特里薇亚"
+      },
+      "aliases": [],
+      "images": {
+        "icon": "/assets/bosses/ether-mutant-trivia.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_HollowVenger.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "fire"
+        ],
+        "resistanceElements": [
+          "ice"
+        ],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.ether_mutant_trivia.v3_3.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 1,
+              "startDate": "2026-10-23",
+              "endDate": "2026-11-06"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "首领敌人受到攻击时，此次攻击造成的异常积蓄效率提升10%。每次进入属性异常状态时获得1层残晖印记，达到3层时消耗所有印记并进入[蜡翼]状态，持续30秒。[蜡翼]状态下受到的属性异常伤害提升30%，进入属性异常状态时额外累积5%失衡值，不再获得残晖印记。进入失衡状态时立刻进入[蜡翼]状态，已处于该状态则刷新持续时间。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "trivia_v3_3_p1_wax_wing",
+              "name": {
+                "zhCN": "蜡翼"
+              },
+              "description": {
+                "zhCN": "首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，持续30秒；进入失衡状态时立刻进入[蜡翼]状态，已处于该状态则刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "trivia_v3_3_p1_anomaly",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 30,
+                  "condition": "首领敌人处于[蜡翼]状态",
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第一期敌人数据与效果（nanoka.cc 690481）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690481"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.ether_mutant_trivia.v3_4.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 1,
+              "startDate": "2026-12-02",
+              "endDate": "2026-12-18"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "首领敌人受到攻击时，此次攻击造成的异常积蓄效率提升10%。\n首领敌人每次进入属性异常状态时，都会获得1层残晖印记，持有的残晖印记到达3层时，会消耗所有的残晖印记并进入[蜡翼]状态，持续30秒。\n首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，进入属性异常状态时额外累积5%失衡值，但不再获得残晖印记。\n首领敌人进入失衡状态时，立刻进入[蜡翼]状态，若此时已经处于[蜡翼]状态，则刷新持续时间。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "trivia_v3_4_p1_wax_wing",
+              "name": {
+                "zhCN": "蜡翼"
+              },
+              "description": {
+                "zhCN": "首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，持续30秒；进入失衡状态时立刻进入[蜡翼]状态，已处于该状态则刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "trivia_v3_4_p1_anomaly",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 30,
+                  "condition": "首领敌人处于[蜡翼]状态",
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第一期敌人数据与效果（nanoka.cc 690511）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690511"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.ether_mutant_trivia.v3_4.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 3,
+              "startDate": "2027-01-01",
+              "endDate": "2027-01-15"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "首领敌人受到攻击时，此次攻击造成的异常积蓄效率提升10%。\n首领敌人每次进入属性异常状态时，都会获得1层残晖印记，持有的残晖印记到达3层时，会消耗所有的残晖印记并进入[蜡翼]状态，持续30秒。\n首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，进入属性异常状态时额外累积5%失衡值，但不再获得残晖印记。\n首领敌人进入失衡状态时，立刻进入[蜡翼]状态，若此时已经处于[蜡翼]状态，则刷新持续时间。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "trivia_v3_4_p3_wax_wing",
+              "name": {
+                "zhCN": "蜡翼"
+              },
+              "description": {
+                "zhCN": "首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，持续30秒；进入失衡状态时立刻进入[蜡翼]状态，已处于该状态则刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "trivia_v3_4_p3_anomaly",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 30,
+                  "condition": "首领敌人处于[蜡翼]状态",
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第三期敌人数据与效果（nanoka.cc 690531）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690531"
+            }
+          ],
+          "hidden": true
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.unknown_corruption_complex.v3_3",
+      "name": {
+        "zhCN": "未知复合侵蚀体"
+      },
+      "aliases": [],
+      "images": {
+        "icon": "/assets/bosses/unknown-corruption-complex.v3-3.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_ComplexCorrupted.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "electric",
+          "ether"
+        ],
+        "resistanceElements": [],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.unknown_corruption_complex.v3_3.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 1,
+              "startDate": "2026-10-23",
+              "endDate": "2026-11-06"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "对首领敌人的腿部造成足够伤害时触发[部位破坏]，成功破坏腿部时回复1000点喧响值，首领敌人获得1层[崩解]，持续20秒，最多4层；代理人攻击命中敌人时，目标每拥有1层[崩解]，暴击伤害提升25%。"
+          },
+          "recommendedSpecialties": [
+            "attack"
+          ],
+          "playerBuffs": [
+            {
+              "id": "unknown_complex_v3_3_p1_disintegration",
+              "name": {
+                "zhCN": "崩解"
+              },
+              "description": {
+                "zhCN": "破坏腿部时施加1层[崩解]，持续20秒；每层使暴击伤害提升25%，最多4层。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "unknown_complex_v3_3_p1_crit",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "valuePerStack": 25,
+                  "maxStacks": 4,
+                  "defaultStacks": 4,
+                  "durationSeconds": 20,
+                  "stackGroup": "unknown_complex_v3_3_p1_stacks",
+                  "stackLabel": {
+                    "zhCN": "崩解层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第一期敌人数据与效果（nanoka.cc 690481）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690481"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.vesper",
+      "name": {
+        "zhCN": "叛律孤歌·薇斯珀"
+      },
+      "aliases": [],
+      "images": {
+        "icon": "/assets/bosses/vesper.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_Vesper.webp"
+      },
+      "target": {
+        "defense": 476,
+        "weaknessElements": [
+          "wind",
+          "ether"
+        ],
+        "resistanceElements": [
+          "fire",
+          "ice"
+        ],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.vesper.v3_3.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 1,
+              "startDate": "2026-10-23",
+              "endDate": "2026-11-06"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人异常积蓄效率提升15%，对叛律孤歌造成的异常伤害提升30%；战斗中代理人处在[以太帷幕]状态时，叛律孤歌失衡易伤倍率提升30%。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "vesper_v3_3_p1_anomaly",
+              "name": {
+                "zhCN": "异常伤害提升"
+              },
+              "description": {
+                "zhCN": "代理人对叛律孤歌造成的异常伤害提升30%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "vesper_v3_3_p1_anomaly_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "vesper_v3_3_p1_ether_veil",
+              "name": {
+                "zhCN": "以太帷幕"
+              },
+              "description": {
+                "zhCN": "战斗中代理人处在[以太帷幕]状态时，叛律孤歌失衡易伤倍率提升30%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "vesper_v3_3_p1_stun",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "stunDmgMultiplierBonus",
+                  "mode": "flat",
+                  "value": 30,
+                  "condition": "代理人处在[以太帷幕]状态时",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第一期敌人数据与效果（nanoka.cc 690481）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690481"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.integrated_girtablullu_stagnant_aberrant",
+      "name": {
+        "zhCN": "异构·基塔布鲁·滞变畸兽"
+      },
+      "aliases": [],
+      "images": {
+        "icon": "/assets/bosses/integrated-girtablullu-stagnant-aberrant.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_HoloGirReborn.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "fire"
+        ],
+        "resistanceElements": [],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_3.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 1,
+              "startDate": "2026-10-23",
+              "endDate": "2026-11-06"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]；当敌人残痕因毁伤结算被移除时，获得2层无属性的[凋蚀印记]，持续10秒，最多叠加3层，同属性印记重复触发刷新持续时间。每层印记使敌人受到的属性异常伤害提升15%，[侵蚀壁垒]受到的伤害提升15%，受到的锐化伤害提升35%。造成[部位破坏]或[完美反制]时，全队异常精通提升50点，持续15秒，重复触发刷新持续时间。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "integrated_stagnant_v3_3_p1_decay",
+              "name": {
+                "zhCN": "凋蚀印记"
+              },
+              "description": {
+                "zhCN": "对敌人施加属性异常状态时，目标获得1层对应属性的[凋蚀印记]；残痕因毁伤结算被移除时获得2层无属性印记。持续10秒，最多3层，同属性印记重复触发刷新持续时间。每层使受到的属性异常伤害提升15%，[侵蚀壁垒]受到的伤害提升15%，受到的锐化伤害提升35%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_3_p1_anomaly",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 15,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "integrated_stagnant_v3_3_p1_marks",
+                  "stackLabel": {
+                    "zhCN": "凋蚀印记层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_stagnant_v3_3_p1_sharp",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "valuePerStack": 35,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "integrated_stagnant_v3_3_p1_marks",
+                  "stackLabel": {
+                    "zhCN": "凋蚀印记层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "integrated_stagnant_v3_3_p1_counter",
+              "name": {
+                "zhCN": "反制精通提升"
+              },
+              "description": {
+                "zhCN": "造成[部位破坏]或[完美反制]时，全队异常精通提升50点，持续15秒，重复触发刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_3_p1_proficiency",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyProficiency",
+                  "mode": "flat",
+                  "value": 50,
+                  "condition": "造成[部位破坏]或[完美反制]时",
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第一期敌人数据与效果（nanoka.cc 690481）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690481"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.hollow_venger",
+      "name": {
+        "zhCN": "僭越者"
+      },
+      "aliases": [
+        "Hollow Venger"
+      ],
+      "images": {
+        "icon": "/assets/bosses/hollow-venger.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_HollowVenger.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "fire"
+        ],
+        "resistanceElements": [
+          "ice"
+        ],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.hollow_venger.v3_3.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 2,
+              "startDate": "2026-11-06",
+              "endDate": "2026-11-20"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "首领敌人受到攻击时，此次攻击造成的异常积蓄效率提升10%。\n首领敌人每次进入属性异常状态时，都会获得1层残晖印记，持有的残晖印记到达3层时，会消耗所有的残晖印记并进入[蜡翼]状态，持续30秒。\n首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，进入属性异常状态时额外累积5%失衡值，但不再获得残晖印记。\n首领敌人进入失衡状态时，立刻进入[蜡翼]状态，若此时已经处于[蜡翼]状态，则刷新持续时间。\n每次成功触发[连携招架]应对敌人攻击，可额外获得1000操作得分；\n敌人展开空间屏障后，每次成功踩踏金色的曜界并触发招架支援，可额外获得1500操作得分；最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "anomaly"
+          ],
+          "playerBuffs": [
+            {
+              "id": "hollow_venger_v3_3_p2_wax_wing",
+              "name": {
+                "zhCN": "蜡翼"
+              },
+              "description": {
+                "zhCN": "首领敌人处于[蜡翼]状态时，受到的属性异常伤害提升30%，进入属性异常状态时额外累积5%失衡值，但不再获得[残晖印记]。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "hollow_venger_v3_3_p2_anomaly",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 30,
+                  "condition": "首领敌人处于[蜡翼]状态",
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第二期敌人数据与效果（nanoka.cc 690491）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690491"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.typhon_destroyer",
+      "name": {
+        "zhCN": "自律强袭单位·「提丰·破坏者型」"
+      },
+      "aliases": [
+        "Autonomous Assault Unit - Typhon Destroyer",
+        "提丰·破坏者型"
+      ],
+      "images": {
+        "icon": "/assets/bosses/typhon-destroyer.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_TyphonDestroyer.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "electric",
+          "wind"
+        ],
+        "resistanceElements": [
+          "fire"
+        ],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.typhon_destroyer.v3_3.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 2,
+              "startDate": "2026-11-06",
+              "endDate": "2026-11-20"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人发动[招架支援]命中首领敌人时，将对其施加1层[难敌四手]，[招架支援]累计命中3次时，将触发部位破坏，并额外施加3层[难敌四手]，每层[难敌四手]会使代理人对首领敌人造成的失衡值提升15%，在失衡状态下[连携技]和[终结技]对其造成的伤害提升10%；敌人充电蓄能时，将修复受损部位并重置部位破坏进度；敌人从失衡状态恢复时，[难敌四手]层数将会被重置。\n该场战斗中，将不再消耗[支援点数]。\n成功触发[极限支援]时，可获得300操作得分。\n成功造成部位破坏时，可获得900操作得分，最多获得5000操作得分。\n特殊技能期间，抗打断能力提升。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "typhon_destroyer_v3_3_p2_four_hands",
+              "name": {
+                "zhCN": "难敌四手"
+              },
+              "description": {
+                "zhCN": "代理人发动[招架支援]命中首领敌人时，将对其施加1层[难敌四手]，[招架支援]累计命中3次时，将触发部位破坏，并额外施加3层[难敌四手]，每层[难敌四手]会使代理人对首领敌人造成的失衡值提升15%，在失衡状态下[连携技]和[终结技]对其造成的伤害提升10%；敌人充电蓄能时，将修复受损部位并重置部位破坏进度；敌人从失衡状态恢复时，[难敌四手]层数将会被重置。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "typhon_destroyer_v3_3_p2_chain_ultimate",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "skill",
+                    "skillTargets": [
+                      {
+                        "kind": "skillType",
+                        "skillType": "chain"
+                      },
+                      {
+                        "kind": "skillType",
+                        "skillType": "ultimate"
+                      }
+                    ]
+                  },
+                  "stat": "dmgBonus",
+                  "mode": "flat",
+                  "value": 10,
+                  "condition": "在失衡状态下",
+                  "requirement": {
+                    "eventStunned": true
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第二期敌人数据与效果（nanoka.cc 690491）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690491"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.typhon_destroyer.v3_4.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 3,
+              "startDate": "2027-01-01",
+              "endDate": "2027-01-15"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人发动[招架支援]命中首领敌人时，将对其施加1层[难敌四手]，[招架支援]累计命中3次时，将触发部位破坏，并额外施加3层[难敌四手]，每层[难敌四手]会使代理人对首领敌人造成的失衡值提升15%，在失衡状态下[连携技]和[终结技]对其造成的伤害提升10%；敌人充电蓄能时，将修复受损部位并重置部位破坏进度；敌人从失衡状态恢复时，[难敌四手]层数将会被重置。\n该场战斗中，将不再消耗[支援点数]。\n成功触发[极限支援]时，可获得300操作得分。\n成功造成部位破坏时，可获得900操作得分，最多获得5000操作得分。\n特殊技能期间，首领敌人的抗打断能力提升。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "typhon_destroyer_v3_4_p3_four_hands",
+              "name": {
+                "zhCN": "难敌四手"
+              },
+              "description": {
+                "zhCN": "代理人发动[招架支援]命中首领敌人时，将对其施加1层[难敌四手]，[招架支援]累计命中3次时，将触发部位破坏，并额外施加3层[难敌四手]，每层[难敌四手]会使代理人对首领敌人造成的失衡值提升15%，在失衡状态下[连携技]和[终结技]对其造成的伤害提升10%；敌人充电蓄能时，将修复受损部位并重置部位破坏进度；敌人从失衡状态恢复时，[难敌四手]层数将会被重置。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "typhon_destroyer_v3_4_p3_chain_ultimate",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "skill",
+                    "skillTargets": [
+                      {
+                        "kind": "skillType",
+                        "skillType": "chain"
+                      },
+                      {
+                        "kind": "skillType",
+                        "skillType": "ultimate"
+                      }
+                    ]
+                  },
+                  "stat": "dmgBonus",
+                  "mode": "flat",
+                  "value": 10,
+                  "condition": "在失衡状态下",
+                  "requirement": {
+                    "eventStunned": true
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第三期敌人数据与效果（nanoka.cc 690531）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690531"
+            }
+          ],
+          "hidden": true
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.replica_blood_hunter_janitor.v3_3",
+      "name": {
+        "zhCN": "复写体·猎血清道夫"
+      },
+      "aliases": [],
+      "images": {
+        "icon": "/assets/bosses/replica-blood-hunter-janitor.v3-3.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_ClonedBlackWolf.webp"
+      },
+      "target": {
+        "defense": 476,
+        "weaknessElements": [
+          "fire",
+          "wind"
+        ],
+        "resistanceElements": [
+          "physical"
+        ],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.replica_blood_hunter_janitor.v3_3.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 2,
+              "startDate": "2026-11-06",
+              "endDate": "2026-11-20"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "每次成功应对首领的攻击并使其触发特殊跪地，可获得1000操作得分；[控制技]期间，每次成功应对首领的攻击，可获得500操作得分；[完美反制]首领的[控制技]时，可获得2000操作得分。[控制技]期间，通过[反制支援]造成[完美反制]时，会获得该次[控制技]剩余的成功应对得分。最多获得5000操作得分。\n[完美反制]首领的控制技后，全队代理人造成的失衡值提升15%，防御力提升30%，攻击命中敌人时暴击伤害提升75%，属性异常伤害提升15%。\n首领失衡期间，全队代理人造成的锐化伤害提升60%，造成的风属性和冰属性暴击伤害提升80%，且无视首领40%的防御力。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "replica_blood_hunter_v3_3_p2_perfect_counter",
+              "name": {
+                "zhCN": "完美反制增益"
+              },
+              "description": {
+                "zhCN": "[完美反制]首领的控制技后，全队代理人造成的失衡值提升15%，防御力提升30%，攻击命中敌人时暴击伤害提升75%，属性异常伤害提升15%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_def_pct",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "defPct",
+                  "mode": "pct",
+                  "basis": "outOfCombatDef",
+                  "value": 30,
+                  "condition": "完美反制首领的控制技后",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_crit_dmg",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "value": 75,
+                  "condition": "完美反制首领的控制技后",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_anomaly",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 15,
+                  "condition": "完美反制首领的控制技后",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "replica_blood_hunter_v3_3_p2_stunned",
+              "name": {
+                "zhCN": "失衡期间增益"
+              },
+              "description": {
+                "zhCN": "首领失衡期间，全队代理人造成的锐化伤害提升60%，造成的风属性和冰属性暴击伤害提升80%，且无视首领40%的防御力。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_sharp_dmg",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "value": 60,
+                  "condition": "首领失衡期间",
+                  "requirement": {
+                    "eventStunned": true
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_wind_crit_dmg",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "windCritDmg",
+                  "mode": "flat",
+                  "value": 80,
+                  "condition": "首领失衡期间",
+                  "requirement": {
+                    "eventStunned": true
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_ice_crit_dmg",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "iceCritDmg",
+                  "mode": "flat",
+                  "value": 80,
+                  "condition": "首领失衡期间",
+                  "requirement": {
+                    "eventStunned": true
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "replica_blood_hunter_v3_3_p2_def_ignore",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "enemyDefIgnore",
+                  "mode": "flat",
+                  "value": 40,
+                  "condition": "首领失衡期间",
+                  "requirement": {
+                    "eventStunned": true
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第二期敌人数据与效果（nanoka.cc 690491）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690491"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.integrated_girtablullu.v3_3",
+      "name": {
+        "zhCN": "异构·基塔布鲁"
+      },
+      "aliases": [
+        "异构基塔布鲁",
+        "Integrated: Girtablullu"
+      ],
+      "images": {
+        "icon": "/assets/bosses/integrated-girtablullu.webp",
+        "source": "https://www.buhflipexplode.org/assets/zzz/enemies/girtablullu-r.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "wind",
+          "fire"
+        ],
+        "resistanceElements": [],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.integrated_girtablullu.v3_3.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.3",
+              "phaseNo": 3,
+              "startDate": "2026-11-20",
+              "endDate": "2026-12-02"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人攻击命中首领敌人时，使首领敌人获得1点[紊相值]；同一名代理人每1秒最多施加1点[紊相值]。\n首领敌人持有的[紊相值]达到10点时，会立即移除所有[紊相值]并使首领敌人进入[紊相]状态。[紊相]状态期间，敌人受到的属性异常伤害提升20%、暴击伤害提升120%，受到的锐化伤害提升65%，锐暴伤害提升25%，持续10秒，重复进入[紊相]状态时刷新持续时间。\n代理人成功对首领敌人施加属性异常状态时，全队代理人异常精通提升20点，持续10秒，重复触发刷新持续时间。\n每次成功招架基塔布鲁召唤的眷属攻击并触发[活性转化]时，可获得500操作得分；成功触发[连携招架]应对基塔布鲁的攻击时，可获得1000操作得分，最多可触发3次；如果成功在基塔布鲁第一次开启[侵蚀壁垒]后的25秒内击破[侵蚀壁垒]，可获得1500操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "integrated_girtablullu_v3_3_p3_dissonant",
+              "name": {
+                "zhCN": "紊相"
+              },
+              "description": {
+                "zhCN": "代理人攻击命中首领敌人时，使首领敌人获得1点[紊相值]；同一名代理人每1秒最多施加1点[紊相值]。\n首领敌人持有的[紊相值]达到10点时，会立即移除所有[紊相值]并使首领敌人进入[紊相]状态。[紊相]状态期间，敌人受到的属性异常伤害提升20%、暴击伤害提升120%，受到的锐化伤害提升65%，锐暴伤害提升25%，持续10秒，重复进入[紊相]状态时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_girtablullu_v3_3_p3_dissonant_anomaly_damage",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": 20,
+                  "condition": "[紊相]状态期间",
+                  "durationSeconds": 10,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_girtablullu_v3_3_p3_dissonant_crit_dmg",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "critDmg",
+                  "mode": "flat",
+                  "value": 120,
+                  "condition": "[紊相]状态期间",
+                  "durationSeconds": 10,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_girtablullu_v3_3_p3_dissonant_sharp_damage",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "value": 65,
+                  "condition": "[紊相]状态期间",
+                  "durationSeconds": 10,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_girtablullu_v3_3_p3_dissonant_laceration_damage",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "value": 25,
+                  "condition": "[紊相]状态期间",
+                  "durationSeconds": 10,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "integrated_girtablullu_v3_3_p3_proficiency",
+              "name": {
+                "zhCN": "异常精通提升"
+              },
+              "description": {
+                "zhCN": "代理人成功对首领敌人施加属性异常状态时，全队代理人异常精通提升20点，持续10秒，重复触发刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_girtablullu_v3_3_p3_proficiency_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyProficiency",
+                  "mode": "flat",
+                  "value": 20,
+                  "condition": "对异构·基塔布鲁施加属性异常状态时",
+                  "durationSeconds": 10,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.3 第三期敌人数据与效果（nanoka.cc 690501）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690501"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.newborn_knot_nameless_vessel",
+      "name": {
+        "zhCN": "新生之结·无名容盏"
+      },
+      "aliases": [
+        "新生之结"
+      ],
+      "images": {
+        "icon": "/assets/bosses/newborn-knot-nameless-vessel.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_Transgressor.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "fire"
+        ],
+        "resistanceElements": [
+          "ice"
+        ],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.newborn_knot_nameless_vessel.v3_4.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 1,
+              "startDate": "2026-12-02",
+              "endDate": "2026-12-18"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "发动招架支援破除首领的强化部位或者击破其分裂体可以获得1层[裂核]，每层使首领的失衡易伤倍率提升10%，并使全队代理人获得锐化伤害提升15%，[裂核]最多叠加2层。\n首领受到的异常伤害降低40%。\n成功击破分裂体时，可获得2000操作得分。\n[完美反制]首领的[控制技]时，可获得2000操作得分。\n成功破坏[始主祭剑]时，可获得1500操作得分，最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "armorer"
+          ],
+          "playerBuffs": [
+            {
+              "id": "newborn_knot_v3_4_p1_split_core",
+              "name": {
+                "zhCN": "裂核"
+              },
+              "description": {
+                "zhCN": "发动招架支援破除首领的强化部位或者击破其分裂体可以获得1层[裂核]，每层使首领的失衡易伤倍率提升10%，并使全队代理人获得锐化伤害提升15%，[裂核]最多叠加2层。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "newborn_knot_v3_4_p1_split_core_stun_vulnerable",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "stunDmgMultiplierBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 2,
+                  "defaultStacks": 2,
+                  "stackGroup": "newborn_knot_v3_4_p1_split_core_stacks",
+                  "stackLabel": {
+                    "zhCN": "裂核层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "newborn_knot_v3_4_p1_split_core_sharp_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "valuePerStack": 15,
+                  "maxStacks": 2,
+                  "defaultStacks": 2,
+                  "stackGroup": "newborn_knot_v3_4_p1_split_core_stacks",
+                  "stackLabel": {
+                    "zhCN": "裂核层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "newborn_knot_v3_4_p1_anomaly_damage_reduction",
+              "name": {
+                "zhCN": "属性异常伤害减免"
+              },
+              "description": {
+                "zhCN": "首领受到的异常伤害降低40%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "newborn_knot_v3_4_p1_anomaly_damage_reduction_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": -40,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第一期敌人数据与效果（nanoka.cc 690511）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690511"
+            }
+          ],
+          "hidden": false
+        },
+        {
+          "id": "boss_encounter.newborn_knot_nameless_vessel.v3_4.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 2,
+              "startDate": "2026-12-18",
+              "endDate": "2027-01-01"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "发动招架支援破除首领的强化部位或者击破其分裂体可以获得1层[裂核]，每层使首领的失衡易伤倍率提升10%，并使全队代理人获得锐化伤害提升15%，[裂核]最多叠加2层。\n首领受到的异常伤害降低40%。\n成功击破分裂体时，可获得2000操作得分。\n[完美反制]首领的[控制技]时，可获得2000操作得分。\n成功破坏[始主祭剑]时，可获得1500操作得分，最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "armorer"
+          ],
+          "playerBuffs": [
+            {
+              "id": "newborn_knot_v3_4_p2_split_core",
+              "name": {
+                "zhCN": "裂核"
+              },
+              "description": {
+                "zhCN": "发动招架支援破除首领的强化部位或者击破其分裂体可以获得1层[裂核]，每层使首领的失衡易伤倍率提升10%，并使全队代理人获得锐化伤害提升15%，[裂核]最多叠加2层。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "newborn_knot_v3_4_p2_split_core_stun_vulnerable",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "stunDmgMultiplierBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 2,
+                  "defaultStacks": 2,
+                  "stackGroup": "newborn_knot_v3_4_p2_split_core_stacks",
+                  "stackLabel": {
+                    "zhCN": "裂核层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "newborn_knot_v3_4_p2_split_core_sharp_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "valuePerStack": 15,
+                  "maxStacks": 2,
+                  "defaultStacks": 2,
+                  "stackGroup": "newborn_knot_v3_4_p2_split_core_stacks",
+                  "stackLabel": {
+                    "zhCN": "裂核层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [
+            {
+              "id": "newborn_knot_v3_4_p2_anomaly_damage_reduction",
+              "name": {
+                "zhCN": "属性异常伤害减免"
+              },
+              "description": {
+                "zhCN": "首领受到的异常伤害降低40%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "newborn_knot_v3_4_p2_anomaly_damage_reduction_value",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "value": -40,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690521"
+            }
+          ],
+          "hidden": true
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.integrated_kusariku",
+      "name": {
+        "zhCN": "异构·库萨里库"
+      },
+      "aliases": [
+        "Integrated Kusariku"
+      ],
+      "images": {
+        "icon": "/assets/bosses/integrated-kusariku.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_Larval_EX.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "fire"
+        ],
+        "resistanceElements": [],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.integrated_kusariku.v3_4.p1",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 1,
+              "startDate": "2026-12-02",
+              "endDate": "2026-12-18"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人成功使用[招架支援]应对库萨里库的「裂界闪袭」时，将对其施加1层[识破]，使库萨里库进入失衡状态时，对其施加2层[识破]。每层[识破]会使其受到的锐暴伤害提升5%，并使全队锐化伤害提高15%，[识破]最多叠加4层，持续30秒，重复触发时刷新持续时间。\n在库萨里库开启[侵蚀壁垒]后，使用[招架支援]反制库萨里库的「裂界闪袭」并对其造成部位破坏，可获得1000操作得分；成功通过[招架支援]应对「裂界闪袭」时，可获得700操作得分；[完美反制]库萨里库的[控制技]时，可获得2000操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [
+            "armorer"
+          ],
+          "playerBuffs": [
+            {
+              "id": "integrated_kusariku_v3_4_p1_see_through",
+              "name": {
+                "zhCN": "识破"
+              },
+              "description": {
+                "zhCN": "代理人成功使用[招架支援]应对库萨里库的「裂界闪袭」时，将对其施加1层[识破]，使库萨里库进入失衡状态时，对其施加2层[识破]。每层[识破]会使其受到的锐暴伤害提升5%，并使全队锐化伤害提高15%，[识破]最多叠加4层，持续30秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_kusariku_v3_4_p1_see_through_laceration_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "valuePerStack": 5,
+                  "maxStacks": 4,
+                  "defaultStacks": 4,
+                  "stackGroup": "integrated_kusariku_v3_4_p1_see_through_stacks",
+                  "stackLabel": {
+                    "zhCN": "识破层数"
+                  },
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_kusariku_v3_4_p1_see_through_sharp_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "valuePerStack": 15,
+                  "maxStacks": 4,
+                  "defaultStacks": 4,
+                  "stackGroup": "integrated_kusariku_v3_4_p1_see_through_stacks",
+                  "stackLabel": {
+                    "zhCN": "识破层数"
+                  },
+                  "durationSeconds": 30,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第一期敌人数据与效果（nanoka.cc 690511）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690511"
+            }
+          ],
+          "hidden": false
+        }
+      ],
+      "hidden": false
+    },
+    {
+      "id": "boss.integrated_girtablullu_stagnant_aberrant.v3_4",
+      "name": {
+        "zhCN": "异构·基塔布鲁·滞变畸兽"
+      },
+      "aliases": [
+        "异构·滞变畸兽",
+        "Integrated Girtablullu: Stagnant Aberrant"
+      ],
+      "images": {
+        "icon": "/assets/bosses/integrated-girtablullu-stagnant-aberrant.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Monster_HoloGirReborn.webp"
+      },
+      "target": {
+        "defense": 952,
+        "weaknessElements": [
+          "fire",
+          "electric"
+        ],
+        "resistanceElements": [],
+        "resistanceOverrides": {}
+      },
+      "encounters": [
+        {
+          "id": "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p2",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 2,
+              "startDate": "2026-12-18",
+              "endDate": "2027-01-01"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。\n敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。\n当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。\n对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。\n成功造成[部位破坏]时，可获得1000操作得分；每次成功应对[控制技]时，可获得500操作得分；阻止敌人的[侵蚀壁垒]充能完成并造成部位破坏时，可获得1500操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "integrated_stagnant_v3_4_p2_decay",
+              "name": {
+                "zhCN": "凋蚀印记"
+              },
+              "description": {
+                "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_4_p2_decay_anomaly",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "integrated_stagnant_v3_4_p2_decay_marks",
+                  "stackLabel": {
+                    "zhCN": "凋蚀印记层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "integrated_stagnant_v3_4_p2_maim_sharp",
+              "name": {
+                "zhCN": "毁伤·锐化伤害提升"
+              },
+              "description": {
+                "zhCN": "当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_4_p2_maim_sharp_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "valuePerStack": 40,
+                  "maxStacks": 2,
+                  "defaultStacks": 2,
+                  "durationSeconds": 60,
+                  "stackGroup": "integrated_stagnant_v3_4_p2_maim_sharp_stacks",
+                  "stackLabel": {
+                    "zhCN": "毁伤结算层数"
+                  },
+                  "condition": "当敌人残痕因[毁伤]结算被移除时",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "integrated_stagnant_v3_4_p2_counter",
+              "name": {
+                "zhCN": "反制增益"
+              },
+              "description": {
+                "zhCN": "对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_4_p2_counter_proficiency",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyProficiency",
+                  "mode": "flat",
+                  "value": 40,
+                  "condition": "对敌人造成[部位破坏]或[完美反制]时",
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_stagnant_v3_4_p2_counter_laceration",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "value": 15,
+                  "condition": "对敌人造成[部位破坏]或[完美反制]时",
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690521"
+            }
+          ],
+          "hidden": true
+        },
+        {
+          "id": "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p3",
+          "appearances": [
+            {
+              "modeId": "critical_assault",
+              "gameVersion": "3.4",
+              "phaseNo": 3,
+              "startDate": "2027-01-01",
+              "endDate": "2027-01-15"
+            }
+          ],
+          "enemyIntel": {
+            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。\n敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。\n当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。\n对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。\n成功造成[部位破坏]时，可获得1000操作得分；每次成功应对[控制技]时，可获得500操作得分；阻止敌人的[侵蚀壁垒]充能完成并造成部位破坏时，可获得1500操作得分。最多获得5000操作得分。"
+          },
+          "recommendedSpecialties": [],
+          "playerBuffs": [
+            {
+              "id": "integrated_stagnant_v3_4_p3_decay",
+              "name": {
+                "zhCN": "凋蚀印记"
+              },
+              "description": {
+                "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_4_p3_decay_anomaly",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "integrated_stagnant_v3_4_p3_decay_marks",
+                  "stackLabel": {
+                    "zhCN": "凋蚀印记层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "integrated_stagnant_v3_4_p3_maim_sharp",
+              "name": {
+                "zhCN": "毁伤·锐化伤害提升"
+              },
+              "description": {
+                "zhCN": "当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_4_p3_maim_sharp_dmg",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "sharpDmgBonus",
+                  "mode": "flat",
+                  "valuePerStack": 40,
+                  "maxStacks": 2,
+                  "defaultStacks": 2,
+                  "durationSeconds": 60,
+                  "stackGroup": "integrated_stagnant_v3_4_p3_maim_sharp_stacks",
+                  "stackLabel": {
+                    "zhCN": "毁伤结算层数"
+                  },
+                  "condition": "当敌人残痕因[毁伤]结算被移除时",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "integrated_stagnant_v3_4_p3_counter",
+              "name": {
+                "zhCN": "反制增益"
+              },
+              "description": {
+                "zhCN": "对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "integrated_stagnant_v3_4_p3_counter_proficiency",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "anomalyProficiency",
+                  "mode": "flat",
+                  "value": 40,
+                  "condition": "对敌人造成[部位破坏]或[完美反制]时",
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "integrated_stagnant_v3_4_p3_counter_laceration",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "value": 15,
+                  "condition": "对敌人造成[部位破坏]或[完美反制]时",
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
+          "playerDebuffs": [],
+          "sources": [
+            {
+              "label": {
+                "zhCN": "3.4 第三期敌人数据与效果（nanoka.cc 690531）"
+              },
+              "url": "https://zzz.nanoka.cc/boss/690531"
+            }
+          ],
+          "hidden": true
+        }
+      ],
+      "hidden": true
     }
   ]
 }

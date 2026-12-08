@@ -1,4 +1,13 @@
 import { recordNonEnkaBindingSessionChanges } from "./enka-import/binding-session.js"
+import {
+    driveDiscSetGameId,
+    normalizeUnknownGameSetId,
+    parsePositiveGameId,
+    parseUnknownGameSetId,
+    resolveDriveDiscEquipment,
+    resolveDriveDiscSetByGameId,
+    resolvePropertyByGameId,
+} from "./game-id-mapping.js"
 
 const DRIVE_DISC_SET_ALIASES = {
     "雪兔梦游仙境": { id: "zzz_wiki_1907", name: { zhCN: "雪兔梦游仙境" } },
@@ -29,7 +38,8 @@ const DRIVE_DISC_SET_ALIASES = {
     "山大王": { id: "king_of_the_summit", name: { zhCN: "山大王" } },
     "呼啸沙龙": { id: "zzz_wiki_2038", name: { zhCN: "呼啸沙龙" } },
     "拂晓行纪": { id: "zzz_wiki_2029", name: { zhCN: "拂晓行纪" } },
-    "棘刺玫瑰": { id: "zzz_wiki_2121", name: { zhCN: "棘刺玫瑰" } },
+    "荆棘玫瑰": { id: "zzz_wiki_2121", name: { zhCN: "荆棘玫瑰" } },
+    "棘刺玫瑰": { id: "zzz_wiki_2121", name: { zhCN: "荆棘玫瑰" } },
     "谶羽之誓": { id: "zzz_wiki_2116", name: { zhCN: "谶羽之誓" } },
     "星之碑": { id: "monument_of_the_star", name: { zhCN: "星之碑", en: "Monument of the Star" } },
     "赤翼夜曲": { id: "bloodwing_nocturne", name: { zhCN: "赤翼夜曲", en: "Bloodwing Nocturne" } },
@@ -212,8 +222,15 @@ function legacyProvenance(disc) {
     const firstSeenAt = timeValue(source.importedAt, disc?.createdAt ?? null)
     const lastSeenAt = timeValue(source.matchedAt, source.importedAt ?? disc?.updatedAt ?? firstSeenAt)
 
+    const isExplicitNonEnkaSource = [
+        "zzz-scanner",
+        "scanner",
+        "calculator-json",
+        "account-snapshot",
+        "manual",
+    ].includes(sourceType)
     if (["enka-zzz-showcase", "enka-showcase"].includes(sourceType)
-        || (source.uid != null && source.equipmentUid != null)) {
+        || (!isExplicitNonEnkaSource && source.uid != null && source.equipmentUid != null)) {
         provenance.enkaZzz = {
             ...(provenance.enkaZzz ?? {}),
             uid: String(source.uid ?? provenance.enkaZzz?.uid ?? ""),
@@ -222,6 +239,20 @@ function legacyProvenance(disc) {
             ...(source.agentId != null ? { lastAgentId: String(source.agentId) } : {}),
             firstSeenAt: provenance.enkaZzz?.firstSeenAt ?? firstSeenAt,
             lastSeenAt: provenance.enkaZzz?.lastSeenAt ?? lastSeenAt,
+        }
+    }
+    if (sourceType === "account-snapshot") {
+        provenance.accountSnapshot = {
+            ...(provenance.accountSnapshot ?? {}),
+            firstSeenAt: provenance.accountSnapshot?.firstSeenAt ?? firstSeenAt,
+            lastSeenAt: provenance.accountSnapshot?.lastSeenAt ?? lastSeenAt,
+            lastImportId: source.importId ?? provenance.accountSnapshot?.lastImportId ?? null,
+            sourceName: source.sourceName ?? provenance.accountSnapshot?.sourceName ?? null,
+            sourceKind: source.sourceKind ?? provenance.accountSnapshot?.sourceKind ?? null,
+            accountUid: source.accountUid ?? provenance.accountSnapshot?.accountUid ?? null,
+            instanceUid: source.instanceUid ?? provenance.accountSnapshot?.instanceUid ?? null,
+            sourceRecordId: source.sourceRecordId ?? provenance.accountSnapshot?.sourceRecordId ?? disc?.id ?? null,
+            ...(source.equipmentId != null ? { equipmentId: String(source.equipmentId) } : {}),
         }
     }
     if (["zzz-scanner", "scanner"].includes(sourceType) || sequenceOnlyScanner) {
@@ -266,6 +297,9 @@ export function mergeDriveDiscProvenance(left, right) {
         ...current,
         version: DRIVE_DISC_PROVENANCE_VERSION,
         ...(incoming.enkaZzz || current.enkaZzz ? { enkaZzz: mergeSeen(current.enkaZzz, incoming.enkaZzz) } : {}),
+        ...(incoming.accountSnapshot || current.accountSnapshot
+            ? { accountSnapshot: mergeSeen(current.accountSnapshot, incoming.accountSnapshot) }
+            : {}),
         ...(incoming.scanner || current.scanner ? { scanner: mergeSeen(current.scanner, incoming.scanner) } : {}),
         ...(incoming.calculatorJson || current.calculatorJson
             ? { calculatorJson: mergeSeen(current.calculatorJson, incoming.calculatorJson) }
@@ -282,6 +316,18 @@ export function projectDriveDiscSource(provenance, fallback = null) {
             equipmentUid: provenance.enkaZzz.equipmentUid,
             ...(provenance.enkaZzz.equipmentId ? { equipmentId: provenance.enkaZzz.equipmentId } : {}),
             ...(provenance.enkaZzz.lastAgentId ? { agentId: provenance.enkaZzz.lastAgentId } : {}),
+        }
+    }
+    if (provenance?.accountSnapshot) {
+        return {
+            type: "account-snapshot",
+            importId: provenance.accountSnapshot.lastImportId ?? null,
+            sourceName: provenance.accountSnapshot.sourceName ?? null,
+            sourceKind: provenance.accountSnapshot.sourceKind ?? null,
+            ...(provenance.accountSnapshot.accountUid ? { accountUid: provenance.accountSnapshot.accountUid } : {}),
+            ...(provenance.accountSnapshot.instanceUid ? { instanceUid: provenance.accountSnapshot.instanceUid } : {}),
+            sourceRecordId: provenance.accountSnapshot.sourceRecordId ?? null,
+            ...(provenance.accountSnapshot.equipmentId ? { equipmentId: provenance.accountSnapshot.equipmentId } : {}),
         }
     }
     if (provenance?.scanner) {
@@ -477,16 +523,68 @@ function isMissingCanonicalSetName(value) {
     return false
 }
 
+const DEPRECATED_DRIVE_DISC_SET_NAMES = Object.freeze({
+    "棘刺玫瑰": "荆棘玫瑰",
+})
+
+export function resolveDriveDiscDisplaySetName(disc, catalogSetLabel = "") {
+    const rawSetName = String(disc?.setName ?? "").trim()
+    const resolvedCatalogLabel = String(catalogSetLabel ?? "").trim()
+    if (rawSetName && Object.prototype.hasOwnProperty.call(DEPRECATED_DRIVE_DISC_SET_NAMES, rawSetName)) {
+        return resolvedCatalogLabel || DEPRECATED_DRIVE_DISC_SET_NAMES[rawSetName]
+    }
+    return rawSetName || resolvedCatalogLabel || String(disc?.setId ?? "").trim() || "未知套装"
+}
+
 export function normalizeDriveDiscSetAlias(disc, options = {}) {
     if (!disc || typeof disc !== "object") return disc
+
+    const currentSetId = String(disc.setId ?? "").trim()
+    const numericDirectSetId = parsePositiveGameId(currentSetId)
+    const unknownPlaceholderGameId = parseUnknownGameSetId(currentSetId)
+    const explicitGameSetId = parsePositiveGameId(disc.gameSetId)
+    const candidateGameSetId = numericDirectSetId
+        ?? unknownPlaceholderGameId
+        ?? (
+            (!currentSetId || currentSetId.startsWith("scanner-set-"))
+                ? explicitGameSetId
+                : null
+        )
+
+    if (candidateGameSetId != null) {
+        const knownByGameId = resolveDriveDiscSetByGameId(options.gameIdIndex, candidateGameSetId)
+        if (knownByGameId?.id) {
+            const replaceSetId = currentSetId !== knownByGameId.id
+            const fillCanonicalSetName = isMissingCanonicalSetName(disc.canonicalSetName)
+            const fillSetName = !String(disc.setName ?? "").trim()
+                || String(disc.setName ?? "").trim() === `套装 #${candidateGameSetId}`
+            if (!replaceSetId && !fillCanonicalSetName && !fillSetName) return disc
+            return {
+                ...disc,
+                ...(replaceSetId ? { setId: knownByGameId.id } : {}),
+                ...(fillSetName ? { setName: knownByGameId.name } : {}),
+                ...(fillCanonicalSetName && knownByGameId.canonicalName
+                    ? { canonicalSetName: cloneJsonValue(knownByGameId.canonicalName) }
+                    : {}),
+            }
+        }
+        if (numericDirectSetId != null) {
+            const placeholderId = normalizeUnknownGameSetId(numericDirectSetId)
+            return {
+                ...disc,
+                setId: placeholderId,
+                gameSetId: numericDirectSetId,
+                setName: String(disc.setName ?? "").trim() || `套装 #${numericDirectSetId}`,
+            }
+        }
+    }
 
     const setName = String(disc.setName ?? "").trim()
     const setMatch = options.setAliases?.[setName] ?? DRIVE_DISC_SET_ALIASES[setName]
     if (!setMatch?.id) return disc
 
-    const currentSetId = String(disc.setId ?? "").trim()
     const replaceSetId = currentSetId !== setMatch.id
-        && (!currentSetId || currentSetId.startsWith("scanner-set-"))
+        && (!currentSetId || currentSetId.startsWith("scanner-set-") || unknownPlaceholderGameId != null)
     const fillCanonicalSetName = (replaceSetId || currentSetId === setMatch.id)
         && isMissingCanonicalSetName(disc.canonicalSetName)
     if (!replaceSetId && !fillCanonicalSetName) return disc
@@ -560,14 +658,19 @@ export function currentOwnerId(store, options = {}) {
     return normalizeInventoryStore(store, options).currentOwnerId
 }
 
-function driveDiscForExport(disc) {
+function driveDiscForExport(disc, options = {}) {
     const {
         ownerId: _ownerId,
         contentFingerprint: _contentFingerprint,
         identityFingerprint: _identityFingerprint,
         ...exported
     } = disc ?? {}
-    return cloneJsonValue(exported)
+    const cloned = cloneJsonValue(exported)
+    const gameSetId = driveDiscSetGameId(options.gameIdIndex, cloned.setId) ?? parsePositiveGameId(cloned.gameSetId)
+    if (gameSetId != null) {
+        cloned.gameSetId = gameSetId
+    }
+    return cloned
 }
 
 export function createDriveDiscExport(store, options = {}) {
@@ -584,7 +687,7 @@ export function createDriveDiscExport(store, options = {}) {
         sourceAccount: { id: owner.id, label: owner.label },
         driveDiscs: normalized.driveDiscs
             .filter(item => (item.ownerId ?? "default") === ownerId)
-            .map(driveDiscForExport),
+            .map(disc => driveDiscForExport(disc, options)),
     }
 }
 
@@ -716,9 +819,11 @@ function assertPlainObject(value, context) {
     }
 }
 
-function normalizeNativeStat(rawStat, context) {
+function normalizeNativeStat(rawStat, context, options = {}) {
     assertPlainObject(rawStat, context)
-    const stat = String(rawStat.stat ?? "").trim()
+    const rawPropertyId = rawStat.propertyId != null ? parsePositiveGameId(rawStat.propertyId) : null
+    const property = rawPropertyId != null ? resolvePropertyByGameId(options.gameIdIndex, rawPropertyId) : null
+    const stat = String(rawStat.stat ?? property?.stat ?? "").trim()
     const value = Number(rawStat.value)
     if (!stat) {
         throw new Error(`${context}.stat is required.`)
@@ -729,6 +834,8 @@ function normalizeNativeStat(rawStat, context) {
     return {
         ...cloneJsonValue(rawStat),
         stat,
+        ...(rawStat.mode == null && property?.mode ? { mode: property.mode } : {}),
+        ...(rawStat.label == null && property?.label ? { label: property.label } : {}),
         value,
     }
 }
@@ -737,14 +844,23 @@ function normalizeNativeDriveDisc(rawItem, index, options) {
     const context = `driveDiscs[${index}]`
     assertPlainObject(rawItem, context)
     const id = String(rawItem.id ?? "").trim()
-    const setId = String(rawItem.setId ?? "").trim()
-    const setName = String(rawItem.setName ?? "").trim()
-    const partition = Number(rawItem.partition)
-    const rarity = String(rawItem.rarity ?? "").trim()
+    const equipment = rawItem.equipmentId != null
+        ? resolveDriveDiscEquipment(options.gameIdIndex, rawItem.equipmentId)
+        : null
+    if (rawItem.equipmentId != null && !equipment) {
+        throw new Error(`${context}.equipmentId "${rawItem.equipmentId}" is invalid.`)
+    }
+    const rawSetId = rawItem.setId != null ? String(rawItem.setId).trim() : ""
+    const setId = rawSetId || (equipment ? String(equipment.setGameId) : "")
+    const setName = String(rawItem.setName ?? (equipment?.known ? equipment.setName : "") ?? "").trim()
+    const partition = Number(rawItem.partition ?? rawItem.slot ?? equipment?.slot)
+    const rarity = String(rawItem.rarity ?? equipment?.rarity ?? "").trim()
     const level = Number(rawItem.level)
-    const maxLevel = Number(rawItem.maxLevel ?? rawItem.level)
+    const maxLevel = Number(rawItem.maxLevel ?? equipment?.maxLevel ?? rawItem.level)
     if (!id) throw new Error(`${context}.id is required.`)
-    if (!setId && !setName) throw new Error(`${context} must include setId or setName.`)
+    if (!setId && !setName && parsePositiveGameId(rawItem.gameSetId) == null) {
+        throw new Error(`${context} must include setId or setName (or equipmentId / gameSetId).`)
+    }
     if (!Number.isInteger(partition) || partition < 1 || partition > 6) {
         throw new Error(`${context}.partition must be an integer from 1 to 6.`)
     }
@@ -766,14 +882,15 @@ function normalizeNativeDriveDisc(rawItem, index, options) {
         id,
         ownerId: options.ownerId,
         setId,
+        ...(equipment ? { gameSetId: equipment.setGameId } : {}),
         setName,
         partition,
         rarity,
         level,
         maxLevel,
-        mainStat: normalizeNativeStat(rawItem.mainStat, `${context}.mainStat`),
+        mainStat: normalizeNativeStat(rawItem.mainStat, `${context}.mainStat`, options),
         subStats: rawItem.subStats.map((stat, statIndex) =>
-            normalizeNativeStat(stat, `${context}.subStats[${statIndex}]`)
+            normalizeNativeStat(stat, `${context}.subStats[${statIndex}]`, options)
         ),
     }, options)), options)
     const observedAt = options.importedAt ?? nowIso()

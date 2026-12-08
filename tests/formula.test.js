@@ -17,6 +17,8 @@ const input = catalog.examples.yeShunguang.input
 
 const expectedTeammateProfiles = {
     burnice_white: ["fire", "anomaly"],
+    claret: ["electric", "armorer"],
+    fioni: ["fire", "anomaly"],
     caesar_king: ["physical", "defense"],
     jane_doe: ["physical", "anomaly"],
     juhufu: ["fire", "stun"],
@@ -35,12 +37,15 @@ const expectedTeammateProfiles = {
     qingyi: ["electric", "stun"],
     remielle_dan: ["lumiflux", "anomaly"],
     rina: ["electric", "support"],
+    robin: ["ether", "defense"],
     roxy: ["wind", "stun"],
     seed: ["electric", "attack"],
     soukaku: ["ice", "support"],
+    sunbringer: ["fire", "armorer"],
     trigger: ["electric", "stun"],
     tsukishiro_yanagi: ["electric", "anomaly"],
     velina: ["wind", "anomaly"],
+    vivian: ["ether", "anomaly"],
     xixifu: ["electric", "attack"],
     yaojiayin: ["ether", "support"],
     youye: ["physical", "support"],
@@ -60,8 +65,8 @@ function countTeammateProfile(index) {
     }, {})
 }
 
-assert.deepEqual(countTeammateProfile(0), { electric: 6, ether: 4, fire: 7, ice: 3, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 5, attack: 3, defense: 3, stun: 10, support: 8 })
+assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 9, ice: 3, lumiflux: 1, physical: 6, wind: 2 })
+assert.deepEqual(countTeammateProfile(1), { anomaly: 7, armorer: 2, attack: 3, defense: 4, stun: 10, support: 8 })
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
@@ -163,6 +168,65 @@ assert.equal(juhufuCoreCritDmgEffect.source?.max, undefined, "Juhufu initial ATK
 assert.equal(juhufuCoreCritDmgEffect.source?.step, 50)
 assert.equal(juhufuCoreCritDmgEffect.formula?.expression, "clamp(20 + floor((x - 2800) / 2) / 10, 20, 50)")
 assert.equal(juhufuCoreCritDmgEffect.formula?.valueUnit, "storedPercent")
+assert.equal(
+    juhufuCoreBuff?.effects.length,
+    3,
+    "Juhufu teammate core passive should keep only teammate-applicable effects",
+)
+assert.equal(
+    catalog.combatBuffs.find(buff => buff.id === "juhufu.additional_eight_winds"),
+    undefined,
+    "Juhufu P1 stun multiplier belongs in juhufu.potential.fierce_tiger rather than an un-gated ordinary additional ability",
+)
+const juhufuPotential = catalog.combatBuffs.find(buff => buff.id === "juhufu.potential.fierce_tiger")
+assert.ok(juhufuPotential, "Juhufu 3.4 potential buff should exist")
+assert.deepEqual(juhufuPotential.runtimeParameters?.[0]?.values, ["P1", "P2", "P3", "P4", "P5", "P6"])
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_p1_stun_multiplier")?.value, 20)
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_chain_final_dmg_p2")?.stat, "finalDmgBonus")
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_chain_final_dmg_p2")?.value, 3)
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_ultimate_final_dmg_p6")?.value, 25)
+const juhufuCinema2 = catalog.combatBuffs.find(buff => buff.id === "juhufu.cinema_2_tiger_roar_crit_dmg")
+assert.deepEqual(
+    juhufuCinema2?.effects.map(effect => [effect.id, effect.stat, effect.value]),
+    [["juhufu_cinema_2_tiger_roar_crit_dmg", "critDmg", 22]],
+    "Juhufu Cinema 2 should keep only its own +22% team CRIT DMG effect",
+)
+
+const robinCoreBuff = catalog.combatBuffs.find(buff => buff.id === "robin.core_polyphonic_resonance")
+assert.equal(robinCoreBuff?.effects.find(effect => effect.id === "robin_core_resonant_aria_damage")?.value, 20)
+const robinSpecialBuff = catalog.combatBuffs.find(buff => buff.id === "robin.special.guardian_aria")
+assert.equal(
+    robinSpecialBuff?.effects.find(effect => effect.id === "robin_special_guardian_aria_def")?.formula?.expression,
+    "clamp(floor((x - 16000) / 1000) * 80, 0, 800)",
+)
+assert.equal(
+    catalog.combatBuffs.find(buff => buff.id === "robin.additional_accent_resonance")?.effects[0]?.value,
+    800,
+)
+assert.equal(
+    catalog.combatBuffs.find(buff => buff.id === "robin.cinema_2.diligent_effort")?.effects[0]?.stat,
+    "allResIgnore",
+)
+const robinSpecialResult = calculateInCombatPanel(catalog, {
+    ...input,
+    combatBuffs: { activeBuffIds: ["robin.special.guardian_aria"] },
+})
+const robinBeatResult = calculateInCombatPanel(catalog, {
+    ...input,
+    combatBuffs: { activeBuffIds: ["robin.special.guardian_aria", "robin.core_guardian_aria_beat"] },
+})
+approx(
+    robinSpecialResult.inCombat.panel.def - robinSpecialResult.outOfCombat.panel.def,
+    800,
+    "Robin guardian aria defense at the default 26000 HP source (special Lv12)",
+)
+approx(
+    robinBeatResult.inCombat.panel.def - robinBeatResult.outOfCombat.panel.def,
+    1000,
+    "Robin beat-enhanced guardian aria defense (special Lv12)",
+)
+assert.equal(catalog.combatBuffs.find(buff => buff.id === "robin.cinema_3.we_sing"), undefined)
+assert.equal(catalog.combatBuffs.find(buff => buff.id === "robin.cinema_5.melody_lingers"), undefined)
 
 function calculateJuhufuCoreCritDmg(sourceValue) {
     return calculateInCombatPanel(catalog, {

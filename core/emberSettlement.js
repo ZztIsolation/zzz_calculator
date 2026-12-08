@@ -2,8 +2,16 @@ import { formatDamageNumber, formatDamagePercent } from "./damageWhiteBox.js"
 
 // Each deposit is a fraction of an already mitigated hit. The same plan drives
 // the visible settlements and the linear weights used in the optimizer.
-export function planEmberSettlement(events, profile, cinemaLevel) {
+export function planEmberSettlement(events, profile, cinemaLevel, options = {}) {
     if (!profile) return null
+    const activeCinemaLevels = options?.activeCinemaLevels instanceof Set
+        ? options.activeCinemaLevels
+        : null
+    const cinemaActive = level => Number(cinemaLevel ?? 0) >= level
+        && (!activeCinemaLevels || activeCinemaLevels.has(level))
+    const cinema2Active = cinemaActive(2)
+    const cinema4Active = cinemaActive(4)
+    const cinema6Active = cinemaActive(6)
     let spearSeen = false
     let firstReleaseReady = false
     let lastRelease = -1
@@ -16,22 +24,22 @@ export function planEmberSettlement(events, profile, cinemaLevel) {
         const releases = profile.releaseMoves.includes(move)
         if (move === profile.spearMove && !spearSeen) {
             spearSeen = true
-            firstReleaseReady = cinemaLevel >= 4
+            firstReleaseReady = cinema4Active
         }
-        const basePct = source.rowId === profile.maimRow ? profile.maimPct
+        let basePct = source.rowId === profile.maimRow ? profile.maimPct
             : profile.primaryMoves.includes(move) ? profile.primaryPct
-            : cinemaLevel >= 2 ? profile.cinema2OtherPct : 0
-        let bonusPct = cinemaLevel >= 2 ? profile.cinema2BuildupBonusPct : 0
+            : cinema2Active ? profile.cinema2OtherPct : 0
+        const bonusPct = cinema2Active ? profile.cinema2BuildupBonusPct : 0
         if (releases) {
             lastRelease = index
             if (firstReleaseReady) {
                 // Only the first cast in a repeated event can consume the opening bonus.
-                bonusPct += profile.cinema4FirstReleaseBonusPct / Math.max(1, event.count)
+                basePct += profile.cinema4FirstReleaseBonusPct / Math.max(1, event.count)
                 firstReleaseReady = false
             }
         }
         const deposit = basePct / 100 * (1 + bonusPct / 100)
-        const echo = cinemaLevel >= 6 && move === profile.ultimateReleaseMove
+        const echo = cinema6Active && move === profile.ultimateReleaseMove
             ? deposit * profile.cinema6UltimateRepeatPct / 100 : 0
         return { deposit, echo, releases }
     })

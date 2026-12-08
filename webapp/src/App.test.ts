@@ -1,15 +1,17 @@
 import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import App from "@/App.vue"
+import { useTheme } from "@/runtime/theme"
+import { storageIssues } from "@runtime/storage-guard.js"
 
 vi.mock("naive-ui", () => ({
-  NAlert: { props: ["title"], template: '<div role="alert">{{ title }}</div>' },
-  NButton: { emits: ["click"], template: "<button type=\"button\" @click=\"$emit('click', $event)\"><slot /></button>" },
-  NCheckbox: { template: "<label><slot /></label>" },
-  NModal: { props: ["show"], template: '<div v-if="show"><slot /></div>' },
+  NAlert: { props: ["title"], template: '<div role="alert"><span>{{ title }}</span><slot /></div>' },
+  NButton: { emits: ["click"], template: '<button @click="$emit(\'click\')"><slot /></button>' },
+  NCheckbox: { template: '<label><input type="checkbox"><slot /></label>' },
   NConfigProvider: { template: "<div><slot /></div>" },
   NMessageProvider: { template: "<div><slot /></div>" },
   darkTheme: { name: "dark" },
+  NModal: { props: ["show"], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
   NDropdown: {
     props: ["options"],
     emits: ["select"],
@@ -27,6 +29,11 @@ vi.mock("naive-ui", () => ({
 }))
 
 const routeFixture = vi.hoisted(() => ({ path: "/", query: {} as Record<string, string> }))
+const routerFixture = vi.hoisted(() => ({
+  push: vi.fn(),
+  guards: [] as Array<(to: { path: string }) => unknown>,
+  beforeEach: vi.fn(),
+}))
 const accountFixture = vi.hoisted(() => ({
   currentOwnerLabel: "myself" as string | null,
   currentOwnerId: "internal-owner-id",
@@ -38,11 +45,6 @@ const accountFixture = vi.hoisted(() => ({
     { id: "alt-owner-id", label: "小号" },
   ] as Array<{ id: string, label: string }>,
   switchTo: vi.fn(async () => {}),
-}))
-const routerFixture = vi.hoisted(() => ({
-  push: vi.fn(),
-  guards: [] as Array<(to: { path: string }) => unknown>,
-  beforeEach: vi.fn(),
 }))
 
 vi.mock("vue-router", () => ({
@@ -94,6 +96,8 @@ beforeEach(() => {
   accountFixture.switchTo.mockReset()
   accountFixture.switchTo.mockResolvedValue(undefined)
   routerFixture.push.mockReset()
+  storageIssues.value = []
+  useTheme().setPreference("system")
   routerFixture.guards = []
   routerFixture.beforeEach.mockReset()
   routerFixture.beforeEach.mockImplementation((guard: (to: { path: string }) => unknown) => {
@@ -143,6 +147,27 @@ describe("App maintenance navigation", () => {
     const wrapper = mountApp({ startupError: "恢复失败" })
     expect(wrapper.get('[role="alert"]').text()).toContain("恢复失败")
     expect(wrapper.find('[data-testid="router-view"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain("完整个人备份")
+  })
+
+  it("hides the backup panel when startup succeeds", () => {
+    const wrapper = mountApp()
+    expect(wrapper.text()).not.toContain("完整个人备份")
+  })
+
+  it("shows the raw-data export action when storage parsing fails", () => {
+    storageIssues.value = [{ key: "zzz-calculator.webapp.build.v1", raw: "{broken" }]
+    const wrapper = mountApp()
+
+    expect(wrapper.text()).toContain("本地数据读取失败，原始内容已保留")
+    expect(wrapper.get('[role="alert"] button').text()).toBe("导出原始内容")
+  })
+
+  it("does not show a raw-data export action for a transaction recovery failure", () => {
+    const wrapper = mountApp({ startupError: "未完成的驱动盘导入自动恢复失败，请刷新页面后再修改配置：数据库锁定" })
+
+    expect(wrapper.text()).toContain("请刷新页面后再修改配置")
+    expect(wrapper.findAll("button").map(button => button.text())).toContain("从备份恢复…")
   })
 })
 
@@ -185,6 +210,19 @@ describe("App filing information", () => {
   })
 })
 
+it("cycles the visible theme button and announces current and next modes", async () => {
+  const wrapper = mountApp()
+  const button = wrapper.get('[data-testid="theme-toggle"]')
+  for (const [current, next] of [["跟随系统", "浅色"], ["浅色", "深色"], ["深色", "跟随系统"]]) {
+    const label = `主题：${current}（点击切换为${next}）`
+    expect(button.attributes("aria-label")).toBe(label)
+    expect(button.attributes("title")).toBe(label)
+    await button.trigger("click")
+  }
+  expect(localStorage.getItem("zzz-calculator.webapp.theme.v1")).toBe("system")
+  wrapper.unmount()
+})
+
 describe("App navigation indicator", () => {
   it("slides from cached link boxes with a transform-only animation and settles to the real width", async () => {
     const boxes: Record<string, { left: number, width: number }> = { "/": { left: 3, width: 80 }, "/discs": { left: 85, width: 96 } }
@@ -195,7 +233,7 @@ describe("App navigation indicator", () => {
       const indicator = wrapper.get(".nav-indicator")
       await vi.waitFor(() => expect(indicator.attributes("style")).toContain("translateX(3px) scaleX(1)"))
 
-      // 切页时不再读取布局：此后的位置都来自缓存
+      // 切页时不再读取布局：此后的位置都来自缓存。
       left.mockClear()
       width.mockClear()
       await routerFixture.guards[0]!({ path: "/discs" })
@@ -228,6 +266,33 @@ describe("App navigation indicator", () => {
       expect(settled).toBe(true)
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it("moves the indicator without waiting when reduced motion is requested", async () => {
+    const boxes: Record<string, { left: number, width: number }> = { "/": { left: 3, width: 80 }, "/discs": { left: 85, width: 96 } }
+    const left = vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return boxes[this.getAttribute("href") ?? ""]?.left ?? 0 })
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return boxes[this.getAttribute("href") ?? ""]?.width ?? 0 })
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })))
+    try {
+      const wrapper = mountApp()
+      const indicator = wrapper.get(".nav-indicator")
+      await vi.waitFor(() => expect(indicator.attributes("style")).toContain("translateX(3px) scaleX(1)"))
+      vi.useFakeTimers()
+      let settled = false
+      void Promise.resolve(routerFixture.guards[0]!({ path: "/discs" })).then(() => { settled = true })
+      await Promise.resolve()
+      await Promise.resolve()
+      // 没有过渡可播：守卫立即放行，滑块直接落到目标位置且不进入动画态。
+      expect(settled).toBe(true)
+      expect(indicator.classes()).not.toContain("is-animated")
+      expect(indicator.attributes("style")).toContain("translateX(85px) scaleX(1)")
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+      left.mockRestore()
+      width.mockRestore()
     }
   })
 })

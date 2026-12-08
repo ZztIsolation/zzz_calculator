@@ -5,13 +5,26 @@ import { calculateInCombatPanel, loadCalculatorContext } from "../backend/calcul
 import { defaultWEngineIdForAgent } from "../core/shared-combat.js"
 
 const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
-const engine = catalog.wEnginesMap.get("dragonfire_mirage")
-const buffId = "wEngine:dragonfire_mirage.self"
+const engine = catalog.wEnginesMap.get("zzz_wiki_2330")
+const buffId = "wEngine:zzz_wiki_2330.self"
 
 assert.equal(defaultWEngineIdForAgent(catalog.wEngines, "sunbringer", ""), engine.id)
+assert.deepEqual(engine.legacyIds, ["dragonfire_mirage"])
 assert.equal(engine.effect.teamBuff, null)
 assert.equal(engine.level60.advancedStat.stat, "defPct")
 assert.equal(engine.level60.advancedStat.value, 48)
+
+// Legacy ID dragonfire_mirage resolves identically to zzz_wiki_2330.
+const legacyResult = calculateInCombatPanel(catalog, {
+    agentId: "claret",
+    wEngineId: "dragonfire_mirage",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "none",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["wEngine:dragonfire_mirage.self"] },
+})
+assert.deepEqual(legacyResult.outOfCombat.baseBreakdown.wEngine, { hp: 0, atk: 0, def: 446 })
+assert.equal(legacyResult.inCombat.buffTotals.critRate, 0.20)
 
 function calculate(rank, { agentId = "claret", coverage = 1 } = {}) {
     // A second Armorer can equip the signature. Isolate its passive from character-specific effects.

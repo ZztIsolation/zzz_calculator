@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, h, inject, onMounted, onActivated, onDeactivated, ref, watch } from "vue"
+import { computed, h, inject, onMounted, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from "vue"
 import { routeLocationKey, routerKey } from "vue-router"
 import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NDropdown, NInput, NInputNumber, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
-import { Ban, ChevronDown, Download, LockKeyhole, Plus, RefreshCw, X } from "lucide-vue-next"
+import { Ban, ChevronDown, Download, FileText, LockKeyhole, Plus, Radar, RefreshCw, Upload, X } from "lucide-vue-next"
+import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
+import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import DriveDiscPickerModal from "@/components/DriveDiscPickerModal.vue"
 import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
 import { useDriveDiscPagination, usePersistedPageSize } from "@/utils/driveDiscPagination"
@@ -14,7 +16,6 @@ import ImageAvatar from "@/components/ImageAvatar.vue"
 import ScannerErrorState from "@/components/ScannerErrorState.vue"
 import DriveCapturePanel from "@/components/DriveCapturePanel.vue"
 import DriveImportEntry from "@/components/DriveImportEntry.vue"
-import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import { formatNumber, statLabel, labelOf } from "@/utils/format"
 import { thumbnailForAgent, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
@@ -23,7 +24,12 @@ import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { useAccountStore } from "@/stores/account"
-import { driveDiscReservationStateForLoadout, driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { isAccountSnapshotPayload } from "@core/account-import/index.js"
+import {
+  driveDiscReservationStateForLoadout,
+  driveDiscUsageStateForAgent,
+  resolveDriveDiscDisplaySetName,
+} from "@core/inventory-model.js"
 import { DRIVE_DISC_STORE_BUSY } from "@runtime/drive-disc-import-lock"
 import { DRIVE_DISC_STORAGE_TIMEOUT } from "@runtime/local-store.js"
 import { scanTelemetryPreferenceEnabled } from "@runtime/scan-telemetry"
@@ -37,11 +43,11 @@ const pageActive = ref(true)
 const route = inject(routeLocationKey, null)
 const router = inject(routerKey, null)
 const message = useMessage()
-// 仓库每页数量可选（20 / 50 / 100），默认 20，并记住上次的选择
-// v2：默认改为每页 5 个，旧版记住的 20 不再沿用
+// 仓库每页数量可选（5 / 10 / 20 / 50），默认 5，并记住上次的选择
 const { pageSize: discPageSizeSetting, pageSizeOptions: discPageSizeOptions } = usePersistedPageSize("zzz-calculator.webapp.discs.pageSize.v2")
 const { page: discPage, pageSize: discPageSize, pagedItems: pagedDiscs } = useDriveDiscPagination(computed(() => inventoryStore.filteredDriveDiscs), discPageSizeSetting)
-const presetAgentId = ref<string | null>(null)
+const ALL_PRESET_AGENTS = "__all__"
+const presetAgentId = ref<string>(ALL_PRESET_AGENTS)
 const presetAgentOptions = computed(() => {
   const counts = new Map<string, number>()
   for (const loadout of inventoryStore.loadouts) {
@@ -49,15 +55,19 @@ const presetAgentOptions = computed(() => {
     counts.set(id, (counts.get(id) ?? 0) + 1)
   }
   // Include unknown and unassigned agents so existing presets remain accessible.
-  return Array.from(counts, ([value, count]) => ({ value, label: `${agentName(value)}（${count} 套）` }))
+  return [
+    { value: ALL_PRESET_AGENTS, label: `全部角色（${inventoryStore.loadouts.length} 套）` },
+    ...Array.from(counts, ([value, count]) => ({ value, label: `${agentName(value)}（${count} 套）` })),
+  ]
 })
 watch(presetAgentOptions, options => {
   if (!options.some(option => option.value === presetAgentId.value)) {
-    presetAgentId.value = options[0]?.value ?? null
+    presetAgentId.value = ALL_PRESET_AGENTS
   }
 }, { immediate: true, flush: "sync" })
 const visibleLoadouts = computed(() => inventoryStore.loadouts.filter(
-  (loadout: any) => String(loadout.agentId ?? "") === presetAgentId.value,
+  (loadout: any) => presetAgentId.value === ALL_PRESET_AGENTS
+    || String(loadout.agentId ?? "") === presetAgentId.value,
 ))
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
 const exclusionUiEnabled = computed(() => reservationUiEnabled.value && appConfigStore.driveDiscExclusionsUiEnabled)
@@ -114,8 +124,11 @@ const removeMissing = ref(false)
 const importError = ref("")
 const confirmRemoveMissingImport = ref(false)
 const pendingDangerImport = ref<"paste" | "">("")
+const showAccountSnapshot = ref(false)
+const accountSnapshotInitialText = ref("")
 
 const showScan = ref(false)
+
 const showCapture = ref(false)
 const showImportEntry = ref(false)
 const enkaImportEnabled = computed(() => Boolean(appConfigStore.config.enkaImportEnabled))
@@ -152,11 +165,18 @@ onDeactivated(() => {
   pageActive.value = false
   for (const visible of [showDiscEditor, confirmDelete, showDiscReservation,
     showReservationConflict, showDiscExclusions, showLoadoutEditor,
-    showLoadoutDiscPicker, showImport, confirmRemoveMissingImport, showScan, showCapture, showImportEntry]) {
+    showLoadoutDiscPicker, showImport, confirmRemoveMissingImport, showScan, showCapture, showImportEntry, showAccountSnapshot]) {
     visible.value = false
   }
   deleteLoadoutId.value = ""
 })
+
+// 其他标签页可能已改写库存；切回本标签页时重新读取，替代原来的“刷新库存”按钮。
+function reloadInventoryWhenVisible() {
+  if (document.visibilityState === "visible") void inventoryStore.load()
+}
+onMounted(() => document.addEventListener("visibilitychange", reloadInventoryWhenVisible))
+onBeforeUnmount(() => document.removeEventListener("visibilitychange", reloadInventoryWhenVisible))
 
 watch(showScan, visible => {
   if (visible) {
@@ -355,7 +375,7 @@ function driveDiscSetForDisc(disc: any) {
 }
 
 function driveDiscSetName(disc: any) {
-  return disc?.setName || labelOf(driveDiscSetForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(driveDiscSetForDisc(disc)))
 }
 
 function agentForId(agentId: string | null | undefined) {
@@ -865,11 +885,12 @@ async function deleteSelectedDisc() {
 }
 
 function openNewLoadout() {
+  const selectedAgentId = presetAgentId.value === ALL_PRESET_AGENTS ? "" : presetAgentId.value
   loadoutIsNew.value = true
   loadoutDraft.value = {
     id: `loadout-${Date.now()}`,
     name: "未命名套装",
-    agentId: presetAgentId.value ?? catalogStore.agents[0]?.id ?? "",
+    agentId: selectedAgentId || catalogStore.agents[0]?.id || "",
     driveDiscIdsBySlot: {},
   }
   activeLoadoutDiscSlot.value = 0
@@ -1042,8 +1063,30 @@ const scannerErrorSecondaryLabel = computed(() => {
   return inventoryStore.scanHelperCanSelfUpdate ? "手动下载最新版" : "重新检测"
 })
 
+function openAccountSnapshot(initialText = "") {
+  accountSnapshotInitialText.value = initialText
+  showAccountSnapshot.value = true
+}
+
+function redirectSnapshotImportIfDetected(rawText: string): boolean {
+  try {
+    const parsed = JSON.parse(rawText)
+    if (isAccountSnapshotPayload(parsed)) {
+      showImport.value = false
+      importText.value = ""
+      importError.value = ""
+      openAccountSnapshot(rawText)
+      return true
+    }
+  } catch {
+    // Let normal JSON error reporting handle malformed JSON.
+  }
+  return false
+}
+
 async function previewImport() {
   importError.value = ""
+  if (redirectSnapshotImportIfDetected(importText.value)) return
   try {
     await inventoryStore.previewImportText(importText.value, removeMissing.value)
   } catch (error) {
@@ -1173,7 +1216,9 @@ async function previewFileImport(event: Event) {
   }
   importError.value = ""
   try {
-    importText.value = await file.text()
+    const text = await file.text()
+    if (redirectSnapshotImportIfDetected(text)) return
+    importText.value = text
     await inventoryStore.previewImportText(importText.value, removeMissing.value)
   } catch (error) {
     importError.value = error instanceof Error ? error.message : String(error)
@@ -1242,15 +1287,6 @@ function confirmDangerImport() {
           <NTag round>{{ inventoryStore.driveDiscs.length }} 件</NTag>
           <NTag round>{{ inventoryStore.loadouts.length }} 个套装预设</NTag>
         </div>
-        <div class="slot-filter-scroll">
-          <div class="slot-filter-buttons" role="group" aria-label="驱动盘槽位筛选">
-            <button v-for="slot in slotTabs" :key="slot.value" type="button"
-              :aria-pressed="inventoryStore.slotFilter === slot.value"
-              @click="inventoryStore.slotFilter = slot.value">
-              {{ slot.name }} {{ slot.count }}
-            </button>
-          </div>
-        </div>
         <div v-if="activeFilterChips.length" class="active-filter-chips" role="group" aria-label="当前筛选条件">
           <span class="active-filter-label">已筛选</span>
           <button
@@ -1265,6 +1301,15 @@ function confirmDangerImport() {
             <X :size="12" aria-hidden="true" />
           </button>
           <button type="button" class="active-filter-clear" data-testid="clear-drive-disc-filters" @click="clearAllFilters">清除全部</button>
+        </div>
+        <div class="slot-filter-scroll">
+          <div class="slot-filter-buttons" role="group" aria-label="驱动盘槽位筛选">
+            <button v-for="slot in slotTabs" :key="slot.value" type="button"
+              :aria-pressed="inventoryStore.slotFilter === slot.value"
+              @click="inventoryStore.slotFilter = slot.value">
+              {{ slot.name }} {{ slot.count }}
+            </button>
+          </div>
         </div>
         <div v-if="!inventoryStore.hasDriveDiscs" class="scan-empty-state">
           <h3 class="scan-empty-title">还没有驱动盘</h3>
@@ -1803,6 +1848,23 @@ function confirmDangerImport() {
     </template>
   </NModal>
 
+  <NModal
+    :show="showAccountSnapshot"
+    preset="card"
+    title="账号快照 JSON 导入与导出"
+    style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
+    @update:show="visible => { showAccountSnapshot = visible; if (!visible) accountSnapshotInitialText = '' }"
+  >
+    <AccountSnapshotImportPanel
+      :initial-text="accountSnapshotInitialText"
+      :show-undo="false"
+      compact
+      @imported="() => { showAccountSnapshot = false; accountSnapshotInitialText = '' }"
+    />
+  </NModal>
+
+  <AccountSnapshotImportPanel :show-undo="false" />
+
   <NDrawer
     :show="showScan"
     width="min(460px, 100vw)"
@@ -2234,58 +2296,6 @@ function confirmDangerImport() {
   margin-left: 4px;
 }
 
-.active-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.active-filter-label {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.active-filter-chip,
-.active-filter-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px 0 10px;
-  border: 1px solid var(--app-blue-line, #bcd4fb);
-  border-radius: 999px;
-  background: var(--app-blue-soft, #edf4ff);
-  color: var(--app-blue-strong, #1d5fd6);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.active-filter-chip:hover {
-  border-color: var(--app-blue, #2f7df6);
-}
-
-.active-filter-clear {
-  padding: 0 8px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--app-muted);
-}
-
-.active-filter-clear:hover {
-  color: var(--app-text);
-}
-
-.active-filter-chip:focus-visible,
-.active-filter-clear:focus-visible {
-  outline: var(--app-focus-ring, 3px solid rgba(47, 125, 246, 0.35));
-  outline-offset: 1px;
-}
-
 @media (max-width: 680px) {
   .inventory-filter-toolbar {
     display: grid;
@@ -2706,6 +2716,77 @@ function confirmDangerImport() {
   max-width: 720px;
   margin-top: 8px;
   text-align: left;
+}
+
+.active-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.active-filter-label {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.active-filter-chip,
+.active-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 999px;
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.active-filter-chip:hover {
+  border-color: var(--app-blue);
+}
+
+.active-filter-clear {
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--app-muted);
+}
+
+.active-filter-clear:hover {
+  color: var(--app-text);
+}
+
+/* 长搜索词/ID 也必须留在页面内：限制宽度并允许换行，避免窄屏横向溢出。 */
+.active-filter-chip,
+.active-filter-clear {
+  max-width: 100%;
+  height: auto;
+  min-height: 26px;
+}
+
+.active-filter-chip {
+  padding: 3px 8px 3px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.active-filter-chip svg {
+  flex: 0 0 auto;
+}
+
+.active-filter-chip:focus-visible,
+.active-filter-clear:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 @media (max-width: 720px) {

@@ -13,6 +13,20 @@ function save(agentId: string, settings: any) {
 beforeEach(() => { localStorage.clear(); setActivePinia(createPinia()) })
 
 describe("player optimizer preferences", () => {
+  it.each([
+    { mainStatLimits: { "4": "critRate" } },
+    { mainStats: { "4": "critRate" } },
+    { "4": "critRate" },
+  ])("initializes scalar main-stat recommendations and preserves an explicit clear: %j", preferredDriveDiscs => {
+    const agent = { id: "scalar-recommendation", preferredDriveDiscs }
+    const store = useOptimizerStore()
+    store.initialize(catalog, agent)
+    expect(store.mainStatLimits["4"]).toEqual(["critRate"])
+    store.setMainStatLimits({ "4": [] })
+    store.loadAgentSettings(agent, catalog)
+    expect(store.mainStatLimits["4"]).toEqual([])
+  })
+
   it.each(agents)("preserves manual choices for $id across switching and reload", agent => {
     const store = useOptimizerStore()
     store.initialize(catalog, agent)
@@ -21,7 +35,8 @@ describe("player optimizer preferences", () => {
     store.setMainStatLimits({ "4": [], "5": ["defPct"], "6": [] })
     store.applyAgentPreferredDriveDiscSet(agent, catalog)
     expect(store.fourPieceSetIds).toEqual(["woodpecker_electro"])
-    store.loadAgentSettings({ id: "isolated-other-agent" }, catalog)
+    const otherAgent = agents.find(item => item.id !== agent.id)!
+    store.loadAgentSettings(otherAgent, catalog)
     store.loadAgentSettings(agent, catalog)
     setActivePinia(createPinia())
     const reloaded = useOptimizerStore()
@@ -32,19 +47,21 @@ describe("player optimizer preferences", () => {
       .toEqual({ "4": [], "5": ["defPct"], "6": [] })
   })
 
-  it("initializes Pheony with three recommendations without restricting alternatives", () => {
-    const agent = agentData.agents.find(agent => agent.id === "pheony")!
+  it("initializes Ellen with all recommendations without restricting alternatives", () => {
+    const agent = agentData.agents.find(agent => agent.id === "ellen_joe")!
     const store = useOptimizerStore()
     store.initialize(catalog, agent)
-    expect(store.fourPieceSetIds).toEqual(["freedom_blues", "chaos_jazz", "zzz_wiki_2116"])
+    // 本地维护页把艾莲推荐改成了拂晓行纪，这里按当前数据断言
+    expect(store.fourPieceSetIds).toEqual(agent.preferredDriveDiscs.defaultSetIds)
+    expect(store.fourPieceSetIds).toHaveLength(3)
     store.setFourPieceSets(["woodpecker_electro"])
     store.loadAgentSettings(agent, catalog)
     expect(store.fourPieceSetIds).toEqual(["woodpecker_electro"])
   })
 
-  it.each(["velina", "pheony"])("preserves legacy two-piece and main-stat choices for %s", id => {
-    const agent = agentData.agents.find(agent => agent.id === id)!
-    save(id, { fourPieceSetIds: ["woodpecker_electro"], twoPieceSetId: "hormone_punk", mainStatLimits: { "4": [], "5": ["defPct"], "6": ["energyRegen"] } })
+  it("preserves Velina's legacy singular two-piece and main-stat choices", () => {
+    const agent = agentData.agents.find(agent => agent.id === "velina")!
+    save(agent.id, { fourPieceSetIds: ["woodpecker_electro"], twoPieceSetId: "hormone_punk", mainStatLimits: { "4": [], "5": ["defPct"], "6": ["energyRegen"] } })
     const store = useOptimizerStore()
     store.initialize(catalog, agent)
     expect(store.fourPieceSetIds).toEqual(["woodpecker_electro"])
@@ -53,7 +70,7 @@ describe("player optimizer preferences", () => {
   })
 
   it("retains an explicit empty four-piece choice instead of silently selecting a recommendation", () => {
-    const agent = agentData.agents.find(agent => agent.id === "pheony")!
+    const agent = agentData.agents.find(agent => agent.id === "velina")!
     const store = useOptimizerStore()
     store.initialize(catalog, agent)
     store.setFourPieceSets([])
@@ -71,5 +88,4 @@ describe("player optimizer preferences", () => {
     store.loadAgentSettings(agent, catalog)
     expect(store.mainStatLimits).toEqual({ "4": [], "5": [], "6": [] })
   })
-
 })

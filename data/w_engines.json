@@ -6300,7 +6300,13 @@
               },
               "stat": "critRate",
               "mode": "flat",
-              "value": 20
+              "value": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
             },
             {
               "id": "effect_wiki_2031_self_ether_res_ignore",
@@ -6326,6 +6332,12 @@
                 "agentIds": [
                   "pyrois"
                 ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
               }
             }
           ],
@@ -7375,11 +7387,11 @@
                   12
                 ]
               },
-              "mode": "flat",
+              "mode": "pct",
               "target": {
                 "kind": "default"
               },
-              "basis": "baseDef",
+              "basis": "outOfCombatDef",
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -7401,11 +7413,11 @@
                   12
                 ]
               },
-              "mode": "flat",
+              "mode": "pct",
               "target": {
                 "kind": "default"
               },
-              "basis": "baseDef"
+              "basis": "outOfCombatDef"
             }
           ],
           "buffModifiers": []
@@ -7682,7 +7694,8 @@
         "level60Stats": "source-checked-mihoyo-baike-entry-841-version-1743671257-2026-09-30",
         "effectText": "source-checked-mihoyo-baike-entry-841-version-1743671257-2026-09-30",
         "effectBuff": "partially-modeled; flat off-field Energy restoration remains text-only; shared 0-10 stacks with a fixed AP bonus at 5+ stacks; duration, hit cadence and off-field stack efficiency are manually configured snapshot conditions"
-      }
+      },
+      "relatedAgentId": "burnice_white"
     },
     {
       "id": "zzz_wiki_2087",
@@ -9557,6 +9570,7 @@
               "type": "fixed",
               "stat": "defPct",
               "mode": "pct",
+              "basis": "outOfCombatDef",
               "value": 20,
               "modificationValues": {
                 "value": [
@@ -9586,17 +9600,17 @@
       }
     },
     {
-      "id": "nanoka_14164",
+      "id": "zzz_wiki_2259",
       "name": {
         "zhCN": "涅槃初翎"
       },
       "rarity": "S",
       "specialty": "anomaly",
       "attribute": "fire",
-      "relatedAgentId": "pheony",
+      "relatedAgentId": "fioni",
       "images": {
-        "icon": "/assets/w-engines/nanoka_14164.webp",
-        "source": "https://static.nanoka.cc/assets/zzz/Weapon_S_1641.webp"
+        "icon": "/assets/w-engines/zzz_wiki_2259.png",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2259/detail?mhy_presentation_style=fullscreen"
       },
       "level60": {
         "atkBase": 713,
@@ -9621,7 +9635,8 @@
         "requirement": {
           "specialty": "anomaly",
           "label": {
-            "zhCN": "对于【异常】角色，能够触发以下效果"
+            "zhCN": "对于【异常】角色，能够触发以下效果",
+            "en": "For matching specialty characters, the following effect can be triggered."
           }
         },
         "description": {
@@ -9631,14 +9646,11 @@
           "scope": "inCombat",
           "effects": [
             {
-              "id": "pheony-engine-proficiency",
+              "id": "effect_wiki_2259_self_anomaly_proficiency",
               "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "anomalyProficiency",
-              "value": 90,
+              "stat": "anomalyProficiencyFlat",
               "mode": "flat",
+              "value": 90,
               "modificationValues": {
                 "value": [
                   90,
@@ -9647,17 +9659,23 @@
                   117,
                   126
                 ]
-              }
-            },
-            {
-              "id": "pheony-engine-fire-damage",
-              "type": "fixed",
+              },
               "target": {
                 "kind": "default"
               },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_2259_self_fire_damage",
+              "type": "fixed",
               "stat": "fireDmg",
-              "value": 40,
               "mode": "flat",
+              "value": 40,
               "modificationValues": {
                 "value": [
                   40,
@@ -9667,7 +9685,13 @@
                   56
                 ]
               },
-              "condition": "队伍中任意角色造成的属性异常伤害产生暴击；持续20秒，重复触发刷新",
+              "target": {
+                "kind": "default"
+              },
+              "requirement": {
+                "attribute": "fire"
+              },
+              "condition": "队伍中任意角色对敌人造成的属性异常伤害产生暴击时触发，重复触发刷新持续时间",
               "durationSeconds": 20,
               "coverage": {
                 "default": 1,
@@ -9683,18 +9707,171 @@
         "teamBuff": null
       },
       "sources": [
-        "https://zzz.nanoka.cc/weapon/14164",
-        "https://static.nanoka.cc/zzz/3.3/zh/weapon/14164.json"
+        "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45?mhy_presentation_style=fullscreen",
+        "https://baike.mihoyo.com/zzz/wiki/content/2259/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2259&lang=zh-cn&app_sn=zzz_wiki"
       ],
       "verification": {
-        "dataVersion": "Nanoka 3.3, fetched 2026-10-21",
-        "level60Stats": "floor(48*(1+94090/10000+44610/10000))=713; mastery 1200*(1+15000/10000)/100=30%",
-        "effectText": "Nanoka talents 1-5 checked",
-        "effectBuff": "Unconditional AP; conditional Fire DMG uses user-controlled coverage (default 100%), no automatic combat-timeline simulation."
-      }
+        "officialEntryPageId": 2259,
+        "officialEntryVersion": "1792300986",
+        "level60Stats": "source-checked-mihoyo-baike-entry-2259-version-1792300986-2026-10-21",
+        "effectText": "source-checked-mihoyo-baike-entry-2259-version-1792300986-2026-10-21",
+        "effectBuff": "The 20-second team anomaly-crit trigger is retained as a runtime snapshot condition; duration refresh is descriptive because combat timing is not simulated."
+      },
+      "hidden": false,
+      "legacyIds": [
+        "nanoka_14164"
+      ]
     },
     {
-      "id": "dragonfire_mirage",
+      "id": "zzz_wiki_2305",
+      "hidden": false,
+      "name": {
+        "zhCN": "禁罪囚笼"
+      },
+      "rarity": "S",
+      "specialty": "attack",
+      "attribute": "wind",
+      "relatedAgentId": "severian_lowell",
+      "images": {
+        "icon": "/assets/w-engines/zzz_wiki_2305.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Weapon_S_1631.webp"
+      },
+      "level60": {
+        "atkBase": 713,
+        "advancedStat": {
+          "stat": "critRate",
+          "value": 24,
+          "mode": "flat"
+        }
+      },
+      "modification": {
+        "minLevel": 1,
+        "maxLevel": 5,
+        "defaultLevel": 1
+      },
+      "effect": {
+        "name": {
+          "zhCN": "掌中狩恶"
+        },
+        "requirement": {
+          "specialty": "attack",
+          "label": {
+            "zhCN": "对于【强攻】角色，能够触发以下效果",
+            "en": "For Attack Agents, the following effects can be triggered."
+          }
+        },
+        "description": {
+          "zhCN": "暴击率提升20%/23%/26%/29%/32%；装备者的普通攻击命中敌人时，攻击力提升10%/11.5%/13%/14.5%/16%，且造成的伤害无视目标15%/17.3%/19.5%/21.8%/24%风属性伤害抗性，持续16秒。"
+        },
+        "selfBuff": {
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "severian-signature-crit-rate",
+              "type": "fixed",
+              "stat": "critRate",
+              "mode": "flat",
+              "value": 20,
+              "target": {
+                "kind": "default"
+              },
+              "modificationValues": {
+                "value": [
+                  20,
+                  23,
+                  26,
+                  29,
+                  32
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "severian-signature-atk",
+              "type": "fixed",
+              "stat": "atkPct",
+              "mode": "pct",
+              "basis": "outOfCombatAtk",
+              "value": 10,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "普通攻击命中敌人",
+              "durationSeconds": 16,
+              "modificationValues": {
+                "value": [
+                  10,
+                  11.5,
+                  13,
+                  14.5,
+                  16
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "severian-signature-wind-res-ignore",
+              "type": "fixed",
+              "stat": "windResIgnore",
+              "mode": "flat",
+              "value": 15,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "普通攻击命中敌人",
+              "durationSeconds": 16,
+              "modificationValues": {
+                "value": [
+                  15,
+                  17.3,
+                  19.5,
+                  21.8,
+                  24
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
+        "teamBuff": null
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/2305/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?app_sn=zzz_wiki&entry_page_id=2305&lang=zh-cn",
+        "https://zzz.nanoka.cc/weapon/14163"
+      ],
+      "verification": {
+        "level60Stats": "Nanoka 3.4.3+20291004",
+        "effectText": "Nanoka weapon 14163; R1-R5 values preserved",
+        "effectBuff": "self buff modeled with refinement values and 16-second duration",
+        "officialEntryPageId": 2305,
+        "officialEntryVersion": "1794632419",
+        "acquiredAt": "2026-11-18"
+      },
+      "legacyIds": [
+        "zzz_wiki_14163"
+      ]
+    },
+    {
+      "id": "zzz_wiki_2330",
       "name": {
         "zhCN": "蜃炎梦火",
         "en": "Dragonfire Mirage"
@@ -9702,9 +9879,10 @@
       "rarity": "S",
       "specialty": "armorer",
       "relatedAgentId": "sunbringer",
+      "hidden": false,
       "images": {
-        "icon": "/assets/w-engines/dragonfire_mirage.webp",
-        "source": "https://static.nanoka.cc/assets/zzz/Weapon_S_1601.webp"
+        "icon": "/assets/w-engines/zzz_wiki_2330.webp",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2330/detail?mhy_presentation_style=fullscreen"
       },
       "level60": {
         "defBase": 446,
@@ -9821,16 +9999,141 @@
         "teamBuff": null
       },
       "sources": [
-        "https://zzz.nanoka.cc/weapon/14160",
-        "https://static.nanoka.cc/zzz/3.4.12%2B20749856/zh/weapon/14160.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/2330/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2330&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14160.json"
       ],
       "verification": {
+        "officialEntryPageId": "2330",
+        "officialEntryVersion": "1796178443",
         "sourceId": 14160,
-        "sourceVersion": "3.4.12+20749856",
-        "level60Stats": "Nanoka 3.4.12+20749856, weapon 14160, level 60 and ascension 5",
-        "effectText": "Nanoka weapon 14160, talents 1–5",
+        "sourceVersion": "3.4",
+        "level60Stats": "官方百科词条 2330 与 Nanoka 3.4 正式服核对：满级基础防御力 446，高级属性防御力 +48%。",
+        "effectText": "官方百科词条 2330 与 Nanoka 3.4 正式服核对：精炼 1–5 阶五档完整枚举。",
         "effectBuff": "锋御装备者常驻暴击率，强化特殊技或接战后刷新 25 秒火属性增伤与火属性锐化增伤。",
-        "acquiredAt": "2026-11-24"
+        "acquiredAt": "2026-12-03"
+      },
+      "legacyIds": [
+        "dragonfire_mirage"
+      ]
+    },
+    {
+      "id": "zzz_wiki_2333",
+      "name": {
+        "zhCN": "星韵流彩"
+      },
+      "rarity": "S",
+      "specialty": "defense",
+      "images": {
+        "icon": "/assets/w-engines/zzz_wiki_2333.webp",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2333/detail?mhy_presentation_style=fullscreen"
+      },
+      "level60": {
+        "atkBase": 713,
+        "advancedStat": {
+          "stat": "hpPct",
+          "value": 30,
+          "mode": "pct"
+        }
+      },
+      "modification": {
+        "minLevel": 1,
+        "maxLevel": 5,
+        "defaultLevel": 1
+      },
+      "effect": {
+        "name": {
+          "zhCN": "华章夜曲"
+        },
+        "requirement": {
+          "specialty": "defense",
+          "label": {
+            "zhCN": "对于【防护】角色，能够触发以下效果",
+            "en": "For Defense Agents, the following effects can be triggered."
+          }
+        },
+        "description": {
+          "zhCN": "装备者施加的护盾值提升15%/17.3%/19.5%/21.8%/24%；施加护盾时使全队角色锐暴伤害提升15%/17.3%/19.5%/21.8%/24%，持续20秒，重复触发延长持续时间，最高不超过30秒，该效果全队唯一；装备者发动[追加攻击]时，使全队角色伤害提升8.5%/9.8%/11%/12.3%/13.6%，持续20秒，最多可叠加2层，重复触发刷新持续时间，该效果全队唯一。"
+        },
+        "selfBuff": null,
+        "teamBuff": {
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "effect_wiki_2333_team_laceration_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "lacerationDmg",
+              "mode": "flat",
+              "value": 15,
+              "modificationValues": {
+                "value": [
+                  15,
+                  17.3,
+                  19.5,
+                  21.8,
+                  24
+                ]
+              },
+              "condition": "shieldApplied",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_2333_team_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "valuePerStack": 8.5,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "modificationValues": {
+                "valuePerStack": [
+                  8.5,
+                  9.8,
+                  11,
+                  12.3,
+                  13.6
+                ]
+              },
+              "condition": "additionalAttack",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false
+        }
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/2333/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2333&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14166.json",
+        "https://wiki.hoyolab.com/m/zzz/entry/1238?lang=zh-cn"
+      ],
+      "verification": {
+        "officialEntryPageId": "2333",
+        "officialEntryVersion": "1796178526",
+        "sourceId": 14166,
+        "sourceVersion": "3.4",
+        "level60Stats": "官方百科词条 2333、HoYoLAB 词条 1238 与 Nanoka 3.4 正式服核对：满级基础攻击力 713，高级属性生命值 +30%。",
+        "effectText": "三源核对精炼 1–5 阶数值完全一致（15%/17.3%/19.5%/21.8%/24% 与 8.5%/9.8%/11%/12.3%/13.6%）；国服百科词条标题写作「星韵流转」，游戏内/Nanoka/HoYoLAB/Enka 均为「星韵流彩」，目录采用「星韵流彩」。",
+        "effectBuff": "施加护盾提供全队锐暴伤害（lacerationDmg），发动追加攻击提供最多2层全队增伤（dmgBonus）；护盾值提升、持续时间延长上限和全队唯一性保留在描述中。",
+        "acquiredAt": "2026-12-05"
       }
     }
   ]

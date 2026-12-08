@@ -13,9 +13,9 @@ const meta = buildMeta(catalog)
 const source = JSON.parse(await readFile(path.join(rootDir, "data", "bosses.json"), "utf8"))
 
 assert.equal(source.version, 2)
-assert.equal(source.bosses.length, 18)
-assert.equal(meta.bosses.length, 18)
-assert.equal(meta.bossCombatBuffs.length, 26)
+assert.equal(source.bosses.length, 29)
+assert.equal(meta.bosses.length, 28)
+assert.equal(meta.bossCombatBuffs.length, 42)
 
 for (const boss of source.bosses) {
     assert.ok(boss.images.icon.startsWith("/assets/bosses/"))
@@ -48,8 +48,8 @@ const bossEntries = source.bosses.flatMap(boss =>
         ...(encounter.playerDebuffs ?? []),
     ]))
 const bossEffects = bossEntries.flatMap(entry => entry.effects ?? [])
-assert.equal(bossEntries.length, 49)
-assert.equal(bossEffects.length, 53)
+assert.equal(bossEntries.length, 92)
+assert.equal(bossEffects.length, 110)
 for (const effect of bossEffects) {
     assert.deepEqual(
         effect.coverage,
@@ -477,3 +477,290 @@ for (const stacks of [0, 1, 3]) {
     assert.equal(result.inCombat.buffTotals.critDmg, stacks * 0.25)
 }
 console.log("boss catalog tests passed")
+
+for (const stacks of [0,1,3]) {
+    const id='boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_3.p1'
+    const result=resultFor(id,{[id]:{effects:{integrated_stagnant_v3_3_p1_anomaly:{stacks},integrated_stagnant_v3_3_p1_sharp:{stacks}}}})
+    const mods=result.inCombat.activeEffects.flatMap(e=>e.resolvedDamageModifiers??[])
+    for (const [stat,perStack] of [['anomalyDamageBonus',0.15],['sharpDmgBonus',0.35]]) {
+        assert.ok(Math.abs(mods.find(e=>e.stat===stat).value-stacks*perStack)<1e-9)
+    }
+    assert.equal(result.inCombat.panel.anomalyProficiency-result.outOfCombat.panel.anomalyProficiency,50)
+}
+for (const stacks of [0,1,4]) {
+    const id='boss_encounter.unknown_corruption_complex.v3_3.p1'
+    assert.equal(resultFor(id,{[id]:{effects:{unknown_complex_v3_3_p1_crit:{stacks}}}}).inCombat.buffTotals.critDmg,stacks*0.25)
+}
+console.log('3.3 phase 1 boss stack checks passed')
+
+const phase33PhaseTwoBossIds = source.bosses
+    .filter(boss => boss.encounters.some(encounter => encounter.appearances.some(appearance =>
+        appearance.modeId === "critical_assault"
+        && appearance.gameVersion === "3.3"
+        && appearance.phaseNo === 2)))
+    .map(boss => boss.id)
+assert.deepEqual(phase33PhaseTwoBossIds, [
+    "boss.molten_hunt",
+    "boss.hollow_venger",
+    "boss.typhon_destroyer",
+    "boss.replica_blood_hunter_janitor.v3_3",
+])
+
+const hollowVengerBoss = source.bosses.find(boss => boss.id === "boss.hollow_venger")
+assert.equal(hollowVengerBoss?.target.defense, 952)
+assert.deepEqual(hollowVengerBoss?.target.weaknessElements, ["fire"])
+assert.deepEqual(hollowVengerBoss?.target.resistanceElements, ["ice"])
+const typhonBoss = source.bosses.find(boss => boss.id === "boss.typhon_destroyer")
+assert.equal(typhonBoss?.target.defense, 952)
+assert.deepEqual(typhonBoss?.target.weaknessElements, ["electric", "wind"])
+assert.deepEqual(typhonBoss?.target.resistanceElements, ["fire"])
+const replicaV33Boss = source.bosses.find(boss => boss.id === "boss.replica_blood_hunter_janitor.v3_3")
+assert.equal(replicaV33Boss?.target.defense, 476)
+assert.deepEqual(replicaV33Boss?.target.weaknessElements, ["fire", "wind"])
+assert.deepEqual(replicaV33Boss?.target.resistanceElements, ["physical"])
+const replicaV31Boss = source.bosses.find(boss => boss.id === "boss.replica_blood_hunter_janitor")
+assert.deepEqual(replicaV31Boss?.target.weaknessElements, ["ice"])
+assert.equal(replicaV31Boss?.encounters.length, 1)
+assert.equal(replicaV31Boss?.encounters[0].id, "boss_encounter.replica_blood_hunter_janitor.v3_1.p2")
+
+const hollowVengerPhase33P2 = resultFor("boss_encounter.hollow_venger.v3_3.p2")
+assert.equal(
+    hollowVengerPhase33P2.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+        .find(effect => effect.stat === "anomalyDamageBonus")?.value,
+    0.3,
+)
+
+const moltenHuntPhase33P2 = resultFor("boss_encounter.molten_hunt.v3_3.p2")
+assert.equal(moltenHuntPhase33P2.inCombat.buffTotals.critDmg, 0.75)
+assert.equal(
+    moltenHuntPhase33P2.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+        .find(effect => effect.stat === "anomalyDamageBonus")?.value,
+    -0.3,
+)
+for (const stacks of [0, 1, 3]) {
+    const id = "boss_encounter.molten_hunt.v3_3.p2"
+    const result = resultFor(id, { [id]: { effects: { molten_hunt_v3_3_p2_overheat_crit_dmg: { stacks } } } })
+    assert.equal(result.inCombat.buffTotals.critDmg, stacks * 0.25)
+}
+
+const replicaPhase33P2 = resultFor("boss_encounter.replica_blood_hunter_janitor.v3_3.p2")
+const replicaPhase33P2Modifiers = replicaPhase33P2.inCombat.activeEffects
+    .flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(replicaPhase33P2.inCombat.buffTotals.critDmg, 0.75)
+assert.ok(Math.abs(
+    replicaPhase33P2.inCombat.panel.def - replicaPhase33P2.outOfCombat.panel.def
+    - replicaPhase33P2.outOfCombat.panel.def * 0.3,
+) < 1e-6)
+assert.equal(replicaPhase33P2Modifiers.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.15)
+assert.equal(replicaPhase33P2Modifiers.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.6)
+assert.equal(replicaPhase33P2Modifiers.find(effect => effect.stat === "windCritDmg")?.value, 0.8)
+assert.equal(replicaPhase33P2Modifiers.find(effect => effect.stat === "iceCritDmg")?.value, 0.8)
+assert.equal(replicaPhase33P2.damage.targetBreakdown.enemyDefReduction, 0.4)
+
+const typhonPhase33P2Encounter = typhonBoss?.encounters
+    .find(encounter => encounter.id === "boss_encounter.typhon_destroyer.v3_3.p2")
+const typhonFourHands = typhonPhase33P2Encounter?.playerBuffs
+    .find(entry => entry.id === "typhon_destroyer_v3_3_p2_four_hands")
+const typhonChainUltimateRule = typhonFourHands?.effects
+    .find(effect => effect.id === "typhon_destroyer_v3_3_p2_chain_ultimate")
+assert.equal(typhonChainUltimateRule?.stat, "dmgBonus")
+assert.equal(typhonChainUltimateRule?.value, 10)
+assert.deepEqual(typhonChainUltimateRule?.target.skillTargets, [
+    { kind: "skillType", skillType: "chain" },
+    { kind: "skillType", skillType: "ultimate" },
+])
+assert.equal(typhonChainUltimateRule?.requirement.eventStunned, true)
+const typhonPhase33P2 = resultFor("boss_encounter.typhon_destroyer.v3_3.p2")
+const typhonPhase33P2Modifiers = typhonPhase33P2.inCombat.activeEffects
+    .flatMap(effect => effect.resolvedDamageModifiers ?? [])
+const typhonDmgBonusModifier = typhonPhase33P2Modifiers.find(effect => effect.stat === "dmgBonus")
+if (typhonDmgBonusModifier) {
+    assert.equal(typhonDmgBonusModifier.value, 0.1)
+    assert.equal(typhonPhase33P2.inCombat.buffTotals.dmgBonus, 0)
+} else {
+    assert.equal(typhonPhase33P2.inCombat.buffTotals.dmgBonus, 0.1)
+}
+console.log('3.3 phase 2 boss checks passed')
+
+const phase33PhaseThreeBossIds = source.bosses
+    .filter(boss => boss.encounters.some(encounter => encounter.appearances.some(appearance =>
+        appearance.modeId === "critical_assault"
+        && appearance.gameVersion === "3.3"
+        && appearance.phaseNo === 3)))
+    .map(boss => boss.id)
+assert.deepEqual(phase33PhaseThreeBossIds, [
+    "boss.kusariku",
+    "boss.scorched_horizon_phaethon.v3_2",
+    "boss.molten_hunt",
+    "boss.integrated_girtablullu.v3_3",
+])
+
+const integratedGirtablulluV33 = source.bosses.find(boss => boss.id === "boss.integrated_girtablullu.v3_3")
+assert.equal(integratedGirtablulluV33?.target.defense, 952)
+assert.deepEqual(integratedGirtablulluV33?.target.weaknessElements, ["wind", "fire"])
+assert.deepEqual(integratedGirtablulluV33?.target.resistanceElements, [])
+assert.deepEqual(source.bosses.find(boss => boss.id === "boss.integrated_girtablullu")?.target.weaknessElements, [])
+assert.deepEqual(source.bosses.find(boss => boss.id === "boss.integrated_girtablullu.v3_2")?.target.weaknessElements, [])
+assert.deepEqual(source.bosses.find(boss => boss.id === "boss.molten_hunt")?.target.weaknessElements, ["ice", "wind"])
+assert.deepEqual(source.bosses.find(boss => boss.id === "boss.kusariku")?.target.weaknessElements, ["electric", "fire"])
+
+const moltenHuntPhase33P3 = resultFor("boss_encounter.molten_hunt.v3_3.p3")
+assert.equal(moltenHuntPhase33P3.inCombat.buffTotals.critDmg, 0.75)
+assert.equal(
+    moltenHuntPhase33P3.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+        .find(effect => effect.stat === "anomalyDamageBonus")?.value,
+    -0.3,
+)
+for (const stacks of [0, 1, 3]) {
+    const id = "boss_encounter.molten_hunt.v3_3.p3"
+    const result = resultFor(id, { [id]: { effects: { molten_hunt_v3_3_p3_overheat_crit_dmg: { stacks } } } })
+    assert.equal(result.inCombat.buffTotals.critDmg, stacks * 0.25)
+}
+
+const kusarikuPhase33P3 = resultFor("boss_encounter.kusariku.v3_3.p3")
+assert.equal(kusarikuPhase33P3.inCombat.buffTotals.lacerationDmg, 0.8)
+assert.equal(
+    kusarikuPhase33P3.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+        .find(effect => effect.stat === "anomalyDamageBonus")?.value,
+    -0.4,
+)
+for (const stacks of [0, 1, 4]) {
+    const id = "boss_encounter.kusariku.v3_3.p3"
+    const result = resultFor(id, { [id]: { effects: { kusariku_v3_3_p3_see_through_laceration_dmg: { stacks } } } })
+    assert.equal(result.inCombat.buffTotals.lacerationDmg, stacks * 0.2)
+}
+
+const scorchedPhase33P3 = resultFor("boss_encounter.scorched_horizon_phaethon.v3_3.p3")
+assert.equal(scorchedPhase33P3.inCombat.buffTotals.critDmg, 0)
+assert.equal(
+    scorchedPhase33P3.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+        .find(effect => effect.stat === "anomalyDamageBonus")?.value,
+    0.3,
+)
+for (const stacks of [0, 1, 5]) {
+    const id = "boss_encounter.scorched_horizon_phaethon.v3_3.p3"
+    const result = resultFor(id, { [id]: { effects: { scorched_horizon_phaethon_v3_3_departing_flame_crit_dmg: { stacks } } } })
+    assert.ok(Math.abs(result.inCombat.buffTotals.critDmg - stacks * -0.25) < 1e-9)
+}
+
+const integratedGirtablulluPhase33P3 = resultFor("boss_encounter.integrated_girtablullu.v3_3.p3")
+const integratedGirtablulluPhase33P3Modifiers = integratedGirtablulluPhase33P3.inCombat.activeEffects
+    .flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(integratedGirtablulluPhase33P3.inCombat.buffTotals.critDmg, 1.2)
+assert.equal(integratedGirtablulluPhase33P3Modifiers.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.2)
+assert.equal(integratedGirtablulluPhase33P3Modifiers.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.65)
+assert.equal(integratedGirtablulluPhase33P3.inCombat.buffTotals.lacerationDmg, 0.25)
+assert.equal(
+    integratedGirtablulluPhase33P3.inCombat.panel.anomalyProficiency
+    - integratedGirtablulluPhase33P3.outOfCombat.panel.anomalyProficiency,
+    20,
+)
+
+const phase33PhaseThreeEncounters = {
+    "boss.molten_hunt": "boss_encounter.molten_hunt.v3_3.p3",
+    "boss.kusariku": "boss_encounter.kusariku.v3_3.p3",
+    "boss.scorched_horizon_phaethon.v3_2": "boss_encounter.scorched_horizon_phaethon.v3_3.p3",
+    "boss.integrated_girtablullu.v3_3": "boss_encounter.integrated_girtablullu.v3_3.p3",
+}
+for (const [bossId, encounterId] of Object.entries(phase33PhaseThreeEncounters)) {
+    const encounter = source.bosses.find(boss => boss.id === bossId)?.encounters
+        .find(candidate => candidate.id === encounterId)
+    assert.ok(encounter, `${bossId} should keep the 3.3 phase 3 encounter`)
+    assert.deepEqual(encounter.appearances, [{
+        modeId: "critical_assault",
+        gameVersion: "3.3",
+        phaseNo: 3,
+        startDate: "2026-11-20",
+        endDate: "2026-12-02",
+    }])
+    assert.equal(encounter.sources[0]?.url, "https://zzz.nanoka.cc/boss/690501")
+}
+assert.deepEqual(
+    source.bosses.find(boss => boss.id === "boss.molten_hunt")?.encounters
+        .find(candidate => candidate.id === "boss_encounter.molten_hunt.v3_3.p3")?.recommendedSpecialties,
+    [],
+)
+assert.deepEqual(
+    source.bosses.find(boss => boss.id === "boss.kusariku")?.encounters
+        .find(candidate => candidate.id === "boss_encounter.kusariku.v3_3.p3")?.recommendedSpecialties,
+    ["armorer"],
+)
+assert.deepEqual(
+    source.bosses.find(boss => boss.id === "boss.scorched_horizon_phaethon.v3_2")?.encounters
+        .find(candidate => candidate.id === "boss_encounter.scorched_horizon_phaethon.v3_3.p3")?.recommendedSpecialties,
+    ["anomaly"],
+)
+console.log('3.3 phase 3 boss checks passed')
+
+const phase34PhaseOneBossIds = source.bosses
+    .filter(boss => boss.encounters.some(encounter => encounter.appearances.some(appearance =>
+        appearance.modeId === "critical_assault"
+        && appearance.gameVersion === "3.4"
+        && appearance.phaseNo === 1)))
+    .map(boss => boss.id)
+assert.deepEqual(phase34PhaseOneBossIds, [
+    "boss.scorched_horizon_phaethon.v3_2",
+    "boss.ether_mutant_trivia",
+    "boss.newborn_knot_nameless_vessel",
+    "boss.integrated_kusariku",
+])
+
+const visibleBossEncounterIdSet = new Set(meta.bossCombatBuffs.map(buff => buff.id))
+for (const visibleId of [
+    "boss_encounter.newborn_knot_nameless_vessel.v3_4.p1",
+    "boss_encounter.integrated_kusariku.v3_4.p1",
+    "boss_encounter.scorched_horizon_phaethon.v3_4.p1",
+    "boss_encounter.ether_mutant_trivia.v3_4.p1",
+]) {
+    assert.equal(visibleBossEncounterIdSet.has(visibleId), true, `${visibleId} should be visible in meta`)
+}
+for (const hiddenId of [
+    "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p2",
+    "boss_encounter.newborn_knot_nameless_vessel.v3_4.p2",
+    "boss_encounter.dream_bound_ye_shiyuan.v3_4.p2",
+    "boss_encounter.girtablullu.v3_4.p2",
+    "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p3",
+    "boss_encounter.kusariku.v3_4.p3",
+    "boss_encounter.typhon_destroyer.v3_4.p3",
+    "boss_encounter.ether_mutant_trivia.v3_4.p3",
+]) {
+    assert.equal(visibleBossEncounterIdSet.has(hiddenId), false, `${hiddenId} must stay hidden from meta`)
+}
+assert.equal(
+    meta.bosses.some(boss => boss.id === "boss.integrated_girtablullu_stagnant_aberrant.v3_4"),
+    false,
+    "Upcoming 3.4 boss variant must stay hidden from meta.bosses",
+)
+
+const newbornKnotP1 = resultFor("boss_encounter.newborn_knot_nameless_vessel.v3_4.p1")
+const newbornKnotP1Mods = newbornKnotP1.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(newbornKnotP1.damage.multipliers.stun, 1.7)
+assert.equal(newbornKnotP1Mods.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.3)
+assert.equal(newbornKnotP1Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, -0.4)
+
+const integratedKusarikuP1 = resultFor("boss_encounter.integrated_kusariku.v3_4.p1")
+const integratedKusarikuP1Mods = integratedKusarikuP1.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(integratedKusarikuP1.inCombat.buffTotals.lacerationDmg, 0.2)
+assert.equal(integratedKusarikuP1Mods.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.6)
+assert.equal(integratedKusarikuP1Mods.find(effect => effect.stat === "anomalyDamageBonus"), undefined)
+
+const integratedStagnantV34P2 = resultFor("boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p2")
+const integratedStagnantV34P2Mods = integratedStagnantV34P2.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(integratedStagnantV34P2Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.3)
+assert.equal(integratedStagnantV34P2Mods.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.8)
+assert.equal(integratedStagnantV34P2.inCombat.buffTotals.lacerationDmg, 0.15)
+assert.equal(integratedStagnantV34P2.inCombat.buffTotals.anomalyProficiencyFlat, 40)
+assert.equal(integratedStagnantV34P2.inCombat.buffTotals.dmgBonus, withoutBoss.inCombat.buffTotals.dmgBonus)
+
+const girtablulluV34P2 = resultFor("boss_encounter.girtablullu.v3_4.p2")
+const girtablulluV34P2Mods = girtablulluV34P2.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(girtablulluV34P2Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, 0.225)
+assert.equal(girtablulluV34P2Mods.find(effect => effect.stat === "turbulenceDamageBonus")?.value, 0.15)
+assert.equal(girtablulluV34P2.damage.multipliers.stun, 1.8)
+
+const kusarikuV34P3 = resultFor("boss_encounter.kusariku.v3_4.p3")
+const kusarikuV34P3Mods = kusarikuV34P3.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.equal(kusarikuV34P3.inCombat.buffTotals.lacerationDmg, 0.6)
+assert.equal(kusarikuV34P3Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, -0.4)
+
+console.log('3.4 phases 1-3 boss checks passed')

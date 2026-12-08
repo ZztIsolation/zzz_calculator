@@ -40,37 +40,33 @@
   --app-red-line: #f5b5b0;
   --app-purple: #7c3aed;
 
-  /* 形状、阴影、焦点 */
-  --app-radius-lg: 14px;
-  --app-radius: 10px;
+  /* 形状、阴影与焦点 */
+  --app-focus-ring: 3px solid rgba(47, 125, 246, 0.35);
+  --app-radius: 8px;
   --app-radius-sm: 6px;
   --app-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --app-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
-  --app-focus-ring: 3px solid rgba(47, 125, 246, 0.35);
-
-  /* 间距与字号 */
+  --app-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.03);
+  /* 顶栏高度：布局与吸顶逻辑统一引用，避免魔法数字散落。 */
+  --app-topbar-height: 56px;
+  /* 小号文字（标签、徽标、紧凑控件）统一字号。 */
+  --font-xs: 12px;
+  /* 本地版：间距、字号、大圆角与吸顶间距 */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
-  --font-xs: 12px;
   --font-sm: 13px;
   --font-md: 14px;
   --font-lg: 16px;
   --font-hero: 32px;
-
-  /* 顶栏高度：吸顶区域都以此为偏移 */
-  --app-topbar-height: 56px;
+  --app-radius-lg: 14px;
   --app-sticky-gap: 12px;
 }
 
-/*
- * 深色主题：同一组语义变量换一套取值。
- * 跟随系统时由媒体查询生效；手动选择时 <html data-theme="dark|light"> 覆盖系统设置。
- * “开始优化”等白字按钮的底色保持与浅色一致，保证文字对比度。
- */
+/* 深色主题：跟随系统时由媒体查询生效；手动选择时 data-theme 覆盖系统设置。 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
@@ -98,13 +94,14 @@
     --app-amber-strong: #f3c26b;
     --app-amber-soft: rgba(224, 163, 58, 0.14);
     --app-amber-line: rgba(224, 163, 58, 0.45);
+    --app-purple: #b49aff;
     --app-highlight: #fb923c;
     --app-red: #ef6363;
     --app-red-strong: #ff958c;
     --app-red-soft: rgba(239, 99, 99, 0.14);
     --app-red-line: rgba(239, 99, 99, 0.45);
-    --app-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
     --app-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --app-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
     --app-focus-ring: 3px solid rgba(110, 165, 255, 0.5);
   }
 }
@@ -135,13 +132,14 @@
   --app-amber-strong: #f3c26b;
   --app-amber-soft: rgba(224, 163, 58, 0.14);
   --app-amber-line: rgba(224, 163, 58, 0.45);
+  --app-purple: #b49aff;
   --app-highlight: #fb923c;
   --app-red: #ef6363;
   --app-red-strong: #ff958c;
   --app-red-soft: rgba(239, 99, 99, 0.14);
   --app-red-line: rgba(239, 99, 99, 0.45);
-  --app-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --app-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --app-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
   --app-focus-ring: 3px solid rgba(110, 165, 255, 0.5);
 }
 
@@ -179,14 +177,16 @@ textarea {
   width: 28px;
   height: calc(var(--n-height) - 2px);
   box-sizing: border-box;
+  border-left: 1px solid var(--app-faint);
   border-radius: 0 4px 4px 0;
-  background: transparent;
-  transition: background-color 0.2s ease;
+  background: var(--app-panel-muted);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .n-select .n-base-selection:not(.n-base-selection--disabled):hover .n-base-suffix,
 .n-select .n-base-selection--focus .n-base-suffix,
 .n-select .n-base-selection--active .n-base-suffix {
+  border-left-color: var(--app-blue-line);
   background: var(--app-blue-soft);
 }
 
@@ -197,7 +197,8 @@ textarea {
 }
 
 .n-select .n-base-selection--disabled .n-base-suffix {
-  background: transparent;
+  border-left-color: var(--app-border-strong);
+  background: var(--app-panel-muted);
   cursor: not-allowed;
 }
 
@@ -227,12 +228,12 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: 16px;
   min-height: var(--app-topbar-height);
-  padding: 0 var(--space-6);
+  padding: 0 24px;
   border-bottom: 1px solid var(--app-border);
   background: var(--app-topbar-bg);
-  backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .brand {
@@ -261,7 +262,7 @@ textarea {
   background: var(--app-panel-sunken);
 }
 
-/* 当前页的白色滑块，由 App.vue 量出位置；切换页面时滑过去 */
+/* 当前页的滑块由 App.vue 量出位置；切换页面时滑过去。 */
 .nav-indicator {
   position: absolute;
   top: 3px;
@@ -270,7 +271,7 @@ textarea {
   z-index: 0;
   border-radius: 999px;
   background: var(--app-panel);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.03);
+  box-shadow: var(--app-shadow-sm);
   opacity: 0;
   pointer-events: none;
   transform-origin: 0 50%;
@@ -281,7 +282,7 @@ textarea {
   opacity: 1;
 }
 
-/* 只过渡 transform：由合成线程播放，新页面渲染占用主线程时滑块也不停顿 */
+/* 只过渡 transform，由合成线程播放，减少新页面渲染造成的停顿。 */
 .nav-indicator.is-animated {
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -316,10 +317,10 @@ textarea {
   color: var(--app-blue-strong);
 }
 
-/* 滑块尚未就绪（首帧、测试环境）时由链接自身画出白底 */
+/* 滑块尚未就绪（首帧、测试环境）时由链接自身画出白底。 */
 .nav:not(.nav--has-indicator) a.router-link-active {
   background: var(--app-panel);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--app-shadow-sm);
 }
 
 .nav a svg {
@@ -336,6 +337,38 @@ textarea {
   .nav a svg {
     transition: none;
   }
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.theme-toggle {
+  display: inline-grid;
+  flex: 0 0 30px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 50%;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--app-blue-line);
+  color: var(--app-text);
+}
+
+.theme-toggle:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .account-chip {
@@ -431,28 +464,6 @@ textarea {
   outline-offset: 2px;
 }
 
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* 主题切换：跟随系统 / 浅色 / 深色 */
-.theme-toggle {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  background: var(--app-panel);
-  color: var(--app-text-secondary);
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
 .theme-toggle:hover {
   border-color: var(--app-blue-line);
   color: var(--app-text);
@@ -499,7 +510,7 @@ textarea {
 
 .site-footer a:focus-visible {
   border-radius: 2px;
-  outline: 3px solid rgba(47, 125, 246, 0.7);
+  outline: var(--app-focus-ring);
   outline-offset: 3px;
 }
 
@@ -543,7 +554,7 @@ textarea {
   border-radius: 8px;
   background: var(--app-panel-muted);
   color: var(--app-text-secondary);
-  font-size: var(--font-xs);
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -565,6 +576,11 @@ textarea {
 .section-band {
   display: grid;
   gap: 16px;
+}
+
+/* 作者样式（如上面的 display:grid）会覆盖浏览器对 hidden 的默认处理，这里统一兜底。 */
+[hidden] {
+  display: none !important;
 }
 
 .empty-state {
@@ -984,19 +1000,28 @@ textarea {
 @media (max-width: 480px) {
   .nav {
     gap: 2px;
-    overflow: hidden;
+    overflow-x: auto;
   }
 
   .nav a {
     flex: 1 1 0;
     justify-content: center;
-    min-width: 0;
-    gap: 4px;
-    padding: 0 4px;
-    font-size: var(--font-sm);
+    min-width: max-content;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 12px;
   }
 
-  /* 六个入口放不下图标，只留文字 */
+  .nav a svg { width: 14px; height: 14px; flex-shrink: 0; }
+}
+
+@media (max-width: 360px) {
+  .nav a {
+    gap: 0;
+    padding: 0 1px;
+    font-size: 11px;
+  }
+
   .nav a svg {
     display: none;
   }

@@ -1,7 +1,7 @@
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 
-// Static panel values precede dynamic formulas. AP -> flat ATK conversions run
-// before damage/crit formulas; their source is restricted to AP. Output-only
+// Static panel values precede dynamic formulas. AP/CRIT Rate -> flat ATK conversions run
+// before damage/crit formulas; neither source can be produced by these rules. Output-only
 // damage and crit modifiers are excluded to prevent dependency cycles.
 export const IN_COMBAT_FORMULA_SOURCE_STATS = Object.freeze([
     "hp",
@@ -27,12 +27,72 @@ const IN_COMBAT_FORMULA_SOURCE_STAT_SET = new Set(IN_COMBAT_FORMULA_SOURCE_STATS
 const IN_COMBAT_FORMULA_SOURCE_TYPE_SET = new Set(IN_COMBAT_FORMULA_SOURCE_TYPES)
 const PARAMETER_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/
 
+function commonAnomalyCritTarget(rule = {}) {
+    const target = rule.target
+    if (target?.kind !== "anomaly") return false
+    const types = Array.isArray(target.settlementTypes)
+        ? target.settlementTypes
+        : [target.settlementType ?? "attribute"]
+    return types.length > 0 && types.every(type => ["attribute", "turbulence", "release"].includes(type))
+}
+
 export function isInCombatFormulaRule(rule = {}) {
     return rule?.type === "formula" && rule?.source?.kind === "inCombatStat"
 }
 
 export function isOutOfCombatFormulaRule(rule = {}) {
     return rule?.type === "formula" && rule?.source?.kind === "outOfCombatStat"
+}
+
+export function isInitialMasteryAnomalyCritRule(rule = {}) {
+    return isOutOfCombatFormulaRule(rule) && rule.source?.stat === "anomalyMastery"
+        && rule.source?.unit === "storedValue" && rule.stat === "anomalyCritRate"
+        && commonAnomalyCritTarget(rule)
+        && rule.formula?.valueUnit === "storedPercent" && (rule.mode ?? "flat") === "flat"
+}
+
+const FORMULA_ATOM = "([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)|[A-Za-z_][A-Za-z0-9_]*)"
+
+// Compiles the initial-mastery -> anomaly CRIT conversion clamp into a
+// monotone evaluator. Only the exact whitelisted shape is accepted; the
+// returned function yields the same storedPercent/100 value as the ordinary
+// dynamic-formula path, so the strict optimizer can use the aggregate
+// out-of-combat mastery as a provable interval upper bound.
+export function compileInitialMasteryAnomalyCritFormula(rule = {}) {
+    if (!isInitialMasteryAnomalyCritRule(rule)) return null
+    const variable = String(rule.source?.variable ?? "x")
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return null
+    const parameters = formulaParameterValues(rule)
+    if (Object.prototype.hasOwnProperty.call(parameters, variable)) return null
+    const expression = String(rule.formula?.expression ?? "")
+    const compact = expression.replace(/\s+/g, "")
+    const pattern = new RegExp(
+        `^clamp\\(${FORMULA_ATOM}\\+max\\(${variable}-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`,
+    )
+    const match = compact.match(pattern)
+    if (!match) return null
+    const resolveToken = token => Object.prototype.hasOwnProperty.call(parameters, token)
+        ? parameters[token]
+        : Number(token)
+    const [base, threshold, rate, cap] = match.slice(1).map(resolveToken)
+    if (![base, threshold, rate, cap].every(Number.isFinite) || rate < 0 || cap < 0) return null
+    try {
+        evaluateFormulaExpression(expression, { [variable]: 0, ...parameters })
+    } catch {
+        return null
+    }
+    const evaluate = rawMastery => {
+        const value = Number(rawMastery ?? 0)
+        const x = Number.isFinite(value) ? value : 0
+        return Math.max(0, Math.min(cap, base + Math.max(x - threshold, 0) * rate)) / 100
+    }
+    for (const x of [0, 50, 100, 154, 155, 155.5, 200, 255, 400]) {
+        const expected = evaluateFormulaExpression(expression, { [variable]: x, ...parameters })
+        if (!Number.isFinite(expected) || Math.abs(evaluate(x) * 100 - expected) > 1e-9) {
+            return null
+        }
+    }
+    return evaluate
 }
 
 // A deliberately small, monotone subset of the existing expression language.
@@ -92,24 +152,39 @@ export function isAllowedInCombatFormulaSourceType(sourceType) {
     return IN_COMBAT_FORMULA_SOURCE_TYPE_SET.has(String(sourceType ?? "").trim())
 }
 
-// Panel feedback is intentionally limited: proficiency is complete before this
-// phase and cannot be produced by these rules. Resolve ATK before damage rules.
+export function isAllowedSkillMultiplierScaleFormula(rule = {}, sourceType = "self") {
+    return sourceType === "self"
+        && (rule.target?.kind ?? "default") === "skill"
+        && rule.source?.stat === "critRate"
+        && rule.source?.unit === "storedPercent"
+        && rule.formula?.valueUnit === "storedPercent"
+}
+
+// Panel feedback is intentionally limited: proficiency and global CRIT Rate are
+// complete before this phase and cannot be produced by these rules. Resolve ATK
+// before damage rules; event-specific CRIT Rate never feeds the panel conversion.
 export function isAllowedInCombatFormulaOutput(rule = {}, sourceType = "self") {
     if ((rule.mode ?? "flat") !== "flat") return false
     const target = rule.target?.kind ?? "default"
     if (rule.stat === "skillMultiplierScaleBonus") {
-        return sourceType === "self" && target === "skill"
-            && rule.source?.stat === "critRate" && rule.source?.unit === "storedPercent"
-            && rule.formula?.valueUnit === "storedPercent"
+        return isAllowedSkillMultiplierScaleFormula(rule, sourceType)
     }
-    if (rule.stat === "dmgBonus") return target === "default"
+    if (rule.stat === "dmgBonus") {
+        // Self-sourced damage bonuses may target one specific move (for example a
+        // proficiency-scaled tick). They become event modifiers instead of panel stats.
+        return target === "default" || (sourceType === "self" && target === "skill")
+    }
+    if (sourceType === "self" && rule.stat === "atkFlat"
+        && rule.source?.stat === "critRate" && rule.source?.unit === "storedPercent") {
+        return target === "default" && rule.formula?.valueUnit === "storedValue"
+    }
     if (sourceType !== "self" || rule.source?.stat !== "anomalyProficiency"
         || rule.source?.unit !== "storedValue") return false
     if (rule.stat === "atkFlat") {
         return target === "default" && rule.formula?.valueUnit === "storedValue"
     }
     return rule.stat === "anomalyCritRate" && target === "anomaly"
-        && rule.target.settlementType === "attribute"
+        && commonAnomalyCritTarget(rule)
         && rule.formula?.valueUnit === "storedPercent"
 }
 

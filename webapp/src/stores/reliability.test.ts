@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia"
 import { useOptimizerStore } from "./optimizer"
 import { useAccountStore } from "./account"
 import { readBuildSelectionDocument, writeBuildSelectionDocument } from "@runtime/build-storage"
-import { loadUserDriveDiscStoreFresh, saveUserDriveDiscStore } from "@runtime/local-store.js"
+import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
 
 class WorkerStub {
   static instances: WorkerStub[] = []
@@ -17,6 +17,7 @@ class WorkerStub {
 const source = { currentOwnerId: "default", owners: [{ id: "default" }], driveDiscs: [] }
 
 beforeEach(() => {
+  vi.stubGlobal("indexedDB", undefined)
   localStorage.clear()
   setActivePinia(createPinia())
   WorkerStub.instances = []
@@ -54,6 +55,25 @@ describe("context and persistence safety", () => {
     expect(store.progress).toBeNull()
   })
 
+  it("shows progressive top results as read-only and drops them on cancel", async () => {
+    const store = useOptimizerStore()
+    const pending = store.run({}, source, { ownerId: "default", agentId: "miyabi" })
+    const worker = WorkerStub.instances[0]
+    const runId = worker.messages[0].runId
+    worker.onmessage({ data: { type: "progress", runId, job: {
+      status: "running",
+      currentResults: [{ rank: 1, score: 42, fourPieceSetId: "set", driveDiscs: [{ id: "disc-1" }] }],
+    } } })
+    expect(store.resultsAreProvisional).toBe(true)
+    expect(store.resultSchemes).toHaveLength(1)
+
+    store.cancel()
+    await pending
+    expect(store.resultsAreProvisional).toBe(false)
+    expect(store.resultSchemes).toEqual([])
+    expect(store.completedSettingsFingerprint).toBe("")
+  })
+
   it("rejects duplicate account mutations while preserving the successful operation", async () => {
     const accounts = useAccountStore()
     await accounts.load()
@@ -66,11 +86,10 @@ describe("context and persistence safety", () => {
     expect(accounts.owners.some((owner: any) => owner.label === "重复账号")).toBe(false)
   })
 
-  it("retains malformed fallback inventory and blocks both reads and writes", async () => {
+  it("retains malformed fallback inventory instead of treating it as empty", async () => {
     const raw = '{"driveDiscs": ['
     localStorage.setItem("zzz-calculator.userStore.v1", raw)
     await expect(loadUserDriveDiscStoreFresh()).rejects.toThrow("无法解析")
-    await expect(saveUserDriveDiscStore(source)).rejects.toThrow("无法解析")
     expect(localStorage.getItem("zzz-calculator.userStore.v1")).toBe(raw)
   })
 

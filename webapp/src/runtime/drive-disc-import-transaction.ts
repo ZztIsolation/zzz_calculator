@@ -4,6 +4,8 @@ import {
   clearPendingDriveDiscImportJournal,
   driveDiscImportBaseMatches,
   driveDiscImportSnapshotMatches,
+  driveDiscImportUndoFingerprint,
+  driveDiscImportUndoJournalFingerprint,
   pendingDriveDiscImportJournal,
   pendingDriveDiscImportOwners,
 } from "@core/drive-disc-import/transaction-plan.js"
@@ -111,12 +113,23 @@ async function persistState(snapshot: any) {
   }
 }
 
-function undoContext(snapshot: any, ownerId: string) {
-  const ownerSelection = (document: any) => document?.byOwner
+const UNDOABLE_IMPORT_KINDS = ["scanner", "calculator-json", "account-snapshot"]
+const UNDO_JOURNAL_VERSION = 1
+
+function undoOwnerSelection(document: any, ownerId: string) {
+  const selection = document?.byOwner
     ? document.byOwner[ownerId] ?? null : ownerId === "default" ? document : null
+  if (!selection || typeof selection !== "object") return null
+  // Switching the current agent is a UI navigation, not a data change; keep
+  // undo available while still comparing every per-agent config and loadout.
+  const { currentAgentId: _currentAgentId, ...rest } = selection
+  return { ...rest, byAgent: rest.byAgent ?? {} }
+}
+
+function undoContext(snapshot: any, ownerId: string) {
   return {
-    build: ownerSelection(snapshot.buildSelection),
-    legacy: ownerSelection(snapshot.legacySelection),
+    build: undoOwnerSelection(snapshot.buildSelection, ownerId),
+    legacy: undoOwnerSelection(snapshot.legacySelection, ownerId),
     loadouts: (snapshot.store.driveDiscLoadouts ?? []).filter((row: any) => (row.ownerId ?? "default") === ownerId),
   }
 }
@@ -133,10 +146,16 @@ function captureReceipt(record: any) {
   }
 }
 
-function journalCaptureReceipt(journal: any) {
+// 本地版：抓包导入的回执。撤销记录只保存指纹，所以在提交时把回执一并存入撤销记录。
+function journalCaptureReceipt(journal: any, store: any = null) {
+  if (journal?.captureReceipt) return journal.captureReceipt
+  const recordId = journal?.metadata?.importRecordId
+  if (!recordId) return null
   const entries = journal?.after?.inventory?.imports?.entries ?? []
-  return captureReceipt(entries.find((entry: any) => entry.id === journal.metadata?.importRecordId
-    && String(entry.value?.ownerId ?? "default") === journal.ownerId)?.value)
+  const fromJournal = entries.find((entry: any) => entry.id === recordId
+    && String(entry.value?.ownerId ?? "default") === journal.ownerId)?.value
+  return captureReceipt(fromJournal ?? (store?.imports ?? []).find((record: any) => record.id === recordId
+    && String(record.ownerId ?? "default") === journal.ownerId))
 }
 
 export function getDriveCaptureReceipt(store: any, ownerId: string, sourcePath: string) {
@@ -157,8 +176,20 @@ export function getDriveCaptureReceipt(store: any, ownerId: string, sourcePath: 
 function finishImportJournal(store: any, journal: any) {
   const next = clearPendingDriveDiscImportJournal(store, journal.ownerId, journal.id)
   const ownerState = next.driveDiscImportState.byOwner[journal.ownerId] ?? {}
-  if (["scanner", "calculator-json"].includes(journal.kind) && journal.metadata?.allowUndo !== false) {
-    ownerState.undoJournal = { ...plainSnapshot(journal), status: "committed" }
+  if (UNDOABLE_IMPORT_KINDS.includes(journal.kind) && journal.metadata?.allowUndo !== false) {
+    ownerState.undoJournal = {
+      version: UNDO_JOURNAL_VERSION,
+      id: journal.id,
+      kind: journal.kind,
+      ownerId: journal.ownerId,
+      createdAt: journal.createdAt ?? null,
+      affected: plainSnapshot(journal.affected),
+      before: plainSnapshot(journal.before),
+      afterFingerprint: driveDiscImportUndoJournalFingerprint(journal),
+      undoContext: plainSnapshot(journal.metadata?.undoContext ?? null),
+      captureReceipt: plainSnapshot(journalCaptureReceipt(journal, store)),
+      status: "committed",
+    }
     next.driveDiscImportState.byOwner[journal.ownerId] = ownerState
   } else if (journal.kind === "drive-disc-undo") {
     const receipt = journal.metadata?.undoneCapture
@@ -173,25 +204,31 @@ function finishImportJournal(store: any, journal: any) {
 
 export async function previewLastDriveDiscImportUndo(ownerId: string): Promise<any> {
   const current = await currentState()
+  if (current.store.personalDataRestore) {
+    throw new Error("存在未完成的个人数据恢复事务，请刷新页面完成恢复后再撤销导入。")
+  }
   if (current.store.currentOwnerId !== ownerId) throw new Error("目标账号已切换，请重新打开撤销预览。")
   const journal = current.store.driveDiscImportState?.byOwner?.[ownerId]?.undoJournal
   if (journal?.status !== "committed") throw new Error("当前账号没有可撤销的 JSON 或扫描导入。")
-  if (!driveDiscImportSnapshotMatches({ ...current, journal }, "after")
-    || JSON.stringify(undoContext(current, ownerId)) !== JSON.stringify(journal.metadata?.undoContext)) {
+  const currentFingerprint = driveDiscImportUndoFingerprint({
+    store: current.store,
+    buildSelection: current.buildSelection,
+    legacySelection: current.legacySelection,
+    journal,
+  })
+  if (!journal.afterFingerprint || currentFingerprint !== journal.afterFingerprint
+    || JSON.stringify(undoContext(current, ownerId)) !== JSON.stringify(journal.undoContext)) {
     throw new Error("导入后的相关驱动盘、配置或套装引用已变化，已阻止撤销以免覆盖新数据。")
   }
   const target = applyDriveDiscImportSnapshot({ ...current, journal }, "before")
-  return {
-    ...buildDriveDiscImportTransactionPlan({
-      kind: "drive-disc-undo", ownerId, transactionId: globalThis.crypto.randomUUID(),
-      store: current.store, nextStore: target.store,
-      buildSelection: current.buildSelection, legacySelection: current.legacySelection,
-      nextBuildSelection: target.buildSelection, nextLegacySelection: target.legacySelection,
-      metadata: { revertedImport: journal.id, undoneCapture: journalCaptureReceipt(journal) },
-    }),
-    requireCurrentOwner: true,
-    importedAt: journal.createdAt,
-  }
+  const transactionId = globalThis.crypto?.randomUUID?.() ?? `drive-disc-undo-${Date.now()}`
+  return buildDriveDiscImportTransactionPlan({
+    kind: "drive-disc-undo", ownerId, transactionId,
+    store: current.store, nextStore: target.store,
+    buildSelection: current.buildSelection, legacySelection: current.legacySelection,
+    nextBuildSelection: target.buildSelection, nextLegacySelection: target.legacySelection,
+    metadata: { revertedImport: journal.id, undoneCapture: journalCaptureReceipt(journal) },
+  })
 }
 
 export { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
@@ -348,6 +385,56 @@ export async function freezeDriveDiscInventoryImportPlan(inventoryPlan: any, opt
     preview,
     summary: plainSnapshot(inventoryPlan.summary ?? null),
     conflicts: plainSnapshot(inventoryPlan.reconciliation?.conflicts ?? inventoryPlan.preview?.conflicts ?? []),
+  }
+}
+
+export async function freezeAccountSnapshotImportPlan(snapshotPlan: any, options: any = {}): Promise<any> {
+  if (!snapshotPlan?.currentStore || !snapshotPlan?.nextStore) {
+    throw new Error("账号快照导入计划不完整。")
+  }
+  const ownerId = String(snapshotPlan.ownerId ?? snapshotPlan.currentStore.currentOwnerId ?? "default")
+  if (snapshotPlan.currentStore.personalDataRestore) {
+    throw new Error("存在未完成的个人数据恢复事务，请刷新页面完成恢复后再导入账号快照。")
+  }
+  const transactionId = String(options.transactionId
+    ?? globalThis.crypto?.randomUUID?.()
+    ?? `account-snapshot-import-${Date.now()}`)
+  const transactionPlan = buildDriveDiscImportTransactionPlan({
+    kind: "account-snapshot",
+    ownerId,
+    transactionId,
+    store: snapshotPlan.currentStore,
+    nextStore: snapshotPlan.nextStore,
+    buildSelection: snapshotPlan.currentBuildSelection,
+    legacySelection: snapshotPlan.currentLegacySelection,
+    nextBuildSelection: snapshotPlan.nextBuildSelection,
+    nextLegacySelection: snapshotPlan.nextLegacySelection,
+    deletedDriveDiscIds: snapshotPlan.deletedDriveDiscIds ?? [],
+    affectedAgentIds: snapshotPlan.affectedAgentIds ?? [],
+    metadata: {
+      importRecordId: snapshotPlan.importId ?? null,
+      source: snapshotPlan.preview?.source ?? null,
+      ...plainSnapshot(options.metadata ?? {}),
+    },
+    now: options.now ?? new Date(),
+  })
+  transactionPlan.journal.metadata.undoContext = plainSnapshot(undoContext({
+    store: transactionPlan.nextStore,
+    buildSelection: transactionPlan.nextBuildSelection,
+    legacySelection: transactionPlan.nextLegacySelection,
+  }, ownerId))
+  transactionPlan.preparedStore.driveDiscImportState.byOwner[ownerId].pendingJournal = plainSnapshot(transactionPlan.journal)
+  const preview = plainSnapshot(snapshotPlan.preview ?? null)
+  const invalidationWarning = transactionPlan.enkaUndoInvalidation
+    ? "本次导入会修改上次展柜数据导入涉及的库存或配置，原展柜撤销记录将失效。"
+    : ""
+  if (preview && invalidationWarning) {
+    preview.warnings = [...new Set([...(preview.warnings ?? []), invalidationWarning])]
+  }
+  return {
+    ...transactionPlan,
+    hasChanges: Boolean(snapshotPlan.hasChanges),
+    preview,
   }
 }
 

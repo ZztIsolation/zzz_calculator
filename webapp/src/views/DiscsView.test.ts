@@ -324,9 +324,12 @@ describe("DiscsView", () => {
     })))
     const wrapper = await mountView(visual)
     const titles = () => wrapper.findAll("h3").map(title => title.text())
-    expect(titles()).toEqual(["预设0", "预设1"])
+    expect(titles()).toEqual(["预设0", "预设1", "预设2", "预设3", "预设4"])
     const picker = wrapper.get('[aria-label="预设代理人"]')
+    expect(picker.text()).toContain("全部角色（5 套）")
     expect(picker.text()).toContain("角色甲（2 套）")
+    await picker.setValue("agent-a")
+    expect(titles()).toEqual(["预设0", "预设1"])
     await picker.setValue("retired-agent")
     expect(titles()).toEqual(["预设3"])
     await picker.setValue("")
@@ -334,7 +337,7 @@ describe("DiscsView", () => {
     await picker.setValue("agent-b")
     await useInventoryStore().removeLoadout("filter-2")
     await flushPromises()
-    expect(titles()).toEqual(["预设0", "预设1"])
+    expect(titles()).toEqual(["预设0", "预设1", "预设3", "预设4"])
     expect(useInventoryStore().driveDiscs[0].reservedForAgentId).toBeFalsy()
     wrapper.unmount()
   })
@@ -413,6 +416,7 @@ describe("DiscsView", () => {
     const visibleButtons = toolbar.findAll("button").filter(item => !item.element.closest(".dropdown-menu"))
 
     expect(visibleButtons.map(item => item.text().trim())).toEqual([
+      "撤销上次导入",
       "新增单个",
       "更多",
       "导入驱动盘",
@@ -424,8 +428,49 @@ describe("DiscsView", () => {
     const menu = toolbar.findAll(".dropdown-option")
     expect(menu.map(item => item.text().trim())).toEqual(["刷新库存", "批量导出（当前账号没有驱动盘）"])
     expect(toolbar.get('[data-dropdown-key="export"]').attributes("disabled")).toBeDefined()
-    // 没有可撤销的导入时不显示撤销按钮
-    expect(toolbar.text()).not.toContain("撤销上次导入")
+  })
+
+  it("reloads inventory when the browser tab becomes visible again", async () => {
+    const wrapper = await mountView()
+    const inventory = useInventoryStore()
+    const load = vi.spyOn(inventory, "load")
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
+    try {
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(load).toHaveBeenCalledTimes(1)
+
+      // 页面仍处于后台时不重复读取。
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      delete (document as any).visibilityState
+      wrapper.unmount()
+    }
+  })
+
+  it("shows active filters as removable chips with a clear-all action", async () => {
+    seedInventory([driveDisc(1, { setName: "啄木鸟电音" }), driveDisc(2, { setName: "混沌爵士" })])
+    const wrapper = await mountView()
+    expect(wrapper.find('[aria-label="当前筛选条件"]').exists()).toBe(false)
+
+    const inventory = useInventoryStore()
+    inventory.search = "啄木鸟"
+    inventory.slotFilter = 1
+    await flushPromises()
+    const chips = () => wrapper.findAll(".active-filter-chip").map(chip => chip.text())
+    expect(chips()).toEqual(["搜索：啄木鸟", "1号位"])
+
+    await wrapper.findAll(".active-filter-chip")[1]!.trigger("click")
+    expect(inventory.slotFilter).toBe(0)
+    expect(chips()).toEqual(["搜索：啄木鸟"])
+
+    await wrapper.get('[data-testid="clear-drive-disc-filters"]').trigger("click")
+    expect(inventory.search).toBe("")
+    expect(wrapper.find('[aria-label="当前筛选条件"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it("keeps the production inventory UI unchanged while the reservation flag is off", async () => {

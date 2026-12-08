@@ -1,6 +1,7 @@
 {
   "$schema": "./schemas/agents.schema.json",
   "version": 1,
+  "defaultAgentId": "sunbringer",
   "notes": [
     "v1 stores only level 60 values.",
     "HP, ATK, and DEF should be verified against in-game panels before a production calculator release.",
@@ -3534,7 +3535,7 @@
       "specialty": "anomaly",
       "faction": "达识结社",
       "images": {
-        "portrait": "https://act-upload.mihoyo.com/nap-obc-indep/2026/07/22/15559334/13b7b06627a8a99ffdf1f397b1daf7d1_5495460923605178593.png",
+        "portrait": "/assets/agents/remielle_dan.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/2076/detail?mhy_presentation_style=fullscreen"
       },
       "level60": {
@@ -6460,7 +6461,7 @@
                       "kind": "specific",
                       "agentSkillId": "claret",
                       "categoryId": "chain",
-                      "skillType": "chain",
+                      "skillType": "ultimate",
                       "moveId": "ultimate_hundred_hammers"
                     }
                   ]
@@ -7610,7 +7611,7 @@
         "levels13to16": "cross-checked-release-3.0.0-16735318-and-Honey-Hunter/Fandom; explicit values, not extrapolated",
         "level60Stats": "official base 849 ATK / 5% CRIT; core F adds 75 ATK / 14.4% CRIT separately",
         "cinema6": "unrevealed-not-modeled",
-        "modelingNotes": "docs/pyrois-modeling.md"
+        "modelingNotes": "docs/characters/pyrois.md"
       },
       "hidden": false,
       "importantSubStats": [
@@ -8254,9 +8255,8 @@
       ],
       "faction": "刑侦特勤组",
       "images": {
-        "icon": "/assets/agents/jane_doe.png",
-        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/08/16/15559334/671b9f8d9227c19355e2eceb9f23ef28_7055750575833971395.png",
-        "officialPage": "https://baike.mihoyo.com/zzz/wiki/content/759/detail?mhy_presentation_style=fullscreen"
+        "portrait": "/assets/agents/jane_doe.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/08/16/15559334/671b9f8d9227c19355e2eceb9f23ef28_7055750575833971395.png"
       },
       "level60": {
         "hpBase": 7788,
@@ -8312,7 +8312,11 @@
               },
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -8333,7 +8337,11 @@
               "allowExtendedPanelFormula": true,
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -8375,7 +8383,11 @@
               "mode": "flat",
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -8417,7 +8429,11 @@
               },
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -8447,7 +8463,7 @@
               "zhCN": "萨霍夫跳可使用次数增加一次；狂热状态下物理异常积蓄效率额外提升15%，每点异常精通使自身伤害提升0.1%，最多30%。"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "jane-c1-damage-from-proficiency",
@@ -8490,7 +8506,7 @@
               "zhCN": "强击目标无视15%防御；强击暴击伤害额外提升50%。"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "jane-c2-assault-def-ignore",
@@ -8500,7 +8516,11 @@
                 "mode": "flat",
                 "target": {
                   "kind": "anomaly",
-                  "settlementType": "attribute",
+                  "settlementTypes": [
+                    "attribute",
+                    "turbulence",
+                    "release"
+                  ],
                   "anomalyEffects": [
                     "assault"
                   ]
@@ -8520,7 +8540,11 @@
                 "mode": "flat",
                 "target": {
                   "kind": "anomaly",
-                  "settlementType": "attribute",
+                  "settlementTypes": [
+                    "attribute",
+                    "turbulence",
+                    "release"
+                  ],
                   "anomalyEffects": [
                     "assault"
                   ]
@@ -8544,7 +8568,7 @@
               "zhCN": "触发强击或紊乱后，全队属性异常伤害提升18%，持续15秒。"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "jane-c4-anomaly-damage",
@@ -8574,7 +8598,7 @@
               "zhCN": "狂热状态下暴击率提升20%、暴击伤害提升40%；强击暴击后追加等同于简1600%异常精通的物理伤害。"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "effect_dc6dd7f820",
@@ -9471,7 +9495,7 @@
               "zhCN": "凛冬前兆"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "在[冲刺攻击：冰渊潜袭]中发动快速剪击命中敌人时，获得的[急冻充能]提升至3点；在[冲刺攻击：冰渊潜袭]中发动蓄力剪击命中敌人时，获得的[急冻充能]提升至6点；每消耗1点[急冻充能]，艾莲的暴击率提升2%，持续15秒，最多叠加6层，每层效果单独结算持续时间。"
             },
@@ -9509,7 +9533,7 @@
               "zhCN": "冰洋掠食者"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "发动第三段[普通攻击：急冻修剪法]后，可以直接衔接发动[强化特殊技：鲨卷风]；发动[强化特殊技]时，每拥有1点[急冻充能]，当前招式造成的暴击伤害提升20%，最多提升60%。"
             },
@@ -9556,7 +9580,7 @@
               "zhCN": "盛宴时分"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "发动[强化特殊技]、[连携技]或获得[快蓄]时，艾莲的穿透率提升20%，持续6秒，同时获得1层[盛宴]，[盛宴]最多叠加3层；拥有3层[盛宴]后，在[冲刺攻击：冰渊潜袭]中发动蓄力剪击命中敌人时，消耗所有[盛宴]，使当前招式造成的伤害提升250%。"
             },
@@ -10429,7 +10453,7 @@
             "description": {
               "zhCN": "[强化特殊技：相当沉重的爱意]或[普通攻击：可爱地雷飞天撞]命中敌人时，使敌人的全属性伤害抗性降低18%，持续40秒，重复触发时刷新持续时间；进入战场时，南宫羽的[重拍]回复至最大值，在勘域模式中此效果180秒内最多触发一次。"
             },
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "cinema1-all-res-reduction",
@@ -10460,7 +10484,7 @@
             "description": {
               "zhCN": "每层[颤音]使[核心被动：天才偶像]中[异放]的伤害比例额外提升10%；[额外能力：天使队长]提供的失衡易伤倍率额外提升30%；操作中的角色[连携技]重击命中同时处于属性异常和失衡状态下的敌人时，会对敌人触发[极性紊乱]，对目标造成原本[紊乱]效果25%的伤害，敌人在同一失衡期间仅能触发一次该效果。"
             },
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "cinema2-stagger-stun-multiplier",
@@ -10491,7 +10515,7 @@
             "description": {
               "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
             },
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [],
             "buffModifiers": []
           },
@@ -10504,7 +10528,7 @@
             "description": {
               "zhCN": "异常精通提升40点；[普通攻击：可爱地雷飞天撞]命中敌人造成的属性异常积蓄值提升35%。"
             },
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [
               {
                 "id": "cinema4-anomaly-proficiency",
@@ -10528,7 +10552,7 @@
             "description": {
               "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
             },
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [],
             "buffModifiers": []
           },
@@ -10541,7 +10565,7 @@
             "description": {
               "zhCN": "南宫羽攻击造成的失衡值提升50%；敌人不处于失衡状态时，任意角色对其造成一次[异放]伤害或[紊乱]伤害、使其进入一次属性异常状态时会为其累计1层[颤音：改]，被[强化特殊技：相当沉重的爱意]或[普通攻击：可爱地雷飞天撞]重击命中时会累计1层[颤音：改]，被[终结技：流落星群]重击命中时会累计2层[颤音：改]；[颤音：改]最多累计4层，当敌人进入失衡状态时，[颤音：改]会被全部清除，[颤音：改]被清除时，若敌人处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态、风属性异常状态下，南宫羽会对目标造成一次[异放]伤害：额外结算一次属性异常伤害，相对于原属性异常伤害的比例为800%/400%/1000%/70%/100%/40%，敌人身上每有1层[颤音：改]，该次[异放]的伤害比例额外提升25%；[颤音：改]与[颤音]无法相互叠加。"
             },
-            "defaultChecked": true,
+            "defaultChecked": false,
             "effects": [],
             "buffModifiers": []
           }
@@ -10591,7 +10615,7 @@
             "zhCN": "颤音：1层"
           },
           "default": false,
-          "minCinemaLevel": 0,
+          "minimumCinemaLevel": 0,
           "supportedElements": [
             "ether",
             "electric",
@@ -10669,7 +10693,7 @@
             "zhCN": "颤音：2层"
           },
           "default": false,
-          "minCinemaLevel": 0,
+          "minimumCinemaLevel": 0,
           "supportedElements": [
             "ether",
             "electric",
@@ -10747,7 +10771,7 @@
             "zhCN": "颤音：3层"
           },
           "default": false,
-          "minCinemaLevel": 0,
+          "minimumCinemaLevel": 0,
           "supportedElements": [
             "ether",
             "electric",
@@ -10825,7 +10849,7 @@
             "zhCN": "颤音：4层"
           },
           "default": true,
-          "minCinemaLevel": 0,
+          "minimumCinemaLevel": 0,
           "supportedElements": [
             "ether",
             "electric",
@@ -10903,7 +10927,7 @@
             "zhCN": "颤音改（六影）：1层"
           },
           "default": false,
-          "minCinemaLevel": 6,
+          "minimumCinemaLevel": 6,
           "supportedElements": [
             "ether",
             "electric",
@@ -10972,7 +10996,7 @@
             "zhCN": "颤音改（六影）：2层"
           },
           "default": false,
-          "minCinemaLevel": 6,
+          "minimumCinemaLevel": 6,
           "supportedElements": [
             "ether",
             "electric",
@@ -11041,7 +11065,7 @@
             "zhCN": "颤音改（六影）：3层"
           },
           "default": false,
-          "minCinemaLevel": 6,
+          "minimumCinemaLevel": 6,
           "supportedElements": [
             "ether",
             "electric",
@@ -11110,7 +11134,7 @@
             "zhCN": "颤音改（六影）：4层"
           },
           "default": false,
-          "minCinemaLevel": 6,
+          "minimumCinemaLevel": 6,
           "supportedElements": [
             "ether",
             "electric",
@@ -11174,6 +11198,80 @@
           }
         }
       ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "phaethons_melody"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "anomalyProficiency",
+            "atkPct"
+          ],
+          "5": [
+            "etherDmg",
+            "penRatio",
+            "atkPct"
+          ],
+          "6": [
+            "anomalyMastery",
+            "atkPct"
+          ]
+        }
+      },
+      "defaultCalculationConfig": {
+        "mode": "anomaly",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "自身侵蚀异放：4层颤音"
+        },
+        "events": [
+          {
+            "id": "nangongyu_corruption_release",
+            "kind": "anomaly",
+            "count": 1,
+            "stunned": true,
+            "settlementType": "release",
+            "anomalyEffect": "corruption",
+            "triggerActorRef": {
+              "agentId": "nangongyu",
+              "profileId": "core_tremolo_4"
+            },
+            "anomalySource": {
+              "actorRef": {
+                "agentId": "nangongyu"
+              }
+            }
+          }
+        ],
+        "selectedEventId": "nangongyu_corruption_release"
+      },
+      "importantSubStats": [
+        "anomalyProficiency",
+        "atkPct",
+        "penFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "anomalyProficiency",
+        "anomalyMastery",
+        "impact",
+        "penRatio"
+      ],
+      "hidden": false,
+      "sources": [
+        "https://zzz.nanoka.cc/character/1511",
+        "https://static.nanoka.cc/zzz/3.3.4+19304006/zh/character/1511.json"
+      ],
+      "verification": {
+        "dataVersion": "3.3.4+19304006",
+        "acquiredAt": "2026-10-10",
+        "sourceSha256": "f730215830f8a54eecb4c34bdc5c7d8246e087a8554c817cd0acaf5dd9c84c3c",
+        "basePanel": "L60 excludes core A-F stats; A/C/E each add 12 base mastery, B/D/F each add 25 base ATK.",
+        "releaseAssumption": "Per-stack extra proportion interpreted multiplicatively: base ratio * (1 + n * .25), core tremolo n * .35 at C2+. This convention is explicit; not independently game-tested.",
+        "masteryConversion": "Reads unrounded initial/out-of-combat mastery; source states no cap and no flooring. Combat-only mastery does not increase impact conversion.",
+        "defaultObjective": "One self-sourced corruption Abloom at four tremolo stacks. Not a whole team rotation or automatic stun simulation.",
+        "unsupportedMechanics": "Automatic buildup, stun generation/duration, resource/tremolo transitions and multi-actor disorder source snapshots remain descriptive."
+      },
       "skillGroups": [
         {
           "id": "meteor_steps_full",
@@ -11275,9 +11373,639 @@
             }
           ]
         }
+      ]
+    },
+    {
+      "id": "fioni",
+      "name": {
+        "zhCN": "菲欧妮"
+      },
+      "rarity": "S",
+      "attribute": "fire",
+      "damageElement": "fire",
+      "specialty": "anomaly",
+      "attackTypes": [
+        "slash"
+      ],
+      "faction": "坎卜斯黑枝",
+      "images": {
+        "portrait": "/assets/agents/fioni.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/10/16/71319299/0c6fe6449ebd56b87745a332ade80e1f_5954047325411114795.png"
+      },
+      "level60": {
+        "hpBase": 7673,
+        "atkBase": 797,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 86,
+        "anomalyProficiency": 118,
+        "anomalyMastery": 116,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：涅槃"
+          },
+          "description": {
+            "zhCN": "核心被动：涅槃\n菲欧妮的异常精通提升43/50/57/64/71/78/85点；\n队伍中任意角色对敌人造成属性异常伤害时，会使其陷入[灼蚀]状态，持续20秒，重复触发刷新持续时间；[灼蚀]状态下的敌人受到属性异常伤害时有概率触发暴击，基础暴击率为30%，暴击伤害为12.5%/14.6%/16.7%/18.8%/20.8%/22.9%/25%，若菲欧妮的初始异常掌控大于155点，每点超过的异常掌控会使得该效果的暴击率额外提升0.7%；\n当菲欧妮的初始异常掌控达到255点时，[灼蚀]状态下的敌人受到属性异常伤害的暴击率达到最大值；\n[灼蚀]状态下的敌人每8秒受到菲欧妮25%/29.2%/33.3%/37.5%/41.7%/45.8%/50%攻击力的火属性伤害，该伤害视为[强化特殊技]伤害。"
+          },
+          "effects": [
+            {
+              "id": "fioni-core-anomaly-proficiency",
+              "type": "fixed",
+              "stat": "anomalyProficiency",
+              "value": 43,
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "anomalyProficiencyFlat"
+              }
+            },
+            {
+              "id": "fioni-sear-crit-rate-attribute",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "anomalyCritRate",
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "初始异常掌控"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "clamp(30 + max(x - 155, 0) * 0.7, 0, 100)",
+                "valueUnit": "storedPercent"
+              }
+            },
+            {
+              "id": "fioni-sear-crit-dmg-attribute",
+              "type": "fixed",
+              "stat": "anomalyCritDmg",
+              "value": 12.5,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              },
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "searAnomalyCritDmgPct"
+              }
+            }
+          ],
+          "buffModifiers": [],
+          "defaultChecked": true
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：黑枝王牌"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他异常角色或同阵营角色时，灼蚀目标受到属性异常伤害的暴击伤害提升15%。"
+          },
+          "effects": [
+            {
+              "id": "fioni-additional-sear-crit-dmg-attribute",
+              "type": "fixed",
+              "stat": "anomalyCritDmg",
+              "value": 15,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              }
+            }
+          ],
+          "buffModifiers": [],
+          "defaultChecked": true
+        },
+        "skillBuffs": [
+          {
+            "id": "release_crit_dmg",
+            "scope": "inCombat",
+            "sourceSkillRef": {
+              "agentSkillId": "fioni",
+              "categoryId": "basic",
+              "moveId": "basic_purifying_flame"
+            },
+            "name": {
+              "zhCN": "焚罪／烬火追魂｜异放额外暴伤"
+            },
+            "description": {
+              "zhCN": "焚罪与烬火追魂触发的异放暴击时，异常暴击伤害额外提升40%。"
+            },
+            "effects": [
+              {
+                "id": "fioni-release-crit-dmg",
+                "type": "fixed",
+                "stat": "anomalyCritDmg",
+                "value": 40,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "release",
+                  "releaseTargets": [
+                    {
+                      "agentId": "fioni",
+                      "profileId": "fioni_purifying_flame_release"
+                    },
+                    {
+                      "agentId": "fioni",
+                      "profileId": "fioni_soul_searching_blaze_release"
+                    }
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": true
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "痛觉残留与刺激游行"
+            },
+            "name": {
+              "zhCN": "影画1｜痛觉残留与刺激游行"
+            },
+            "description": {
+              "zhCN": "进入战场时，菲欧妮获得1点[升变]，在勘域模式中此效果180秒内最多触发一次；\n[灼蚀]状态下的敌人受到属性异常伤害的暴击伤害额外提升25%；\n[燃烧攻击]造成伤害时，[燔焰]的获取效率提升15%。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "fioni-c1-sear-crit-dmg-attribute",
+                "type": "fixed",
+                "stat": "anomalyCritDmg",
+                "value": 25,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementTypes": [
+                    "attribute",
+                    "turbulence",
+                    "release"
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "好奇心害不死猫"
+            },
+            "name": {
+              "zhCN": "影画2｜好奇心害不死猫"
+            },
+            "description": {
+              "zhCN": "菲欧妮对敌人施加[灼烧]效果时，该效果的持续时间提升2秒；\n菲欧妮对[灼蚀]状态下的敌人造成的伤害提升30%。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "fioni-c2-damage",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "value": 30,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                }
+              },
+              {
+                "id": "fioni-c2-burn-duration-attribute",
+                "type": "fixed",
+                "stat": "anomalyDurationBonusSeconds",
+                "mode": "flat",
+                "value": 2,
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "attribute",
+                  "anomalyEffects": [
+                    "burn"
+                  ]
+                }
+              },
+              {
+                "id": "fioni-c2-burn-duration-disorder",
+                "type": "fixed",
+                "stat": "anomalyDurationBonusSeconds",
+                "mode": "flat",
+                "value": 2,
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "disorder",
+                  "anomalyEffects": [
+                    "burn"
+                  ]
+                }
+              },
+              {
+                "id": "fioni-c2-burn-duration-turbulence",
+                "type": "fixed",
+                "stat": "anomalyDurationBonusSeconds",
+                "mode": "flat",
+                "value": 2,
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "turbulence",
+                  "anomalyEffects": [
+                    "burn"
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "禁闭室手记"
+            },
+            "name": {
+              "zhCN": "影画6｜禁闭室手记"
+            },
+            "description": {
+              "zhCN": "菲欧妮无视目标15%全属性伤害抗性；\n菲欧妮发动[强化特殊技：眩焰]时，获得1点[升变]；\n菲欧妮触发的[异放]效果无视敌人40%防御力。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "fioni-c6-all-res-ignore",
+                "type": "fixed",
+                "stat": "allResIgnore",
+                "value": 15,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                }
+              },
+              {
+                "id": "fioni-c6-release-def-ignore",
+                "type": "fixed",
+                "stat": "enemyDefIgnore",
+                "value": 40,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "release"
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "痛觉残留与刺激游行"
+          },
+          "description": {
+            "zhCN": "进入战场时，菲欧妮获得1点[升变]，在勘域模式中此效果180秒内最多触发一次；\n[灼蚀]状态下的敌人受到属性异常伤害的暴击伤害额外提升25%；\n[燃烧攻击]造成伤害时，[燔焰]的获取效率提升15%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "好奇心害不死猫"
+          },
+          "description": {
+            "zhCN": "菲欧妮对敌人施加[灼烧]效果时，该效果的持续时间提升2秒；\n菲欧妮对[灼蚀]状态下的敌人造成的伤害提升30%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "稻草人症候群"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技]技能等级+2\n技能等级输入是最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "生命尽头与冷酷仙境"
+          },
+          "description": {
+            "zhCN": "[终结技：烬火追魂]以及[普通攻击：焚罪]终结一击命中处于异常状态的敌人时，\n额外触发一次[异放]效果，固定结算600%倍率的对应属性的属性异常伤害。\n使用独立600%异放事件手动加入，不自动叠加到默认单次异放；按约定不继承主异放的40%额外暴伤。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "狂欢马戏团"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技]技能等级+2\n技能等级输入是最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "禁闭室手记"
+          },
+          "description": {
+            "zhCN": "菲欧妮无视目标15%全属性伤害抗性；\n菲欧妮发动[强化特殊技：眩焰]时，获得1点[升变]；\n菲欧妮触发的[异放]效果无视敌人40%防御力。"
+          },
+          "modeled": true
+        }
+      ],
+      "coreSkill": {
+        "name": {
+          "zhCN": "涅槃"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：涅槃"
+          },
+          "levels": [
+            {
+              "level": 1,
+              "anomalyProficiencyFlat": 43,
+              "searAnomalyCritDmgPct": 12.5
+            },
+            {
+              "level": 2,
+              "anomalyProficiencyFlat": 50,
+              "searAnomalyCritDmgPct": 14.583333333333334
+            },
+            {
+              "level": 3,
+              "anomalyProficiencyFlat": 57,
+              "searAnomalyCritDmgPct": 16.666666666666668
+            },
+            {
+              "level": 4,
+              "anomalyProficiencyFlat": 64,
+              "searAnomalyCritDmgPct": 18.75
+            },
+            {
+              "level": 5,
+              "anomalyProficiencyFlat": 71,
+              "searAnomalyCritDmgPct": 20.833333333333336
+            },
+            {
+              "level": 6,
+              "anomalyProficiencyFlat": 78,
+              "searAnomalyCritDmgPct": 22.916666666666664
+            },
+            {
+              "level": 7,
+              "anomalyProficiencyFlat": 85,
+              "searAnomalyCritDmgPct": 25
+            }
+          ],
+          "defaultLevelAtCoreSkill": "F"
+        },
+        "sources": []
+      },
+      "anomalyReleaseProfiles": [
+        {
+          "id": "fioni_purifying_flame_release",
+          "name": {
+            "zhCN": "焚罪异放"
+          },
+          "default": true,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "kind": "skillMultiplier",
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "label": {
+              "zhCN": "焚罪异放倍率"
+            }
+          },
+          "releaseSkillRef": {
+            "agentSkillId": "fioni",
+            "categoryId": "basic",
+            "moveId": "basic_purifying_flame",
+            "rowId": "release"
+          }
+        },
+        {
+          "id": "fioni_soul_searching_blaze_release",
+          "name": {
+            "zhCN": "烬火追魂异放"
+          },
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "kind": "skillMultiplier",
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "label": {
+              "zhCN": "烬火追魂异放倍率"
+            }
+          },
+          "releaseSkillRef": {
+            "agentSkillId": "fioni",
+            "categoryId": "chain",
+            "moveId": "chain_soul_searching_blaze",
+            "rowId": "release"
+          }
+        },
+        {
+          "id": "fioni_c4_extra_release",
+          "name": {
+            "zhCN": "影画4额外异放"
+          },
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "kind": "constant",
+            "value": 600,
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "label": {
+              "zhCN": "影画4固定异放倍率"
+            }
+          },
+          "critDmgBonus": 0,
+          "minimumCinemaLevel": 4
+        }
       ],
       "preferredDriveDiscs": {
         "defaultSetIds": [
+          "freedom_blues"
+        ],
+        "defaultTwoPieceSetIds": [
           "phaethons_melody"
         ],
         "mainStatLimits": {
@@ -11286,9 +12014,9 @@
             "atkPct"
           ],
           "5": [
-            "etherDmg",
-            "penRatio",
-            "atkPct"
+            "fireDmg",
+            "atkPct",
+            "penRatio"
           ],
           "6": [
             "anomalyMastery",
@@ -11300,55 +12028,68 @@
         "mode": "anomaly",
         "cinemaLevel": 0,
         "name": {
-          "zhCN": "自身侵蚀异放：4层颤音"
+          "zhCN": "单次焚罪异放"
         },
         "events": [
           {
-            "id": "nangongyu_corruption_release",
+            "id": "fioni_purifying_flame_release",
             "kind": "anomaly",
             "count": 1,
             "stunned": true,
+            "critMode": "expected",
             "settlementType": "release",
-            "anomalyEffect": "corruption",
+            "anomalyEffect": "burn",
             "triggerActorRef": {
-              "agentId": "nangongyu",
-              "profileId": "core_tremolo_4"
+              "agentId": "fioni",
+              "profileId": "fioni_purifying_flame_release"
+            },
+            "releaseSkillRef": {
+              "agentSkillId": "fioni",
+              "categoryId": "basic",
+              "moveId": "basic_purifying_flame",
+              "rowId": "release"
             },
             "anomalySource": {
               "actorRef": {
-                "agentId": "nangongyu"
+                "agentId": "fioni"
               }
             }
           }
         ],
-        "selectedEventId": "nangongyu_corruption_release"
+        "skillLevelsByCategory": {
+          "basic": 12,
+          "dodge": 12,
+          "assist": 12,
+          "special": 12,
+          "chain": 12
+        },
+        "selectedEventId": "fioni_purifying_flame_release"
       },
       "importantSubStats": [
         "anomalyProficiency",
-        "atkPct",
-        "penFlat"
+        "atkPct"
       ],
       "importantPanelStats": [
         "atk",
         "anomalyProficiency",
-        "anomalyMastery",
-        "impact",
-        "penRatio"
+        "anomalyMastery"
       ],
       "hidden": false,
       "sources": [
-        "https://zzz.nanoka.cc/character/1511",
-        "https://static.nanoka.cc/zzz/3.3.4+19304006/zh/character/1511.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/2216/detail?mhy_presentation_style=fullscreen",
+        "https://zzz.nanoka.cc/character/1641",
+        "https://static.nanoka.cc/zzz/3.3.12+19629936/en/character/1641.json "
       ],
+      "officialEntryPageId": 2216,
+      "officialEntryVersion": "1792158014",
       "verification": {
-        "dataVersion": "3.3.4+19304006",
-        "acquiredAt": "2026-10-10",
-        "sourceSha256": "f730215830f8a54eecb4c34bdc5c7d8246e087a8554c817cd0acaf5dd9c84c3c",
-        "basePanel": "L60 excludes core A-F stats; A/C/E each add 12 base mastery, B/D/F each add 25 base ATK.",
-        "releaseAssumption": "Per-stack extra proportion interpreted multiplicatively: base ratio * (1 + n * .25), core tremolo n * .35 at C2+. This convention is explicit; not independently game-tested.",
-        "masteryConversion": "Reads unrounded initial/out-of-combat mastery; source states no cap and no flooring. Combat-only mastery does not increase impact conversion.",
-        "defaultObjective": "One self-sourced corruption Abloom at four tremolo stacks. Not a whole team rotation or automatic stun simulation.",
-        "unsupportedMechanics": "Automatic buildup, stun generation/duration, resource/tremolo transitions and multi-actor disorder source snapshots remain descriptive."
+        "official": "Official structured HoYoWiki entry 2216, revision 1792158014; skill data labeled creative test server.",
+        "nanokaSupplement": "Nanoka 3.3.12+19629936 supplies missing Core Passive A-F values; internal values preserve linear fractions rather than display rounding.",
+        "defaultObjective": "One self-sourced Fire Abloom/Release from Basic Attack: Purifying Flame at Basic level 12 (445%).",
+        "unsupportedMechanics": "Sear lifetime, Pyre/Ascension/Wither and Bloom resource transitions, fatal-damage recovery, automatic 8-second tick scheduling and Ultimate follow-up remain descriptive/manual events.",
+        "masteryPrecision": "Uses unrounded initial mastery; combat-only mastery does not alter Sear CRIT. Linear Core fractions are a user-approved modeling assumption, not measured internal game values.",
+        "acquiredAt": "2026-10-17",
+        "officialEntrySha256": "19a0e2e12c9bcca978039daf972786208cbb6ad73e07df1d2a7aa33fb433dea2"
       }
     },
     {
@@ -11739,7 +12480,7 @@
               "zhCN": "猎鸟技巧"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "从背后攻击命中敌人时，猫又无视目标16%物理伤害抗性；敌方处于失衡状态时，猫又对其的所有攻击均被视为背后攻击。"
             },
@@ -11796,7 +12537,7 @@
               "zhCN": "磨爪"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "发动[强化特殊技]时，猫又的暴击率提升7%，最多叠加2层，持续15秒，每层效果单独结算持续时间。"
             },
@@ -11847,7 +12588,7 @@
               "zhCN": "捕食者血统"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "发动[连携技]或[终结技]时，猫又的暴击伤害提升18%，最多叠加3层，退出接战状态时增益效果结束；猫又击败敌人时，该增益效果直接叠加至层数上限。"
             },
@@ -12275,7 +13016,7 @@
         "critRate",
         "critDmg"
       ],
-      "hidden": false,
+      "hidden": true,
       "sources": [
         "https://zzz.nanoka.cc/character/1021",
         "https://static.nanoka.cc/zzz/3.3.12+19520738/zh/character/1021.json"
@@ -12283,7 +13024,7 @@
       "verification": {
         "dataVersion": "3.3.12+19520738",
         "acquiredAt": "2026-10-13",
-        "level60Stats": "floor(base + published growth * 59 / 10000 + promotion tier 6), excluding core nodes. This matches existing Ellen and Soldier 11 source arithmetic.",
+        "level60Stats": "floor(base + published growth * 59 / 10000 + promotion tier 6), excluding core nodes. This matches existing published source arithmetic.",
         "reference": "User-confirmed 0 Cinema / P6 / core F / final skills 12 / R1 signature; 1 Ultimate + 2 EX + 3 five-hit Basic strings during stun, plus 10 Claw Marks as a 10-second active-hit reference.",
         "buffState": "User-confirmed core damage and Meatball state at full coverage; no default teammates. Catwalk extra ability is disabled until team condition and stacks are specified.",
         "driveDiscs": "User-confirmed all three set Buffs pre-stacked at full coverage; comparison candidates, not a proven best set.",
@@ -12892,7 +13633,7 @@
         "critRate",
         "critDmg"
       ],
-      "hidden": false,
+      "hidden": true,
       "sources": [
         "https://zzz.nanoka.cc/character/1201",
         "https://static.nanoka.cc/zzz/3.3.12+19520738/zh/character/1201.json"
@@ -13102,7 +13843,7 @@
           "scope": "inCombat",
           "defaultChecked": true,
           "description": {
-            "zhCN": "进入牵缠禁制时，暴击率提升12.5%/14.6%/16.7%/18.8%/20.8%/23%/25%；退出后仍保有10秒。默认按已触发状态快照，覆盖率可调，不模拟绑定和换人。"
+            "zhCN": "进入牵缠禁制时，暴击率提升12.5%/14.6%/16.7%/18.8%/20.8%/23%/25%；退出后仍保有10秒。"
           },
           "effects": [
             {
@@ -13135,7 +13876,7 @@
           "scope": "inCombat",
           "defaultChecked": true,
           "description": {
-            "zhCN": "队伍有击破或支援角色时，连携技/终结技增伤30%；局内暴击率达到80%时，指定连携和两种终结技原倍率变为125%。用户确认默认队伍条件满足；80%阈值由当前候选局内面板自动判定，不固定开启，不作用于强化技。当前目录仅录入终结技目标。"
+            "zhCN": "队伍有击破或支援角色时，连携技/终结技增伤30%；局内暴击率达到80%时，连携技：月辉丝·绊和两种终结技原倍率变为125%。"
           },
           "effects": [
             {
@@ -13147,6 +13888,10 @@
               "target": {
                 "kind": "skill",
                 "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  },
                   {
                     "kind": "skillType",
                     "skillType": "ultimate"
@@ -13169,8 +13914,25 @@
                 "kind": "skill",
                 "skillTargets": [
                   {
-                    "kind": "skillType",
-                    "skillType": "ultimate"
+                    "kind": "specific",
+                    "agentSkillId": "evelyn_chevalier",
+                    "categoryId": "chain",
+                    "skillType": "chain",
+                    "moveId": "chain_moonlight_bond"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "evelyn_chevalier",
+                    "categoryId": "chain",
+                    "skillType": "ultimate",
+                    "moveId": "ultimate_nocturne"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "evelyn_chevalier",
+                    "categoryId": "chain",
+                    "skillType": "ultimate",
+                    "moveId": "ultimate_shadow"
                   }
                 ]
               },
@@ -13180,7 +13942,8 @@
                 "unit": "storedPercent",
                 "label": {
                   "zhCN": "局内暴击率"
-                }
+                },
+                "variable": "x"
               },
               "formula": {
                 "expression": "clamp(floor(x / threshold), 0, 1) * rate",
@@ -13190,12 +13953,7 @@
                 },
                 "valueUnit": "storedPercent"
               },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              }
+              "scope": "inCombat"
             }
           ],
           "buffModifiers": []
@@ -13207,29 +13965,19 @@
               "zhCN": "织梦"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
-              "zhCN": "进入战场时，伊芙琳立刻获得1500点喧响值，在勘域模式中此效果180秒内最多触发一次；敌人进入[牵缠禁制]后，将被施加[禁锢]效果，伊芙琳攻击带有[禁锢]效果的敌人时，无视目标12%防御力；伊芙琳发动[特殊技：束裂式·I型]或[强化特殊技：束裂式·终型]时，会将[禁锢]效果扩散给所有被招式命中的敌人，被扩散的[禁锢]效果持续10秒。"
+              "zhCN": "敌人进入[牵缠禁制]后，将被施加[禁锢]效果，伊芙琳攻击带有[禁锢]效果的敌人时，无视目标12%防御力。"
             },
             "effects": [
               {
                 "id": "evelyn-c1-def-ignore",
                 "type": "fixed",
-                "stat": "fireDefIgnore",
+                "stat": "enemyDefIgnore",
                 "value": 12,
                 "mode": "flat",
                 "target": {
-                  "kind": "skill",
-                  "skillTargets": [
-                    {
-                      "kind": "skillType",
-                      "skillType": "ultimate"
-                    },
-                    {
-                      "kind": "skillTag",
-                      "skillTag": "exSpecial"
-                    }
-                  ]
+                  "kind": "default"
                 },
                 "coverage": {
                   "default": 1,
@@ -13237,7 +13985,7 @@
                   "max": 1,
                   "step": 0.1
                 },
-                "condition": "目标已进入禁锢，当前录入招式均为火属性"
+                "condition": "目标已进入禁锢"
               }
             ],
             "buffModifiers": []
@@ -13248,7 +13996,7 @@
               "zhCN": "赴火之舞"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "伊芙琳的攻击力提升15%；伊芙琳发动[普通攻击：绞勒式·I型]或[普通攻击：绞勒式·II型]时，将返还所消耗的[燎火]，25秒内最多触发一次；伊芙琳消耗[燎索点]发动[连携技：月辉丝·绊]时，招式的打断等级提升。"
             },
@@ -13259,7 +14007,7 @@
                 "stat": "atkPct",
                 "value": 15,
                 "mode": "pct",
-                "basis": "baseAtk",
+                "basis": "outOfCombatAtk",
                 "target": {
                   "kind": "default"
                 }
@@ -13268,25 +14016,12 @@
             "buffModifiers": []
           },
           {
-            "cinemaLevel": 3,
-            "cinemaName": {
-              "zhCN": "破茧"
-            },
-            "scope": "inCombat",
-            "defaultChecked": false,
-            "description": {
-              "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2\n使用最终技能等级，不重复加级。"
-            },
-            "effects": [],
-            "buffModifiers": []
-          },
-          {
             "cinemaLevel": 4,
             "cinemaName": {
               "zhCN": "命运的弦音"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
               "zhCN": "发动[连携技]或[终结技]时，伊芙琳立刻获得等同于自身10%生命值上限的护盾，持有该护盾时，伊芙琳的暴击伤害提升40%。"
             },
@@ -13312,19 +14047,6 @@
             "buffModifiers": []
           },
           {
-            "cinemaLevel": 5,
-            "cinemaName": {
-              "zhCN": "丹缕如霞"
-            },
-            "scope": "inCombat",
-            "defaultChecked": false,
-            "description": {
-              "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2\n使用最终技能等级，不重复加级。"
-            },
-            "effects": [],
-            "buffModifiers": []
-          },
-          {
             "cinemaLevel": 6,
             "cinemaName": {
               "zhCN": "光与影的牵绊"
@@ -13337,7 +14059,8 @@
             "effects": [],
             "buffModifiers": []
           }
-        ]
+        ],
+        "skillBuffs": []
       },
       "defaultCalculationConfig": {
         "mode": "single",
@@ -13403,195 +14126,141 @@
         "dataVersion": "3.3.12+19520738",
         "acquiredAt": "2026-10-14",
         "reference": "User confirmed level60, C0, coreF, final skills12, R1 signature. Signature identity corrected to Heartstring Nocturne; Elegant Vanity is a Support weapon.",
-        "scope": "Only two Ultimates and one EX Special with its wrapping/explosion rows. No other move or C6 chain follow-up is automatically added.",
-        "additionalAbility": "User explicitly confirmed the Stun/Support team condition. >=80% final in-combat crit rate yields a 25% base skill multiplier scale bonus only on the imported Ultimate moves.",
+        "scope": "Only one Chain move, two Ultimates and one EX Special with its wrapping/explosion rows. No default rotation, resource follow-up or C6 chain follow-up is automatically added.",
+        "additionalAbility": "User explicitly confirmed the Stun/Support team condition. >=80% final in-combat crit rate yields a 25% base skill multiplier scale bonus only on Chain: Moonlight Bond and the two imported Ultimate moves.",
         "buffs": "Core tether CR and signature 2 Heartstring stacks are condition snapshots; coverage and stacks remain adjustable. No named teammates or unconfirmed team buffs are preloaded.",
         "statBasis": "Level60 stats exclude core nodes; cumulative source core entries are converted to deltas."
       }
     },
     {
-      "id": "pheony",
+      "id": "severian_lowell",
       "name": {
-        "zhCN": "菲欧妮"
+        "zhCN": "赛维里安·洛威尔"
       },
       "rarity": "S",
-      "attribute": "fire",
-      "damageElement": "fire",
-      "specialty": "anomaly",
+      "attribute": "wind",
+      "damageElement": "wind",
+      "specialty": "attack",
       "attackTypes": [
         "slash"
       ],
-      "faction": "坎卜斯黑枝",
+      "faction": "都市秩序部",
       "images": {
-        "portrait": "/assets/agents/pheony.webp",
-        "source": "https://static.nanoka.cc/assets/zzz/IconRole1641.webp"
+        "portrait": "/assets/agents/severian_lowell.png",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2217/detail?mhy_presentation_style=fullscreen"
       },
       "level60": {
-        "hpBase": 7674,
-        "atkBase": 797,
-        "defBase": 612,
+        "hpBase": 7826,
+        "atkBase": 858,
+        "defBase": 606,
         "critRate": 5,
         "critDmg": 50,
-        "impact": 86,
-        "anomalyProficiency": 116,
-        "anomalyMastery": 118,
+        "impact": 94,
+        "anomalyProficiency": 90,
+        "anomalyMastery": 91,
         "energyRegen": 120,
         "penRatio": 0
       },
       "combatBuffs": {
         "corePassive": {
           "scope": "inCombat",
-          "defaultChecked": true,
           "name": {
-            "zhCN": "核心被动：涅槃"
+            "zhCN": "核心被动：风回无终"
           },
           "description": {
-            "zhCN": "菲欧妮的异常精通提升43/50/57/64/71/78/85点；队伍中任意角色对敌人造成属性异常伤害时施加[灼蚀]。灼蚀目标受到属性异常伤害时有概率暴击，基础暴击率30%，暴击伤害12.5%/14.6%/16.7%/18.8%/20.8%/22.9%/25%；菲欧妮初始异常掌控超过155点时，每点额外提升0.7%异常暴击率，255点达到上限。灼蚀状态和资源循环按目标事件手动表达。"
+            "zhCN": "核心被动：风回无终\n赛维里安的暴击伤害提升30%/35%/40%/45%/50%/55%/60%，造成的伤害提升12.5%/14.6%/16.7%/18.8%/20.8%/22.9%/25%，若队伍中存在其他风属性角色则伤害额外提升15%/17.5%/20%/22.5%/25%/27.5%/30%；\n赛维里安通过固定招式命中敌人或触发极限闪避时，会获得[流息]，[流息]上限为150点；\n当[流息]达到100点时，长按可以消耗100点[流息]发动[普通攻击：苍风影猎]。"
           },
           "effects": [
             {
-              "id": "pheony-core-anomaly-proficiency",
+              "id": "severian-core-crit-dmg",
               "type": "fixed",
-              "stat": "anomalyProficiency",
-              "value": 43,
+              "stat": "critDmg",
+              "value": 30,
               "mode": "flat",
               "target": {
                 "kind": "default"
               },
               "valueSource": {
                 "kind": "corePassiveScaling",
-                "field": "anomalyProficiencyFlat"
+                "field": "critDmgPct"
               }
             },
             {
-              "id": "pheony-anomaly-crit-rate",
-              "type": "formula",
-              "scope": "inCombat",
-              "stat": "anomalyCritRate",
-              "mode": "flat",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "attribute"
-              },
-              "source": {
-                "kind": "outOfCombatStat",
-                "stat": "anomalyMastery",
-                "unit": "storedValue",
-                "label": {
-                  "zhCN": "菲欧妮初始异常掌控（局外面板）"
-                },
-                "variable": "x"
-              },
-              "formula": {
-                "expression": "clamp(30 + max(x - 155, 0) * 0.7, 0, 100)",
-                "valueUnit": "storedPercent"
-              }
-            },
-            {
-              "id": "pheony-core-anomaly-crit-dmg",
+              "id": "severian-core-dmg",
               "type": "fixed",
-              "stat": "anomalyCritDmg",
+              "stat": "dmgBonus",
               "value": 12.5,
               "mode": "flat",
               "target": {
-                "kind": "anomaly",
-                "settlementType": "attribute"
+                "kind": "default"
               },
               "valueSource": {
                 "kind": "corePassiveScaling",
-                "field": "anomalyCritDmgPct"
+                "field": "dmgBonusPct"
               }
             },
             {
-              "id": "pheony-release-crit-rate",
-              "type": "formula",
-              "scope": "inCombat",
-              "stat": "anomalyCritRate",
-              "mode": "flat",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "release"
-              },
-              "source": {
-                "kind": "outOfCombatStat",
-                "stat": "anomalyMastery",
-                "unit": "storedValue",
-                "label": {
-                  "zhCN": "菲欧妮初始异常掌控（局外面板）"
-                },
-                "variable": "x"
-              },
-              "formula": {
-                "expression": "clamp(30 + max(x - 155, 0) * 0.7, 0, 100)",
-                "valueUnit": "storedPercent"
-              }
-            },
-            {
-              "id": "pheony-core-anomaly-crit-dmg-release",
+              "id": "severian-core-wind-dmg",
               "type": "fixed",
-              "stat": "anomalyCritDmg",
-              "value": 12.5,
+              "stat": "dmgBonus",
+              "value": 15,
               "mode": "flat",
+              "condition": "队伍中存在其他风属性角色",
               "target": {
-                "kind": "anomaly",
-                "settlementType": "release"
+                "kind": "default"
               },
               "valueSource": {
                 "kind": "corePassiveScaling",
-                "field": "anomalyCritDmgPct"
+                "field": "windTeammateDmgBonusPct"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
               }
             }
           ],
-          "buffModifiers": [],
-          "mechanics": {
-            "anomalyCritRateThreshold": 155,
-            "anomalyCritRateCapMastery": 255,
-            "anomalyCritRatePerMasteryPct": 0.7,
-            "scorchIntervalSeconds": 8,
-            "scorchDamagePctByCoreLevel": [
-              25,
-              29,
-              33,
-              38,
-              42,
-              46,
-              50
-            ]
-          }
+          "buffModifiers": []
         },
         "additionalAbility": {
           "scope": "inCombat",
-          "defaultChecked": true,
           "name": {
-            "zhCN": "额外能力：黑枝王牌"
+            "zhCN": "额外能力：最优编配"
           },
           "description": {
-            "zhCN": "队伍中存在其他异常角色或同阵营角色时，灼蚀状态下敌人受到属性异常伤害的暴击伤害提升15%。"
+            "zhCN": "额外能力：最优编配\n队伍中存在[支援]、[击破]或与自身阵营相同的角色时触发：\n赛维里安每拥有1%暴击率，会使自身的攻击力提升8.5点，最多计入100%暴击率。"
           },
           "effects": [
             {
-              "id": "pheony-additional-anomaly-crit-dmg",
-              "type": "fixed",
-              "stat": "anomalyCritDmg",
-              "value": 15,
+              "id": "severian-additional-crit-to-atk",
+              "type": "formula",
+              "stat": "atkFlat",
               "mode": "flat",
               "target": {
-                "kind": "anomaly",
-                "settlementType": "attribute"
+                "kind": "default"
               },
-              "condition": "队伍中存在其他异常角色或同阵营角色"
-            },
-            {
-              "id": "pheony-additional-anomaly-crit-dmg-release",
-              "type": "fixed",
-              "stat": "anomalyCritDmg",
-              "value": 15,
-              "mode": "flat",
-              "target": {
-                "kind": "anomaly",
-                "settlementType": "release"
+              "source": {
+                "kind": "inCombatStat",
+                "stat": "critRate",
+                "unit": "storedPercent",
+                "label": {
+                  "zhCN": "局内暴击率"
+                },
+                "variable": "x"
               },
-              "condition": "队伍中存在其他异常角色或同阵营角色"
+              "formula": {
+                "expression": "min(max(x, 0), 100) * 8.5",
+                "valueUnit": "storedValue"
+              },
+              "condition": "队伍中存在支援、击破或同阵营角色",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              },
+              "scope": "inCombat"
             }
           ],
           "buffModifiers": []
@@ -13600,34 +14269,22 @@
           {
             "cinemaLevel": 1,
             "cinemaName": {
-              "zhCN": "痛觉残留与刺激游行"
+              "zhCN": "双份浓缩"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
-              "zhCN": "进入战场获得1点升变；灼蚀目标受到属性异常伤害的暴击伤害额外提升25%；燃烧攻击获得燔焰效率提升15%。"
+              "zhCN": "赛维里安释放[连携技]累积的[流息]值提升至50点；\n赛维里安通过[登场技：清场时刻]入场时，会将招式替换为[连携技]，该招式入场类型不会被改变，且视为非重击，此效果60秒最多生效一次；\n赛维里安每次释放[普通攻击：苍风影猎]会获得1层[凭风]效果；\n赛维里安的攻击命中目标时无视目标15%的风属性抗性。"
             },
             "effects": [
               {
-                "id": "pheony-c1-anomaly-crit-dmg",
+                "id": "severian-c1-wind-res-ignore",
                 "type": "fixed",
-                "stat": "anomalyCritDmg",
-                "value": 25,
+                "stat": "windResIgnore",
+                "value": 15,
                 "mode": "flat",
                 "target": {
-                  "kind": "anomaly",
-                  "settlementType": "attribute"
-                }
-              },
-              {
-                "id": "pheony-c1-anomaly-crit-dmg-release",
-                "type": "fixed",
-                "stat": "anomalyCritDmg",
-                "value": 25,
-                "mode": "flat",
-                "target": {
-                  "kind": "anomaly",
-                  "settlementType": "release"
+                  "kind": "default"
                 }
               }
             ],
@@ -13636,51 +14293,31 @@
           {
             "cinemaLevel": 2,
             "cinemaName": {
-              "zhCN": "好奇心害不死猫"
+              "zhCN": "理性的缰绳"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
-              "zhCN": "灼烧持续时间提升2秒；菲欧妮对灼蚀目标造成的伤害提升30%。"
+              "zhCN": "赛维里安进入战场时回复150点[流息]，在勘域模式中此效果180秒内最多触发一次；\n赛维里安触发[极限闪避]时或释放[普通攻击：苍风影猎]时，使自身穿透率提升20%，持续25秒。"
             },
             "effects": [
               {
-                "id": "pheony-c2-scorched-damage",
+                "id": "severian-c2-pen",
                 "type": "fixed",
-                "stat": "dmgBonus",
-                "value": 30,
+                "stat": "penRatio",
+                "value": 20,
                 "mode": "flat",
                 "target": {
                   "kind": "default"
-                }
-              },
-              {
-                "id": "pheony-c2-burn-duration-attribute",
-                "type": "fixed",
-                "stat": "anomalyDurationBonusSeconds",
-                "value": 2,
-                "mode": "flat",
-                "target": {
-                  "kind": "anomaly",
-                  "settlementType": "attribute",
-                  "anomalyEffects": [
-                    "burn"
-                  ]
-                }
-              },
-              {
-                "id": "pheony-c2-burn-duration-disorder",
-                "type": "fixed",
-                "stat": "anomalyDurationBonusSeconds",
-                "value": 2,
-                "mode": "flat",
-                "target": {
-                  "kind": "anomaly",
-                  "settlementType": "disorder",
-                  "anomalyEffects": [
-                    "burn"
-                  ]
-                }
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                },
+                "durationSeconds": 25,
+                "condition": "触发极限闪避或释放普通攻击：苍风影猎"
               }
             ],
             "buffModifiers": []
@@ -13688,46 +14325,107 @@
           {
             "cinemaLevel": 4,
             "cinemaName": {
-              "zhCN": "生命尽头与冷酷仙境"
+              "zhCN": "光与影的界限"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
-              "zhCN": "烬火追魂和普通攻击：焚罪终结一击命中异常状态敌人时，额外触发固定600%倍率的对应属性异放。"
+              "zhCN": "赛维里安进入战斗或换入前场时使自身攻击力提升10%，持续30秒，重复触发时刷新持续时间；\n赛维里安释放[普通攻击：烈旋]或释放[普通攻击：苍风影猎]时，提升自身10%喧响值获取效率，持续15秒。"
             },
-            "effects": [],
+            "effects": [
+              {
+                "id": "severian-c4-atk",
+                "type": "fixed",
+                "stat": "atkPct",
+                "value": 10,
+                "mode": "pct",
+                "basis": "outOfCombatAtk",
+                "target": {
+                  "kind": "default"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                },
+                "durationSeconds": 30,
+                "condition": "进入战斗或换入前场"
+              }
+            ],
             "buffModifiers": []
           },
           {
             "cinemaLevel": 6,
             "cinemaName": {
-              "zhCN": "禁闭室手记"
+              "zhCN": "在一颗小星星下"
             },
             "scope": "inCombat",
-            "defaultChecked": true,
+            "defaultChecked": false,
             "description": {
-              "zhCN": "菲欧妮无视目标15%全属性伤害抗性；发动强化特殊技：眩焰时获得升变；菲欧妮触发的异放无视敌人40%防御力。"
+              "zhCN": "赛维里安的[流息]上限提升至180，进入战场时回复的流息提升至180点；\n[普通攻击：苍风影猎]最后一击额外伤害倍率固定提升350%；\n[普通攻击：苍风影猎]最后一击释放时获得[风起]效果：每秒积累5点[流息]，持续5秒，重复触发时刷新持续时间。"
             },
             "effects": [
               {
-                "id": "pheony-c6-res-ignore",
+                "id": "severian-c6-shadow-hunt-final-hit",
                 "type": "fixed",
-                "stat": "allResIgnore",
-                "value": 15,
+                "stat": "skillMultiplierBonus",
+                "value": 350,
                 "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "severian_lowell",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_move_3",
+                      "rowId": "row_1"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "skillBuffs": [
+          {
+            "id": "imbuement",
+            "source": {
+              "zhCN": "异常效果"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "name": {
+              "zhCN": "浸染"
+            },
+            "description": {
+              "zhCN": "敌人处于风化状态时，队伍中角色首次对其造成其他属性伤害，形成对应属性的浸染：对应造成的直伤获得10%独立乘区加成；不作用于属性异常、紊乱、极性紊乱、乱流、异放及耀变等异常伤害。"
+            },
+            "effects": [
+              {
+                "id": "severian-imbuement",
+                "type": "fixed",
+                "stat": "imbuementDmgBonus",
+                "value": 10,
+                "mode": "flat",
+                "condition": "敌人处于风化状态且队伍首次造成非风属性伤害形成浸染",
                 "target": {
                   "kind": "default"
-                }
-              },
-              {
-                "id": "pheony-c6-release-def-ignore",
-                "type": "fixed",
-                "stat": "enemyDefIgnore",
-                "value": 40,
-                "mode": "flat",
-                "target": {
-                  "kind": "anomaly",
-                  "settlementType": "release"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
                 }
               }
             ],
@@ -13737,7 +14435,7 @@
       },
       "coreSkill": {
         "name": {
-          "zhCN": "涅槃"
+          "zhCN": "风回无终"
         },
         "defaultLevel": "F",
         "maxLevel": "F",
@@ -13747,8 +14445,8 @@
             "label": "强化A",
             "stats": [
               {
-                "stat": "anomalyMasteryFlat",
-                "value": 12,
+                "stat": "critDmg",
+                "value": 9.6,
                 "mode": "flat",
                 "target": "panel"
               }
@@ -13783,8 +14481,8 @@
             "label": "强化C",
             "stats": [
               {
-                "stat": "anomalyMasteryFlat",
-                "value": 12,
+                "stat": "critDmg",
+                "value": 9.6,
                 "mode": "flat",
                 "target": "panel"
               }
@@ -13819,8 +14517,8 @@
             "label": "强化E",
             "stats": [
               {
-                "stat": "anomalyMasteryFlat",
-                "value": 12,
+                "stat": "critDmg",
+                "value": 9.6,
                 "mode": "flat",
                 "target": "panel"
               }
@@ -13853,534 +14551,981 @@
         ],
         "corePassiveScaling": {
           "name": {
-            "zhCN": "核心被动：涅槃"
+            "zhCN": "核心被动：风回无终"
           },
           "levels": [
             {
               "level": 1,
-              "coreSkillLevel": "initial",
-              "anomalyProficiencyFlat": 43,
-              "anomalyCritDmgPct": 12.5,
-              "scorchDamagePct": 25
+              "critDmgPct": 30,
+              "dmgBonusPct": 12.5,
+              "windTeammateDmgBonusPct": 15
             },
             {
               "level": 2,
-              "coreSkillLevel": "A",
-              "anomalyProficiencyFlat": 50,
-              "anomalyCritDmgPct": 14.6,
-              "scorchDamagePct": 29
+              "critDmgPct": 35,
+              "dmgBonusPct": 14.6,
+              "windTeammateDmgBonusPct": 17.5
             },
             {
               "level": 3,
-              "coreSkillLevel": "B",
-              "anomalyProficiencyFlat": 57,
-              "anomalyCritDmgPct": 16.7,
-              "scorchDamagePct": 33
+              "critDmgPct": 40,
+              "dmgBonusPct": 16.7,
+              "windTeammateDmgBonusPct": 20
             },
             {
               "level": 4,
-              "coreSkillLevel": "C",
-              "anomalyProficiencyFlat": 64,
-              "anomalyCritDmgPct": 18.8,
-              "scorchDamagePct": 38
+              "critDmgPct": 45,
+              "dmgBonusPct": 18.8,
+              "windTeammateDmgBonusPct": 22.5
             },
             {
               "level": 5,
-              "coreSkillLevel": "D",
-              "anomalyProficiencyFlat": 71,
-              "anomalyCritDmgPct": 20.8,
-              "scorchDamagePct": 42
+              "critDmgPct": 50,
+              "dmgBonusPct": 20.8,
+              "windTeammateDmgBonusPct": 25
             },
             {
               "level": 6,
-              "coreSkillLevel": "E",
-              "anomalyProficiencyFlat": 78,
-              "anomalyCritDmgPct": 22.9,
-              "scorchDamagePct": 46
+              "critDmgPct": 55,
+              "dmgBonusPct": 22.9,
+              "windTeammateDmgBonusPct": 27.5
             },
             {
               "level": 7,
-              "coreSkillLevel": "F",
-              "anomalyProficiencyFlat": 85,
-              "anomalyCritDmgPct": 25,
-              "scorchDamagePct": 50
+              "critDmgPct": 60,
+              "dmgBonusPct": 25,
+              "windTeammateDmgBonusPct": 30
             }
           ],
           "defaultLevelAtCoreSkill": "F"
         },
         "sources": [
-          "https://static.nanoka.cc/zzz/3.3.12+19566749/zh/character/1641.json"
+          "https://baike.mihoyo.com/zzz/wiki/content/2217/detail?mhy_presentation_style=fullscreen",
+          "https://zzz.nanoka.cc/character/1631"
+        ]
+      },
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "zzz_wiki_1552"
         ],
-        "verification": {
-          "scaling": "Nanoka passive levels 1-7: anomaly proficiency 43/50/57/64/71/78/85, anomaly crit damage 12.5/14.6/16.7/18.8/20.8/22.9/25%, scorch tick 25/29/33/38/42/46/50% ATK."
+        "mainStatLimits": {
+          "4": [
+            "critRate",
+            "critDmg",
+            "atkPct"
+          ],
+          "5": [
+            "windDmg",
+            "atkPct",
+            "penRatio"
+          ],
+          "6": [
+            "atkPct"
+          ]
         }
       },
-      "anomalyReleaseProfiles": [
-        {
-          "id": "basic_final_release",
-          "name": {
-            "zhCN": "普通攻击：焚罪异放"
-          },
-          "default": true,
-          "supportedElements": [
-            "ether",
-            "electric",
-            "fire",
-            "physical",
-            "ice",
-            "wind"
-          ],
-          "resultMode": "originalAnomalyRatio",
-          "expression": {
-            "value": 445,
-            "unit": "percent",
-            "label": {
-              "zhCN": "焚罪异放倍率"
-            },
-            "kind": "constant",
-            "whiteBoxRole": "conversionSource",
-            "skillCategoryId": "basic",
-            "skillValues": [
-              225,
-              245,
-              265,
-              285,
-              305,
-              325,
-              345,
-              365,
-              385,
-              405,
-              425,
-              445,
-              465,
-              485,
-              505,
-              525
-            ]
-          },
-          "critDmgBonusPct": 40
-        },
-        {
-          "id": "soul_fire_release",
-          "name": {
-            "zhCN": "烬火追魂异放"
-          },
-          "supportedElements": [
-            "ether",
-            "electric",
-            "fire",
-            "physical",
-            "ice",
-            "wind"
-          ],
-          "resultMode": "originalAnomalyRatio",
-          "expression": {
-            "value": 597,
-            "unit": "percent",
-            "label": {
-              "zhCN": "烬火追魂异放倍率"
-            },
-            "kind": "constant",
-            "whiteBoxRole": "conversionSource",
-            "skillCategoryId": "chain",
-            "skillValues": [
-              300,
-              327,
-              354,
-              381,
-              408,
-              435,
-              462,
-              489,
-              516,
-              543,
-              570,
-              597,
-              624,
-              651,
-              678,
-              705
-            ]
-          },
-          "critDmgBonusPct": 40
-        },
-        {
-          "id": "potential_fixed_release",
-          "name": {
-            "zhCN": "4影额外异放"
-          },
-          "supportedElements": [
-            "ether",
-            "electric",
-            "fire",
-            "physical",
-            "ice",
-            "wind"
-          ],
-          "resultMode": "fixedAnomalyMultiplier",
-          "expression": {
-            "value": 600,
-            "unit": "percent",
-            "label": {
-              "zhCN": "4影固定异放倍率"
-            },
-            "kind": "constant",
-            "whiteBoxRole": "conversionSource"
-          },
-          "minCinemaLevel": 4
-        }
-      ],
-      "skillGroups": [
-        {
-          "id": "basic_full",
-          "name": {
-            "zhCN": "裁生：四段普攻"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "basic-1",
-              "kind": "direct",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "pheony",
-                "categoryId": "basic",
-                "moveId": "basic_execution",
-                "rowId": "1_damage"
-              }
-            },
-            {
-              "id": "basic-2",
-              "kind": "direct",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "pheony",
-                "categoryId": "basic",
-                "moveId": "basic_execution",
-                "rowId": "2_damage"
-              }
-            },
-            {
-              "id": "basic-3",
-              "kind": "direct",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "pheony",
-                "categoryId": "basic",
-                "moveId": "basic_execution",
-                "rowId": "3_damage"
-              }
-            },
-            {
-              "id": "basic-4",
-              "kind": "direct",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "pheony",
-                "categoryId": "basic",
-                "moveId": "basic_execution",
-                "rowId": "4_damage"
-              }
-            }
-          ]
-        },
-        {
-          "id": "ex_cycle",
-          "name": {
-            "zhCN": "强化特殊技：眩焰＋坠阳"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "ex-1",
-              "kind": "direct",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "pheony",
-                "categoryId": "special",
-                "moveId": "ex_blazing_spin",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "ex-2",
-              "kind": "direct",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "pheony",
-                "categoryId": "special",
-                "moveId": "ex_sunfall",
-                "rowId": "damage"
-              }
-            }
-          ]
-        }
-      ],
       "defaultCalculationConfig": {
         "mode": "custom",
         "cinemaLevel": 0,
         "name": {
-          "zhCN": "焚罪＋异放（默认）"
+          "zhCN": "0影2强普2连携1大招1强特"
         },
         "events": [
           {
-            "id": "pheony_basic_final",
+            "id": "severian_basic_move_3",
+            "kind": "direct",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "severian_lowell",
+              "categoryId": "basic",
+              "moveId": "basic_move_3",
+              "rowId": "row_1"
+            }
+          },
+          {
+            "id": "severian_chain_move_1",
+            "kind": "direct",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "severian_lowell",
+              "categoryId": "chain",
+              "moveId": "chain_move_1",
+              "rowId": "row_1"
+            }
+          },
+          {
+            "id": "severian_chain_move_2",
             "kind": "direct",
             "count": 1,
             "stunned": true,
             "critMode": "expected",
             "skillRef": {
-              "agentSkillId": "pheony",
-              "categoryId": "basic",
-              "moveId": "basic_final",
-              "rowId": "damage"
+              "agentSkillId": "severian_lowell",
+              "categoryId": "chain",
+              "moveId": "chain_move_2",
+              "rowId": "row_1"
             }
           },
           {
-            "id": "pheony_basic_release",
-            "kind": "anomaly",
+            "id": "severian_special_move_2",
+            "kind": "direct",
             "count": 1,
             "stunned": true,
             "critMode": "expected",
-            "settlementType": "release",
-            "anomalyEffect": "burn",
-            "triggerActorRef": {
-              "agentId": "pheony",
-              "profileId": "basic_final_release"
-            },
-            "anomalySource": {
-              "actorRef": {
-                "agentId": "pheony"
-              }
+            "skillRef": {
+              "agentSkillId": "severian_lowell",
+              "categoryId": "special",
+              "moveId": "special_move_2",
+              "rowId": "row_1"
             }
           }
         ],
-        "selectedEventId": "pheony_basic_final",
-        "variants": [
-          {
-            "mode": "custom",
-            "cinemaLevel": 3,
-            "name": {
-              "zhCN": "3影焚罪＋异放"
-            },
-            "events": [
-              {
-                "id": "pheony_basic_final",
-                "kind": "direct",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "skillRef": {
-                  "agentSkillId": "pheony",
-                  "categoryId": "basic",
-                  "moveId": "basic_final",
-                  "rowId": "damage"
-                }
-              },
-              {
-                "id": "pheony_basic_release",
-                "kind": "anomaly",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "settlementType": "release",
-                "anomalyEffect": "burn",
-                "triggerActorRef": {
-                  "agentId": "pheony",
-                  "profileId": "basic_final_release"
-                },
-                "anomalySource": {
-                  "actorRef": {
-                    "agentId": "pheony"
-                  }
-                }
-              }
-            ],
-            "selectedEventId": "pheony_basic_final",
-            "skillLevelsByCategory": {
-              "basic": 14,
-              "dodge": 14,
-              "assist": 14,
-              "special": 14,
-              "chain": 14
-            }
+        "selectedEventId": "severian_basic_move_3"
+      },
+      "skillGroups": [
+        {
+          "id": "gale_edge_sequence",
+          "name": {
+            "zhCN": "疾锋1至4段（不含第四段极限闪避分支）"
           },
-          {
-            "mode": "custom",
-            "cinemaLevel": 4,
-            "name": {
-              "zhCN": "4影焚罪＋双异放"
-            },
-            "events": [
-              {
-                "id": "pheony_basic_final",
-                "kind": "direct",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "skillRef": {
-                  "agentSkillId": "pheony",
-                  "categoryId": "basic",
-                  "moveId": "basic_final",
-                  "rowId": "damage"
-                }
-              },
-              {
-                "id": "pheony_basic_release",
-                "kind": "anomaly",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "settlementType": "release",
-                "anomalyEffect": "burn",
-                "triggerActorRef": {
-                  "agentId": "pheony",
-                  "profileId": "basic_final_release"
-                },
-                "anomalySource": {
-                  "actorRef": {
-                    "agentId": "pheony"
-                  }
-                }
-              },
-              {
-                "id": "pheony_p4_release",
-                "kind": "anomaly",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "settlementType": "release",
-                "anomalyEffect": "burn",
-                "triggerActorRef": {
-                  "agentId": "pheony",
-                  "profileId": "potential_fixed_release"
-                },
-                "anomalySource": {
-                  "actorRef": {
-                    "agentId": "pheony"
-                  }
-                }
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "gale-edge-1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "severian_lowell",
+                "categoryId": "basic",
+                "moveId": "basic_move_1",
+                "rowId": "row_1"
               }
-            ],
-            "selectedEventId": "pheony_basic_final",
-            "skillLevelsByCategory": {
-              "basic": 14,
-              "dodge": 14,
-              "assist": 14,
-              "special": 14,
-              "chain": 14
-            }
-          },
-          {
-            "mode": "custom",
-            "cinemaLevel": 5,
-            "name": {
-              "zhCN": "5影焚罪＋双异放"
             },
-            "events": [
-              {
-                "id": "pheony_basic_final",
-                "kind": "direct",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "skillRef": {
-                  "agentSkillId": "pheony",
-                  "categoryId": "basic",
-                  "moveId": "basic_final",
-                  "rowId": "damage"
-                }
-              },
-              {
-                "id": "pheony_basic_release",
-                "kind": "anomaly",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "settlementType": "release",
-                "anomalyEffect": "burn",
-                "triggerActorRef": {
-                  "agentId": "pheony",
-                  "profileId": "basic_final_release"
-                },
-                "anomalySource": {
-                  "actorRef": {
-                    "agentId": "pheony"
-                  }
-                }
-              },
-              {
-                "id": "pheony_p4_release",
-                "kind": "anomaly",
-                "count": 1,
-                "stunned": true,
-                "critMode": "expected",
-                "settlementType": "release",
-                "anomalyEffect": "burn",
-                "triggerActorRef": {
-                  "agentId": "pheony",
-                  "profileId": "potential_fixed_release"
-                },
-                "anomalySource": {
-                  "actorRef": {
-                    "agentId": "pheony"
-                  }
-                }
+            {
+              "id": "gale-edge-2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "severian_lowell",
+                "categoryId": "basic",
+                "moveId": "basic_move_1",
+                "rowId": "damage_2"
               }
-            ],
-            "selectedEventId": "pheony_basic_final",
-            "skillLevelsByCategory": {
-              "basic": 16,
-              "dodge": 16,
-              "assist": 16,
-              "special": 16,
-              "chain": 16
+            },
+            {
+              "id": "gale-edge-3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "severian_lowell",
+                "categoryId": "basic",
+                "moveId": "basic_move_1",
+                "rowId": "damage_3"
+              }
+            },
+            {
+              "id": "gale-edge-4",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "severian_lowell",
+                "categoryId": "basic",
+                "moveId": "basic_move_1",
+                "rowId": "damage_4"
+              }
             }
-          }
-        ],
-        "skillLevelsByCategory": {
-          "basic": 12,
-          "dodge": 12,
-          "assist": 12,
-          "special": 12,
-          "chain": 12
+          ]
         }
+      ],
+      "importantSubStats": [
+        "critRate",
+        "critDmg",
+        "atkPct",
+        "penFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "critRate",
+        "critDmg"
+      ],
+      "hidden": false,
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/2217/detail?mhy_presentation_style=fullscreen",
+        "https://zzz.nanoka.cc/character/1631"
+      ],
+      "verification": {
+        "officialEntryPageId": 2217,
+        "officialEntryVersion": "1794906819",
+        "level60Stats": "Nanoka 3.4.3+20291004角色1631，60级不含核心节点；A–F单独累计75基础攻击、28.8%暴伤。",
+        "acquiredAt": "2026-11-18",
+        "unsupportedMechanics": [
+          "流息、烁影、凭风、风起及自动闪避/无敌帧、喧响、计时器不模拟",
+          "未公开苍风影猎末击基础倍率：只支持完整招式及末击固定倍率加算"
+        ],
+        "modelingNotes": "docs/characters/severian_lowell.md",
+        "defaultObjective": "按用户要求创建0影默认循环：2次苍风影猎、2次连携技：冽刃收割、1次终结技：戮灭的风灾、1次强化特殊技：瞬风裂毁；期望暴击且按失衡状态，不模拟流息资源；不新增技能组和默认队友。",
+        "recommendation": "套装采用Nanoka fairy_recommend.slot4/slot2；保留维护主词条候选，忽略来源中不合法盘位属性。"
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "双份浓缩"
+          },
+          "description": {
+            "zhCN": "赛维里安释放[连携技]累积的[流息]值提升至50点；\n赛维里安通过[登场技：清场时刻]入场时，会将招式替换为[连携技]，该招式入场类型不会被改变，且视为非重击，此效果60秒最多生效一次；\n赛维里安每次释放[普通攻击：苍风影猎]会获得1层[凭风]效果；\n赛维里安的攻击命中目标时无视目标15%的风属性抗性。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "理性的缰绳"
+          },
+          "description": {
+            "zhCN": "赛维里安进入战场时回复150点[流息]，在勘域模式中此效果180秒内最多触发一次；\n赛维里安触发[极限闪避]时或释放[普通攻击：苍风影猎]时，使自身穿透率提升20%，持续25秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "最后一盏灯"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "光与影的界限"
+          },
+          "description": {
+            "zhCN": "赛维里安进入战斗或换入前场时使自身攻击力提升10%，持续30秒，重复触发时刷新持续时间；\n赛维里安释放[普通攻击：烈旋]或释放[普通攻击：苍风影猎]时，提升自身10%喧响值获取效率，持续15秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "非零度的心"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "在一颗小星星下"
+          },
+          "description": {
+            "zhCN": "赛维里安的[流息]上限提升至180，进入战场时回复的流息提升至180点；\n[普通攻击：苍风影猎]最后一击额外伤害倍率固定提升350%；\n[普通攻击：苍风影猎]最后一击释放时获得[风起]效果：每秒积累5点[流息]，持续5秒，重复触发时刷新持续时间。"
+          },
+          "modeled": true
+        }
+      ]
+    },
+    {
+      "id": "burnice_white",
+      "name": {
+        "zhCN": "柏妮思·怀特"
+      },
+      "rarity": "S",
+      "attribute": "fire",
+      "damageElement": "fire",
+      "specialty": "anomaly",
+      "attackTypes": [
+        "pierce"
+      ],
+      "faction": "卡吕冬之子",
+      "images": {
+        "portrait": "/assets/agents/burnice_white.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/10/08/76099754/c00700f00787444df5c7de8b09d81766_3155659045192705400.png"
+      },
+      "level60": {
+        "hpBase": 7368,
+        "atkBase": 788,
+        "defBase": 600,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 83,
+        "anomalyProficiency": 120,
+        "anomalyMastery": 118,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：燃油特调"
+          },
+          "description": {
+            "zhCN": "柏妮思消耗能量值时，会为自身累积[燃点]，最多累积100点；每消耗1点能量值，能够累积1.4点[燃点]，当[燃点]累积至50点时，柏妮思将进入[燃油特调]状态，直到[燃点]耗尽；进入战场时，柏妮思立刻累积100点[燃点]。\n[燃油特调]状态下，柏妮思的[普通攻击：炽焰搅拌式]、[强化特殊技：灼热摇荡法]、[强化特殊技：灼热摇荡法·双份]、[连携技：燃油熔焰]或[终结技：纵享盛焰]命中敌人时，将对目标施加[灼伤]效果，直到柏妮思退出[燃油特调]状态；队伍中其他角色攻击命中处于[灼伤]状态下的敌人时，会触发[余烬]效果，消耗8点[燃点]，对目标造成等同于柏妮思175%/205%/235%/262%/290%/320%/350%攻击力的火属性伤害并累积火属性异常积蓄值，1.5秒内最多触发一次；每拥有10点异常精通，[余烬]效果造成的伤害提升1%，最多提升30%；[余烬]效果造成的伤害被视为[支援攻击]伤害。\n潜能觉醒：沸点派对（P2-P6）：初始能量自动回复达到1.8后，每多0.1点令异常掌控提升1/1.3/1.6/2/2.5点（最多25点）、造成的伤害提升1%/1.25%/1.5%/1.75%/2%（最多20%），[余烬]触发间隔降低至1.35秒。"
+          },
+          "effects": [
+            {
+              "id": "burnice-afterburn-proficiency",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "burnice_white",
+                    "categoryId": "core_skill",
+                    "skillType": "core_skill",
+                    "moveId": "core_afterburn",
+                    "rowId": "damage"
+                  }
+                ]
+              },
+              "source": {
+                "kind": "inCombatStat",
+                "stat": "anomalyProficiency",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "局内异常精通"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "clamp(floor(max(x, 0) / 10) * 1, 0, 30)",
+                "valueUnit": "storedPercent"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "burnice-potential-anomaly-mastery",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "anomalyMasteryFlat",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "requirement": {
+                "minPotentialLevel": 2
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "energyRegen",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "柏妮思初始能量自动回复"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "clamp(floor(max(x - 1.8, 0) * 10 + 0.0001) * rate, 0, 25)",
+                "parameters": {
+                  "rate": 0
+                },
+                "parameterSources": {
+                  "rate": {
+                    "kind": "potentialVisionScaling",
+                    "field": "potentialMasteryPerTenth"
+                  }
+                },
+                "valueUnit": "storedValue"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "burnice-potential-damage-bonus",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "requirement": {
+                "minPotentialLevel": 2
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "energyRegen",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "柏妮思初始能量自动回复"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "clamp(floor(max(x - 1.8, 0) * 10 + 0.0001) * rate, 0, 20)",
+                "parameters": {
+                  "rate": 0
+                },
+                "parameterSources": {
+                  "rate": {
+                    "kind": "potentialVisionScaling",
+                    "field": "potentialDmgBonusPerTenth"
+                  }
+                },
+                "valueUnit": "storedPercent"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：星火燎原"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他[异常]角色或与自身阵营相同的角色时触发：柏妮思[普通攻击：炽焰搅拌式]、[强化特殊技：灼热摇荡法]、[强化特殊技：灼热摇荡法·双份]命中敌人，或触发[余烬]效果时，招式累积的火属性异常积蓄值提升65%；队伍中任意角色对敌人施加[灼烧]效果时，该效果的持续时间提升3秒。火属性异常积蓄值提升当前未建模，只记录原文。"
+          },
+          "defaultChecked": true,
+          "effects": [
+            {
+              "id": "burnice-additional-burn-duration",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "anomalyEffects": [
+                  "burn"
+                ],
+                "settlementType": "attribute"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "burnice-additional-burn-duration-disorder",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "anomalyEffects": [
+                  "burn"
+                ],
+                "settlementType": "disorder"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "burnice-additional-burn-duration-turbulence",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "anomalyEffects": [
+                  "burn"
+                ],
+                "settlementType": "turbulence"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "热络同心"
+            },
+            "description": {
+              "zhCN": "[燃点]的上限从100点提升至140点，进入战场时，柏妮思额外累积40点[燃点]；[余烬]效果的伤害倍率提升，提升效果等同于柏妮思攻击力的100%；[余烬]效果累积的火属性异常积蓄值提升25%。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "burnice-c1-afterburn-multiplier",
+                "type": "fixed",
+                "stat": "skillMultiplierBonus",
+                "value": 100,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "skillType": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "加量不加价"
+            },
+            "description": {
+              "zhCN": "触发[余烬]效果时，将对敌人施加[热意洞穿]，最多叠加5层，持续6秒，重复触发时刷新持续时间；受到我方攻击时，目标每拥有一层[热意洞穿]，本次攻击的穿透率提升4%，最多提升20%。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "burnice-c2-heat-pierce",
+                "type": "stacked",
+                "stat": "penRatio",
+                "mode": "flat",
+                "valuePerStack": 4,
+                "maxStacks": 5,
+                "defaultStacks": 5,
+                "target": {
+                  "kind": "default"
+                },
+                "durationSeconds": 6,
+                "condition": "触发[余烬]后对目标施加，重复触发刷新持续时间",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "超绝燃油补给"
+            },
+            "description": {
+              "zhCN": "[强化特殊技]或[支援攻击]命中敌人时，招式的暴击率提升30%；[强化特殊技：灼热摇荡法·双份]中，火焰喷射的持续时间上限提升1秒。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "burnice-c4-ex-assist-crit",
+                "type": "fixed",
+                "stat": "critRate",
+                "value": 30,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "skillTag",
+                      "skillTag": "exSpecial"
+                    },
+                    {
+                      "kind": "skillTag",
+                      "skillTag": "assistAttack"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "盛焰邀约"
+            },
+            "description": {
+              "zhCN": "柏妮思的[强化特殊技：灼热摇荡法·双份]命中敌人时，将额外触发特殊的[余烬]效果，对目标造成等同于柏妮思60%攻击力的火属性伤害，0.5秒内最多触发1次，无需消耗[燃点]；发动[强化特殊技：灼热摇荡法·双份]命中敌人后，招式发动期间，[强化特殊技：灼热摇荡法·双份]、特殊的[余烬]效果、[灼烧]伤害将无视目标25%火属性伤害抗性；在[强化特殊技：灼热摇荡法·双份]中发动火焰冲击命中处于[灼烧]状态下的敌人时，能够额外结算一次[灼烧]伤害，伤害效果等同于原本的1,800%，同一目标20秒内最多触发一次。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "burnice-c6-fire-res-ignore-skill",
+                "type": "fixed",
+                "stat": "fireResIgnore",
+                "value": 25,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_scorch_shake_double"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "cinema",
+                      "skillType": "cinema",
+                      "moveId": "cinema_6_special_afterburn",
+                      "rowId": "damage"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "burnice-c6-fire-res-ignore-burn",
+                "type": "fixed",
+                "stat": "fireResIgnore",
+                "value": 25,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "anomalyEffects": [
+                    "burn"
+                  ],
+                  "settlementType": "attribute"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "热络同心"
+          },
+          "description": {
+            "zhCN": "[燃点]的上限从100点提升至140点，进入战场时，柏妮思额外累积40点[燃点]；[余烬]效果的伤害倍率提升，提升效果等同于柏妮思攻击力的100%；[余烬]效果累积的火属性异常积蓄值提升25%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "加量不加价"
+          },
+          "description": {
+            "zhCN": "触发[余烬]效果时，将对敌人施加[热意洞穿]，最多叠加5层，持续6秒，重复触发时刷新持续时间；受到我方攻击时，目标每拥有一层[热意洞穿]，本次攻击的穿透率提升4%，最多提升20%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "天性乐观"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技]技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "超绝燃油补给"
+          },
+          "description": {
+            "zhCN": "[强化特殊技]或[支援攻击]命中敌人时，招式的暴击率提升30%；[强化特殊技：灼热摇荡法·双份]中，火焰喷射的持续时间上限提升1秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "冰与火之舞"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技]技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "盛焰邀约"
+          },
+          "description": {
+            "zhCN": "柏妮思的[强化特殊技：灼热摇荡法·双份]命中敌人时，将额外触发特殊的[余烬]效果，对目标造成等同于柏妮思60%攻击力的火属性伤害，0.5秒内最多触发1次，无需消耗[燃点]；发动[强化特殊技：灼热摇荡法·双份]命中敌人后，招式发动期间，[强化特殊技：灼热摇荡法·双份]、特殊的[余烬]效果、[灼烧]伤害将无视目标25%火属性伤害抗性；在[强化特殊技：灼热摇荡法·双份]中发动火焰冲击命中处于[灼烧]状态下的敌人时，能够额外结算一次[灼烧]伤害，伤害效果等同于原本的1,800%，同一目标20秒内最多触发一次。"
+          },
+          "modeled": true
+        }
+      ],
+      "coreSkill": {
+        "name": {
+          "zhCN": "燃油特调"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 10,
+                "mode": "pct",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 10,
+                "mode": "pct",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 10,
+                "mode": "pct",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/840/detail?mhy_presentation_style=fullscreen"
+        ]
+      },
+      "potentialVision": {
+        "name": {
+          "zhCN": "潜能觉醒：沸点派对"
+        },
+        "defaultLevel": 6,
+        "maxLevel": 6,
+        "mechanicUnlockLevel": 1,
+        "scaling": {
+          "name": {
+            "zhCN": "潜能觉醒：沸点派对"
+          },
+          "levels": [
+            {
+              "level": 0,
+              "potentialMasteryPerTenth": 0,
+              "potentialDmgBonusPerTenth": 0
+            },
+            {
+              "level": 1,
+              "potentialMasteryPerTenth": 0,
+              "potentialDmgBonusPerTenth": 0
+            },
+            {
+              "level": 2,
+              "potentialMasteryPerTenth": 1,
+              "potentialDmgBonusPerTenth": 1
+            },
+            {
+              "level": 3,
+              "potentialMasteryPerTenth": 1.3,
+              "potentialDmgBonusPerTenth": 1.25
+            },
+            {
+              "level": 4,
+              "potentialMasteryPerTenth": 1.6,
+              "potentialDmgBonusPerTenth": 1.5
+            },
+            {
+              "level": 5,
+              "potentialMasteryPerTenth": 2,
+              "potentialDmgBonusPerTenth": 1.75
+            },
+            {
+              "level": 6,
+              "potentialMasteryPerTenth": 2.5,
+              "potentialDmgBonusPerTenth": 2
+            }
+          ]
+        },
+        "mechanics": {
+          "levelOneUnlocksPotentialEnhancedMoves": true,
+          "energyRegenThreshold": 1.8,
+          "energyRegenStep": 0.1,
+          "maxAnomalyMasteryBonus": 25,
+          "maxDamageBonus": 20,
+          "afterburnIntervalSeconds": 1.35
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/840/detail?mhy_presentation_style=fullscreen"
+        ]
       },
       "preferredDriveDiscs": {
         "defaultSetIds": [
-          "freedom_blues",
-          "chaos_jazz",
-          "zzz_wiki_2116"
+          "chaos_jazz"
         ],
         "defaultTwoPieceSetIds": [
           "phaethons_melody"
         ],
         "mainStatLimits": {
           "4": [
-            "anomalyProficiency"
+            "anomalyProficiency",
+            "atkPct"
           ],
           "5": [
-            "fireDmg"
+            "fireDmg",
+            "penRatio",
+            "atkPct"
           ],
           "6": [
-            "anomalyMastery"
+            "anomalyMastery",
+            "energyRegen"
           ]
         }
       },
@@ -14393,17 +15538,50 @@
         "anomalyProficiency",
         "anomalyMastery"
       ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "name": {
+          "zhCN": "0影单次余烬"
+        },
+        "cinemaLevel": 0,
+        "events": [
+          {
+            "id": "burnice_afterburn",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "burnice_white",
+              "categoryId": "core_skill",
+              "moveId": "core_afterburn",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "skillLevelsByCategory": {
+          "basic": 12,
+          "dodge": 12,
+          "assist": 12,
+          "special": 12,
+          "chain": 12
+        },
+        "selectedEventId": "burnice_afterburn"
+      },
       "sources": [
-        "https://zzz.nanoka.cc/character/1641",
-        "https://static.nanoka.cc/zzz/3.3.12+19566749/zh/character/1641.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/840/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=840&lang=zh-cn&app_sn=zzz_wiki"
       ],
       "verification": {
-        "dataVersion": "3.3.12+19566749",
-        "level60Stats": "Nanoka level-60 panel arithmetic: HP 7674, ATK 797, DEF 612, Impact 86, Anomaly Proficiency 116, Anomaly Mastery 118; core A/C/E nodes add 12 Anomaly Mastery and B/D/F add 25 base ATK.",
-        "mechanics": "Nanoka talent is Cinema, not Potential; no Potential data published. Initial mastery uses out-of-combat panel. Ordinary release ratios follow skill levels 1-16; C4 adds fixed 600%. Ordinary release uses original single anomaly ratio, pending in-game validation. Scorched state is assumed while corresponding Buffs are enabled; resources and team-wide debuff propagation are not simulated.",
-        "driveDiscRecommendation": "Nanoka preferred sets retained. Its part4/5/6 labels are inconsistent with legal game slots; corrected to 4 AP, 5 Fire DMG, 6 AM. These are defaults, not an optimal-build claim."
-      },
-      "hidden": false
+        "officialEntryPageId": "840",
+        "officialEntryVersion": "1793886424",
+        "level60Stats": "官方 60 级关键数据：生命 7368、攻击 788（不含核心节点）、防御 600、冲击 83、异常掌控 118、异常精通 120、能量自动回复 1.2、穿透率 0%；核心 A/C/E 各 +0.12 能量回复、B/D/F 各 +25 攻击。",
+        "afterburn": "核心被动余烬倍率按核心等级 1-7 为 175/205/235/262/290/320/350%，来自官方词条核心技与技能等级文本，取满级核心 F 的 350%。",
+        "potential": "潜能觉醒：沸点派对 P2-P6 的异常掌控与增伤系数来自官方词条潜能觉醒条目；P0-P1 无数值。",
+        "unsupportedMechanics": "燃点/能量资源与 1.35 秒触发节奏、额外能力的 +65% 火属性异常积蓄、[流火]计数与强化特殊技：灼热抛接法（官方词条未给出倍率）、一影燃点上限与 25% 积蓄、四影喷射时长、六影额外灼烧结算 1800%、普攻/闪避反击/快速支援的物理伤害占比均未建模，只保留原文。",
+        "acquiredAt": "2026-11-22",
+        "officialEntrySha256": "d125516bcd95e2d70045ce8432b03b33acd3ffd08ac7924846016a7c5f9e623c"
+      }
     },
     {
       "id": "sunbringer",
@@ -14468,12 +15646,11 @@
       "combatBuffs": {
         "corePassive": {
           "scope": "inCombat",
-          "defaultChecked": true,
           "name": {
-            "zhCN": "核心被动：梦现=源质重构"
+            "zhCN": "核心被动：梦现＝源质重构"
           },
           "description": {
-            "zhCN": "挽昼发动招式造成的伤害均为锐化伤害，使用防御力作为招式伤害倍率，部分锐化伤害会积累残痕值，残痕值满时，敌人会进入[残痕]，[残痕]最多叠加3层，挽昼发动部分招式重击命中处于[残痕]状态下的敌人，且挽昼为操作中的代理人、[愿火]未达上限时，会消耗目标持有的所有[残痕]；持有[残痕]的敌人被击败时，也会消耗其持有的所有[残痕]；每消耗1层[残痕]，对目标触发1次[毁伤]，额外造成范围燎源属性伤害；\n触发暴击时，锐化伤害不受暴击伤害加成，转而计算锐暴伤害加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n挽昼进入战场时即可回复60点锐能，在勘域模式中此效果180秒内最多触发一次；\n进入接战状态时，挽昼获得[极昼]效果，暴击率提升40%，造成伤害无视目标20%的防御力，[极昼]状态持续20秒，队伍中其他角色或德蕾琪娜为操作中的代理人时，持续时间不再减少，挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]时重新获得[极昼]效果；\n德蕾琪娜发动[招架支援]造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的[支援突击]残痕积蓄效率提升15%，造成的伤害提升20%；\n全队代理人触发[毁伤]时，每消除一层[残痕]，挽昼获得40点[愿火]，[愿火]最多获得160点；当[愿火]不少于120点，且未持有[链齿]、[旗令]、[愿核]时，可消耗120点[愿火]发动[普通攻击：执旌·聚锋]；\n队友触发[毁伤]时，若挽昼位于后场、[愿火]足够，且未持有[链齿]、[旗令]、[愿核]，将触发[快速支援]；挽昼通过此次[快速支援]换入前场时，将消耗120点[愿火]直接发动[普通攻击：执旌·聚锋]，此效果3秒内最多触发一次；\n挽昼发动[普通攻击：执旌·聚锋]、[强化特殊技：焚夜·长暗终焉]、[强化特殊技：燃灯·永昼之炬]、[终结技：「此行，共赴前路」]、[终结技：「此愿，重塑万象」]命中敌人造成伤害时，均可使目标积攒[烬痕]，[烬痕]量等同于招式造成的实际伤害的60%；全队代理人造成的[毁伤]也可使目标积攒等同于该次实际伤害40%的[烬痕]；艾尔妲发动[强化特殊技：燃灯·永昼之炬]、[终结技：「此愿，重塑万象」]的终结一击命中敌人时可消除所有[烬痕]造成一次[烬灭]效果，直接扣除等量血量；\n挽昼发动攻击命中普通和精英敌人，或发动[强化特殊技]、[连携技]重击命中首领级敌人时，若目标持有的[烬痕]已覆盖其全部剩余生命值，则直接击溃目标。"
+            "zhCN": "触发暴击时，锐化伤害不受暴击伤害加成，转而计算锐暴伤害加成；若暴击率超过100%且已经触发暴击，还将基于超过部分的暴击率再进行一次锐暴判定，触发锐暴则额外计算一次锐暴伤害加成；挽昼每拥有1%的初始暴击伤害，初始暴击率提升0.35%；\n进入接战状态时，挽昼获得[极昼]效果，暴击率提升22%/25%/28%/31%/34%/37%/40%，造成伤害无视目标11%/12.5%/14%/15.5%/17%/18.5%/20%的防御力；\n德蕾琪娜发动[招架支援]造成的失衡值提升50%，成功招架敌人的攻击时，可为敌人积累少量[残痕]；艾尔妲与林德薇恩发动的[支援突击]残痕积蓄效率提升15%，造成的伤害提升20%；\n挽昼发动[普通攻击：执旌·聚锋]、[强化特殊技：焚夜·长暗终焉]、[强化特殊技：燃灯·永昼之炬]、[终结技：「此行，共赴前路」]、[终结技：「此愿，重塑万象」]命中敌人造成伤害时，均可使目标积攒[烬痕]，[烬痕]量等同于招式造成的实际伤害的60%；全队代理人造成的[毁伤]也可使目标积攒等同于该次实际伤害40%的[烬痕]；艾尔妲发动[强化特殊技：燃灯·永昼之炬]、[终结技：「此愿，重塑万象」]的终结一击命中敌人时可消除所有[烬痕]造成一次[烬灭]效果，直接扣除等量血量。"
           },
           "effects": [
             {
@@ -14488,6 +15665,14 @@
               "valueSource": {
                 "kind": "corePassiveScaling",
                 "field": "critRatePct"
+              },
+              "condition": "进入接战状态、发动任意强化特殊技或[普通攻击：执旌·聚锋]获得[极昼]",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
               }
             },
             {
@@ -14502,6 +15687,14 @@
               "valueSource": {
                 "kind": "corePassiveScaling",
                 "field": "enemyDefIgnorePct"
+              },
+              "condition": "进入接战状态、发动任意强化特殊技或[普通攻击：执旌·聚锋]获得[极昼]",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
               }
             },
             {
@@ -14564,9 +15757,9 @@
           "name": {
             "zhCN": "额外能力：领袖之证"
           },
-          "defaultChecked": false,
+          "defaultChecked": true,
           "description": {
-            "zhCN": "队伍中存在[击破]角色、[防护]角色或其他[锋御]角色时触发：\n进入战斗时，或挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]、[连携技]、[冲刺攻击：巡征·影域穿袭]时，全队[锋御]代理人进入[众愿一心]状态，[众愿一心]状态下，锐暴伤害提升25%，持续45秒；重复进入[众愿一心]状态时刷新持续时间。"
+            "zhCN": "额外能力：领袖之证\n队伍中存在[击破]角色、[防护]角色或其他[锋御]角色时触发：\n进入战斗时，或挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]、[连携技]、[冲刺攻击：巡征·影域穿袭]时，全队[锋御]代理人进入[众愿一心]状态，[众愿一心]状态下，锐暴伤害提升25%，持续45秒；重复进入[众愿一心]状态时刷新持续时间。"
           },
           "effects": [
             {
@@ -14577,6 +15770,14 @@
               "mode": "flat",
               "target": {
                 "kind": "default"
+              },
+              "condition": "队伍中存在击破、防护或其他锋御角色，并进入[众愿一心]状态",
+              "durationSeconds": 45,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
               }
             }
           ],
@@ -14615,7 +15816,7 @@
             "scope": "inCombat",
             "defaultChecked": false,
             "description": {
-              "zhCN": "挽昼发动其他招式命中敌人造成锐化伤害时，也可使目标积攒[烬痕]，积攒量等同于该次实际伤害的30%；全队触发[毁伤]和挽昼使敌人积攒[烬痕]时，最终结算的[烬痕]量提升35%；挽昼发动[普通攻击：执旌·聚锋]后，额外回复200点喧响值；挽昼的喧响值上限提升1000点。"
+              "zhCN": "挽昼发动其他招式命中敌人造成锐化伤害时，也可使目标积攒[烬痕]，积攒量等同于该次实际伤害的30%；全队造成[毁伤]伤害和挽昼使敌人积攒[烬痕]时，[烬痕]积攒量额外提升35%；挽昼发动[普通攻击：执旌·聚锋]后，额外回复200点喧响值；挽昼的喧响值上限提升1000点。"
             },
             "effects": [],
             "buffModifiers": []
@@ -14628,7 +15829,7 @@
             "scope": "inCombat",
             "defaultChecked": false,
             "description": {
-              "zhCN": "进入战场时，挽昼立即获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；进入战场时，挽昼首次发动[普通攻击：执旌·聚锋]后，下次发动的[强化特殊技：燃灯·永昼之炬]或[终结技：「此愿，重塑万象」]使目标积攒[烬痕]时，[影画：继承者的叛旗]中的[烬痕]积攒量提升效果额外提升65%，在勘域模式中此效果180秒内最多触发一次；挽昼造成的伤害提升10%。"
+              "zhCN": "挽昼造成的伤害提升10%；进入战场时，挽昼立即获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；挽昼首次发动[普通攻击：执旌·聚锋]后，下次发动[强化特殊技：燃灯·永昼之炬]或[终结技：「此愿，重塑万象」]使目标积攒[烬痕]时，该招式的[烬痕]积攒量额外提升65%，在勘域模式中此效果改为此后每180秒可触发一次。"
             },
             "effects": [
               {
@@ -14652,7 +15853,7 @@
             "scope": "inCombat",
             "defaultChecked": false,
             "description": {
-              "zhCN": "进入战场时，挽昼获得1次额外的[整备]效果，在勘域模式中此效果180秒内最多触发一次；挽昼发动[终结技：「此愿，重塑万象」]触发[烬灭]后，将快速衔接发动一次特殊的[强化特殊技：燃灯·永昼之炬]，无需消耗[旗令]；该次[强化特殊技：燃灯·永昼之炬]不造成实际伤害，但会直接为目标附加[烬痕]，附加量等同于前一次[终结技：「此愿，重塑万象」]为目标积攒的[烬痕]量的80%，随后消除目标所有[烬痕]，触发一次[烬灭]；挽昼发动招式造成的伤害无视目标15%的防御力。"
+              "zhCN": "挽昼发动招式造成的伤害无视目标15%的防御力；进入战场时，挽昼获得1次额外的[整备]效果，在勘域模式中此效果改为每180秒可触发一次；挽昼发动[终结技：「此愿，重塑万象」]触发[烬灭]后，将快速衔接发动一次特殊的[强化特殊技：燃灯·永昼之炬]，无需消耗[旗令]；该次[强化特殊技：燃灯·永昼之炬]不造成实际伤害，但会直接为目标附加[烬痕]，附加量等同于此次[终结技：「此愿，重塑万象」]为目标积攒的[烬痕]量的80%，随后消除目标所有[烬痕]，触发一次[烬灭]。"
             },
             "effects": [
               {
@@ -14673,7 +15874,7 @@
       },
       "coreSkill": {
         "name": {
-          "zhCN": "梦现=源质重构"
+          "zhCN": "梦现＝源质重构"
         },
         "defaultLevel": "F",
         "maxLevel": "F",
@@ -14789,7 +15990,7 @@
         ],
         "corePassiveScaling": {
           "name": {
-            "zhCN": "核心被动：梦现=源质重构"
+            "zhCN": "核心被动：梦现＝源质重构"
           },
           "levels": [
             {
@@ -14831,17 +16032,14 @@
           "defaultLevelAtCoreSkill": "F"
         },
         "sources": [
-          "https://static.nanoka.cc/zzz/3.4.12+20749856/zh/character/1601.json"
+          "https://baike.mihoyo.com/zzz/wiki/content/2290/detail?mhy_presentation_style=fullscreen",
+          "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2290&lang=zh-cn&app_sn=zzz_wiki",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1601.json"
         ]
       },
       "preferredDriveDiscs": {
         "defaultSetIds": [
-          "monument_of_the_star"
-        ],
-        "defaultTwoPieceSetIds": [
-          "inferno_metal",
-          "soul_rock",
-          "woodpecker_electro",
+          "monument_of_the_star",
           "zzz_wiki_2121"
         ],
         "mainStatLimits": {
@@ -14872,201 +16070,34 @@
         "def"
       ],
       "sources": [
-        "https://static.nanoka.cc/zzz/3.4.12+20749856/zh/character/1601.json"
+        "https://baike.mihoyo.com/zzz/wiki/content/2290/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2290&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1601.json"
       ],
       "verification": {
-        "sourceVersion": "3.4.12+20749856",
+        "officialEntryPageId": "2290",
+        "officialEntryVersion": "1796207825",
+        "sourceVersion": "3.4",
         "sourceId": 1601,
-        "level60Stats": "60级满突破，初始暴击 5%，核心 A 至 F 各增加 4.8%，暴伤转暴率由局外效果计算。"
+        "level60Stats": "60级满突破（HP 5736 / ATK 626 / DEF 441），初始暴击 5%，核心 A 至 F 各增加 4.8%，局外暴伤按 35% 转化为初始暴击率。",
+        "acquiredAt": "2026-12-03",
+        "unsupportedMechanics": [
+          "锐能回复与冷却、愿火上限与消耗、旗令/链齿/愿核、喧响值回复与上限、整备次数等资源循环机制",
+          "残痕积蓄效率与敌方受击/击败触发节奏、队友快速支援与支援突击触发时序",
+          "烬痕覆盖目标全部剩余生命值时的直接击溃机制"
+        ]
       },
       "hidden": false,
       "skillGroups": [
         {
-          "id": "preparation",
+          "id": "first_double",
           "name": {
-            "zhCN": "失衡前常规招式"
+            "zhCN": "0–5影失衡内双投"
           },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
           "description": {
-            "zhCN": "斩棘全串三次、支援突击三次、晦尽（改）两次、曦生（改）一次。"
+            "zhCN": "执旌·聚锋 → 焚夜·长暗终焉 → 燃灯·永昼之炬（首次烬灭）→ 连携技 → 三次毁伤 → 执旌·聚锋 → 焚夜·长暗终焉 → 一段终结技 → 二段终结技（二次烬灭），与0–5影默认失衡轴一致。"
           },
-          "events": [
-            {
-              "id": "slash1-1",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_1"
-              }
-            },
-            {
-              "id": "slash2-2",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_2"
-              }
-            },
-            {
-              "id": "slash3-3",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_3"
-              }
-            },
-            {
-              "id": "slash4-4",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "damage_4"
-              }
-            },
-            {
-              "id": "assist-5",
-              "kind": "sharp",
-              "count": 3,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "assist",
-                "moveId": "move_1601025",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "dusk-6",
-              "kind": "sharp",
-              "count": 2,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601011",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "dawn-7",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601008",
-                "rowId": "damage"
-              }
-            }
-          ],
-          "orderSensitive": true
-        },
-        {
-          "id": "maim",
-          "name": {
-            "zhCN": "毁伤"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "maim-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
-              }
-            }
-          ]
-        },
-        {
-          "id": "variable_maim",
-          "name": {
-            "zhCN": "单投轮可调毁伤（1次）"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "description": {
-            "zhCN": "保持次数为1，切换此组的「失衡」可在单投轮1次或2次失衡内毁伤间切换。"
-          },
-          "events": [
-            {
-              "id": "maim-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
-              }
-            }
-          ]
-        },
-        {
-          "id": "extra_yellow",
-          "name": {
-            "zhCN": "第二轮失衡前黄星"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "yellow-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": false,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601009",
-                "rowId": "damage"
-              }
-            }
-          ]
-        },
-        {
-          "id": "first_single",
-          "name": {
-            "zhCN": "单投参考轴"
-          },
+          "orderSensitive": true,
           "defaultCount": 1,
           "minCount": 0,
           "step": 1,
@@ -15085,28 +16116,28 @@
               }
             },
             {
-              "id": "maim-2",
+              "id": "yellow-2",
               "kind": "sharp",
               "count": 1,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
               }
             },
             {
-              "id": "first-3",
+              "id": "red-3",
               "kind": "sharp",
               "count": 1,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601020",
+                "categoryId": "special",
+                "moveId": "move_1601012",
                 "rowId": "damage"
               }
             },
@@ -15121,6 +16152,270 @@
                 "categoryId": "chain",
                 "moveId": "move_1601018",
                 "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-5",
+              "kind": "sharp",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "maim"
+              }
+            },
+            {
+              "id": "javelin-6",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yellow-7",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "first-8",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601020",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "final-9",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601021",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cinema6_double",
+          "name": {
+            "zhCN": "6影失衡内双投"
+          },
+          "description": {
+            "zhCN": "利用6影入场「整备」将首次结算换为二段终结技「此愿，重塑万象」（触发两次烬灭与两次6影追加烬灭），与6影默认失衡轴一致。"
+          },
+          "orderSensitive": true,
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "javelin-1",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yellow-2",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "final-3",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601021",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "chain-4",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601018",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-5",
+              "kind": "sharp",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "maim"
+              }
+            },
+            {
+              "id": "javelin-6",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yellow-7",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601009",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "first-8",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601020",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "final-9",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601021",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "first_single",
+          "name": {
+            "zhCN": "失衡内单投"
+          },
+          "description": {
+            "zhCN": "执旌·聚锋 → 一段终结技 → 连携技「筑万众之梦」→ 毁伤 → 焚夜·长暗终焉 → 连携技「以挽昼之名」→ 焚夜·曦生（改）→ 二段终结技（末尾统一烬灭；适用于无入场「整备」的单投轮）。"
+          },
+          "orderSensitive": true,
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "javelin-1",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601004",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "first-2",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601020",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "chain-3",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "chain",
+                "moveId": "move_1601018",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-4",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "maim"
               }
             },
             {
@@ -15145,12 +16440,12 @@
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "chain",
-                "moveId": "move_1601018",
+                "moveId": "move_1601019",
                 "rowId": "damage"
               }
             },
             {
-              "id": "dusk-7",
+              "id": "dawn-7",
               "kind": "sharp",
               "count": 1,
               "stunned": true,
@@ -15158,7 +16453,7 @@
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "special",
-                "moveId": "move_1601011",
+                "moveId": "move_1601008",
                 "rowId": "damage"
               }
             },
@@ -15175,36 +16470,181 @@
                 "rowId": "damage"
               }
             }
-          ],
-          "orderSensitive": true
+          ]
         },
         {
-          "id": "first_double",
+          "id": "preparation",
           "name": {
-            "zhCN": "第一轮失衡内双投"
+            "zhCN": "失衡前常规招式"
+          },
+          "description": {
+            "zhCN": "斩棘全串两次、执旌全串一次、支援突击「不灭热忱」两次与「虔志如初」一次、曦生（改）两次、晦尽（改）一次、毁伤三次（攒满120愿火）；加入自定义轴时请关闭本组的「失衡」开关。"
           },
           "defaultCount": 1,
           "minCount": 0,
           "step": 1,
           "events": [
             {
-              "id": "javelin-1",
+              "id": "slash1-1",
               "kind": "sharp",
-              "count": 1,
-              "stunned": true,
+              "count": 2,
+              "stunned": false,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
                 "categoryId": "basic",
-                "moveId": "move_1601004",
+                "moveId": "move_1601001",
+                "rowId": "damage_1"
+              }
+            },
+            {
+              "id": "slash2-2",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "damage_2"
+              }
+            },
+            {
+              "id": "slash3-3",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "damage_3"
+              }
+            },
+            {
+              "id": "slash4-4",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601001",
+                "rowId": "damage_4"
+              }
+            },
+            {
+              "id": "banner1-5",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_1"
+              }
+            },
+            {
+              "id": "banner2-6",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_2"
+              }
+            },
+            {
+              "id": "banner3-7",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_3"
+              }
+            },
+            {
+              "id": "banner4-8",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "basic",
+                "moveId": "move_1601002",
+                "rowId": "damage_4"
+              }
+            },
+            {
+              "id": "assist-lindwynn-9",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "assist",
+                "moveId": "move_1601025",
                 "rowId": "damage"
               }
             },
             {
-              "id": "maim-2",
+              "id": "assist-elda-10",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "assist",
+                "moveId": "move_1601026",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "dawn-11",
+              "kind": "sharp",
+              "count": 2,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601008",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "dusk-12",
+              "kind": "sharp",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "sunbringer",
+                "categoryId": "special",
+                "moveId": "move_1601011",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "maim-13",
               "kind": "sharp",
               "count": 3,
-              "stunned": true,
+              "stunned": false,
               "critMode": "expected",
               "skillRef": {
                 "agentSkillId": "sunbringer",
@@ -15212,210 +16652,15 @@
                 "moveId": "move_1601001",
                 "rowId": "maim"
               }
-            },
-            {
-              "id": "yellow-3",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601009",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "red-4",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601012",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "chain-5",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601018",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "javelin-6",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601004",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "first-7",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601020",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "final-8",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601021",
-                "rowId": "damage"
-              }
             }
-          ],
-          "orderSensitive": true
-        },
-        {
-          "id": "second_single",
-          "name": {
-            "zhCN": "第二轮失衡内单投"
-          },
-          "defaultCount": 1,
-          "minCount": 0,
-          "step": 1,
-          "events": [
-            {
-              "id": "javelin-1",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601004",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "maim-2",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "basic",
-                "moveId": "move_1601001",
-                "rowId": "maim"
-              }
-            },
-            {
-              "id": "yellow-3",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601009",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "chain-4",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601018",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "first-5",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601020",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "chain-6",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601018",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "dusk-7",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "special",
-                "moveId": "move_1601011",
-                "rowId": "damage"
-              }
-            },
-            {
-              "id": "final-8",
-              "kind": "sharp",
-              "count": 1,
-              "stunned": true,
-              "critMode": "expected",
-              "skillRef": {
-                "agentSkillId": "sunbringer",
-                "categoryId": "chain",
-                "moveId": "move_1601021",
-                "rowId": "damage"
-              }
-            }
-          ],
-          "orderSensitive": true
+          ]
         }
       ],
       "defaultCalculationConfig": {
         "mode": "custom",
         "cinemaLevel": 0,
         "name": {
-          "zhCN": "失衡内双投"
+          "zhCN": "0影失衡内双投"
         },
         "events": [
           {
@@ -15542,7 +16787,7 @@
             "mode": "custom",
             "cinemaLevel": 6,
             "name": {
-              "zhCN": "失衡内双投（六影）"
+              "zhCN": "6影失衡内双投"
             },
             "events": [
               {
@@ -15666,7 +16911,69 @@
             "selectedEventId": "1-javelin"
           }
         ]
-      }
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "隐世的虚狩"
+          },
+          "description": {
+            "zhCN": "挽昼进入战场时立即获得120点[愿火]，在勘域模式中此效果180秒内最多触发一次；敌人被击败时，挽昼回复80点[愿火]，该回复效果每60秒最多触发一次；挽昼的残痕积蓄效率提升10%，发动招式造成的伤害无视敌人15%的火属性伤害抗性。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "继承者的叛旗"
+          },
+          "description": {
+            "zhCN": "挽昼发动其他招式命中敌人造成锐化伤害时，也可使目标积攒[烬痕]，积攒量等同于该次实际伤害的30%；全队造成[毁伤]伤害和挽昼使敌人积攒[烬痕]时，[烬痕]积攒量额外提升35%；挽昼发动[普通攻击：执旌·聚锋]后，额外回复200点喧响值；挽昼的喧响值上限提升1000点。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "三分的期许"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。按仓库约定，工作台技能等级输入为最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "奉献者的虚像"
+          },
+          "description": {
+            "zhCN": "挽昼造成的伤害提升10%；进入战场时，挽昼立即获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；挽昼首次发动[普通攻击：执旌·聚锋]后，下次发动[强化特殊技：燃灯·永昼之炬]或[终结技：「此愿，重塑万象」]使目标积攒[烬痕]时，该招式的[烬痕]积攒量额外提升65%，在勘域模式中此效果改为此后每180秒可触发一次。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "彼此的归处"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。按仓库约定，工作台技能等级输入为最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "破晓的希冀"
+          },
+          "description": {
+            "zhCN": "挽昼发动招式造成的伤害无视目标15%的防御力；进入战场时，挽昼获得1次额外的[整备]效果，在勘域模式中此效果改为每180秒可触发一次；挽昼发动[终结技：「此愿，重塑万象」]触发[烬灭]后，将快速衔接发动一次特殊的[强化特殊技：燃灯·永昼之炬]，无需消耗[旗令]；该次[强化特殊技：燃灯·永昼之炬]不造成实际伤害，但会直接为目标附加[烬痕]，附加量等同于此次[终结技：「此愿，重塑万象」]为目标积攒的[烬痕]量的80%，随后消除目标所有[烬痕]，触发一次[烬灭]。"
+          },
+          "modeled": true
+        }
+      ]
     }
   ]
 }

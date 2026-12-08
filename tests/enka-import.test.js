@@ -28,7 +28,7 @@ import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
 import { cinemaSkillBonus, parseEnkaShowcase } from "../core/enka-import/parse-enka.js"
 
 const mapping = JSON.parse(await readFile(new URL("../data/enka_zzz_mapping.json", import.meta.url), "utf8"))
-assert.equal(mapping.source.commit, "dc86b5dc06ad27d26c9a4df9f0b6ffd0417bf554")
+assert.equal(mapping.source.commit, "20f2a252183db70a06bcd4efe80e3ec1e4a45492")
 const mappedEquipmentEntry = Object.entries(mapping.driveDiscEquipment)
   .find(([, entry]) => entry.rarity === "S" && entry.levelScale === 0.2)
 const [knownEquipmentId, knownEquipment] = mappedEquipmentEntry
@@ -129,7 +129,7 @@ assert.deepEqual(
 assert.ok(mapped.warnings.some(warning => /6号位.*未导入/.test(warning)))
 assert.notEqual(enkaDriveDiscId("1302309616", "7038"), enkaDriveDiscId("1300027938", "7038"))
 
-assert.deepEqual(mapping.agents["1261"], { id: "jane_doe", name: "简" })
+assert.deepEqual(mapping.agents["1261"], { id: "jane_doe", name: "简·杜" })
 const janeShowcase = mapShowcaseToCatalog(parseEnkaShowcase({ PlayerInfo: {
   ShowcaseDetail: { AvatarList: [makeAvatar(1261, { TalentLevel: 3 })] },
 } }), catalog, mapping, { uid: "test-jane-uid" })
@@ -147,6 +147,66 @@ assert.deepEqual(mapping.wEngines["14161"], { id: "zzz_wiki_2188", name: "猩红
 assert.deepEqual(mapping.wEngines["12016"], { id: "zzz_wiki_2190", name: "「月相」-弦" })
 assert.deepEqual(mapping.wEngines["13017"], { id: "zzz_wiki_2200", name: "喵运当头" })
 assert.deepEqual(mapping.wEngines["13021"], { id: "zzz_wiki_2189", name: "血髓秘匣" })
+assert.deepEqual(mapping.wEngines["14164"], { id: "zzz_wiki_2259", name: "涅槃初翎" })
+assert.deepEqual(mapping.wEngines["14166"], { id: "zzz_wiki_2333", name: "星韵流彩" })
+assert.deepEqual(mapping.agents["1631"], { id: "severian_lowell", name: "赛维里安·洛威尔" })
+assert.deepEqual(mapping.wEngines["14163"], { id: "zzz_wiki_2305", name: "禁罪囚笼" })
+const severianParsed = parseEnkaShowcase({ PlayerInfo: { ShowcaseDetail: {
+  AvatarList: [makeAvatar(1631, { Weapon: { Id: 14163, Level: 60, UpgradeLevel: 1 } })],
+} } })
+const hiddenSeverianCatalog = { agents: [{ id: "severian_lowell", hidden: true }], wEngines: [{ id: "zzz_wiki_2305", hidden: true }] }
+assert.equal(mapShowcaseToCatalog(severianParsed, hiddenSeverianCatalog, mapping).mappedAgents.length, 0)
+// Mapping is ready for a future explicit visibility change, without changing production visibility.
+const visibleSeverian = mapShowcaseToCatalog(severianParsed, { agents: [{ id: "severian_lowell" }], wEngines: [{ id: "zzz_wiki_2305" }] }, mapping)
+assert.equal(visibleSeverian.mappedAgents[0].wEngine.id, "zzz_wiki_2305")
+// Delivery contract: every visible catalog agent and W-Engine must be importable from an Enka showcase.
+{
+  const agentCatalog = JSON.parse(await readFile(new URL("../data/agents.json", import.meta.url), "utf8")).agents
+  const engineCatalog = JSON.parse(await readFile(new URL("../data/w_engines.json", import.meta.url), "utf8")).wEngines
+  const mappedAgentIds = new Set(Object.values(mapping.agents).map(item => item.id))
+  const mappedEngineIds = new Set(Object.values(mapping.wEngines).map(item => item.id))
+  assert.deepEqual(agentCatalog.filter(item => item.hidden !== true && !mappedAgentIds.has(item.id)).map(item => item.id), [])
+  assert.deepEqual(engineCatalog.filter(item => item.hidden !== true && !mappedEngineIds.has(item.id)).map(item => item.id), [])
+}
+// Enka API-docs 20f2a25 (ZZZ 3.4): avatar 1601 (Sunbringer), signature WeaponId 14160 (zzz_wiki_2330), 3.4 disc sets 34300 & 34400.
+{
+  const sunbringerParsed = parseEnkaShowcase({
+    PlayerInfo: {
+      ShowcaseDetail: {
+        AvatarList: [makeAvatar(1601, {
+          TalentLevel: 2,
+          CoreSkillEnhancement: 6,
+          SkillLevelList: makeSkillList(12),
+          Weapon: { Id: 14160, Level: 60, UpgradeLevel: 1 },
+          EquippedList: [
+            makeRawDisc({ slot: 1, uid: "71601", equipmentId: "34341", propertyId: "11103" }),
+            makeRawDisc({ slot: 2, uid: "71602", equipmentId: "34442", propertyId: "12103" }),
+          ],
+        })],
+      },
+    },
+  })
+  const sunbringerCatalog = {
+    agents: [{ id: "sunbringer", name: { zhCN: "挽昼" } }],
+    wEngines: [{ id: "zzz_wiki_2330", name: { zhCN: "蜃炎梦火" } }],
+    driveDiscSets: [
+      { id: "monument_of_the_star", name: { zhCN: "星之碑" } },
+      { id: "bloodwing_nocturne", name: { zhCN: "赤翼夜曲" } },
+    ],
+  }
+  const mappedSunbringer = mapShowcaseToCatalog(sunbringerParsed, sunbringerCatalog, mapping, { uid: "16010001" })
+  assert.equal(mappedSunbringer.mappedAgents.length, 1)
+  assert.deepEqual(mappedSunbringer.skippedAgents, [])
+  assert.equal(mappedSunbringer.mappedAgents[0].agentId, "sunbringer")
+  assert.equal(mappedSunbringer.mappedAgents[0].agentName, "挽昼")
+  assert.equal(mappedSunbringer.mappedAgents[0].wEngine.id, "zzz_wiki_2330")
+  assert.deepEqual(
+    mappedSunbringer.mappedAgents[0].driveDiscs.map(disc => mapping.driveDiscEquipment[disc.equipmentId]?.setId),
+    ["monument_of_the_star", "bloodwing_nocturne"],
+  )
+  assert.equal(mapping.driveDiscSuits["34300"]?.id, "monument_of_the_star")
+  assert.equal(mapping.driveDiscSuits["34400"]?.id, "bloodwing_nocturne")
+}
 const mappedPyrois = mapShowcaseToCatalog(
   parseEnkaShowcase({
     PlayerInfo: {
@@ -165,7 +225,7 @@ assert.equal(mappedPyrois.mappedAgents.length, 1)
 assert.equal(mappedPyrois.mappedAgents[0].agentId, "pyrois")
 assert.equal(mappedPyrois.mappedAgents[0].agentName, "佩洛伊斯")
 assert.equal(mappedPyrois.skippedAgents.length, 0)
-// Enka API-docs dc86b5d: avatar 1561 (Velina), signature WeaponId 14156.
+// Enka API-docs 9780bb7: avatar 1561 (Velina), signature WeaponId 14156.
 const mappedVelina = mapShowcaseToCatalog(
   parseEnkaShowcase({
     PlayerInfo: {

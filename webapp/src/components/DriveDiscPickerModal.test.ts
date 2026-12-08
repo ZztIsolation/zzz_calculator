@@ -66,6 +66,7 @@ describe("DriveDiscPickerModal provenance", () => {
     await wrapper.get('.manual-disc-option').trigger('click')
     expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ id: 'disc-122' })
   })
+
   it("sorts by the target agent's effective substats by default and can switch to set order", async () => {
     const meta = {
       agents: [{ id: "agent-crit", importantSubStats: ["critRate", "critDmg"] }],

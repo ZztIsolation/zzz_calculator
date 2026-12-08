@@ -25,7 +25,7 @@ describe("PanelStatTable", () => {
       },
     })
 
-    const labels = wrapper.findAll("th").map(item => item.text())
+    const labels = wrapper.findAll("tbody th").map(item => item.text())
     expect(labels.slice(0, 3)).toEqual(["生命值", "攻击力", "贯穿力"])
     expect(wrapper.text()).toContain("1,509.4")
   })
@@ -40,7 +40,7 @@ describe("PanelStatTable", () => {
       },
     })
 
-    const labels = wrapper.findAll("th").map(item => item.text())
+    const labels = wrapper.findAll("tbody th").map(item => item.text())
     expect(labels).not.toContain("贯穿力")
   })
 
@@ -84,7 +84,7 @@ describe("PanelStatTable", () => {
       .not.toContain("panel-stat-important")
   })
 
-  it("compares out-of-combat and in-combat values in one table and marks buff gains", () => {
+  it("shows out-of-combat and in-combat values side by side without deriving deltas", () => {
     const wrapper = mount(PanelStatTable, {
       props: {
         panel,
@@ -94,12 +94,22 @@ describe("PanelStatTable", () => {
 
     expect(wrapper.findAll("thead th").map(item => item.text())).toEqual(["属性", "局外", "局内"])
     const row = (label: string) => wrapper.findAll("tbody tr").find(item => item.find("th").text() === label)!
-    expect(row("攻击力").findAll("td").map(cell => cell.find("span").exists() ? cell.find("span").text() : cell.text()))
-      .toEqual(["2,249", "2,749"])
-    expect(row("攻击力").find(".panel-stat-up small").text()).toBe("+500")
-    expect(row("暴击率").find(".panel-stat-up").exists()).toBe(false)
-    expect(row("暴击率").find("small").exists()).toBe(false)
-    expect(row("暴击伤害").find(".panel-stat-down small").text()).toContain("−")
+    expect(row("攻击力").findAll("td").map(cell => cell.text())).toEqual(["2,249", "2,749"])
+    // 不做增量推导：没有加减号小字、没有红绿标记、没有对比 tooltip
+    expect(wrapper.find("small").exists()).toBe(false)
+    expect(wrapper.find(".panel-stat-up").exists()).toBe(false)
+    expect(wrapper.find(".panel-stat-down").exists()).toBe(false)
+    expect(wrapper.find("td[title]").exists()).toBe(false)
+  })
+
+  it("shows an em dash on the side without panel data", () => {
+    const outOnly = mount(PanelStatTable, { props: { panel } })
+    const outRow = outOnly.findAll("tbody tr")[0]!
+    expect(outRow.findAll("td").map(cell => cell.text())).toEqual(["18,165.2", "—"])
+
+    const inOnly = mount(PanelStatTable, { props: { panel: null, inCombatPanel: panel } })
+    const inRow = inOnly.findAll("tbody tr")[0]!
+    expect(inRow.findAll("td").map(cell => cell.text())).toEqual(["—", "18,165.2"])
   })
 
   it("keeps every stat name unhighlighted without a configuration", () => {

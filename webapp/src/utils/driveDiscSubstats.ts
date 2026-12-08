@@ -101,3 +101,11 @@ export function importantSubStatsForAgent(agentId: unknown, meta?: any, agents: 
 export function driveDiscEffectiveRolls(disc: any, importantSubStats: unknown[] = [], meta?: any): number {
   return countEffectiveDriveDiscSubstats([disc], importantSubStats, meta).total
 }
+
+/** 批量计算有效副词条条数，供仓库/新旧选盘共用同一排序数据源 */
+export function driveDiscEffectiveRollsById(discs: any[], importantSubStats: unknown[] = [], meta?: any): Map<string, number> {
+  return new Map((discs ?? []).map(disc => [
+    String(disc?.id ?? ""),
+    driveDiscEffectiveRolls(disc, importantSubStats, meta),
+  ]))
+}

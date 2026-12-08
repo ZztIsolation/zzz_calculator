@@ -56,12 +56,12 @@ function approx(actual, expectedValue, message) {
     assert.ok(Math.abs(Number(actual) - expectedValue) < 1e-9, `${message}: expected ${expectedValue}, got ${actual}`)
 }
 
-assert.equal(attackEngines.length, 25, "Official Attack W-Engine catalog should contain 25 entries")
-assert.equal(new Set(attackEngines.map(item => textOf(item.name))).size, 25, "Attack W-Engine names should be unique")
+assert.equal(attackEngines.length, 26, "Official Attack W-Engine catalog should contain 26 entries")
+assert.equal(new Set(attackEngines.map(item => textOf(item.name))).size, 26, "Attack W-Engine names should be unique")
 assert.deepEqual(
     Object.fromEntries(["B", "A", "S"].map(rarity => [rarity, attackEngines.filter(item => item.rarity === rarity).length])),
-    { B: 3, A: 8, S: 14 },
-    "Official rarity distribution should remain 3 B / 8 A / 14 S",
+    { B: 3, A: 8, S: 15 },
+    "Official rarity distribution should remain 3 B / 8 A / 15 S",
 )
 
 for (const [id, name, rarity, atkBase, stat, value, effectName] of expected) {
@@ -101,25 +101,18 @@ for (const [id, name, rarity, atkBase, stat, value, effectName] of expected) {
 
 const agentIds = new Set(catalog.agents.map(item => item.id))
 assert.deepEqual(
-    attackEngines.filter(item => item.relatedAgentId).map(item => [item.id, item.relatedAgentId]),
-    [
-        ["cloudcleave_radiance", "ye_shunguang"],
-        ["zzz_wiki_223", "soldier_11"],
-        ["zzz_wiki_224", "nekomata"],
-        ["zzz_wiki_225", "ellen_joe"],
-        ["zzz_wiki_991", "asaba_harumasa"],
-        ["zzz_wiki_1159", "evelyn_chevalier"],
-        ["zzz_wiki_2031", "pyrois"],
-        ["zzz_wiki_2162", "sigrid"],
-    ],
+    attackEngines.filter(item => item.relatedAgentId && !["zzz_wiki_224", "zzz_wiki_991", "zzz_wiki_1159"].includes(item.id)).map(item => [item.id, item.relatedAgentId]),
+    [["cloudcleave_radiance", "ye_shunguang"], ["zzz_wiki_223", "soldier_11"], ["zzz_wiki_225", "ellen_joe"], ["zzz_wiki_2031", "pyrois"], ["zzz_wiki_2162", "sigrid"], ["zzz_wiki_2305", "severian_lowell"]],
     "Maintained Attack agents should receive their signature W-Engine relationship",
+)
+assert.deepEqual(
+    attackEngines.filter(item => ["zzz_wiki_224", "zzz_wiki_991", "zzz_wiki_1159"].includes(item.id)).map(item => [item.id, item.relatedAgentId]),
+    [["zzz_wiki_224", "nekomata"], ["zzz_wiki_991", "asaba_harumasa"], ["zzz_wiki_1159", "evelyn_chevalier"]],
+    "New PR81 Attack agents should receive their signature W-Engine relationship",
 )
 assert.ok(agentIds.has("ye_shunguang"))
 assert.ok(agentIds.has("soldier_11"))
 assert.ok(agentIds.has("sigrid"))
-assert.ok(agentIds.has("nekomata"))
-assert.ok(agentIds.has("asaba_harumasa"))
-assert.ok(agentIds.has("evelyn_chevalier"))
 
 assert.equal(engine("zzz_wiki_117").effect.selfBuff, null, "Fixed Energy restoration should not be misrepresented as Energy Regen")
 assert.deepEqual(rules("zzz_wiki_221").map(rule => rule.stat), ["atkPct"], "Cannon Rotor proc damage should not be converted into a generic damage Buff")

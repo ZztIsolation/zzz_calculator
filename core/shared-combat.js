@@ -9,6 +9,7 @@ import {
     unknownLegacySkillTargetPrefixes,
 } from "./skillTargets.js"
 import {
+    anomalySettlementTypes,
     ELEMENT_CRIT_DMG_STATS,
     ELEMENT_DEF_IGNORE_STATS,
     ELEMENT_SHARP_DMG_STATS,
@@ -61,6 +62,7 @@ export const DAMAGE_KIND_LABELS = {
 }
 export const DAMAGE_MODIFIER_KIND_LABELS = {
     imbuementDmgBonus: "浸染增伤",
+    finalDmgBonus: "最终伤害提升",
     enemyDamageTakenBonus: "敌方承伤提升",
     anomalyDamageBonus: "属性异常增伤",
     turbulenceDamageBonus: "乱流增伤",
@@ -150,6 +152,7 @@ export const CUSTOM_BUFF_STAT_OPTIONS = [
     ["sheerForceFlat", "固定贯穿力", "flat", null],
     ["dmgBonus", "通用伤害%", "flat", null],
     ["imbuementDmgBonus", "浸染增伤%", "eventModifier", null],
+    ["finalDmgBonus", "最终伤害提升%", "eventModifier", null],
     ["anomalyDamageBonus", "属性异常增伤%", "eventModifier", null],
     ["disorderDamageBonus", "紊乱增伤%", "eventModifier", null],
     ["sheerDmgBonus", "贯穿增伤%", "eventModifier", null],
@@ -182,6 +185,7 @@ export const CUSTOM_BUFF_STAT_OPTIONS = [
 ]
 export const CUSTOM_BUFF_SKILL_STAT_OPTIONS = [
     ["dmgBonus", "技能目标伤害加成%", "skill", null],
+    ["finalDmgBonus", "最终伤害提升%", "skill", null],
     ["physicalDmg", "物理伤害加成%", "skill", null],
     ["fireDmg", "火属性伤害加成%", "skill", null],
     ["iceDmg", "冰属性伤害加成%", "skill", null],
@@ -262,6 +266,7 @@ export const FALLBACK_LABELS = {
     windDmg: "风属性伤害加成",
     dmgBonus: "通用伤害加成",
     imbuementDmgBonus: "浸染增伤",
+    finalDmgBonus: "最终伤害提升",
     enemyDamageTakenBonus: "敌方承伤提升",
     enemyDefReduction: "敌方减防率",
     enemyDefIgnore: "无视防御率",
@@ -387,6 +392,7 @@ export const PERCENT_KEYS = new Set([
     "turbulenceDamageBonus",
     "turbulenceBaseMultiplierBonus",
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "enemyDamageTakenBonus",
     "enemyDefReduction",
     "enemyDefIgnore",
@@ -460,6 +466,7 @@ export const STORED_PERCENT_STATS = new Set([
     "turbulenceDamageBonus",
     "turbulenceBaseMultiplierBonus",
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "enemyDamageTakenBonus",
     "enemyDefReduction",
     "enemyDefIgnore",
@@ -524,6 +531,7 @@ export const STORED_STAT_LABELS = {
     windDmg: "风属性伤害加成%",
     dmgBonus: "通用伤害加成%",
     imbuementDmgBonus: "浸染增伤%",
+    finalDmgBonus: "最终伤害提升%",
     enemyDamageTakenBonus: "敌方承伤提升%",
     enemyDefReduction: "敌方减防率%",
     enemyDefIgnore: "无视防御率%",
@@ -1308,20 +1316,32 @@ function ruleTargetText(rule = {}, meta) {
         return targets.length ? `（技能：${skillTargetLabels(targets, meta).join("；")}）` : "（技能：未选择）"
     }
     if (target.kind === "anomaly") {
-        const settlementLabel = target.settlementType === "disorder"
-            ? "紊乱"
-            : target.settlementType === "turbulence"
-                ? "乱流"
-            : target.settlementType === "release"
-                ? "异放"
-                : target.settlementType === "luminescence"
-                    ? "耀变"
-                    : "属性异常"
+        const settlementLabels = {
+            attribute: "属性异常",
+            turbulence: "乱流",
+            disorder: "紊乱",
+            release: "异放",
+            luminescence: "耀变",
+        }
+        const settlementLabel = anomalySettlementTypes(target).map(type => settlementLabels[type] ?? type).join("、")
         const effects = Array.isArray(target.anomalyEffects) ? target.anomalyEffects : []
         const labels = effects.map(effect => ANOMALY_EFFECT_LABELS[effect] ?? effect)
+        const agents = Array.isArray(meta?.agents) ? meta.agents : meta?.agents?.agents ?? []
+        const releaseTargets = Array.isArray(target.releaseTargets) ? target.releaseTargets : []
+        const releaseLabels = releaseTargets.map(item => {
+            const agent = agents.find(entry => String(entry?.id ?? "") === String(item?.agentId ?? ""))
+            const profile = agent?.anomalyReleaseProfiles?.find(entry => String(entry?.id ?? "") === String(item?.profileId ?? ""))
+            const agentLabel = localizedText(agent?.name) || item?.agentId
+            const profileLabel = localizedText(profile?.name) || item?.profileId
+            return `${agentLabel}·${profileLabel}`
+        })
+        const releaseText = releaseLabels.length ? `；指定异放：${releaseLabels.join("、")}` : ""
+        if (releaseLabels.length && settlementLabels.release && anomalySettlementTypes(target).every(type => type === "release")) {
+            return `（指定异放：${releaseLabels.join("、")}）`
+        }
         return labels.length
-            ? `（${settlementLabel}：${labels.join("；")}）`
-            : `（${settlementLabel}）`
+            ? `（${settlementLabel}：${labels.join("；")}${releaseText}）`
+            : `（${settlementLabel}${releaseText}）`
     }
     return ""
 }
@@ -1435,17 +1455,34 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             const sourceLabel = localizedText(source.label) || source.stat || "局内面板属性"
             const compactSummary = source.stat === "anomalyProficiency"
                 && ["atkFlat", "anomalyCritRate"].includes(rule.stat)
+            // A self-sourced damage bonus aimed at one move is a plain multiplier
+            // in the UI; the authored expression only matters when it cannot be
+            // evaluated against the current panel.
+            const conciseSkillDamage = !compactSummary
+                && rule.stat === "dmgBonus"
+                && rule.target?.kind === "skill"
             const summaryLabel = `${storedRuleStatLabel(rule, meta)}按${sourceLabel}提升：`
             const parameters = formulaParameterValues(rule)
             const threshold = Number(parameters.threshold)
             const rate = Number(parameters.rate)
             const cap = Number(parameters.cap)
+            const thresholdSkillMultiplier = rule.stat === "skillMultiplierScaleBonus"
+                && rule.target?.kind === "skill"
+                && source.stat === "critRate"
+                && source.unit === "storedPercent"
+                && rule.formula?.valueUnit === "storedPercent"
+                && Number.isFinite(threshold)
+                && Number.isFinite(rate)
             let text
             if (compactSummary) {
                 text = `${summaryLabel}待计算`
             } else if (rule.stat === "dmgBonus" && source.stat === "critRate"
                 && Number.isFinite(threshold) && Number.isFinite(rate)) {
                 text = `局内暴击率超过${threshold}%时，每超出1%暴击率使造成的伤害提升${rate}%，${Number.isFinite(cap) ? `上限${cap}%` : "不设上限"}`
+            } else if (thresholdSkillMultiplier) {
+                text = `局内暴击率达到${threshold}%时，原倍率提升至${100 + rate}%`
+            } else if (conciseSkillDamage) {
+                text = `${storedRuleStatLabel(rule, meta)}：提升待计算`
             } else {
                 const parameterText = Object.entries(parameters)
                     .map(([name, value]) => `${name}=${value}`)
@@ -1463,6 +1500,11 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
                         const resultLabel = rule.stat === "dmgBonus" ? "通用伤害提升" : `${storedRuleStatLabel(rule, meta)} +`
                         if (compactSummary) {
                             text = `${summaryLabel} ${displayValue >= 0 ? "+" : ""}${Number(displayValue.toFixed(3))}${rule.formula?.valueUnit === "storedPercent" ? "%" : ""}`
+                        } else if (conciseSkillDamage) {
+                            text = `${storedRuleStatLabel(rule, meta)}：提升${Number(displayValue.toFixed(3))}%`
+                        } else if (thresholdSkillMultiplier) {
+                            const reached = displaySourceValue >= threshold
+                            text += `；当前${sourceLabel}${displaySourceValue}%，${reached ? `已触发，原倍率 ×${100 + rate}%` : "未触发"}`
                         } else {
                             text += `；当前${sourceLabel}${displaySourceValue}${source.unit === "storedPercent" ? "%" : ""}，${resultLabel}${Number(displayValue.toFixed(3))}${rule.formula?.valueUnit === "storedPercent" ? "%" : ""}`
                         }
@@ -1595,7 +1637,32 @@ export function normalizeCustomBuffEffect(effect) {
                 ...(Array.isArray(effect.target.damageKinds) && effect.target.damageKinds.length
                     ? { damageKinds: [...new Set(effect.target.damageKinds.map(String).filter(Boolean))] }
                     : {}),
+                ...(Array.isArray(effect.target.releaseTargets) && effect.target.releaseTargets.length
+                    ? { releaseTargets: effect.target.releaseTargets.map(target => ({
+                        agentId: String(target?.agentId ?? ""),
+                        profileId: String(target?.profileId ?? ""),
+                    })).filter(target => target.agentId && target.profileId) }
+                    : {}),
             }
+            : effect.target?.kind === "anomaly"
+                ? {
+                    kind: "anomaly",
+                    ...(Array.isArray(effect.target.settlementTypes)
+                        ? { settlementTypes: [...new Set(effect.target.settlementTypes.map(String).filter(Boolean))] }
+                        : { settlementType: String(effect.target.settlementType ?? "attribute") }),
+                    ...(Array.isArray(effect.target.anomalyEffects) && effect.target.anomalyEffects.length
+                        ? { anomalyEffects: [...new Set(effect.target.anomalyEffects.map(String).filter(Boolean))] }
+                        : {}),
+                    ...(Array.isArray(effect.target.anomalyVariants) && effect.target.anomalyVariants.length
+                        ? { anomalyVariants: [...new Set(effect.target.anomalyVariants.map(String).filter(Boolean))] }
+                        : {}),
+                    ...(Array.isArray(effect.target.releaseTargets) && effect.target.releaseTargets.length
+                        ? { releaseTargets: effect.target.releaseTargets.map(target => ({
+                            agentId: String(target?.agentId ?? ""),
+                            profileId: String(target?.profileId ?? ""),
+                        })).filter(target => target.agentId && target.profileId) }
+                        : {}),
+                }
             : { kind: "default" }
         if (target.kind === "skill" && !target.skillTargets.length) {
             return null

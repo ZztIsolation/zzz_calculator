@@ -10,11 +10,13 @@ import {
 } from "./skillTargets.js"
 import {
     ANOMALY_SETTLEMENT_TYPE_VALUES,
+    anomalySettlementTypes,
+    COMMON_ANOMALY_TARGET_STAT_VALUES,
     ELEMENT_CRIT_DMG_STATS,
     ELEMENT_DEF_IGNORE_STATS,
     ELEMENT_SHARP_DMG_STATS,
 } from "./effectRuleTargets.js"
-import { validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
+import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
 import { damageSkillRowsWithGeneratedTotals } from "./skillMultiplierCandidates.js"
 import {
     isAllowedInCombatFormulaOutput,
@@ -66,6 +68,17 @@ export function applySystemManagedMaintenanceFields(value) {
         return value
     }
 
+    if (Array.isArray(value.anomalyReleaseProfiles)) {
+        for (const profile of value.anomalyReleaseProfiles) {
+            if (!profile || typeof profile !== "object" || Array.isArray(profile)) continue
+            if (profile.minCinemaLevel !== undefined
+                && (profile.minimumCinemaLevel === undefined || profile.minimumCinemaLevel === profile.minCinemaLevel)) {
+                profile.minimumCinemaLevel = profile.minCinemaLevel
+                delete profile.minCinemaLevel
+            }
+            // Conflicting aliases remain visible to validation; never silently choose one on save.
+        }
+    }
     if (Array.isArray(value.skillGroups)) {
         value.skillGroups.forEach(group => {
             if (group && typeof group === "object" && !Array.isArray(group)) {
@@ -167,7 +180,7 @@ export const FIELD_BUFF_MODE_OPTIONS = Object.freeze([
         source: { zhCN: "危局强袭战", en: "Perilous Situation" },
     },
 ])
-export const FIELD_BUFF_GAME_VERSIONS = Object.freeze(["3.0", "3.1", "3.2", "3.3"])
+export const FIELD_BUFF_GAME_VERSIONS = Object.freeze(["3.0", "3.1", "3.2", "3.3", "3.4"])
 export const FIELD_BUFF_PHASE_OPTIONS = Object.freeze([
     { phaseNo: 1, phaseName: { zhCN: "第一期" } },
     { phaseNo: 2, phaseName: { zhCN: "第二期" } },
@@ -224,7 +237,7 @@ const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCom
 const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue"])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
-const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
+const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
 const SKILL_ROW_DAMAGE_BASIS_VALUES = new Set(["atk", "def", "sheerForce", "anomalyProficiency"])
 const SKILL_LEVEL_SCALE_VALUES = new Set(["skill", "coreSkill"])
 const CORE_SKILL_LEVEL_VALUES = new Set(["0", "A", "B", "C", "D", "E", "F"])
@@ -234,13 +247,14 @@ const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 const ANOMALY_VARIANT_VALUES = new Set(["normal", "polarizedAssault"])
 const CALCULATION_MODE_VALUES = new Set(["single", "sheer", "sharp", "anomaly", "custom"])
 const SHEER_DAMAGE_MODIFIER_KIND_VALUES = ["sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg"]
-const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
+const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_DAMAGE_MODIFIER_KIND_VALUES = new Set(["directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus"])
 const DAMAGE_MODIFIER_VALUE_UNIT_VALUES = new Set(["decimal"])
 const RULE_TARGET_KIND_VALUES = new Set(["default", "skill", "anomaly"])
-const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
+const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_STAT_VALUES = new Set([
     "imbuementDmgBonus",
+    "finalDmgBonus",
     "penRatio",
     "allResIgnore",
     "physicalResIgnore",
@@ -837,24 +851,30 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
             }
         }
     } else if (targetKind === "anomaly") {
-        const settlementType = target.settlementType
-        requireEnum(errors, settlementType, ANOMALY_SETTLEMENT_TYPE_VALUES, `${path}.target.settlementType`)
+        const settlementTypes = anomalySettlementTypes(target)
+        if (Array.isArray(target.settlementTypes)) {
+            if (!target.settlementTypes.length) add(errors, `${path}.target.settlementTypes`, "结算类型至少需要一项。")
+            target.settlementTypes.forEach((type, index) => requireEnum(errors, type, ANOMALY_SETTLEMENT_TYPE_VALUES, `${path}.target.settlementTypes[${index}]`))
+            if (new Set(target.settlementTypes).size !== target.settlementTypes.length) add(errors, `${path}.target.settlementTypes`, "结算类型不能重复。")
+        } else {
+            requireEnum(errors, target.settlementType, ANOMALY_SETTLEMENT_TYPE_VALUES, `${path}.target.settlementType`)
+        }
         if (target.anomalyEffects !== undefined && !Array.isArray(target.anomalyEffects)) {
             add(errors, `${path}.target.anomalyEffects`, "具体异常必须是数组。")
-        } else if (settlementType === "luminescence" && target.anomalyEffects?.length) {
+        } else if (settlementTypes.includes("luminescence") && target.anomalyEffects?.length) {
             add(errors, `${path}.target.anomalyEffects`, "耀变结算只能配置为整类目标，不能指定具体异常。")
         } else if (Array.isArray(target.anomalyEffects)) {
-            const validEffects = calculationAnomalyIds(context, settlementType === "disorder" ? "disorder" : "anomaly")
+            const validEffects = new Set(settlementTypes.flatMap(type => [...calculationAnomalyIds(context, type === "disorder" ? "disorder" : "anomaly")]))
             target.anomalyEffects.forEach((effectId, index) => {
                 if (!validEffects.has(effectId)) {
                     add(errors, `${path}.target.anomalyEffects[${index}]`, "异常效果不存在或不属于所选结算类型。")
                 }
             })
         }
-        if (settlementType === "luminescence" && Array.isArray(target.anomalyVariants) && target.anomalyVariants.length) {
+        if (settlementTypes.includes("luminescence") && Array.isArray(target.anomalyVariants) && target.anomalyVariants.length) {
             add(errors, `${path}.target.anomalyVariants`, "耀变结算只能配置为整类目标，不能指定异常形态。")
-        } else if (target.anomalyVariants !== undefined && settlementType !== "attribute") {
-            add(errors, `${path}.target.anomalyVariants`, "只有属性异常结算可以配置异常形态。")
+        } else if (target.anomalyVariants !== undefined && (settlementTypes.length !== 1 || settlementTypes[0] !== "attribute")) {
+            add(errors, `${path}.target.anomalyVariants`, "只有纯属性异常结算可以配置异常形态。")
         } else if (target.anomalyVariants !== undefined) {
             if (!Array.isArray(target.anomalyVariants) || !target.anomalyVariants.length) {
                 add(errors, `${path}.target.anomalyVariants`, "异常形态至少需要选择一个。")
@@ -864,8 +884,48 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 )
             }
         }
+        if (target.releaseTargets !== undefined) {
+            if (!Array.isArray(target.releaseTargets) || !target.releaseTargets.length) {
+                add(errors, `${path}.target.releaseTargets`, "指定异放至少需要一个目标。")
+            } else if (settlementTypes.length !== 1 || settlementTypes[0] !== "release") {
+                add(errors, `${path}.target.releaseTargets`, "指定异放只能用于纯异放结算。")
+            } else {
+                const seenReleaseTargets = new Set()
+                const agents = Array.isArray(context.agents) ? context.agents : []
+                target.releaseTargets.forEach((releaseTarget, index) => {
+                    const targetPath = `${path}.target.releaseTargets[${index}]`
+                    const agentId = String(releaseTarget?.agentId ?? "").trim()
+                    const profileId = String(releaseTarget?.profileId ?? "").trim()
+                    if (!agentId) add(errors, `${targetPath}.agentId`, "异放角色不能为空。")
+                    if (!profileId) add(errors, `${targetPath}.profileId`, "异放方案不能为空。")
+                    const key = `${agentId}\u0000${profileId}`
+                    if (seenReleaseTargets.has(key)) add(errors, targetPath, "指定异放不能重复。")
+                    seenReleaseTargets.add(key)
+                    // Skill-source rules carry the edited agent on `agent`; keep the
+                    // roster as the general source for cross-agent targets.
+                    const agent = String(context.agent?.id ?? "") === agentId
+                        ? context.agent
+                        : String(context.currentAgent?.id ?? "") === agentId
+                            ? context.currentAgent
+                            : agents.find(item => String(item?.id ?? "") === agentId)
+                    if (!agent) {
+                        add(errors, `${targetPath}.agentId`, "异放角色不存在。")
+                    } else if (!(agent.anomalyReleaseProfiles ?? []).some(profile => String(profile?.id ?? "") === profileId)) {
+                        add(errors, `${targetPath}.profileId`, "异放方案不存在。")
+                    }
+                })
+            }
+        }
         if (!ANOMALY_TARGET_STAT_VALUES.has(rule.stat)) {
             add(errors, `${path}.stat`, "异常增幅对象不支持该增幅类型。")
+        }
+        if (settlementTypes.length > 1) {
+            if (!settlementTypes.every(type => ["attribute", "turbulence", "release"].includes(type))) {
+                add(errors, `${path}.target.settlementTypes`, "多结算异常规则只能选择属性异常、乱流和异放。")
+            }
+            if (!COMMON_ANOMALY_TARGET_STAT_VALUES.has(rule.stat)) {
+                add(errors, `${path}.stat`, "该增幅类型不能同时作用于多种异常结算。")
+            }
         }
         if (effectiveScope !== "inCombat") {
             add(errors, `${path}.target.kind`, "异常增幅对象只能用于局内 Buff。")
@@ -877,11 +937,11 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         add(errors, `${path}.stat`, "异常持续时间延长必须指定异常效果。")
     }
     if (rule.stat === "anomalyCritRatePerInitialMasteryAbove100"
-        && (targetKind !== "anomaly" || target.settlementType !== "release")) {
+        && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["release"]))) {
         add(errors, `${path}.stat`, "初始异常掌控转异常暴击率只能用于异放结算。")
     }
     if (rule.stat === "releaseProficiencyYieldBonus"
-        && (targetKind !== "anomaly" || target.settlementType !== "release")) {
+        && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["release"]))) {
         add(errors, `${path}.stat`, "异放精通收益提升只能用于异放结算。")
     }
     if (DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && effectiveScope !== "inCombat") {
@@ -945,7 +1005,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         const readsOutOfCombatPanel = sourceKind === "outOfCombatStat"
         if (readsInCombatPanel) {
             if (!isAllowedInCombatFormulaSourceType(sourceType)) {
-                add(errors, `${path}.source.kind`, "局内面板公式首版只能由角色自身或当前装备的音擎提供。")
+                add(errors, `${path}.source.kind`, "局内面板公式只能由角色自身或当前装备的音擎，以及四件套提供；具体来源与输出组合受支持范围限制。")
             }
             if (effectiveScope !== "inCombat") {
                 add(errors, `${path}.source.kind`, "局内面板来源只能用于局内 Buff。")
@@ -960,7 +1020,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 add(errors, `${path}.target.kind`, "局内面板公式首版只能作用于常规属性 / 全局效果。")
             }
             if (!extendedPanelFormula && rule.stat !== "dmgBonus") {
-                add(errors, `${path}.stat`, "局内面板公式首版只能输出通用伤害加成。")
+                add(errors, `${path}.stat`, "不支持此局内来源与输出组合；固定攻击力仅支持自身异常精通（storedValue）或全局暴击率（storedPercent）来源，结果单位须为 storedValue。")
             }
             if ((rule.mode ?? "flat") !== "flat") {
                 add(errors, `${path}.mode`, "局内面板公式必须使用直接加成方式。")
@@ -974,13 +1034,13 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
             }
             requireName(errors, source.label, `${path}.source.label`)
             requireEnum(errors, source.unit, FORMULA_VALUE_UNIT_VALUES, `${path}.source.unit`)
-            if (targetKind !== "default") {
-                const targetedAnomalyCrit = rule.stat === "anomalyCritRate"
-                    && targetKind === "anomaly"
-                    && ["attribute", "release"].includes(rule.target?.settlementType)
-                if (!targetedAnomalyCrit) {
-                    add(errors, `${path}.target.kind`, "局外面板公式只能作用于常规属性 / 全局效果，或属性异常、异放的异常暴击率。")
-                }
+            const anomalyCritFormulaTarget = rule.stat === "anomalyCritRate"
+                && targetKind === "anomaly"
+                && anomalySettlementTypes(rule.target).every(type => ["attribute", "turbulence", "release"].includes(type))
+                && source.stat === "anomalyMastery"
+                && rule.formula?.valueUnit === "storedPercent"
+            if (targetKind !== "default" && !anomalyCritFormulaTarget) {
+                add(errors, `${path}.target.kind`, "局外面板公式只能作用于常规属性 / 全局效果，或异常暴击率的属性异常/异放目标。")
             }
         } else {
             requireName(errors, source.label ?? rule.sourceLabel, `${path}.source.label`)
@@ -1039,8 +1099,27 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 add(errors, `${path}.formula.parameterSources.${name}`, "参数来源必须是对象。")
                 continue
             }
+            if (source.kind === "potentialVisionScaling") {
+                if (!context.allowPotentialVisionScalingSource) {
+                    add(errors, `${path}.formula.parameterSources.${name}`, "潜能成长参数仅支持角色自身 Buff。")
+                }
+                if (rule.formula?.modificationValues?.[name] !== undefined) {
+                    add(errors, `${path}.formula.parameterSources.${name}`, "同一参数不能同时引用潜能成长与音擎改装。")
+                }
+                const field = String(source.field ?? "").trim()
+                const levels = context.agent?.potentialVision?.scaling?.levels
+                const maxLevel = Number(context.agent?.potentialVision?.maxLevel ?? 6)
+                if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field) || !Array.isArray(levels)
+                    || levels.length !== maxLevel + 1
+                    || levels.some(level => !Number.isFinite(Number(level?.[field])))) {
+                    add(errors, `${path}.formula.parameterSources.${name}.field`, "潜能参数来源必须引用完整的潜能成长字段。")
+                } else if (Number(parameters[name]) !== Number(levels[0][field])) {
+                    add(errors, `${path}.formula.parameters.${name}`, "兼容参数值必须与潜能成长第一档一致。")
+                }
+                continue
+            }
             if (source.kind !== "corePassiveScaling") {
-                add(errors, `${path}.formula.parameterSources.${name}.kind`, "当前只支持核心被动成长表参数来源。")
+                add(errors, `${path}.formula.parameterSources.${name}.kind`, "当前只支持核心被动或潜能成长表参数来源。")
                 continue
             }
             if (!context.allowCorePassiveScalingSource) {
@@ -1670,9 +1749,42 @@ function validateCalculationSkillRef(errors, skillRef, path, context = {}, agent
     return { skill, category, move, row }
 }
 
+function validateReleaseSkillRef(errors, skillRef, path, context = {}, agentId = "") {
+    if (!skillRef || typeof skillRef !== "object" || Array.isArray(skillRef)) {
+        add(errors, path, "必须选择异放来源技能。")
+        return null
+    }
+    for (const key of ["agentSkillId", "categoryId", "moveId", "rowId"]) {
+        if (!String(skillRef[key] ?? "").trim()) add(errors, `${path}.${key}`, "必填。")
+    }
+    const skill = skillCatalogForRef(context, skillRef)
+    if (!skill) {
+        add(errors, `${path}.agentSkillId`, "技能倍率目录不存在。")
+        return null
+    }
+    if (agentId && skill.agentId !== agentId) add(errors, `${path}.agentSkillId`, "技能倍率目录不属于当前角色。")
+    const category = (skill.categories ?? []).find(item => item.id === skillRef.categoryId)
+    if (!category) {
+        add(errors, `${path}.categoryId`, "技能大类不存在。")
+        return null
+    }
+    const move = (category.moves ?? []).find(item => item.id === skillRef.moveId)
+    if (!move) {
+        add(errors, `${path}.moveId`, "技能招式不存在。")
+        return null
+    }
+    const row = (move.rows ?? []).find(item => item.id === skillRef.rowId)
+    if (!row) {
+        add(errors, `${path}.rowId`, "技能倍率行不存在。")
+        return null
+    }
+    if (row.kind !== "releaseMultiplier") add(errors, `${path}.rowId`, "异放来源只能选择 releaseMultiplier 行。")
+    return { skill, category, move, row }
+}
+
 function validateSkillBuffSourceRef(errors, skillRef, path, context = {}, agentId = "") {
     if (!skillRef || typeof skillRef !== "object" || Array.isArray(skillRef)) {
-        add(errors, path, "必须选择来源技能。")
+        add(errors, path, "必须选择来源技能，或填写来源标签。")
         return
     }
     for (const key of ["agentSkillId", "categoryId"]) {
@@ -1915,6 +2027,10 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
         }
         const triggerAgentId = String(event.triggerActorRef?.agentId ?? "")
         const profileId = String(event.triggerActorRef?.profileId ?? "")
+        const releaseProfile = currentAgent?.anomalyReleaseProfiles?.find(profile => profile?.id === profileId)
+        if (event.releaseSkillRef !== undefined || (releaseProfile?.expression?.kind === "skillMultiplier" && !releaseProfile?.releaseSkillRef)) {
+            validateReleaseSkillRef(errors, event.releaseSkillRef, `${path}.releaseSkillRef`, context, agentId)
+        }
         if (!triggerAgentId || triggerAgentId !== String(agentId ?? "")) {
             add(errors, `${path}.triggerActorRef.agentId`, "异放触发者必须是当前角色。")
         }
@@ -1927,8 +2043,13 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
             if (!triggerAgent?.anomalyReleaseProfiles?.some(profile => profile?.id === profileId)) {
                 add(errors, `${path}.triggerActorRef.profileId`, "异放倍率方案不存在。")
             }
+            const minimumCinemaLevel = minimumCinemaLevelForReleaseProfile(releaseProfile)
+            if (Number.isFinite(minimumCinemaLevel) && Number(context.cinemaLevel ?? 0) < minimumCinemaLevel) {
+                add(errors, `${path}.triggerActorRef.profileId`, `该异放方案仅在${minimumCinemaLevel}影及以上开放。`)
+            }
         }
         const sourceAgentId = String(event.anomalySource?.actorRef?.agentId ?? "")
+        if (currentAgent?.id === "fioni" && sourceAgentId !== triggerAgentId) add(errors, `${path}.anomalySource.actorRef.agentId`, "菲欧妮异放固定使用自身面板。")
         if (!sourceAgentId) {
             add(errors, `${path}.anomalySource.actorRef.agentId`, "必须选择原异常施加者。")
         } else if (sourceAgentId !== triggerAgentId) {
@@ -2007,7 +2128,7 @@ function validateCalculationEventList(errors, events, path, context = {}, agentI
     }
     const ids = new Set()
     events.forEach((event, index) => {
-        validateCalculationEvent(errors, event, `${path}[${index}]`, context, agentId, options)
+        validateCalculationEvent(errors, event, `${path}[${index}]`, { ...context, cinemaLevel: options.cinemaLevel ?? context.cinemaLevel }, agentId, options)
         if (event?.id) {
             if (ids.has(event.id)) {
                 add(errors, `${path}[${index}].id`, "事件 ID 不能重复。")
@@ -2060,6 +2181,9 @@ function validateCalculationSkillGroups(errors, groups, path, context = {}, agen
         }
         if (group.authoredCountRange !== undefined && group.authoredCountRange !== true) {
             add(errors, `${groupPath}.authoredCountRange`, "仅在需要保留游戏规则限定的次数范围时设为 true。")
+        }
+        if (group.orderSensitive !== undefined && typeof group.orderSensitive !== "boolean") {
+            add(errors, `${groupPath}.orderSensitive`, "顺序敏感标记必须是布尔值。")
         }
         const minCount = validateSkillGroupCount(errors, group.minCount ?? 0, `${groupPath}.minCount`)
         const defaultCount = validateSkillGroupCount(errors, group.defaultCount ?? 0, `${groupPath}.defaultCount`)
@@ -2115,6 +2239,7 @@ function validateDefaultCalculationConfigEntry(errors, config, path, context = {
         allowEmpty: true,
         allowSkillGroup: true,
         skillGroupById,
+        cinemaLevel: config.cinemaLevel ?? context.cinemaLevel ?? 0,
     })
     if (config.selectedEventId && !eventIds.has(config.selectedEventId)) {
         add(errors, `${path}.selectedEventId`, "必须指向一个已配置事件。")
@@ -2208,7 +2333,7 @@ function validateDefaultCalculationConfig(errors, config, context = {}, agentId 
                     errors,
                     variant,
                     path,
-                    { ...context, potentialLevel: minPotentialLevel },
+                    { ...context, potentialLevel: minPotentialLevel, cinemaLevel: variant.cinemaLevel ?? 0 },
                     agentId,
                     skillGroupById,
                 )
@@ -2232,7 +2357,7 @@ function validateDefaultCalculationConfig(errors, config, context = {}, agentId 
                                 errors,
                                 cinemaVariant,
                                 cinemaPath,
-                                { ...context, potentialLevel: minPotentialLevel },
+                                { ...context, potentialLevel: minPotentialLevel, cinemaLevel: cinemaVariant.cinemaLevel ?? 0 },
                                 agentId,
                                 skillGroupById,
                             )
@@ -2327,7 +2452,7 @@ function validateSkillValues(errors, row, levelRange, path) {
 
     row.values.forEach((value, index) => {
         const numericValue = requireFinite(errors, value, `${path}.values[${index}]`)
-        if (Number.isFinite(numericValue) && numericValue <= 0 && (row.kind ?? "damageMultiplier") === "damageMultiplier") {
+        if (Number.isFinite(numericValue) && numericValue <= 0 && ["damageMultiplier", "releaseMultiplier"].includes(row.kind ?? "damageMultiplier")) {
             add(errors, `${path}.values[${index}]`, "伤害倍率必须大于 0。")
         }
     })
@@ -2479,6 +2604,9 @@ function validateCinemaBuffs(errors, cinemaBuffs, context = {}) {
         if (!hasText(buff?.description)) {
             add(errors, `${path}.description`, "Buff 描述必填。")
         }
+        if (buff?.defaultChecked !== undefined && buff.defaultChecked !== false) {
+            add(errors, `${path}.defaultChecked`, "影画 Buff 由所选影画等级决定是否生效，不能设为默认启用。")
+        }
         validateEffectSet(errors, buff, path, { requireRule: false, sourceType: "self", context })
     })
 }
@@ -2511,12 +2639,18 @@ function validateSkillBuffs(errors, skillBuffs, context = {}, agentId = "") {
         if (buff?.defaultChecked !== undefined && typeof buff.defaultChecked !== "boolean") {
             add(errors, `${path}.defaultChecked`, "默认启用状态必须是布尔值。")
         }
-        validateSkillBuffSourceRef(errors, buff?.sourceSkillRef, `${path}.sourceSkillRef`, context, agentId)
+        const sourceRef = buff?.sourceSkillRef
+        const hasSourceRef = sourceRef && typeof sourceRef === "object" && !Array.isArray(sourceRef)
+            && ["agentSkillId", "categoryId", "moveId", "rowId"].some(key => String(sourceRef[key] ?? "").trim())
+        // 非技能来源（如异常效果）：不绑定技能目录，用来源标签显示。
+        if (hasSourceRef || !hasText(buff?.source)) {
+            validateSkillBuffSourceRef(errors, sourceRef, `${path}.sourceSkillRef`, context, agentId)
+        }
         validateEffectSet(errors, buff, path, { requireRule: true, sourceType: "self", context })
     })
 }
 
-function validateAnomalyReleaseProfiles(errors, profiles) {
+function validateAnomalyReleaseProfiles(errors, profiles, context = {}, agentId = "") {
     if (profiles === undefined || profiles === null) return
     if (!Array.isArray(profiles)) {
         add(errors, "anomalyReleaseProfiles", "必须是数组。")
@@ -2529,6 +2663,25 @@ function validateAnomalyReleaseProfiles(errors, profiles) {
         const id = String(profile?.id ?? "")
         if (ids.has(id)) add(errors, `${path}.id`, "同一角色的异放倍率方案 ID 不能重复。")
         ids.add(id)
+        if (profile?.minCinemaLevel !== undefined && profile?.minimumCinemaLevel !== undefined
+            && profile.minCinemaLevel !== profile.minimumCinemaLevel) {
+            add(errors, `${path}.minimumCinemaLevel`, "minimumCinemaLevel 与旧字段 minCinemaLevel 冲突，请统一最低影画。")
+        }
+        for (const field of ["minimumCinemaLevel", "minCinemaLevel"]) {
+            if (profile?.[field] === undefined) continue
+            if (profile[field] === null || typeof profile[field] === "boolean"
+                || (typeof profile[field] === "string" && !profile[field].trim())) {
+                add(errors, `${path}.${field}`, "最低影画必须是 0 到 6 的整数。")
+                continue
+            }
+            const level = requireFinite(errors, profile[field], `${path}.${field}`)
+            if (Number.isFinite(level) && (!Number.isInteger(level) || level < 0 || level > 6)) {
+                add(errors, `${path}.${field}`, "最低影画必须是 0 到 6 的整数。")
+            }
+        }
+        if (profile?.releaseSkillRef !== undefined) {
+            validateReleaseSkillRef(errors, profile.releaseSkillRef, `${path}.releaseSkillRef`, context, agentId)
+        }
         if (profile?.default === true) defaultCount += 1
         for (const message of validateAnomalyReleaseProfile(profile)) {
             add(errors, path, message)
@@ -2654,6 +2807,60 @@ function validateAgent(item, context) {
                 const value = requireFinite(errors, profile[key], `sharpProfile.${key}`)
                 if (Number.isFinite(value) && value < 0) add(errors, `sharpProfile.${key}`, `${label}不能小于 0。`)
             }
+            if (profile.ember !== undefined) {
+                const ember = profile.ember
+                if (!ember || typeof ember !== "object" || Array.isArray(ember)) {
+                    add(errors, "sharpProfile.ember", "烬痕结算档案必须是对象。")
+                } else {
+                    for (const [key, label] of [["primaryMoves", "主积攒招式列表"], ["releaseMoves", "结算招式列表"]]) {
+                        if (!Array.isArray(ember[key]) || !ember[key].length || ember[key].some(id => !String(id ?? "").trim())) {
+                            add(errors, `sharpProfile.ember.${key}`, `${label}必须是非空招式 ID 数组。`)
+                        }
+                    }
+                    for (const [key, label] of [["maimRow", "毁伤倍率行"], ["spearMove", "投枪招式"], ["ultimateReleaseMove", "终结技结算招式"]]) {
+                        if (!String(ember[key] ?? "").trim()) {
+                            add(errors, `sharpProfile.ember.${key}`, `${label}必填。`)
+                        }
+                    }
+                    const ownSkillEntry = (context.agentSkills ?? []).find(entry => entry?.agentId === item?.id || entry?.id === item?.id)
+                    if (ownSkillEntry) {
+                        const ownMoves = (ownSkillEntry.categories ?? []).flatMap(category => category?.moves ?? [])
+                        const ownMoveIds = new Set(ownMoves.map(move => String(move?.id ?? "").trim()).filter(Boolean))
+                        const ownRowIds = new Set(ownMoves.flatMap(move => (move?.rows ?? []).map(row => String(row?.id ?? "").trim())).filter(Boolean))
+                        for (const [key, label] of [["primaryMoves", "主积攒招式列表"], ["releaseMoves", "结算招式列表"]]) {
+                            if (Array.isArray(ember[key])) {
+                                ember[key].forEach((moveId, idx) => {
+                                    const normalized = String(moveId ?? "").trim()
+                                    if (normalized && !ownMoveIds.has(normalized)) {
+                                        add(errors, `sharpProfile.ember.${key}[${idx}]`, `${label}中的招式 ${normalized} 不存在于当前角色技能表。`)
+                                    }
+                                })
+                            }
+                        }
+                        for (const [key, label] of [["spearMove", "投枪招式"], ["ultimateReleaseMove", "终结技结算招式"]]) {
+                            const normalized = String(ember[key] ?? "").trim()
+                            if (normalized && !ownMoveIds.has(normalized)) {
+                                add(errors, `sharpProfile.ember.${key}`, `${label} ${normalized} 不存在于当前角色技能表。`)
+                            }
+                        }
+                        const normalizedMaimRow = String(ember.maimRow ?? "").trim()
+                        if (normalizedMaimRow && !ownRowIds.has(normalizedMaimRow)) {
+                            add(errors, "sharpProfile.ember.maimRow", `毁伤倍率行 ${normalizedMaimRow} 不存在于当前角色技能表。`)
+                        }
+                    }
+                    for (const [key, label] of [
+                        ["primaryPct", "主招式积攒比例"],
+                        ["maimPct", "毁伤积攒比例"],
+                        ["cinema2OtherPct", "2影其余招式积攒比例"],
+                        ["cinema2BuildupBonusPct", "2影积攒量提升"],
+                        ["cinema4FirstReleaseBonusPct", "4影首次结算额外提升"],
+                        ["cinema6UltimateRepeatPct", "6影追加烬灭比例"],
+                    ]) {
+                        const value = requireFinite(errors, ember[key], `sharpProfile.ember.${key}`)
+                        if (Number.isFinite(value) && value < 0) add(errors, `sharpProfile.ember.${key}`, `${label}不能小于 0。`)
+                    }
+                }
+            }
         }
     } else if (item?.specialty === "armorer") {
         add(errors, "sharpProfile", "锋御角色必须填写伤害档案。")
@@ -2672,7 +2879,7 @@ function validateAgent(item, context) {
         ...context, agent: item, allowCorePassiveScalingSource: true,
     }, item?.id)
     validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, context)
-    validateAnomalyReleaseProfiles(errors, item?.anomalyReleaseProfiles)
+    validateAnomalyReleaseProfiles(errors, item?.anomalyReleaseProfiles, context, item?.id)
     validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, context)
     validateImportantSubStats(errors, item?.importantSubStats)
     validateImportantPanelStats(errors, item?.importantPanelStats)
@@ -2787,6 +2994,18 @@ function validateDriveDiscSet(item, context) {
         }
         validateEffectSet(errors, selfBuff, "fourPiece.selfBuff", { sourceType: "driveDisc4pc", context })
         validateEffectSet(errors, teamBuff, "fourPiece.teamBuff", { sourceType: "driveDisc4pcTeam", context })
+        if (teamBuff?.wearerRequirement !== undefined && teamBuff?.wearerRequirement !== null) {
+            if (typeof teamBuff.wearerRequirement !== "object" || Array.isArray(teamBuff.wearerRequirement)) {
+                add(errors, "fourPiece.teamBuff.wearerRequirement", "装备者条件必须是对象。")
+            } else {
+                if (teamBuff.wearerRequirement.specialty !== undefined) {
+                    requireEnum(errors, teamBuff.wearerRequirement.specialty, SPECIALTY_VALUES, "fourPiece.teamBuff.wearerRequirement.specialty")
+                }
+                if (teamBuff.wearerRequirement.attribute !== undefined) {
+                    requireEnum(errors, teamBuff.wearerRequirement.attribute, ATTRIBUTE_VALUES, "fourPiece.teamBuff.wearerRequirement.attribute")
+                }
+            }
+        }
     }
 
     validateDuplicateId(errors, item?.id, context, "id")
@@ -2926,7 +3145,7 @@ function validateFieldPeriod(errors, period = {}) {
     if (!version) {
         add(errors, "period.gameVersion", "必填。")
     } else if (!FIELD_BUFF_GAME_VERSION_VALUES.has(version)) {
-        add(errors, "period.gameVersion", "只能选择 3.0、3.1、3.2 或 3.3。")
+        add(errors, "period.gameVersion", "只能选择 3.0、3.1、3.2、3.3 或 3.4。")
     }
 
     const phaseNo = requireFinite(errors, period.phaseNo, "period.phaseNo")

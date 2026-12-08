@@ -1,9 +1,10 @@
+import { defaultSkillLevel, isCoreSkillLevelScale, isValidSkillLevel, skillLevelLabel, skillRowValue } from "./skillMultiplierCandidates.js"
+
 const RELEASE_RESULT_MODES = new Set(["originalAnomalyRatio", "fixedAnomalyMultiplier"])
 const RELEASE_UNITS = new Set(["raw", "percent", "decimal"])
 const RELEASE_OPERATIONS = new Set(["add", "subtract", "multiply", "divide", "max", "min", "clamp", "floor"])
-const RELEASE_LEAF_KINDS = new Set(["constant", "triggerStat", "coreSkillScaling", "condition", "releaseModifier"])
+const RELEASE_LEAF_KINDS = new Set(["constant", "triggerStat", "coreSkillScaling", "skillMultiplier", "condition", "releaseModifier"])
 const RELEASE_TRIGGER_STATS = new Set(["atk", "anomalyProficiency", "anomalyMastery"])
-const RELEASE_SKILL_CATEGORIES = new Set(["basic", "dodge", "assist", "special", "chain"])
 const RELEASE_MODIFIER_KEYS = new Set(["releaseProficiencyYieldBonus"])
 const RELEASE_MODIFIER_LABELS = {
     releaseProficiencyYieldBonus: "异放精通收益修正",
@@ -92,6 +93,26 @@ function clampValue(value, lower, upper) {
     return Math.max(lower, Math.min(upper, value))
 }
 
+export function normalizeCinemaLevel(value = 0) {
+    const numeric = Number(value ?? 0)
+    return Number.isFinite(numeric) ? Math.max(0, Math.min(6, Math.trunc(numeric))) : 0
+}
+
+export function minimumCinemaLevelForReleaseProfile(profile = {}) {
+    const raw = profile?.minimumCinemaLevel ?? profile?.minCinemaLevel ?? 0
+    const numeric = Number(raw)
+    return Number.isFinite(numeric) ? numeric : 0
+}
+
+function constantValueForCinema(node = {}, context = {}) {
+    if (node.cinemaValues === undefined) return node.value
+    if (!Array.isArray(node.cinemaValues) || node.cinemaValues.length !== 7
+        || !Array.from(node.cinemaValues).every(Number.isFinite)) {
+        throw new Error("异放公式常量的 cinemaValues 必须包含 0 到 6 影共 7 个数值。")
+    }
+    return node.cinemaValues[normalizeCinemaLevel(context?.cinemaLevel)]
+}
+
 function displayNumber(value, precision = 6) {
     if (!Number.isFinite(Number(value))) {
         return "-"
@@ -144,7 +165,7 @@ function evaluateLeaf(node, context) {
     let modifierFactor = null
 
     if (node.kind === "constant") {
-        rawValue = finiteNumber(node.value, "异放公式常量")
+        rawValue = finiteNumber(constantValueForCinema(node, context), "异放公式常量")
         sourceLabel = expressionLabel(node, "常量")
     } else if (node.kind === "triggerStat") {
         const panelKind = node.panel === "inCombat" ? "inCombat" : "outOfCombat"
@@ -165,6 +186,9 @@ function evaluateLeaf(node, context) {
         }
         rawValue = finiteNumber(value, `核心技倍率 ${field}`)
         sourceLabel = expressionLabel(node, "核心技倍率")
+    } else if (node.kind === "skillMultiplier") {
+        rawValue = finiteNumber(context?.releaseSkillMultiplier, "异放来源技能倍率")
+        sourceLabel = expressionLabel(node, "来源技能异放倍率")
     } else if (node.kind === "condition") {
         if (node.condition !== "stunned") {
             throw new Error(`异放公式使用了不支持的条件：${node.condition ?? ""}`)
@@ -278,12 +302,67 @@ function evaluateOperation(node, context) {
     }
 }
 
+export function resolveReleaseSkillRef(catalog, agent, skillRef = null, options = {}) {
+    if (!skillRef || typeof skillRef !== "object") return null
+    const agentSkillId = String(skillRef.agentSkillId ?? "").trim()
+    const skillSets = Array.isArray(catalog.agentSkills) ? catalog.agentSkills : catalog.agentSkills?.agentSkills ?? []
+    const skillSet = (typeof catalog.agentSkillsMap?.get === "function" ? catalog.agentSkillsMap.get(agentSkillId) : null)
+        ?? skillSets.find(item => item.id === agentSkillId)
+    if (!skillSet || skillSet.agentId !== agent.id) {
+        throw new Error(`Unknown release skill catalog: ${agentSkillId || agent.id}`)
+    }
+    const categoryId = String(skillRef.categoryId ?? "").trim()
+    const moveId = String(skillRef.moveId ?? "").trim()
+    const rowId = String(skillRef.rowId ?? "").trim()
+    const category = (skillSet.categories ?? []).find(item => item.id === categoryId)
+    const move = category?.moves?.find(item => item.id === moveId)
+    const row = move?.rows?.find(item => item.id === rowId)
+    if (!category || !move || !row || row.kind !== "releaseMultiplier") {
+        throw new Error(`Unknown release skill multiplier row: ${skillSet.id}.${categoryId}.${moveId}.${rowId}`)
+    }
+    const defaultLevel = defaultSkillLevel(category, move, row)
+    const rawRequestedLevel = (isCoreSkillLevelScale(category) ? options.coreSkillLevel : options.skillLevelsByCategory?.[categoryId]) ?? skillRef.level ?? defaultLevel
+    const requestedLevel = isCoreSkillLevelScale(category)
+        ? (String(rawRequestedLevel ?? "").trim() === "" || rawRequestedLevel === "none" ? "0" : String(rawRequestedLevel).trim())
+        : Number(rawRequestedLevel)
+    if (!isValidSkillLevel(category, move, row, requestedLevel)) {
+        throw new Error(`Release skill level out of range for ${skillSet.id}.${categoryId}.${moveId}.${rowId}: ${rawRequestedLevel}`)
+    }
+    const rawValue = skillRowValue(category, move, row, requestedLevel)
+    if (!Number.isFinite(rawValue)) throw new Error(`Missing release multiplier for ${skillSet.id}.${categoryId}.${moveId}.${rowId}`)
+    return {
+        releaseSkillRef: {
+            agentSkillId: skillSet.id,
+            categoryId,
+            moveId,
+            rowId,
+            level: requestedLevel,
+        },
+        // Release formulas with unit "percent" consume the catalog's displayed
+        // percentage value (445 means 445%), so keep the raw skill-row value.
+        releaseSkillMultiplier: rawValue,
+        releaseSkillSource: {
+            agentSkillId: skillSet.id,
+            categoryId,
+            moveId,
+            rowId,
+            level: requestedLevel,
+            levelLabel: skillLevelLabel(category, requestedLevel),
+            label: [localizedText(category.name, category.id), localizedText(move.name, move.id), localizedText(row.label, row.id)].join(" / "),
+            value: rawValue,
+        },
+    }
+}
+
+
 export function isReleaseSettlement(event = {}) {
     return event?.settlementType === "release" || event?.anomalyVariant === "release"
 }
 
-export function anomalyReleaseProfiles(agent = {}) {
-    return Array.isArray(agent?.anomalyReleaseProfiles) ? agent.anomalyReleaseProfiles : []
+export function anomalyReleaseProfiles(agent = {}, cinemaLevel = 0) {
+    const level = normalizeCinemaLevel(cinemaLevel)
+    return (Array.isArray(agent?.anomalyReleaseProfiles) ? agent.anomalyReleaseProfiles : [])
+        .filter(profile => minimumCinemaLevelForReleaseProfile(profile) <= level)
 }
 
 export function isVelinaReleaseAgent(agent = {}) {
@@ -294,19 +373,19 @@ export function velinaReleaseSourceId(event = {}) {
     return String(event?.releaseSource ?? event?.triggerActorRef?.profileId ?? "").trim()
 }
 
-export function defaultAnomalyReleaseProfile(agent = {}, damageElement = "") {
-    const profiles = anomalyReleaseProfiles(agent)
+export function defaultAnomalyReleaseProfile(agent = {}, damageElement = "", cinemaLevel = 0) {
+    const profiles = anomalyReleaseProfiles(agent, cinemaLevel)
     return profiles.find(profile => profile?.default === true
         && (!damageElement || !profile.supportedElements?.length || profile.supportedElements.includes(damageElement)))
         ?? profiles.find(profile => !damageElement || !profile.supportedElements?.length || profile.supportedElements.includes(damageElement))
         ?? null
 }
 
-export function anomalyReleaseProfile(agent = {}, profileId = "", damageElement = "", options = {}) {
+export function anomalyReleaseProfile(agent = {}, profileId = "", damageElement = "", cinemaLevel = 0) {
     const id = String(profileId ?? "").trim()
     const profile = id
-        ? anomalyReleaseProfiles(agent).find(item => item?.id === id)
-        : defaultAnomalyReleaseProfile(agent, damageElement)
+        ? anomalyReleaseProfiles(agent, cinemaLevel).find(item => item?.id === id)
+        : defaultAnomalyReleaseProfile(agent, damageElement, cinemaLevel)
     if (!profile) {
         return null
     }
@@ -314,46 +393,22 @@ export function anomalyReleaseProfile(agent = {}, profileId = "", damageElement 
         && !profile.supportedElements.includes(damageElement)) {
         return null
     }
-    const cinemaLevel = Math.max(0, Math.min(6, Math.trunc(Number(options.cinemaLevel ?? 0))))
-    if (options.cinemaLevel !== undefined && cinemaLevel < Number(profile.minCinemaLevel ?? 0)) return null
-    // Cinema and skill levels are fixed for a build. Resolve coefficients before
-    // compiling the event so ordinary calculation and optimization share a tree.
-    const materialize = node => {
-        if (!node || typeof node !== "object") return node
-        let skillValue
-        if (node.skillValues !== undefined || node.skillCategoryId !== undefined) {
-            if (node.kind !== "constant" || node.op
-                || !RELEASE_SKILL_CATEGORIES.has(node.skillCategoryId)
-                || !Array.isArray(node.skillValues) || node.skillValues.length !== 16
-                || !node.skillValues.every(value => typeof value === "number" && Number.isFinite(value))
-                || node.cinemaValues !== undefined) {
-                throw new Error("技能等级异放倍率必须使用独立的常量节点与 1 至 16 级数值表。")
-            }
-            const level = Number(options.skillLevelsByCategory?.[node.skillCategoryId] ?? 12)
-            if (!Number.isInteger(level) || level < 1 || level > 16) {
-                throw new Error(`异放 ${node.skillCategoryId} 技能等级必须是 1 至 16 的整数。`)
-            }
-            skillValue = node.skillValues[level - 1]
-        }
-        return {
-            ...node,
-            ...(Array.isArray(node.cinemaValues) ? { value: node.cinemaValues[cinemaLevel] } : {}),
-            ...(skillValue !== undefined ? { value: skillValue } : {}),
-            ...(Array.isArray(node.args) ? { args: node.args.map(materialize) } : {}),
-        }
-    }
-    return {
-        ...profile,
-        expression: materialize(profile.expression),
-        ...(profile.critRateBonusExpression ? { critRateBonusExpression: materialize(profile.critRateBonusExpression) } : {}),
-    }
+    return profile
 }
 
 export function isAriaReleaseSourceLocked(agent = {}) {
     return String(agent?.id ?? "") === "aria"
 }
 
-export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}) {
+export function expressionUsesSkillMultiplier(node = {}) {
+    return node?.kind === "skillMultiplier" || (node?.args ?? []).some(expressionUsesSkillMultiplier)
+}
+
+export function isFioniReleaseSourceLocked(agent = {}) {
+    return String(agent?.id ?? "") === "fioni"
+}
+
+export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}, options = {}) {
     if (!isReleaseSettlement(event)) {
         return event
     }
@@ -363,10 +418,11 @@ export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}) {
     const requestedProfileId = velina
         ? velinaReleaseSourceId(event)
         : String(event?.triggerActorRef?.profileId ?? "").trim()
-    const profile = anomalyReleaseProfile(agent, requestedProfileId)
+    const cinemaLevel = Number(options.cinemaLevel ?? event?.cinemaLevel ?? 6)
+    const profile = anomalyReleaseProfile(agent, requestedProfileId, "", cinemaLevel)
         ?? (velina
-            ? anomalyReleaseProfile(agent, VELINA_DEFAULT_RELEASE_SOURCE)
-            : defaultAnomalyReleaseProfile(agent))
+            ? anomalyReleaseProfile(agent, VELINA_DEFAULT_RELEASE_SOURCE, "", cinemaLevel)
+            : defaultAnomalyReleaseProfile(agent, "", cinemaLevel))
     const source = event?.anomalySource && typeof event.anomalySource === "object"
         ? event.anomalySource
         : {}
@@ -375,10 +431,13 @@ export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}) {
         : {}
     const sourceAgentId = String(sourceActorRef.agentId ?? agentId)
     const lockedToAria = isAriaReleaseSourceLocked(agent)
+    const lockedToFioni = isFioniReleaseSourceLocked(agent)
+    const lockedSource = lockedToAria || lockedToFioni
     const normalized = {
         ...event,
         kind: "anomaly",
         settlementType: "release",
+        ...(profile?.releaseSkillRef ? { releaseSkillRef: { ...profile.releaseSkillRef } } : {}),
         ...(lockedToAria ? { anomalyEffect: "corruption" } : {}),
         ...(velina
             ? {
@@ -390,7 +449,7 @@ export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}) {
                     agentId,
                     profileId: String(profile?.id ?? event?.triggerActorRef?.profileId ?? ""),
                 },
-                anomalySource: lockedToAria
+                anomalySource: lockedSource
                     ? { actorRef: { agentId } }
                     : {
                         ...source,
@@ -401,6 +460,7 @@ export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}) {
                     },
             }),
     }
+    if (profile && !profile.releaseSkillRef && !expressionUsesSkillMultiplier(profile.expression)) delete normalized.releaseSkillRef
     delete normalized.previousAnomalyEffect
     delete normalized.disorderType
     delete normalized.elapsedSeconds
@@ -434,7 +494,7 @@ export function evaluateReleaseExpressionInterval(node, context = {}) {
         const unit = node.unit ?? "raw"
         let raw
         if (node.kind === "constant") {
-            raw = intervalOf(node.value, "异放公式常量")
+            raw = intervalOf(constantValueForCinema(node, context), "异放公式常量")
         } else if (node.kind === "triggerStat") {
             const panelKind = node.panel === "inCombat" ? "inCombat" : "outOfCombat"
             const stat = String(node.stat ?? "").trim()
@@ -448,6 +508,8 @@ export function evaluateReleaseExpressionInterval(node, context = {}) {
                 value = value?.[node.key === "eventElement" ? context?.eventElement : node.key]
             }
             raw = intervalOf(value, `核心技倍率 ${field}`)
+        } else if (node.kind === "skillMultiplier") {
+            raw = intervalOf(context?.releaseSkillMultiplier, "异放来源技能倍率")
         } else if (node.kind === "condition") {
             if (node.condition !== "stunned") {
                 throw new Error(`异放公式使用了不支持的条件：${node.condition ?? ""}`)
@@ -573,18 +635,11 @@ export function releaseFormulaStatDependencies(profile = {}) {
 export function validateAnomalyReleaseProfile(profile = {}) {
     const errors = []
     let conversionSourceCount = 0
+    if (profile.critDmgBonus !== undefined && (!Number.isFinite(Number(profile.critDmgBonus)) || Number(profile.critDmgBonus) < 0)) errors.push("异放附加异常暴伤必须是非负小数。")
     if (!String(profile.id ?? "").trim()) errors.push("异放倍率方案 ID 不能为空。")
     if (!RELEASE_RESULT_MODES.has(profile.resultMode)) errors.push("异放倍率方案的结果模式无效。")
     if (!Array.isArray(profile.supportedElements) || !profile.supportedElements.length) {
         errors.push("异放倍率方案必须至少支持一个伤害属性。")
-    }
-    if (profile.minCinemaLevel !== undefined && (!Number.isInteger(profile.minCinemaLevel)
-        || profile.minCinemaLevel < 0 || profile.minCinemaLevel > 6)) {
-        errors.push("异放方案最低影画必须是 0 至 6 的整数。")
-    }
-    if (profile.critDmgBonusPct !== undefined && (typeof profile.critDmgBonusPct !== "number"
-        || !Number.isFinite(profile.critDmgBonusPct) || profile.critDmgBonusPct < 0)) {
-        errors.push("异放方案额外暴击伤害必须是非负有限百分数。")
     }
     const validateNode = (node, path, allowWhiteBoxRole = true) => {
         if (!node || typeof node !== "object" || Array.isArray(node)) {
@@ -602,37 +657,37 @@ export function validateAnomalyReleaseProfile(profile = {}) {
                 conversionSourceCount += 1
             }
         }
+        if (node.cinemaValues !== undefined && (node.kind !== "constant" || node.op)) {
+            errors.push(`${path}.cinemaValues 只能用于常量节点。`)
+        }
         if (node.op) {
-            if (node.skillCategoryId !== undefined || node.skillValues !== undefined) {
-                errors.push(`${path} 技能等级数值表只能用于常量叶节点。`)
-            }
             if (!RELEASE_OPERATIONS.has(node.op)) errors.push(`${path} 使用了不支持的运算。`)
             for (const [index, arg] of (node.args ?? []).entries()) validateNode(arg, `${path}.args[${index}]`, allowWhiteBoxRole)
             return
         }
         if (!RELEASE_LEAF_KINDS.has(node.kind)) errors.push(`${path} 使用了不支持的节点。`)
-        if (node.cinemaValues !== undefined && (node.kind !== "constant"
-            || !Array.isArray(node.cinemaValues) || node.cinemaValues.length !== 7
-            || !node.cinemaValues.every(value => typeof value === "number" && Number.isFinite(value)))) {
-            errors.push(`${path}.cinemaValues 必须是常量节点的 0 至 6 影共七个有限数值。`)
-        }
-        if (node.skillCategoryId !== undefined || node.skillValues !== undefined) {
-            if (node.kind !== "constant" || !RELEASE_SKILL_CATEGORIES.has(node.skillCategoryId)) {
-                errors.push(`${path}.skillCategoryId 必须是常量节点的普通攻击、闪避、支援技、特殊技或连携技类别。`)
-            }
-            if (!Array.isArray(node.skillValues) || node.skillValues.length !== 16
-                || !node.skillValues.every(value => typeof value === "number" && Number.isFinite(value))) {
-                errors.push(`${path}.skillValues 必须是 1 至 16 级共十六个有限数值。`)
-            }
-            if (node.cinemaValues !== undefined) errors.push(`${path} 不能同时使用技能等级与影画数值表。`)
-        }
         if (!RELEASE_UNITS.has(node.unit)) errors.push(`${path}.unit 必须显式使用 raw、percent 或 decimal。`)
+        if (node.kind === "constant" && node.cinemaValues !== undefined) {
+            if (!Array.isArray(node.cinemaValues) || node.cinemaValues.length !== 7) {
+                errors.push(`${path}.cinemaValues 必须包含 0 到 6 影共 7 个数值。`)
+            } else {
+                Array.from(node.cinemaValues).forEach((value, index) => {
+                    if (!Number.isFinite(value)) {
+                        errors.push(`${path}.cinemaValues[${index}] 必须是有限数值。`)
+                    }
+                })
+            }
+        }
         if (node.kind === "triggerStat") {
             if (!RELEASE_TRIGGER_STATS.has(node.stat)) errors.push(`${path}.stat 不是允许的触发者属性。`)
             if (!["outOfCombat", "inCombat"].includes(node.panel)) errors.push(`${path}.panel 必须是 outOfCombat 或 inCombat。`)
         }
         if (node.kind === "coreSkillScaling" && !String(node.field ?? "").trim()) {
             errors.push(`${path}.field 不能为空。`)
+        }
+        if (node.kind === "skillMultiplier"
+            && profile.releaseSkillRef !== undefined && (!profile.releaseSkillRef || !["agentSkillId", "categoryId", "moveId", "rowId"].every(key => String(profile.releaseSkillRef?.[key] ?? "").trim()))) {
+            errors.push(`${path} 必须通过 releaseSkillRef 绑定有效异放技能倍率行。`)
         }
         if (node.kind === "releaseModifier") {
             const modifier = releaseModifierKey(node)
@@ -651,6 +706,7 @@ export function validateAnomalyReleaseProfile(profile = {}) {
         evaluateReleaseExpression(profile.expression, {
             trigger: { outOfCombatPanel: new Proxy({}, { get: () => 100 }), inCombatPanel: new Proxy({}, { get: () => 100 }) },
             coreScalingRow: new Proxy({}, { get: () => 100 }),
+            releaseSkillMultiplier: 445,
             event: { stunned: true },
             eventElement: profile.supportedElements?.[0] ?? "physical",
         })

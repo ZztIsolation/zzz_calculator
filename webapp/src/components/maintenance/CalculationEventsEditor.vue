@@ -24,6 +24,14 @@ const emit = defineEmits<{ change: [], "update:selectedEventId": [value: string 
 
 const selectedEvent = computed(() => props.events.find(event => event.id === props.selectedEventId) ?? props.events[0] ?? null)
 const hasLuminescenceEvent = computed(() => props.events.some(event => event?.settlementType === "luminescence"))
+const isRuptureAgent = computed(() => props.agent?.specialty === "rupture")
+const isArmorerAgent = computed(() => props.agent?.specialty === "armorer")
+const primarySkillEventKind = computed(() =>
+  isArmorerAgent.value ? "sharp" : isRuptureAgent.value ? "sheer" : "direct",
+)
+const primarySkillButtonLabel = computed(() =>
+  isArmorerAgent.value ? "添加技能（锐化）" : isRuptureAgent.value ? "添加技能（贯穿）" : "添加技能",
+)
 
 function agentSkill() {
   return (props.catalog?.agentSkills?.agentSkills ?? []).find((skill: any) => skill.agentId === props.agent?.id)
@@ -45,20 +53,23 @@ function newSkillRef() {
 
 function add(kind: string) {
   if (kind !== "luminescence" && hasLuminescenceEvent.value) return
-  const event = defaultCalculationEvent(kind, props.agent)
-  if (["direct", "sheer", "sharp"].includes(kind) && preferredSkillId()) {
+  const normalizedKind = kind === "direct" ? primarySkillEventKind.value : kind
+  if (normalizedKind === "sharp" && !isArmorerAgent.value) return
+  if (normalizedKind === "sheer" && !isRuptureAgent.value) return
+  const event = defaultCalculationEvent(normalizedKind, props.agent)
+  if (["direct", "sheer", "sharp"].includes(normalizedKind) && preferredSkillId()) {
     delete event.__source
     delete event.skillMultiplier
     delete event.damageElement
     event.skillRef = newSkillRef()
   }
-  if (kind === "luminescence") {
+  if (normalizedKind === "luminescence") {
     event.triggerActorRef = { agentId: props.agent?.id ?? "" }
   }
-  if (kind === "release") {
+  if (normalizedKind === "release") {
     Object.assign(event, normalizeAnomalyReleaseEventForAgent(event, props.agent))
   }
-  if (kind === "luminescence") {
+  if (normalizedKind === "luminescence") {
     props.events.splice(0, props.events.length, event)
   } else {
     props.events.push(event)
@@ -149,9 +160,7 @@ function eventSummary(event: any) {
 <template>
   <div v-if="layout === 'cards'" class="calculation-events-editor">
     <div class="maintenance-action-row">
-      <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('direct')"><template #icon><Plus :size="14" /></template>添加直伤</NButton>
-      <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('sheer')">添加贯穿</NButton>
-      <NButton size="small" :disabled="disabled || hasLuminescenceEvent || agent?.specialty !== 'armorer'" @click="add('sharp')">添加锐化</NButton>
+      <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add(primarySkillEventKind)"><template #icon><Plus :size="14" /></template>{{ primarySkillButtonLabel }}</NButton>
       <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('anomaly')">添加属性异常</NButton>
       <NButton v-if="agent?.attribute !== 'wind'" size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('disorder')">添加紊乱</NButton>
       <NButton v-if="agent?.attribute !== 'wind'" size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('turbulence')">添加乱流</NButton>
@@ -184,9 +193,7 @@ function eventSummary(event: any) {
         </div>
         <div v-else class="calculation-event-empty">还没有目标事件</div>
         <div class="calculation-add-toolbar">
-          <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('direct')">添加技能</NButton>
-          <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('sheer')">添加贯穿</NButton>
-          <NButton size="small" :disabled="disabled || hasLuminescenceEvent || agent?.specialty !== 'armorer'" @click="add('sharp')">添加锐化</NButton>
+          <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add(primarySkillEventKind)">{{ primarySkillButtonLabel }}</NButton>
           <NButton size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('anomaly')">添加异常</NButton>
           <NButton v-if="agent?.attribute !== 'wind'" size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('disorder')">添加紊乱</NButton>
           <NButton v-if="agent?.attribute !== 'wind'" size="small" :disabled="disabled || hasLuminescenceEvent" @click="add('turbulence')">添加乱流</NButton>

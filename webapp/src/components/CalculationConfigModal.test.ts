@@ -477,6 +477,18 @@ describe("CalculationConfigModal", () => {
     expect(document.body.querySelector('[data-testid="velina-turbulence-note"]')).not.toBeNull()
   })
 
+  it("keeps the wind turbulence notice off wind attack agents", async () => {
+    const severian = (agentsData as any).agents.find((agent: any) => agent.id === "severian_lowell")
+    const wrapper = mountModal({
+      agent: severian,
+      damageConfig: { ...clone(severian.defaultCalculationConfig), mode: "custom" },
+    })
+    await openModal(wrapper)
+
+    expect(document.body.querySelector('[data-testid="velina-turbulence-note"]')).toBeNull()
+    expect(document.body.textContent).not.toContain("乱流")
+  })
+
   it("restores the saved configuration after cancelling draft changes", async () => {
     const wrapper = mountModal()
     await openModal(wrapper)
@@ -733,6 +745,28 @@ describe("CalculationConfigModal", () => {
     expect(saved.events[0].anomalySource).not.toHaveProperty("snapshot")
     expect(saved.events[0].anomalyVariant).toBeUndefined()
     expect(saved.events[0].procCount).toBeUndefined()
+  })
+
+  it("updates Nangongyu's release preview and six-cinema choices with the current build", async () => {
+    const agent = (agentsData as any).agents.find((item: any) => item.id === "nangongyu")
+    const wrapper = mountModal({ agent, cinemaLevel: 0,
+      damageConfig: { ...clone(agent.defaultCalculationConfig), mode: "custom" },
+      releaseContext: { coreSkillLevel: "F" },
+    })
+    await openModal(wrapper)
+    const multiplier = () => document.body.querySelector('[data-layout-field="event-multiplier"]')?.textContent
+    expect(multiplier()).toContain("900%")
+    const choices = () => selectComponentWithOption(wrapper, "core_tremolo_4")!
+    expect(choices().props("options")).toHaveLength(4)
+    await wrapper.setProps({ cinemaLevel: 2 })
+    expect(multiplier()).toContain("1,080%")
+    await wrapper.setProps({ cinemaLevel: 6 })
+    expect(choices().props("options")).toHaveLength(8)
+    await choices().vm.$emit("update:value", "cinema6_tremolo_4")
+    await nextTick()
+    expect(multiplier()).toContain("1,000%")
+    const saved = await saveModal(wrapper)
+    expect(saved.events[0].triggerActorRef.profileId).toBe("cinema6_tremolo_4")
   })
 
   it("shows Vivian's current in-combat proficiency as the release conversion source", async () => {
@@ -2082,4 +2116,77 @@ describe("CalculationConfigModal", () => {
     expect(saved.events[0]).not.toHaveProperty("maimTrigger")
     expect(saved.events[0]).not.toHaveProperty("sharpScenario")
   })
+
+  it("shows only specialty-appropriate skill add buttons for armorer and rupture agents", async () => {
+    const sunbringer = (agentsData as any).agents.find((agent: any) => agent.id === "sunbringer")
+    const sunbringerSkills = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "sunbringer")
+    const armorerWrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "sharp-1",
+        events: [{ id: "sharp-1", kind: "sharp", skillMultiplier: 100, count: 1, stunned: true }],
+      },
+    })
+    await openModal(armorerWrapper)
+    const armorerButtons = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .map(button => button.textContent?.trim())
+    expect(armorerButtons).toContain("添加技能（锐化）")
+    expect(armorerButtons).not.toContain("添加技能")
+    expect(armorerButtons).not.toContain("添加技能（贯穿）")
+    const addSharpButton = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .find(button => button.textContent?.trim() === "添加技能（锐化）") as HTMLButtonElement
+    addSharpButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await nextTick()
+    const armorerSaved = await saveModal(armorerWrapper)
+    expect(armorerSaved.events).toHaveLength(2)
+    expect(armorerSaved.events[1].kind).toBe("sharp")
+    armorerWrapper.unmount()
+
+    const ruptureWrapper = mountModal({
+      agent: yixuan,
+      skillCatalog: yixuanSkillCatalog,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "sheer-1",
+        events: [{ id: "sheer-1", kind: "sheer", skillMultiplier: 100, count: 1, stunned: true }],
+      },
+    })
+    await openModal(ruptureWrapper)
+    const ruptureButtons = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .map(button => button.textContent?.trim())
+    expect(ruptureButtons).toContain("添加技能（贯穿）")
+    expect(ruptureButtons).not.toContain("添加技能")
+    expect(ruptureButtons).not.toContain("添加技能（锐化）")
+    const addSheerButton = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .find(button => button.textContent?.trim() === "添加技能（贯穿）") as HTMLButtonElement
+    addSheerButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await nextTick()
+    const ruptureSaved = await saveModal(ruptureWrapper)
+    expect(ruptureSaved.events).toHaveLength(2)
+    expect(ruptureSaved.events[1].kind).toBe("sheer")
+    ruptureWrapper.unmount()
+  })
+})
+
+it('previews Fioni skill-bound release, switches profiles and preserves the choice on save', async () => {
+ const agent=(agentsData as any).agents.find((a:any)=>a.id==='fioni')
+ const wrapper=mountModal({agent,cinemaLevel:4,damageConfig:{...agent.defaultCalculationConfig,mode:'anomaly'}})
+ await openModal(wrapper)
+ expect(document.body.textContent).toContain('445%')
+ const source=document.body.querySelector('[data-layout-field="fioni-release-profile"]')
+ expect(document.body.querySelectorAll('[data-layout-field="fioni-release-profile"]')).toHaveLength(1)
+ const selector=selectComponentWithOption(wrapper,'fioni_soul_searching_blaze_release')!
+ await selector.vm.$emit('update:value','fioni_soul_searching_blaze_release')
+ await nextTick()
+ expect(document.body.textContent).toContain('597%')
+ await wrapper.setProps({skillLevels:{basic:16,chain:16}})
+ await nextTick()
+ expect(document.body.textContent).toContain('705%')
+ const saved=await saveModal(wrapper)
+ expect(saved.events[0].releaseSkillRef.categoryId).toBe('chain')
+ expect(saved.events[0].triggerActorRef.profileId).toBe('fioni_soul_searching_blaze_release')
+ expect(document.body.querySelector('[aria-label="原异常施加者"]')).toBeNull()
+ expect(source).not.toBeNull()
 })

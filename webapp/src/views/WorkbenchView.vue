@@ -9,18 +9,24 @@ import EnemyTargetConfigPanel from "@/components/EnemyTargetConfigPanel.vue"
 import AgentSelect from "@/components/AgentSelect.vue"
 import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"
 import OptimizerResultSelector from "@/components/OptimizerResultSelector.vue"
+import OptimizerSetChoiceModal from "@/components/workbench/OptimizerSetChoiceModal.vue"
+import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
+import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
 import WEngineSelect from "@/components/WEngineSelect.vue"
 import { LAZY_DIALOG_LOAD_ERROR, prefetchWhenIdle, useLazyDialog } from "@/composables/useLazyDialog"
-import { thumbnailForDriveDiscSet } from "@/utils/assets"
 import { referenceDiscLoadouts } from "@/utils/referenceDiscLoadouts"
-import { buffLabelForId, teammateBuffCandidates } from "@/utils/combatBuffs"
 import { groupActiveBuffs } from "@/utils/activeBuffGroups"
+import { readBuffSectionExpanded, writeBuffSectionExpanded } from "@/utils/workbenchPreferences"
+import { thumbnailForDriveDiscSet } from "@/utils/assets"
+import { buffLabelForId, teammateBuffCandidates } from "@/utils/combatBuffs"
 import { inferBuffPickerState, selectedTeammateOwnerIds } from '@/utils/teammateBuffPicker'
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
-import { countEffectiveDriveDiscSubstats } from "@/utils/driveDiscSubstats"
 import { computeDriveDiscContributions, objectiveValueOf, type DriveDiscContribution } from "@/utils/driveDiscContribution"
 import { calculateInCombatPanel } from "@core/calculator-core.js"
+import { countEffectiveDriveDiscSubstats } from "@/utils/driveDiscSubstats"
+import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
+import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import {
   buffEffectLines,
   damageEventSummaryTitle,
@@ -49,9 +55,6 @@ import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.
 import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
-import OptimizerSetChoiceModal from "@/components/workbench/OptimizerSetChoiceModal.vue"
-import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
-import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
 
 const catalogStore = useCatalogStore()
 const accountStore = useAccountStore()
@@ -68,22 +71,11 @@ const openingBuffPicker = ref(false)
 const buffContextReady = ref(false)
 const buffContextError = ref('')
 const buffPickerResetNotice = ref("")
-const BUFF_SECTION_STORAGE_KEY = "zzz-workbench-buff-expanded"
 const buffSectionExpanded = ref(false)
 function restoreBuffSectionState() {
-  try {
-    buffSectionExpanded.value = window.localStorage.getItem(BUFF_SECTION_STORAGE_KEY) === "true"
-  } catch {
-    buffSectionExpanded.value = false
-  }
+  buffSectionExpanded.value = readBuffSectionExpanded()
 }
-watch(buffSectionExpanded, expanded => {
-  try {
-    window.localStorage.setItem(BUFF_SECTION_STORAGE_KEY, String(expanded))
-  } catch {
-    // 隐私模式或禁用存储时保持当前会话状态即可。
-  }
-})
+watch(buffSectionExpanded, expanded => writeBuffSectionExpanded(expanded))
 const teammateSources = ref<TeammateSources>()
 let buffSession: { context: Awaited<ReturnType<typeof readTeammateSources>>, state: string, agentId: string } | null = null
 let disposed = false
@@ -93,7 +85,13 @@ function invalidateOptimization() {
   optimizerStore.reset()
 }
 watch(() => [accountStore.currentOwnerId, buildStore.agentId], invalidateOptimization, { flush: "sync" })
-onBeforeUnmount(() => { disposed = true; invalidateOptimization() })
+onBeforeUnmount(() => {
+  disposed = true
+  optimizationRequest++
+  // Leaving the page must settle a running task, but a completed result should
+  // stay available when the user navigates back within the same session.
+  if (optimizerStore.isBusy) optimizerStore.reset()
+})
 
 function currentBuffPayload() {
   return { selectedBuffIds: buildStore.activeBuffIds(catalogStore.meta), addedBuffs: buildStore.addedBuffs,
@@ -176,7 +174,7 @@ const showSchemeReservationConflict = ref(false)
 const schemeReservationConflicts = ref<any[]>([])
 const pendingSchemeReservation = ref<any | null>(null)
 const schemeReservationBusy = ref(false)
-// 套装选择弹窗打开时的草稿初始值；草稿本身由弹窗组件管理
+// 套装选择弹窗打开时的草稿初始值；草稿本身由弹窗组件管理。
 const fourPieceSetModalInitialIds = ref<string[]>([])
 const twoPieceSetModalInitialIds = ref<string[]>([])
 const activeManualDiscSlot = ref(0)
@@ -236,10 +234,21 @@ watch(() => accountStore.currentOwnerId, () => loadWorkbench())
 // 优化结果只在内存里，刷新或切换角色后会丢失；这里从本地恢复该角色上次的结果。
 // 恢复不到却仍停在“优化结果”时，回到“自选”并提示，避免显示一个空方案。
 const optimizedResultsExpired = ref(false)
+const catalogFingerprint = computed(() => catalogStore.meta
+  ? driveDiscImportFingerprint(catalogStore.meta)
+  : "")
 function restoreOptimizerResults() {
   if (!catalogStore.catalog || !inventoryStore.store || optimizerStore.isBusy) return
   const ownerId = String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
-  const restored = optimizerStore.restoreSavedResults(ownerId, buildStore.agentId, inventoryStore.driveDiscs)
+  const restored = optimizerStore.restoreSavedResults(
+    ownerId, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value,
+  )
+  if (restored) {
+    // A restored set can miss the previously selected rank after filtering.
+    if (!optimizerStore.selectedResult(buildStore.selectedOptimizedRank) && optimizerStore.resultSchemes.length) {
+      buildStore.selectOptimizedRank(Number(optimizerStore.resultSchemes[0].rank))
+    }
+  }
   if (restored || optimizerStore.resultSchemes.length) {
     optimizedResultsExpired.value = false
     return
@@ -259,6 +268,13 @@ const restoredResultsTimeText = computed(() => {
   const date = savedAt ? new Date(savedAt) : null
   if (!date || Number.isNaN(date.getTime())) return ""
   return new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(date)
+})
+const restoredResultsNoteText = computed(() => {
+  const time = restoredResultsTimeText.value
+  if (!time) return ""
+  return optimizerResultsAreStale.value || optimizerInventoryStale.value
+    ? `正在查看 ${time} 的上次优化结果，配置或库存已变化，请重新优化。`
+    : `正在查看 ${time} 的上次优化结果，可直接使用，也可重新优化。`
 })
 
 const selectedAgent = computed(() => catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId))
@@ -444,7 +460,8 @@ const selectedSchemeInventoryDiscs = computed(() => {
     return disc && Number(disc.partition) === row.slot ? disc : null
   })
 })
-const selectedSchemeCanBeLocked = computed(() => buildStore.discMode === "optimized"
+const selectedSchemeCanBeLocked = computed(() => !optimizerStore.resultsAreProvisional
+  && buildStore.discMode === "optimized"
   && Boolean(buildStore.agentId)
   && accountStore.currentOwnerId === inventoryStore.store?.currentOwnerId
   && selectedSchemeInventoryDiscs.value.every(disc => Boolean(disc?.id))
@@ -547,7 +564,7 @@ const skillLevelControls = computed(() => SKILL_CATEGORIES.map(categoryId => {
     summary: `${labelOf(firstMove)} · ${labelOf(firstRow)} · ${skillLevelLabel(category, value)}`,
   }
 }))
-// 技能等级快捷设置：每个类别取可选值中最接近目标的一档（"max" 取最高档）
+// 每个类别取可选值中最接近目标的一档；“max”取最高档。
 function skillLevelPresetFor(control: { options: { value: any }[] }, target: number | "max") {
   const values = control.options.map(option => Number(option.value)).filter(Number.isFinite)
   if (!values.length) return null
@@ -566,7 +583,7 @@ function applySkillLevelPreset(target: number | "max") {
   }
   buildStore.updateSkillLevels(levels)
 }
-// 事件摘要拆成“名称 + 次数”两列显示；标题文字末尾的“×N”就是次数。默认全部收起，只显示总数
+// 事件摘要拆成“名称 + 次数”两列显示；标题文字末尾的“×N”就是次数。默认全部收起，只显示总数。
 const damageEventSummary = computed(() => (buildStore.damageConfig.events ?? []).map((event: any) => {
   const label = damageEventSummaryTitle(event, catalogStore.meta, selectedSkillCatalog.value)
   const match = /^(.*?)\s*×\s*([\d.]+)$/.exec(label)
@@ -953,6 +970,7 @@ async function runOptimization() {
   const requestedAgentId = buildStore.agentId
   const isCurrent = () => !disposed && request === optimizationRequest
     && requestedOwnerId === accountStore.currentOwnerId && requestedAgentId === buildStore.agentId
+  optimizerStore.setCatalogFingerprint(catalogFingerprint.value)
   try {
     await inventoryStore.load()
   } catch (error) {
@@ -1044,6 +1062,7 @@ function openSaveManualLoadout() {
 }
 
 function openSaveOptimizedLoadout() {
+  if (optimizerStore.resultsAreProvisional) return
   const scheme = selectedOptimizedScheme.value
   if (!scheme?.driveDiscs?.length) {
     return
@@ -1346,7 +1365,7 @@ function driveDiscSetForDisc(disc: any) {
 }
 
 function driveDiscSetName(disc: any) {
-  return disc?.setName || labelOf(driveDiscSetForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(driveDiscSetForDisc(disc)))
 }
 
 function driveDiscStatText(stat: any) {
@@ -1775,12 +1794,13 @@ function formatPercentValue(value: any) {
             上次的优化结果已失效（驱动盘有变化或尚未保存），已切换到“自选”。重新优化即可得到新方案。
           </NAlert>
           <p
-            v-if="buildStore.discMode === 'optimized' && restoredResultsTimeText"
+            v-if="buildStore.discMode === 'optimized' && restoredResultsNoteText"
             class="restored-results-note"
             data-testid="optimizer-restored-results-note"
           >
-            正在查看 {{ restoredResultsTimeText }} 的上次优化结果，可直接使用，也可重新优化。
+            {{ restoredResultsNoteText }}
           </p>
+
           <NAlert v-if="optimizerStore.resultsAreProvisional" type="info" :show-icon="false" data-testid="optimizer-provisional-notice">
             {{ optimizerStore.isBusy ? '搜索仍在进行' : '搜索未完成' }}，以下为当前已找到的方案，尚未确认最终最优。完整结果出来后可保存或锁定。
             <NButton v-if="buildStore.discMode !== 'optimized'" text type="primary" @click="buildStore.selectOptimizedRank(1)">
@@ -2223,6 +2243,49 @@ function formatPercentValue(value: any) {
   outline-offset: 2px;
 }
 
+.workbench-left .prominent-config-button {
+  min-width: 112px;
+  height: 40px;
+  padding: 0 12px;
+  border-width: 2px;
+}
+
+.skill-level-presets > span {
+  flex: 1 1 auto;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.skill-level-preset {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.skill-level-preset:hover {
+  border-color: var(--app-blue);
+  color: var(--app-blue-strong);
+}
+
+.skill-level-preset.active {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+.skill-level-preset:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
 .workbench-enemy-section :deep(.enemy-target-config-header) {
   padding: 12px 14px 8px;
   border-bottom: 0;
@@ -2263,7 +2326,7 @@ function formatPercentValue(value: any) {
   margin: 0;
 }
 
-/* 计算设置：左列标签、右列内容对齐，像一张小表 */
+/* 计算设置：左列标签、右列内容对齐，像一张小表。 */
 .calculation-summary-grid {
   --calculation-summary-label-width: 60px;
   gap: 8px;
@@ -2312,7 +2375,7 @@ function formatPercentValue(value: any) {
   line-height: 1.6;
 }
 
-/* 展开开关靠右，与“N 项”同一行 */
+/* 展开开关靠右，与“N 项”同一行。 */
 .calculation-event-summary-heading .calculation-event-summary-toggle {
   justify-self: end;
 }
@@ -2389,11 +2452,15 @@ function formatPercentValue(value: any) {
   border-color: var(--app-blue);
   background: var(--app-blue-soft);
   color: var(--app-blue-strong);
+  box-shadow: 0 3px 8px rgba(47, 125, 246, 0.18);
+  transform: translateY(-1px);
 }
 
 .prominent-config-button:not(.n-button--disabled):active {
   background: var(--app-blue-soft);
   color: var(--app-blue-strong);
+  box-shadow: 0 1px 3px rgba(47, 125, 246, 0.16);
+  transform: translateY(0);
 }
 
 .prominent-config-button:focus-visible {
@@ -2653,6 +2720,13 @@ function formatPercentValue(value: any) {
   margin-top: 2px;
 }
 
+.restored-results-note {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: var(--font-xs);
+  line-height: 1.5;
+}
+
 .disc-slot-card {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) auto;
@@ -2756,26 +2830,6 @@ function formatPercentValue(value: any) {
 .scheme-reservation-conflict-row span {
   color: var(--app-muted);
   font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.damage-panel-card :deep(.data-table th) {
-  width: 38%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.damage-panel-card :deep(.data-table thead th) {
-  width: auto;
-  background: transparent;
-}
-
-.damage-panel-card :deep(.data-table thead th:first-child) {
-  width: 38%;
-}
-
-.damage-panel-card :deep(.data-table td) {
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 
@@ -2899,7 +2953,7 @@ function formatPercentValue(value: any) {
 
 .optimizer-set-select-button:not(.n-button--disabled):hover :deep(.n-button__border),
 .optimizer-set-select-button:not(.n-button--disabled):hover :deep(.n-button__state-border) {
-  border-color: var(--app-border-strong);
+  border-color: var(--app-muted);
 }
 
 .optimizer-set-select-button:not(.n-button--disabled):active {
@@ -2909,7 +2963,7 @@ function formatPercentValue(value: any) {
 
 .optimizer-set-select-button:not(.n-button--disabled):active :deep(.n-button__border),
 .optimizer-set-select-button:not(.n-button--disabled):active :deep(.n-button__state-border) {
-  border-color: var(--app-border-strong);
+  border-color: var(--app-text-secondary);
 }
 
 .optimizer-set-select-button:focus-visible {
@@ -2981,7 +3035,7 @@ function formatPercentValue(value: any) {
 }
 
 .selected-set-remove:hover {
-  background: rgba(40, 93, 168, 0.12);
+  background: var(--app-blue-soft);
   color: var(--app-text);
 }
 
@@ -3125,7 +3179,7 @@ function formatPercentValue(value: any) {
 
 .optimizer-progress-card[data-status="complete"],
 .optimizer-progress-card[data-status="done"] {
-  border-color: var(--app-green-soft);
+  border-color: var(--app-green-strong);
   background: var(--app-green-soft);
 }
 

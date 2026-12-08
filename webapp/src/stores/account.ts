@@ -15,6 +15,7 @@ import {
 import { commitDriveDiscImportPlan } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
 import { setCurrentAccountId } from "@runtime/selection-storage.js"
+import { clearAppliedDefaultAgentForOwner } from "@/stores/build"
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error"
 
@@ -112,11 +113,18 @@ export const useAccountStore = defineStore("account", {
       this.error = ""
       const generation = summaryGenerations.get(this) ?? 0
       const request = accountSummary()
-        .then(summary => (summaryGenerations.get(this) ?? 0) === generation
-          ? applyAccountSummary(this, summary)
-          : this.summary)
+        .then(summary => {
+          if ((summaryGenerations.get(this) ?? 0) === generation) return applyAccountSummary(this, summary)
+          // A newer account mutation already settled the state; do not leave
+          // the view stuck on "loading" just because this stale read returned.
+          this.loadState = "ready"
+          this.error = ""
+          return this.summary
+        })
         .catch(error => {
           if ((summaryGenerations.get(this) ?? 0) !== generation && !(error instanceof AccountSummaryApplyError)) {
+            this.loadState = "ready"
+            this.error = ""
             return this.summary
           }
           this.loadState = "error"
@@ -170,6 +178,7 @@ export const useAccountStore = defineStore("account", {
           metadata: { deletedOwnerId: id },
         })
         await commitDriveDiscImportPlan(plan)
+        clearAppliedDefaultAgentForOwner(id)
         applyAccountSummary(this, await accountSummary())
       })
     },

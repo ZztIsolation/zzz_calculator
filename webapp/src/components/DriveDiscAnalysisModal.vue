@@ -30,9 +30,9 @@ const CHART_COLORS = [
   "#2f7df6",
   "#0f9f6e",
   "#b7791f",
-  "#7c3aed",
+  "var(--app-purple)",
   "#d14343",
-  "#374151",
+  "var(--app-text-secondary)",
   "#16a34a",
   "#ea580c",
   "#64748b",
@@ -635,7 +635,8 @@ function lastPoint(item: any) {
 }
 
 .gain-bar-row:focus-visible {
-  box-shadow: 0 0 0 3px rgba(47, 125, 246, 0.35);
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .gain-bar-name {

@@ -116,7 +116,6 @@ describe("SettingsView", () => {
     expect(dangerZone.classes()).toContain("settings-danger-zone")
     expect(dangerZone.text()).toContain("危险操作")
     expect(dangerZone.findAll("button").map(button => button.text().trim())).toEqual(["清除网页数据"])
-    // 其他区块不再出现清除按钮
     expect(bands.slice(0, -1).some(band => band.text().includes("清除网页数据"))).toBe(false)
   })
 

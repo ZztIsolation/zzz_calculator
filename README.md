@@ -6,23 +6,13 @@ Language: [简体中文](README.zh-CN.md)
 
 ## Upload Update Summaries
 
-- **2026-10-16 — Defense Battle 3.2 phase-three Buffs and default selection**: added Mingfeng Cidian, Qinyin Gongzhen and Shana Rongguang, and made Defense Battle the default when both modes have the same current version and phase.
-- **2026-10-13 — Optimizer scheme locking and teammate source protection**: added one-click full-scheme locking with stable Drive Disc ordering and separated administrator defaults, Enka imports and user overrides.
-- **2026-10-11 — Ellen modeling and default rotations**: added Ellen’s skills, Potential growth, default team and reference rotations, together with the Polar Metal four-piece freeze-trigger coverage.
-- **2026-10-10 — Nangong Yu and recent catalog updates**: added Nangong Yu modeling and source data, with skill, anomaly-settlement and maintenance-catalog integration.
-- **2026-10-09 — Adaptive teammate menu**: position and size the teammate menu within available space, with a fixed category column and independently scrolling characters on narrow and short viewports.
-- **2026-10-08 — Documentation and character-authoring guide**: separated current specifications from archived evidence, corrected stale role/default/deployment statements, and documented the workflow learned from Aria, Sigrid, Soldier 11, Vivian, Claret, Pyrois and Velina.
-- **2026-10-07 — Catalog assets**: added and verified current W-Engine records and content-versioned thumbnails.
-- **2026-10-04 — Web/runtime hardening**: preserved Scanner settings across web elevation retries and revalidated compact catalog responses with ETags.
-- **2026-10-03 — Production recovery controls**: bounded deployment phases, audit evidence and recovery diagnostics without changing the normal exact-SHA promotion boundary.
-- **2026-10-02 — Enka teammate Buff sync**: connected showcase imports to native teammate Buff configuration while preserving manual selections, source details, loadouts and retryable save conflicts.
-- **2026-10-02 — Defense Battle 3.2 phase-two Field Buffs**: added the three phase-two Field Buff records for Sharp, elemental, triggered DEF reduction and stun vulnerability effects, with unsupported mechanics kept descriptive.
-- **2026-10-01 — Velina Wind Anomaly modeling**: added separate Wind Anomaly, Turbulence and Release semantics, confirmed multiplier data, maintenance controls, Enka mapping and editable default recommendations.
-- **2026-09-30 — Anomaly W-Engines**: added four official Anomaly W-Engines with level-60 data, exact refinement values, adjustable stacks and precise anomaly targets.
-- **2026-09-27 — Drive Disc scoring and analysis**: added effective-substat counts, current-versus-optimized score comparison and a clearer analysis entry point while preserving calculation precision.
-- **2026-09-26 — Pyrois showcase mapping and release**: mapped Enka avatar ID `1551` to Pyrois and verified mapped/skipped showcase handling through the production release.
+- **2026-12-07 — Game numeric ID mapping, open account snapshot import/export, and Thorned Rose rename**: exposed a unified bidirectional game numeric ID mapping via the catalog, added `zzz-calculator-account-snapshot` v1 full account/agent/W-Engine/Drive Disc snapshot import & export (with potential, undo, and official `phase`/`modification` terms), added numeric ID support & optional `gameSetId` on Drive Disc v1 import/export, and renamed `zzz_wiki_2121` to `荆棘玫瑰` with backward-compatible legacy alias support.
+- **2026-12-06 — Version 3.4 Field Buffs and Critical Assault bosses**: added all 18 Version 3.4 Field Buffs across 6 phases, 3 boss records (with 2 local boss icons), and 12 Critical Assault encounters across 3 phases; Critical Assault 3.4 phase 1 (`淬火`, `环缭`, `炽灭` and 4 encounters) is live while upcoming phases remain hidden, and the Field-Buff picker now defaults to Critical Assault 3.4 phase 1.
+- **2026-12-06 — Armorer/Rupture skill-event guard and disc analysis forwarding**: matched workbench and maintenance skill-add controls to agent specialty, auto-migrated legacy misconfigured `direct` events to `sharp`/`sheer` on load, and forwarded agent/cinema/potential/W-Engine levels in Drive Disc analysis.
+- **2026-12-06 — Featured default agent and Sunbringer skill-group alignment**: added `defaultAgentId` (currently Sunbringer) with one-time per-account switching, aligned Sunbringer's default skill groups, and preserved `orderSensitive` on maintenance save.
+- **2026-12-05 — Jufufu potential, Robin teammate Buffs, W-Engine fixes, and `finalDmgBonus`**: added an independent `finalDmgBonus` multiplier across all calculation/optimizer paths, updated Jufufu's 3.4 potential and Robin's teammate Buffs, corrected Starlight Aria's live R1–R5 values and Enka mapping, and defaulted teammate potential Buffs to max level when selected.
 
-Older release and implementation history is in the [archived summaries](docs/archive/) and the [current changelog](docs/changelog.md).
+Older release and implementation history is in the [archived summaries](docs/archive) and the [current changelog](docs/changelog.md).
 
 ## Architecture
 
@@ -82,7 +72,7 @@ Run focused character, formula, maintenance or optimizer scripts from `package.j
 
 ## Scanner integration
 
-The current published line is ZZZ Scanner Next `1.0.49`, Helper `1.3.1`, protocol v4, with schema-v3 manifests. The browser keeps calculator data local; Helper handles the `zzz-scanner://` bridge and package lifecycle. Current support, hashes and compatibility come from `config/scanner-manifest.json`, `config/helper-manifest.json` and the [ZZZ-Scanner.Next repository](https://github.com/ZztIsolation/ZZZ-Scanner.Next). The [1.0.43 evidence](docs/archive/scanner-integration-1.0.43.md) is historical only.
+The current published line is ZZZ Scanner Next `1.0.53`, Helper `1.3.1`, protocol v4, with schema-v3 manifests. Scanner 1.0.53 adds the Version 3.4 Drive Disc set names (Monument of the Star and Bloodwing Nocturne) on top of 1.0.52's selection-anchor baseline confirmation. The browser keeps calculator data local; Helper handles the `zzz-scanner://` bridge and package lifecycle. Current support, hashes and compatibility come from `config/scanner-manifest.json`, `config/helper-manifest.json` and the [ZZZ-Scanner.Next repository](https://github.com/ZztIsolation/ZZZ-Scanner.Next). The [1.0.43 evidence](docs/archive/scanner-integration-1.0.43.md) is historical only.
 
 ## Third-party services and acknowledgements
 
@@ -92,16 +82,6 @@ ZZZ Calculator is independent and is not affiliated with or endorsed by Enka.Net
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Character authoring and maintenance guide](docs/character-authoring-guide.md)
-- [Modeling specification](docs/modeling.md)
-- [Long-term regression contract](docs/regression-contract.md)
-- [Frontend layout contract](docs/frontend-layout-contract.md)
-- [Pyrois modeling](docs/pyrois-modeling.md)
-- [Wind/anomaly modeling](docs/wind-anomaly-modeling.md)
-- [Luminescence score modeling](docs/luminescence-modeling.md)
-- [Production deployment runbook](docs/production-deployment-runbook.md)
-- [Current changelog](docs/changelog.md)
-- [Archived evidence](docs/archive/)
+- [Documentation index](docs/README.md): task-oriented index of all current specifications, character notes, deployment guides, and archived evidence.
 
 All calculator models, public data, frontend/backend code, examples, tests and release scripts are maintained in this repository. See [AGENTS.md](AGENTS.md) for the project entry point used by coding assistants.

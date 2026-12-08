@@ -38,14 +38,14 @@ const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.
 for (const cinemaLevel of [0, 2, 4, 6]) {
     const events = rotation(cinemaLevel)
     const request = {
-        agentId: agent.id, cinemaLevel, coreSkillLevel: "F", wEngineId: "dragonfire_mirage", driveDiscs: [],
+        agentId: agent.id, cinemaLevel, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
         damage: { mode: "custom", selectedEventId: events[0].id, events },
     }
     const result = calculateInCombatPanel(catalog, request).damage
     const hits = result.events.filter(event => event.kind === "sharp").map(event => event.finalDamage)
     const releases = result.events.filter(event => event.kind === "emberSettlement")
     const mainRate = cinemaLevel >= 2 ? .81 : .60
-    const openingRate = cinemaLevel >= 4 ? 1.20 : mainRate
+    const openingRate = cinemaLevel >= 4 ? 1.6875 : mainRate
     const first = mainRate * (hits[0] + hits[1]) + openingRate * hits[2]
     const second = (cinemaLevel >= 2 ? .405 * hits[3] + .54 * hits[4] : .40 * hits[4])
         + mainRate * (hits[5] + hits[6] + hits[7] + hits[8])
@@ -104,4 +104,109 @@ assert.deepEqual(deposits(repeated(0.5).events), { red: 1, wish: 4, pending: 3.5
 source.skillGroups[0].events.push({ ...source.skillGroups[0].events.at(-1), id: "second-tail" })
 const explicit = Array.from({ length: 65 }, () => repeated(1).events).flat()
 assert.deepEqual(deposits(repeated(65).events), deposits(explicit), "多个末尾命中的烬痕按原顺序留到下一轮")
+
+// Skill group structure: deduplicated, aligned with default rotations and 3.4 formal-server multipliers.
+assert.deepEqual(
+    agent.skillGroups.map(group => group.id),
+    ["first_double", "cinema6_double", "first_single", "preparation"],
+    "挽昼技能组应精简为四组且常用失衡双投置顶",
+)
+for (const [groupId, cinemaLevel] of [["first_double", 0], ["first_double", 4], ["cinema6_double", 6]]) {
+    const defaultEvents = rotation(cinemaLevel)
+    const fromDefault = calculateInCombatPanel(catalog, {
+        agentId: agent.id, cinemaLevel, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+        damage: {
+            mode: "custom",
+            selectedEventId: defaultEvents[0].id,
+            events: defaultEvents,
+            target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+        },
+    }).damage
+    const fromGroup = calculateInCombatPanel(catalog, {
+        agentId: agent.id, cinemaLevel, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+        damage: {
+            mode: "custom",
+            selectedEventId: "g1",
+            events: [{ id: "g1", kind: "skillGroup", skillGroupId: groupId, count: 1, stunned: true }],
+            target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+        },
+    }).damage
+    assert.ok(
+        Math.abs(fromGroup.totalFinalDamage - fromDefault.totalFinalDamage) <= 1e-9 * Math.max(1, fromDefault.totalFinalDamage),
+        `${groupId} 在 M${cinemaLevel} 下应与管理员默认双投轴同值`,
+    )
+}
+const singleGroup = agent.skillGroups.find(item => item.id === "first_single")
+assert.deepEqual(
+    singleGroup.events.map(event => `${event.skillRef.moveId.slice(5)}.${event.skillRef.rowId}`),
+    [
+        "1601004.damage", "1601020.damage", "1601018.damage", "1601001.maim",
+        "1601009.damage", "1601019.damage", "1601008.damage", "1601021.damage",
+    ],
+    "单投组应将毁伤置于连携后，收尾使用正式服更高倍率的以挽昼之名→焚夜·曦生（改）",
+)
+const prepGroup = agent.skillGroups.find(item => item.id === "preparation")
+assert.equal(prepGroup.orderSensitive, undefined, "失衡前常规招式无结算招式，不需要开启顺序敏感")
+assert.equal(prepGroup.events.find(event => event.skillRef.rowId === "maim")?.count, 3, "失衡前常规招式应包含 3 次毁伤（对应 120 愿火）")
+const prepThenDoubleM0 = calculateInCombatPanel(catalog, {
+    agentId: agent.id, cinemaLevel: 0, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+    damage: {
+        mode: "custom",
+        selectedEventId: "prep",
+        events: [
+            { id: "prep", kind: "skillGroup", skillGroupId: "preparation", count: 1, stunned: false },
+            { id: "double", kind: "skillGroup", skillGroupId: "first_double", count: 1, stunned: true },
+        ],
+        target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+    },
+}).damage
+const doubleOnlyM0 = calculateInCombatPanel(catalog, {
+    agentId: agent.id, cinemaLevel: 0, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+    damage: {
+        mode: "custom",
+        selectedEventId: "double",
+        events: [{ id: "double", kind: "skillGroup", skillGroupId: "first_double", count: 1, stunned: true }],
+        target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+    },
+}).damage
+const prepMaimHit = prepThenDoubleM0.events.find(event => event.id === "prep__maim-13")
+assert.ok(prepMaimHit?.finalDamage > 0)
+assert.ok(
+    Math.abs((prepThenDoubleM0.ember.settledDamage - doubleOnlyM0.ember.settledDamage) - 0.40 * prepMaimHit.finalDamage)
+        <= 1e-9 * Math.max(1, prepThenDoubleM0.ember.settledDamage),
+    "0影下失衡前常规招式中的 3 次毁伤应将 40% 烬痕顺延至后续首次烬灭结算",
+)
+
+// End-to-end regression: orderSensitive skill groups repeated N times must not multiply count by N^2 in calculateInCombatPanel.
+for (const groupId of ["first_double", "cinema6_double", "first_single"]) {
+    const group = agent.skillGroups.find(item => item.id === groupId)
+    assert.equal(group?.orderSensitive, true, `${groupId} 应开启按顺序展开`)
+    for (const repeatCount of [2, 3]) {
+        const fromGroup = calculateInCombatPanel(catalog, {
+            agentId: agent.id, cinemaLevel: 4, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+            damage: {
+                mode: "custom",
+                selectedEventId: "g1",
+                events: [{ id: "g1", kind: "skillGroup", skillGroupId: groupId, count: repeatCount, stunned: true }],
+                target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+            },
+        }).damage
+        const manualEvents = Array.from({ length: repeatCount }, (_, pass) =>
+            group.events.map(child => ({ ...child, id: `p${pass}_${child.id}`, stunned: true }))
+        ).flat()
+        const fromManual = calculateInCombatPanel(catalog, {
+            agentId: agent.id, cinemaLevel: 4, coreSkillLevel: "F", wEngineId: "zzz_wiki_2330", driveDiscs: [],
+            damage: {
+                mode: "custom",
+                selectedEventId: manualEvents[0].id,
+                events: manualEvents,
+                target: { defense: 953, levelCoefficient: 794, resistance: 0, stunMultiplierPercent: 150 },
+            },
+        }).damage
+        assert.ok(
+            Math.abs(fromGroup.totalFinalDamage - fromManual.totalFinalDamage) <= 1e-9 * Math.max(1, fromManual.totalFinalDamage),
+            `${groupId} x${repeatCount} 技能组展开总伤应等于手工重复 ${repeatCount} 轮`,
+        )
+    }
+}
 console.log("sunbringer rotation tests passed")

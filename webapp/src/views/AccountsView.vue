@@ -49,6 +49,12 @@ async function saveEditor() {
   } catch { /* Keep the draft and expose the shared operation error. */ }
 }
 
+function requestDelete(id: string) {
+  if (accountStore.operation) return
+  accountStore.operationError = ""
+  deleteId.value = id
+}
+
 async function confirmDelete() {
   if (accountStore.operation) return
   try {
@@ -122,7 +128,7 @@ async function switchAccount(id: string) {
                 <template #icon><Pencil :size="16" /></template>
                 改名
               </NButton>
-              <NButton type="error" :disabled="accountUnavailable || owner.id === accountStore.currentOwnerId" @click="deleteId = owner.id">
+              <NButton type="error" :disabled="accountUnavailable || owner.id === accountStore.currentOwnerId" @click="requestDelete(owner.id)">
                 <template #icon><Trash2 :size="16" /></template>
                 删除
               </NButton>

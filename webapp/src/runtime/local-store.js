@@ -33,6 +33,13 @@ const DB_VERSION = 1
 const STATE_STORE = "state"
 const STORE_KEY = "userDriveDiscStore"
 const FALLBACK_STORAGE_KEY = "zzz-calculator.userStore.v1"
+const APP_STORAGE_PREFIXES = ["zzz-calculator.", "zzz_maintenance_vue_draft_", "zzz_maintenance_agent_draft_"]
+
+// Single source of truth for which localStorage keys belong to the calculator.
+// Backup and "clear browser data" must keep the same scope.
+export function isAppStorageKey(key) {
+    return typeof key === "string" && APP_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))
+}
 
 // In-tab invalidation only. Other tabs are refreshed explicitly by the user.
 let inventoryWriteRevision = 0
@@ -405,31 +412,49 @@ export function loadUserDriveDiscStoreFresh(options = {}) {
     return readAndMigratePersistedStore(options)
 }
 
+// Clearing browser data is destructive and must participate in the same global
+// inventory lock as imports and personal-data restores; otherwise it can delete
+// a pending restore journal that still holds the only pre-restore snapshot.
+// Do not call this while already holding the global inventory lock (Web Locks
+// are not reentrant).
 export async function clearAllBrowserData() {
-    inventoryWriteRevision += 1
-    if (dbPromise) {
+    return withDriveDiscImportOwnerLock("all", async () => {
+        let pendingRestore
         try {
-            const db = await dbPromise
-            db.close()
+            pendingRestore = (await loadUserDriveDiscStoreFresh())?.personalDataRestore
+        } catch {
+            // A corrupt or unreadable store must not block the explicit clear-data
+            // escape hatch; the user already cannot read this data.
+        }
+        if (pendingRestore?.before) {
+            throw new Error("存在未完成的个人数据恢复事务，请刷新页面完成恢复后再清除数据。")
+        }
+
+        inventoryWriteRevision += 1
+        if (dbPromise) {
+            try {
+                const db = await dbPromise
+                db.close()
+            } catch {
+            }
+            dbPromise = null
+        }
+        dbOpenEntry = null
+        pendingStoreLoad = null
+
+        await deleteDatabase()
+        try {
+            const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+                .filter(Boolean)
+            for (const key of keys) {
+                if (isAppStorageKey(key)) {
+                    localStorage.removeItem(key)
+                }
+            }
         } catch {
         }
-        dbPromise = null
-    }
-    dbOpenEntry = null
-    pendingStoreLoad = null
-
-    await deleteDatabase()
-    try {
-        const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
-            .filter(Boolean)
-        for (const key of keys) {
-            if (key.startsWith("zzz-calculator.") || key.startsWith("zzz_maintenance_vue_draft_")) {
-                localStorage.removeItem(key)
-            }
-        }
-    } catch {
-    }
-    inventoryWriteRevision += 1
+        inventoryWriteRevision += 1
+    }, { purpose: "清除网页数据" })
 }
 
 function currentOwnerView(normalizedStore) {
@@ -458,6 +483,10 @@ export async function exportCurrentUserDriveDiscs(options = {}) {
 }
 
 export async function saveUserDriveDiscStoreUnlocked(store, options = {}) {
+    const pendingRestore = store?.personalDataRestore
+    if (pendingRestore && (!pendingRestore.id || pendingRestore.id !== options?.personalDataRestoreTransactionId)) {
+        throw new Error("存在未完成的个人数据恢复事务，请刷新页面完成恢复后再修改数据。")
+    }
     const nextStore = {
         ...normalizeInventoryStore(migratePersistedInventoryStore(store)),
         updatedAt: new Date().toISOString(),

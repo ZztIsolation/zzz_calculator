@@ -23,7 +23,7 @@ const DEFAULT_SCAN_TUNING = {
     scrollAcceptMode: "early-one-row",
     postScrollPanelAcceptMode: "safe",
     panelMinAcceptFloorMs: 120,
-    // 游戏 3.3 起点击背包底行不再翻页，Scanner 默认的“点击底行”会读到重复行后停止；固定用滚轮翻页（逐次核对位移）
+    // 游戏 3.3 起点击背包底行不再翻页，默认使用 Scanner 自带的滚轮翻页并核对位移。
     rowAdvanceMode: "wheel",
 }
 

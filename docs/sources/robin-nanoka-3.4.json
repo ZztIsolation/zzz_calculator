@@ -1,0 +1,1965 @@
+{
+  "id": 1661,
+  "icon": "IconRole1661",
+  "name": "知更鸟",
+  "code_name": "Robin",
+  "rarity": 4,
+  "weapon_type": {
+    "5": "防护"
+  },
+  "element_type": {
+    "205": "以太"
+  },
+  "special_element_type": {},
+  "hit_type": {
+    "102": "打击",
+    "103": "穿透"
+  },
+  "camp": {
+    "18": "未明界域"
+  },
+  "gender": 2,
+  "partner_info": {
+    "birthday": "",
+    "full_name": "知更鸟",
+    "gender": "",
+    "icon_path": "UI/Sprite/A1DynamicLoad/IconRoleCircle/UnPacker/IconRoleCircle1661.png",
+    "inter_knot_icon": "Assets/NapResources/UI/Sprite/A1DynamicLoad/InterKnot/UnPacker/IconInterknotAvatar/IconInterKnotRole1661.png",
+    "impression_f": "知更鸟小姐真的很有亲和力呢！一点也没有「大明星」的架子。\n在拍摄片场，给作为「演艺界新人」的我提供了很多帮助！",
+    "impression_m": "如果未来有一天我们真的踏足丽都演艺圈，知更鸟小姐大概就是我们的引路人之一吧…",
+    "impressions": [],
+    "profile_desc": "知更鸟，新艾利都知名演员，代表作品《预言落幕之前》。（待考证：在新艾利都目前已知的各类公开数据库中，均未能检索到与其本人相关的信息。）\n\n初次与她见面时，大多数人或许都会产生一丝疑惑——明明对她参演过的作品毫无印象，却又不知为何，对她「大明星」的身份深信不疑。\n\n然而，这份疑虑往往会随着合作的深入而烟消云散。无论是片场中展现出的专业素养，还是待人接物时始终如一的亲和与从容，知更鸟似乎总能轻易赢得周围人的认可。她脸上那抹恰到好处的笑容，更是令人难以抗拒。\n\n或许，所谓明星的魅力，正是如此。",
+    "role_icon": "IconRole/UnPacker/IconRole1661",
+    "stature": "",
+    "unlock_condition": [
+      "获得代理人",
+      "完成主线第三季第五章",
+      "完成委托「安比的困扰」"
+    ],
+    "trust_lv": {}
+  },
+  "skin": {
+    "3116610": {
+      "name": "知更鸟·协音轻羽",
+      "desc": "若鸟儿生来并无镣铐，又是什么束缚着命运…\n穿过深沉的黑夜，从生命中温柔地拭去忧伤。",
+      "obtain_desc": "",
+      "image": "IconRole1661"
+    },
+    "3116611": {
+      "name": "知更鸟·银河律动",
+      "desc": "当你感受到律动，繁星已近在咫尺。\n让我们一起触碰更高的天空，从此，再无拘束。",
+      "obtain_desc": "",
+      "image": "IconRole1661_01"
+    }
+  },
+  "stats": {
+    "armor": 0,
+    "armor_growth": 0,
+    "attack": 108,
+    "attack_growth": 63517,
+    "avatar_piece_id": 5661,
+    "break_stun": 90,
+    "crit": 500,
+    "crit_damage": 5000,
+    "crit_dmg_res": 0,
+    "crit_res": 0,
+    "defence": 57,
+    "defence_growth": 76993,
+    "element_abnormal_power": 96,
+    "element_mystery": 95,
+    "endurance": 0,
+    "hp_growth": 955238,
+    "hp_max": 704,
+    "pen_delta": 0,
+    "pen_rate": 0,
+    "rbl": 1,
+    "rbl_correction_factor": 10000,
+    "rbl_probability": 0,
+    "shield": 0,
+    "shield_growth": 0,
+    "sp_bar_point": 120,
+    "sp_recover": 120,
+    "stun": 0,
+    "tags": [
+      "Robin",
+      "Punch",
+      "Pierce",
+      "Ether",
+      "Female",
+      "Camp18",
+      "Size2",
+      "AidTypeParry",
+      "Robin",
+      "EtherEyesSize2"
+    ],
+    "rp_max": 0,
+    "rp_recover": 0,
+    "ep_max": 0,
+    "ep_recover": 0,
+    "sharp_critical_damage": 0
+  },
+  "level": {
+    "1": {
+      "hp_max": 0,
+      "attack": 0,
+      "defence": 0,
+      "level_max": 10,
+      "level_min": 0,
+      "materials": {
+        "10": 24000,
+        "100215": 4
+      }
+    },
+    "2": {
+      "hp_max": 483,
+      "attack": 39,
+      "defence": 39,
+      "level_max": 20,
+      "level_min": 10,
+      "materials": {
+        "10": 56000,
+        "100225": 12
+      }
+    },
+    "3": {
+      "hp_max": 966,
+      "attack": 77,
+      "defence": 78,
+      "level_max": 30,
+      "level_min": 20,
+      "materials": {
+        "10": 120000,
+        "100225": 20
+      }
+    },
+    "4": {
+      "hp_max": 1449,
+      "attack": 116,
+      "defence": 117,
+      "level_max": 40,
+      "level_min": 30,
+      "materials": {
+        "10": 200000,
+        "100235": 10
+      }
+    },
+    "5": {
+      "hp_max": 1932,
+      "attack": 154,
+      "defence": 156,
+      "level_max": 50,
+      "level_min": 40,
+      "materials": {
+        "10": 400000,
+        "100235": 20
+      }
+    },
+    "6": {
+      "hp_max": 2415,
+      "attack": 193,
+      "defence": 195,
+      "level_max": 60,
+      "level_min": 50,
+      "materials": {}
+    }
+  },
+  "extra_level": {
+    "1": {
+      "max_level": 15,
+      "extra": {
+        "11102": {
+          "prop": 11102,
+          "name": "生命值",
+          "format": "{0:0.#%}",
+          "value": 600
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 0
+        }
+      }
+    },
+    "2": {
+      "max_level": 25,
+      "extra": {
+        "11102": {
+          "prop": 11102,
+          "name": "生命值",
+          "format": "{0:0.#%}",
+          "value": 600
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 25
+        }
+      }
+    },
+    "3": {
+      "max_level": 35,
+      "extra": {
+        "11102": {
+          "prop": 11102,
+          "name": "生命值",
+          "format": "{0:0.#%}",
+          "value": 1200
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 25
+        }
+      }
+    },
+    "4": {
+      "max_level": 45,
+      "extra": {
+        "11102": {
+          "prop": 11102,
+          "name": "生命值",
+          "format": "{0:0.#%}",
+          "value": 1200
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 50
+        }
+      }
+    },
+    "5": {
+      "max_level": 55,
+      "extra": {
+        "11102": {
+          "prop": 11102,
+          "name": "生命值",
+          "format": "{0:0.#%}",
+          "value": 1800
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 50
+        }
+      }
+    },
+    "6": {
+      "max_level": 60,
+      "extra": {
+        "11102": {
+          "prop": 11102,
+          "name": "生命值",
+          "format": "{0:0.#%}",
+          "value": 1800
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 75
+        }
+      }
+    }
+  },
+  "level_exp": [
+    50,
+    150,
+    250,
+    400,
+    600,
+    800,
+    1000,
+    1250,
+    1500,
+    1800,
+    1935,
+    2065,
+    2200,
+    2335,
+    2465,
+    2600,
+    2735,
+    2865,
+    3000,
+    4680,
+    4975,
+    5265,
+    5560,
+    5855,
+    6145,
+    6440,
+    6735,
+    7025,
+    7320,
+    10800,
+    11400,
+    12000,
+    12600,
+    13200,
+    13800,
+    14400,
+    15000,
+    15600,
+    16200,
+    17100,
+    18300,
+    19500,
+    20700,
+    21900,
+    23100,
+    24300,
+    25500,
+    26700,
+    27900,
+    34200,
+    36600,
+    39000,
+    41400,
+    43800,
+    46200,
+    48600,
+    51000,
+    53400,
+    55800,
+    0
+  ],
+  "skill": {
+    "basic": {
+      "description": [
+        {
+          "name": "普通攻击：轻奏连音",
+          "desc": "点按 <IconMap:Icon_Normal> 发动：\n向前方进行至多三段的攻击，造成<color=#FE437E>以太伤害</color>。",
+          "potential": []
+        },
+        {
+          "name": "普通攻击：轻奏连音",
+          "param": [
+            {
+              "name": "一段伤害倍率",
+              "desc": "{Skill:1661001, Prop:1001}",
+              "param": {
+                "1661001": {
+                  "main": 3750,
+                  "growth": 350,
+                  "format": "%",
+                  "damage_percentage": 3750,
+                  "damage_percentage_growth": 350,
+                  "stun_ratio": 2390,
+                  "stun_ratio_growth": 110,
+                  "sp_recovery": 10500,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 80300,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 2170,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 2915
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "二段伤害倍率",
+              "desc": "{Skill:1661002, Prop:1001}",
+              "param": {
+                "1661002": {
+                  "main": 4400,
+                  "growth": 400,
+                  "format": "%",
+                  "damage_percentage": 4400,
+                  "damage_percentage_growth": 400,
+                  "stun_ratio": 3400,
+                  "stun_ratio_growth": 160,
+                  "sp_recovery": 13460,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 102850,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 3084,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 3739
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "三段伤害倍率",
+              "desc": "{Skill:1661003, Prop:1001}",
+              "param": {
+                "1661003": {
+                  "main": 11520,
+                  "growth": 1050,
+                  "format": "%",
+                  "damage_percentage": 11520,
+                  "damage_percentage_growth": 1050,
+                  "stun_ratio": 9280,
+                  "stun_ratio_growth": 430,
+                  "sp_recovery": 36030,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 275275,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 8429,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 10008
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "一段失衡倍率",
+              "desc": "{Skill:1661001, Prop:1002}",
+              "param": {
+                "1661001": {
+                  "main": 2390,
+                  "growth": 110,
+                  "format": "%",
+                  "damage_percentage": 3750,
+                  "damage_percentage_growth": 350,
+                  "stun_ratio": 2390,
+                  "stun_ratio_growth": 110,
+                  "sp_recovery": 10500,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 80300,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 2170,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 2915
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "二段失衡倍率",
+              "desc": "{Skill:1661002, Prop:1002}",
+              "param": {
+                "1661002": {
+                  "main": 3400,
+                  "growth": 160,
+                  "format": "%",
+                  "damage_percentage": 4400,
+                  "damage_percentage_growth": 400,
+                  "stun_ratio": 3400,
+                  "stun_ratio_growth": 160,
+                  "sp_recovery": 13460,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 102850,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 3084,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 3739
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "三段失衡倍率",
+              "desc": "{Skill:1661003, Prop:1002}",
+              "param": {
+                "1661003": {
+                  "main": 9280,
+                  "growth": 430,
+                  "format": "%",
+                  "damage_percentage": 11520,
+                  "damage_percentage_growth": 1050,
+                  "stun_ratio": 9280,
+                  "stun_ratio_growth": 430,
+                  "sp_recovery": 36030,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 275275,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 8429,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 10008
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100115": 2
+        },
+        "2": {
+          "10": 3000,
+          "100115": 3
+        },
+        "3": {
+          "10": 6000,
+          "100125": 2
+        },
+        "4": {
+          "10": 9000,
+          "100125": 3
+        },
+        "5": {
+          "10": 12000,
+          "100125": 4
+        },
+        "6": {
+          "10": 18000,
+          "100125": 6
+        },
+        "7": {
+          "10": 45000,
+          "100135": 5
+        },
+        "8": {
+          "10": 67500,
+          "100135": 8
+        },
+        "9": {
+          "10": 90000,
+          "100135": 10
+        },
+        "10": {
+          "10": 112500,
+          "100135": 12
+        },
+        "11": {
+          "10": 135000,
+          "100135": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "dodge": {
+      "description": [
+        {
+          "name": "闪避：摇曳轻舞",
+          "desc": "点按 <IconMap:Icon_Evade> 发动：\n快速的冲刺闪避；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "冲刺攻击：飘羽踏音",
+          "desc": "闪避时，点按 <IconMap:Icon_Normal> 发动：\n向前方进行攻击，造成<color=#FE437E>以太伤害</color>。",
+          "potential": []
+        },
+        {
+          "name": "闪避反击：闪烁节拍",
+          "desc": "触发<color=#FFFFFF>[极限闪避]</color>时，点按 <IconMap:Icon_Normal> 发动：\n向前方敌人发动攻击，造成<color=#FE437E>以太伤害</color>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "冲刺攻击：飘羽踏音",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661007, Prop:1001}",
+              "param": {
+                "1661007": {
+                  "main": 12610,
+                  "growth": 1150,
+                  "format": "%",
+                  "damage_percentage": 12610,
+                  "damage_percentage_growth": 1150,
+                  "stun_ratio": 4960,
+                  "stun_ratio_growth": 230,
+                  "sp_recovery": 16210,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 124025,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 4500,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 4501
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661007, Prop:1002}",
+              "param": {
+                "1661007": {
+                  "main": 4960,
+                  "growth": 230,
+                  "format": "%",
+                  "damage_percentage": 12610,
+                  "damage_percentage_growth": 1150,
+                  "stun_ratio": 4960,
+                  "stun_ratio_growth": 230,
+                  "sp_recovery": 16210,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 124025,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 4500,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 4501
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "闪避反击：闪烁节拍",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661008, Prop:1001}",
+              "param": {
+                "1661008": {
+                  "main": 33120,
+                  "growth": 3020,
+                  "format": "%",
+                  "damage_percentage": 33120,
+                  "damage_percentage_growth": 3020,
+                  "stun_ratio": 22560,
+                  "stun_ratio_growth": 1030,
+                  "sp_recovery": 37820,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 289025,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 10503,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 25504
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661008, Prop:1002}",
+              "param": {
+                "1661008": {
+                  "main": 22560,
+                  "growth": 1030,
+                  "format": "%",
+                  "damage_percentage": 33120,
+                  "damage_percentage_growth": 3020,
+                  "stun_ratio": 22560,
+                  "stun_ratio_growth": 1030,
+                  "sp_recovery": 37820,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 289025,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 10503,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 25504
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100115": 2
+        },
+        "2": {
+          "10": 3000,
+          "100115": 3
+        },
+        "3": {
+          "10": 6000,
+          "100125": 2
+        },
+        "4": {
+          "10": 9000,
+          "100125": 3
+        },
+        "5": {
+          "10": 12000,
+          "100125": 4
+        },
+        "6": {
+          "10": 18000,
+          "100125": 6
+        },
+        "7": {
+          "10": 45000,
+          "100135": 5
+        },
+        "8": {
+          "10": 67500,
+          "100135": 8
+        },
+        "9": {
+          "10": 90000,
+          "100135": 10
+        },
+        "10": {
+          "10": 112500,
+          "100135": 12
+        },
+        "11": {
+          "10": 135000,
+          "100135": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "special": {
+      "description": [
+        {
+          "name": "特殊技：万籁与我同歌",
+          "desc": "点按 <IconMap:Icon_Special> 时发动或当知更鸟发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后将知更鸟切换为非当前操作角色时留场自动发动：\n高高跃起后向周身发动能量冲击，造成<color=#FE437E>以太伤害</color>；\n招式主动发动后触发下一个角色的<color=#FFFFFF>[快速支援]</color>；\n招式发动后，若将知更鸟切换为非当前操作角色，或招式自动发动时，知更鸟进入<Term:1000051></Term>状态，持续80秒，重复触发刷新持续时间，同时为全队角色提供相当于自身最大初始生命值2%的<Term:1000056></Term>，持续15秒；\n当知更鸟处于[幕后协奏]状态时，无法通过[登场技：星耀时刻]、[连携技：强音重拍]、[反制支援：不息和鸣]和[连携招架]之外的方式主动换入，被换入时退出[幕后协奏]状态；\n[幕后协奏]状态期间全队角色获得<Term:1000054></Term>效果，期间防御力提升，知更鸟初始最大生命值大于16000点时，每多拥有1000点生命值获得<color=#2BAD00>{CAL:44+AvatarSkillLevel(1)*3,1,3}</color>点防御，最高不超过<color=#2BAD00>{CAL:440+AvatarSkillLevel(1)*30,1,2}</color>点，该效果在知更鸟结束[幕后协奏]状态后仍保留15秒，当知更鸟的初始最大生命值达到26000点时，上述防御力提升效果达到最大值；\n招式主动发动期间抗打断等级提升，受到的伤害降低40%；\n招式自动发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "特殊技：弦歌相和",
+          "desc": "知更鸟处于<Term:1000051></Term>状态时，队伍中其他当前操作角色攻击命中敌人时发动：\n向前方发动攻击，造成<color=#FE437E>以太伤害</color>；\n发动时获得20点<Term:1000052></Term>，并为全队角色提供相当于自身最大初始生命值4%的<Term:1000056></Term>，持续15秒；\n[特殊技：弦歌相和]为追加攻击，每10秒最多可以发动一次；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "强化特殊技：震律齐鸣",
+          "desc": "发动[特殊技：弦歌相和]时，若能量大于等于40点则触发招式升级，将其升级为<color=#FFFFFF>[强化特殊技：震律齐鸣]</color>：\n持续消耗总计40点能量向前方发射强力音浪，造成大量<color=#FE437E>以太伤害</color>；\n知更鸟会根据最大生命值的<color=#2BAD00>{CAL:0.44+AvatarSkillLevel(1)*0.08,100,2}%</color>额外提升重击的伤害；\n发动时获得20点<Term:1000052></Term>，并为全队角色提供相当于自身最大初始生命值8%的<Term:1000056></Term>，持续15秒；\n[强化特殊技：震律齐鸣]为追加攻击；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "特殊技：万籁与我同歌",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661004, Prop:1001}",
+              "param": {
+                "1661004": {
+                  "main": 16920,
+                  "growth": 1540,
+                  "format": "%",
+                  "damage_percentage": 16920,
+                  "damage_percentage_growth": 1540,
+                  "stun_ratio": 13300,
+                  "stun_ratio_growth": 610,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 332475,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 12083,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 12084
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661004, Prop:1002}",
+              "param": {
+                "1661004": {
+                  "main": 13300,
+                  "growth": 610,
+                  "format": "%",
+                  "damage_percentage": 16920,
+                  "damage_percentage_growth": 1540,
+                  "stun_ratio": 13300,
+                  "stun_ratio_growth": 610,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 332475,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 12083,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 12084
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "额外防御力",
+              "desc": "{CAL:44+AvatarSkillLevel(1)*3,1,3}",
+              "potential": []
+            },
+            {
+              "name": "额外防御力上限",
+              "desc": "{CAL:440+AvatarSkillLevel(1)*30,1,2}",
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "特殊技：弦歌相和",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661005, Prop:1001}",
+              "param": {
+                "1661005": {
+                  "main": 14000,
+                  "growth": 1280,
+                  "format": "%",
+                  "damage_percentage": 14000,
+                  "damage_percentage_growth": 1280,
+                  "stun_ratio": 5500,
+                  "stun_ratio_growth": 250,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5000,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 0
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661005, Prop:1002}",
+              "param": {
+                "1661005": {
+                  "main": 5500,
+                  "growth": 250,
+                  "format": "%",
+                  "damage_percentage": 14000,
+                  "damage_percentage_growth": 1280,
+                  "stun_ratio": 5500,
+                  "stun_ratio_growth": 250,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5000,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 0
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "强化特殊技：震律齐鸣",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661006, Prop:1001}",
+              "param": {
+                "1661006": {
+                  "main": 51800,
+                  "growth": 4710,
+                  "format": "%",
+                  "damage_percentage": 51800,
+                  "damage_percentage_growth": 4710,
+                  "stun_ratio": 20350,
+                  "stun_ratio_growth": 930,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 18500,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 0
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661006, Prop:1002}",
+              "param": {
+                "1661006": {
+                  "main": 20350,
+                  "growth": 930,
+                  "format": "%",
+                  "damage_percentage": 51800,
+                  "damage_percentage_growth": 4710,
+                  "stun_ratio": 20350,
+                  "stun_ratio_growth": 930,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 18500,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 0
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "额外伤害倍率",
+              "desc": "{CAL:0.44+AvatarSkillLevel(1)*0.08,100,2}%",
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100115": 2
+        },
+        "2": {
+          "10": 3000,
+          "100115": 3
+        },
+        "3": {
+          "10": 6000,
+          "100125": 2
+        },
+        "4": {
+          "10": 9000,
+          "100125": 3
+        },
+        "5": {
+          "10": 12000,
+          "100125": 4
+        },
+        "6": {
+          "10": 18000,
+          "100125": 6
+        },
+        "7": {
+          "10": 45000,
+          "100135": 5
+        },
+        "8": {
+          "10": 67500,
+          "100135": 8
+        },
+        "9": {
+          "10": 90000,
+          "100135": 10
+        },
+        "10": {
+          "10": 112500,
+          "100135": 12
+        },
+        "11": {
+          "10": 135000,
+          "100135": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "chain": {
+      "description": [
+        {
+          "name": "连携技：强音重拍",
+          "desc": "触发<color=#FFFFFF>[连携技]</color>时，选择对应角色发动：\n向前方发射强力音浪，造成大量<color=#FE437E>以太伤害</color>；\n招式发动后触发下一个角色的<color=#FFFFFF>[快速支援]</color>；\n招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动释放<color=#FFFFFF>[特殊技：万籁与我同歌]</color>，释放期间拥有无敌效果；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "终结技：星辰协奏曲",
+          "desc": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\n发动强力能量轰击，造成大量<color=#FE437E>以太伤害</color>；\n发动时获得1点<Term:1000053></Term>，且全队[锋御]角色固定回复20点锐能；\n招式发动后触发下一个角色的<color=#FFFFFF>[快速支援]</color>；\n招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动释放<color=#FFFFFF>[特殊技：万籁与我同歌]</color>，释放期间拥有无敌效果；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "连携技：强音重拍",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661009, Prop:1001}",
+              "param": {
+                "1661009": {
+                  "main": 68930,
+                  "growth": 6270,
+                  "format": "%",
+                  "damage_percentage": 68930,
+                  "damage_percentage_growth": 6270,
+                  "stun_ratio": 10270,
+                  "stun_ratio_growth": 470,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 2085600,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 29283,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 9334
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661009, Prop:1002}",
+              "param": {
+                "1661009": {
+                  "main": 10270,
+                  "growth": 470,
+                  "format": "%",
+                  "damage_percentage": 68930,
+                  "damage_percentage_growth": 6270,
+                  "stun_ratio": 10270,
+                  "stun_ratio_growth": 470,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 2085600,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 29283,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 9334
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "终结技：星辰协奏曲",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661010, Prop:1001}",
+              "param": {
+                "1661010": {
+                  "main": 228210,
+                  "growth": 20750,
+                  "format": "%",
+                  "damage_percentage": 228210,
+                  "damage_percentage_growth": 20750,
+                  "stun_ratio": 11010,
+                  "stun_ratio_growth": 510,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 10003,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 60004
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661010, Prop:1002}",
+              "param": {
+                "1661010": {
+                  "main": 11010,
+                  "growth": 510,
+                  "format": "%",
+                  "damage_percentage": 228210,
+                  "damage_percentage_growth": 20750,
+                  "stun_ratio": 11010,
+                  "stun_ratio_growth": 510,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 10003,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 60004
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100115": 2
+        },
+        "2": {
+          "10": 3000,
+          "100115": 3
+        },
+        "3": {
+          "10": 6000,
+          "100125": 2
+        },
+        "4": {
+          "10": 9000,
+          "100125": 3
+        },
+        "5": {
+          "10": 12000,
+          "100125": 4
+        },
+        "6": {
+          "10": 18000,
+          "100125": 6
+        },
+        "7": {
+          "10": 45000,
+          "100135": 5
+        },
+        "8": {
+          "10": 67500,
+          "100135": 8
+        },
+        "9": {
+          "10": 90000,
+          "100135": 10
+        },
+        "10": {
+          "10": 112500,
+          "100135": 12
+        },
+        "11": {
+          "10": 135000,
+          "100135": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "assist": {
+      "description": [
+        {
+          "name": "登场技：星耀时刻",
+          "desc": "拥有大于等于120点<Term:1000052></Term>时，长按 <IconMap:Icon_Normal> 或处于接战状态中被换入前场时，消耗120点[星耀值]发动：\n对前方敌人发动能量轰击，造成大量<color=#FE437E>以太伤害</color>；\n招式发动时视为发动[快速支援]；\n招式发动时退出[幕后协奏]状态，并为全队角色提供相当于自身最大初始生命值4%的<color=#FFFFFF><Term:1000056></Term></color>，持续15秒；\n招式发动后触发下一个角色的<color=#FFFFFF>[快速支援]</color>；\n招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动释放<color=#FFFFFF>[特殊技：万籁与我同歌]</color>；\n招式发动期间拥有无敌效果。\n",
+          "potential": []
+        },
+        {
+          "name": "快速支援：临时登场",
+          "desc": "当前操作中的角色被击飞时，点按 <IconMap:Icon_Switch> 发动：\n向前方敌人发动攻击，造成<color=#FE437E>以太伤害</color>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "招架支援：音浪回荡",
+          "desc": "前场角色即将被攻击时，点按 <IconMap:Icon_Switch> 发动：\n招架敌人的攻击，累积大量失衡值；\n具有较为优秀的招架性能，承受高强度攻击时<color=#FFFFFF>[支援点数]</color>的消耗量降低；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "支援突击：闪耀应援",
+          "desc": "发动<color=#FFFFFF>[招架支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\n向前方敌人发动攻击，造成<color=#FE437E>以太伤害</color>；\n招式发动后触发下一个角色的<color=#FFFFFF>[快速支援]</color>；\n招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动释放<color=#FFFFFF>[特殊技：万籁与我同歌]</color>，释放期间拥有无敌效果；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "反制支援：不息和鸣",
+          "desc": "自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 发动：\n与怪物进行角力，角力成功后，化解敌人的控制技并造成<color=#FE437E>以太伤害</color>；\n点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低；\n招式发动时，获得1点<Term:1000053></Term>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "支援突击：完美节拍",
+          "desc": "队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时发动：\n向前方发射强力音浪，造成<color=#FE437E>以太伤害</color>；\n招式发动期间拥有无敌效果；\n[支援突击：完美节拍]为追加攻击。",
+          "potential": []
+        },
+        {
+          "name": "登场技：星耀时刻",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661011, Prop:1001}",
+              "param": {
+                "1661011": {
+                  "main": 148400,
+                  "growth": 13500,
+                  "format": "%",
+                  "damage_percentage": 148400,
+                  "damage_percentage_growth": 13500,
+                  "stun_ratio": 17600,
+                  "stun_ratio_growth": 800,
+                  "sp_recovery": 57590,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 440000,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 15996,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 15997
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661011, Prop:1002}",
+              "param": {
+                "1661011": {
+                  "main": 17600,
+                  "growth": 800,
+                  "format": "%",
+                  "damage_percentage": 148400,
+                  "damage_percentage_growth": 13500,
+                  "stun_ratio": 17600,
+                  "stun_ratio_growth": 800,
+                  "sp_recovery": 57590,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 440000,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 15996,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 15997
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "快速支援：临时登场",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661012, Prop:1001}",
+              "param": {
+                "1661012": {
+                  "main": 3740,
+                  "growth": 340,
+                  "format": "%",
+                  "damage_percentage": 3740,
+                  "damage_percentage_growth": 340,
+                  "stun_ratio": 2940,
+                  "stun_ratio_growth": 140,
+                  "sp_recovery": 9610,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 73425,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 2668,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 2669
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661012, Prop:1002}",
+              "param": {
+                "1661012": {
+                  "main": 2940,
+                  "growth": 140,
+                  "format": "%",
+                  "damage_percentage": 3740,
+                  "damage_percentage_growth": 340,
+                  "stun_ratio": 2940,
+                  "stun_ratio_growth": 140,
+                  "sp_recovery": 9610,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 73425,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 2668,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 2669
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "招架支援：音浪回荡",
+          "param": [
+            {
+              "name": "轻招架失衡倍率",
+              "desc": "{Skill:1661013, Prop:1002}",
+              "param": {
+                "1661013": {
+                  "main": 27130,
+                  "growth": 1240,
+                  "format": "%",
+                  "damage_percentage": 0,
+                  "damage_percentage_growth": 0,
+                  "stun_ratio": 27130,
+                  "stun_ratio_growth": 1240,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 36664
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "重招架失衡倍率",
+              "desc": "{Skill:1661014, Prop:1002}",
+              "param": {
+                "1661014": {
+                  "main": 34280,
+                  "growth": 1560,
+                  "format": "%",
+                  "damage_percentage": 0,
+                  "damage_percentage_growth": 0,
+                  "stun_ratio": 34280,
+                  "stun_ratio_growth": 1560,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 41664
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "连续招架失衡倍率",
+              "desc": "{Skill:1661015, Prop:1002}",
+              "param": {
+                "1661015": {
+                  "main": 16680,
+                  "growth": 760,
+                  "format": "%",
+                  "damage_percentage": 0,
+                  "damage_percentage_growth": 0,
+                  "stun_ratio": 16680,
+                  "stun_ratio_growth": 760,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 11664
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "支援突击：闪耀应援",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661016, Prop:1001}",
+              "param": {
+                "1661016": {
+                  "main": 45930,
+                  "growth": 4180,
+                  "format": "%",
+                  "damage_percentage": 45930,
+                  "damage_percentage_growth": 4180,
+                  "stun_ratio": 31330,
+                  "stun_ratio_growth": 1430,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 1021350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 30642,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 15497
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661016, Prop:1002}",
+              "param": {
+                "1661016": {
+                  "main": 31330,
+                  "growth": 1430,
+                  "format": "%",
+                  "damage_percentage": 45930,
+                  "damage_percentage_growth": 4180,
+                  "stun_ratio": 31330,
+                  "stun_ratio_growth": 1430,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 1021350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 30642,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 15497
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "反制支援：不息和鸣",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661017, Prop:1001}",
+              "param": {
+                "1661017": {
+                  "main": 121170,
+                  "growth": 11020,
+                  "format": "%",
+                  "damage_percentage": 121170,
+                  "damage_percentage_growth": 11020,
+                  "stun_ratio": 72440,
+                  "stun_ratio_growth": 3300,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 2324850,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 70523,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 67837
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661017, Prop:1002}",
+              "param": {
+                "1661017": {
+                  "main": 72440,
+                  "growth": 3300,
+                  "format": "%",
+                  "damage_percentage": 121170,
+                  "damage_percentage_growth": 11020,
+                  "stun_ratio": 72440,
+                  "stun_ratio_growth": 3300,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 2324850,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 70523,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 67837
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "支援突击：完美节拍",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1661019, Prop:1001}",
+              "param": {
+                "1661019": {
+                  "main": 15900,
+                  "growth": 1450,
+                  "format": "%",
+                  "damage_percentage": 15900,
+                  "damage_percentage_growth": 1450,
+                  "stun_ratio": 4170,
+                  "stun_ratio_growth": 190,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 0
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1661019, Prop:1002}",
+              "param": {
+                "1661019": {
+                  "main": 4170,
+                  "growth": 190,
+                  "format": "%",
+                  "damage_percentage": 15900,
+                  "damage_percentage_growth": 1450,
+                  "stun_ratio": 4170,
+                  "stun_ratio_growth": 190,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 0
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100115": 2
+        },
+        "2": {
+          "10": 3000,
+          "100115": 3
+        },
+        "3": {
+          "10": 6000,
+          "100125": 2
+        },
+        "4": {
+          "10": 9000,
+          "100125": 3
+        },
+        "5": {
+          "10": 12000,
+          "100125": 4
+        },
+        "6": {
+          "10": 18000,
+          "100125": 6
+        },
+        "7": {
+          "10": 45000,
+          "100135": 5
+        },
+        "8": {
+          "10": 67500,
+          "100135": 8
+        },
+        "9": {
+          "10": 90000,
+          "100135": 10
+        },
+        "10": {
+          "10": 112500,
+          "100135": 12
+        },
+        "11": {
+          "10": 135000,
+          "100135": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    }
+  },
+  "skill_priority": [
+    {
+      "id": 1661001,
+      "avatar_id": 1661,
+      "first_priority": [
+        5,
+        1
+      ],
+      "second_priority": [
+        6,
+        3
+      ],
+      "third_priority": [
+        0,
+        2
+      ],
+      "potential_levels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "skill_list": {
+    "1661001": {
+      "name": "普通攻击：轻奏连音",
+      "desc": "<IconMap:Icon_Normal>",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661002": {
+      "name": "特殊技：万籁与我同歌",
+      "desc": "<IconMap:Icon_Special>",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661003": {
+      "name": "冲刺攻击：飘羽踏音",
+      "desc": "<IconMap:Icon_Evade> ; <IconMap:Icon_Normal>",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661004": {
+      "name": "闪避反击：闪烁节拍",
+      "desc": "<IconMap:Icon_Evade> （极限） ; <IconMap:Icon_Normal>",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661005": {
+      "name": "登场技：星耀时刻",
+      "desc": "<IconMap:Icon_Normal> （个人资源不少于120点时长按）或 <IconMap:Icon_Switch>（个人资源不少于120点时）",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661006": {
+      "name": "连携技：强音重拍",
+      "desc": "<IconMap:Icon_QTE>",
+      "element_type": 205,
+      "hit_type": 103,
+      "potential": []
+    },
+    "1661007": {
+      "name": "终结技：星辰协奏曲",
+      "desc": "<IconMap:Icon_UltimateReady>",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661008": {
+      "name": "快速支援：临时登场",
+      "desc": "<IconMap:Icon_Switch>（触发快速支援时）",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1661009": {
+      "name": "招架支援：音浪回荡",
+      "desc": "<IconMap:Icon_Switch>（触发招架支援时）",
+      "element_type": 0,
+      "hit_type": 0,
+      "potential": []
+    },
+    "1661010": {
+      "name": "反制支援：不息和鸣",
+      "desc": "<IconMap:Icon_Switch>（触发反制支援时）",
+      "element_type": 0,
+      "hit_type": 0,
+      "potential": []
+    },
+    "1661011": {
+      "name": "支援突击：闪耀应援",
+      "desc": "<IconMap:Icon_Normal> （发动招架支援或反制支援后）",
+      "element_type": 205,
+      "hit_type": 102,
+      "potential": []
+    }
+  },
+  "passive": {
+    "level": {
+      "1661501": {
+        "level": 1,
+        "id": 1661501,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>10%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1661502": {
+        "level": 2,
+        "id": 1661502,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>11.7%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1661503": {
+        "level": 3,
+        "id": 1661503,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>13.3%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1661504": {
+        "level": 4,
+        "id": 1661504,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>15%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1661505": {
+        "level": 5,
+        "id": 1661505,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>16.7%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1661506": {
+        "level": 6,
+        "id": 1661506,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>18.3%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1661507": {
+        "level": 7,
+        "id": 1661507,
+        "name": [
+          "核心被动：复调共鸣",
+          "额外能力：重音共振"
+        ],
+        "desc": [
+          "知更鸟发动部分招式时，会为全队角色提供基于知更鸟初始最大生命值不同数额的护盾<Term:1000056></Term>，持续15秒，角色重复获得[和鸣护盾]时可以累积盾量并延长[和鸣护盾]的持续时间，持续时间最多可延长至60秒，持有盾量最多不超过知更鸟初始最大生命值的12%，每名角色的[和鸣护盾]盾量和持续时间独立计算；\n全队角色每次获得[和鸣护盾]时进入<Term:1000055></Term>状态，造成的伤害提升<color=#2BAD00>20%</color>，持续20秒，重复触发刷新持续时间；\n发动[特殊技：万籁与我同歌]后会触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟将进入<Term:1000051></Term>状态，期间知更鸟无法通过普通换入的方式主动换入，持续80秒；\n[幕后协奏]状态下，全队角色获得<Term:1000054></Term>效果，并且当队伍中其他当前操作角色攻击命中敌人时，知更鸟将发动[追加攻击]并获得<Term:1000052></Term>，[星耀值]最多可以拥有160点；\n当[星耀值]大于等于120点时，解锁普通换入，此时，若处于接战状态，知更鸟可以通过普通换入的方式发动[登场技：星耀时刻]，发动时消耗120点[星耀值]，并退出[幕后协奏]状态；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[反制支援：不息和鸣]和[连携招架]时获得1点<Term:1000053></Term>，[重音节拍]最多持有1点；\n进入[幕后协奏]状态时，若拥有[重音节拍]，则消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%；\n发动[登场技：星耀时刻]、[终结技：星辰协奏曲]、[连携技：强音重拍]、[支援突击：闪耀应援]后触发快速支援，招式发动后，若将知更鸟切换为非当前操作角色，知更鸟自动留场释放[特殊技：万籁与我同歌]；\n成功[连携招架]时发动[支援突击]后，若知更鸟不为当前操作角色则自动释放[特殊技：万籁与我同歌]；\n自身或前场角色即将被部分敌人的控制技攻击时，点按 <IconMap:Icon_Switch> 换入下一人时，知更鸟触发[反制支援]的优先级降低，当队伍中其他角色发动<color=#FFFFFF>[反制支援]</color>并成功化解敌人的控制技时知更鸟将在后台发动[支援突击：完美节拍]；\n全队角色每触发一次[毁伤]，知更鸟固定回复15点能量。",
+          "队伍中存在[锋御]或[击破]角色时触发：\n进入战场时，获得3000点喧响值，在勘域模式中此效果600秒内最多触发一次；\n全队[击破]角色攻击力提升80点，该效果随知更鸟等级提升，每级增加12点，最多提升800点。"
+        ],
+        "extra_property": {},
+        "potential": []
+      }
+    },
+    "materials": {
+      "1": {
+        "10": 5000
+      },
+      "2": {
+        "10": 12000,
+        "110517": 2
+      },
+      "3": {
+        "10": 28000,
+        "110517": 4
+      },
+      "4": {
+        "10": 60000,
+        "110517": 9,
+        "110012": 2
+      },
+      "5": {
+        "10": 100000,
+        "110517": 15,
+        "110012": 3
+      },
+      "6": {
+        "10": 200000,
+        "110517": 30,
+        "110012": 4
+      }
+    }
+  },
+  "talent": {
+    "1": {
+      "level": 1,
+      "name": "生活宛如一支歌",
+      "desc": "知更鸟发动<color=#FFFFFF>[登场技：星耀时刻]</color>时获得2层<color=#FFFFFF>[协律庇佑]</color>，<color=#FFFFFF>[协律庇佑]</color>最多持有2层；提供<color=#FFFFFF><Term:1000056></Term></color>时，若拥有<color=#FFFFFF>[协律庇佑]</color>，则消耗1层<color=#FFFFFF>[协律庇佑]</color>为全队角色提供一个特殊<color=#FFFFFF>[和鸣护盾]</color>；特殊<color=#FFFFFF>[和鸣护盾]</color>会抵挡一次超出当前护盾值的伤害，随后移除特殊<color=#FFFFFF>[和鸣护盾]</color>；进入战场时，获得2层<color=#FFFFFF>[协律庇佑]</color>，该效果在勘域模式下每180秒最多触发一次；每次消耗<color=#FFFFFF><Term:1000053></Term></color>时，全队角色造成的伤害无视目标20%防御力，持续80秒，重复触发刷新持续时间。",
+      "desc2": "她的生活宛如一首悠扬而曲折的歌谣。\n有略显阴郁、微带苦涩的前奏，有轻盈优美、充满生机的主旋律，也有暗潮涌动、意味深长的间奏。而在所有起伏、沉淀与蛰伏之后，终将迎来一场令人期待的华美绽放。"
+    },
+    "2": {
+      "level": 2,
+      "name": "天赋与努力",
+      "desc": "知更鸟发动<color=#FFFFFF>[追加攻击]</color>时，全队角色造成的伤害无视敌人15%全属性伤害抗性，持续20秒，重复触发刷新持续时间。",
+      "desc2": "天赋是与生俱来的馈赠，却并非通往成功的全部。当兴趣升华为热爱，当热爱成为肩负责任的事业，努力便不再是一种选择，而是必经之路。\n科学的声乐训练、乐器演奏、作词作曲，以及仪态与舞台表现力的管理……每一项技能的习得，都需要投入大量时间与心血。在观众看不到的地方，她默默付出的努力与承受的艰辛，远超外界的想象。"
+    },
+    "3": {
+      "level": 3,
+      "name": "我们为何而高唱",
+      "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+      "desc2": "走向顶峰的事业，似乎为她过往的努力交出了一份圆满的答卷。然而，短暂的迷茫也随之而来。在不断的思索与沉淀中，她重新找回了歌唱的初心：不仅要唱出自己的心声，更要以歌声传递希望与温暖，照亮更多人的心灵。"
+    },
+    "4": {
+      "level": 4,
+      "name": "台前与幕后",
+      "desc": "知更鸟自身造成的伤害提升10%；发动<color=#FFFFFF>[特殊技：弦歌相和]</color>时，若未触发招式升级，则将其升级为不消耗能量的<color=#FFFFFF>[强化特殊技：震律齐鸣]</color>，该效果60秒内最多触发一次。",
+      "desc2": "随着时间的沉淀，她对自身角色的理解也在悄然地发生变化。\n曾经的她更多地通过舞台与歌声传递情感，成为聚光灯下那颗瞩目的明星；而如今，她不再仅仅站在台前传递感动，而是开始走向幕后，将心中的热爱与责任化作切实的行动。"
+    },
+    "5": {
+      "level": 5,
+      "name": "曲终人未散",
+      "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+      "desc2": "一曲终有落幕时，但真正动人的旋律，从不会随着最后一个音符的消散而结束。\n舞台或许会有谢幕，故事却依然在继续。那些曾经唱过的歌、走过的路，以及与无数人共同珍藏的感动，都将成为岁月中不曾褪色的回响。"
+    },
+    "6": {
+      "level": 6,
+      "name": "天空是鸟儿的归宿",
+      "desc": "<color=#FFFFFF>[强化特殊技：震律齐鸣]</color>必定触发暴击；<color=#FFFFFF>[强化特殊技：震律齐鸣]</color>根据最大生命值额外提升重击伤害的效果提升为原本的200%；全队拥有<color=#FFFFFF><Term:1000054></Term></color>效果的角色造成的锐化伤害提升15%。",
+      "desc2": "天空是鸟儿的归宿，却不意味着飞翔的终结。愿她始终保有仰望天空的勇气与奔赴远方的自由。不必拘泥于某一种身份，只需循着内心的旋律，去探索更广阔的世界。"
+    }
+  },
+  "fairy_recommend": {
+    "slot4": 33700,
+    "slot2": 33100,
+    "slot_sub": 31600,
+    "part_sub_list": [
+      11102,
+      11103
+    ],
+    "alt_build": [
+      {
+        "suit_list": [
+          33700,
+          33100
+        ],
+        "part_sub_list": [
+          11102
+        ]
+      },
+      {
+        "suit_list": [],
+        "part_sub_list": [
+          11102
+        ]
+      },
+      {
+        "suit_list": [],
+        "part_sub_list": [
+          11102
+        ]
+      }
+    ],
+    "part4": {
+      "prop": 11102,
+      "name": "生命值",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconAttribute/UnPacker/Role/IconHpMax.png"
+    },
+    "part5": {
+      "prop": 30502,
+      "name": "能量自动回复",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconAttribute/UnPacker/Role/IconSpRecover.png"
+    },
+    "part6": {
+      "prop": 31903,
+      "name": "以太伤害加成",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconGeneralBuff/Packer/IconDungeonBuffEther.png"
+    },
+    "part_sub": {
+      "prop": 20103,
+      "name": "暴击率",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconAttribute/UnPacker/Role/IconCrit.png"
+    }
+  },
+  "strategy": [
+    "04",
+    "<IconMap:Icon_GeneralBuff_DungeonBuffEther>以太属性，<IconMap:Icon_AvatarClass_Defense>后台防护辅助",
+    "为<IconMap:Icon_AvatarClass_Armorer>[锋御]代理人额外回复<Term:3000040></Term>",
+    "为全队增加防御力，并提供护盾与增伤"
+  ],
+  "potential": [],
+  "potential_detail": {},
+  "live2_d": "UISpine_Robin"
+}

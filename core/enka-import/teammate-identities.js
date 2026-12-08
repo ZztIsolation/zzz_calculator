@@ -20,6 +20,7 @@ export const ENKA_TEAMMATE_IDS = Object.freeze({
   '1341': 'zhao',
   '1361': 'trigger',
   '1391': 'juhufu',
+  '1661': 'robin',
   '1411': 'youye',
   '1421': 'pan_yinhu',
   '1451': 'lucia_elowen',

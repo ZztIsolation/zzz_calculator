@@ -283,8 +283,11 @@ audit_diagnostics() {
 
 supervise_operation() {
     local limit grace result=0
+    # Read-only audit must tolerate a degraded/slow production host; 30s proved
+    # too tight on a systemd-degraded server (audits took 26-48s). Keep the
+    # workflow phase budget strictly larger than limit+grace.
     case "$ACTION" in
-        audit) limit=30; grace=15 ;;
+        audit) limit=90; grace=30 ;;
         dry-run) limit=600; grace=120 ;;
         deploy) limit=600; grace=180 ;;
         rollback) limit=180; grace=120 ;;
@@ -2307,7 +2310,7 @@ assert_release_tree_shape() {
         || die "release usage cannot be measured"
     (( entries <= MAX_CURRENT_SNAPSHOT_ENTRIES )) || die "release exceeds the entry limit"
     (( bytes <= MAX_CURRENT_SNAPSHOT_BYTES )) || die "release exceeds the size limit"
-    max_depth="$(find "$root" -xdev -printf '%d\n' | LC_ALL=C sort -nr | head -n 1)"
+    max_depth="$(find "$root" -xdev -printf '%d\n' | awk 'BEGIN { max = 0 } $1 + 0 > max { max = $1 + 0 } END { print max }')"
     [[ "$max_depth" =~ ^[0-9]+$ && "$max_depth" -le "$MAX_RELEASE_DEPTH" ]] \
         || die "release exceeds the path depth limit"
 }

@@ -316,12 +316,12 @@ function rankTooltip(value: number) {
   inset: 0 auto 0 0;
   width: var(--optimizer-result-ratio);
   border-radius: inherit;
-  background: var(--app-blue, #2f7df6);
+  background: var(--app-blue-soft);
   transition: width 160ms ease;
 }
 
 .optimizer-result-ratio.is-stale .optimizer-result-ratio-fill {
-  background: #f59e0b;
+  background: var(--app-amber-soft);
 }
 
 .optimizer-result-caption {

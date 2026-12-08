@@ -69,12 +69,13 @@ export const EVENT_SOURCE_OPTIONS = [option("skill", "技能倍率"), option("ma
 export const DISORDER_TYPE_OPTIONS = [option("normal", "（普通）紊乱"), option("polarized", "极性紊乱")]
 export const ANOMALY_SETTLEMENT_OPTIONS = [option("attribute", "属性异常"), option("turbulence", "乱流"), option("disorder", "紊乱"), option("release", "异放"), option("luminescence", "耀变")]
 export const LEVEL_SCALE_OPTIONS = [option("skill", "技能等级"), option("coreSkill", "核心技等级")]
-export const SKILL_ROW_KIND_OPTIONS = [option("damageMultiplier", "伤害倍率"), option("dazeMultiplier", "失衡倍率")]
+export const SKILL_ROW_KIND_OPTIONS = [option("damageMultiplier", "伤害倍率"), option("releaseMultiplier", "异放倍率"), option("dazeMultiplier", "失衡倍率")]
 export const DAMAGE_BASIS_OPTIONS = [option("", "攻击力（默认）"), option("def", "防御力"), option("sheerForce", "贯穿力")]
 export const CORE_SKILL_LEVELS = ["A", "B", "C", "D", "E", "F"]
 export const FORMULA_VALUE_UNIT_OPTIONS = [option("storedValue", "普通数值"), option("storedPercent", "百分比数值")]
 
 const CONDITION_LABELS: Record<string, string> = {
+  additionalAttack: "发动追加攻击",
   anySquadAppliesAnomaly: "队伍任意角色施加属性异常",
   anomalyMasteryAtLeast115Or150: "异常掌控达到 115 或 150",
   attributeCounter: "触发属性克制",
@@ -97,6 +98,7 @@ const CONDITION_LABELS: Record<string, string> = {
   launchChainAttackOrUltimate: "发动连携技或终结技",
   offField: "位于后台",
   physicalExSpecialDamage: "强化特殊技造成物理伤害",
+  shieldApplied: "施加护盾",
   specialOrExSpecial: "发动特殊技或强化特殊技",
   specialSkill: "发动特殊技",
   teaStacksAtLeast15: "茶劲达到 15 层",
@@ -141,6 +143,7 @@ export const PANEL_STATS: Array<[string, string, "flat" | "pct"]> = [
 
 export const EVENT_STATS: Array<[string, string, "flat"]> = [
   ["imbuementDmgBonus", "浸染增伤%", "flat"],
+  ["finalDmgBonus", "最终伤害提升%", "flat"],
   ["anomalyDamageBonus", "属性异常增伤%", "flat"], ["turbulenceDamageBonus", "乱流增伤%", "flat"], ["disorderDamageBonus", "紊乱增伤%", "flat"],
   ["alienationCoefficientBonus", "异化系数加成%", "flat"],
   ["baseMultiplierBonus", "异常倍率修正%", "flat"], ["turbulenceBaseMultiplierBonus", "乱流倍率修正%", "flat"], ["disorderBaseMultiplierBonus", "紊乱倍率加算%", "flat"],

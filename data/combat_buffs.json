@@ -2546,6 +2546,85 @@
             }
           ],
           "buffModifiers": []
+        },
+        {
+          "id": "burnice.additional.burn_duration",
+          "source": {
+            "zhCN": "额外能力：星火燎原"
+          },
+          "description": {
+            "zhCN": "队伍中任意角色对敌人施加[灼烧]效果时，该效果的持续时间提升3秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "burnice_additional_burn_duration",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute"
+                ],
+                "anomalyEffects": [
+                  "burn"
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "burnice_additional_burn_duration_disorder",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "disorder"
+                ],
+                "anomalyEffects": [
+                  "burn"
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "burnice_additional_burn_duration_turbulence",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "turbulence"
+                ],
+                "anomalyEffects": [
+                  "burn"
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
         }
       ],
       "images": {
@@ -3271,6 +3350,353 @@
               "stat": "dmgBonus",
               "mode": "flat",
               "value": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "juhufu.potential.fierce_tiger",
+          "source": {
+            "zhCN": "潜能觉醒"
+          },
+          "description": {
+            "zhCN": "潜能觉醒一阶（猛虎下山 I）额外能力增强：队伍中存在[强攻]或[命破]角色时，[虎啸]状态下的角色攻击命中敌人使其失衡易伤倍率提升20%，失衡结束时移除。潜能觉醒二至六阶（侠肝义胆，P2–P6）：[虎啸]状态下，角色的[连携技]/[终结技]造成的最终伤害提升3%/8%、4.7%/12%、6.4%/16%、8.1%/20%、10%/25%。"
+          },
+          "scope": "inCombat",
+          "runtimeParameters": [
+            {
+              "id": "potentialLevel",
+              "label": {
+                "zhCN": "潜能觉醒等级"
+              },
+              "kind": "enum",
+              "values": [
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5",
+                "P6"
+              ],
+              "defaultValue": "P6"
+            }
+          ],
+          "effects": [
+            {
+              "id": "juhufu_potential_p1_stun_multiplier",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "stunDmgMultiplierBonus",
+              "mode": "flat",
+              "value": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p2",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 3,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P2"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p2",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 8,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P2"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p3",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 4.7,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P3"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p3",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 12,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P3"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p4",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 6.4,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P4"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p4",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 16,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P4"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p5",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 8.1,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P5"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p5",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 20,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P5"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_chain_final_dmg_p6",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "chain"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 10,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P6"
+                  ]
+                }
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "juhufu_potential_ultimate_final_dmg_p6",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillType",
+                    "skillType": "ultimate"
+                  }
+                ]
+              },
+              "stat": "finalDmgBonus",
+              "mode": "flat",
+              "value": 25,
+              "requirement": {
+                "runtimeParameter": {
+                  "id": "potentialLevel",
+                  "oneOf": [
+                    "P6"
+                  ]
+                }
+              },
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -4159,7 +4585,11 @@
               "type": "formula",
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -4191,7 +4621,11 @@
               "type": "fixed",
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -4224,7 +4658,11 @@
               "type": "fixed",
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -4244,7 +4682,11 @@
               "type": "fixed",
               "target": {
                 "kind": "anomaly",
-                "settlementType": "attribute",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ],
                 "anomalyEffects": [
                   "assault"
                 ]
@@ -4268,7 +4710,7 @@
             "zhCN": "影画四"
           },
           "description": {
-            "zhCN": "队伍中任意角色对敌人触发[强击]或[紊乱]效果时，全队造成的属性异常伤害提升18%，持续15秒。选中本 Buff 表示触发条件已经满足。"
+            "zhCN": "队伍中任意角色对敌人触发[强击]或[紊乱]效果时，全队造成的属性异常伤害提升18%，持续15秒。"
           },
           "scope": "inCombat",
           "effects": [
@@ -4909,6 +5351,628 @@
       "images": {
         "icon": "/assets/agents/velina.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/1960/detail?mhy_presentation_style=fullscreen"
+      }
+    },
+    {
+      "id": "fioni",
+      "name": {
+        "zhCN": "菲欧妮"
+      },
+      "attribute": "fire",
+      "specialty": "anomaly",
+      "images": {
+        "icon": "/assets/agents/fioni.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/10/16/71319299/0c6fe6449ebd56b87745a332ade80e1f_5954047325411114795.png"
+      },
+      "buffs": [
+        {
+          "id": "fioni.core.sear",
+          "source": {
+            "zhCN": "核心被动：涅槃（F）"
+          },
+          "description": {
+            "zhCN": "队伍中任意角色对敌人造成属性异常伤害时，会使其陷入[灼蚀]状态，持续20秒，重复触发刷新持续时间；[灼蚀]状态下的敌人受到属性异常伤害时有概率触发暴击，基础暴击率为30%，暴击伤害为25%（F级），若菲欧妮的初始异常掌控大于155点，每点超过的异常掌控会使得该效果的暴击率额外提升0.7%；当菲欧妮的初始异常掌控达到255点时，暴击率达到最大值。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "fioni_core_sear_crit_rate",
+              "type": "formula",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              },
+              "stat": "anomalyCritRate",
+              "mode": "flat",
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "菲欧妮初始异常掌控"
+                },
+                "defaultValue": 255,
+                "min": 0,
+                "max": 400
+              },
+              "formula": {
+                "expression": "clamp(30 + max(x - 155, 0) * 0.7, 0, 100)",
+                "valueUnit": "storedPercent"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "fioni_core_sear_crit_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              },
+              "stat": "anomalyCritDmg",
+              "mode": "flat",
+              "value": 25,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "fioni.additional.sear_crit_dmg",
+          "source": {
+            "zhCN": "额外能力：黑枝王牌"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他异常角色或同阵营角色时，灼蚀目标受到属性异常伤害的暴击伤害提升15%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "fioni_additional_sear_crit_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              },
+              "stat": "anomalyCritDmg",
+              "mode": "flat",
+              "value": 15,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "fioni.cinema_1.sear_crit_dmg",
+          "source": {
+            "zhCN": "影画一：痛觉残留与刺激游行"
+          },
+          "description": {
+            "zhCN": "[灼蚀]状态下的敌人受到属性异常伤害的暴击伤害额外提升25%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "fioni_cinema_1_sear_crit_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementTypes": [
+                  "attribute",
+                  "turbulence",
+                  "release"
+                ]
+              },
+              "stat": "anomalyCritDmg",
+              "mode": "flat",
+              "value": 25,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryId": "2216",
+        "officialVersion": "1792158014",
+        "modelingAssumptions": "核心 F；外部初始异常掌控默认 255（暴击率达到上限）；灼蚀状态与额外能力触发条件由选中该 Buff 表示已满足；菲欧妮自身的灼蚀伤害、影画二及以后仅作用于自身的效果不进入队友条目。"
+      }
+    },
+    {
+      "id": "vivian",
+      "name": {
+        "zhCN": "薇薇安·班希"
+      },
+      "attribute": "ether",
+      "specialty": "anomaly",
+      "images": {
+        "icon": "/assets/agents/vivian.png",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/1276/detail?mhy_presentation_style=fullscreen"
+      },
+      "buffs": [
+        {
+          "id": "vivian.additional.corruption_damage",
+          "source": {
+            "zhCN": "额外能力：预言之泪"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他[异常]角色或与自身属性相同的角色时触发：全队造成的[侵蚀]伤害和[侵蚀]状态被结算的[紊乱]伤害提升12%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "vivian_additional_corruption_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "corruption"
+                ]
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "value": 12,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian_additional_corruption_disorder_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffects": [
+                  "corruption"
+                ]
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "value": 12,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "vivian.cinema_1.prophecy_vulnerability",
+          "source": {
+            "zhCN": "影画一：在春天走进果园"
+          },
+          "description": {
+            "zhCN": "处于[薇薇安的预言]下的目标受到的所有属性异常伤害和[紊乱]伤害提升16%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "vivian_cinema_1_attribute_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute"
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "value": 16,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian_cinema_1_disorder_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "value": 16,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryId": "1276",
+        "officialVersion": "1781774238",
+        "modelingAssumptions": "额外能力与影画一的触发条件由选中该 Buff 表示已满足；薇薇安自身的异放、攻击力、以太伤害等效果不进入队友条目。"
+      }
+    },
+    {
+      "id": "claret",
+      "name": {
+        "zhCN": "克拉蕾·弗林特"
+      },
+      "attribute": "electric",
+      "specialty": "armorer",
+      "images": {
+        "icon": "/assets/agents/claret.png",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2145/detail?mhy_presentation_style=fullscreen"
+      },
+      "buffs": [
+        {
+          "id": "claret.additional.remnant_edge",
+          "source": {
+            "zhCN": "额外能力：血裔传承"
+          },
+          "description": {
+            "zhCN": "队伍中存在击破、其他锋御或同属性角色时触发；克拉蕾或队友造成毁伤后全队锋御进入残锋，锐暴伤害提升25%，持续40秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "claret_additional_remnant_edge_laceration",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "lacerationDmg",
+              "mode": "flat",
+              "value": 25,
+              "requirement": {
+                "specialty": "armorer"
+              },
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryId": "2145",
+        "officialVersion": "1788411769",
+        "modelingAssumptions": "毁伤触发由选中该 Buff 表示已满足；效果只对锋御（armorer）主控生效；克拉蕾自身的锐化、毁伤和抗性无视等效果不进入队友条目。"
+      }
+    },
+    {
+      "id": "sunbringer",
+      "name": {
+        "zhCN": "挽昼"
+      },
+      "attribute": "fire",
+      "specialty": "armorer",
+      "images": {
+        "icon": "/assets/agents/sunbringer.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/IconRoleCircle1601.webp"
+      },
+      "buffs": [
+        {
+          "id": "sunbringer.additional.shared_will",
+          "source": {
+            "zhCN": "额外能力：领袖之证"
+          },
+          "description": {
+            "zhCN": "队伍中存在[击破]角色、[防护]角色或其他[锋御]角色时触发：进入战斗时，或挽昼发动任意[强化特殊技]、[普通攻击：执旌·聚锋]、[连携技]、[冲刺攻击：巡征·影域穿袭]时，全队[锋御]代理人进入[众愿一心]状态，[众愿一心]状态下，锐暴伤害提升25%，持续45秒；重复进入[众愿一心]状态时刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "sunbringer-additional-shared-will-laceration",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "lacerationDmg",
+              "mode": "flat",
+              "value": 25,
+              "requirement": {
+                "specialty": "armorer"
+              },
+              "durationSeconds": 45,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryPageId": "2290",
+        "officialEntryVersion": "1796207825",
+        "sourceId": 1601,
+        "sourceVersion": "3.4",
+        "acquiredAt": "2026-12-03",
+        "modelingAssumptions": "额外能力触发条件由选中本 Buff 表示已满足；效果仅对锋御（armorer）主控生效；挽昼自身锐化、极昼、烬痕/烬灭及单人模式下双锋御队友触发毁伤带来的 40%/54% 烬痕联动暂不进入队友条目。"
+      }
+    },
+    {
+      "id": "robin",
+      "name": {
+        "zhCN": "知更鸟"
+      },
+      "attribute": "ether",
+      "specialty": "defense",
+      "images": {
+        "icon": "/assets/agents/robin.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/IconRoleCircle1661.webp"
+      },
+      "buffs": [
+        {
+          "id": "robin.core_polyphonic_resonance",
+          "source": {
+            "zhCN": "核心被动（F级）"
+          },
+          "description": {
+            "zhCN": "知更鸟为全队提供[和鸣护盾]时，全队角色进入[激昂咏叹]状态，造成的伤害提升20%，持续20秒，重复触发刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_core_resonant_aria_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 20,
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.special.guardian_aria",
+          "source": {
+            "zhCN": "特殊技（12级）"
+          },
+          "description": {
+            "zhCN": "[幕后协奏]状态期间全队角色获得[守护咏叹]效果：知更鸟初始最大生命值大于16000点时，每多拥有1000点生命值获得80点防御力，最高不超过800点（初始最大生命值达到26000点时吃满），结束[幕后协奏]后仍保留15秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_special_guardian_aria_def",
+              "type": "formula",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "defFlat",
+              "mode": "flat",
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "知更鸟初始最大生命值"
+                },
+                "defaultValue": 26000,
+                "min": 0,
+                "step": 500
+              },
+              "formula": {
+                "expression": "clamp(floor((x - 16000) / 1000) * 80, 0, 800)",
+                "valueUnit": "storedValue"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.core_guardian_aria_beat",
+          "source": {
+            "zhCN": "重音节拍"
+          },
+          "description": {
+            "zhCN": "进入[幕后协奏]状态时若拥有[重音节拍]，消耗1点[重音节拍]使[守护咏叹]状态下提供的防御力提升效果及其上限额外提升25%。"
+          },
+          "scope": "inCombat",
+          "effects": [],
+          "buffModifiers": [
+            {
+              "id": "robin_core_guardian_aria_beat_amplify",
+              "operation": "multiplyResolvedValue",
+              "factor": 1.25,
+              "targetBuffIds": [
+                "robin.special.guardian_aria"
+              ],
+              "targetEffectIds": [
+                "robin_special_guardian_aria_def"
+              ],
+              "label": {
+                "zhCN": "[守护咏叹]防御力提升效果及上限额外提升25%。"
+              }
+            }
+          ]
+        },
+        {
+          "id": "robin.additional_accent_resonance",
+          "source": {
+            "zhCN": "额外能力"
+          },
+          "description": {
+            "zhCN": "队伍中存在[锋御]或[击破]角色时触发：全队[击破]角色攻击力提升800点（60级满额）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_additional_break_atk",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "atkFlat",
+              "mode": "flat",
+              "value": 800,
+              "requirement": {
+                "specialty": "stun"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.cinema_1.symphonic_blessing",
+          "source": {
+            "zhCN": "影画一"
+          },
+          "description": {
+            "zhCN": "每次消耗[重音节拍]时，全队角色造成的伤害无视目标20%防御力，持续80秒，重复触发刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_cinema_1_def_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 20,
+              "durationSeconds": 80,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.cinema_2.diligent_effort",
+          "source": {
+            "zhCN": "影画二"
+          },
+          "description": {
+            "zhCN": "知更鸟发动[追加攻击]时，全队角色造成的伤害无视敌人15%全属性伤害抗性，持续20秒，重复触发刷新持续时间。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_cinema_2_res_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "allResIgnore",
+              "mode": "flat",
+              "value": 15,
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "robin.cinema_6.sky_bird_destination",
+          "source": {
+            "zhCN": "影画六"
+          },
+          "description": {
+            "zhCN": "全队拥有[守护咏叹]效果的角色造成的锐化伤害提升15%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "robin_cinema_6_sharp_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "sharpDmgBonus",
+              "mode": "flat",
+              "value": 15,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryPageId": "2293",
+        "officialEntryVersion": "1796356867",
+        "sourceVersion": "3.4",
+        "sourceId": 1661,
+        "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1661.json",
+        "acquiredAt": "2026-12-05",
+        "modelingAssumptions": "[守护咏叹]按特殊技12级建模（同卢西娅口径，不单建影画三/五）；资源回复、护盾叠加时长与后台追加攻击频率不模拟。"
       }
     }
   ],
@@ -8809,6 +9873,2800 @@
         }
       ],
       "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p1.chiyun",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "炽陨"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第一期"
+      },
+      "description": {
+        "zhCN": "队伍内存在2/3名[异常]特性代理人时，全队异常精通分别提升20/50点。\n[异常]特性代理人造成属性异常伤害并触发暴击后，全队造成的属性异常伤害提升20%，火属性异常伤害额外提升10%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p1_chiyun_proficiency",
+          "type": "formula",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyProficiency",
+          "mode": "flat",
+          "source": {
+            "variable": "x",
+            "label": {
+              "zhCN": "队伍内异常特性代理人数量"
+            },
+            "defaultValue": 3,
+            "min": 0,
+            "max": 3
+          },
+          "formula": {
+            "expression": "20 * max(x - 1, 0) + 10 * max(x - 2, 0)",
+            "valueUnit": "storedValue"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p1_chiyun_anomaly",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 20,
+          "condition": "[异常]特性代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p1_chiyun_fire_anomaly",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "attribute",
+            "anomalyEffects": [
+              "burn"
+            ]
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 10,
+          "condition": "[异常]特性代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p1.shuoqiong",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "烁穹"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第一期"
+      },
+      "description": {
+        "zhCN": "[击破]特性代理人造成的失衡值提升20%，能量获取效率提升20%。\n代理人发动[强化特殊技]、[特殊技]后，锐化伤害提升30%，攻击命中敌人时无视其20%的电属性伤害抗性和以太伤害抗性，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p1_shuoqiong_sharpDmgBonus",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 30,
+          "condition": "代理人发动[强化特殊技]、[特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p1_shuoqiong_electricResIgnore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "electricResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人发动[强化特殊技]、[特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p1_shuoqiong_etherResIgnore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "etherResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人发动[强化特殊技]、[特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p1.jiyun",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "极韵"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第一期"
+      },
+      "description": {
+        "zhCN": "[击破]特性代理人造成的失衡值提升15%，命中失衡状态的敌人后，其失衡恢复速度降低10%，持续15秒，重复触发时刷新持续时间。\n代理人造成的属性异常伤害提升15%，对处于失衡状态中的敌人，造成的属性异常伤害额外提升25%。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p1_jiyun_anomaly",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p1_jiyun_stunned_anomaly",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 25,
+          "condition": "敌人处于失衡状态",
+          "requirement": {
+            "eventStunned": true
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p1.fenyun_ranjie",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "焚韵燃竭"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第一期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人的火属性伤害提升20%。\n代理人造成属性异常伤害并触发暴击后，全队恢复20点能量，属性异常伤害提升30%，持续20秒，此效果每20秒可触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p1_fenyun_fire_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireDmg",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p1_fenyun_anomaly_damage",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 30,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p1.renkai_liechen",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "刃铠裂宸"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第一期"
+      },
+      "description": {
+        "zhCN": "代理人的锐化伤害提升20%，防御力提升20%。\n代理人击败精英敌人后，[击破]特性的代理人恢复30点能量，全队恢复500点喧响值。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p1_renkai_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p1_renkai_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p1.ningneng_shuangbao",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "凝能霜爆"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第一期"
+      },
+      "description": {
+        "zhCN": "[强攻]特性的代理人的以太伤害和冰属性伤害提升20%，暴击伤害提升40%。\n代理人使敌人进入失衡状态后，其失衡恢复速度降低15%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p1_ningneng_ether_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "etherDmg",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p1_ningneng_ice_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "iceDmg",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p1_ningneng_crit_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "critDmg",
+          "mode": "flat",
+          "value": 40,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p2.zhuoyao",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "灼曜"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第二期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人的攻击力提升10%，火属性异常积蓄效率提升10%。\n代理人造成属性异常伤害并触发暴击后，全队异常精通提升30点，属性异常伤害提升10%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p2_zhuoyao_attack_atk",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 10,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_zhuoyao_anomaly_proficiency",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyProficiency",
+          "mode": "flat",
+          "value": 30,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_zhuoyao_anomaly_damage",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 10,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p2.lanjie",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "岚劫"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第二期"
+      },
+      "description": {
+        "zhCN": "代理人造成的风属性伤害提升40%，风属性暴击伤害提升40%。\n[强攻]特性的代理人攻击力提升25%，[普通攻击]造成的伤害提升40%。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p2_lanjie_wind_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 40,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_lanjie_wind_crit_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windCritDmg",
+          "mode": "flat",
+          "value": 40,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_lanjie_attack_atk",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 25,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_lanjie_basic_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "skill",
+            "skillTargets": [
+              {
+                "kind": "skillType",
+                "skillType": "basic"
+              }
+            ]
+          },
+          "stat": "dmgBonus",
+          "mode": "flat",
+          "value": 40,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p2.fengshi",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "锋蚀"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第二期"
+      },
+      "description": {
+        "zhCN": "代理人的电属性伤害提升30%，锐化伤害提升10%。\n[强攻]或[锋御]特性的代理人穿透率提升20%，[特殊技]、[强化特殊技]造成的伤害提升30%。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p2_fengshi_electric_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "electricDmg",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_fengshi_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 10,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_fengshi_pen_attack",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "penRatio",
+          "mode": "flat",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_fengshi_special_dmg_attack",
+          "type": "fixed",
+          "target": {
+            "kind": "skill",
+            "skillTargets": [
+              {
+                "kind": "skillType",
+                "skillType": "special"
+              }
+            ]
+          },
+          "stat": "dmgBonus",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p2_fengshi_special_dmg_armorer",
+          "type": "fixed",
+          "target": {
+            "kind": "skill",
+            "skillTargets": [
+              {
+                "kind": "skillType",
+                "skillType": "special"
+              }
+            ]
+          },
+          "stat": "dmgBonus",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p2.lanhuo_liaotian",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "岚火燎天"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第二期"
+      },
+      "description": {
+        "zhCN": "[强攻]特性的代理人的攻击力提升35%，风属性伤害提升20%。\n代理人的[终结技]命中敌人后，其风属性伤害抗性降低15%，持续30秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p2_lanhuo_liaotian_atkPct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "value": 35,
+          "basis": "outOfCombatAtk",
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p2_lanhuo_liaotian_windDmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p2_lanhuo_liaotian_enemyWindResReduction",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "enemyWindResReduction",
+          "mode": "flat",
+          "value": 15,
+          "condition": "代理人的[终结技]命中敌人后",
+          "durationSeconds": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p2.chiyang_fenye",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "炽阳焚夜"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第二期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人造成属性异常伤害并触发暴击后，全队攻击力提升10%，属性异常伤害提升20%，持续15秒，重复触发时刷新持续时间。\n代理人使敌人进入火属性异常状态后，其火属性伤害抗性降低10%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p2_chiyang_fenye_atkPct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "value": 10,
+          "basis": "outOfCombatAtk",
+          "condition": "[异常]特性代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p2_chiyang_fenye_anomalyDamageBonus",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 20,
+          "condition": "[异常]特性代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p2_chiyang_fenye_enemyFireResReduction",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "enemyFireResReduction",
+          "mode": "flat",
+          "value": 10,
+          "condition": "代理人使敌人进入火属性异常状态后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_3.p2.jilin_pojie",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.3",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "极凛破界"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第二期"
+      },
+      "description": {
+        "zhCN": "代理人的贯穿伤害提升35%。\n[命破]特性的代理人发动[终结技]后，其火属性伤害和冰属性伤害提升50%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_3_p2_jilin_pojie_sheerDmgBonus",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sheerDmgBonus",
+          "mode": "flat",
+          "value": 35,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p2_jilin_pojie_fireDmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireDmg",
+          "mode": "flat",
+          "value": 50,
+          "requirement": {
+            "specialty": "rupture"
+          },
+          "condition": "[命破]特性的代理人发动[终结技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_3_p2_jilin_pojie_iceDmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "iceDmg",
+          "mode": "flat",
+          "value": 50,
+          "requirement": {
+            "specialty": "rupture"
+          },
+          "condition": "[命破]特性的代理人发动[终结技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p3.lueshuang",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "掠霜"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第三期"
+      },
+      "description": {
+        "zhCN": "代理人造成的风属性伤害提升30%，攻击命中敌人时无视其30%的风属性伤害抗性。\n[强攻]特性的代理人暴击伤害提升40%，[普通攻击]造成的伤害提升50%。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p3_lueshuang_wind_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_lueshuang_wind_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windResIgnore",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_lueshuang_crit_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "critDmg",
+          "mode": "flat",
+          "value": 40,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_lueshuang_basic_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "skill",
+            "skillTargets": [
+              {
+                "kind": "skillType",
+                "skillType": "basic"
+              }
+            ]
+          },
+          "stat": "dmgBonus",
+          "mode": "flat",
+          "value": 50,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p3.benting",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "奔霆"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第三期"
+      },
+      "description": {
+        "zhCN": "代理人的防御力提升10%，锐化伤害提升15%。\n代理人发动[强化特殊技]、[特殊技]、[终结技]后，电属性伤害和风属性伤害提升20%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p3_benting_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 10,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_benting_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_benting_electric_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "electricDmg",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人发动强化特殊技、特殊技、终结技后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_benting_wind_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人发动强化特殊技、特殊技、终结技后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_3.p3.jipo",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.3",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "极魄"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.3版本第三期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人的攻击力提升10%，火属性和风属性异常积蓄效率提升10%。\n代理人造成属性异常伤害并触发暴击后，全队获得20点能量，属性异常伤害提升20%，持续20秒，此效果每20秒可触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_3_p3_jipo_attack_atk",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 10,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_3_p3_jipo_anomaly_damage",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_4.p1.cuihuo",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "淬火"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第一期"
+      },
+      "description": {
+        "zhCN": "[锋御]特性代理人的防御力提升7.5%，火属性伤害提升35%。\n代理人触发暴击后，锐暴伤害提升10%，持续5秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p1_cuihuo_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 7.5,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_cuihuo_fire_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireDmg",
+          "mode": "flat",
+          "value": 35,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_cuihuo_laceration_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "lacerationDmg",
+          "mode": "flat",
+          "value": 10,
+          "condition": "代理人触发暴击后",
+          "durationSeconds": 5,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_4.p1.huanliao",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "环缭"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第一期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人的攻击力提升15%，冰属性伤害和以太伤害提升30%。\n[异常]特性代理人造成的[紊乱]伤害提升35%，[异放]伤害提升20%。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p1_huanliao_atk_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 15,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_huanliao_ice_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "iceDmg",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_huanliao_ether_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "etherDmg",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_huanliao_disorder_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "disorder"
+          },
+          "stat": "disorderDamageBonus",
+          "mode": "flat",
+          "value": 35,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_huanliao_release_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "release"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.critical_assault.v3_4.p1.chimie",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "炽灭"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第一期"
+      },
+      "description": {
+        "zhCN": "代理人的火属性伤害提升20%，火属性异常积蓄效率提升10%。\n代理人造成属性异常伤害并触发暴击后，全队造成的属性异常伤害提升20%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p1_chimie_fire_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireDmg",
+          "mode": "flat",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p1_chimie_anomaly_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": []
+    },
+    {
+      "id": "field.defense_v5.v3_4.p1.rongfeng_fenzhou",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "熔锋焚胄"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第一期"
+      },
+      "description": {
+        "zhCN": "代理人的防御力提升15%，锐化伤害提升20%。\n[锋御]特性的代理人攻击命中敌人时，无视其20%的火属性伤害抗性；发动[招架支援]命中敌人后积累其5%的失衡值。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p1_rongfeng_fenzhou_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p1_rongfeng_fenzhou_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p1_rongfeng_fenzhou_fire_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p1.liaohuo_lianhuan",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "燎火连环"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第一期"
+      },
+      "description": {
+        "zhCN": "[异常]特性的代理人的火属性异常积蓄效率提升10%，造成的火属性异常伤害提升10%。\n代理人造成属性异常伤害并触发暴击后，全队恢复20点能量，异常精通提升60点，持续20秒，此效果20秒内最多触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p1_liaohuo_lianhuan_burn_anomaly_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "attribute",
+            "anomalyEffects": [
+              "burn"
+            ]
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 10,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p1_liaohuo_lianhuan_anomaly_proficiency",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyProficiency",
+          "mode": "flat",
+          "value": 60,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p1.gangfeng_pozhen",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 1,
+        "phaseName": {
+          "zhCN": "第一期"
+        }
+      },
+      "name": {
+        "zhCN": "罡风破阵"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第一期"
+      },
+      "description": {
+        "zhCN": "[强攻]特性的代理人的风属性伤害提升30%，攻击力提升10%。\n代理人发动[强化特殊技]后，攻击命中敌人时无视其20%的风属性伤害抗性，[普通攻击]造成的伤害提升40%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p1_gangfeng_pozhen_wind_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p1_gangfeng_pozhen_atk_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 10,
+          "requirement": {
+            "specialty": "attack"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p1_gangfeng_pozhen_wind_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "condition": "代理人发动[强化特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p1_gangfeng_pozhen_basic_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "skill",
+            "skillTargets": [
+              {
+                "kind": "skillType",
+                "skillType": "basic"
+              }
+            ]
+          },
+          "stat": "dmgBonus",
+          "mode": "flat",
+          "value": 40,
+          "condition": "代理人发动[强化特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.critical_assault.v3_4.p2.gongbian",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "攻砭"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第二期"
+      },
+      "description": {
+        "zhCN": "[锋御]特性代理人的火属性伤害提升20%，锐化伤害提升20%；攻击命中敌人后，使其失衡易伤倍率提升15%，持续10秒，重复触发时刷新持续时间，效果不可叠加。\n代理人触发[毁伤]时，自身回复300点喧响值，喧响值回复效果10秒内最多触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p2_gongbian_fire_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireDmg",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p2_gongbian_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p2_gongbian_stun_vulnerable",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "stunDmgMultiplierBonus",
+          "mode": "flat",
+          "value": 15,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "condition": "[锋御]特性代理人攻击命中敌人后",
+          "durationSeconds": 10,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.critical_assault.v3_4.p2.xuyan",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "墟湮"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第二期"
+      },
+      "description": {
+        "zhCN": "[击破]特性的代理人对敌人造成的失衡值提升15%。\n代理人发动[终结技]后，自身造成的伤害提升30%，暴击伤害提升40%，持续30秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p2_xuyan_dmg_bonus",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "dmgBonus",
+          "mode": "flat",
+          "value": 30,
+          "condition": "代理人发动[终结技]后",
+          "durationSeconds": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p2_xuyan_crit_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "critDmg",
+          "mode": "flat",
+          "value": 40,
+          "condition": "代理人发动[终结技]后",
+          "durationSeconds": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.critical_assault.v3_4.p2.niyong",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "逆涌"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第二期"
+      },
+      "description": {
+        "zhCN": "队伍内存在2/3名[异常]特性代理人时，全队攻击力分别提升10%/20%。\n代理人使敌人进入属性异常状态后，全队恢复10点能量，此效果15秒内最多触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p2_niyong_atk_pct",
+          "type": "formula",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "source": {
+            "variable": "x",
+            "label": {
+              "zhCN": "队伍内异常特性代理人数量"
+            },
+            "defaultValue": 3,
+            "min": 0,
+            "max": 3
+          },
+          "formula": {
+            "expression": "10 * max(x - 1, 0)",
+            "valueUnit": "storedPercent"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p2.jiyan_jinyu",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "极炎烬狱"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第二期"
+      },
+      "description": {
+        "zhCN": "代理人的火属性伤害提升30%。\n[锋御]特性的代理人发动[强化特殊技]后，自身防御力提升10%，锐化伤害提升20%，全队造成的失衡值提升20%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p2_jiyan_jinyu_fire_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireDmg",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p2_jiyan_jinyu_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 10,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "condition": "[锋御]特性的代理人发动[强化特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p2_jiyan_jinyu_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 20,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "condition": "[锋御]特性的代理人发动[强化特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p2.leiji_bengxu",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "雷殛崩序"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第二期"
+      },
+      "description": {
+        "zhCN": "[异常]特性的代理人攻击力提升15%。\n代理人使敌人进入电属性异常状态后，全队造成的[紊乱]伤害提升40%，异常精通提升40点，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p2_leiji_bengxu_atk_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 15,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p2_leiji_bengxu_disorder_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "disorder"
+          },
+          "stat": "disorderDamageBonus",
+          "mode": "flat",
+          "value": 40,
+          "condition": "代理人使敌人进入电属性异常状态后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p2_leiji_bengxu_anomaly_proficiency",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyProficiency",
+          "mode": "flat",
+          "value": 40,
+          "condition": "代理人使敌人进入电属性异常状态后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p2.jimie_shengxi",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 2,
+        "phaseName": {
+          "zhCN": "第二期"
+        }
+      },
+      "name": {
+        "zhCN": "寂灭生息"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第二期"
+      },
+      "description": {
+        "zhCN": "代理人的生命值上限提升15%，贯穿伤害提升30%。\n[命破]特性的代理人发动[终结技]后，暴击伤害提升30%，持续20秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p2_jimie_shengxi_hp_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "hpPct",
+          "mode": "pct",
+          "basis": "outOfCombatHp",
+          "value": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p2_jimie_shengxi_sheer_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sheerDmgBonus",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p2_jimie_shengxi_crit_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "critDmg",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "rupture"
+          },
+          "condition": "[命破]特性的代理人发动[终结技]后",
+          "durationSeconds": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.critical_assault.v3_4.p3.jianfeng",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "尖峰"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第三期"
+      },
+      "description": {
+        "zhCN": "队伍内存在[防护]特性代理人时，全队防御力提升10%，攻击命中敌人时无视其10%的火属性伤害抗性，效果不可叠加。\n[锋御]特性代理人触发暴击后，自身回复300点喧响值，锐化伤害提升10%，持续15秒，重复触发时刷新持续时间，喧响值回复效果15秒内最多触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p3_jianfeng_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 10,
+          "condition": "队伍内存在[防护]特性代理人时",
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p3_jianfeng_fire_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireResIgnore",
+          "mode": "flat",
+          "value": 10,
+          "condition": "队伍内存在[防护]特性代理人时",
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p3_jianfeng_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 10,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "condition": "[锋御]特性代理人触发暴击后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.critical_assault.v3_4.p3.dianli",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "电离"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第三期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人造成的属性异常伤害提升10%，[紊乱]伤害提升30%。\n代理人使敌人进入电属性异常状态后，其防御力降低25%，全属性伤害抗性降低10%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p3_dianli_anomaly_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 10,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p3_dianli_disorder_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "disorder"
+          },
+          "stat": "disorderDamageBonus",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p3_dianli_enemy_def_reduction",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "enemyDefReduction",
+          "mode": "flat",
+          "value": 25,
+          "condition": "代理人使敌人进入电属性异常状态后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_critical_assault_v3_4_p3_dianli_enemy_res_reduction",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "enemyResReduction",
+          "mode": "flat",
+          "value": 10,
+          "condition": "代理人使敌人进入电属性异常状态后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.critical_assault.v3_4.p3.yanzhan",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "critical_assault",
+        "gameVersion": "3.4",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "焰绽"
+      },
+      "source": {
+        "zhCN": "危局强袭战"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第三期"
+      },
+      "description": {
+        "zhCN": "[异常]特性代理人的火属性和以太属性异常积蓄效率提升15%。\n代理人造成属性异常伤害并触发暴击后，全队获得20点能量，造成的属性异常伤害提升15%，持续20秒，此效果20秒内最多触发一次。"
+      },
+      "effects": [
+        {
+          "id": "field_critical_assault_v3_4_p3_yanzhan_anomaly_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyDamageBonus",
+          "mode": "flat",
+          "value": 15,
+          "condition": "代理人造成属性异常伤害并触发暴击后",
+          "durationSeconds": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p3.changqu_zhiru",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "长驱直入"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第三期"
+      },
+      "description": {
+        "zhCN": "代理人的防御力提升20%，锐化伤害提升10%。\n[锋御]特性的代理人攻击命中敌人时，无视其15%的全属性伤害抗性和15%的火属性伤害抗性；发动[招架支援]命中敌人后积累其5%的失衡值。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p3_changqu_zhiru_def_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "defPct",
+          "mode": "pct",
+          "basis": "outOfCombatDef",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_changqu_zhiru_sharp_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "sharpDmgBonus",
+          "mode": "flat",
+          "value": 10,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_changqu_zhiru_all_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "allResIgnore",
+          "mode": "flat",
+          "value": 15,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_changqu_zhiru_fire_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "fireResIgnore",
+          "mode": "flat",
+          "value": 15,
+          "requirement": {
+            "specialty": "armorer"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p3.huanbian_guanghua",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "幻变光华"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第三期"
+      },
+      "description": {
+        "zhCN": "[异常]特性的代理人攻击力提升10%，异常精通提升30点。\n代理人使敌人进入电属性异常状态后，全队异常积蓄效率提升10%，造成的[紊乱]伤害提升25%，持续15秒，重复触发时刷新持续时间。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p3_huanbian_guanghua_atk_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 10,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_huanbian_guanghua_anomaly_proficiency",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "anomalyProficiency",
+          "mode": "flat",
+          "value": 30,
+          "requirement": {
+            "specialty": "anomaly"
+          },
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_huanbian_guanghua_disorder_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "anomaly",
+            "settlementType": "disorder"
+          },
+          "stat": "disorderDamageBonus",
+          "mode": "flat",
+          "value": 25,
+          "condition": "代理人使敌人进入电属性异常状态后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
+    },
+    {
+      "id": "field.defense_v5.v3_4.p3.lingfeng_zhengao",
+      "sourceType": "field",
+      "scope": "inCombat",
+      "period": {
+        "modeId": "defense_v5",
+        "gameVersion": "3.4",
+        "phaseNo": 3,
+        "phaseName": {
+          "zhCN": "第三期"
+        }
+      },
+      "name": {
+        "zhCN": "凌风振槁"
+      },
+      "source": {
+        "zhCN": "防卫战 v5"
+      },
+      "sourcePeriod": {
+        "zhCN": "3.4版本第三期"
+      },
+      "description": {
+        "zhCN": "[支援]特性的代理人发动[强化特殊技]后，全队攻击力提升20%，持续15秒，重复触发时刷新持续时间。\n全队造成的风属性伤害提升30%，攻击命中敌人时无视其20%的风属性伤害抗性。"
+      },
+      "effects": [
+        {
+          "id": "field_defense_v5_v3_4_p3_lingfeng_zhengao_atk_pct",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "atkPct",
+          "mode": "pct",
+          "basis": "outOfCombatAtk",
+          "value": 20,
+          "condition": "[支援]特性的代理人发动[强化特殊技]后",
+          "durationSeconds": 15,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_lingfeng_zhengao_wind_dmg",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windDmg",
+          "mode": "flat",
+          "value": 30,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        },
+        {
+          "id": "field_defense_v5_v3_4_p3_lingfeng_zhengao_wind_res_ignore",
+          "type": "fixed",
+          "target": {
+            "kind": "default"
+          },
+          "stat": "windResIgnore",
+          "mode": "flat",
+          "value": 20,
+          "coverage": {
+            "default": 1,
+            "min": 0,
+            "max": 1,
+            "step": 0.1
+          }
+        }
+      ],
+      "buffModifiers": [],
+      "hidden": true
     }
   ],
   "bossBuffs": [],

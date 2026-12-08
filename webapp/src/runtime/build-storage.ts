@@ -2,9 +2,9 @@ import {
   HOME_SELECTION_STORAGE_KEY,
   loadHomeSelection,
 } from "@runtime/selection-storage.js"
+import { readSafeJson } from "@runtime/storage-guard.js"
 
 export const WEBAPP_BUILD_STORAGE_KEY = "zzz-calculator.webapp.build.v1"
-import { readSafeJson } from "@runtime/storage-guard.js"
 
 function readJson(key: string): any {
   return readSafeJson(key, null)

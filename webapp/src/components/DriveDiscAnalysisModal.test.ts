@@ -165,7 +165,12 @@ describe("DriveDiscAnalysisModal", () => {
     // 攻击力百分比与固定值同名时补上区分
     expect(rows.map(row => row.get(".gain-bar-name").text())).toEqual(["暴击伤害", "攻击力%", "攻击力（固定）", "暴击率"])
     expect(rows.map(row => row.classes().includes("is-best"))).toEqual([true, false, false, false])
-    expect(rows.map(row => (row.get(".gain-bar-fill").element as HTMLElement).style.width)).toEqual(["100%", "20%", "6.666666666666667%", "0%"])
+    expect(rows.map(row => (row.get(".gain-bar-fill").element as HTMLElement).style.width)).toHaveLength(4)
+    const widths = rows.map(row => parseFloat((row.get(".gain-bar-fill").element as HTMLElement).style.width))
+    expect(widths[0]).toBeCloseTo(100, 5)
+    expect(widths[1]).toBeCloseTo(20, 5)
+    expect(widths[2]).toBeCloseTo((0.01 / 0.15) * 100, 5)
+    expect(widths[3]).toBe(0)
     expect(rows[0]!.attributes("aria-label")).toBe("暴击伤害：伤害 +150（+15%）")
     expect(rows[0]!.attributes("tabindex")).toBe("0")
     // 精确数值仍保留在下方表格

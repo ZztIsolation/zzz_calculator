@@ -75,7 +75,7 @@ function automaticBuff(buff: any, snapshot: any) {
   const notices: string[] = []
   let selectable = Boolean(effectRules(buff).length || buffModifiers(buff).length)
   if (!selectable) notices.push('目录没有可计算效果')
-  if (isTeammatePotentialBuff(buff)) { selectable = false; notices.push('潜能需要手动设置') }
+  if (isTeammatePotentialBuff(buff)) notices.push('潜能默认按满级启用，请按实际潜能等级核对')
   if (/额外能力|additional/i.test(source)) { selectable = false; notices.push('额外能力的队伍触发条件需手动确认') }
   if (/核心|core/i.test(source) && Number(snapshot.coreSkillLevel) !== 6) {
     selectable = false

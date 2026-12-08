@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue"
+import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import { NButton, NTag } from "naive-ui"
 import { Ban, LockKeyhole, Plus } from "lucide-vue-next"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
@@ -70,7 +71,7 @@ const driveDiscSet = computed(() => {
   }
 })
 
-const setName = computed(() => props.disc?.setName || labelOf(driveDiscSet.value) || props.disc?.setId || "未知套装")
+const setName = computed(() => resolveDriveDiscDisplaySetName(props.disc, labelOf(driveDiscSet.value)))
 const title = computed(() => {
   if (props.disc) return `${props.slot}号位 · ${setName.value}`
   return `${props.slot}号位 · ${props.missingReference ? "驱动盘已缺失" : "未选择"}`
@@ -172,7 +173,6 @@ function isMinorSubStat(stat: any) {
 
 const showAddPlaceholder = computed(() => !props.disc && !props.missingReference && props.interactive)
 const contributionBadge = computed(() => (props.disc ? contributionLabel(props.contribution) : null))
-
 function choose() {
   if (props.interactive) emit("select", props.slot)
 }
@@ -348,28 +348,6 @@ function toggleExclusion() {
   border-color: var(--app-blue, #2f7df6);
   background: var(--app-blue-soft, #edf4ff);
   color: var(--app-blue-strong, #1d5fd6);
-}
-
-.disc-slot-card-contribution {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.disc-slot-card-contribution.is-positive {
-  background: var(--app-green-soft, #e9f7f1);
-  color: var(--app-green-strong, #087a55);
-}
-
-.disc-slot-card-contribution.is-negative {
-  background: var(--app-red-soft);
-  color: var(--app-red-strong);
 }
 
 .disc-slot-card-sub-stat-minor dt,
@@ -624,4 +602,26 @@ function toggleExclusion() {
     gap: 6px;
   }
 }
+.disc-slot-card-contribution {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.disc-slot-card-contribution.is-positive {
+  background: var(--app-green-soft, #e9f7f1);
+  color: var(--app-green-strong, #087a55);
+}
+
+.disc-slot-card-contribution.is-negative {
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+}
+
 </style>

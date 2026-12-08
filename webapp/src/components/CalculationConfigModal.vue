@@ -23,6 +23,7 @@ import {
   disorderEffectLabel,
   formatPercent,
   labelOf,
+  textOf,
   skillCategoryLabel,
   skillRowLabel,
 } from "@/utils/format"
@@ -58,7 +59,9 @@ import {
   anomalyReleaseProfile,
   anomalyReleaseProfiles,
   evaluateAnomalyReleaseProfile,
+  resolveReleaseSkillRef,
   isAriaReleaseSourceLocked,
+  isFioniReleaseSourceLocked,
   isVelinaReleaseAgent,
   isReleaseSettlement,
   normalizeAnomalyReleaseEventForAgent,
@@ -100,6 +103,12 @@ const isAdminDefaultMode = computed(() => draft.value.mode === "adminDefault")
 const canEditEventStructure = computed(() => draft.value.mode === "custom")
 const canUseSheerDamage = computed(() => isRuptureAgent(props.agent))
 const canUseSharpDamage = computed(() => isArmorerAgent(props.agent))
+const primarySkillEventKind = computed(() =>
+  canUseSharpDamage.value ? "sharp" : canUseSheerDamage.value ? "sheer" : "direct",
+)
+const primarySkillButtonLabel = computed(() =>
+  canUseSharpDamage.value ? "添加技能（锐化）" : canUseSheerDamage.value ? "添加技能（贯穿）" : "添加技能",
+)
 const canUseAdminDefault = computed(() => hasAdminDefaultCalculation(props.agent, props.cinemaLevel ?? 0, props.potentialLevel ?? 0))
 const adminCalculationConfig = computed(() => resolveDefaultCalculationConfig(
   props.agent?.defaultCalculationConfig,
@@ -131,14 +140,15 @@ const sharpCritModeOptions = [
   { label: "一次锐暴", value: "sharpCrit" },
   { label: "二次锐暴", value: "lacerationCrit" },
 ]
-const releaseProfiles = computed(() => anomalyReleaseProfiles(props.agent))
-const releaseProfileOptions = computed(() => releaseProfiles.value.map((profile: any) => ({
-  label: labelOf(profile), value: profile.id,
-  disabled: Number(props.cinemaLevel ?? 0) < Number(profile.minCinemaLevel ?? 0),
-})))
+const releaseProfiles = computed(() => anomalyReleaseProfiles(props.agent, props.cinemaLevel ?? 0))
 const supportsRelease = computed(() => releaseProfiles.value.length > 0)
 const supportsLuminescence = computed(() => props.agent?.id === "remielle_dan" || props.agent?.luminescenceModel?.status === "implemented")
 const releaseSourceLocked = computed(() => isAriaReleaseSourceLocked(props.agent))
+const releaseSourceReadOnly = computed(() => releaseSourceLocked.value || isFioniReleaseSourceLocked(props.agent))
+const releaseProfileOptions = computed(() => releaseProfiles.value.map((profile: any) => ({
+  label: textOf(profile.name) || profile.id,
+  value: profile.id,
+})))
 const isVelinaRelease = computed(() => isVelinaReleaseAgent(props.agent))
 const isWindAgent = computed(() => hasWindAttribute(props.agent))
 const velinaReleaseSourceOptions = computed(() => VELINA_RELEASE_SOURCES.map(source => ({
@@ -369,11 +379,12 @@ function releaseBreakdown(event: any) {
   const profileId = isVelinaReleaseAgent(props.agent)
     ? event?.releaseSource
     : event?.triggerActorRef?.profileId
-  const profile = anomalyReleaseProfile(props.agent, profileId, effect?.element, { cinemaLevel: props.cinemaLevel ?? 0 })
+  const profile = anomalyReleaseProfile(props.agent, profileId, effect?.element, props.cinemaLevel ?? 0)
   if (!effect || !profile) return null
   try {
     const releaseModifiers = releaseModifierValues(event, effect)
     const evaluated = evaluateAnomalyReleaseProfile(profile, {
+      cinemaLevel: props.cinemaLevel ?? 0,
       originalBaseMultiplier: Number(effect.baseMultiplier ?? 0),
       trigger: {
         inCombatPanel: props.releaseContext?.inCombatPanel ?? {},
@@ -381,6 +392,7 @@ function releaseBreakdown(event: any) {
       },
       releaseModifiers,
       coreScalingRow: corePassiveScalingRow(props.agent, props.releaseContext?.coreSkillLevel),
+      releaseSkillMultiplier: releaseSkillMultiplierFor(profile, event),
       event,
       eventElement: effect.element,
     })
@@ -401,6 +413,7 @@ function releaseBreakdown(event: any) {
       snapshot: event?.anomalySource?.snapshot ?? null,
       conversionSourceLabel: conversionSource?.label ?? "转换数据来源",
       conversionSourceValue: Number(conversionSource?.rawValue ?? conversionSource?.value ?? 0),
+      conversionSourceUnit: conversionSource?.unit,
       hasStunnedRatio: Boolean(stunnedCondition),
       stunnedRatio: stunnedCondition ? Number(stunnedCondition.value ?? 1) : 1,
       hasProficiencyYieldModifier: Number(proficiencyYieldModifier?.modifierBonus ?? 0) !== 0,
@@ -409,6 +422,20 @@ function releaseBreakdown(event: any) {
   } catch {
     return null
   }
+}
+
+function releaseSkillMultiplierFor(profile: any, event: any) {
+  return resolveReleaseSkillRef({ agentSkills: props.skillCatalog ? [props.skillCatalog] : [] }, props.agent,
+    profile?.releaseSkillRef ?? event?.releaseSkillRef, { skillLevelsByCategory: props.skillLevels, coreSkillLevel: props.releaseContext?.coreSkillLevel })?.releaseSkillMultiplier
+}
+
+function updateReleaseProfile(profileId: string) {
+  const profile = anomalyReleaseProfile(props.agent, profileId, "", props.cinemaLevel ?? 0)
+  if (!profile || !selectedEvent.value) return
+  updateSelectedEvent({
+    triggerActorRef: { agentId: String(props.agent?.id ?? ""), profileId: profile.id },
+    releaseSkillRef: profile.releaseSkillRef ? { ...profile.releaseSkillRef } : undefined,
+  }, { clearLabel: true })
 }
 
 function releaseTraceNode(trace: any, predicate: (value: any) => boolean): any | null {
@@ -496,9 +523,17 @@ function anomalyCritPreviewEvent(event: any) {
     damageElement: effect?.element ?? damageElementForAgent(props.agent),
     stunned: eventStunValue(event),
     releaseProfile: settlementType === "release"
-      ? anomalyReleaseProfile(props.agent, isVelinaRelease.value ? event.releaseSource : event.triggerActorRef?.profileId, effect?.element)
+      ? anomalyReleaseProfile(props.agent, isVelinaRelease.value ? event.releaseSource : event.triggerActorRef?.profileId, effect?.element, props.cinemaLevel ?? 0)
       : undefined,
     releaseCoreScalingRow: settlementType === "release" ? corePassiveScalingRow(props.agent, props.releaseContext?.coreSkillLevel) : undefined,
+    ...(settlementType === "release" ? {
+      cinemaLevel: props.cinemaLevel ?? 0,
+      releaseSkillMultiplier: releaseSkillMultiplierFor(
+        anomalyReleaseProfile(props.agent, event.triggerActorRef?.profileId, effect?.element, props.cinemaLevel ?? 0),
+        event,
+      ),
+      releaseAnomalyCritDmgBonus: Number(anomalyReleaseProfile(props.agent, event.triggerActorRef?.profileId, effect?.element, props.cinemaLevel ?? 0)?.critDmgBonus ?? 0),
+    } : {}),
   }
 }
 
@@ -1049,7 +1084,7 @@ function normalizeDraftAnomalyEffects() {
       return cleanStoredReactiveEvent(normalizeTurbulenceEditorEvent(event, props.agent, props.meta), props.agent)
     }
     if (release) {
-      return normalizeAnomalyReleaseEventForAgent(normalized, props.agent)
+      return normalizeAnomalyReleaseEventForAgent(normalized, props.agent, { cinemaLevel: props.cinemaLevel ?? 0 })
     }
     return normalized
   }).filter(Boolean)
@@ -1132,8 +1167,8 @@ function updateSelectedEvent(patch: any, options: { clearLabel?: boolean } = {})
       return event
     }
     const merged = { ...event, ...patch }
-    const next = isVelinaRelease.value && isReleaseSettlement(merged)
-      ? normalizeAnomalyReleaseEventForAgent(merged, props.agent)
+    const next = isReleaseSettlement(merged)
+      ? normalizeAnomalyReleaseEventForAgent(merged, props.agent, { cinemaLevel: props.cinemaLevel ?? 0 })
       : merged
     if (options.clearLabel) {
       delete next.label
@@ -1167,7 +1202,7 @@ function newEvent(kind: string) {
   }
   if (kind === "anomaly") {
     const releaseProfile = isVelinaRelease.value || !hasAdminDefaultCalculation(props.agent, props.cinemaLevel ?? 0, props.potentialLevel ?? 0)
-      ? anomalyReleaseProfile(props.agent, "", damageElementForAgent(props.agent))
+      ? anomalyReleaseProfile(props.agent, "", damageElementForAgent(props.agent), props.cinemaLevel ?? 0)
       : null
     if (releaseProfile) {
       return normalizeAnomalyReleaseEventForAgent({
@@ -1179,7 +1214,7 @@ function newEvent(kind: string) {
         stunned: true,
         triggerActorRef: { agentId: String(props.agent?.id ?? ""), profileId: releaseProfile.id },
         anomalySource: { actorRef: { agentId: String(props.agent?.id ?? "") } },
-      }, props.agent)
+      }, props.agent, { cinemaLevel: props.cinemaLevel ?? 0 })
     }
     return { id, kind, settlementType: "attribute", anomalyEffect: defaultAgentEffectId("attribute"), procCount: 1, count: 1, stunned: true }
   }
@@ -1214,16 +1249,17 @@ function addEvent(kind: string) {
   if (!canEditEventStructure.value) {
     return
   }
-  if (kind === "sheer" && !canUseSheerDamage.value) {
+  const normalizedKind = kind === "direct" ? primarySkillEventKind.value : kind
+  if (normalizedKind === "sheer" && !canUseSheerDamage.value) {
     return
   }
-  if (kind === "sharp" && !canUseSharpDamage.value) {
+  if (normalizedKind === "sharp" && !canUseSharpDamage.value) {
     return
   }
-  if (kind === "skillGroup" && !hasSkillGroups.value) {
+  if (normalizedKind === "skillGroup" && !hasSkillGroups.value) {
     return
   }
-  const event = newEvent(kind)
+  const event = newEvent(normalizedKind)
   draft.value.events = [...(draft.value.events ?? []), event]
   draft.value.selectedEventId = event.id
   draft.value.mode = "custom"
@@ -1444,7 +1480,7 @@ function updateAnomalySettlementType(value: string) {
   }
   if (value === "release") {
     if (!supportsRelease.value) return
-    const profile = anomalyReleaseProfile(props.agent, "", damageElementForAgent(props.agent)) ?? releaseProfiles.value[0]
+    const profile = anomalyReleaseProfile(props.agent, "", damageElementForAgent(props.agent), props.cinemaLevel ?? 0) ?? releaseProfiles.value[0]
     const releaseEvent = normalizeAnomalyReleaseEventForAgent({
       ...selectedEvent.value,
       settlementType: "release",
@@ -1452,7 +1488,7 @@ function updateAnomalySettlementType(value: string) {
       ...(isVelinaRelease.value ? { releaseSource: "broad_vortex" } : {}),
       triggerActorRef: { agentId: String(props.agent?.id ?? ""), profileId: String(profile?.id ?? "") },
       anomalySource: { actorRef: { agentId: String(props.agent?.id ?? "") } },
-    }, props.agent)
+    }, props.agent, { cinemaLevel: props.cinemaLevel ?? 0 })
     updateSelectedEvent({ ...releaseEvent, ...luminescenceFieldsToClear() }, { clearLabel: true })
     return
   }
@@ -1646,9 +1682,7 @@ function save() {
             </div>
             <div v-else class="calculation-event-empty">还没有目标事件</div>
             <div v-if="canEditEventStructure && !(draft.events ?? []).some(isLuminescenceSettlement)" class="toolbar calculation-add-toolbar">
-              <NButton class="calculation-add-button" size="medium" @click="addEvent('direct')">添加技能</NButton>
-              <NButton v-if="canUseSheerDamage" class="calculation-add-button" size="medium" @click="addEvent('sheer')">添加贯穿</NButton>
-              <NButton v-if="canUseSharpDamage" class="calculation-add-button" size="medium" @click="addEvent('sharp')">添加锐化</NButton>
+              <NButton class="calculation-add-button" size="medium" @click="addEvent(primarySkillEventKind)">{{ primarySkillButtonLabel }}</NButton>
               <NButton class="calculation-add-button" size="medium" @click="addEvent('anomaly')">添加异常事件</NButton>
               <NButton v-if="!isWindAgent" class="calculation-add-button" size="medium" @click="addEvent('turbulence')">添加乱流事件</NButton>
               <NButton v-if="hasSkillGroups" class="calculation-add-button" size="medium" @click="addEvent('skillGroup')">添加技能组</NButton>
@@ -1669,7 +1703,7 @@ function save() {
             </div>
           </div>
           <div class="panel-body section-band">
-            <div v-if="isWindAgent && ['anomaly', 'custom'].includes(draft.mode)" class="calculation-turbulence-note" data-testid="velina-turbulence-note">
+            <div v-if="isVelinaRelease && ['anomaly', 'custom'].includes(draft.mode)" class="calculation-turbulence-note" data-testid="velina-turbulence-note">
               {{ WIND_TURBULENCE_NOTICE }}
             </div>
             <div
@@ -1846,13 +1880,6 @@ function save() {
                 <span class="metric-title">异放触发者</span>
                 <div class="metric-value"><span class="calculation-readonly-value">{{ labelOf(agent) }}</span></div>
               </div>
-              <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && releaseProfiles.length > 1" class="metric calculation-editor-field calculation-editor-field-wide ui-field" data-layout-field="release-profile">
-                <span class="metric-title">异放倍率方案</span>
-                <div class="metric-value">
-                  <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(releaseProfileOptions, selectedEvent?.triggerActorRef?.profileId) }}</span>
-                  <NSelect v-else :value="selectedEvent?.triggerActorRef?.profileId" :options="releaseProfileOptions" aria-label="异放倍率方案" @update:value="updateSelectedEvent({ triggerActorRef: { agentId: agent?.id, profileId: String($event) } }, { clearLabel: true })" />
-                </div>
-              </div>
               <div v-if="isReleaseSettlement(selectedEvent) && isVelinaRelease" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="velina-release-source">
                 <span class="metric-title">异放来源</span>
                 <div class="metric-value">
@@ -1860,7 +1887,7 @@ function save() {
                   <NSelect v-else :value="selectedEvent?.releaseSource ?? 'broad_vortex'" :options="velinaReleaseSourceOptions" aria-label="异放来源" @update:value="updateSelectedEvent({ releaseSource: String($event), anomalyEffect: 'wind_corrosion' }, { clearLabel: true })" />
                 </div>
               </div>
-              <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-source">
+              <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !isFioniReleaseSourceLocked(agent)" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-source">
                 <span class="metric-title">原异常施加者</span>
                 <div class="metric-value">
                   <span v-if="isAdminDefaultMode || releaseSourceLocked" class="calculation-readonly-value release-source-readonly">
@@ -1870,7 +1897,14 @@ function save() {
                   <NSelect v-else :value="selectedEvent?.anomalySource?.actorRef?.agentId" :options="releaseSourceOptions" filterable aria-label="原异常施加者" @update:value="updateReleaseSourceAgent(String($event))" />
                 </div>
               </div>
-              <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !releaseSourceLocked" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-snapshot">
+              <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && releaseProfiles.length > 1" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" :data-layout-field="isFioniReleaseSourceLocked(agent) ? 'fioni-release-profile' : 'release-profile'">
+                <span class="metric-title">{{ isFioniReleaseSourceLocked(agent) ? '异放来源' : '倍率方案' }}</span>
+                <div class="metric-value">
+                  <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(releaseProfileOptions, selectedEvent?.triggerActorRef?.profileId ?? '') }}</span>
+                  <NSelect v-else :value="selectedEvent?.triggerActorRef?.profileId" :options="releaseProfileOptions" :aria-label="isFioniReleaseSourceLocked(agent) ? '菲欧妮异放来源' : '异放倍率方案'" @update:value="updateReleaseProfile(String($event))" />
+                </div>
+              </div>
+              <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !releaseSourceReadOnly" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-snapshot">
                 <span class="metric-title">来源快照</span>
                 <div class="metric-value release-snapshot-value">
                   <span class="calculation-readonly-value">{{ releaseSnapshotTime(selectedEvent?.anomalySource?.snapshot) }}</span>
@@ -2008,12 +2042,13 @@ function save() {
                 <div>
                   <strong id="release-explanation-title">异放倍率说明</strong>
                   <p v-if="isVelinaRelease">使用维琳娜当前面板结算风属性异放，倍率由所选异放来源决定。</p>
+                  <p v-else-if="isFioniReleaseSourceLocked(agent)">使用菲欧妮当前面板结算所选属性异放，技能倍率随工作台对应技能等级更新。</p>
                   <p v-else>{{ selectedReleaseBreakdown.sourceLabel }}提供原异常单次倍率与伤害快照，{{ selectedReleaseBreakdown.triggerLabel }}提供角色专属异放倍率。</p>
                   <p v-if="releaseSourceLocked">{{ ARIA_RELEASE_CORE_DESCRIPTION }}</p>
                 </div>
               </div>
               <dl class="disorder-explanation-metrics release-explanation-metrics">
-                <div><dt>{{ selectedReleaseBreakdown.conversionSourceLabel }}</dt><dd>{{ formatReleaseValue(selectedReleaseBreakdown.conversionSourceValue) }}</dd></div>
+                <div><dt>{{ selectedReleaseBreakdown.conversionSourceLabel }}</dt><dd>{{ formatReleaseValue(selectedReleaseBreakdown.conversionSourceValue) }}{{ selectedReleaseBreakdown.conversionSourceUnit === "percent" ? "%" : "" }}</dd></div>
                 <div v-if="selectedReleaseBreakdown.hasProficiencyYieldModifier"><dt>异放精通收益修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.proficiencyYieldFactor) }}</dd></div>
                 <div v-if="selectedReleaseBreakdown.hasStunnedRatio"><dt>异放失衡倍率修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.stunnedRatio) }}</dd></div>
                 <div><dt>异放最终倍率</dt><dd>{{ formatDisorderMultiplier(selectedReleaseBreakdown.currentMultiplier) }}</dd></div>

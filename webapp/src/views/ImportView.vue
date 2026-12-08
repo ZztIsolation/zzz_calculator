@@ -12,6 +12,7 @@ import {
   useMessage,
 } from "naive-ui"
 import { ArrowLeftRight, ChevronRight, Eye, RefreshCw, RotateCcw, Upload, X } from "lucide-vue-next"
+import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import { useAccountStore } from "@/stores/account"
@@ -215,6 +216,10 @@ async function refreshBindingAndUndo(expectedOwnerId = ownerId.value || accountS
   rebindEligibility.value = current.rebindEligibility ?? { allowed: false, code: "ENKA_REBIND_BASELINE_INCOMPLETE" }
   importedHistory.value = current.history ?? { version: 1, backfillVersion: null, byAgent: {} }
   canUndo.value = nextCanUndo
+}
+
+function handleAccountSnapshotImported() {
+  void refreshBindingAndUndo().catch(() => {})
 }
 
 let accountContextGeneration = 0
@@ -608,7 +613,7 @@ function closePreview() {
 
 async function refreshAfterImport() {
   await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-  buildStore.initialize(catalogStore.catalog, catalogStore.meta)
+  buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
 }
 
 async function commitImportPlan(plan: any) {
@@ -786,7 +791,7 @@ async function undoImport() {
     canUndo.value = false
     try {
       await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta)
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
       rebindMode.value = false
       uid.value = binding.value?.uid ?? ""
     } catch (caught) {
@@ -1108,6 +1113,8 @@ onBeforeUnmount(() => {
         </template>
       </NCard>
     </NModal>
+
+    <AccountSnapshotImportPanel @imported="handleAccountSnapshotImported" />
   </section>
 </template>
 

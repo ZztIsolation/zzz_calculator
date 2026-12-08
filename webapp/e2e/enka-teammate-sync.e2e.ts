@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from './default-agent-helper'
 import { createEmptyInventoryStore } from '../../core/inventory-model.js'
 
 const special = 'yaojiayin.special_aria_buff'
@@ -41,7 +42,7 @@ async function seed(page: Page, origin: 'adminDefault' | 'legacyUser' = 'adminDe
   await page.goto('/')
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
   await setImportedLevel(page, 12)
-  await page.addInitScript(({ special, core, origin }) => {
+  await page.addInitScript(({ special, core, origin, defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem('enka-teammate-sync-seeded')) return
     sessionStorage.setItem('enka-teammate-sync-seeded', '1')
     const config = {
@@ -58,7 +59,8 @@ async function seed(page: Page, origin: 'adminDefault' | 'legacyUser' = 'adminDe
     }
     const document = { version: 2, currentOwnerId: 'default', byOwner: { default: { currentAgentId: 'ye_shunguang', byAgent: { ye_shunguang: config } } } }
     for (const key of ['zzz-calculator.webapp.build.v1', 'zzz-calculator.homeSelection.v1']) localStorage.setItem(key, JSON.stringify(document))
-  }, { special, core, origin })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { special, core, origin, defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.reload()
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
 }

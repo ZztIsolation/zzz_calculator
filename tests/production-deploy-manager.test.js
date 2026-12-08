@@ -918,5 +918,15 @@ assert.doesNotMatch(bootstrap, /localStorage\.clear|indexedDB\.deleteDatabase/i)
 assert.doesNotMatch(validationWorker, /localStorage\.clear|indexedDB\.deleteDatabase/i)
 assert.match(sudoers, /Defaults!ZZZ_CALCULATOR_DEPLOY env_reset, !setenv, secure_path="\/usr\/sbin:\/usr\/bin:\/sbin:\/bin"/)
 assert.match(sudoers, /zzzdeploy ALL=\(root\) NOPASSWD: ZZZ_CALCULATOR_DEPLOY/)
+assert.doesNotMatch(
+    manager,
+    /find "\$root" -xdev -printf '%d\\n'\s*\|\s*LC_ALL=C sort -nr\s*\|\s*head -n 1/,
+    "assert_release_tree_shape must not pipe find/sort into head -n 1 (triggers SIGPIPE 141 on large release trees)",
+)
+assert.match(
+    manager,
+    /max_depth="\$\(find "\$root" -xdev -printf '%d\\n' \| awk 'BEGIN \{ max = 0 \} \$1 \+ 0 > max \{ max = \$1 \+ 0 \} END \{ print max \}'\)"/,
+    "assert_release_tree_shape must measure max_depth in awk without closing the pipe early",
+)
 
 console.log("production deployment manager contract tests passed")

@@ -1006,15 +1006,28 @@ function cleanAgentSkillBuff(buff) {
         defaultChecked: buff.defaultChecked ?? false,
     })
     const sourceSkillRef = buff.sourceSkillRef ?? {}
-    next.sourceSkillRef = {
-        agentSkillId: String(sourceSkillRef.agentSkillId ?? "").trim(),
-        categoryId: String(sourceSkillRef.categoryId ?? "").trim(),
-        ...(sourceSkillRef.moveId !== undefined
-            ? { moveId: String(sourceSkillRef.moveId ?? "").trim() }
-            : {}),
-        ...(String(sourceSkillRef.rowId ?? "").trim()
-            ? { rowId: String(sourceSkillRef.rowId).trim() }
-            : {}),
+    const sourceLabel = cleanOptionalZh(buff.source)
+    if (sourceLabel) {
+        next.source = sourceLabel
+    } else {
+        delete next.source
+    }
+    const hasSourceRef = ["agentSkillId", "categoryId", "moveId", "rowId"]
+        .some(key => String(sourceSkillRef[key] ?? "").trim())
+    // 填了来源标签且未选技能目录时，不保存空的技能来源，避免校验把空引用当作未完成。
+    if (hasSourceRef || !sourceLabel) {
+        next.sourceSkillRef = {
+            agentSkillId: String(sourceSkillRef.agentSkillId ?? "").trim(),
+            categoryId: String(sourceSkillRef.categoryId ?? "").trim(),
+            ...(sourceSkillRef.moveId !== undefined
+                ? { moveId: String(sourceSkillRef.moveId ?? "").trim() }
+                : {}),
+            ...(String(sourceSkillRef.rowId ?? "").trim()
+                ? { rowId: String(sourceSkillRef.rowId).trim() }
+                : {}),
+        }
+    } else {
+        delete next.sourceSkillRef
     }
     return next
 }
@@ -1312,6 +1325,7 @@ function cleanCalculationEvent(event = {}, index = 0, options = {}) {
                 settlementType: "release",
                 anomalyEffect: String(event.anomalyEffect ?? "").trim(),
                 triggerActorRef: { agentId: triggerAgentId, profileId },
+                ...(cleanCalculationSkillRef(event.releaseSkillRef) ? { releaseSkillRef: cleanCalculationSkillRef(event.releaseSkillRef) } : {}),
                 anomalySource: {
                     actorRef: { agentId: sourceAgentId },
                     ...(snapshot ? { snapshot } : {}),
@@ -1502,6 +1516,7 @@ function cleanCalculationSkillGroups(groups = [], options = {}) {
                 id,
                 ...(group.name ? { name: zhOnly(group.name) } : {}),
                 ...(cleanOptionalZh(group.description) ? { description: cleanOptionalZh(group.description) } : {}),
+                ...(group.orderSensitive === true ? { orderSensitive: true } : {}),
                 ...(group.authoredCountRange === true
                     ? {
                         authoredCountRange: true,
@@ -2116,6 +2131,11 @@ async function saveMaintenanceItem(resource, item, headers = {}) {
             const agentSkillsPayload = await readDataFile("agent_skills.json")
             validationContext.agentSkills = agentSkillsPayload.agentSkills ?? []
         }
+        if (resource !== "agents") {
+            // Rules on other resources can target an agent's anomaly Release.
+            const agentsPayload = await readDataFile("agents.json")
+            validationContext.agents = agentsPayload.agents ?? []
+        }
         if (resource === "agents") {
             const [anomalyEffectsPayload, driveDiscSetsPayload, combatBuffsPayload] = await Promise.all([
                 readDataFile("anomaly_effects.json"),
@@ -2132,6 +2152,12 @@ async function saveMaintenanceItem(resource, item, headers = {}) {
             cleanOptions.disorderEffects = validationContext.disorderEffects
         }
         const itemForValidation = cleanMaintenanceItem(resource, normalizedItem, cleanOptions)
+        if (resource === "agents") {
+            // Include the draft so Release profiles added in this edit validate.
+            validationContext.agents = itemForValidation?.id
+                ? upsertById(collection, itemForValidation)
+                : collection
+        }
         assertValidMaintenanceItem(resource, itemForValidation, validationContext)
         const savedItem = itemForValidation
         const nextPayload = {

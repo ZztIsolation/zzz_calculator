@@ -127,9 +127,21 @@ describe("OptimizerResultSelector", () => {
 
     expectScore(wrapper, "评分", "810", "相对优化第一套 90.0%")
     expect(wrapper.text()).not.toMatch(/第 \d+ 套/)
-    expect(wrapper.find(".optimizer-result-pager").exists()).toBe(false)
+    expect(wrapper.find(".optimizer-result-control-row").exists()).toBe(false)
     expect(wrapper.get("[role='progressbar']").attributes("aria-valuenow")).toBe("90")
     expect(wrapper.get("[role='progressbar']").attributes("aria-label")).toContain("当前方案相对优化第一套")
+  })
+
+  it("disables rank controls when only one result exists and enables them for multiple results", () => {
+    const single = mount(OptimizerResultSelector, {
+      props: { modelValue: 1, results: [{ rank: 1, score: 100 }] },
+    })
+    expect(single.get('[data-testid="optimizer-result-rank-input"] input').attributes("disabled")).toBeDefined()
+
+    const multiple = mount(OptimizerResultSelector, {
+      props: { modelValue: 1, results: [{ rank: 1, score: 100 }, { rank: 2, score: 90 }] },
+    })
+    expect(multiple.get('[data-testid="optimizer-result-rank-input"] input').attributes("disabled")).toBeUndefined()
   })
 
   it("falls back to 100 percent when no optimizer reference exists", () => {

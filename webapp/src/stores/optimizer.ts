@@ -47,6 +47,18 @@ function clearActiveRun() {
   lastWorkerMessageAt = 0
 }
 
+// Provisional (in-progress) results are display-only. Cancellation, failure,
+// reset and worker termination must drop them so they can never be saved.
+function clearPartialResultState(store: any) {
+  store.resultsAreProvisional = false
+  store.results = []
+  store.resultSchemes = []
+  store.completedSettings = null
+  store.completedSettingsFingerprint = ""
+  store.completedInventoryFingerprint = ""
+  store.completedCalculationInputFingerprint = ""
+}
+
 function disposeWorker() {
   const resolve = activeRunResolve
   clearActiveRun()
@@ -362,11 +374,17 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
   const preferredMainStatLimits = agent?.preferredDriveDiscs?.mainStatLimits
     ?? agent?.preferredDriveDiscs?.mainStats
     ?? agent?.preferredDriveDiscs
-    ?? (agent?.id === "pheony" ? { "4": ["anomalyProficiency"], "6": ["anomalyMastery"] } : {})
-  // Keep recommendations visible in new configurations. Existing empty slots mean unrestricted.
-  const mainStatLimits = Object.fromEntries([4, 5, 6].map(slot => [String(slot),
-    saved.mainStatLimits?.[String(slot)] ?? preferredMainStatLimits[String(slot)] ?? [],
-  ]))
+    ?? {}
+  // Store output is the UI's source of truth: new configurations materialize the
+  // recommended main stats so they show as checked. Core still applies the same
+  // recommendations when a slot is omitted for direct/Node callers; both layers
+  // must keep "explicit empty array means unrestricted" semantics.
+  // Existing empty slots mean unrestricted.
+  const mainStatLimits = Object.fromEntries([4, 5, 6].map(slot => {
+    const preferred = preferredMainStatLimits[String(slot)]
+    return [String(slot), saved.mainStatLimits?.[String(slot)]
+      ?? (Array.isArray(preferred) ? preferred : preferred ? [preferred] : [])]
+  }))
   return {
     algorithm: normalizeBrowserOptimizerAlgorithm(saved.algorithm),
     fourPieceSetIds,
@@ -382,7 +400,6 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
       ? mergeFourPieceBuffRuntimeInputs(defaultFourPieceBuffRuntimeInputs, saved.fourPieceBuffRuntimeInputs)
       : plainObject(saved.fourPieceBuffRuntimeInputs),
     mainStatLimits: cleanMainStatLimits(mainStatLimits),
-    pheonyMainStatsVersion: agent?.id === "pheony" ? 1 : 0,
     minimums: normalizeMinimums(
       saved.minimums,
       saved.minimumDefaultsVersion !== MINIMUM_DEFAULTS_VERSION,
@@ -406,7 +423,6 @@ function optimizerSettingsPayload(state: any = {}, previous: any = {}) {
     fourPieceBuffMode: normalizeFourPieceBuffMode(state.fourPieceBuffMode),
     fourPieceBuffRuntimeInputs: plainObject(state.fourPieceBuffRuntimeInputs),
     mainStatLimits: cleanMainStatLimits(state.mainStatLimits),
-    ...(state.activeAgentId === "pheony" ? { pheonyMainStatsVersion: state.pheonyMainStatsVersion } : {}),
     minimumDefaultsVersion: MINIMUM_DEFAULTS_VERSION,
     minimums: normalizeMinimums(state.minimums),
   }
@@ -593,7 +609,6 @@ export const useOptimizerStore = defineStore("optimizer", {
     fourPieceBuffMode: "manual" as "auto" | "manual",
     fourPieceBuffRuntimeInputs: {} as Record<string, any>,
     mainStatLimits: defaultMainStatLimits(),
-    pheonyMainStatsVersion: 0,
     minimums: defaultMinimums(),
     metrics: null as any,
     progressMetrics: null as any,
@@ -607,6 +622,8 @@ export const useOptimizerStore = defineStore("optimizer", {
     completedCalculationInputFingerprint: "",
     /** 当前结果来自本地保存的上次优化时为保存时间（ISO），本次运行得到的结果为空串 */
     restoredResultsSavedAt: "",
+    /** 目录元数据指纹；目录/应用内容变化后不恢复旧结果 */
+    catalogFingerprint: "",
     error: "",
     cancelRequested: false,
   }),
@@ -647,7 +664,6 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.fourPieceBuffMode = normalizeFourPieceBuffMode(settings.fourPieceBuffMode)
       this.fourPieceBuffRuntimeInputs = settings.fourPieceBuffRuntimeInputs
       this.mainStatLimits = settings.mainStatLimits
-      this.pheonyMainStatsVersion = settings.pheonyMainStatsVersion ?? 0
       this.minimums = settings.minimums
     },
     loadAgentSettings(agent: any = null, catalog: any = null) {
@@ -794,11 +810,15 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.error = ""
       this.cancelRequested = false
     },
+    setCatalogFingerprint(value: string) {
+      this.catalogFingerprint = String(value ?? "")
+    },
     saveCompletedResults(ownerId: string, agentId: string) {
       if (!ownerId || !agentId || !this.resultSchemes.length || this.resultsAreProvisional) return
       const entries = readSavedResults()
       entries[savedResultsKey(ownerId, agentId)] = {
         savedAt: new Date().toISOString(),
+        catalogFingerprint: this.catalogFingerprint,
         resultSchemes: cloneWorkerPayload(this.resultSchemes),
         completedSettings: cloneWorkerPayload(this.completedSettings),
         completedSettingsFingerprint: this.completedSettingsFingerprint,
@@ -811,10 +831,13 @@ export const useOptimizerStore = defineStore("optimizer", {
      * 恢复该账号、角色上次保存的优化结果。方案中任一驱动盘已删除或词条已变化时丢弃该方案；
      * 正在优化或已有结果时不覆盖。返回是否恢复到了至少一套方案。
      */
-    restoreSavedResults(ownerId: string, agentId: string, inventoryDiscs: any[] = []) {
+    restoreSavedResults(ownerId: string, agentId: string, inventoryDiscs: any[] = [], catalogFingerprint = "") {
       if (this.isBusy || this.resultSchemes.length || !ownerId || !agentId) return false
       const entry = readSavedResults()[savedResultsKey(ownerId, agentId)]
       if (!entry || !Array.isArray(entry.resultSchemes)) return false
+      // Catalog changes can alter scoring without touching the inventory; a
+      // result saved under another catalog must not be shown as usable.
+      if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return false
       const liveContent = new Map<string, string>(inventoryDiscs.map((disc: any) => [String(disc?.id ?? ""), discContent(disc)]))
       const schemes = entry.resultSchemes.filter((scheme: any) => {
         const discs = Array.isArray(scheme?.driveDiscs) ? scheme.driveDiscs : []
@@ -994,6 +1017,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         const failStalledRun = () => {
           this.error = "优化 Worker 长时间没有返回进度，已自动停止。通常是候选数据准备或剪枝计划构建过重，请先限定 2 件套或 4/5/6 号位主词条后重试。"
           this.status = "error"
+          clearPartialResultState(this)
           this.applyProgress({
             status: "error",
             percent: this.progress?.percent ?? 0,
@@ -1051,10 +1075,6 @@ export const useOptimizerStore = defineStore("optimizer", {
             if (message.job?.currentResults?.length && !this.cancelRequested) {
               this.resultsAreProvisional = true
               this.resultSchemes = message.job.currentResults.map((row: any) => ({ ...row, driveDiscs: row.driveDiscs ?? [] }))
-              this.completedSettings = cloneWorkerPayload(workerInput.settings)
-              this.completedSettingsFingerprint = submittedSettingsFingerprint
-              this.completedInventoryFingerprint = inventoryFingerprint
-              this.completedCalculationInputFingerprint = submittedCalculationInputFingerprint
             }
             return
           }
@@ -1103,12 +1123,14 @@ export const useOptimizerStore = defineStore("optimizer", {
               elapsedMs: this.progress?.elapsedMs ?? 0,
             })
             this.status = "cancelled"
+            clearPartialResultState(this)
             finishRun(true)
             return
           }
           if (message.type === "error") {
             this.error = message.error ?? "优化失败"
             this.status = "error"
+            clearPartialResultState(this)
             this.applyProgress({
               status: "error",
               percent: this.progress?.percent ?? 0,
@@ -1121,6 +1143,7 @@ export const useOptimizerStore = defineStore("optimizer", {
           if (activeRunId !== id || activeWorker !== worker) return
           this.error = event.message
           this.status = "error"
+          clearPartialResultState(this)
           this.applyProgress({
             status: "error",
             percent: this.progress?.percent ?? 0,
@@ -1143,6 +1166,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         } catch (error) {
           this.error = error instanceof Error ? error.message : String(error)
           this.status = "error"
+          clearPartialResultState(this)
           this.applyProgress({
             status: "error",
             percent: this.progress?.percent ?? 0,
@@ -1159,6 +1183,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       const resolve = activeRunResolve
       this.cancelRequested = true
       this.status = "cancelled"
+      clearPartialResultState(this)
       this.applyProgress({
         status: "cancelled",
         percent: this.progress?.percent ?? 0,

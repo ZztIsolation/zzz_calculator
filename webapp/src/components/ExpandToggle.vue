@@ -31,3 +31,51 @@ const emit = defineEmits<{ toggle: [] }>()
     <span v-if="props.label" class="expand-toggle-label">{{ props.expanded && props.expandedLabel ? props.expandedLabel : props.label }}</span>
   </button>
 </template>
+
+<style scoped>
+.expand-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--app-blue-strong);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.expand-toggle:hover {
+  background: var(--app-panel-muted);
+}
+
+.expand-toggle:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.expand-toggle.is-icon-only {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.expand-toggle-icon {
+  flex: 0 0 auto;
+  transition: transform 0.15s ease;
+}
+
+.expand-toggle.is-expanded .expand-toggle-icon {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expand-toggle-icon {
+    transition: none;
+  }
+}
+</style>

@@ -75,17 +75,6 @@ function inventoryStore(overrides: any = {}) {
 }
 
 describe("optimizer store", () => {
-  it("applies Pheony slot defaults once and retains later manual choices", () => {
-    const agent = { id: "pheony" }
-    const store = useOptimizerStore()
-    store.initialize(catalog, agent)
-    expect(store.mainStatLimits).toEqual({ "4": ["anomalyProficiency"], "5": [], "6": ["anomalyMastery"] })
-    store.setMainStatLimits({ "4": ["atkPct"], "5": ["fireDmg"], "6": [] })
-    store.loadAgentSettings(agent, catalog)
-    expect(store.mainStatLimits).toEqual({ "4": ["atkPct"], "5": ["fireDmg"], "6": [] })
-    store.loadAgentSettings(preferredAgentA, catalog)
-    expect(store.mainStatLimits).toEqual({ "4": [], "5": [], "6": [] })
-  })
   it("seeds preferred four-piece runtime defaults once and preserves user overrides", () => {
     const agent = {
       id: "agent_a",
@@ -714,6 +703,29 @@ describe("optimizer store", () => {
     expect(worker.terminated).toBe(false)
   })
 
+  it("marks results with an old constraint-semantics fingerprint as stale", async () => {
+    const store = useOptimizerStore()
+    store.initialize(catalog, preferredAgentA)
+    const runPromise = store.run(catalog, inventoryStore(), optimizerInput())
+    const worker = MockWorker.instances[0]
+    worker.emit({
+      type: "complete",
+      runId: worker.messages[0].runId,
+      result: {
+        settings: store.settings,
+        metrics: {},
+        results: [{ rank: 1, score: 200, driveDiscs: [] }],
+      },
+    })
+    await runPromise
+    expect(store.resultsAreStale).toBe(false)
+
+    const legacyFingerprint = JSON.parse(store.completedSettingsFingerprint)
+    delete legacyFingerprint.constraintSemanticsVersion
+    store.completedSettingsFingerprint = JSON.stringify(legacyFingerprint)
+    expect(store.resultsAreStale).toBe(true)
+  })
+
   it("tracks calculation input changes from the last successful run", async () => {
     const store = useOptimizerStore()
     store.initialize(catalog)
@@ -921,7 +933,7 @@ describe("optimizer store", () => {
     await runPromise
   })
 
-  it("shows provisional rankings without marking the run complete, and preserves their label on cancel", async () => {
+  it("shows provisional rankings without marking the run complete, and drops them on cancel", async () => {
     const store = useOptimizerStore()
     store.initialize(catalog)
     const promise = store.run(catalog, inventoryStore(), optimizerInput())
@@ -935,8 +947,7 @@ describe("optimizer store", () => {
     expect(store.results).toEqual([])
     store.cancel()
     await promise
-    expect(store.resultsAreProvisional).toBe(true)
-    store.reset()
+    // 作者版：取消后丢弃中间结果，避免被误存
     expect(store.resultsAreProvisional).toBe(false)
     expect(store.resultSchemes).toEqual([])
   })
@@ -1114,22 +1125,6 @@ describe("optimizer store", () => {
 
     beforeEach(() => { localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1") })
 
-    it("marks restored results from old main-stat semantics as stale", async () => {
-      const store = useOptimizerStore()
-      store.initialize(catalog, preferredAgentA)
-      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
-      expect(store.resultsAreStale).toBe(false)
-      const legacyFingerprint = JSON.parse(store.completedSettingsFingerprint)
-      delete legacyFingerprint.constraintSemanticsVersion
-      store.completedSettingsFingerprint = JSON.stringify(legacyFingerprint)
-      store.saveCompletedResults("default", "agent_a")
-      setActivePinia(createPinia())
-      const reloaded = useOptimizerStore()
-      reloaded.initialize(catalog, preferredAgentA)
-      expect(reloaded.restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(true)
-      expect(reloaded.resultsAreStale).toBe(true)
-    })
-
     it("restores the last completed results for the same account and agent after a reload", async () => {
       const store = useOptimizerStore()
       await completeRun(store, optimizerInput(), [
@@ -1150,6 +1145,34 @@ describe("optimizer store", () => {
       expect(useOptimizerStore().restoreSavedResults("default", "agent_b", [disc("a", 1), disc("b", 2)])).toBe(false)
       setActivePinia(createPinia())
       expect(useOptimizerStore().restoreSavedResults("other", "agent_a", [disc("a", 1), disc("b", 2)])).toBe(false)
+    })
+
+    it("refuses results saved under another catalog fingerprint", async () => {
+      const store = useOptimizerStore()
+      store.setCatalogFingerprint("catalog-v1")
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
+
+      setActivePinia(createPinia())
+      expect(useOptimizerStore().restoreSavedResults("default", "agent_a", [disc("a", 1)], "catalog-v2")).toBe(false)
+
+      setActivePinia(createPinia())
+      const reloaded = useOptimizerStore()
+      expect(reloaded.restoreSavedResults("default", "agent_a", [disc("a", 1)], "catalog-v1")).toBe(true)
+      expect(reloaded.resultSchemes).toHaveLength(1)
+    })
+
+    it("marks restored results from an older constraint fingerprint as stale", async () => {
+      const store = useOptimizerStore()
+      await completeRun(store, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
+
+      setActivePinia(createPinia())
+      const reloaded = useOptimizerStore()
+      reloaded.initialize(catalog)
+      expect(reloaded.restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(true)
+      const fingerprint = JSON.parse(reloaded.completedSettingsFingerprint)
+      delete fingerprint.constraintSemanticsVersion
+      reloaded.completedSettingsFingerprint = JSON.stringify(fingerprint)
+      expect(reloaded.resultsAreStale).toBe(true)
     })
 
     it("drops schemes whose discs were deleted or changed and restores nothing when none remain", async () => {

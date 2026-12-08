@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue"
 import { NButton, NCheckbox, NInput, NInputNumber, NModal, NRadioButton, NRadioGroup, NSelect, NScrollbar, NTabPane, NTabs, NTag } from "naive-ui"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import { BUFF_EFFECT_GROUPS, effectGroupsForRules, type BuffEffectGroup } from "@/utils/buffEffectGroups"
+import { buffEffectSummary } from "@/utils/buffEffectSummary"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
 import TeammateSelect from "@/components/TeammateSelect.vue"
@@ -11,7 +12,6 @@ import { recordEnkaTeammateEdit, syncEnkaTeammates, teammateImportStatus, teamma
 import { thumbnailForBuff } from "@/utils/assets"
 import {
   inferBuffPickerState,
-  isTeammatePotentialBuff,
   clearManualTeammateKeys,
   hasManualTeammateKey,
   normalizeBuffPickerState,
@@ -127,18 +127,18 @@ function clearImportedOverride(key: string) {
 }
 
 function teammateSourceLabel(buff: any): string {
+  const owner = teammateOwnerId(buff)
+  const imported = Boolean(props.teammateSources?.uid
+    && props.teammateSources.history[owner]?.uid === props.teammateSources.uid
+    && props.teammateSources.history[owner]?.completeness === 'full')
+  if (!imported) return ''
   const enabledKey = `enabled:${buff.id}`
   const runtimeKey = `runtime:${buff.id}`
   if (hasManualTeammateKey(draftBuffPickerState.value, enabledKey)
     || hasManualTeammateKey(draftBuffPickerState.value, runtimeKey)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, runtimeKey)) return '用户修改'
-  const owner = teammateOwnerId(buff)
-  const imported = Boolean(props.teammateSources?.uid
-    && props.teammateSources.history[owner]?.uid === props.teammateSources.uid
-    && props.teammateSources.history[owner]?.completeness === 'full')
-  if (imported) return 'Enka 导入'
-  return draftBuffPickerState.value.origin === 'adminDefault' ? '管理员默认' : ''
+  return 'Enka 导入'
 }
 
 function canRestoreTeammateBuff(buff: any): boolean {
@@ -724,8 +724,7 @@ function setTeammateSlot(index: number, value: string | null) {
   draftBuffPickerState.value = { ...draftBuffPickerState.value, teammateSlots: nextSlots }
   if (teammateId) {
     for (const buff of groupedBuffs.value.teammate) {
-      if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null
-        && !isTeammatePotentialBuff(buff)) toggle(buff.id, true, false)
+      if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null) toggle(buff.id, true, false)
     }
   }
   syncTeammates({ kind: 'select', slotIndex: index })
@@ -754,13 +753,13 @@ function setTeammateCinema(index: number, value: number) {
 function teammateCinemaSource(index: number): string {
   const slot = draftBuffPickerState.value.teammateSlots[index]
   if (!slot) return ''
-  if (hasManualTeammateKey(draftBuffPickerState.value, `cinema:${slot.teammateId}`)
-    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) return '用户修改'
   const imported = Boolean(props.teammateSources?.uid
     && props.teammateSources.history[slot.teammateId]?.uid === props.teammateSources.uid
     && props.teammateSources.history[slot.teammateId]?.completeness === 'full')
-  if (imported) return 'Enka 导入'
-  return draftBuffPickerState.value.origin === 'adminDefault' ? '管理员默认' : ''
+  if (!imported) return ''
+  if (hasManualTeammateKey(draftBuffPickerState.value, `cinema:${slot.teammateId}`)
+    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) return '用户修改'
+  return 'Enka 导入'
 }
 
 function restoreTeammateCinema(index: number) {
@@ -804,6 +803,14 @@ const specialtyFilterOptions = computed(() => {
   return present.map(value => ({ value, label: specialtyLabel(value) || value }))
 })
 
+// 搜索或场地条件改变后，不让不可见的旧筛选继续隐藏所有结果。
+watch(effectFilterOptions, options => {
+  if (effectFilter.value !== "all" && !options.some(option => option.id === effectFilter.value)) effectFilter.value = "all"
+})
+watch(specialtyFilterOptions, options => {
+  if (specialtyFilter.value !== "all" && !options.some(option => option.value === specialtyFilter.value)) specialtyFilter.value = "all"
+})
+
 const filteredCategoryBuffs = computed(() => {
   const filtered = categoryBuffs.value.filter(buff =>
     (effectFilter.value === "all" || effectGroupsFor(buff).has(effectFilter.value))
@@ -827,6 +834,18 @@ const visibleBuffs = computed(() => {
   }
   return filteredCategoryBuffs.value
 })
+
+// 每行摘要只算一次，避免在文本和 title 里各算一遍。
+const effectSummaryById = computed(() => {
+  const summaries = new Map<string, string>()
+  for (const buff of visibleBuffs.value) {
+    summaries.set(String(buff?.id ?? ""), effectSummaryFor(buff))
+  }
+  return summaries
+})
+function summaryFor(buff: any) {
+  return effectSummaryById.value.get(String(buff?.id ?? "")) ?? ""
+}
 
 // 置顶区后面的第一条前显示“未选”分隔
 function startsUnpinned(buffs: any[], index: number) {
@@ -1019,9 +1038,7 @@ function effectRowsFor(buff: any) {
 
 // 摘要行只保留“属性 +数值”，适用技能、异常类型等括注留在展开区
 function effectSummaryFor(buff: any) {
-  const rows = effectRowsFor(buff).map(row => String(row.text).replace(/（[^）]*）/g, "").trim())
-  const modifiers = modifierLinesFor(buff)
-  return [...rows, ...modifiers].filter(Boolean).join(" · ") || buffSubtitle(buff)
+  return buffEffectSummary(effectRowsFor(buff), modifierLinesFor(buff), buffSubtitle(buff))
 }
 
 // 适用技能超过 3 个时折叠成“适用 N 个技能”，点开再看完整列表；列表仍在页面文本中，搜索不受影响
@@ -1043,15 +1060,6 @@ function toggleSkillTargets(key: string) {
 
 function modifierLinesFor(buff: any) {
   return storedBuffModifierTexts(buff)
-}
-
-function displayStatLabelForRule(rule: any) {
-  if (rule?.target?.kind === "anomaly" && rule.stat === "anomalyDamageBonus") {
-    if (rule.target.settlementType === "turbulence") return "乱流增伤"
-    const effects = Array.isArray(rule.target.anomalyEffects) ? rule.target.anomalyEffects : []
-    if (effects.length === 1 && effects[0] === "wind_corrosion") return "风化增伤"
-  }
-  return statLabel(rule?.stat, props.meta) || rule?.kind || rule?.type
 }
 
 function updateRuntime(buff: any, runtime: any) {
@@ -1590,16 +1598,16 @@ async function apply() {
                 <ImageAvatar :src="thumbnailForBuff(buff)" :name="buffDisplayName(buff)" round />
                 <span class="buff-copy">
                   <strong :title="buffDisplayName(buff)">{{ buffDisplayName(buff) }}</strong>
-                  <small class="buff-effect-summary" :title="`${effectSummaryFor(buff)}
-${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
+                  <small class="buff-effect-summary" :title="`${summaryFor(buff)}
+${buffSubtitle(buff)}`">{{ summaryFor(buff) }}</small>
                 </span>
               </button>
               <span v-else class="buff-row-toggle is-static">
                 <ImageAvatar :src="thumbnailForBuff(buff)" :name="buffDisplayName(buff)" round />
                 <span class="buff-copy">
                   <strong :title="buffDisplayName(buff)">{{ buffDisplayName(buff) }}</strong>
-                  <small class="buff-effect-summary" :title="`${effectSummaryFor(buff)}
-${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
+                  <small class="buff-effect-summary" :title="`${summaryFor(buff)}
+${buffSubtitle(buff)}`">{{ summaryFor(buff) }}</small>
                 </span>
               </span>
               <ExpandToggle
@@ -1981,11 +1989,11 @@ ${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
 }
 
 .buff-category-tabs {
-  padding: 3px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--app-panel-sunken, #e9edf3);
-  box-shadow: none;
+  padding: 5px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-muted);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.02);
 }
 
 .buff-picker-layout,
@@ -2017,14 +2025,13 @@ ${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
 .buff-category-tabs :deep(.n-tabs-tab) {
   justify-content: center;
   width: 100%;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--app-muted);
-  font-size: 13px;
-  font-weight: 650;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-weight: 750;
   transition:
     border-color 0.15s ease,
     background-color 0.15s ease,
@@ -2033,7 +2040,9 @@ ${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
 }
 
 .buff-category-tabs :deep(.n-tabs-tab:hover) {
-  color: var(--app-text);
+  border-color: var(--app-blue-line);
+  background: var(--app-panel);
+  color: var(--app-blue);
 }
 
 .buff-category-tabs :deep(.n-tabs-tab:focus-visible) {
@@ -2042,9 +2051,12 @@ ${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
 }
 
 .buff-category-tabs :deep(.n-tabs-tab.n-tabs-tab--active) {
-  background: var(--app-panel, #fff);
-  color: var(--app-blue-strong, #1d5fd6);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  border-color: var(--app-blue);
+  background: var(--app-blue-soft);
+  color: var(--app-blue);
+  box-shadow:
+    inset 0 0 0 1px rgba(47, 125, 246, 0.22),
+    0 4px 12px rgba(47, 125, 246, 0.12);
 }
 
 .buff-category-tabs :deep(.n-tabs-capsule) {
@@ -2105,7 +2117,7 @@ ${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
   padding: 10px 12px;
   border: 1px solid var(--app-border);
   border-radius: 6px;
-  background: rgba(248, 250, 252, 0.9);
+  background: var(--app-panel-muted);
 }
 
 .buff-runtime-parameter {
@@ -2138,15 +2150,15 @@ ${buffSubtitle(buff)}`">{{ effectSummaryFor(buff) }}</small>
 }
 
 .standard-buff-row.is-selectable:hover {
-  border-color: rgba(47, 125, 246, 0.68);
+  border-color: var(--app-blue-line);
   background: var(--app-panel);
   box-shadow: 0 8px 20px rgba(47, 125, 246, 0.1);
 }
 
 .standard-buff-row.is-selected {
   border-color: var(--app-blue);
+  background: var(--app-blue-soft);
   border-inline-start-color: var(--app-blue);
-  background: rgba(47, 125, 246, 0.07);
   box-shadow:
     inset 0 0 0 1px rgba(47, 125, 246, 0.38),
     0 8px 20px rgba(47, 125, 246, 0.1);
@@ -2223,8 +2235,8 @@ button.buff-row-toggle {
 }
 
 button.buff-row-toggle:hover {
-  border-color: rgba(47, 125, 246, 0.22);
-  background: rgba(47, 125, 246, 0.045);
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
 }
 
 button.buff-row-toggle:focus-visible {

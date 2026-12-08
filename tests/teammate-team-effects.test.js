@@ -1,0 +1,368 @@
+import assert from "node:assert/strict"
+import { fileURLToPath } from "node:url"
+import { calculateInCombatPanel, createInCombatPanelCalculator, loadCalculatorContext } from "../backend/calculator.js"
+import { optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
+import { defaultRuntimeForBuff, normalizeRuntimeForBuff, runtimeSourceGroups } from "../core/shared-combat.js"
+import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+
+// Team-wide effects of Fioni, Vivian and Claret exposed as teammate entries.
+// Expected values are derived independently from the source text, not from the model code.
+
+const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
+
+const FIONI = { core: "fioni.core.sear", additional: "fioni.additional.sear_crit_dmg", c1: "fioni.cinema_1.sear_crit_dmg" }
+const VIVIAN = { additional: "vivian.additional.corruption_damage", c1: "vivian.cinema_1.prophecy_vulnerability" }
+const CLARET = { additional: "claret.additional.remnant_edge" }
+
+function approx(actual, expected, label) {
+    assert.ok(Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(expected)), `${label}: ${actual} != ${expected}`)
+}
+
+// Catalog shape: every entry mirrors the agent identity and validates as a teammate Buff.
+for (const [agentId, ids] of [["fioni", Object.values(FIONI)], ["vivian", Object.values(VIVIAN)], ["claret", Object.values(CLARET)]]) {
+    const agent = catalog.agentsMap.get(agentId)
+    const group = catalog.teammateCombatBuffGroups.find(item => item.id === agentId)
+    assert.ok(group, `${agentId} must have a teammate entry`)
+    assert.equal(group.attribute, agent.attribute)
+    assert.equal(group.specialty, agent.specialty)
+    assert.equal(group.images.icon, agent.images.portrait ?? agent.images.icon)
+    assert.deepEqual(group.buffs.map(buff => buff.id), ids)
+    for (const buff of group.buffs) {
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: group, buff }, {
+            ...catalog, teammates: catalog.teammateCombatBuffGroups, currentBuffId: buff.id,
+        }), { ok: true, errors: [] }, buff.id)
+        assert.ok(buff.effects.every(effect => effect.coverage?.default === 1), `${buff.id} defaults to full coverage`)
+    }
+}
+// Cinema gating reads the level from the Buff source text and ID.
+for (const id of [FIONI.c1, VIVIAN.c1]) {
+    const buff = catalog.combatBuffsMap.get(id)
+    assert.match(buff.source.zhCN, /^影画一：/)
+    assert.match(id, /\.cinema_1\./)
+}
+
+function input(agentId, events, activeBuffIds = [], runtimeInputs = {}) {
+    const agent = catalog.agentsMap.get(agentId)
+    return {
+        agentId, coreSkillLevel: "F", cinemaLevel: 0,
+        wEngineId: catalog.wEngines.find(item => item.specialty === agent.specialty).id,
+        driveDiscs: [], combatBuffs: { activeBuffIds, runtimeInputs },
+        damage: {
+            mode: "custom", agentLevel: 60, events, selectedEventId: events[0].id,
+            target: { defense: 953, levelCoefficient: 794, stunMultiplierPercent: 150 },
+        },
+    }
+}
+const total = result => result.damage.totalFinalDamage
+const run = (agentId, events, ids, runtime) => calculateInCombatPanel(catalog, input(agentId, events, ids, runtime))
+const anomalyEvent = (rest = {}) => ({
+    id: "anomaly", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", anomalyVariant: "normal",
+    procCount: 1, count: 1, stunned: true, critMode: "expected", damageElement: "physical", ...rest,
+})
+
+// ---- Fioni: Sear anomaly CRIT. Main agent Alice has no anomaly CRIT of her own (baseline multiplier 1).
+const fioniCore = catalog.combatBuffsMap.get(FIONI.core)
+const fioniRuntime = mastery => ({
+    [FIONI.core]: normalizeRuntimeForBuff(fioniCore, {
+        effects: { fioni_core_sear_crit_rate: { sourceValue: mastery, coverage: 1 }, fioni_core_sear_crit_dmg: { coverage: 1 } },
+    }),
+})
+assert.equal(defaultRuntimeForBuff(fioniCore).effects.fioni_core_sear_crit_rate.sourceValue, 255, "default mastery reaches the CRIT Rate cap")
+
+const alice = [anomalyEvent()]
+const baseline = run("alice_thymefield", alice, [])
+assert.equal(baseline.damage.multipliers.anomalyCrit, 1)
+const critRate = mastery => Math.min(1, 0.30 + Math.max(mastery - 155, 0) * 0.007)
+for (const mastery of [0, 100, 155, 156, 205, 254, 255, 400]) {
+    const result = run("alice_thymefield", alice, [FIONI.core], fioniRuntime(mastery))
+    // CRIT DMG 25% (Core F); expected multiplier is 1 + rate * dmg.
+    approx(total(result) / total(baseline), 1 + critRate(mastery) * 0.25, `Fioni core, mastery ${mastery}`)
+}
+// Missing runtime input falls back to the default 255 (CRIT Rate 100%).
+approx(total(run("alice_thymefield", alice, [FIONI.core])) / total(baseline), 1.25, "Fioni core default runtime")
+
+const at255 = fioniRuntime(255)
+approx(total(run("alice_thymefield", alice, [FIONI.core, FIONI.additional], at255)) / total(baseline), 1 + 1 * (0.25 + 0.15), "Core + additional CRIT DMG")
+approx(total(run("alice_thymefield", alice, [FIONI.core, FIONI.additional, FIONI.c1], at255)) / total(baseline), 1 + 1 * (0.25 + 0.15 + 0.25), "Core + additional + Cinema 1")
+// CRIT DMG buffs alone do nothing without a CRIT Rate source.
+approx(total(run("alice_thymefield", alice, [FIONI.additional, FIONI.c1])) / total(baseline), 1, "CRIT DMG without rate")
+// Coverage scales the CRIT Rate effect.
+const halfCoverage = { [FIONI.core]: normalizeRuntimeForBuff(fioniCore, { effects: { fioni_core_sear_crit_rate: { sourceValue: 255, coverage: 0.5 }, fioni_core_sear_crit_dmg: { coverage: 1 } } }) }
+const halfRate = total(run("alice_thymefield", alice, [FIONI.core], halfCoverage)) / total(baseline)
+assert.ok(halfRate > 1 && halfRate < 1.25, "Partial coverage lies between none and full")
+// Turbulence is part of the anomaly CRIT target and uses the same anomaly CRIT zones.
+const turbulence = [anomalyEvent({ id: "turbulence", settlementType: "turbulence", anomalyEffect: "assault", elapsedSeconds: 0 })]
+const turbulenceBaseline = run("alice_thymefield", turbulence, [])
+approx(total(run("alice_thymefield", turbulence, [FIONI.core], at255)) / total(turbulenceBaseline), 1.25, "Fioni core on Turbulence")
+// Disorder is excluded from the anomaly CRIT target.
+const disorder = [anomalyEvent({ id: "disorder", settlementType: "disorder", anomalyEffect: "flinch", disorderType: "normal", elapsedSeconds: 4 })]
+const disorderBaseline = run("alice_thymefield", disorder, [])
+approx(total(run("alice_thymefield", disorder, [FIONI.core, FIONI.additional, FIONI.c1], at255)) / total(disorderBaseline), 1, "Fioni CRIT must not touch Disorder")
+
+// ---- Vivian: Corruption damage (Ether). Main agent Aria uses Ether Corruption.
+const corruption = [anomalyEvent({ id: "corruption", anomalyEffect: "corruption", damageElement: "ether" })]
+const corruptionDisorder = [anomalyEvent({ id: "corruption-disorder", anomalyEffect: "corruption", damageElement: "ether", settlementType: "disorder", disorderType: "normal", elapsedSeconds: 4 })]
+const burn = [anomalyEvent({ id: "burn", anomalyEffect: "burn", damageElement: "fire" })]
+const ariaBase = run("aria", corruption, [])
+const ariaDisorderBase = run("aria", corruptionDisorder, [])
+const ariaBurnBase = run("aria", burn, [])
+const anomalyZone = result => result.damage.multipliers.anomalyDamage
+const disorderZone = result => result.damage.multipliers.disorderDamage
+const additional = run("aria", corruption, [VIVIAN.additional])
+approx(anomalyZone(additional), anomalyZone(ariaBase) + 0.12, "Vivian additional Corruption zone")
+approx(total(additional) / total(ariaBase), (anomalyZone(ariaBase) + 0.12) / anomalyZone(ariaBase), "Vivian additional Corruption total")
+const additionalDisorder = run("aria", corruptionDisorder, [VIVIAN.additional])
+approx(disorderZone(additionalDisorder), disorderZone(ariaDisorderBase) + 0.12, "Vivian additional Corruption Disorder zone")
+approx(total(run("aria", burn, [VIVIAN.additional])) / total(ariaBurnBase), 1, "Vivian additional ignores other anomalies")
+const c1 = run("aria", corruption, [VIVIAN.c1])
+approx(anomalyZone(c1), anomalyZone(ariaBase) + 0.16, "Vivian Cinema 1 attribute anomaly zone")
+approx(total(c1) / total(ariaBase), (anomalyZone(ariaBase) + 0.16) / anomalyZone(ariaBase), "Vivian Cinema 1 total")
+approx(disorderZone(run("aria", corruptionDisorder, [VIVIAN.c1])), disorderZone(ariaDisorderBase) + 0.16, "Vivian Cinema 1 Disorder zone")
+const burnC1 = run("aria", burn, [VIVIAN.c1])
+approx(anomalyZone(burnC1), anomalyZone(ariaBurnBase) + 0.16, "Vivian Cinema 1 applies to every attribute anomaly")
+approx(anomalyZone(run("aria", corruption, [VIVIAN.additional, VIVIAN.c1])), anomalyZone(ariaBase) + 0.12 + 0.16, "Vivian Buffs add in the same zone")
+
+// ---- Claret: Remnant Edge, Laceration DMG +25 for armorer mains only.
+const sharpEvent = mode => ({
+    id: "sharp", kind: "sharp", skillMultiplier: 1, damageElement: "electric", critMode: mode, stunned: false, count: 1,
+    sharpScenario: { crimsonInscription: false, gashStacks: 3 },
+})
+const claretBase = run("claret", [sharpEvent("lacerationCrit")], [])
+const claretBuffed = run("claret", [sharpEvent("lacerationCrit")], [CLARET.additional])
+const laceration = claretBase.damage.multipliers.lacerationDmg
+approx(claretBuffed.damage.multipliers.lacerationDmg, laceration + 0.25, "Laceration DMG +25")
+// A Laceration crit applies the Laceration multiplier twice in the current model: ((1 + L + 0.25) / (1 + L)) squared.
+approx(total(claretBuffed) / total(claretBase), ((1 + laceration + 0.25) / (1 + laceration)) ** 2, "Remnant Edge on Laceration crit")
+approx(total(run("claret", [sharpEvent("nonCrit")], [CLARET.additional])) / total(run("claret", [sharpEvent("nonCrit")], [])), 1, "No crit, no Laceration")
+const direct = [{ id: "direct", kind: "direct", damageElement: "electric", skillMultiplier: 100, critMode: "crit", stunned: false, count: 1 }]
+approx(total(run("pyrois", direct, [CLARET.additional])) / total(run("pyrois", direct, [])), 1, "Non-armorer mains ignore Remnant Edge")
+
+// ---- Ju Fufu 3.4 Potential Awakening: P1 stun multiplier + P2-P6 independent finalDmgBonus on chain/ultimate.
+{
+    const juhufuGroup = catalog.teammateCombatBuffGroups.find(item => item.id === "juhufu")
+    assert.ok(juhufuGroup, "Ju Fufu teammate group must exist")
+    for (const buff of juhufuGroup.buffs) {
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: juhufuGroup, buff }, {
+            ...catalog, teammates: catalog.teammateCombatBuffGroups, currentBuffId: buff.id,
+        }), { ok: true, errors: [] }, buff.id)
+    }
+    const juhufuCore = catalog.combatBuffsMap.get("juhufu.core_tiger_roar_crit_dmg")
+    assert.equal(runtimeSourceGroups(juhufuCore).length, 1, "Ju Fufu core passive must expose a single initial ATK input")
+
+    const potentialId = "juhufu.potential.fierce_tiger"
+    const potentialRuntime = level => ({ [potentialId]: { parameters: { potentialLevel: level } } })
+    const makeSkillEvent = (agentId, categoryId, skillType, kind = "direct", damageElement = "fire") => {
+        const skill = catalog.agentSkillsByAgentMap.get(agentId)
+        const category = skill.categories.find(item => item.id === categoryId)
+        const move = category.moves.find(item => item.skillType === skillType && item.rows.some(r => r.kind === "damageMultiplier"))
+        const row = move.rows.find(item => item.kind === "damageMultiplier")
+        return {
+            id: `${agentId}-${move.id}`,
+            kind,
+            damageElement,
+            critMode: "expected",
+            stunned: true,
+            count: 1,
+            skillRef: { agentSkillId: skill.id, categoryId, moveId: move.id, rowId: row.id },
+        }
+    }
+
+    // Direct: Pyrois basic vs chain vs ultimate (verifies independent finalDmgBonus vs dmgBonus + whitebox).
+    const pyroisBasic = makeSkillEvent("pyrois", "basic", "basic")
+    const pyroisChain = makeSkillEvent("pyrois", "chain", "chain")
+    const pyroisUlt = makeSkillEvent("pyrois", "chain", "ultimate")
+    const pyroisBaseBasic = run("pyrois", [pyroisBasic], [])
+    const pyroisBaseChain = run("pyrois", [pyroisChain], [])
+    const pyroisBaseUlt = run("pyrois", [pyroisUlt], [])
+    assert.equal(
+        pyroisBaseUlt.damage.whiteBoxRows.some(row => row.label === "最终伤害乘区"),
+        false,
+        "Whitebox omits final damage multiplier row when finalDmgBonus is 0",
+    )
+
+    const stunRatio = 1.7 / 1.5
+    const expectedPotentialTiers = [
+        ["P1", 0, 0],
+        ["P2", 0.03, 0.08],
+        ["P3", 0.047, 0.12],
+        ["P4", 0.064, 0.16],
+        ["P5", 0.081, 0.20],
+        ["P6", 0.10, 0.25],
+    ]
+    for (const [level, chainFinal, ultFinal] of expectedPotentialTiers) {
+        const basicRes = run("pyrois", [pyroisBasic], [potentialId], potentialRuntime(level))
+        const chainRes = run("pyrois", [pyroisChain], [potentialId], potentialRuntime(level))
+        const ultRes = run("pyrois", [pyroisUlt], [potentialId], potentialRuntime(level))
+        approx(total(basicRes) / total(pyroisBaseBasic), stunRatio, `Ju Fufu ${level} basic gets P1 stun only`)
+        approx(total(chainRes) / total(pyroisBaseChain), stunRatio * (1 + chainFinal), `Ju Fufu ${level} chain independent finalDmgBonus`)
+        approx(total(ultRes) / total(pyroisBaseUlt), stunRatio * (1 + ultFinal), `Ju Fufu ${level} ultimate independent finalDmgBonus`)
+        if (ultFinal > 0) {
+            approx(ultRes.damage.multipliers.finalDmg, 1 + ultFinal, `Ju Fufu ${level} ultimate multiplier snapshot`)
+            assert.ok(
+                ultRes.damage.whiteBoxRows.some(row => row.label === "最终伤害乘区"),
+                `Ju Fufu ${level} whitebox shows final damage multiplier row`,
+            )
+        }
+    }
+
+    // Verify independent multiplication when stacked with Ju Fufu core (+40% ult dmgBonus) on direct, sheer, and sharp.
+    const pyroisCoreUlt = run("pyrois", [pyroisUlt], ["juhufu.core_tiger_roar_crit_dmg"])
+    const pyroisCoreP6Ult = run("pyrois", [pyroisUlt], ["juhufu.core_tiger_roar_crit_dmg", potentialId], potentialRuntime("P6"))
+    approx(total(pyroisCoreP6Ult) / total(pyroisCoreUlt), stunRatio * 1.25, "Ju Fufu P6 finalDmgBonus multiplies independently on top of core +40% dmgBonus")
+
+    const yixuanUlt = makeSkillEvent("yixuan", "chain", "ultimate", "sheer", "ether")
+    const yixuanBase = run("yixuan", [yixuanUlt], [])
+    const yixuanP6 = run("yixuan", [yixuanUlt], [potentialId], potentialRuntime("P6"))
+    approx(total(yixuanP6) / total(yixuanBase), stunRatio * 1.25, "Ju Fufu P6 finalDmgBonus applies independently to Sheer ultimate")
+
+    const claretUlt = makeSkillEvent("claret", "chain", "ultimate", "sharp", "electric")
+    const claretBase = run("claret", [claretUlt], [])
+    const claretP6 = run("claret", [claretUlt], [potentialId], potentialRuntime("P6"))
+    approx(total(claretP6) / total(claretBase), stunRatio * 1.25, "Ju Fufu P6 finalDmgBonus applies independently to Sharp ultimate")
+
+    // Verify compiled, dense, fixed-set scalar, and optimizer paths match calculateInCombatPanel with finalDmgBonus.
+    for (const [agentId, event] of [["pyrois", pyroisUlt], ["yixuan", yixuanUlt], ["claret", claretUlt]]) {
+        const req = input(agentId, [event], [potentialId], potentialRuntime("P6"))
+        const expected = calculateInCombatPanel(catalog, req).damage.totalFinalDamage
+        const calc = createInCombatPanelCalculator(catalog, req)
+        const emptyStats = new Map()
+        const emptySets = new Map()
+        approx(calc.scoreOnlyFromSummary(emptyStats, emptySets).finalDamage, expected, `Compiled dense parity with finalDmgBonus (${agentId})`)
+        approx(calc.scoreOnlyFromSummaryLegacy(emptyStats, emptySets).finalDamage, expected, `Compiled legacy parity with finalDmgBonus (${agentId})`)
+        const fixed = calc.compileForSetCounts?.(emptySets)
+        if (fixed?.scoreObjectiveScalar) {
+            approx(fixed.scoreObjectiveScalar(new Float64Array(calc.statOrder?.length ?? 64)).finalDamage, expected, `Fixed-set scalar parity with finalDmgBonus (${agentId})`)
+        }
+    }
+    const sampleDiscs = [1, 2, 3, 4, 5, 6].map(partition => ({
+        id: `disc-f-${partition}`,
+        ownerId: "default",
+        setId: partition <= 4 ? "woodpecker_electro" : "hormone_punk",
+        partition,
+        level: 15,
+        maxLevel: 15,
+        rarity: "S",
+        mainStat: partition === 1 ? { stat: "hpFlat", value: 2200, mode: "flat" }
+            : partition === 2 ? { stat: "atkFlat", value: 316, mode: "flat" }
+                : partition === 3 ? { stat: "defFlat", value: 184, mode: "flat" }
+                    : partition === 4 ? { stat: "critRate", value: 24, mode: "flat" }
+                        : partition === 5 ? { stat: "fireDmg", value: 30, mode: "flat" }
+                            : { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [{ stat: "critDmg", value: 9.6, mode: "flat" }, { stat: "atkPct", value: 6, mode: "pct" }],
+        source: { type: "test", sequence: partition },
+    }))
+    const optReq = input("pyrois", [pyroisUlt], [potentialId], potentialRuntime("P6"))
+    const optResult = optimizeDriveDiscs(catalog, { activeAccountId: "default", driveDiscs: sampleDiscs }, {
+        ...optReq,
+        settings: {
+            fourPieceSetIds: ["woodpecker_electro"],
+            twoPieceSetIds: [],
+            mainStats: { 4: [], 5: [], 6: [] },
+            algorithm: "exact-super-bound",
+        },
+    })
+    const directWithDiscs = calculateInCombatPanel(catalog, {
+        ...optReq,
+        driveDiscs: sampleDiscs,
+        combatBuffs: {
+            ...optReq.combatBuffs,
+            activeBuffIds: [...optReq.combatBuffs.activeBuffIds, "driveDisc4pc:woodpecker_electro.self"],
+        },
+    })
+    approx(optResult.results[0].score, directWithDiscs.damage.totalFinalDamage, "Strict optimizer parity with finalDmgBonus")
+    const optBase = optimizeDriveDiscs(catalog, { activeAccountId: "default", driveDiscs: sampleDiscs }, {
+        ...input("pyrois", [pyroisUlt], []),
+        settings: {
+            fourPieceSetIds: ["woodpecker_electro"],
+            twoPieceSetIds: [],
+            mainStats: { 4: [], 5: [], 6: [] },
+            algorithm: "exact-super-bound",
+        },
+    })
+    approx(optResult.results[0].score / optBase.results[0].score, stunRatio * 1.25, "Strict optimizer applies Ju Fufu P6 stun + independent finalDmgBonus ratio")
+}
+
+// ---- Robin 3.4 Teammate Buffs & Signature W-Engine "星韵流彩" (zzz_wiki_2333).
+{
+    const robinGroup = catalog.teammateCombatBuffGroups.find(item => item.id === "robin")
+    assert.ok(robinGroup, "Robin teammate group must exist")
+    for (const buff of robinGroup.buffs) {
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: robinGroup, buff }, {
+            ...catalog, teammates: catalog.teammateCombatBuffGroups, currentBuffId: buff.id,
+        }), { ok: true, errors: [] }, buff.id)
+    }
+
+    const robinSpecial = catalog.combatBuffsMap.get("robin.special.guardian_aria")
+    const robinHpRuntime = hp => ({
+        "robin.special.guardian_aria": normalizeRuntimeForBuff(robinSpecial, {
+            effects: { robin_special_guardian_aria_def: { sourceValue: hp, coverage: 1 } },
+        }),
+    })
+    for (const [hp, baseDef, beatDef] of [
+        [16000, 0, 0],
+        [24000, 640, 800],
+        [26000, 800, 1000],
+        [30000, 800, 1000],
+    ]) {
+        const defDelta = ids => {
+            const res = run("claret", [sharpEvent("expected")], ids, robinHpRuntime(hp))
+            return res.inCombat.panel.def - res.outOfCombat.panel.def
+        }
+        approx(defDelta(["robin.special.guardian_aria"]), baseDef, `Robin Guardian Aria Lv12 def at HP=${hp}`)
+        approx(defDelta(["robin.special.guardian_aria", "robin.core_guardian_aria_beat"]), beatDef, `Robin Guardian Aria Lv12+beat def at HP=${hp}`)
+    }
+
+    // Additional ability: +800 ATK only for Stun agents.
+    const stunAgentRes = run("anby_demara", direct, ["robin.additional_accent_resonance"])
+    approx(stunAgentRes.inCombat.panel.atk - stunAgentRes.outOfCombat.panel.atk, 800, "Robin additional ability grants +800 ATK to Stun main")
+    const nonStunAgentRes = run("pyrois", direct, ["robin.additional_accent_resonance"])
+    approx(nonStunAgentRes.inCombat.panel.atk - nonStunAgentRes.outOfCombat.panel.atk, 0, "Robin additional ability ignores non-Stun main")
+
+    // Cinema 1 (20% DEF ignore) & Cinema 2 (15% allResIgnore, audited under resIgnore in whitebox).
+    const c1Res = run("pyrois", direct, ["robin.cinema_1.symphonic_blessing"])
+    approx(c1Res.damage.targetBreakdown.enemyDefReduction, 0.2, "Robin C1 provides 20% DEF ignore")
+    const c2Res = run("pyrois", direct, ["robin.cinema_2.diligent_effort"])
+    approx(c2Res.damage.targetBreakdown.resIgnore, 0.15, "Robin C2 provides 15% allResIgnore")
+    approx(c2Res.damage.targetBreakdown.enemyResReduction, 0, "Robin C2 must not be recorded as enemyResReduction")
+
+    // Cinema 6 (+15% sharpDmgBonus): affects Sharp events, ignores direct events.
+    const claretC6Base = run("claret", [sharpEvent("nonCrit")], [])
+    const claretC6 = run("claret", [sharpEvent("nonCrit")], ["robin.cinema_6.sky_bird_destination"])
+    approx(claretC6.damage.multipliers.sharpDmg, claretC6Base.damage.multipliers.sharpDmg + 0.15, "Robin C6 adds +15% sharpDmgBonus")
+    approx(total(run("pyrois", direct, ["robin.cinema_6.sky_bird_destination"])) / total(run("pyrois", direct, [])), 1, "Robin C6 ignores direct damage")
+
+    // Starry Melody (zzz_wiki_2333): R1-R5 lacerationDmg (15..24%) + 2-stack dmgBonus (8.5..13.6% each).
+    const starryMelody = catalog.wEnginesMap.get("zzz_wiki_2333")
+    assert.ok(starryMelody, "Starry Melody (zzz_wiki_2333) must exist")
+    assert.deepEqual(validateMaintenanceItem("w-engines", starryMelody, catalog), { ok: true, errors: [] }, "Starry Melody validates cleanly")
+    const expectedTiers = [
+        [1, 0.15, 0.17],
+        [2, 0.173, 0.196],
+        [3, 0.195, 0.22],
+        [4, 0.218, 0.246],
+        [5, 0.24, 0.272],
+    ]
+    const claretWeaponBase = run("claret", [sharpEvent("lacerationCrit")], [])
+    for (const [modLevel, expectedLac, expectedDmg] of expectedTiers) {
+        const req = input("claret", [sharpEvent("lacerationCrit")], ["wEngine:zzz_wiki_2333.team"])
+        req.combatBuffs.wEngineTeamModificationLevels = { "wEngine:zzz_wiki_2333.team": modLevel }
+        const res = calculateInCombatPanel(catalog, req)
+        approx(
+            res.inCombat.panel.lacerationDmg - claretWeaponBase.inCombat.panel.lacerationDmg,
+            expectedLac,
+            `Starry Melody R${modLevel} team lacerationDmg`,
+        )
+        approx(
+            res.inCombat.panel.dmgBonus - claretWeaponBase.inCombat.panel.dmgBonus,
+            expectedDmg,
+            `Starry Melody R${modLevel} 2-stack team dmgBonus`,
+        )
+        approx(
+            res.damage.multipliers.sharpDmg,
+            claretWeaponBase.damage.multipliers.sharpDmg,
+            `Starry Melody R${modLevel} must not add to sharpDmgBonus zone`,
+        )
+    }
+}
+
+console.log("teammate team effect tests passed")

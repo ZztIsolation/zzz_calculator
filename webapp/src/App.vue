@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { NAlert, NButton, NConfigProvider, NDropdown, NMessageProvider, type GlobalThemeOverrides } from "naive-ui"
+import { NAlert, NButton, NConfigProvider, NDropdown, NMessageProvider } from "naive-ui"
 import { storageIssues, exportUnreadableData } from "@runtime/storage-guard.js"
-import { Calculator, Check, ChevronDown, Database, Download, HardDrive, Monitor, Moon, Settings2, Sun, UserRound } from "lucide-vue-next"
+import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Check, ChevronDown } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
-import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import { useTheme } from "@/runtime/theme"
+import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 
 const accountStore = useAccountStore()
 const appConfigStore = useAppConfigStore()
@@ -59,9 +59,16 @@ async function selectAccountMenu(key: string | number) {
   }
 }
 
+const { preference, naiveTheme, themeOverrides, cyclePreference } = useTheme()
+const themeButtonLabel = computed(() => ({
+  system: "主题：跟随系统（点击切换为浅色）",
+  light: "主题：浅色（点击切换为深色）",
+  dark: "主题：深色（点击切换为跟随系统）",
+})[preference.value])
+
 // 主导航的滑块：一个绝对定位的白色块滑到当前链接下面。
-// 为了切页不卡：链接位置只在导航尺寸变化时量一次并缓存，切页时直接取缓存，不在新页面渲染时强制排版；
-// 滑动只用 transform（平移 + 横向缩放），交给合成线程播放，新页面挂载占用主线程时也不会停顿。
+// 链接位置只在导航尺寸变化时量一次并缓存，切页时直接取缓存，避免新页面渲染时强制排版。
+// 滑动只用 transform（平移 + 横向缩放），交给合成线程播放。
 const navRef = ref<HTMLElement | null>(null)
 const navIndicator = ref({ left: 0, width: 0, baseWidth: 0, visible: false, animated: false })
 const navIndicatorStyle = computed(() => {
@@ -79,7 +86,6 @@ function cacheNavLinkBoxes() {
   navLinkBoxes = new Map(links.map(link => [link.getAttribute("href") ?? "", { left: link.offsetLeft, width: link.offsetWidth }]))
 }
 
-// animate 为 false 时瞬移：首次定位、窗口缩放、字体加载后的校准都不应播放滑动
 function moveNavIndicator(path: string, animate: boolean) {
   const box = navLinkBoxes.get(path)
   if (!box) {
@@ -92,7 +98,7 @@ function moveNavIndicator(path: string, animate: boolean) {
   navIndicator.value = {
     left: box.left,
     width: box.width,
-    // 动画期间保持原宽度、用缩放过渡；结束后再换成真实宽度
+    // 动画期间保持原宽度、用缩放过渡；结束后再换成真实宽度。
     baseWidth: animated && current.baseWidth > 0 ? current.baseWidth : box.width,
     visible: true,
     animated,
@@ -109,17 +115,25 @@ function measureNavIndicator(animate: boolean) {
   moveNavIndicator(route.path, animate)
 }
 
-// 点击后先让滑块开始滑动，再挂载新页面；后台标签页没有动画帧，最多等 50ms
+function prefersReducedMotion() {
+  return typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+}
+
+// 点击后先让滑块开始滑动，再挂载新页面；后台标签页没有动画帧时，最多等 50ms。
+// 减少动画偏好下没有过渡可播，直接落位，不额外等待切页。
 const removeNavGuard = router.beforeEach(async to => {
   if (to.path === route.path || !navLinkBoxes.has(to.path)) return
-  moveNavIndicator(to.path, true)
+  const animate = !prefersReducedMotion()
+  moveNavIndicator(to.path, animate)
+  if (!animate) return
   await Promise.race([
     new Promise(resolve => requestAnimationFrame(() => resolve(null))),
     new Promise(resolve => setTimeout(resolve, 50)),
   ])
 })
 
-// 被重定向或取消的导航以最终路由为准
+// 被重定向或取消的导航以最终路由为准。
 watch(() => route.path, path => {
   void nextTick(() => moveNavIndicator(path, true))
 })
@@ -140,164 +154,6 @@ onBeforeUnmount(() => {
   navResizeObserver?.disconnect()
   removeNavGuard()
 })
-
-// 主题：跟随系统 / 浅色 / 深色，顶栏按钮循环切换
-const { preference: themePreference, isDark, naiveTheme, cyclePreference: cycleTheme } = useTheme()
-const themeToggleLabel = computed(() => ({
-  system: "主题：跟随系统（点击切换为浅色）",
-  light: "主题：浅色（点击切换为深色）",
-  dark: "主题：深色（点击切换为跟随系统）",
-} as const)[themePreference.value])
-
-const lightThemeOverrides: GlobalThemeOverrides = {
-  common: {
-    primaryColor: "#2f7df6",
-    primaryColorHover: "#1f6fe6",
-    primaryColorPressed: "#185abd",
-    borderRadius: "6px",
-    textColorBase: "#0f172a",
-    textColor1: "#0f172a",
-    textColor2: "#334155",
-    textColor3: "#5b6577",
-    fontFamily: "system-ui, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif",
-  },
-  Card: {
-    borderRadius: "8px",
-  },
-  // 全站提示统一为浅底 + 细边：信息蓝、成功绿、警告琥珀、错误红
-  Alert: {
-    borderRadius: "8px",
-    padding: "10px 12px",
-    titleFontWeight: "700",
-    colorInfo: "#edf4ff",
-    borderInfo: "1px solid #bcd4fb",
-    colorSuccess: "#e9f7f1",
-    borderSuccess: "1px solid #b7e2cf",
-    colorWarning: "#fff8eb",
-    borderWarning: "1px solid #f5d38b",
-    colorError: "#fdecec",
-    borderError: "1px solid #f5b5b0",
-  },
-  Select: {
-    menuBoxShadow: "0 10px 30px rgba(15, 23, 42, 0.16)",
-    peers: {
-      InternalSelection: {
-        color: "#ffffff",
-        colorActive: "#ffffff",
-        colorDisabled: "#f1f5f9",
-        textColor: "#0f172a",
-        textColorDisabled: "#64748b",
-        border: "1px solid #c5cedb",
-        borderHover: "1px solid #2f7df6",
-        borderActive: "1px solid #2f7df6",
-        borderFocus: "1px solid #2f7df6",
-        boxShadowHover: "none",
-        boxShadowActive: "0 0 0 3px rgba(47, 125, 246, 0.20)",
-        boxShadowFocus: "0 0 0 3px rgba(47, 125, 246, 0.20)",
-        arrowColor: "#5b6577",
-        arrowColorDisabled: "#94a3b8",
-        arrowSize: "16px",
-        paddingSingle: "0 34px 0 12px",
-        paddingMultiple: "3px 34px 0 12px",
-        borderWarning: "1px solid #b7791f",
-        borderHoverWarning: "1px solid #9a5f13",
-        borderActiveWarning: "1px solid #b7791f",
-        borderFocusWarning: "1px solid #9a5f13",
-        boxShadowHoverWarning: "0 0 0 2px rgba(183, 121, 31, 0.10)",
-        boxShadowActiveWarning: "0 0 0 3px rgba(183, 121, 31, 0.18)",
-        boxShadowFocusWarning: "0 0 0 3px rgba(183, 121, 31, 0.18)",
-        borderError: "1px solid #d14343",
-        borderHoverError: "1px solid #b42318",
-        borderActiveError: "1px solid #d14343",
-        borderFocusError: "1px solid #b42318",
-        boxShadowHoverError: "0 0 0 2px rgba(209, 67, 67, 0.10)",
-        boxShadowActiveError: "0 0 0 3px rgba(209, 67, 67, 0.18)",
-        boxShadowFocusError: "0 0 0 3px rgba(209, 67, 67, 0.18)",
-      },
-      InternalSelectMenu: {
-        optionColorPending: "#f1f5f9",
-        optionColorActive: "#eaf2ff",
-        optionColorActivePending: "#dbeafe",
-        optionTextColorActive: "#185abd",
-        optionCheckColor: "#2f7df6",
-      },
-    },
-  },
-}
-
-// 深色配置与 tokens.css 里的深色变量取值一致；Naive UI 要对颜色做运算，这里只能写具体色值
-const darkThemeOverrides: GlobalThemeOverrides = {
-  common: {
-    primaryColor: "#4b8df8",
-    primaryColorHover: "#6aa2fa",
-    primaryColorPressed: "#2f7df6",
-    primaryColorSuppl: "#4b8df8",
-    borderRadius: "6px",
-    bodyColor: "#0e131d",
-    cardColor: "#161c28",
-    modalColor: "#161c28",
-    popoverColor: "#1c2332",
-    tableColor: "#161c28",
-    inputColor: "#1c2332",
-    borderColor: "#273042",
-    dividerColor: "#273042",
-    textColorBase: "#e6eaf2",
-    textColor1: "#e6eaf2",
-    textColor2: "#c4cbd7",
-    textColor3: "#939db0",
-    fontFamily: "system-ui, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif",
-  },
-  Card: {
-    borderRadius: "8px",
-  },
-  Alert: {
-    borderRadius: "8px",
-    padding: "10px 12px",
-    titleFontWeight: "700",
-    colorInfo: "rgba(75, 141, 248, 0.12)",
-    borderInfo: "1px solid rgba(75, 141, 248, 0.4)",
-    colorSuccess: "rgba(39, 176, 127, 0.12)",
-    borderSuccess: "1px solid rgba(39, 176, 127, 0.4)",
-    colorWarning: "rgba(224, 163, 58, 0.12)",
-    borderWarning: "1px solid rgba(224, 163, 58, 0.4)",
-    colorError: "rgba(239, 99, 99, 0.12)",
-    borderError: "1px solid rgba(239, 99, 99, 0.4)",
-  },
-  Select: {
-    menuBoxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
-    peers: {
-      InternalSelection: {
-        color: "#1c2332",
-        colorActive: "#1c2332",
-        colorDisabled: "#151a25",
-        textColor: "#e6eaf2",
-        textColorDisabled: "#6b7588",
-        border: "1px solid #3b475d",
-        borderHover: "1px solid #4b8df8",
-        borderActive: "1px solid #4b8df8",
-        borderFocus: "1px solid #4b8df8",
-        boxShadowHover: "none",
-        boxShadowActive: "0 0 0 3px rgba(75, 141, 248, 0.25)",
-        boxShadowFocus: "0 0 0 3px rgba(75, 141, 248, 0.25)",
-        arrowColor: "#939db0",
-        arrowColorDisabled: "#6b7588",
-        arrowSize: "16px",
-        paddingSingle: "0 34px 0 12px",
-        paddingMultiple: "3px 34px 0 12px",
-      },
-      InternalSelectMenu: {
-        color: "#1c2332",
-        optionColorPending: "#252e40",
-        optionColorActive: "rgba(75, 141, 248, 0.16)",
-        optionColorActivePending: "rgba(75, 141, 248, 0.24)",
-        optionTextColorActive: "#8db8ff",
-        optionCheckColor: "#8db8ff",
-      },
-    },
-  },
-}
-
-const themeOverrides = computed(() => isDark.value ? darkThemeOverrides : lightThemeOverrides)
 </script>
 
 <template>
@@ -347,12 +203,12 @@ const themeOverrides = computed(() => isDark.value ? darkThemeOverrides : lightT
               type="button"
               class="theme-toggle"
               data-testid="theme-toggle"
-              :title="themeToggleLabel"
-              :aria-label="themeToggleLabel"
-              @click="cycleTheme"
+              :title="themeButtonLabel"
+              :aria-label="themeButtonLabel"
+              @click="cyclePreference"
             >
-              <Monitor v-if="themePreference === 'system'" :size="16" aria-hidden="true" />
-              <Sun v-else-if="themePreference === 'light'" :size="16" aria-hidden="true" />
+              <Monitor v-if="preference === 'system'" :size="16" aria-hidden="true" />
+              <Sun v-else-if="preference === 'light'" :size="16" aria-hidden="true" />
               <Moon v-else :size="16" aria-hidden="true" />
             </button>
             <NDropdown trigger="click" placement="bottom-end" :options="accountMenuOptions" @select="selectAccountMenu">

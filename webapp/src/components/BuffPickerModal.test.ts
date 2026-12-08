@@ -2,7 +2,10 @@ import { mount, flushPromises } from "@vue/test-utils"
 import { describe, expect, it, vi } from "vitest"
 import { nextTick } from "vue"
 import BuffPickerModal from "@/components/BuffPickerModal.vue"
+import agentsData from "../../../data/agents.json"
+import agentSkillsData from "../../../data/agent_skills.json"
 import combatBuffCatalog from "../../../data/combat_buffs.json"
+import wEnginesData from "../../../data/w_engines.json"
 
 vi.mock("naive-ui", async () => {
   const { defineComponent, h, inject, provide } = await import("vue")
@@ -1479,6 +1482,29 @@ describe("BuffPickerModal", () => {
     expect(wrapper.find('.buff-filter-chip[aria-pressed="true"]').text()).toBe("全部")
   })
 
+  it("clears an unavailable effect filter after searching another category", async () => {
+    const buffs = fieldBuffs.filter(buff => buff.period.modeId === "critical_assault" && buff.period.gameVersion === "3.1" && buff.period.phaseNo === 1)
+    const wrapper = mountModal({ buffs })
+    await openFieldTab(wrapper)
+    await wrapper.get('[data-effect-group="atk"]').trigger("click")
+    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("摧心")
+    expect(wrapper.findAll(".buff-row")).toHaveLength(1)
+    expect(wrapper.get(".buff-row").text()).toContain("摧心")
+    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("")
+    expect(wrapper.findAll(".buff-row")).toHaveLength(3)
+  })
+
+  it("clears an unavailable specialty filter after searching another engine", async () => {
+    const wrapper = mountModal({ meta: { ...meta, wEngines: teammateWEngines.map((engine, index) => ({ ...engine, specialty: index ? "support" : "attack" })) } })
+    await openTeammateWEngineTab(wrapper)
+    await wrapper.get('[aria-label="按特性筛选"]').findAll("button").find(button => button.text() === "强攻")!.trigger("click")
+    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("队友音擎乙")
+    expect(wrapper.findAll(".buff-row")).toHaveLength(1)
+    expect(wrapper.get(".buff-row").text()).toContain("队友音擎乙")
+    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("")
+    expect(wrapper.findAll(".buff-row")).toHaveLength(2)
+  })
+
   it("shows selected counts beside category tabs without changing the total", async () => {
     const wrapper = mountModal({ selectedIds: [fieldBuffs[0]!.id] })
     await openModal(wrapper)
@@ -1904,8 +1930,8 @@ describe("BuffPickerModal", () => {
     expect(payload.buffPickerState).toEqual(teammateSlotState("slot_a", "slot_b", 2))
   })
 
-  it("auto-selects ordinary Buffs and cumulatively changes cinema without changing potential or ordinary choices", async () => {
-    const wrapper = mountModal({ meta: cinemaTeammateMeta() })
+  it("auto-selects ordinary and potential Buffs (without source tags when unimported) and cumulatively changes cinema", async () => {
+    const wrapper = mountModal({ meta: cinemaTeammateMeta(), buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] } })
     await openTeammateTab(wrapper)
     await teammateSlot(wrapper, 0).setValue("slot_a")
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("0")
@@ -1914,27 +1940,30 @@ describe("BuffPickerModal", () => {
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(false)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(false)
     expect(selectedRow(wrapper, "最终增益")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(wrapper.text()).not.toContain("管理员默认")
+    expect(wrapper.text()).not.toContain("用户修改")
     expect(wrapper.findAll(".buff-row")).toHaveLength(6)
 
     await buffRowByText(wrapper, "队友甲 | 额外能力").find(".buff-row-toggle").trigger("click")
     await buffRowByText(wrapper, "潜能觉醒").find(".buff-row-toggle").trigger("click")
+    expect(wrapper.text()).not.toContain("用户修改")
     await teammateCinema(wrapper, 0).setValue("2")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(true)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(true)
     expect(selectedRow(wrapper, "最终增益")).toBe(false)
     expect(selectedRow(wrapper, "队友甲 | 额外能力")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
     await teammateCinema(wrapper, 0).setValue("1")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(true)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
 
     // The shortcut never makes high-cinema Buffs inaccessible to manual selection.
     await buffRowByText(wrapper, "最终增益").find(".buff-row-toggle").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
-    expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["slot_a.core", "nonstandard_alpha", "slot_a.potential", "slot_a.cinema.6"]))
+    expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["slot_a.core", "nonstandard_alpha", "slot_a.cinema.6"]))
     expect(payload.buffPickerState.teammateSlots).toEqual(teammateSlotState("slot_a", null, 1).teammateSlots)
     expect(payload.buffPickerState.manualKeys).toEqual(expect.arrayContaining([
       "slot:0:teammateId",
@@ -2362,17 +2391,36 @@ describe("BuffPickerModal", () => {
     expect(visibleRows.some(text => text.includes("湮亡"))).toBe(false)
   })
 
-  it("defaults the real catalog to Defense Battle 3.2 phase 3", async () => {
+  it("defaults the real catalog to Critical Assault 3.4 phase 1 and hides future 3.4 phases", async () => {
     const wrapper = mountModal({ buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
     const selects = wrapper.findAll(".field-buff-filter-row select")
-    expect((selects[0].element as HTMLSelectElement).value).toBe("3.2")
-    expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.2|3")
+    expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
+    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.4|1")
+    const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
+    expect(versionValues[0]).toBe("3.4")
+    const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
+    expect(periodValues).toEqual(["critical_assault|3.4|1"])
     const rows = wrapper.findAll(".buff-row").map(row => row.text())
     expect(rows).toHaveLength(3)
-    for (const [index, name] of ["鸣风刺电", "秦音共振", "刹那熔光"].entries()) {
+    for (const [index, name] of ["淬火", "环缭", "炽灭"].entries()) {
       expect(rows[index]).toContain(name)
     }
+    const allText = rows.join(" ")
+    for (const hiddenName of ["熔锋焚胄", "攻砭", "极炎烬狱", "尖峰", "长驱直入"]) {
+      expect(allText).not.toContain(hiddenName)
+    }
+    await selects[0].setValue("3.3")
+    await nextTick()
+    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.3|3")
+    await selects[1].setValue("defense_v5|3.3|2")
+    await nextTick()
+    expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("岚火燎天")
+    await selects[1].setValue("defense_v5|3.3|1")
+    await nextTick()
+    expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("焚韵燃竭")
+    await selects[0].setValue("3.2")
+    await nextTick()
     await selects[1].setValue("critical_assault|3.2|2")
     await nextTick()
     expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("极锋")
@@ -3084,6 +3132,49 @@ describe("BuffPickerModal", () => {
     expect(row.text()).toContain("通用伤害提升15.04%")
     expect(row.findAll(".runtime-grid")).toHaveLength(0)
     expect(row.text()).not.toContain("来源数值")
+  })
+
+  it("renders Evelyn's Chain and Ultimate threshold as a deterministic multiplier without raw formula or coverage input", async () => {
+    const evelyn = agentsData.agents.find((agent: any) => agent.id === "evelyn_chevalier")
+    const evelynSkills = agentSkillsData.agentSkills.find((skill: any) => skill.id === "evelyn_chevalier")
+    const evelynEngine = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_1159")
+    expect(evelyn).toBeTruthy()
+    expect(evelynSkills).toBeTruthy()
+    expect(evelynEngine).toBeTruthy()
+    const evelynMeta = {
+      ...meta,
+      agents: [evelyn],
+      agentSkills: [evelynSkills],
+      wEngines: [evelynEngine],
+    }
+    const wrapper = mountModal({
+      meta: evelynMeta,
+      agentId: "evelyn_chevalier",
+      wEngineId: "zzz_wiki_1159",
+      selectedIds: ["agent:evelyn_chevalier.additionalAbility"],
+      inCombatPanel: { critRate: 0.684 },
+    })
+    await openModal(wrapper)
+
+    const row = wrapper.get('[data-buff-id="agent:evelyn_chevalier.additionalAbility"]')
+    expect(row.text()).toContain("技能目标伤害加成% +30%（技能：连携技；终结技）")
+    const thresholdEffect = row.findAll(".buff-effect-row").find(item => item.text().includes("原倍率"))
+    expect(thresholdEffect).toBeTruthy()
+    expect(thresholdEffect!.text()).toContain("局内暴击率达到80%时")
+    expect(thresholdEffect!.text()).toContain("连携技：月辉丝·绊")
+    expect(thresholdEffect!.text()).toContain("终结技：月辉丝·弦音")
+    expect(thresholdEffect!.text()).toContain("终结技：月辉丝·弦影")
+    expect(thresholdEffect!.text()).toContain("当前局内暴击率68.4%，未触发")
+    expect(thresholdEffect!.text()).not.toContain("clamp")
+    expect(thresholdEffect!.findAll(".rule-coverage-control")).toHaveLength(0)
+
+    await wrapper.setProps({ inCombatPanel: { critRate: 0.924 } })
+    await nextTick()
+    expect(row.text()).toContain("当前局内暴击率92.4%，已触发，原倍率 ×125%")
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const payload = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(payload.runtimeInputs["agent:evelyn_chevalier.additionalAbility"]?.effects?.["evelyn-crit-threshold-multiplier"]?.coverage).toBeUndefined()
   })
 })
 

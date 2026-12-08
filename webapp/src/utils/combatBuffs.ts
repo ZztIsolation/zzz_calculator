@@ -382,15 +382,15 @@ export function teammateDriveDiscBuffCandidates(driveDiscSets: any[] = []): any[
 
 export function fieldBuffCandidates(context: CombatBuffContext): any[] {
   return dedupeById(combatBuffsFromContext(context)
-    .filter((buff: any) => buff?.sourceType === "field"))
+    .filter((buff: any) => buff?.sourceType === "field" && buff?.hidden !== true))
 }
 
 export function bossBuffCandidates(context: CombatBuffContext): any[] {
   const byId = new Map<string, any>()
-  for (const buff of combatBuffsFromContext(context).filter((item: any) => item?.sourceType === "boss")) {
+  for (const buff of combatBuffsFromContext(context).filter((item: any) => item?.sourceType === "boss" && item?.hidden !== true)) {
     if (buff?.id) byId.set(String(buff.id), buff)
   }
-  for (const buff of context.meta?.bossCombatBuffs ?? []) {
+  for (const buff of (context.meta?.bossCombatBuffs ?? []).filter((item: any) => item?.hidden !== true)) {
     if (!buff?.id) continue
     const id = String(buff.id)
     byId.set(id, { ...(byId.get(id) ?? {}), ...buff })

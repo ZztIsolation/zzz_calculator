@@ -25,7 +25,7 @@ const selectedIndex = computed(() => {
   return index >= 0 ? index : Math.max(0, props.options.findIndex(option => !option.disabled))
 })
 const indicatorStyle = computed(() => ({
-  // 高亮块宽度扣掉底槽两侧 3px 内边距，平移按自身宽度计算，才能和每个格子对齐
+  // 高亮块宽度扣掉底槽两侧 3px 内边距，平移按自身宽度计算，才能和每个格子对齐。
   width: `calc((100% - 6px) / ${Math.max(props.options.length, 1)})`,
   transform: `translateX(${selectedIndex.value * 100}%)`,
 }))

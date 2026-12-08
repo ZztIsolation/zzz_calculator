@@ -11,16 +11,226 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
+
+env:
+  CI_MATRIX_VERSION: ci-optimized-v1
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: verify
+  prepare:
+    name: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 10
+    outputs:
+      tree_sha: ${{ steps.revision.outputs.tree_sha }}
+      base_sha: ${{ steps.revision.outputs.base_sha }}
+      workflow_fingerprint: ${{ steps.revision.outputs.workflow_fingerprint }}
+      lockfile_fingerprint: ${{ steps.revision.outputs.lockfile_fingerprint }}
+      matrix_version: ${{ steps.revision.outputs.matrix_version }}
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      run_controls: ${{ steps.classify.outputs.run_controls }}
+      execution_mode: ${{ steps.resolve.outputs.execution_mode }}
+      proof_run_id: ${{ steps.resolve.outputs.proof_run_id }}
+      proof_pr_number: ${{ steps.resolve.outputs.proof_pr_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Resolve source tree
+        id: revision
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'tree_sha=%s\n' "$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          printf 'base_sha=%s\n' "${BASE_SHA:-}" >> "$GITHUB_OUTPUT"
+          printf 'workflow_fingerprint=%s\n' "$(sha256sum .github/workflows/ci.yml | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          printf 'lockfile_fingerprint=%s\n' "$(sha256sum webapp/package-lock.json | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          printf 'matrix_version=%s\n' "$CI_MATRIX_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Classify changed files
+        id: classify
+        env:
+          BASE_SHA: ${{ steps.revision.outputs.base_sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/classify-ci-change.js --base "$BASE_SHA" --head "$HEAD_SHA"
+
+      - name: Resolve reusable PR verification
+        id: resolve
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          TREE_SHA: ${{ steps.revision.outputs.tree_sha }}
+          WORKFLOW_FINGERPRINT: ${{ steps.revision.outputs.workflow_fingerprint }}
+          LOCKFILE_FINGERPRINT: ${{ steps.revision.outputs.lockfile_fingerprint }}
+          MATRIX_VERSION: ${{ steps.revision.outputs.matrix_version }}
+          DOCS_ONLY: ${{ steps.classify.outputs.docs_only }}
+          RUN_CONTROLS: ${{ steps.classify.outputs.run_controls }}
+        with:
+          script: |
+            const repository = `${context.repo.owner}/${context.repo.repo}`;
+            const set = (name, value) => core.setOutput(name, String(value ?? ""));
+            set("execution_mode", "full");
+            set("proof_run_id", "");
+            set("proof_pr_number", "");
+            if (context.eventName !== "push" || context.ref !== "refs/heads/main") return;
+
+            try {
+              const pullRequests = await github.paginate(
+                github.rest.repos.listPullRequestsAssociatedWithCommit,
+                {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  commit_sha: context.sha,
+                  per_page: 100,
+                },
+              );
+              const mergedPullRequests = pullRequests
+                .filter(candidate => candidate.base?.ref === "main" && candidate.merged_at)
+                .sort((left, right) => String(right.merged_at).localeCompare(String(left.merged_at)));
+              for (const pullRequest of mergedPullRequests) {
+                if (pullRequest.head?.repo?.full_name !== repository) continue;
+                const runs = await github.paginate(
+                  github.rest.actions.listWorkflowRuns,
+                  {
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    workflow_id: "ci.yml",
+                    event: "pull_request",
+                    head_sha: pullRequest.head.sha,
+                    status: "completed",
+                    per_page: 100,
+                  },
+                );
+                const successfulRun = runs.find(run =>
+                  run.name === "CI"
+                  && run.path === ".github/workflows/ci.yml"
+                  && run.event === "pull_request"
+                  && run.conclusion === "success"
+                  && run.head_sha === pullRequest.head.sha
+                  && run.head_repository?.full_name === repository
+                );
+                if (!successfulRun) continue;
+                const artifacts = await github.paginate(
+                  github.rest.actions.listWorkflowRunArtifacts,
+                  {
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: successfulRun.id,
+                    per_page: 100,
+                  },
+                );
+                const proofName = [
+                  "ci-proof-v2",
+                  process.env.TREE_SHA,
+                  process.env.WORKFLOW_FINGERPRINT,
+                  process.env.LOCKFILE_FINGERPRINT,
+                  process.env.MATRIX_VERSION,
+                  `d${process.env.DOCS_ONLY}`,
+                  `c${process.env.RUN_CONTROLS}`,
+                ].join("-");
+                const proof = artifacts.find(artifact =>
+                  artifact.name === proofName
+                  && !artifact.expired
+                  && artifact.size_in_bytes > 0
+                );
+                if (!proof) continue;
+                const expectedJobs = process.env.DOCS_ONLY === "true"
+                  ? ["documentation checks"]
+                  : [
+                    "unit (foundation)",
+                    "unit (calculation)",
+                    "unit (optimizer)",
+                    "unit (integration)",
+                    "browser (1/4)",
+                    "browser (2/4)",
+                    "browser (3/4)",
+                    "browser (4/4)",
+                    "package release",
+                    ...(process.env.RUN_CONTROLS === "true" ? ["production controls"] : []),
+                  ];
+                const jobs = await github.paginate(
+                  github.rest.actions.listJobsForWorkflowRun,
+                  {
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: successfulRun.id,
+                    per_page: 100,
+                  },
+                );
+                const jobByName = new Map(jobs.map(job => [job.name, job]));
+                const incompleteJobs = expectedJobs.filter(name => {
+                  const job = jobByName.get(name);
+                  return !job || job.status !== "completed" || job.conclusion !== "success";
+                });
+                if (incompleteJobs.length > 0) {
+                  core.info(`PR verification has incomplete lanes: ${incompleteJobs.join(", ")}`);
+                  continue;
+                }
+                set("execution_mode", "reuse");
+                set("proof_run_id", successfulRun.id);
+                set("proof_pr_number", pullRequest.number);
+                core.info(`reusing successful PR verification: pr=${pullRequest.number} run=${successfulRun.id} tree=${process.env.TREE_SHA}`);
+                return;
+              }
+              core.info(`no reusable PR verification found for tree ${process.env.TREE_SHA}; running full CI`);
+            } catch (error) {
+              core.warning(`could not resolve reusable PR verification; running full CI: ${error.message}`);
+            }
+
+  unit:
+    name: unit (${{ matrix.group }})
+    needs: prepare
+    if: needs.prepare.outputs.execution_mode == 'full' && needs.prepare.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - foundation
+          - calculation
+          - optimizer
+          - integration
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: Install webapp dependencies
+        run: npm --prefix webapp ci
+
+      - name: Prepare fixed Node path for production contract tests
+        if: matrix.group == 'integration'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -x /usr/bin/node ]]; then
+            sudo ln -s -- "$(command -v node)" /usr/bin/node
+          fi
+
+      - name: Run CI test group
+        run: npm run test:ci-group-${{ matrix.group }}
+
+  production-controls:
+    name: production controls
+    needs: prepare
+    if: >-
+      needs.prepare.outputs.execution_mode == 'full' &&
+      needs.prepare.outputs.docs_only != 'true' &&
+      needs.prepare.outputs.run_controls == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -52,13 +262,9 @@ jobs:
 
       - name: Run deployment bootstrap integration tests
         run: |
-          # setup-node installs Node in the hosted tool cache, while the
-          # production bootstrap intentionally requires this fixed system path.
           if [[ ! -x /usr/bin/node ]]; then
             sudo ln -s -- "$(command -v node)" /usr/bin/node
           fi
-          # The hosted runner uses a disposable world-writable /run/lock.
-          # Production keeps the stricter bootstrap check unchanged.
           sudo chmod o-w /run/lock
           bash tests/production-bootstrap.integration.sh
 
@@ -114,8 +320,35 @@ jobs:
           docker exec "$container" \
             /usr/local/bin/production-systemd239-sandbox.integration.sh
 
-      - name: Run regression suite
-        run: npm test
+  browser:
+    name: browser (${{ matrix.shard }}/4)
+    needs: prepare
+    if: needs.prepare.outputs.execution_mode == 'full' && needs.prepare.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: Install webapp dependencies
+        run: npm --prefix webapp ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('webapp/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       - name: Build Vue application
         run: npm run build:webapp
@@ -124,18 +357,53 @@ jobs:
         working-directory: webapp
         run: npx playwright install --with-deps chromium
 
-      - name: Run browser layout regression suite
-        run: npm run test:layout
+      - name: Validate optimized Playwright matrix
+        if: matrix.shard == 1
+        working-directory: webapp
+        env:
+          CI_MATRIX_VERSION: ${{ needs.prepare.outputs.matrix_version }}
+        run: node ../scripts/validate-playwright-matrix.js
+
+      - name: Run browser layout regression shard
+        working-directory: webapp
+        env:
+          PLAYWRIGHT_CI_MATRIX: optimized
+        run: npm exec -- playwright test --workers=2 --shard=${{ matrix.shard }}/4
+
+      - name: Upload Playwright diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-diagnostics-${{ github.run_id }}-${{ matrix.shard }}
+          path: output/playwright
+          if-no-files-found: ignore
+          retention-days: 14
+
+  package:
+    name: package release
+    needs: prepare
+    if: >-
+      needs.prepare.outputs.docs_only != 'true' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: Install webapp dependencies
+        run: npm --prefix webapp ci
 
       # Keep the repository's packaging command as a required verification. It
       # binds the artifact to the exact clean checkout SHA.
       - name: Build server release
         run: npm run build:server
 
-      # build:server invokes Vite with its normal build flags. Rebuild Pages
-      # with its own maintenance flag so stale maintenance chunks cannot leak
-      # into the default production tree, then emit final evidence from the
-      # exact tree uploaded to production CD.
       - name: Finalize Pages tree and release evidence
         run: |
           npm run build:pages
@@ -208,12 +476,145 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Playwright diagnostics
-        if: failure()
+  docs:
+    name: documentation checks
+    needs: prepare
+    if: needs.prepare.outputs.execution_mode == 'full' && needs.prepare.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Check documentation diff
+        env:
+          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
+        run: git diff --check "${BASE_SHA}...${GITHUB_SHA}"
+
+  verify:
+    name: verify
+    needs:
+      - prepare
+      - unit
+      - production-controls
+      - browser
+      - package
+      - docs
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check required CI lanes
+        env:
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          CONTROLS_RESULT: ${{ needs['production-controls'].result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+          EXECUTION_MODE: ${{ needs.prepare.outputs.execution_mode }}
+          DOCS_ONLY: ${{ needs.prepare.outputs.docs_only }}
+          RUN_CONTROLS: ${{ needs.prepare.outputs.run_controls }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PREPARE_RESULT" == success ]] || { echo "prepare did not succeed" >&2; exit 1; }
+          for result in "$UNIT_RESULT" "$CONTROLS_RESULT" "$BROWSER_RESULT" "$PACKAGE_RESULT" "$DOCS_RESULT"; do
+            [[ "$result" != failure && "$result" != cancelled ]] || { echo "a CI lane failed" >&2; exit 1; }
+          done
+          if [[ "$EXECUTION_MODE" == reuse ]]; then
+            [[ "$PACKAGE_RESULT" == success ]] || { echo "reused main CI still requires a package" >&2; exit 1; }
+          elif [[ "$DOCS_ONLY" == true ]]; then
+            [[ "$DOCS_RESULT" == success ]] || { echo "documentation checks did not succeed" >&2; exit 1; }
+          else
+            [[ "$UNIT_RESULT" == success ]] || { echo "unit regression lane did not succeed" >&2; exit 1; }
+            [[ "$BROWSER_RESULT" == success ]] || { echo "browser regression lane did not succeed" >&2; exit 1; }
+            [[ "$PACKAGE_RESULT" == success ]] || { echo "package lane did not succeed" >&2; exit 1; }
+            if [[ "$RUN_CONTROLS" == true ]]; then
+              [[ "$CONTROLS_RESULT" == success ]] || { echo "production controls lane did not succeed" >&2; exit 1; }
+            fi
+          fi
+          echo "CI lanes passed: execution_mode=$EXECUTION_MODE docs_only=$DOCS_ONLY run_controls=$RUN_CONTROLS"
+
+      - name: Write PR verification proof
+        if: github.event_name == 'pull_request' && needs.prepare.outputs.execution_mode == 'full'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          TREE_SHA: ${{ needs.prepare.outputs.tree_sha }}
+          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
+          WORKFLOW_FINGERPRINT: ${{ needs.prepare.outputs.workflow_fingerprint }}
+          LOCKFILE_FINGERPRINT: ${{ needs.prepare.outputs.lockfile_fingerprint }}
+          MATRIX_VERSION: ${{ needs.prepare.outputs.matrix_version }}
+          DOCS_ONLY: ${{ needs.prepare.outputs.docs_only }}
+          RUN_CONTROLS: ${{ needs.prepare.outputs.run_controls }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const runId = Number(process.env.GITHUB_RUN_ID);
+            const expectedJobs = process.env.DOCS_ONLY === "true"
+              ? ["documentation checks"]
+              : [
+                "unit (foundation)",
+                "unit (calculation)",
+                "unit (optimizer)",
+                "unit (integration)",
+                "browser (1/4)",
+                "browser (2/4)",
+                "browser (3/4)",
+                "browser (4/4)",
+                "package release",
+                ...(process.env.RUN_CONTROLS === "true" ? ["production controls"] : []),
+              ];
+            const jobs = await github.paginate(
+              github.rest.actions.listJobsForWorkflowRun,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: runId,
+                per_page: 100,
+              },
+            );
+            const jobByName = new Map(jobs.map(job => [job.name, job]));
+            const laneResults = expectedJobs.map(name => jobByName.get(name)).filter(Boolean);
+            const missingJobs = expectedJobs.filter(name => !jobByName.has(name));
+            const failedJobs = laneResults.filter(job => job.status !== "completed" || job.conclusion !== "success");
+            if (missingJobs.length > 0 || failedJobs.length > 0) {
+              const missing = missingJobs.length ? ` missing=${missingJobs.join(",")}` : "";
+              const failed = failedJobs.length ? ` failed=${failedJobs.map(job => `${job.name}:${job.conclusion ?? job.status}`).join(",")}` : "";
+              core.setFailed(`CI proof lanes are not complete.${missing}${failed}`);
+              return;
+            }
+            const proof = {
+              schemaVersion: 2,
+              workflow: "CI",
+              workflowFingerprint: process.env.WORKFLOW_FINGERPRINT,
+              lockfileFingerprint: process.env.LOCKFILE_FINGERPRINT,
+              matrixVersion: process.env.MATRIX_VERSION,
+              treeSha: process.env.TREE_SHA,
+              baseSha: process.env.BASE_SHA,
+              docsOnly: process.env.DOCS_ONLY === "true",
+              runControls: process.env.RUN_CONTROLS === "true",
+              runId: String(runId),
+              headSha: process.env.GITHUB_SHA,
+              jobResults: laneResults.map(job => ({
+                id: job.id,
+                name: job.name,
+                status: job.status,
+                conclusion: job.conclusion,
+              })),
+            };
+            fs.writeFileSync(
+              `${process.env.RUNNER_TEMP}/ci-proof.json`,
+              `${JSON.stringify(proof, null, 2)}\n`,
+              "utf8",
+            );
+
+      - name: Upload PR verification proof
+        if: github.event_name == 'pull_request' && needs.prepare.outputs.execution_mode == 'full'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-diagnostics-${{ github.run_id }}
-          path: |
-            output/playwright
-          if-no-files-found: ignore
+          name: ci-proof-v2-${{ needs.prepare.outputs.tree_sha }}-${{ needs.prepare.outputs.workflow_fingerprint }}-${{ needs.prepare.outputs.lockfile_fingerprint }}-${{ needs.prepare.outputs.matrix_version }}-d${{ needs.prepare.outputs.docs_only }}-c${{ needs.prepare.outputs.run_controls }}
+          path: ${{ runner.temp }}/ci-proof.json
+          if-no-files-found: error
           retention-days: 14

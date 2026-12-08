@@ -1,4 +1,4 @@
-export const ENKA_METADATA_COMMIT = "dc86b5dc06ad27d26c9a4df9f0b6ffd0417bf554"
+export const ENKA_METADATA_COMMIT = "20f2a252183db70a06bcd4efe80e3ec1e4a45492"
 
 export const SKILL_INDEX_TO_CATEGORY = Object.freeze({
   0: "basic",
