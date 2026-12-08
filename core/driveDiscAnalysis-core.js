@@ -345,24 +345,76 @@ export function analyzeDriveDiscStatDiffs(catalog, input = {}) {
     const substatDiffs = allowedSubStats
         .map(stat => {
             const step = Number(steps[stat])
+            const currentValue = Number(currentSubTotals.get(stat) ?? 0)
             const diff = scoreDiff(
                 panelCalculator,
                 cloneTotalsWithAddedStat(statTotals, stat, step),
                 setCounts,
                 baselineFinalDamage,
             )
+            const hasLastRoll = currentValue >= step - DIFF_EPSILON
+            let lastRollBaselineFinalDamage = null
+            let lastRollAbsoluteDiff = null
+            let lastRollRelativeDiff = null
+            if (hasLastRoll) {
+                const withoutLastDamage = finalDamage(scoreSummary(
+                    panelCalculator,
+                    cloneTotalsWithAddedStat(statTotals, stat, -step),
+                    setCounts,
+                ))
+                const rawLastAbs = baselineFinalDamage - withoutLastDamage
+                const cleanLastAbs = Math.abs(rawLastAbs) <= DIFF_EPSILON ? 0 : rawLastAbs
+                lastRollBaselineFinalDamage = rounded(withoutLastDamage)
+                lastRollAbsoluteDiff = rounded(cleanLastAbs)
+                lastRollRelativeDiff = withoutLastDamage > DIFF_EPSILON && cleanLastAbs !== 0
+                    ? rounded(cleanLastAbs / withoutLastDamage, 10)
+                    : 0
+            }
+
+            const hasForwardDiff = Math.abs(Number(diff.absoluteDiff ?? 0)) > DIFF_EPSILON
+            const hasLastDiff = hasLastRoll && Math.abs(Number(lastRollAbsoluteDiff ?? 0)) > DIFF_EPSILON
+            let hasCumulativeRelevance = false
+            if (!hasForwardDiff && !hasLastDiff && hasLastRoll && baselineFinalDamage > DIFF_EPSILON) {
+                const withoutAllDamage = finalDamage(scoreSummary(
+                    panelCalculator,
+                    cloneTotalsWithAddedStat(statTotals, stat, -currentValue),
+                    setCounts,
+                ))
+                hasCumulativeRelevance = Math.abs(baselineFinalDamage - withoutAllDamage) > DIFF_EPSILON
+                if (!hasCumulativeRelevance && stat === "critRate") {
+                    const baseCritRate = Number(baselineSummary?.panel?.critRate ?? 0)
+                    if (Number.isFinite(baseCritRate) && baseCritRate >= 1 - 1e-6) {
+                        const probeDrop = Math.max(50, baseCritRate * 100 - 50)
+                        const lowDamage = finalDamage(scoreSummary(
+                            panelCalculator,
+                            cloneTotalsWithAddedStat(statTotals, stat, -probeDrop),
+                            setCounts,
+                        ))
+                        hasCumulativeRelevance = Math.abs(baselineFinalDamage - lowDamage) > DIFF_EPSILON
+                    }
+                }
+            }
+
             return {
                 stat,
                 mode: statMode(stat),
-                currentValue: rounded(currentSubTotals.get(stat) ?? 0),
+                currentValue: rounded(currentValue),
+                currentRolls: step > 0 ? rounded(currentValue / step) : 0,
                 step,
                 addedValue: rounded(step),
                 ...diff,
+                hasLastRoll,
+                lastRollBaselineFinalDamage,
+                lastRollAbsoluteDiff,
+                lastRollRelativeDiff,
+                _relevant: hasForwardDiff || hasLastDiff || hasCumulativeRelevance,
             }
         })
-        .filter(item => Math.abs(Number(item.absoluteDiff ?? 0)) > DIFF_EPSILON)
+        .filter(item => item._relevant)
+        .map(({ _relevant, ...item }) => item)
         .sort((left, right) =>
             Number(right.absoluteDiff) - Number(left.absoluteDiff)
+            || Number(right.lastRollAbsoluteDiff ?? -Infinity) - Number(left.lastRollAbsoluteDiff ?? -Infinity)
             || String(left.stat).localeCompare(String(right.stat))
         )
 
