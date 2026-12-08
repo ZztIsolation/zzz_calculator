@@ -285,3 +285,68 @@ const sunbringerC6Baseline = calculateInCombatPanel(catalog, sunbringerC6Input)
 const sunbringerC6Diffs = analyzeDriveDiscStatDiffs(catalog, sunbringerC6Input)
 approx(sunbringerC6Diffs.baseline.finalDamage, finalDamage(sunbringerC6Baseline), "Sunbringer C6 analysis baseline must include cinemaLevel", 1e-3)
 assert.ok(sunbringerC6Diffs.baseline.finalDamage > sunbringerC0Diffs.baseline.finalDamage * 1.2, "Sunbringer C6 analysis baseline should reflect cinema bonuses")
+
+// Last-roll (-1 -> current, positive) vs next-roll (current -> +1) semantics
+const atkPctDiff = diffs.substatDiffs.find(item => item.stat === "atkPct")
+const atkFlatDiff = diffs.substatDiffs.find(item => item.stat === "atkFlat")
+approx(atkPctDiff?.currentRolls, 3, "Equipped ATK% diff should report current substat roll count")
+approx(atkFlatDiff?.currentRolls, 0, "Unequipped ATK flat diff should report 0 current substat rolls")
+assert.equal(atkPctDiff?.hasLastRoll, true, "Equipped ATK% should expose last-roll gain")
+assert.equal(atkFlatDiff?.hasLastRoll, false, "Unequipped ATK flat should not expose last-roll gain")
+assert.equal(atkFlatDiff?.lastRollAbsoluteDiff, null)
+assert.equal(atkFlatDiff?.lastRollRelativeDiff, null)
+const withoutOneAtkPctDiscs = JSON.parse(JSON.stringify(driveDiscs))
+withoutOneAtkPctDiscs[1].subStats = withoutOneAtkPctDiscs[1].subStats.filter(item => item.stat !== "atkPct")
+const withoutOneAtkPctBaseline = finalDamage(calculateInCombatPanel(catalog, {
+    ...payload,
+    driveDiscs: withoutOneAtkPctDiscs,
+}))
+approx(atkPctDiff.lastRollBaselineFinalDamage, withoutOneAtkPctBaseline, "Last-roll baseline matches recomputation without 1 roll", 1e-3)
+approx(atkPctDiff.lastRollAbsoluteDiff, diffs.baseline.finalDamage - withoutOneAtkPctBaseline, "Last-roll absolute gain is positive (current - withoutLast)", 1e-3)
+approx(atkPctDiff.lastRollRelativeDiff, (diffs.baseline.finalDamage - withoutOneAtkPctBaseline) / withoutOneAtkPctBaseline, "Last-roll relative gain uses withoutLast denominator", 1e-6)
+
+// Exactly capped CRIT Rate (100%): +1 is 0%, yet last roll (-1 -> current) stays positive and visible
+const neededTo100Crit = (1 - Number(diffs.baseline.panel.critRate)) * 100
+const exactCapDiscs = JSON.parse(JSON.stringify(driveDiscs))
+exactCapDiscs[3].subStats[0].value += Math.max(0, neededTo100Crit)
+const exactCapDiffs = analyzeDriveDiscStatDiffs(catalog, {
+    ...payload,
+    driveDiscs: exactCapDiscs,
+})
+const cappedCritDiff = exactCapDiffs.substatDiffs.find(item => item.stat === "critRate")
+assert.ok(cappedCritDiff, "100%-capped CRIT Rate must remain visible in substatDiffs")
+assert.equal(cappedCritDiff.absoluteDiff, 0, "+1 CRIT Rate at 100% cap gives 0 gain")
+assert.equal(cappedCritDiff.relativeDiff, 0)
+assert.equal(cappedCritDiff.hasLastRoll, true)
+assert.ok(cappedCritDiff.lastRollAbsoluteDiff > 0, "Last roll of 100%-capped CRIT Rate still shows positive gain")
+assert.ok(cappedCritDiff.lastRollRelativeDiff > 0, "Last roll relative gain of 100%-capped CRIT Rate is positive")
+
+// Overcapped by >1 full roll CRIT Rate: both last roll and +1 are 0%, yet CRIT Rate remains visible while unused stats stay hidden
+const overCapDiscs = JSON.parse(JSON.stringify(exactCapDiscs))
+overCapDiscs[3].subStats[0].value += 7.2
+overCapDiscs[0].subStats.push({ stat: "defFlat", value: 30 })
+const overCapDiffs = analyzeDriveDiscStatDiffs(catalog, {
+    ...payload,
+    driveDiscs: overCapDiscs,
+})
+const overCapCritDiff = overCapDiffs.substatDiffs.find(item => item.stat === "critRate")
+assert.ok(overCapCritDiff, "Overcapped CRIT Rate (>1 roll over cap) must remain visible with 0% / 0%")
+assert.equal(overCapCritDiff.absoluteDiff, 0)
+assert.equal(overCapCritDiff.lastRollAbsoluteDiff, 0)
+assert.equal(overCapCritDiff.lastRollRelativeDiff, 0)
+assert.equal(overCapDiffs.substatDiffs.some(item => item.stat === "defFlat"), false, "Irrelevant DEF flat must remain hidden")
+
+// Sunbringer near-200% sharp cap: +1 CR and +1 CD clip identically, while last-roll preserves true CR > CD ordering
+const sunNearCapDiscs = JSON.parse(JSON.stringify(sunbringerDiscs))
+const needSharpCR = (1.9858 - Number(sunbringerC0Diffs.baseline.panel.critRate)) * 100
+sunNearCapDiscs[0].subStats[0].value += Math.max(0, needSharpCR)
+const sunNearCapDiffs = analyzeDriveDiscStatDiffs(catalog, {
+    ...sunbringerBaseInput,
+    driveDiscs: sunNearCapDiscs,
+})
+const sunNearCR = sunNearCapDiffs.substatDiffs.find(item => item.stat === "critRate")
+const sunNearCD = sunNearCapDiffs.substatDiffs.find(item => item.stat === "critDmg")
+assert.ok(sunNearCR && sunNearCD, "Sunbringer near-cap diffs should keep CR and CD")
+approx(sunNearCR.relativeDiff, sunNearCD.relativeDiff, "+1 CR and +1 CD clip identically at 200% cap", 1e-6)
+assert.ok(sunNearCR.lastRollRelativeDiff > sunNearCD.lastRollRelativeDiff, "Last-roll gain restores CR > CD before 200% cap")
+approx(sunNearCD.lastRollAbsoluteDiff / sunNearCR.lastRollAbsoluteDiff, 0.7, "Last-roll absolute gain ratio CD/CR stays exact 0.7", 1e-4)

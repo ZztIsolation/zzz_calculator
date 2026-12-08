@@ -11,6 +11,10 @@ import { formatNumber, formatPercent, statLabel } from "@/utils/format"
 
 type AnalysisView = "diff" | "substats" | "gains"
 type GainDisplayMode = "cumulative" | "marginal"
+type SubstatDiffBarMode = "last" | "next"
+
+const PAIRED_PCT_STATS = new Set(["hpPct", "atkPct", "defPct"])
+const PAIRED_FLAT_STATS = new Set(["hpFlat", "atkFlat", "defFlat"])
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -41,6 +45,7 @@ const CHART_COLORS = [
 
 const activeView = ref<AnalysisView>("diff")
 const gainDisplayMode = ref<GainDisplayMode>("cumulative")
+const substatDiffBarMode = ref<SubstatDiffBarMode>("last")
 const analysisData = ref<any>(null)
 const analysisError = ref("")
 
@@ -55,31 +60,73 @@ const gainModeTabs: Array<{ label: string, value: GainDisplayMode }> = [
   { label: "边际收益", value: "marginal" },
 ]
 
+const substatDiffBarTabs: Array<{ label: string, value: SubstatDiffBarMode }> = [
+  { label: "当前最后一条", value: "last" },
+  { label: "新增一条", value: "next" },
+]
+
 const driveDiscCount = computed(() => Array.isArray(props.input?.driveDiscs) ? props.input.driveDiscs.length : 0)
-const substatRows = computed(() => analysisData.value?.substats?.stats ?? [])
+const substatRows = computed(() => (analysisData.value?.substats?.stats ?? []).map((item: any) => ({
+  ...item,
+  label: substatDisplayName(item.stat, item.mode),
+})))
 const substatDiffRows = computed(() => analysisData.value?.diffs?.substatDiffs ?? [])
-// 条形图：按“新增一条”的伤害提升排序；没有提升的词条条长为 0
+const hasAnyLastRoll = computed(() => substatDiffRows.value.some((item: any) => hasLastRollData(item)))
+const effectiveSubstatBarMode = computed<SubstatDiffBarMode>(() =>
+  substatDiffBarMode.value === "last" && hasAnyLastRoll.value ? "last" : "next",
+)
+// 条形图：支持在“当前最后一条”与“新增一条”之间切换，均按正向提升排序且常驻显示数值
 const substatGainBars = computed(() => {
-  const rows = [...substatDiffRows.value]
-    .map((item: any) => ({ ...item, gain: Math.max(0, Number(item.relativeDiff) || 0) }))
+  const mode = effectiveSubstatBarMode.value
+  const sourceRows = mode === "last"
+    ? substatDiffRows.value.filter((item: any) => hasLastRollData(item))
+    : substatDiffRows.value
+  const rows = sourceRows
+    .map((item: any) => {
+      const barAbsoluteDiff = mode === "last" ? Number(item.lastRollAbsoluteDiff ?? 0) : Number(item.absoluteDiff ?? 0)
+      const barRelativeDiff = mode === "last" ? Number(item.lastRollRelativeDiff ?? 0) : Number(item.relativeDiff ?? 0)
+      return {
+        ...item,
+        barAbsoluteDiff,
+        barRelativeDiff,
+        gain: Math.max(0, barRelativeDiff || 0),
+      }
+    })
     .sort((left: any, right: any) => right.gain - left.gain || String(left.stat).localeCompare(String(right.stat), "zh-CN"))
   const max = Math.max(0, ...rows.map((item: any) => item.gain))
-  // 百分比与固定值同名（如攻击力）时补上区分，条形图没有“当前值”列可供辨认
-  const nameCounts = new Map<string, number>()
-  for (const item of rows) nameCounts.set(statName(item.stat), (nameCounts.get(statName(item.stat)) ?? 0) + 1)
-  return rows.map((item: any, index: number) => {
-    const name = statName(item.stat)
-    const label = (nameCounts.get(name) ?? 0) > 1 ? `${name}${item.mode === "pct" ? "%" : "（固定）"}` : name
-    return {
+  return rows.map((item: any, index: number) => ({
+    ...item,
+    label: substatDisplayName(item.stat, item.mode),
+    best: index === 0 && item.gain > 0,
+    width: max > 0 ? `${(item.gain / max) * 100}%` : "0%",
+  }))
+})
+const substatDiffTableRows = computed(() => {
+  const mode = effectiveSubstatBarMode.value
+  return [...substatDiffRows.value]
+    .map((item: any) => ({
       ...item,
-      label,
-      best: index === 0 && item.gain > 0,
-      width: max > 0 ? `${(item.gain / max) * 100}%` : "0%",
-    }
-  })
+      label: substatDisplayName(item.stat, item.mode),
+      currentRollsText: rollsText(item),
+      hasLastRollDisplay: hasLastRollData(item),
+    }))
+    .sort((left: any, right: any) => {
+      if (mode === "last") {
+        const leftLast = left.hasLastRollDisplay ? Number(left.lastRollRelativeDiff ?? 0) : -Infinity
+        const rightLast = right.hasLastRollDisplay ? Number(right.lastRollRelativeDiff ?? 0) : -Infinity
+        return rightLast - leftLast
+          || Number(right.relativeDiff ?? 0) - Number(left.relativeDiff ?? 0)
+          || String(left.stat).localeCompare(String(right.stat), "zh-CN")
+      }
+      return Number(right.relativeDiff ?? 0) - Number(left.relativeDiff ?? 0)
+        || (right.hasLastRollDisplay ? Number(right.lastRollRelativeDiff ?? 0) : -Infinity)
+          - (left.hasLastRollDisplay ? Number(left.lastRollRelativeDiff ?? 0) : -Infinity)
+        || String(left.stat).localeCompare(String(right.stat), "zh-CN")
+    })
 })
 const mainStatSlots = computed<any[]>(() => (Object.values(analysisData.value?.diffs?.mainStatDiffsBySlot ?? {}) as any[])
   .sort((left: any, right: any) => Number(left.slot) - Number(right.slot)))
+// 替换参考：只展示正收益替换并按提升幅度降序，避免把无效降伤替换混在列表中
 const replacementRows = computed(() => (analysisData.value?.diffs?.substatReplacements ?? [])
   .map((row: any) => {
     const best = [...(row.candidates ?? [])]
@@ -87,9 +134,17 @@ const replacementRows = computed(() => (analysisData.value?.diffs?.substatReplac
       .sort((left: any, right: any) =>
         Number(right.absoluteDiff ?? 0) - Number(left.absoluteDiff ?? 0)
         || String(left.stat).localeCompare(String(right.stat), "zh-CN"))[0]
-    return { ...row, best }
+    return {
+      ...row,
+      label: substatDisplayName(row.stat, row.mode),
+      best: best ? { ...best, label: substatDisplayName(best.stat, best.mode) } : null,
+    }
   })
-  .filter((row: any) => row.best))
+  .filter((row: any) => row.best && Number(row.best.absoluteDiff ?? 0) > 1e-9)
+  .sort((left: any, right: any) =>
+    Number(right.best.relativeDiff ?? 0) - Number(left.best.relativeDiff ?? 0)
+    || Number(right.best.absoluteDiff ?? 0) - Number(left.best.absoluteDiff ?? 0)
+    || String(left.stat).localeCompare(String(right.stat), "zh-CN")))
 
 const chartSize = {
   width: 760,
@@ -107,6 +162,7 @@ const gainSeries = computed(() => {
       const points = pointsWithMarginalGains(item.points ?? [], baseline)
       return {
         ...item,
+        label: substatDisplayName(item.stat, item.mode),
         points,
         color: CHART_COLORS[index % CHART_COLORS.length],
         oneRoll: points[0] ?? null,
@@ -137,8 +193,6 @@ const chartRollTicks = computed(() => Array.from({ length: chartMaxRoll.value },
     x: chartX(roll),
   }
 }))
-const oneRollGainTotal = computed(() => gainSeries.value.reduce((sum: number, item: any) =>
-  sum + Math.max(0, gainPointValue(item.oneRoll)), 0))
 const lastGainRoll = computed(() => Math.max(1, ...gainSeries.value.flatMap((item: any) =>
   (item.points ?? []).map((point: any) => Number(point.rolls ?? 1)))))
 
@@ -146,6 +200,7 @@ watch(() => props.show, visible => {
   if (visible) {
     activeView.value = "diff"
     gainDisplayMode.value = "cumulative"
+    substatDiffBarMode.value = "last"
     refreshAnalysis()
   }
 }, { immediate: true })
@@ -187,12 +242,64 @@ function statName(stat: string) {
   return statLabel(stat, props.meta)
 }
 
+function substatDisplayName(stat: string, mode = "") {
+  const name = statName(stat)
+  if (PAIRED_PCT_STATS.has(stat)) {
+    return name.endsWith("%") ? name : `${name}%`
+  }
+  if (PAIRED_FLAT_STATS.has(stat)) {
+    return name.endsWith("（固定）") ? name : `${name}（固定）`
+  }
+  if (mode === "pct" && (name === "攻击力" || name === "防御力" || name === "生命值")) {
+    return `${name}%`
+  }
+  return name
+}
+
+function hasLastRollData(item: any) {
+  return Boolean(item?.hasLastRoll)
+    && item?.lastRollRelativeDiff !== null
+    && item?.lastRollRelativeDiff !== undefined
+    && Number.isFinite(Number(item.lastRollRelativeDiff))
+}
+
+function rollsValue(item: any) {
+  if (item?.currentRolls !== undefined && item?.currentRolls !== null && Number.isFinite(Number(item.currentRolls))) {
+    return Number(item.currentRolls)
+  }
+  const step = Number(item?.step ?? item?.addedValue ?? 0)
+  const current = Number(item?.currentValue ?? 0)
+  if (Number.isFinite(step) && step > 0 && Number.isFinite(current)) {
+    return current / step
+  }
+  return 0
+}
+
+function rollsText(item: any) {
+  return numberText(rollsValue(item), 2)
+}
+
 function numberText(value: unknown, digits = 3) {
   return formatNumber(value, digits)
 }
 
 function percentText(value: unknown, digits = 3) {
   return formatPercent(value, digits)
+}
+
+function fixedPercentText(value: unknown, digits = 3) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) {
+    return "-"
+  }
+  if (Math.abs(number) < 1e-12) {
+    return "0%"
+  }
+  const formatted = new Intl.NumberFormat("zh-CN", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(number * 100)
+  return `${formatted}%`
 }
 
 function signedNumberText(value: unknown, digits = 0) {
@@ -214,7 +321,7 @@ function signedPercentText(value: unknown, digits = 3) {
   if (Math.abs(number) < 1e-12) {
     return "0%"
   }
-  return `${number > 0 ? "+" : "-"}${percentText(Math.abs(number), digits)}`
+  return `${number > 0 ? "+" : "-"}${fixedPercentText(Math.abs(number), digits)}`
 }
 
 function storedValue(stat: string, value: unknown, mode = "") {
@@ -238,19 +345,11 @@ function substatBarWidth(item: any) {
   return `${Math.max(2, Math.min(100, width))}%`
 }
 
-function slotSourceText(source: string) {
-  return source === "preferredDriveDiscs" ? "角色优先配置" : "槽位可选池"
-}
-
 function currentMainStatText(current: any) {
   if (!current) {
     return "未选择"
   }
-  return `${statName(current.stat)} ${storedValue(current.stat, current.value, current.mode)}`
-}
-
-function gainModeLabel(mode = gainDisplayMode.value) {
-  return mode === "marginal" ? "边际收益" : "累计提升"
+  return `${substatDisplayName(current.stat, current.mode)} ${storedValue(current.stat, current.value, current.mode)}`
 }
 
 function gainPointValue(point: any, mode = gainDisplayMode.value) {
@@ -292,14 +391,6 @@ function seriesPoints(item: any) {
     .join(" ")
 }
 
-function oneRollBarWidth(item: any) {
-  const total = oneRollGainTotal.value
-  if (total <= 0) {
-    return "0%"
-  }
-  return `${Math.max(2, (Math.max(0, gainPointValue(item.oneRoll)) / total) * 100)}%`
-}
-
 function lastPoint(item: any) {
   const points = item?.points ?? []
   return points[points.length - 1] ?? null
@@ -335,7 +426,7 @@ function lastPoint(item: any) {
         <template v-else>
           <div class="analysis-bar-list">
             <div v-for="(item, index) in substatRows" :key="item.stat" class="analysis-bar-row">
-              <span>{{ statName(item.stat) }}</span>
+              <span>{{ item.label }}</span>
               <div class="analysis-bar-track">
                 <div
                   class="analysis-bar-fill"
@@ -351,18 +442,16 @@ function lastPoint(item: any) {
               <thead>
                 <tr>
                   <th>词条</th>
-                  <th>当前值</th>
-                  <th>单词条值</th>
-                  <th>有效词条</th>
+                  <th>当前词条数</th>
+                  <th>累计数值</th>
                   <th>出现次数</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="item in substatRows" :key="item.stat">
-                  <td>{{ statName(item.stat) }}</td>
+                  <td>{{ item.label }}</td>
+                  <td class="num">{{ numberText(item.effectiveRolls, 2) }}</td>
                   <td class="num">{{ storedValue(item.stat, item.value, item.mode) }}</td>
-                  <td class="num">{{ storedValue(item.stat, item.step, item.mode) }}</td>
-                  <td class="num">{{ numberText(item.effectiveRolls, 3) }}</td>
                   <td class="num">{{ item.occurrenceCount ?? 0 }}</td>
                 </tr>
               </tbody>
@@ -416,19 +505,8 @@ function lastPoint(item: any) {
 
           <div class="analysis-legend">
             <span v-for="item in gainSeries" :key="item.stat">
-              <i :style="{ background: item.color }"></i>{{ statName(item.stat) }}
+              <i :style="{ background: item.color }"></i>{{ item.label }}
             </span>
-          </div>
-
-          <div class="analysis-bar-list">
-            <h3>下一条{{ gainModeLabel() }}</h3>
-            <div v-for="item in gainSeries" :key="item.stat" class="analysis-bar-row">
-              <span>{{ statName(item.stat) }}</span>
-              <div class="analysis-bar-track">
-                <div class="analysis-bar-fill" :style="{ width: oneRollBarWidth(item), background: item.color }"></div>
-              </div>
-              <strong>{{ percentText(gainPointValue(item.oneRoll), 3) }}</strong>
-            </div>
           </div>
 
           <div class="analysis-table-wrap">
@@ -436,20 +514,16 @@ function lastPoint(item: any) {
               <thead>
                 <tr>
                   <th>词条</th>
-                  <th>单词条值</th>
                   <th>{{ gainDisplayMode === "marginal" ? "第1条边际收益" : "1 词条提升" }}</th>
                   <th>{{ gainDisplayMode === "marginal" ? `第${lastGainRoll}条边际收益` : `${lastGainRoll} 词条提升` }}</th>
-                  <th>1 词条伤害</th>
-                  <th>1 词条差值</th>
+                  <th>1 词条伤害差值</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="item in gainSeries" :key="item.stat">
-                  <td>{{ statName(item.stat) }}</td>
-                  <td class="num">{{ storedValue(item.stat, item.step, item.mode) }}</td>
-                  <td class="num">{{ percentText(gainPointValue(item.oneRoll), 3) }}</td>
-                  <td class="num">{{ percentText(gainPointValue(lastPoint(item)), 3) }}</td>
-                  <td class="num">{{ numberText(item.oneRoll?.finalDamage, 3) }}</td>
+                  <td>{{ item.label }}</td>
+                  <td class="num">{{ fixedPercentText(gainPointValue(item.oneRoll), 3) }}</td>
+                  <td class="num">{{ fixedPercentText(gainPointValue(lastPoint(item)), 3) }}</td>
                   <td class="num">{{ signedNumberText(gainPointAbsoluteValue(item.oneRoll)) }}</td>
                 </tr>
               </tbody>
@@ -460,45 +534,67 @@ function lastPoint(item: any) {
 
       <template v-else>
         <section class="analysis-section">
-          <h3>副词条差异计算</h3>
+          <div class="analysis-section-head">
+            <h3>副词条差异计算</h3>
+            <div v-if="substatDiffRows.length" class="toolbar" data-testid="substat-diff-mode-toggle">
+              <NButton
+                v-for="mode in substatDiffBarTabs"
+                :key="mode.value"
+                size="tiny"
+                :disabled="mode.value === 'last' && !hasAnyLastRoll"
+                :type="effectiveSubstatBarMode === mode.value ? 'primary' : 'default'"
+                @click="substatDiffBarMode = mode.value"
+              >
+                {{ mode.label }}
+              </NButton>
+            </div>
+          </div>
           <div v-if="!substatDiffRows.length" class="empty-state compact">当前伤害目标下没有可见的副词条边际收益。</div>
           <figure v-if="substatGainBars.length" class="gain-bars" data-testid="substat-gain-bars">
-            <figcaption>每加一条副词条带来的伤害提升（悬停或聚焦查看数值，精确数值见下表）</figcaption>
-            <ol aria-label="每加一条副词条的伤害提升排名">
+            <ol :aria-label="effectiveSubstatBarMode === 'last' ? '当前最后一条副词条的伤害提升排名' : '每加一条副词条的伤害提升排名'">
               <li
                 v-for="item in substatGainBars"
                 :key="item.stat"
                 class="gain-bar-row"
                 :class="{ 'is-best': item.best }"
                 tabindex="0"
-                :aria-label="`${item.label}：伤害 ${signedNumberText(item.absoluteDiff)}（${signedPercentText(item.relativeDiff, 3)}）`"
+                :aria-label="`${item.label}：伤害 ${signedNumberText(item.barAbsoluteDiff)}（${signedPercentText(item.barRelativeDiff, 3)}）`"
               >
                 <span class="gain-bar-name">{{ item.label }}</span>
                 <span class="gain-bar-track">
                   <span class="gain-bar-fill" :style="{ width: item.width }"></span>
-                  <span class="gain-bar-value num">{{ signedPercentText(item.relativeDiff, 3) }}</span>
                 </span>
+                <span class="gain-bar-value num">{{ signedPercentText(item.barRelativeDiff, 3) }}</span>
               </li>
             </ol>
           </figure>
-          <div v-if="substatDiffRows.length" class="analysis-table-wrap">
+          <div v-if="substatDiffTableRows.length" class="analysis-table-wrap">
             <table class="data-table analysis-table">
               <thead>
                 <tr>
                   <th>候选副词条</th>
-                  <th>当前值</th>
+                  <th>当前词条数</th>
+                  <th>当前最后一条</th>
                   <th>新增一条</th>
-                  <th>伤害差值</th>
-                  <th>百分比差值</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="item in substatDiffRows" :key="item.stat">
-                  <td>{{ statName(item.stat) }}</td>
-                  <td class="num">{{ storedValue(item.stat, item.currentValue, item.mode) }}</td>
-                  <td class="num">{{ storedValue(item.stat, item.addedValue, item.mode) }}</td>
-                  <td class="num analysis-diff-cell" :class="diffTone(item.absoluteDiff)">{{ signedNumberText(item.absoluteDiff) }}</td>
-                  <td class="num analysis-diff-cell" :class="diffTone(item.relativeDiff)">{{ signedPercentText(item.relativeDiff, 3) }}</td>
+                <tr v-for="item in substatDiffTableRows" :key="item.stat">
+                  <td>{{ item.label }}</td>
+                  <td class="num" :title="storedValue(item.stat, item.currentValue, item.mode)">{{ item.currentRollsText }}</td>
+                  <td class="num">
+                    <span v-if="item.hasLastRollDisplay" class="analysis-diff-pair">
+                      <span class="analysis-diff-cell" :class="diffTone(item.lastRollRelativeDiff)">{{ signedPercentText(item.lastRollRelativeDiff, 3) }}</span>
+                      <small class="analysis-diff-abs">{{ signedNumberText(item.lastRollAbsoluteDiff) }}</small>
+                    </span>
+                    <span v-else class="analysis-diff-cell neutral">-</span>
+                  </td>
+                  <td class="num">
+                    <span class="analysis-diff-pair">
+                      <span class="analysis-diff-cell" :class="diffTone(item.relativeDiff)">{{ signedPercentText(item.relativeDiff, 3) }}</span>
+                      <small class="analysis-diff-abs">{{ signedNumberText(item.absoluteDiff) }}</small>
+                    </span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -511,22 +607,21 @@ function lastPoint(item: any) {
             <table class="data-table analysis-table">
               <thead>
                 <tr>
-                  <th>当前词条</th>
-                  <th>移除一条</th>
+                  <th>已有词条</th>
                   <th>最优替换</th>
-                  <th>新增一条</th>
-                  <th>伤害差值</th>
-                  <th>百分比差值</th>
+                  <th>替换收益</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="item in replacementRows" :key="item.stat">
-                  <td>{{ statName(item.stat) }}</td>
-                  <td class="num">{{ storedValue(item.stat, item.removedValue, item.mode) }}</td>
-                  <td>{{ statName(item.best.stat) }}</td>
-                  <td class="num">{{ storedValue(item.best.stat, item.best.addedValue, item.best.mode) }}</td>
-                  <td class="num analysis-diff-cell" :class="diffTone(item.best.absoluteDiff)">{{ signedNumberText(item.best.absoluteDiff) }}</td>
-                  <td class="num analysis-diff-cell" :class="diffTone(item.best.relativeDiff)">{{ signedPercentText(item.best.relativeDiff, 3) }}</td>
+                  <td>{{ item.label }}</td>
+                  <td>{{ item.best.label }}</td>
+                  <td class="num">
+                    <span class="analysis-diff-pair">
+                      <span class="analysis-diff-cell" :class="diffTone(item.best.relativeDiff)">{{ signedPercentText(item.best.relativeDiff, 3) }}</span>
+                      <small class="analysis-diff-abs">{{ signedNumberText(item.best.absoluteDiff) }}</small>
+                    </span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -541,7 +636,6 @@ function lastPoint(item: any) {
               <div class="analysis-slot-head">
                 <strong>{{ slot.slot }}号位</strong>
                 <span>当前：{{ currentMainStatText(slot.current) }}</span>
-                <em>{{ slotSourceText(slot.source) }}</em>
               </div>
               <div v-if="!(slot.candidates ?? []).length" class="empty-state compact">当前主词条已经是该槽位唯一候选。</div>
               <div v-else class="analysis-table-wrap analysis-slot-table-wrap">
@@ -549,17 +643,18 @@ function lastPoint(item: any) {
                   <thead>
                     <tr>
                       <th>替换为</th>
-                      <th>候选数值</th>
-                      <th>伤害差值</th>
-                      <th>百分比差值</th>
+                      <th>替换收益</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr v-for="item in slot.candidates" :key="item.stat">
-                      <td data-label="替换为">{{ statName(item.stat) }}</td>
-                      <td class="num" data-label="候选数值">{{ storedValue(item.stat, item.value, item.mode) }}</td>
-                      <td class="num analysis-diff-cell" data-label="伤害差值" :class="diffTone(item.absoluteDiff)">{{ signedNumberText(item.absoluteDiff) }}</td>
-                      <td class="num analysis-diff-cell" data-label="百分比差值" :class="diffTone(item.relativeDiff)">{{ signedPercentText(item.relativeDiff, 3) }}</td>
+                      <td data-label="替换为">{{ substatDisplayName(item.stat, item.mode) }}</td>
+                      <td class="num" data-label="替换收益">
+                        <span class="analysis-diff-pair">
+                          <span class="analysis-diff-cell" :class="diffTone(item.relativeDiff)">{{ signedPercentText(item.relativeDiff, 3) }}</span>
+                          <small class="analysis-diff-abs">{{ signedNumberText(item.absoluteDiff) }}</small>
+                        </span>
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -574,6 +669,7 @@ function lastPoint(item: any) {
 
 <style scoped>
 .drive-disc-analysis {
+  grid-template-columns: minmax(0, 1fr);
   max-height: min(calc(100dvh - 120px), 820px);
   overflow: auto;
   padding-right: 2px;
@@ -593,12 +689,7 @@ function lastPoint(item: any) {
 .gain-bars {
   display: grid;
   gap: 8px;
-  margin: 0 0 12px;
-}
-
-.gain-bars figcaption {
-  color: var(--app-muted);
-  font-size: 12px;
+  margin: 0 0 8px;
 }
 
 .gain-bars ol {
@@ -611,7 +702,7 @@ function lastPoint(item: any) {
 
 .gain-bar-row {
   display: grid;
-  grid-template-columns: minmax(64px, 120px) minmax(0, 1fr);
+  grid-template-columns: minmax(76px, 120px) minmax(0, 1fr) minmax(68px, auto);
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -638,12 +729,11 @@ function lastPoint(item: any) {
   overflow-wrap: anywhere;
 }
 
-/* 条从左侧基线长出：基线端方角、末端 4px 圆角，粗细 14px */
+/* 条从左侧基线长出：基线端方角、末端 4px 圆角，粗细 14px；轨道与数值分列避免宽度裁切失真 */
 .gain-bar-track {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
   height: 22px;
   border-left: 1px solid var(--app-border-strong);
@@ -652,46 +742,48 @@ function lastPoint(item: any) {
 .gain-bar-fill {
   flex: 0 0 auto;
   height: 14px;
-  max-width: calc(100% - 72px);
+  max-width: 100%;
   border-radius: 0 4px 4px 0;
   background: var(--app-blue);
 }
 
-/* 只给最大的一条常驻数值，其余在悬停或聚焦时显示 */
 .gain-bar-value {
-  flex: 0 0 auto;
-  color: var(--app-text);
+  color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 700;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
-.gain-bar-row.is-best .gain-bar-value,
-.gain-bar-row:hover .gain-bar-value,
-.gain-bar-row:focus-visible .gain-bar-value {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gain-bar-value {
-    transition: none;
-  }
+.gain-bar-row.is-best .gain-bar-value {
+  color: var(--app-text);
+  font-weight: 750;
 }
 
 .analysis-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
 }
 
-.analysis-section h3,
-.analysis-bar-list h3 {
+.analysis-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.analysis-section h3 {
   margin: 0;
   font-size: 14px;
   font-weight: 750;
 }
 
 .analysis-table-wrap {
+  min-width: 0;
   max-width: 100%;
   overflow: auto;
   border: 1px solid var(--app-border);
@@ -701,6 +793,17 @@ function lastPoint(item: any) {
 .analysis-table th,
 .analysis-table td {
   white-space: nowrap;
+}
+
+.analysis-diff-pair {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.analysis-diff-cell {
+  font-variant-numeric: tabular-nums;
 }
 
 .analysis-diff-cell.positive {
@@ -715,6 +818,13 @@ function lastPoint(item: any) {
 
 .analysis-diff-cell.neutral {
   color: var(--app-muted);
+}
+
+.analysis-diff-abs {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .analysis-bar-list {
@@ -822,7 +932,7 @@ function lastPoint(item: any) {
 }
 
 .analysis-slot-grid {
-  --ui-field-min: 360px;
+  --ui-field-min: 320px;
   gap: 12px;
 }
 
@@ -838,8 +948,11 @@ function lastPoint(item: any) {
 }
 
 .analysis-slot-head {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
   min-width: 0;
 }
 
@@ -848,17 +961,10 @@ function lastPoint(item: any) {
 }
 
 .analysis-slot-head span {
-  color: var(--app-text);
+  color: var(--app-text-secondary);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 650;
   overflow-wrap: anywhere;
-}
-
-.analysis-slot-head em {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 700;
 }
 
 .analysis-slot-table-wrap {
@@ -871,7 +977,7 @@ function lastPoint(item: any) {
 
 .analysis-slot-table th,
 .analysis-slot-table td {
-  padding: 9px 8px;
+  padding: 9px 10px;
 }
 
 .analysis-slot-table th {
@@ -880,24 +986,21 @@ function lastPoint(item: any) {
 }
 
 .analysis-slot-table th:nth-child(1) {
-  width: 30%;
+  width: 44%;
 }
 
 .analysis-slot-table th:nth-child(2) {
-  width: 20%;
-}
-
-.analysis-slot-table th:nth-child(3) {
-  width: 28%;
-}
-
-.analysis-slot-table th:nth-child(4) {
-  width: 22%;
+  width: 56%;
 }
 
 .analysis-slot-table td:first-child {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.analysis-slot-table .analysis-diff-pair {
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }
 
 .empty-state.compact {
@@ -937,8 +1040,9 @@ function lastPoint(item: any) {
 
   .analysis-slot-table tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
     padding: 10px;
     border-bottom: 1px solid var(--app-border);
   }
@@ -949,7 +1053,7 @@ function lastPoint(item: any) {
 
   .analysis-slot-table td {
     display: grid;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
     padding: 0;
     border-bottom: 0;
@@ -964,6 +1068,10 @@ function lastPoint(item: any) {
     color: var(--app-muted);
     font-size: 11px;
     font-weight: 700;
+  }
+
+  .analysis-slot-table .analysis-diff-pair {
+    justify-content: flex-start;
   }
 }
 </style>
