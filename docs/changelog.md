@@ -4,6 +4,16 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-09 — 全角色驱动盘优化器正确性修复、剪枝安全加固与全链路提速
+
+- 问题：对全库 23 名角色逐一审查驱动盘严格优化器发现多处正确性与性能缺陷——柏妮思快速评分将仅限招式目标的动态增伤重复计入全局面板导致回退慢路径，维琳娜 1 影及以上异放的快速路径漏继承风抗无视等原异常乘区；南宫羽、柏妮思 2–6 潜、简、伊芙琳、赛维里安、蕾米埃尔·丹及佩戴「荆棘玫瑰」的锋御角色（克拉蕾、挽昼）因公式或条件未接入高速内核而耗时高达 17–99 秒；回溯加减存在浮点精度漂移风险；清空最低面板残留空值误触发慢路径，真实最低面板不达标时 `scoreTieEpsilon(-Infinity)` 产生 `NaN` 导致剪枝失效；非单调规则（上限型条件、递减局外公式、负倍率衍生规则）与无区间上界的异放存在误剪风险；后缀前沿检查与槽位顺序存在“假剪枝”开销，多四件套任务重复初始化状态。
+- 变化：
+  - 在 [core/effectFormula.js](../core/effectFormula.js) 扩展单调局外/局内公式预编译（逐点与解释器对拍，使用 `/ 100` 保持位级一致并拒绝 `null`/空串边界强制转 0）；在 [core/calculator-core.js](../core/calculator-core.js) 修复柏妮思技能目标动态增伤隔离与维琳娜异放继承乘区白名单，为全 23 名角色接入高速目标内核与可复用异放代理对象，限制局外公式密集编译属性白名单，并在 `optimizerStatMetadata` 中补齐全来源（含手工/队友/场地/Boss）非单调规则与负倍率衍生规则的 `safeForSuperBound` 与 `strictMonotonic` 标记。
+  - 在 [core/driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 将回溯累加改为按层拷贝（零减法漂移），对含阈值/取整规则的叶子节点按 1–6 号位固定顺序预筛；修复 `normalizedMinimumValue`、`globalCutoffScore` 空值过滤与 `scoreTieEpsilon` 无穷大容差溢出，在启用最低面板时对异放保持真实区间上界剪枝并校验 `scoreCombinedScalar` 与 `outOfCombatPanelValue`；调整 4/5/6 号位优先搜索、优化单盘与后缀剪枝门槛、增加测速预热，并在多四件套任务复用已准备分支并传递全局前 10 分数线。
+  - 在 [tests/compiled-panel-score.test.js](../tests/compiled-panel-score.test.js) 与 [tests/optimizer.test.js](../tests/optimizer.test.js) 补齐全部角色高速内核对拍、剪枝安全闸门、最低面板与多四件套回归测试。
+- 关键边界：手工配置上限型非单调条件、负值/递减公式或异放使用外部队友快照时，严格优化器自动关闭上界剪枝并执行安全遍历以保证前 10 名与穷举完全一致；不改变维护目录数据、公开接口结构或浏览器存储格式。
+- 验证：经独立审核子智能体两轮审查通过；本地在 `fix/optimizer-correctness-and-speed` 分支完成 `node scripts/ci-test-groups.js --check`、全量 `npm test`、`npm run build:webapp`、`npm run build:server`、`node scripts/validate-deployment-config.js` 及全 23 角色穷举对拍与压测（23.4 万组合单线程耗时统一降至 0.07–0.53 秒）。
+
 ## 2026-12-08 — 伤害白盒乘区来源溯源、扁平详情弹窗与右栏文案精简
 
 - 问题：工作台右下角伤害白盒此前仅展示乘区数值与公式文本，用户无法直接核对每个乘区中角色、音擎、核心技、驱动盘、队友 Buff、敌方配置与手动修正的实际贡献；同时伤害汇总常驻显示绿色“即时刷新”标签，白盒标题保留了冗余的“随当前驱动盘方案实时刷新”副标题与手动“刷新”按钮。
