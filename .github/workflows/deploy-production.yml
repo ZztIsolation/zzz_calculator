@@ -619,7 +619,7 @@ jobs:
       ((needs.preflight.outputs.mode == 'audit' && needs.validation.result == 'skipped') ||
        (needs.preflight.outputs.mode != 'audit' && needs.validation.result == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     outputs:
       deployment_status: ${{ steps.completion.outputs.status }}
     environment:
@@ -946,7 +946,7 @@ jobs:
             return "$status"
           }
 
-          ssh_opts=(-i "$key_file" -o BatchMode=yes -o ConnectTimeout=10 -o ConnectionAttempts=1 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" -o RequestTTY=no -o ForwardAgent=no -o ClearAllForwardings=yes)
+          ssh_opts=(-i "$key_file" -o BatchMode=yes -o Compression=no -o ConnectTimeout=10 -o ConnectionAttempts=1 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" -o RequestTTY=no -o ForwardAgent=no -o ClearAllForwardings=yes)
 
           assert_deploy_current "before first SSH/SCP"
           if [[ "$CANDIDATE_MODE" == "audit" ]]; then
@@ -972,7 +972,7 @@ jobs:
           remote_evidence_name="${evidence_name}.part"
           remote_archive="/var/lib/zzz-calculator-deploy/incoming/${remote_archive_name}"
           remote_evidence="/var/lib/zzz-calculator-deploy/incoming/${remote_evidence_name}"
-          run_bounded_phase upload-archive 300 scp -O "${ssh_opts[@]}" "$ARCHIVE" "$PROD_USER@$PROD_HOST:$remote_archive"
+          run_bounded_phase upload-archive 900 scp -O "${ssh_opts[@]}" "$ARCHIVE" "$PROD_USER@$PROD_HOST:$remote_archive"
           run_bounded_phase upload-evidence 30 scp -O "${ssh_opts[@]}" "$EVIDENCE" "$PROD_USER@$PROD_HOST:$remote_evidence"
 
           if [[ "$CANDIDATE_MODE" == "dry-run" ]]; then

@@ -39,10 +39,27 @@ await rm(artifactPath, { force: true })
 await rm(evidencePath, { force: true })
 await mkdir(stagingDir, { recursive: true })
 
+// Exclude duplicate frontend source assets (already built into dist/pages/assets/)
+// and repository-only trees not used by production runtime or isolated storage roundtrip.
+// Keep webapp/package.json, webapp/package-lock.json, and scripts/ for CI validation.
+const SERVER_RELEASE_EXCLUDED_PREFIXES = [
+    "webapp/public/",
+    "webapp/src/",
+    "webapp/e2e/",
+    "docs/",
+    "tests/",
+    "benchmarks/",
+    "examples/",
+]
+
+function shouldIncludeTrackedFile(relativePath) {
+    return !SERVER_RELEASE_EXCLUDED_PREFIXES.some(prefix => relativePath.startsWith(prefix))
+}
+
 const trackedFiles = execFileSync("git", ["ls-files", "-z"], {
     cwd: rootDir,
     encoding: "utf8",
-}).split("\0").filter(Boolean)
+}).split("\0").filter(relativePath => relativePath && shouldIncludeTrackedFile(relativePath))
 
 for (const relativePath of trackedFiles) {
     const sourcePath = path.join(rootDir, relativePath)
