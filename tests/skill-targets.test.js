@@ -226,7 +226,7 @@ const zhishuangTargets = combatBuffCatalog.fieldBuffs
 assert.equal(zhishuangTargets.length, 6)
 assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, chainSource)).length, 2)
 assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, exSpecialSource)).length, 2)
-assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, normalSpecialSource)).length, 2)
+assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, normalSpecialSource)).length, 0)
 const bingxiTargets = combatBuffCatalog.fieldBuffs
     .find(buff => buff.id === "field.critical_assault.v3_1.p3.bingxi")
     .effects.flatMap(effect => effect.target?.skillTargets ?? [])

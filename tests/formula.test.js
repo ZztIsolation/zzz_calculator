@@ -568,9 +568,9 @@ for (const [potentialLevel, values] of Object.entries(koledaPotentialValues)) {
         `Koleda ${potentialLevel} should grant non-Armorer crit damage`,
     )
     assert.equal(
-        nonArmorer.inCombat.activeEffects[0].resolvedStats.some(stat => stat.stat === "sharpDmgBonus"),
+        nonArmorer.inCombat.activeEffects[0].resolvedStats.some(stat => stat.stat === "lacerationDmg"),
         false,
-        `Koleda ${potentialLevel} should not grant non-Armorer sharp damage`,
+        `Koleda ${potentialLevel} should not grant non-Armorer laceration damage`,
     )
 
     const armorer = calculateInCombatPanel(catalog, {
@@ -580,15 +580,76 @@ for (const [potentialLevel, values] of Object.entries(koledaPotentialValues)) {
         driveDiscs: [],
         combatBuffs: { activeBuffIds: [koledaPotential.id], runtimeInputs },
     })
-    const sharpModifier = armorer.inCombat.activeEffects[0].resolvedDamageModifiers
-        .find(modifier => modifier.kind === "sharpDmgBonus")
-    approx(sharpModifier?.value, values.sharp / 100,
-        `Koleda ${potentialLevel} should grant Armorer sharp damage`)
+    approx(
+        armorer.inCombat.panel.lacerationDmg - armorer.outOfCombat.panel.lacerationDmg,
+        values.sharp / 100,
+        `Koleda ${potentialLevel} should grant Armorer laceration damage`,
+    )
+    assert.equal(
+        armorer.inCombat.activeEffects[0].resolvedDamageModifiers.some(modifier => modifier.kind === "sharpDmgBonus"),
+        false,
+        `Koleda ${potentialLevel} should not grant Armorer sharpDmgBonus`,
+    )
     assert.equal(
         armorer.inCombat.activeEffects[0].resolvedStats.some(stat => stat.stat === "critDmg"),
         false,
         `Koleda ${potentialLevel} should not grant Armorer crit damage`,
     )
+}
+
+// Audit regressions: Liuyin no double-counted stun multiplier, Youye 15% dmgBonus, Orphie FP floor precision, Zhao allResIgnore, Rina Shock +3s
+{
+    const liuyinBoth = calculateInCombatPanel(catalog, {
+        agentId: "aria",
+        coreSkillLevel: "F",
+        wEngineId: "zzz_wiki_1883",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["buff_6646686e01", "buff_81803b7f10"] },
+        damage: koledaBasicDamage,
+    })
+    approx(liuyinBoth.inCombat.buffTotals.dmgBonus, 0.4, "Liuyin additional ability should grant 40% dmgBonus")
+    approx(liuyinBoth.damage.multipliers.stun, 1.8, "Liuyin core + additional should grant +30% stun multiplier once (1.8), not +60% (2.1)")
+
+    const youyeCore = calculateInCombatPanel(catalog, {
+        agentId: "aria",
+        coreSkillLevel: "F",
+        wEngineId: "zzz_wiki_1883",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["buff_883a921c63"] },
+        damage: koledaBasicDamage,
+    })
+    approx(youyeCore.inCombat.buffTotals.dmgBonus, 0.15, "Youye core passive should grant exact 15% dmgBonus")
+
+    for (const [energyRegen, expectedAtk] of [[2.0, 360], [3.0, 560]]) {
+        const orphieRes = calculateInCombatPanel(catalog, {
+            agentId: "aria",
+            coreSkillLevel: "F",
+            wEngineId: "zzz_wiki_1883",
+            driveDiscs: [],
+            combatBuffs: {
+                activeBuffIds: ["orphie.core_crosshair_focus_atk"],
+                runtimeInputs: {
+                    "orphie.core_crosshair_focus_atk": {
+                        effects: { orphie_core_crosshair_focus_atk: { sourceValue: energyRegen } },
+                    },
+                },
+            },
+            damage: koledaBasicDamage,
+        })
+        approx(orphieRes.inCombat.buffTotals.atkFlat, expectedAtk, `Orphie energyRegen=${energyRegen} should grant exact ${expectedAtk} ATK without FP floor truncation`)
+    }
+
+    const zhaoGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "zhao")
+    const zhaoC1 = zhaoGroup.buffs.find(buff => buff.id === "zhao.cinema_1.off_field_res_ignore")
+    assert.equal(zhaoC1.effects[0].stat, "allResIgnore", "Zhao C1 should use allResIgnore")
+
+    const rinaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "rina")
+    const rinaAdd = rinaGroup.buffs.find(buff => buff.id === "rina.additional_electric_damage")
+    const rinaShockDurations = rinaAdd.effects
+        .filter(effect => effect.stat === "anomalyDurationBonusSeconds")
+        .map(effect => effect.target?.settlementType)
+        .sort()
+    assert.deepEqual(rinaShockDurations, ["attribute", "disorder", "turbulence"], "Rina additional ability should extend Shock duration for attribute, disorder, and turbulence")
 }
 
 const luciaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "lucia_elowen")

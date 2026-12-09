@@ -142,15 +142,19 @@ export function compileInitialEnergyFormula(rule = {}) {
     const resolveToken = token =>
         Object.prototype.hasOwnProperty.call(parameters, token) ? parameters[token] : Number(token)
 
-    // Pattern 1: clamp(floor(max(x - threshold, 0) / step) * rate, 0, cap) (e.g. Velina)
-    const divPattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}\\)\\*${atom},0,${atom}\\)$`)
+    // Pattern 1: clamp(floor(max(x - threshold, 0) / step [+ epsilon]) * rate, 0, cap) (e.g. Velina)
+    const divPattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}(?:\\+${atom})?\\)\\*${atom},0,${atom}\\)$`)
     const divMatch = compact.match(divPattern)
     if (divMatch) {
-        const [threshold, step, rate, cap] = divMatch.slice(1).map(resolveToken)
-        if (![threshold, step, rate, cap].every(Number.isFinite) || step <= 0 || rate < 0 || cap < 0) return null
+        const threshold = resolveToken(divMatch[1])
+        const step = resolveToken(divMatch[2])
+        const epsilon = divMatch[3] !== undefined ? resolveToken(divMatch[3]) : 0
+        const rate = resolveToken(divMatch[4])
+        const cap = resolveToken(divMatch[5])
+        if (![threshold, step, epsilon, rate, cap].every(Number.isFinite) || step <= 0 || epsilon < 0 || rate < 0 || cap < 0) return null
         return wrapOutOfCombatFormulaEvaluator(
             rule,
-            x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step) * rate)),
+            x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate)),
             expression,
             variable,
             parameters,

@@ -4,6 +4,19 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-09 — 全库目录巡检修复（珂蕾妲潜能与队友/维琳娜公式/音擎/驱动盘/场地与 Boss 校准）
+
+- 问题：Issue #134 指出珂蕾妲潜能觉醒将锐暴伤害误配为 `sharpDmgBonus`，随后对全库 6 类目录逐条核对又发现多处技能描述与结构化参数不一致的缺陷（琉音额外能力重复计入失衡易伤、柚叶核心被动增伤错录为 `15.04`、奥菲丝与维琳娜回能公式浮点截断、多把音擎把异常积蓄效率/固定回能错录或漏录自身效果与错误目标、4 套老驱动盘局内大攻击基准仍为 `baseAtk`、摇摆爵士未进全队 Buff、云岿如我满层阈值未挂接层数、刹那熔光误录贯穿伤害、提丰未叠层、法厄同 3.0 与基塔布鲁 3.1 漏录玩家增伤、叶释渊缺失衡条件等）。
+- 变化：
+  - **队友 Buff（[data/combat_buffs.json](../data/combat_buffs.json)）**：将 `koleda.potential.demolition_operation` P2–P6 改为 `lacerationDmg`；移除 `liuyin` 额外能力重复的 30% 失衡易伤；将 `youye` 核心被动 `15.04` 修正为 `15`；为 `orphie_magusa` 回能公式补 `+ 0.0001` 防浮点截断；为 `rina` 额外能力补感电 +3 秒持续时间；为 `velina` 队友条目补齐风化增伤与无视风抗；将 `vivian` 队友一影异常增伤放宽为默认目标（覆盖乱流与耀变）；将 `zhao` 一影改为 `allResIgnore`；修正 `yaojiayin` 标签错字、去重 `nangongyu`/`youye` 重复 `effect.id` 并同步 `remielle_dan` 一影文案。
+  - **角色公式（[data/agents.json](../data/agents.json)、[core/effectFormula.js](../core/effectFormula.js)）**：按用户决定仅修复 `velina` 核心被动两条回能公式的 `+ 0.0001` 浮点截断，并扩展 `compileInitialEnergyFormula` 同步支持编译与严格优化器路径。
+  - **音擎（[data/w_engines.json](../data/w_engines.json)）**：移除 `时流贤者`、`轰鸣座驾` 误录为 `anomalyMastery` 的异常积蓄效率及 `思络成歌`、`铸梦炉歌` 误录为百分比的固定点/秒回能；补全 `首席跟班`、`裁纸刀`、`焰心桂冠`、`玉壶青冰` 的 `selfBuff`；修正 `幻变魔方`（`exSpecial`）、`「月相」-晦`（`default`）与 `「月相」-望`（`dashAttack`/`dodgeCounter`）目标；为 `兔能环`、`正版变身器` 补 `basis: "outOfCombatHp"`；为 `思络成歌`、`青漪灵鼎`、`牺牲洁纯`、`机巧心种`、`索魂影眸` 的满层奖励绑定 `stackGroup + activationStacks`。
+  - **驱动盘套装（[data/drive_disc_sets.json](../data/drive_disc_sets.json)）**：将 `摇摆爵士` 4 件套迁至 `teamBuff` 并加全队唯一组；将 `云岿如我` 3 层贯穿伤害绑定共享层数阈值；将 `如影相随`、`啄木鸟电音`、`河豚电音`、`雷暴重金属` 4 套老盘局内攻击力基准统一改为 `outOfCombatAtk`；为 `雪兔梦游仙境`、`月光骑士颂`、`山大王`、`静听嘉音` 补齐穿戴者特性与全队唯一约束。
+  - **场地 Buff 与 Boss（[data/combat_buffs.json](../data/combat_buffs.json)、[data/bosses.json](../data/bosses.json)）**：将 `刹那熔光` 改为 `sharpDmgBonus`、`制霜` 改为 `exSpecial`、`鸣风刺电` 补 `eventStunned`；将 6 条早期场地异常增伤目标改为 `default`，移除 `攻砭` 与 `幻霜蚀锋` 敌方减益的过严特性限制；将 `提丰·破坏者型` 改为 6 层叠层（每层 10%）、补全 `焚昼余火·法厄同` 3.0 第三期异放增伤与 `基塔布鲁` 3.1 第三期乱流增伤、为 `魇缚者·叶释渊` 全部 4 期暴伤补 `eventStunned`。
+  - 同步更新对应回归测试并补充边界断言（[tests/formula.test.js](../tests/formula.test.js)、[tests/velina-damage.test.js](../tests/velina-damage.test.js)、[tests/w-engine-modification.test.js](../tests/w-engine-modification.test.js)、[tests/attack-w-engines.test.js](../tests/attack-w-engines.test.js)、[tests/drive-disc-set-effects.test.js](../tests/drive-disc-set-effects.test.js)、[tests/field-buffs.test.js](../tests/field-buffs.test.js)、[tests/boss-catalog.test.js](../tests/boss-catalog.test.js)、[tests/skill-targets.test.js](../tests/skill-targets.test.js)）。
+- 关键边界：除维琳娜外其余角色自身条目、音擎 `青溟笼舍`/`震元奇枢`、以及 `沧浪行歌`/`拂晓行纪`/`折枝剑歌`/`锋蚀`/`爱丽丝二影` 等项按用户明确决定保持现况不变。
+- 验证：本地运行完整 `npm test`（全部 70 组 Node 回归）、`npm run test:webapp`（82 文件 / 1071 项）与 `npm run build:webapp`，随后通过 PR CI 与 `Promote deploy` 发布验收。
+
 ## 2026-12-09 — 全角色驱动盘优化器正确性修复、剪枝安全加固与全链路提速
 
 - 问题：对全库 23 名角色逐一审查驱动盘严格优化器发现多处正确性与性能缺陷——柏妮思快速评分将仅限招式目标的动态增伤重复计入全局面板导致回退慢路径，维琳娜 1 影及以上异放的快速路径漏继承风抗无视等原异常乘区；南宫羽、柏妮思 2–6 潜、简、伊芙琳、赛维里安、蕾米埃尔·丹及佩戴「荆棘玫瑰」的锋御角色（克拉蕾、挽昼）因公式或条件未接入高速内核而耗时高达 17–99 秒；回溯加减存在浮点精度漂移风险；清空最低面板残留空值误触发慢路径，真实最低面板不达标时 `scoreTieEpsilon(-Infinity)` 产生 `NaN` 导致剪枝失效；非单调规则（上限型条件、递减局外公式、负倍率衍生规则）与无区间上界的异放存在误剪风险；后缀前沿检查与槽位顺序存在“假剪枝”开销，多四件套任务重复初始化状态。

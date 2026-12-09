@@ -140,10 +140,21 @@ assert.equal(cloudRules.find(rule => rule.stat === "dmgBonus")?.condition, "å¼€å
 assert.equal(cloudRules.find(rule => rule.stat === "critDmg")?.durationSeconds, 40, "Cloudcleave conditional CRIT DMG should retain its duration")
 
 assert.deepEqual(
-    rules("zzz_wiki_114")[0].target.skillTargets.map(target => target.skillType),
-    ["chain", "ultimate"],
-    "Waning Moon should target Chain Attacks and Ultimates",
+    rules("zzz_wiki_114")[0].target,
+    { kind: "default" },
+    "Waning Moon 6s damage bonus should apply to all equipper damage after launching Chain/Ultimate",
 )
+assert.deepEqual(
+    rules("zzz_wiki_118")[0].target.skillTargets,
+    [
+        { kind: "skillType", skillType: "basic" },
+        { kind: "skillTag", skillTag: "dashAttack" },
+        { kind: "skillTag", skillTag: "dodgeCounter" },
+    ],
+    "Lunar Pleniluna should target Basic, Dash Attack, and Dodge Counter explicitly",
+)
+assert.equal(rules("zzz_wiki_1197").find(rule => rule.id === "effect_wiki_1197_self_electric_dmg")?.activationStacks, 3)
+assert.equal(rules("zzz_wiki_1553").find(rule => rule.id === "effect_wiki_1553_self_basic_ultimate_def_ignore")?.activationStacks, 2)
 assert.deepEqual(
     rules("zzz_wiki_265")[0].target.skillTargets,
     [{ kind: "skillType", skillType: "basic" }, { kind: "skillTag", skillTag: "dashAttack" }],

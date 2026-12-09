@@ -649,7 +649,7 @@ approx(huanyanAttack.damage.targetBreakdown.enemyDefReduction, 0.25, "Huanyan Sh
 const huanyanAnomaly = calculateSkill(FIELD_BUFF_IDS.huanyan, miyabiSkillRefs.basic)
 approx(huanyanAnomaly.inCombat.panel.iceDmg - huanyanAnomaly.outOfCombat.panel.iceDmg, 0.35, "Huanyan Shifeng Ice damage should apply to non-Attack agents")
 approx(huanyanAnomaly.inCombat.panel.critDmg - huanyanAnomaly.outOfCombat.panel.critDmg, 0.25, "Huanyan Shifeng CRIT DMG should apply to non-Attack agents")
-approx(huanyanAnomaly.damage.targetBreakdown.enemyDefReduction, 0, "Huanyan Shifeng DEF reduction should not apply to non-Attack agents")
+approx(huanyanAnomaly.damage.targetBreakdown.enemyDefReduction, 0.25, "Huanyan Shifeng enemy DEF reduction debuff should benefit all squad members")
 const huanyanTriggeredRule = fieldBuff(FIELD_BUFF_IDS.huanyan).effects.find(effect => effect.stat === "enemyDefReduction")
 assert.equal(huanyanTriggeredRule?.condition, "强攻特性代理人攻击命中失衡状态中的敌人后")
 assert.equal(huanyanTriggeredRule?.durationSeconds, 5)
@@ -674,7 +674,7 @@ const zhishuangRules = fieldBuff(FIELD_BUFF_IDS.zhishuang).effects
     .filter(effect => effect.stat === "iceResIgnore" || effect.stat === "etherResIgnore")
 assert.deepEqual(zhishuangRules.map(effect => effect.stat), ["iceResIgnore", "etherResIgnore"])
 assert.ok(zhishuangRules.every(effect => effect.requirement?.specialty === "attack"))
-assert.equal(zhishuangRules.filter(effect => effect.target?.skillTargets?.some(target => target.skillType === "special")).length, 2)
+assert.equal(zhishuangRules.filter(effect => effect.target?.skillTargets?.some(target => target.skillTag === "exSpecial")).length, 2)
 
 const pojingSheer = calculateInCombatPanel(catalog, {
     agentId: "yixuan",
@@ -1411,10 +1411,11 @@ const mingfeng = defense32Phase3[0]
 assert.deepEqual(mingfeng.effects.map(effect => effect.stat), ["sharpDmgBonus", "penRatio", "electricResIgnore"])
 assert.deepEqual(mingfeng.effects[1].target.skillTargets.map(target => target.skillType), ["basic", "special", "ultimate"])
 assert.equal(mingfeng.effects[2].condition, "敌人处于失衡状态")
+assert.deepEqual(mingfeng.effects[2].requirement, { eventStunned: true })
 const qinyin = defense32Phase3[1]
 assert.equal(qinyin.effects[0].formula.expression, "10 * max(x - 1, 0) + 40 * max(x - 2, 0)")
 const shana = defense32Phase3[2]
-assert.deepEqual(shana.effects.map(effect => effect.stat), ["fireDmg", "etherDmg", "sheerDmgBonus", "dmgBonus", "allResIgnore"])
+assert.deepEqual(shana.effects.map(effect => effect.stat), ["fireDmg", "etherDmg", "sharpDmgBonus", "dmgBonus", "allResIgnore"])
 assert.ok(shana.effects.slice(3).every(effect => effect.target.skillTargets[0].skillType === "ultimate"))
 
 function calculateDefensePhase2(buff, { kind = "direct", stunned = false, coverage = 1 } = {}) {

@@ -497,7 +497,11 @@
               }
             }
           ],
-          "buffModifiers": []
+          "buffModifiers": [],
+          "wearerRequirement": {
+            "specialty": "defense"
+          },
+          "exclusiveGroup": "snow_rabbit_4pc_team_dmg"
         }
       }
     },
@@ -832,7 +836,11 @@
               }
             }
           ],
-          "buffModifiers": []
+          "buffModifiers": [],
+          "wearerRequirement": {
+            "specialty": "support"
+          },
+          "exclusiveGroup": "moonlight_lullaby_4pc_team_dmg"
         }
       }
     },
@@ -881,17 +889,30 @@
               "mode": "flat",
               "valuePerStack": 4,
               "maxStacks": 3,
-              "defaultStacks": 3
+              "defaultStacks": 3,
+              "stackGroup": "yunkui_tales_4pc_stacks",
+              "stackLabel": {
+                "zhCN": "云岿如我层数"
+              }
             },
             {
               "id": "effect_yunkui_tales_4pc_sheer_dmg",
-              "type": "fixed",
+              "type": "stacked",
               "target": {
                 "kind": "default"
               },
               "stat": "sheerDmgBonus",
               "mode": "flat",
-              "value": 10
+              "value": 10,
+              "valuePerStack": 0,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "activationStacks": 3,
+              "stackGroup": "yunkui_tales_4pc_stacks",
+              "stackLabel": {
+                "zhCN": "云岿如我层数"
+              },
+              "condition": "拥有3层效果时"
             }
           ],
           "durationSeconds": 15,
@@ -940,7 +961,11 @@
               }
             }
           ],
-          "buffModifiers": []
+          "buffModifiers": [],
+          "wearerRequirement": {
+            "specialty": "stun"
+          },
+          "exclusiveGroup": "king_of_the_summit_4pc_team_crit_dmg"
         }
       },
       "twoPiece": null
@@ -1055,7 +1080,7 @@
                 "zhCN": "如影相随层数"
               },
               "mode": "pct",
-              "basis": "baseAtk",
+              "basis": "outOfCombatAtk",
               "condition": "追加攻击或同属性冲刺攻击命中敌人",
               "durationSeconds": 15,
               "coverage": {
@@ -1248,7 +1273,8 @@
               }
             }
           ],
-          "buffModifiers": []
+          "buffModifiers": [],
+          "exclusiveGroup": "astral_voice_4pc_team_dmg"
         }
       }
     },
@@ -1505,9 +1531,8 @@
               "id": "effect_k4p9x1nd",
               "type": "stacked",
               "stat": "atkPct",
-              "value": 9,
               "mode": "pct",
-              "basis": "baseAtk",
+              "basis": "outOfCombatAtk",
               "target": {
                 "kind": "default"
               },
@@ -1556,20 +1581,33 @@
           "zhCN": "发动[连携技]或[终结技]时，全队角色造成的伤害提升15%，持续12秒，同名被动效果之间不可叠加。",
           "en": "Launching a Chain Attack or Ultimate increases squad DMG by 15% for 12s."
         },
-        "selfBuff": {
-          "condition": "launchChainAttackOrUltimate",
+        "selfBuff": null,
+        "teamBuff": {
+          "condition": "发动[连携技]或[终结技]时",
           "durationSeconds": 12,
+          "exclusiveGroup": "swing_jazz_4pc_team_dmg",
           "effects": [
             {
               "id": "effect_m2v6q9tb",
               "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
               "stat": "dmgBonus",
               "value": 15,
-              "mode": "flat"
+              "mode": "flat",
+              "condition": "发动[连携技]或[终结技]时",
+              "durationSeconds": 12,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
             }
-          ]
-        },
-        "teamBuff": null
+          ],
+          "buffModifiers": []
+        }
       },
       "sources": [
         "https://baike.mihoyo.com/zzz/wiki/channel/map/2/46",
@@ -1628,7 +1666,7 @@
               "stat": "atkPct",
               "value": 15,
               "mode": "pct",
-              "basis": "baseAtk",
+              "basis": "outOfCombatAtk",
               "condition": "发动终结技",
               "durationSeconds": 12,
               "coverage": {
@@ -1850,7 +1888,7 @@
               "stat": "atkPct",
               "value": 28,
               "mode": "pct",
-              "basis": "baseAtk",
+              "basis": "outOfCombatAtk",
               "condition": "场上存在处于感电状态下的敌人",
               "coverage": {
                 "default": 1,

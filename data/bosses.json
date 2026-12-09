@@ -44,7 +44,46 @@
           "recommendedSpecialties": [
             "anomaly"
           ],
-          "playerBuffs": [],
+          "playerBuffs": [
+            {
+              "id": "scorched_horizon_phaethon_v3_0_p3_anomaly_damage",
+              "name": {
+                "zhCN": "赴火·异放伤害"
+              },
+              "description": {
+                "zhCN": "焚昼余火·法厄同拥有[赴火]时，使其进入属性异常可移除1层赴火，并使其受到的异放伤害提升10%，最多叠加3层，持续15秒。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "scorched_horizon_phaethon_v3_0_p3_anomaly_damage_value",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "anomaly",
+                    "settlementType": "release"
+                  },
+                  "stat": "anomalyDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 10,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "stackGroup": "scorched_horizon_phaethon_v3_0_p3_anomaly_damage_stacks",
+                  "stackLabel": {
+                    "zhCN": "异放伤害提升层数"
+                  },
+                  "durationSeconds": 15,
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  },
+                  "condition": "焚昼余火拥有[赴火]时，每次进入异常状态"
+                }
+              ],
+              "buffModifiers": []
+            }
+          ],
           "playerDebuffs": [
             {
               "id": "scorched_departing_flame",
@@ -1095,6 +1134,9 @@
                     "min": 0,
                     "max": 1,
                     "step": 0.1
+                  },
+                  "requirement": {
+                    "eventStunned": true
                   }
                 }
               ],
@@ -1190,6 +1232,9 @@
                     "min": 0,
                     "max": 1,
                     "step": 0.1
+                  },
+                  "requirement": {
+                    "eventStunned": true
                   }
                 }
               ],
@@ -1301,6 +1346,9 @@
                     "min": 0,
                     "max": 1,
                     "step": 0.1
+                  },
+                  "requirement": {
+                    "eventStunned": true
                   }
                 }
               ],
@@ -1412,6 +1460,9 @@
                     "min": 0,
                     "max": 1,
                     "step": 0.1
+                  },
+                  "requirement": {
+                    "eventStunned": true
                   }
                 }
               ],
@@ -1723,6 +1774,30 @@
                   "stat": "anomalyDamageBonus",
                   "mode": "flat",
                   "valuePerStack": 7.5,
+                  "maxStacks": 3,
+                  "defaultStacks": 3,
+                  "durationSeconds": 10,
+                  "stackGroup": "girtablullu_p3_residual_molt_stacks",
+                  "stackLabel": {
+                    "zhCN": "残蜕层数"
+                  },
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                },
+                {
+                  "id": "girtablullu_p3_residual_molt_turbulence_damage",
+                  "type": "stacked",
+                  "target": {
+                    "kind": "anomaly",
+                    "settlementType": "turbulence"
+                  },
+                  "stat": "turbulenceDamageBonus",
+                  "mode": "flat",
+                  "valuePerStack": 5,
                   "maxStacks": 3,
                   "defaultStacks": 3,
                   "durationSeconds": 10,
@@ -4492,7 +4567,7 @@
               "effects": [
                 {
                   "id": "typhon_destroyer_v3_3_p2_chain_ultimate",
-                  "type": "fixed",
+                  "type": "stacked",
                   "target": {
                     "kind": "skill",
                     "skillTargets": [
@@ -4508,7 +4583,6 @@
                   },
                   "stat": "dmgBonus",
                   "mode": "flat",
-                  "value": 10,
                   "condition": "在失衡状态下",
                   "requirement": {
                     "eventStunned": true
@@ -4518,6 +4592,13 @@
                     "min": 0,
                     "max": 1,
                     "step": 0.1
+                  },
+                  "valuePerStack": 10,
+                  "maxStacks": 6,
+                  "defaultStacks": 6,
+                  "stackGroup": "typhon_destroyer_v3_3_p2_four_hands_stacks",
+                  "stackLabel": {
+                    "zhCN": "难敌四手层数"
                   }
                 }
               ],
@@ -4563,7 +4644,7 @@
               "effects": [
                 {
                   "id": "typhon_destroyer_v3_4_p3_chain_ultimate",
-                  "type": "fixed",
+                  "type": "stacked",
                   "target": {
                     "kind": "skill",
                     "skillTargets": [
@@ -4579,7 +4660,6 @@
                   },
                   "stat": "dmgBonus",
                   "mode": "flat",
-                  "value": 10,
                   "condition": "在失衡状态下",
                   "requirement": {
                     "eventStunned": true
@@ -4589,6 +4669,13 @@
                     "min": 0,
                     "max": 1,
                     "step": 0.1
+                  },
+                  "valuePerStack": 10,
+                  "maxStacks": 6,
+                  "defaultStacks": 6,
+                  "stackGroup": "typhon_destroyer_v3_4_p3_four_hands_stacks",
+                  "stackLabel": {
+                    "zhCN": "难敌四手层数"
                   }
                 }
               ],
