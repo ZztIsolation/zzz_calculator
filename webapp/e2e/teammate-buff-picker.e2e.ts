@@ -309,19 +309,19 @@ test("teammates remain in their own responsive columns and preserve manual cinem
 test("opening a legacy three-teammate configuration saves its reset immediately and cancellation keeps own Buffs", async ({ page }) => {
   const selfId = "agent:ye_shunguang.corePassive"
   const selfCinemaId = "agent:ye_shunguang.cinema.1"
-  const engineSelfId = "wEngine:zzz_wiki_1826.self"
-  const engineTeamId = "wEngine:zzz_wiki_1826.team"
+  const engineSelfId = "wEngine:zzz_wiki_2088.self"
+  const engineTeamId = "wEngine:zzz_wiki_2088.team"
   const teammateIds = ["buff_j8kf2r9m4q", "buff_6646686e01", "buff_7a09645b2f"]
   const fieldId = "field.defense_v5.v3_1.p1.wenyin_gongzhen"
   const externalEngineId = "wEngine:zzz_wiki_1753.team"
   const ownRuntime = {
     [selfId]: { effects: { "effect-1": { coverage: 0.4 } } },
     [selfCinemaId]: { effects: { "effect-1": { coverage: 0.5 } } },
-    [engineSelfId]: { effects: { effect_wiki_1826_self_energy: { enabled: true } } },
-    [engineTeamId]: { effects: { effect_wiki_1826_team_dmg: { stacks: 1, coverage: 0.6 } } },
+    [engineSelfId]: { effects: { effect_wiki_2088_self_fire_res_ignore: { enabled: true } } },
+    [engineTeamId]: { effects: { effect_wiki_2088_team_dmg: { stacks: 1, coverage: 0.6 } } },
   }
   const config = {
-    wEngineId: "zzz_wiki_1826",
+    wEngineId: "zzz_wiki_2088",
     cinemaLevel: 1,
     combat: {
       activeBuffIds: [selfCinemaId, engineSelfId, engineTeamId, ...teammateIds, fieldId, externalEngineId, "custom.legacy-e2e"],
