@@ -57,12 +57,13 @@ describe("WorkbenchResultColumn", () => {
     wrapper.unmount()
   })
 
-  it("renders the white box error and forwards the refresh action", async () => {
+  it("renders the white box error without redundant subtitle or manual refresh button", async () => {
     const wrapper = mountColumn({ build: { error: "计算失败" } })
-    expect(wrapper.find(".workbench-whitebox-section").text()).toContain("计算失败")
-    await wrapper.find(".workbench-whitebox-section button").trigger("click")
+    const whiteboxText = wrapper.find(".workbench-whitebox-section").text()
+    expect(whiteboxText).toContain("计算失败")
+    expect(whiteboxText).not.toContain("随当前驱动盘方案实时刷新")
+    expect(wrapper.findAll(".workbench-whitebox-section .panel-header button")).toHaveLength(0)
     await flushPromises()
-    expect(wrapper.emitted("refresh")).toHaveLength(1)
     wrapper.unmount()
   })
 

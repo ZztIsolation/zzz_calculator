@@ -20,15 +20,15 @@ const displayedDamage = computed(() => isLuminescenceScore.value
 const scalarBlocked = computed(() => props.result?.damage?.scalarReady === false)
 // 还没有任何结果时显示占位条，不把“未计算”显示成 0
 const pending = computed(() => !props.error && (!props.result || (Boolean(props.loading) && !Number(displayedDamage.value))))
-const damageLabel = computed(() => isLuminescenceScore.value ? "当前队伍异常评分" : "当前最终伤害")
+const damageLabel = computed(() => isLuminescenceScore.value ? "当前队伍异常评分" : "当前总伤害")
 const displayedValue = computed(() => {
   const value = formatNumber(displayedDamage.value, isLuminescenceScore.value ? 3 : 0)
   if (!isLuminescenceScore.value) return value
   return `${value} ${String(damage.value?.scoreSuffix ?? props.result?.scoreSuffix ?? "× k")}`
 })
-const statusType = computed(() => props.error ? "error" : scalarBlocked.value ? "warning" : "success")
+const statusType = computed(() => props.error ? "error" : scalarBlocked.value ? "warning" : "info")
 const statusText = computed(() => props.error
-  || (props.loading || pending.value ? "加载中" : scalarBlocked.value ? "参数待确认" : "即时刷新"))
+  || (props.loading || pending.value ? "加载中" : scalarBlocked.value ? "参数待确认" : ""))
 
 // 数值变化提示：数值稳定后与上一次稳定值比较，显示涨跌幅，几秒后淡出。
 // 一次操作可能连续重算多次（例如换盘后 4 件套触发参数下一拍才更新），
@@ -37,6 +37,7 @@ const DELTA_SETTLE_MS = 300
 const DELTA_VISIBLE_MS = 5000
 type Sample = { value: number, kind: boolean, context: string }
 const delta = ref<{ text: string, direction: number, id: number } | null>(null)
+const deltaLeaving = ref(false)
 let baseline: Sample | null = null
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 let deltaTimer: ReturnType<typeof setTimeout> | undefined
@@ -44,6 +45,13 @@ let deltaId = 0
 
 function clearDelta() {
   clearTimeout(deltaTimer)
+  delta.value = null
+  deltaLeaving.value = false
+}
+
+function expireDelta() {
+  if (!delta.value) return
+  deltaLeaving.value = true
   delta.value = null
 }
 
@@ -57,12 +65,13 @@ function settle(sample: Sample) {
   if (Math.abs(percent) < 0.05) return
   clearTimeout(deltaTimer)
   deltaId += 1
+  deltaLeaving.value = false
   delta.value = {
     text: `${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(Math.abs(percent) >= 10 ? 1 : 2)}%`,
     direction: Math.sign(percent),
     id: deltaId,
   }
-  deltaTimer = setTimeout(() => { delta.value = null }, DELTA_VISIBLE_MS)
+  deltaTimer = setTimeout(() => { expireDelta() }, DELTA_VISIBLE_MS)
 }
 
 watch(
@@ -108,12 +117,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <!-- 涨跌标签放在状态标签同一行：出现或消失都不改变数字所在行的布局 -->
-    <div class="chip-row summary-chip-row">
-      <NTag :type="statusType" round>
+    <!-- 状态提示与涨跌标签放在独立行：正常态不显示常驻标签，出现或消失都不改变数字所在行的布局 -->
+    <div v-if="statusText || delta || deltaLeaving" class="chip-row summary-chip-row">
+      <NTag v-if="statusText" :type="statusType" round size="small">
         {{ statusText }}
       </NTag>
-      <Transition name="summary-delta">
+      <Transition name="summary-delta" @after-leave="deltaLeaving = false">
         <span
           v-if="delta"
           :key="delta.id"

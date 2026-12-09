@@ -81,7 +81,8 @@
 
 - 面板区用一张表展示「属性 / 局外 / 局内」的原始数值，不计算、不展示差值或增益标记；某一侧数据尚未就绪时该侧显示 `—`，不得用 0 或负数冒充结果。
 - 结果条把评分与“有效副词条（含/不含穿透值）”分开呈现；没有优化结果时沿用当前方案的评分口径。
-- 伤害白盒的乘区推导默认折叠，仅“最终伤害”默认展开；标题行可单独展开/收起，工具栏提供“全部展开 / 全部收起”，按钮位置固定并带 `aria-expanded`。
+- 伤害汇总在普通伤害目标下标题为“当前总伤害”（流明评分仍为“当前队伍异常评分”），正常计算态不显示“即时刷新”等常驻状态标签，仅加载、参数待确认或计算错误时显示状态标签；涨跌提示仍固定在独立状态行，不导致数字行回流。白盒卡片标题不显示冗余副标题或手动刷新按钮。
+- 伤害白盒的乘区推导默认折叠，仅“最终伤害”默认展开；标题行可单独展开/收起，工具栏提供“全部展开 / 全部收起”与“查看详情”入口，按钮位置固定并带 `aria-expanded`。乘区展开后同时展示公式、明细及来源按钮（`来源 N`，按需展示，不撑高未展开行）；点击“查看详情”打开扁平伤害详情弹窗（`data-layout-surface="damage-details"`），多事件时弹窗内提供事件切换选择器，按“基础 → 技能 → 暴击/专属 → 增伤 → 目标 → 附加 → 结果”顺序逐行卡片展示并以行首主题色条区分组别。来源弹层按属性维度分块并展示分项合计（如暴击率/锐暴伤害、异常暴击率/异常暴击伤害、减防/穿透率/穿透值，超上限时标明有效上限），每条来源带来源大类徽标（基础/角色/音擎/驱动盘/套装/队友/场地/Boss/手动/配置）与主体名称（音擎显示本体名，套装标明 2/4 件套，核心技 A–F 与同源多档固定规则自动合并），只展示运行参数与单条规则自身条件，不把父级容器复合说明贴到无关子规则下；所有样式复用双主题语义变量，支持桌面悬浮/聚焦和移动端点击开关（点击展开后再次点击收起），指针移入弹层保持打开、长列表在弹层内滚动，页面与弹窗均不得产生横向溢出。
 - 技能等级支持“全 Lv12 / 全满级”快捷设置：按类别取最接近目标或最高档，只写有变化的类别并一次持久化；这是用户显式操作，不覆盖未被点按的旧配置。
 
 **驱动盘布局**
@@ -106,7 +107,7 @@
 - 按实际效果提供筛选，队友音擎额外按特性筛选；切换页签或重新打开时重置筛选；适用技能超过三个时可折叠查看。
 - 展开、筛选和排序只改变展示；取消丢弃草稿，应用成功后才保存选择和参数。
 
-**工作台验收入口**：`webapp/src/views/WorkbenchView.test.ts`（结果栏顺序、弹窗接线）、`webapp/src/components/workbench/OptimizerSetChoiceModal.test.ts`、`WorkbenchSegmentedControl.test.ts`、`webapp/src/components/ExpandToggle.test.ts`、`webapp/src/utils/workbenchPreferences.test.ts`（Buff 收起状态持久化）、`webapp/src/utils/activeBuffGroups.test.ts`、`webapp/src/components/PanelStatTable.test.ts`（无数据占位、不推导差值）、`DamageWhiteBox.test.ts`（折叠/全部展开）、`OptimizerResultSelector.test.ts`、`webapp/src/stores/build.test.ts`（批量设置一次持久化）、`DriveDiscAnalysisModal.test.ts`、`BuffPickerModal.test.ts`、`webapp/e2e/layout.e2e.ts`（右栏布局）。
+**工作台验收入口**：`webapp/src/views/WorkbenchView.test.ts`（结果栏顺序、弹窗接线）、`webapp/src/components/workbench/OptimizerSetChoiceModal.test.ts`、`WorkbenchSegmentedControl.test.ts`、`webapp/src/components/ExpandToggle.test.ts`、`webapp/src/utils/workbenchPreferences.test.ts`（Buff 收起状态持久化）、`webapp/src/utils/activeBuffGroups.test.ts`、`webapp/src/components/PanelStatTable.test.ts`（无数据占位、不推导差值）、`DamageSummaryBar.test.ts`、`DamageWhiteBox.test.ts`（折叠/全部展开/行内来源/详情弹窗入口）、`DamageWhiteBoxDetailsModal.test.ts`、`OptimizerResultSelector.test.ts`、`webapp/src/stores/build.test.ts`（批量设置一次持久化）、`DriveDiscAnalysisModal.test.ts`、`BuffPickerModal.test.ts`、`webapp/e2e/layout.e2e.ts`（右栏布局与伤害白盒来源/详情弹窗）。
 
 ## 自动验收
 

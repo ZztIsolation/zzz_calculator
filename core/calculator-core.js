@@ -23,6 +23,7 @@ import {
     turbulenceBaseMultiplier,
 } from "./damageEventMultipliers.js"
 import {
+    decorateWhiteBoxEvent,
     finalDamageWhiteBoxRow,
     imbuementWhiteBoxRow,
     defenseWhiteBoxRow,
@@ -30,6 +31,7 @@ import {
     formatDamagePercent,
     resistanceWhiteBoxRow,
     stunWhiteBoxRow,
+    whiteBoxRowIdentity,
 } from "./damageWhiteBox.js"
 import {
     ANOMALY_SETTLEMENT_TYPE_VALUES,
@@ -5526,9 +5528,9 @@ function generatedSegmentedNumericFields(parentValue = {}, componentValues = [],
     return result
 }
 
-function generatedWhiteBoxRowVaries(componentResults = [], label) {
+function generatedWhiteBoxRowVaries(componentResults = [], rowKey) {
     const componentRows = componentResults
-        .map(component => (component.whiteBoxRows ?? []).find(row => row.label === label))
+        .map(component => (component.whiteBoxRows ?? []).find(row => whiteBoxRowIdentity(row) === rowKey))
         .filter(Boolean)
     return componentRows.length > 1
         && generatedUniformComponentValue(componentRows, "value", null) === null
@@ -5541,20 +5543,26 @@ function generatedDirectDamageWhiteBoxRows(parentRows = [], componentResults = [
     }))
     const componentLines = componentResults.map((component, index) =>
         `${index + 1}. ${component.label ?? component.input?.skillSource?.label ?? "分段"} = ${formatDamageNumber(component.finalDamage)}`)
-    const segmentedLabels = new Set([
-        "暴击乘区",
-        "锐暴乘区",
-        "增伤乘区",
-        "防御乘区",
-        "抗性乘区",
-        "失衡乘区",
+    const segmentedRowKeys = new Set([
+        "crit.ordinary",
+        "crit.sharp",
+        "bonus.damage",
+        "bonus.ordinary",
+        "bonus.sharp",
+        "bonus.sheer",
+        "target.defense",
+        "target.resistance",
+        "target.stun",
+        "extra.imbuement",
+        "extra.finalDmg",
     ])
     for (const row of rows) {
-        if (!segmentedLabels.has(row.label) || !generatedWhiteBoxRowVaries(componentResults, row.label)) {
+        const rowKey = whiteBoxRowIdentity(row)
+        if (!segmentedRowKeys.has(rowKey) || !generatedWhiteBoxRowVaries(componentResults, rowKey)) {
             continue
         }
         const componentLinesForRow = componentResults.map((component, index) => {
-            const componentRow = (component.whiteBoxRows ?? []).find(item => item.label === row.label)
+            const componentRow = (component.whiteBoxRows ?? []).find(item => whiteBoxRowIdentity(item) === rowKey)
             if (!componentRow) {
                 return `${index + 1}. ${component.label ?? "分段"}`
             }
@@ -5571,7 +5579,7 @@ function generatedDirectDamageWhiteBoxRows(parentRows = [], componentResults = [
         row.value = null
         row.displayValue = "分段"
     }
-    const finalRow = rows.find(row => row.label === "最终伤害")
+    const finalRow = rows.find(row => whiteBoxRowIdentity(row) === "result.finalDamage")
     if (finalRow) {
         finalRow.formulaLines = [
             "各段最终伤害相加",
@@ -6527,7 +6535,24 @@ function calculateAnomalyDamageEvent({ event, panel, outOfCombatPanel = panel, b
     }
 }
 
-function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel, bonusTotals, input, includeWhiteBox = true, skillOptions = {} }) {
+function whiteBoxDecoratorHelpers() {
+    return {
+        canonicalBuffStat,
+        toCalcValue,
+        toBaseCalcValue,
+        baseLacerationDmgForAgent,
+        localizedName,
+        normalizeEventStunned,
+        matchingDamageModifiers,
+        calculateInitialMasteryConvertedAnomalyCritRate,
+        calculateMasteryConvertedProficiency,
+        releaseSourceBonusTotals,
+        releaseOnlyBonusTotals,
+        resReductionKeyByElement: RES_REDUCTION_KEY_BY_ELEMENT,
+    }
+}
+
+function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel, bonusTotals, input, includeWhiteBox = true, skillOptions = {}, whiteBoxContext = {} }) {
     const damageRequest = normalizeDamageRequest(input, agent, catalog, skillOptions)
     const hits = damageRequest.events.map(event => {
         if (event.kind === "direct") {
@@ -6574,8 +6599,19 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
         activeCinemaLevels: skillOptions.emberActiveCinemaLevels ?? null,
     })
     const { events, ember } = settleEmberResults(hits, emberPlan)
-    const selectedEvent = events.find(event => event.id === damageRequest.selectedEventId) ?? events[0] ?? null
-    const totalFinalDamage = events.reduce((total, event) => total + Number(event.finalDamage ?? 0), 0)
+    const decoratorHelpers = includeWhiteBox ? whiteBoxDecoratorHelpers() : null
+    const decoratedEvents = includeWhiteBox
+        ? events.map(event => decorateWhiteBoxEvent(event, {
+            ...whiteBoxContext,
+            agents: catalog.agentsMap,
+            statRules: catalog.statRules,
+            bonusTotals,
+            panel,
+            outOfCombatPanel,
+        }, decoratorHelpers))
+        : events
+    const selectedEvent = decoratedEvents.find(event => event.id === damageRequest.selectedEventId) ?? decoratedEvents[0] ?? null
+    const totalFinalDamage = decoratedEvents.reduce((total, event) => total + Number(event.finalDamage ?? 0), 0)
 
     return {
         finalDamage: Number(selectedEvent?.finalDamage ?? 0),
@@ -6590,7 +6626,7 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
         multipliers: selectedEvent?.multipliers ?? {},
         targetBreakdown: selectedEvent?.targetBreakdown ?? {},
         whiteBoxRows: selectedEvent?.whiteBoxRows ?? [],
-        events,
+        events: decoratedEvents,
         request: {
             agentLevel: damageRequest.agentLevel,
             target: damageRequest.target,
@@ -7512,7 +7548,7 @@ function calculateDamageFinalValue({ agent, panel, outOfCombatPanel = panel, bon
     })
 }
 
-function calculateDamageWhiteBox({ catalog, agent, panel, outOfCombatPanel = panel, selectedDmgBonus, bonusTotals, input, skillOptions = {} }) {
+function calculateDamageWhiteBox({ catalog, agent, panel, outOfCombatPanel = panel, selectedDmgBonus, bonusTotals, input, skillOptions = {}, whiteBoxContext = {} }) {
     void selectedDmgBonus
     return calculateDamageResult({
         catalog,
@@ -7523,6 +7559,7 @@ function calculateDamageWhiteBox({ catalog, agent, panel, outOfCombatPanel = pan
         input,
         includeWhiteBox: true,
         skillOptions,
+        whiteBoxContext,
     })
 }
 
@@ -10860,6 +10897,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                     buffModifiers: activeBuffModifiers,
                     emberActiveCinemaLevels,
                 },
+                whiteBoxContext: { activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
             })
 
             const result = {
@@ -11245,6 +11283,15 @@ export function calculateInCombatPanel(catalog, input) {
             outOfCombatBaseAtk: outOfCombat.base?.atk,
             buffModifiers: activeBuffModifiers,
             emberActiveCinemaLevels: resolveEmberActiveCinemaLevels(agent, input.cinemaLevel, combatInput),
+        },
+        whiteBoxContext: {
+            activeEffects,
+            outOfCombat,
+            agent,
+            wEngine,
+            wEngines: catalog.wEnginesMap,
+            driveDiscs,
+            driveDiscSets,
         },
     })
 

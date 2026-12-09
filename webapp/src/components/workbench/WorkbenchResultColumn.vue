@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { NButton } from "naive-ui"
-import { RefreshCcw } from "lucide-vue-next"
 import DamageSummaryBar from "@/components/DamageSummaryBar.vue"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
 import PanelStatTable from "@/components/PanelStatTable.vue"
@@ -14,7 +12,6 @@ defineProps<{
   selectedAgent: any
   selectedSkillCatalog: any
 }>()
-const emit = defineEmits<{ refresh: [] }>()
 
 const buildStore = useBuildStore()
 const catalogStore = useCatalogStore()
@@ -45,12 +42,7 @@ const catalogStore = useCatalogStore()
         <div class="panel-header workbench-section-header">
           <div>
             <h2 class="panel-title">{{ isLuminescenceScore ? "队伍异常评分白盒" : "伤害白盒" }}</h2>
-            <p class="panel-subtitle">随当前驱动盘方案实时刷新</p>
           </div>
-          <NButton size="small" @click="emit('refresh')">
-            <template #icon><RefreshCcw :size="16" /></template>
-            刷新
-          </NButton>
         </div>
         <div class="workbench-section-body">
           <div v-if="buildStore.error" class="empty-state">{{ buildStore.error }}</div>

@@ -3523,4 +3523,1197 @@ assert.equal(
     "Ye Shunguang cinema 6 axis should expand twelve cinema 2 short axes without losing their eight Flying Light uses",
 )
 
+const whiteBoxSourceCatalog = cloneCatalog(catalog)
+whiteBoxSourceCatalog.combatBuffs.push({
+    id: "test.damage.whitebox_source",
+    name: { zhCN: "白盒来源测试 Buff" },
+    scope: "inCombat",
+    effects: [{
+        id: "whitebox_source_damage",
+        type: "fixed",
+        stat: "dmgBonus",
+        value: 25,
+        mode: "flat",
+    }],
+})
+const whiteBoxSourceResult = calculateInCombatPanel(whiteBoxSourceCatalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["test.damage.whitebox_source"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "source-direct",
+        events: [{
+            id: "source-direct",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const whiteBoxSourceRow = whiteBoxSourceResult.damage.events[0].whiteBoxRows.find(row => row.label === "增伤乘区")
+assert.equal(whiteBoxSourceRow.group, "bonus")
+assert.equal(whiteBoxSourceRow.key, "bonus.damage")
+assert.ok(
+    whiteBoxSourceRow.sources.some(source => source.label.includes("白盒来源测试 Buff") && source.displayValue === "25%"),
+    "Whitebox should expose the effective Buff source for the damage multiplier",
+)
+const whiteBoxSourceTotal = whiteBoxSourceRow.sources.reduce((total, source) => total + Number(source.value ?? 0), 0)
+approx(whiteBoxSourceTotal, 0.25, "Whitebox source details should not duplicate panel contributions")
+
+const whiteBoxDriveDiscCatalog = cloneCatalog(catalog)
+whiteBoxDriveDiscCatalog.driveDiscSets.push({
+    id: "test.whitebox.drive-disc-source",
+    name: { zhCN: "白盒来源测试套装" },
+    twoPiece: {
+        effects: [{
+            id: "whitebox_source_two_piece_damage",
+            type: "fixed",
+            stat: "physicalDmg",
+            value: 20,
+            mode: "flat",
+        }],
+    },
+})
+whiteBoxDriveDiscCatalog.driveDiscSets.push({
+    id: "test.whitebox.drive-disc-source-secondary",
+    name: { zhCN: "白盒来源第二套装" },
+    twoPiece: { effects: [] },
+    fourPiece: null,
+})
+const whiteBoxDriveDiscResult = calculateInCombatPanel(whiteBoxDriveDiscCatalog, minimalInput({
+    driveDiscs: [1, 2].map(partition => ({
+        id: `whitebox-source-disc-${partition}`,
+        setId: "test.whitebox.drive-disc-source",
+        partition,
+        mainStat: { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [],
+    })),
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "source-direct",
+        events: [{
+            id: "source-direct",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const whiteBoxDriveDiscRow = whiteBoxDriveDiscResult.damage.events[0].whiteBoxRows.find(row => row.label === "增伤乘区")
+assert.ok(
+    whiteBoxDriveDiscRow.sources.some(source => source.label.includes("白盒来源测试套装") && source.displayValue === "20%"),
+    "Whitebox should expose the name and effective value of an out-of-combat two-piece Buff",
+)
+const whiteBoxDriveDiscAtkLabels = whiteBoxDriveDiscResult.damage.whiteBoxRows.find(row => row.key === "basis.atk")
+    .sources.map(source => source.label)
+assert.ok(
+    whiteBoxDriveDiscAtkLabels.includes("驱动盘1号位｜主词条 攻击力%")
+        && whiteBoxDriveDiscAtkLabels.includes("驱动盘2号位｜主词条 攻击力%"),
+    "Whitebox should identify Drive Disc main stats by partition slot",
+)
+assert.equal(
+    whiteBoxDriveDiscAtkLabels.some(label => label.includes("白盒来源测试套装")),
+    false,
+    "Drive Disc stat sources should not repeat the set name used by the two-piece Buff",
+)
+
+const whiteBoxLegacySlotResult = calculateInCombatPanel(whiteBoxDriveDiscCatalog, minimalInput({
+    driveDiscs: [{
+        id: "whitebox-legacy-slot-disc",
+        setId: "test.whitebox.drive-disc-source",
+        slot: 5,
+        mainStat: { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [],
+    }],
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "source-direct",
+        events: [{
+            id: "source-direct",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+assert.ok(
+    whiteBoxLegacySlotResult.damage.whiteBoxRows.find(row => row.key === "basis.atk")
+        .sources.some(source => source.label === "驱动盘5号位｜主词条 攻击力%"),
+    "Drive Disc source labels should keep the legacy slot field as a fallback",
+)
+
+const WHITE_BOX_GROUPS = ["basis", "skill", "crit", "bonus", "target", "extra", "result"]
+
+function assertWhiteBoxMetadata(rows, label) {
+    assert.ok(Array.isArray(rows) && rows.length, `${label}: whitebox rows should not be empty`)
+    for (const row of rows) {
+        assert.ok(String(row.key ?? "").length, `${label}: row ${row.label} should expose a stable key`)
+        assert.ok(WHITE_BOX_GROUPS.includes(row.group), `${label}: row ${row.label} should use a known group`)
+        assert.equal(typeof row.groupLabel, "string", `${label}: row ${row.label} should expose a group label`)
+        assert.equal(typeof row.summary, "boolean", `${label}: row ${row.label} should expose a summary flag`)
+        assert.equal(typeof row.neutral, "boolean", `${label}: row ${row.label} should expose a neutral flag`)
+        assert.equal(typeof row.priority, "number", `${label}: row ${row.label} should expose a priority`)
+        assert.ok(Array.isArray(row.sources), `${label}: row ${row.label} should expose sources`)
+        for (const source of row.sources) {
+            assert.ok(String(source.label ?? "").length, `${label}: row ${row.label} source should have a label`)
+            assert.equal(typeof source.displayValue, "string", `${label}: row ${row.label} source display value`)
+            assert.ok(Number.isFinite(Number(source.value)), `${label}: row ${row.label} source value`)
+            assert.ok(Number.isFinite(Number(source.coverage)), `${label}: row ${row.label} source coverage`)
+        }
+    }
+}
+
+const whiteBoxMergedDriveDiscs = [
+    {
+        id: "whitebox-merged-disc-1",
+        setId: "test.whitebox.drive-disc-source",
+        partition: 1,
+        mainStat: { stat: "hpFlat", value: 2200, mode: "flat" },
+        subStats: [
+            { stat: "atkPct", value: 6, mode: "pct" },
+            { stat: "atkFlat", value: 38, mode: "flat" },
+            { stat: "defPct", value: 4.8, mode: "pct" },
+        ],
+    },
+    {
+        id: "whitebox-merged-disc-2",
+        setId: "test.whitebox.drive-disc-source",
+        partition: 2,
+        mainStat: { stat: "atkFlat", value: 316, mode: "flat" },
+        subStats: [
+            { stat: "atkPct", value: 6, mode: "pct" },
+            { stat: "hpPct", value: 9, mode: "pct" },
+            { stat: "critRate", value: 4.8, mode: "pct" },
+        ],
+    },
+    {
+        id: "whitebox-merged-disc-3",
+        setId: "test.whitebox.drive-disc-source",
+        partition: 3,
+        mainStat: { stat: "defFlat", value: 184, mode: "flat" },
+        subStats: [
+            { stat: "defPct", value: 9.6, mode: "pct" },
+            { stat: "hpFlat", value: 112, mode: "flat" },
+            { stat: "defFlat", value: 30, mode: "flat" },
+        ],
+    },
+    {
+        id: "whitebox-merged-disc-4",
+        setId: "test.whitebox.drive-disc-source-secondary",
+        partition: 4,
+        mainStat: { stat: "critRate", value: 24, mode: "pct" },
+        subStats: [
+            { stat: "critDmg", value: 9.6, mode: "pct" },
+            { stat: "atkPct", value: 9, mode: "pct" },
+            { stat: "hpPct", value: 6, mode: "pct" },
+        ],
+    },
+    {
+        id: "whitebox-merged-disc-5",
+        setId: "test.whitebox.drive-disc-source-secondary",
+        partition: 5,
+        mainStat: { stat: "physicalDmg", value: 30, mode: "flat" },
+        subStats: [
+            { stat: "atkFlat", value: 38, mode: "flat" },
+            { stat: "critDmg", value: 9.6, mode: "pct" },
+        ],
+    },
+    {
+        id: "whitebox-merged-disc-6",
+        setId: "test.whitebox.drive-disc-source-secondary",
+        partition: 6,
+        mainStat: { stat: "atkPct", value: 30, mode: "pct" },
+        subStats: [
+            { stat: "atkFlat", value: 38, mode: "flat" },
+            { stat: "hpPct", value: 6, mode: "pct" },
+            { stat: "defPct", value: 4.8, mode: "pct" },
+        ],
+    },
+]
+const whiteBoxMergedResult = calculateInCombatPanel(whiteBoxDriveDiscCatalog, minimalInput({
+    driveDiscs: whiteBoxMergedDriveDiscs,
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "source-direct",
+        events: [{
+            id: "source-direct",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const whiteBoxMergedRows = whiteBoxMergedResult.damage.events[0].whiteBoxRows
+assertWhiteBoxMetadata(whiteBoxMergedRows, "merged-drive-disc")
+const whiteBoxMergedRow = key => whiteBoxMergedRows.find(row => row.key === key)
+const whiteBoxMergedSource = (row, label) => row.sources.find(source => source.label === label)
+
+const mergedAtkRow = whiteBoxMergedRow("basis.atk")
+assert.ok(
+    mergedAtkRow.sources.some(source => source.label === "驱动盘2号位｜主词条 固定攻击力")
+        && mergedAtkRow.sources.some(source => source.label === "驱动盘6号位｜主词条 攻击力%"),
+    "Merged ATK sources should keep each main stat as its own partition-labelled entry",
+)
+assert.equal(
+    mergedAtkRow.sources.filter(source => source.label === "驱动盘｜副词条 攻击力%").length,
+    1,
+    "Merged ATK% substats should produce exactly one source across all drive discs",
+)
+assert.equal(
+    mergedAtkRow.sources.filter(source => source.label === "驱动盘｜副词条 固定攻击力").length,
+    1,
+    "Merged flat ATK substats should produce exactly one source across all drive discs",
+)
+const mergedAtkPctSource = whiteBoxMergedSource(mergedAtkRow, "驱动盘｜副词条 攻击力%")
+assert.ok(mergedAtkPctSource, "Merged ATK% source should keep the full stat label")
+assert.match(mergedAtkPctSource.displayValue, /^21%（面板 \+.+，7 条）$/u)
+const mergedAtkFlatSource = whiteBoxMergedSource(mergedAtkRow, "驱动盘｜副词条 固定攻击力")
+assert.equal(mergedAtkFlatSource?.displayValue, "114（6 条）")
+assert.equal(
+    mergedAtkRow.sources.some(source => source.label.includes("白盒来源测试套装")
+        || source.label.includes("白盒来源第二套装")),
+    false,
+    "Drive Disc stat sources should not repeat either set name after cross-set merging",
+)
+approx(
+    mergedAtkRow.sources.reduce((total, source) => total + Number(source.value ?? 0), 0),
+    Number(whiteBoxMergedResult.inCombat.panel.atk),
+    "Merged ATK sources must still sum to the panel ATK",
+)
+
+const whiteBoxMergedSheerResult = calculateInCombatPanel(whiteBoxDriveDiscCatalog, minimalInput({
+    driveDiscs: whiteBoxMergedDriveDiscs,
+    damage: {
+        selectedEventId: "merged-sheer",
+        events: [{
+            id: "merged-sheer",
+            kind: "sheer",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+            stunned: false,
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const mergedSheerRows = whiteBoxMergedSheerResult.damage.events[0].whiteBoxRows
+const mergedHpRow = mergedSheerRows.find(row => row.key === "basis.sheerForceBreakdown")
+assert.ok(mergedHpRow, "Sheer whitebox should expose the HP/ATK/sheer-force breakdown")
+assert.ok(
+    mergedHpRow.sources.some(source => source.label === "驱动盘1号位｜主词条 固定生命值"),
+    "HP main stat should be labelled by partition slot",
+)
+const mergedHpPctSource = whiteBoxMergedSource(mergedHpRow, "驱动盘｜副词条 生命值%")
+assert.match(mergedHpPctSource?.displayValue ?? "", /^21%（面板 \+.+，7 条）$/u)
+const mergedHpFlatSource = whiteBoxMergedSource(mergedHpRow, "驱动盘｜副词条 固定生命值")
+assert.equal(mergedHpFlatSource?.displayValue, "112")
+approx(
+    mergedHpRow.sources.filter(source => source.stat === "hp")
+        .reduce((total, source) => total + Number(source.value ?? 0), 0),
+    Number(whiteBoxMergedSheerResult.inCombat.panel.hp),
+    "Merged HP sources must still sum to the panel HP",
+)
+
+const whiteBoxMergedSharpResult = calculateInCombatPanel(whiteBoxDriveDiscCatalog, {
+    ...claretSharpWhiteBoxInput,
+    driveDiscs: whiteBoxMergedDriveDiscs,
+    damage: {
+        ...claretSharpWhiteBoxInput.damage,
+        selectedEventId: "merged-sharp",
+        events: [{ ...claretSharpWhiteBoxInput.damage.events[0], id: "merged-sharp" }],
+    },
+})
+const mergedDefRow = whiteBoxMergedSharpResult.damage.events[0].whiteBoxRows
+    .find(row => row.key === "basis.def")
+assert.ok(mergedDefRow, "Sharp whitebox should expose the in-combat DEF basis row")
+assert.ok(
+    mergedDefRow.sources.some(source => source.label === "驱动盘3号位｜主词条 固定防御力"),
+    "DEF main stat should be labelled by partition slot",
+)
+const mergedDefPctSource = whiteBoxMergedSource(mergedDefRow, "驱动盘｜副词条 防御力%")
+assert.match(mergedDefPctSource?.displayValue ?? "", /^19.2%（面板 \+.+，4 条）$/u)
+assert.equal(
+    whiteBoxMergedSource(mergedDefRow, "驱动盘｜副词条 固定防御力")?.displayValue,
+    "30（2 条）",
+)
+approx(
+    mergedDefRow.sources.filter(source => source.stat === "def")
+        .reduce((total, source) => total + Number(source.value ?? 0), 0),
+    Number(whiteBoxMergedSharpResult.inCombat.panel.def),
+    "Merged DEF sources must still sum to the panel DEF",
+)
+
+const mergedCritRow = whiteBoxMergedRow("crit.ordinary")
+assert.ok(
+    mergedCritRow.sources.some(source => source.label === "驱动盘4号位｜主词条 暴击率"),
+    "CRIT main stat should be labelled by partition slot",
+)
+assert.equal(
+    whiteBoxMergedSource(mergedCritRow, "驱动盘｜副词条 暴击率")?.displayValue,
+    "4.8%（2 条）",
+)
+const mergedCritDmgSource = whiteBoxMergedSource(mergedCritRow, "驱动盘｜副词条 暴击伤害")
+assert.match(mergedCritDmgSource?.displayValue ?? "", /^19.2%（4 条）$/u)
+
+const mergedBonusRow = whiteBoxMergedRow("bonus.damage")
+assert.ok(
+    mergedBonusRow.sources.some(source => source.label === "驱动盘5号位｜主词条 物理增伤"),
+    "Elemental main stat should be labelled by partition slot",
+)
+assert.ok(
+    mergedBonusRow.sources.some(source => source.label.includes("白盒来源测试套装") && source.displayValue === "20%"),
+    "Two-piece set Buff sources should still keep the set name",
+)
+
+const whiteBoxFallbackRollResult = calculateInCombatPanel(whiteBoxDriveDiscCatalog, minimalInput({
+    driveDiscs: [{
+        id: "whitebox-fallback-roll-disc",
+        setId: "test.whitebox.drive-disc-source",
+        partition: 1,
+        rarity: "A",
+        mainStat: { stat: "atkFlat", value: 100, mode: "flat" },
+        subStats: [
+            { stat: "atkPct", value: 6, mode: "pct" },
+            { stat: "atkPct", value: 6, mode: "pct" },
+        ],
+    }],
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "source-direct",
+        events: [{
+            id: "source-direct",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const fallbackAtkRow = whiteBoxFallbackRollResult.damage.events[0].whiteBoxRows
+    .find(row => row.key === "basis.atk")
+assert.match(
+    whiteBoxMergedSource(fallbackAtkRow, "驱动盘｜副词条 攻击力%")?.displayValue ?? "",
+    /^12%（面板 \+.+，2 条）$/u,
+    "Non-S Drive Disc rolls should fall back to one roll per substat entry",
+)
+
+function whiteBoxRowsForEvent(event) {
+    return calculateInCombatPanel(catalog, minimalInput({
+        damage: {
+            agentLevel: 60,
+            selectedEventId: event.id,
+            events: [event],
+            target: zeroResistanceTarget(),
+        },
+    })).damage.events[0].whiteBoxRows
+}
+
+const overviewDirectRows = exampleResult.damage.events[0].whiteBoxRows
+assertWhiteBoxMetadata(overviewDirectRows, "direct")
+const overviewDirectByKey = new Map(overviewDirectRows.map(row => [row.key, row]))
+for (const key of [
+    "basis.atk",
+    "skill.multiplier",
+    "crit.ordinary",
+    "bonus.damage",
+    "target.defense",
+    "target.resistance",
+    "target.stun",
+    "result.finalDamage",
+]) {
+    assert.ok(overviewDirectByKey.has(key), `Direct whitebox should expose ${key}`)
+}
+assert.ok(
+    overviewDirectByKey.get("target.defense").sources.some(source => source.label.includes("敌方配置｜防御力")),
+    "Defense row should expose the enemy defense input source",
+)
+assert.ok(
+    overviewDirectByKey.get("target.defense").sources.some(source => source.label.includes("等级系数")),
+    "Defense row should expose the level coefficient source",
+)
+assert.ok(
+    overviewDirectByKey.get("target.resistance").sources.some(source => source.label.includes("敌方配置｜当前属性抗性")),
+    "Resistance row should expose the enemy resistance input source",
+)
+assert.ok(
+    overviewDirectByKey.get("target.stun").sources.some(source => source.label.includes("敌方配置｜失衡倍率")),
+    "Stun row should expose the enemy stun multiplier input source",
+)
+
+const overviewSheerRows = sheerBase.damage.events[0].whiteBoxRows
+assertWhiteBoxMetadata(overviewSheerRows, "sheer")
+const overviewSheerByKey = new Map(overviewSheerRows.map(row => [row.key, row]))
+assert.equal(
+    overviewSheerByKey.get("basis.sheerForce").sources.length,
+    0,
+    "Derived sheer force should not expose a residual pseudo-source",
+)
+assert.ok(
+    overviewSheerByKey.get("basis.sheerForceBreakdown").sources.length > 0,
+    "Sheer force breakdown should expose hp/atk/sheer force contributors",
+)
+assert.equal(overviewSheerByKey.get("target.defense").sources.length, 0, "Sheer defense row should stay pinned without sources")
+
+const overviewSharpRows = claretSharpWhiteBox.damage.events[0].whiteBoxRows
+assertWhiteBoxMetadata(overviewSharpRows, "sharp")
+const overviewSharpByKey = new Map(overviewSharpRows.map(row => [row.key, row]))
+for (const key of ["basis.def", "crit.sharp", "bonus.ordinary", "bonus.sharp"]) {
+    assert.ok(overviewSharpByKey.has(key), `Sharp whitebox should expose ${key}`)
+}
+
+const sharpSourceCatalog = cloneCatalog(catalog)
+sharpSourceCatalog.combatBuffs.push({
+    id: "test.whitebox.sharp_bonus",
+    sourceType: "manual",
+    scope: "inCombat",
+    effects: [{
+        id: "sharp_damage_bonus",
+        type: "fixed",
+        stat: "sharpDmgBonus",
+        value: 20,
+        mode: "flat",
+    }],
+})
+const overviewSharpWithBonus = calculateInCombatPanel(sharpSourceCatalog, {
+    ...claretSharpWhiteBoxInput,
+    combatBuffs: {
+        activeBuffIds: [
+            ...claretSharpWhiteBoxInput.combatBuffs.activeBuffIds,
+            "test.whitebox.sharp_bonus",
+        ],
+    },
+    damage: {
+        ...claretSharpWhiteBoxInput.damage,
+        selectedEventId: "sharp-with-bonus",
+        events: [{
+            ...claretSharpWhiteBoxInput.damage.events[0],
+            id: "sharp-with-bonus",
+        }],
+    },
+})
+const overviewSharpWithBonusByKey = new Map(
+    overviewSharpWithBonus.damage.events[0].whiteBoxRows.map(row => [row.key, row]),
+)
+assert.ok(
+    overviewSharpWithBonusByKey.get("bonus.sharp").sources
+        .some(source => source.label.includes("test.whitebox.sharp_bonus")),
+    "Sharp damage bonus should appear in the sharp damage zone sources",
+)
+assert.equal(
+    overviewSharpWithBonusByKey.get("bonus.ordinary").sources
+        .some(source => source.label.includes("test.whitebox.sharp_bonus")),
+    false,
+    "Sharp damage bonus must not leak into the ordinary damage zone sources",
+)
+
+const overviewAnomalyRows = whiteBoxRowsForEvent({ id: "wb-anomaly", kind: "anomaly", anomalyEffect: "assault" })
+assertWhiteBoxMetadata(overviewAnomalyRows, "anomaly")
+for (const key of ["skill.anomalyMultiplier", "bonus.attributeAnomaly", "target.anomalyProficiency", "target.level"]) {
+    assert.ok(overviewAnomalyRows.some(row => row.key === key), `Anomaly whitebox should expose ${key}`)
+}
+assert.ok(
+    overviewAnomalyRows.find(row => row.key === "target.level").sources
+        .some(source => source.label.includes("事件配置｜角色等级")),
+    "Level row should expose the event agent level source",
+)
+
+const overviewDisorderRows = whiteBoxRowsForEvent({ id: "wb-disorder", kind: "disorder", previousAnomalyEffect: "burn", elapsedSeconds: 0 })
+assertWhiteBoxMetadata(overviewDisorderRows, "disorder")
+for (const key of ["skill.disorderMultiplier", "bonus.disorder"]) {
+    assert.ok(overviewDisorderRows.some(row => row.key === key), `Disorder whitebox should expose ${key}`)
+}
+
+const overviewTurbulenceRows = whiteBoxRowsForEvent({
+    id: "wb-turbulence",
+    kind: "anomaly",
+    settlementType: "turbulence",
+    anomalyEffect: "burn",
+    elapsedSeconds: 0,
+    count: 1,
+    stunned: false,
+})
+assertWhiteBoxMetadata(overviewTurbulenceRows, "turbulence")
+for (const key of ["skill.turbulenceMultiplier", "bonus.turbulenceAttribute", "bonus.turbulence", "bonus.anomalyTotal"]) {
+    assert.ok(overviewTurbulenceRows.some(row => row.key === key), `Turbulence whitebox should expose ${key}`)
+}
+
+const overviewSegmentedEvent = claretGeneratedSharp.damage.events[0]
+assertWhiteBoxMetadata(overviewSegmentedEvent.whiteBoxRows, "segmented")
+const parentRowKeys = new Set(overviewSegmentedEvent.whiteBoxRows.map(row => row.key))
+for (const component of overviewSegmentedEvent.components) {
+    assertWhiteBoxMetadata(component.whiteBoxRows, "segmented component")
+    for (const row of component.whiteBoxRows) {
+        assert.ok(parentRowKeys.has(row.key), `Component row ${row.label} should share the parent key ${row.key}`)
+    }
+}
+const segmentRow = overviewSegmentedEvent.whiteBoxRows.find(row => row.key === "extra.segments")
+assert.ok(Array.isArray(segmentRow?.details) && segmentRow.details.length > 0,
+    "Segment detail should move into the expandable detail rows")
+assert.deepEqual(segmentRow?.formulaLines, [], "Segment detail formulaLines should not duplicate the detail text")
+
+const overviewCharge3DamageRow = miyabiCharge3.damage.whiteBoxRows.find(row => row.key === "bonus.damage")
+assert.ok(
+    overviewCharge3DamageRow.sources.some(source => source.label.includes("test.damage.skill_target_modifiers")),
+    "Matching skill-targeted modifier should appear in the damage zone sources",
+)
+const overviewOtherMoveDamageRow = miyabiOtherMove.damage.whiteBoxRows.find(row => row.key === "bonus.damage")
+assert.equal(
+    overviewOtherMoveDamageRow.sources.some(source => source.label.includes("test.damage.skill_target_modifiers")),
+    false,
+    "Unmatched skill-targeted modifier must not appear in the damage zone sources",
+)
+const overviewManualDamageRow = manualSkillMultiplier.damage.whiteBoxRows.find(row => row.key === "bonus.damage")
+assert.equal(
+    overviewManualDamageRow.sources.some(source => source.label.includes("test.damage.skill_target_modifiers")),
+    false,
+    "Skill-targeted modifier must not match a manual direct multiplier",
+)
+
+const overviewTeammateResult = calculateInCombatPanel(catalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["roxy.core_crit_damage"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "teammate-source",
+        events: [{ id: "teammate-source", kind: "direct", damageElement: "physical", skillMultiplier: 100, critMode: "expected" }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const overviewTeammateCritSource = overviewTeammateResult.damage.events[0].whiteBoxRows
+    .find(row => row.key === "crit.ordinary")
+    .sources.find(source => source.label.includes("洛克茜"))
+assert.ok(overviewTeammateCritSource, "Teammate buff source should expose the teammate name")
+assert.equal(overviewTeammateCritSource.categoryLabel, "队友", "Teammate buff source should expose teammate category badge")
+assert.equal(overviewTeammateCritSource.displayValue, "40%", "Teammate buff source should expose the resolved value")
+assert.equal(overviewTeammateCritSource.condition, "", "Container-level composite description should not pollute single rule condition")
+
+const overviewStackedCatalog = cloneCatalog(catalog)
+overviewStackedCatalog.combatBuffs.push({
+    id: "test.whitebox.stacked_bonus",
+    sourceType: "manual",
+    scope: "inCombat",
+    effects: [{
+        id: "stacked_damage_bonus",
+        type: "stacked",
+        stat: "dmgBonus",
+        valuePerStack: 5,
+        mode: "flat",
+        maxStacks: 2,
+        defaultStacks: 2,
+        coverage: { default: 0.5, min: 0, max: 1 },
+    }],
+})
+const overviewStackedResult = calculateInCombatPanel(overviewStackedCatalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["test.whitebox.stacked_bonus"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "stacked-source",
+        events: [{ id: "stacked-source", kind: "direct", damageElement: "physical", skillMultiplier: 100, critMode: "nonCrit" }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const overviewStackedSource = overviewStackedResult.damage.events[0].whiteBoxRows
+    .find(row => row.key === "bonus.damage")
+    .sources.find(source => source.label.includes("test.whitebox.stacked_bonus"))
+assert.ok(overviewStackedSource, "Stacked buff source should be exposed")
+assert.equal(overviewStackedSource.stacks, 2, "Stacked buff source should expose its stack count")
+assert.equal(overviewStackedSource.coverage, 0.5, "Stacked buff source should expose its coverage")
+assert.equal(overviewStackedSource.displayValue, "5%", "Stacked buff source should expose the covered value")
+
+const overviewElementCatalog = cloneCatalog(catalog)
+overviewElementCatalog.combatBuffs.push({
+    id: "test.whitebox.element_isolation",
+    sourceType: "manual",
+    scope: "inCombat",
+    effects: [{
+        id: "fire_only_bonus",
+        type: "fixed",
+        stat: "fireDmg",
+        value: 30,
+        mode: "flat",
+    }],
+})
+function overviewElementResult(damageElement) {
+    return calculateInCombatPanel(overviewElementCatalog, minimalInput({
+        combatBuffs: { activeBuffIds: ["test.whitebox.element_isolation"] },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: `${damageElement}-event`,
+            events: [{
+                id: `${damageElement}-event`,
+                kind: "direct",
+                damageElement,
+                skillMultiplier: 100,
+                critMode: "nonCrit",
+            }],
+            target: zeroResistanceTarget(),
+        },
+    }))
+}
+const overviewPhysicalDamageRow = overviewElementResult("physical").damage.events[0].whiteBoxRows
+    .find(row => row.key === "bonus.damage")
+assert.equal(
+    overviewPhysicalDamageRow.sources.some(source => source.label.includes("test.whitebox.element_isolation")),
+    false,
+    "Element-specific panel stats must not leak into another element's damage sources",
+)
+const overviewFireDamageRow = overviewElementResult("fire").damage.events[0].whiteBoxRows
+    .find(row => row.key === "bonus.damage")
+assert.ok(
+    overviewFireDamageRow.sources.some(source => source.label.includes("test.whitebox.element_isolation")),
+    "Element-specific panel stats should appear in the matching element's damage sources",
+)
+
+const overviewKindCatalog = cloneCatalog(catalog)
+overviewKindCatalog.combatBuffs.push({
+    id: "test.whitebox.anomaly_only_modifier",
+    sourceType: "manual",
+    scope: "inCombat",
+    effects: [{
+        id: "anomaly_only_damage",
+        type: "damageModifier",
+        kind: "directDamageBonus",
+        value: 0.5,
+        valueUnit: "decimal",
+        appliesTo: { damageKinds: ["anomaly"] },
+    }],
+})
+const overviewAnomalyOnlyDirect = calculateInCombatPanel(overviewKindCatalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["test.whitebox.anomaly_only_modifier"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "kind-direct",
+        events: [{ id: "kind-direct", kind: "direct", damageElement: "physical", skillMultiplier: 100, critMode: "nonCrit" }],
+        target: zeroResistanceTarget(),
+    },
+}))
+assert.equal(
+    overviewAnomalyOnlyDirect.damage.events[0].whiteBoxRows
+        .find(row => row.key === "bonus.damage")
+        .sources.some(source => source.label.includes("test.whitebox.anomaly_only_modifier")),
+    false,
+    "Settlement-scoped damage modifiers must not leak into direct damage sources",
+)
+
+// 3.4 新增乘区溯源：最终伤害乘区（finalDmgBonus）、倍率乘算（skillMultiplierScaleBonus）与无视防御防重（enemyDefIgnore）
+const overviewNewMultipliersCatalog = cloneCatalog(catalog)
+overviewNewMultipliersCatalog.combatBuffs.push({
+    id: "test.whitebox.final_dmg_and_scale",
+    name: { zhCN: "终伤与倍率乘算测试 Buff" },
+    scope: "inCombat",
+    effects: [
+        {
+            id: "wb_final_dmg",
+            type: "fixed",
+            stat: "finalDmgBonus",
+            value: 15,
+            mode: "flat",
+        },
+        {
+            id: "wb_skill_scale",
+            type: "fixed",
+            stat: "skillMultiplierScaleBonus",
+            value: 20,
+            mode: "flat",
+            target: {
+                kind: "skill",
+                skillTargets: [{
+                    agentSkillId: "ye_shunguang",
+                    categoryId: "basic",
+                    moveId: "quick_sword",
+                    rowId: "hit_1",
+                }],
+            },
+        },
+        {
+            id: "wb_def_ignore",
+            type: "fixed",
+            stat: "enemyDefIgnore",
+            value: 10,
+            mode: "flat",
+        },
+    ],
+})
+const overviewNewMultipliersResult = calculateInCombatPanel(overviewNewMultipliersCatalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["test.whitebox.final_dmg_and_scale"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "new-mult-direct",
+        events: [{
+            id: "new-mult-direct",
+            kind: "direct",
+            damageElement: "physical",
+            skillRef: {
+                agentSkillId: "ye_shunguang",
+                categoryId: "basic",
+                moveId: "quick_sword",
+                rowId: "hit_1",
+                level: 12,
+            },
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const newMultRows = overviewNewMultipliersResult.damage.events[0].whiteBoxRows
+assertWhiteBoxMetadata(newMultRows, "new-multipliers")
+const finalDmgRow = newMultRows.find(row => row.key === "extra.finalDmg")
+assert.ok(finalDmgRow, "Final damage multiplier row should expose key extra.finalDmg")
+assert.equal(finalDmgRow.group, "extra")
+assert.ok(
+    finalDmgRow.sources.some(source => source.label.includes("终伤与倍率乘算测试 Buff") && source.displayValue === "15%"),
+    "Final damage multiplier row should expose finalDmgBonus source",
+)
+const skillScaleRow = newMultRows.find(row => row.key === "skill.multiplier")
+assert.ok(
+    skillScaleRow.sources.some(source => source.label.includes("终伤与倍率乘算测试 Buff") && source.displayValue === "20%"),
+    "Skill multiplier row should expose skillMultiplierScaleBonus source for matched skill",
+)
+const defIgnoreSources = newMultRows.find(row => row.key === "target.defense")
+    .sources.filter(source => source.label.includes("终伤与倍率乘算测试 Buff"))
+assert.equal(defIgnoreSources.length, 1, "Global enemyDefIgnore source should appear once without duplication")
+assert.equal(defIgnoreSources[0].displayValue, "10%")
+
+const unmatchedSkillScaleResult = calculateInCombatPanel(overviewNewMultipliersCatalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["test.whitebox.final_dmg_and_scale"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "unmatched-skill",
+        events: [{
+            id: "unmatched-skill",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+assert.equal(
+    unmatchedSkillScaleResult.damage.events[0].whiteBoxRows
+        .find(row => row.key === "skill.multiplier")
+        .sources.some(source => source.label.includes("终伤与倍率乘算测试 Buff")),
+    false,
+    "Skill-targeted skillMultiplierScaleBonus must not leak into an unmatched event",
+)
+
+// 白盒来源精修回归：多属性分块小计、核心技 A-F 合并、音擎本体名、套装 4 件套多档合并与精确规则条件
+const refinedSunbringerResult = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "F",
+    cinemaLevel: 0,
+    driveDiscs: [1, 2, 3, 4, 5, 6].map(partition => ({
+        id: `refined-sb-${partition}`,
+        setId: partition <= 4 ? "zzz_wiki_2121" : "zzz_wiki_1807",
+        partition,
+        mainStat: {
+            stat: partition === 4 ? "critRate" : partition === 5 ? "fireDmg" : partition === 6 ? "defPct" : partition === 1 ? "hpFlat" : partition === 2 ? "atkFlat" : "defFlat",
+            value: partition === 4 ? 24 : partition === 5 ? 30 : partition === 6 ? 30 : partition === 1 ? 2200 : partition === 2 ? 316 : 184,
+            mode: partition <= 3 ? "flat" : "pct",
+        },
+        subStats: [
+            { stat: "critRate", value: 4.8, mode: "pct" },
+            { stat: "defPct", value: 9.6, mode: "pct" },
+        ],
+    })),
+    combatBuffs: {
+        activeBuffIds: [
+            "agent:sunbringer.corePassive",
+            "agent:sunbringer.additionalAbility",
+            "wEngine:zzz_wiki_2330.self",
+            "driveDisc4pc:zzz_wiki_2121.self",
+        ],
+    },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "refined-sharp",
+        events: [{
+            id: "refined-sharp",
+            kind: "sharp",
+            damageElement: "fire",
+            skillMultiplier: 100,
+            critMode: "expected",
+        }],
+        target: zeroResistanceTarget(),
+    },
+})
+const refinedSharpEvent = refinedSunbringerResult.damage.events[0]
+const refinedSharpCritRow = refinedSharpEvent.whiteBoxRows.find(row => row.key === "crit.sharp")
+assert.deepEqual(
+    refinedSharpCritRow.sourceGroups.map(group => group.label),
+    ["暴击率", "锐暴伤害"],
+    "Sharp CRIT sources should be grouped by stat dimension (CRIT Rate vs Laceration DMG)",
+)
+const refinedCritRateGroup = refinedSharpCritRow.sourceGroups[0]
+const refinedLacerationGroup = refinedSharpCritRow.sourceGroups[1]
+assert.equal(refinedCritRateGroup.totalDisplayValue, "180.1%")
+assert.equal(refinedLacerationGroup.totalDisplayValue, "175%")
+assert.equal(
+    refinedCritRateGroup.items.filter(item => item.label.includes("核心技")).length,
+    1,
+    "Core skill tiers A-F for the same stat should merge into a single row",
+)
+assert.ok(
+    refinedCritRateGroup.items.some(item => item.label === "挽昼｜核心技（A–F）" && item.displayValue === "28.8%" && item.categoryLabel === "角色"),
+)
+assert.ok(
+    refinedCritRateGroup.items.some(item => item.label === "蜃炎梦火（灼息）" && item.displayValue === "20%" && item.categoryLabel === "音擎"),
+    "W-Engine passive source should include the W-Engine name and category badge",
+)
+const refinedRoseCritSources = refinedCritRateGroup.items.filter(item => item.label === "荆棘玫瑰｜4件套")
+assert.equal(refinedRoseCritSources.length, 1, "Same-source 4pc CRIT tiers should merge into one row")
+assert.equal(refinedRoseCritSources[0].displayValue, "16%（8% + 8%）")
+assert.equal(refinedRoseCritSources[0].categoryLabel, "套装")
+assert.equal(refinedRoseCritSources[0].condition, "", "Container-level composite condition must not leak onto merged 4pc CRIT row")
+
+const refinedOrdinaryBonusRow = refinedSharpEvent.whiteBoxRows.find(row => row.key === "bonus.ordinary")
+const refinedBonusGroup = refinedOrdinaryBonusRow.sourceGroups[0]
+assert.equal(refinedBonusGroup.label, "增伤加成")
+assert.equal(refinedBonusGroup.totalDisplayValue, "65%")
+const refinedRoseDmgSource = refinedBonusGroup.items.find(item => item.label === "荆棘玫瑰｜4件套")
+assert.ok(refinedRoseDmgSource, "4pc damage bonus should carry the 4pc label")
+assert.equal(refinedRoseDmgSource.condition, "", "4pc damage bonus must not show unrelated CRIT-rate condition copy")
+const refinedWEngineDmgSource = refinedBonusGroup.items.find(item => item.label === "蜃炎梦火（灼息）")
+assert.ok(refinedWEngineDmgSource && refinedWEngineDmgSource.categoryLabel === "音擎")
+assert.equal(refinedWEngineDmgSource.condition, "发动强化特殊技或进入接战状态", "Rule-level condition on W-Engine fire DMG should be preserved")
+
+const refinedDefRow = refinedSharpEvent.whiteBoxRows.find(row => row.key === "basis.def")
+assert.equal(refinedDefRow.sourceGroups[0].items[0].label, "挽昼｜基础面板")
+assert.equal(refinedDefRow.sourceGroups[0].items[1].label, "蜃炎梦火｜基础面板")
+assert.equal(refinedDefRow.sourceGroups[0].items[2].label, "蜃炎梦火｜高级属性")
+
+// 异放稳定 key、异常暴击伤害分块、掌控转换显式溯源与配置项中文 statLabel 回归
+const refinedAriaAgent = catalog.agents.find(agent => agent.id === "aria")
+const refinedAriaResult = calculateInCombatPanel(catalog, {
+    agentId: "aria",
+    wEngineId: refinedAriaAgent.recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 1,
+    driveDiscs: [],
+    combatBuffs: {
+        activeBuffIds: ["agent:aria.corePassive", "agent:aria.additionalAbility", "agent:aria.cinema.1"],
+    },
+    damage: refinedAriaAgent.defaultCalculationConfig,
+})
+const refinedAriaRows = refinedAriaResult.damage.events[0].whiteBoxRows
+assert.ok(refinedAriaRows.some(row => row.key === "extra.releaseStunAdjust" && row.label === "异放失衡倍率修正"))
+assert.ok(refinedAriaRows.some(row => row.key === "extra.releaseFormula.异放倍率" && row.label === "异放公式：异放倍率"))
+const refinedAriaCritRow = refinedAriaRows.find(row => row.key === "crit.anomaly")
+assert.deepEqual(
+    refinedAriaCritRow.sourceGroups.map(group => group.label),
+    ["异常暴击率", "异常暴击伤害"],
+    "Anomaly CRIT sources must separate Anomaly CRIT Rate and Anomaly CRIT DMG",
+)
+assert.ok(
+    refinedAriaCritRow.sourceGroups[0].items.some(item => item.displayValue.includes("（掌控转换）")),
+    "Mastery-converted anomaly CRIT rate should be distinguished from flat anomaly CRIT rate",
+)
+const refinedAriaDefenseInputs = refinedAriaRows.find(row => row.key === "target.defense").sourceGroups[0].items
+assert.deepEqual(
+    refinedAriaDefenseInputs.map(item => item.statLabel),
+    ["敌方防御力", "等级系数"],
+    "Defense input sources should expose Chinese statLabel values",
+)
+
+const refinedAliceAgent = catalog.agents.find(agent => agent.id === "alice_thymefield")
+const refinedAliceResult = calculateInCombatPanel(catalog, {
+    agentId: "alice_thymefield",
+    wEngineId: refinedAliceAgent.recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 0,
+    driveDiscs: [],
+    combatBuffs: {
+        activeBuffIds: ["agent:alice_thymefield.corePassive", "agent:alice_thymefield.additionalAbility"],
+    },
+    damage: refinedAliceAgent.defaultCalculationConfig,
+})
+const refinedAliceApSources = refinedAliceResult.damage.events[0].whiteBoxRows
+    .find(row => row.key === "target.anomalyProficiency")
+    .sourceGroups[0].items
+assert.equal(
+    refinedAliceApSources.some(item => item.category === "panel"),
+    false,
+    "Alice mastery-to-proficiency conversion should not fall back into the residual panel source",
+)
+assert.ok(
+    refinedAliceApSources.some(item => item.label.includes("爱丽丝") && item.displayValue.includes("（掌控转换）")),
+    "Alice mastery-to-proficiency conversion should attribute explicitly to her passive",
+)
+
+// ---- 独立审查发现的 H1–H4 与优化项回归 ----
+// H1-1: 外部冻结快照异放使用快照面板与冻结标签，不混入触发者面板
+const janeSnapshotRes = calculateInCombatPanel(catalog, minimalInput({
+    agentId: "jane_doe",
+    wEngineId: catalog.agents.find(a => a.id === "jane_doe").recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 0,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["agent:jane_doe.corePassive", "agent:jane_doe.additionalAbility"] },
+}))
+const externalReleaseResult = calculateInCombatPanel(catalog, {
+    agentId: "aria",
+    wEngineId: refinedAriaAgent.recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 1,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["agent:aria.corePassive", "agent:aria.additionalAbility", "agent:aria.cinema.1"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "ext-release",
+        events: [{
+            ...refinedAriaAgent.defaultCalculationConfig.events[0],
+            id: "ext-release",
+            anomalySource: {
+                actorRef: { agentId: "jane_doe" },
+                snapshot: {
+                    agentId: "jane_doe",
+                    agentLevel: 60,
+                    panel: janeSnapshotRes.inCombat.panel,
+                    outOfCombatPanel: janeSnapshotRes.outOfCombat.panel,
+                    buffTotals: janeSnapshotRes.inCombat.buffTotals,
+                },
+            },
+        }],
+        target: zeroResistanceTarget(),
+    },
+})
+const extReleaseRows = externalReleaseResult.damage.events[0].whiteBoxRows
+const extAtkRow = extReleaseRows.find(row => row.key === "basis.atk")
+approx(extAtkRow.sourceGroups[0].totalValue, janeSnapshotRes.inCombat.panel.atk,
+    "External frozen release ATK sources must sum to frozen snapshot ATK, not trigger agent ATK")
+assert.ok(extAtkRow.sourceGroups[0].items.every(item => item.categoryLabel === "冻结快照"))
+assert.equal(extAtkRow.sourceGroups[0].items.some(item => item.label.includes("爱芮")), false)
+const extApRow = extReleaseRows.find(row => row.key === "target.anomalyProficiency")
+approx(extApRow.sourceGroups[0].totalValue, janeSnapshotRes.inCombat.panel.anomalyProficiency,
+    "External frozen release AP sources must match frozen snapshot AP")
+
+// H1-2: 自身异放必须包含原异常 attribute 属性异常增伤来源（薇薇安自身异放）
+const vivianAgent = catalog.agents.find(a => a.id === "vivian")
+const vivianSelfRelease = calculateInCombatPanel(catalog, {
+    agentId: "vivian",
+    wEngineId: vivianAgent.recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 1,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["agent:vivian.additionalAbility", "agent:vivian.cinema.1"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "vivian-self-release",
+        events: [{
+            id: "vivian-self-release",
+            kind: "anomaly",
+            settlementType: "release",
+            anomalyEffect: "corruption",
+            count: 1,
+            stunned: true,
+            triggerActorRef: { agentId: "vivian", profileId: "core_passive" },
+            anomalySource: { actorRef: { agentId: "vivian" } },
+        }],
+        target: zeroResistanceTarget(),
+    },
+})
+const vivianBonusRow = vivianSelfRelease.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.attributeAnomaly")
+assert.ok(vivianBonusRow && vivianBonusRow.sources.length > 0,
+    "Self release attributeAnomaly bonus must include original attribute-scoped modifiers")
+approx(
+    vivianBonusRow.sourceGroups[0].totalValue,
+    vivianSelfRelease.damage.events[0].multipliers.attributeAnomalyDamage - 1,
+    "Self release attributeAnomaly source total must match multiplier bonus",
+)
+
+// H1-3: 异放不串入非 release 的通用异常暴击 Buff
+const nonReleaseCritCatalog = cloneCatalog(catalog)
+nonReleaseCritCatalog.combatBuffs.push({
+    id: "test.wb.generic_anomaly_crit",
+    name: { zhCN: "通用属性异常暴击" },
+    scope: "inCombat",
+    effects: [
+        { id: "gen_ac_rate", type: "damageModifier", kind: "anomalyCritRate", value: 0.4, valueUnit: "decimal", appliesTo: { settlementTypes: ["attribute"] } },
+        { id: "gen_ac_dmg", type: "damageModifier", kind: "anomalyCritDmg", value: 0.5, valueUnit: "decimal", appliesTo: { settlementTypes: ["attribute"] } },
+    ],
+})
+const ariaWithNonReleaseCrit = calculateInCombatPanel(nonReleaseCritCatalog, {
+    agentId: "aria",
+    wEngineId: refinedAriaAgent.recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 1,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["agent:aria.corePassive", "agent:aria.additionalAbility", "agent:aria.cinema.1", "test.wb.generic_anomaly_crit"] },
+    damage: refinedAriaAgent.defaultCalculationConfig,
+})
+const ariaCritSources = ariaWithNonReleaseCrit.damage.events[0].whiteBoxRows.find(row => row.key === "crit.anomaly").sources
+assert.equal(ariaCritSources.some(item => item.label.includes("通用属性异常暴击")), false,
+    "Release anomaly CRIT sources must not include non-release anomaly CRIT buffs")
+
+// H2-1 & H2-2: 未失衡+扳机基数应为 1；叶瞬光帷幕上限不与易伤加成求和
+const unstunnedTrigger = calculateInCombatPanel(catalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["trigger.core_gap_stun_multiplier"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "unstunned-trigger",
+        events: [{ id: "unstunned-trigger", kind: "direct", damageElement: "physical", skillMultiplier: 100, critMode: "nonCrit", stunned: false }],
+        target: zeroResistanceTarget({ stunned: false, stunMultiplierPercent: 150 }),
+    },
+}))
+const unstunnedStunRow = unstunnedTrigger.damage.events[0].whiteBoxRows.find(row => row.key === "target.stun")
+assert.equal(unstunnedStunRow.sourceGroups.find(g => g.key === "stunBase")?.items[0]?.value, 1,
+    "Unstunned event with stunDmgMultiplierBonusAlways should display base stun multiplier 1, not 1.5")
+
+const ysgVeilMove = catalog.agentSkills.find(s => s.id === "ye_shunguang")
+    .categories.find(c => c.id === "basic")
+    .moves.find(m => m.id === "clarity_parting_water")
+const ysgWithTrigger = calculateInCombatPanel(catalog, {
+    agentId: "ye_shunguang",
+    wEngineId: catalog.agents.find(a => a.id === "ye_shunguang").recommendedWEngineId ?? catalog.wEngines[0].id,
+    coreSkillLevel: "F",
+    cinemaLevel: 0,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["agent:ye_shunguang.corePassive", "trigger.core_gap_stun_multiplier"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "ysg-veil",
+        events: [{
+            id: "ysg-veil",
+            kind: "direct",
+            damageElement: "physical",
+            skillRef: { agentSkillId: "ye_shunguang", categoryId: "basic", moveId: ysgVeilMove.id, rowId: ysgVeilMove.rows[0].id, level: 12 },
+            critMode: "nonCrit",
+            stunned: false,
+        }],
+        target: zeroResistanceTarget({ stunned: false, stunMultiplierPercent: 150 }),
+    },
+})
+const ysgStunGroups = ysgWithTrigger.damage.events[0].whiteBoxRows.find(row => row.key === "target.stun").sourceGroups
+const ysgStunBonusGroup = ysgStunGroups.find(g => g.key === "stunBonus")
+const ysgStunCapGroup = ysgStunGroups.find(g => g.key === "stunCap")
+assert.ok(ysgStunCapGroup, "Stun cap rule should be separated from additive stun bonus group")
+approx(ysgStunBonusGroup.totalValue, 0.35, "Additive stun bonus group must not sum the cap value (110%)")
+
+// H3 & 溢出提示: 锐暴乘区包含技能定向暴击率，且总暴击率超过上限时提示有效上限
+const sharpTargetedCritCatalog = cloneCatalog(catalog)
+sharpTargetedCritCatalog.combatBuffs.push({
+    id: "test.wb.sharp_skill_crit",
+    name: { zhCN: "锐化定向暴击测试" },
+    scope: "inCombat",
+    effects: [{
+        id: "sharp_skill_crit_rate",
+        type: "fixed",
+        stat: "critRate",
+        value: 100,
+        mode: "flat",
+        target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "basic" }] },
+    }],
+})
+const sunbringerBasicMove = catalog.agentSkills.find(s => s.id === "sunbringer").categories.find(c => c.id === "basic").moves[0]
+const sbTargetedCrit = calculateInCombatPanel(sharpTargetedCritCatalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    coreSkillLevel: "F",
+    cinemaLevel: 0,
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["agent:sunbringer.corePassive", "wEngine:zzz_wiki_2330.self", "test.wb.sharp_skill_crit"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "sb-basic-crit",
+        events: [{
+            id: "sb-basic-crit",
+            kind: "sharp",
+            damageElement: "fire",
+            skillRef: { agentSkillId: "sunbringer", categoryId: "basic", moveId: sunbringerBasicMove.id, rowId: sunbringerBasicMove.rows[0].id, level: 12 },
+            critMode: "expected",
+        }],
+        target: zeroResistanceTarget(),
+    },
+})
+const sbCritRateGroup = sbTargetedCrit.damage.events[0].whiteBoxRows.find(row => row.key === "crit.sharp").sourceGroups.find(g => g.key === "critRate")
+assert.ok(sbCritRateGroup.items.some(item => item.label.includes("锐化定向暴击测试") && item.displayValue === "100%"),
+    "Sharp CRIT row must include skill-targeted critRate modifiers")
+assert.equal(sbCritRateGroup.note, "有效上限 200%",
+    "CRIT Rate overflow note should account for skill-targeted critRate exceeding 200%")
+
+// H4: 分段锐化增伤应标“分段”且父行不挂误导性来源
+const claretSegCatalog = cloneCatalog(catalog)
+claretSegCatalog.combatBuffs.push({
+    id: "test.wb.claret_hit1_dmg",
+    name: { zhCN: "首段专属增伤" },
+    scope: "inCombat",
+    effects: [{
+        id: "claret_hit1_dmg",
+        type: "fixed",
+        stat: "dmgBonus",
+        value: 50,
+        mode: "flat",
+        target: {
+            kind: "skill",
+            skillTargets: [{ kind: "specific", agentSkillId: "claret", categoryId: "basic", moveId: "basic_blood_forge", rowId: "hit_1" }],
+        },
+    }],
+})
+const claretSegResult = calculateInCombatPanel(claretSegCatalog, {
+    ...claretSharpWhiteBoxInput,
+    combatBuffs: { activeBuffIds: [...claretSharpWhiteBoxInput.combatBuffs.activeBuffIds, "test.wb.claret_hit1_dmg"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "claret-seg-bonus",
+        events: [{
+            id: "claret-seg-bonus",
+            kind: "sharp",
+            damageElement: "electric",
+            skillRef: { agentSkillId: "claret", categoryId: "basic", moveId: "basic_blood_forge", rowId: GENERATED_HIT_TOTAL_ROW_ID, level: 12 },
+            critMode: "expected",
+        }],
+        target: zeroResistanceTarget(),
+    },
+})
+const claretSegOrdBonus = claretSegResult.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.ordinary")
+assert.equal(claretSegOrdBonus.displayValue, "分段", "Segmented sharp ordinary damage zone must mark as 分段 when hits differ")
+assert.deepEqual(claretSegOrdBonus.sources, [], "Segmented parent row should not attach single-segment sources as whole-event sources")
+
+// 非连续核心技 A/C/E 标注 & 双无 ID 同属性规则防吞
+const yixuanCoreRes = calculateInCombatPanel(catalog, minimalInput({
+    agentId: "yixuan",
+    coreSkillLevel: "F",
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "yx-core",
+        events: [{ id: "yx-core", kind: "sheer", damageElement: "ether", skillMultiplier: 100, critMode: "expected" }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const yxCritItems = yixuanCoreRes.damage.events[0].whiteBoxRows.find(row => row.key === "crit.ordinary").sourceGroups.find(g => g.key === "critRate").items
+assert.ok(yxCritItems.some(item => item.label === "仪玄｜核心技（A/C/E）"),
+    "Non-contiguous core skill tiers A/C/E should render as A/C/E rather than A–E")
+
+const dupRuleCatalog = cloneCatalog(catalog)
+dupRuleCatalog.combatBuffs.push({
+    id: "test.wb.dup_unnamed_rules",
+    name: { zhCN: "双无ID同属性Buff" },
+    scope: "inCombat",
+    effects: [
+        { type: "fixed", stat: "dmgBonus", value: 15, mode: "flat" },
+        { type: "fixed", stat: "dmgBonus", value: 25, mode: "flat" },
+    ],
+})
+const dupRuleRes = calculateInCombatPanel(dupRuleCatalog, minimalInput({
+    combatBuffs: { activeBuffIds: ["test.wb.dup_unnamed_rules"] },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "dup-rules",
+        events: [{ id: "dup-rules", kind: "direct", damageElement: "physical", skillMultiplier: 100, critMode: "nonCrit" }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const dupDmgGroup = dupRuleRes.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.damage").sourceGroups[0]
+approx(dupDmgGroup.totalValue, 0.4, "Two unnamed same-stat rules in one buff should both be counted without falling into residual")
+assert.equal(dupDmgGroup.items.some(item => item.category === "panel"), false)
+
 console.log("damage whitebox tests passed")

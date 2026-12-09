@@ -200,6 +200,52 @@ test("right workbench column keeps panel, summary, and white box in order", asyn
   await expectStableLayout(page, "damage-whitebox")
 })
 
+test("damage white box shows row sources on expand and opens flat details modal without overflow", async ({ page }) => {
+  await openApp(page)
+
+  const summary = page.locator(".workbench-summary-section")
+  const whiteBox = page.locator(".workbench-whitebox-section")
+  await expect(summary).toContainText("当前总伤害")
+  await expect(summary).not.toContainText("即时刷新")
+  await expect(whiteBox).not.toContainText("随当前驱动盘方案实时刷新")
+  await expect(whiteBox.locator(".panel-header button")).toHaveCount(0)
+
+  const firstRowHead = whiteBox.locator(".damage-whitebox-row.is-expandable .damage-whitebox-row-head").first()
+  await firstRowHead.click()
+  const inlineSourceTrigger = whiteBox.locator(".damage-whitebox-row.is-expanded [data-testid='damage-source-trigger']").first()
+  await expect(inlineSourceTrigger).toBeVisible()
+  await inlineSourceTrigger.click()
+  const popover = page.locator(".damage-source-popover").first()
+  await expect(popover).toBeVisible()
+  const popoverOverflow = await popover.evaluate(el => el.scrollWidth - el.clientWidth)
+  expect(popoverOverflow).toBeLessThanOrEqual(1)
+  await expectStableLayout(page, "damage-whitebox")
+
+  // Real second click on the trigger must close the popover instead of reopening it.
+  await inlineSourceTrigger.click()
+  await expect(inlineSourceTrigger).toHaveAttribute("aria-expanded", "false")
+
+  await whiteBox.getByTestId("whitebox-open-details").click()
+  const detailsSurface = page.locator('[data-layout-surface="damage-details"]')
+  await expect(detailsSurface).toBeVisible()
+  await expect(detailsSurface.locator(".damage-detail-row").first()).toBeVisible()
+  await expectStableLayout(page, "damage-details")
+
+  const modalSourceTrigger = detailsSurface.locator("[data-testid='damage-source-trigger']").first()
+  await expect(modalSourceTrigger).toBeVisible()
+  await modalSourceTrigger.click()
+  const modalPopover = page.locator(".damage-source-popover").last()
+  await expect(modalPopover).toBeVisible()
+  const modalPopoverOverflow = await modalPopover.evaluate(el => el.scrollWidth - el.clientWidth)
+  expect(modalPopoverOverflow).toBeLessThanOrEqual(1)
+  await expectStableLayout(page, "damage-details")
+
+  // Escape closes only the source popover while keeping the details modal open.
+  await page.keyboard.press("Escape")
+  await expect(modalSourceTrigger).toHaveAttribute("aria-expanded", "false")
+  await expect(detailsSurface).toBeVisible()
+})
+
 test("event management keeps disorder labels and controls visible", async ({ page }) => {
   await openApp(page)
   await expectProminentConfigButton(page, "open-calculation-config", "编辑事件", "compact")

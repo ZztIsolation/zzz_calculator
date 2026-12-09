@@ -333,24 +333,34 @@ approx(release.damage.multipliers.originalAnomalyBaseMultiplier, 0.625, "release
 approx(release.damage.multipliers.anomaly, 0.625 * 10.4643, "release effective anomaly multiplier")
 const releaseWhiteBoxRows = release.damage.whiteBoxRows
 assert.equal(releaseWhiteBoxRows.find(row => row.label === "原异常单次倍率")?.formula, "侵蚀")
-assert.deepEqual(
-    releaseWhiteBoxRows.find(row => row.label === "转换数据来源"),
-    {
-        label: "转换数据来源",
-        formula: "局外异常掌控",
-        value: 253.68,
-        displayValue: "253.68",
-    },
-)
-assert.equal(
-    releaseWhiteBoxRows.find(row => row.label === "异放公式：异放倍率")?.formula,
-    "253.68 / 10 × 27.5% × 1.5 = 10.4643",
-)
+const releaseConversionRow = releaseWhiteBoxRows.find(row => row.label === "转换数据来源")
+assert.equal(releaseConversionRow?.formula, "局外异常掌控")
+assert.equal(releaseConversionRow?.value, 253.68)
+assert.equal(releaseConversionRow?.displayValue, "253.68")
+assert.equal(releaseConversionRow?.key, "extra.releaseConversionSource")
+assert.equal(releaseConversionRow?.group, "extra")
+const releaseFormulaRow = releaseWhiteBoxRows.find(row => row.label === "异放公式：异放倍率")
+assert.equal(releaseFormulaRow?.formula, "253.68 / 10 × 27.5% × 1.5 = 10.4643")
+assert.deepEqual(releaseFormulaRow?.formulaLines, [])
+assert.deepEqual(releaseFormulaRow?.details, ["253.68 / 10 × 27.5% × 1.5 = 10.4643"])
+assert.equal(releaseFormulaRow?.group, "extra")
 for (const hiddenLabel of ["异放倍率方案", "异常掌控除数", "局外异常掌控换算", "核心属性系数"]) {
     assert.equal(releaseWhiteBoxRows.some(row => row.label === hiddenLabel), false, `${hiddenLabel} should not occupy its own white-box row`)
 }
 assert.ok(release.damage.whiteBoxRows.some(row => row.label === "异放失衡倍率修正" && row.value === 1.5))
 assert.ok(release.damage.whiteBoxRows.some(row => row.label === "失衡乘区" && row.value === 1.5))
+for (const row of releaseWhiteBoxRows) {
+    assert.ok(String(row.key ?? "").length, `Release whitebox row ${row.label} should expose a stable key`)
+    assert.ok(
+        ["basis", "skill", "crit", "bonus", "target", "extra", "result"].includes(row.group),
+        `Release whitebox row ${row.label} should use a known group`,
+    )
+    assert.equal(typeof row.summary, "boolean", `Release whitebox row ${row.label} should expose a summary flag`)
+    assert.ok(Array.isArray(row.sources), `Release whitebox row ${row.label} should expose a sources list`)
+}
+assert.equal(releaseWhiteBoxRows.find(row => row.label === "原异常单次倍率")?.key, "skill.originalAnomaly")
+assert.equal(releaseWhiteBoxRows.find(row => row.label === "异放最终倍率")?.key, "skill.releaseMultiplier")
+assert.equal(releaseConversionRow?.summary, false, "Release conversion source should stay in the detail rows")
 
 const legacyReleaseEvent = {
     ...agent.defaultCalculationConfig.events[0],
