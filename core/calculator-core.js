@@ -80,7 +80,10 @@ import {
 import {
     evaluateLuminescence,
     isLuminescenceSettlement,
+    LUMINESCENCE_SHARE_RATE,
+    LUMINESCENCE_SHARED_ATK_CAP,
     normalizeLuminescenceEvent,
+    resolveLuminescenceAlpha,
 } from "./luminescence.js"
 import {
     normalizedRuntimeParameterValue,
@@ -90,6 +93,8 @@ import {
 import {
     compileInitialEnergyFormula,
     compileInitialMasteryAnomalyCritFormula,
+    compileMonotonicInCombatFormula,
+    compileMonotonicOutOfCombatFormula,
     evaluateInCombatFormulaRule,
     formulaParameterValues,
     formulaSourceValue,
@@ -1569,6 +1574,12 @@ function addDenseCombatStat(totals, stat, sourceType, outBase, outPanelValues) {
     addBonusArrayCalcValue(totals, COMBAT_BONUS_KEY_INDEX, statKey, value)
 }
 
+const DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS = new Set([
+    "dmgBonus",
+    "anomalyMasteryFlat",
+    "impactFlat",
+])
+
 function compileDenseCombatEffectEntry({
     effect,
     key,
@@ -1599,8 +1610,15 @@ function compileDenseCombatEffectEntry({
             || !effectRuleEnabled(rule, normalized.runtime)
             || !effectRuleMatchesScope(rule, effect, "inCombat")
             || !effectRuleRequirementMatches(rule, { agent, deferOutOfCombatStatRequirements: true })) continue
-        const evaluate = compileInitialEnergyFormula(rule)
-        if (!evaluate || isRuleEventModifier(rule) || hasOutOfCombatStatRequirement(rule)) {
+        const compiled = compileMonotonicOutOfCombatFormula(rule)
+        const canonicalStat = canonicalBuffStat(rule.stat)
+        const statIndex = COMBAT_BONUS_KEY_INDEX.get(canonicalStat)
+        if (!compiled
+            || isRuleEventModifier(rule)
+            || hasOutOfCombatStatRequirement(rule)
+            || !DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS.has(canonicalStat)
+            || COMBAT_PCT_BASIS_BY_STAT[canonicalStat]
+            || statIndex === undefined) {
             return { unsupported: true }
         }
         const coverage = coverageFromRuntime(rule, effect, normalized.runtime)
@@ -1609,9 +1627,10 @@ function compileDenseCombatEffectEntry({
             return { unsupported: true }
         }
         outOfCombatFormulas.push({
-            stat: rule.stat,
-            statIndex: COMBAT_BONUS_KEY_INDEX.get(rule.stat),
-            evaluate: energyRegen => toCalcValue(rule.stat, (evaluate(energyRegen) * coverage) * modifierFactor, rule.mode),
+            stat: canonicalStat,
+            statIndex,
+            sourceStat: compiled.sourceStat,
+            evaluate: rawSource => toCalcValue(canonicalStat, (compiled.evaluate(rawSource) * coverage) * modifierFactor, rule.mode),
         })
     }
     const damageModifiers = normalized.damageModifiers.map(modifier => ({
@@ -1641,6 +1660,37 @@ function compileDenseCombatEffectEntry({
                 }
             }
         }
+        let compiledInCombat = null
+        if (!initialMasteryCrit
+            && isInCombatFormulaRule(rule)
+            && isAllowedInCombatFormulaSourceType(sourceType)
+            && isAllowedInCombatFormulaSourceStat(rule?.source?.stat)
+            && isAllowedInCombatFormulaOutput(rule, sourceType)
+            && !hasOutOfCombatStatRequirement(rule)
+            && effectRuleRequirementMatches(rule, { agent, deferOutOfCombatStatRequirements: true })) {
+            const compiled = compileMonotonicInCombatFormula(rule)
+            if (compiled) {
+                const coverage = coverageFromRuntime(rule, effect, runtimeInput)
+                const modifierFactor = applyBuffModifiersToResolvedRule(
+                    { value: 1 },
+                    rule,
+                    { sourceKey: key, buffModifiers },
+                ).value
+                if (Number.isFinite(coverage) && coverage >= 0
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    const target = normalizedRuleTarget(rule)
+                    const stat = canonicalBuffStat(rule.stat ?? "dmgBonus")
+                    const scale = coverage * modifierFactor
+                    compiledInCombat = {
+                        stat,
+                        sourceStat: compiled.sourceStat,
+                        target,
+                        appliesTo: dynamicFormulaTargetAppliesTo(rule),
+                        evaluate: rawPanelValue => compiled.evaluate(rawPanelValue) * scale,
+                    }
+                }
+            }
+        }
         return {
             rule,
             effect,
@@ -1651,6 +1701,7 @@ function compileDenseCombatEffectEntry({
             buffModifiers,
             agent,
             initialMasteryCrit,
+            compiledInCombat,
         }
     })
     return {
@@ -1878,8 +1929,19 @@ function normalizeTeammateCombatBuffForGroup(teammate = {}, buff = {}) {
 
 const RELEASE_SOURCE_INHERITED_MODIFIER_KINDS = new Set([
     "anomalyDamageBonus",
+    "alienationCoefficientBonus",
+    "dmgBonus",
+    ...DAMAGE_ELEMENTS.map(element => `${element}Dmg`),
     "enemyDefReduction",
     ...ELEMENT_DEF_IGNORE_STATS,
+    "penRatio",
+    "enemyResReduction",
+    ...Object.values(RES_REDUCTION_KEY_BY_ELEMENT),
+    ALL_RES_IGNORE_KEY,
+    ...Object.values(RES_IGNORE_KEY_BY_ELEMENT),
+    "stunDmgMultiplierBonus",
+    "stunDmgMultiplierBonusAlways",
+    "stunDmgMultiplierBonusCapAlways",
 ])
 
 function damageModifierAppliesToCompiledEvent(modifier, event) {
@@ -8170,6 +8232,18 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                         + bonusValue(statValues, "penRatio", denseVector, indexedVectorA, indexedVectorB)
                     if (key === "dmgBonus") return basePanelStats.dmgBonus
                         + bonusValue(statValues, "dmgBonus", denseVector, indexedVectorA, indexedVectorB)
+                    if (key === "sheerForceFlat") return isRupture
+                        ? bonusValue(statValues, "sheerForceFlat", denseVector, indexedVectorA, indexedVectorB)
+                        : 0
+                    if (key === "sheerForce") {
+                        if (!isRupture) return 0
+                        const hp = base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
+                            + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB)
+                        const atk = base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
+                            + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB)
+                        const sfFlat = bonusValue(statValues, "sheerForceFlat", denseVector, indexedVectorA, indexedVectorB)
+                        return Math.max(0, (hp * SHEER_FORCE_HP_RATIO) + (atk * SHEER_FORCE_ATK_RATIO) + sfFlat)
+                    }
                     return bonusValue(statValues, key, denseVector, indexedVectorA, indexedVectorB)
                 }
 
@@ -8915,10 +8989,21 @@ export function createInCombatPanelCalculator(catalog, input) {
         effectRules(entry.buff).some(rule => rule?.stat === "anomalyCritRatePerInitialMasteryAbove100")
     )
     const activeOutOfCombatRequirementStats = new Set()
+    let hasNonMonotonicOutOfCombatRequirement = false
+    const isNegativeRuleOutput = rule => {
+        const rawVal = Number(rule?.value ?? rule?.valuePerStack ?? 0)
+        const rawRatio = Number(rule?.ratio ?? rule?.ratioPct ?? 0)
+        return (Number.isFinite(rawVal) && rawVal < 0) || (Number.isFinite(rawRatio) && rawRatio < 0)
+    }
     const collectOutOfCombatRequirementStats = effect => {
         for (const rule of effectRules(effect)) {
             const requirement = outOfCombatStatRequirement(rule?.requirement)
-            if (requirement) activeOutOfCombatRequirementStats.add(requirement.stat)
+            if (requirement) {
+                activeOutOfCombatRequirementStats.add(requirement.stat)
+                if (requirement.max !== null || isNegativeRuleOutput(rule)) {
+                    hasNonMonotonicOutOfCombatRequirement = true
+                }
+            }
         }
     }
     for (const buff of activeCatalogBuffs) collectOutOfCombatRequirementStats(buff)
@@ -8937,6 +9022,20 @@ export function createInCombatPanelCalculator(catalog, input) {
 
     function optimizerStatMetadata({ minimums = {} } = {}) {
         const panelStats = new Set()
+        let hasManualOutOfCombatRequirement = false
+        let hasManualNonMonotonicRequirement = false
+        for (const entry of activeManualEffectEntries) {
+            for (const rule of effectRules(entry.effect)) {
+                const requirement = outOfCombatStatRequirement(rule?.requirement)
+                if (requirement) {
+                    hasManualOutOfCombatRequirement = true
+                    panelStats.add(requirement.stat)
+                    if (requirement.max !== null || isNegativeRuleOutput(rule)) {
+                        hasManualNonMonotonicRequirement = true
+                    }
+                }
+            }
+        }
         for (const event of compiledDamageTarget.events ?? []) {
             if (event.isLuminescence) {
                 panelStats.add("atk")
@@ -9010,21 +9109,35 @@ export function createInCombatPanelCalculator(catalog, input) {
             ...activeManualEffectEntries.map(entry => ({ effect: entry.effect, sourceType: "manual" })),
         ]
         let hasDynamicCombatFormula = false
+        let hasUnprovenDynamicFormula = false
         for (const { effect, sourceType } of dynamicFormulaEffects) {
             for (const rule of effectRules(effect)) {
-                if (!isAllowedInCombatFormulaSourceType(sourceType)
-                    || effectRuleScope(rule, effect) !== "inCombat") {
+                if (effectRuleScope(rule, effect) !== "inCombat") {
+                    continue
+                }
+                if (rule?.type === "derived" && rule?.source?.kind === "outOfCombatStat") {
+                    if (rule.source?.stat) panelStats.add(rule.source.stat)
+                    if (isNegativeRuleOutput(rule)) {
+                        hasUnprovenDynamicFormula = true
+                    }
                     continue
                 }
                 if (isOutOfCombatFormulaRule(rule)) {
                     hasDynamicCombatFormula = true
                     if (rule.source?.stat) panelStats.add(rule.source.stat)
+                    const proven = isInitialMasteryAnomalyCritRule(rule)
+                        ? Boolean(compileInitialMasteryAnomalyCritFormula(rule))
+                        : Boolean(compileMonotonicOutOfCombatFormula(rule))
+                    if (!proven) hasUnprovenDynamicFormula = true
                     continue
                 }
-                if (!isInCombatFormulaRule(rule)) continue
+                if (!isAllowedInCombatFormulaSourceType(sourceType) || !isInCombatFormulaRule(rule)) continue
                 hasDynamicCombatFormula = true
                 if (isAllowedInCombatFormulaSourceStat(rule.source?.stat)) {
                     panelStats.add(rule.source.stat)
+                }
+                if (!compileMonotonicInCombatFormula(rule)) {
+                    hasUnprovenDynamicFormula = true
                 }
             }
         }
@@ -9039,7 +9152,7 @@ export function createInCombatPanelCalculator(catalog, input) {
             panelStats.add(stat)
         }
         for (const [stat, value] of Object.entries(minimums ?? {})) {
-            if (value !== null && value !== undefined && Number.isFinite(Number(value))) {
+            if (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))) {
                 panelStats.add(stat)
             }
         }
@@ -9051,10 +9164,13 @@ export function createInCombatPanelCalculator(catalog, input) {
             }
         }
         const hasReleaseFormula = (compiledDamageTarget.events ?? []).some(event => event.isRelease)
+        const hasNonMonotonicRequirement = hasNonMonotonicOutOfCombatRequirement || hasManualNonMonotonicRequirement
         return {
             strictMonotonic: !hasReleaseFormula
                 && activeOutOfCombatRequirementStats.size === 0
+                && !hasManualOutOfCombatRequirement
                 && !hasDynamicCombatFormula,
+            safeForSuperBound: !hasNonMonotonicRequirement && !hasUnprovenDynamicFormula,
             requiresReleaseIntervalBound: hasReleaseFormula,
             panelStatIds: [...panelStats].sort(),
             relevantStatIds: [...relevantStatIds].sort(),
@@ -9323,10 +9439,13 @@ export function createInCombatPanelCalculator(catalog, input) {
         const initialFormulaEntries = entries.flatMap((entry, entryIndex) =>
             (entry.outOfCombatFormulas ?? []).map(formula => ({ ...formula, entryIndex })),
         )
-        function initialFormulaBonus(formulas, stat, energyRegen) {
+        function initialFormulaBonus(formulas, stat, readOutPanelValue) {
             let value = 0
-            for (const formula of formulas) {
-                if (formula.stat === stat) value += formula.evaluate(energyRegen)
+            for (let index = 0; index < formulas.length; index += 1) {
+                const formula = formulas[index]
+                if (formula.stat === stat) {
+                    value += formula.evaluate(readOutPanelValue(formula.sourceStat))
+                }
             }
             return value
         }
@@ -9377,8 +9496,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                 }
 
                 for (const formula of initialFormulaEntries) {
-                    if (activeEntryFlags[formula.entryIndex]) {
-                        combatValues[formula.statIndex] += formula.evaluate(densePanelValue(outPanelValues, "energyRegen"))
+                    if (activeEntryFlags[formula.entryIndex] && formula.statIndex !== undefined) {
+                        combatValues[formula.statIndex] += formula.evaluate(densePanelValue(outPanelValues, formula.sourceStat))
                     }
                 }
                 const hp = densePanelValue(outPanelValues, "hp")
@@ -9427,16 +9546,90 @@ export function createInCombatPanelCalculator(catalog, input) {
                 }
                 panelValues[PANEL_KEY_LOOKUP.dmgBonus] = densePanelValue(outPanelValues, "dmgBonus")
                     + denseCombatValue(combatValues, "dmgBonus")
-                const dynamicFormulaResults = resolveDynamicCombatFormulas(
-                    dynamicFormulaEntries.filter(entry => activeEntryFlags[entry.entryIndex]),
-                    densePanelProxy(panelValues), densePanelProxy(outPanelValues),
-                ).map(item => item.resolved)
-                const dynamicDmgBonus = dynamicFormulaResults
-                    .filter(result => result.stat === "dmgBonus")
-                    .reduce((total, result) => total + result.value, 0)
-                panelValues[PANEL_KEY_LOOKUP.dmgBonus] += dynamicDmgBonus
-                for (const result of dynamicFormulaResults) {
-                    if (result.stat === "atkFlat") panelValues[PANEL_KEY_LOOKUP.atk] += result.value
+                const activeDynamicEntries = dynamicFormulaEntries.length
+                    ? dynamicFormulaEntries.filter(entry => activeEntryFlags[entry.entryIndex])
+                    : []
+                let dynamicDmgBonus = 0
+                let dynamicEventModifierEntries = null
+                if (activeDynamicEntries.length) {
+                    const allCompiledInCombat = activeDynamicEntries.every(entry => entry.compiledInCombat)
+                    if (allCompiledInCombat) {
+                        for (let i = 0; i < activeDynamicEntries.length; i += 1) {
+                            const compiled = activeDynamicEntries[i].compiledInCombat
+                            if (compiled.stat !== "atkFlat") continue
+                            if ((compiled.target?.kind ?? "default") === "default") {
+                                panelValues[PANEL_KEY_LOOKUP.atk] += compiled.evaluate(densePanelValue(panelValues, compiled.sourceStat))
+                            }
+                        }
+                        for (let i = 0; i < activeDynamicEntries.length; i += 1) {
+                            const compiled = activeDynamicEntries[i].compiledInCombat
+                            if (compiled.stat === "atkFlat") continue
+                            const value = compiled.evaluate(densePanelValue(panelValues, compiled.sourceStat))
+                            if ((compiled.target?.kind ?? "default") === "default") {
+                                if (compiled.stat === "dmgBonus") {
+                                    dynamicDmgBonus += value
+                                    panelValues[PANEL_KEY_LOOKUP.dmgBonus] += value
+                                }
+                            } else {
+                                if (!dynamicEventModifierEntries) {
+                                    dynamicEventModifierEntries = compiledDamageTarget.events.map(() => [])
+                                }
+                                const kindIndex = DAMAGE_MODIFIER_SUM_KEY_LOOKUP[compiled.stat]
+                                if (kindIndex !== undefined) {
+                                    for (let evIdx = 0; evIdx < compiledDamageTarget.events.length; evIdx += 1) {
+                                        const ev = compiledDamageTarget.events[evIdx].event ?? compiledDamageTarget.events[evIdx]
+                                        if (damageModifierAppliesToCompiledEvent({
+                                            target: compiled.target,
+                                            kind: compiled.stat,
+                                            value,
+                                            appliesTo: compiled.appliesTo,
+                                        }, ev)) {
+                                            dynamicEventModifierEntries[evIdx].push({
+                                                entryIndex: null,
+                                                kindIndex,
+                                                value,
+                                                requirement: null,
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        const dynamicFormulaResults = resolveDynamicCombatFormulas(
+                            activeDynamicEntries,
+                            densePanelProxy(panelValues), densePanelProxy(outPanelValues),
+                        ).map(item => item.resolved)
+                        dynamicDmgBonus = dynamicFormulaResults
+                            .filter(result => result.stat === "dmgBonus" && (result.target?.kind ?? "default") === "default")
+                            .reduce((total, result) => total + result.value, 0)
+                        panelValues[PANEL_KEY_LOOKUP.dmgBonus] += dynamicDmgBonus
+                        for (const result of dynamicFormulaResults) {
+                            if (result.stat === "atkFlat" && (result.target?.kind ?? "default") === "default") {
+                                panelValues[PANEL_KEY_LOOKUP.atk] += result.value
+                            }
+                        }
+                        if (dynamicFormulaResults.some(result => (result.target?.kind ?? "default") !== "default")) {
+                            dynamicEventModifierEntries = compiledDamageTarget.events.map(compiledEvent => {
+                                const event = compiledEvent.event ?? compiledEvent
+                                return dynamicFormulaResults
+                                    .filter(result => (result.target?.kind ?? "default") !== "default")
+                                    .filter(result => damageModifierAppliesToCompiledEvent({
+                                        ...result,
+                                        kind: canonicalBuffStat(result.stat),
+                                        value: Number(result.value ?? 0),
+                                        appliesTo: dynamicFormulaTargetAppliesTo(result),
+                                    }, event))
+                                    .map(result => ({
+                                        entryIndex: null,
+                                        kindIndex: DAMAGE_MODIFIER_SUM_KEY_LOOKUP[canonicalBuffStat(result.stat)],
+                                        value: Number(result.value ?? 0),
+                                        requirement: result.requirement ?? null,
+                                    }))
+                                    .filter(modifier => modifier.kindIndex !== undefined)
+                            })
+                        }
+                    }
                 }
                 result.dynamicDmgBonus = dynamicDmgBonus
                 scalarResult.dynamicDmgBonus = dynamicDmgBonus
@@ -9457,24 +9650,6 @@ export function createInCombatPanelCalculator(catalog, input) {
                 }
                 result.selectedDmgBonus = densePanelValue(panelValues, "dmgBonus")
                     + densePanelValue(panelValues, selectedAttributeBonusKey)
-                const dynamicEventModifierEntries = dynamicFormulaResults.length ? compiledDamageTarget.events.map(compiledEvent => {
-                    const event = compiledEvent.event ?? compiledEvent
-                    return dynamicFormulaResults
-                        .filter(result => (result.target?.kind ?? "default") !== "default")
-                        .filter(result => damageModifierAppliesToCompiledEvent({
-                            ...result,
-                            kind: canonicalBuffStat(result.stat),
-                            value: Number(result.value ?? 0),
-                            appliesTo: dynamicFormulaTargetAppliesTo(result),
-                        }, event))
-                        .map(result => ({
-                            entryIndex: null,
-                            kindIndex: DAMAGE_MODIFIER_SUM_KEY_LOOKUP[canonicalBuffStat(result.stat)],
-                            value: Number(result.value ?? 0),
-                            requirement: result.requirement ?? null,
-                        }))
-                        .filter(modifier => modifier.kindIndex !== undefined)
-                }) : null
                 result.finalDamage = calculateCompiledDamageScoreValueDense({
                     agent,
                     panelValues,
@@ -9491,15 +9666,106 @@ export function createInCombatPanelCalculator(catalog, input) {
             return result
         }
 
-        function compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags) {
+        const INLINE_CONDITIONAL_PANEL_STATS = new Set([
+            "critRate",
+            "critDmg",
+            "lacerationDmg",
+            "dmgBonus",
+            "atkFlat",
+            "defFlat",
+            "hpFlat",
+            "penFlat",
+            "penRatio",
+            "anomalyProficiencyFlat",
+            "anomalyMasteryFlat",
+        ])
+
+        function compileInlineDynamicInCombatPlan(activeDynamicEntries, events) {
+            const atkFormulas = []
+            const defaultDmgFormulas = []
+            const eventDmgFormulas = []
+            const eventSkillScaleFormulas = []
+            const eventAnomalyCritFormulas = []
+            let needsProficiencySource = false
+            let needsCritRateSource = false
+            for (const entry of activeDynamicEntries) {
+                if (entry.initialMasteryCrit) continue
+                const compiled = entry.compiledInCombat
+                if (!compiled) return null
+                if (compiled.sourceStat !== "critRate" && compiled.sourceStat !== "anomalyProficiency") {
+                    return null
+                }
+                if (compiled.sourceStat === "anomalyProficiency") needsProficiencySource = true
+                if (compiled.sourceStat === "critRate") needsCritRateSource = true
+                const isDefaultTarget = (compiled.target?.kind ?? "default") === "default"
+                if (compiled.stat === "atkFlat" && isDefaultTarget) {
+                    atkFormulas.push(compiled)
+                } else if (compiled.stat === "dmgBonus" && isDefaultTarget) {
+                    defaultDmgFormulas.push(compiled)
+                } else if (compiled.stat === "dmgBonus" && !isDefaultTarget) {
+                    const modifier = { target: compiled.target, kind: "dmgBonus", value: 1, appliesTo: compiled.appliesTo }
+                    eventDmgFormulas.push({
+                        ...compiled,
+                        hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
+                    })
+                } else if (compiled.stat === "skillMultiplierScaleBonus" && !isDefaultTarget) {
+                    const modifier = { target: compiled.target, kind: "skillMultiplierScaleBonus", value: 1, appliesTo: compiled.appliesTo }
+                    eventSkillScaleFormulas.push({
+                        ...compiled,
+                        hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
+                    })
+                } else if (compiled.stat === "anomalyCritRate" && !isDefaultTarget) {
+                    const modifier = { target: compiled.target, kind: "anomalyCritRate", value: 1, appliesTo: compiled.appliesTo }
+                    eventAnomalyCritFormulas.push({
+                        ...compiled,
+                        hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
+                    })
+                } else {
+                    return null
+                }
+            }
+            return {
+                hasAny: atkFormulas.length > 0
+                    || defaultDmgFormulas.length > 0
+                    || eventDmgFormulas.length > 0
+                    || eventSkillScaleFormulas.length > 0
+                    || eventAnomalyCritFormulas.length > 0,
+                atkFormulas,
+                defaultDmgFormulas,
+                eventDmgFormulas,
+                eventSkillScaleFormulas,
+                eventAnomalyCritFormulas,
+                needsProficiencySource,
+                needsCritRateSource,
+            }
+        }
+
+        function conditionalStatBonus(conditionalStats, targetStat, outPanelValue) {
+            if (!conditionalStats.length) return 0
+            let total = 0
+            for (let i = 0; i < conditionalStats.length; i += 1) {
+                const item = conditionalStats[i]
+                if (item.targetStat === targetStat && outPanelValue(item.reqStat) >= item.min) {
+                    total += item.calcValue
+                }
+            }
+            return total
+        }
+
+        function compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats = []) {
             const events = compiledDamageTarget.events ?? []
+            const activeDynamicEntries = dynamicFormulaEntries.filter(entry => fixedEntryFlags[entry.entryIndex])
+            const dynamicPlan = compileInlineDynamicInCombatPlan(activeDynamicEntries, events)
             if (!events.length
-                || dynamicFormulaEntries.some(({ rule }) => !isInitialMasteryAnomalyCritRule(rule))
+                || !dynamicPlan
                 || events.some(event => event.kind !== "direct" || event.damageBasis === "anomalyProficiency")
                 || typeof fixedOutOfCombatTarget.panelValue !== "function") {
                 return null
             }
             const initialFormulas = initialFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
+            if (initialFormulas.some(formula => !DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS.has(formula.stat))) {
+                return null
+            }
             const target = compiledDamageTarget.target
             const compiledEvents = events.map((event, eventIndex) => {
                 const sums = new Float64Array(DAMAGE_MODIFIER_SUM_KEYS.length)
@@ -9514,6 +9780,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                         ))
                         - fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.enemyDefFlatReduction],
                 )
+                const staticSkillMultiplierScaleBonus = denseModifierSum(sums, "skillMultiplierScaleBonus")
+                const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
                 return {
                     count: event.count,
                     damageScale: event.damageScale,
@@ -9521,7 +9789,10 @@ export function createInCombatPanelCalculator(catalog, input) {
                     resistanceFixedOne: event.resistanceFixedOne,
                     damageIndex: PANEL_KEY_LOOKUP[`${event.damageElement}Dmg`],
                     resIgnoreIndex: PANEL_KEY_LOOKUP[event.resIgnoreKey],
-                    effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + denseModifierSum(sums, "skillMultiplierScaleBonus")) + denseModifierSum(sums, "skillMultiplierBonus")),
+                    rawSkillMultiplier: event.skillMultiplier,
+                    staticSkillMultiplierScaleBonus,
+                    staticSkillMultiplierBonus,
+                    effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + staticSkillMultiplierScaleBonus) + staticSkillMultiplierBonus),
                     imbuementMultiplier: 1 + denseModifierSum(sums, "imbuementDmgBonus"),
                     finalDamageMultiplier: Math.max(0, 1 + denseModifierSum(sums, "finalDmgBonus")),
                     directDamageBonus: denseModifierSum(sums, "directDamageBonus")
@@ -9554,6 +9825,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                 }
             })
 
+            const hasCond = conditionalStats.length > 0
             function scoreObjectiveScalar(
                 statValues = [],
                 suffixDenseVector = null,
@@ -9569,26 +9841,63 @@ export function createInCombatPanelCalculator(catalog, input) {
                     optimisticIndexedVector,
                 )
                 const outBase = fixedOutOfCombatTarget.base
+                const rawCritRate = outPanelValue("critRate")
+                    + denseCombatValue(fixedCombatValues, "critRate")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "critRate", outPanelValue) : 0)
+                const critRate = clampNumber(rawCritRate, 0, 1)
+                let anomalyProficiency = 0
+                if (dynamicPlan.needsProficiencySource) {
+                    const masteryBonus = initialFormulas.length
+                        ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", outPanelValue)
+                        : 0
+                    const anomalyMastery = calculateAnomalyMastery(
+                        outPanelValue("anomalyMastery"),
+                        denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
+                        denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
+                            + masteryBonus
+                            + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyMasteryFlat", outPanelValue) : 0),
+                    )
+                    anomalyProficiency = outPanelValue("anomalyProficiency")
+                        + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyProficiencyFlat", outPanelValue) : 0)
+                        + calculateMasteryConvertedProficiency(
+                            anomalyMastery,
+                            denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
+                        )
+                }
                 const outAtk = outPanelValue("atk")
-                const atk = outAtk
+                let atk = outAtk
                     + denseCombatValue(fixedCombatValues, "atkFlat")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "atkFlat", outPanelValue) : 0)
                     + Number(outBase.atk ?? 0) * (
                         denseCombatValue(fixedCombatValues, "atkPct")
                         + denseCombatValue(fixedCombatValues, "atkPctBase")
                     )
                     + outAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
-                const critRate = clampNumber(
-                    outPanelValue("critRate") + denseCombatValue(fixedCombatValues, "critRate"),
-                    0,
-                    1,
-                )
-                const critDmg = outPanelValue("critDmg") + denseCombatValue(fixedCombatValues, "critDmg")
-                const penFlat = outPanelValue("penFlat") + denseCombatValue(fixedCombatValues, "penFlat")
-                const penRatio = outPanelValue("penRatio") + denseCombatValue(fixedCombatValues, "penRatio")
-                const dmgBonus = outPanelValue("dmgBonus") + denseCombatValue(fixedCombatValues, "dmgBonus")
-                    + initialFormulaBonus(initialFormulas, "dmgBonus", initialFormulas.length ? outPanelValue("energyRegen") : 0)
+                for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
+                    const f = dynamicPlan.atkFormulas[i]
+                    atk += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                }
+                const critDmg = outPanelValue("critDmg")
+                    + denseCombatValue(fixedCombatValues, "critDmg")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "critDmg", outPanelValue) : 0)
+                const penFlat = outPanelValue("penFlat")
+                    + denseCombatValue(fixedCombatValues, "penFlat")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "penFlat", outPanelValue) : 0)
+                const penRatio = outPanelValue("penRatio")
+                    + denseCombatValue(fixedCombatValues, "penRatio")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "penRatio", outPanelValue) : 0)
+                let dmgBonus = outPanelValue("dmgBonus")
+                    + denseCombatValue(fixedCombatValues, "dmgBonus")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "dmgBonus", outPanelValue) : 0)
+                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "dmgBonus", outPanelValue) : 0)
+                for (let i = 0; i < dynamicPlan.defaultDmgFormulas.length; i += 1) {
+                    const f = dynamicPlan.defaultDmgFormulas[i]
+                    dmgBonus += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                }
                 let total = 0
-                for (const event of compiledEvents) {
+                for (let eventIndex = 0; eventIndex < compiledEvents.length; eventIndex += 1) {
+                    const event = compiledEvents[eventIndex]
                     const resIgnoreKey = OUTPUT_PANEL_KEYS[event.resIgnoreIndex]
                     const damageKey = OUTPUT_PANEL_KEYS[event.damageIndex]
                     const resIgnore = event.resistanceFixedOne
@@ -9619,11 +9928,35 @@ export function createInCombatPanelCalculator(catalog, input) {
                         : event.critMode === "nonCrit"
                             ? 1
                             : effectiveCritRate * (1 + effectiveCritDmg) + (1 - effectiveCritRate)
+                    let eventSkillMultiplier = event.effectiveSkillMultiplier
+                    if (dynamicPlan.eventSkillScaleFormulas.length) {
+                        let dynScale = 0
+                        for (let i = 0; i < dynamicPlan.eventSkillScaleFormulas.length; i += 1) {
+                            const f = dynamicPlan.eventSkillScaleFormulas[i]
+                            if (f.hitByEvent[eventIndex]) {
+                                dynScale += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                            }
+                        }
+                        if (dynScale !== 0) {
+                            eventSkillMultiplier = Math.max(
+                                0,
+                                event.rawSkillMultiplier * (1 + event.staticSkillMultiplierScaleBonus + dynScale)
+                                    + event.staticSkillMultiplierBonus,
+                            )
+                        }
+                    }
+                    let eventDynDmg = 0
+                    for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
+                        const f = dynamicPlan.eventDmgFormulas[i]
+                        if (f.hitByEvent[eventIndex]) {
+                            eventDynDmg += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                        }
+                    }
                     total += atk
-                        * event.effectiveSkillMultiplier
+                        * eventSkillMultiplier
                         * event.imbuementMultiplier
                         * event.finalDamageMultiplier
-                        * (1 + dmgBonus + elementDmg + event.directDamageBonus)
+                        * (1 + dmgBonus + elementDmg + event.directDamageBonus + eventDynDmg)
                         * defenseMultiplier
                         * resistanceMultiplier
                         * event.stunMultiplier
@@ -9778,24 +10111,52 @@ export function createInCombatPanelCalculator(catalog, input) {
             }
         }
 
-        function compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags) {
+        function compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats = []) {
             const events = compiledDamageTarget.events ?? []
+            const hasRelease = events.some(event => event.isRelease)
             const activeDynamicFormulaEntries = dynamicFormulaEntries.filter(entry => fixedEntryFlags[entry.entryIndex])
+            const dynamicPlan = compileInlineDynamicInCombatPlan(activeDynamicFormulaEntries, events)
             if (!events.length
-                || activeDynamicFormulaEntries.some(entry => !entry.initialMasteryCrit)
+                || !dynamicPlan
+                || (hasRelease && activeDynamicFormulaEntries.some(entry => !entry.initialMasteryCrit))
+                || (hasRelease && conditionalStats.length > 0)
                 || events.every(event => event.kind === "direct")
                 || events.some(event => !["direct", "anomaly", "disorder", "sheer", "sharp"].includes(event.kind))
-                || events.some(event => event.isLuminescence)
                 || events.some(event => event.isRelease
                     && String(event.anomalySource?.actorRef?.agentId ?? agent.id) !== String(agent.id))
                 || typeof fixedOutOfCombatTarget.panelValue !== "function") {
                 return null
             }
             const initialFormulas = initialFormulaEntries.filter(formula => fixedEntryFlags[formula.entryIndex])
+            if (initialFormulas.some(formula => !DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS.has(formula.stat))) {
+                return null
+            }
             const target = compiledDamageTarget.target
+            const sharpCritRateCap = Math.max(0, Number(resolveSharpProfile(agent).critRateCapPct ?? 200)) / 100
             const compiledEvents = events.map((event, eventIndex) => {
                 const sums = new Float64Array(DAMAGE_MODIFIER_SUM_KEYS.length)
                 fillDenseModifierSums(sums, eventModifierEntries[eventIndex], fixedEntryFlags)
+                if (event.isLuminescence) {
+                    const normLum = normalizeLuminescenceEvent(event.event ?? event)
+                    const lumDmgMult = Math.max(0, 1 + denseModifierSum(sums, "anomalyDamageBonus"))
+                    const teamAnomMult = Math.max(0, 1 + denseModifierSum(sums, TEAM_ANOMALY_DAMAGE_MODIFIER_SUM_KEY))
+                    return {
+                        kind: event.kind,
+                        isLuminescence: true,
+                        isRelease: false,
+                        isDisorder: false,
+                        isTurbulence: false,
+                        resistanceFixedOne: true,
+                        damageKey: null,
+                        resIgnoreKey: null,
+                        teammateAttack: normLum.teammateAttack,
+                        cinemaTwoBonus: normLum.cinemaLevel >= 2 ? 0.20 : 0,
+                        alpha: resolveLuminescenceAlpha(normLum.coreSkillLevel),
+                        luminescenceDamageShare: normLum.luminescenceDamageSharePct / 100,
+                        teamAnomalyDamageMultiplier: teamAnomMult,
+                        luminescenceRelativeDamageMultiplier: teamAnomMult > 0 ? lumDmgMult / teamAnomMult : 0,
+                    }
+                }
                 const targetDefenseAfterReduction = Math.max(
                     0,
                     Number(target.defense ?? 0)
@@ -9808,9 +10169,12 @@ export function createInCombatPanelCalculator(catalog, input) {
                 )
                 const skillDamageBonus = denseModifierSum(sums, "dmgBonus")
                     + denseModifierSum(sums, event.elementDmgKey)
+                const staticSkillMultiplierScaleBonus = event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0
+                const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
                 return {
                     kind: event.kind,
                     settlementType: event.settlementType,
+                    isLuminescence: false,
                     isRelease: event.isRelease,
                     isDisorder: event.isDisorder,
                     isTurbulence: event.isTurbulence,
@@ -9841,7 +10205,10 @@ export function createInCombatPanelCalculator(catalog, input) {
                     damageKey: `${event.damageElement}Dmg`,
                     sharpDamageKey: event.elementSharpDmgKey,
                     resIgnoreKey: event.resIgnoreKey,
-                    effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + (event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0)) + denseModifierSum(sums, "skillMultiplierBonus")),
+                    rawSkillMultiplier: event.skillMultiplier,
+                    staticSkillMultiplierScaleBonus,
+                    staticSkillMultiplierBonus,
+                    effectiveSkillMultiplier: Math.max(0, event.skillMultiplier * (1 + staticSkillMultiplierScaleBonus) + staticSkillMultiplierBonus),
                     imbuementMultiplier: 1 + denseModifierSum(sums, "imbuementDmgBonus"),
                     finalDamageMultiplier: Math.max(0, 1 + denseModifierSum(sums, "finalDmgBonus")),
                     directDamageBonus: denseModifierSum(sums, "directDamageBonus") + skillDamageBonus,
@@ -9920,37 +10287,102 @@ export function createInCombatPanelCalculator(catalog, input) {
                     }),
                 }
             })
-            const dynamicCritSources = activeDynamicFormulaEntries.map(entry => {
-                const rule = entry.rule ?? {}
-                const modifier = {
-                    kind: "anomalyCritRate",
-                    target: rule.target ?? null,
-                    appliesTo: dynamicFormulaTargetAppliesTo(rule),
-                    requirement: rule.requirement ?? null,
-                    value: 1,
-                }
-                return {
-                    coverage: entry.initialMasteryCrit.coverage,
-                    modifierFactor: entry.initialMasteryCrit.modifierFactor,
-                    evaluate: entry.initialMasteryCrit.evaluate,
-                    hitByEvent: events.map(event => damageModifierAppliesToCompiledEvent(
-                        modifier,
-                        event.event ?? event,
-                    )),
-                }
-            })
+            const dynamicCritSources = activeDynamicFormulaEntries
+                .filter(entry => entry.initialMasteryCrit)
+                .map(entry => {
+                    const rule = entry.rule ?? {}
+                    const modifier = {
+                        kind: "anomalyCritRate",
+                        target: rule.target ?? null,
+                        appliesTo: dynamicFormulaTargetAppliesTo(rule),
+                        requirement: rule.requirement ?? null,
+                        value: 1,
+                    }
+                    return {
+                        coverage: entry.initialMasteryCrit.coverage,
+                        modifierFactor: entry.initialMasteryCrit.modifierFactor,
+                        evaluate: entry.initialMasteryCrit.evaluate,
+                        hitByEvent: events.map(event => damageModifierAppliesToCompiledEvent(
+                            modifier,
+                            event.event ?? event,
+                        )),
+                    }
+                })
             const needsSheer = compiledEvents.some(event => event.kind === "sheer")
             const needsSharp = compiledEvents.some(event => event.kind === "sharp")
             const needsRelease = compiledEvents.some(event => event.isRelease)
-            const needsAnomaly = compiledEvents.some(event => !["direct", "sheer", "sharp"].includes(event.kind)
-                || (event.kind === "direct" && event.damageBasis === "anomalyProficiency"))
-            const needsAtk = compiledEvents.some(event => event.kind === "sheer"
-                || (event.kind === "direct" && event.damageBasis !== "anomalyProficiency")
-                || !["direct", "sheer", "sharp"].includes(event.kind))
+            const needsLuminescence = compiledEvents.some(event => event.isLuminescence)
+            const needsAnomaly = dynamicPlan.needsProficiencySource
+                || needsLuminescence
+                || compiledEvents.some(event => !["direct", "sheer", "sharp"].includes(event.kind)
+                    || (event.kind === "direct" && event.damageBasis === "anomalyProficiency"))
+            const needsAtk = needsLuminescence
+                || compiledEvents.some(event => event.kind === "sheer"
+                    || (event.kind === "direct" && event.damageBasis !== "anomalyProficiency")
+                    || !["direct", "sheer", "sharp"].includes(event.kind))
             const needsDef = needsSharp
-            const needsCrit = compiledEvents.some(event => ["direct", "sheer"].includes(event.kind))
-            const needsDefense = compiledEvents.some(event => event.kind !== "sheer")
+            const needsCrit = dynamicPlan.needsCritRateSource
+                || compiledEvents.some(event => ["direct", "sheer"].includes(event.kind))
+            const needsDefense = compiledEvents.some(event => !event.isLuminescence && event.kind !== "sheer")
             const allResistanceFixedOne = compiledEvents.every(event => event.resistanceFixedOne)
+            const hasCond = conditionalStats.length > 0
+
+            // Reusable release panel proxies avoid allocating 2-4 Proxy objects per score call.
+            let curStatValues = null
+            let curSuffixDense = null
+            let curBranchIndexed = null
+            let curOptimisticIndexed = null
+            let curAtk = 0
+            let curLowerAtk = 0
+            let curAM = 0
+            let curLowerAM = 0
+            let curAP = 0
+            let curLowerAP = 0
+            let curDmgBonus = 0
+            let curLowerDmgBonus = 0
+            const readUpperOut = key => fixedOutOfCombatTarget.panelValue(
+                curStatValues, key, curSuffixDense, curBranchIndexed, curOptimisticIndexed,
+            )
+            const readLowerOut = key => fixedOutOfCombatTarget.panelValue(curStatValues, key)
+            const sharedOutOfCombatPanel = needsRelease
+                ? new Proxy({}, {
+                    get(_t, prop) { return typeof prop === "string" ? readUpperOut(prop) : undefined },
+                })
+                : null
+            const sharedInCombatPanel = needsRelease
+                ? new Proxy({}, {
+                    get(_t, prop) {
+                        if (prop === "anomalyMastery") return curAM
+                        if (prop === "anomalyProficiency") return curAP
+                        if (prop === "atk") return curAtk
+                        if (prop === "dmgBonus") return curDmgBonus
+                        return typeof prop === "string"
+                            ? readUpperOut(prop) + denseCombatValue(fixedCombatValues, prop)
+                            : undefined
+                    },
+                })
+                : null
+            const sharedOutIntervalPanel = needsRelease
+                ? new Proxy({}, {
+                    get(_t, prop) {
+                        if (typeof prop !== "string") return undefined
+                        return { min: readLowerOut(prop), max: readUpperOut(prop) }
+                    },
+                })
+                : null
+            const sharedInIntervalPanel = needsRelease
+                ? new Proxy({}, {
+                    get(_t, prop) {
+                        if (prop === "anomalyMastery") return { min: curLowerAM, max: curAM }
+                        if (prop === "anomalyProficiency") return { min: curLowerAP, max: curAP }
+                        if (prop === "atk") return { min: curLowerAtk, max: curAtk }
+                        if (prop === "dmgBonus") return { min: curLowerDmgBonus, max: curDmgBonus }
+                        if (typeof prop !== "string") return undefined
+                        const c = denseCombatValue(fixedCombatValues, prop)
+                        return { min: readLowerOut(prop) + c, max: readUpperOut(prop) + c }
+                    },
+                })
+                : null
 
             function scoreObjectiveScalar(
                 statValues = [],
@@ -9959,109 +10391,108 @@ export function createInCombatPanelCalculator(catalog, input) {
                 optimisticIndexedVector = null,
             ) {
                 scalarResult.outOfCombatPanelValues = null
-                const outPanelValue = key => fixedOutOfCombatTarget.panelValue(
-                    statValues,
-                    key,
-                    suffixDenseVector,
-                    branchIndexedVector,
-                    optimisticIndexedVector,
-                )
+                curStatValues = statValues
+                curSuffixDense = suffixDenseVector
+                curBranchIndexed = branchIndexedVector
+                curOptimisticIndexed = optimisticIndexedVector
                 const hasFormulaInterval = Boolean(suffixDenseVector || branchIndexedVector || optimisticIndexedVector)
-                const lowerOutPanelValue = key => fixedOutOfCombatTarget.panelValue(statValues, key)
-                const energyRegen = initialFormulas.length ? outPanelValue("energyRegen") : 0
-                const lowerEnergyRegen = initialFormulas.length && hasFormulaInterval ? lowerOutPanelValue("energyRegen") : energyRegen
-                const masteryBonus = initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", energyRegen)
-                const lowerMasteryBonus = hasFormulaInterval
-                    ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", lowerEnergyRegen) : masteryBonus
+                const outPanelValue = readUpperOut
+                const lowerOutPanelValue = readLowerOut
+                const masteryBonus = initialFormulas.length
+                    ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", outPanelValue)
+                    : 0
+                const lowerMasteryBonus = initialFormulas.length && hasFormulaInterval
+                    ? initialFormulaBonus(initialFormulas, "anomalyMasteryFlat", lowerOutPanelValue)
+                    : masteryBonus
                 const outBase = fixedOutOfCombatTarget.base
+                const rawCritRate = (needsCrit || needsSharp)
+                    ? outPanelValue("critRate")
+                        + denseCombatValue(fixedCombatValues, "critRate")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "critRate", outPanelValue) : 0)
+                    : 0
+                const critRate = needsCrit ? clampNumber(rawCritRate, 0, 1) : 0
+                const critDmg = needsCrit
+                    ? outPanelValue("critDmg")
+                        + denseCombatValue(fixedCombatValues, "critDmg")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "critDmg", outPanelValue) : 0)
+                    : 0
+                const baseSharpCritRate = needsSharp ? rawCritRate : 0
+                const baseLacerationDmg = needsSharp
+                    ? outPanelValue("lacerationDmg")
+                        + denseCombatValue(fixedCombatValues, "lacerationDmg")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "lacerationDmg", outPanelValue) : 0)
+                    : 0
+                const anomalyMastery = needsAnomaly
+                    ? calculateAnomalyMastery(
+                        outPanelValue("anomalyMastery"),
+                        denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
+                        denseCombatValue(fixedCombatValues, "anomalyMasteryFlat")
+                            + masteryBonus
+                            + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyMasteryFlat", outPanelValue) : 0),
+                    )
+                    : 0
+                const anomalyProficiency = needsAnomaly
+                    ? outPanelValue("anomalyProficiency")
+                        + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "anomalyProficiencyFlat", outPanelValue) : 0)
+                        + calculateMasteryConvertedProficiency(
+                            anomalyMastery,
+                            denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
+                        )
+                    : 0
                 const outAtk = needsAtk ? outPanelValue("atk") : 0
-                const atk = needsAtk
+                let atk = needsAtk
                     ? outAtk
                         + denseCombatValue(fixedCombatValues, "atkFlat")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "atkFlat", outPanelValue) : 0)
                         + Number(outBase.atk ?? 0) * (
                             denseCombatValue(fixedCombatValues, "atkPct")
                             + denseCombatValue(fixedCombatValues, "atkPctBase")
                         )
                         + outAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
                     : 0
+                for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
+                    const f = dynamicPlan.atkFormulas[i]
+                    atk += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                }
                 const outDef = needsDef ? outPanelValue("def") : 0
                 const def = needsDef
                     ? outDef
                         + denseCombatValue(fixedCombatValues, "defFlat")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "defFlat", outPanelValue) : 0)
                         + Number(outBase.def ?? 0) * (
                             denseCombatValue(fixedCombatValues, "defPct")
                             + denseCombatValue(fixedCombatValues, "defPctBase")
                         )
                         + outDef * denseCombatValue(fixedCombatValues, "defPctOutOfCombat")
                     : 0
-                const critRate = needsCrit
-                    ? clampNumber(outPanelValue("critRate") + denseCombatValue(fixedCombatValues, "critRate"), 0, 1)
-                    : 0
-                const critDmg = needsCrit
-                    ? outPanelValue("critDmg") + denseCombatValue(fixedCombatValues, "critDmg")
-                    : 0
-                const baseSharpCritRate = needsSharp
-                    ? outPanelValue("critRate") + denseCombatValue(fixedCombatValues, "critRate")
-                    : 0
-                const baseLacerationDmg = needsSharp
-                    ? outPanelValue("lacerationDmg") + denseCombatValue(fixedCombatValues, "lacerationDmg")
-                    : 0
                 const penFlat = needsDefense
-                    ? outPanelValue("penFlat") + denseCombatValue(fixedCombatValues, "penFlat")
+                    ? outPanelValue("penFlat")
+                        + denseCombatValue(fixedCombatValues, "penFlat")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "penFlat", outPanelValue) : 0)
                     : 0
                 const penRatio = needsDefense
-                    ? outPanelValue("penRatio") + denseCombatValue(fixedCombatValues, "penRatio")
+                    ? outPanelValue("penRatio")
+                        + denseCombatValue(fixedCombatValues, "penRatio")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "penRatio", outPanelValue) : 0)
                     : 0
-                const dmgBonus = outPanelValue("dmgBonus") + denseCombatValue(fixedCombatValues, "dmgBonus")
-                    + initialFormulaBonus(initialFormulas, "dmgBonus", energyRegen)
+                let dmgBonus = outPanelValue("dmgBonus")
+                    + denseCombatValue(fixedCombatValues, "dmgBonus")
+                    + (hasCond ? conditionalStatBonus(conditionalStats, "dmgBonus", outPanelValue) : 0)
+                    + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "dmgBonus", outPanelValue) : 0)
+                for (let i = 0; i < dynamicPlan.defaultDmgFormulas.length; i += 1) {
+                    const f = dynamicPlan.defaultDmgFormulas[i]
+                    dmgBonus += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                }
                 const allResIgnore = allResistanceFixedOne
                     ? 0
                     : outPanelValue(ALL_RES_IGNORE_KEY) + denseCombatValue(fixedCombatValues, ALL_RES_IGNORE_KEY)
-                const anomalyMastery = needsAnomaly
-                    ? calculateAnomalyMastery(
-                        outPanelValue("anomalyMastery"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryFlat") + masteryBonus,
-                    )
-                    : 0
-                const anomalyProficiency = needsAnomaly
-                    ? outPanelValue("anomalyProficiency")
-                        + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-                        + calculateMasteryConvertedProficiency(
-                            anomalyMastery,
-                            denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
-                        )
-                    : 0
-                const lowerAnomalyMastery = needsAnomaly && hasFormulaInterval
-                    ? calculateAnomalyMastery(
-                        lowerOutPanelValue("anomalyMastery"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
-                        denseCombatValue(fixedCombatValues, "anomalyMasteryFlat") + lowerMasteryBonus,
-                    )
-                    : anomalyMastery
-                const lowerAnomalyProficiency = needsAnomaly && hasFormulaInterval
-                    ? lowerOutPanelValue("anomalyProficiency")
-                        + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
-                        + calculateMasteryConvertedProficiency(
-                            lowerAnomalyMastery,
-                            denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
-                        )
-                    : anomalyProficiency
-                const lowerOutAtk = needsAtk && hasFormulaInterval ? lowerOutPanelValue("atk") : outAtk
-                const lowerAtk = needsAtk && hasFormulaInterval
-                    ? lowerOutAtk
-                        + denseCombatValue(fixedCombatValues, "atkFlat")
-                        + Number(outBase.atk ?? 0) * (
-                            denseCombatValue(fixedCombatValues, "atkPct")
-                            + denseCombatValue(fixedCombatValues, "atkPctBase")
-                        )
-                        + lowerOutAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
-                    : atk
                 let sheerForce = 0
                 if (needsSheer && compiledDamageTarget.isRuptureAgent) {
                     const outHp = outPanelValue("hp")
                     const hp = outHp
                         + denseCombatValue(fixedCombatValues, "hpFlat")
+                        + (hasCond ? conditionalStatBonus(conditionalStats, "hpFlat", outPanelValue) : 0)
                         + Number(outBase.hp ?? 0) * (
                             denseCombatValue(fixedCombatValues, "hpPct")
                             + denseCombatValue(fixedCombatValues, "hpPctBase")
@@ -10072,64 +10503,67 @@ export function createInCombatPanelCalculator(catalog, input) {
                     sheerForce = Math.max(0, hp * SHEER_FORCE_HP_RATIO + atk * SHEER_FORCE_ATK_RATIO + sheerForceFlat)
                 }
 
-                let total = 0
-                const formulaOutOfCombatPanel = needsRelease
-                    ? new Proxy({}, {
-                        get(_target, property) {
-                            return typeof property === "string" ? outPanelValue(property) : undefined
-                        },
-                    })
-                    : null
-                const formulaInCombatPanel = needsRelease
-                    ? new Proxy({}, {
-                        get(_target, property) {
-                            if (property === "anomalyMastery") return anomalyMastery
-                            if (property === "anomalyProficiency") return anomalyProficiency
-                            if (property === "atk") return atk
-                            if (property === "dmgBonus") return dmgBonus
-                            return typeof property === "string"
-                                ? outPanelValue(property) + denseCombatValue(fixedCombatValues, property)
-                                : undefined
-                        },
-                    })
-                    : null
-                const formulaOutOfCombatIntervalPanel = needsRelease && hasFormulaInterval
-                    ? new Proxy({}, {
-                        get(_target, property) {
-                            if (typeof property !== "string") return undefined
-                            return { min: lowerOutPanelValue(property), max: outPanelValue(property) }
-                        },
-                    })
-                    : null
-                const formulaInCombatIntervalPanel = needsRelease && hasFormulaInterval
-                    ? new Proxy({}, {
-                        get(_target, property) {
-                            if (property === "anomalyMastery") return { min: lowerAnomalyMastery, max: anomalyMastery }
-                            if (property === "anomalyProficiency") return { min: lowerAnomalyProficiency, max: anomalyProficiency }
-                            if (property === "atk") return { min: lowerAtk, max: atk }
-                            if (property === "dmgBonus") return {
-                                min: lowerOutPanelValue("dmgBonus") + denseCombatValue(fixedCombatValues, "dmgBonus")
-                                    + initialFormulaBonus(initialFormulas, "dmgBonus", lowerEnergyRegen),
-                                max: dmgBonus,
-                            }
-                            if (typeof property !== "string") return undefined
-                            return {
-                                min: lowerOutPanelValue(property) + denseCombatValue(fixedCombatValues, property),
-                                max: outPanelValue(property) + denseCombatValue(fixedCombatValues, property),
-                            }
-                        },
-                    })
-                    : null
+                if (needsRelease) {
+                    curAtk = atk
+                    curAM = anomalyMastery
+                    curAP = anomalyProficiency
+                    curDmgBonus = dmgBonus
+                    if (hasFormulaInterval) {
+                        curLowerAM = calculateAnomalyMastery(
+                            lowerOutPanelValue("anomalyMastery"),
+                            denseCombatValue(fixedCombatValues, "anomalyMasteryPct"),
+                            denseCombatValue(fixedCombatValues, "anomalyMasteryFlat") + lowerMasteryBonus,
+                        )
+                        curLowerAP = lowerOutPanelValue("anomalyProficiency")
+                            + denseCombatValue(fixedCombatValues, "anomalyProficiencyFlat")
+                            + calculateMasteryConvertedProficiency(
+                                curLowerAM,
+                                denseCombatValue(fixedCombatValues, "anomalyProficiencyPerMasteryAbove140"),
+                            )
+                        const lowerOutAtk = lowerOutPanelValue("atk")
+                        curLowerAtk = lowerOutAtk
+                            + denseCombatValue(fixedCombatValues, "atkFlat")
+                            + Number(outBase.atk ?? 0) * (
+                                denseCombatValue(fixedCombatValues, "atkPct")
+                                + denseCombatValue(fixedCombatValues, "atkPctBase")
+                            )
+                            + lowerOutAtk * denseCombatValue(fixedCombatValues, "atkPctOutOfCombat")
+                        curLowerDmgBonus = lowerOutPanelValue("dmgBonus")
+                            + denseCombatValue(fixedCombatValues, "dmgBonus")
+                            + (initialFormulas.length ? initialFormulaBonus(initialFormulas, "dmgBonus", lowerOutPanelValue) : 0)
+                    } else {
+                        curLowerAtk = atk
+                        curLowerAM = anomalyMastery
+                        curLowerAP = anomalyProficiency
+                        curLowerDmgBonus = dmgBonus
+                    }
+                }
+
                 const dynamicCritValues = dynamicCritSources.length
                     ? dynamicCritSources.map(source =>
                         ((source.evaluate(outPanelValue("anomalyMastery")) * source.coverage) * source.modifierFactor))
                     : null
+                let total = 0
                 let cachedDamageKey = null
                 let cachedElementDmg = 0
                 let cachedResIgnoreKey = null
                 let cachedElementResIgnore = 0
                 for (let eventIndex = 0; eventIndex < compiledEvents.length; eventIndex += 1) {
                     const event = compiledEvents[eventIndex]
+                    if (event.isLuminescence) {
+                        const danInitialAtk = Math.max(0, outAtk)
+                        const danAP = Math.max(0, anomalyProficiency)
+                        const sharedAttack = Math.min(LUMINESCENCE_SHARE_RATE * danInitialAtk, LUMINESCENCE_SHARED_ATK_CAP)
+                        const attackPool = event.teammateAttack + sharedAttack
+                        const conversionCoefficient = 1.10 + event.cinemaTwoBonus + 0.0002 * danAP
+                        const proficiencyMultiplier = 1 + event.alpha * danAP
+                        const relativeFactor = proficiencyMultiplier * event.luminescenceRelativeDamageMultiplier
+                        total += attackPool
+                            * conversionCoefficient
+                            * event.teamAnomalyDamageMultiplier
+                            * Math.pow(relativeFactor, event.luminescenceDamageShare)
+                        continue
+                    }
                     if (event.damageKey !== cachedDamageKey) {
                         cachedDamageKey = event.damageKey
                         cachedElementDmg = outPanelValue(cachedDamageKey) + denseCombatValue(fixedCombatValues, cachedDamageKey)
@@ -10149,6 +10583,13 @@ export function createInCombatPanelCalculator(catalog, input) {
                             2,
                         )
                     }
+                    let eventDynDmg = 0
+                    for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
+                        const f = dynamicPlan.eventDmgFormulas[i]
+                        if (f.hitByEvent[eventIndex]) {
+                            eventDynDmg += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                        }
+                    }
                     if (event.kind === "sheer") {
                         const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
                         const effectiveCritDmg = critDmg + event.targetedCritDmgBonus
@@ -10162,7 +10603,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                             * event.imbuementMultiplier
                             * event.finalDamageMultiplier
                             * critMultiplier
-                            * (1 + dmgBonus + elementDmg + event.skillDamageBonus)
+                            * (1 + dmgBonus + elementDmg + event.skillDamageBonus + eventDynDmg)
                             * resistanceMultiplier
                             * (1 + event.sheerDmgBonus)
                             * event.stunMultiplier
@@ -10183,11 +10624,28 @@ export function createInCombatPanelCalculator(catalog, input) {
                             : event.critMode === "nonCrit"
                                 ? 1
                                 : effectiveCritRate * (1 + effectiveCritDmg) + (1 - effectiveCritRate)
+                        let eventSkillMultiplier = event.effectiveSkillMultiplier
+                        if (dynamicPlan.eventSkillScaleFormulas.length) {
+                            let dynScale = 0
+                            for (let i = 0; i < dynamicPlan.eventSkillScaleFormulas.length; i += 1) {
+                                const f = dynamicPlan.eventSkillScaleFormulas[i]
+                                if (f.hitByEvent[eventIndex]) {
+                                    dynScale += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                                }
+                            }
+                            if (dynScale !== 0) {
+                                eventSkillMultiplier = Math.max(
+                                    0,
+                                    event.rawSkillMultiplier * (1 + event.staticSkillMultiplierScaleBonus + dynScale)
+                                        + event.staticSkillMultiplierBonus,
+                                )
+                            }
+                        }
                         total += (event.damageBasis === "anomalyProficiency" ? anomalyProficiency : atk)
-                            * event.effectiveSkillMultiplier
+                            * eventSkillMultiplier
                             * event.imbuementMultiplier
                             * event.finalDamageMultiplier
-                            * (1 + dmgBonus + elementDmg + event.directDamageBonus)
+                            * (1 + dmgBonus + elementDmg + event.directDamageBonus + eventDynDmg)
                             * defenseMultiplier
                             * resistanceMultiplier
                             * event.stunMultiplier
@@ -10200,7 +10658,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         const effectiveCritRate = clampNumber(
                             baseSharpCritRate + Number(event.targetedCritRateBonus ?? 0),
                             0,
-                            2,
+                            sharpCritRateCap,
                         )
                         const laceration = Math.max(0, baseLacerationDmg + Number(event.lacerationDmgBonus ?? 0))
                         const p1 = Math.max(0, Math.min(1, effectiveCritRate))
@@ -10217,8 +10675,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                             * event.effectiveSkillMultiplier
                             * event.imbuementMultiplier
                             * event.finalDamageMultiplier
-                            * (1 + dmgBonus + elementDmg + event.directDamageBonus)
-                            * (1 + Number(event.sharpDmgBonus ?? 0) + Number(event.sharpDamageBonus ?? 0))
+                            * (1 + dmgBonus + elementDmg + event.directDamageBonus + eventDynDmg)
+                            * (1 + Number(event.sharpDmgBonus ?? 0))
                             * sharpCrit
                             * defenseMultiplier
                             * resistanceMultiplier
@@ -10231,8 +10689,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                         ? evaluateAnomalyReleaseProfileInterval(event.releaseProfile, {
                             originalBaseMultiplier: Number(event.baseMultiplierPerProc ?? event.baseMultiplier ?? 0),
                             trigger: {
-                                inCombatPanel: formulaInCombatIntervalPanel,
-                                outOfCombatPanel: formulaOutOfCombatIntervalPanel,
+                                inCombatPanel: sharedInIntervalPanel,
+                                outOfCombatPanel: sharedOutIntervalPanel,
                             },
                             cinemaLevel: event.cinemaLevel,
                             coreScalingRow: event.releaseCoreScalingRow,
@@ -10250,8 +10708,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                             (releaseBaseMultiplier ?? compiledEventBaseMultiplier(
                                 event,
                                 event.durationBonusSeconds,
-                                formulaInCombatPanel,
-                                formulaOutOfCombatPanel,
+                                sharedInCombatPanel,
+                                sharedOutOfCombatPanel,
                                 {
                                     releaseProficiencyYieldBonus: event.releaseProficiencyYieldBonus,
                                 },
@@ -10261,17 +10719,15 @@ export function createInCombatPanelCalculator(catalog, input) {
                     const explicitCritConversion = Number(event.anomalyCritRatePerInitialMasteryAbove100 ?? 0)
                     const releaseMasteryCritRate = event.isRelease && explicitCritConversion !== 0
                         ? calculateInitialMasteryConvertedAnomalyCritRate(
-                            hasFormulaInterval
-                                ? formulaOutOfCombatIntervalPanel.anomalyMastery.max
-                                : formulaOutOfCombatPanel.anomalyMastery,
+                            outPanelValue("anomalyMastery"),
                             explicitCritConversion,
                         )
                         : event.isRelease && event.anomalyCritRate > 0
                             ? hasFormulaInterval && event.releaseProfile?.critRateBonusExpression
                                 ? Math.max(0, evaluateReleaseExpressionInterval(event.releaseProfile.critRateBonusExpression, {
                                     trigger: {
-                                        inCombatPanel: formulaInCombatIntervalPanel,
-                                        outOfCombatPanel: formulaOutOfCombatIntervalPanel,
+                                        inCombatPanel: sharedInIntervalPanel,
+                                        outOfCombatPanel: sharedOutIntervalPanel,
                                     },
                                     cinemaLevel: event.cinemaLevel,
                                     coreScalingRow: event.releaseCoreScalingRow,
@@ -10279,12 +10735,20 @@ export function createInCombatPanelCalculator(catalog, input) {
                                     event,
                                     eventElement: event.damageElement,
                                 }).max)
-                                : releaseCritRateBonusForEvent(event, formulaInCombatPanel, formulaOutOfCombatPanel)
+                                : releaseCritRateBonusForEvent(event, sharedInCombatPanel, sharedOutOfCombatPanel)
                             : 0
                     let dynamicCritRate = 0
-                    for (let sourceIndex = 0; sourceIndex < dynamicCritSources.length; sourceIndex += 1) {
-                        if (dynamicCritSources[sourceIndex].hitByEvent[eventIndex]) {
-                            dynamicCritRate += dynamicCritValues[sourceIndex]
+                    if (dynamicCritValues) {
+                        for (let sourceIndex = 0; sourceIndex < dynamicCritSources.length; sourceIndex += 1) {
+                            if (dynamicCritSources[sourceIndex].hitByEvent[eventIndex]) {
+                                dynamicCritRate += dynamicCritValues[sourceIndex]
+                            }
+                        }
+                    }
+                    for (let i = 0; i < dynamicPlan.eventAnomalyCritFormulas.length; i += 1) {
+                        const f = dynamicPlan.eventAnomalyCritFormulas[i]
+                        if (f.hitByEvent[eventIndex]) {
+                            dynamicCritRate += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
                         }
                     }
                     const anomalyCritMultiplier = anomalyCritMultiplierForMode(
@@ -10295,7 +10759,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                     )
                     total += atk
                         * effectiveBaseMultiplier
-                        * (1 + dmgBonus + elementDmg + event.skillDamageBonus)
+                        * (1 + dmgBonus + elementDmg + event.skillDamageBonus + eventDynDmg)
                         * defenseMultiplier
                         * resistanceMultiplier
                         * event.stunMultiplier
@@ -10340,26 +10804,52 @@ export function createInCombatPanelCalculator(catalog, input) {
                         return true
                     })
                     .map(({ index }) => index)
+                const hasReleaseEvent = (compiledDamageTarget.events ?? []).some(event => event.isRelease)
                 const hasDynamicOutOfCombatRequirements = fixedActiveEntryIndexes
                     .some(index => entries[index]?.hasOutOfCombatStatRequirements)
                 const fixedCombatValues = new Float64Array(COMBAT_BONUS_KEYS.length)
                 const fixedEntryFlags = new Uint8Array(entries.length)
-                if (!hasDynamicOutOfCombatRequirements) {
-                    for (const entryIndex of fixedActiveEntryIndexes) {
-                        const entry = entries[entryIndex]
-                        fixedEntryFlags[entryIndex] = 1
-                        for (const stat of entry.stats ?? []) {
+                const conditionalStats = []
+                let canInlineConditionalStats = true
+                for (const entryIndex of fixedActiveEntryIndexes) {
+                    const entry = entries[entryIndex]
+                    fixedEntryFlags[entryIndex] = 1
+                    if ((entry.damageModifiers ?? []).some(hasOutOfCombatStatRequirement)) {
+                        canInlineConditionalStats = false
+                    }
+                    for (const stat of entry.stats ?? []) {
+                        const req = outOfCombatStatRequirement(stat.requirement)
+                        if (!req) {
                             addDenseCombatStat(fixedCombatValues, stat, entry.sourceType, null, null)
+                            continue
+                        }
+                        const targetStat = canonicalBuffStat(stat.stat)
+                        const calcValue = toCalcValue(targetStat, stat.value, stat.mode)
+                        if (hasReleaseEvent
+                            || req.min === null
+                            || req.max !== null
+                            || !INLINE_CONDITIONAL_PANEL_STATS.has(targetStat)
+                            || !Number.isFinite(calcValue)
+                            || calcValue < 0) {
+                            canInlineConditionalStats = false
+                        } else {
+                            conditionalStats.push({
+                                reqStat: req.stat,
+                                min: req.min,
+                                targetStat,
+                                calcValue,
+                            })
                         }
                     }
                 }
-                const fixedDirectKernel = fixedOutOfCombatTarget && !hasDynamicOutOfCombatRequirements
-                    ? compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags)
+                const allowObjectiveKernel = Boolean(fixedOutOfCombatTarget)
+                    && (!hasDynamicOutOfCombatRequirements || (canInlineConditionalStats && !hasReleaseEvent))
+                const fixedDirectKernel = allowObjectiveKernel
+                    ? compileFixedDirectScoreKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats)
                     : null
-                const fixedObjectiveKernel = fixedDirectKernel ?? (fixedOutOfCombatTarget && !hasDynamicOutOfCombatRequirements
-                    ? compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags)
+                const fixedObjectiveKernel = fixedDirectKernel ?? (allowObjectiveKernel
+                    ? compileFixedNonDirectObjectiveKernel(fixedOutOfCombatTarget, fixedCombatValues, fixedEntryFlags, conditionalStats)
                     : null)
-                const hasReleaseEvent = (compiledDamageTarget.events ?? []).some(event => event.isRelease)
                 const activeDynamicFormulaEntries = dynamicFormulaEntries
                     .filter(entry => fixedEntryFlags[entry.entryIndex])
                 const releaseIntervalBoundReason = !hasReleaseEvent || fixedObjectiveKernel?.releaseIntervalBound === true
@@ -10375,10 +10865,23 @@ export function createInCombatPanelCalculator(catalog, input) {
                     scoreKernel: fixedObjectiveKernel ? "compiled-objective-fixed-sets" : "compiled-dense-fixed-sets",
                     releaseIntervalBound: fixedObjectiveKernel?.releaseIntervalBound === true,
                     releaseIntervalBoundReason,
+                    outOfCombatPanelValue: fixedOutOfCombatTarget
+                        ? (key, statValues = [], suffixDenseVector = null, branchIndexedVector = null, optimisticIndexedVector = null) =>
+                            fixedOutOfCombatTarget.panelValue(
+                                statValues,
+                                key,
+                                suffixDenseVector,
+                                branchIndexedVector,
+                                optimisticIndexedVector,
+                            )
+                        : null,
                     scoreObjectiveScalar: fixedObjectiveKernel?.scoreObjectiveScalar,
                     scoreCombinedScalar: fixedObjectiveKernel?.scoreCombinedScalar,
                     scoreScalar(statValues = []) {
-                        if (fixedDirectKernel && !initialFormulaEntries.length) {
+                        if (fixedDirectKernel
+                            && !initialFormulaEntries.length
+                            && !hasDynamicOutOfCombatRequirements
+                            && !activeDynamicFormulaEntries.length) {
                             return fixedDirectKernel.scoreScalar(statValues)
                         }
                         const summary = scoreDense(

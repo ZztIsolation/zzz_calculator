@@ -8,7 +8,14 @@ import {
     createInCombatPanelCalculator,
     loadCalculatorContext,
 } from "../backend/calculator.js"
-import { optimizeDriveDiscs, optimizeDriveDiscsAsync, previewDriveDiscOptimization } from "../backend/driveDiscOptimizer.js"
+import {
+    optimizeDriveDiscs,
+    optimizeDriveDiscsAsync,
+    previewDriveDiscOptimization,
+} from "../backend/driveDiscOptimizer.js"
+import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
+import { compileMonotonicOutOfCombatFormula } from "../core/effectFormula.js"
+import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import {
     clearUserDriveDiscStore,
     deleteDriveDiscLoadout,
@@ -1475,3 +1482,415 @@ assert.equal(cleared.store.owners.length, 1)
 assert.equal(cleared.store.driveDiscLoadouts.length, 0)
 assert.equal(cleared.store.driveDiscs.length, 0)
 assert.equal(cleared.store.imports.length, 0)
+
+// 1. Cleared minimums ({ atk: null, critRate: "" }) must NOT trigger minimum-panel fallback
+//    or disable objectiveScalar / releaseIntervalBound; real minimums on Release must still
+//    use true interval bounds and prune infeasible/suboptimal subtrees while matching brute force.
+{
+    const aria = catalog.agentsMap.get("aria")
+    const ariaWeapon = catalog.wEngines.find(w => w.relatedAgentId === "aria")
+    const ariaFour = "aria_of_the_shining"
+    const ariaTwo = "hormone_punk"
+    const ariaResolved = resolveDefaultCalculationConfig(aria.defaultCalculationConfig, 0, 0)
+    const ariaDiscs = [
+        ...[1, 2, 3].flatMap(slot => [
+            disc(`ar-f-${slot}-a`, ariaFour, slot, slot === 1 ? { stat: "hpFlat", value: 2200 } : slot === 2 ? { stat: "atkFlat", value: 316 } : { stat: "defFlat", value: 184 }, [
+                { stat: "anomalyProficiency", value: 27 }, { stat: "atkPct", value: 9, mode: "pct" },
+            ]),
+            disc(`ar-f-${slot}-b`, ariaFour, slot, slot === 1 ? { stat: "hpFlat", value: 2200 } : slot === 2 ? { stat: "atkFlat", value: 316 } : { stat: "defFlat", value: 184 }, [
+                { stat: "anomalyProficiency", value: 9 }, { stat: "atkFlat", value: 19 },
+            ]),
+            disc(`ar-t-${slot}-a`, ariaTwo, slot, slot === 1 ? { stat: "hpFlat", value: 2200 } : slot === 2 ? { stat: "atkFlat", value: 316 } : { stat: "defFlat", value: 184 }, [
+                { stat: "anomalyProficiency", value: 18 }, { stat: "atkPct", value: 6, mode: "pct" },
+            ]),
+        ]),
+        disc("ar-f-4-a", ariaFour, 4, { stat: "anomalyProficiency", value: 92 }, [{ stat: "atkPct", value: 9, mode: "pct" }]),
+        disc("ar-f-4-b", ariaFour, 4, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "anomalyProficiency", value: 18 }]),
+        disc("ar-t-4-a", ariaTwo, 4, { stat: "anomalyProficiency", value: 92 }, [{ stat: "atkPct", value: 6, mode: "pct" }]),
+        disc("ar-f-5-a", ariaFour, 5, { stat: "etherDmg", value: 30, mode: "pct" }, [{ stat: "anomalyProficiency", value: 27 }]),
+        disc("ar-f-5-b", ariaFour, 5, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "anomalyProficiency", value: 9 }]),
+        disc("ar-t-5-a", ariaTwo, 5, { stat: "penRatio", value: 24, mode: "pct" }, [{ stat: "anomalyProficiency", value: 18 }]),
+        disc("ar-f-6-a", ariaFour, 6, { stat: "anomalyMastery", value: 30, mode: "pct" }, [{ stat: "atkPct", value: 9, mode: "pct" }]),
+        disc("ar-f-6-b", ariaFour, 6, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "anomalyProficiency", value: 18 }]),
+        disc("ar-t-6-a", ariaTwo, 6, { stat: "anomalyMastery", value: 30, mode: "pct" }, [{ stat: "atkPct", value: 6, mode: "pct" }]),
+    ]
+    const ariaStore = { ...store, driveDiscs: ariaDiscs }
+    const ariaBaseInput = {
+        agentId: "aria",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: ariaWeapon.id,
+        wEngineModificationLevel: 1,
+        combatBuffs: {
+            activeBuffIds: [
+                "agent:aria.corePassive",
+                "agent:aria.additionalAbility",
+                `wEngine:${ariaWeapon.id}.self`,
+                `driveDisc4pc:${ariaFour}.self`,
+            ],
+        },
+        damage: {
+            agentLevel: 60,
+            mode: ariaResolved.mode ?? "custom",
+            events: ariaResolved.events,
+            target: { presetId: "deadly_assault" },
+        },
+        settings: {
+            fourPieceSetId: ariaFour,
+            twoPieceSetIds: [ariaTwo],
+            mainStatLimits: { 4: [], 5: [], 6: [] },
+            objective: "damage",
+            algorithm: "exact-super-bound",
+            disableParallel: true,
+        },
+    }
+    const clearedMinRes = optimizeDriveDiscs(catalog, ariaStore, {
+        ...ariaBaseInput,
+        settings: { ...ariaBaseInput.settings, minimums: { atk: null, critRate: "" } },
+    })
+    assert.ok(clearedMinRes.metrics.objectiveScalarPlanCount > 0, "Cleared null/blank minimums must not disable objectiveScalar")
+    assert.equal(clearedMinRes.metrics.objectiveScalarFallbackReason, null)
+    assert.equal(clearedMinRes.metrics.releaseIntervalBoundEnabled, true)
+
+    const realMinExact = optimizeDriveDiscs(catalog, ariaStore, {
+        ...ariaBaseInput,
+        settings: { ...ariaBaseInput.settings, minimums: { atk: 2400 } },
+    })
+    const realMinBrute = optimizeDriveDiscs(catalog, ariaStore, {
+        ...ariaBaseInput,
+        settings: { ...ariaBaseInput.settings, minimums: { atk: 2400 }, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.ok(realMinExact.results.length > 0, "Aria real minimum fixture should have feasible builds")
+    assert.equal(realMinExact.metrics.releaseIntervalBoundEnabled, true, "Aria with real minimums should keep interval-bound safety enabled")
+    assert.ok(realMinExact.metrics.prunedBySuperBound > 0, "Aria with real minimums should prune infeasible/suboptimal subtrees")
+    assert.deepEqual(resultIds(realMinExact), resultIds(realMinBrute))
+    assert.deepEqual(resultScores(realMinExact), resultScores(realMinBrute))
+}
+
+// 2. External anomaly source snapshot on Release must disable unsafe upper-bound pruning and match brute force.
+{
+    const vivian = catalog.agentsMap.get("vivian")
+    const vivianWeapon = catalog.wEngines.find(w => w.relatedAgentId === "vivian")
+    const vivFour = "phaethons_melody"
+    const vivTwo = "hormone_punk"
+    const vivDiscs = [1, 2, 3, 4, 5, 6].flatMap(slot => {
+        const main = slot === 1 ? { stat: "hpFlat", value: 2200 }
+            : slot === 2 ? { stat: "atkFlat", value: 316 }
+                : slot === 3 ? { stat: "defFlat", value: 184 }
+                    : slot === 4 ? { stat: "anomalyProficiency", value: 92 }
+                        : slot === 5 ? { stat: "etherDmg", value: 30, mode: "pct" }
+                            : { stat: "anomalyMastery", value: 30, mode: "pct" }
+        return [
+            disc(`vf-${slot}-a`, vivFour, slot, main, [{ stat: "anomalyProficiency", value: 27 }]),
+            disc(`vf-${slot}-b`, vivFour, slot, main, [{ stat: "anomalyProficiency", value: 9 }]),
+            disc(`vt-${slot}-a`, vivTwo, slot, main, [{ stat: "anomalyProficiency", value: 18 }]),
+        ]
+    })
+    const vivStore = { ...store, driveDiscs: vivDiscs }
+    const extReleaseInput = {
+        agentId: "vivian",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: vivianWeapon.id,
+        wEngineModificationLevel: 1,
+        combatBuffs: {
+            activeBuffIds: [
+                "agent:vivian.corePassive",
+                "agent:vivian.additionalAbility",
+                `wEngine:${vivianWeapon.id}.self`,
+                `driveDisc4pc:${vivFour}.self`,
+            ],
+        },
+        damage: {
+            agentLevel: 60,
+            mode: "anomaly",
+            selectedEventId: "ext-rel",
+            events: [{
+                id: "ext-rel",
+                kind: "anomaly",
+                settlementType: "release",
+                anomalyEffect: "burn",
+                triggerActorRef: { agentId: "vivian", profileId: vivian.anomalyReleaseProfiles[0].id },
+                anomalySource: {
+                    actorRef: { agentId: "burnice_white" },
+                    snapshot: {
+                        schemaVersion: 1,
+                        agentId: "burnice_white",
+                        agentLevel: 60,
+                        panel: { atk: 2800, anomalyProficiency: 380, anomalyMastery: 160, dmgBonus: 0.3, fireDmg: 0.3, penRatio: 0, penFlat: 0 },
+                        outOfCombatPanel: { atk: 2400, anomalyProficiency: 350, anomalyMastery: 160 },
+                        buffTotals: { damageModifiers: [] },
+                    },
+                },
+                count: 1,
+                stunned: true,
+            }],
+            target: { presetId: "deadly_assault" },
+        },
+        settings: {
+            fourPieceSetId: vivFour,
+            twoPieceSetIds: [vivTwo],
+            mainStatLimits: { 4: [], 5: [], 6: [] },
+            objective: "damage",
+            disableParallel: true,
+        },
+    }
+    const extExact = optimizeDriveDiscs(catalog, vivStore, {
+        ...extReleaseInput,
+        settings: { ...extReleaseInput.settings, algorithm: "exact-super-bound" },
+    })
+    const extBrute = optimizeDriveDiscs(catalog, vivStore, {
+        ...extReleaseInput,
+        settings: { ...extReleaseInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(extExact.metrics.releaseIntervalBoundEnabled, false)
+    assert.equal(extExact.metrics.prunedBySuperBound, 0, "External-source release without interval bound must not prune")
+    assert.deepEqual(resultIds(extExact), resultIds(extBrute))
+    assert.deepEqual(resultScores(extExact), resultScores(extBrute))
+}
+
+// 3. Non-monotonic outOfCombatStat.max manual effect must disable super-bound pruning and match brute force.
+{
+    const nonMonoDiscs = [
+        ...[1, 2, 3].flatMap(slot => {
+            const main = slot === 1 ? { stat: "hpFlat", value: 2200 } : slot === 2 ? { stat: "atkFlat", value: 316 } : { stat: "defFlat", value: 184 }
+            return [
+                disc(`nm-f-${slot}-low`, "woodpecker_electro", slot, main, [{ stat: "critRate", value: 7.2, mode: "pct" }, { stat: "critDmg", value: 14.4, mode: "pct" }]),
+                disc(`nm-f-${slot}-hi`, "woodpecker_electro", slot, main, [{ stat: "atkPct", value: 15, mode: "pct" }, { stat: "atkFlat", value: 76 }]),
+            ]
+        }),
+        disc("nm-f-4-low", "woodpecker_electro", 4, { stat: "critDmg", value: 48, mode: "pct" }, [{ stat: "critRate", value: 7.2, mode: "pct" }]),
+        disc("nm-f-4-hi", "woodpecker_electro", 4, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "atkFlat", value: 76 }]),
+        disc("nm-t-5-low", "hormone_punk", 5, { stat: "electricDmg", value: 30, mode: "pct" }, [{ stat: "critRate", value: 7.2, mode: "pct" }]),
+        disc("nm-t-5-hi", "hormone_punk", 5, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "atkFlat", value: 76 }]),
+        disc("nm-t-6-low", "hormone_punk", 6, { stat: "impact", value: 18, mode: "pct" }, [{ stat: "critDmg", value: 14.4, mode: "pct" }]),
+        disc("nm-t-6-hi", "hormone_punk", 6, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "atkFlat", value: 76 }]),
+    ]
+    const nonMonoStore = { ...store, driveDiscs: nonMonoDiscs }
+    const nonMonoInput = {
+        agentId: "anby_demara",
+        coreSkillLevel: "F",
+        wEngineId: catalog.wEngines[0].id,
+        combatBuffs: {
+            activeBuffIds: [],
+            manualEffects: [{
+                id: "cap-atk-bonus",
+                effects: [{
+                    id: "cap-dmg",
+                    type: "fixed",
+                    target: { kind: "default" },
+                    stat: "dmgBonus",
+                    mode: "pct",
+                    value: 500,
+                    requirement: { outOfCombatStat: { stat: "atk", max: 2100 } },
+                }],
+            }],
+        },
+        damage: {
+            agentLevel: 60,
+            mode: "single",
+            events: [{ id: "d1", kind: "direct", skillMultiplier: 500, critMode: "expected", count: 1, stunned: true }],
+            target: { presetId: "deadly_assault" },
+        },
+        settings: {
+            fourPieceSetId: "woodpecker_electro",
+            twoPieceSetIds: ["hormone_punk"],
+            mainStatLimits: { 4: [], 5: [], 6: [] },
+            objective: "damage",
+            disableParallel: true,
+        },
+    }
+    const nmExact = optimizeDriveDiscs(catalog, nonMonoStore, {
+        ...nonMonoInput,
+        settings: { ...nonMonoInput.settings, algorithm: "exact-super-bound" },
+    })
+    const nmBrute = optimizeDriveDiscs(catalog, nonMonoStore, {
+        ...nonMonoInput,
+        settings: { ...nonMonoInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(nmExact.metrics.prunedBySuperBound, 0, "Non-monotonic outOfCombatStat.max must disable super-bound pruning")
+    assert.deepEqual(resultIds(nmExact), resultIds(nmBrute))
+    assert.deepEqual(resultScores(nmExact), resultScores(nmBrute))
+}
+
+// 4. Multi-4pc job preview() + run() must reuse prepared branches cleanly and match brute force.
+{
+    const multiFourInput = optimizerInput({
+        settings: {
+            fourPieceSetIds: [fourSet, thirdSet],
+            twoPieceSetIds: [twoSet],
+            algorithm: "exact-super-bound",
+            disableParallel: true,
+        },
+    })
+    const job = createDriveDiscOptimizerRuntime().createJob(catalog, store, multiFourInput)
+    const jobPreview = job.preview()
+    const jobResult = await job.run()
+    const legacyMulti = optimizeDriveDiscs(catalog, store, {
+        ...multiFourInput,
+        settings: { ...multiFourInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(jobPreview.metrics.estimatedCombinationCount, jobResult.metrics.estimatedCombinationCount)
+    assert.deepEqual(resultIds(jobResult), resultIds(legacyMulti))
+    assert.deepEqual(resultScores(jobResult), resultScores(legacyMulti))
+
+    // globalCutoffScore: null / "" must NOT coerce to 0.
+    const singleJob = createDriveDiscOptimizerRuntime().createJob(catalog, store, optimizerInput({
+        settings: { algorithm: "exact-super-bound", disableParallel: true },
+    }))
+    const singleRes = await singleJob.run({ globalCutoffScore: null })
+    assert.equal(singleRes.metrics.globalCutoffScore ?? null, null, "null globalCutoffScore must not coerce to 0")
+}
+
+// 5. Independent code review regressions:
+//    - unsupported outOfCombatStat formula output stat (atkFlat) + minimums must not drop stat or prune valid builds
+//    - non-monotonic manual outOfCombatStat formula & negative derived rule must set safeForSuperBound=false
+//    - monotonic manual outOfCombatStat.min must set strictMonotonic=false
+//    - source.max: null in outOfCombatStat formula must not coerce to 0
+{
+    assert.equal(
+        compileMonotonicOutOfCombatFormula({
+            type: "formula",
+            scope: "inCombat",
+            stat: "dmgBonus",
+            source: { kind: "outOfCombatStat", stat: "anomalyMastery", max: null },
+            formula: { expression: "max(x - 100, 0)" },
+        }),
+        null,
+        "source.max: null must not coerce to 0 in compileMonotonicOutOfCombatFormula",
+    )
+
+    const reviewDiscs = [
+        ...[1, 2, 3].flatMap(slot => {
+            const main = slot === 1 ? { stat: "hpFlat", value: 2200 } : slot === 2 ? { stat: "atkFlat", value: 316 } : { stat: "defFlat", value: 184 }
+            return [
+                disc(`rv-f-${slot}-a`, "woodpecker_electro", slot, main, [{ stat: "critRate", value: 7.2, mode: "pct" }, { stat: "atkPct", value: 9, mode: "pct" }]),
+                disc(`rv-f-${slot}-b`, "woodpecker_electro", slot, main, [{ stat: "atkPct", value: 15, mode: "pct" }, { stat: "atkFlat", value: 76 }]),
+            ]
+        }),
+        disc("rv-f-4-a", "woodpecker_electro", 4, { stat: "critRate", value: 24, mode: "pct" }, [{ stat: "critDmg", value: 14.4, mode: "pct" }]),
+        disc("rv-f-4-b", "woodpecker_electro", 4, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "atkFlat", value: 76 }]),
+        disc("rv-t-5-a", "hormone_punk", 5, { stat: "electricDmg", value: 30, mode: "pct" }, [{ stat: "critRate", value: 7.2, mode: "pct" }]),
+        disc("rv-t-5-b", "hormone_punk", 5, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "atkFlat", value: 76 }]),
+        disc("rv-t-6-a", "hormone_punk", 6, { stat: "anomalyMastery", value: 30, mode: "pct" }, [{ stat: "critDmg", value: 14.4, mode: "pct" }]),
+        disc("rv-t-6-b", "hormone_punk", 6, { stat: "atkPct", value: 30, mode: "pct" }, [{ stat: "atkFlat", value: 76 }]),
+    ]
+    const reviewStore = { ...store, driveDiscs: reviewDiscs }
+    const makeReviewInput = (manualEffects, minimums = {}) => ({
+        agentId: "anby_demara",
+        coreSkillLevel: "F",
+        wEngineId: catalog.wEngines[0].id,
+        combatBuffs: { activeBuffIds: [], manualEffects },
+        damage: {
+            agentLevel: 60,
+            mode: "single",
+            events: [{ id: "d1", kind: "direct", skillMultiplier: 500, critMode: "expected", count: 1, stunned: true }],
+            target: { presetId: "deadly_assault" },
+        },
+        settings: {
+            fourPieceSetId: "woodpecker_electro",
+            twoPieceSetIds: ["hormone_punk"],
+            mainStatLimits: { 4: [], 5: [], 6: [] },
+            minimums,
+            objective: "damage",
+            disableParallel: true,
+        },
+    })
+
+    // 5a. outOfCombatStat formula outputting atkFlat + active minimums
+    const atkFlatFormulaInput = makeReviewInput([{
+        id: "ooc-atk-flat",
+        effects: [{
+            id: "ooc-atk-flat-rule",
+            type: "formula",
+            scope: "inCombat",
+            stat: "atkFlat",
+            mode: "flat",
+            target: { kind: "default" },
+            source: { kind: "outOfCombatStat", stat: "anomalyMastery", unit: "storedValue" },
+            formula: { expression: "clamp(max(x - 100, 0) * 80, 0, 5000)", valueUnit: "storedValue" },
+        }],
+    }], { atk: 1000 })
+    const atkFlatExact = optimizeDriveDiscs(catalog, reviewStore, {
+        ...atkFlatFormulaInput,
+        settings: { ...atkFlatFormulaInput.settings, algorithm: "exact-super-bound" },
+    })
+    const atkFlatBrute = optimizeDriveDiscs(catalog, reviewStore, {
+        ...atkFlatFormulaInput,
+        settings: { ...atkFlatFormulaInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.ok(atkFlatExact.results.length > 0, "atkFlat outOfCombatStat formula + minimums must find valid builds")
+    assert.deepEqual(resultIds(atkFlatExact), resultIds(atkFlatBrute))
+    assert.deepEqual(resultScores(atkFlatExact), resultScores(atkFlatBrute))
+
+    // 5b. Non-monotonic manual outOfCombatStat formula must disable safeForSuperBound and match brute force
+    const nonMonoManualFormula = makeReviewInput([{
+        id: "manual-dec-formula",
+        effects: [{
+            id: "dec-rule",
+            type: "formula",
+            scope: "inCombat",
+            stat: "atkFlat",
+            mode: "flat",
+            target: { kind: "default" },
+            source: { kind: "outOfCombatStat", stat: "atk", unit: "storedValue" },
+            formula: { expression: "max(3000 - x, 0)", valueUnit: "storedValue" },
+        }],
+    }])
+    const decCalc = createInCombatPanelCalculator(catalog, nonMonoManualFormula)
+    assert.equal(decCalc.optimizerStatMetadata().safeForSuperBound, false)
+    const decExact = optimizeDriveDiscs(catalog, reviewStore, {
+        ...nonMonoManualFormula,
+        settings: { ...nonMonoManualFormula.settings, algorithm: "exact-super-bound" },
+    })
+    const decBrute = optimizeDriveDiscs(catalog, reviewStore, {
+        ...nonMonoManualFormula,
+        settings: { ...nonMonoManualFormula.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(decExact.metrics.prunedBySuperBound, 0)
+    assert.deepEqual(resultIds(decExact), resultIds(decBrute))
+    assert.deepEqual(resultScores(decExact), resultScores(decBrute))
+
+    // 5c. Negative derived rule on manualEffects must disable safeForSuperBound and match brute force
+    const negDerivedInput = makeReviewInput([{
+        id: "manual-neg-derived",
+        effects: [{
+            id: "neg-derived-rule",
+            type: "derived",
+            scope: "inCombat",
+            stat: "atkFlat",
+            mode: "flat",
+            ratioPct: -10,
+            source: { kind: "outOfCombatStat", stat: "atk" },
+            requirement: { outOfCombatStat: { stat: "atk", min: 1500 } },
+        }],
+    }])
+    assert.equal(createInCombatPanelCalculator(catalog, negDerivedInput).optimizerStatMetadata().safeForSuperBound, false)
+    const negExact = optimizeDriveDiscs(catalog, reviewStore, {
+        ...negDerivedInput,
+        settings: { ...negDerivedInput.settings, algorithm: "exact-super-bound" },
+    })
+    const negBrute = optimizeDriveDiscs(catalog, reviewStore, {
+        ...negDerivedInput,
+        settings: { ...negDerivedInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(negExact.metrics.prunedBySuperBound, 0)
+    assert.deepEqual(resultIds(negExact), resultIds(negBrute))
+
+    // 5d. Monotonic manual outOfCombatStat.min must set strictMonotonic=false while keeping safeForSuperBound=true
+    const monoMinManual = makeReviewInput([{
+        id: "manual-min-req",
+        effects: [{
+            id: "min-req-rule",
+            type: "fixed",
+            scope: "inCombat",
+            stat: "dmgBonus",
+            mode: "pct",
+            value: 20,
+            requirement: { outOfCombatStat: { stat: "atk", min: 2000 } },
+        }],
+    }])
+    const monoMeta = createInCombatPanelCalculator(catalog, monoMinManual).optimizerStatMetadata()
+    assert.equal(monoMeta.strictMonotonic, false, "Monotonic manual outOfCombatStat.min must set strictMonotonic=false")
+    assert.equal(monoMeta.safeForSuperBound, true, "Monotonic manual outOfCombatStat.min should keep safeForSuperBound=true")
+}

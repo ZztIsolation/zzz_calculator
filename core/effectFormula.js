@@ -98,6 +98,36 @@ export function compileInitialMasteryAnomalyCritFormula(rule = {}) {
 // A deliberately small, monotone subset of the existing expression language.
 // Preserve the interpreter's operation order, including floor at FP boundaries.
 // Unsupported expressions must retain the ordinary calculator fallback.
+function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters) {
+    const source = rule.source ?? {}
+    if (source.min === null || source.max === null || source.min === "" || source.max === "") {
+        return null
+    }
+    const min = source.min === undefined ? Number.NaN : Number(source.min)
+    const max = source.max === undefined ? Number.NaN : Number(source.max)
+    const percent = source.unit === "storedPercent"
+    const normalizedInput = rawValue => {
+        const value = Number(rawValue ?? 0)
+        const input = Number.isFinite(value) ? value * (percent ? 100 : 1) : 0
+        const rounded = source.integer === true ? Math.round(input) : input
+        return Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
+    }
+    const sampleInputs = [0, 0.5, 1.2, 1.8, 2.5, 3.6, 50, 100, 110, 155, 200, 300]
+    for (const x of sampleInputs) {
+        let expected
+        try {
+            expected = evaluateFormulaExpression(expression, { [variable]: x, ...parameters })
+        } catch {
+            return null
+        }
+        const actual = rawEvaluator(x)
+        if (!Number.isFinite(expected) || !Number.isFinite(actual) || Math.abs(actual - expected) > 1e-9) {
+            return null
+        }
+    }
+    return rawValue => rawEvaluator(normalizedInput(rawValue))
+}
+
 export function compileInitialEnergyFormula(rule = {}) {
     if (!isOutOfCombatFormulaRule(rule)
         || rule.source?.stat !== "energyRegen"
@@ -107,35 +137,214 @@ export function compileInitialEnergyFormula(rule = {}) {
     const parameters = formulaParameterValues(rule)
     if (Object.prototype.hasOwnProperty.call(parameters, variable)) return null
     const atom = "([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)|[A-Za-z_][A-Za-z0-9_]*)"
-    const pattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}(?:\\+${atom})?\\)\\*${atom},0,${atom}\\)$`)
     const expression = String(rule.formula?.expression ?? "")
-    const match = expression.replace(/\s+/g, "").match(pattern)
-    if (!match) return null
-    const resolveToken = token => Object.prototype.hasOwnProperty.call(parameters, token)
-        ? parameters[token]
-        : Number(token)
-    const threshold = resolveToken(match[1])
-    const step = resolveToken(match[2])
-    const epsilon = match[3] !== undefined ? resolveToken(match[3]) : 0
-    const rate = resolveToken(match[4])
-    const cap = resolveToken(match[5])
-    if (![threshold, step, epsilon, rate, cap].every(Number.isFinite) || step <= 0 || epsilon < 0 || rate < 0 || cap < 0) return null
-    // Validate before removing whitespace, so e.g. "1 .2" cannot become "1.2".
-    try {
-        evaluateFormulaExpression(expression, { [variable]: 0, ...parameters })
-    } catch {
-        return null
+    const compact = expression.replace(/\s+/g, "")
+    const resolveToken = token =>
+        Object.prototype.hasOwnProperty.call(parameters, token) ? parameters[token] : Number(token)
+
+    // Pattern 1: clamp(floor(max(x - threshold, 0) / step [+ epsilon]) * rate, 0, cap) (e.g. Velina)
+    const divPattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}(?:\\+${atom})?\\)\\*${atom},0,${atom}\\)$`)
+    const divMatch = compact.match(divPattern)
+    if (divMatch) {
+        const threshold = resolveToken(divMatch[1])
+        const step = resolveToken(divMatch[2])
+        const epsilon = divMatch[3] !== undefined ? resolveToken(divMatch[3]) : 0
+        const rate = resolveToken(divMatch[4])
+        const cap = resolveToken(divMatch[5])
+        if (![threshold, step, epsilon, rate, cap].every(Number.isFinite) || step <= 0 || epsilon < 0 || rate < 0 || cap < 0) return null
+        return wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate)),
+            expression,
+            variable,
+            parameters,
+        )
     }
-    const source = rule.source
-    const min = Number(source.min)
-    const max = Number(source.max)
-    const percent = source.unit === "storedPercent"
-    return rawValue => {
-        const value = Number(rawValue ?? 0)
-        const input = Number.isFinite(value) ? value * (percent ? 100 : 1) : 0
-        const rounded = source.integer === true ? Math.round(input) : input
-        const x = Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
-        return Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate))
+
+    // Pattern 2: clamp(floor(max(x - threshold, 0) * mult + offset) * rate, 0, cap) (e.g. Burnice P2+)
+    const mulOffsetPattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)\\*${atom}\\+${atom}\\)\\*${atom},0,${atom}\\)$`)
+    const mulMatch = compact.match(mulOffsetPattern)
+    if (mulMatch) {
+        const [threshold, mult, offset, rate, cap] = mulMatch.slice(1).map(resolveToken)
+        if (![threshold, mult, offset, rate, cap].every(Number.isFinite) || mult <= 0 || offset < 0 || rate < 0 || cap < 0) return null
+        return wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) * mult + offset) * rate)),
+            expression,
+            variable,
+            parameters,
+        )
+    }
+
+    return null
+}
+
+// Compiles proven-monotone outOfCombatStat formulas (energyRegen or anomalyMastery -> panel stat)
+// so dense/scalar optimizer kernels can evaluate them without falling back to map scoring.
+export function compileMonotonicOutOfCombatFormula(rule = {}) {
+    if (!isOutOfCombatFormulaRule(rule)) return null
+    const energyEval = compileInitialEnergyFormula(rule)
+    if (energyEval) {
+        return {
+            sourceStat: "energyRegen",
+            evaluate: energyEval,
+        }
+    }
+    const sourceStat = String(rule.source?.stat ?? "").trim()
+    if (!sourceStat) return null
+    const variable = String(rule.source?.variable ?? "x")
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return null
+    const parameters = formulaParameterValues(rule)
+    if (Object.prototype.hasOwnProperty.call(parameters, variable)) return null
+    const expression = String(rule.formula?.expression ?? "")
+    const compact = expression.replace(/\s+/g, "")
+    const resolveToken = token =>
+        Object.prototype.hasOwnProperty.call(parameters, token) ? parameters[token] : Number(token)
+
+    // Pattern: max(x - threshold, 0) (e.g. Nangongyu core passive: anomalyMastery -> impactFlat)
+    const maxSubPattern = new RegExp(`^max\\(${variable}-${FORMULA_ATOM},0\\)$`)
+    const maxSubMatch = compact.match(maxSubPattern)
+    if (maxSubMatch) {
+        const threshold = resolveToken(maxSubMatch[1])
+        if (!Number.isFinite(threshold)) return null
+        const evaluate = wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(x - threshold, 0),
+            expression,
+            variable,
+            parameters,
+        )
+        return evaluate ? { sourceStat, evaluate } : null
+    }
+
+    // Pattern: clamp(max(x - threshold, 0) * rate, 0, cap)
+    const clampLinearPattern = new RegExp(`^clamp\\(max\\(${variable}-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`)
+    const clampLinearMatch = compact.match(clampLinearPattern)
+    if (clampLinearMatch) {
+        const [threshold, rate, cap] = clampLinearMatch.slice(1).map(resolveToken)
+        if (![threshold, rate, cap].every(Number.isFinite) || rate < 0 || cap < 0) return null
+        const evaluate = wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(0, Math.min(cap, Math.max(x - threshold, 0) * rate)),
+            expression,
+            variable,
+            parameters,
+        )
+        return evaluate ? { sourceStat, evaluate } : null
+    }
+
+    return null
+}
+
+// Compiles proven-monotone inCombatStat dynamic formulas into zero-allocation JS functions.
+// Returns { sourceStat, sourceIsPercent, evaluate(rawPanelValue) => calcValue } or null.
+export function compileMonotonicInCombatFormula(rule = {}) {
+    if (!isInCombatFormulaRule(rule)) return null
+    const sourceStat = String(rule.source?.stat ?? "").trim()
+    if (!isAllowedInCombatFormulaSourceStat(sourceStat)) return null
+    const variable = String(rule.source?.variable ?? "x")
+    if (variable !== "x") return null
+    const parameters = formulaParameterValues(rule)
+    if (Object.prototype.hasOwnProperty.call(parameters, "x")) return null
+    const expression = String(rule.formula?.expression ?? "").trim()
+    const compact = expression.replace(/\s+/g, "")
+    const resolveToken = token =>
+        Object.prototype.hasOwnProperty.call(parameters, token) ? parameters[token] : Number(token)
+
+    let rawEval = null
+
+    // 1. x * rate (e.g. Jane Doe core passive: AP -> anomalyCritRate)
+    const mulMatch = compact.match(new RegExp(`^x\\*${FORMULA_ATOM}$`))
+    if (mulMatch) {
+        const rate = resolveToken(mulMatch[1])
+        if (Number.isFinite(rate) && rate >= 0) {
+            rawEval = x => x * rate
+        }
+    }
+
+    // 2. clamp(max(x - threshold, 0) * rate, 0, cap) (e.g. Jane C1, Jane frenzy, Blood Marrow)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^clamp\\(max\\(x-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`))
+        if (m) {
+            const [threshold, rate, cap] = m.slice(1).map(resolveToken)
+            if ([threshold, rate, cap].every(Number.isFinite) && rate >= 0 && cap >= 0) {
+                rawEval = x => Math.max(0, Math.min(cap, Math.max(x - threshold, 0) * rate))
+            }
+        }
+    }
+
+    // 3. max(x - threshold, 0) * rate (e.g. uncapped Blood Marrow)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^max\\(x-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM}$`))
+        if (m) {
+            const [threshold, rate] = m.slice(1).map(resolveToken)
+            if ([threshold, rate].every(Number.isFinite) && rate >= 0) {
+                rawEval = x => Math.max(x - threshold, 0) * rate
+            }
+        }
+    }
+
+    // 4. min(max(x, 0), cap) * rate (e.g. Severian: critRate -> atkFlat)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^min\\(max\\(x,0\\),${FORMULA_ATOM}\\)\\*${FORMULA_ATOM}$`))
+        if (m) {
+            const [cap, rate] = m.slice(1).map(resolveToken)
+            if ([cap, rate].every(Number.isFinite) && cap >= 0 && rate >= 0) {
+                rawEval = x => Math.min(Math.max(x, 0), cap) * rate
+            }
+        }
+    }
+
+    // 5. clamp(floor(x / threshold), 0, cap) * rate (e.g. Evelyn: critRate -> skillMultiplierScaleBonus)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^clamp\\(floor\\(x/${FORMULA_ATOM}\\),0,${FORMULA_ATOM}\\)\\*${FORMULA_ATOM}$`))
+        if (m) {
+            const [threshold, cap, rate] = m.slice(1).map(resolveToken)
+            if ([threshold, cap, rate].every(Number.isFinite) && threshold > 0 && cap >= 0 && rate >= 0) {
+                rawEval = x => Math.max(0, Math.min(cap, Math.floor(x / threshold))) * rate
+            }
+        }
+    }
+
+    // 6. clamp(floor(max(x, 0) / step) * rate, 0, cap) (e.g. Burnice core passive: AP -> skill dmgBonus)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^clamp\\(floor\\(max\\(x,0\\)/${FORMULA_ATOM}\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`))
+        if (m) {
+            const [step, rate, cap] = m.slice(1).map(resolveToken)
+            if ([step, rate, cap].every(Number.isFinite) && step > 0 && rate >= 0 && cap >= 0) {
+                rawEval = x => Math.max(0, Math.min(cap, Math.floor(Math.max(x, 0) / step) * rate))
+            }
+        }
+    }
+
+    if (!rawEval) return null
+
+    // Verify exact agreement against the reference formula interpreter on representative inputs.
+    const samples = [0, 10, 50, 79.9, 80, 80.1, 100, 119.9, 120, 120.1, 200, 300, 420, 600]
+    for (const x of samples) {
+        let expected
+        try {
+            expected = evaluateFormulaExpression(expression, { x, ...parameters })
+        } catch {
+            return null
+        }
+        const actual = rawEval(x)
+        if (!Number.isFinite(expected) || !Number.isFinite(actual) || Math.abs(actual - expected) > 1e-9) {
+            return null
+        }
+    }
+
+    const sourceIsPercent = sourceUnitIsPercent(rule.source)
+    const isStoredPercent = (rule.formula?.valueUnit ?? "storedValue") === "storedPercent"
+    return {
+        sourceStat,
+        sourceIsPercent,
+        evaluate(rawPanelValue) {
+            const numeric = Number(rawPanelValue ?? 0)
+            const sourceValue = Number.isFinite(numeric) ? (sourceIsPercent ? numeric * 100 : numeric) : 0
+            const formulaValue = rawEval(sourceValue)
+            return isStoredPercent ? formulaValue / 100 : formulaValue
+        },
     }
 }
 

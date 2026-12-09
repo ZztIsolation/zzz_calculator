@@ -14,8 +14,18 @@
   - **驱动盘套装（[data/drive_disc_sets.json](../data/drive_disc_sets.json)）**：将 `摇摆爵士` 4 件套迁至 `teamBuff` 并加全队唯一组；将 `云岿如我` 3 层贯穿伤害绑定共享层数阈值；将 `如影相随`、`啄木鸟电音`、`河豚电音`、`雷暴重金属` 4 套老盘局内攻击力基准统一改为 `outOfCombatAtk`；为 `雪兔梦游仙境`、`月光骑士颂`、`山大王`、`静听嘉音` 补齐穿戴者特性与全队唯一约束。
   - **场地 Buff 与 Boss（[data/combat_buffs.json](../data/combat_buffs.json)、[data/bosses.json](../data/bosses.json)）**：将 `刹那熔光` 改为 `sharpDmgBonus`、`制霜` 改为 `exSpecial`、`鸣风刺电` 补 `eventStunned`；将 6 条早期场地异常增伤目标改为 `default`，移除 `攻砭` 与 `幻霜蚀锋` 敌方减益的过严特性限制；将 `提丰·破坏者型` 改为 6 层叠层（每层 10%）、补全 `焚昼余火·法厄同` 3.0 第三期异放增伤与 `基塔布鲁` 3.1 第三期乱流增伤、为 `魇缚者·叶释渊` 全部 4 期暴伤补 `eventStunned`。
   - 同步更新对应回归测试并补充边界断言（[tests/formula.test.js](../tests/formula.test.js)、[tests/velina-damage.test.js](../tests/velina-damage.test.js)、[tests/w-engine-modification.test.js](../tests/w-engine-modification.test.js)、[tests/attack-w-engines.test.js](../tests/attack-w-engines.test.js)、[tests/drive-disc-set-effects.test.js](../tests/drive-disc-set-effects.test.js)、[tests/field-buffs.test.js](../tests/field-buffs.test.js)、[tests/boss-catalog.test.js](../tests/boss-catalog.test.js)、[tests/skill-targets.test.js](../tests/skill-targets.test.js)）。
-- 关键边界：除维琳娜外其余角色自身条目、音擎 `青溟笼舍`/`震元奇枢`、以及 `沧浪行歌`/`拂晓行纪`/`折枝剑歌`/`锋蚀`/`爱丽丝二影` 等项按用户明确决定保持现况不变；本次仅在独立分支完成本地修改与验证，尚未提交、推送或部署。
-- 验证：本地运行完整 `npm test`（全部 70 组 Node 回归）、`npm run test:webapp`（82 文件 / 1071 项）与 `npm run build:webapp`；均为本地检查，不代表远端 CI 或生产验收。
+- 关键边界：除维琳娜外其余角色自身条目、音擎 `青溟笼舍`/`震元奇枢`、以及 `沧浪行歌`/`拂晓行纪`/`折枝剑歌`/`锋蚀`/`爱丽丝二影` 等项按用户明确决定保持现况不变。
+- 验证：本地运行完整 `npm test`（全部 70 组 Node 回归）、`npm run test:webapp`（82 文件 / 1071 项）与 `npm run build:webapp`，随后通过 PR CI 与 `Promote deploy` 发布验收。
+
+## 2026-12-09 — 全角色驱动盘优化器正确性修复、剪枝安全加固与全链路提速
+
+- 问题：对全库 23 名角色逐一审查驱动盘严格优化器发现多处正确性与性能缺陷——柏妮思快速评分将仅限招式目标的动态增伤重复计入全局面板导致回退慢路径，维琳娜 1 影及以上异放的快速路径漏继承风抗无视等原异常乘区；南宫羽、柏妮思 2–6 潜、简、伊芙琳、赛维里安、蕾米埃尔·丹及佩戴「荆棘玫瑰」的锋御角色（克拉蕾、挽昼）因公式或条件未接入高速内核而耗时高达 17–99 秒；回溯加减存在浮点精度漂移风险；清空最低面板残留空值误触发慢路径，真实最低面板不达标时 `scoreTieEpsilon(-Infinity)` 产生 `NaN` 导致剪枝失效；非单调规则（上限型条件、递减局外公式、负倍率衍生规则）与无区间上界的异放存在误剪风险；后缀前沿检查与槽位顺序存在“假剪枝”开销，多四件套任务重复初始化状态。
+- 变化：
+  - 在 [core/effectFormula.js](../core/effectFormula.js) 扩展单调局外/局内公式预编译（逐点与解释器对拍，使用 `/ 100` 保持位级一致并拒绝 `null`/空串边界强制转 0）；在 [core/calculator-core.js](../core/calculator-core.js) 修复柏妮思技能目标动态增伤隔离与维琳娜异放继承乘区白名单，为全 23 名角色接入高速目标内核与可复用异放代理对象，限制局外公式密集编译属性白名单，并在 `optimizerStatMetadata` 中补齐全来源（含手工/队友/场地/Boss）非单调规则与负倍率衍生规则的 `safeForSuperBound` 与 `strictMonotonic` 标记。
+  - 在 [core/driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js) 将回溯累加改为按层拷贝（零减法漂移），对含阈值/取整规则的叶子节点按 1–6 号位固定顺序预筛；修复 `normalizedMinimumValue`、`globalCutoffScore` 空值过滤与 `scoreTieEpsilon` 无穷大容差溢出，在启用最低面板时对异放保持真实区间上界剪枝并校验 `scoreCombinedScalar` 与 `outOfCombatPanelValue`；调整 4/5/6 号位优先搜索、优化单盘与后缀剪枝门槛、增加测速预热，并在多四件套任务复用已准备分支并传递全局前 10 分数线。
+  - 在 [tests/compiled-panel-score.test.js](../tests/compiled-panel-score.test.js) 与 [tests/optimizer.test.js](../tests/optimizer.test.js) 补齐全部角色高速内核对拍、剪枝安全闸门、最低面板与多四件套回归测试。
+- 关键边界：手工配置上限型非单调条件、负值/递减公式或异放使用外部队友快照时，严格优化器自动关闭上界剪枝并执行安全遍历以保证前 10 名与穷举完全一致；不改变维护目录数据、公开接口结构或浏览器存储格式。
+- 验证：经独立审核子智能体两轮审查通过；本地在 `fix/optimizer-correctness-and-speed` 分支完成 `node scripts/ci-test-groups.js --check`、全量 `npm test`、`npm run build:webapp`、`npm run build:server`、`node scripts/validate-deployment-config.js` 及全 23 角色穷举对拍与压测（23.4 万组合单线程耗时统一降至 0.07–0.53 秒）。
 
 ## 2026-12-08 — 伤害白盒乘区来源溯源、扁平详情弹窗与右栏文案精简
 

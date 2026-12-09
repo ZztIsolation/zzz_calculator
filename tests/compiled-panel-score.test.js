@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createInCombatPanelCalculator, loadCalculatorContext } from "../backend/calculator.js"
+import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -32,6 +33,9 @@ const setIds = [
     "woodpecker_electro",
     "hormone_punk",
     "phaethons_melody",
+    "zzz_wiki_2121",
+    "chaos_jazz",
+    "zzz_wiki_2074",
 ]
 const setIndexById = new Map(setIds.map((id, index) => [id, index]))
 
@@ -472,5 +476,173 @@ compareDense("element-scoped-sheer-crit", {
         target: { stunned: true, stunMultiplierPercent: 150 },
     },
 })
+
+function defaultDamageFor(agentId, cinemaLevel = 0, potentialLevel = 0) {
+    const agent = catalog.agentsMap.get(agentId)
+    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, potentialLevel)
+    return {
+        agentLevel: 60,
+        mode: resolved?.mode ?? "custom",
+        selectedEventId: resolved?.selectedEventId ?? resolved?.events?.[0]?.id,
+        events: resolved?.events ?? [],
+        target: { presetId: "deadly_assault" },
+    }
+}
+
+// Burnice C0P0 (skill-targeted dynamic dmgBonus must not double-count into global panel)
+// and C6P6 (P2-P6 initial energy formula must compile into dense + objective scalar).
+for (const [label, cinemaLevel, potentialLevel] of [
+    ["burnice-c0p0-skill-target-dynamic", 0, 0],
+    ["burnice-c6p6-potential-energy", 6, 6],
+]) {
+    const burnice = catalog.agentsMap.get("burnice_white")
+    const wEngine = catalog.wEngines.find(w => w.relatedAgentId === "burnice_white")
+    const activeBuffIds = [
+        "agent:burnice_white.corePassive",
+        "agent:burnice_white.additionalAbility",
+        ...(burnice.combatBuffs?.cinemaBuffs ?? [])
+            .filter(c => Number(c.cinemaLevel ?? c.level ?? 0) <= cinemaLevel)
+            .map(c => `agent:burnice_white.cinema.${c.id ?? c.cinemaLevel}`),
+        `wEngine:${wEngine.id}.self`,
+        "driveDisc4pc:chaos_jazz.self",
+    ]
+    compareDense(label, {
+        agentId: "burnice_white",
+        coreSkillLevel: "F",
+        cinemaLevel,
+        potentialLevel,
+        wEngineId: wEngine.id,
+        wEngineModificationLevel: 1,
+        combatBuffs: { activeBuffIds },
+        damage: defaultDamageFor("burnice_white", cinemaLevel, potentialLevel),
+    }, 24)
+}
+
+// Velina C6 release: inherited windResIgnore & teammate buffs must match across all scoring paths
+// and enable releaseIntervalBound.
+{
+    const velina = catalog.agentsMap.get("velina")
+    const wEngine = catalog.wEngines.find(w => w.relatedAgentId === "velina")
+    const velinaInput = {
+        agentId: "velina",
+        coreSkillLevel: "F",
+        cinemaLevel: 6,
+        wEngineId: wEngine.id,
+        wEngineModificationLevel: 1,
+        combatBuffs: {
+            activeBuffIds: [
+                "agent:velina.corePassive",
+                "agent:velina.additionalAbility",
+                ...(velina.combatBuffs?.cinemaBuffs ?? []).map(c => `agent:velina.cinema.${c.id ?? c.cinemaLevel}`),
+                `wEngine:${wEngine.id}.self`,
+                "driveDisc4pc:zzz_wiki_2074.self",
+            ],
+        },
+        damage: {
+            agentLevel: 60,
+            mode: "anomaly",
+            selectedEventId: "rel",
+            events: [{
+                id: "rel",
+                kind: "anomaly",
+                settlementType: "release",
+                anomalyEffect: "wind_corrosion",
+                releaseSource: "broad_vortex",
+                count: 1,
+                stunned: true,
+            }],
+            target: { presetId: "deadly_assault" },
+        },
+    }
+    compareDense("velina-c6-release-inherited-modifiers", velinaInput, 24)
+    const calc = createInCombatPanelCalculator(catalog, velinaInput)
+    const dense = calc.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    const fixed = dense.compileForSetCounts(Int16Array.from(setIds, id => (id === "zzz_wiki_2074" ? 4 : id === "hormone_punk" ? 2 : 0)))
+    assert.equal(fixed.releaseIntervalBound, true, "Velina C6 release should enable releaseIntervalBound")
+}
+
+// Nangongyu C6 corePassive (anomalyMastery -> impactFlat) must compile dense + objective scalar + releaseIntervalBound.
+{
+    const nangongyu = catalog.agentsMap.get("nangongyu")
+    const wEngine = catalog.wEngines.find(w => w.relatedAgentId === "nangongyu")
+    const nangongyuInput = {
+        agentId: "nangongyu",
+        coreSkillLevel: "F",
+        cinemaLevel: 6,
+        wEngineId: wEngine.id,
+        wEngineModificationLevel: 1,
+        combatBuffs: {
+            activeBuffIds: [
+                "agent:nangongyu.corePassive",
+                "agent:nangongyu.additionalAbility",
+                ...(nangongyu.combatBuffs?.cinemaBuffs ?? []).map(c => `agent:nangongyu.cinema.${c.id ?? c.cinemaLevel}`),
+                `wEngine:${wEngine.id}.self`,
+                "driveDisc4pc:phaethons_melody.self",
+            ],
+        },
+        damage: defaultDamageFor("nangongyu", 6, 0),
+    }
+    compareDense("nangongyu-c6-mastery-to-impact", nangongyuInput, 24)
+    const calc = createInCombatPanelCalculator(catalog, nangongyuInput)
+    const dense = calc.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    const fixed = dense.compileForSetCounts(Int16Array.from(setIds, id => (id === "phaethons_melody" ? 4 : id === "hormone_punk" ? 2 : 0)))
+    assert.equal(fixed.releaseIntervalBound, true, "Nangongyu C6 release should enable releaseIntervalBound")
+}
+
+// Armorer agents wearing Thorny Rose (conditional outOfCombatStat.min), dynamic in-combat formula agents,
+// and Luminescence (Remielle Dan) must all compile objective scalar with exact parity.
+for (const [label, agentId, fourSetId] of [
+    ["claret-thorny-rose", "claret", "zzz_wiki_2121"],
+    ["sunbringer-thorny-rose", "sunbringer", "zzz_wiki_2121"],
+    ["jane-doe-incombat-formula", "jane_doe", "hormone_punk"],
+    ["evelyn-incombat-formula", "evelyn_chevalier", "woodpecker_electro"],
+    ["severian-incombat-formula", "severian_lowell", "woodpecker_electro"],
+    ["remielle-dan-luminescence", "remielle_dan", "phaethons_melody"],
+]) {
+    const agent = catalog.agentsMap.get(agentId)
+    const wEngine = catalog.wEngines.find(w => w.relatedAgentId === agentId) ?? catalog.wEngines[0]
+    compareDense(label, {
+        agentId,
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: wEngine.id,
+        wEngineModificationLevel: 1,
+        combatBuffs: {
+            activeBuffIds: [
+                ...(agent.combatBuffs?.corePassive ? [`agent:${agentId}.corePassive`] : []),
+                ...(agent.combatBuffs?.additionalAbility ? [`agent:${agentId}.additionalAbility`] : []),
+                `wEngine:${wEngine.id}.self`,
+                `driveDisc4pc:${fourSetId}.self`,
+            ],
+        },
+        damage: defaultDamageFor(agentId, 0, 0),
+    }, 16)
+}
+
+// Non-monotonic outOfCombatStat.max requirement must mark safeForSuperBound = false.
+{
+    const calc = createInCombatPanelCalculator(catalog, {
+        agentId: "anby_demara",
+        coreSkillLevel: "F",
+        wEngineId: catalog.wEngines[0].id,
+        combatBuffs: {
+            activeBuffIds: [],
+            manualEffects: [{
+                id: "non-monotonic-atk-cap",
+                effects: [{
+                    id: "low-atk-bonus",
+                    type: "fixed",
+                    target: { kind: "default" },
+                    stat: "dmgBonus",
+                    mode: "pct",
+                    value: 50,
+                    requirement: { outOfCombatStat: { stat: "atk", max: 2200 } },
+                }],
+            }],
+        },
+        damage: defaultDamageFor("anby_demara", 0, 0),
+    })
+    assert.equal(calc.optimizerStatMetadata().safeForSuperBound, false, "outOfCombatStat.max must disable safeForSuperBound")
+}
 
 console.log("compiled panel score tests passed")
