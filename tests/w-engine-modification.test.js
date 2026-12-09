@@ -674,9 +674,40 @@ const roaringRideMastery = createInCombatPanelCalculator(catalog, {
     },
 }).calculate([], { round: false })
 approx(roaringRideMastery.outOfCombat.panel.anomalyMastery, 142, "Alice core mastery should form the out-of-combat white stat")
-approx(roaringRideMastery.inCombat.buffTotals.anomalyMasteryPct, 0.25, "Roaring Ride mastery should use the combat percentage bucket")
-approx(roaringRideMastery.inCombat.buffTotals.anomalyMasteryFlat, 0, "Roaring Ride mastery should not enter the combat flat bucket")
-approx(roaringRideMastery.inCombat.panel.anomalyMastery, 177.5, "Combat mastery percentage should scale the out-of-combat panel")
+approx(roaringRideMastery.inCombat.buffTotals.anomalyMasteryPct, 0, "Roaring Ride buildup efficiency should not inflate Anomaly Mastery")
+approx(roaringRideMastery.inCombat.buffTotals.anomalyMasteryFlat, 0, "Roaring Ride buildup efficiency should not enter the combat flat bucket")
+approx(roaringRideMastery.inCombat.panel.anomalyMastery, 142, "Roaring Ride should leave Anomaly Mastery unchanged")
+
+assert.equal(wEngine("zzz_wiki_915").effect.selfBuff.effects.some(e => e.stat === "anomalyMastery"), false, "Timeweaver buildup efficiency should not be modeled as Anomaly Mastery")
+assert.equal(wEngine("zzz_wiki_1826").effect.selfBuff, null, "Singing Rhapsody flat energy/s should not be modeled as percent energyRegen")
+assert.equal(wEngine("zzz_wiki_1611").effect.selfBuff, null, "Dreamlit Hearth flat energy/s should not be modeled as percent energyRegen")
+assert.equal(wEngine("zzz_wiki_146").effect.selfBuff.effects.find(e => e.stat === "hpPct")?.basis, "outOfCombatHp")
+assert.equal(wEngine("zzz_wiki_139").effect.selfBuff.effects.find(e => e.stat === "hpPct")?.basis, "outOfCombatHp")
+assert.deepEqual(
+    wEngine("zzz_wiki_2088").effect.selfBuff?.effects.map(e => e.stat),
+    ["impactFlat", "fireResIgnore"],
+    "Chief Sidekick should model wearer impactFlat and fireResIgnore",
+)
+assert.deepEqual(
+    wEngine("zzz_wiki_1198").effect.selfBuff?.effects.map(e => e.stat),
+    ["physicalDmg"],
+    "Paper Cutter should model wearer physicalDmg",
+)
+assert.deepEqual(
+    wEngine("zzz_wiki_951").effect.selfBuff?.effects.map(e => e.stat),
+    ["impactPct"],
+    "Blazing Laurel should model wearer impactPct",
+)
+assert.deepEqual(
+    wEngine("zzz_wiki_678").effect.selfBuff?.effects.map(e => e.stat),
+    ["impactPct"],
+    "Ice-Jade Teapot should model wearer stacked impactPct",
+)
+assert.deepEqual(
+    wEngine("zzz_wiki_1343").effect.selfBuff?.effects.find(e => e.id === "effect_wiki_1343_self_ex_special_dmg")?.target,
+    { kind: "skill", skillTargets: [{ kind: "skillTag", skillTag: "exSpecial" }] },
+    "Puzzle Sphere conditional bonus should target EX Special Attacks",
+)
 
 assert.equal(wEngine("zzz_wiki_1689").effect.selfBuff, null, "Yesterday's Call Daze should remain text-only instead of changing Impact")
 assert.match(

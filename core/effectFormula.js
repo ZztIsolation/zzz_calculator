@@ -107,13 +107,19 @@ export function compileInitialEnergyFormula(rule = {}) {
     const parameters = formulaParameterValues(rule)
     if (Object.prototype.hasOwnProperty.call(parameters, variable)) return null
     const atom = "([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)|[A-Za-z_][A-Za-z0-9_]*)"
-    const pattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}\\)\\*${atom},0,${atom}\\)$`)
+    const pattern = new RegExp(`^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}(?:\\+${atom})?\\)\\*${atom},0,${atom}\\)$`)
     const expression = String(rule.formula?.expression ?? "")
     const match = expression.replace(/\s+/g, "").match(pattern)
     if (!match) return null
-    const [threshold, step, rate, cap] = match.slice(1).map(token =>
-        Object.prototype.hasOwnProperty.call(parameters, token) ? parameters[token] : Number(token))
-    if (![threshold, step, rate, cap].every(Number.isFinite) || step <= 0 || rate < 0 || cap < 0) return null
+    const resolveToken = token => Object.prototype.hasOwnProperty.call(parameters, token)
+        ? parameters[token]
+        : Number(token)
+    const threshold = resolveToken(match[1])
+    const step = resolveToken(match[2])
+    const epsilon = match[3] !== undefined ? resolveToken(match[3]) : 0
+    const rate = resolveToken(match[4])
+    const cap = resolveToken(match[5])
+    if (![threshold, step, epsilon, rate, cap].every(Number.isFinite) || step <= 0 || epsilon < 0 || rate < 0 || cap < 0) return null
     // Validate before removing whitespace, so e.g. "1 .2" cannot become "1.2".
     try {
         evaluateFormulaExpression(expression, { [variable]: 0, ...parameters })
@@ -129,7 +135,7 @@ export function compileInitialEnergyFormula(rule = {}) {
         const input = Number.isFinite(value) ? value * (percent ? 100 : 1) : 0
         const rounded = source.integer === true ? Math.round(input) : input
         const x = Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
-        return Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step) * rate))
+        return Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate))
     }
 }
 

@@ -139,10 +139,10 @@ const energyMasteryRule = corePassive.effects.find(effect => effect.id === "veli
 assert.equal(energyDamageRule?.type, "formula")
 assert.equal(energyDamageRule?.source?.kind, "outOfCombatStat")
 assert.equal(energyDamageRule?.source?.stat, "energyRegen")
-assert.equal(energyDamageRule?.formula?.expression, "clamp(floor(max(x - 1.2, 0) / 0.01) * 0.21, 0, 35)")
+assert.equal(energyDamageRule?.formula?.expression, "clamp(floor(max(x - 1.2, 0) / 0.01 + 0.0001) * 0.21, 0, 35)")
 assert.equal(energyMasteryRule?.type, "formula")
 assert.equal(energyMasteryRule?.source?.kind, "outOfCombatStat")
-assert.equal(energyMasteryRule?.formula?.expression, "clamp(floor(max(x - 1.2, 0) / 0.01) * 0.5, 0, 84)")
+assert.equal(energyMasteryRule?.formula?.expression, "clamp(floor(max(x - 1.2, 0) / 0.01 + 0.0001) * 0.5, 0, 84)")
 
 const levels = ["none", "A", "B", "C", "D", "E", "F"]
 const scaling = agent.coreSkill.corePassiveScaling.levels
@@ -448,5 +448,22 @@ const energyCompiled = energyCalculator.scoreOnlyFromSummary(new Map(), new Map(
 const energyLegacy = energyCalculator.scoreOnlyFromSummaryLegacy(new Map(), new Map())
 assert.equal(energyCompiled.panel.anomalyMastery, energyLegacy.panel.anomalyMastery)
 assert.equal(energyCompiled.panel.dmgBonus, energyLegacy.panel.dmgBonus)
+
+// Exact 0.01 step FP boundary parity between compiled and interpreter paths (x = 1.4 -> 20 steps, x = 2.28 -> 108 steps)
+{
+    const { compileInitialEnergyFormula } = await import("../core/effectFormula.js")
+    const { evaluateFormulaExpression } = await import("../core/formulaEvaluator.js")
+    const compiledDmg = compileInitialEnergyFormula(energyDamageRule)
+    const compiledAm = compileInitialEnergyFormula(energyMasteryRule)
+    assert.ok(compiledDmg && compiledAm, "Velina initial energy formulas with FP epsilon should stay compilable")
+    for (const [x, steps] of [[1.4, 20], [2.28, 108]]) {
+        const expectedDmg = steps * 0.21
+        const expectedAm = steps * 0.5
+        assert.ok(Math.abs(compiledDmg(x) - expectedDmg) < 1e-9, `compiledDmg(${x}) expected ${expectedDmg}`)
+        assert.ok(Math.abs(evaluateFormulaExpression(energyDamageRule.formula.expression, { x }) - expectedDmg) < 1e-9)
+        assert.ok(Math.abs(compiledAm(x) - expectedAm) < 1e-9, `compiledAm(${x}) expected ${expectedAm}`)
+        assert.ok(Math.abs(evaluateFormulaExpression(energyMasteryRule.formula.expression, { x }) - expectedAm) < 1e-9)
+    }
+}
 
 console.log("Velina anomaly release tests passed")

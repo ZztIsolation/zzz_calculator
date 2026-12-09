@@ -7683,7 +7683,7 @@
                 "variable": "x"
               },
               "formula": {
-                "expression": "clamp(floor(max(x - 1.2, 0) / 0.01) * 0.21, 0, 35)",
+                "expression": "clamp(floor(max(x - 1.2, 0) / 0.01 + 0.0001) * 0.21, 0, 35)",
                 "valueUnit": "storedPercent"
               },
               "coverage": {
@@ -7712,7 +7712,7 @@
                 "variable": "x"
               },
               "formula": {
-                "expression": "clamp(floor(max(x - 1.2, 0) / 0.01) * 0.5, 0, 84)",
+                "expression": "clamp(floor(max(x - 1.2, 0) / 0.01 + 0.0001) * 0.5, 0, 84)",
                 "valueUnit": "storedValue"
               },
               "coverage": {

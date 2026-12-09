@@ -671,29 +671,7 @@
         "description": {
           "zhCN": "装备者为非操作中角色时，能量自动回复提升0.6/0.69/0.78/0.87/0.96点/秒；装备者发动[强化特殊技]造成物理伤害时，使全队角色获得增益效果：角色造成伤害提升12.5%/14.3%/16.1%/17.9%/20%，效果持续40秒，最多叠加2层，重复触发时刷新持续时间；拥有2层效果时，角色的攻击力额外提升10%/11.5%/13%/14.5%/16%，该效果全队唯一。"
         },
-        "selfBuff": {
-          "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_wiki_1826_self_energy",
-              "type": "fixed",
-              "stat": "energyRegen",
-              "mode": "flat",
-              "value": 0.6,
-              "modificationValues": {
-                "value": [
-                  0.6,
-                  0.69,
-                  0.78,
-                  0.87,
-                  0.96
-                ]
-              }
-            }
-          ],
-          "appliesToOutOfCombatPanel": false,
-          "condition": "offField"
-        },
+        "selfBuff": null,
         "teamBuff": {
           "scope": "inCombat",
           "effects": [
@@ -719,11 +697,15 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "stackGroup": "wiki_1826_team_stacks",
+              "stackLabel": {
+                "zhCN": "思络成歌层数"
               }
             },
             {
               "id": "effect_wiki_1826_team_atk",
-              "type": "fixed",
+              "type": "stacked",
               "stat": "atkPct",
               "mode": "pct",
               "value": 10,
@@ -742,7 +724,16 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
-              }
+              },
+              "valuePerStack": 0,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "activationStacks": 2,
+              "stackGroup": "wiki_1826_team_stacks",
+              "stackLabel": {
+                "zhCN": "思络成歌层数"
+              },
+              "condition": "拥有2层效果时"
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -798,28 +789,7 @@
         "description": {
           "zhCN": "装备者的能量自动回复提升0.4/0.46/0.52/0.58/0.64点/秒；当装备者开启[以太帷幕]或延长[以太帷幕]的持续时间时，全队角色造成伤害提升25%/28.8%/32.5%/36.3%/40%，生命值上限提升15%/17.3%/19.5%/21.8%/24%，效果持续45秒，重复触发时刷新持续时间，该效果全队唯一。"
         },
-        "selfBuff": {
-          "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_wiki_1611_self_energy",
-              "type": "fixed",
-              "stat": "energyRegen",
-              "mode": "flat",
-              "value": 0.4,
-              "modificationValues": {
-                "value": [
-                  0.4,
-                  0.46,
-                  0.52,
-                  0.58,
-                  0.64
-                ]
-              }
-            }
-          ],
-          "appliesToOutOfCombatPanel": false
-        },
+        "selfBuff": null,
         "teamBuff": {
           "scope": "inCombat",
           "effects": [
@@ -1760,25 +1730,6 @@
           "scope": "inCombat",
           "effects": [
             {
-              "id": "effect_wiki_915_self_electric_anomaly_mastery",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "anomalyMastery",
-              "mode": "pct",
-              "value": 30,
-              "modificationValues": {
-                "value": [
-                  30,
-                  35,
-                  40,
-                  45,
-                  50
-                ]
-              }
-            },
-            {
               "id": "effect_wiki_915_self_ap",
               "type": "fixed",
               "target": {
@@ -1995,22 +1946,6 @@
                   52,
                   58,
                   64
-                ]
-              }
-            },
-            {
-              "id": "effect_wiki_494_self_anomaly_mastery",
-              "type": "fixed",
-              "stat": "anomalyMastery",
-              "mode": "pct",
-              "value": 25,
-              "modificationValues": {
-                "value": [
-                  25,
-                  28,
-                  32,
-                  36,
-                  40
                 ]
               }
             }
@@ -2701,11 +2636,15 @@
                   5.8,
                   6.4
                 ]
+              },
+              "stackGroup": "wiki_1774_stacks",
+              "stackLabel": {
+                "zhCN": "青漪灵鼎层数"
               }
             },
             {
               "id": "effect_wiki_1774_self_crit_rate",
-              "type": "fixed",
+              "type": "stacked",
               "target": {
                 "kind": "default"
               },
@@ -2720,7 +2659,16 @@
                   9.4,
                   10.4
                 ]
-              }
+              },
+              "valuePerStack": 0,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "activationStacks": 3,
+              "stackGroup": "wiki_1774_stacks",
+              "stackLabel": {
+                "zhCN": "青漪灵鼎层数"
+              },
+              "condition": "拥有3层增益效果时"
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -2904,7 +2852,13 @@
               "id": "effect_wiki_1343_self_ex_special_dmg",
               "type": "fixed",
               "target": {
-                "kind": "default"
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "exSpecial"
+                  }
+                ]
               },
               "stat": "dmgBonus",
               "mode": "flat",
@@ -3058,7 +3012,63 @@
           "zhCN": "装备者的冲击力提升30/33/36/39/42点，造成的伤害无视目标15%/17.2%/19.5%/21.7%/24%火属性伤害抗性；装备者为非操作中角色时，能量自动回复提升0.4/0.46/0.52/0.58/0.64点/秒；装备者发动[强化特殊技]造成火属性伤害时，使全队代理人造成的伤害提升12.5%/14.4%/16.3%/18.1%/20%，持续30秒，最多叠加2层，重复触发时刷新持续时间，同一招式内最多触发1次，该效果全队唯一。",
           "en": ""
         },
-        "selfBuff": null,
+        "selfBuff": {
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "effect_wiki_2088_self_impact_flat",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "impactFlat",
+              "mode": "flat",
+              "value": 30,
+              "modificationValues": {
+                "value": [
+                  30,
+                  33,
+                  36,
+                  39,
+                  42
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_2088_self_fire_res_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "fireResIgnore",
+              "mode": "flat",
+              "value": 15,
+              "modificationValues": {
+                "value": [
+                  15,
+                  17.2,
+                  19.5,
+                  21.7,
+                  24
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
         "teamBuff": {
           "scope": "inCombat",
           "condition": "fireExSpecialDamage",
@@ -3418,7 +3428,42 @@
           "zhCN": "发动[快速支援]或[极限支援]时，装备者的冲击力提升25%/28.75%/32.5%/36.25%/40%，持续8秒；装备者的[普通攻击]命中敌人时，对目标施加一层[萎靡]，最多叠加20层，持续30秒，重复触发时刷新持续时间；队伍中任意角色攻击命中敌人时，目标每拥有一层[萎靡]，本次攻击中冰属性伤害和火属性伤害的暴击伤害提升1.5%/1.72%/1.95%/2.17%/2.4%，该效果全队唯一。",
           "en": ""
         },
-        "selfBuff": null,
+        "selfBuff": {
+          "scope": "inCombat",
+          "condition": "发动[快速支援]或[极限支援]时",
+          "durationSeconds": 8,
+          "effects": [
+            {
+              "id": "effect_wiki_951_self_impact_pct",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "impactPct",
+              "mode": "flat",
+              "value": 25,
+              "modificationValues": {
+                "value": [
+                  25,
+                  28.75,
+                  32.5,
+                  36.25,
+                  40
+                ]
+              },
+              "condition": "发动[快速支援]或[极限支援]时",
+              "durationSeconds": 8,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
         "teamBuff": {
           "scope": "inCombat",
           "condition": "languishStacks",
@@ -3623,7 +3668,47 @@
           "zhCN": "[普通攻击]命中敌人时，获得1层[茶劲]，每层[茶劲]使装备者的冲击力提升0.7%/0.88%/1.05%/1.22%/1.4%，最多叠加30层，持续8秒，每层效果单独结算持续时间；获得[茶劲]时，若装备者拥有的[茶劲]层数大于等于15层，全队角色造成的伤害提升20%/23%/26%/29%/32%，持续10秒，同名被动效果之间不可叠加。",
           "en": ""
         },
-        "selfBuff": null,
+        "selfBuff": {
+          "scope": "inCombat",
+          "condition": "[普通攻击]命中敌人时获得[茶劲]",
+          "durationSeconds": 8,
+          "effects": [
+            {
+              "id": "effect_wiki_678_self_impact_pct",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "impactPct",
+              "mode": "flat",
+              "valuePerStack": 0.7,
+              "maxStacks": 30,
+              "defaultStacks": 30,
+              "stackGroup": "wiki_678_tea_stacks",
+              "stackLabel": {
+                "zhCN": "茶劲层数"
+              },
+              "modificationValues": {
+                "valuePerStack": [
+                  0.7,
+                  0.88,
+                  1.05,
+                  1.22,
+                  1.4
+                ]
+              },
+              "durationSeconds": 8,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
         "teamBuff": {
           "scope": "inCombat",
           "condition": "teaStacksAtLeast15",
@@ -4103,17 +4188,7 @@
               "id": "effect_wiki_114_self_chain_ultimate_dmg",
               "type": "fixed",
               "target": {
-                "kind": "skill",
-                "skillTargets": [
-                  {
-                    "kind": "skillType",
-                    "skillType": "chain"
-                  },
-                  {
-                    "kind": "skillType",
-                    "skillType": "ultimate"
-                  }
-                ]
+                "kind": "default"
               },
               "stat": "dmgBonus",
               "mode": "flat",
@@ -4251,8 +4326,12 @@
                     "skillType": "basic"
                   },
                   {
-                    "kind": "skillType",
-                    "skillType": "dodge"
+                    "kind": "skillTag",
+                    "skillTag": "dashAttack"
+                  },
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "dodgeCounter"
                   }
                 ]
               },
@@ -5777,7 +5856,7 @@
             },
             {
               "id": "effect_wiki_1197_self_electric_dmg",
-              "type": "fixed",
+              "type": "stacked",
               "target": {
                 "kind": "default"
               },
@@ -5793,7 +5872,15 @@
                   32
                 ]
               },
-              "condition": "拥有3层增益效果"
+              "condition": "拥有3层增益效果",
+              "valuePerStack": 0,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "activationStacks": 3,
+              "stackGroup": "sacrificial_purity",
+              "stackLabel": {
+                "zhCN": "光静花冷层数"
+              }
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -6001,7 +6088,7 @@
             },
             {
               "id": "effect_wiki_1553_self_basic_ultimate_def_ignore",
-              "type": "fixed",
+              "type": "stacked",
               "target": {
                 "kind": "skill",
                 "skillTargets": [
@@ -6027,7 +6114,15 @@
                   32
                 ]
               },
-              "condition": "拥有2层增益效果"
+              "condition": "拥有2层增益效果",
+              "valuePerStack": 0,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "activationStacks": 2,
+              "stackGroup": "cordis_germina",
+              "stackLabel": {
+                "zhCN": "芽生炉心层数"
+              }
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -6593,7 +6688,7 @@
             },
             {
               "id": "effect_wiki_1243_self_impact_full",
-              "type": "fixed",
+              "type": "stacked",
               "target": {
                 "kind": "default"
               },
@@ -6609,7 +6704,15 @@
                   12.8
                 ]
               },
-              "condition": "魂锁达到3层"
+              "condition": "魂锁达到3层",
+              "valuePerStack": 0,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "activationStacks": 3,
+              "stackGroup": "soul_lock",
+              "stackLabel": {
+                "zhCN": "魂锁"
+              }
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -8375,7 +8478,42 @@
         "description": {
           "zhCN": "发动[追加攻击]时，装备者造成的物理伤害提升15%/17.3%/19.5%/21.8%/24%，造成的失衡值提升10%/11.5%/13%/14.5%/16%，持续10秒。"
         },
-        "selfBuff": null,
+        "selfBuff": {
+          "scope": "inCombat",
+          "condition": "发动[追加攻击]时",
+          "durationSeconds": 10,
+          "effects": [
+            {
+              "id": "effect_wiki_1198_self_physical_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "physicalDmg",
+              "mode": "flat",
+              "value": 15,
+              "modificationValues": {
+                "value": [
+                  15,
+                  17.3,
+                  19.5,
+                  21.8,
+                  24
+                ]
+              },
+              "condition": "发动[追加攻击]时",
+              "durationSeconds": 10,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
         "teamBuff": null
       },
       "sources": [
@@ -8683,7 +8821,8 @@
                   11.6,
                   12.8
                 ]
-              }
+              },
+              "basis": "outOfCombatHp"
             },
             {
               "id": "effect_wiki_146_self_atk",
@@ -8912,7 +9051,8 @@
                   11,
                   12.5
                 ]
-              }
+              },
+              "basis": "outOfCombatHp"
             },
             {
               "id": "effect_wiki_139_self_impact",

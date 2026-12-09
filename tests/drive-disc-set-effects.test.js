@@ -273,7 +273,7 @@ assert.deepEqual(shadowRules.map(rule => [
     rule.stackGroup,
     rule.basis ?? null,
 ]), [
-    ["atkPct", 4, 3, 3, 15, "shadow_harmony_stacks", "baseAtk"],
+    ["atkPct", 4, 3, 3, 15, "shadow_harmony_stacks", "outOfCombatAtk"],
     ["critRate", 4, 3, 3, 15, "shadow_harmony_stacks", null],
 ])
 
@@ -311,12 +311,35 @@ assert.deepEqual([
     puffer.fourPiece.selfBuff.effects[1].value,
     puffer.fourPiece.selfBuff.effects[1].basis,
     puffer.fourPiece.selfBuff.effects[1].durationSeconds,
-], [20, "atkPct", 15, "baseAtk", 12])
+], [20, "atkPct", 15, "outOfCombatAtk", 12])
 
 const infernoRule = catalog.driveDiscSetsMap.get("inferno_metal").fourPiece.selfBuff.effects[0]
 assert.deepEqual([infernoRule.stat, infernoRule.value, infernoRule.durationSeconds, infernoRule.coverage.default], ["critRate", 28, 8, 1])
 const thunderRule = catalog.driveDiscSetsMap.get("thunder_metal").fourPiece.selfBuff.effects[0]
-assert.deepEqual([thunderRule.stat, thunderRule.value, thunderRule.basis, thunderRule.coverage.default], ["atkPct", 28, "baseAtk", 1])
+assert.deepEqual([thunderRule.stat, thunderRule.value, thunderRule.basis, thunderRule.coverage.default], ["atkPct", 28, "outOfCombatAtk", 1])
+
+const woodpeckerRule = catalog.driveDiscSetsMap.get("woodpecker_electro").fourPiece.selfBuff.effects[0]
+assert.equal(woodpeckerRule.basis, "outOfCombatAtk")
+assert.equal(woodpeckerRule.value, undefined)
+
+const swingJazzSet = catalog.driveDiscSetsMap.get("swing_jazz")
+assert.equal(swingJazzSet.fourPiece.selfBuff, null)
+assert.deepEqual([
+    swingJazzSet.fourPiece.teamBuff.effects[0].stat,
+    swingJazzSet.fourPiece.teamBuff.effects[0].value,
+    swingJazzSet.fourPiece.teamBuff.exclusiveGroup,
+], ["dmgBonus", 15, "swing_jazz_4pc_team_dmg"])
+
+const yunkuiRules = catalog.driveDiscSetsMap.get("yunkui_tales").fourPiece.selfBuff.effects
+assert.equal(yunkuiRules[0].stackGroup, "yunkui_tales_4pc_stacks")
+assert.equal(yunkuiRules[1].type, "stacked")
+assert.equal(yunkuiRules[1].activationStacks, 3)
+assert.equal(yunkuiRules[1].stackGroup, "yunkui_tales_4pc_stacks")
+assert.equal(yunkuiRules[1].value, 10)
+
+assert.deepEqual(catalog.driveDiscSetsMap.get("zzz_wiki_1907").fourPiece.teamBuff.wearerRequirement, { specialty: "defense" })
+assert.deepEqual(catalog.driveDiscSetsMap.get("moonlight_lullaby").fourPiece.teamBuff.wearerRequirement, { specialty: "support" })
+assert.deepEqual(catalog.driveDiscSetsMap.get("king_of_the_summit").fourPiece.teamBuff.wearerRequirement, { specialty: "stun" })
 
 const polarId = "polar_metal"
 const polarSet = catalog.driveDiscSetsMap.get(polarId)

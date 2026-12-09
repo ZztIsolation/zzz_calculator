@@ -446,22 +446,6 @@
                 "max": 1,
                 "step": 0.1
               }
-            },
-            {
-              "id": "effect_8615efa7f4",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "stunDmgMultiplierBonus",
-              "mode": "flat",
-              "value": 30,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              }
             }
           ],
           "buffModifiers": []
@@ -674,7 +658,7 @@
               "target": {
                 "kind": "default"
               },
-              "stat": "enemyResReduction",
+              "stat": "allResIgnore",
               "mode": "flat",
               "value": 15,
               "coverage": {
@@ -771,7 +755,7 @@
           "scope": "inCombat",
           "effects": [
             {
-              "id": "effect_884161bbba",
+              "id": "nangongyu_ether_veil_atk_flat",
               "type": "fixed",
               "target": {
                 "kind": "default"
@@ -830,7 +814,7 @@
           "scope": "inCombat",
           "effects": [
             {
-              "id": "effect_884161bbba",
+              "id": "nangongyu_cinema_1_enemy_res_reduction",
               "type": "fixed",
               "target": {
                 "kind": "default"
@@ -931,7 +915,7 @@
               },
               "stat": "dmgBonus",
               "mode": "flat",
-              "value": 15.04,
+              "value": 15,
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -1080,7 +1064,7 @@
           "scope": "inCombat",
           "effects": [
             {
-              "id": "effect_4debdc78eb",
+              "id": "youye_cinema_2_dmg_bonus",
               "type": "fixed",
               "target": {
                 "kind": "default"
@@ -1390,6 +1374,69 @@
               "stat": "electricDmg",
               "mode": "flat",
               "value": 10,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "rina_additional_shock_duration_attribute",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "队伍中任意角色对敌人施加[感电]效果时",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "rina_additional_shock_duration_disorder",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "队伍中任意角色对敌人施加[感电]效果时",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "rina_additional_shock_duration_turbulence",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "turbulence",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "队伍中任意角色对敌人施加[感电]效果时",
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -1895,7 +1942,7 @@
               "target": {
                 "kind": "default"
               },
-              "stat": "sharpDmgBonus",
+              "stat": "lacerationDmg",
               "mode": "flat",
               "value": 4,
               "requirement": {
@@ -1947,7 +1994,7 @@
               "target": {
                 "kind": "default"
               },
-              "stat": "sharpDmgBonus",
+              "stat": "lacerationDmg",
               "mode": "flat",
               "value": 6,
               "requirement": {
@@ -1999,7 +2046,7 @@
               "target": {
                 "kind": "default"
               },
-              "stat": "sharpDmgBonus",
+              "stat": "lacerationDmg",
               "mode": "flat",
               "value": 8,
               "requirement": {
@@ -2051,7 +2098,7 @@
               "target": {
                 "kind": "default"
               },
-              "stat": "sharpDmgBonus",
+              "stat": "lacerationDmg",
               "mode": "flat",
               "value": 10,
               "requirement": {
@@ -2103,7 +2150,7 @@
               "target": {
                 "kind": "default"
               },
-              "stat": "sharpDmgBonus",
+              "stat": "lacerationDmg",
               "mode": "flat",
               "value": 12,
               "requirement": {
@@ -4065,7 +4112,7 @@
                 "max": 3.7
               },
               "formula": {
-                "expression": "clamp(floor((x - 1.6) / 0.1) * 20 + 280, 280, 700)",
+                "expression": "clamp(floor((x - 1.6) / 0.1 + 0.0001) * 20 + 280, 280, 700)",
                 "valueUnit": "storedValue"
               },
               "coverage": {
@@ -5130,7 +5177,7 @@
             "zhCN": "影画一：青涩誓言"
           },
           "description": {
-            "zhCN": "处于幻色状态期间，队伍中其他角色造成的属性异常伤害提升10%。"
+            "zhCN": "相变时流期间队伍中其他角色造成的属性异常伤害提升10%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5263,7 +5310,7 @@
             "zhCN": "额外能力：茶会礼仪"
           },
           "description": {
-            "zhCN": "队伍中存在其他异常角色或同属性角色时，乱流伤害提升10%。"
+            "zhCN": "队伍中存在其他异常角色或同属性角色时，风化和乱流伤害提升10%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5283,6 +5330,26 @@
                 "max": 1,
                 "step": 0.1
               }
+            },
+            {
+              "id": "velina.additional.wind_corrosion.effect",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "wind_corrosion"
+                ]
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "value": 10,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
             }
           ],
           "buffModifiers": []
@@ -5293,7 +5360,7 @@
             "zhCN": "影画一：秩序化优雅"
           },
           "description": {
-            "zhCN": "触发乱流时无视目标20%全属性伤害抗性。"
+            "zhCN": "触发乱流时无视目标20%全属性伤害抗性；全队造成风化伤害时无视目标20%风属性伤害抗性。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5313,6 +5380,26 @@
                 "max": 1,
                 "step": 0.1
               }
+            },
+            {
+              "id": "velina.cinema_1.wind_corrosion_res_ignore.effect",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "wind_corrosion"
+                ]
+              },
+              "stat": "windResIgnore",
+              "mode": "flat",
+              "value": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
             }
           ],
           "buffModifiers": []
@@ -5323,7 +5410,7 @@
             "zhCN": "影画二：饱和式计划"
           },
           "description": {
-            "zhCN": "乱流伤害提升效果额外提升15%。"
+            "zhCN": "风化和乱流伤害提升效果额外提升15%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -5335,6 +5422,26 @@
                 "settlementType": "turbulence"
               },
               "stat": "turbulenceDamageBonus",
+              "mode": "flat",
+              "value": 15,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "velina.cinema_2.wind_corrosion.effect",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "wind_corrosion"
+                ]
+              },
+              "stat": "anomalyDamageBonus",
               "mode": "flat",
               "value": 15,
               "coverage": {
@@ -5586,8 +5693,7 @@
               "id": "vivian_cinema_1_attribute_damage",
               "type": "fixed",
               "target": {
-                "kind": "anomaly",
-                "settlementType": "attribute"
+                "kind": "default"
               },
               "stat": "anomalyDamageBonus",
               "mode": "flat",
@@ -6006,8 +6112,7 @@
           "id": "field_defense_v5_v3_1_p1_wenyin_attribute_anomaly_damage",
           "type": "formula",
           "target": {
-            "kind": "anomaly",
-            "settlementType": "attribute"
+            "kind": "default"
           },
           "stat": "anomalyDamageBonus",
           "mode": "flat",
@@ -7320,8 +7425,7 @@
           "id": "field_defense_v5_v3_1_p2_zhuoluan_attribute_anomaly_damage",
           "type": "fixed",
           "target": {
-            "kind": "anomaly",
-            "settlementType": "attribute"
+            "kind": "default"
           },
           "stat": "anomalyDamageBonus",
           "mode": "flat",
@@ -7783,8 +7887,8 @@
                 "skillType": "chain"
               },
               {
-                "kind": "skillType",
-                "skillType": "special"
+                "kind": "skillTag",
+                "skillTag": "exSpecial"
               }
             ]
           },
@@ -7816,8 +7920,8 @@
                 "skillType": "chain"
               },
               {
-                "kind": "skillType",
-                "skillType": "special"
+                "kind": "skillTag",
+                "skillTag": "exSpecial"
               }
             ]
           },
@@ -7937,9 +8041,6 @@
           "stat": "enemyDefReduction",
           "mode": "flat",
           "value": 25,
-          "requirement": {
-            "specialty": "attack"
-          },
           "condition": "强攻特性代理人攻击命中失衡状态中的敌人后",
           "durationSeconds": 5,
           "coverage": {
@@ -7981,8 +8082,7 @@
           "id": "field_defense_v5_v3_1_p3_wenyin_attribute_anomaly_damage",
           "type": "formula",
           "target": {
-            "kind": "anomaly",
-            "settlementType": "attribute"
+            "kind": "default"
           },
           "stat": "anomalyDamageBonus",
           "mode": "flat",
@@ -8323,8 +8423,7 @@
           "id": "field_critical_assault_v3_1_p3_yixi_anomaly_damage",
           "type": "formula",
           "target": {
-            "kind": "anomaly",
-            "settlementType": "attribute"
+            "kind": "default"
           },
           "stat": "anomalyDamageBonus",
           "mode": "flat",
@@ -8724,8 +8823,7 @@
           "id": "field_defense_v5_v3_2_p1_yichao_anomaly_damage",
           "type": "fixed",
           "target": {
-            "kind": "anomaly",
-            "settlementType": "attribute"
+            "kind": "default"
           },
           "stat": "anomalyDamageBonus",
           "mode": "flat",
@@ -9692,6 +9790,9 @@
             "min": 0,
             "max": 1,
             "step": 0.1
+          },
+          "requirement": {
+            "eventStunned": true
           }
         }
       ],
@@ -9726,8 +9827,7 @@
           "id": "field_defense_v5_v3_2_p3_qinyin_attribute_anomaly_damage",
           "type": "formula",
           "target": {
-            "kind": "anomaly",
-            "settlementType": "attribute"
+            "kind": "default"
           },
           "stat": "anomalyDamageBonus",
           "mode": "flat",
@@ -9817,7 +9917,7 @@
           "target": {
             "kind": "default"
           },
-          "stat": "sheerDmgBonus",
+          "stat": "sharpDmgBonus",
           "mode": "flat",
           "value": 15,
           "coverage": {
@@ -11769,9 +11869,6 @@
           "stat": "stunDmgMultiplierBonus",
           "mode": "flat",
           "value": 15,
-          "requirement": {
-            "specialty": "armorer"
-          },
           "condition": "[锋御]特性代理人攻击命中敌人后",
           "durationSeconds": 10,
           "coverage": {
