@@ -1969,7 +1969,6 @@ function formatPercentValue(value: any) {
       :is-luminescence-score="isLuminescenceScore"
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
-      @refresh="recalculate"
     />
   </section>
 

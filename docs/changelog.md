@@ -4,6 +4,16 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-08 — 伤害白盒乘区来源溯源、扁平详情弹窗与右栏文案精简
+
+- 问题：工作台右下角伤害白盒此前仅展示乘区数值与公式文本，用户无法直接核对每个乘区中角色、音擎、核心技、驱动盘、队友 Buff、敌方配置与手动修正的实际贡献；同时伤害汇总常驻显示绿色“即时刷新”标签，白盒标题保留了冗余的“随当前驱动盘方案实时刷新”副标题与手动“刷新”按钮。
+- 变化：
+  - 在 [core/damageWhiteBox.js](../core/damageWhiteBox.js) 与 [core/calculator-core.js](../core/calculator-core.js) 为 `includeWhiteBox: true` 路径增加白盒行装饰器（`WHITE_BOX_ROW_META`、`decorateWhiteBoxEvent`），产出稳定 `key / group / details / sources / sourceGroups` 元数据并覆盖 `最终伤害乘区`（`finalDmgBonus`）、`浸染乘区`（`imbuementDmgBonus`）、`skillMultiplierScaleBonus`、`enemyDefIgnore`（防重）、锐暴定向 `critRate`、异放失衡修正/异放公式稳定 `key`、配置项中文 `statLabel` 以及烬痕/烬灭等 3.4 新机制；按原异常（含外部冻结快照）与异放触发者双口径隔离 `release` 事件来源与修饰器；分离 `stunDmgMultiplierBonusCapAlways`（帷幕易伤上限）与加算失衡易伤并修正未失衡基数；显式溯源局内百分比面板转换与异常掌控超 140 转精通，减少面板残差；分段直伤/锐化/贯穿按稳定 `key` 聚合差异并清空已标“分段”父行的误导性来源；来源按属性维度分块汇总（区分异常暴击率/异常暴击伤害，按总值提示暴击率有效上限，非连续核心技显示 `A/C/E`）并按核对顺序排序，统一来源大类徽标与主体命名（音擎显式带本体名如「蜃炎梦火（灼息）」，套装强制标明 2/4 件套，核心技与同源多档固定规则自动合并且防 ID 碰撞），仅保留单条规则自身 `condition`；驱动盘主词条按 1–6 号位单列、副词条跨盘跨套装合并并按 `sRankSubStatBaseStep` 折算基础 roll 数；保留原始 `formula` 字段兼容下游测试，同时用空 `formulaLines` 避免弹窗与 `details` 重复渲染。
+  - 在工作台右下角采用轻量融合方案：保留 [DamageWhiteBox.vue](../webapp/src/components/DamageWhiteBox.vue) 默认折叠式列表（仅最终结果行默认展开），展开乘区后在推导区呈现公式、明细与紧凑来源按钮（[DamageWhiteBoxSourcesPopover.vue](../webapp/src/components/DamageWhiteBoxSourcesPopover.vue)，配合共享 [useWhiteBoxSourcePopover.ts](../webapp/src/composables/useWhiteBoxSourcePopover.ts) 解决点击/外部点击竞态、点击固定不劫持、`Escape` 仅关弹层不穿透弹窗、`Tab` 失焦收起与 320/390px 窄屏折行），并在工具栏提供“查看详情”入口打开双主题适配的扁平七组详情弹窗（[DamageWhiteBoxDetailsModal.vue](../webapp/src/components/DamageWhiteBoxDetailsModal.vue)，支持弹窗内直接切换事件与视口 flex 限高）；所有样式统一使用 [tokens.css](../webapp/src/styles/tokens.css) 明暗双主题语义变量。
+  - 精简 [DamageSummaryBar.vue](../webapp/src/components/DamageSummaryBar.vue)（普通目标标题改为“当前总伤害”，正常态隐藏“即时刷新”常驻标签，保留骨架屏、防抖涨跌提示与完整离场过渡）与 [WorkbenchResultColumn.vue](../webapp/src/components/workbench/WorkbenchResultColumn.vue)（移除冗余白盒副标题和手动刷新按钮）。同步[布局契约](frontend-layout-contract.md#工作台)与[回归契约](regression-contract.md#计算与-buff)。
+- 关键边界：来源溯源与 roll 计数仅用于白盒展示与审计，只在 `includeWhiteBox: true` 时执行，不改变伤害公式、精度、持久化、compiled/dense、优化器或浏览器 Worker 路径。
+- 验证：本地运行 `npm run test:ci-group-calculation`、`npm run test:ci-group-optimizer`、`npm run test:repository-integrity`、`npm run test:webapp`（82 文件 / 1071 项）、`npm run build:webapp`（缩略图检查、`vue-tsc --noEmit`、Vite 构建）以及 Playwright `e2e/layout.e2e.ts` 与 `e2e/theme.e2e.ts`（覆盖 5 视口档位、真实二次点击收起、teleport 弹层无溢出与 `Escape` 分层关闭）。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-07 — 游戏数字 ID 映射底座、开放账号快照导入导出（含潜能）与「荆棘玫瑰」正名修复
 
 - 问题：驱动盘/音擎目录长期混用英文 slug、`zzz_wiki_*` 与 `scanner-set-*` 内部 ID，外部导出工具与未来本地抓包工具难以按游戏官方数字 ID 对接；本地 JSON 导入此前仅支持纯驱动盘，无法一键导入带影画、核心技、技能等级、潜能、音擎和穿戴驱动盘的完整代理人数据；此外 `zzz_wiki_2121` 在目录中被错录为「棘刺玫瑰」并在 [core/enka-import/aliases.js](../core/enka-import/aliases.js) 反向将正名「荆棘玫瑰」映射为错名（Issue #134）。

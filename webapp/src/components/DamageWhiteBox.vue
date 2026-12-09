@@ -2,6 +2,9 @@
 import { computed, ref, watch } from "vue"
 import { NSelect } from "naive-ui"
 import { ChevronDown } from "lucide-vue-next"
+import DamageWhiteBoxDetailsModal from "@/components/DamageWhiteBoxDetailsModal.vue"
+import DamageWhiteBoxSourcesPopover from "@/components/DamageWhiteBoxSourcesPopover.vue"
+import { useWhiteBoxSourcePopover } from "@/composables/useWhiteBoxSourcePopover"
 import {
   damageEventTitle,
   formatNumber,
@@ -14,6 +17,8 @@ const props = defineProps<{
 }>()
 
 const selectedEventId = ref<string | null>(null)
+const showDetails = ref(false)
+const sourcePopover = useWhiteBoxSourcePopover()
 
 const events = computed<any[]>(() => (Array.isArray(props.damage?.events) ? props.damage.events : [])
   .filter((event: any) => event?.kind !== "skillGroup"))
@@ -34,12 +39,34 @@ const eventOptions = computed(() => events.value.map(event => ({
   value: String(event?.id ?? ""),
 })))
 const selectedVariantItems = computed(() => eventVariantItems(selectedEvent.value))
-const selectedModeLabel = computed(() => ({ expected: "期望", crit: "暴击", nonCrit: "非暴击" } as Record<string, string>)[selectedVariantKey(selectedEvent.value)] ?? "期望")
+const selectedModeLabel = computed(() => {
+  const key = selectedVariantKey(selectedEvent.value)
+  if (selectedEvent.value?.kind === "sharp") {
+    return ({ expected: "期望", nonCrit: "不触发锐暴", sharpCrit: "一次锐暴", lacerationCrit: "二次锐暴" } as Record<string, string>)[key] ?? "期望"
+  }
+  return ({ expected: "期望", crit: "暴击", nonCrit: "非暴击" } as Record<string, string>)[key] ?? "期望"
+})
+const detailModeLabel = computed(() => (selectedVariantItems.value.length ? selectedModeLabel.value : ""))
+const currentEventTitle = computed(() => (selectedEvent.value ? eventLabel(selectedEvent.value) : "单次伤害"))
+const currentEventValueText = computed(() => eventValue(selectedEvent.value?.finalDamage ?? totalDamage.value ?? 0))
 
 watch(() => props.damage, () => {
   const nextId = props.damage?.selectedEventId ?? events.value[0]?.id ?? null
-  selectedEventId.value = nextId === null || nextId === undefined ? null : String(nextId)
+  const normalizedNextId = nextId === null || nextId === undefined ? null : String(nextId)
+  const eventChanged = String(selectedEventId.value ?? "") !== String(normalizedNextId ?? "")
+  selectedEventId.value = normalizedNextId
+  if (eventChanged) sourcePopover.clear()
+  if (!props.damage || !selectedRows.value.length) showDetails.value = false
 }, { immediate: true })
+
+watch(selectedRows, rows => {
+  const activeKey = sourcePopover.activeKey.value
+  if (!activeKey) return
+  const matching = rows.find((row, index) => sourceRowKey(row, index) === activeKey)
+  if (!matching || !Array.isArray(matching.sources) || !matching.sources.length) {
+    sourcePopover.clear()
+  }
+})
 
 function damageNumber(value: unknown, digits = 3): string {
   return formatNumber(value, digits)
@@ -64,11 +91,36 @@ function rowValue(row: any): string {
 }
 
 function formulaLines(row: any): string[] {
-  if (Array.isArray(row?.formulaLines) && row.formulaLines.length) {
+  if (Array.isArray(row?.formulaLines)) {
     return row.formulaLines.map((line: unknown) => String(line))
   }
   const formula = String(row?.formula ?? "").trim()
   return formula ? formula.split(/\r?\n/u) : []
+}
+
+function detailLines(row: any): string[] {
+  return Array.isArray(row?.details) && row.details.length
+    ? row.details.map((line: unknown) => String(line))
+    : []
+}
+
+function rowHasExpandableContent(row: any): boolean {
+  return formulaLines(row).length > 0
+    || detailLines(row).length > 0
+    || (Array.isArray(row?.sources) && row.sources.length > 0)
+}
+
+function sourceRowKey(row: any, index: number): string {
+  return String(row?.key ?? `${row?.label ?? "row"}-${index}`)
+}
+
+function isDefaultExpandedRow(row: any): boolean {
+  if (row?.key === "result.finalDamage" || row?.group === "result") return true
+  if (!row?.key && !row?.group) {
+    const label = String(row?.label ?? "")
+    return label === "最终伤害" || label === "队伍异常评分"
+  }
+  return false
 }
 
 function isRawIdentifierText(value: string): boolean {
@@ -133,32 +185,49 @@ function selectedVariantKey(event: any): string {
 }
 
 function selectEventId(value: string | number | null) {
+  sourcePopover.clear()
   selectedEventId.value = value === null || value === undefined ? null : String(value)
 }
 
-// 推导默认折叠，只看乘区名与数值；“最终”公式默认展开
+// 推导默认折叠，只看乘区名与数值；仅最终结果行默认展开
 const expandedRows = ref<Set<number>>(new Set())
 const expandableIndexes = computed(() => selectedRows.value
-  .map((row, index) => (formulaLines(row).length ? index : -1))
+  .map((row, index) => (rowHasExpandableContent(row) ? index : -1))
   .filter(index => index >= 0))
 const allExpanded = computed(() => expandableIndexes.value.length > 0
   && expandableIndexes.value.every(index => expandedRows.value.has(index)))
 
-watch(() => String(selectedEvent.value?.id ?? "") + "|" + selectedRows.value.map(row => row?.label).join("|"), () => {
+watch(() => String(selectedEvent.value?.id ?? "") + "|" + selectedRows.value.map(row => row?.key ?? row?.label).join("|"), () => {
+  sourcePopover.clear()
   expandedRows.value = new Set(selectedRows.value
-    .map((row, index) => (formulaLines(row).length && String(row?.label ?? "").includes("最终") ? index : -1))
+    .map((row, index) => (rowHasExpandableContent(row) && isDefaultExpandedRow(row) ? index : -1))
     .filter(index => index >= 0))
 }, { immediate: true })
 
 function toggleRow(index: number) {
   const next = new Set(expandedRows.value)
-  if (next.has(index)) next.delete(index)
-  else next.add(index)
+  if (next.has(index)) {
+    next.delete(index)
+    const row = selectedRows.value[index]
+    if (row && sourcePopover.isOpen(sourceRowKey(row, index))) sourcePopover.clear()
+  } else {
+    next.add(index)
+  }
   expandedRows.value = next
 }
 
 function toggleAllRows() {
-  expandedRows.value = allExpanded.value ? new Set() : new Set(expandableIndexes.value)
+  if (allExpanded.value) {
+    sourcePopover.clear()
+    expandedRows.value = new Set()
+  } else {
+    expandedRows.value = new Set(expandableIndexes.value)
+  }
+}
+
+function openDetailsModal() {
+  sourcePopover.clear()
+  showDetails.value = true
 }
 </script>
 
@@ -192,38 +261,84 @@ function toggleAllRows() {
       />
     </label>
 
-    <div v-if="expandableIndexes.length" class="damage-whitebox-toolbar">
-      <span>点击乘区查看推导</span>
-      <button type="button" class="damage-whitebox-toggle-all" data-testid="whitebox-toggle-all" @click="toggleAllRows">
-        {{ allExpanded ? "全部收起" : "全部展开" }}
-      </button>
+    <div v-if="selectedRows.length" class="damage-whitebox-toolbar">
+      <span>点击乘区查看推导与来源</span>
+      <div class="damage-whitebox-toolbar-actions">
+        <button
+          v-if="expandableIndexes.length"
+          type="button"
+          class="damage-whitebox-action"
+          data-testid="whitebox-toggle-all"
+          :aria-expanded="allExpanded"
+          @click="toggleAllRows"
+        >
+          {{ allExpanded ? "全部收起" : "全部展开" }}
+        </button>
+        <button
+          type="button"
+          class="damage-whitebox-action"
+          data-testid="whitebox-open-details"
+          aria-haspopup="dialog"
+          @click="openDetailsModal"
+        >
+          查看详情
+        </button>
+      </div>
     </div>
     <div v-if="selectedRows.length" class="damage-whitebox-rows">
       <article
         v-for="(row, index) in selectedRows"
-        :key="`${row.label}-${index}`"
+        :key="`${row.key ?? row.label}-${index}`"
         class="damage-whitebox-row"
-        :class="{ 'is-expanded': expandedRows.has(index), 'is-expandable': formulaLines(row).length > 0 }"
+        :class="{ 'is-expanded': expandedRows.has(index), 'is-expandable': rowHasExpandableContent(row) }"
       >
         <component
-          :is="formulaLines(row).length ? 'button' : 'div'"
+          :is="rowHasExpandableContent(row) ? 'button' : 'div'"
           class="damage-whitebox-row-head"
-          :type="formulaLines(row).length ? 'button' : undefined"
-          :aria-expanded="formulaLines(row).length ? expandedRows.has(index) : undefined"
-          @click="formulaLines(row).length && toggleRow(index)"
+          :type="rowHasExpandableContent(row) ? 'button' : undefined"
+          :aria-expanded="rowHasExpandableContent(row) ? expandedRows.has(index) : undefined"
+          @click="rowHasExpandableContent(row) && toggleRow(index)"
         >
           <strong class="damage-whitebox-row-label">
-            <ChevronDown v-if="formulaLines(row).length" class="damage-whitebox-chevron" :size="14" aria-hidden="true" />
+            <ChevronDown v-if="rowHasExpandableContent(row)" class="damage-whitebox-chevron" :size="14" aria-hidden="true" />
             {{ row.label }}
           </strong>
           <strong class="damage-whitebox-row-value num">{{ rowValue(row) }}</strong>
         </component>
         <div v-show="expandedRows.has(index)" class="damage-whitebox-row-main">
-          <span v-for="(line, lineIndex) in formulaLines(row)" :key="lineIndex">{{ line }}</span>
+          <span v-for="(line, lineIndex) in formulaLines(row)" :key="`f-${lineIndex}`">{{ line }}</span>
+          <span v-for="(line, detailIndex) in detailLines(row)" :key="`d-${detailIndex}`" class="damage-whitebox-row-detail">{{ line }}</span>
+          <div v-if="Array.isArray(row.sources) && row.sources.length" class="damage-whitebox-row-sources">
+            <DamageWhiteBoxSourcesPopover
+              compact
+              :label="String(row.label ?? '乘区')"
+              :sources="row.sources"
+              :source-groups="row.sourceGroups"
+              :open="sourcePopover.isOpen(sourceRowKey(row, index))"
+              @open="sourcePopover.openByHover(sourceRowKey(row, index))"
+              @toggle="sourcePopover.toggleByClick(sourceRowKey(row, index))"
+              @schedule-close="sourcePopover.scheduleClose()"
+              @trigger-blur="sourcePopover.handleTriggerBlur(sourceRowKey(row, index), $event)"
+              @enter-popover="sourcePopover.enterPopover()"
+              @leave-popover="sourcePopover.leavePopover()"
+              @close="sourcePopover.clear()"
+            />
+          </div>
         </div>
       </article>
     </div>
     <div v-else class="empty-state">暂无白盒结果</div>
+
+    <DamageWhiteBoxDetailsModal
+      v-model:show="showDetails"
+      :event-label="currentEventTitle"
+      :mode-label="detailModeLabel"
+      :rows="selectedRows"
+      :event-value="currentEventValueText"
+      :event-options="eventOptions"
+      :selected-event-id="String(selectedEvent?.id ?? selectedEventId ?? '')"
+      @update:selected-event-id="selectEventId"
+    />
   </div>
   <div v-else class="empty-state">暂无白盒结果</div>
 </template>
@@ -320,32 +435,40 @@ function toggleAllRows() {
 
 .damage-whitebox-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 10px 0 2px;
   color: var(--app-muted);
   font-size: 12px;
 }
 
-.damage-whitebox-toggle-all {
+.damage-whitebox-toolbar-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.damage-whitebox-action {
   padding: 2px 6px;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--app-blue-strong, #1d5fd6);
+  color: var(--app-blue-strong);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.damage-whitebox-toggle-all:hover {
-  background: var(--app-blue-soft, #edf4ff);
+.damage-whitebox-action:hover {
+  background: var(--app-blue-soft);
 }
 
-.damage-whitebox-toggle-all:focus-visible,
+.damage-whitebox-action:focus-visible,
 .damage-whitebox-row-head:focus-visible {
-  outline: 3px solid rgba(47, 125, 246, 0.35);
+  outline: var(--app-focus-ring);
   outline-offset: 2px;
 }
 
@@ -413,7 +536,7 @@ button.damage-whitebox-row-head:hover .damage-whitebox-row-label {
 .damage-whitebox-row-main {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: 6px;
   padding: 4px 0 0 18px;
 }
 
@@ -422,6 +545,17 @@ button.damage-whitebox-row-head:hover .damage-whitebox-row-label {
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.damage-whitebox-row-detail {
+  color: var(--app-text-secondary);
+}
+
+.damage-whitebox-row-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 2px;
 }
 
 .damage-whitebox-row-value {

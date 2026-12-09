@@ -191,4 +191,100 @@ describe("DamageWhiteBox", () => {
 
     expect(wrapper.text()).toContain("本评分 12.346 × k")
   })
+
+  it("shows row sources inside expanded derivations and opens the details modal from the toolbar", async () => {
+    const wrapper = mount(DamageWhiteBox, {
+      attachTo: document.body,
+      props: {
+        damage: {
+          finalDamage: 12345,
+          totalFinalDamage: 12345,
+          selectedEventId: "direct-source",
+          events: [{
+            id: "direct-source",
+            kind: "direct",
+            label: "普通攻击",
+            count: 1,
+            finalDamage: 12345,
+            whiteBoxRows: [
+              {
+                key: "basis.atk",
+                group: "basis",
+                label: "局内攻击力",
+                formula: "来自局内面板攻击力",
+                value: 3000,
+                displayValue: "3000",
+                sources: [
+                  { id: "disc-sub-atk", label: "驱动盘｜副词条 攻击力%", category: "driveDisc", categoryLabel: "驱动盘", displayValue: "21%（面板 +201.72，7 条）", value: 201.72 },
+                ],
+                sourceGroups: [
+                  {
+                    key: "atk",
+                    label: "局内攻击力",
+                    totalDisplayValue: "3000",
+                    items: [
+                      { id: "disc-sub-atk", label: "驱动盘｜副词条 攻击力%", category: "driveDisc", categoryLabel: "驱动盘", displayValue: "21%（面板 +201.72，7 条）", value: 201.72 },
+                    ],
+                  },
+                ],
+              },
+              {
+                key: "extra.segments",
+                group: "extra",
+                label: "分段明细",
+                details: ["1. 第一段 = 5000", "2. 第二段 = 7345"],
+                value: 12345,
+                displayValue: "12345",
+                sources: [],
+              },
+              {
+                key: "extra.finalDmg",
+                group: "extra",
+                label: "最终伤害乘区",
+                formula: "1 + 最终伤害提升 15%",
+                value: 1.15,
+                displayValue: "1.15",
+                sources: [],
+              },
+              {
+                key: "result.finalDamage",
+                group: "result",
+                label: "最终伤害",
+                formula: "3000 × 100%",
+                value: 12345,
+                displayValue: "12345",
+                sources: [],
+              },
+            ],
+          }],
+        },
+      },
+    })
+
+    const rows = wrapper.findAll(".damage-whitebox-row")
+    expect(rows[0]!.get(".damage-whitebox-row-head").attributes("aria-expanded")).toBe("false")
+    expect(rows[1]!.get(".damage-whitebox-row-head").attributes("aria-expanded")).toBe("false")
+    expect(rows[2]!.get(".damage-whitebox-row-head").attributes("aria-expanded")).toBe("false")
+    expect(rows[3]!.get(".damage-whitebox-row-head").attributes("aria-expanded")).toBe("true")
+
+    await rows[0]!.get(".damage-whitebox-row-head").trigger("click")
+    const sourceBtn = rows[0]!.get("[data-testid='damage-source-trigger']")
+    expect(sourceBtn.text()).toContain("来源 1")
+
+    await sourceBtn.trigger("click")
+    await wrapper.vm.$nextTick()
+    expect(document.body.textContent).toContain("驱动盘｜副词条 攻击力%")
+    expect(document.body.textContent).toContain("21%（面板 +201.72，7 条）")
+
+    await rows[1]!.get(".damage-whitebox-row-head").trigger("click")
+    expect(rows[1]!.text()).toContain("1. 第一段 = 5000")
+
+    await wrapper.get("[data-testid='whitebox-open-details']").trigger("click")
+    await wrapper.vm.$nextTick()
+    expect(document.body.textContent).toContain("伤害详情")
+    expect(document.body.querySelectorAll(".damage-detail-row").length).toBe(4)
+
+    wrapper.unmount()
+    document.body.innerHTML = ""
+  })
 })
