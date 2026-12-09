@@ -49,7 +49,6 @@ const SERVER_RELEASE_EXCLUDED_PREFIXES = [
     "docs/",
     "tests/",
     "benchmarks/",
-    "examples/",
 ]
 
 function shouldIncludeTrackedFile(relativePath) {
