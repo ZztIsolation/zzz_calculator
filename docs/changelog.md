@@ -37,6 +37,15 @@
 - 关键边界：来源溯源与 roll 计数仅用于白盒展示与审计，只在 `includeWhiteBox: true` 时执行，不改变伤害公式、精度、持久化、compiled/dense、优化器或浏览器 Worker 路径。
 - 验证：本地运行 `npm run test:ci-group-calculation`、`npm run test:ci-group-optimizer`、`npm run test:repository-integrity`、`npm run test:webapp`（82 文件 / 1071 项）、`npm run build:webapp`（缩略图检查、`vue-tsc --noEmit`、Vite 构建）以及 Playwright `e2e/layout.e2e.ts` 与 `e2e/theme.e2e.ts`（覆盖 5 视口档位、真实二次点击收起、teleport 弹层无溢出与 `Escape` 分层关闭）。均为本地验证，不代表远端 CI 或生产验收。
 
+## 2026-12-08 — 驱动盘副词条「当前最后一条 / 新增一条」收益分析与弹窗精简
+
+- 问题：驱动盘分析弹窗此前仅展示“每加一条副词条”的边际提升，难以对比当前配装已投入的“最后一条”与继续堆叠“新增一条”的边际衰减；同时副词条条形图仅最佳项常驻数值，主词条卡片与收益曲线页存在冗余列和重复柱状图，百分比与固定值成对属性标签在不同页签不够统一。
+- 变化：
+  - 在 [core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 扩展副词条分析同时输出“当前最后一条”与“新增一条”两套边际收益指标及对应测试（[tests/drive-disc-analysis.test.js](../tests/drive-disc-analysis.test.js)）。
+  - 在 [DriveDiscAnalysisModal.vue](../webapp/src/components/DriveDiscAnalysisModal.vue)（及 [DriveDiscAnalysisModal.test.ts](../webapp/src/components/DriveDiscAnalysisModal.test.ts)、[webapp/e2e/theme.e2e.ts](../webapp/e2e/theme.e2e.ts)）为边际收益条形图增加“当前最后一条 / 新增一条”切换并常驻右侧对齐百分比，精简副词条差异表为「候选副词条 / 当前词条数 / 当前最后一条 / 新增一条」（百分比为主、绝对差值为次级灰字），替换参考表仅保留正收益降序，主词条差异卡片去除内部来源标签与固定满级数值列，收益曲线页去除重复柱状图，全页签统一攻击/防御/生命成对属性的 `%` 与「（固定）」标注；同步[布局契约](frontend-layout-contract.md#驱动盘分析弹窗)。
+- 关键边界：仅调整驱动盘词条分析输出与分析弹窗呈现，不改变伤害核心公式、目录数据或驱动盘持久化结构。
+- 验证：PR #139 合并前通过对应单测与主题 E2E 校验。
+
 ## 2026-12-07 — 游戏数字 ID 映射底座、开放账号快照导入导出（含潜能）与「荆棘玫瑰」正名修复
 
 - 问题：驱动盘/音擎目录长期混用英文 slug、`zzz_wiki_*` 与 `scanner-set-*` 内部 ID，外部导出工具与未来本地抓包工具难以按游戏官方数字 ID 对接；本地 JSON 导入此前仅支持纯驱动盘，无法一键导入带影画、核心技、技能等级、潜能、音擎和穿戴驱动盘的完整代理人数据；此外 `zzz_wiki_2121` 在目录中被错录为「棘刺玫瑰」并在 [core/enka-import/aliases.js](../core/enka-import/aliases.js) 反向将正名「荆棘玫瑰」映射为错名（Issue #134）。
