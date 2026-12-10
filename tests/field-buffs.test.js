@@ -196,7 +196,7 @@ for (const id of Object.values(FIELD_BUFF_IDS)) {
 const allFieldBuffs = catalog.combatBuffs.filter(buff => buff.sourceType === "field")
 assert.equal(allFieldBuffs.length, 78, "Field Buff catalog should keep all maintained entries")
 const visibleFieldBuffs = buildMeta(catalog).fieldCombatBuffs
-assert.equal(visibleFieldBuffs.length, 63, "Visible Field Buffs should expose 3.4 phase 1 and hide upcoming 3.4 phases")
+assert.equal(visibleFieldBuffs.length, 66, "Visible Field Buffs should expose 3.4 phase 1 Critical Assault & Defense Battle and hide upcoming 3.4 phases")
 assert.deepEqual(
     allFieldBuffs
         .filter(buff => buff.period?.modeId === "defense_v5" && buff.period?.gameVersion === "3.1" && buff.period?.phaseNo === 3)
@@ -2111,10 +2111,12 @@ const CRITICAL_ASSAULT_3_4_PHASE_1_IDS = {
     huanliao: "field.critical_assault.v3_4.p1.huanliao",
     chimie: "field.critical_assault.v3_4.p1.chimie",
 }
+const DEFENSE_3_4_PHASE_1_IDS = {
+    rongfeng: "field.defense_v5.v3_4.p1.rongfeng_fenzhou",
+    liaohuo: "field.defense_v5.v3_4.p1.liaohuo_lianhuan",
+    gangfeng: "field.defense_v5.v3_4.p1.gangfeng_pozhen",
+}
 const HIDDEN_3_4_FIELD_BUFF_IDS = [
-    "field.defense_v5.v3_4.p1.rongfeng_fenzhou",
-    "field.defense_v5.v3_4.p1.liaohuo_lianhuan",
-    "field.defense_v5.v3_4.p1.gangfeng_pozhen",
     "field.critical_assault.v3_4.p2.gongbian",
     "field.critical_assault.v3_4.p2.xuyan",
     "field.critical_assault.v3_4.p2.niyong",
@@ -2129,7 +2131,7 @@ const HIDDEN_3_4_FIELD_BUFF_IDS = [
     "field.defense_v5.v3_4.p3.lingfeng_zhengao",
 ]
 const visibleFieldBuffIdSet = new Set(visibleFieldBuffs.map(buff => buff.id))
-for (const id of Object.values(CRITICAL_ASSAULT_3_4_PHASE_1_IDS)) {
+for (const id of [...Object.values(CRITICAL_ASSAULT_3_4_PHASE_1_IDS), ...Object.values(DEFENSE_3_4_PHASE_1_IDS)]) {
     const buff = allFieldBuffs.find(item => item.id === id)
     assert.ok(buff, `${id} should exist in catalog`)
     assert.notEqual(buff.hidden, true, `${id} should be visible for current 3.4 phase 1`)
@@ -2255,10 +2257,73 @@ for (const [count, expectedPct] of [[1, 0], [2, 0.1], [3, 0.2]]) {
     )
 }
 
-// 3.4 Defense p1 罡风破阵 (hidden): Basic Attack +40% and Wind RES Ignore 20%
-const gangfengAttack = calculateAttackBasic("field.defense_v5.v3_4.p1.gangfeng_pozhen", {}, "wind")
+// 3.4 Defense p1 熔锋焚胄: DEF +15%, Sharp DMG +20%, Armorer Fire RES Ignore 20%
+const rongfengArmorer = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "F",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [DEFENSE_3_4_PHASE_1_IDS.rongfeng], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "rongfeng-sharp",
+        events: [{
+            id: "rongfeng-sharp",
+            kind: "sharp",
+            damageElement: "fire",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+            count: 1,
+        }],
+        target: { defense: 952, levelCoefficient: 794, resistanceByElement: { fire: 20 } },
+    },
+})
+approx(
+    rongfengArmorer.inCombat.panel.def - rongfengArmorer.outOfCombat.panel.def,
+    rongfengArmorer.outOfCombat.panel.def * 0.15,
+    "熔锋焚胄 should grant 15% out-of-combat DEF",
+)
+approx(rongfengArmorer.damage.events[0].multipliers.sharpDmg, 1.2, "熔锋焚胄 should grant 20% Sharp DMG")
+approx(rongfengArmorer.damage.events[0].targetBreakdown.resIgnore, 0.2, "熔锋焚胄 should grant Armorer agents 20% Fire RES ignore")
+const rongfengNonArmorer = calculateAttackBasic(DEFENSE_3_4_PHASE_1_IDS.rongfeng, {}, "fire")
+approx(
+    rongfengNonArmorer.inCombat.panel.def - rongfengNonArmorer.outOfCombat.panel.def,
+    rongfengNonArmorer.outOfCombat.panel.def * 0.15,
+    "熔锋焚胄 DEF should apply to non-Armorer agents",
+)
+approx(rongfengNonArmorer.damage.targetBreakdown.resIgnore, 0, "熔锋焚胄 Fire RES ignore should exclude non-Armorer agents")
+
+// 3.4 Defense p1 燎火连环: Anomaly Burn DMG +10%, triggered Anomaly Proficiency +60
+const liaohuoBurn = calculateAnomaly(DEFENSE_3_4_PHASE_1_IDS.liaohuo, {
+    id: "liaohuo-burn", kind: "anomaly", settlementType: "attribute", anomalyEffect: "burn", procCount: 1,
+})
+approx(liaohuoBurn.damage.multipliers.attributeAnomalyDamage, 1.1, "燎火连环 should grant Anomaly agents 10% Burn anomaly DMG")
+approx(
+    liaohuoBurn.inCombat.panel.anomalyProficiency - liaohuoBurn.outOfCombat.panel.anomalyProficiency,
+    60,
+    "燎火连环 should grant 60 Anomaly Proficiency",
+)
+const liaohuoShock = calculateAnomaly(DEFENSE_3_4_PHASE_1_IDS.liaohuo, {
+    id: "liaohuo-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", procCount: 1,
+})
+approx(liaohuoShock.damage.multipliers.attributeAnomalyDamage, 1, "燎火连环 Burn bonus should not boost Shock anomaly DMG")
+const liaohuoDisorder = calculateAnomaly(DEFENSE_3_4_PHASE_1_IDS.liaohuo, {
+    id: "liaohuo-disorder", kind: "disorder", anomalyEffect: "burn", elapsedSeconds: 0,
+})
+approx(liaohuoDisorder.damage.multipliers.disorderDamage, 1, "燎火连环 Burn bonus should not boost Disorder DMG")
+
+// 3.4 Defense p1 罡风破阵: Attack Wind +30% / ATK +10%, triggered Basic Attack +40% and Wind RES Ignore 20%
+const gangfengAttack = calculateAttackBasic(DEFENSE_3_4_PHASE_1_IDS.gangfeng, {}, "wind")
 approx(gangfengAttack.damage.targetBreakdown.resIgnore, 0.2, "罡风破阵 should ignore 20% Wind RES")
 approx(gangfengAttack.damage.multipliers.directDamageBonus, 0.4, "罡风破阵 should grant 40% Basic Attack DMG")
 approx(gangfengAttack.inCombat.panel.windDmg - gangfengAttack.outOfCombat.panel.windDmg, 0.3, "罡风破阵 should grant Attack agents 30% Wind DMG")
+approx(
+    gangfengAttack.inCombat.panel.atk - gangfengAttack.outOfCombat.panel.atk,
+    gangfengAttack.outOfCombat.panel.atk * 0.1,
+    "罡风破阵 should grant Attack agents 10% out-of-combat ATK",
+)
+const gangfengNonAttack = calculateSkill(DEFENSE_3_4_PHASE_1_IDS.gangfeng, miyabiSkillRefs.basic)
+approx(gangfengNonAttack.inCombat.panel.windDmg - gangfengNonAttack.outOfCombat.panel.windDmg, 0, "罡风破阵 Wind DMG should exclude non-Attack agents")
+approx(gangfengNonAttack.inCombat.panel.atk - gangfengNonAttack.outOfCombat.panel.atk, 0, "罡风破阵 ATK should exclude non-Attack agents")
 
 console.log('3.4 Critical Assault and Defense field checks passed')

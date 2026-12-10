@@ -4,6 +4,13 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-11 — 解禁 3.4 版本第一期防卫战场地 Buff 并设为默认显示
+
+- 问题：3.4 版本第一期式舆防卫战场地 Buff（`熔锋焚胄`、`燎火连环`、`罡风破阵`，来源于此前依据 Nanoka `3.5.1+21067791` / `zzz.nanoka.cc/shiyu/62063` 预录入的条目）仍处于 `hidden: true` 隐藏状态，工作台场地 Buff 弹窗默认仅展示 3.4 第一期危局强袭战。
+- 变化：在 [data/combat_buffs.json](../data/combat_buffs.json) 中移除 `field.defense_v5.v3_4.p1.rongfeng_fenzhou`、`field.defense_v5.v3_4.p1.liaohuo_lianhuan`、`field.defense_v5.v3_4.p1.gangfeng_pozhen` 的 `hidden: true` 标记（总场地 Buff 仍为 78 条，可见条目 63→66，其余 3.4 第二/三期 12 条继续隐藏）；依托 [BuffPickerModal.vue](../webapp/src/components/BuffPickerModal.vue) 既有的版本/期数排序规则（同版本同期防卫战优先），工作台场地 Buff 默认自动展示 3.4 第一期防卫战，3.4 第一期危局强袭战保留在同版本下拉第二项；同步更新 [tests/field-buffs.test.js](../tests/field-buffs.test.js)（可见数基线与 3.4 第一期防卫战三条数值/限定校验）和 [webapp/src/components/BuffPickerModal.test.ts](../webapp/src/components/BuffPickerModal.test.ts) 真实目录默认期断言。
+- 关键边界：默认显示不等于自动勾选，既有用户已选 Buff 与历史期条目保持不变；招架支援失衡值、火属性异常积蓄效率、全队回能及触发冷却等未建模机制继续仅保留在描述中。
+- 验证：本地运行 `test:field-buffs`、`test:boss-catalog`、`test:maintenance-validation`、`test:percent-sanity`、`test:skill-targets`、`test:catalog-loader`、`test:effect-rule-targets`、`test:repository-integrity`、`BuffPickerModal.test.ts` 与 `npm run build:webapp`；均为本地检查，不代表远端 CI 或生产验收。
+
 ## 2026-12-09 — 全库目录巡检修复（珂蕾妲潜能与队友/维琳娜公式/音擎/驱动盘/场地与 Boss 校准）
 
 - 问题：Issue #134 指出珂蕾妲潜能觉醒将锐暴伤害误配为 `sharpDmgBonus`，随后对全库 6 类目录逐条核对又发现多处技能描述与结构化参数不一致的缺陷（琉音额外能力重复计入失衡易伤、柚叶核心被动增伤错录为 `15.04`、奥菲丝与维琳娜回能公式浮点截断、多把音擎把异常积蓄效率/固定回能错录或漏录自身效果与错误目标、4 套老驱动盘局内大攻击基准仍为 `baseAtk`、摇摆爵士未进全队 Buff、云岿如我满层阈值未挂接层数、刹那熔光误录贯穿伤害、提丰未叠层、法厄同 3.0 与基塔布鲁 3.1 漏录玩家增伤、叶释渊缺失衡条件等）。

@@ -11614,8 +11614,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.defense_v5.v3_4.p1.liaohuo_lianhuan",
@@ -11684,8 +11683,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.defense_v5.v3_4.p1.gangfeng_pozhen",
@@ -11794,8 +11792,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.critical_assault.v3_4.p2.gongbian",

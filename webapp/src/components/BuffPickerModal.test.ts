@@ -2391,24 +2391,31 @@ describe("BuffPickerModal", () => {
     expect(visibleRows.some(text => text.includes("湮亡"))).toBe(false)
   })
 
-  it("defaults the real catalog to Critical Assault 3.4 phase 1 and hides future 3.4 phases", async () => {
+  it("defaults the real catalog to Defense Battle 3.4 phase 1 and hides future 3.4 phases", async () => {
     const wrapper = mountModal({ buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
     const selects = wrapper.findAll(".field-buff-filter-row select")
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
-    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.4|1")
+    expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.4|1")
     const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
     expect(versionValues[0]).toBe("3.4")
     const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
-    expect(periodValues).toEqual(["critical_assault|3.4|1"])
+    expect(periodValues).toEqual(["defense_v5|3.4|1", "critical_assault|3.4|1"])
     const rows = wrapper.findAll(".buff-row").map(row => row.text())
     expect(rows).toHaveLength(3)
-    for (const [index, name] of ["淬火", "环缭", "炽灭"].entries()) {
+    for (const [index, name] of ["熔锋焚胄", "燎火连环", "罡风破阵"].entries()) {
       expect(rows[index]).toContain(name)
     }
     const allText = rows.join(" ")
-    for (const hiddenName of ["熔锋焚胄", "攻砭", "极炎烬狱", "尖峰", "长驱直入"]) {
+    for (const hiddenName of ["攻砭", "极炎烬狱", "尖峰", "长驱直入"]) {
       expect(allText).not.toContain(hiddenName)
+    }
+    await selects[1].setValue("critical_assault|3.4|1")
+    await nextTick()
+    const critical34Rows = wrapper.findAll(".buff-row").map(row => row.text())
+    expect(critical34Rows).toHaveLength(3)
+    for (const [index, name] of ["淬火", "环缭", "炽灭"].entries()) {
+      expect(critical34Rows[index]).toContain(name)
     }
     await selects[0].setValue("3.3")
     await nextTick()
