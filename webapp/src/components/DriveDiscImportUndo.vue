@@ -69,6 +69,6 @@ async function confirm() {
   <NButton :disabled="!available || busy" :loading="busy" @click="preview">{{ props.label }}</NButton>
   <NAlert v-if="error && !plan" type="error">{{ error }}</NAlert>
   <ConfirmDialog :show="Boolean(plan)" title="撤销上一次成功导入" :busy="busy" :error="error" :warning="undoWarning" danger
-    :message="`将恢复本次导入前的 ${plan?.affected?.driveDiscIds?.length ?? 0} 张相关驱动盘、${plan?.affected?.loadoutIds?.length ?? 0} 个相关套装及配置。只可撤销最近一次 JSON／扫描导入；相关数据变化时会停止。`"
+    :message="`将恢复本次导入前的 ${plan?.affected?.driveDiscIds?.length ?? 0} 张相关驱动盘、${plan?.affected?.loadoutIds?.length ?? 0} 个相关套装及配置。只可撤销最近一次导入（含抓包、扫描、JSON 或快照）；相关数据变化时会停止。`"
     confirm-text="确认撤销" @confirm="confirm" @update:show="value => { if (!value && !busy) plan = null }" />
 </template>

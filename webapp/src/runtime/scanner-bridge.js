@@ -107,6 +107,11 @@ export class ScannerBridge {
         this.onHeartbeat = null
         this.onStopAck = null
         this.onDisconnect = null
+        this.onCaptureEnsureProgress = null
+        this.onCaptureStatus = null
+        this.onCaptureSnapshot = null
+        this.onCaptureError = null
+        this.onCaptureDisconnect = null
     }
 
     get connected() {
@@ -143,6 +148,21 @@ export class ScannerBridge {
 
     get scannerVersion() {
         return String(this.scannerInfo?.version ?? this.scannerInfo?.appVersion ?? "")
+    }
+
+    get capabilities() {
+        const raw = this._helloData?.capabilities
+        return Array.isArray(raw) ? raw.map(item => String(item)) : []
+    }
+
+    get captureState() {
+        return this._helloData?.capture ?? null
+    }
+
+    get supportsPacketCapture() {
+        return this._mode === "helper"
+            && this.protocolVersion >= 5
+            && this.capabilities.includes("packet-capture")
     }
 
     async connect() {
@@ -302,25 +322,163 @@ export class ScannerBridge {
         )
     }
 
+    async ensureCapture({ forceRepair = false } = {}) {
+        await this._ensureConnected()
+        this._requirePacketCapture()
+        return this._request(
+            "ensure_capture",
+            "capture_ready",
+            { forceRepair: Boolean(forceRepair) },
+            ENSURE_TIMEOUT_MS,
+            { stallTimeoutMs: ENSURE_STALL_TIMEOUT_MS },
+        )
+    }
+
+    async startCapture({ mode = "once", region = "auto" } = {}) {
+        await this._ensureConnected()
+        this._requirePacketCapture()
+        return this._request(
+            "start_capture",
+            "capture_started",
+            {
+                mode: mode === "live" ? "live" : "once",
+                region: String(region || "auto"),
+            },
+            REQUEST_TIMEOUT_MS,
+        )
+    }
+
+    async stopCapture(taskId = "") {
+        await this._ensureConnected()
+        this._requirePacketCapture()
+        return this._request(
+            "stop_capture",
+            "capture_stopped",
+            { taskId: String(taskId ?? "") },
+            SCAN_STOP_TIMEOUT_MS,
+        )
+    }
+
+    async getCaptureStatus() {
+        await this._ensureConnected()
+        this._requirePacketCapture()
+        return this._request(
+            "get_capture_status",
+            "capture_status_result",
+            {},
+            REQUEST_TIMEOUT_MS,
+        )
+    }
+
+    async _ensureConnected() {
+        if (!this.connected || this._connectPromise) {
+            const connection = this.connect()
+            const epoch = this._connectionEpoch
+            await connection
+            this._assertConnectionEpoch(epoch)
+        }
+    }
+
+    _requirePacketCapture() {
+        if (!this.supportsPacketCapture) {
+            throw Object.assign(new Error("当前扫描助手不支持抓包读取，请先升级到 1.4.0 或更高版本。"), {
+                code: "capture_unsupported",
+                phase: "helper",
+            })
+        }
+    }
+
     _requireProtocolV3() {
         if (this._mode !== "helper" || this.protocolVersion < 3) {
             throw new Error("当前 Helper 不支持存储管理，请先安装 1.2.0 或更高版本。")
         }
     }
 
-    _request(command, responseCommand, data = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
-        const requestId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`
-        return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => {
+    _requestTimeoutError(command, stalled = false) {
+        if (command === "ensure_capture") {
+            return Object.assign(
+                new Error(stalled ? "抓包组件准备过程连续 90 秒没有进展。" : "抓包组件在 15 分钟内没有完成准备。"),
+                {
+                    code: stalled ? "capture_prepare_stalled" : "capture_prepare_timeout",
+                    phase: "prepare",
+                },
+            )
+        }
+        if (command === "start_capture") {
+            return Object.assign(new Error("启动抓包响应超时，请查看系统任务栏是否有待允许的管理员授权窗口后重试。"), {
+                code: "capture_start_timeout",
+                phase: "capture",
+            })
+        }
+        if (command === "stop_capture") {
+            return Object.assign(new Error("停止抓包响应超时，请重试。"), {
+                code: "capture_stop_timeout",
+                phase: "capture",
+            })
+        }
+        const helperUpdateCommand = ["update_helper", "confirm_helper_update"].includes(command)
+        const code = helperUpdateCommand ? "helper_update_failed" : "prepare_failed"
+        return Object.assign(new Error("扫描助手响应超时，请重试。"), {
+            code,
+            phase: helperUpdateCommand ? "helper" : "prepare",
+        })
+    }
+
+    _clearPendingRequestTimers(pending) {
+        if (pending?.timer) clearTimeout(pending.timer)
+        if (pending?.stallTimer) clearTimeout(pending.stallTimer)
+    }
+
+    _touchCaptureEnsureStallTimers() {
+        for (const [requestId, pending] of this._requestResolvers.entries()) {
+            if (pending.command !== "ensure_capture" || !pending.stallTimeoutMs) continue
+            if (pending.stallTimer) clearTimeout(pending.stallTimer)
+            pending.stallTimer = setTimeout(() => {
+                this._clearPendingRequestTimers(pending)
                 this._requestResolvers.delete(requestId)
-                const helperUpdateCommand = ["update_helper", "confirm_helper_update"].includes(command)
-                const code = helperUpdateCommand ? "helper_update_failed" : "prepare_failed"
-                reject(Object.assign(new Error("扫描助手响应超时，请重试。"), {
-                    code,
-                    phase: helperUpdateCommand ? "helper" : "prepare",
-                }))
+                pending.reject(this._requestTimeoutError(pending.command, true))
+            }, pending.stallTimeoutMs)
+        }
+    }
+
+    _findFallbackPendingByResponseCommand(cmd) {
+        if (!["capture_ready", "capture_started", "capture_stopped", "capture_status_result"].includes(cmd)) {
+            return null
+        }
+        for (const [requestId, pending] of this._requestResolvers.entries()) {
+            if (pending.responseCommand === cmd) {
+                return { requestId, pending }
+            }
+        }
+        return null
+    }
+
+    _request(command, responseCommand, data = {}, timeoutMs = REQUEST_TIMEOUT_MS, options = {}) {
+        const requestId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`
+        const stallTimeoutMs = Number(options?.stallTimeoutMs) || 0
+        return new Promise((resolve, reject) => {
+            const entry = {
+                command,
+                responseCommand,
+                resolve,
+                reject,
+                timer: null,
+                stallTimer: null,
+                stallTimeoutMs,
+            }
+            entry.timer = setTimeout(() => {
+                this._clearPendingRequestTimers(entry)
+                this._requestResolvers.delete(requestId)
+                reject(this._requestTimeoutError(command, false))
             }, timeoutMs)
-            this._requestResolvers.set(requestId, { responseCommand, resolve, reject, timer })
+            if (stallTimeoutMs > 0) {
+                entry.stallTimer = setTimeout(() => {
+                    this._clearPendingRequestTimers(entry)
+                    this._requestResolvers.delete(requestId)
+                    reject(this._requestTimeoutError(command, true))
+                }, stallTimeoutMs)
+            }
+            this._requestResolvers.set(requestId, entry)
             this._send(command, { ...data, requestId })
         })
     }
@@ -678,6 +836,7 @@ export class ScannerBridge {
                     if (wasScanning) this._scanTerminalDelivered = true
                     this.onDisconnect?.(failure)
                 }
+                this.onCaptureDisconnect?.(failure)
             }
             socket.onerror = (event) => {
                 if (!isCurrent()) return
@@ -719,7 +878,7 @@ export class ScannerBridge {
 
     _rejectRequests(error) {
         for (const pending of this._requestResolvers.values()) {
-            clearTimeout(pending.timer)
+            this._clearPendingRequestTimers(pending)
             pending.reject(error)
         }
         this._requestResolvers.clear()
@@ -741,16 +900,53 @@ export class ScannerBridge {
         const cmd = this._envelopeCmd(envelope)
         const data = this._envelopeData(envelope)
         const requestId = String(data?.requestId ?? "")
-        const pending = requestId ? this._requestResolvers.get(requestId) : null
-        if (pending && (cmd === "helper_update_error" || cmd === "request_error")) {
-            clearTimeout(pending.timer)
-            this._requestResolvers.delete(requestId)
+        let matchedKey = requestId
+        let pending = requestId ? this._requestResolvers.get(requestId) : null
+        if (!pending && !requestId) {
+            const fallback = this._findFallbackPendingByResponseCommand(cmd)
+            if (fallback) {
+                matchedKey = fallback.requestId
+                pending = fallback.pending
+            }
+        }
+        if (pending && (cmd === "helper_update_error" || cmd === "request_error" || cmd === "capture_error")) {
+            this._clearPendingRequestTimers(pending)
+            this._requestResolvers.delete(matchedKey)
             pending.reject(Object.assign(new Error(data?.message || "扫描助手请求失败。"), data ?? {}))
             return
         }
         if (pending && pending.responseCommand === cmd) {
-            clearTimeout(pending.timer)
-            this._requestResolvers.delete(requestId)
+            this._clearPendingRequestTimers(pending)
+            this._requestResolvers.delete(matchedKey)
+            if (cmd === "capture_ready") {
+                const capturePayload = data?.capture && typeof data.capture === "object"
+                    ? data.capture
+                    : {}
+                const installed = capturePayload.installed !== undefined
+                    ? Boolean(capturePayload.installed)
+                    : data?.installed !== undefined
+                        ? Boolean(data.installed)
+                        : data?.ready !== undefined
+                            ? Boolean(data.ready)
+                            : true
+                this._helloData = {
+                    ...(this._helloData ?? {}),
+                    capture: {
+                        ...(this._helloData?.capture ?? {}),
+                        ...(data ?? {}),
+                        ...capturePayload,
+                        installed,
+                    },
+                }
+            } else if (cmd === "capture_status_result" && data && typeof data === "object") {
+                this._helloData = {
+                    ...(this._helloData ?? {}),
+                    capture: {
+                        ...(this._helloData?.capture ?? {}),
+                        ...(data.capture && typeof data.capture === "object" ? data.capture : data),
+                    },
+                }
+            }
             pending.resolve(data)
         }
         switch (cmd) {
@@ -798,6 +994,40 @@ export class ScannerBridge {
                 break
             case "helper_update_progress":
                 this.onHelperUpdateProgress?.(data)
+                break
+            case "capture_ensure_progress":
+                this._touchCaptureEnsureStallTimers()
+                this.onCaptureEnsureProgress?.(data)
+                break
+            case "capture_ready":
+                if (!pending) {
+                    this._helloData = {
+                        ...(this._helloData ?? {}),
+                        capture: {
+                            ...(this._helloData?.capture ?? {}),
+                            ...(data ?? {}),
+                            installed: true,
+                        },
+                    }
+                }
+                break
+            case "capture_status":
+                if (data && typeof data === "object") {
+                    this._helloData = {
+                        ...(this._helloData ?? {}),
+                        capture: {
+                            ...(this._helloData?.capture ?? {}),
+                            ...data,
+                        },
+                    }
+                }
+                this.onCaptureStatus?.(data)
+                break
+            case "capture_snapshot":
+                this.onCaptureSnapshot?.(data)
+                break
+            case "capture_error":
+                this.onCaptureError?.(data)
                 break
         }
     }

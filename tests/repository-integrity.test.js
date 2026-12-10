@@ -110,6 +110,11 @@ assert.ok(scannerManifest.packages[0].size <= 25 * 1024 * 1024)
 assert.ok(scannerManifest.packages[1].size <= 90 * 1024 * 1024)
 assert.match(nginxConfig, /root \/srv\/zzz-download-origin;/)
 assert.match(nginxConfig, /location \^~ \/downloads\//)
+assert.equal(
+    (nginxConfig.match(/location = \/downloads\/zzz-scanner\/capture-manifest\.json\s*\{[\s\S]*?Cache-Control "no-cache, no-store, must-revalidate" always;/g) ?? []).length,
+    2,
+    "Both HTTP and HTTPS nginx blocks must disable caching on /downloads/zzz-scanner/capture-manifest.json",
+)
 assert.match(nginxConfig, /root \/opt\/zzz_calculator\/current\/dist\/pages;/)
 assert.match(pagesWorkflow, /workflow_dispatch:/)
 assert.doesNotMatch(pagesWorkflow, /\bpush:/)

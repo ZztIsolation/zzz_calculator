@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "launcherMinVersion": "1.4.0",
+  "engineVersion": "1.0.0",
+  "supportedGameVersion": "3.4",
+  "status": "updating",
+  "statusMessage": "抓包组件正在准备受控发布包，目前处于暗发占位阶段，请暂使用屏幕扫描（OCR）。",
+  "support": {
+    "os": "windows",
+    "architectures": ["x64"],
+    "minWindowsBuild": 19041
+  },
+  "package": null,
+  "datamine": null
+}

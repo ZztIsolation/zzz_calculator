@@ -14,6 +14,7 @@ export {
 } from "./agent-config-merge.js"
 export {
   buildAccountSnapshotImportPlan,
+  latestPacketCaptureWatermark,
   snapshotLoadoutId,
 } from "./plan-import.js"
 export { createAccountSnapshotExport } from "./export-snapshot.js"

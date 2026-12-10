@@ -559,6 +559,7 @@ declare module "@core/drive-disc-import/transaction-plan.js" {
   export function driveDiscImportSnapshotMatches(input: any, phase?: "before" | "after"): boolean
   export function driveDiscImportUndoFingerprint(input: any): string
   export function driveDiscImportUndoJournalFingerprint(journal: any): string
+  export function normalizeDriveDiscImportState(store: any): { version: number; byOwner: Record<string, any> }
   export function pendingDriveDiscImportJournal(store: any, ownerId: string): any
   export function pendingDriveDiscImportOwners(store: any): string[]
   export function positionedOwnerItemsSnapshot(items: any[], ownerId: string, ids: Iterable<string>): any
@@ -624,6 +625,7 @@ declare module "@core/account-import/index.js" {
   export function readOwnerSelection(document: any, ownerId: string): any
   export function writeOwnerAgentConfigs(document: any, ownerId: string, updatedByAgent: any): any
   export function snapshotLoadoutId(ownerId: string, agentId: string): string
+  export function latestPacketCaptureWatermark(store: any, ownerId: string): { ms: number; exportedAt: string } | null
   export function buildAccountSnapshotImportPlan(options?: any): any
   export function createAccountSnapshotExport(options?: any): any
 }
@@ -647,6 +649,11 @@ declare module "@runtime/scanner-bridge.js" {
     onHeartbeat: ((payload: any) => void) | null
     onStopAck: ((payload: any) => void) | null
     onDisconnect: ((failure?: any) => void) | null
+    onCaptureEnsureProgress: ((payload: any) => void) | null
+    onCaptureStatus: ((payload: any) => void) | null
+    onCaptureSnapshot: ((payload: any) => void) | null
+    onCaptureError: ((payload: any) => void) | null
+    onCaptureDisconnect: ((failure?: any) => void) | null
     readonly connected: boolean
     readonly connectionEpoch: number
     readonly scanning: boolean
@@ -656,6 +663,9 @@ declare module "@runtime/scanner-bridge.js" {
     readonly scannerInfo: any
     readonly scannerVersion: string
     readonly helperUpdate: any
+    readonly capabilities: string[]
+    readonly captureState: Record<string, any> | null
+    readonly supportsPacketCapture: boolean
     connect(): Promise<any>
     launchHelper(): void
     getStorageInfo(): Promise<any>
@@ -663,6 +673,10 @@ declare module "@runtime/scanner-bridge.js" {
     updateHelper(): Promise<any>
     getDiagnostics(): Promise<any>
     confirmHelperUpdate(transactionId: string): Promise<any>
+    ensureCapture(options?: { forceRepair?: boolean }): Promise<any>
+    startCapture(options?: { mode?: "once" | "live"; region?: string }): Promise<any>
+    stopCapture(taskId?: string): Promise<any>
+    getCaptureStatus(): Promise<any>
     ensureScanner(): Promise<any>
     repairScanner(): Promise<any>
     restartScannerElevated(): Promise<any>

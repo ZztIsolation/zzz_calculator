@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import DiscsView from "@/views/DiscsView.vue"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useInventoryStore } from "@/stores/inventory"
+import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { normalizeInventoryStore } from "@core/inventory-model.js"
 
 const catalogFixture = vi.hoisted(() => ({
@@ -173,7 +174,11 @@ function seedInventory(driveDiscs: any[], driveDiscLoadouts: any[] = []) {
   }))
 }
 
-async function mountView(reservationUiEnabled = false, exclusionUiEnabled = false) {
+async function mountView(
+  reservationUiEnabled = false,
+  exclusionUiEnabled = false,
+  packetCaptureUiEnabled = false,
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const appConfigStore = useAppConfigStore(pinia)
@@ -186,6 +191,7 @@ async function mountView(reservationUiEnabled = false, exclusionUiEnabled = fals
       enkaImportEnabled: false,
       driveDiscReservationsUiEnabled: reservationUiEnabled,
       driveDiscExclusionsUiEnabled: exclusionUiEnabled,
+      packetCaptureUiEnabled,
     },
   })
   const wrapper = mount(DiscsView, {
@@ -194,6 +200,10 @@ async function mountView(reservationUiEnabled = false, exclusionUiEnabled = fals
       stubs: {
         ConfirmDialog: {
           template: "<div></div>",
+        },
+        RouterLink: {
+          props: ["to"],
+          template: `<a :href="to"><slot /></a>`,
         },
       },
     },
@@ -361,7 +371,7 @@ describe("DiscsView", () => {
 
     expect(identity.find("img").attributes("src")).toBe("/assets/drive-discs/empty-5ad1cbe3.svg")
     expect(identity.text()).toContain("未知套装")
-    expect(identity.text()).toContain("disc-unknown")
+    expect(identity.text()).not.toContain("disc-unknown")
   })
 
   it("does not expose calculation-specific substat analysis from the inventory page", async () => {
@@ -1103,5 +1113,96 @@ describe("DiscsView", () => {
     expect(modal.text()).toContain("无法精确换算为 1～6 个词条")
     expect(button(wrapper, "保存").attributes()).toHaveProperty("disabled")
     expect(modal.find(".raw").text()).toContain('"value": 3.1')
+  })
+
+  it("keeps legacy scan toolbar and empty state intact when packetCaptureUiEnabled is false", async () => {
+    const wrapper = await mountView(false, false, false)
+    expect(wrapper.find('[data-testid="open-game-import-btn"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="packet-capture-empty-state"]').exists()).toBe(false)
+    expect(wrapper.find(".scan-empty-state").exists()).toBe(true)
+    expect(button(wrapper, "扫描").exists()).toBe(true)
+    expect(button(wrapper, "立即扫描").exists()).toBe(true)
+  })
+
+  it("upgrades toolbar primary button and empty dual-cards when packetCaptureUiEnabled is true", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ schemaVersion: 1, status: "ready", packages: [] }),
+    })))
+    try {
+      const wrapper = await mountView(false, false, true)
+      const captureStore = usePacketCaptureStore()
+      captureStore.setPlatformOverrideForTest(true)
+      captureStore.manifestStatus = "ready"
+      await flushPromises()
+
+      const toolbar = wrapper.find('[data-layout-surface="drive-discs-page"] > .panel > .panel-header .toolbar')
+      const primaries = toolbar.findAll("button").filter(item => item.attributes("data-button-type") === "primary")
+      expect(primaries).toHaveLength(1)
+      expect(primaries[0].text()).toContain("扫描 / 读取")
+      expect(toolbar.text()).toContain("批量导入")
+      expect(toolbar.text()).toContain("批量导出")
+
+      // Empty state dual cards: OCR is default recommended (left), capture is secondary fast option (right)
+      expect(wrapper.find('[data-testid="packet-capture-empty-state"]').exists()).toBe(true)
+      const capCard = wrapper.get('[data-testid="empty-card-packet-capture"]')
+      const ocrCard = wrapper.get('[data-testid="empty-card-ocr-scan"]')
+      expect(ocrCard.text()).toContain("屏幕扫描（OCR）")
+      expect(ocrCard.classes()).toContain("empty-mode-card--recommended")
+      expect(capCard.text()).toContain("抓包读取（极速）")
+      expect(capCard.classes()).not.toContain("empty-mode-card--recommended")
+
+      // Manifest updating shows soft reason on capture card while keeping OCR recommended
+      captureStore.manifestStatus = "updating"
+      captureStore.manifestStatusMessage = "版本适配中"
+      await flushPromises()
+      expect(capCard.classes()).not.toContain("empty-mode-card--recommended")
+      expect(ocrCard.classes()).toContain("empty-mode-card--recommended")
+      expect(wrapper.get('[data-testid="empty-capture-soft-reason"]').text()).toContain("版本适配中")
+
+      // Background active badge appears on single primary toolbar button
+      captureStore.setStatus("waiting_login")
+      await flushPromises()
+      expect(wrapper.get('[data-testid="game-import-status-badge"]').text()).toBe("抓包等待中")
+      captureStore.resetForTest()
+      wrapper.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("renders concise game instance ID and packet-capture tag instead of internal snapshot-disc IDs", async () => {
+    const wrapper = await mountView(false, false, true)
+    const inventoryStore = useInventoryStore()
+    inventoryStore.store = normalizeInventoryStore({
+      version: 1,
+      currentOwnerId: "default",
+      owners: [{ id: "default", label: "主账号" }],
+      driveDiscs: [
+        driveDisc(1, {
+          id: "snapshot-disc:account-1796831645193:561",
+          source: { type: "account-snapshot", sourceName: "zzz-packet-capture", sourceKind: "packet-capture", instanceUid: "561" },
+          provenance: {
+            version: 1,
+            accountSnapshot: {
+              sourceName: "zzz-packet-capture",
+              sourceKind: "packet-capture",
+              instanceUid: "561",
+              importedAt: "2026-12-09T00:00:00.000Z",
+            },
+          },
+        }),
+      ],
+      driveDiscLoadouts: [],
+      imports: [],
+    })
+    await flushPromises()
+
+    const row = wrapper.get("tbody tr")
+    expect(row.text()).toContain("#561")
+    expect(row.text()).toContain("抓包")
+    expect(row.text()).not.toContain("快照")
+    expect(row.text()).not.toContain("snapshot-disc:")
+    wrapper.unmount()
   })
 })

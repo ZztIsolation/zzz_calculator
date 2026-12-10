@@ -318,6 +318,13 @@ watch(() => props.initialText, value => {
           </div>
 
           <NAlert
+            v-if="preview.uidMismatch"
+            type="warning"
+            title="检测到游戏 UID 与当前账号历史不一致"
+          >
+            本次快照的游戏 UID 为 {{ preview.uidMismatch.incomingUid }}，当前账号此前关联过 UID {{ preview.uidMismatch.existingUids.join("、") }}，请确认未选错账号后再确认导入。
+          </NAlert>
+          <NAlert
             v-if="skippedAgents.length"
             type="warning"
             :title="`以下 ${skippedAgents.length} 个角色暂未收录，已自动跳过：${skippedAgents.map(a => `${a.name}（${a.reason}）`).join('、')}`"

@@ -562,4 +562,414 @@ for (const [bad, pattern] of badPayloads) {
   assert.throws(() => parseAccountSnapshot(bad, { gameIdIndex: index }), pattern)
 }
 
-console.log("account-snapshot-import.test.js: all assertions passed")
+// 9. O(N) prebuilt index performance & exact match priority equivalence on 2000 discs
+const largeCount = 2000
+const existingLargeDiscs = []
+const incomingLargeDiscs = []
+const equipIds = [34241, 34242, 34243, 34444, 34445, 34446]
+const mainSpecBySlot = {
+  1: { propertyId: 11103, stat: "hpFlat", mode: "flat", label: "生命值", value: 2200 },
+  2: { propertyId: 12103, stat: "atkFlat", mode: "flat", label: "攻击力", value: 316 },
+  3: { propertyId: 13103, stat: "defFlat", mode: "flat", label: "防御力", value: 184 },
+  4: { propertyId: 20103, stat: "critRate", mode: "pct", label: "暴击率", value: 24 },
+  5: { propertyId: 12102, stat: "atkPct", mode: "pct", label: "攻击力百分比", value: 30 },
+  6: { propertyId: 12102, stat: "atkPct", mode: "pct", label: "攻击力百分比", value: 30 },
+}
+for (let i = 0; i < largeCount; i += 1) {
+  const equipId = equipIds[i % equipIds.length]
+  const slot = equipId % 10
+  const main = mainSpecBySlot[slot]
+  const isRose = equipId < 34400
+  const setId = isRose ? "zzz_wiki_2121" : "bloodwing_nocturne"
+  const gameSetId = isRose ? 34200 : 34400
+  const setName = isRose ? "荆棘玫瑰" : "赤翼夜曲"
+  if (i < 800) {
+    // Matched by accountSnapshot.instanceUid (upgraded level 12 -> 15)
+    existingLargeDiscs.push({
+      id: `snapshot-disc:default:uid-${i}`,
+      ownerId: "default",
+      setId,
+      gameSetId,
+      setName,
+      partition: slot,
+      rarity: "S",
+      level: 12,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      locked: false,
+      mainStat: { stat: main.stat, value: main.value, mode: main.mode, label: main.label, propertyId: main.propertyId },
+      subStats: [
+        { stat: "critRate", value: 2.4, mode: "pct", label: "暴击率", propertyId: 20103 },
+        { stat: "critDmg", value: 4.8, mode: "pct", label: "暴击伤害", propertyId: 21103 },
+      ],
+      provenance: { version: 1, accountSnapshot: { instanceUid: `uid-${i}`, accountUid: "1302309616" } },
+    })
+    incomingLargeDiscs.push({
+      id: `inc-${i}`,
+      uid: `uid-${i}`,
+      equipmentId: equipId,
+      level: 15,
+      mainStat: { propertyId: main.propertyId, value: main.value },
+      subStats: [{ propertyId: 20103, value: 2.4 }, { propertyId: 21103, value: 4.8 }],
+    })
+  } else if (i < 1200) {
+    // Matched by enkaZzz.equipmentUid (unchanged)
+    existingLargeDiscs.push({
+      id: `enka-zzz:1302309616:uid-${i}`,
+      ownerId: "default",
+      setId,
+      gameSetId,
+      setName,
+      partition: slot,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      locked: false,
+      mainStat: { stat: main.stat, value: main.value, mode: main.mode, label: main.label, propertyId: main.propertyId },
+      subStats: [
+        { stat: "critRate", value: 4.8, mode: "pct", label: "暴击率", propertyId: 20103 },
+        { stat: "critDmg", value: 9.6, mode: "pct", label: "暴击伤害", propertyId: 21103 },
+      ],
+      provenance: { version: 1, enkaZzz: { uid: "1302309616", equipmentUid: `uid-${i}` } },
+    })
+    incomingLargeDiscs.push({
+      id: `inc-${i}`,
+      uid: `uid-${i}`,
+      equipmentId: equipId,
+      level: 15,
+      locked: false,
+      mainStat: { propertyId: main.propertyId, value: main.value },
+      subStats: [{ propertyId: 20103, value: 4.8 }, { propertyId: 21103, value: 9.6 }],
+    })
+  } else if (i < 1800) {
+    // Identical contentFingerprint pool (600 duplicate discs, no uid -> must consume in order without collisions)
+    existingLargeDiscs.push({
+      id: `dup-fp-existing-${i}`,
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      gameSetId: 34200,
+      setName: "荆棘玫瑰",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      locked: false,
+      mainStat: { stat: "hpFlat", value: 2200, mode: "flat", label: "生命值", propertyId: 11103 },
+      subStats: [
+        { stat: "critRate", value: 4.8, mode: "pct", label: "暴击率", propertyId: 20103 },
+        { stat: "atkPct", value: 3, mode: "pct", label: "攻击力百分比", propertyId: 12102 },
+      ],
+    })
+    incomingLargeDiscs.push({
+      id: `inc-${i}`,
+      equipmentId: 34241,
+      level: 15,
+      mainStat: { propertyId: 11103, value: 2200 },
+      subStats: [{ propertyId: 20103, value: 4.8 }, { propertyId: 12102, value: 3 }],
+    })
+  } else {
+    // 200 removed existing discs + 200 brand-new incoming discs
+    existingLargeDiscs.push({
+      id: `stale-existing-${i}`,
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      gameSetId: 34200,
+      setName: "荆棘玫瑰",
+      partition: 2,
+      rarity: "S",
+      level: 3,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      mainStat: { stat: "atkFlat", value: 100, mode: "flat", label: "攻击力", propertyId: 12103 },
+      subStats: [{ stat: "defFlat", value: 15, mode: "flat", label: "防御力", propertyId: 13103 }],
+    })
+    incomingLargeDiscs.push({
+      id: `brand-new-${i}`,
+      uid: `new-uid-${i}`,
+      equipmentId: equipId,
+      level: 15,
+      mainStat: { propertyId: main.propertyId, value: main.value },
+      subStats: [{ propertyId: 20103, value: 7.2 }, { propertyId: 21103, value: 14.4 }],
+    })
+  }
+}
+
+const largeStore = {
+  ...createEmptyInventoryStore(),
+  driveDiscs: existingLargeDiscs,
+}
+const perfStart = performance.now()
+const largePlan = buildAccountSnapshotImportPlan({
+  store: largeStore,
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-09T12:00:00.000Z",
+    source: { name: "zzz-packet-capture", version: "1.4.0", kind: "packet-capture" },
+    account: { uid: "1302309616" },
+    driveDiscs: incomingLargeDiscs,
+  },
+  catalog,
+  removeMissing: true,
+})
+const perfElapsedMs = performance.now() - perfStart
+assert.equal(largePlan.preview.driveDiscs.summary.updated, 800, "all 800 snapshot-uid discs updated in-place")
+assert.equal(largePlan.preview.driveDiscs.summary.skipped, 1000, "400 enka-uid + 600 duplicate fingerprint discs matched without changes")
+assert.equal(largePlan.preview.driveDiscs.summary.added, 200, "200 brand-new discs added")
+assert.equal(largePlan.preview.driveDiscs.summary.removed, 200, "200 missing discs removed")
+assert.equal(largePlan.nextStore.driveDiscs.length, 2000)
+assert.ok(perfElapsedMs < 5000, `2000-disc O(N) reconcile took ${perfElapsedMs.toFixed(1)}ms, expected < 5000ms`)
+
+// Verify instanceUid priority beats contentFingerprint when both exist in ownerDiscs
+const priorityStore = {
+  ...createEmptyInventoryStore(),
+  driveDiscs: [
+    {
+      id: "fp-first",
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      setName: "荆棘玫瑰",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "critRate", value: 7.2 }],
+    },
+    {
+      id: "enka-second",
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      setName: "荆棘玫瑰",
+      partition: 1,
+      rarity: "S",
+      level: 0,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      mainStat: { stat: "hpFlat", value: 550 },
+      subStats: [{ stat: "critRate", value: 2.4 }],
+      provenance: { version: 1, enkaZzz: { uid: "1302309616", equipmentUid: "prio-uid-1" } },
+    },
+    {
+      id: "snap-third",
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      setName: "荆棘玫瑰",
+      partition: 1,
+      rarity: "S",
+      level: 0,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      mainStat: { stat: "hpFlat", value: 550 },
+      subStats: [{ stat: "critRate", value: 2.4 }],
+      provenance: { version: 1, accountSnapshot: { instanceUid: "prio-uid-1", accountUid: "1302309616" } },
+    },
+  ],
+}
+const priorityPlan = buildAccountSnapshotImportPlan({
+  store: priorityStore,
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    account: { uid: "1302309616" },
+    driveDiscs: [{
+      id: "prio-inc",
+      uid: "prio-uid-1",
+      equipmentId: 34241,
+      level: 15,
+      mainStat: { propertyId: 11103, value: 2200 },
+      subStats: [{ propertyId: 20103, value: 7.2 }],
+    }],
+  },
+  catalog,
+})
+const upgradedPriority = priorityPlan.nextStore.driveDiscs.find(d => d.id === "snap-third")
+assert.equal(upgradedPriority.level, 15, "accountSnapshot instanceUid must take precedence over enkaZzz uid and contentFingerprint")
+assert.equal(priorityPlan.nextStore.driveDiscs.find(d => d.id === "enka-second").level, 0)
+
+// 10. Packet-capture anti-backflow & empty-overwrite guards
+assert.throws(
+  () => buildAccountSnapshotImportPlan({
+    store: firstPlan.nextStore,
+    buildSelection: firstPlan.nextBuildSelection,
+    legacySelection: firstPlan.nextLegacySelection,
+    ownerId: "default",
+    input: {
+      format: ACCOUNT_SNAPSHOT_FORMAT,
+      version: ACCOUNT_SNAPSHOT_VERSION,
+      exportedAt: "2026-12-06T12:05:00.000Z",
+      source: { name: "zzz-packet-capture", kind: "packet-capture" },
+      driveDiscs: [],
+    },
+    catalog,
+    removeMissing: true,
+  }),
+  error => error.code === "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED",
+  "empty packet-capture snapshot must never wipe discs when removeMissing=true",
+)
+
+// Stale packet-capture snapshot strictly earlier than recorded exportedAt (2026-12-06T12:00:00.000Z) must be rejected
+assert.throws(
+  () => buildAccountSnapshotImportPlan({
+    store: firstPlan.nextStore,
+    buildSelection: firstPlan.nextBuildSelection,
+    legacySelection: firstPlan.nextLegacySelection,
+    ownerId: "default",
+    input: {
+      format: ACCOUNT_SNAPSHOT_FORMAT,
+      version: ACCOUNT_SNAPSHOT_VERSION,
+      exportedAt: "2026-12-06T11:59:59.000Z",
+      source: { name: "zzz-packet-capture", kind: "packet-capture" },
+      driveDiscs: [{
+        id: "stale-d1",
+        uid: "90001",
+        equipmentId: 34241,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      }],
+    },
+    catalog,
+    removeMissing: true,
+  }),
+  error => error.code === "PACKET_CAPTURE_STALE_SNAPSHOT",
+  "stale packet-capture snapshot must be rejected when removeMissing=true",
+)
+
+// Equal or newer exportedAt with removeMissing=true must succeed, and other accounts are isolated
+const newerCapturePlan = buildAccountSnapshotImportPlan({
+  store: firstPlan.nextStore,
+  buildSelection: firstPlan.nextBuildSelection,
+  legacySelection: firstPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-06T12:00:00.000Z",
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [{
+      id: "same-time-d1",
+      uid: "90001",
+      equipmentId: 34241,
+      level: 15,
+      mainStat: { propertyId: 11103, value: 2200 },
+      subStats: [{ propertyId: 20103, value: 7.2 }, { propertyId: 21103, value: 14.4 }],
+    }],
+  },
+  catalog,
+  removeMissing: true,
+})
+assert.equal(newerCapturePlan.nextStore.driveDiscs.length, 1)
+
+// Non-overwrite (merge) mode is allowed even with empty driveDiscs
+const mergeEmptyCapturePlan = buildAccountSnapshotImportPlan({
+  store: firstPlan.nextStore,
+  buildSelection: firstPlan.nextBuildSelection,
+  legacySelection: firstPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-06T11:00:00.000Z",
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [],
+  },
+  catalog,
+  removeMissing: false,
+})
+assert.equal(mergeEmptyCapturePlan.hasChanges, false)
+
+// 10. Multi-account UID mismatch detection (Enka binding / previous capture UID) & manual disc removal warning
+const storeWithEnkaAndManual = {
+  ...firstPlan.nextStore,
+  enkaImportState: {
+    version: 1,
+    byOwner: {
+      default: { binding: { uid: "1302309616" } },
+    },
+  },
+  driveDiscs: [
+    ...firstPlan.nextStore.driveDiscs,
+    {
+      id: "disc-manual-keep-check",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 6,
+      rarity: "S",
+      level: 15,
+      mainStat: { stat: "atkPct", value: 30 },
+      subStats: [{ stat: "critRate", value: 4.8 }],
+      source: { type: "manual" },
+      provenance: { version: 1, manual: { lastEditedAt: "2026-12-06T12:00:00.000Z" } },
+    },
+  ],
+}
+const mismatchPlan = buildAccountSnapshotImportPlan({
+  store: storeWithEnkaAndManual,
+  buildSelection: firstPlan.nextBuildSelection,
+  legacySelection: firstPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-06T13:00:00.000Z",
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    account: { uid: "1399999999" },
+    driveDiscs: [{
+      id: "alt-uid-d1",
+      uid: "88888",
+      equipmentId: 34241,
+      level: 15,
+      mainStat: { propertyId: 11103, value: 2200 },
+      subStats: [{ propertyId: 20103, value: 4.8 }],
+    }],
+  },
+  catalog,
+  removeMissing: true,
+})
+assert.ok(mismatchPlan.preview.uidMismatch, "must flag UID mismatch when incoming UID differs from Enka/historical UID")
+assert.equal(mismatchPlan.preview.uidMismatch.incomingUid, "1399999999")
+assert.equal(mismatchPlan.preview.uidMismatch.enkaUid, "1302309616")
+assert.ok(mismatchPlan.preview.uidMismatch.existingUids.includes("1302309616"))
+assert.ok(
+  mismatchPlan.preview.warnings.some(w => w.includes("手动录入的驱动盘")),
+  "must warn when overwrite mode removes manual discs",
+)
+
+// Same UID produces no uidMismatch
+const sameUidPlan = buildAccountSnapshotImportPlan({
+  store: storeWithEnkaAndManual,
+  buildSelection: firstPlan.nextBuildSelection,
+  legacySelection: firstPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-06T13:00:00.000Z",
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    account: { uid: "1302309616" },
+    driveDiscs: [{
+      id: "same-uid-d1",
+      uid: "90001",
+      equipmentId: 34241,
+      level: 15,
+      mainStat: { propertyId: 11103, value: 2200 },
+      subStats: [{ propertyId: 20103, value: 7.2 }],
+    }],
+  },
+  catalog,
+  removeMissing: false,
+})
+assert.equal(sameUidPlan.preview.uidMismatch, null)
+
+console.log(`account-snapshot-import.test.js: all assertions passed (2000-disc reconcile: ${perfElapsedMs.toFixed(1)}ms)`)

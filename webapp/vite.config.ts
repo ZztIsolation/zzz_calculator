@@ -38,6 +38,7 @@ function scannerManifestPlugin() {
       const targetDir = path.join(pagesDir, "downloads", "zzz-scanner")
       mkdirSync(targetDir, { recursive: true })
       copyFileSync(path.join(rootDir, "config", "scanner-manifest.json"), path.join(targetDir, "manifest.json"))
+      copyFileSync(path.join(rootDir, "config", "capture-manifest.json"), path.join(targetDir, "capture-manifest.json"))
     },
   }
 }

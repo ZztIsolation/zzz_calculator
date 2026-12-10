@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   recoverPendingEnkaImport: vi.fn(async () => "none"),
   undoLastEnkaImport: vi.fn(async () => {}),
   hasCommittedEnkaUndo: vi.fn(async () => false),
+  packetCaptureUiEnabled: false,
+  packetCaptureBadge: "",
 }))
 
 vi.mock("naive-ui", async importOriginal => ({
@@ -44,6 +46,17 @@ vi.mock("@/stores/catalog", () => ({
 }))
 vi.mock("@/stores/build", () => ({ useBuildStore: () => ({ initialize: mocks.buildInitialize }) }))
 vi.mock("@/stores/inventory", () => ({ useInventoryStore: () => ({ load: mocks.inventoryLoad, loadouts: [], error: "" }) }))
+vi.mock("@/stores/app-config", () => ({
+  useAppConfigStore: () => ({
+    get packetCaptureUiEnabled() { return mocks.packetCaptureUiEnabled },
+    get config() { return { packetCaptureUiEnabled: mocks.packetCaptureUiEnabled } },
+  }),
+}))
+vi.mock("@/stores/packet-capture", () => ({
+  usePacketCaptureStore: () => ({
+    get backgroundBadgeText() { return mocks.packetCaptureBadge },
+  }),
+}))
 vi.mock("@/stores/account", async () => {
   const { reactive } = await import("vue")
   const store: any = reactive({
@@ -134,6 +147,12 @@ function mountView() {
         NTag: PassStub,
         Tag: PassStub,
         RouterLink: { template: `<a><slot/></a>` },
+        GameImportModal: defineComponent({
+          name: "GameImportModal",
+          props: { show: Boolean, initialTab: String, initialScope: String },
+          emits: ["update:show", "imported"],
+          template: `<div v-if="show" data-testid="game-import-modal-stub" :data-tab="initialTab" :data-scope="initialScope" />`,
+        }),
       },
     },
   })
@@ -282,6 +301,8 @@ beforeEach(() => {
   mocks.applyPlannedEnkaRebind.mockResolvedValue({ transactionId: "tx-rebind" })
   mocks.recoverPendingEnkaImport.mockResolvedValue("none")
   mocks.hasCommittedEnkaUndo.mockResolvedValue(false)
+  mocks.packetCaptureUiEnabled = false
+  mocks.packetCaptureBadge = ""
 })
 
 describe("ImportView", () => {
@@ -1121,5 +1142,24 @@ describe("ImportView", () => {
     expect(mocks.currentEnkaBinding).toHaveBeenCalledOnce()
     expect(mocks.hasCommittedEnkaUndo).toHaveBeenLastCalledWith("default")
     expect(wrapper.text()).not.toContain("撤销上次导入")
+  })
+
+  it("hides packet-capture banner when packetCaptureUiEnabled is false and opens unified modal preset to full_account when true", async () => {
+    mocks.packetCaptureUiEnabled = false
+    const disabledWrapper = mountView()
+    await flushPromises()
+    expect(disabledWrapper.find('[data-testid="import-packet-capture-banner"]').exists()).toBe(false)
+    disabledWrapper.unmount()
+
+    mocks.packetCaptureUiEnabled = true
+    const enabledWrapper = mountView()
+    await flushPromises()
+    expect(enabledWrapper.find('[data-testid="import-packet-capture-banner"]').text()).toContain("PC 端抓包读取全账号")
+    await enabledWrapper.get('[data-testid="import-open-packet-capture-btn"]').trigger("click")
+    await flushPromises()
+    const modal = enabledWrapper.get('[data-testid="game-import-modal-stub"]')
+    expect(modal.attributes("data-tab")).toBe("capture")
+    expect(modal.attributes("data-scope")).toBe("full_account")
+    enabledWrapper.unmount()
   })
 })

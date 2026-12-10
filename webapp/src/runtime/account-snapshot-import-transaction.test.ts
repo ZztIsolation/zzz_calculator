@@ -43,6 +43,7 @@ vi.mock("@runtime/build-storage", () => ({
 
 import {
   applyAccountSnapshotImportPlan,
+  computeSnapshotSha256,
   exportCurrentAccountSnapshot,
   planAccountSnapshotImport,
 } from "@runtime/account-snapshot-import-transaction"
@@ -277,5 +278,115 @@ describe("account-snapshot-import-transaction", () => {
     await applyAccountSnapshotImportPlan(reimportPlan)
     expect(memory.buildSelection.byOwner.default.byAgent.soldier_11.potentialLevel).toBe(4)
     expect(memory.buildSelection.byOwner.default.byAgent.soldier_11.cinemaLevel).toBe(3)
+  })
+
+  it("enforces idempotent capture receipts across duplicate submits and page reloads without re-writing storage", async () => {
+    const sha256 = await computeSnapshotSha256(sampleSnapshot)
+    const captureReceipt = {
+      captureTaskId: "cap-task-01",
+      snapshotSeq: 1,
+      snapshotSha256: sha256,
+    }
+    const timestampedSnapshot = {
+      ...sampleSnapshot,
+      exportedAt: "2026-12-09T12:00:00.000Z",
+    }
+
+    const plan = await planAccountSnapshotImport({
+      input: timestampedSnapshot,
+      catalog: mockCatalog,
+      requireCurrentOwner: true,
+      captureReceipt,
+      now: new Date("2026-12-09T12:00:05.000Z"),
+    })
+    const firstCommit = await applyAccountSnapshotImportPlan(plan)
+    expect(firstCommit.isNoop).toBe(false)
+    expect(firstCommit.idempotent).toBe(false)
+    expect(firstCommit.receipt).toMatchObject({
+      captureTaskId: "cap-task-01",
+      snapshotSeq: 1,
+      snapshotSha256: sha256,
+    })
+
+    const saveCountAfterFirst = memory.storeSaveCall
+
+    // Duplicate click / reconnect re-submitting the exact same frozen plan
+    const duplicateCommit = await applyAccountSnapshotImportPlan(plan)
+    expect(duplicateCommit.isNoop).toBe(true)
+    expect(duplicateCommit.idempotent).toBe(true)
+    expect(memory.storeSaveCall).toBe(saveCountAfterFirst)
+
+    // Simulated reload: re-plan + apply with the same taskId + seq + sha256
+    const reloadedPlan = await planAccountSnapshotImport({
+      input: timestampedSnapshot,
+      catalog: mockCatalog,
+      requireCurrentOwner: true,
+      captureReceipt,
+    })
+    expect(reloadedPlan.idempotentReplay).toBe(true)
+    const reloadedCommit = await applyAccountSnapshotImportPlan(reloadedPlan)
+    expect(reloadedCommit.isNoop).toBe(true)
+    expect(reloadedCommit.idempotent).toBe(true)
+    expect(memory.storeSaveCall).toBe(saveCountAfterFirst)
+
+    // Transactional undo still works cleanly after a capture-receipt commit
+    const undoPlan = await previewLastDriveDiscImportUndo(ownerId)
+    await commitDriveDiscImportPlan(undoPlan)
+    expect(memory.store.driveDiscs).toHaveLength(0)
+  })
+
+  it("rejects capture receipt digest mismatch for the same captureTaskId and snapshotSeq", async () => {
+    const firstReceipt = {
+      captureTaskId: "cap-task-02",
+      snapshotSeq: 3,
+      snapshotSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    }
+    const plan = await planAccountSnapshotImport({
+      input: sampleSnapshot,
+      catalog: mockCatalog,
+      captureReceipt: firstReceipt,
+    })
+    await applyAccountSnapshotImportPlan(plan)
+
+    const tamperedReceipt = {
+      captureTaskId: "cap-task-02",
+      snapshotSeq: 3,
+      snapshotSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    }
+
+    await expect(planAccountSnapshotImport({
+      input: sampleSnapshot,
+      catalog: mockCatalog,
+      captureReceipt: tamperedReceipt,
+    })).rejects.toMatchObject({ code: "CAPTURE_RECEIPT_DIGEST_MISMATCH" })
+
+    await expect(applyAccountSnapshotImportPlan(plan, {
+      captureReceipt: tamperedReceipt,
+    })).rejects.toMatchObject({ code: "CAPTURE_RECEIPT_DIGEST_MISMATCH" })
+  })
+
+  it("validates owner existence and currentOwnerId inside the lock when requireCurrentOwner is true", async () => {
+    memory.store.owners.push({ id: "alt", label: "小号" })
+
+    const plan = await planAccountSnapshotImport({
+      input: sampleSnapshot,
+      catalog: mockCatalog,
+      ownerId: "default",
+      requireCurrentOwner: true,
+    })
+
+    // User switches current account before commit completes
+    memory.store.currentOwnerId = "alt"
+    await expect(applyAccountSnapshotImportPlan(plan)).rejects.toMatchObject({
+      code: "CURRENT_OWNER_MISMATCH",
+    })
+    expect(memory.store.driveDiscs).toHaveLength(0)
+
+    // Target account is deleted before commit completes
+    memory.store.owners = [{ id: "alt", label: "小号" }]
+    await expect(applyAccountSnapshotImportPlan(plan)).rejects.toMatchObject({
+      code: "TARGET_OWNER_MISSING",
+    })
+    expect(memory.store.driveDiscs).toHaveLength(0)
   })
 })

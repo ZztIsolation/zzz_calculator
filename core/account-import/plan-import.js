@@ -81,29 +81,103 @@ function sameAccountUidCompatible(leftUid, rightUid) {
   return !left || !right || left === right
 }
 
-function findExistingByInstanceUid(ownerDiscs, consumedIds, instanceUid, accountUid) {
-  if (!instanceUid) return null
-  const uidText = String(instanceUid)
-  const snapshotMatch = ownerDiscs.find(disc => (
-    !consumedIds.has(disc.id)
-    && String(disc?.provenance?.accountSnapshot?.instanceUid ?? "") === uidText
-    && sameAccountUidCompatible(disc?.provenance?.accountSnapshot?.accountUid, accountUid)
-  ))
-  if (snapshotMatch) return snapshotMatch
-
-  return ownerDiscs.find(disc => (
-    !consumedIds.has(disc.id)
-    && String(disc?.provenance?.enkaZzz?.equipmentUid ?? "") === uidText
-    && sameAccountUidCompatible(disc?.provenance?.enkaZzz?.uid, accountUid)
-  )) ?? null
+function appendToBucket(map, key, disc) {
+  let bucket = map.get(key)
+  if (!bucket) {
+    bucket = { discs: [], cursor: 0 }
+    map.set(key, bucket)
+  }
+  bucket.discs.push(disc)
 }
 
-function findExistingByContentFingerprint(ownerDiscs, consumedIds, candidate) {
-  return ownerDiscs.find(disc => (
-    !consumedIds.has(disc.id)
-    && disc.contentFingerprint
-    && disc.contentFingerprint === candidate.contentFingerprint
-  )) ?? null
+function createExistingDiscIndex(ownerDiscs, accountUid) {
+  const bySnapshotUid = new Map()
+  const byEnkaUid = new Map()
+  const byFingerprint = new Map()
+
+  for (const disc of ownerDiscs) {
+    const snapshotUid = String(disc?.provenance?.accountSnapshot?.instanceUid ?? "")
+    if (snapshotUid && sameAccountUidCompatible(disc?.provenance?.accountSnapshot?.accountUid, accountUid)) {
+      appendToBucket(bySnapshotUid, snapshotUid, disc)
+    }
+    const enkaUid = String(disc?.provenance?.enkaZzz?.equipmentUid ?? "")
+    if (enkaUid && sameAccountUidCompatible(disc?.provenance?.enkaZzz?.uid, accountUid)) {
+      appendToBucket(byEnkaUid, enkaUid, disc)
+    }
+    const fingerprint = disc?.contentFingerprint
+    if (fingerprint) {
+      appendToBucket(byFingerprint, fingerprint, disc)
+    }
+  }
+
+  return { bySnapshotUid, byEnkaUid, byFingerprint }
+}
+
+function takeFirstUnconsumed(bucket, consumedIds) {
+  if (!bucket) return null
+  while (bucket.cursor < bucket.discs.length && consumedIds.has(bucket.discs[bucket.cursor].id)) {
+    bucket.cursor += 1
+  }
+  return bucket.cursor < bucket.discs.length ? bucket.discs[bucket.cursor] : null
+}
+
+function findExistingByInstanceUid(index, consumedIds, instanceUid) {
+  if (!instanceUid) return null
+  const uidText = String(instanceUid)
+  return takeFirstUnconsumed(index.bySnapshotUid.get(uidText), consumedIds)
+    ?? takeFirstUnconsumed(index.byEnkaUid.get(uidText), consumedIds)
+}
+
+function findExistingByContentFingerprint(index, consumedIds, candidate) {
+  if (!candidate?.contentFingerprint) return null
+  return takeFirstUnconsumed(index.byFingerprint.get(candidate.contentFingerprint), consumedIds)
+}
+
+export function latestPacketCaptureWatermark(store, ownerId) {
+  let latestMs = null
+  let latestIso = null
+  const consider = value => {
+    if (value == null || String(value).trim() === "") return
+    const iso = String(value).trim()
+    const parsedMs = Date.parse(iso)
+    if (!Number.isFinite(parsedMs)) return
+    if (latestMs === null || parsedMs > latestMs) {
+      latestMs = parsedMs
+      latestIso = iso
+    }
+  }
+
+  for (const record of store?.imports ?? []) {
+    if (String(record?.ownerId ?? "default") !== ownerId) continue
+    if (record?.sourceKind !== "packet-capture") continue
+    consider(record?.exportedAt)
+  }
+
+  const ownerImportState = store?.driveDiscImportState?.byOwner?.[ownerId]
+  consider(ownerImportState?.packetCaptureWatermark?.exportedAt)
+  consider(ownerImportState?.lastPacketCaptureExportedAt)
+
+  return latestMs === null ? null : { ms: latestMs, exportedAt: latestIso }
+}
+
+function assertSafePacketCaptureOverwrite({ store, ownerId, mapped, shouldImportDriveDiscs, removeMissing }) {
+  if (mapped?.source?.kind !== "packet-capture" || !removeMissing) return
+  if (shouldImportDriveDiscs && mapped.mappedDriveDiscs.length === 0) {
+    const error = new Error("抓包快照不包含任何驱动盘，已拒绝执行覆盖清空，避免误删当前账号库存。")
+    error.code = "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED"
+    throw error
+  }
+  const watermark = latestPacketCaptureWatermark(store, ownerId)
+  if (!watermark) return
+  const incomingIso = mapped?.exportedAt ? String(mapped.exportedAt).trim() : ""
+  const incomingMs = incomingIso ? Date.parse(incomingIso) : NaN
+  if (Number.isFinite(incomingMs) && incomingMs < watermark.ms) {
+    const error = new Error(
+      `检测到旧抓包快照（${incomingIso} 早于当前账号已入库抓包时间 ${watermark.exportedAt}），已拒绝覆盖写入以防数据倒灌。`,
+    )
+    error.code = "PACKET_CAPTURE_STALE_SNAPSHOT"
+    throw error
+  }
 }
 
 function materialDiscState(disc) {
@@ -168,6 +242,7 @@ function reconcileDriveDiscs({
   const usedNewIds = new Set(ownerDiscs.map(disc => String(disc.id)))
   const refToStoredDiscId = new Map()
   const stats = { added: 0, updated: 0, skipped: 0, removed: 0 }
+  const existingIndex = createExistingDiscIndex(ownerDiscs, accountUid)
 
   for (const mappedDisc of mappedDriveDiscs) {
     const candidate = buildDiscCandidate(mappedDisc, {
@@ -179,8 +254,8 @@ function reconcileDriveDiscs({
       gameIdIndex,
     })
 
-    const matched = findExistingByInstanceUid(ownerDiscs, consumedIds, mappedDisc.uid, accountUid)
-      ?? findExistingByContentFingerprint(ownerDiscs, consumedIds, candidate)
+    const matched = findExistingByInstanceUid(existingIndex, consumedIds, mappedDisc.uid)
+      ?? findExistingByContentFingerprint(existingIndex, consumedIds, candidate)
 
     if (matched) {
       consumedIds.add(matched.id)
@@ -233,6 +308,37 @@ function reconcileDriveDiscs({
   }
 }
 
+function detectOwnerUidMismatch(store, ownerId, ownerDiscs, incomingUid) {
+  const incoming = String(incomingUid ?? "").trim()
+  if (!incoming) return null
+
+  const enkaUid = String(store?.enkaImportState?.byOwner?.[ownerId]?.binding?.uid ?? "").trim() || null
+  const knownUids = new Set()
+  if (enkaUid) knownUids.add(enkaUid)
+
+  for (const record of store?.imports ?? []) {
+    if (String(record?.ownerId ?? "default") !== ownerId) continue
+    const uid = String(record?.sourceAccountUid ?? "").trim()
+    if (uid) knownUids.add(uid)
+  }
+
+  for (const disc of ownerDiscs ?? []) {
+    const snapUid = String(disc?.provenance?.accountSnapshot?.accountUid ?? "").trim()
+    if (snapUid) knownUids.add(snapUid)
+    const discEnkaUid = String(disc?.provenance?.enkaZzz?.uid ?? "").trim()
+    if (discEnkaUid) knownUids.add(discEnkaUid)
+  }
+
+  const conflictingUids = [...knownUids].filter(uid => uid !== incoming)
+  if (!conflictingUids.length) return null
+
+  return {
+    incomingUid: incoming,
+    existingUids: conflictingUids,
+    enkaUid: enkaUid && enkaUid !== incoming ? enkaUid : null,
+  }
+}
+
 function summarizeLoadoutSlots(idsBySlot) {
   const count = Object.values(idsBySlot ?? {}).filter(Boolean).length
   return count ? `${count}/6 个驱动盘` : "未装备"
@@ -273,6 +379,13 @@ export function buildAccountSnapshotImportPlan({
     : mapped.mappedAgents
 
   const shouldImportDriveDiscs = Boolean(includeDriveDiscs && mapped.hasDriveDiscs)
+  assertSafePacketCaptureOverwrite({
+    store: normalizedStore,
+    ownerId: targetOwnerId,
+    mapped,
+    shouldImportDriveDiscs,
+    removeMissing: Boolean(removeMissing),
+  })
   const ownerDiscs = (normalizedStore.driveDiscs ?? []).filter(item => String(item?.ownerId ?? "default") === targetOwnerId)
   const otherOwnerDiscs = (normalizedStore.driveDiscs ?? []).filter(item => String(item?.ownerId ?? "default") !== targetOwnerId)
 
@@ -333,6 +446,17 @@ export function buildAccountSnapshotImportPlan({
 
   const currentOwnerDiscs = nextStoreBeforeAgents.driveDiscs
     .filter(item => String(item?.ownerId ?? "default") === targetOwnerId)
+  const currentOwnerDiscById = new Map(currentOwnerDiscs.map(disc => [String(disc.id), disc]))
+  const discsEquippedByAgent = new Map()
+  for (const disc of currentOwnerDiscs) {
+    if (!disc.equippedBy) continue
+    let equippedSet = discsEquippedByAgent.get(disc.equippedBy)
+    if (!equippedSet) {
+      equippedSet = new Set()
+      discsEquippedByAgent.set(disc.equippedBy, equippedSet)
+    }
+    equippedSet.add(disc)
+  }
   const currentOwnerLoadouts = nextStoreBeforeAgents.driveDiscLoadouts
     .filter(item => String(item?.ownerId ?? "default") === targetOwnerId)
   const loadoutById = new Map(currentOwnerLoadouts.map(item => [String(item.id), item]))
@@ -343,6 +467,34 @@ export function buildAccountSnapshotImportPlan({
   const updatedLegacyByAgent = {}
   const agentPreviews = []
   const warnings = [...mapped.warnings]
+  const uidMismatch = detectOwnerUidMismatch(
+    normalizedStore,
+    targetOwnerId,
+    ownerDiscs,
+    mapped.account?.uid ?? null,
+  )
+
+  if (removeMissing && deletedDriveDiscIds.length > 0) {
+    const deletedSet = new Set(deletedDriveDiscIds.map(String))
+    let deletedManualCount = 0
+    let deletedScannerOnlyCount = 0
+    for (const disc of ownerDiscs) {
+      if (!deletedSet.has(String(disc.id))) continue
+      const hasSnapshot = Boolean(disc?.provenance?.accountSnapshot)
+      const isManual = Boolean(disc?.provenance?.manual) || String(disc?.source?.type ?? "").toLowerCase() === "manual"
+      const isScanner = Boolean(disc?.provenance?.scanner) || ["zzz-scanner", "scanner"].includes(String(disc?.source?.type ?? "").toLowerCase())
+      if (isManual && !hasSnapshot) {
+        deletedManualCount += 1
+      } else if (isScanner && !hasSnapshot) {
+        deletedScannerOnlyCount += 1
+      }
+    }
+    if (deletedManualCount > 0) {
+      warnings.push(`本次「与游戏背包保持一致」将同时移除 ${deletedManualCount} 张手动录入的驱动盘，如需保留请切回「保留旧盘，只补新盘」。`)
+    } else if (deletedScannerOnlyCount > 0) {
+      warnings.push(`本次「与游戏背包保持一致」将同时清理 ${deletedScannerOnlyCount} 张旧屏幕扫描盘（如已强化升级或分解），确认后仍可一键撤销。`)
+    }
+  }
 
   for (const agent of activeAgents) {
     let driveResult = null
@@ -390,18 +542,34 @@ export function buildAccountSnapshotImportPlan({
           loadoutById.set(loadoutId, nextLoadout)
         }
 
-        // Update equippedBy on owner discs for this agent
+        // Update equippedBy on owner discs for this agent in O(slots)
         const nextEquippedSet = new Set(Object.values(resolvedSlots))
-        for (const disc of currentOwnerDiscs) {
-          if (nextEquippedSet.has(disc.id)) {
-            if (disc.equippedBy !== agent.agentId) {
-              disc.equippedBy = agent.agentId
+        const previouslyEquipped = discsEquippedByAgent.get(agent.agentId)
+        if (previouslyEquipped) {
+          for (const disc of [...previouslyEquipped]) {
+            if (!nextEquippedSet.has(disc.id)) {
+              disc.equippedBy = null
               disc.updatedAt = importedAt
+              previouslyEquipped.delete(disc)
             }
-          } else if (disc.equippedBy === agent.agentId) {
-            disc.equippedBy = null
+          }
+        }
+        let agentEquippedSet = discsEquippedByAgent.get(agent.agentId)
+        if (!agentEquippedSet) {
+          agentEquippedSet = new Set()
+          discsEquippedByAgent.set(agent.agentId, agentEquippedSet)
+        }
+        for (const discId of nextEquippedSet) {
+          const disc = currentOwnerDiscById.get(String(discId))
+          if (!disc) continue
+          if (disc.equippedBy !== agent.agentId) {
+            if (disc.equippedBy) {
+              discsEquippedByAgent.get(disc.equippedBy)?.delete(disc)
+            }
+            disc.equippedBy = agent.agentId
             disc.updatedAt = importedAt
           }
+          agentEquippedSet.add(disc)
         }
 
         driveResult = {
@@ -472,6 +640,7 @@ export function buildAccountSnapshotImportPlan({
     sourceName: mapped.source?.name ?? "external-snapshot",
     sourceKind: mapped.source?.kind ?? "exporter",
     sourceAccountUid: mapped.account?.uid ?? null,
+    ...(mapped.exportedAt ? { exportedAt: mapped.exportedAt } : {}),
     importedAt,
     itemCount: shouldImportDriveDiscs ? mapped.mappedDriveDiscs.length : 0,
     agentCount: activeAgents.length,
@@ -512,6 +681,7 @@ export function buildAccountSnapshotImportPlan({
       version: mapped.version,
       source: mapped.source,
       account: mapped.account,
+      uidMismatch,
       exportedAt: mapped.exportedAt,
       skillLevelMode: mapped.skillLevelMode,
       includeDriveDiscs: shouldImportDriveDiscs,
