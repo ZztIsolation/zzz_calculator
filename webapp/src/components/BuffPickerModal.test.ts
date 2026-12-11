@@ -2048,6 +2048,46 @@ describe("BuffPickerModal", () => {
     wrapper.unmount()
   })
 
+  it('supports packet-capture teammate sync without an Enka UID and labels imported source as 抓包导入', async () => {
+    const captureSources = {
+      ownerId: 'default',
+      uid: '',
+      configs: {},
+      loadouts: [],
+      discs: [],
+      history: {
+        slot_a: {
+          agentId: 'slot_a',
+          agentName: '队友甲',
+          ownerId: 'default',
+          sourceType: 'account-snapshot',
+          sourceKind: 'packet-capture',
+          uid: null,
+          completeness: 'full',
+          snapshot: { coreSkillLevel: 6, cinemaLevel: 2 },
+        },
+      },
+    }
+    const wrapper = mountModal({ meta: cinemaTeammateMeta(), teammateSources: captureSources })
+    await openTeammateTab(wrapper)
+
+    expect(wrapper.findAll('button').some(btn => btn.text().includes('从导入资料重新同步'))).toBe(true)
+    await teammateSlot(wrapper, 0).setValue('slot_a')
+    expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe('2')
+    expect(wrapper.text()).toContain('抓包导入')
+    expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
+    expect(selectedRow(wrapper, '影画二：进阶增益')).toBe(true)
+
+    // User manual override switches tag to 用户修改 and restores cleanly
+    await teammateCinema(wrapper, 0).setValue('0')
+    expect(wrapper.text()).toContain('用户修改')
+    const restoreBtn = wrapper.findAll('button').find(btn => btn.text().trim() === '恢复导入')
+    expect(restoreBtn).toBeDefined()
+    await restoreBtn!.trigger('click')
+    expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe('2')
+    wrapper.unmount()
+  })
+
   it("restores explicit slot order and manual overrides without replaying auto-selection on reopen or search", async () => {
     const state = { teammateSlots: [{ teammateId: "slot_b", cinemaLevel: 0 }, { teammateId: "slot_a", cinemaLevel: 2 }] }
     const wrapper = mountModal({ meta: cinemaTeammateMeta(), selectedIds: ["nonstandard_beta"], buffPickerState: state })

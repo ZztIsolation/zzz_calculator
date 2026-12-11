@@ -380,4 +380,34 @@ describe("GameImportModal", () => {
     expect(alert.text()).toContain("1399999999")
     expect(alert.text()).toContain("1302309616")
   })
+
+  it("displays teammate-only sync badge in preview when teammate-only agents are mapped", async () => {
+    const { wrapper, captureStore } = mountModal()
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      scope: "full_account",
+      status: "preview",
+      pendingSnapshot: { wEngines: [{ id: "we-1" }], agents: [] },
+      previewPlan: {
+        preview: {
+          driveDiscs: { currentCount: 10, nextCount: 12, summary: { added: 2, updated: 0, skipped: 10, removed: 0 } },
+          agents: [
+            { agentId: "soldier_11", agentName: "11号", teammateOnly: false, hasChanges: true },
+            { agentId: "yaojiayin", agentName: "耀嘉音", teammateOnly: true, hasChanges: true },
+            { agentId: "nicole", agentName: "妮可", teammateOnly: true, hasChanges: true },
+          ],
+          skippedAgents: [],
+          warnings: [],
+        },
+      },
+    })
+    await flushPromises()
+
+    const agentMetric = wrapper.get('[data-testid="preview-agents-metric"]')
+    expect(agentMetric.text()).toContain("含队友联动 2 个")
+    expect(agentMetric.text()).toContain("更新角色 3 个")
+  })
 })

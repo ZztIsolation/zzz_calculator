@@ -2,7 +2,15 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { buildMeta, calculateInCombatPanel, loadCalculatorContext } from '../../../backend/calculator.js'
-import { recordEnkaTeammateEdit, syncEnkaTeammates, teammateImportStatus, type TeammateSources } from './enkaTeammates'
+import {
+  hasImportedTeammateHistory,
+  recordEnkaTeammateEdit,
+  syncEnkaTeammates,
+  teammateImportStatus,
+  teammateRecordSourceLabel,
+  type TeammateSources,
+} from './enkaTeammates'
+import { mergeTeammateImportHistories } from '@runtime/enka-teammate-sources'
 import { teamWEngineBuffCandidates } from './combatBuffs'
 
 let meta: any
@@ -381,5 +389,83 @@ describe('Enka synchronization operations and calculation regressions', () => {
     const incomplete = sync(result, source)
     expect(incomplete.payload.runtimeInputs[buff.id].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(14)
     expect(incomplete.notices.some(text => text.includes('请核对'))).toBe(true)
+  })
+
+  it('auto-syncs packet-capture teammates without an Enka UID and applies mindscape, W-Engine refinement, and 4pc set', () => {
+    const captureSource: TeammateSources = {
+      ownerId: 'default',
+      uid: '',
+      configs: {},
+      loadouts: [{
+        id: 'snapshot-loadout:default:yaojiayin',
+        agentId: 'yaojiayin',
+        name: '导入配装 · 耀嘉音',
+        driveDiscIdsBySlot: { 1: 'c1', 2: 'c2', 3: 'c3', 4: 'c4' },
+      }],
+      discs: [1, 2, 3, 4].map(partition => ({ id: `c${partition}`, partition, setId: 'zzz_wiki_1001' })),
+      history: {
+        yaojiayin: {
+          agentId: 'yaojiayin',
+          agentName: '耀嘉音',
+          ownerId: 'default',
+          sourceType: 'account-snapshot',
+          sourceKind: 'packet-capture',
+          uid: null,
+          completeness: 'full',
+          lastImportedAt: '2026-12-10T10:00:00.000Z',
+          snapshot: {
+            cinemaLevel: 2,
+            coreSkillLevel: 6,
+            skillLevels: { special: 12 },
+            wEngine: { id: 'zzz_wiki_1107', name: '玲珑妆匣', level: 60, modificationLevel: 3 },
+            selectedLoadoutId: 'snapshot-loadout:default:yaojiayin',
+            driveDiscCount: 4,
+          },
+        },
+      },
+    }
+
+    expect(teammateImportStatus(captureSource, 'yaojiayin')).toBe('imported')
+    expect(teammateImportStatus({ ...captureSource, ownerId: 'other' }, 'yaojiayin')).toBe('missing')
+    expect(hasImportedTeammateHistory(captureSource)).toBe(true)
+    expect(teammateRecordSourceLabel(captureSource, 'yaojiayin')).toBe('抓包导入')
+
+    const initial = draft()
+    initial.buffPickerState.teammateSlots = [{ teammateId: 'yaojiayin', cinemaLevel: 0 }, null]
+    const synced = syncEnkaTeammates(initial, captureSource, meta, 'ye_shunguang', { kind: 'select', slotIndex: 0 }).payload
+    expect(synced.buffPickerState.teammateSlots[0].cinemaLevel).toBe(2)
+    expect(synced.selectedBuffIds).toContain('yaojiayin.cinema_1.enemy_res_reduction')
+    expect(synced.selectedBuffIds).toContain('wEngine:zzz_wiki_1107.team')
+    expect(synced.addedBuffs.find((item: any) => item.id === 'wEngine:zzz_wiki_1107.team')?.wEngineModificationLevel).toBe(3)
+    expect(synced.selectedBuffIds).toContain('teammateDriveDisc4pc:zzz_wiki_1001')
+    expect(synced.runtimeInputs['yaojiayin.special_aria_buff']?.effects?.yaojiayin_special_aria_dmg_bonus?.sourceValue).toBe(12)
+
+    // Subsequent refresh stays stable with uid: '' and upgrades cleanly when capture changes
+    expect(syncEnkaTeammates(synced, captureSource, meta, 'ye_shunguang').payload).toEqual(synced)
+    captureSource.history.yaojiayin.snapshot.cinemaLevel = 4
+    captureSource.history.yaojiayin.snapshot.wEngine.modificationLevel = 5
+    const upgraded = syncEnkaTeammates(synced, captureSource, meta, 'ye_shunguang').payload
+    expect(upgraded.buffPickerState.teammateSlots[0].cinemaLevel).toBe(4)
+    expect(upgraded.addedBuffs.find((item: any) => item.id === 'wEngine:zzz_wiki_1107.team')?.wEngineModificationLevel).toBe(5)
+  })
+
+  it('merges Enka and account-snapshot teammate histories by newest timestamp and completeness', () => {
+    const enkaByAgent = {
+      yaojiayin: { agentId: 'yaojiayin', uid: '10001', completeness: 'full', lastImportedAt: '2026-12-01T10:00:00.000Z', snapshot: { cinemaLevel: 0 } },
+      nicole: { agentId: 'nicole', uid: '10001', completeness: 'full', lastImportedAt: '2026-12-10T10:00:00.000Z', snapshot: { cinemaLevel: 6 } },
+      zhao: { agentId: 'zhao', uid: '10001', completeness: 'partial', lastImportedAt: '2026-12-11T10:00:00.000Z', snapshot: { driveDiscCount: 6 } },
+    }
+    const snapshotByAgent = {
+      yaojiayin: { agentId: 'yaojiayin', ownerId: 'default', sourceType: 'account-snapshot', sourceKind: 'packet-capture', completeness: 'full', lastImportedAt: '2026-12-09T10:00:00.000Z', snapshot: { cinemaLevel: 2 } },
+      nicole: { agentId: 'nicole', ownerId: 'default', sourceType: 'account-snapshot', sourceKind: 'exporter', completeness: 'full', lastImportedAt: '2026-12-05T10:00:00.000Z', snapshot: { cinemaLevel: 4 } },
+      zhao: { agentId: 'zhao', ownerId: 'default', sourceType: 'account-snapshot', sourceKind: 'packet-capture', completeness: 'full', lastImportedAt: '2026-12-02T10:00:00.000Z', snapshot: { cinemaLevel: 1 } },
+    }
+    const merged = mergeTeammateImportHistories(enkaByAgent, snapshotByAgent)
+    expect(merged.yaojiayin.sourceType).toBe('account-snapshot')
+    expect(merged.yaojiayin.snapshot.cinemaLevel).toBe(2)
+    expect(merged.nicole.sourceType).toBe('enka')
+    expect(merged.nicole.snapshot.cinemaLevel).toBe(6)
+    expect(merged.zhao.sourceType).toBe('account-snapshot')
+    expect(merged.zhao.snapshot.cinemaLevel).toBe(1)
   })
 })

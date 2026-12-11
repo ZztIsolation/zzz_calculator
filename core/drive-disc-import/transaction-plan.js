@@ -4,6 +4,7 @@ export const DRIVE_DISC_IMPORT_JOURNAL_VERSION = 1
 const INVENTORY_ARRAY_FIELDS = ["driveDiscs", "driveDiscLoadouts", "imports"]
 const TRANSACTION_IGNORED_STORE_FIELDS = new Set([
   ...INVENTORY_ARRAY_FIELDS,
+  "accountSnapshotImportState",
   "driveDiscImportState",
   "enkaImportState",
   "updatedAt",
@@ -376,6 +377,30 @@ function applyEnkaOwnerStateSnapshot(store, ownerId, snapshot) {
   return { ...store, enkaImportState: { ...source, version: 1, byOwner } }
 }
 
+function accountSnapshotOwnerStateSnapshot(store, ownerId) {
+  const state = store?.accountSnapshotImportState
+  const ownerState = state?.version === 1 ? state.byOwner?.[ownerId] : undefined
+  return {
+    present: ownerState !== undefined,
+    value: clone(ownerState),
+  }
+}
+
+function applyAccountSnapshotOwnerStateSnapshot(store, ownerId, snapshot) {
+  const source = store?.accountSnapshotImportState?.version === 1
+    ? clone(store.accountSnapshotImportState)
+    : { version: 1, byOwner: {} }
+  const byOwner = { ...(source.byOwner ?? {}) }
+  if (snapshot?.present) byOwner[ownerId] = clone(snapshot.value)
+  else delete byOwner[ownerId]
+  if (!Object.keys(byOwner).length) {
+    const next = { ...store }
+    delete next.accountSnapshotImportState
+    return next
+  }
+  return { ...store, accountSnapshotImportState: { ...source, version: 1, byOwner } }
+}
+
 function invalidateEnkaUndoForAffected(store, ownerId, kind, affected, now) {
   if (["enka", "enka-rebind", "enka-undo", "account-delete"].includes(String(kind))) {
     return { store, invalidation: null }
@@ -473,12 +498,15 @@ export function clearPendingDriveDiscImportJournal(store, ownerId, transactionId
   }
 }
 
-function inventorySnapshot(store, ownerId, affected) {
+function inventorySnapshot(store, ownerId, affected, { includeAccountSnapshotOwnerState = true } = {}) {
   return {
     driveDiscs: positionedOwnerItemsSnapshot(store?.driveDiscs, ownerId, affected.driveDiscIds),
     driveDiscLoadouts: positionedOwnerItemsSnapshot(store?.driveDiscLoadouts, ownerId, affected.loadoutIds),
     imports: positionedOwnerItemsSnapshot(store?.imports, ownerId, affected.importIds),
     enkaOwnerState: enkaOwnerStateSnapshot(store, ownerId),
+    ...(includeAccountSnapshotOwnerState
+      ? { accountSnapshotOwnerState: accountSnapshotOwnerStateSnapshot(store, ownerId) }
+      : {}),
     topLevel: topLevelSnapshot(store, affected.topLevelKeys),
   }
 }
@@ -492,14 +520,20 @@ function applyInventorySnapshot(store, ownerId, snapshot) {
   }
   next = applyTopLevelSnapshot(next, snapshot.topLevel)
   next = applyEnkaOwnerStateSnapshot(next, ownerId, snapshot.enkaOwnerState)
+  if (Object.prototype.hasOwnProperty.call(snapshot ?? {}, "accountSnapshotOwnerState")) {
+    next = applyAccountSnapshotOwnerStateSnapshot(next, ownerId, snapshot.accountSnapshotOwnerState)
+  }
   return next
 }
 
 function inventorySnapshotMatches(store, ownerId, snapshot) {
+  const accountSnapshotMatches = !Object.prototype.hasOwnProperty.call(snapshot ?? {}, "accountSnapshotOwnerState")
+    || sameValue(accountSnapshotOwnerStateSnapshot(store, ownerId), snapshot.accountSnapshotOwnerState)
   return positionedSnapshotMatches(store?.driveDiscs, ownerId, snapshot.driveDiscs)
     && positionedSnapshotMatches(store?.driveDiscLoadouts, ownerId, snapshot.driveDiscLoadouts)
     && positionedSnapshotMatches(store?.imports, ownerId, snapshot.imports)
     && sameValue(enkaOwnerStateSnapshot(store, ownerId), snapshot.enkaOwnerState)
+    && accountSnapshotMatches
     && sameValue(topLevelSnapshot(store, Object.keys(snapshot.topLevel ?? {})), snapshot.topLevel)
 }
 
@@ -647,8 +681,12 @@ export function driveDiscImportUndoFingerprint({ store, buildSelection, legacySe
   const ownerId = journal?.ownerId
   const affected = journal?.affected ?? {}
   if (!ownerId) return ""
+  const includeAccountSnapshotOwnerState = Object.prototype.hasOwnProperty.call(
+    journal?.before?.inventory ?? journal?.after?.inventory ?? {},
+    "accountSnapshotOwnerState",
+  )
   return driveDiscImportFingerprint({
-    inventory: inventorySnapshot(store, ownerId, affected),
+    inventory: inventorySnapshot(store, ownerId, affected, { includeAccountSnapshotOwnerState }),
     buildConfigs: undoConfigsSnapshot(buildSelection, ownerId, affected.agentIds),
     legacyConfigs: undoConfigsSnapshot(legacySelection, ownerId, affected.agentIds),
   })

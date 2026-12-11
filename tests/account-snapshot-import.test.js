@@ -6,6 +6,7 @@ import { loadCalculatorContext } from "../backend/calculator.js"
 import {
   ACCOUNT_SNAPSHOT_FORMAT,
   ACCOUNT_SNAPSHOT_VERSION,
+  accountSnapshotImportHistoryForOwner,
   buildAccountSnapshotImportPlan,
   createAccountSnapshotExport,
   isAccountSnapshotPayload,
@@ -16,6 +17,7 @@ import {
   buildScannerImportPlan,
   createEmptyInventoryStore,
   createAccount,
+  deleteAccount,
   normalizeDriveDiscImport,
 } from "../core/inventory-model.js"
 
@@ -971,5 +973,264 @@ const sameUidPlan = buildAccountSnapshotImportPlan({
   removeMissing: false,
 })
 assert.equal(sameUidPlan.preview.uidMismatch, null)
+
+// 11. Teammate-only agent mapping, loadout persistence, teammate history, discs-only preservation, and deleteAccount cleanup
+const teammateCapturePayload = {
+  format: ACCOUNT_SNAPSHOT_FORMAT,
+  version: ACCOUNT_SNAPSHOT_VERSION,
+  exportedAt: "2026-12-06T14:00:00.000Z",
+  source: { name: "zzz-packet-capture", version: "1.0.2", kind: "packet-capture" },
+  account: { uid: "1302309616" },
+  skillLevelMode: "base",
+  driveDiscs: [1, 2, 3, 4].map(slot => ({
+    id: `yao-disc-${slot}`,
+    uid: `9900${slot}`,
+    equipmentId: 32840 + slot, // 32800 静听嘉音 S 1..4号位
+    level: 15,
+    locked: true,
+    mainStat: { propertyId: 11103, value: 2200 },
+    subStats: [{ propertyId: 12102, value: 9 }],
+  })),
+  wEngines: [
+    { id: "we-yao", wEngineId: 14131, level: 60, phase: 2 }, // 玲珑妆匣
+  ],
+  agents: [
+    {
+      agentId: 1311, // 耀嘉音 (teammate-only, not in agents.json)
+      level: 60,
+      mindscape: 2,
+      coreSkill: "F",
+      potential: 1, // ignored silently for teammateOnly
+      skills: { basic: 7, dodge: 7, assist: 11, special: 12, chain: 11 },
+      equipped: {
+        wEngineRef: "we-yao",
+        driveDiscRefs: { "1": "yao-disc-1", "2": "yao-disc-2", "3": "yao-disc-3", "4": "yao-disc-4" },
+      },
+    },
+  ],
+}
+
+const teammatePlan = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "soldier_11", byAgent: {} } } },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "soldier_11", byAgent: {} } } },
+  ownerId: "default",
+  input: teammateCapturePayload,
+  catalog,
+  importedAt: "2026-12-06T14:01:00.000Z",
+})
+
+assert.equal(teammatePlan.hasChanges, true)
+assert.equal(teammatePlan.preview.skippedAgents.length, 0, "teammate-only agent must not be skipped")
+assert.equal(teammatePlan.preview.agents.length, 1)
+assert.equal(teammatePlan.preview.agents[0].agentId, "yaojiayin")
+assert.equal(teammatePlan.preview.agents[0].teammateOnly, true)
+assert.equal(teammatePlan.preview.agents[0].hasChanges, true)
+assert.equal(teammatePlan.preview.allMappedAgents[0].teammateOnly, true)
+assert.equal(teammatePlan.nextBuildSelection.byOwner.default.byAgent.yaojiayin, undefined, "teammate-only agent must not pollute buildSelection")
+assert.equal(teammatePlan.nextLegacySelection.byOwner.default.byAgent.yaojiayin, undefined)
+
+const yaoLoadout = teammatePlan.nextStore.driveDiscLoadouts.find(l => l.id === snapshotLoadoutId("default", "yaojiayin"))
+assert.ok(yaoLoadout, "must create snapshot loadout for teammate-only agent")
+assert.equal(Object.keys(yaoLoadout.driveDiscIdsBySlot).length, 4)
+assert.equal(teammatePlan.nextStore.driveDiscs.every(d => d.equippedBy === "yaojiayin"), true)
+
+const yaoHistory = accountSnapshotImportHistoryForOwner(teammatePlan.nextStore, "default").byAgent.yaojiayin
+assert.ok(yaoHistory, "must record teammate history for packet-capture import")
+assert.equal(yaoHistory.sourceType, "account-snapshot")
+assert.equal(yaoHistory.sourceKind, "packet-capture")
+assert.equal(yaoHistory.completeness, "full")
+assert.equal(yaoHistory.snapshot.cinemaLevel, 2)
+assert.equal(yaoHistory.snapshot.coreSkillLevel, 6)
+assert.equal(yaoHistory.snapshot.skillLevels.special, 12)
+assert.deepEqual(yaoHistory.snapshot.wEngine, {
+  id: "zzz_wiki_1107",
+  name: "玲珑妆匣",
+  level: 60,
+  modificationLevel: 2,
+})
+assert.equal(yaoHistory.snapshot.selectedLoadoutId, snapshotLoadoutId("default", "yaojiayin"))
+assert.equal(yaoHistory.snapshot.driveDiscCount, 4)
+
+// Re-importing the exact same teammate snapshot is idempotent
+const teammateReimport = buildAccountSnapshotImportPlan({
+  store: teammatePlan.nextStore,
+  buildSelection: teammatePlan.nextBuildSelection,
+  legacySelection: teammatePlan.nextLegacySelection,
+  ownerId: "default",
+  input: teammateCapturePayload,
+  catalog,
+  importedAt: "2026-12-06T14:02:00.000Z",
+})
+assert.equal(teammateReimport.hasChanges, false)
+
+// Drive-disc-only mode (selectedAgentIds: []) preserves existing teammate history
+const discsOnlyAfterTeammate = buildAccountSnapshotImportPlan({
+  store: teammatePlan.nextStore,
+  buildSelection: teammatePlan.nextBuildSelection,
+  legacySelection: teammatePlan.nextLegacySelection,
+  ownerId: "default",
+  input: teammateCapturePayload,
+  catalog,
+  selectedAgentIds: [],
+  importedAt: "2026-12-06T14:03:00.000Z",
+})
+assert.ok(accountSnapshotImportHistoryForOwner(discsOnlyAfterTeammate.nextStore, "default").byAgent.yaojiayin)
+
+// deleteAccount removes accountSnapshotImportState for the deleted owner only
+const withSecondOwner = createAccount(teammatePlan.nextStore, { id: "alt", label: "小号" }).nextStore
+const altTeammatePlan = buildAccountSnapshotImportPlan({
+  store: withSecondOwner,
+  buildSelection: teammatePlan.nextBuildSelection,
+  legacySelection: teammatePlan.nextLegacySelection,
+  ownerId: "alt",
+  input: teammateCapturePayload,
+  catalog,
+  importedAt: "2026-12-06T14:04:00.000Z",
+})
+assert.ok(accountSnapshotImportHistoryForOwner(altTeammatePlan.nextStore, "alt").byAgent.yaojiayin)
+const afterDeleteAlt = deleteAccount(altTeammatePlan.nextStore, "alt").nextStore
+assert.deepEqual(accountSnapshotImportHistoryForOwner(afterDeleteAlt, "alt").byAgent, {})
+assert.ok(accountSnapshotImportHistoryForOwner(afterDeleteAlt, "default").byAgent.yaojiayin)
+
+// 12. Class-A teammate export & lossless round-trip (packet-capture + Enka merge + disc dedup + partial/unknown filtering)
+const storeForTeammateExport = {
+  ...teammatePlan.nextStore,
+  enkaImportState: {
+    version: 1,
+    byOwner: {
+      default: {
+        binding: { uid: "1302309616" },
+        history: {
+          version: 1,
+          byAgent: {
+            // Older Enka record for yaojiayin -> packet-capture (14:01) must win over Enka (10:00)
+            yaojiayin: {
+              agentId: "yaojiayin",
+              agentName: "耀嘉音",
+              uid: "1302309616",
+              completeness: "full",
+              lastImportedAt: "2026-12-06T10:00:00.000Z",
+              snapshot: { cinemaLevel: 0, coreSkillLevel: 6, wEngine: null, selectedLoadoutId: null, driveDiscCount: 0 },
+            },
+            // Full Enka-only teammate (nicole -> 1031) -> must be exported
+            nicole: {
+              agentId: "nicole",
+              agentName: "妮可",
+              uid: "1302309616",
+              completeness: "full",
+              lastImportedAt: "2026-12-06T14:05:00.000Z",
+              snapshot: {
+                agentLevel: 60,
+                cinemaLevel: 6,
+                coreSkillLevel: 6,
+                skillLevels: { special: 15 },
+                wEngine: { id: "zzz_wiki_217", name: "聚宝箱", level: 60, modificationLevel: 5 },
+                selectedLoadoutId: null,
+                driveDiscCount: 0,
+              },
+            },
+            // Partial Enka record (zhao) -> must be skipped
+            zhao: {
+              agentId: "zhao",
+              agentName: "照",
+              uid: "1302309616",
+              completeness: "partial",
+              lastImportedAt: "2026-12-06T14:06:00.000Z",
+              snapshot: { driveDiscCount: 4 },
+            },
+            // Unknown / Class-B ghost record -> must be excluded by catalog filter
+            unknown_unmodeled_agent: {
+              agentId: "unknown_unmodeled_agent",
+              agentName: "未建模角色",
+              uid: "1302309616",
+              completeness: "full",
+              lastImportedAt: "2026-12-06T14:07:00.000Z",
+              snapshot: { cinemaLevel: 3, coreSkillLevel: 6 },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+
+// Simulate a playable DPS claiming yaojiayin's slot-1 disc manually -> playable DPS keeps it, teammate skips conflicting slot
+const sharedDiscId = yaoLoadout.driveDiscIdsBySlot["1"]
+const buildWithSharedDisc = {
+  version: 2,
+  currentOwnerId: "default",
+  byOwner: {
+    default: {
+      currentAgentId: "soldier_11",
+      byAgent: {
+        soldier_11: {
+          agentLevel: 60,
+          cinemaLevel: 1,
+          coreSkillLevel: "F",
+          discMode: "manual",
+          manualDriveDiscIdsBySlot: { "1": sharedDiscId },
+        },
+      },
+    },
+  },
+}
+
+const exportedWithTeammates = createAccountSnapshotExport({
+  store: storeForTeammateExport,
+  buildSelection: buildWithSharedDisc,
+  catalog,
+  ownerId: "default",
+  exportedAt: "2026-12-06T15:00:00.000Z",
+})
+
+// Must parse cleanly without duplicate driveDiscRefs error
+const reparsedExport = parseAccountSnapshot(exportedWithTeammates, { gameIdIndex: index, statRules: catalog.statRules })
+assert.equal(reparsedExport.agents.length, 3, "must export configured DPS + full Class-A teammates only (soldier_11, nicole, yaojiayin)")
+
+const exportedYao = exportedWithTeammates.agents.find(a => a.agentId === 1311)
+assert.ok(exportedYao, "yaojiayin must be exported with numeric game agentId 1311")
+assert.equal(exportedYao.level, 60)
+assert.equal(exportedYao.mindscape, 2, "newer packet-capture mindscape must win over older Enka record")
+assert.equal(exportedYao.coreSkill, "F")
+assert.equal(exportedYao.skills.special, 12)
+assert.deepEqual(exportedYao.equipped.wEngine, { wEngineId: 14131, level: 60, phase: 2 })
+assert.equal(exportedYao.equipped.driveDiscRefs["1"], undefined, "disc already claimed by playable DPS must not be duplicated on teammate")
+assert.equal(Object.keys(exportedYao.equipped.driveDiscRefs).length, 3)
+
+const exportedNicole = exportedWithTeammates.agents.find(a => a.agentId === 1031)
+assert.ok(exportedNicole, "Enka-only Class-A teammate nicole must be exported with numeric game agentId 1031")
+assert.equal(exportedNicole.mindscape, 6)
+assert.equal(exportedNicole.coreSkill, "F")
+assert.deepEqual(exportedNicole.equipped.wEngine, { wEngineId: 13103, level: 60, phase: 5 })
+
+assert.equal(exportedWithTeammates.agents.some(a => a.agentId === 1481 || a.agentId === "zhao"), false, "partial teammate history must not be exported")
+assert.equal(exportedWithTeammates.agents.some(a => a.agentId === "unknown_unmodeled_agent"), false, "Class-B uncatalogued agent must not be exported")
+
+// Round-trip into an empty account restores Class-A teammates without polluting buildSelection
+const exportedCleanTeammates = createAccountSnapshotExport({
+  store: teammatePlan.nextStore,
+  buildSelection: teammatePlan.nextBuildSelection,
+  catalog,
+  ownerId: "default",
+  exportedAt: "2026-12-06T15:05:00.000Z",
+})
+const roundTripTeammatePlan = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "soldier_11", byAgent: {} } } },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "soldier_11", byAgent: {} } } },
+  ownerId: "default",
+  input: exportedCleanTeammates,
+  catalog,
+  importedAt: "2026-12-06T15:06:00.000Z",
+})
+const restoredYao = accountSnapshotImportHistoryForOwner(roundTripTeammatePlan.nextStore, "default").byAgent.yaojiayin
+assert.ok(restoredYao, "round-tripped snapshot must restore teammate-only history")
+assert.equal(restoredYao.snapshot.cinemaLevel, 2)
+assert.equal(restoredYao.snapshot.coreSkillLevel, 6)
+assert.equal(restoredYao.snapshot.skillLevels.special, 12)
+assert.deepEqual(restoredYao.snapshot.wEngine, { id: "zzz_wiki_1107", name: "玲珑妆匣", level: 60, modificationLevel: 2 })
+assert.equal(restoredYao.snapshot.driveDiscCount, 4)
+assert.equal(roundTripTeammatePlan.nextBuildSelection.byOwner.default.byAgent.yaojiayin, undefined)
 
 console.log(`account-snapshot-import.test.js: all assertions passed (2000-disc reconcile: ${perfElapsedMs.toFixed(1)}ms)`)

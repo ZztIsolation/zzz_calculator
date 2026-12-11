@@ -26,8 +26,287 @@ function sameValue(left, right) {
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
+export const ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION = 1
+
 export function snapshotLoadoutId(ownerId, agentId) {
   return `snapshot-loadout:${ownerId}:${agentId}`
+}
+
+function finiteHistoryNumber(value) {
+  if (value == null || value === "") return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+function coreSkillHistoryNumber(value) {
+  if (value === "none") return 0
+  const grade = String(value ?? "").trim().toUpperCase()
+  if (/^[A-F]$/.test(grade)) return grade.charCodeAt(0) - 64
+  const numeric = finiteHistoryNumber(value)
+  return numeric != null && Number.isInteger(numeric) && numeric >= 0 && numeric <= 6 ? numeric : null
+}
+
+function coreSkillGradeDisplay(value) {
+  const numeric = coreSkillHistoryNumber(value)
+  if (numeric == null) return "未设置"
+  if (numeric === 0) return "none"
+  return String.fromCharCode(64 + numeric)
+}
+
+function normalizeSnapshotHistoryPayload(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {}
+  const driveDiscCount = Number(source.driveDiscCount)
+  const driveDiscSourceCount = source.driveDiscSourceCount == null
+    ? null
+    : Number(source.driveDiscSourceCount)
+  const skillLevels = Object.fromEntries(
+    Object.entries(source.skillLevels ?? {})
+      .filter(([, level]) => Number.isInteger(Number(level)) && Number(level) >= 1 && Number(level) <= 16)
+      .map(([category, level]) => [category, Number(level)]),
+  )
+  const snapshot = {
+    skillLevels,
+    selectedLoadoutId: typeof source.selectedLoadoutId === "string" && source.selectedLoadoutId.trim()
+      ? source.selectedLoadoutId.trim()
+      : null,
+    driveDiscCount: Number.isInteger(driveDiscCount) && driveDiscCount >= 0 ? driveDiscCount : 0,
+    driveDiscSourceCount: Number.isInteger(driveDiscSourceCount) && driveDiscSourceCount >= 0
+      ? driveDiscSourceCount
+      : null,
+  }
+  for (const field of ["agentLevel", "cinemaLevel", "coreSkillLevel"]) {
+    if (!Object.prototype.hasOwnProperty.call(source, field)) continue
+    const number = field === "coreSkillLevel"
+      ? coreSkillHistoryNumber(source[field])
+      : finiteHistoryNumber(source[field])
+    if (number != null) snapshot[field] = number
+  }
+  if (Object.prototype.hasOwnProperty.call(source, "wEngine")) {
+    const engine = source.wEngine
+    if (engine == null) {
+      snapshot.wEngine = null
+    } else if (engine && typeof engine === "object" && !Array.isArray(engine)) {
+      const id = String(engine.id ?? "").trim()
+      const name = String(engine.name ?? "").trim()
+      const level = finiteHistoryNumber(engine.level)
+      const modificationLevel = finiteHistoryNumber(engine.modificationLevel)
+      if (id && name && modificationLevel != null && Number.isInteger(modificationLevel)) {
+        snapshot.wEngine = {
+          id,
+          name,
+          ...(level != null ? { level } : { level: null }),
+          modificationLevel,
+        }
+      } else {
+        snapshot.wEngine = null
+      }
+    } else {
+      snapshot.wEngine = null
+    }
+  } else {
+    snapshot.wEngine = null
+  }
+  return snapshot
+}
+
+function validAccountSnapshotHistoryRecord(value, agentId, ownerId) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const normalizedAgentId = String(value.agentId ?? "").trim()
+  const agentName = String(value.agentName ?? "").trim()
+  const completeness = value.completeness === "full" || value.completeness === "partial"
+    ? value.completeness
+    : null
+  if (!normalizedAgentId || normalizedAgentId !== String(agentId) || !agentName || !completeness) {
+    return null
+  }
+  if (!value.snapshot || typeof value.snapshot !== "object" || Array.isArray(value.snapshot)) return null
+  const uid = value.uid != null && String(value.uid).trim() !== "" ? String(value.uid).trim() : null
+  const sourceKind = String(value.sourceKind ?? "exporter").trim() || "exporter"
+  const sourceName = String(value.sourceName ?? "external-snapshot").trim() || "external-snapshot"
+  return {
+    ...clone(value),
+    agentId: normalizedAgentId,
+    agentName,
+    ownerId: String(value.ownerId ?? ownerId),
+    sourceType: "account-snapshot",
+    sourceKind,
+    sourceName,
+    uid,
+    completeness,
+    firstImportedAt: typeof value.firstImportedAt === "string" ? value.firstImportedAt : null,
+    lastImportedAt: typeof value.lastImportedAt === "string" ? value.lastImportedAt : null,
+    snapshot: normalizeSnapshotHistoryPayload(value.snapshot),
+  }
+}
+
+export function normalizeAccountSnapshotImportState(store) {
+  const source = store?.accountSnapshotImportState
+  return {
+    version: ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION,
+    byOwner: source?.version === ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION
+      && source.byOwner && typeof source.byOwner === "object"
+      ? clone(source.byOwner)
+      : {},
+  }
+}
+
+export function accountSnapshotImportHistoryForOwner(store, ownerId) {
+  const normalizedOwnerId = String(ownerId ?? "default")
+  const ownerState = normalizeAccountSnapshotImportState(store).byOwner?.[normalizedOwnerId] ?? {}
+  const source = ownerState.history
+  const rawByAgent = source?.version === 1 && source?.byAgent && typeof source.byAgent === "object"
+    ? source.byAgent
+    : {}
+  const byAgent = {}
+  for (const [agentId, value] of Object.entries(rawByAgent)) {
+    const record = validAccountSnapshotHistoryRecord(value, agentId, normalizedOwnerId)
+    if (record) byAgent[agentId] = record
+  }
+  return {
+    version: 1,
+    byAgent,
+  }
+}
+
+function parseHistoryTimestamp(record) {
+  const raw = record?.lastImportedAt ?? record?.firstImportedAt
+  if (!raw) return Number.NEGATIVE_INFINITY
+  const parsed = Date.parse(String(raw))
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY
+}
+
+export function mergeTeammateImportHistories(enkaByAgent = {}, snapshotByAgent = {}) {
+  const merged = {}
+  for (const [agentId, record] of Object.entries(enkaByAgent ?? {})) {
+    if (!record || typeof record !== "object") continue
+    merged[agentId] = { ...clone(record), sourceType: record.sourceType ?? "enka" }
+  }
+  for (const [agentId, snapshotRecord] of Object.entries(snapshotByAgent ?? {})) {
+    if (!snapshotRecord || typeof snapshotRecord !== "object") continue
+    const normalizedSnapshot = { ...clone(snapshotRecord), sourceType: "account-snapshot" }
+    const existing = merged[agentId]
+    if (!existing) {
+      merged[agentId] = normalizedSnapshot
+      continue
+    }
+    const existingFull = existing.completeness === "full"
+    const snapshotFull = normalizedSnapshot.completeness === "full"
+    if (!existingFull && snapshotFull) {
+      merged[agentId] = normalizedSnapshot
+      continue
+    }
+    if (existingFull && !snapshotFull) {
+      continue
+    }
+    if (parseHistoryTimestamp(normalizedSnapshot) >= parseHistoryTimestamp(existing)) {
+      merged[agentId] = normalizedSnapshot
+    }
+  }
+  return merged
+}
+
+function buildAgentHistorySnapshot(agent, driveResult, existingSnapshot, loadoutById) {
+  const hasExplicitDiscRefs = agent.driveDiscRefs != null
+  const preservedLoadoutId = !hasExplicitDiscRefs
+    && existingSnapshot?.selectedLoadoutId
+    && loadoutById.has(String(existingSnapshot.selectedLoadoutId))
+    ? String(existingSnapshot.selectedLoadoutId)
+    : null
+  const selectedLoadoutId = driveResult?.hasUsableLoadout
+    ? driveResult.loadoutId
+    : preservedLoadoutId
+  const driveDiscCount = driveResult?.hasUsableLoadout
+    ? Object.keys(driveResult.driveDiscIdsBySlot ?? {}).length
+    : (preservedLoadoutId ? Number(existingSnapshot?.driveDiscCount ?? 0) : 0)
+  const driveDiscSourceCount = hasExplicitDiscRefs
+    ? Object.keys(agent.driveDiscRefs).length
+    : (existingSnapshot?.driveDiscSourceCount ?? null)
+
+  return normalizeSnapshotHistoryPayload({
+    ...(agent.agentLevel != null ? { agentLevel: agent.agentLevel } : {}),
+    ...(agent.cinemaLevel != null ? { cinemaLevel: agent.cinemaLevel } : {}),
+    ...(agent.coreSkillLevel != null ? { coreSkillLevel: agent.coreSkillLevel } : {}),
+    skillLevels: agent.skillLevels ?? {},
+    wEngine: agent.wEngine
+      ? {
+          id: agent.wEngine.id,
+          name: agent.wEngine.name,
+          level: agent.wEngine.level,
+          modificationLevel: agent.wEngine.modificationLevel,
+        }
+      : null,
+    selectedLoadoutId,
+    driveDiscCount,
+    driveDiscSourceCount,
+  })
+}
+
+function materialAccountSnapshotHistoryRecord(record) {
+  if (!record) return null
+  return {
+    agentId: record.agentId,
+    agentName: record.agentName,
+    sourceKind: record.sourceKind,
+    uid: record.uid ?? null,
+    completeness: record.completeness,
+    snapshot: normalizeSnapshotHistoryPayload(record.snapshot),
+  }
+}
+
+function formatWEngineHistoryDisplay(engine) {
+  if (!engine) return "未装备"
+  const mod = engine.modificationLevel != null ? `（精${engine.modificationLevel}）` : ""
+  return `${engine.name || engine.id}${mod}`
+}
+
+function buildTeammateOnlyChanges(existingRecord, nextSnapshot, driveResult) {
+  const prev = existingRecord?.snapshot ?? null
+  const changes = []
+  if (nextSnapshot.cinemaLevel != null && prev?.cinemaLevel !== nextSnapshot.cinemaLevel) {
+    changes.push({
+      field: "cinemaLevel",
+      label: "影画",
+      before: prev?.cinemaLevel != null ? `${prev.cinemaLevel} 影` : "未导入",
+      after: `${nextSnapshot.cinemaLevel} 影`,
+    })
+  }
+  if (nextSnapshot.coreSkillLevel != null && prev?.coreSkillLevel !== nextSnapshot.coreSkillLevel) {
+    changes.push({
+      field: "coreSkillLevel",
+      label: "核心技",
+      before: prev?.coreSkillLevel != null ? coreSkillGradeDisplay(prev.coreSkillLevel) : "未导入",
+      after: coreSkillGradeDisplay(nextSnapshot.coreSkillLevel),
+    })
+  }
+  const prevWEngine = prev?.wEngine ?? null
+  const nextWEngine = nextSnapshot.wEngine ?? null
+  if (!sameValue(prevWEngine, nextWEngine) && (prev || nextWEngine)) {
+    changes.push({
+      field: "wEngine",
+      label: "团队音擎",
+      before: prev ? formatWEngineHistoryDisplay(prevWEngine) : "未导入",
+      after: formatWEngineHistoryDisplay(nextWEngine),
+    })
+  }
+  if (!sameValue(prev?.skillLevels ?? {}, nextSnapshot.skillLevels ?? {}) && Object.keys(nextSnapshot.skillLevels ?? {}).length) {
+    changes.push({
+      field: "skillLevels",
+      label: "技能等级",
+      before: prev && Object.keys(prev.skillLevels ?? {}).length ? JSON.stringify(prev.skillLevels) : "未导入",
+      after: JSON.stringify(nextSnapshot.skillLevels),
+    })
+  }
+  if (driveResult?.changed
+    || (prev && (prev.selectedLoadoutId !== nextSnapshot.selectedLoadoutId || prev.driveDiscCount !== nextSnapshot.driveDiscCount))
+    || (!prev && nextSnapshot.driveDiscCount > 0)) {
+    changes.push({
+      field: "selectedLoadoutId",
+      label: "驱动盘配装",
+      before: driveResult?.changed && prev ? driveResult.before : (prev ? `${prev.driveDiscCount ?? 0} 件` : "未导入"),
+      after: driveResult?.hasUsableLoadout ? driveResult.after : `${nextSnapshot.driveDiscCount ?? 0} 件`,
+    })
+  }
+  return changes
 }
 
 function buildDiscCandidate(mappedDisc, { ownerId, importId, importedAt, source, accountUid, gameIdIndex }) {
@@ -467,6 +746,9 @@ export function buildAccountSnapshotImportPlan({
   const updatedLegacyByAgent = {}
   const agentPreviews = []
   const warnings = [...mapped.warnings]
+  const existingSnapshotHistory = accountSnapshotImportHistoryForOwner(normalizedStore, targetOwnerId).byAgent
+  const nextHistoryByAgent = { ...clone(existingSnapshotHistory) }
+  const changedHistoryAgentIds = []
   const uidMismatch = detectOwnerUidMismatch(
     normalizedStore,
     targetOwnerId,
@@ -583,6 +865,60 @@ export function buildAccountSnapshotImportPlan({
       }
     }
 
+    const existingHistory = existingSnapshotHistory[agent.agentId] ?? null
+    const nextHistorySnapshot = buildAgentHistorySnapshot(agent, driveResult, existingHistory?.snapshot ?? null, loadoutById)
+    const desiredHistoryRecord = {
+      agentId: agent.agentId,
+      agentName: agent.agentName,
+      ownerId: targetOwnerId,
+      sourceType: "account-snapshot",
+      sourceKind: mapped.source?.kind ?? "exporter",
+      sourceName: mapped.source?.name ?? "external-snapshot",
+      uid: mapped.account?.uid ?? null,
+      completeness: "full",
+      snapshot: nextHistorySnapshot,
+    }
+    const historyEntryChanged = !sameValue(
+      materialAccountSnapshotHistoryRecord(existingHistory),
+      materialAccountSnapshotHistoryRecord(desiredHistoryRecord),
+    )
+    if (historyEntryChanged) {
+      nextHistoryByAgent[agent.agentId] = {
+        ...desiredHistoryRecord,
+        firstImportedAt: existingHistory?.firstImportedAt ?? importedAt,
+        lastImportedAt: importedAt,
+      }
+      changedHistoryAgentIds.push(agent.agentId)
+    }
+
+    if (agent.teammateOnly) {
+      const teammateChanges = buildTeammateOnlyChanges(existingHistory, nextHistorySnapshot, driveResult)
+      if (!teammateChanges.length && historyEntryChanged) {
+        teammateChanges.push({
+          field: "teammateHistory",
+          label: "队友资料",
+          before: existingHistory ? "旧资料" : "未导入",
+          after: "已同步",
+        })
+      }
+      agentPreviews.push({
+        agentId: agent.agentId,
+        agentGameId: agent.agentGameId,
+        agentName: agent.agentName,
+        teammateOnly: true,
+        changes: teammateChanges,
+        hasChanges: teammateChanges.length > 0 || historyEntryChanged,
+        wEngine: agent.wEngine,
+        potentialLevel: null,
+        cinemaLevel: agent.cinemaLevel,
+        coreSkillLevel: agent.coreSkillLevel,
+        agentLevel: agent.agentLevel,
+        skillLevels: agent.skillLevels,
+        equippedSlotCount: driveResult?.hasUsableLoadout ? Object.keys(driveResult.driveDiscIdsBySlot).length : 0,
+      })
+      continue
+    }
+
     const currentConfig = currentBuildOwner.byAgent?.[agent.agentId] ?? {}
     const mergedBuild = mergeImportedAgentConfig(currentConfig, agent, driveResult, {
       sourceLabel: "快照导入",
@@ -600,6 +936,7 @@ export function buildAccountSnapshotImportPlan({
       agentId: agent.agentId,
       agentGameId: agent.agentGameId,
       agentName: agent.agentName,
+      teammateOnly: false,
       changes: mergedBuild.changes,
       hasChanges: mergedBuild.changes.length > 0,
       wEngine: agent.wEngine,
@@ -631,7 +968,27 @@ export function buildAccountSnapshotImportPlan({
     )
   const changedLoadouts = !sameValue(ownerLoadouts, [...loadoutById.values()])
   const changedAgents = Object.keys(updatedBuildByAgent).length > 0
-  const hasChanges = changedDiscs || changedLoadouts || changedAgents
+  const changedHistory = changedHistoryAgentIds.length > 0
+  const hasChanges = changedDiscs || changedLoadouts || changedAgents || changedHistory
+
+  const nextAccountSnapshotImportState = changedHistory
+    ? (() => {
+        const prevState = normalizeAccountSnapshotImportState(store ?? normalizedStore)
+        return {
+          ...prevState,
+          byOwner: {
+            ...prevState.byOwner,
+            [targetOwnerId]: {
+              ...(prevState.byOwner?.[targetOwnerId] ?? {}),
+              history: {
+                version: 1,
+                byAgent: nextHistoryByAgent,
+              },
+            },
+          },
+        }
+      })()
+    : null
 
   const importRecord = {
     id: importId,
@@ -651,6 +1008,7 @@ export function buildAccountSnapshotImportPlan({
   const nextStore = {
     ...clone(store ?? normalizedStore),
     ...nextStoreBeforeAgents,
+    ...(nextAccountSnapshotImportState ? { accountSnapshotImportState: nextAccountSnapshotImportState } : {}),
     ...(hasChanges ? { updatedAt: importedAt } : {}),
     driveDiscs: finalDiscs,
     driveDiscLoadouts: finalLoadouts,
@@ -697,6 +1055,7 @@ export function buildAccountSnapshotImportPlan({
         agentId: agent.agentId,
         agentGameId: agent.agentGameId,
         agentName: agent.agentName,
+        teammateOnly: Boolean(agent.teammateOnly),
       })),
       skippedAgents: mapped.skippedAgents,
       warnings,

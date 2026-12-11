@@ -2138,6 +2138,14 @@ export function deleteAccount(store, id) {
             ),
         }
         : store.driveDiscImportState
+    const accountSnapshotImportState = store.accountSnapshotImportState?.version === 1
+        ? {
+            ...store.accountSnapshotImportState,
+            byOwner: Object.fromEntries(
+                Object.entries(store.accountSnapshotImportState.byOwner ?? {}).filter(([key]) => key !== ownerId),
+            ),
+        }
+        : store.accountSnapshotImportState
     return {
         ownerId,
         deleted: true,
@@ -2149,6 +2157,7 @@ export function deleteAccount(store, id) {
             driveDiscLoadouts: (store.driveDiscLoadouts ?? []).filter(item => (item.ownerId ?? "default") !== ownerId),
             ...(enkaImportState ? { enkaImportState } : {}),
             ...(driveDiscImportState ? { driveDiscImportState } : {}),
+            ...(accountSnapshotImportState ? { accountSnapshotImportState } : {}),
         },
     }
 }

@@ -624,6 +624,10 @@ declare module "@core/account-import/index.js" {
   export function mergeImportedAgentConfig(currentConfig: any, agent: any, driveResult?: any, options?: any): any
   export function readOwnerSelection(document: any, ownerId: string): any
   export function writeOwnerAgentConfigs(document: any, ownerId: string, updatedByAgent: any): any
+  export const ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION: number
+  export function normalizeAccountSnapshotImportState(store: any): { version: number; byOwner: Record<string, any> }
+  export function accountSnapshotImportHistoryForOwner(store: any, ownerId: string): { version: number; byAgent: Record<string, any> }
+  export function mergeTeammateImportHistories(enkaByAgent?: Record<string, any>, snapshotByAgent?: Record<string, any>): Record<string, any>
   export function snapshotLoadoutId(ownerId: string, agentId: string): string
   export function latestPacketCaptureWatermark(store: any, ownerId: string): { ms: number; exportedAt: string } | null
   export function buildAccountSnapshotImportPlan(options?: any): any

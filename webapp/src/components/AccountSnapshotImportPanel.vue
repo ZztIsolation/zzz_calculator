@@ -48,6 +48,7 @@ const selectedAgentIds = ref<string[]>([])
 const controlsLocked = computed(() => planning.value || applying.value || exporting.value)
 const preview = computed(() => plan.value?.preview ?? null)
 const allMappedAgents = computed<any[]>(() => preview.value?.allMappedAgents ?? [])
+const teammateOnlyMappedCount = computed(() => allMappedAgents.value.filter(item => item.teammateOnly).length)
 const agentPreviews = computed<any[]>(() => preview.value?.agents ?? [])
 const skippedAgents = computed<any[]>(() => preview.value?.skippedAgents ?? [])
 const warnings = computed<string[]>(() => preview.value?.warnings ?? [])
@@ -315,6 +316,7 @@ watch(() => props.initialText, value => {
             <NTag v-if="preview.includeDriveDiscs" round>未变盘 {{ preview.driveDiscs.summary.skipped }}</NTag>
             <NTag v-if="preview.driveDiscs.summary.removed" type="error" round>将移除 {{ preview.driveDiscs.summary.removed }}</NTag>
             <NTag type="info" round>已选角色 {{ selectedAgentIds.length }}/{{ allMappedAgents.length }}</NTag>
+            <NTag v-if="teammateOnlyMappedCount" type="success" round>含队友联动 {{ teammateOnlyMappedCount }} 个</NTag>
           </div>
 
           <NAlert
@@ -347,6 +349,7 @@ watch(() => props.initialText, value => {
                   <strong>{{ agent.agentName }}</strong>
                   <span v-if="agent.agentGameId" class="snapshot-meta">（#{{ agent.agentGameId }}）</span>
                 </NCheckbox>
+                <NTag v-if="agent.teammateOnly" size="small" type="success" round>队友联动</NTag>
                 <NTag
                   v-if="agentPreviews.find(item => item.agentId === agent.agentId)?.hasChanges"
                   size="small"

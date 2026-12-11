@@ -145,6 +145,9 @@ const previewDiscSummary = computed(() => previewData.value?.driveDiscs?.summary
 const previewChangedAgentCount = computed(() => (
   (previewData.value?.agents ?? []).filter((agent: any) => agent.hasChanges).length
 ))
+const previewTeammateOnlyAgentCount = computed(() => (
+  (previewData.value?.agents ?? []).filter((agent: any) => agent.teammateOnly).length
+))
 const previewUnknownSets = computed<number[]>(() => (
   Array.isArray(previewData.value?.driveDiscs?.unknownSetGameIds)
     ? previewData.value.driveDiscs.unknownSetGameIds
@@ -688,6 +691,7 @@ function setOverwriteMode(mode: PacketCaptureOverwriteMode) {
                 </div>
                 <div class="capture-metric-chips">
                   <NTag type="info" size="small" round>更新角色 {{ previewChangedAgentCount }} 个</NTag>
+                  <NTag v-if="previewTeammateOnlyAgentCount" type="success" size="small" round>含队友联动 {{ previewTeammateOnlyAgentCount }} 个</NTag>
                   <NTag v-if="previewData.skippedAgents?.length" type="warning" size="small" round>未收录跳过 {{ previewData.skippedAgents.length }} 个</NTag>
                 </div>
               </template>
