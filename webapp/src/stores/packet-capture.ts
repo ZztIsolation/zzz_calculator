@@ -54,6 +54,15 @@ interface ActiveCaptureOwnerClaim {
 }
 
 let cachedTabInstanceId = ""
+let unloadClaimCleanupRegistered = false
+
+function ensureUnloadClaimCleanupRegistered() {
+  if (unloadClaimCleanupRegistered || typeof window === "undefined") return
+  unloadClaimCleanupRegistered = true
+  const cleanup = () => clearActiveOwnerClaim()
+  window.addEventListener("pagehide", cleanup)
+  window.addEventListener("beforeunload", cleanup)
+}
 
 export function getPacketCaptureTabId(): string {
   if (cachedTabInstanceId) return cachedTabInstanceId
@@ -104,6 +113,7 @@ function readActiveOwnerClaim(nowMs = Date.now()): ActiveCaptureOwnerClaim | nul
 function writeActiveOwnerClaim(taskId: string) {
   const cleanTaskId = String(taskId ?? "").trim()
   if (!cleanTaskId) return
+  ensureUnloadClaimCleanupRegistered()
   try {
     if (typeof localStorage === "undefined") return
     const payload: ActiveCaptureOwnerClaim = {
@@ -428,6 +438,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     externalCaptureTaskId: "",
     targetOwnerId: "",
     targetOwnerLabel: "",
+    targetOwnerManuallySelected: false,
     ensureProgressPercent: 0,
     ensureProgressText: "",
     statusMessage: "",
@@ -445,8 +456,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     pendingIntegrity: null as CaptureIntegrityInfo | null,
     lastIntegrity: null as CaptureIntegrityInfo | null,
     previewPlan: null as any,
+    previewError: null as ScannerFailure | null,
     lastSnapshotSeq: 0,
     lastConsumedSnapshotKey: "",
+
+    modalOpen: false,
+    modalInitialTab: "ocr" as "capture" | "ocr",
+    modalInitialScope: undefined as PacketCaptureScope | undefined,
+    lastImportCompletedSeq: 0,
 
     liveSyncCount: 0,
     lastSyncedAt: "",
@@ -502,6 +519,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       const currentId = String(accountStore.currentOwnerId ?? "")
       return Boolean(currentId && currentId !== state.targetOwnerId)
     },
+    previewAccountSwitchedBlocked(state): boolean {
+      if (!state.targetOwnerId || state.targetOwnerManuallySelected) return false
+      const accountStore = useAccountStore()
+      const currentId = String(accountStore.currentOwnerId ?? "")
+      return Boolean(currentId && currentId !== state.targetOwnerId)
+    },
+    willSwitchAccountOnConfirm(state): boolean {
+      if (!state.targetOwnerId || !state.targetOwnerManuallySelected) return false
+      const accountStore = useAccountStore()
+      const currentId = String(accountStore.currentOwnerId ?? "")
+      return Boolean(currentId && currentId !== state.targetOwnerId)
+    },
     backgroundBadgeText(state): string {
       if (state.status === "ensuring") return "抓包准备中"
       if (state.status === "starting" || state.status === "waiting_login") return "抓包等待中"
@@ -531,6 +560,32 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
   actions: {
     setPlatformOverrideForTest(isWindows: boolean) {
       this.isWindowsPlatform = isWindows
+    },
+    openImportModal(options: { tab?: "capture" | "ocr"; scope?: PacketCaptureScope } = {}) {
+      const inventoryStore = useInventoryStore()
+      if (options.tab) {
+        this.modalInitialTab = options.tab
+      } else if (inventoryStore.scanIsActive || inventoryStore.scanStatus === "review") {
+        this.modalInitialTab = "ocr"
+      } else if (this.isActive || this.status === "preview") {
+        this.modalInitialTab = "capture"
+      } else {
+        this.modalInitialTab = "ocr"
+      }
+      this.modalInitialScope = options.scope
+      this.modalOpen = true
+    },
+    closeImportModal() {
+      this.modalOpen = false
+    },
+    closeImportModalIfSafe() {
+      if (!this.modalOpen) return
+      const inventoryStore = useInventoryStore()
+      if (this.status === "importing" || inventoryStore.importApplying) return
+      this.modalOpen = false
+    },
+    setModalOpen(visible: boolean) {
+      this.modalOpen = Boolean(visible)
     },
     syncExternalTabClaim() {
       const claim = readActiveOwnerClaim()
@@ -615,7 +670,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.manifestLoaded = true
       }
     },
-    async connectForCapture(options: { launchIfMissing?: boolean } = {}) {
+    async connectForCapture(options: { launchIfMissing?: boolean; syncExistingStatus?: boolean } = {}) {
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
       inventoryStore.bindScannerEvents()
@@ -624,8 +679,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
 
       if (bridge.connected) {
         this.syncFromBridge()
-        if (this.supportsPacketCapture && this.status === "idle") {
-          this.setStatus("ready")
+        if (this.supportsPacketCapture) {
+          if (this.status === "idle") {
+            this.setStatus("ready")
+          }
+          if (options.syncExistingStatus !== false) {
+            await this.syncExistingCaptureStatusIfNeeded()
+          }
         }
         return true
       }
@@ -644,7 +704,9 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
             this.setStatus("ready")
             this.statusMessage = `已连接 Helper ${this.helperVersion}，支持抓包读取`
           }
-          await this.syncExistingCaptureStatusIfNeeded()
+          if (options.syncExistingStatus !== false) {
+            await this.syncExistingCaptureStatusIfNeeded()
+          }
         } else {
           this.statusMessage = `已连接 Helper ${this.helperVersion || "旧版"}，需要升级到 ${PACKET_CAPTURE_REQUIRED_HELPER_VERSION} 才能使用抓包读取`
         }
@@ -657,7 +719,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         const normalized = normalizeScannerFailure(error, { phase: "connect", code: "helper_unreachable" })
         this.failure = normalized
         this.statusMessage = normalized.message
-        if (this.status !== "preview" && this.status !== "done") {
+        if (this.status !== "preview" && this.status !== "done" && this.status !== "importing") {
           this.setStatus("idle")
         }
         return false
@@ -743,6 +805,24 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         }
 
         const latestSnapshot = statusResult.latestSnapshot ?? captureInfo.latestSnapshot ?? null
+        if (!(activeTask && activeTask.taskId && isActivePhase)) {
+          const latestTaskIdForClaim = String(latestSnapshot?.captureTaskId ?? latestSnapshot?.taskId ?? "").trim()
+          const staleClaim = readActiveOwnerClaim()
+          if (staleClaim && (!latestTaskIdForClaim || staleClaim.taskId !== latestTaskIdForClaim)) {
+            this.externalCaptureTaskId = ""
+            try {
+              if (typeof localStorage !== "undefined") {
+                localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+              }
+            } catch {
+              // Ignore storage errors.
+            }
+          }
+          if (!latestSnapshot) {
+            this.externalCaptureTaskId = ""
+          }
+        }
+
         if (latestSnapshot && this.status === "ready" && !this.pendingSnapshot) {
           const latestTaskId = String(latestSnapshot?.captureTaskId ?? latestSnapshot?.taskId ?? "").trim()
           if (latestTaskId && isTaskOwnedByAnotherTab(latestTaskId)) {
@@ -890,6 +970,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         if (bridge.connected && bridge.supportsPacketCapture && currentTaskId) {
           void bridge.stopCapture(currentTaskId).catch(() => {})
         }
+        clearActiveOwnerClaim(currentTaskId)
         this.taskId = ""
         this.listeningStartedAt = 0
         this.applyCaptureFailure({ code: "capture_client_timeout", phase: "capture" }, { phase: "capture" })
@@ -900,7 +981,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.applyCaptureFailure({ code: "scanner_busy", phase: "capture" })
         return false
       }
-      const connected = await this.connectForCapture({ launchIfMissing: false })
+      const connected = await this.connectForCapture({ launchIfMissing: false, syncExistingStatus: false })
       if (!connected) return false
       if (!this.supportsPacketCapture) {
         this.applyCaptureFailure({ code: "capture_unsupported", phase: "helper" })
@@ -970,22 +1051,21 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       mode?: PacketCaptureMode
       scope?: PacketCaptureScope
       overwriteMode?: PacketCaptureOverwriteMode
+      ownerId?: string
       region?: string
       forceRepair?: boolean
     } = {}) {
-      if (options.mode) this.mode = options.mode
-      if (options.scope) this.scope = options.scope
-      if (options.overwriteMode) this.overwriteMode = options.overwriteMode
-      if (options.region) this.region = options.region
-
       if (this.isOcrScanBusy) {
         this.applyCaptureFailure({ code: "scanner_busy", phase: "capture" })
         return false
       }
       if (this.isActive) {
-        this.applyCaptureFailure({ code: "capture_busy", phase: "capture" })
         return false
       }
+      if (options.mode) this.mode = options.mode
+      if (options.scope) this.scope = options.scope
+      if (options.overwriteMode) this.overwriteMode = options.overwriteMode
+      if (options.region) this.region = options.region
       this.syncExternalTabClaim()
       if (this.externalCaptureTaskId) {
         this.applyCaptureFailure({
@@ -1010,17 +1090,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
 
       const ensured = await this.ensureCaptureComponent(Boolean(options.forceRepair))
       if (!ensured) return false
+      if (this.isOcrScanBusy) {
+        this.applyCaptureFailure({ code: "scanner_busy", phase: "capture" })
+        return false
+      }
+      if (this.isActive) {
+        return false
+      }
 
-      // Freeze target account at capture start
-      const freshStore = await loadUserDriveDiscStoreFresh()
-      const ownerId = String(freshStore?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
-      const ownerLabel = accountStore.ownerLabelById(ownerId)
-        ?? freshStore?.owners?.find((owner: any) => String(owner?.id) === ownerId)?.label
-        ?? ownerId
-
-      this.targetOwnerId = ownerId
-      this.targetOwnerLabel = String(ownerLabel)
+      // Lock active capture state immediately before async storage reads / account switches
+      // so concurrent clicks or OCR scan starts cannot interleave.
       this.failure = null
+      this.previewError = null
       this.pendingSnapshot = null
       this.pendingReceipt = null
       this.pendingIntegrity = null
@@ -1036,8 +1117,56 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.lastEngineDetail = ""
       this.listeningStartedAt = Date.now()
       this.lastSnapshotSeq = 0
+      this.targetOwnerManuallySelected = false
       this.statusMessage = "正在启动抓包，请在弹出的授权窗口中点「是」…"
       this.setStatus("starting")
+
+      // Freeze target account at capture start (switching first if the user explicitly picked another account)
+      let freshStore: any = null
+      try {
+        freshStore = await loadUserDriveDiscStoreFresh()
+      } catch (error) {
+        this.applyCaptureFailure({
+          code: "capture_start_failed",
+          phase: "capture",
+          message: error instanceof Error ? error.message : String(error),
+        }, { phase: "capture" })
+        return false
+      }
+      const currentOwnerId = String(freshStore?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
+      const requestedOwnerId = String(options.ownerId ?? "").trim()
+      let ownerId = currentOwnerId
+      if (requestedOwnerId && requestedOwnerId !== currentOwnerId) {
+        const knownOwners = Array.isArray(freshStore?.owners) && freshStore.owners.length > 0
+          ? freshStore.owners
+          : accountStore.owners
+        const targetExists = knownOwners.some((owner: any) => String(owner?.id ?? "") === requestedOwnerId)
+        if (!targetExists) {
+          this.applyCaptureFailure({
+            code: "TARGET_OWNER_MISSING",
+            phase: "capture",
+            message: "选定的目标账号不存在或已被删除，请重新选择账号后再试。",
+          }, { phase: "capture" })
+          return false
+        }
+        try {
+          await accountStore.switchTo(requestedOwnerId)
+        } catch (error) {
+          this.applyCaptureFailure({
+            code: "CURRENT_OWNER_MISMATCH",
+            phase: "capture",
+            message: error instanceof Error ? error.message : String(error),
+          }, { phase: "capture" })
+          return false
+        }
+        ownerId = requestedOwnerId
+      }
+      const ownerLabel = accountStore.ownerLabelById(ownerId)
+        ?? freshStore?.owners?.find((owner: any) => String(owner?.id) === ownerId)?.label
+        ?? ownerId
+
+      this.targetOwnerId = ownerId
+      this.targetOwnerLabel = String(ownerLabel)
 
       try {
         const started = await bridge.startCapture({
@@ -1216,7 +1345,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.connected = false
       this.guidanceKind = ""
       if (this.helperUpdating) return
-      if (this.isActive) {
+      if (this.isListening || this.status === "ensuring") {
+        clearActiveOwnerClaim(this.taskId)
         this.taskId = ""
         this.listeningStartedAt = 0
         this.applyCaptureFailure(error ?? { code: "helper_disconnected", phase: "helper" }, { phase: "helper" })
@@ -1229,6 +1359,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       clearFallbackTimeoutTimer()
       this.guidanceKind = ""
       this.listeningStartedAt = 0
+      this.previewError = null
       const normalized = normalizeScannerFailure(error, {
         phase: fallback.phase ?? "capture",
         code: fallback.code,
@@ -1241,11 +1372,41 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     resetCompletedOrFailedState() {
       if (this.isActive || this.status === "preview") return
       if (this.status === "done" || this.status === "error") {
+        clearActiveOwnerClaim(this.taskId || this.pendingReceipt?.captureTaskId || "")
+        this.taskId = ""
+        this.pendingSnapshot = null
+        this.pendingReceipt = null
+        this.pendingIntegrity = null
+        this.lastIntegrity = null
+        this.previewPlan = null
+        this.previewError = null
+        this.targetOwnerId = ""
+        this.targetOwnerLabel = ""
+        this.targetOwnerManuallySelected = false
         this.failure = null
         this.statusMessage = ""
         this.lastEngineDetail = ""
         this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
       }
+    },
+    resetForNewCapture() {
+      if (this.isActive) return
+      clearActiveOwnerClaim(this.taskId || this.pendingReceipt?.captureTaskId || "")
+      this.taskId = ""
+      this.pendingSnapshot = null
+      this.pendingReceipt = null
+      this.pendingIntegrity = null
+      this.lastIntegrity = null
+      this.previewPlan = null
+      this.previewError = null
+      this.targetOwnerId = ""
+      this.targetOwnerLabel = ""
+      this.targetOwnerManuallySelected = false
+      this.lastImportSummary = null
+      this.failure = null
+      this.statusMessage = ""
+      this.lastEngineDetail = ""
+      this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
     },
     buildDiagnosticSummary(): string {
       const engineVer = String(
@@ -1309,6 +1470,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       }
       const rawSnapshot = event?.snapshot ?? event?.payload ?? (event?.format === "zzz-calculator-account-snapshot" ? event : null)
       if (!rawSnapshot) {
+        clearActiveOwnerClaim(eventTaskId || this.taskId)
+        this.taskId = ""
         this.applyCaptureFailure({
           code: "scan_result_invalid",
           phase: "capture",
@@ -1327,6 +1490,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       try {
         normalizedSnapshot = ensurePacketCaptureSource(rawSnapshot)
       } catch (error) {
+        clearActiveOwnerClaim(eventTaskId || this.taskId)
+        this.taskId = ""
         this.applyCaptureFailure(error, { phase: "capture" })
         return
       }
@@ -1363,6 +1528,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.pendingSnapshot = normalizedSnapshot
       this.pendingReceipt = receipt
       this.pendingIntegrity = integrity
+      this.previewError = null
       this.taskId = ""
       await this.buildPreviewPlan()
     },
@@ -1376,6 +1542,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       const targetOwnerId = this.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
       const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
       this.failure = null
+      this.previewError = null
       try {
         const plan = await planAccountSnapshotImport({
           input: this.pendingSnapshot,
@@ -1388,17 +1555,26 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           captureReceipt: this.pendingReceipt,
         })
         this.previewPlan = plan
+        this.previewError = null
         this.statusMessage = plan?.idempotentReplay
           ? "这份数据之前已导入过，点击确认不会重复写入。"
           : "数据已读取完成，核对下方内容后点击确认导入。"
         this.setStatus("preview")
       } catch (error) {
         this.previewPlan = null
-        this.applyCaptureFailure({
+        const normalized = normalizeScannerFailure({
           code: (error as any)?.code || "capture_import_failed",
           phase: "import",
           message: error instanceof Error ? error.message : String(error),
-        }, { phase: "import" })
+        }, { phase: "import", code: "capture_import_failed" })
+        if (this.pendingSnapshot) {
+          this.previewError = normalized
+          this.failure = null
+          this.statusMessage = normalized.message
+          this.setStatus("preview")
+        } else {
+          this.applyCaptureFailure(normalized, { phase: "import", code: "capture_import_failed" })
+        }
       }
     },
     persistPreferences() {
@@ -1426,24 +1602,91 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         await this.buildPreviewPlan()
       }
     },
+    async updatePreviewTargetOwner(ownerId: string) {
+      const nextOwnerId = String(ownerId ?? "").trim()
+      if (!nextOwnerId) return
+      const accountStore = useAccountStore()
+      const nextLabel = accountStore.ownerLabelById(nextOwnerId) ?? nextOwnerId
+      if (this.targetOwnerId === nextOwnerId && this.targetOwnerManuallySelected && this.previewPlan && !this.previewError) {
+        this.targetOwnerLabel = nextLabel
+        return
+      }
+      this.targetOwnerId = nextOwnerId
+      this.targetOwnerLabel = nextLabel
+      this.targetOwnerManuallySelected = true
+      if (this.status === "preview" && this.pendingSnapshot) {
+        await this.buildPreviewPlan()
+      }
+    },
+    async reconcileDeletedTargetOwner() {
+      if (this.status !== "preview" || !this.targetOwnerId) return
+      const accountStore = useAccountStore()
+      const owners = accountStore.owners ?? []
+      if (owners.length === 0) return
+      const exists = owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
+      if (exists) return
+      const fallbackId = String(accountStore.currentOwnerId ?? owners[0]?.id ?? "default")
+      this.targetOwnerId = fallbackId
+      this.targetOwnerLabel = String(accountStore.ownerLabelById(fallbackId) ?? fallbackId)
+      this.targetOwnerManuallySelected = false
+      if (this.pendingSnapshot) {
+        await this.buildPreviewPlan()
+      }
+    },
     async confirmPreviewImport() {
       if (!this.previewPlan || this.status === "importing") return null
-      if (this.accountSwitchedAway) {
+      if (this.previewAccountSwitchedBlocked) {
         this.applyCaptureFailure({
           code: "CURRENT_OWNER_MISMATCH",
           phase: "import",
-          message: `当前账号已切换，请先切回目标账号「${this.targetOwnerLabel || this.targetOwnerId}」后再确认导入。`,
-        }, { phase: "import" })
+          message: `当前账号已切换，请先切回目标账号「${this.targetOwnerLabel || this.targetOwnerId}」或在上方重新选择导入账号。`,
+        }, { phase: "import", code: "capture_import_failed" })
         return null
       }
 
-      const plan = this.previewPlan
+      let plan = this.previewPlan
       const receipt = this.pendingReceipt
       const wEngineCount = countWEngines(this.pendingSnapshot)
+      const accountStore = useAccountStore()
+      const needsOwnerSwitch = Boolean(
+        this.targetOwnerManuallySelected
+        && this.targetOwnerId
+        && this.targetOwnerId !== String(accountStore.currentOwnerId ?? ""),
+      )
       this.failure = null
+      this.previewError = null
       this.setStatus("importing")
-      this.statusMessage = "正在保存到本地账号…"
+      this.statusMessage = needsOwnerSwitch ? "正在切换目标账号并保存到本地…" : "正在保存到本地账号…"
       try {
+        if (needsOwnerSwitch) {
+          const targetExists = (accountStore.owners ?? []).length === 0
+            || accountStore.owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
+          if (!targetExists) {
+            throw Object.assign(
+              new Error("选定的目标账号不存在或已被删除，请重新选择账号后再试。"),
+              { code: "TARGET_OWNER_MISSING" },
+            )
+          }
+          await accountStore.switchTo(this.targetOwnerId)
+          if (this.pendingSnapshot) {
+            const catalogStore = useCatalogStore()
+            if (!catalogStore.catalog) {
+              await catalogStore.load()
+            }
+            const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
+            plan = await planAccountSnapshotImport({
+              input: this.pendingSnapshot,
+              catalog: catalogStore.catalog,
+              ownerId: this.targetOwnerId,
+              selectedAgentIds: this.scope === "discs_only" ? [] : null,
+              includeDriveDiscs: true,
+              removeMissing: allowRemoveMissing,
+              requireCurrentOwner: true,
+              captureReceipt: receipt,
+            })
+            this.previewPlan = plan
+          }
+        }
         const committed = await applyAccountSnapshotImportPlan(plan, {
           requireCurrentOwner: true,
           captureReceipt: receipt,
@@ -1451,13 +1694,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         const discSummary = plan.preview?.driveDiscs?.summary ?? { added: 0, updated: 0, skipped: 0, removed: 0 }
         const agentPreviews = Array.isArray(plan.preview?.agents) ? plan.preview.agents : []
         const changedAgentCount = agentPreviews.filter((item: any) => item.hasChanges).length
+        const isNoopOrIdempotent = Boolean(committed?.idempotent || committed?.isNoop)
         this.lastImportSummary = {
-          added: Number(discSummary.added ?? 0),
-          updated: Number(discSummary.updated ?? 0),
+          added: isNoopOrIdempotent ? 0 : Number(discSummary.added ?? 0),
+          updated: isNoopOrIdempotent ? 0 : Number(discSummary.updated ?? 0),
           skipped: Number(discSummary.skipped ?? 0),
-          removed: Number(discSummary.removed ?? 0),
+          removed: isNoopOrIdempotent ? 0 : Number(discSummary.removed ?? 0),
           agentCount: agentPreviews.length,
-          changedAgentCount,
+          changedAgentCount: isNoopOrIdempotent ? 0 : changedAgentCount,
           wEngineCount,
           idempotent: Boolean(committed?.idempotent),
           isNoop: Boolean(committed?.isNoop),
@@ -1466,9 +1710,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.lastConsumedSnapshotKey = snapshotConsumptionKey(receipt)
         clearActiveOwnerClaim(receipt?.captureTaskId ?? "")
         this.previewPlan = null
+        this.previewError = null
         this.pendingSnapshot = null
         this.pendingReceipt = null
         this.pendingIntegrity = null
+        this.targetOwnerManuallySelected = false
 
         await this.refreshStoresAfterCommit()
         this.statusMessage = committed?.idempotent
@@ -1476,6 +1722,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           : committed?.isNoop
             ? "当前账号数据已是最新，无需更改。"
             : `导入完成：新增 ${discSummary.added ?? 0}、更新 ${discSummary.updated ?? 0}、移除 ${discSummary.removed ?? 0}`
+        this.lastImportCompletedSeq += 1
         this.setStatus("done")
         return committed
       } catch (error) {
@@ -1483,7 +1730,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           code: (error as any)?.code || "capture_import_failed",
           phase: "import",
           message: error instanceof Error ? error.message : String(error),
-        }, { phase: "import" })
+        }, { phase: "import", code: "capture_import_failed" })
         return null
       }
     },
@@ -1491,9 +1738,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.lastConsumedSnapshotKey = snapshotConsumptionKey(this.pendingReceipt)
       clearActiveOwnerClaim(this.pendingReceipt?.captureTaskId ?? "")
       this.previewPlan = null
+      this.previewError = null
       this.pendingSnapshot = null
       this.pendingReceipt = null
       this.pendingIntegrity = null
+      this.targetOwnerId = ""
+      this.targetOwnerLabel = ""
+      this.targetOwnerManuallySelected = false
       this.failure = null
       this.statusMessage = "已取消本次导入。"
       this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")

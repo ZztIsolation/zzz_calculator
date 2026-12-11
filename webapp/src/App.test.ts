@@ -1,4 +1,5 @@
 import { mount } from "@vue/test-utils"
+import { defineComponent, h, reactive } from "vue"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import App from "@/App.vue"
 import { useTheme } from "@/runtime/theme"
@@ -14,7 +15,7 @@ vi.mock("naive-ui", () => ({
   NModal: { props: ["show"], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
 }))
 
-const routeFixture = vi.hoisted(() => ({ path: "/", query: {} as Record<string, string> }))
+const routeFixture = vi.hoisted(() => ({ path: "/", name: "workbench", query: {} as Record<string, string> }))
 const routerFixture = vi.hoisted(() => ({
   guards: [] as Array<(to: { path: string }) => unknown>,
   beforeEach: vi.fn(),
@@ -24,6 +25,17 @@ const accountFixture = vi.hoisted(() => ({
   currentOwnerId: "internal-owner-id",
   loadState: "ready" as "idle" | "loading" | "ready" | "error",
   error: "",
+}))
+const packetCaptureFixture = vi.hoisted(() => ({
+  modalOpen: false,
+  modalInitialTab: "capture" as "ocr" | "capture",
+  modalInitialScope: "discs_only" as "discs_only" | "full_account",
+  setModalOpen: vi.fn((open: boolean) => {
+    packetCaptureFixture.modalOpen = open
+  }),
+  closeImportModalIfSafe: vi.fn(() => {
+    packetCaptureFixture.modalOpen = false
+  }),
 }))
 
 vi.mock("vue-router", () => ({
@@ -36,6 +48,7 @@ vi.mock("@/stores/account", () => ({
 }))
 
 const appConfigFixture = vi.hoisted(() => ({
+  packetCaptureUiEnabled: false,
   config: {
     maintenanceEnabled: false,
     scanTelemetryEnabled: false,
@@ -50,27 +63,40 @@ vi.mock("@/stores/app-config", () => ({
   useAppConfigStore: () => appConfigFixture,
 }))
 
-function mountApp(props: Record<string, unknown> = {}) {
+vi.mock("@/stores/packet-capture", () => ({
+  usePacketCaptureStore: () => packetCaptureFixture,
+}))
+
+function mountApp(props: Record<string, unknown> = {}, extraStubs: Record<string, unknown> = {}) {
   return mount(App, {
     props,
     global: {
       stubs: {
         RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
         RouterView: { template: '<div data-testid="router-view" />' },
+        GameImportModal: { props: ["show", "initialTab", "initialScope"], template: '<div data-testid="game-import-modal-stub" :data-show="String(show)" />' },
+        ...extraStubs,
       },
     },
   })
 }
 
 beforeEach(() => {
+  appConfigFixture.packetCaptureUiEnabled = false
   appConfigFixture.config.maintenanceEnabled = false
   appConfigFixture.config.enkaImportEnabled = false
   routeFixture.path = "/"
+  routeFixture.name = "workbench"
   routeFixture.query = {}
   accountFixture.currentOwnerLabel = "myself"
   accountFixture.currentOwnerId = "internal-owner-id"
   accountFixture.loadState = "ready"
   accountFixture.error = ""
+  packetCaptureFixture.modalOpen = false
+  packetCaptureFixture.modalInitialTab = "capture"
+  packetCaptureFixture.modalInitialScope = "discs_only"
+  packetCaptureFixture.setModalOpen.mockClear()
+  packetCaptureFixture.closeImportModalIfSafe.mockClear()
   storageIssues.value = []
   useTheme().setPreference("system")
   routerFixture.guards = []
@@ -242,5 +268,109 @@ describe("App navigation indicator", () => {
       left.mockRestore()
       width.mockRestore()
     }
+  })
+})
+
+describe("App-hosted GameImportModal persistence", () => {
+  it("keeps GameImportModal mounted and open when /discs remounts on currentOwnerId switch", async () => {
+    const reactiveAccount = reactive({
+      currentOwnerLabel: "主账号",
+      currentOwnerId: "default",
+      loadState: "ready",
+      error: "",
+    })
+    Object.defineProperty(accountFixture, "currentOwnerId", {
+      get: () => reactiveAccount.currentOwnerId,
+      set: (v: string) => { reactiveAccount.currentOwnerId = v },
+      configurable: true,
+    })
+    Object.defineProperty(accountFixture, "currentOwnerLabel", {
+      get: () => reactiveAccount.currentOwnerLabel,
+      set: (v: string | null) => { reactiveAccount.currentOwnerLabel = v ?? "" },
+      configurable: true,
+    })
+    appConfigFixture.packetCaptureUiEnabled = true
+    packetCaptureFixture.modalOpen = true
+    routeFixture.path = "/discs"
+    routeFixture.name = "discs"
+
+    let modalMountCount = 0
+    let modalUnmountCount = 0
+    let viewMountCount = 0
+    const StubDiscsView = defineComponent({
+      name: "StubDiscsView",
+      mounted() { viewMountCount += 1 },
+      render() { return h("div", { "data-testid": "stub-discs-view" }) },
+    })
+    const SlotRouterViewStub = defineComponent({
+      name: "RouterView",
+      setup(_props, { slots }) {
+        return () => slots.default?.({ Component: StubDiscsView }) ?? null
+      },
+    })
+    const CountingModalStub = {
+      props: ["show", "initialTab", "initialScope"],
+      mounted() { modalMountCount += 1 },
+      beforeUnmount() { modalUnmountCount += 1 },
+      template: '<div data-testid="counting-game-import-modal" :data-show="String(show)" />',
+    }
+    const wrapper = mountApp({}, {
+      RouterView: SlotRouterViewStub,
+      GameImportModal: CountingModalStub,
+    })
+    await wrapper.vm.$nextTick()
+    expect(viewMountCount).toBe(1)
+    expect(modalMountCount).toBe(1)
+    expect(modalUnmountCount).toBe(0)
+    expect(wrapper.get('[data-testid="counting-game-import-modal"]').attributes("data-show")).toBe("true")
+
+    // Switch account while modal is open on /discs: keyed RouterView child remounts,
+    // but App-hosted GameImportModal stays mounted without unmounting!
+    reactiveAccount.currentOwnerId = "alt"
+    reactiveAccount.currentOwnerLabel = "小号"
+    await wrapper.vm.$nextTick()
+
+    expect(viewMountCount).toBe(2)
+    expect(modalMountCount).toBe(1)
+    expect(modalUnmountCount).toBe(0)
+    expect(wrapper.get('[data-testid="counting-game-import-modal"]').attributes("data-show")).toBe("true")
+    wrapper.unmount()
+    expect(modalUnmountCount).toBe(1)
+
+    // Restore plain properties on accountFixture for subsequent tests
+    Object.defineProperty(accountFixture, "currentOwnerId", {
+      value: "internal-owner-id",
+      writable: true,
+      configurable: true,
+    })
+    Object.defineProperty(accountFixture, "currentOwnerLabel", {
+      value: "myself",
+      writable: true,
+      configurable: true,
+    })
+  })
+
+  it("closes GameImportModal via closeImportModalIfSafe when route.path changes", async () => {
+    const reactiveRoute = reactive({ path: "/discs", name: "discs", query: {} as Record<string, string> })
+    Object.defineProperty(routeFixture, "path", {
+      get: () => reactiveRoute.path,
+      set: (v: string) => { reactiveRoute.path = v },
+      configurable: true,
+    })
+    appConfigFixture.packetCaptureUiEnabled = true
+    packetCaptureFixture.modalOpen = true
+    const wrapper = mountApp()
+    await wrapper.vm.$nextTick()
+
+    reactiveRoute.path = "/settings"
+    await wrapper.vm.$nextTick()
+    expect(packetCaptureFixture.closeImportModalIfSafe).toHaveBeenCalledOnce()
+
+    wrapper.unmount()
+    Object.defineProperty(routeFixture, "path", {
+      value: "/",
+      writable: true,
+      configurable: true,
+    })
   })
 })

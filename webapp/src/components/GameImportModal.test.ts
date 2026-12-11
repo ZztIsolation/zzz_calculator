@@ -49,7 +49,7 @@ vi.mock("naive-ui", () => ({
   NSelect: {
     props: ["value", "options", "disabled"],
     emits: ["update:value"],
-    template: `<select :value="value" :disabled="disabled"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>`,
+    template: `<select :value="value" :disabled="disabled" @change="$emit('update:value', $event.target.value)"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>`,
   },
   NSpin: { template: `<div class="spin" />` },
   NTag: { template: `<span class="tag"><slot /></span>` },
@@ -71,6 +71,7 @@ function mountModal(props: Record<string, any> = {}) {
   const captureStore = usePacketCaptureStore(pinia)
   captureStore.manifestLoaded = true
   captureStore.manifestStatus = "ready"
+  vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary as any)
   vi.spyOn(inventoryStore, "openScannerPanel").mockResolvedValue(undefined)
   vi.spyOn(inventoryStore, "closeScannerPanel").mockImplementation(() => {})
   vi.spyOn(captureStore, "connectForCapture").mockResolvedValue(true)
@@ -411,16 +412,17 @@ describe("GameImportModal", () => {
     expect(agentMetric.text()).toContain("更新角色 3 个")
   })
 
-  it("warns and disables overwrite option when capture integrity is incomplete, and shows multi-account UID reminder", async () => {
+  it("warns and disables overwrite option when capture integrity is incomplete, and renders multi-account target selector instead of noisy UID alert", async () => {
     const { wrapper, captureStore } = mountModal()
     const accountStore = useAccountStore()
     accountStore.summary = {
       currentOwnerId: "default",
       owners: [
-        { id: "default", label: "主账号" },
-        { id: "alt", label: "小号" },
+        { id: "default", label: "主账号", driveDiscCount: 10 },
+        { id: "alt", label: "小号", driveDiscCount: 2 },
       ],
     }
+    const updateOwnerSpy = vi.spyOn(captureStore, "updatePreviewTargetOwner").mockResolvedValue(undefined)
 
     captureStore.$patch({
       connected: true,
@@ -430,6 +432,7 @@ describe("GameImportModal", () => {
       scope: "full_account",
       overwriteMode: "overwrite",
       status: "preview",
+      targetOwnerId: "default",
       targetOwnerLabel: "主账号",
       pendingIntegrity: {
         complete: false,
@@ -458,9 +461,75 @@ describe("GameImportModal", () => {
     expect(overwriteCard.classes()).toContain("disabled")
     expect((overwriteCard.get('input[type="radio"]').element as HTMLInputElement).disabled).toBe(true)
 
-    const multiAccountAlert = wrapper.get('[data-testid="preview-multi-account-confirm-alert"]')
-    expect(multiAccountAlert.text()).toContain("共有 2 个账号")
-    expect(multiAccountAlert.text()).toContain("主账号")
+    expect(wrapper.find('[data-testid="preview-multi-account-confirm-alert"]').exists()).toBe(false)
+    const ownerSelect = wrapper.get('[data-testid="preview-owner-select"]')
+    expect(ownerSelect.text()).toContain("主账号（现有 10 张）")
+    expect(ownerSelect.text()).toContain("小号（现有 2 张）")
+    await ownerSelect.setValue("alt")
+    await flushPromises()
+    expect(updateOwnerSpy).toHaveBeenCalledWith("alt")
+  })
+
+  it("supports selecting target account before capture and prioritizes primary finish button without undo in done state", async () => {
+    const { wrapper, captureStore, accountStore } = mountModal()
+    accountStore.summary = {
+      currentOwnerId: "default",
+      owners: [
+        { id: "default", label: "主账号", driveDiscCount: 946 },
+        { id: "alt", label: "小号", driveDiscCount: 12 },
+      ],
+    }
+    const startSpy = vi.spyOn(captureStore, "startCapture").mockResolvedValue(true)
+
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      manifestStatus: "ready",
+      status: "ready",
+    })
+    await flushPromises()
+
+    const configSelect = wrapper.get('[data-testid="capture-config-owner-select"]')
+    expect(configSelect.text()).toContain("主账号（现有 946 张）")
+    expect(configSelect.text()).toContain("小号（现有 12 张）")
+    await configSelect.setValue("alt")
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="capture-config-owner-switch-hint"]').text()).toContain("小号")
+    await wrapper.get('[data-testid="capture-start-button"]').trigger("click")
+    await flushPromises()
+    expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ ownerId: "alt" }))
+
+    // Done panel: no undo button, clean target description, primary close button ("完成") over secondary recapture
+    captureStore.$patch({
+      status: "done",
+      targetOwnerId: "alt",
+      targetOwnerLabel: "小号",
+      lastImportSummary: {
+        added: 120,
+        updated: 0,
+        skipped: 0,
+        removed: 0,
+        agentCount: 18,
+        changedAgentCount: 18,
+        wEngineCount: 30,
+        idempotent: false,
+        isNoop: false,
+        importedAt: "2026-12-11T10:00:00Z",
+      },
+    })
+    await flushPromises()
+
+    const donePanel = wrapper.get('[data-testid="capture-done-panel"]')
+    expect(donePanel.find('[data-testid="undo-stub"]').exists()).toBe(false)
+    expect(donePanel.get('[data-testid="capture-done-description"]').text()).toContain("已写入账号「小号」")
+    expect(donePanel.get('[data-testid="capture-done-close-btn"]').attributes("data-button-type")).toBe("primary")
+    expect(donePanel.get('[data-testid="capture-done-recapture-btn"]').attributes("data-button-type")).toBeUndefined()
+
+    await donePanel.get('[data-testid="capture-done-close-btn"]').trigger("click")
+    expect(wrapper.emitted("update:show")?.at(-1)).toEqual([false])
   })
 
   it("shows external tab notice and disables start capture when another tab owns an active capture", async () => {
@@ -480,5 +549,156 @@ describe("GameImportModal", () => {
     expect(alert.text()).toContain("另一个计算器标签页")
     const startBtn = wrapper.get('[data-testid="capture-start-button"]')
     expect((startBtn.element as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("keeps preview panel open with replan error alert, disables confirm, and reconciles deleted owner", async () => {
+    const { wrapper, captureStore, accountStore } = mountModal()
+    accountStore.summary = {
+      currentOwnerId: "default",
+      owners: [
+        { id: "default", label: "主账号", driveDiscCount: 5 },
+        { id: "alt", label: "小号", driveDiscCount: 0 },
+      ],
+    }
+    const reconcileSpy = vi.spyOn(captureStore, "reconcileDeletedTargetOwner").mockResolvedValue(undefined)
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      status: "preview",
+      targetOwnerId: "alt",
+      targetOwnerLabel: "小号",
+      pendingSnapshot: { driveDiscs: [], agents: [] },
+      previewPlan: null,
+      previewError: {
+        code: "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED",
+        phase: "import",
+        severity: "warning",
+        title: "已阻止空背包覆盖清空",
+        message: "本次抓包未读取到任何驱动盘。",
+        remedy: "请改用安全合并模式。",
+        retryable: true,
+        actions: [{ kind: "retry_capture", label: "重试抓包" }],
+        diagnosticId: "",
+        details: {},
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="capture-preview-panel"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="preview-replan-error"]').text()).toContain("已阻止空背包覆盖清空")
+    expect(wrapper.get('[data-testid="preview-owner-select"]').exists()).toBe(true)
+    expect((wrapper.get('[data-testid="capture-confirm-import-btn"]').element as HTMLButtonElement).disabled).toBe(true)
+
+    // Deleting "alt" from accountStore.owners triggers reconcileDeletedTargetOwner
+    accountStore.summary = {
+      currentOwnerId: "default",
+      owners: [{ id: "default", label: "主账号", driveDiscCount: 5 }],
+    }
+    await flushPromises()
+    expect(reconcileSpy).toHaveBeenCalledOnce()
+  })
+
+  it("hides undo hint on noop/idempotent done, resets on recapture, passes options on repair, and refreshes account counts on open", async () => {
+    const { wrapper, captureStore, accountStore } = mountModal({ show: false })
+    accountStore.summary = {
+      currentOwnerId: "default",
+      owners: [
+        { id: "default", label: "主账号", driveDiscCount: 5 },
+        { id: "alt", label: "小号", driveDiscCount: 2 },
+      ],
+    }
+    const loadSpy = vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary as any)
+    const syncClaimSpy = vi.spyOn(captureStore, "syncExternalTabClaim")
+
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(loadSpy).toHaveBeenCalledOnce()
+
+    window.dispatchEvent(new Event("focus"))
+    expect(syncClaimSpy).toHaveBeenCalled()
+
+    // Noop done state hides undo hint, and recapture calls resetForNewCapture
+    const resetSpy = vi.spyOn(captureStore, "resetForNewCapture")
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      status: "done",
+      lastImportSummary: {
+        added: 0,
+        updated: 0,
+        skipped: 5,
+        removed: 0,
+        agentCount: 1,
+        changedAgentCount: 0,
+        wEngineCount: 1,
+        idempotent: true,
+        isNoop: true,
+        importedAt: "2026-12-11T10:00:00Z",
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="capture-done-undo-hint"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="capture-done-recapture-btn"]').trigger("click")
+    expect(resetSpy).toHaveBeenCalledOnce()
+
+    // repair_capture forwards user scope, overwriteMode, and selected ownerId
+    const startSpy = vi.spyOn(captureStore, "startCapture").mockResolvedValue(true)
+    captureStore.$patch({
+      scope: "discs_only",
+      overwriteMode: "overwrite",
+      status: "error",
+      failure: {
+        code: "capture_package_corrupt",
+        phase: "prepare",
+        severity: "error",
+        title: "抓包组件校验失败",
+        message: "文件已损坏",
+        remedy: "请修复",
+        retryable: true,
+        actions: [{ kind: "repair_capture", label: "重新下载并修复组件" }],
+        diagnosticId: "",
+        details: {},
+      },
+    })
+    await flushPromises()
+    const repairBtn = wrapper.findAll("button").find(btn => btn.text().includes("重新下载并修复组件"))!
+    await repairBtn.trigger("click")
+    expect(startSpy).toHaveBeenCalledWith({
+      mode: "once",
+      scope: "discs_only",
+      overwriteMode: "overwrite",
+      ownerId: "default",
+      forceRepair: true,
+    })
+
+    // Helper disconnect while status === "importing" must keep importing spinner visible and NOT flip to disconnected card
+    captureStore.$patch({
+      connected: false,
+      connecting: false,
+      status: "importing",
+      statusMessage: "正在保存到本地账号…",
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="capture-disconnected-card"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain("正在保存到本地账号")
+  })
+
+  it("cancels pending open flow if modal closes before accountStore.load resolves", async () => {
+    const { wrapper, captureStore, accountStore } = mountModal({ show: false, initialTab: "capture" })
+    let resolveLoad!: (val: any) => void
+    vi.spyOn(accountStore, "load").mockImplementation(() => new Promise(resolve => { resolveLoad = resolve }))
+    const connectSpy = vi.spyOn(captureStore, "connectForCapture").mockResolvedValue(true)
+
+    await wrapper.setProps({ show: true })
+    // Close modal before accountStore.load() finishes
+    await wrapper.setProps({ show: false })
+    resolveLoad({ currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }] })
+    await flushPromises()
+
+    expect(connectSpy).not.toHaveBeenCalled()
   })
 })

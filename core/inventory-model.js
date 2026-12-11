@@ -287,12 +287,25 @@ function legacyProvenance(disc) {
 export function mergeDriveDiscProvenance(left, right) {
     const current = left?.version === DRIVE_DISC_PROVENANCE_VERSION ? cloneJsonValue(left) : { version: DRIVE_DISC_PROVENANCE_VERSION }
     const incoming = right?.version === DRIVE_DISC_PROVENANCE_VERSION ? right : {}
-    const mergeSeen = (before, after) => after ? {
-        ...(before ?? {}),
-        ...cloneJsonValue(after),
-        firstSeenAt: before?.firstSeenAt ?? after.firstSeenAt ?? null,
-        lastSeenAt: after.lastSeenAt ?? before?.lastSeenAt ?? null,
-    } : before
+    const mergeSeen = (before, after) => {
+        if (!after) return before
+        const merged = {
+            ...(before ?? {}),
+            ...cloneJsonValue(after),
+            firstSeenAt: before?.firstSeenAt ?? after.firstSeenAt ?? null,
+            lastSeenAt: after.lastSeenAt ?? before?.lastSeenAt ?? null,
+        }
+        for (const identityField of ["accountUid", "instanceUid", "equipmentId", "uid", "equipmentUid"]) {
+            const afterVal = after[identityField]
+            const beforeVal = before?.[identityField]
+            if ((afterVal == null || String(afterVal).trim() === "")
+                && beforeVal != null
+                && String(beforeVal).trim() !== "") {
+                merged[identityField] = beforeVal
+            }
+        }
+        return merged
+    }
     return {
         ...current,
         version: DRIVE_DISC_PROVENANCE_VERSION,
@@ -991,6 +1004,36 @@ function enkaProvenanceKey(disc) {
     return uid && equipmentUid ? `${uid}:${equipmentUid}` : ""
 }
 
+function enkaEquipmentUid(disc) {
+    const enka = disc?.provenance?.enkaZzz
+    const source = disc?.source ?? {}
+    return String(enka?.equipmentUid ?? (["enka-zzz-showcase", "enka-showcase"].includes(source.type) ? source.equipmentUid : "") ?? "").trim()
+}
+
+function enkaAccountUid(disc) {
+    const enka = disc?.provenance?.enkaZzz
+    const source = disc?.source ?? {}
+    return String(enka?.uid ?? (["enka-zzz-showcase", "enka-showcase"].includes(source.type) ? source.uid : "") ?? "").trim()
+}
+
+function accountSnapshotInstanceUid(disc) {
+    const snap = disc?.provenance?.accountSnapshot
+    const source = disc?.source ?? {}
+    return String(snap?.instanceUid ?? (source.type === "account-snapshot" ? source.instanceUid : "") ?? "").trim()
+}
+
+function accountSnapshotAccountUid(disc) {
+    const snap = disc?.provenance?.accountSnapshot
+    const source = disc?.source ?? {}
+    return String(snap?.accountUid ?? (source.type === "account-snapshot" ? source.accountUid : "") ?? "").trim()
+}
+
+function sameOptionalAccountUid(leftUid, rightUid) {
+    const left = String(leftUid ?? "").trim()
+    const right = String(rightUid ?? "").trim()
+    return !left || !right || left === right
+}
+
 function enkaIdentityObservation(disc) {
     const enka = disc?.provenance?.enkaZzz
     const source = disc?.source ?? {}
@@ -1020,6 +1063,10 @@ function enkaImmutableIdentity(disc) {
     }
 }
 
+function isPlaceholderSetKey(key) {
+    return typeof key === "string" && /^id:(?:game-set|scanner-set)-/i.test(key)
+}
+
 function immutableEnkaIdentityDifferences(existing, imported) {
     const before = enkaImmutableIdentity(existing)
     const after = enkaImmutableIdentity(imported)
@@ -1028,6 +1075,9 @@ function immutableEnkaIdentityDifferences(existing, imported) {
         const right = after[field]
         const leftKnown = typeof left === "number" ? left > 0 : Boolean(left)
         const rightKnown = typeof right === "number" ? right > 0 : Boolean(right)
+        if (field === "set" && (isPlaceholderSetKey(left) || isPlaceholderSetKey(right))) {
+            return []
+        }
         return leftKnown && rightKnown && left !== right ? [{ field, before: left, after: right }] : []
     })
 }
@@ -1075,9 +1125,16 @@ export function validateEnkaDriveDiscIdentities(discs = [], { expectedUid = null
         }
 
         for (const existing of existingDiscs ?? []) {
+            const existingEnkaKey = enkaProvenanceKey(existing)
+            const existingSnapInstanceUid = accountSnapshotInstanceUid(existing)
+            const sameSnapshotStrongIdentity = Boolean(
+                existingSnapInstanceUid
+                && (!existingEnkaKey || existingEnkaKey === key)
+                && existingSnapInstanceUid === observation.equipmentUid
+                && sameOptionalAccountUid(accountSnapshotAccountUid(existing), observation.uid),
+            )
             if (String(existing?.id ?? "") === canonicalId) {
-                const existingEnkaKey = enkaProvenanceKey(existing)
-                const sameStrongIdentity = existingEnkaKey === key
+                const sameStrongIdentity = existingEnkaKey === key || sameSnapshotStrongIdentity
                 const safelyMatchesContent = !hasUnknownDriveDiscStat(existing)
                     && !hasUnknownDriveDiscStat(disc)
                     && !excludesDifferentStrongIdentity(existing, disc)
@@ -1100,7 +1157,7 @@ export function validateEnkaDriveDiscIdentities(discs = [], { expectedUid = null
                     }
                 }
             }
-            if (enkaProvenanceKey(existing) !== key) continue
+            if (existingEnkaKey !== key && !sameSnapshotStrongIdentity) continue
             const differences = immutableEnkaIdentityDifferences(existing, disc)
             if (!differences.length) continue
             const errorKey = stableStringify([key, existing?.id, differences])
@@ -1157,6 +1214,10 @@ function materialDriveDiscSignature(disc) {
     delete value.raw
     if (value.provenance?.enkaZzz) {
         delete value.provenance.enkaZzz.lastSeenAt
+    }
+    if (value.provenance?.accountSnapshot) {
+        delete value.provenance.accountSnapshot.lastSeenAt
+        delete value.provenance.accountSnapshot.lastImportId
     }
     if (value.provenance?.scanner) {
         delete value.provenance.scanner.lastSeenAt
@@ -1237,6 +1298,29 @@ function excludesDifferentStrongIdentity(candidate, imported) {
     const incomingKey = enkaProvenanceKey(imported)
     const candidateKey = enkaProvenanceKey(candidate)
     if (incomingKey && candidateKey && incomingKey !== candidateKey) return true
+    const incomingEnkaEqUid = enkaEquipmentUid(imported)
+    const incomingEnkaUid = enkaAccountUid(imported)
+    const candidateSnapshotUid = accountSnapshotInstanceUid(candidate)
+    if (incomingEnkaEqUid && candidateSnapshotUid) {
+        const candidateSnapAccountUid = accountSnapshotAccountUid(candidate)
+        if (!sameOptionalAccountUid(candidateSnapAccountUid, incomingEnkaUid)) return true
+        if (candidateSnapshotUid !== incomingEnkaEqUid) return true
+    }
+    const incomingSnapUid = accountSnapshotInstanceUid(imported)
+    const incomingSnapAccountUid = accountSnapshotAccountUid(imported)
+    if (incomingSnapUid) {
+        if (candidateSnapshotUid) {
+            const candidateSnapAccountUid = accountSnapshotAccountUid(candidate)
+            if (!sameOptionalAccountUid(candidateSnapAccountUid, incomingSnapAccountUid)) return true
+            if (candidateSnapshotUid !== incomingSnapUid) return true
+        }
+        const candidateEnkaEqUid = enkaEquipmentUid(candidate)
+        if (candidateEnkaEqUid) {
+            const candidateEnkaUid = enkaAccountUid(candidate)
+            if (!sameOptionalAccountUid(candidateEnkaUid, incomingSnapAccountUid)) return true
+            if (candidateEnkaEqUid !== incomingSnapUid) return true
+        }
+    }
     const incomingNativeKey = calculatorJsonProvenanceKey(imported)
     const candidateNativeKey = calculatorJsonProvenanceKey(candidate)
     return Boolean(incomingNativeKey && candidateNativeKey && incomingNativeKey !== candidateNativeKey)
@@ -1332,6 +1416,18 @@ export function planDriveDiscReconciliation({
             ? currentItems.filter(item => enkaProvenanceKey(item) === incomingEnkaKey)
             : []
         let matchReason = candidates.length ? "same-enka-identity" : ""
+
+        if (!candidates.length && sourceKind === "enka") {
+            const incomingEquipmentUid = enkaEquipmentUid(imported)
+            const incomingAccountUid = enkaAccountUid(imported)
+            if (incomingEquipmentUid) {
+                candidates = currentItems
+                    .filter(item => !excludesDifferentStrongIdentity(item, imported))
+                    .filter(item => accountSnapshotInstanceUid(item) === incomingEquipmentUid
+                        && sameOptionalAccountUid(accountSnapshotAccountUid(item), incomingAccountUid))
+                if (candidates.length) matchReason = "same-game-instance-uid"
+            }
+        }
 
         if (!candidates.length && sourceKind === "calculatorJson" && !hasUnknownStats) {
             const sourceRecordId = calculatorJsonProvenanceKey(imported)
@@ -1537,7 +1633,10 @@ export function buildScannerImportPlan(currentStore, input, options = {}) {
             if (reconciliation.matchedExistingIds.has(String(disc.id)) || !nextSameOwner.has(String(disc.id))) continue
             if (reconciliation.protectedHistoricalIds.has(String(disc.id))) continue
             if (!nativeImport && !disc.provenance?.scanner) continue
-            const otherSources = disc.provenance?.enkaZzz || disc.provenance?.calculatorJson || disc.provenance?.manual
+            const otherSources = disc.provenance?.enkaZzz
+                || disc.provenance?.accountSnapshot
+                || disc.provenance?.calculatorJson
+                || disc.provenance?.manual
             if (!nativeImport && otherSources) {
                 const provenance = cloneJsonValue(disc.provenance)
                 delete provenance.scanner

@@ -171,33 +171,40 @@ export function mergeImportedAgentConfig(currentConfig, agent, driveResult = nul
       })
     }
   } else if (driveResult?.cleared) {
-    const selectedMatched = current.selectedLoadoutId === driveResult.loadoutId
+    const clearedIds = new Set(
+      [driveResult.loadoutId, ...(driveResult.clearedLoadoutIds ?? [])]
+        .filter(id => id != null && String(id).trim() !== "")
+        .map(id => String(id)),
+    )
+    const selectedMatched = Boolean(current.selectedLoadoutId && clearedIds.has(String(current.selectedLoadoutId)))
     const legacyMatched = Object.prototype.hasOwnProperty.call(current, "loadoutId")
-      && current.loadoutId === driveResult.loadoutId
+      && Boolean(current.loadoutId && clearedIds.has(String(current.loadoutId)))
     if (selectedMatched) {
       next.selectedLoadoutId = null
     }
     if (legacyMatched) {
       next.loadoutId = null
     }
-    if (selectedMatched || legacyMatched) {
-      const currentManualIds = cleanIdsBySlot(configuredManualDriveDiscIdsBySlot(current))
-      if (slotCount(currentManualIds) > 0) {
-        next.manualDriveDiscIdsBySlot = {}
-        if (Object.prototype.hasOwnProperty.call(current, "manualDriveDiscsBySlot")) {
-          next.manualDriveDiscsBySlot = {}
-        }
-        if (Object.prototype.hasOwnProperty.call(current, "driveDiscIdsBySlot")) {
-          next.driveDiscIdsBySlot = {}
-        }
+    let manualCleared = false
+    const currentManualIds = cleanIdsBySlot(configuredManualDriveDiscIdsBySlot(current))
+    if ((selectedMatched || legacyMatched) && slotCount(currentManualIds) > 0) {
+      manualCleared = true
+      next.manualDriveDiscIdsBySlot = {}
+      if (Object.prototype.hasOwnProperty.call(current, "manualDriveDiscsBySlot")) {
+        next.manualDriveDiscsBySlot = {}
+      }
+      if (Object.prototype.hasOwnProperty.call(current, "driveDiscIdsBySlot")) {
+        next.driveDiscIdsBySlot = {}
       }
     }
-    if (driveResult.changed) {
+    if (driveResult.changed || selectedMatched || legacyMatched || manualCleared) {
       changes.push({
         field: "driveDiscLoadout",
         label: "已装备驱动盘",
-        before: driveResult.before,
-        after: driveResult.after,
+        before: driveResult.changed
+          ? driveResult.before
+          : (slotCount(currentManualIds) > 0 ? `${slotCount(currentManualIds)}/6 个驱动盘` : fieldDisplay(current.selectedLoadoutId ?? current.loadoutId)),
+        after: driveResult.after ?? "未装备",
       })
     }
   }

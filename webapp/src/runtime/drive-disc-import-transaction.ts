@@ -586,6 +586,8 @@ export async function freezeAccountSnapshotImportPlan(snapshotPlan: any, options
     nextBuildSelection: snapshotPlan.nextBuildSelection,
     nextLegacySelection: snapshotPlan.nextLegacySelection,
     deletedDriveDiscIds: snapshotPlan.deletedDriveDiscIds ?? [],
+    deletedLoadoutIds: snapshotPlan.deletedLoadoutIds ?? [],
+    affectedLoadoutIds: snapshotPlan.reusedLoadoutIds ?? [],
     affectedAgentIds: snapshotPlan.affectedAgentIds ?? [],
     metadata: {
       importRecordId: snapshotPlan.importId ?? null,

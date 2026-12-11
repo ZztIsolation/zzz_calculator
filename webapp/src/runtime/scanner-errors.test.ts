@@ -165,6 +165,12 @@ describe("scanner error contract", () => {
     "capture_install_failed",
     "capture_engine_start_failed",
     "capture_engine_failed",
+    "DRIVE_DISC_STORAGE_QUOTA_EXCEEDED",
+    "PACKET_CAPTURE_STALE_SNAPSHOT",
+    "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED",
+    "CAPTURE_RECEIPT_DIGEST_MISMATCH",
+    "TARGET_OWNER_MISSING",
+    "CURRENT_OWNER_MISMATCH",
   ])("maps packet-capture error code %s to friendly Chinese guidance", code => {
     const result = normalizeScannerFailure({ code, message: "raw native capture error" }, { phase: "capture" })
     expect(result.code).toBe(code)

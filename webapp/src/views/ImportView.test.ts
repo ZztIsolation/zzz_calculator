@@ -1,6 +1,6 @@
 import { defineComponent } from "vue"
 import { flushPromises, mount } from "@vue/test-utils"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   binding: null as any,
@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   hasCommittedEnkaUndo: vi.fn(async () => false),
   packetCaptureUiEnabled: false,
   packetCaptureBadge: "",
+  packetCaptureOpenImportModal: vi.fn(),
+  packetCaptureStore: null as any,
 }))
 
 vi.mock("naive-ui", async importOriginal => ({
@@ -52,11 +54,16 @@ vi.mock("@/stores/app-config", () => ({
     get config() { return { packetCaptureUiEnabled: mocks.packetCaptureUiEnabled } },
   }),
 }))
-vi.mock("@/stores/packet-capture", () => ({
-  usePacketCaptureStore: () => ({
+vi.mock("@/stores/packet-capture", async () => {
+  const { reactive } = await import("vue")
+  const store: any = reactive({
+    lastImportCompletedSeq: 0,
+    openImportModal: mocks.packetCaptureOpenImportModal,
     get backgroundBadgeText() { return mocks.packetCaptureBadge },
-  }),
-}))
+  })
+  mocks.packetCaptureStore = store
+  return { usePacketCaptureStore: () => store }
+})
 vi.mock("@/stores/account", async () => {
   const { reactive } = await import("vue")
   const store: any = reactive({
@@ -126,8 +133,16 @@ const ModalStub = defineComponent({
 })
 const PassStub = defineComponent({ name: "PassStub", template: `<div><slot/></div>` })
 
+const mountedWrappers: Array<{ unmount: () => void }> = []
+
+afterEach(() => {
+  while (mountedWrappers.length > 0) {
+    mountedWrappers.pop()?.unmount()
+  }
+})
+
 function mountView() {
-  return mount(ImportView, {
+  const wrapper = mount(ImportView, {
     global: {
       stubs: {
         NButton: ButtonStub,
@@ -147,15 +162,11 @@ function mountView() {
         NTag: PassStub,
         Tag: PassStub,
         RouterLink: { template: `<a><slot/></a>` },
-        GameImportModal: defineComponent({
-          name: "GameImportModal",
-          props: { show: Boolean, initialTab: String, initialScope: String },
-          emits: ["update:show", "imported"],
-          template: `<div v-if="show" data-testid="game-import-modal-stub" :data-tab="initialTab" :data-scope="initialScope" />`,
-        }),
       },
     },
   })
+  mountedWrappers.push(wrapper)
+  return wrapper
 }
 
 function button(wrapper: any, text: string) {
@@ -1144,7 +1155,7 @@ describe("ImportView", () => {
     expect(wrapper.text()).not.toContain("撤销上次导入")
   })
 
-  it("hides packet-capture banner when packetCaptureUiEnabled is false and opens unified modal preset to full_account when true", async () => {
+  it("hides packet-capture banner when packetCaptureUiEnabled is false, delegates to global modal when true, and refreshes binding after capture import", async () => {
     mocks.packetCaptureUiEnabled = false
     const disabledWrapper = mountView()
     await flushPromises()
@@ -1152,14 +1163,22 @@ describe("ImportView", () => {
     disabledWrapper.unmount()
 
     mocks.packetCaptureUiEnabled = true
+    mocks.packetCaptureOpenImportModal.mockClear()
     const enabledWrapper = mountView()
     await flushPromises()
     expect(enabledWrapper.find('[data-testid="import-packet-capture-banner"]').text()).toContain("PC 端抓包读取全账号")
     await enabledWrapper.get('[data-testid="import-open-packet-capture-btn"]').trigger("click")
     await flushPromises()
-    const modal = enabledWrapper.get('[data-testid="game-import-modal-stub"]')
-    expect(modal.attributes("data-tab")).toBe("capture")
-    expect(modal.attributes("data-scope")).toBe("full_account")
+    expect(mocks.packetCaptureOpenImportModal).toHaveBeenCalledWith({
+      tab: "capture",
+      scope: "full_account",
+    })
+
+    // Global capture import completion triggers binding & undo refresh
+    mocks.currentEnkaBinding.mockClear()
+    mocks.packetCaptureStore.lastImportCompletedSeq += 1
+    await flushPromises()
+    expect(mocks.currentEnkaBinding).toHaveBeenCalledOnce()
     enabledWrapper.unmount()
   })
 })

@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { ENKA_TEAMMATE_IDS } from "../core/enka-import/teammate-identities.js"
+import { validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const assetsDir = path.join(rootDir, "webapp", "public", "assets")
@@ -97,35 +98,93 @@ assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://github.
 assert.match(helperManifest.sha256, /^[a-f0-9]{64}$/)
 assert.ok(helperManifest.size > 0)
 
-function compareSemver(left, right) {
-    const a = String(left ?? "").split(".").map(part => Number.parseInt(part, 10) || 0)
-    const b = String(right ?? "").split(".").map(part => Number.parseInt(part, 10) || 0)
-    const len = Math.max(a.length, b.length, 3)
-    for (let i = 0; i < len; i += 1) {
-        const diff = (a[i] ?? 0) - (b[i] ?? 0)
-        if (diff !== 0) return diff
-    }
-    return 0
-}
+validateCaptureManifest(captureManifest, { helperManifest })
 
-assert.equal(captureManifest.schemaVersion, 1)
-assert.ok(["ready", "updating", "disabled"].includes(captureManifest.status))
-assert.match(String(captureManifest.launcherMinVersion ?? ""), /^\d+\.\d+\.\d+$/)
-assert.equal(captureManifest.support?.os, "windows")
-assert.ok(captureManifest.support?.minWindowsBuild >= 19041)
-assert.deepEqual(captureManifest.support?.architectures, ["x64"])
-if (captureManifest.ports != null) {
-    assert.ok(Array.isArray(captureManifest.ports) && captureManifest.ports.length >= 1 && captureManifest.ports.length <= 8)
-    for (const port of captureManifest.ports) {
-        assert.ok(Number.isInteger(port) && port >= 1 && port <= 65535)
+// Verify shared capture manifest validator enforces schema, HTTPS, checksum, ports, and Helper publish-order gates.
+{
+    const validReady = {
+        schemaVersion: 1,
+        launcherMinVersion: "1.4.0",
+        engineVersion: "1.0.3",
+        supportedGameVersion: "3.4",
+        status: "ready",
+        statusMessage: "",
+        support: { os: "windows", architectures: ["x64"], minWindowsBuild: 19041 },
+        ports: [20501],
+        package: {
+            id: "win-x64",
+            entry: "zzz-capture-engine.exe",
+            packageUrls: ["https://download.zzzcaculator.top/downloads/zzz-scanner/capture/1.0.3/zzz-capture-engine-1.0.3-win-x64.zip"],
+            sha256: "a".repeat(64),
+            size: 1024,
+            expandedSize: 2048,
+        },
+        datamine: {
+            version: "3.4.0",
+            urls: ["https://download.zzzcaculator.top/downloads/zzz-scanner/capture/datamine-3.4.0.json"],
+            sha256: "b".repeat(64),
+            size: 512,
+        },
+        nap: {
+            version: "3.4.0",
+            urls: ["https://download.zzzcaculator.top/downloads/zzz-scanner/capture/nap-3.4.0.json"],
+            sha256: "c".repeat(64),
+            size: 256,
+        },
     }
-}
-if (captureManifest.status === "ready") {
-    assert.ok(
-        compareSemver(helperManifest.version, captureManifest.launcherMinVersion) >= 0,
-        `capture-manifest.json cannot be "ready" (requires Helper >= ${captureManifest.launcherMinVersion}) while helper-manifest.json is still ${helperManifest.version}. Publish Helper first.`,
-    )
-    assert.ok(captureManifest.package, "ready capture-manifest.json must declare a package")
+    validateCaptureManifest(validReady, { helperManifest: { version: "1.4.0" } })
+    assert.throws(() => validateCaptureManifest(validReady, { helperManifest: { version: "1.3.1" } }), /Publish Helper first/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, package: null }, { helperManifest: { version: "1.4.0" } }), /declare a package/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, launcherMinVersion: "1.3.1" }), />= 1\.4\.0/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, support: { os: "windows", architectures: ["x64"], minWindowsBuild: 17763 } }), /minWindowsBuild/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, ports: [] }), /1 to 8/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, ports: [70000] }), /invalid UDP port/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, ports: [20501, 20501] }), /duplicate UDP port/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, packageUrls: ["http://example.com/engine.zip"] },
+    }, { helperManifest: { version: "1.4.0" } }), /must use HTTPS/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, sha256: "not-hex" },
+    }, { helperManifest: { version: "1.4.0" } }), /sha256/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, expandedSize: 512 },
+    }, { helperManifest: { version: "1.4.0" } }), /expandedSize/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, entry: "../zzz-capture-engine.exe" },
+    }, { helperManifest: { version: "1.4.0" } }), /traversal/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, entry: "bin/zzz-capture-engine.exe" },
+    }, { helperManifest: { version: "1.4.0" } }), /single \.exe filename/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        status: "updating",
+        engineVersion: "v1.0.3",
+    }), /numeric release version/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, id: "win.x64" },
+    }, { helperManifest: { version: "1.4.0" } }), /\[A-Za-z0-9_-\]/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, id: "a".repeat(65) },
+    }, { helperManifest: { version: "1.4.0" } }), /\[A-Za-z0-9_-\]/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        datamine: { ...validReady.datamine, version: "3..4" },
+    }, { helperManifest: { version: "1.4.0" } }), /no '\.\.'/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        datamine: { ...validReady.datamine, urls: ["http://example.com/dm.json"] },
+    }, { helperManifest: { version: "1.4.0" } }), /must use HTTPS/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        nap: { ...validReady.nap, size: 0 },
+    }, { helperManifest: { version: "1.4.0" } }), /positive integer/)
 }
 
 assert.equal(scannerManifest.support.minWindowsBuild, 17763)

@@ -19,12 +19,22 @@ import {
 } from "./schema.js"
 
 function exportStat(stat, gameIdIndex) {
-  const pid = propertyGameId(gameIdIndex, stat?.stat)
+  const mappedPid = propertyGameId(gameIdIndex, stat?.stat)
+  const fallbackPid = stat?.raw?.propertyId ?? stat?.propertyId
+  const pid = mappedPid != null
+    ? mappedPid
+    : (fallbackPid != null && Number.isInteger(Number(fallbackPid)) && Number(fallbackPid) > 0 ? Number(fallbackPid) : null)
   return {
     ...(pid != null ? { propertyId: pid } : { stat: String(stat?.stat ?? "unknown") }),
     value: Number(stat?.value ?? 0),
     ...(Number.isInteger(stat?.rolls) && stat.rolls >= 1 && stat.rolls <= 6 ? { rolls: stat.rolls } : {}),
   }
+}
+
+function boundedInteger(value, min, max) {
+  if (value == null || value === "") return null
+  const num = Number(value)
+  return Number.isInteger(num) && num >= min && num <= max ? num : null
 }
 
 function exportDriveDisc(disc, gameIdIndex) {
@@ -216,7 +226,6 @@ export function createAccountSnapshotExport({
   // Pass 1: Configured playable agents (priority for drive disc ownership)
   for (const [internalAgentId, config] of Object.entries(ownerSelection.byAgent ?? {})) {
     if (!config || typeof config !== "object") continue
-    exportedAgentIds.add(internalAgentId)
     const gid = agentGameId(gameIdIndex, internalAgentId)
     const agentCatalogItem = catalogAgentsById.get(internalAgentId) ?? null
     const rawSkills = config.skillLevels
@@ -225,8 +234,8 @@ export function createAccountSnapshotExport({
       ?? {}
     const skills = {}
     for (const category of SKILL_CATEGORY_KEYS) {
-      const value = Number(rawSkills?.[category])
-      if (Number.isInteger(value) && value >= 1 && value <= 16) {
+      const value = boundedInteger(rawSkills?.[category], 1, 16)
+      if (value != null) {
         skills[category] = value
       }
     }
@@ -235,12 +244,12 @@ export function createAccountSnapshotExport({
     const wEngineGid = wEngineInternalId ? wEngineGameId(gameIdIndex, wEngineInternalId) : null
     const equipped = {}
     if (wEngineInternalId) {
+      const engineLevel = boundedInteger(config.wEngineLevel, 0, 60)
+      const enginePhase = boundedInteger(config.wEngineModificationLevel, 1, 5)
       equipped.wEngine = {
         wEngineId: wEngineGid ?? wEngineInternalId,
-        ...(Number.isInteger(Number(config.wEngineLevel)) ? { level: Number(config.wEngineLevel) } : {}),
-        ...(Number.isInteger(Number(config.wEngineModificationLevel))
-          ? { phase: Number(config.wEngineModificationLevel) }
-          : {}),
+        ...(engineLevel != null ? { level: engineLevel } : {}),
+        ...(enginePhase != null ? { phase: enginePhase } : {}),
       }
     }
 
@@ -249,20 +258,23 @@ export function createAccountSnapshotExport({
       equipped.driveDiscRefs = refs
     }
 
-    const hasPotential = Boolean(agentCatalogItem?.potentialVision)
-      && config.potentialLevel != null
-      && Number.isInteger(Number(config.potentialLevel))
+    const level = boundedInteger(config.agentLevel, 1, 60)
+    const mindscape = boundedInteger(config.cinemaLevel, 0, 6)
+    const coreSkill = exportCoreSkillValue(config.coreSkillLevel)
+    const potential = agentCatalogItem?.potentialVision
+      ? boundedInteger(config.potentialLevel, 0, 6)
+      : null
     const entry = {
       agentId: gid ?? internalAgentId,
-      ...(Number.isInteger(Number(config.agentLevel)) ? { level: Number(config.agentLevel) } : {}),
-      ...(Number.isInteger(Number(config.cinemaLevel)) ? { mindscape: Number(config.cinemaLevel) } : {}),
-      ...(config.coreSkillLevel != null && config.coreSkillLevel !== ""
-        ? { coreSkill: String(config.coreSkillLevel) }
-        : {}),
-      ...(hasPotential ? { potential: Number(config.potentialLevel) } : {}),
+      ...(level != null ? { level } : {}),
+      ...(mindscape != null ? { mindscape } : {}),
+      ...(coreSkill ? { coreSkill } : {}),
+      ...(potential != null ? { potential } : {}),
       ...(Object.keys(skills).length ? { skills } : {}),
       ...(Object.keys(equipped).length ? { equipped } : {}),
     }
+    if (Object.keys(entry).length <= 1) continue
+    exportedAgentIds.add(internalAgentId)
     agents.push(entry)
   }
 
@@ -287,7 +299,28 @@ export function createAccountSnapshotExport({
     agents.push(entry)
   }
 
-  const bindingUid = normalizedStore.enkaImportState?.byOwner?.[targetOwnerId]?.binding?.uid ?? null
+  let accountUid = String(normalizedStore.enkaImportState?.byOwner?.[targetOwnerId]?.binding?.uid ?? "").trim() || null
+  if (!accountUid) {
+    const ownerImports = (normalizedStore.imports ?? [])
+      .filter(record => String(record?.ownerId ?? "default") === targetOwnerId)
+    for (let i = ownerImports.length - 1; i >= 0; i -= 1) {
+      const candidate = String(ownerImports[i]?.sourceAccountUid ?? "").trim()
+      if (candidate) {
+        accountUid = candidate
+        break
+      }
+    }
+  }
+  if (!accountUid) {
+    const discUids = new Set(
+      ownerDiscs
+        .map(disc => String(disc?.provenance?.accountSnapshot?.accountUid ?? "").trim())
+        .filter(Boolean),
+    )
+    if (discUids.size === 1) {
+      accountUid = [...discUids][0]
+    }
+  }
   return {
     format: ACCOUNT_SNAPSHOT_FORMAT,
     version: ACCOUNT_SNAPSHOT_VERSION,
@@ -298,7 +331,7 @@ export function createAccountSnapshotExport({
       kind: "calculator-export",
     },
     account: {
-      ...(bindingUid ? { uid: String(bindingUid) } : {}),
+      ...(accountUid ? { uid: accountUid } : {}),
       label: owner.label,
     },
     skillLevelMode: "effective",

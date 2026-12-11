@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { NAlert, NButton, NModal, NProgress, NSpin, NTag, useMessage } from "naive-ui"
+import { NAlert, NButton, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
 import {
   CheckCircle2,
   Clock,
@@ -13,7 +13,6 @@ import {
   Radio,
   RefreshCw,
   Square,
-  Upload,
 } from "lucide-vue-next"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
@@ -52,6 +51,7 @@ const captureStore = usePacketCaptureStore()
 const activeTab = ref<GameImportTab>(props.initialTab)
 const captureTabButton = ref<HTMLButtonElement | null>(null)
 const ocrTabButton = ref<HTMLButtonElement | null>(null)
+const selectedCaptureOwnerId = ref("")
 
 const nowMs = ref(Date.now())
 let countdownInterval: ReturnType<typeof setInterval> | null = null
@@ -83,15 +83,21 @@ function handleCrossTabStorageChange(event: StorageEvent) {
   }
 }
 
+function handleWindowFocus() {
+  captureStore.syncExternalTabClaim()
+}
+
 onMounted(() => {
   if (typeof window !== "undefined") {
     window.addEventListener("storage", handleCrossTabStorageChange)
+    window.addEventListener("focus", handleWindowFocus)
   }
 })
 
 onBeforeUnmount(() => {
   if (typeof window !== "undefined") {
     window.removeEventListener("storage", handleCrossTabStorageChange)
+    window.removeEventListener("focus", handleWindowFocus)
   }
   if (countdownInterval) {
     clearInterval(countdownInterval)
@@ -105,6 +111,81 @@ const currentAccountLabel = computed(() => {
   const id = String(accountStore.currentOwnerId ?? "default")
   return accountStore.ownerLabelById(id) ?? id
 })
+
+const hasMultipleAccounts = computed(() => (accountStore.owners?.length ?? 0) > 1)
+
+const accountOptions = computed(() => (accountStore.owners ?? []).map((owner: any) => {
+  const count = Number(owner?.driveDiscCount)
+  const suffix = Number.isFinite(count) && count >= 0 ? `（现有 ${count} 张）` : ""
+  return {
+    label: `${String(owner?.label ?? owner?.id ?? "未命名账号")}${suffix}`,
+    value: String(owner?.id ?? ""),
+  }
+}))
+
+const configTargetOwnerId = computed(() => (
+  selectedCaptureOwnerId.value || String(accountStore.currentOwnerId ?? "default")
+))
+
+const configTargetOwnerLabel = computed(() => (
+  accountStore.ownerLabelById(configTargetOwnerId.value) ?? currentAccountLabel.value
+))
+
+const configTargetWillSwitch = computed(() => Boolean(
+  selectedCaptureOwnerId.value
+  && accountStore.currentOwnerId
+  && selectedCaptureOwnerId.value !== accountStore.currentOwnerId,
+))
+
+const previewTargetOwnerId = computed(() => (
+  captureStore.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
+))
+
+const previewTargetOwnerLabel = computed(() => (
+  captureStore.targetOwnerLabel
+  || accountStore.ownerLabelById(previewTargetOwnerId.value)
+  || currentAccountLabel.value
+))
+
+const doneDescription = computed(() => {
+  const targetLabel = captureStore.targetOwnerLabel || currentAccountLabel.value
+  if (captureStore.lastImportSummary?.idempotent) {
+    return `该结果已导入过，未重复写入账号「${targetLabel}」。`
+  }
+  if (captureStore.lastImportSummary?.isNoop) {
+    return `账号「${targetLabel}」的数据已是最新，无需更改。`
+  }
+  return `已写入账号「${targetLabel}」。`
+})
+
+watch(
+  () => accountStore.currentOwnerId,
+  nextOwnerId => {
+    const normalized = String(nextOwnerId ?? "").trim()
+    if (normalized) {
+      selectedCaptureOwnerId.value = normalized
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => accountStore.owners,
+  owners => {
+    if (selectedCaptureOwnerId.value) {
+      const exists = (owners ?? []).some((owner: any) => String(owner?.id ?? "") === selectedCaptureOwnerId.value)
+      if (!exists) {
+        selectedCaptureOwnerId.value = String(accountStore.currentOwnerId ?? "")
+      }
+    }
+    if (captureStore.status === "preview" && captureStore.targetOwnerId) {
+      const targetExists = (owners ?? []).some((owner: any) => String(owner?.id ?? "") === captureStore.targetOwnerId)
+      if (!targetExists) {
+        void captureStore.reconcileDeletedTargetOwner()
+      }
+    }
+  },
+)
 
 const helperConnectedAndReady = computed(() => (
   (captureStore.connected || inventoryStore.scanConnected)
@@ -169,13 +250,6 @@ const previewUnknownSets = computed<number[]>(() => (
     ? previewData.value.driveDiscs.unknownSetGameIds
     : []
 ))
-const showMultiAccountUidReminder = computed(() => {
-  if (!previewData.value) return false
-  if (previewData.value.uidMismatch) return false
-  const hasIncomingUid = Boolean(String(captureStore.pendingSnapshot?.account?.uid ?? "").trim())
-  if (hasIncomingUid) return false
-  return (accountStore.owners?.length ?? 0) > 1
-})
 
 const canStartCapture = computed(() => (
   captureStore.supportsPacketCapture
@@ -206,16 +280,25 @@ function syncTabForOpen() {
   }
 }
 
+let modalOpenGeneration = 0
+
 watch(() => props.show, async visible => {
+  const gen = ++modalOpenGeneration
   if (visible) {
     captureStore.resetCompletedOrFailedState()
     captureStore.syncExternalTabClaim()
     syncTabForOpen()
     void captureStore.loadCaptureManifest()
+    await accountStore.load().catch(() => {})
+    if (!props.show || gen !== modalOpenGeneration) return
+    if (accountStore.currentOwnerId && !captureStore.isActive && captureStore.status !== "preview") {
+      selectedCaptureOwnerId.value = String(accountStore.currentOwnerId)
+    }
     if (activeTab.value === "capture") {
       await captureStore.connectForCapture({ launchIfMissing: false })
     } else {
       await inventoryStore.openScannerPanel()
+      if (!props.show || gen !== modalOpenGeneration) return
       captureStore.syncFromBridge()
     }
   } else {
@@ -274,11 +357,26 @@ async function handleConnectClick() {
   await captureStore.connectForCapture({ launchIfMissing: true })
 }
 
+function handleConfigOwnerChange(nextOwnerId: string | number | null) {
+  const normalized = String(nextOwnerId ?? "").trim()
+  if (normalized) {
+    selectedCaptureOwnerId.value = normalized
+  }
+}
+
+async function handlePreviewOwnerChange(nextOwnerId: string | number | null) {
+  const normalized = String(nextOwnerId ?? "").trim()
+  if (!normalized) return
+  selectedCaptureOwnerId.value = normalized
+  await captureStore.updatePreviewTargetOwner(normalized)
+}
+
 async function handleStartCapture() {
   await captureStore.startCapture({
     mode: "once",
     scope: captureStore.scope,
     overwriteMode: captureStore.overwriteMode,
+    ownerId: configTargetOwnerId.value,
   })
 }
 
@@ -319,7 +417,13 @@ async function handleFailureAction(kind: string) {
     return
   }
   if (kind === "repair_capture" || kind === "repair") {
-    await captureStore.startCapture({ mode: "once", forceRepair: true })
+    await captureStore.startCapture({
+      mode: "once",
+      scope: captureStore.scope,
+      overwriteMode: captureStore.overwriteMode,
+      ownerId: configTargetOwnerId.value,
+      forceRepair: true,
+    })
     return
   }
   if (kind === "update_helper") {
@@ -536,7 +640,7 @@ async function handleRecaptureFromPreview() {
 
         <!-- 未连接助手 -->
         <div
-          v-else-if="!captureStore.connected && !captureStore.connecting && !captureStore.isListening && !['preview', 'done'].includes(captureStore.status)"
+          v-else-if="!captureStore.connected && !captureStore.connecting && !captureStore.isListening && !['preview', 'done', 'importing'].includes(captureStore.status)"
           class="capture-card"
           data-testid="capture-disconnected-card"
         >
@@ -671,19 +775,51 @@ async function handleRecaptureFromPreview() {
         </div>
 
         <!-- 差异预览 -->
-        <div v-else-if="captureStore.status === 'preview' && previewData" class="capture-preview-panel" data-testid="capture-preview-panel">
+        <div v-else-if="captureStore.status === 'preview' && (previewData || captureStore.previewError)" class="capture-preview-panel" data-testid="capture-preview-panel">
           <div class="capture-listening-head">
             <h3>读取完成，请确认导入</h3>
-            <NTag type="info" round>导入到：{{ captureStore.targetOwnerLabel || currentAccountLabel }}</NTag>
+            <NTag v-if="!hasMultipleAccounts" type="info" round>导入到：{{ previewTargetOwnerLabel }}</NTag>
           </div>
 
+          <div v-if="hasMultipleAccounts" class="capture-target-bar" data-testid="preview-target-owner-bar">
+            <span class="capture-target-bar-label">导入到账号</span>
+            <div class="capture-target-bar-control" data-layout-field>
+              <NSelect
+                size="small"
+                class="capture-owner-select"
+                :value="previewTargetOwnerId"
+                :options="accountOptions"
+                aria-label="选择导入目标账号"
+                data-testid="preview-owner-select"
+                @update:value="handlePreviewOwnerChange"
+              />
+            </div>
+          </div>
+          <p
+            v-if="captureStore.willSwitchAccountOnConfirm"
+            class="capture-owner-switch-hint"
+            data-testid="preview-owner-switch-hint"
+          >
+            确认导入时将自动切换当前账号至「{{ previewTargetOwnerLabel }}」。
+          </p>
+
           <NAlert
-            v-if="captureStore.accountSwitchedAway"
+            v-if="captureStore.previewError"
+            type="error"
+            :title="captureStore.previewError.title"
+            data-testid="preview-replan-error"
+          >
+            <p class="panel-alert-copy">{{ captureStore.previewError.message }}</p>
+            <p v-if="captureStore.previewError.remedy" class="panel-alert-copy">{{ captureStore.previewError.remedy }}</p>
+          </NAlert>
+
+          <NAlert
+            v-if="captureStore.previewAccountSwitchedBlocked"
             type="error"
             title="账号已切换，已暂停确认导入"
             data-testid="preview-account-switched-alert"
           >
-            本次抓包的目标账号为「{{ captureStore.targetOwnerLabel || captureStore.targetOwnerId }}」，请先切回该账号后再确认写入。
+            本次抓包的目标账号为「{{ captureStore.targetOwnerLabel || captureStore.targetOwnerId }}」，请切回该账号{{ hasMultipleAccounts ? "，或在上方重新选择目标账号" : "" }}后再确认写入。
           </NAlert>
 
           <NAlert
@@ -708,24 +844,15 @@ async function handleRecaptureFromPreview() {
           </NAlert>
 
           <NAlert
-            v-if="previewData.uidMismatch"
+            v-if="previewData?.uidMismatch"
             type="warning"
             title="检测到游戏 UID 与当前账号历史不一致"
             data-testid="preview-uid-mismatch-alert"
           >
-            本次读取的游戏 UID 为 <strong>{{ previewData.uidMismatch.incomingUid }}</strong>，但当前账号「{{ captureStore.targetOwnerLabel || currentAccountLabel }}」此前关联过 UID <strong>{{ previewData.uidMismatch.existingUids.join("、") }}</strong>{{ previewData.uidMismatch.enkaUid ? `（已绑定 Enka UID ${previewData.uidMismatch.enkaUid}）` : "" }}。请确认没有切错计算器账号后再点击确认导入。
+            本次读取的游戏 UID 为 <strong>{{ previewData.uidMismatch.incomingUid }}</strong>，但当前账号「{{ previewTargetOwnerLabel }}」此前关联过 UID <strong>{{ previewData.uidMismatch.existingUids.join("、") }}</strong>{{ previewData.uidMismatch.enkaUid ? `（已绑定 Enka UID ${previewData.uidMismatch.enkaUid}）` : "" }}。请确认没有切错计算器账号后再点击确认导入。
           </NAlert>
 
-          <NAlert
-            v-if="showMultiAccountUidReminder"
-            type="warning"
-            title="请核对目标账号（本次抓包未包含游戏 UID）"
-            data-testid="preview-multi-account-confirm-alert"
-          >
-            当前计算器共有 {{ accountStore.owners.length }} 个账号，本次抓包快照不含游戏 UID，无法自动拦截串号。即将导入到「<strong>{{ captureStore.targetOwnerLabel || currentAccountLabel }}</strong>」，请确认游戏内登录的是同一账号后再点击确认导入。
-          </NAlert>
-
-          <div class="capture-preview-metrics">
+          <div v-if="previewData" class="capture-preview-metrics">
             <div class="metric" data-layout-field>
               <span class="metric-title">驱动盘</span>
               <div class="metric-value">
@@ -808,7 +935,7 @@ async function handleRecaptureFromPreview() {
           </NAlert>
 
           <NAlert
-            v-for="(warning, idx) in previewData.warnings ?? []"
+            v-for="(warning, idx) in previewData?.warnings ?? []"
             :key="`cap-warn-${idx}`"
             type="warning"
             :title="warning"
@@ -818,11 +945,11 @@ async function handleRecaptureFromPreview() {
             <NButton @click="captureStore.discardPreview()">取消</NButton>
             <NButton
               type="primary"
-              :disabled="captureStore.accountSwitchedAway"
+              :disabled="!previewData || Boolean(captureStore.previewError) || captureStore.previewAccountSwitchedBlocked"
               data-testid="capture-confirm-import-btn"
               @click="handleConfirmPreview"
             >
-              <template #icon><Upload :size="16" /></template>
+              <template #icon><Download :size="16" /></template>
               确认导入
             </NButton>
           </div>
@@ -837,7 +964,7 @@ async function handleRecaptureFromPreview() {
         <!-- 完成态 -->
         <div v-else-if="captureStore.status === 'done'" class="capture-card" data-testid="capture-done-panel">
           <h3 class="capture-card-title">导入完成</h3>
-          <p class="capture-card-copy">{{ captureStore.statusMessage }}</p>
+          <p class="capture-card-copy" data-testid="capture-done-description">{{ doneDescription }}</p>
           <div v-if="captureStore.lastImportSummary" class="capture-metric-chips">
             <NTag type="success" round>新增 {{ captureStore.lastImportSummary.added }} 件</NTag>
             <NTag type="info" round>更新 {{ captureStore.lastImportSummary.updated }} 件</NTag>
@@ -846,10 +973,16 @@ async function handleRecaptureFromPreview() {
             <NTag v-if="captureStore.lastImportSummary.agentCount" type="info" round>角色 {{ captureStore.lastImportSummary.agentCount }} 个</NTag>
             <NTag v-if="captureStore.lastImportSummary.idempotent" type="warning" round>该结果已导入过</NTag>
           </div>
-          <div class="capture-action-row">
-            <DriveDiscImportUndo />
-            <NButton type="primary" @click="captureStore.setStatus('ready')">再次抓包</NButton>
-            <NButton secondary @click="requestClose">关闭</NButton>
+          <p
+            v-if="!captureStore.lastImportSummary?.isNoop && !captureStore.lastImportSummary?.idempotent"
+            class="capture-done-undo-hint"
+            data-testid="capture-done-undo-hint"
+          >
+            如需回退本次写入，可随时在「驱动盘」页面顶栏撤销上次导入。
+          </p>
+          <div class="capture-action-row capture-action-row--end">
+            <NButton secondary data-testid="capture-done-recapture-btn" @click="captureStore.resetForNewCapture()">再次抓包</NButton>
+            <NButton type="primary" data-testid="capture-done-close-btn" @click="requestClose">完成</NButton>
           </div>
         </div>
 
@@ -904,7 +1037,21 @@ async function handleRecaptureFromPreview() {
           </NAlert>
 
           <div class="capture-target-row">
-            <span>导入到账号：<strong>{{ currentAccountLabel }}</strong></span>
+            <div v-if="hasMultipleAccounts" class="capture-target-selector" data-testid="capture-config-owner-bar">
+              <span class="capture-target-bar-label">导入到账号</span>
+              <div class="capture-target-bar-control" data-layout-field>
+                <NSelect
+                  size="small"
+                  class="capture-owner-select"
+                  :value="configTargetOwnerId"
+                  :options="accountOptions"
+                  aria-label="抓包目标账号"
+                  data-testid="capture-config-owner-select"
+                  @update:value="handleConfigOwnerChange"
+                />
+              </div>
+            </div>
+            <span v-else>导入到账号：<strong>{{ currentAccountLabel }}</strong></span>
             <span
               v-if="helperConnectedAndReady"
               class="helper-inline-pill"
@@ -915,6 +1062,13 @@ async function handleRecaptureFromPreview() {
               助手已连接
             </span>
           </div>
+          <p
+            v-if="hasMultipleAccounts && configTargetWillSwitch"
+            class="capture-owner-switch-hint"
+            data-testid="capture-config-owner-switch-hint"
+          >
+            开始抓包时将同步切换当前账号至「{{ configTargetOwnerLabel }}」。
+          </p>
 
           <!-- 三步大图标流程卡 -->
           <ol class="capture-step-cards" aria-label="抓包操作步骤" data-testid="capture-step-cards">
@@ -1235,6 +1389,52 @@ async function handleRecaptureFromPreview() {
   margin: 0;
   font-size: 16px;
   color: var(--app-text);
+}
+
+.capture-target-selector,
+.capture-target-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.capture-target-selector {
+  flex: 1 1 260px;
+}
+
+.capture-target-bar {
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+}
+
+.capture-target-bar-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-text);
+  white-space: nowrap;
+}
+
+.capture-target-bar-control {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+}
+
+.capture-owner-select {
+  width: 100%;
+}
+
+.capture-owner-switch-hint,
+.capture-done-undo-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-muted);
 }
 
 .capture-listening-pills {

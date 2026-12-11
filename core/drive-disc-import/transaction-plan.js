@@ -551,6 +551,7 @@ export function buildDriveDiscImportTransactionPlan({
   deletedDriveDiscIds = [],
   loadoutIdRemap = {},
   deletedLoadoutIds = [],
+  affectedLoadoutIds = [],
   affectedAgentIds = [],
   metadata = {},
   now = new Date(),
@@ -589,7 +590,10 @@ export function buildDriveDiscImportTransactionPlan({
 
   const affected = {
     driveDiscIds: changedOwnerItemIds(currentStore.driveDiscs, finalStore.driveDiscs, normalizedOwnerId),
-    loadoutIds: changedOwnerItemIds(currentStore.driveDiscLoadouts, finalStore.driveDiscLoadouts, normalizedOwnerId),
+    loadoutIds: [...new Set([
+      ...changedOwnerItemIds(currentStore.driveDiscLoadouts, finalStore.driveDiscLoadouts, normalizedOwnerId),
+      ...affectedLoadoutIds.map(value => String(value)),
+    ])],
     importIds: changedOwnerItemIds(currentStore.imports, finalStore.imports, normalizedOwnerId),
     agentIds: [...new Set([
       ...affectedAgentIds,

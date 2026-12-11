@@ -10,14 +10,19 @@ import {
   buildAccountSnapshotImportPlan,
   createAccountSnapshotExport,
   isAccountSnapshotPayload,
+  mergeTeammateImportHistories,
   parseAccountSnapshot,
   snapshotLoadoutId,
 } from "../core/account-import/index.js"
+import {
+  buildDriveDiscImportTransactionPlan,
+} from "../core/drive-disc-import/transaction-plan.js"
 import {
   buildScannerImportPlan,
   createEmptyInventoryStore,
   createAccount,
   deleteAccount,
+  mergeDriveDiscProvenance,
   normalizeDriveDiscImport,
 } from "../core/inventory-model.js"
 
@@ -1331,5 +1336,587 @@ assert.equal(teammateUnequippedCapture.nextStore.driveDiscLoadouts.some(l => l.i
 assert.equal(teammateUnequippedCapture.nextStore.driveDiscs.every(d => d.equippedBy === null), true, "packet-capture unequipped teammate must clear equippedBy on all discs")
 assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.yaojiayin.snapshot.selectedLoadoutId, null)
 assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.yaojiayin.snapshot.driveDiscCount, 0)
+
+// Twin disc isolation: incoming snapshot disc with a different strong game UID must NOT hijack
+// an existing Enka or snapshot disc that happens to share the exact same visible stats.
+const twinBaseStore = {
+  ...createEmptyInventoryStore(),
+  driveDiscs: [
+    {
+      id: "enka-zzz:1302309616:twin-1001",
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      setName: "荆棘玫瑰",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
+      subStats: [{ stat: "critRate", mode: "percent", value: 7.2 }],
+      provenance: {
+        version: 1,
+        enkaZzz: { uid: "1302309616", equipmentUid: "twin-1001" },
+      },
+    },
+  ],
+}
+const twinCapturePlan = buildAccountSnapshotImportPlan({
+  store: twinBaseStore,
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [
+      {
+        id: "twin-2002",
+        uid: "twin-2002",
+        equipmentId: 33941,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+    ],
+  },
+  catalog,
+  removeMissing: false,
+})
+assert.equal(twinCapturePlan.nextStore.driveDiscs.length, 2, "distinct game instance UIDs must not collapse via contentFingerprint")
+assert.equal(twinCapturePlan.preview.driveDiscs.summary.added, 1)
+
+// Scheme A: When an agent already has an Enka showcase loadout with identical slot disc IDs
+// and no snapshot-loadout yet, packet capture reuses the Enka loadout without duplicating presets.
+// When the agent later changes a disc in-game, packet capture creates snapshot-loadout while leaving Enka intact.
+const enkaReuseLoadoutId = "enka-zzz:1302309616:soldier_11"
+const enkaReuseDisc1Id = "enka-zzz:1302309616:enka-disc-1"
+const enkaReuseDisc2Id = "enka-zzz:1302309616:enka-disc-2"
+const enkaReuseStore = {
+  ...createEmptyInventoryStore(),
+  driveDiscs: [
+    {
+      id: enkaReuseDisc1Id,
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      setName: "荆棘玫瑰",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      equippedBy: "soldier_11",
+      mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
+      subStats: [{ stat: "critRate", mode: "percent", value: 7.2 }],
+      provenance: {
+        version: 1,
+        enkaZzz: { uid: "1302309616", equipmentUid: "enka-disc-1", lastAgentId: "soldier_11" },
+      },
+    },
+    {
+      id: enkaReuseDisc2Id,
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      setName: "荆棘玫瑰",
+      partition: 2,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      statUnitVersion: 2,
+      equippedBy: "soldier_11",
+      mainStat: { stat: "atkFlat", mode: "flat", value: 316 },
+      subStats: [{ stat: "critDmg", mode: "percent", value: 14.4 }],
+      provenance: {
+        version: 1,
+        enkaZzz: { uid: "1302309616", equipmentUid: "enka-disc-2", lastAgentId: "soldier_11" },
+      },
+    },
+  ],
+  driveDiscLoadouts: [
+    {
+      id: enkaReuseLoadoutId,
+      ownerId: "default",
+      agentId: "soldier_11",
+      name: "展柜佩戴套装 - 11号",
+      driveDiscIdsBySlot: { 1: enkaReuseDisc1Id, 2: enkaReuseDisc2Id },
+      source: { type: "enka-zzz-showcase", uid: "1302309616", agentId: "soldier_11" },
+    },
+  ],
+}
+const enkaReuseBuildSelection = {
+  version: 2,
+  currentOwnerId: "default",
+  byOwner: {
+    default: {
+      currentAgentId: "soldier_11",
+      byAgent: {
+        soldier_11: {
+          discMode: "loadout",
+          selectedLoadoutId: enkaReuseLoadoutId,
+        },
+      },
+    },
+  },
+}
+const reuseSameSlotsPlan = buildAccountSnapshotImportPlan({
+  store: enkaReuseStore,
+  buildSelection: enkaReuseBuildSelection,
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [
+      {
+        id: "enka-disc-1",
+        uid: "enka-disc-1",
+        equipmentId: 33941,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+      {
+        id: "enka-disc-2",
+        uid: "enka-disc-2",
+        equipmentId: 33942,
+        level: 15,
+        mainStat: { propertyId: 12103, value: 316 },
+        subStats: [{ propertyId: 21103, value: 14.4 }],
+      },
+    ],
+    agents: [
+      {
+        agentId: 1041,
+        level: 60,
+        mindscape: 1,
+        equipped: { driveDiscRefs: { 1: "enka-disc-1", 2: "enka-disc-2" } },
+      },
+    ],
+  },
+  catalog,
+})
+assert.equal(reuseSameSlotsPlan.nextStore.driveDiscLoadouts.length, 1, "identical slots must reuse Enka showcase loadout without duplicating")
+assert.equal(reuseSameSlotsPlan.nextStore.driveDiscLoadouts[0].id, enkaReuseLoadoutId)
+assert.equal(reuseSameSlotsPlan.nextStore.driveDiscLoadouts[0].source.type, "enka-zzz-showcase", "Enka loadout ownership must remain untouched")
+assert.equal(reuseSameSlotsPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.selectedLoadoutId, enkaReuseLoadoutId)
+
+// After swapping slot 2 to a different disc in-game, packet capture creates snapshot-loadout while preserving Enka loadout
+const swappedDiscPlan = buildAccountSnapshotImportPlan({
+  store: reuseSameSlotsPlan.nextStore,
+  buildSelection: reuseSameSlotsPlan.nextBuildSelection,
+  legacySelection: reuseSameSlotsPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [
+      {
+        id: "enka-disc-1",
+        uid: "enka-disc-1",
+        equipmentId: 33941,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+      {
+        id: "new-disc-2",
+        uid: "new-disc-2",
+        equipmentId: 33942,
+        level: 15,
+        mainStat: { propertyId: 12103, value: 316 },
+        subStats: [{ propertyId: 20103, value: 9.6 }],
+      },
+    ],
+    agents: [
+      {
+        agentId: 1041,
+        level: 60,
+        mindscape: 1,
+        equipped: { driveDiscRefs: { 1: "enka-disc-1", 2: "new-disc-2" } },
+      },
+    ],
+  },
+  catalog,
+})
+assert.equal(swappedDiscPlan.nextStore.driveDiscLoadouts.length, 2, "changed slots must create snapshot-loadout alongside Enka loadout")
+assert.ok(swappedDiscPlan.nextStore.driveDiscLoadouts.some(l => l.id === enkaReuseLoadoutId && l.source.type === "enka-zzz-showcase"))
+const createdSnapLoadout = swappedDiscPlan.nextStore.driveDiscLoadouts.find(l => l.id === snapshotLoadoutId("default", "soldier_11"))
+assert.ok(createdSnapLoadout)
+assert.equal(createdSnapLoadout.status, "incomplete")
+assert.deepEqual(createdSnapLoadout.missingSlots, [3, 4, 5, 6])
+assert.equal(swappedDiscPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.selectedLoadoutId, snapshotLoadoutId("default", "soldier_11"))
+
+// 21. Audit regressions: unequipping all discs clears Scheme-A reused Enka selectedLoadoutId & manual slots without deleting Enka loadout
+const unequipReusedPlan = buildAccountSnapshotImportPlan({
+  store: reuseSameSlotsPlan.nextStore,
+  buildSelection: {
+    ...reuseSameSlotsPlan.nextBuildSelection,
+    byOwner: {
+      default: {
+        ...reuseSameSlotsPlan.nextBuildSelection.byOwner.default,
+        byAgent: {
+          soldier_11: {
+            ...reuseSameSlotsPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11,
+            manualDriveDiscIdsBySlot: { 1: enkaReuseDisc1Id },
+          },
+        },
+      },
+    },
+  },
+  legacySelection: reuseSameSlotsPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [],
+    agents: [
+      {
+        agentId: 1041,
+        level: 60,
+        mindscape: 1,
+        equipped: { driveDiscRefs: {} },
+      },
+    ],
+  },
+  catalog,
+})
+assert.equal(unequipReusedPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.selectedLoadoutId, null, "unequipping must clear Scheme-A reused Enka selectedLoadoutId")
+assert.deepEqual(unequipReusedPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.manualDriveDiscIdsBySlot, {}, "unequipping must clear manualDriveDiscIdsBySlot")
+assert.ok(
+  unequipReusedPlan.nextStore.driveDiscLoadouts.some(l => l.id === enkaReuseLoadoutId),
+  "unequipping must NOT delete the Enka showcase loadout record",
+)
+
+// Unequipping when snapshot-loadout exists must record deletedLoadoutIds
+const unequipSnapLoadoutPlan = buildAccountSnapshotImportPlan({
+  store: swappedDiscPlan.nextStore,
+  buildSelection: swappedDiscPlan.nextBuildSelection,
+  legacySelection: swappedDiscPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [],
+    agents: [{ agentId: 1041, level: 60, mindscape: 1, equipped: { driveDiscRefs: {} } }],
+  },
+  catalog,
+})
+assert.deepEqual(unequipSnapLoadoutPlan.deletedLoadoutIds, [snapshotLoadoutId("default", "soldier_11")])
+
+// 22. Audit regressions: two-pass reconcileDriveDiscs prevents twin/earlier new-UID disc from stealing a later strong-UID disc
+const existingUidStore = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    account: { uid: "1302309616" },
+    driveDiscs: [
+      {
+        id: "orig-a",
+        uid: "777001",
+        equipmentId: 34241,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+    ],
+    agents: [],
+  },
+  catalog,
+}).nextStore
+const origDiscId = existingUidStore.driveDiscs[0].id
+// Now import a twin disc with NEW uid "777002" BEFORE the original uid "777001"
+const twoPassPlan = buildAccountSnapshotImportPlan({
+  store: existingUidStore,
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    account: { uid: "1302309616" },
+    driveDiscs: [
+      {
+        id: "new-twin",
+        uid: "777002",
+        equipmentId: 34241,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+      {
+        id: "orig-again",
+        uid: "777001",
+        equipmentId: 34241,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+    ],
+    agents: [],
+  },
+  catalog,
+})
+assert.equal(twoPassPlan.nextStore.driveDiscs.length, 2, "two-pass matching must keep both twins as distinct discs")
+const keptOrig = twoPassPlan.nextStore.driveDiscs.find(d => d.id === origDiscId)
+assert.equal(keptOrig?.provenance?.accountSnapshot?.instanceUid, "777001", "original stored disc must keep its strong UID 777001")
+assert.ok(twoPassPlan.nextStore.driveDiscs.some(d => d.id !== origDiscId && d.provenance?.accountSnapshot?.instanceUid === "777002"))
+
+// Cross-account-UID fingerprint protection: same fingerprint from different account UID must NOT merge
+const diffUidPlan = buildAccountSnapshotImportPlan({
+  store: existingUidStore,
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    account: { uid: "9999999999" },
+    driveDiscs: [
+      {
+        id: "other-acc-same-stats",
+        uid: "777001",
+        equipmentId: 34241,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 7.2 }],
+      },
+    ],
+    agents: [],
+  },
+  catalog,
+})
+assert.equal(diffUidPlan.nextStore.driveDiscs.length, 2, "different accountUid must not merge onto existing disc by fingerprint or UID")
+
+// 23. Audit regressions: mergeDriveDiscProvenance preserves non-null identity fields when incoming omits them
+const mergedProv = mergeDriveDiscProvenance(
+  {
+    version: 1,
+    accountSnapshot: {
+      accountUid: "1302309616",
+      instanceUid: "777001",
+      equipmentId: 34241,
+      firstSeenAt: "2026-12-01T00:00:00.000Z",
+      lastSeenAt: "2026-12-01T00:00:00.000Z",
+    },
+  },
+  {
+    version: 1,
+    accountSnapshot: {
+      accountUid: null,
+      instanceUid: "",
+      equipmentId: null,
+      lastSeenAt: "2026-12-11T00:00:00.000Z",
+    },
+  },
+)
+assert.equal(mergedProv.accountSnapshot.accountUid, "1302309616")
+assert.equal(mergedProv.accountSnapshot.instanceUid, "777001")
+assert.equal(mergedProv.accountSnapshot.equipmentId, 34241)
+assert.equal(mergedProv.accountSnapshot.firstSeenAt, "2026-12-01T00:00:00.000Z")
+assert.equal(mergedProv.accountSnapshot.lastSeenAt, "2026-12-11T00:00:00.000Z")
+
+// 24. Audit regressions: Scheme-A reused Enka loadout invalidates Enka undo in transaction plan
+const enkaUndoStore = {
+  ...enkaReuseStore,
+  enkaImportState: {
+    version: 1,
+    byOwner: {
+      default: {
+        binding: { uid: "1302309616", boundAt: "2026-12-01T00:00:00.000Z" },
+        undoJournal: {
+          id: "enka-tx-1",
+          ownerId: "default",
+          uid: "1302309616",
+          status: "committed",
+          affectedDriveDiscIds: [],
+          affectedLoadoutIds: [enkaReuseLoadoutId],
+          affectedAgentIds: [],
+        },
+      },
+    },
+  },
+}
+const reuseForTx = buildAccountSnapshotImportPlan({
+  store: enkaUndoStore,
+  buildSelection: enkaReuseBuildSelection,
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [
+      { id: "enka-disc-1", uid: "enka-disc-1", equipmentId: 33941, level: 15, mainStat: { propertyId: 11103, value: 2200 }, subStats: [{ propertyId: 20103, value: 7.2 }] },
+      { id: "enka-disc-2", uid: "enka-disc-2", equipmentId: 33942, level: 15, mainStat: { propertyId: 12103, value: 316 }, subStats: [{ propertyId: 21103, value: 14.4 }] },
+    ],
+    agents: [{ agentId: 1041, level: 60, mindscape: 1, equipped: { driveDiscRefs: { 1: "enka-disc-1", 2: "enka-disc-2" } } }],
+  },
+  catalog,
+})
+assert.deepEqual(reuseForTx.reusedLoadoutIds, [enkaReuseLoadoutId])
+const txWithReusedLoadout = buildDriveDiscImportTransactionPlan({
+  kind: "account-snapshot-import",
+  ownerId: "default",
+  transactionId: "tx-reused-enka-loadout",
+  store: enkaUndoStore,
+  nextStore: reuseForTx.nextStore,
+  buildSelection: enkaReuseBuildSelection,
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  nextBuildSelection: reuseForTx.nextBuildSelection,
+  nextLegacySelection: reuseForTx.nextLegacySelection,
+  deletedDriveDiscIds: reuseForTx.deletedDriveDiscIds,
+  deletedLoadoutIds: reuseForTx.deletedLoadoutIds,
+  affectedLoadoutIds: reuseForTx.reusedLoadoutIds,
+  affectedAgentIds: reuseForTx.affectedAgentIds,
+})
+assert.equal(txWithReusedLoadout.nextStore.enkaImportState.byOwner.default.undoJournal.status, "invalidated", "reusing Enka loadout must invalidate Enka undoJournal")
+assert.ok(txWithReusedLoadout.enkaUndoInvalidation, "reusing Enka loadout must record enkaUndoInvalidation metadata")
+assert.deepEqual(txWithReusedLoadout.enkaUndoInvalidation.overlap.loadoutIds, [enkaReuseLoadoutId])
+
+// 25. Audit regressions: partial snapshot keeps completeness="partial" and teammate A->B->A ping-pong bumps timestamp
+const partialSnapPlan = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  importedAt: "2026-12-01T00:00:00.000Z",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "partial-exporter", kind: "exporter" },
+    agents: [{ agentId: 1041, level: 60 }],
+  },
+  catalog,
+})
+const partialHist = accountSnapshotImportHistoryForOwner(partialSnapPlan.nextStore, "default").byAgent.soldier_11
+assert.equal(partialHist.completeness, "partial")
+
+const pingPongInitial = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: {} },
+  ownerId: "default",
+  importedAt: "2026-12-01T00:00:00.000Z",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    agents: [{ agentId: 1041, level: 60, mindscape: 2, coreSkill: "F" }],
+  },
+  catalog,
+})
+const storeWithNewerEnkaHistory = {
+  ...pingPongInitial.nextStore,
+  enkaImportState: {
+    version: 1,
+    byOwner: {
+      default: {
+        history: {
+          version: 1,
+          byAgent: {
+            soldier_11: {
+              agentId: "soldier_11",
+              agentName: "11号",
+              completeness: "full",
+              lastImportedAt: "2026-12-05T00:00:00.000Z",
+              snapshot: { agentLevel: 60, cinemaLevel: 3 },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+// Re-importing identical snapshot at T3 > T2 must bump snapshot's lastImportedAt so snapshot wins over T2 Enka
+const pingPongReimport = buildAccountSnapshotImportPlan({
+  store: storeWithNewerEnkaHistory,
+  buildSelection: pingPongInitial.nextBuildSelection,
+  legacySelection: pingPongInitial.nextLegacySelection,
+  ownerId: "default",
+  importedAt: "2026-12-10T00:00:00.000Z",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    agents: [{ agentId: 1041, level: 60, mindscape: 2, coreSkill: "F" }],
+  },
+  catalog,
+})
+const mergedPingPong = mergeTeammateImportHistories(
+  pingPongReimport.nextStore.enkaImportState.byOwner.default.history.byAgent,
+  accountSnapshotImportHistoryForOwner(pingPongReimport.nextStore, "default").byAgent,
+)
+assert.equal(mergedPingPong.soldier_11.sourceType, "account-snapshot", "re-importing snapshot after newer Enka must reclaim teammate history win")
+assert.equal(mergedPingPong.soldier_11.lastImportedAt, "2026-12-10T00:00:00.000Z")
+
+// 26. Audit regressions: createAccountSnapshotExport null/empty coercion, hollow agent skipping, unknown stat raw.propertyId, and UID fallback
+const exportRegressionStore = {
+  ...createEmptyInventoryStore(),
+  driveDiscs: [
+    {
+      id: "disc-unknown-stat",
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "unknown_98765", value: 42, raw: { propertyId: 98765 } }],
+      provenance: {
+        version: 1,
+        accountSnapshot: { accountUid: "555666777", instanceUid: "999111" },
+      },
+    },
+  ],
+}
+const exportRegressionSelection = {
+  version: 2,
+  currentOwnerId: "default",
+  byOwner: {
+    default: {
+      byAgent: {
+        // Hollow agent with null/empty values must NOT coerce to 0 and must be skipped
+        soldier_11: {
+          agentLevel: null,
+          cinemaLevel: "",
+          coreSkillLevel: "",
+          wEngineId: "",
+          wEngineLevel: null,
+          wEngineModificationLevel: "",
+        },
+        hoshimi_miyabi: {
+          agentLevel: 60,
+          cinemaLevel: null,
+          coreSkillLevel: "F",
+          wEngineId: "hailfall_star_palace",
+          wEngineLevel: null,
+          wEngineModificationLevel: "",
+        },
+      },
+    },
+  },
+}
+const exportedReg = createAccountSnapshotExport({
+  store: exportRegressionStore,
+  buildSelection: exportRegressionSelection,
+  ownerId: "default",
+  catalog,
+})
+assert.equal(exportedReg.account.uid, "555666777", "export must fall back to unique disc accountSnapshot.accountUid when no Enka binding exists")
+assert.equal(exportedReg.driveDiscs[0].subStats[0].propertyId, 98765, "export must emit raw.propertyId fallback for unknown stats")
+assert.equal(exportedReg.agents.length, 1, "hollow agent with only null/empty fields must be skipped")
+assert.equal(exportedReg.agents[0].agentId, 1091)
+assert.equal("mindscape" in exportedReg.agents[0], false, "null cinemaLevel must not coerce to 0")
+assert.equal("level" in exportedReg.agents[0].equipped.wEngine, false, "null wEngineLevel must not coerce to 0")
+assert.equal("phase" in exportedReg.agents[0].equipped.wEngine, false, "empty wEngineModificationLevel must not coerce to 0")
 
 console.log(`account-snapshot-import.test.js: all assertions passed (2000-disc reconcile: ${perfElapsedMs.toFixed(1)}ms)`)

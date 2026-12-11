@@ -13,7 +13,7 @@ import { useDriveDiscPagination, usePersistedPageSize } from "@/utils/driveDiscP
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import ExpandToggle from "@/components/ExpandToggle.vue"
-import GameImportModal, { type GameImportTab } from "@/components/GameImportModal.vue"
+import type { GameImportTab } from "@/components/GameImportModal.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
 import { attributeLabel, formatNumber, labelOf, specialtyLabel, statLabel } from "@/utils/format"
@@ -284,20 +284,9 @@ const showAccountSnapshot = ref(false)
 const accountSnapshotInitialText = ref("")
 
 const showScan = ref(false)
-const showGameImportModal = ref(false)
-const gameImportInitialTab = ref<GameImportTab>("ocr")
 
 function openGameImportModal(tab?: GameImportTab) {
-  if (tab) {
-    gameImportInitialTab.value = tab
-  } else if (inventoryStore.scanIsActive || inventoryStore.scanStatus === "review") {
-    gameImportInitialTab.value = "ocr"
-  } else if (packetCaptureStore.isActive || packetCaptureStore.status === "preview") {
-    gameImportInitialTab.value = "capture"
-  } else {
-    gameImportInitialTab.value = "ocr"
-  }
-  showGameImportModal.value = true
+  packetCaptureStore.openImportModal({ tab })
 }
 
 async function loadWarehouse() {
@@ -322,7 +311,7 @@ onDeactivated(() => {
   pageActive.value = false
   for (const visible of [showDiscEditor, confirmDelete, showDiscReservation,
     showReservationConflict, showDiscExclusions, showLoadoutEditor,
-    showLoadoutDiscPicker, showImport, confirmRemoveMissingImport, showScan, showGameImportModal]) {
+    showLoadoutDiscPicker, showImport, confirmRemoveMissingImport, showScan]) {
     visible.value = false
   }
   deleteLoadoutId.value = ""
@@ -1305,7 +1294,7 @@ function clearAllFilters() {
           </NButton>
           <DriveDiscImportUndo v-if="pageActive" />
           <NButton @click="showImport = true">
-            <template #icon><Upload :size="16" /></template>
+            <template #icon><Download :size="16" /></template>
             批量导入
           </NButton>
           <NButton
@@ -1313,7 +1302,7 @@ function clearAllFilters() {
             :title="inventoryStore.hasDriveDiscs ? '导出当前账号的全部驱动盘' : '当前账号没有可导出的驱动盘'"
             @click="exportDriveDiscs"
           >
-            <template #icon><Download :size="16" /></template>
+            <template #icon><Upload :size="16" /></template>
             批量导出
           </NButton>
           <NButton
@@ -1987,7 +1976,7 @@ function clearAllFilters() {
     :selected-id="loadoutDraft.driveDiscIdsBySlot?.[String(activeLoadoutDiscSlot)] ?? ''"
     :drive-disc-sets="catalogStore.driveDiscSets"
     :meta="catalogStore.meta"
-    :agents="catalogStore.agents"
+    :agents="catalogStore.knownAgents"
     :target-agent-id="loadoutDraft.agentId"
     surface="loadout-drive-disc-picker"
     clear-label="清空此槽位"
@@ -2095,14 +2084,8 @@ function clearAllFilters() {
     />
   </NModal>
 
-  <GameImportModal
-    v-if="packetCaptureUiEnabled"
-    v-model:show="showGameImportModal"
-    :initial-tab="gameImportInitialTab"
-  />
-
   <NDrawer
-    v-else
+    v-if="!packetCaptureUiEnabled"
     :show="showScan"
     width="min(460px, 100vw)"
     placement="right"

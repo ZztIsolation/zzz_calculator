@@ -11,11 +11,10 @@ import {
   NTag,
   useMessage,
 } from "naive-ui"
-import { ArrowLeftRight, ChevronRight, Eye, Radio, RefreshCw, RotateCcw, Upload, X } from "lucide-vue-next"
+import { ArrowLeftRight, ChevronRight, Download, Eye, Radio, RefreshCw, RotateCcw, X } from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
-import GameImportModal from "@/components/GameImportModal.vue"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useBuildStore } from "@/stores/build"
@@ -47,7 +46,6 @@ const accountStore = useAccountStore()
 const packetCaptureStore = usePacketCaptureStore()
 const message = useMessage()
 const packetCaptureUiEnabled = computed(() => appConfigStore.packetCaptureUiEnabled)
-const showGameImportModal = ref(false)
 
 const uid = ref("")
 const ownerId = ref("")
@@ -825,6 +823,12 @@ watch(() => accountStore.currentOwnerId, (nextOwnerId, previousOwnerId) => {
   void initializeAccountContext({ preserveNotice: true })
 })
 
+watch(() => packetCaptureStore.lastImportCompletedSeq, (nextSeq, prevSeq) => {
+  if (nextSeq && nextSeq !== prevSeq) {
+    handleAccountSnapshotImported()
+  }
+})
+
 watch(uid, nextUid => {
   if (!loadedUid.value || nextUid.trim() === loadedUid.value) return
   invalidateLoadedResult("UID 已变化，请重新读取展柜。")
@@ -880,7 +884,7 @@ onBeforeUnmount(() => {
         type="primary"
         :disabled="accountUnavailable"
         data-testid="import-open-packet-capture-btn"
-        @click="showGameImportModal = true"
+        @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
       >
         <template #icon><Radio :size="16" /></template>
         {{ packetCaptureStore.backgroundBadgeText ? `抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "开始抓包读取" }}
@@ -994,7 +998,7 @@ onBeforeUnmount(() => {
             :disabled="controlsLocked || blockingErrors.length > 0 || !selectedIds.length"
             @click="confirmImportDirect"
           >
-            <template #icon><Upload :size="16" /></template>
+            <template #icon><Download :size="16" /></template>
             确认导入
           </NButton>
           <NButton v-if="!loadedIsRebind" secondary :loading="planning" :disabled="controlsLocked || !selectedIds.length" @click="openPreview">
@@ -1132,7 +1136,7 @@ onBeforeUnmount(() => {
               :disabled="planning || accountUnavailable || hasBlockingErrors(previewPlan) || hasUnresolvedConflicts(previewPlan)"
               @click="confirmImport"
             >
-              <template #icon><Upload :size="16" /></template>
+              <template #icon><Download :size="16" /></template>
               {{ previewPlan?.kind === 'enka-rebind' ? '确认更换 UID' : '确认导入' }}
             </NButton>
           </div>
@@ -1141,14 +1145,6 @@ onBeforeUnmount(() => {
     </NModal>
 
     <AccountSnapshotImportPanel @imported="handleAccountSnapshotImported" />
-
-    <GameImportModal
-      v-if="packetCaptureUiEnabled"
-      v-model:show="showGameImportModal"
-      initial-tab="capture"
-      initial-scope="full_account"
-      @imported="handleAccountSnapshotImported"
-    />
   </section>
 </template>
 

@@ -2,6 +2,7 @@ import {
   reconcileSelectionDriveDiscReferences,
   reconcileStoreDriveDiscReferences,
 } from "../drive-disc-import/transaction-plan.js"
+import { recordNonEnkaBindingSessionChanges } from "../enka-import/binding-session.js"
 import {
   DRIVE_DISC_PROVENANCE_VERSION,
   mergeDriveDiscProvenance,
@@ -40,6 +41,37 @@ export const ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION = 1
 
 export function snapshotLoadoutId(ownerId, agentId) {
   return `snapshot-loadout:${ownerId}:${agentId}`
+}
+
+function normalizedLoadoutSlots(slots = {}) {
+  return Object.fromEntries(
+    Object.entries(slots ?? {})
+      .filter(([, id]) => id != null && String(id).trim() !== "")
+      .map(([slot, id]) => [String(slot), String(id)])
+      .sort(([left], [right]) => Number(left) - Number(right) || left.localeCompare(right)),
+  )
+}
+
+function isEnkaManagedLoadout(loadout) {
+  const sourceType = String(loadout?.source?.type ?? "")
+  return sourceType === "enka-zzz-showcase"
+    || sourceType === "enka-showcase"
+    || Boolean(loadout?.provenance?.enkaZzz)
+    || String(loadout?.id ?? "").startsWith("enka-zzz:")
+}
+
+function findIdenticalEnkaLoadout(loadoutById, ownerId, agentId, resolvedSlots) {
+  const targetSlots = normalizedLoadoutSlots(resolvedSlots)
+  if (!Object.keys(targetSlots).length) return null
+  for (const candidate of loadoutById.values()) {
+    if (String(candidate?.ownerId ?? "default") !== ownerId) continue
+    if (String(candidate?.agentId ?? "") !== agentId) continue
+    if (!isEnkaManagedLoadout(candidate)) continue
+    if (sameValue(normalizedLoadoutSlots(candidate?.driveDiscIdsBySlot), targetSlots)) {
+      return candidate
+    }
+  }
+  return null
 }
 
 function finiteHistoryNumber(value) {
@@ -215,7 +247,7 @@ export function mergeTeammateImportHistories(enkaByAgent = {}, snapshotByAgent =
   return merged
 }
 
-function buildAgentHistorySnapshot(agent, driveResult, existingSnapshot, loadoutById) {
+function buildAgentHistorySnapshot(agent, driveResult, existingSnapshot, loadoutById, { authoritativeFull = false } = {}) {
   const hasExplicitDiscRefs = agent.driveDiscRefs != null || Boolean(driveResult?.cleared)
   const preservedLoadoutId = !hasExplicitDiscRefs
     && existingSnapshot?.selectedLoadoutId
@@ -234,23 +266,42 @@ function buildAgentHistorySnapshot(agent, driveResult, existingSnapshot, loadout
       ? Object.keys(agent.driveDiscRefs ?? {}).length
       : (existingSnapshot?.driveDiscSourceCount ?? null)
 
+  const agentLevel = agent.agentLevel != null ? agent.agentLevel : existingSnapshot?.agentLevel
+  const cinemaLevel = agent.cinemaLevel != null ? agent.cinemaLevel : existingSnapshot?.cinemaLevel
+  const coreSkillLevel = agent.coreSkillLevel != null ? agent.coreSkillLevel : existingSnapshot?.coreSkillLevel
+  const incomingSkills = agent.skillLevels && Object.keys(agent.skillLevels).length > 0 ? agent.skillLevels : null
+  const skillLevels = incomingSkills
+    ? (authoritativeFull ? incomingSkills : { ...(existingSnapshot?.skillLevels ?? {}), ...incomingSkills })
+    : (existingSnapshot?.skillLevels ?? {})
+  const wEngine = agent.wEngine
+    ? {
+        id: agent.wEngine.id,
+        name: agent.wEngine.name,
+        level: agent.wEngine.level,
+        modificationLevel: agent.wEngine.modificationLevel,
+      }
+    : (authoritativeFull ? null : (existingSnapshot?.wEngine ?? null))
+
   return normalizeSnapshotHistoryPayload({
-    ...(agent.agentLevel != null ? { agentLevel: agent.agentLevel } : {}),
-    ...(agent.cinemaLevel != null ? { cinemaLevel: agent.cinemaLevel } : {}),
-    ...(agent.coreSkillLevel != null ? { coreSkillLevel: agent.coreSkillLevel } : {}),
-    skillLevels: agent.skillLevels ?? {},
-    wEngine: agent.wEngine
-      ? {
-          id: agent.wEngine.id,
-          name: agent.wEngine.name,
-          level: agent.wEngine.level,
-          modificationLevel: agent.wEngine.modificationLevel,
-        }
-      : null,
+    ...(agentLevel != null ? { agentLevel } : {}),
+    ...(cinemaLevel != null ? { cinemaLevel } : {}),
+    ...(coreSkillLevel != null ? { coreSkillLevel } : {}),
+    skillLevels,
+    wEngine,
     selectedLoadoutId,
     driveDiscCount,
     driveDiscSourceCount,
   })
+}
+
+function determineAgentHistoryCompleteness(snapshot, { authoritativeFull = false, existingCompleteness = null } = {}) {
+  if (authoritativeFull || existingCompleteness === "full") return "full"
+  const hasCoreStats = snapshot?.agentLevel != null && snapshot?.cinemaLevel != null
+  const hasBuildDetail = snapshot?.coreSkillLevel != null
+    || Object.keys(snapshot?.skillLevels ?? {}).length > 0
+    || snapshot?.wEngine != null
+    || Number(snapshot?.driveDiscCount ?? 0) > 0
+  return hasCoreStats && hasBuildDetail ? "full" : "partial"
 }
 
 function materialAccountSnapshotHistoryRecord(record) {
@@ -419,9 +470,37 @@ function findExistingByInstanceUid(index, consumedIds, instanceUid) {
     ?? takeFirstUnconsumed(index.byEnkaUid.get(uidText), consumedIds)
 }
 
+function hasConflictingStrongInstanceUid(existing, candidate) {
+  const incomingUid = String(candidate?.provenance?.accountSnapshot?.instanceUid ?? "").trim()
+  if (!incomingUid) return false
+  const incomingAccountUid = candidate?.provenance?.accountSnapshot?.accountUid ?? null
+  const existingSnapshotUid = String(existing?.provenance?.accountSnapshot?.instanceUid ?? "").trim()
+  if (existingSnapshotUid) {
+    if (!sameAccountUidCompatible(existing?.provenance?.accountSnapshot?.accountUid, incomingAccountUid)) return true
+    if (existingSnapshotUid !== incomingUid) return true
+  }
+  const existingEnkaUid = String(existing?.provenance?.enkaZzz?.equipmentUid ?? "").trim()
+  if (existingEnkaUid) {
+    if (!sameAccountUidCompatible(existing?.provenance?.enkaZzz?.uid, incomingAccountUid)) return true
+    if (existingEnkaUid !== incomingUid) return true
+  }
+  return false
+}
+
 function findExistingByContentFingerprint(index, consumedIds, candidate) {
   if (!candidate?.contentFingerprint) return null
-  return takeFirstUnconsumed(index.byFingerprint.get(candidate.contentFingerprint), consumedIds)
+  const bucket = index.byFingerprint.get(candidate.contentFingerprint)
+  if (!bucket) return null
+  while (bucket.cursor < bucket.discs.length && consumedIds.has(bucket.discs[bucket.cursor].id)) {
+    bucket.cursor += 1
+  }
+  for (let i = bucket.cursor; i < bucket.discs.length; i += 1) {
+    const disc = bucket.discs[i]
+    if (consumedIds.has(disc.id)) continue
+    if (hasConflictingStrongInstanceUid(disc, candidate)) continue
+    return disc
+  }
+  return null
 }
 
 export function latestPacketCaptureWatermark(store, ownerId) {
@@ -534,28 +613,62 @@ function reconcileDriveDiscs({
   const refToStoredDiscId = new Map()
   const stats = { added: 0, updated: 0, skipped: 0, removed: 0 }
   const existingIndex = createExistingDiscIndex(ownerDiscs, accountUid)
+  const touchedDriveDiscIds = new Set()
+  let provenanceAttached = false
 
-  for (const mappedDisc of mappedDriveDiscs) {
-    const candidate = buildDiscCandidate(mappedDisc, {
+  // Build candidates once so we can run a two-pass reconciliation:
+  // Pass 1 claims all exact strong-UID matches first;
+  // Pass 2 falls back to contentFingerprint matching so an earlier UID-less
+  // or new-UID disc cannot steal a slot that belongs to a later strong-UID disc.
+  const preparedEntries = mappedDriveDiscs.map(mappedDisc => ({
+    mappedDisc,
+    candidate: buildDiscCandidate(mappedDisc, {
       ownerId,
       importId,
       importedAt,
       source,
       accountUid,
       gameIdIndex,
-    })
+    }),
+  }))
 
-    const matched = findExistingByInstanceUid(existingIndex, consumedIds, mappedDisc.uid)
-      ?? findExistingByContentFingerprint(existingIndex, consumedIds, candidate)
+  const matchedByIndex = new Map()
+  for (let i = 0; i < preparedEntries.length; i += 1) {
+    const { mappedDisc } = preparedEntries[i]
+    if (!mappedDisc.uid) continue
+    const uidMatch = findExistingByInstanceUid(existingIndex, consumedIds, mappedDisc.uid)
+    if (uidMatch) {
+      consumedIds.add(uidMatch.id)
+      matchedByIndex.set(i, uidMatch)
+    }
+  }
+
+  for (let i = 0; i < preparedEntries.length; i += 1) {
+    const { mappedDisc, candidate } = preparedEntries[i]
+    let matched = matchedByIndex.get(i) ?? null
+    if (!matched) {
+      matched = findExistingByContentFingerprint(existingIndex, consumedIds, candidate)
+      if (matched) {
+        consumedIds.add(matched.id)
+      }
+    }
 
     if (matched) {
-      consumedIds.add(matched.id)
+      const hadSnapshotProvenance = Boolean(matched?.provenance?.accountSnapshot)
       const { disc, changed } = mergeIncomingDiscWithExisting(matched, candidate, mappedDisc, importedAt)
       updatedById.set(matched.id, disc)
+      if (!hadSnapshotProvenance && Boolean(disc?.provenance?.accountSnapshot)) {
+        provenanceAttached = true
+      }
+      if (changed || !hadSnapshotProvenance) {
+        touchedDriveDiscIds.add(String(disc.id))
+      }
       if (changed) stats.updated += 1
       else stats.skipped += 1
       refToStoredDiscId.set(mappedDisc.id, disc.id)
-      if (mappedDisc.uid) refToStoredDiscId.set(mappedDisc.uid, disc.id)
+      if (mappedDisc.uid && !refToStoredDiscId.has(mappedDisc.uid)) {
+        refToStoredDiscId.set(mappedDisc.uid, disc.id)
+      }
     } else {
       let finalId = candidate.id
       if (usedNewIds.has(finalId)) {
@@ -571,9 +684,12 @@ function reconcileDriveDiscs({
         updatedAt: importedAt,
       }
       addedDiscs.push(created)
+      touchedDriveDiscIds.add(String(finalId))
       stats.added += 1
       refToStoredDiscId.set(mappedDisc.id, finalId)
-      if (mappedDisc.uid) refToStoredDiscId.set(mappedDisc.uid, finalId)
+      if (mappedDisc.uid && !refToStoredDiscId.has(mappedDisc.uid)) {
+        refToStoredDiscId.set(mappedDisc.uid, finalId)
+      }
     }
   }
 
@@ -584,6 +700,7 @@ function reconcileDriveDiscs({
       nextOwnerDiscs.push(updatedById.get(existing.id))
     } else if (removeMissing) {
       deletedDriveDiscIds.push(existing.id)
+      touchedDriveDiscIds.add(String(existing.id))
       stats.removed += 1
     } else {
       nextOwnerDiscs.push(clone(existing))
@@ -595,6 +712,8 @@ function reconcileDriveDiscs({
     nextOwnerDiscs,
     refToStoredDiscId,
     deletedDriveDiscIds,
+    touchedDriveDiscIds,
+    provenanceAttached,
     stats,
   }
 }
@@ -683,6 +802,8 @@ export function buildAccountSnapshotImportPlan({
   let nextOwnerDiscs = ownerDiscs.map(clone)
   let refToStoredDiscId = new Map()
   let deletedDriveDiscIds = []
+  let touchedDriveDiscIds = new Set()
+  let provenanceAttached = false
   let discStats = { added: 0, updated: 0, skipped: 0, removed: 0 }
 
   if (shouldImportDriveDiscs) {
@@ -700,6 +821,8 @@ export function buildAccountSnapshotImportPlan({
     nextOwnerDiscs = discPlan.nextOwnerDiscs
     refToStoredDiscId = discPlan.refToStoredDiscId
     deletedDriveDiscIds = discPlan.deletedDriveDiscIds
+    touchedDriveDiscIds = discPlan.touchedDriveDiscIds
+    provenanceAttached = discPlan.provenanceAttached
     discStats = discPlan.stats
   }
 
@@ -759,8 +882,14 @@ export function buildAccountSnapshotImportPlan({
   const agentPreviews = []
   const warnings = [...mapped.warnings]
   const existingSnapshotHistory = accountSnapshotImportHistoryForOwner(normalizedStore, targetOwnerId).byAgent
+  const existingEnkaHistory = normalizedStore?.enkaImportState?.version === 1
+    ? (normalizedStore.enkaImportState.byOwner?.[targetOwnerId]?.history?.byAgent ?? {})
+    : {}
   const nextHistoryByAgent = { ...clone(existingSnapshotHistory) }
   const changedHistoryAgentIds = []
+  const deletedLoadoutIds = []
+  const reusedEnkaLoadoutIds = new Set()
+  const authoritativeFullSnapshot = mapped.source?.kind === "packet-capture"
   const uidMismatch = detectOwnerUidMismatch(
     normalizedStore,
     targetOwnerId,
@@ -818,9 +947,19 @@ export function buildAccountSnapshotImportPlan({
       const existingLoadout = loadoutById.get(loadoutId) ?? null
       const hasAnyDisc = Object.keys(resolvedSlots).length > 0
       if (hasAnyDisc) {
-        const previousSlots = existingLoadout?.driveDiscIdsBySlot ?? {}
-        const loadoutChanged = !existingLoadout || !sameValue(previousSlots, resolvedSlots)
-        if (loadoutChanged) {
+        const reusedEnkaLoadout = !existingLoadout
+          ? findIdenticalEnkaLoadout(loadoutById, targetOwnerId, agent.agentId, resolvedSlots)
+          : null
+        if (reusedEnkaLoadout) {
+          reusedEnkaLoadoutIds.add(String(reusedEnkaLoadout.id))
+        }
+        const effectiveLoadoutId = reusedEnkaLoadout ? String(reusedEnkaLoadout.id) : loadoutId
+        const previousSlots = existingLoadout?.driveDiscIdsBySlot ?? reusedEnkaLoadout?.driveDiscIdsBySlot ?? {}
+        const loadoutChanged = reusedEnkaLoadout
+          ? false
+          : (!existingLoadout || !sameValue(normalizedLoadoutSlots(previousSlots), normalizedLoadoutSlots(resolvedSlots)))
+        if (!reusedEnkaLoadout && loadoutChanged) {
+          const missingSlots = [1, 2, 3, 4, 5, 6].filter(slot => !resolvedSlots[String(slot)])
           const nextLoadout = {
             ...(existingLoadout ? clone(existingLoadout) : {}),
             id: loadoutId,
@@ -828,6 +967,9 @@ export function buildAccountSnapshotImportPlan({
             name: existingLoadout?.name || `导入配装 · ${agent.agentName}`,
             agentId: agent.agentId,
             driveDiscIdsBySlot: clone(resolvedSlots),
+            status: missingSlots.length ? "incomplete" : "complete",
+            missingSlots,
+            missingDriveDiscIds: [],
             source: {
               type: "account-snapshot",
               importId,
@@ -849,6 +991,7 @@ export function buildAccountSnapshotImportPlan({
             if (!nextEquippedSet.has(disc.id)) {
               disc.equippedBy = null
               disc.updatedAt = importedAt
+              touchedDriveDiscIds.add(String(disc.id))
               previouslyEquipped.delete(disc)
             }
           }
@@ -867,21 +1010,24 @@ export function buildAccountSnapshotImportPlan({
             }
             disc.equippedBy = agent.agentId
             disc.updatedAt = importedAt
+            touchedDriveDiscIds.add(String(disc.id))
           }
           agentEquippedSet.add(disc)
         }
 
         driveResult = {
           hasUsableLoadout: true,
-          loadoutId,
+          loadoutId: effectiveLoadoutId,
           driveDiscIdsBySlot: resolvedSlots,
           changed: loadoutChanged,
+          reusedEnkaLoadout: Boolean(reusedEnkaLoadout),
           before: summarizeLoadoutSlots(previousSlots),
           after: summarizeLoadoutSlots(resolvedSlots),
         }
       } else if (missingRefs.length === 0) {
         // Agent explicitly wears zero drive discs in this snapshot: clear stale
-        // `equippedBy` pointers and remove the stale auto-generated snapshot loadout.
+        // `equippedBy` pointers, remove stale auto-generated snapshot loadout, and
+        // signal config merge to deselect either snapshot-loadout or a Scheme-A reused Enka loadout.
         const previousSlots = existingLoadout?.driveDiscIdsBySlot ?? {}
         let clearedDiscCount = 0
         const previouslyEquipped = discsEquippedByAgent.get(agent.agentId)
@@ -889,39 +1035,48 @@ export function buildAccountSnapshotImportPlan({
           for (const disc of [...previouslyEquipped]) {
             disc.equippedBy = null
             disc.updatedAt = importedAt
+            touchedDriveDiscIds.add(String(disc.id))
             previouslyEquipped.delete(disc)
             clearedDiscCount += 1
           }
         }
+        const enkaLoadoutIdsForAgent = [...loadoutById.values()]
+          .filter(item => String(item?.ownerId ?? "default") === targetOwnerId
+            && String(item?.agentId ?? "") === agent.agentId
+            && isEnkaManagedLoadout(item))
+          .map(item => String(item.id))
+        const clearedLoadoutIds = [...new Set([loadoutId, ...enkaLoadoutIdsForAgent])]
         const removedLoadout = Boolean(existingLoadout && loadoutById.delete(loadoutId))
-        if (removedLoadout || clearedDiscCount > 0) {
-          driveResult = {
-            hasUsableLoadout: false,
-            cleared: true,
-            loadoutId,
-            driveDiscIdsBySlot: {},
-            changed: true,
-            before: removedLoadout
-              ? summarizeLoadoutSlots(previousSlots)
-              : `${clearedDiscCount}/6 个驱动盘`,
-            after: "未装备",
-          }
-        } else if (agent.driveDiscRefs != null) {
-          driveResult = {
-            hasUsableLoadout: false,
-            cleared: true,
-            loadoutId,
-            driveDiscIdsBySlot: {},
-            changed: false,
-            before: "未装备",
-            after: "未装备",
-          }
+        if (removedLoadout) {
+          deletedLoadoutIds.push(loadoutId)
+        }
+        driveResult = {
+          hasUsableLoadout: false,
+          cleared: true,
+          loadoutId,
+          clearedLoadoutIds,
+          driveDiscIdsBySlot: {},
+          changed: Boolean(removedLoadout || clearedDiscCount > 0),
+          before: removedLoadout
+            ? summarizeLoadoutSlots(previousSlots)
+            : (clearedDiscCount > 0 ? `${clearedDiscCount}/6 个驱动盘` : "未装备"),
+          after: "未装备",
         }
       }
     }
 
     const existingHistory = existingSnapshotHistory[agent.agentId] ?? null
-    const nextHistorySnapshot = buildAgentHistorySnapshot(agent, driveResult, existingHistory?.snapshot ?? null, loadoutById)
+    const nextHistorySnapshot = buildAgentHistorySnapshot(
+      agent,
+      driveResult,
+      existingHistory?.snapshot ?? null,
+      loadoutById,
+      { authoritativeFull: authoritativeFullSnapshot },
+    )
+    const completeness = determineAgentHistoryCompleteness(nextHistorySnapshot, {
+      authoritativeFull: authoritativeFullSnapshot,
+      existingCompleteness: existingHistory?.completeness ?? null,
+    })
     const desiredHistoryRecord = {
       agentId: agent.agentId,
       agentName: agent.agentName,
@@ -930,13 +1085,19 @@ export function buildAccountSnapshotImportPlan({
       sourceKind: mapped.source?.kind ?? "exporter",
       sourceName: mapped.source?.name ?? "external-snapshot",
       uid: mapped.account?.uid ?? null,
-      completeness: "full",
+      completeness,
       snapshot: nextHistorySnapshot,
     }
+    const opposingEnkaRecord = existingEnkaHistory[agent.agentId] ?? null
+    const opposingEnkaIsNewer = Boolean(
+      opposingEnkaRecord
+      && existingHistory
+      && parseHistoryTimestamp(opposingEnkaRecord) > parseHistoryTimestamp(existingHistory),
+    )
     const historyEntryChanged = !sameValue(
       materialAccountSnapshotHistoryRecord(existingHistory),
       materialAccountSnapshotHistoryRecord(desiredHistoryRecord),
-    )
+    ) || opposingEnkaIsNewer
     if (historyEntryChanged) {
       nextHistoryByAgent[agent.agentId] = {
         ...desiredHistoryRecord,
@@ -1017,6 +1178,7 @@ export function buildAccountSnapshotImportPlan({
   ]
 
   const changedDiscs = discStats.added > 0 || discStats.updated > 0 || discStats.removed > 0
+    || provenanceAttached
     || !sameValue(
       ownerDiscs.map(d => ({ id: d.id, equippedBy: d.equippedBy })),
       currentOwnerDiscs.map(d => ({ id: d.id, equippedBy: d.equippedBy })),
@@ -1060,7 +1222,7 @@ export function buildAccountSnapshotImportPlan({
     removeMissing: Boolean(removeMissing),
   }
 
-  const nextStore = {
+  let nextStore = {
     ...clone(store ?? normalizedStore),
     ...nextStoreBeforeAgents,
     ...(nextAccountSnapshotImportState ? { accountSnapshotImportState: nextAccountSnapshotImportState } : {}),
@@ -1074,6 +1236,19 @@ export function buildAccountSnapshotImportPlan({
   if (!hasChanges && !Object.prototype.hasOwnProperty.call(store ?? {}, "updatedAt")) {
     delete nextStore.updatedAt
   }
+  if (hasChanges && touchedDriveDiscIds.size > 0) {
+    nextStore = recordNonEnkaBindingSessionChanges({
+      storeBefore: normalizedStore,
+      storeAfter: nextStore,
+      ownerId: targetOwnerId,
+      touchedDriveDiscIds: [...touchedDriveDiscIds],
+    })
+  }
+
+  const allAffectedAgentIds = [...new Set([
+    ...Object.keys(updatedBuildByAgent),
+    ...changedHistoryAgentIds,
+  ])]
 
   return {
     ownerId: targetOwnerId,
@@ -1087,7 +1262,9 @@ export function buildAccountSnapshotImportPlan({
     currentLegacySelection: clone(legacySelection),
     nextLegacySelection,
     deletedDriveDiscIds,
-    affectedAgentIds: Object.keys(updatedBuildByAgent),
+    deletedLoadoutIds,
+    reusedLoadoutIds: [...reusedEnkaLoadoutIds],
+    affectedAgentIds: allAffectedAgentIds,
     mapped,
     preview: {
       format: mapped.format,

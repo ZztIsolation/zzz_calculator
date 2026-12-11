@@ -226,6 +226,23 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
     { kind: "retry_import", label: "重试导入" },
     { kind: "open_logs", label: "打开日志" },
   ]),
+  drive_disc_storage_quota_exceeded: failure("import", "浏览器本地存储空间不足", "浏览器本地存储配额已满，无法保存本次导入的数据。", "请清理浏览器站点数据或导出备份后删除部分历史账号，再重试导入。", [
+    { kind: "open_logs", label: "打开日志" },
+    { kind: "copy_diagnostics", label: "复制诊断信息" },
+  ], { retryable: false }),
+  packet_capture_stale_snapshot: failure("import", "抓包数据已过期", "这份抓包快照的生成时间早于当前账号已导入的记录，已阻止覆盖写入。", "请重新进游戏抓取最新数据，或切换为「保留旧盘，只补新盘」模式导入。", retryCapture, { severity: "warning" }),
+  packet_capture_empty_overwrite_rejected: failure("import", "已阻止空背包覆盖清空", "本次抓包未读取到任何驱动盘，已拦截「与游戏背包保持一致」覆盖模式以保护现有仓库。", "请重新退回登录页抓包，或改用「保留旧盘，只补新盘」安全导入。", retryCapture, { severity: "warning" }),
+  capture_receipt_digest_mismatch: failure("import", "抓包收据校验不一致", "同一抓包序号收到内容摘要不一致的快照，已停止写入以防数据错乱。", "请重新抓包后再确认导入；如持续出现请复制诊断信息反馈。", [
+    { kind: "retry_capture", label: "重新抓包" },
+    { kind: "copy_diagnostics", label: "复制诊断信息" },
+  ]),
+  target_owner_missing: failure("import", "目标账号不存在", "选定的导入目标账号已被删除或不再可用。", "请重新选择有效的目标账号后再导入。", [
+    { kind: "retry_capture", label: "重新抓包" },
+  ]),
+  current_owner_mismatch: failure("import", "当前账号已切换", "当前激活的计算器账号与本次抓包锁定的目标账号不一致，已暂停写入。", "请切回原目标账号，或在预览顶部重新选择目标账号后再重试导入。", [
+    { kind: "retry_import", label: "重试导入" },
+    { kind: "copy_diagnostics", label: "复制诊断信息" },
+  ], { severity: "warning" }),
 }
 
 const allowedActionKinds = new Set([

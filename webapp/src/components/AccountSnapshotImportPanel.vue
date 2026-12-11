@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { NAlert, NButton, NCard, NCheckbox, NInput, NTag, useMessage } from "naive-ui"
-import { ChevronRight, Download, Eye, FileUp, Upload } from "lucide-vue-next"
+import { ChevronRight, Download, Eye, FileDown, Upload } from "lucide-vue-next"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
@@ -145,6 +145,7 @@ async function rebuildPlan(preserveSelection = false) {
       selectedAgentIds: preserveSelection ? selectedAgentIds.value : null,
       includeDriveDiscs: includeDriveDiscs.value,
       removeMissing: includeDriveDiscs.value && removeMissing.value,
+      requireCurrentOwner: true,
     })
     plan.value = nextPlan
     if (!preserveSelection) {
@@ -276,7 +277,7 @@ async function confirmImport() {
   error.value = ""
   statusNotice.value = ""
   try {
-    const result = await applyAccountSnapshotImportPlan(plan.value)
+    const result = await applyAccountSnapshotImportPlan(plan.value, { requireCurrentOwner: true })
     if (result?.isNoop) {
       statusNotice.value = "当前账号数据已是最新，无需更改。"
       message.info(statusNotice.value)
@@ -337,6 +338,18 @@ async function exportSnapshot() {
   }
 }
 
+watch(() => accountStore.currentOwnerId, (nextOwnerId, prevOwnerId) => {
+  if (!nextOwnerId || nextOwnerId === prevOwnerId) return
+  if (plan.value && (!plan.value.ownerId || plan.value.ownerId !== nextOwnerId)) {
+    plan.value = null
+    if (parsedInput.value && !applying.value) {
+      void rebuildPlan(false)
+    } else {
+      statusNotice.value = "当前账号已切换，请重新预览后再确认导入。"
+    }
+  }
+})
+
 watch(() => props.initialText, value => {
   const next = String(value ?? "")
   if (next && (next !== jsonText.value || !plan.value)) {
@@ -383,7 +396,7 @@ watch(() => props.initialText, value => {
             data-testid="snapshot-pick-file-btn"
             @click="triggerFilePicker"
           >
-            <template #icon><FileUp :size="16" /></template>
+            <template #icon><FileDown :size="16" /></template>
             选择 JSON 文件
           </NButton>
           <NButton
@@ -392,7 +405,7 @@ watch(() => props.initialText, value => {
             data-testid="snapshot-export-btn"
             @click="exportSnapshot"
           >
-            <template #icon><Download :size="16" /></template>
+            <template #icon><Upload :size="16" /></template>
             导出账号文件
           </NButton>
           <DriveDiscImportUndo v-if="showUndo" label="撤销文件导入" :only-kinds="['account-snapshot']" />
@@ -586,7 +599,7 @@ watch(() => props.initialText, value => {
               data-testid="snapshot-confirm-import-btn"
               @click="confirmImport"
             >
-              <template #icon><Upload :size="16" /></template>
+              <template #icon><Download :size="16" /></template>
               确认导入
             </NButton>
             <span v-if="!preview.hasChanges" class="snapshot-meta">当前账号与文件内容完全一致，没有需要更新的数据。</span>

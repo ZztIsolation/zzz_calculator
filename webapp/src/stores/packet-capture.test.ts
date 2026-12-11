@@ -212,7 +212,7 @@ describe("usePacketCaptureStore", () => {
     expect(started).toBe(true)
     expect(captureStore.status).toBe("waiting_login")
     expect(captureStore.targetOwnerId).toBe("default")
-    expect(sent.map(item => item.cmd)).toEqual(["ensure_capture", "start_capture"])
+    expect(sent.map(item => item.cmd)).toEqual(["get_capture_status", "ensure_capture", "start_capture"])
 
     // Receive snapshot -> auto-builds preview
     await captureStore.handleCaptureSnapshot({
@@ -788,5 +788,327 @@ describe("usePacketCaptureStore", () => {
     const diag = captureStore.buildDiagnosticSummary()
     expect(diag).toContain("系统版本: Windows Build 26300")
     expect(diag).toContain("抓包后端: pktmon")
+  })
+
+  it("recomputes preview when changing target owner and switches current account on confirm", async () => {
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const captureStore = usePacketCaptureStore()
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+
+    // Seed an existing disc on "default", while "alt" is empty
+    memory.store.driveDiscs.push({
+      id: "disc-default-existing",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "critRate", value: 4.8 }],
+      equippedBy: null,
+      locked: false,
+      source: "manual",
+    })
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "default",
+        owners: clone(memory.store.owners),
+      },
+    })
+    const switchSpy = vi.spyOn(accountStore, "switchTo").mockImplementation(async (id: string) => {
+      memory.store.currentOwnerId = id
+      accountStore.$patch({
+        summary: {
+          currentOwnerId: id,
+          owners: clone(memory.store.owners),
+        },
+      })
+    })
+
+    await captureStore.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "merge" })
+    await captureStore.handleCaptureSnapshot({
+      taskId: "task-v5",
+      snapshotSeq: 1,
+      snapshotSha256: "9999999999999999999999999999999999999999999999999999999999999999",
+      snapshot: sampleSnapshot,
+    })
+
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.targetOwnerId).toBe("default")
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.currentCount).toBe(1)
+    expect(captureStore.willSwitchAccountOnConfirm).toBe(false)
+
+    // Switch target owner inside preview to "alt" -> recomputes preview without switching active account yet
+    await captureStore.updatePreviewTargetOwner("alt")
+    expect(captureStore.targetOwnerId).toBe("alt")
+    expect(captureStore.targetOwnerLabel).toBe("小号")
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.currentCount).toBe(0)
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.nextCount).toBe(1)
+    expect(captureStore.willSwitchAccountOnConfirm).toBe(true)
+    expect(captureStore.previewAccountSwitchedBlocked).toBe(false)
+    expect(switchSpy).not.toHaveBeenCalled()
+
+    // Confirming switches active account to "alt" and commits the snapshot there
+    const committed = await captureStore.confirmPreviewImport()
+    expect(committed).toBeTruthy()
+    expect(switchSpy).toHaveBeenCalledWith("alt")
+    expect(captureStore.status).toBe("done")
+    expect(memory.store.currentOwnerId).toBe("alt")
+    expect(memory.store.driveDiscs.filter((disc: any) => disc.ownerId === "alt")).toHaveLength(1)
+    expect(memory.store.driveDiscs.filter((disc: any) => disc.ownerId === "default")).toHaveLength(1)
+  })
+
+  it("keeps preview open with previewError on replan rejection and recovers when switching overwrite mode", async () => {
+    const captureStore = usePacketCaptureStore()
+    // Seed existing disc and newer watermark so overwrite with empty discs or stale snapshot fails during replan
+    memory.store.driveDiscs.push({
+      id: "disc-keep-1",
+      ownerId: "default",
+      setId: "zzz_wiki_2121",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "critRate", value: 4.8 }],
+      source: "manual",
+    })
+    captureStore.overwriteMode = "merge"
+
+    const emptyDiscSnapshot = {
+      format: ACCOUNT_SNAPSHOT_FORMAT,
+      version: ACCOUNT_SNAPSHOT_VERSION,
+      exportedAt: "2026-12-09T12:00:00.000Z",
+      source: { name: "zzz-packet-capture", version: "1.0.3", kind: "packet-capture" },
+      driveDiscs: [],
+      wEngines: [],
+      agents: [],
+    }
+    await captureStore.handleCaptureSnapshot({
+      taskId: "cap-replan-err",
+      snapshotSeq: 1,
+      snapshot: emptyDiscSnapshot,
+    })
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.previewPlan).toBeTruthy()
+    expect(captureStore.previewError).toBeNull()
+
+    // Switching to overwrite on an empty-disc snapshot triggers PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED,
+    // which must keep status="preview" and preserve pendingSnapshot instead of kicking out to error screen!
+    await captureStore.updateOverwriteMode("overwrite")
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.pendingSnapshot).toBeTruthy()
+    expect(captureStore.previewPlan).toBeNull()
+    expect(captureStore.previewError?.code).toBe("PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED")
+    expect(captureStore.previewError?.title).toContain("空背包")
+
+    // Switching back to merge recovers previewPlan cleanly
+    await captureStore.updateOverwriteMode("merge")
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.previewError).toBeNull()
+    expect(captureStore.previewPlan).toBeTruthy()
+  })
+
+  it("resets stale state via resetForNewCapture, prunes leaked claims, and ignores disconnect during local importing", async () => {
+    const inventoryStore = useInventoryStore()
+    const captureStore = usePacketCaptureStore()
+    const { bridge } = attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+
+    // 1. Stale foreign claim in localStorage is pruned when Helper reports idle via connectForCapture()
+    localStorage.setItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY, JSON.stringify({
+      taskId: "task-crashed-tab",
+      tabId: "dead-tab-id",
+      updatedAt: Date.now(),
+    }))
+    captureStore.externalCaptureTaskId = "task-crashed-tab"
+    await captureStore.connectForCapture()
+    expect(captureStore.externalCaptureTaskId).toBe("")
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toBeNull()
+
+    // 2. Fallback timeout clears active owner claim
+    await captureStore.startCapture({ mode: "once" })
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toContain("task-v5")
+    vi.advanceTimersByTime(CAPTURE_CLIENT_FALLBACK_TIMEOUT_MS + 100)
+    await vi.runOnlyPendingTimersAsync()
+    expect(captureStore.status).toBe("error")
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toBeNull()
+
+    // 3. Bridge disconnect during "importing" does NOT fail local IndexedDB transaction
+    captureStore.connected = true
+    captureStore.failure = null
+    captureStore.setStatus("importing")
+    captureStore.handleBridgeDisconnect({ code: "helper_disconnected", phase: "helper" })
+    expect(captureStore.status).toBe("importing")
+    expect(captureStore.failure).toBeNull()
+
+    // 4. Bridge disconnect while waiting_login DOES fail and clear owner claim
+    captureStore.connected = true
+    captureStore.setStatus("ready")
+    await captureStore.startCapture({ mode: "once" })
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toContain("task-v5")
+    captureStore.handleBridgeDisconnect({ code: "helper_disconnected", phase: "helper" })
+    expect(captureStore.status).toBe("error")
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toBeNull()
+
+    // 5. resetForNewCapture clears pending snapshot/target/integrity/summary
+    captureStore.connected = true
+    captureStore.$patch({
+      status: "done",
+      pendingSnapshot: sampleSnapshot,
+      targetOwnerId: "alt",
+      targetOwnerLabel: "小号",
+      targetOwnerManuallySelected: true,
+      lastImportSummary: {
+        added: 1,
+        updated: 0,
+        skipped: 0,
+        removed: 0,
+        agentCount: 1,
+        changedAgentCount: 1,
+        wEngineCount: 1,
+        idempotent: false,
+        isNoop: false,
+        importedAt: "2026-12-11T00:00:00Z",
+      },
+    })
+    captureStore.resetForNewCapture()
+    expect(captureStore.status).toBe("ready")
+    expect(captureStore.pendingSnapshot).toBeNull()
+    expect(captureStore.targetOwnerId).toBe("")
+    expect(captureStore.lastImportSummary).toBeNull()
+
+    // 6. Empty snapshot clears active owner claim & taskId
+    await captureStore.startCapture({ mode: "once" })
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toContain("task-v5")
+    await captureStore.handleCaptureSnapshot({ taskId: "task-v5", snapshot: null })
+    expect(captureStore.status).toBe("error")
+    expect(captureStore.taskId).toBe("")
+    expect(localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)).toBeNull()
+    void bridge
+  })
+
+  it("locks startCapture into starting before async account switch, zeroes noop summary, and reconciles deleted preview owner", async () => {
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const captureStore = usePacketCaptureStore()
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+
+    // 1. Concurrent startCapture while accountStore.switchTo is in flight is rejected without clobbering status
+    let resolveSwitch!: () => void
+    let switchStarted!: () => void
+    const switchDeferred = new Promise<void>(resolve => { resolveSwitch = resolve })
+    const switchStartedPromise = new Promise<void>(resolve => { switchStarted = resolve })
+    vi.spyOn(accountStore, "switchTo").mockImplementation(async (id: string) => {
+      switchStarted()
+      await switchDeferred
+      memory.store.currentOwnerId = id
+      accountStore.$patch({
+        summary: { currentOwnerId: id, owners: clone(memory.store.owners) },
+      })
+    })
+
+    const firstStart = captureStore.startCapture({ mode: "once", ownerId: "alt" })
+    await switchStartedPromise
+    expect(captureStore.status).toBe("starting")
+    expect(captureStore.isActive).toBe(true)
+
+    // Second concurrent click must fail fast without clobbering status OR mutating active mode/scope/overwriteMode
+    const secondStart = await captureStore.startCapture({
+      mode: "live",
+      scope: "discs_only",
+      overwriteMode: "overwrite",
+      ownerId: "default",
+    })
+    expect(secondStart).toBe(false)
+    expect(captureStore.status).toBe("starting")
+    expect(captureStore.mode).toBe("once")
+    expect(captureStore.failure).toBeNull()
+    resolveSwitch()
+    await firstStart
+    expect(captureStore.status).toBe("waiting_login")
+
+    // Re-audit check: connectForCapture catch preserves "importing" status and closeImportModalIfSafe respects "importing"
+    await captureStore.stopCapture()
+    captureStore.modalOpen = true
+    captureStore.closeImportModalIfSafe()
+    expect(captureStore.modalOpen).toBe(false)
+    captureStore.modalOpen = true
+    captureStore.setStatus("importing")
+    captureStore.closeImportModalIfSafe()
+    expect(captureStore.modalOpen).toBe(true)
+    const bridge = inventoryStore.ensureScannerBridge()
+    bridge.disconnect()
+    bridge.connect = vi.fn(async () => { throw new Error("unreachable") })
+    await captureStore.connectForCapture({ launchIfMissing: false })
+    expect(captureStore.status).toBe("importing")
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.setStatus("ready")
+    captureStore.modalOpen = false
+
+    // 2. Deleted preview target owner falls back to currentOwnerId and replans
+    await captureStore.stopCapture()
+    captureStore.resetForNewCapture()
+    memory.store.currentOwnerId = "default"
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "default",
+        owners: clone(memory.store.owners),
+      },
+    })
+    await captureStore.handleCaptureSnapshot({
+      taskId: "cap-del-owner",
+      snapshotSeq: 1,
+      snapshot: sampleSnapshot,
+    })
+    await captureStore.updatePreviewTargetOwner("alt")
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.targetOwnerId).toBe("alt")
+    memory.store.owners = [{ id: "default", label: "主账号" }]
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "default",
+        owners: [{ id: "default", label: "主账号" }],
+      },
+    })
+    await captureStore.reconcileDeletedTargetOwner()
+    expect(captureStore.targetOwnerId).toBe("default")
+    expect(captureStore.previewPlan?.ownerId).toBe("default")
+
+    // 3. Committing once increments lastImportCompletedSeq, and replaying the same snapshot produces zeroed noop summary
+    const seqBefore = captureStore.lastImportCompletedSeq
+    const firstCommit = await captureStore.confirmPreviewImport()
+    expect(firstCommit?.isNoop).toBe(false)
+    expect(captureStore.lastImportCompletedSeq).toBe(seqBefore + 1)
+
+    await captureStore.handleCaptureSnapshot({
+      taskId: "cap-del-owner",
+      snapshotSeq: 1,
+      snapshot: sampleSnapshot,
+    })
+    const replayCommit = await captureStore.confirmPreviewImport()
+    expect(replayCommit?.idempotent || replayCommit?.isNoop).toBe(true)
+    expect(captureStore.lastImportSummary?.added).toBe(0)
+    expect(captureStore.lastImportSummary?.updated).toBe(0)
+    expect(captureStore.lastImportSummary?.removed).toBe(0)
+    expect(captureStore.lastImportSummary?.changedAgentCount).toBe(0)
   })
 })

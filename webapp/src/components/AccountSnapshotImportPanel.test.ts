@@ -67,12 +67,21 @@ describe("AccountSnapshotImportPanel", () => {
       },
     })
     const accountStore = useAccountStore(pinia)
-    accountStore.$patch({ currentOwnerId: "default" })
+    accountStore.$patch({
+      loadState: "ready",
+      summary: {
+        currentOwnerId: "default",
+        owners: [
+          { id: "default", label: "主账号" },
+          { id: "alt", label: "小号" },
+        ],
+      },
+    })
 
-    return mount(AccountSnapshotImportPanel, {
+    return { wrapper: mount(AccountSnapshotImportPanel, {
       props: { showUndo: false, ...props },
       global: { plugins: [pinia] },
-    })
+    }), accountStore }
   }
 
   it("hides the paste textarea by default, avoids technical jargon in copy, and formats preview diffs cleanly", async () => {
@@ -112,7 +121,7 @@ describe("AccountSnapshotImportPanel", () => {
       },
     })
 
-    const wrapper = mountPanel()
+    const { wrapper } = mountPanel()
     expect(wrapper.text()).toContain("账号文件导入与导出")
     expect(wrapper.text()).not.toContain("zzz-calculator-account-snapshot")
     expect(wrapper.text()).not.toContain("游戏数字 ID")
@@ -134,6 +143,61 @@ describe("AccountSnapshotImportPanel", () => {
     expect(previewText).not.toContain("hailfall_star_palace")
     expect(previewText).not.toContain('{"basic":13')
     expect(previewText).not.toContain("#1041")
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenCalledWith(expect.objectContaining({
+      ownerId: "default",
+      requireCurrentOwner: true,
+    }))
+    wrapper.unmount()
+  })
+
+  it("enforces requireCurrentOwner on confirm and rebuilds preview when active account changes", async () => {
+    const planFor = (ownerId: string) => ({
+      ownerId,
+      hasChanges: true,
+      preview: {
+        includeDriveDiscs: true,
+        driveDiscs: { currentCount: 0, nextCount: 1, summary: { added: 1, updated: 0, skipped: 0, removed: 0 } },
+        allMappedAgents: [],
+        agents: [],
+        skippedAgents: [],
+        warnings: [],
+        hasChanges: true,
+      },
+    })
+    transactionMock.planAccountSnapshotImport
+      .mockResolvedValueOnce(planFor("default"))
+      .mockResolvedValueOnce(planFor("alt"))
+    transactionMock.applyAccountSnapshotImportPlan.mockResolvedValue({ isNoop: false })
+
+    const { wrapper, accountStore } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [], agents: [] }),
+    })
+    await flushPromises()
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenCalledTimes(1)
+
+    // Switch account while preview is open -> must invalidate stale plan and replan for "alt"
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "alt",
+        owners: [
+          { id: "default", label: "主账号" },
+          { id: "alt", label: "小号" },
+        ],
+      },
+    })
+    await flushPromises()
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenCalledTimes(2)
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenLastCalledWith(expect.objectContaining({
+      ownerId: "alt",
+      requireCurrentOwner: true,
+    }))
+
+    await wrapper.get('[data-testid="snapshot-confirm-import-btn"]').trigger("click")
+    await flushPromises()
+    expect(transactionMock.applyAccountSnapshotImportPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: "alt" }),
+      { requireCurrentOwner: true },
+    )
     wrapper.unmount()
   })
 })

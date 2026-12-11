@@ -6,7 +6,14 @@ import {
   createEmptyInventoryStore,
   normalizeInventoryStore,
   upsertDriveDisc,
+  validateEnkaDriveDiscIdentities,
 } from "../core/inventory-model.js"
+import {
+  ACCOUNT_SNAPSHOT_FORMAT,
+  ACCOUNT_SNAPSHOT_VERSION,
+  buildAccountSnapshotImportPlan,
+} from "../core/account-import/index.js"
+import { buildGameIdIndex } from "../core/game-id-mapping.js"
 import {
   applyEnkaImportSnapshot,
   backfillEnkaImportHistory,
@@ -1953,5 +1960,306 @@ const teammateRepeat = buildEnkaImportPlan({
   legacySelection: teammatePlan.nextLegacySelection, transactionId: 'teammate-repeat', now: new Date('2026-09-30T01:00:00Z'),
 })
 assert.equal(teammateRepeat.isNoop, true)
+
+const teammateStoreWithNewerPartialSnap = {
+  ...teammatePlan.nextStore,
+  accountSnapshotImportState: {
+    version: 1,
+    byOwner: {
+      default: {
+        history: {
+          version: 1,
+          byAgent: {
+            yaojiayin: {
+              agentId: "yaojiayin",
+              agentName: "耀嘉音",
+              completeness: "partial",
+              lastImportedAt: "2026-09-30T00:30:00.000Z",
+              snapshot: { agentLevel: 60 },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+const teammatePartialIgnore = buildEnkaImportPlan({
+  uid: "123456789",
+  mappedAgents: teammateMapped.mappedAgents,
+  store: teammateStoreWithNewerPartialSnap,
+  ownerId: "default",
+  buildSelection: teammatePlan.nextBuildSelection,
+  legacySelection: teammatePlan.nextLegacySelection,
+  transactionId: "teammate-partial-ignore",
+  now: new Date("2026-09-30T02:00:00Z"),
+})
+assert.equal(teammatePartialIgnore.isNoop, true, "partial external snapshot must not break identical Enka import noop")
+
+// Audit regression 1: Enka -> Snapshot -> Enka teammate ping-pong bumps Enka timestamp when opposing full snapshot is newer/equal
+const teammateStoreWithNewerSnap = {
+  ...teammatePlan.nextStore,
+  accountSnapshotImportState: {
+    version: 1,
+    byOwner: {
+      default: {
+        history: {
+          version: 1,
+          byAgent: {
+            yaojiayin: {
+              agentId: "yaojiayin",
+              agentName: "耀嘉音",
+              completeness: "full",
+              lastImportedAt: "2026-09-30T00:30:00.000Z",
+              snapshot: { agentLevel: 60, cinemaLevel: 0 },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+const teammateReclaim = buildEnkaImportPlan({
+  uid: "123456789",
+  mappedAgents: teammateMapped.mappedAgents,
+  store: teammateStoreWithNewerSnap,
+  ownerId: "default",
+  buildSelection: teammatePlan.nextBuildSelection,
+  legacySelection: teammatePlan.nextLegacySelection,
+  transactionId: "teammate-reclaim",
+  now: new Date("2026-09-30T02:00:00Z"),
+})
+assert.equal(teammateReclaim.isNoop, false, "Enka re-import after newer snapshot must not noop")
+assert.equal(
+  enkaImportHistoryForOwner(teammateReclaim.nextStore, "default").byAgent.yaojiayin.lastImportedAt,
+  "2026-09-30T02:00:00.000Z",
+)
+
+// Audit regression 2: Enka rebind preserves accountSnapshot-co-owned discs, recomputes retainedLoadouts
+// status/missingSlots/missingDriveDiscIds, cleans dangling snapshot history selectedLoadoutId, and
+// snapshot edits update Enka bindingSession lastNonEnkaRecord.
+const snapshotCoOwnBase = markEnkaImportCommitted(
+  firstBindingPlan.nextStore,
+  "default",
+  firstBindingPlan.journal.id,
+)
+const enkaOnlyDisc = snapshotCoOwnBase.driveDiscs.find(d => d.ownerId === "default" && d.id !== sharedCanonicalId)
+const coOwnedDisc = snapshotCoOwnBase.driveDiscs.find(d => d.id === sharedCanonicalId)
+assert.ok(enkaOnlyDisc && coOwnedDisc, "fixture must contain both an Enka-only disc and a shared disc")
+const customRetainedLoadoutId = "manual-mixed-loadout"
+const enkaAgentLoadout = snapshotCoOwnBase.driveDiscLoadouts.find(l => l.ownerId === "default")
+assert.ok(enkaAgentLoadout, "fixture must contain an Enka showcase loadout")
+
+const coOwnCatalog = {
+  displayAgents: catalog.displayAgents,
+  displayWEngines: catalog.displayWEngines,
+  displayDriveDiscSets: catalog.displayDriveDiscSets,
+  gameIdIndex: buildGameIdIndex({
+    agents: { "1091": { id: "hoshimi_miyabi", name: "星见雅" } },
+    driveDiscSets: { [String(knownEquipment.setId)]: { id: knownEquipment.setId, name: knownEquipment.setName } },
+    driveDiscEquipment: { [String(knownEquipmentId)]: { setId: knownEquipment.setId, slot: coOwnedDisc.partition, rarity: coOwnedDisc.rarity } },
+    properties: {
+      "32303": { stat: coOwnedDisc.mainStat.stat, mode: "percent" },
+      "20103": { stat: "critRate", mode: "percent" },
+    },
+  }),
+}
+// Attach accountSnapshot co-ownership & level edit to coOwnedDisc via buildAccountSnapshotImportPlan
+const snapCoOwnStore = {
+  ...snapshotCoOwnBase,
+  driveDiscLoadouts: [
+    ...snapshotCoOwnBase.driveDiscLoadouts,
+    {
+      id: customRetainedLoadoutId,
+      ownerId: "default",
+      agentId: "hoshimi_miyabi",
+      name: "混搭手动配装",
+      driveDiscIdsBySlot: {
+        [coOwnedDisc.partition]: coOwnedDisc.id,
+        [enkaOnlyDisc.partition]: enkaOnlyDisc.id,
+      },
+      source: { type: "manual" },
+    },
+  ],
+  accountSnapshotImportState: {
+    version: 1,
+    byOwner: {
+      default: {
+        history: {
+          version: 1,
+          byAgent: {
+            hoshimi_miyabi: {
+              agentId: "hoshimi_miyabi",
+              agentName: "星见雅",
+              completeness: "full",
+              firstImportedAt: "2026-08-20T05:00:00.000Z",
+              lastImportedAt: "2026-08-20T05:00:00.000Z",
+              snapshot: {
+                agentLevel: 60,
+                selectedLoadoutId: enkaAgentLoadout.id,
+                driveDiscCount: 2,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+const coOwnedEquipmentUid = coOwnedDisc.provenance.enkaZzz.equipmentUid
+const snapTouchPlan = buildAccountSnapshotImportPlan({
+  store: snapCoOwnStore,
+  buildSelection: firstBindingPlan.nextBuildSelection,
+  legacySelection: firstBindingPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    account: { uid },
+    source: { name: "zzz-packet-capture", kind: "packet-capture" },
+    driveDiscs: [
+      {
+        id: "snap-co-owned",
+        uid: coOwnedEquipmentUid,
+        setId: coOwnedDisc.setId,
+        slot: coOwnedDisc.partition,
+        rarity: coOwnedDisc.rarity,
+        level: 12,
+        locked: false,
+        mainStat: { stat: coOwnedDisc.mainStat.stat, value: coOwnedDisc.mainStat.value },
+        subStats: coOwnedDisc.subStats.map(s => ({ stat: s.stat, value: s.value })),
+      },
+    ],
+    agents: [],
+  },
+  catalog: coOwnCatalog,
+})
+assert.ok(
+  snapTouchPlan.nextStore.driveDiscs.find(d => d.id === sharedCanonicalId)?.provenance?.accountSnapshot,
+  "snapshot import must attach accountSnapshot provenance to existing Enka disc",
+)
+assert.equal(
+  snapTouchPlan.nextStore.enkaImportState.byOwner.default.bindingSession.driveDiscs[sharedCanonicalId]?.lastNonEnkaRecord?.level,
+  12,
+  "snapshot import must record lastNonEnkaRecord in Enka bindingSession",
+)
+
+// Now rebind Enka to replacementUid
+const coOwnRebindPlan = buildEnkaRebindPlan({
+  previousUid: uid,
+  uid: replacementUid,
+  mappedAgents: [{
+    agentId: "aria",
+    agentName: "爱芮",
+    sourceUid: replacementUid,
+    agentLevel: 60,
+    driveDiscSourceCount: 0,
+    driveDiscPreset: null,
+  }],
+  store: snapTouchPlan.nextStore,
+  ownerId: "default",
+  buildSelection: snapTouchPlan.nextBuildSelection,
+  legacySelection: snapTouchPlan.nextLegacySelection,
+  transactionId: "tx-rebind-account-snapshot-coown",
+})
+const survivedSnapshotDisc = coOwnRebindPlan.nextStore.driveDiscs.find(d => d.id === sharedCanonicalId)
+assert.ok(survivedSnapshotDisc, "accountSnapshot co-owned disc must survive Enka rebind")
+assert.equal(survivedSnapshotDisc.provenance.enkaZzz, undefined, "enkaZzz provenance must be stripped on rebind")
+assert.ok(survivedSnapshotDisc.provenance.accountSnapshot, "accountSnapshot provenance must remain after rebind")
+assert.equal(survivedSnapshotDisc.source.type, "account-snapshot", "projected source must fall back to account-snapshot")
+assert.equal(survivedSnapshotDisc.level, 12, "rebind must preserve snapshot's recorded level")
+
+const retainedMixedLoadout = coOwnRebindPlan.nextStore.driveDiscLoadouts.find(l => l.id === customRetainedLoadoutId)
+assert.ok(retainedMixedLoadout)
+assert.equal(retainedMixedLoadout.status, "incomplete", "retained loadout missing a deleted Enka disc must be marked incomplete")
+assert.ok(retainedMixedLoadout.missingSlots.includes(enkaOnlyDisc.partition))
+assert.ok(retainedMixedLoadout.missingDriveDiscIds.includes(enkaOnlyDisc.id))
+
+assert.equal(
+  coOwnRebindPlan.nextStore.accountSnapshotImportState.byOwner.default.history.byAgent.hoshimi_miyabi.snapshot.selectedLoadoutId,
+  null,
+  "rebind must clear dangling selectedLoadoutId in accountSnapshotImportState history when Enka loadout is deleted",
+)
+
+// Undoing the Enka rebind must also restore accountSnapshotImportState!
+const undoneCoOwnRebind = applyEnkaImportSnapshot({
+  store: coOwnRebindPlan.nextStore,
+  buildSelection: coOwnRebindPlan.nextBuildSelection,
+  legacySelection: coOwnRebindPlan.nextLegacySelection,
+  journal: coOwnRebindPlan.journal,
+}, "before")
+assert.equal(
+  undoneCoOwnRebind.store.accountSnapshotImportState.byOwner.default.history.byAgent.hoshimi_miyabi.snapshot.selectedLoadoutId,
+  enkaAgentLoadout.id,
+  "undoing Enka rebind must restore accountSnapshotImportState selectedLoadoutId",
+)
+
+// Audit regression 3: validateEnkaDriveDiscIdentities recognizes existing snapshot disc via accountSnapshot.instanceUid
+const snapExistingForEnkaCheck = {
+  ...survivedSnapshotDisc,
+  id: enkaDriveDiscId(replacementUid, "888777"),
+  provenance: {
+    version: 1,
+    accountSnapshot: {
+      accountUid: replacementUid,
+      instanceUid: "888777",
+    },
+  },
+}
+const incomingSameInstanceEnka = {
+  ...survivedSnapshotDisc,
+  id: enkaDriveDiscId(replacementUid, "888777"),
+  level: 15,
+  provenance: {
+    version: 1,
+    enkaZzz: { uid: replacementUid, equipmentUid: "888777" },
+  },
+}
+const validCheck = validateEnkaDriveDiscIdentities([incomingSameInstanceEnka], {
+  expectedUid: replacementUid,
+  existingDiscs: [snapExistingForEnkaCheck],
+})
+assert.equal(validCheck.blockingErrors.length, 0, "Enka disc matching existing snapshot disc by instanceUid must pass identity validation even after upgrade")
+
+// Future/uncatalogued placeholder setId (game-set-*) from earlier packet capture must NOT block Enka once catalog learns the real set
+const placeholderSetSnapExisting = {
+  ...snapExistingForEnkaCheck,
+  id: "snap-future-set-disc",
+  setId: "game-set-34000",
+  setName: "套装 #34000",
+}
+const placeholderSetCheck = validateEnkaDriveDiscIdentities([incomingSameInstanceEnka], {
+  expectedUid: replacementUid,
+  existingDiscs: [placeholderSetSnapExisting],
+})
+assert.equal(placeholderSetCheck.blockingErrors.length, 0, "placeholder game-set-* disc with same instanceUid must not trigger ENKA_EQUIPMENT_IMMUTABLE_IDENTITY_CONFLICT")
+
+const immutableConflictSnapExisting = {
+  ...snapExistingForEnkaCheck,
+  id: "non-canonical-snap-disc",
+  partition: snapExistingForEnkaCheck.partition === 1 ? 2 : 1,
+}
+const immutableConflictCheck = validateEnkaDriveDiscIdentities([incomingSameInstanceEnka], {
+  expectedUid: replacementUid,
+  existingDiscs: [immutableConflictSnapExisting],
+})
+assert.equal(immutableConflictCheck.blockingErrors.length, 1, "immutable partition conflict against existing snapshot disc with same instanceUid must be rejected")
+assert.equal(immutableConflictCheck.blockingErrors[0].code, "ENKA_EQUIPMENT_IMMUTABLE_IDENTITY_CONFLICT")
+
+const conflictingSnapExisting = {
+  ...snapExistingForEnkaCheck,
+  provenance: {
+    version: 1,
+    accountSnapshot: {
+      accountUid: replacementUid,
+      instanceUid: "999999",
+    },
+  },
+}
+const conflictCheck = validateEnkaDriveDiscIdentities([incomingSameInstanceEnka], {
+  expectedUid: replacementUid,
+  existingDiscs: [conflictingSnapExisting],
+})
+assert.equal(conflictCheck.blockingErrors.length, 1, "different snapshot instanceUid colliding with canonical Enka id must be rejected")
+assert.equal(conflictCheck.blockingErrors[0].code, "ENKA_CANONICAL_ID_COLLISION")
 
 console.log("enka-import.test.js: all assertions passed")

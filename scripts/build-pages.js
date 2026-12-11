@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 
 import { loadCalculatorContext } from "../backend/calculator.js"
+import { compareReleaseVersions, validateCaptureManifest } from "./validate-capture-manifest.js"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, "..")
@@ -52,22 +53,8 @@ for (const packageInfo of scannerPackages) {
         throw new Error(`Scanner package ${packageInfo.id} file manifest size mismatch.`)
     }
 }
-function parseReleaseVersion(value, label) {
-    const text = String(value ?? "").trim()
-    if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(text)) {
-        throw new Error(`${label} must be a numeric release version.`)
-    }
-    return text.split(".").map(part => Number(part))
-}
-
 function versionAtLeast(actual, required) {
-    const left = parseReleaseVersion(actual, "Helper manifest version")
-    const right = parseReleaseVersion(required, "Scanner launcherMinVersion")
-    for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-        const delta = (left[index] ?? 0) - (right[index] ?? 0)
-        if (delta !== 0) return delta > 0
-    }
-    return true
+    return compareReleaseVersions(actual, required, "Helper manifest version", "Scanner launcherMinVersion") >= 0
 }
 
 if (helperManifestSource.schemaVersion !== 1) {
@@ -78,39 +65,7 @@ if (!versionAtLeast(helperManifestSource.version, scannerManifestSource.launcher
         `Helper ${helperManifestSource.version} does not satisfy Scanner launcherMinVersion ${scannerManifestSource.launcherMinVersion}.`,
     )
 }
-if (captureManifestSource.schemaVersion !== 1) {
-    throw new Error("Capture manifest must use schema 1.")
-}
-parseReleaseVersion(captureManifestSource.launcherMinVersion, "Capture launcherMinVersion")
-if (!["ready", "updating", "disabled"].includes(String(captureManifestSource.status ?? ""))) {
-    throw new Error(`Capture manifest status must be "ready", "updating", or "disabled".`)
-}
-const captureSupport = captureManifestSource.support
-if (
-    !captureSupport
-    || typeof captureSupport !== "object"
-    || Array.isArray(captureSupport)
-    || String(captureSupport.os ?? "").trim() !== "windows"
-    || !Array.isArray(captureSupport.architectures)
-    || captureSupport.architectures.length === 0
-    || !Number.isInteger(captureSupport.minWindowsBuild)
-    || captureSupport.minWindowsBuild <= 0
-) {
-    throw new Error("Capture manifest must define a valid Windows support block.")
-}
-if (
-    captureManifestSource.package !== null
-    && captureManifestSource.package !== undefined
-    && (typeof captureManifestSource.package !== "object" || Array.isArray(captureManifestSource.package))
-) {
-    throw new Error("Capture manifest package must be null or an object.")
-}
-if (captureManifestSource.status === "ready") {
-    const capturePackage = captureManifestSource.package
-    if (!capturePackage || !Array.isArray(capturePackage.packageUrls) || capturePackage.packageUrls.length === 0) {
-        throw new Error("Capture manifest with status \"ready\" must define package.packageUrls.")
-    }
-}
+validateCaptureManifest(captureManifestSource, { helperManifest: helperManifestSource })
 
 function run(command, args, cwd, extraEnv = {}) {
     return new Promise((resolve, reject) => {
@@ -261,6 +216,7 @@ async function verifyPagesArtifact(maintenanceEnabled) {
     assertArtifact(helperManifest.version === helperManifestSource.version, "Helper manifest version mismatch")
     assertArtifact(helperManifest.sha256 === helperManifestSource.sha256, "Helper manifest SHA-256 mismatch")
     const captureManifest = JSON.parse(await readFile(path.join(outDir, "downloads", "zzz-scanner", "capture-manifest.json"), "utf8"))
+    validateCaptureManifest(captureManifest, { helperManifest })
     assertArtifact(captureManifest.schemaVersion === captureManifestSource.schemaVersion, "Capture manifest schema mismatch")
     assertArtifact(captureManifest.launcherMinVersion === captureManifestSource.launcherMinVersion, "Capture manifest launcherMinVersion mismatch")
     assertArtifact(captureManifest.status === captureManifestSource.status, "Capture manifest status mismatch")

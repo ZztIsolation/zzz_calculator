@@ -1307,6 +1307,17 @@ describe("DiscsView", () => {
       expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(1)
       expect(wrapper.findAll(".loadout-visual-card .disc-slot-card")).toHaveLength(6)
 
+      // Opening loadout editor picker passes knownAgents (including teammate-only agents like nicole)
+      const editBtn = wrapper.get('.loadout-visual-card[data-loadout-id="loadout-nicole"]')
+        .findAll("button")
+        .find(btn => btn.text().trim() === "编辑")!
+      expect(editBtn).toBeTruthy()
+      await editBtn.trigger("click")
+      await flushPromises()
+      const picker = wrapper.findComponent({ name: "DriveDiscPickerModal" })
+      expect(picker.exists()).toBe(true)
+      expect((picker.props("agents") as any[]).some((item: any) => item.id === "nicole")).toBe(true)
+
       wrapper.unmount()
     } finally {
       catalogFixture.meta.agents = prevAgents
