@@ -10272,6 +10272,301 @@
         "effectBuff": "施加护盾提供全队锐暴伤害（lacerationDmg），发动追加攻击提供最多2层全队增伤（dmgBonus）；护盾值提升、持续时间延长上限和全队唯一性保留在描述中。",
         "acquiredAt": "2026-12-05"
       }
+    },
+    {
+      "id": "zzz_wiki_2291",
+      "name": {
+        "zhCN": "烛光诡计",
+        "en": "Candlelit Scheme"
+      },
+      "rarity": "A",
+      "specialty": "armorer",
+      "hidden": false,
+      "images": {
+        "icon": "/assets/w-engines/zzz_wiki_2291.png",
+        "source": "https://baike.mihoyo.com/zzz/wiki/content/2291/detail?mhy_presentation_style=fullscreen"
+      },
+      "level60": {
+        "defBase": 356,
+        "advancedStat": {
+          "stat": "defPct",
+          "value": 40,
+          "mode": "pct",
+          "target": {
+            "kind": "default"
+          }
+        }
+      },
+      "modification": {
+        "minLevel": 1,
+        "maxLevel": 5,
+        "defaultLevel": 1
+      },
+      "effect": {
+        "name": {
+          "zhCN": "惊吓时刻",
+          "en": "Moment of Fright"
+        },
+        "requirement": {
+          "specialty": "armorer"
+        },
+        "description": {
+          "zhCN": "发动[强化特殊技]时，装备者暴击率提升8%/9.2%/10.4%/11.6%/12.8%，持续40秒；装备者对当前生命值低于最大值50%的敌人造成的伤害提升15%/17.3%/19.5%/21.8%/24%。"
+        },
+        "selfBuff": {
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "effect_wiki_2291_self_crit_rate",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "critRate",
+              "mode": "flat",
+              "value": 8,
+              "modificationValues": {
+                "value": [
+                  8,
+                  9.2,
+                  10.4,
+                  11.6,
+                  12.8
+                ]
+              },
+              "condition": "发动强化特殊技",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_2291_self_low_hp_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 15,
+              "modificationValues": {
+                "value": [
+                  15,
+                  17.3,
+                  19.5,
+                  21.8,
+                  24
+                ]
+              },
+              "condition": "对当前生命值低于最大值50%的敌人造成伤害",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
+        "teamBuff": null
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45",
+        "https://baike.mihoyo.com/zzz/wiki/content/2291/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2291&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/13022.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 2291,
+        "officialEntryVersion": "1792759159",
+        "sourceId": 13022,
+        "sourceVersion": "3.4",
+        "level60Stats": "官方百科词条 2291、Enka API-docs 20f2a25 与 Nanoka 3.4 正式服核对：满级基础防御力 356，高级属性防御力 +40%。",
+        "effectText": "官方百科词条 2291 与 Nanoka 3.4 正式服核对精炼 1–5 阶数值（8%/9.2%/10.4%/11.6%/12.8% 与 15%/17.3%/19.5%/21.8%/24%）；补齐百科原文 9.2% 与 10.4% 间遗漏斜杠。",
+        "effectBuff": "发动强化特殊技提供暴击率（critRate，40秒），对当前生命值低于50%敌人提供通用增伤（dmgBonus），两条规则均提供独立覆盖率控制。",
+        "acquiredAt": "2026-12-12"
+      }
+    },
+    {
+      "id": "zzz_wiki_14165",
+      "name": {
+        "zhCN": "蛛蜕遗歌",
+        "en": "Requiem Araneae"
+      },
+      "rarity": "S",
+      "specialty": "anomaly",
+      "attribute": "electric",
+      "hidden": false,
+      "images": {
+        "icon": "/assets/w-engines/zzz_wiki_14165.webp",
+        "source": "https://static.nanoka.cc/assets/zzz/Weapon_S_1651.webp"
+      },
+      "level60": {
+        "atkBase": 713,
+        "advancedStat": {
+          "stat": "energyRegen",
+          "value": 60,
+          "mode": "pct",
+          "target": {
+            "kind": "default"
+          }
+        }
+      },
+      "modification": {
+        "minLevel": 1,
+        "maxLevel": 5,
+        "defaultLevel": 1
+      },
+      "effect": {
+        "name": {
+          "zhCN": "千丝娑罗",
+          "en": "A Thousand Silken Threads"
+        },
+        "requirement": {
+          "specialty": "anomaly"
+        },
+        "description": {
+          "zhCN": "装备者发动[强化特殊技]造成电属性伤害时，自身异常精通提升30/35/39/44/48点，持续30秒，最多叠加3层，每层效果单独结算持续时间，同一招式最多触发1次。拥有3层效果时，自身造成的伤害提升35%/40.3%/45.5%/50.8%/56%，[紊乱]伤害提升15%/17%/20%/22%/24%。"
+        },
+        "selfBuff": {
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "effect_wiki_14165_self_ap",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "anomalyProficiency",
+              "mode": "flat",
+              "valuePerStack": 30,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "stackGroup": "wiki_14165_thousand_silken_threads",
+              "stackLabel": {
+                "zhCN": "千丝娑罗层数"
+              },
+              "modificationValues": {
+                "valuePerStack": [
+                  30,
+                  35,
+                  39,
+                  44,
+                  48
+                ]
+              },
+              "requirement": {
+                "attribute": "electric"
+              },
+              "condition": "发动强化特殊技造成电属性伤害；每层单独结算持续时间，同一招式最多触发1次",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_14165_self_full_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "valuePerStack": 0,
+              "value": 35,
+              "activationStacks": 3,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "stackGroup": "wiki_14165_thousand_silken_threads",
+              "stackLabel": {
+                "zhCN": "千丝娑罗层数"
+              },
+              "modificationValues": {
+                "value": [
+                  35,
+                  40.3,
+                  45.5,
+                  50.8,
+                  56
+                ]
+              },
+              "requirement": {
+                "attribute": "electric"
+              },
+              "condition": "拥有3层千丝娑罗效果",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "effect_wiki_14165_self_full_disorder_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "valuePerStack": 0,
+              "value": 15,
+              "activationStacks": 3,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "stackGroup": "wiki_14165_thousand_silken_threads",
+              "stackLabel": {
+                "zhCN": "千丝娑罗层数"
+              },
+              "modificationValues": {
+                "value": [
+                  15,
+                  17,
+                  20,
+                  22,
+                  24
+                ]
+              },
+              "requirement": {
+                "attribute": "electric"
+              },
+              "condition": "拥有3层千丝娑罗效果",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "appliesToOutOfCombatPanel": false,
+          "buffModifiers": []
+        },
+        "teamBuff": null
+      },
+      "sources": [
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14165.json",
+        "https://static.nanoka.cc/zzz/3.4/en/weapon/14165.json",
+        "https://raw.githubusercontent.com/EnkaNetwork/API-docs/20f2a252183db70a06bcd4efe80e3ec1e4a45492/store/zzz/weapons.json"
+      ],
+      "verification": {
+        "sourceId": 14165,
+        "sourceVersion": "3.4",
+        "level60Stats": "Enka API-docs 20f2a25 与 Nanoka 3.4 正式服核对：基础攻击力 48 × 14.87 = 713（取整），能量自动回复 24% × 2.5 = 60%。",
+        "effectText": "Nanoka 3.4 正式服核对精炼 1–5 阶数值：每层异常精通 30/35/39/44/48点，3层通用增伤 35%/40.3%/45.5%/50.8%/56%，3层紊乱增伤 15%/17%/20%/22%/24%。",
+        "effectBuff": "仅电属性异常角色发动强化特殊技造成电属性伤害可叠层（共享 0–3 层控件）；3层固定激活通用增伤（dmgBonus）与紊乱伤害提升（disorderDamageBonus），不随层数倍乘。国服官方百科词条上线后可补充词条链接与修订号。",
+        "acquiredAt": "2026-12-12"
+      }
     }
   ]
 }

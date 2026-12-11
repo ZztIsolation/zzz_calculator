@@ -1,8 +1,19 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-11；基准提交：`e69df00dd133c7d569908336ff40b036c32771b0`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-12；基准提交：`fd9d0f88f1ac2c487779a96fe7e63ccd393239fb`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-12 — 补录音擎「烛光诡计」（#13022）与「蛛蜕遗歌」（#14165）、修复导入队友音擎自动带入及优化队友重置交互
+
+- 问题：玩家抓包导入佩戴 3.3 活动锋御音擎「烛光诡计」（`#13022`）的挽昼时触发“当前目录未收录”告警，对照 3.4 正式服游戏数据表（106 把音擎）尚缺 `13022` 与 `14165` 两把音擎及数字 ID 映射；老用户本地残留的 `manualKeys`（含「队友音擎」页签批量移除未选音擎造成的污染）会压制新选导入队友自动带入其团队音擎（如知更鸟的「星韵流彩」）；队友卡片和影画旁的「恢复导入」按钮语义不清、修改覆盖率等非导入参数误标「用户修改」，顶部「从导入资料重新同步」文案也不够直观且无差异时仍可点击。
+- 变化：
+  - **补录 3.4 音擎与数字 ID 映射**：在 [data/w_engines.json](../data/w_engines.json) 新增 `zzz_wiki_2291`「烛光诡计」（A 级锋御，60 级基础防御 356 / 防御力 +40%，效果「惊吓时刻」：发动强化特殊技暴击率 +8%/9.2%/10.4%/11.6%/12.8% 持续 40 秒、对生命值低于 50% 敌人增伤 +15%/17.3%/19.5%/21.8%/24%，来源：官方百科词条 `2291` 修订 `1792759159` 与 Nanoka `3.4` `weapon/13022.json`）与 `zzz_wiki_14165`「蛛蜕遗歌」（S 级异常，60 级基础攻击 713 / 能量自动回复 +60%，效果「千丝娑罗」：电属性装备者发动强化特殊技造成电属性伤害叠 0–3 层共享层数，每层异常精通 +30/35/39/44/48 点持续 30 秒，3 层固定激活通用增伤 +35%/40.3%/45.5%/50.8%/56% 与紊乱伤害提升 +15%/17%/20%/22%/24%，来源：Nanoka `3.4` `weapon/14165.json` 与 Enka API-docs `20f2a25`）；入库两张图标并经 `npm --prefix webapp run assets:thumbnails` 生成缩略图（总计 187 张），经 `scripts/update-enka-metadata.js` 在 `ENKA_METADATA_COMMIT=20f2a252183db70a06bcd4efe80e3ec1e4a45492` 重新生成 [data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)（3.4 全量 106/106 把音擎覆盖）。
+  - **修复导入队友音擎自动带入**：在 [enkaTeammates.ts](../webapp/src/utils/enkaTeammates.ts) 新选/重选已导入队友且其团队音擎尚未选中时清理陈旧 `manualKeys`/`overrides` 以自动采纳导入精炼（同时保留提前手选高精炼与队友在位期间手动取消勾选的刷新持久性）；在 [BuffPickerModal.vue](../webapp/src/components/BuffPickerModal.vue) 移除/替换队友时按 `teammateImportStatus === 'imported'` 判守清理归属音擎 `manualKeys`（保护另一槽位共享音擎），并使「队友音擎」页签的「添加/移除当前列表」跳过状态未变项以杜绝 `manualKeys` 污染。
+  - **精简队友重置交互与标签口径**：移除 [TeammateBuffCard.vue](../webapp/src/components/TeammateBuffCard.vue) 与影画下拉框旁两处「恢复导入」按钮及 `kind: 'restore'`；新增 `hasImportedRuntimeOverride()` 将「用户修改」标签收紧为仅修改可导入字段（勾选状态或可导入技能等级）时显示；顶部按钮更名为「重置为导入配置」，增加动态悬浮提示（说明同步影画、技能等级、音擎、Buff 勾选与驱动盘并保留手填面板与覆盖率）、无差异自动禁用（比较 `addedBuffs` 时按稳定键排序避免自定义 Buff 顺序误判）与点击轻提示；同步更新 [docs/packet-capture.md](packet-capture.md) 与 [docs/regression-contract.md](regression-contract.md)。
+  - **回归测试**：在 [tests/w-engine-modification.test.js](../tests/w-engine-modification.test.js)、[tests/game-id-mapping.test.js](../tests/game-id-mapping.test.js)、[tests/account-snapshot-import.test.js](../tests/account-snapshot-import.test.js)、[webapp/src/utils/enkaTeammates.test.ts](../webapp/src/utils/enkaTeammates.test.ts)、[webapp/src/components/BuffPickerModal.test.ts](../webapp/src/components/BuffPickerModal.test.ts) 与 [webapp/e2e/enka-teammate-sync.e2e.ts](../webapp/e2e/enka-teammate-sync.e2e.ts) 补齐全部回归断言。
+- 关键边界：「烛光诡计」的 `<50%` 目标生命值条件与「蛛蜕遗歌」的触发时机由玩家在工作台按独立覆盖率/层数控制；「蛛蜕遗歌」因国服官方百科尚未上线对应词条，当前以 `zzz_wiki_14165` 暂编且未绑定未收录角色 `relatedAgentId`，后续百科上线后可补齐词条链接与修订号。
+- 验证：本地运行完整 `npm test`（含全部 Node 与 Vitest 回归）、`npm run build:webapp`（含 `--check` 缩略图校验、`vue-tsc --noEmit` 与 Vite 构建）及 Playwright `e2e/enka-teammate-sync.e2e.ts`（`desktop-1366` / `mobile-390`）；随后按 PR CI 与 `Promote deploy` 流程发布验证。
 
 ## 2026-12-11 — 原生抓包导入全链路接入、队友局内 Buff 联动、套装预设折叠筛选与边界加固
 

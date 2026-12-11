@@ -21,7 +21,6 @@ export type EnkaTeammateState = {
 export type TeammateSyncOperation =
   | { kind: 'refresh' | 'resync' }
   | { kind: 'select' | 'cinema'; slotIndex: number }
-  | { kind: 'restore'; key: string }
 
 export function teammateImportStatus(sources: TeammateSources | undefined, agentId: string): 'imported' | 'missing' | 'partial' {
   const record = sources?.history?.[agentId]
@@ -89,6 +88,17 @@ function withoutImportedFields(runtime: any, buffId: string): any {
   }
   if (result.effects && !Object.keys(result.effects).length) delete result.effects
   return result
+}
+export function hasImportedRuntimeOverride(state: BuffPickerState | null | undefined, buffId: string): boolean {
+  const importedRuleIds = Object.keys(skillSources[buffId] ?? {})
+  if (!importedRuleIds.length) return false
+  const runtimeKey = `runtime:${buffId}`
+  const overrideEffects = state?.enka?.overrides?.[runtimeKey]?.effects
+  if (overrideEffects && importedRuleIds.some(ruleId =>
+    Object.prototype.hasOwnProperty.call(overrideEffects?.[ruleId] ?? {}, 'sourceValue'))) {
+    return true
+  }
+  return Boolean(!state?.enka && hasManualTeammateKey(state, runtimeKey))
 }
 function automaticBuff(buff: any, snapshot: any) {
   const source = localizedText(buff.sourceLabel ?? buff.source)
@@ -170,8 +180,7 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
   if (scopeMatches) for (const [key, value] of Object.entries(previous?.applied ?? {})) {
     if (!activeOwners.has(previous!.owners[key]!)) continue
     const current = read(key)
-    if (key !== (operation.kind === 'restore' ? operation.key : '')
-      && current !== undefined && !sameTeammateValue(current, value)) {
+    if (current !== undefined && !sameTeammateValue(current, value)) {
       const changed = changedFields(current, value)
       overrides[key] = key.startsWith('runtime:')
         ? mergeFields(overrides[key], withoutImportedFields(changed, key.slice('runtime:'.length)))
@@ -187,7 +196,7 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
   // Legacy saved states have no provenance. Keep them stable until the user
   // explicitly chooses a teammate or requests a resync.
   const allowFirstAdoption = picker.origin === 'adminDefault' || picker.origin === 'enkaAuto'
-    || Boolean(previous) || operation.kind === 'resync' || operation.kind === 'select' || operation.kind === 'restore'
+    || Boolean(previous) || operation.kind === 'resync' || operation.kind === 'select'
   const availableSlots = (allowFirstAdoption ? picker.teammateSlots : []).filter(slot => slot && slot.teammateId !== agentId
     && characterBuffs.some(buff => teammateOwnerId(buff) === slot.teammateId)
     && teammateImportStatus(sources, slot.teammateId) === 'imported')
@@ -257,9 +266,22 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     if (engineId === ownEngineBuffId) notices.push(`${name}与当前角色携带相同音擎，团队效果沿用自身音擎配置`)
     else if (engines.get(engineId)?.owner === owner) {
       const key = `engine:${engineId}`
+      const enabledKey = `enabled:${engineId}`
+      const runtimeKey = `runtime:${engineId}`
       const level = scopeMatches && previous?.owners[key] === owner && !initializes(owner) ? overrides[key] ?? engine.modificationLevel : engine.modificationLevel
       const buff = teamWEngineBuffCandidates(meta, '', [{ id: engineId, sourceKind: 'wEngineTeam', wEngineModificationLevel: level }]).find(item => item.id === engineId)
       if (buff) {
+        // Selecting a teammate should adopt their imported W-Engine rather than
+        // letting stale manualKeys from an earlier session suppress it.
+        if (operation.kind === 'select' && targetOwner === owner && !selected.has(engineId)) {
+          clearManualTeammateKeys(picker, candidate => candidate === enabledKey || candidate === key || candidate === runtimeKey)
+          manualKeys.delete(enabledKey)
+          manualKeys.delete(key)
+          manualKeys.delete(runtimeKey)
+          delete overrides[enabledKey]
+          delete overrides[key]
+          delete overrides[runtimeKey]
+        }
         byId.set(engineId, buff)
         putBuff(owner, buff, snapshot, automaticBuff(buff, snapshot).selectable)
         put(owner, key, engine.modificationLevel)
