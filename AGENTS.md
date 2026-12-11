@@ -44,7 +44,7 @@ Vue 3 + 共享计算核心的绝区零工具：角色面板与伤害快照（含
 | --- | --- | --- | --- | --- |
 | **A. 角色与计算**：新增/修订角色、专武、队友 Buff；公式、伤害域、优化器内核 | `data/agents.json`、`agent_skills.json`、`core/`、`webapp/src/workers/`、角色相关测试 | [建模说明](docs/modeling.md)；[回归契约](docs/regression-contract.md)的“计算与 Buff”“目录与维护”“优化器”节；新增或修订角色再读[角色建模手册](docs/character-modeling-handbook.md)（写法与交付包）和[角色制作指南](docs/character-authoring-guide.md)（流程） | **仅当改动涉及某角色时**读 [docs/characters/](docs/characters/README.md) 下对应文件（新增角色先看其中的 `_template.md`） | 布局契约、部署文档；`docs/sources/` 下的原始快照（不整体读取，按需取字段） |
 | **B. 周期目录维护**：每期危局/防卫战的场地 Buff 与 Boss、新音擎、新驱动盘套装 | `data/combat_buffs.json`、`bosses.json`、`w_engines.json`、`drive_disc_sets.json` | [周期目录维护手册](docs/catalog-maintenance.md) | 回归契约的“目录与维护”节；建模说明的“效果、来源与目标” | 角色文件（除非涉及）、布局、部署 |
-| **C. 界面与本地功能**：前端界面与交互、维护页界面、存储/备份/导入/仓库、扫描器与 Enka | `webapp/src/` 下的 `components/`、`views/`、`styles/`、`runtime/`、`stores/`，以及 `config/*manifest`、`core/enka-import` | 界面读[布局契约](docs/frontend-layout-contract.md)；存储、备份、导入、仓库、扫描器读[本地数据](docs/local-data.md) | 回归契约的“目录与维护”（维护页）、“本地数据与账号”节 | 角色文件、部署文档 |
+| **C. 界面与本地功能**：前端界面与交互、维护页界面、存储/备份/导入/仓库、扫描器、抓包与 Enka | `webapp/src/` 下的 `components/`、`views/`、`styles/`、`runtime/`、`stores/`，以及 `config/*manifest`、`core/enka-import`、`core/account-import` | 界面读[布局契约](docs/frontend-layout-contract.md)；存储、备份、导入、仓库、扫描器读[本地数据](docs/local-data.md)；涉及抓包或双模式弹窗再读[抓包导入](docs/packet-capture.md) | 回归契约的“目录与维护”（维护页）、“本地数据与账号”节；账号快照字段见[导入导出格式](docs/import-format.md) | 角色文件、部署文档 |
 | **D. 发布与部署**：CI/CD、控制面、恢复 | `.github/workflows/`、`deploy/`、部署相关脚本 | [发布手册](docs/production-deployment-runbook.md) | [部署管理器说明](deploy/production/README.md)、[恢复手册](deploy/production/RECOVERY.md)、回归契约的“路由与发布”节 | 其余全部 |
 | **文档维护** | 只改 `*.md` | [文档索引](docs/README.md)（分工、头部格式、验收） | — | — |
 
@@ -64,6 +64,7 @@ Vue 3 + 共享计算核心的绝区零工具：角色面板与伤害快照（含
 | [docs/catalog-maintenance.md](docs/catalog-maintenance.md) | 场地 Buff、Boss、音擎、套装的日常维护流程与必须同步的测试 |
 | [docs/frontend-layout-contract.md](docs/frontend-layout-contract.md) | 前端布局、响应式、主题、工作台与弹窗规则 |
 | [docs/local-data.md](docs/local-data.md) | 存储保护、账号与任务隔离、仓库分页与缓存、备份、导入撤销、结果缓存、扫描翻页 |
+| [docs/packet-capture.md](docs/packet-capture.md) | 抓包三仓链路、暗发布与清单契约、协议 v5、事务安全边界、Win10/Win11 差异与版本适配流程 |
 | [docs/import-format.md](docs/import-format.md) | `zzz-calculator-account-snapshot` v1 开放账号快照导入导出 JSON 规范（游戏数字 ID） |
 | [docs/production-deployment-runbook.md](docs/production-deployment-runbook.md) | 发布流程、工作流门禁表、冻结与晋级 |
 | [deploy/production/README.md](deploy/production/README.md)、[RECOVERY.md](deploy/production/RECOVERY.md) | 部署控制面的安装与命令契约；发布失败后的有界恢复 |

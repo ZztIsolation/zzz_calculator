@@ -56,10 +56,12 @@
 
 ## 驱动盘仓库与设置
 
-- 驱动盘仓库工具栏保持“扫描”为唯一主按钮，批量导入/导出常驻；不提供“刷新库存”按钮，切回浏览器标签页时自动重读当前账号库存，覆盖其他标签页改写数据的场景。
+- 驱动盘仓库工具栏保持唯一主按钮（开启 `packetCaptureUiEnabled` 时为“扫描 / 读取”打开双模式 `GameImportModal` 弹窗，关闭时为“扫描”打开旧 OCR 抽屉），批量导入/导出常驻；不提供“刷新库存”按钮，切回浏览器标签页时自动重读当前账号库存，覆盖其他标签页改写数据的场景。
 - 生效中的筛选条件以“已筛选”标签展示，可单独清除或全部清除；标签宽度受容器限制并允许换行，长搜索词或 ID 不得造成页面横向溢出。
+- 驱动盘页「套装预设」区使用 `data-layout-surface="loadout-preset-filters"` 与 `data-layout-surface="loadout-presets"`：多套预设在「全部角色」下默认折叠为紧凑摘要行（角色头像、职业/属性、套装构成徽标、完整度/专属/评分与编辑按钮），展开后按 `@container` 宽度响应为 3 列 / 2 列 / 单列六槽驱动盘网格；选中单个角色或筛出仅 1 套时自动展开。
+- 「账号文件导入与导出」面板（`AccountSnapshotImportPanel.vue`）只常驻在 `/import` 页，使用与展柜区一致的 `NCard` 与 `tokens.css` 双主题变量；主操作为文件选择按钮、拖拽上传与导出按钮，「直接粘贴 JSON 文本」默认收起在 `ExpandToggle` 内；预览区按折叠行展示带头像的角色明细，技能与音擎变更以可读中文呈现。`/discs` 页面底部不再重复挂出该面板（仅保留误选账号文件时的弹窗兜底）。
 - 设置页中不可撤销的操作集中放在页面末尾的“危险操作”区，并说明执行前先导出完整备份；其他区域不再放置“清除网页数据”。
-- 验收入口：`webapp/src/views/DiscsView.test.ts`（工具栏、筛选标签、切回标签页重载）、`webapp/src/views/SettingsView.test.ts`（危险区位置）、`webapp/e2e/layout.e2e.ts`（320px 长查询无横向溢出）。
+- 验收入口：`webapp/src/views/DiscsView.test.ts`（工具栏、筛选标签、套装预设折叠/筛选/队友识别、切回标签页重载）、`webapp/src/components/GameImportModal.test.ts`、`webapp/src/components/AccountSnapshotImportPanel.test.ts`、`webapp/src/views/SettingsView.test.ts`（危险区位置）、`webapp/e2e/layout.e2e.ts`（320px 长查询与双模式弹窗无横向溢出）、`webapp/e2e/account-snapshot-import.e2e.ts`、`webapp/e2e/drive-disc-reservations.e2e.ts`。
 
 ## 工作台
 
