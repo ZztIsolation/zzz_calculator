@@ -410,4 +410,75 @@ describe("GameImportModal", () => {
     expect(agentMetric.text()).toContain("含队友联动 2 个")
     expect(agentMetric.text()).toContain("更新角色 3 个")
   })
+
+  it("warns and disables overwrite option when capture integrity is incomplete, and shows multi-account UID reminder", async () => {
+    const { wrapper, captureStore } = mountModal()
+    const accountStore = useAccountStore()
+    accountStore.summary = {
+      currentOwnerId: "default",
+      owners: [
+        { id: "default", label: "主账号" },
+        { id: "alt", label: "小号" },
+      ],
+    }
+
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      scope: "full_account",
+      overwriteMode: "overwrite",
+      status: "preview",
+      targetOwnerLabel: "主账号",
+      pendingIntegrity: {
+        complete: false,
+        settledByTimeout: true,
+        missedPackets: 2,
+        kcpGapsSkipped: 0,
+        kcpBacklogOverflows: 0,
+        missingCategories: ["wEngines"],
+      },
+      pendingSnapshot: { wEngines: [], agents: [] },
+      previewPlan: {
+        preview: {
+          driveDiscs: { currentCount: 10, nextCount: 12, summary: { added: 2, updated: 0, skipped: 10, removed: 0 } },
+          agents: [],
+          warnings: [],
+        },
+      },
+    })
+    await flushPromises()
+
+    const integrityAlert = wrapper.get('[data-testid="preview-integrity-warning"]')
+    expect(integrityAlert.text()).toContain("已锁定为安全合并模式")
+    expect(integrityAlert.text()).toContain("音擎")
+
+    const overwriteCard = wrapper.get('[data-testid="preview-overwrite-card"]')
+    expect(overwriteCard.classes()).toContain("disabled")
+    expect((overwriteCard.get('input[type="radio"]').element as HTMLInputElement).disabled).toBe(true)
+
+    const multiAccountAlert = wrapper.get('[data-testid="preview-multi-account-confirm-alert"]')
+    expect(multiAccountAlert.text()).toContain("共有 2 个账号")
+    expect(multiAccountAlert.text()).toContain("主账号")
+  })
+
+  it("shows external tab notice and disables start capture when another tab owns an active capture", async () => {
+    const { wrapper, captureStore } = mountModal()
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      manifestStatus: "ready",
+      status: "ready",
+      externalCaptureTaskId: "task-owned-by-tab-a",
+    })
+    await flushPromises()
+
+    const alert = wrapper.get('[data-testid="capture-external-tab-alert"]')
+    expect(alert.text()).toContain("另一个计算器标签页")
+    const startBtn = wrapper.get('[data-testid="capture-start-button"]')
+    expect((startBtn.element as HTMLButtonElement).disabled).toBe(true)
+  })
 })

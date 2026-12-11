@@ -26,6 +26,16 @@ import {
 } from "@runtime/build-storage"
 
 function plainSnapshot<T>(value: T): T {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value
+  }
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(value)
+    } catch {
+      // Vue reactive Proxy objects are not directly structured-cloneable; fall back cleanly.
+    }
+  }
   return JSON.parse(JSON.stringify(value))
 }
 

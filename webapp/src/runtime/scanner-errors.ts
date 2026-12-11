@@ -196,8 +196,8 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
   capture_prepare_stalled: failure("prepare", "抓包组件准备无进展", "抓包组件下载过程连续 90 秒没有进展。", "请检查网络连接后重试或修复组件，也可以先切换到屏幕扫描（OCR）。", repairCapture),
   capture_start_timeout: failure("capture", "启动抓包超时", "等待启动抓包超过规定时间，可能是系统管理员授权窗口被遮挡在后台。", "请查看电脑底部任务栏是否有闪烁的盾牌图标，点击允许后重试；若持续无响应请重启本机助手。", retryCapture),
   capture_stop_timeout: failure("capture", "停止抓包超时", "发送停止请求后 15 秒内未收到本机助手回复。", "请重新连接助手，或在系统托盘中重启助手以确保监听已停止。", retryConnect),
-  capture_client_timeout: failure("capture", "抓包等待超时", "监听超过 3 分钟仍未收到游戏背包数据，已自动停止。", "请确认进入游戏时已完成登录（若已在街区需退回登录页重进），或检查是否被安全软件拦截；也可以直接使用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
-  capture_timeout: failure("capture", "抓包等待超时", "监听超过 3 分钟仍未检测到游戏进入街区，已自动停止。", "请先点击开始抓包，再打开游戏并点击进入街区；也可以直接使用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  capture_client_timeout: failure("capture", "抓包等待超时", "监听超过 3 分钟仍未收到游戏背包数据，已自动停止。", "请确认进入游戏时已完成登录（若已在街区需退回登录页重进）；如开启了网易 UU / 雷神 / 奇游等加速器（进程代理模式）或 VPN/TUN，请临时关闭后重试，也可以直接使用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  capture_timeout: failure("capture", "抓包等待超时", "监听超过 3 分钟仍未检测到游戏进入街区，已自动停止。", "请先点击开始抓包，再打开游戏并点击进入街区；如开启了网易 UU / 雷神 / 奇游等加速器（进程代理模式）或 VPN/TUN，部分模式会遮蔽游戏端口流量，可临时关闭加速后重试，或直接使用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
   in_town_timeout: failure("capture", "未检测到重新登录", "检测到游戏一直在街区内，等待期间未退回登录页重新进入，已自动停止。", "请点击重试抓包，并在游戏内按 ESC 菜单 → 返回登录页 → 重新点击进入游戏。", retryCapture, { severity: "warning" }),
   capture_manifest_unreachable: failure("prepare", "无法获取抓包组件信息", "本机助手无法下载抓包组件清单。", "请检查网络或代理设置后重试，也可以先使用屏幕扫描（OCR）。", retryCapture),
   capture_manifest_invalid: failure("prepare", "抓包组件信息无效", "下载到的抓包组件清单格式或版本字段不合法。", "请稍后重试或升级本机助手；也可以先使用屏幕扫描（OCR）。", retryCapture),
@@ -210,6 +210,12 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
   capture_not_installed: failure("prepare", "抓包组件尚未安装", "未找到已安装的抓包组件文件。", "请点击重新下载并修复组件以完成安装，或切换屏幕扫描（OCR）。", repairCapture),
   capture_manifest_updating: failure("prepare", "抓包功能正在适配新版本", "当前正在适配游戏最新协议，抓包读取暂时不可用。", "请稍后再试，期间可直接切换到屏幕扫描（OCR）或使用 Enka / JSON 导入。", switchToOcr, { severity: "warning" }),
   capture_engine_start_failed: failure("capture", "抓包程序启动失败", "本机助手未能成功启动抓包程序。", "请重试并在弹出的管理员授权窗口中点「是」；若仍失败请检查安全软件或切换屏幕扫描（OCR）。", retryCapture),
+  capture_engine_stopping: failure("capture", "上一个抓包引擎正在退出", "上一个抓包进程仍在释放 Windows 系统网络监听，请稍候几秒后再试。", "通常 3~15 秒内会自动完成释放；如长时间未释放，可重启本机助手或改用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  capture_engine_blocked_by_av: failure("capture", "抓包程序可能被安全软件拦截", "Windows Defender 或第三方安全软件（如 360、火绒等）阻止了未签名的提权抓包程序运行。", "可在安全软件中查看拦截记录并将抓包组件加入白名单后重试，或直接改用无需管理员权限的屏幕扫描（OCR）。", [
+    { kind: "switch_to_ocr", label: "切换到屏幕扫描（OCR）" },
+    { kind: "retry_capture", label: "放行后重试抓包" },
+    { kind: "open_logs", label: "打开日志" },
+  ]),
   capture_engine_failed: failure("capture", "抓包读取失败", "抓包程序未能成功读取游戏数据。", "请重试抓包；如果问题持续，请复制诊断信息反馈或改用屏幕扫描（OCR）。", retryCapture),
   capture_engine_exited: failure("capture", "抓包进程意外退出", "抓包程序在读取完成前意外退出了。", "请检查安全软件是否有拦截提示并重试；持续发生时可改用屏幕扫描（OCR）。", retryCapture),
   helper_update_required: failure("helper", "需要升级本机助手", "当前抓包组件要求更新版本的本机助手。", "请升级到最新版助手后再使用抓包；升级前可先使用屏幕扫描（OCR）。", [

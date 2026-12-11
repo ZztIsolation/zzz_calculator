@@ -5,6 +5,7 @@ import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { ENKA_TEAMMATE_IDS } from "../core/enka-import/teammate-identities.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const assetsDir = path.join(rootDir, "webapp", "public", "assets")
@@ -70,6 +71,7 @@ const webappPackage = JSON.parse(await readFile(path.join(rootDir, "webapp", "pa
 const scannerManifestBytes = await readFile(path.join(rootDir, "config", "scanner-manifest.json"))
 const scannerManifest = JSON.parse(scannerManifestBytes.toString("utf8"))
 const helperManifest = JSON.parse(await readFile(path.join(rootDir, "config", "helper-manifest.json"), "utf8"))
+const captureManifest = JSON.parse(await readFile(path.join(rootDir, "config", "capture-manifest.json"), "utf8"))
 const nginxConfig = await readFile(path.join(rootDir, "deploy", "nginx", "zzz-calculator.conf"), "utf8")
 const pagesWorkflow = await readFile(path.join(rootDir, ".github", "workflows", "pages.yml"), "utf8")
 const readmeEn = await readFile(path.join(rootDir, "README.md"), "utf8")
@@ -94,6 +96,38 @@ assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://zzzcacu
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://github.com/")))
 assert.match(helperManifest.sha256, /^[a-f0-9]{64}$/)
 assert.ok(helperManifest.size > 0)
+
+function compareSemver(left, right) {
+    const a = String(left ?? "").split(".").map(part => Number.parseInt(part, 10) || 0)
+    const b = String(right ?? "").split(".").map(part => Number.parseInt(part, 10) || 0)
+    const len = Math.max(a.length, b.length, 3)
+    for (let i = 0; i < len; i += 1) {
+        const diff = (a[i] ?? 0) - (b[i] ?? 0)
+        if (diff !== 0) return diff
+    }
+    return 0
+}
+
+assert.equal(captureManifest.schemaVersion, 1)
+assert.ok(["ready", "updating", "disabled"].includes(captureManifest.status))
+assert.match(String(captureManifest.launcherMinVersion ?? ""), /^\d+\.\d+\.\d+$/)
+assert.equal(captureManifest.support?.os, "windows")
+assert.ok(captureManifest.support?.minWindowsBuild >= 19041)
+assert.deepEqual(captureManifest.support?.architectures, ["x64"])
+if (captureManifest.ports != null) {
+    assert.ok(Array.isArray(captureManifest.ports) && captureManifest.ports.length >= 1 && captureManifest.ports.length <= 8)
+    for (const port of captureManifest.ports) {
+        assert.ok(Number.isInteger(port) && port >= 1 && port <= 65535)
+    }
+}
+if (captureManifest.status === "ready") {
+    assert.ok(
+        compareSemver(helperManifest.version, captureManifest.launcherMinVersion) >= 0,
+        `capture-manifest.json cannot be "ready" (requires Helper >= ${captureManifest.launcherMinVersion}) while helper-manifest.json is still ${helperManifest.version}. Publish Helper first.`,
+    )
+    assert.ok(captureManifest.package, "ready capture-manifest.json must declare a package")
+}
+
 assert.equal(scannerManifest.support.minWindowsBuild, 17763)
 assert.deepEqual(scannerManifest.support.architectures, ["x64"])
 assert.deepEqual(scannerManifest.packages.map(packageInfo => packageInfo.id), ["win-x64-fdd", "win-x64-self-contained"])
@@ -127,6 +161,35 @@ for (const url of [
 ]) {
     assert.ok(readmeEn.includes(`](${url})`), `README.md must acknowledge ${url}`)
     assert.ok(readmeZh.includes(`](${url})`), `README.zh-CN.md must acknowledge ${url}`)
+}
+
+const combatBuffsCatalog = JSON.parse(await readFile(path.join(rootDir, "data", "combat_buffs.json"), "utf8"))
+const enkaMapping = JSON.parse(await readFile(path.join(rootDir, "data", "enka_zzz_mapping.json"), "utf8"))
+
+// Explicit allowlist for visible teammates whose official numeric game ID is not
+// yet available in either Enka metadata or Nanoka snapshots. Keep this empty
+// whenever possible so new teammates automatically wire into packet capture & Buff sync.
+const UNMAPPED_VISIBLE_TEAMMATE_ALLOWLIST = new Set([])
+
+const allTeammateIds = new Set((combatBuffsCatalog.teammates ?? []).map(item => String(item?.id ?? "")).filter(Boolean))
+const enkaMappedAgentIds = new Set(Object.values(enkaMapping.agents ?? {}).map(entry => String(entry?.id ?? "")).filter(Boolean))
+const teammateIdentityAgentIds = new Set()
+for (const [gameId, agentId] of Object.entries(ENKA_TEAMMATE_IDS)) {
+    assert.match(gameId, /^\d+$/, `ENKA_TEAMMATE_IDS key must be numeric game ID: ${gameId}`)
+    assert.ok(
+        allTeammateIds.has(agentId),
+        `ENKA_TEAMMATE_IDS entry ${gameId} -> ${agentId} does not match any teammate in data/combat_buffs.json`,
+    )
+    teammateIdentityAgentIds.add(agentId)
+}
+for (const teammate of combatBuffsCatalog.teammates ?? []) {
+    if (teammate?.hidden === true) continue
+    const id = String(teammate?.id ?? "")
+    if (!id || UNMAPPED_VISIBLE_TEAMMATE_ALLOWLIST.has(id)) continue
+    assert.ok(
+        enkaMappedAgentIds.has(id) || teammateIdentityAgentIds.has(id),
+        `Visible teammate "${id}" (${teammate?.name?.zhCN ?? id}) is missing a numeric game ID in data/enka_zzz_mapping.json or core/enka-import/teammate-identities.js`,
+    )
 }
 
 console.log(`repository integrity: ok (${referencedAssets.size} catalog assets verified)`)

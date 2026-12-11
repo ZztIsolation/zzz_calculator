@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NAlert, NButton, NModal, NProgress, NSpin, NTag, useMessage } from "naive-ui"
 import {
   CheckCircle2,
@@ -21,6 +21,7 @@ import { useAccountStore } from "@/stores/account"
 import { useInventoryStore } from "@/stores/inventory"
 import {
   CAPTURE_ENGINE_TIMEOUT_MS,
+  PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY,
   PACKET_CAPTURE_REQUIRED_HELPER_VERSION,
   usePacketCaptureStore,
   type PacketCaptureOverwriteMode,
@@ -76,7 +77,22 @@ watch(
   { immediate: true },
 )
 
+function handleCrossTabStorageChange(event: StorageEvent) {
+  if (!event.key || event.key === PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY) {
+    captureStore.syncExternalTabClaim()
+  }
+}
+
+onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", handleCrossTabStorageChange)
+  }
+})
+
 onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("storage", handleCrossTabStorageChange)
+  }
   if (countdownInterval) {
     clearInterval(countdownInterval)
     countdownInterval = null
@@ -153,11 +169,19 @@ const previewUnknownSets = computed<number[]>(() => (
     ? previewData.value.driveDiscs.unknownSetGameIds
     : []
 ))
+const showMultiAccountUidReminder = computed(() => {
+  if (!previewData.value) return false
+  if (previewData.value.uidMismatch) return false
+  const hasIncomingUid = Boolean(String(captureStore.pendingSnapshot?.account?.uid ?? "").trim())
+  if (hasIncomingUid) return false
+  return (accountStore.owners?.length ?? 0) > 1
+})
 
 const canStartCapture = computed(() => (
   captureStore.supportsPacketCapture
   && !captureStore.isOcrScanBusy
   && !captureStore.isActive
+  && !captureStore.isExternalTabCapturing
   && captureStore.manifestStatus !== "updating"
   && captureStore.manifestStatus !== "disabled"
 ))
@@ -185,6 +209,7 @@ function syncTabForOpen() {
 watch(() => props.show, async visible => {
   if (visible) {
     captureStore.resetCompletedOrFailedState()
+    captureStore.syncExternalTabClaim()
     syncTabForOpen()
     void captureStore.loadCaptureManifest()
     if (activeTab.value === "capture") {
@@ -331,7 +356,13 @@ function setScope(scope: PacketCaptureScope) {
 }
 
 function setOverwriteMode(mode: PacketCaptureOverwriteMode) {
+  if (mode === "overwrite" && captureStore.isPendingCaptureIncomplete) return
   void captureStore.updateOverwriteMode(mode)
+}
+
+async function handleRecaptureFromPreview() {
+  captureStore.discardPreview()
+  await handleStartCapture()
 }
 </script>
 
@@ -656,12 +687,42 @@ function setOverwriteMode(mode: PacketCaptureOverwriteMode) {
           </NAlert>
 
           <NAlert
+            v-if="captureStore.isPendingCaptureIncomplete"
+            type="warning"
+            title="检测到本次抓包可能不完整，已锁定为安全合并模式"
+            data-testid="preview-integrity-warning"
+          >
+            <p class="panel-alert-copy">
+              {{ captureStore.pendingIntegrityReason }}。为避免误删已有驱动盘，本次已暂停「与游戏背包保持一致」删除选项；建议重新退回登录页抓包，或以「保留旧盘，只补新盘」安全导入。
+            </p>
+            <div class="panel-alert-actions">
+              <NButton
+                size="small"
+                type="primary"
+                data-testid="preview-integrity-recapture-btn"
+                @click="handleRecaptureFromPreview"
+              >
+                重新抓包
+              </NButton>
+            </div>
+          </NAlert>
+
+          <NAlert
             v-if="previewData.uidMismatch"
             type="warning"
             title="检测到游戏 UID 与当前账号历史不一致"
             data-testid="preview-uid-mismatch-alert"
           >
             本次读取的游戏 UID 为 <strong>{{ previewData.uidMismatch.incomingUid }}</strong>，但当前账号「{{ captureStore.targetOwnerLabel || currentAccountLabel }}」此前关联过 UID <strong>{{ previewData.uidMismatch.existingUids.join("、") }}</strong>{{ previewData.uidMismatch.enkaUid ? `（已绑定 Enka UID ${previewData.uidMismatch.enkaUid}）` : "" }}。请确认没有切错计算器账号后再点击确认导入。
+          </NAlert>
+
+          <NAlert
+            v-if="showMultiAccountUidReminder"
+            type="warning"
+            title="请核对目标账号（本次抓包未包含游戏 UID）"
+            data-testid="preview-multi-account-confirm-alert"
+          >
+            当前计算器共有 {{ accountStore.owners.length }} 个账号，本次抓包快照不含游戏 UID，无法自动拦截串号。即将导入到「<strong>{{ captureStore.targetOwnerLabel || currentAccountLabel }}</strong>」，请确认游戏内登录的是同一账号后再点击确认导入。
           </NAlert>
 
           <div class="capture-preview-metrics">
@@ -716,13 +777,27 @@ function setOverwriteMode(mode: PacketCaptureOverwriteMode) {
             <fieldset class="capture-option-group">
               <legend>旧盘处理</legend>
               <div class="capture-radio-row">
-                <label class="capture-radio-card" :class="{ selected: captureStore.overwriteMode === 'merge' }">
-                  <input type="radio" name="preview-overwrite" value="merge" :checked="captureStore.overwriteMode === 'merge'" @change="setOverwriteMode('merge')">
+                <label class="capture-radio-card" :class="{ selected: captureStore.effectiveOverwriteMode === 'merge' }">
+                  <input type="radio" name="preview-overwrite" value="merge" :checked="captureStore.effectiveOverwriteMode === 'merge'" @change="setOverwriteMode('merge')">
                   <span>保留旧盘，只补新盘</span>
                 </label>
-                <label class="capture-radio-card" :class="{ selected: captureStore.overwriteMode === 'overwrite' }">
-                  <input type="radio" name="preview-overwrite" value="overwrite" :checked="captureStore.overwriteMode === 'overwrite'" @change="setOverwriteMode('overwrite')">
-                  <span>与游戏背包保持一致</span>
+                <label
+                  class="capture-radio-card"
+                  :class="{
+                    selected: captureStore.effectiveOverwriteMode === 'overwrite',
+                    disabled: captureStore.isPendingCaptureIncomplete,
+                  }"
+                  data-testid="preview-overwrite-card"
+                >
+                  <input
+                    type="radio"
+                    name="preview-overwrite"
+                    value="overwrite"
+                    :checked="captureStore.effectiveOverwriteMode === 'overwrite'"
+                    :disabled="captureStore.isPendingCaptureIncomplete"
+                    @change="setOverwriteMode('overwrite')"
+                  >
+                  <span>{{ captureStore.isPendingCaptureIncomplete ? "与游戏背包保持一致（不完整抓包已禁用）" : "与游戏背包保持一致" }}</span>
                 </label>
               </div>
             </fieldset>
@@ -819,6 +894,15 @@ function setOverwriteMode(mode: PacketCaptureOverwriteMode) {
 
         <!-- 配置就绪态 -->
         <div v-else class="capture-config-panel" data-testid="capture-config-panel">
+          <NAlert
+            v-if="captureStore.isExternalTabCapturing"
+            type="info"
+            title="另一个计算器标签页正在进行抓包任务"
+            data-testid="capture-external-tab-alert"
+          >
+            为避免重复导入或覆盖数据，请切回发起抓包的标签页查看进度、取消或确认导入。
+          </NAlert>
+
           <div class="capture-target-row">
             <span>导入到账号：<strong>{{ currentAccountLabel }}</strong></span>
             <span
@@ -1441,6 +1525,11 @@ function setOverwriteMode(mode: PacketCaptureOverwriteMode) {
 
 .capture-radio-card.selected strong {
   color: var(--app-blue-strong);
+}
+
+.capture-radio-card.disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
 }
 
 .capture-radio-card:has(input:focus-visible) {

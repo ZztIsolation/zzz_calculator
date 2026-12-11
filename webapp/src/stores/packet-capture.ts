@@ -40,8 +40,107 @@ export const CAPTURE_ENGINE_TIMEOUT_MS = 180_000
 export const CAPTURE_CLIENT_FALLBACK_TIMEOUT_MS = 190_000
 export const CAPTURE_MANIFEST_URL = "/downloads/zzz-scanner/capture-manifest.json"
 export const PACKET_CAPTURE_PREFS_STORAGE_KEY = "zzz-calculator.webapp.packet-capture.prefs.v1"
+export const PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY = "zzz-calculator.webapp.packet-capture.active-owner.v1"
+const PACKET_CAPTURE_TAB_ID_SESSION_KEY = "zzz-calculator.webapp.packet-capture.tab-id.v1"
+const ACTIVE_OWNER_CLAIM_TTL_MS = 10 * 60 * 1000
 const HELPER_RECONNECT_POLL_INTERVAL_MS = 2500
 const HELPER_RECONNECT_TIMEOUT_MS = 60_000
+const TERMINAL_CAPTURE_PHASES = new Set(["succeeded", "failed", "timed_out", "cancelled", "canceled", "stopped"])
+
+interface ActiveCaptureOwnerClaim {
+  taskId: string
+  tabId: string
+  updatedAt: number
+}
+
+let cachedTabInstanceId = ""
+
+export function getPacketCaptureTabId(): string {
+  if (cachedTabInstanceId) return cachedTabInstanceId
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const existing = sessionStorage.getItem(PACKET_CAPTURE_TAB_ID_SESSION_KEY)
+      if (existing && existing.trim()) {
+        cachedTabInstanceId = existing.trim()
+        return cachedTabInstanceId
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted frames.
+  }
+  const generated = globalThis.crypto?.randomUUID?.()
+    ?? `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  cachedTabInstanceId = generated
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(PACKET_CAPTURE_TAB_ID_SESSION_KEY, generated)
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+  return cachedTabInstanceId
+}
+
+function readActiveOwnerClaim(nowMs = Date.now()): ActiveCaptureOwnerClaim | null {
+  try {
+    if (typeof localStorage === "undefined") return null
+    const raw = localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    const taskId = String(parsed?.taskId ?? "").trim()
+    const tabId = String(parsed?.tabId ?? "").trim()
+    const updatedAt = Number(parsed?.updatedAt ?? 0)
+    if (!taskId || !tabId || !Number.isFinite(updatedAt)) return null
+    if (nowMs - updatedAt > ACTIVE_OWNER_CLAIM_TTL_MS) {
+      localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+      return null
+    }
+    return { taskId, tabId, updatedAt }
+  } catch {
+    return null
+  }
+}
+
+function writeActiveOwnerClaim(taskId: string) {
+  const cleanTaskId = String(taskId ?? "").trim()
+  if (!cleanTaskId) return
+  try {
+    if (typeof localStorage === "undefined") return
+    const payload: ActiveCaptureOwnerClaim = {
+      taskId: cleanTaskId,
+      tabId: getPacketCaptureTabId(),
+      updatedAt: Date.now(),
+    }
+    localStorage.setItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY, JSON.stringify(payload))
+  } catch {
+    // Ignore storage quota or privacy-mode errors.
+  }
+}
+
+function clearActiveOwnerClaim(expectedTaskId = "") {
+  try {
+    if (typeof localStorage === "undefined") return
+    const existing = readActiveOwnerClaim()
+    if (!existing) {
+      localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+      return
+    }
+    const cleanExpected = String(expectedTaskId ?? "").trim()
+    if (existing.tabId === getPacketCaptureTabId() && (!cleanExpected || existing.taskId === cleanExpected)) {
+      localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function isTaskOwnedByAnotherTab(taskId: string): boolean {
+  const cleanTaskId = String(taskId ?? "").trim()
+  if (!cleanTaskId) return false
+  const claim = readActiveOwnerClaim()
+  if (!claim) return false
+  return claim.taskId === cleanTaskId && claim.tabId !== getPacketCaptureTabId()
+}
 
 const ACTIVE_CAPTURE_STATUSES = new Set<PacketCaptureStatus>([
   "ensuring",
@@ -52,9 +151,82 @@ const ACTIVE_CAPTURE_STATUSES = new Set<PacketCaptureStatus>([
   "importing",
 ])
 
+export interface CaptureIntegrityInfo {
+  complete: boolean
+  allThreeLoaded?: boolean
+  settledByTimeout?: boolean
+  missedPackets?: number
+  kcpGapsSkipped?: number
+  kcpBacklogOverflows?: number
+  missingCategories?: string[]
+}
+
+function normalizeCaptureIntegrity(raw: any): CaptureIntegrityInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const missingCategories = Array.isArray(raw.missingCategories)
+    ? raw.missingCategories.map((item: unknown) => String(item ?? "").trim()).filter(Boolean)
+    : []
+  const missedPackets = Number.isFinite(Number(raw.missedPackets)) ? Math.max(0, Math.floor(Number(raw.missedPackets))) : 0
+  const kcpGapsSkipped = Number.isFinite(Number(raw.kcpGapsSkipped)) ? Math.max(0, Math.floor(Number(raw.kcpGapsSkipped))) : 0
+  const kcpBacklogOverflows = Number.isFinite(Number(raw.kcpBacklogOverflows))
+    ? Math.max(0, Math.floor(Number(raw.kcpBacklogOverflows)))
+    : 0
+  const settledByTimeout = Boolean(raw.settledByTimeout)
+  const complete = raw.complete === false
+    ? false
+    : (!settledByTimeout && missedPackets === 0 && kcpGapsSkipped === 0 && kcpBacklogOverflows === 0 && missingCategories.length === 0)
+  return {
+    complete,
+    allThreeLoaded: typeof raw.allThreeLoaded === "boolean" ? raw.allThreeLoaded : undefined,
+    settledByTimeout,
+    missedPackets,
+    kcpGapsSkipped,
+    kcpBacklogOverflows,
+    missingCategories,
+  }
+}
+
+function isIntegrityIncomplete(integrity: CaptureIntegrityInfo | null | undefined): boolean {
+  if (!integrity) return false
+  return integrity.complete === false
+    || Boolean(integrity.settledByTimeout)
+    || (integrity.missedPackets ?? 0) > 0
+    || (integrity.kcpGapsSkipped ?? 0) > 0
+    || (integrity.kcpBacklogOverflows ?? 0) > 0
+    || (integrity.missingCategories?.length ?? 0) > 0
+}
+
+function formatCaptureIntegrityReason(integrity: CaptureIntegrityInfo | null | undefined): string {
+  if (!integrity) return ""
+  const categoryLabels: Record<string, string> = {
+    driveDiscs: "驱动盘",
+    wEngines: "音擎",
+    agents: "角色",
+  }
+  const reasons: string[] = []
+  if (integrity.missingCategories?.length) {
+    const names = integrity.missingCategories.map(key => categoryLabels[key] ?? key).join("、")
+    reasons.push(`未完整收到${names}列表`)
+  }
+  if ((integrity.missedPackets ?? 0) > 0) {
+    reasons.push(`系统抓包缓冲区遗漏 ${integrity.missedPackets} 次数据包`)
+  }
+  if ((integrity.kcpGapsSkipped ?? 0) > 0) {
+    reasons.push(`网络流发生 ${integrity.kcpGapsSkipped} 次分片缺口跳过`)
+  }
+  if ((integrity.kcpBacklogOverflows ?? 0) > 0) {
+    reasons.push(`网络重组队列溢出 ${integrity.kcpBacklogOverflows} 次`)
+  }
+  if (integrity.settledByTimeout && reasons.length === 0) {
+    reasons.push("等待全部背包分类收齐超时，可能仅收到部分数据")
+  }
+  return reasons.join("；") || "抓包完整性校验未通过"
+}
+
 interface PendingCaptureSnapshotEntry {
   payload: any
   receipt: PacketCaptureReceiptInput
+  integrity: CaptureIntegrityInfo | null
   receivedAt: string
 }
 
@@ -253,6 +425,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     isWindowsPlatform: detectWindowsPlatform(),
 
     taskId: "",
+    externalCaptureTaskId: "",
     targetOwnerId: "",
     targetOwnerLabel: "",
     ensureProgressPercent: 0,
@@ -264,10 +437,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     packetCount: 0,
     listeningStartedAt: 0,
     lastPhase: "",
+    lastBackend: "",
     lastEngineDetail: "",
 
     pendingSnapshot: null as any,
     pendingReceipt: null as PacketCaptureReceiptInput | null,
+    pendingIntegrity: null as CaptureIntegrityInfo | null,
+    lastIntegrity: null as CaptureIntegrityInfo | null,
     previewPlan: null as any,
     lastSnapshotSeq: 0,
     lastConsumedSnapshotKey: "",
@@ -336,6 +512,12 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       return ""
     },
     previewWEngineCount: state => countWEngines(state.pendingSnapshot),
+    isExternalTabCapturing: state => Boolean(state.externalCaptureTaskId) && !ACTIVE_CAPTURE_STATUSES.has(state.status),
+    isPendingCaptureIncomplete: state => isIntegrityIncomplete(state.pendingIntegrity),
+    pendingIntegrityReason: state => formatCaptureIntegrityReason(state.pendingIntegrity),
+    effectiveOverwriteMode(state): PacketCaptureOverwriteMode {
+      return isIntegrityIncomplete(state.pendingIntegrity) ? "merge" : state.overwriteMode
+    },
     isOcrScanBusy(): boolean {
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
@@ -349,6 +531,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
   actions: {
     setPlatformOverrideForTest(isWindows: boolean) {
       this.isWindowsPlatform = isWindows
+    },
+    syncExternalTabClaim() {
+      const claim = readActiveOwnerClaim()
+      if (claim && claim.tabId !== getPacketCaptureTabId()) {
+        this.externalCaptureTaskId = claim.taskId
+      } else {
+        this.externalCaptureTaskId = ""
+      }
     },
     syncBridgeActiveFlag() {
       const inventoryStore = useInventoryStore()
@@ -500,11 +690,26 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
             : null
         const activePhase = String(activeTask?.phase ?? activeTask?.state ?? "").trim()
         const isActivePhase = ["preparing", "waiting_login", "capturing", "live"].includes(activePhase)
+        if (activeTask && activeTask.taskId && isActivePhase) {
+          const activeTaskId = String(activeTask.taskId)
+          if (activeTask.backend) {
+            this.lastBackend = String(activeTask.backend).trim()
+          }
+          if (isTaskOwnedByAnotherTab(activeTaskId)) {
+            this.externalCaptureTaskId = activeTaskId
+            return
+          }
+        }
         if (activeTask && activeTask.taskId && isActivePhase && this.status === "ready") {
           this.taskId = String(activeTask.taskId)
+          this.externalCaptureTaskId = ""
+          writeActiveOwnerClaim(this.taskId)
           this.mode = activeTask.mode === "live" ? "live" : "once"
           this.immediateTraffic = Boolean(activeTask.immediateTraffic)
           this.lastPhase = activePhase
+          if (activeTask.backend) {
+            this.lastBackend = String(activeTask.backend).trim()
+          }
           const activePackets = Number(activeTask.packetCount)
           this.packetCount = Number.isFinite(activePackets) && activePackets >= 0 ? Math.floor(activePackets) : 0
           this.listeningStartedAt = Date.now()
@@ -540,6 +745,9 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         const latestSnapshot = statusResult.latestSnapshot ?? captureInfo.latestSnapshot ?? null
         if (latestSnapshot && this.status === "ready" && !this.pendingSnapshot) {
           const latestTaskId = String(latestSnapshot?.captureTaskId ?? latestSnapshot?.taskId ?? "").trim()
+          if (latestTaskId && isTaskOwnedByAnotherTab(latestTaskId)) {
+            return
+          }
           const latestSeq = Number(latestSnapshot?.snapshotSeq ?? latestSnapshot?.seq ?? 0)
           const latestSha = String(latestSnapshot?.snapshotSha256 ?? latestSnapshot?.sha256 ?? "").trim().toLowerCase()
           const candidateKey = latestTaskId || latestSha
@@ -778,6 +986,15 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.applyCaptureFailure({ code: "capture_busy", phase: "capture" })
         return false
       }
+      this.syncExternalTabClaim()
+      if (this.externalCaptureTaskId) {
+        this.applyCaptureFailure({
+          code: "capture_busy",
+          phase: "capture",
+          message: "另一个计算器标签页正在进行抓包任务，请切回该标签页查看进度或取消后再试。",
+        })
+        return false
+      }
       if (this.manifestStatus === "updating" || this.manifestStatus === "disabled") {
         this.applyCaptureFailure({
           code: "capture_manifest_updating",
@@ -806,6 +1023,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.failure = null
       this.pendingSnapshot = null
       this.pendingReceipt = null
+      this.pendingIntegrity = null
+      this.lastIntegrity = null
       this.previewPlan = null
       this.liveLastError = ""
       this.lastImportSummary = null
@@ -826,6 +1045,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           region: this.region,
         })
         this.taskId = String(started?.taskId ?? `capture-${Date.now()}`)
+        this.externalCaptureTaskId = ""
+        writeActiveOwnerClaim(this.taskId)
         this.immediateTraffic = Boolean(started?.immediateTraffic)
         const startedPhase = String(started?.phase ?? started?.state ?? "").trim()
         this.lastPhase = startedPhase || "waiting_login"
@@ -872,6 +1093,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           // Ensure local state always resets cleanly even if Helper already stopped the task.
         }
       }
+      clearActiveOwnerClaim(currentTaskId)
       this.taskId = ""
       this.immediateTraffic = false
       this.receivedFirstList = false
@@ -883,10 +1105,28 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.setStatus(bridge.connected && this.supportsPacketCapture ? "ready" : "idle")
     },
     handleCaptureStatusEvent(data: any = {}) {
-      if (data?.taskId && this.taskId && String(data.taskId) !== this.taskId) {
+      const eventTaskId = String(data?.taskId ?? "").trim()
+      const nextPhase = String(data?.phase ?? data?.state ?? "").trim()
+      if (data?.backend) {
+        this.lastBackend = String(data.backend).trim()
+      }
+      if (eventTaskId && isTaskOwnedByAnotherTab(eventTaskId)) {
+        if (TERMINAL_CAPTURE_PHASES.has(nextPhase)) {
+          if (this.externalCaptureTaskId === eventTaskId) {
+            this.externalCaptureTaskId = ""
+          }
+        } else {
+          this.externalCaptureTaskId = eventTaskId
+        }
+        return
+      }
+      if (eventTaskId && this.taskId && eventTaskId !== this.taskId) {
         return
       }
       if (!this.isListening) return
+      if (this.taskId) {
+        writeActiveOwnerClaim(this.taskId)
+      }
 
       const prevStatus = this.status
       let immediateTrafficChanged = false
@@ -898,8 +1138,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       if (Number.isFinite(nextPacketCount) && nextPacketCount >= 0) {
         this.packetCount = Math.floor(nextPacketCount)
       }
+      const nextIntegrity = normalizeCaptureIntegrity(data?.integrity)
+      if (nextIntegrity) {
+        this.lastIntegrity = nextIntegrity
+      }
 
-      const nextPhase = String(data?.phase ?? data?.state ?? "").trim()
       if (nextPhase) {
         this.lastPhase = nextPhase
       }
@@ -949,11 +1192,19 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       }
     },
     handleCaptureErrorEvent(error: any = {}) {
-      if (error?.taskId && this.taskId && String(error.taskId) !== this.taskId) {
+      const eventTaskId = String(error?.taskId ?? "").trim()
+      if (eventTaskId && isTaskOwnedByAnotherTab(eventTaskId)) {
+        if (this.externalCaptureTaskId === eventTaskId) {
+          this.externalCaptureTaskId = ""
+        }
+        return
+      }
+      if (eventTaskId && this.taskId && eventTaskId !== this.taskId) {
         return
       }
       clearGuidanceTimer()
       clearFallbackTimeoutTimer()
+      clearActiveOwnerClaim(this.taskId || eventTaskId)
       this.guidanceKind = ""
       this.taskId = ""
       this.listeningStartedAt = 0
@@ -1002,16 +1253,33 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         ?? this.captureState?.installedVersion
         ?? "",
       ).trim()
+      const windowsBuild = Number(this.captureState?.windowsBuild ?? 0)
+      const backend = String(
+        this.lastBackend
+        || this.captureState?.activeTask?.backend
+        || "",
+      ).trim()
       const lines = [
         "ZZZ Calculator 抓包诊断信息",
         `时间: ${new Date().toISOString()}`,
         `助手版本: ${this.helperVersion || "未连接"} (协议 v${this.protocolVersion || 0})`,
         `抓包组件: ${engineVer || "未安装"} (清单状态: ${this.manifestStatus})`,
+        ...(Number.isFinite(windowsBuild) && windowsBuild > 0 ? [`系统版本: Windows Build ${windowsBuild}`] : []),
+        ...(backend ? [`抓包后端: ${backend}`] : []),
         `当前状态: ${this.status}${this.lastPhase ? ` / ${this.lastPhase}` : ""}`,
         `流量状态: immediateTraffic=${this.immediateTraffic ? "是" : "否"}, packetCount=${this.packetCount}`,
       ]
+      if (this.externalCaptureTaskId) {
+        lines.push(`外部标签页任务: ${this.externalCaptureTaskId}`)
+      }
       if (this.lastEngineDetail) {
         lines.push(`引擎状态详情: ${this.lastEngineDetail}`)
+      }
+      const diagIntegrity = this.pendingIntegrity ?? this.lastIntegrity
+      if (diagIntegrity) {
+        lines.push(
+          `抓包完整度: complete=${diagIntegrity.complete ? "是" : "否"}, missed=${diagIntegrity.missedPackets ?? 0}, kcpGaps=${diagIntegrity.kcpGapsSkipped ?? 0}, timeout=${diagIntegrity.settledByTimeout ? "是" : "否"}`,
+        )
       }
       if (this.failure) {
         lines.push(`错误代码: ${this.failure.code}`)
@@ -1030,6 +1298,12 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     },
     async handleCaptureSnapshot(event: any = {}, options: { forcePreview?: boolean } = {}) {
       const eventTaskId = String(event?.captureTaskId ?? event?.taskId ?? this.taskId ?? "").trim()
+      if (!options.forcePreview && eventTaskId && isTaskOwnedByAnotherTab(eventTaskId)) {
+        if (TERMINAL_CAPTURE_PHASES.has(String(event?.phase ?? "").trim()) && this.externalCaptureTaskId === eventTaskId) {
+          this.externalCaptureTaskId = ""
+        }
+        return
+      }
       if (this.taskId && eventTaskId && eventTaskId !== this.taskId) {
         return
       }
@@ -1072,9 +1346,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         exportedAt: normalizedSnapshot.exportedAt ?? null,
       }
 
+      const integrity = normalizeCaptureIntegrity(event?.integrity) ?? this.lastIntegrity
       const entry: PendingCaptureSnapshotEntry = {
         payload: normalizedSnapshot,
         receipt,
+        integrity,
         receivedAt: new Date().toISOString(),
       }
 
@@ -1086,6 +1362,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
 
       this.pendingSnapshot = normalizedSnapshot
       this.pendingReceipt = receipt
+      this.pendingIntegrity = integrity
       this.taskId = ""
       await this.buildPreviewPlan()
     },
@@ -1097,6 +1374,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         await catalogStore.load()
       }
       const targetOwnerId = this.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
+      const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
       this.failure = null
       try {
         const plan = await planAccountSnapshotImport({
@@ -1105,7 +1383,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           ownerId: targetOwnerId,
           selectedAgentIds: this.scope === "discs_only" ? [] : null,
           includeDriveDiscs: true,
-          removeMissing: this.overwriteMode === "overwrite",
+          removeMissing: allowRemoveMissing,
           requireCurrentOwner: false,
           captureReceipt: this.pendingReceipt,
         })
@@ -1186,9 +1464,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           importedAt: new Date().toISOString(),
         }
         this.lastConsumedSnapshotKey = snapshotConsumptionKey(receipt)
+        clearActiveOwnerClaim(receipt?.captureTaskId ?? "")
         this.previewPlan = null
         this.pendingSnapshot = null
         this.pendingReceipt = null
+        this.pendingIntegrity = null
 
         await this.refreshStoresAfterCommit()
         this.statusMessage = committed?.idempotent
@@ -1209,9 +1489,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     },
     discardPreview() {
       this.lastConsumedSnapshotKey = snapshotConsumptionKey(this.pendingReceipt)
+      clearActiveOwnerClaim(this.pendingReceipt?.captureTaskId ?? "")
       this.previewPlan = null
       this.pendingSnapshot = null
       this.pendingReceipt = null
+      this.pendingIntegrity = null
       this.failure = null
       this.statusMessage = "已取消本次导入。"
       this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
@@ -1244,13 +1526,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         await catalogStore.load()
       }
       try {
+        const allowLiveRemoveMissing = !isIntegrityIncomplete(entry.integrity) && this.overwriteMode === "overwrite"
         const plan = await planAccountSnapshotImport({
           input: entry.payload,
           catalog: catalogStore.catalog,
           ownerId: this.targetOwnerId,
           selectedAgentIds: this.scope === "discs_only" ? [] : null,
           includeDriveDiscs: true,
-          removeMissing: this.overwriteMode === "overwrite",
+          removeMissing: allowLiveRemoveMissing,
           requireCurrentOwner: true,
           captureReceipt: entry.receipt,
         })
@@ -1303,6 +1586,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       liveQueue = []
       liveQueueRunning = false
       clearSavedPreferences()
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+        }
+      } catch {
+        // Ignore storage errors in test cleanup.
+      }
       const inventoryStore = useInventoryStore()
       setPacketCaptureActiveForBridge(inventoryStore.ensureScannerBridge(), false)
       this.$reset()

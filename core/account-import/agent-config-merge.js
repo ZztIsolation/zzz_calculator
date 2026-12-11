@@ -1,5 +1,15 @@
 function clone(value) {
-  return JSON.parse(JSON.stringify(value ?? null))
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value ?? null
+  }
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(value)
+    } catch {
+      // Fall back to JSON clone for reactive Proxies or non-cloneable wrappers.
+    }
+  }
+  return JSON.parse(JSON.stringify(value))
 }
 
 function sameValue(left, right) {
@@ -151,6 +161,36 @@ export function mergeImportedAgentConfig(currentConfig, agent, driveResult = nul
         after: `${sourceLabel} ${slotCount(nextManualIds)}/6${clearedSlots.length ? `（清空 ${clearedSlots.join("、")} 号位）` : ""}`,
         clearedSlots,
       })
+    }
+    if (driveResult.changed) {
+      changes.push({
+        field: "driveDiscLoadout",
+        label: "已装备驱动盘",
+        before: driveResult.before,
+        after: driveResult.after,
+      })
+    }
+  } else if (driveResult?.cleared) {
+    const selectedMatched = current.selectedLoadoutId === driveResult.loadoutId
+    const legacyMatched = Object.prototype.hasOwnProperty.call(current, "loadoutId")
+      && current.loadoutId === driveResult.loadoutId
+    if (selectedMatched) {
+      next.selectedLoadoutId = null
+    }
+    if (legacyMatched) {
+      next.loadoutId = null
+    }
+    if (selectedMatched || legacyMatched) {
+      const currentManualIds = cleanIdsBySlot(configuredManualDriveDiscIdsBySlot(current))
+      if (slotCount(currentManualIds) > 0) {
+        next.manualDriveDiscIdsBySlot = {}
+        if (Object.prototype.hasOwnProperty.call(current, "manualDriveDiscsBySlot")) {
+          next.manualDriveDiscsBySlot = {}
+        }
+        if (Object.prototype.hasOwnProperty.call(current, "driveDiscIdsBySlot")) {
+          next.driveDiscIdsBySlot = {}
+        }
+      }
     }
     if (driveResult.changed) {
       changes.push({

@@ -1233,4 +1233,103 @@ assert.deepEqual(restoredYao.snapshot.wEngine, { id: "zzz_wiki_1107", name: "玲
 assert.equal(restoredYao.snapshot.driveDiscCount, 4)
 assert.equal(roundTripTeammatePlan.nextBuildSelection.byOwner.default.byAgent.yaojiayin, undefined)
 
+// 13. Unequipping all drive discs clears stale snapshot-loadout and equippedBy (both explicit {} and packet-capture omitted equipped)
+const unequipSoldierPayload = {
+  format: ACCOUNT_SNAPSHOT_FORMAT,
+  version: ACCOUNT_SNAPSHOT_VERSION,
+  exportedAt: "2026-12-06T16:00:00.000Z",
+  source: { name: "external-exporter", kind: "exporter" },
+  driveDiscs: [
+    {
+      id: "disc-s11-1",
+      uid: "51001",
+      equipmentId: 34241,
+      level: 15,
+      mainStat: { propertyId: 11103, value: 2200 },
+      subStats: [{ propertyId: 20103, value: 4.8 }],
+    },
+  ],
+  agents: [
+    {
+      agentId: 1041,
+      level: 60,
+      mindscape: 1,
+      equipped: { driveDiscRefs: { "1": "disc-s11-1" } },
+    },
+  ],
+}
+const equippedSoldierPlan = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "soldier_11", byAgent: {} } } },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "soldier_11", byAgent: {} } } },
+  ownerId: "default",
+  input: unequipSoldierPayload,
+  catalog,
+  importedAt: "2026-12-06T16:01:00.000Z",
+})
+assert.ok(equippedSoldierPlan.nextStore.driveDiscLoadouts.some(l => l.id === snapshotLoadoutId("default", "soldier_11")))
+assert.equal(equippedSoldierPlan.nextStore.driveDiscs[0].equippedBy, "soldier_11")
+assert.equal(equippedSoldierPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.selectedLoadoutId, snapshotLoadoutId("default", "soldier_11"))
+
+// Partial non-capture JSON omitting `equipped` preserves existing loadout
+const partialOmitEquippedPlan = buildAccountSnapshotImportPlan({
+  store: equippedSoldierPlan.nextStore,
+  buildSelection: equippedSoldierPlan.nextBuildSelection,
+  legacySelection: equippedSoldierPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    source: { name: "manual-json", kind: "exporter" },
+    agents: [{ agentId: 1041, mindscape: 2 }],
+  },
+  catalog,
+  importedAt: "2026-12-06T16:02:00.000Z",
+})
+assert.ok(partialOmitEquippedPlan.nextStore.driveDiscLoadouts.some(l => l.id === snapshotLoadoutId("default", "soldier_11")), "partial exporter omitting equipped must preserve loadout")
+assert.equal(partialOmitEquippedPlan.nextStore.driveDiscs[0].equippedBy, "soldier_11")
+
+// Explicit empty driveDiscRefs: {} clears stale loadout, equippedBy, and selectedLoadoutId
+const explicitUnequipPlan = buildAccountSnapshotImportPlan({
+  store: equippedSoldierPlan.nextStore,
+  buildSelection: equippedSoldierPlan.nextBuildSelection,
+  legacySelection: equippedSoldierPlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    ...unequipSoldierPayload,
+    agents: [{ agentId: 1041, level: 60, mindscape: 1, equipped: { driveDiscRefs: {} } }],
+  },
+  catalog,
+  importedAt: "2026-12-06T16:03:00.000Z",
+})
+assert.equal(explicitUnequipPlan.nextStore.driveDiscLoadouts.some(l => l.id === snapshotLoadoutId("default", "soldier_11")), false, "unequipping all discs must delete stale snapshot-loadout")
+assert.equal(explicitUnequipPlan.nextStore.driveDiscs[0].equippedBy, null, "unequipping all discs must clear disc.equippedBy")
+assert.equal(explicitUnequipPlan.nextBuildSelection.byOwner.default.byAgent.soldier_11.selectedLoadoutId, null, "unequipping all discs must clear deleted snapshot-loadout selection")
+
+// Packet-capture snapshot omitting `equipped` for a teammate-only agent who unequipped all discs also clears stale loadout & equippedBy
+const teammateUnequippedCapture = buildAccountSnapshotImportPlan({
+  store: teammatePlan.nextStore,
+  buildSelection: teammatePlan.nextBuildSelection,
+  legacySelection: teammatePlan.nextLegacySelection,
+  ownerId: "default",
+  input: {
+    ...teammateCapturePayload,
+    agents: [
+      {
+        agentId: 1311,
+        level: 60,
+        mindscape: 2,
+        coreSkill: "F",
+        skills: { basic: 7, dodge: 7, assist: 11, special: 12, chain: 11 },
+      },
+    ],
+  },
+  catalog,
+  importedAt: "2026-12-06T16:04:00.000Z",
+})
+assert.equal(teammateUnequippedCapture.nextStore.driveDiscLoadouts.some(l => l.id === snapshotLoadoutId("default", "yaojiayin")), false, "packet-capture unequipped teammate must delete stale snapshot-loadout")
+assert.equal(teammateUnequippedCapture.nextStore.driveDiscs.every(d => d.equippedBy === null), true, "packet-capture unequipped teammate must clear equippedBy on all discs")
+assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.yaojiayin.snapshot.selectedLoadoutId, null)
+assert.equal(accountSnapshotImportHistoryForOwner(teammateUnequippedCapture.nextStore, "default").byAgent.yaojiayin.snapshot.driveDiscCount, 0)
+
 console.log(`account-snapshot-import.test.js: all assertions passed (2000-disc reconcile: ${perfElapsedMs.toFixed(1)}ms)`)

@@ -10,6 +10,7 @@ import {
   CAPTURE_CLIENT_FALLBACK_TIMEOUT_MS,
   IMMEDIATE_TRAFFIC_GUIDANCE_DELAY_MS,
   NO_TRAFFIC_TIMEOUT_GUIDANCE_DELAY_MS,
+  PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY,
   usePacketCaptureStore,
 } from "@/stores/packet-capture"
 
@@ -667,5 +668,125 @@ describe("usePacketCaptureStore", () => {
     })
     expect(captureStore.guidanceKind).toBe("")
     expect(captureStore.statusMessage).toContain("新登录")
+  })
+
+  it("locks overwrite mode to safe merge when capture integrity reports packet loss or timeout", async () => {
+    const captureStore = usePacketCaptureStore()
+    memory.store.driveDiscs = [
+      {
+        id: "existing-disc-1",
+        ownerId: "default",
+        setId: "woodpecker_electro",
+        setName: "啄木鸟电音",
+        partition: 1,
+        rarity: "S",
+        level: 15,
+        maxLevel: 15,
+        mainStat: { stat: "hpFlat", value: 2200, mode: "flat", label: "生命值" },
+        subStats: [{ stat: "critRate", value: 4.8, mode: "pct", label: "暴击率" }],
+      },
+    ]
+    captureStore.overwriteMode = "overwrite"
+
+    await captureStore.handleCaptureSnapshot({
+      taskId: "cap-incomplete-1",
+      snapshotSeq: 1,
+      integrity: {
+        complete: false,
+        allThreeLoaded: false,
+        settledByTimeout: true,
+        missedPackets: 4,
+        kcpGapsSkipped: 1,
+        kcpBacklogOverflows: 0,
+        missingCategories: ["agents"],
+      },
+      snapshot: {
+        format: ACCOUNT_SNAPSHOT_FORMAT,
+        version: ACCOUNT_SNAPSHOT_VERSION,
+        driveDiscs: [
+          {
+            id: "new-disc-1",
+            uid: "70001",
+            equipmentId: 34241,
+            level: 15,
+            mainStat: { propertyId: 11103, value: 2200 },
+            subStats: [{ propertyId: 20103, value: 4.8 }],
+          },
+        ],
+        agents: [],
+      },
+    })
+
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.isPendingCaptureIncomplete).toBe(true)
+    expect(captureStore.effectiveOverwriteMode).toBe("merge")
+    expect(captureStore.pendingIntegrityReason).toContain("角色")
+    expect(captureStore.pendingIntegrityReason).toContain("遗漏 4 次")
+    expect(captureStore.pendingIntegrityReason).toContain("1 次")
+    // Existing disc must NOT be marked for removal despite user preference "overwrite"
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.removed).toBe(0)
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.added).toBe(1)
+
+    const diag = captureStore.buildDiagnosticSummary()
+    expect(diag).toContain("抓包完整度: complete=否")
+    expect(diag).toContain("missed=4")
+    expect(diag).toContain("kcpGaps=1")
+  })
+
+  it("isolates capture status and snapshot broadcasts owned by another browser tab and includes Windows build/backend in diagnostics", async () => {
+    const inventoryStore = useInventoryStore()
+    const captureStore = usePacketCaptureStore()
+    const { bridge } = attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+    captureStore.bindCaptureEvents()
+    captureStore.captureState = {
+      installedVersion: "1.0.3",
+      windowsBuild: 26300,
+    }
+    captureStore.setStatus("ready")
+
+    // Another browser tab owns task-foreign-1
+    localStorage.setItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY, JSON.stringify({
+      taskId: "task-foreign-1",
+      tabId: "other-browser-tab-id",
+      updatedAt: Date.now(),
+    }))
+
+    bridge._handleMessage({
+      cmd: "capture_status",
+      data: {
+        taskId: "task-foreign-1",
+        phase: "waiting_login",
+        backend: "pktmon",
+        packetCount: 18,
+      },
+    })
+    expect(captureStore.status).toBe("ready")
+    expect(captureStore.isExternalTabCapturing).toBe(true)
+    expect(captureStore.externalCaptureTaskId).toBe("task-foreign-1")
+
+    // Snapshot broadcast for foreign tab must NOT hijack this tab into preview
+    await captureStore.handleCaptureSnapshot({
+      taskId: "task-foreign-1",
+      phase: "succeeded",
+      snapshotSeq: 1,
+      snapshot: {
+        format: ACCOUNT_SNAPSHOT_FORMAT,
+        version: ACCOUNT_SNAPSHOT_VERSION,
+        driveDiscs: [],
+        agents: [],
+      },
+    })
+    expect(captureStore.status).toBe("ready")
+    expect(captureStore.pendingSnapshot).toBeNull()
+    expect(captureStore.externalCaptureTaskId).toBe("")
+
+    const diag = captureStore.buildDiagnosticSummary()
+    expect(diag).toContain("系统版本: Windows Build 26300")
+    expect(diag).toContain("抓包后端: pktmon")
   })
 })

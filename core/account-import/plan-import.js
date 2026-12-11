@@ -19,7 +19,17 @@ import { mapAccountSnapshotToCatalog } from "./map-snapshot.js"
 import { parseAccountSnapshot } from "./schema.js"
 
 function clone(value) {
-  return JSON.parse(JSON.stringify(value ?? null))
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value ?? null
+  }
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(value)
+    } catch {
+      // Fall back to JSON clone for reactive Proxies or non-cloneable wrappers.
+    }
+  }
+  return JSON.parse(JSON.stringify(value))
 }
 
 function sameValue(left, right) {
@@ -206,7 +216,7 @@ export function mergeTeammateImportHistories(enkaByAgent = {}, snapshotByAgent =
 }
 
 function buildAgentHistorySnapshot(agent, driveResult, existingSnapshot, loadoutById) {
-  const hasExplicitDiscRefs = agent.driveDiscRefs != null
+  const hasExplicitDiscRefs = agent.driveDiscRefs != null || Boolean(driveResult?.cleared)
   const preservedLoadoutId = !hasExplicitDiscRefs
     && existingSnapshot?.selectedLoadoutId
     && loadoutById.has(String(existingSnapshot.selectedLoadoutId))
@@ -218,9 +228,11 @@ function buildAgentHistorySnapshot(agent, driveResult, existingSnapshot, loadout
   const driveDiscCount = driveResult?.hasUsableLoadout
     ? Object.keys(driveResult.driveDiscIdsBySlot ?? {}).length
     : (preservedLoadoutId ? Number(existingSnapshot?.driveDiscCount ?? 0) : 0)
-  const driveDiscSourceCount = hasExplicitDiscRefs
-    ? Object.keys(agent.driveDiscRefs).length
-    : (existingSnapshot?.driveDiscSourceCount ?? null)
+  const driveDiscSourceCount = driveResult?.cleared
+    ? 0
+    : hasExplicitDiscRefs
+      ? Object.keys(agent.driveDiscRefs ?? {}).length
+      : (existingSnapshot?.driveDiscSourceCount ?? null)
 
   return normalizeSnapshotHistoryPayload({
     ...(agent.agentLevel != null ? { agentLevel: agent.agentLevel } : {}),
@@ -780,10 +792,15 @@ export function buildAccountSnapshotImportPlan({
 
   for (const agent of activeAgents) {
     let driveResult = null
-    if (agent.driveDiscRefs != null) {
+    // Reconcile equipped drive discs when the snapshot explicitly provides
+    // `driveDiscRefs` (including `{}` for "unequipped all") or comes from a
+    // full packet capture with driveDiscs where omitted `equipped` means 0 discs.
+    const shouldReconcileDiscEquipment = agent.driveDiscRefs != null
+      || (shouldImportDriveDiscs && mapped.source?.kind === "packet-capture")
+    if (shouldReconcileDiscEquipment) {
       const resolvedSlots = {}
       const missingRefs = []
-      for (const [slot, ref] of Object.entries(agent.driveDiscRefs)) {
+      for (const [slot, ref] of Object.entries(agent.driveDiscRefs ?? {})) {
         const storedId = shouldImportDriveDiscs
           ? refToStoredDiscId.get(ref)
           : (ownerDiscById.has(ref) ? ref : null)
@@ -861,6 +878,44 @@ export function buildAccountSnapshotImportPlan({
           changed: loadoutChanged,
           before: summarizeLoadoutSlots(previousSlots),
           after: summarizeLoadoutSlots(resolvedSlots),
+        }
+      } else if (missingRefs.length === 0) {
+        // Agent explicitly wears zero drive discs in this snapshot: clear stale
+        // `equippedBy` pointers and remove the stale auto-generated snapshot loadout.
+        const previousSlots = existingLoadout?.driveDiscIdsBySlot ?? {}
+        let clearedDiscCount = 0
+        const previouslyEquipped = discsEquippedByAgent.get(agent.agentId)
+        if (previouslyEquipped && previouslyEquipped.size > 0) {
+          for (const disc of [...previouslyEquipped]) {
+            disc.equippedBy = null
+            disc.updatedAt = importedAt
+            previouslyEquipped.delete(disc)
+            clearedDiscCount += 1
+          }
+        }
+        const removedLoadout = Boolean(existingLoadout && loadoutById.delete(loadoutId))
+        if (removedLoadout || clearedDiscCount > 0) {
+          driveResult = {
+            hasUsableLoadout: false,
+            cleared: true,
+            loadoutId,
+            driveDiscIdsBySlot: {},
+            changed: true,
+            before: removedLoadout
+              ? summarizeLoadoutSlots(previousSlots)
+              : `${clearedDiscCount}/6 个驱动盘`,
+            after: "未装备",
+          }
+        } else if (agent.driveDiscRefs != null) {
+          driveResult = {
+            hasUsableLoadout: false,
+            cleared: true,
+            loadoutId,
+            driveDiscIdsBySlot: {},
+            changed: false,
+            before: "未装备",
+            after: "未装备",
+          }
         }
       }
     }
