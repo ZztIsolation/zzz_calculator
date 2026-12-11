@@ -1,16 +1,28 @@
 {
   "schemaVersion": 1,
   "launcherMinVersion": "1.4.0",
-  "engineVersion": "1.0.0",
+  "engineVersion": "1.0.3",
   "supportedGameVersion": "3.4",
-  "status": "updating",
-  "statusMessage": "抓包组件正在准备受控发布包，目前处于暗发占位阶段，请暂使用屏幕扫描（OCR）。",
+  "status": "ready",
+  "statusMessage": "",
+  "ports": [20501],
   "support": {
     "os": "windows",
     "architectures": ["x64"],
     "minWindowsBuild": 19041
   },
-  "package": null,
+  "package": {
+    "id": "win-x64",
+    "entry": "zzz-capture-engine.exe",
+    "packageUrls": [
+      "https://download.zzzcaculator.top/downloads/zzz-scanner/capture/1.0.3/zzz-capture-engine-1.0.3-win-x64.zip",
+      "https://zzzcaculator.top/downloads/zzz-scanner/capture/1.0.3/zzz-capture-engine-1.0.3-win-x64.zip",
+      "https://github.com/ZztIsolation/zzz_packet_capture_0delay/releases/download/v1.0.3/zzz-capture-engine-1.0.3-win-x64.zip"
+    ],
+    "sha256": "e927e21db3e688515f1069f87e6c896aa264048b07322c162f19f150749c8369",
+    "size": 2046377,
+    "expandedSize": 6107543
+  },
   "datamine": null,
   "nap": null
 }

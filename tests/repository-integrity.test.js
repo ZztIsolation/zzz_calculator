@@ -91,8 +91,8 @@ assert.equal(
     "7b353333423e6c5bab5a7e734625da16a5adfd79e8eaf8953a5a632339ffed0d",
 )
 assert.equal(helperManifest.schemaVersion, 1)
-assert.equal(helperManifest.version, "1.3.1")
-assert.equal(helperManifest.packageUrls[0], "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.3.1/ZZZ-Scanner-Helper.exe")
+assert.equal(helperManifest.version, "1.4.0")
+assert.equal(helperManifest.packageUrls[0], "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.4.0/ZZZ-Scanner-Helper.exe")
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://zzzcaculator.top/downloads/")))
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://github.com/")))
 assert.match(helperManifest.sha256, /^[a-f0-9]{64}$/)

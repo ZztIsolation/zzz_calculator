@@ -53,7 +53,7 @@ function assertScannerPackageManifest() {
     assert.equal(manifest.launcherMinVersion, "1.3.1")
     assert.equal(manifest.scannerVersion, "1.0.53")
     assert.equal(helperManifest.schemaVersion, 1)
-    assert.equal(helperManifest.version, "1.3.1")
+    assert.equal(helperManifest.version, "1.4.0")
     assert.equal(manifest.support.minWindowsBuild, 17763)
     assert.deepEqual(manifest.support.architectures, ["x64"])
     assert.deepEqual(manifest.packages.map(packageInfo => packageInfo.id), ["win-x64-fdd", "win-x64-self-contained"])
