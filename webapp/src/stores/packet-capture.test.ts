@@ -178,6 +178,8 @@ describe("usePacketCaptureStore", () => {
         owners: clone(memory.store.owners),
       },
     })
+    // Default test platform to Windows so Linux CI runners test Windows-only manifest reasons deterministically.
+    usePacketCaptureStore(pinia).setPlatformOverrideForTest(true)
   })
 
   afterEach(() => {
