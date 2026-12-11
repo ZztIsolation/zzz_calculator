@@ -12,6 +12,28 @@ export const useCatalogStore = defineStore("catalog", {
   }),
   getters: {
     agents: state => state.meta?.agents ?? [],
+    teammates: state => state.meta?.displayTeammateCombatBuffGroups
+      ?? state.meta?.teammateCombatBuffGroups
+      ?? state.catalog?.displayTeammateCombatBuffGroups
+      ?? state.catalog?.teammateCombatBuffGroups
+      ?? [],
+    knownAgents: state => {
+      const agents = state.meta?.agents ?? []
+      const byId = new Set(agents.map((item: any) => String(item?.id ?? "")))
+      const teammates = (
+        state.meta?.displayTeammateCombatBuffGroups
+        ?? state.meta?.teammateCombatBuffGroups
+        ?? state.catalog?.displayTeammateCombatBuffGroups
+        ?? state.catalog?.teammateCombatBuffGroups
+        ?? []
+      )
+        .filter((item: any) => item?.id && !byId.has(String(item.id)))
+        .map((item: any) => ({
+          ...item,
+          teammateOnly: true,
+        }))
+      return [...agents, ...teammates]
+    },
     defaultAgentId: state => String(state.meta?.defaultAgentId ?? state.catalog?.defaultAgentId ?? "").trim() || null,
     displayAgents: state => {
       const agents = state.meta?.displayAgents ?? state.catalog?.displayAgents ?? state.meta?.agents ?? []

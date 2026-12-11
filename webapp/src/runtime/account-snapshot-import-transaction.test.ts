@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { buildGameIdIndex } from "@core/game-id-mapping.js"
-import { ACCOUNT_SNAPSHOT_FORMAT, ACCOUNT_SNAPSHOT_VERSION } from "@core/account-import/index.js"
+import {
+  ACCOUNT_SNAPSHOT_FORMAT,
+  ACCOUNT_SNAPSHOT_VERSION,
+  accountSnapshotImportHistoryForOwner,
+} from "@core/account-import/index.js"
 import { pendingDriveDiscImportJournal } from "@core/drive-disc-import/transaction-plan.js"
 
 const memory = vi.hoisted(() => ({
@@ -43,6 +47,7 @@ vi.mock("@runtime/build-storage", () => ({
 
 import {
   applyAccountSnapshotImportPlan,
+  computeSnapshotSha256,
   exportCurrentAccountSnapshot,
   planAccountSnapshotImport,
 } from "@runtime/account-snapshot-import-transaction"
@@ -65,15 +70,25 @@ const mockCatalog: any = {
   ],
   wEngines: [
     { id: "hailfall_star_palace", name: { zhCN: "霰落星殿" }, modification: { minLevel: 1, maxLevel: 5 } },
+    { id: "zzz_wiki_1107", name: { zhCN: "玲珑妆匣" }, modification: { minLevel: 1, maxLevel: 5 } },
   ],
   displayWEngines: [
     { id: "hailfall_star_palace", name: { zhCN: "霰落星殿" }, modification: { minLevel: 1, maxLevel: 5 } },
+    { id: "zzz_wiki_1107", name: { zhCN: "玲珑妆匣" }, modification: { minLevel: 1, maxLevel: 5 } },
+  ],
+  teammateCombatBuffGroups: [
+    { id: "yaojiayin", name: { zhCN: "耀嘉音" }, buffs: [] },
+  ],
+  displayTeammateCombatBuffGroups: [
+    { id: "yaojiayin", name: { zhCN: "耀嘉音" }, buffs: [] },
   ],
   driveDiscSets: [
     { id: "zzz_wiki_2121", name: { zhCN: "荆棘玫瑰" } },
+    { id: "zzz_wiki_1001", name: { zhCN: "静听嘉音" } },
   ],
   displayDriveDiscSets: [
     { id: "zzz_wiki_2121", name: { zhCN: "荆棘玫瑰" } },
+    { id: "zzz_wiki_1001", name: { zhCN: "静听嘉音" } },
   ],
   statRules: {
     driveDisc: { sRankSubStatBaseStep: { critRate: 2.4, critDmg: 4.8 } },
@@ -81,8 +96,14 @@ const mockCatalog: any = {
 }
 mockCatalog.gameIdIndex = buildGameIdIndex({
   agents: { "1041": { id: "soldier_11", name: "11号" }, "1091": { id: "hoshimi_miyabi", name: "星见雅" } },
-  wEngines: { "14109": { id: "hailfall_star_palace", name: "霰落星殿" } },
-  driveDiscSuits: { "34200": { id: "zzz_wiki_2121", name: "荆棘玫瑰" } },
+  wEngines: {
+    "14109": { id: "hailfall_star_palace", name: "霰落星殿" },
+    "14131": { id: "zzz_wiki_1107", name: "玲珑妆匣" },
+  },
+  driveDiscSuits: {
+    "34200": { id: "zzz_wiki_2121", name: "荆棘玫瑰" },
+    "32800": { id: "zzz_wiki_1001", name: "静听嘉音" },
+  },
 }, mockCatalog)
 
 const sampleSnapshot = {
@@ -277,5 +298,177 @@ describe("account-snapshot-import-transaction", () => {
     await applyAccountSnapshotImportPlan(reimportPlan)
     expect(memory.buildSelection.byOwner.default.byAgent.soldier_11.potentialLevel).toBe(4)
     expect(memory.buildSelection.byOwner.default.byAgent.soldier_11.cinemaLevel).toBe(3)
+  })
+
+  it("enforces idempotent capture receipts across duplicate submits and page reloads without re-writing storage", async () => {
+    const sha256 = await computeSnapshotSha256(sampleSnapshot)
+    const captureReceipt = {
+      captureTaskId: "cap-task-01",
+      snapshotSeq: 1,
+      snapshotSha256: sha256,
+    }
+    const timestampedSnapshot = {
+      ...sampleSnapshot,
+      exportedAt: "2026-12-09T12:00:00.000Z",
+    }
+
+    const plan = await planAccountSnapshotImport({
+      input: timestampedSnapshot,
+      catalog: mockCatalog,
+      requireCurrentOwner: true,
+      captureReceipt,
+      now: new Date("2026-12-09T12:00:05.000Z"),
+    })
+    const firstCommit = await applyAccountSnapshotImportPlan(plan)
+    expect(firstCommit.isNoop).toBe(false)
+    expect(firstCommit.idempotent).toBe(false)
+    expect(firstCommit.receipt).toMatchObject({
+      captureTaskId: "cap-task-01",
+      snapshotSeq: 1,
+      snapshotSha256: sha256,
+    })
+
+    const saveCountAfterFirst = memory.storeSaveCall
+
+    // Duplicate click / reconnect re-submitting the exact same frozen plan
+    const duplicateCommit = await applyAccountSnapshotImportPlan(plan)
+    expect(duplicateCommit.isNoop).toBe(true)
+    expect(duplicateCommit.idempotent).toBe(true)
+    expect(memory.storeSaveCall).toBe(saveCountAfterFirst)
+
+    // Simulated reload: re-plan + apply with the same taskId + seq + sha256
+    const reloadedPlan = await planAccountSnapshotImport({
+      input: timestampedSnapshot,
+      catalog: mockCatalog,
+      requireCurrentOwner: true,
+      captureReceipt,
+    })
+    expect(reloadedPlan.idempotentReplay).toBe(true)
+    const reloadedCommit = await applyAccountSnapshotImportPlan(reloadedPlan)
+    expect(reloadedCommit.isNoop).toBe(true)
+    expect(reloadedCommit.idempotent).toBe(true)
+    expect(memory.storeSaveCall).toBe(saveCountAfterFirst)
+
+    // Transactional undo still works cleanly after a capture-receipt commit
+    const undoPlan = await previewLastDriveDiscImportUndo(ownerId)
+    await commitDriveDiscImportPlan(undoPlan)
+    expect(memory.store.driveDiscs).toHaveLength(0)
+  })
+
+  it("rejects capture receipt digest mismatch for the same captureTaskId and snapshotSeq", async () => {
+    const firstReceipt = {
+      captureTaskId: "cap-task-02",
+      snapshotSeq: 3,
+      snapshotSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    }
+    const plan = await planAccountSnapshotImport({
+      input: sampleSnapshot,
+      catalog: mockCatalog,
+      captureReceipt: firstReceipt,
+    })
+    await applyAccountSnapshotImportPlan(plan)
+
+    const tamperedReceipt = {
+      captureTaskId: "cap-task-02",
+      snapshotSeq: 3,
+      snapshotSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    }
+
+    await expect(planAccountSnapshotImport({
+      input: sampleSnapshot,
+      catalog: mockCatalog,
+      captureReceipt: tamperedReceipt,
+    })).rejects.toMatchObject({ code: "CAPTURE_RECEIPT_DIGEST_MISMATCH" })
+
+    await expect(applyAccountSnapshotImportPlan(plan, {
+      captureReceipt: tamperedReceipt,
+    })).rejects.toMatchObject({ code: "CAPTURE_RECEIPT_DIGEST_MISMATCH" })
+  })
+
+  it("validates owner existence and currentOwnerId inside the lock when requireCurrentOwner is true", async () => {
+    memory.store.owners.push({ id: "alt", label: "小号" })
+
+    const plan = await planAccountSnapshotImport({
+      input: sampleSnapshot,
+      catalog: mockCatalog,
+      ownerId: "default",
+      requireCurrentOwner: true,
+    })
+
+    // User switches current account before commit completes
+    memory.store.currentOwnerId = "alt"
+    await expect(applyAccountSnapshotImportPlan(plan)).rejects.toMatchObject({
+      code: "CURRENT_OWNER_MISMATCH",
+    })
+    expect(memory.store.driveDiscs).toHaveLength(0)
+
+    // Target account is deleted before commit completes
+    memory.store.owners = [{ id: "alt", label: "小号" }]
+    await expect(applyAccountSnapshotImportPlan(plan)).rejects.toMatchObject({
+      code: "TARGET_OWNER_MISSING",
+    })
+    expect(memory.store.driveDiscs).toHaveLength(0)
+  })
+
+  it("commits and atomically rolls back teammate-only history and loadouts on undo", async () => {
+    const teammateSnapshot = {
+      format: ACCOUNT_SNAPSHOT_FORMAT,
+      version: ACCOUNT_SNAPSHOT_VERSION,
+      exportedAt: "2026-12-06T15:00:00.000Z",
+      source: { name: "zzz-packet-capture", version: "1.0.2", kind: "packet-capture" },
+      driveDiscs: [1, 2, 3, 4].map(slot => ({
+        id: `y-${slot}`,
+        uid: `7700${slot}`,
+        equipmentId: 32840 + slot,
+        level: 15,
+        mainStat: { propertyId: 11103, value: 2200 },
+        subStats: [{ propertyId: 20103, value: 4.8 }],
+      })),
+      agents: [
+        {
+          agentId: 1311,
+          level: 60,
+          mindscape: 2,
+          coreSkill: "F",
+          skills: { special: 12 },
+          equipped: {
+            wEngine: { wEngineId: 14131, level: 60, phase: 2 },
+            driveDiscRefs: { "1": "y-1", "2": "y-2", "3": "y-3", "4": "y-4" },
+          },
+        },
+      ],
+    }
+
+    const plan = await planAccountSnapshotImport({
+      input: teammateSnapshot,
+      catalog: mockCatalog,
+      ownerId,
+    })
+    await applyAccountSnapshotImportPlan(plan)
+
+    expect(accountSnapshotImportHistoryForOwner(memory.store, ownerId).byAgent.yaojiayin?.snapshot.cinemaLevel).toBe(2)
+    expect(memory.store.driveDiscLoadouts.some((l: any) => l.agentId === "yaojiayin")).toBe(true)
+    expect(memory.buildSelection.byOwner[ownerId].byAgent.yaojiayin).toBeUndefined()
+
+    const exported = await exportCurrentAccountSnapshot({ catalog: mockCatalog })
+    const exportedYao = exported.payload.agents.find((agent: any) => agent.agentId === 1311)
+    expect(exportedYao).toMatchObject({
+      agentId: 1311,
+      level: 60,
+      mindscape: 2,
+      coreSkill: "F",
+      skills: { special: 12 },
+      equipped: {
+        wEngine: { wEngineId: 14131, level: 60, phase: 2 },
+      },
+    })
+    expect(Object.keys(exportedYao.equipped.driveDiscRefs)).toHaveLength(4)
+
+    const undoPlan = await previewLastDriveDiscImportUndo(ownerId)
+    await commitDriveDiscImportPlan(undoPlan)
+
+    expect(accountSnapshotImportHistoryForOwner(memory.store, ownerId).byAgent.yaojiayin).toBeUndefined()
+    expect(memory.store.driveDiscLoadouts).toHaveLength(0)
+    expect(memory.store.driveDiscs).toHaveLength(0)
   })
 })

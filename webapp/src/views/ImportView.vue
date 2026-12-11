@@ -11,14 +11,16 @@ import {
   NTag,
   useMessage,
 } from "naive-ui"
-import { ArrowLeftRight, ChevronRight, Eye, RefreshCw, RotateCcw, Upload, X } from "lucide-vue-next"
+import { ArrowLeftRight, ChevronRight, Download, Eye, Radio, RefreshCw, RotateCcw, X } from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import { useAccountStore } from "@/stores/account"
+import { useAppConfigStore } from "@/stores/app-config"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
+import { usePacketCaptureStore } from "@/stores/packet-capture"
 import {
   applyEnkaImportPlan,
   backfillCurrentEnkaHistory,
@@ -37,10 +39,13 @@ import {
 } from "@runtime/enka-import-transaction"
 
 const catalogStore = useCatalogStore()
+const appConfigStore = useAppConfigStore()
 const buildStore = useBuildStore()
 const inventoryStore = useInventoryStore()
 const accountStore = useAccountStore()
+const packetCaptureStore = usePacketCaptureStore()
 const message = useMessage()
+const packetCaptureUiEnabled = computed(() => appConfigStore.packetCaptureUiEnabled)
 
 const uid = ref("")
 const ownerId = ref("")
@@ -818,6 +823,12 @@ watch(() => accountStore.currentOwnerId, (nextOwnerId, previousOwnerId) => {
   void initializeAccountContext({ preserveNotice: true })
 })
 
+watch(() => packetCaptureStore.lastImportCompletedSeq, (nextSeq, prevSeq) => {
+  if (nextSeq && nextSeq !== prevSeq) {
+    handleAccountSnapshotImported()
+  }
+})
+
 watch(uid, nextUid => {
   if (!loadedUid.value || nextUid.trim() === loadedUid.value) return
   invalidateLoadedResult("UID 已变化，请重新读取展柜。")
@@ -860,6 +871,25 @@ onBeforeUnmount(() => {
     </NAlert>
     <NAlert v-if="staleResultNotice" type="warning" :title="staleResultNotice" />
     <NAlert v-if="statusNotice" type="info" :title="statusNotice" />
+
+    <div v-if="packetCaptureUiEnabled" class="capture-import-banner" data-testid="import-packet-capture-banner">
+      <div class="capture-import-banner-copy">
+        <div class="capture-import-banner-title">
+          <Radio :size="18" aria-hidden="true" />
+          <strong>PC 端抓包读取全账号</strong>
+        </div>
+        <p>无需更新游戏展柜或填 UID，进游戏几秒即可读取全部驱动盘、音擎与角色练度。</p>
+      </div>
+      <NButton
+        type="primary"
+        :disabled="accountUnavailable"
+        data-testid="import-open-packet-capture-btn"
+        @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
+      >
+        <template #icon><Radio :size="16" /></template>
+        {{ packetCaptureStore.backgroundBadgeText ? `抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "开始抓包读取" }}
+      </NButton>
+    </div>
 
     <NCard size="small" class="import-tool">
       <label class="field-label" for="enka-uid">游戏 UID</label>
@@ -968,7 +998,7 @@ onBeforeUnmount(() => {
             :disabled="controlsLocked || blockingErrors.length > 0 || !selectedIds.length"
             @click="confirmImportDirect"
           >
-            <template #icon><Upload :size="16" /></template>
+            <template #icon><Download :size="16" /></template>
             确认导入
           </NButton>
           <NButton v-if="!loadedIsRebind" secondary :loading="planning" :disabled="controlsLocked || !selectedIds.length" @click="openPreview">
@@ -1106,7 +1136,7 @@ onBeforeUnmount(() => {
               :disabled="planning || accountUnavailable || hasBlockingErrors(previewPlan) || hasUnresolvedConflicts(previewPlan)"
               @click="confirmImport"
             >
-              <template #icon><Upload :size="16" /></template>
+              <template #icon><Download :size="16" /></template>
               {{ previewPlan?.kind === 'enka-rebind' ? '确认更换 UID' : '确认导入' }}
             </NButton>
           </div>
@@ -1130,6 +1160,36 @@ onBeforeUnmount(() => {
 .field-label { display: block; margin-bottom: 6px; color: var(--app-text-secondary); font-size: 13px; font-weight: 600; }
 .uid-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .block { margin-top: 12px; }
+.capture-import-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: var(--app-radius);
+  background: var(--app-blue-soft);
+  min-width: 0;
+}
+.capture-import-banner-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.capture-import-banner-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-blue-strong);
+  font-size: 15px;
+}
+.capture-import-banner-copy p {
+  margin: 4px 0 0;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .results { display: flex; flex-direction: column; gap: 10px; }
 .list-header h2 { font-size: 18px; }
 .list-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }

@@ -6,6 +6,7 @@ import {
   driveDiscImportSnapshotMatches,
   driveDiscImportUndoFingerprint,
   driveDiscImportUndoJournalFingerprint,
+  normalizeDriveDiscImportState,
   pendingDriveDiscImportJournal,
   pendingDriveDiscImportOwners,
 } from "@core/drive-disc-import/transaction-plan.js"
@@ -25,6 +26,16 @@ import {
 } from "@runtime/build-storage"
 
 function plainSnapshot<T>(value: T): T {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value
+  }
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(value)
+    } catch {
+      // Vue reactive Proxy objects are not directly structured-cloneable; fall back cleanly.
+    }
+  }
   return JSON.parse(JSON.stringify(value))
 }
 
@@ -112,6 +123,142 @@ async function persistState(snapshot: any) {
 
 const UNDOABLE_IMPORT_KINDS = ["scanner", "calculator-json", "account-snapshot"]
 const UNDO_JOURNAL_VERSION = 1
+const MAX_CAPTURE_RECEIPTS_PER_OWNER = 100
+
+export interface PacketCaptureReceiptInput {
+  captureTaskId: string
+  snapshotSeq: number
+  snapshotSha256: string
+  exportedAt?: string | null
+}
+
+export interface StoredPacketCaptureReceipt {
+  key: string
+  captureTaskId: string
+  snapshotSeq: number
+  snapshotSha256: string
+  exportedAt: string | null
+  transactionId: string | null
+  committedAt: string
+}
+
+export interface CommitDriveDiscImportOptions {
+  requireCurrentOwner?: boolean
+  captureReceipt?: PacketCaptureReceiptInput | null
+}
+
+export function normalizeCaptureReceipt(
+  raw: PacketCaptureReceiptInput | null | undefined,
+): (PacketCaptureReceiptInput & { key: string; exportedAt: string | null }) | null {
+  if (!raw) return null
+  const captureTaskId = String(raw.captureTaskId ?? "").trim()
+  const snapshotSeq = Number(raw.snapshotSeq)
+  const snapshotSha256 = String(raw.snapshotSha256 ?? "").trim().toLowerCase()
+  if (!captureTaskId) {
+    throw Object.assign(new Error("抓包收据缺少有效的 captureTaskId。"), {
+      code: "CAPTURE_RECEIPT_INVALID",
+    })
+  }
+  if (!Number.isInteger(snapshotSeq) || snapshotSeq < 0) {
+    throw Object.assign(new Error("抓包收据缺少有效的 snapshotSeq。"), {
+      code: "CAPTURE_RECEIPT_INVALID",
+    })
+  }
+  if (!snapshotSha256) {
+    throw Object.assign(new Error("抓包收据缺少有效的 snapshotSha256 摘要。"), {
+      code: "CAPTURE_RECEIPT_INVALID",
+    })
+  }
+  const exportedAt = raw.exportedAt != null && String(raw.exportedAt).trim() !== ""
+    ? String(raw.exportedAt).trim()
+    : null
+  return {
+    key: `${captureTaskId}:${snapshotSeq}`,
+    captureTaskId,
+    snapshotSeq,
+    snapshotSha256,
+    exportedAt,
+  }
+}
+
+export function readCaptureReceipt(
+  store: any,
+  ownerId: string,
+  receipt: { key: string; captureTaskId: string; snapshotSeq: number } | null | undefined,
+): StoredPacketCaptureReceipt | null {
+  if (!receipt) return null
+  const state = normalizeDriveDiscImportState(store)
+  const receipts = state.byOwner?.[ownerId]?.captureReceipts
+  if (!receipts || typeof receipts !== "object") return null
+  const found = receipts[receipt.key]
+  return found && typeof found === "object" ? plainSnapshot(found) : null
+}
+
+function assertCaptureReceiptCompatible(
+  existing: StoredPacketCaptureReceipt | null,
+  incoming: { captureTaskId: string; snapshotSeq: number; snapshotSha256: string },
+) {
+  if (existing && existing.snapshotSha256 !== incoming.snapshotSha256) {
+    throw Object.assign(
+      new Error(`抓包任务 ${incoming.captureTaskId} 序号 #${incoming.snapshotSeq} 的快照摘要与已提交记录不一致，已拦截覆盖写入。`),
+      { code: "CAPTURE_RECEIPT_DIGEST_MISMATCH" },
+    )
+  }
+}
+
+function updateOwnerPacketCaptureWatermark(ownerState: any, exportedAt: string | null | undefined, committedAt: string, meta: { captureTaskId?: string; snapshotSeq?: number } = {}) {
+  if (!exportedAt || !String(exportedAt).trim()) return
+  const iso = String(exportedAt).trim()
+  const incomingMs = Date.parse(iso)
+  if (!Number.isFinite(incomingMs)) return
+  const existingIso = ownerState?.packetCaptureWatermark?.exportedAt
+  const existingMs = existingIso ? Date.parse(String(existingIso)) : NaN
+  if (!Number.isFinite(existingMs) || incomingMs >= existingMs) {
+    ownerState.packetCaptureWatermark = {
+      exportedAt: iso,
+      updatedAt: committedAt,
+      ...(meta.captureTaskId ? { captureTaskId: meta.captureTaskId } : {}),
+      ...(meta.snapshotSeq != null ? { snapshotSeq: meta.snapshotSeq } : {}),
+    }
+  }
+}
+
+function recordCaptureReceiptInOwnerState(
+  ownerState: any,
+  receipt: PacketCaptureReceiptInput & { key: string; exportedAt: string | null },
+  transactionId: string | null,
+  committedAt: string,
+): StoredPacketCaptureReceipt {
+  const stored: StoredPacketCaptureReceipt = {
+    key: receipt.key,
+    captureTaskId: receipt.captureTaskId,
+    snapshotSeq: receipt.snapshotSeq,
+    snapshotSha256: receipt.snapshotSha256,
+    exportedAt: receipt.exportedAt ?? null,
+    transactionId,
+    committedAt,
+  }
+  const existingReceipts = ownerState.captureReceipts && typeof ownerState.captureReceipts === "object"
+    ? plainSnapshot(ownerState.captureReceipts)
+    : {}
+  existingReceipts[receipt.key] = stored
+  const entries = Object.entries(existingReceipts) as Array<[string, StoredPacketCaptureReceipt]>
+  if (entries.length > MAX_CAPTURE_RECEIPTS_PER_OWNER) {
+    entries.sort(([, left], [, right]) => (
+      (Date.parse(String(left?.committedAt ?? "")) || 0)
+      - (Date.parse(String(right?.committedAt ?? "")) || 0)
+    ))
+    const trimmed = entries.slice(entries.length - MAX_CAPTURE_RECEIPTS_PER_OWNER)
+    ownerState.captureReceipts = Object.fromEntries(trimmed)
+  } else {
+    ownerState.captureReceipts = existingReceipts
+  }
+  updateOwnerPacketCaptureWatermark(ownerState, receipt.exportedAt, committedAt, {
+    captureTaskId: receipt.captureTaskId,
+    snapshotSeq: receipt.snapshotSeq,
+  })
+  return stored
+}
 
 function undoOwnerSelection(document: any, ownerId: string) {
   const selection = document?.byOwner
@@ -146,6 +293,13 @@ function finishImportJournal(store: any, journal: any) {
       afterFingerprint: driveDiscImportUndoJournalFingerprint(journal),
       undoContext: plainSnapshot(journal.metadata?.undoContext ?? null),
       status: "committed",
+    }
+    const committedAt = journal.createdAt ?? new Date().toISOString()
+    const normalizedReceipt = normalizeCaptureReceipt(journal.metadata?.captureReceipt)
+    if (normalizedReceipt) {
+      recordCaptureReceiptInOwnerState(ownerState, normalizedReceipt, journal.id ?? null, committedAt)
+    } else if (journal.kind === "account-snapshot" && journal.metadata?.source?.kind === "packet-capture") {
+      updateOwnerPacketCaptureWatermark(ownerState, journal.metadata?.exportedAt ?? null, committedAt)
     }
     next.driveDiscImportState.byOwner[journal.ownerId] = ownerState
   } else if (journal.kind === "drive-disc-undo") {
@@ -198,19 +352,102 @@ async function recoverPendingUnlocked(ownerId: string): Promise<"none" | "commit
   return "rolled-back"
 }
 
-export async function commitDriveDiscImportPlan(plan: any): Promise<any> {
+export async function commitDriveDiscImportPlan(plan: any, options: CommitDriveDiscImportOptions = {}): Promise<any> {
   const frozenPlan = plainSnapshot(plan)
   if (frozenPlan.hasUnresolvedConflicts || frozenPlan.conflicts?.length) {
     throw new Error("仍有疑似同盘需要确认，请处理后重新生成预览。")
   }
+  const requireCurrentOwner = Boolean(options?.requireCurrentOwner ?? frozenPlan.requireCurrentOwner)
+  const captureReceipt = normalizeCaptureReceipt(
+    options?.captureReceipt
+      ?? frozenPlan.captureReceipt
+      ?? frozenPlan.journal?.metadata?.captureReceipt,
+  )
   return withDriveDiscImportOwnerLock(frozenPlan.ownerId, async () => {
     if (pendingDriveDiscImportJournal(await loadUserDriveDiscStoreFresh(), frozenPlan.ownerId)) {
       await recoverPendingUnlocked(frozenPlan.ownerId)
     }
     const before = await currentState()
+    const owners = before.store?.owners
+    if (frozenPlan.kind === "account-snapshot" || requireCurrentOwner || Array.isArray(owners)) {
+      const ownerExists = Array.isArray(owners)
+        && owners.some((owner: any) => String(owner?.id ?? "") === frozenPlan.ownerId)
+      if (!ownerExists) {
+        throw Object.assign(
+          new Error(`目标账号 "${frozenPlan.ownerId}" 已不存在，已取消本次写入以免污染其他账号。`),
+          { code: "TARGET_OWNER_MISSING" },
+        )
+      }
+    }
+    if (requireCurrentOwner) {
+      const currentOwnerId = String(before.store?.currentOwnerId ?? "default")
+      if (currentOwnerId !== frozenPlan.ownerId) {
+        throw Object.assign(
+          new Error(`当前账号已切换，已阻止写入非当前账号（目标：${frozenPlan.ownerId}，当前：${currentOwnerId}）。`),
+          { code: "CURRENT_OWNER_MISMATCH" },
+        )
+      }
+    }
+
+    if (captureReceipt) {
+      const existingReceipt = readCaptureReceipt(before.store, frozenPlan.ownerId, captureReceipt)
+      assertCaptureReceiptCompatible(existingReceipt, captureReceipt)
+      if (existingReceipt) {
+        return {
+          transactionId: existingReceipt.transactionId ?? frozenPlan.transactionId,
+          ownerId: frozenPlan.ownerId,
+          kind: frozenPlan.kind,
+          isNoop: true,
+          idempotent: true,
+          receipt: existingReceipt,
+        }
+      }
+      if (frozenPlan.hasChanges === false) {
+        const nextState = normalizeDriveDiscImportState(before.store)
+        const ownerState = nextState.byOwner[frozenPlan.ownerId] ?? {}
+        const storedReceipt = recordCaptureReceiptInOwnerState(
+          ownerState,
+          captureReceipt,
+          null,
+          new Date().toISOString(),
+        )
+        nextState.byOwner[frozenPlan.ownerId] = ownerState
+        await saveUserDriveDiscStoreUnlocked({
+          ...before.store,
+          driveDiscImportState: nextState,
+        })
+        return {
+          transactionId: frozenPlan.transactionId,
+          ownerId: frozenPlan.ownerId,
+          kind: frozenPlan.kind,
+          isNoop: true,
+          idempotent: false,
+          receipt: storedReceipt,
+        }
+      }
+    } else if (frozenPlan.hasChanges === false) {
+      return {
+        transactionId: frozenPlan.transactionId,
+        ownerId: frozenPlan.ownerId,
+        kind: frozenPlan.kind,
+        isNoop: true,
+        idempotent: false,
+      }
+    }
+
     if (!driveDiscImportBaseMatches({ ...before, journal: frozenPlan.journal })
       || !driveDiscImportSnapshotMatches({ ...before, journal: frozenPlan.journal }, "before")) {
       throw new Error("预览后相关配置或库存已变化，请重新生成预览。")
+    }
+
+    if (captureReceipt) {
+      frozenPlan.journal.metadata = {
+        ...(frozenPlan.journal.metadata ?? {}),
+        captureReceipt,
+      }
+      if (frozenPlan.preparedStore?.driveDiscImportState?.byOwner?.[frozenPlan.ownerId]?.pendingJournal) {
+        frozenPlan.preparedStore.driveDiscImportState.byOwner[frozenPlan.ownerId].pendingJournal = plainSnapshot(frozenPlan.journal)
+      }
     }
 
     let preparedSaved = false
@@ -223,10 +460,15 @@ export async function commitDriveDiscImportPlan(plan: any): Promise<any> {
       if (!pending || pending.id !== frozenPlan.transactionId) throw new Error("驱动盘导入事务已失效。")
       const committedStore = finishImportJournal(preparedStore, pending)
       await saveUserDriveDiscStoreUnlocked(committedStore)
+      const committedReceipt = captureReceipt
+        ? readCaptureReceipt(committedStore, frozenPlan.ownerId, captureReceipt)
+        : null
       return {
         transactionId: frozenPlan.transactionId,
         ownerId: frozenPlan.ownerId,
         kind: frozenPlan.kind,
+        idempotent: false,
+        ...(committedReceipt ? { receipt: committedReceipt } : {}),
       }
     } catch (error) {
       if (preparedSaved) {
@@ -344,10 +586,13 @@ export async function freezeAccountSnapshotImportPlan(snapshotPlan: any, options
     nextBuildSelection: snapshotPlan.nextBuildSelection,
     nextLegacySelection: snapshotPlan.nextLegacySelection,
     deletedDriveDiscIds: snapshotPlan.deletedDriveDiscIds ?? [],
+    deletedLoadoutIds: snapshotPlan.deletedLoadoutIds ?? [],
+    affectedLoadoutIds: snapshotPlan.reusedLoadoutIds ?? [],
     affectedAgentIds: snapshotPlan.affectedAgentIds ?? [],
     metadata: {
       importRecordId: snapshotPlan.importId ?? null,
       source: snapshotPlan.preview?.source ?? null,
+      exportedAt: snapshotPlan.preview?.exportedAt ?? null,
       ...plainSnapshot(options.metadata ?? {}),
     },
     now: options.now ?? new Date(),
@@ -368,6 +613,10 @@ export async function freezeAccountSnapshotImportPlan(snapshotPlan: any, options
   return {
     ...transactionPlan,
     hasChanges: Boolean(snapshotPlan.hasChanges),
+    ...(options.requireCurrentOwner ? { requireCurrentOwner: true } : {}),
+    ...(options.captureReceipt ? { captureReceipt: plainSnapshot(options.captureReceipt) } : {}),
+    ...(options.idempotentReplay ? { idempotentReplay: true } : {}),
+    ...(options.existingReceipt ? { existingReceipt: plainSnapshot(options.existingReceipt) } : {}),
     preview,
   }
 }

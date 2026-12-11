@@ -297,6 +297,67 @@ function migratePersistedInventoryStore(store) {
     return migrateDriveDiscStatUnits(migrateDriveDiscSetAliases(store))
 }
 
+export const DRIVE_DISC_STORAGE_QUOTA_EXCEEDED = "DRIVE_DISC_STORAGE_QUOTA_EXCEEDED"
+const FALLBACK_COMPACT_MAX_RECEIPTS = 20
+const FALLBACK_COMPACT_MAX_IMPORTS = 50
+
+function isQuotaExceededError(error) {
+    if (!error || typeof error !== "object") return false
+    return error.name === "QuotaExceededError"
+        || error.name === "NS_ERROR_DOM_QUOTA_REACHED"
+        || error.code === 22
+        || error.code === 1014
+}
+
+function compactStoreForFallbackQuota(store) {
+    let trimmed = false
+    const next = { ...store }
+    if (next.driveDiscImportState?.byOwner && typeof next.driveDiscImportState.byOwner === "object") {
+        const nextByOwner = {}
+        for (const [ownerId, rawOwnerState] of Object.entries(next.driveDiscImportState.byOwner)) {
+            if (!rawOwnerState || typeof rawOwnerState !== "object") {
+                nextByOwner[ownerId] = rawOwnerState
+                continue
+            }
+            const ownerState = { ...rawOwnerState }
+            // Never strip pendingJournal (needed for crash recovery); only trim
+            // committed undoJournal and excess captureReceipts when localStorage is full.
+            if (ownerState.undoJournal) {
+                delete ownerState.undoJournal
+                trimmed = true
+            }
+            if (ownerState.captureReceipts && typeof ownerState.captureReceipts === "object") {
+                const entries = Object.entries(ownerState.captureReceipts)
+                if (entries.length > FALLBACK_COMPACT_MAX_RECEIPTS) {
+                    entries.sort(([, left], [, right]) => (
+                        (Date.parse(String(left?.committedAt ?? "")) || 0)
+                        - (Date.parse(String(right?.committedAt ?? "")) || 0)
+                    ))
+                    ownerState.captureReceipts = Object.fromEntries(entries.slice(-FALLBACK_COMPACT_MAX_RECEIPTS))
+                    trimmed = true
+                }
+            }
+            nextByOwner[ownerId] = ownerState
+        }
+        next.driveDiscImportState = {
+            ...next.driveDiscImportState,
+            byOwner: nextByOwner,
+        }
+    }
+    if (Array.isArray(next.imports) && next.imports.length > FALLBACK_COMPACT_MAX_IMPORTS) {
+        next.imports = next.imports.slice(-FALLBACK_COMPACT_MAX_IMPORTS)
+        trimmed = true
+    }
+    return { compacted: next, trimmed }
+}
+
+function storageQuotaError(cause) {
+    const error = new Error("浏览器本地存储（localStorage）空间已满，无法保存更多驱动盘数据；请退出无痕/禁用 IndexedDB 模式，或导出备份后清理部分驱动盘再试。")
+    error.code = DRIVE_DISC_STORAGE_QUOTA_EXCEEDED
+    if (cause !== undefined) error.cause = cause
+    return error
+}
+
 async function writePersistedStore(store, options = {}) {
     const timeoutMs = storageTimeout(options)
     const pendingDb = openDb({
@@ -308,8 +369,21 @@ async function writePersistedStore(store, options = {}) {
         if (typeof options.unreadableFallback !== "string" || localStorage.getItem(FALLBACK_STORAGE_KEY) !== options.unreadableFallback) {
             readFallbackStore()
         }
-        localStorage.setItem(FALLBACK_STORAGE_KEY, JSON.stringify(store))
-        return store
+        try {
+            localStorage.setItem(FALLBACK_STORAGE_KEY, JSON.stringify(store))
+            return store
+        } catch (error) {
+            if (!isQuotaExceededError(error)) throw error
+            const { compacted, trimmed } = compactStoreForFallbackQuota(store)
+            if (!trimmed) throw storageQuotaError(error)
+            try {
+                localStorage.setItem(FALLBACK_STORAGE_KEY, JSON.stringify(compacted))
+                console.warn("浏览器 localStorage 空间不足，已自动精简历史撤销快照以确保驱动盘数据保存成功。")
+                return compacted
+            } catch (retryError) {
+                throw isQuotaExceededError(retryError) ? storageQuotaError(retryError) : retryError
+            }
+        }
     }
     const db = await pendingDb
     const tx = db.transaction(STATE_STORE, "readwrite")
@@ -491,14 +565,15 @@ export async function saveUserDriveDiscStoreUnlocked(store, options = {}) {
         ...normalizeInventoryStore(migratePersistedInventoryStore(store)),
         updatedAt: new Date().toISOString(),
     }
+    let savedStore = nextStore
     inventoryWriteRevision += 1
     try {
-        await writePersistedStore(nextStore, options)
+        savedStore = await writePersistedStore(nextStore, options)
     } finally {
         // Invalidate reads overlapping a write, including failed transactions.
         inventoryWriteRevision += 1
     }
-    return nextStore
+    return savedStore
 }
 
 // Only the full-backup recovery transaction uses this to restore an original

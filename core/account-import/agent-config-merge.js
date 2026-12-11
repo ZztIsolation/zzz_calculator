@@ -1,5 +1,15 @@
 function clone(value) {
-  return JSON.parse(JSON.stringify(value ?? null))
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value ?? null
+  }
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(value)
+    } catch {
+      // Fall back to JSON clone for reactive Proxies or non-cloneable wrappers.
+    }
+  }
+  return JSON.parse(JSON.stringify(value))
 }
 
 function sameValue(left, right) {
@@ -158,6 +168,43 @@ export function mergeImportedAgentConfig(currentConfig, agent, driveResult = nul
         label: "已装备驱动盘",
         before: driveResult.before,
         after: driveResult.after,
+      })
+    }
+  } else if (driveResult?.cleared) {
+    const clearedIds = new Set(
+      [driveResult.loadoutId, ...(driveResult.clearedLoadoutIds ?? [])]
+        .filter(id => id != null && String(id).trim() !== "")
+        .map(id => String(id)),
+    )
+    const selectedMatched = Boolean(current.selectedLoadoutId && clearedIds.has(String(current.selectedLoadoutId)))
+    const legacyMatched = Object.prototype.hasOwnProperty.call(current, "loadoutId")
+      && Boolean(current.loadoutId && clearedIds.has(String(current.loadoutId)))
+    if (selectedMatched) {
+      next.selectedLoadoutId = null
+    }
+    if (legacyMatched) {
+      next.loadoutId = null
+    }
+    let manualCleared = false
+    const currentManualIds = cleanIdsBySlot(configuredManualDriveDiscIdsBySlot(current))
+    if ((selectedMatched || legacyMatched) && slotCount(currentManualIds) > 0) {
+      manualCleared = true
+      next.manualDriveDiscIdsBySlot = {}
+      if (Object.prototype.hasOwnProperty.call(current, "manualDriveDiscsBySlot")) {
+        next.manualDriveDiscsBySlot = {}
+      }
+      if (Object.prototype.hasOwnProperty.call(current, "driveDiscIdsBySlot")) {
+        next.driveDiscIdsBySlot = {}
+      }
+    }
+    if (driveResult.changed || selectedMatched || legacyMatched || manualCleared) {
+      changes.push({
+        field: "driveDiscLoadout",
+        label: "已装备驱动盘",
+        before: driveResult.changed
+          ? driveResult.before
+          : (slotCount(currentManualIds) > 0 ? `${slotCount(currentManualIds)}/6 个驱动盘` : fieldDisplay(current.selectedLoadoutId ?? current.loadoutId)),
+        after: driveResult.after ?? "未装备",
       })
     }
   }

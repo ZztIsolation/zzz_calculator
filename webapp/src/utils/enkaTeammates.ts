@@ -24,9 +24,29 @@ export type TeammateSyncOperation =
   | { kind: 'restore'; key: string }
 
 export function teammateImportStatus(sources: TeammateSources | undefined, agentId: string): 'imported' | 'missing' | 'partial' {
-  const record = sources?.history[agentId]
-  if (!sources?.uid || !record || record.uid !== sources.uid) return 'missing'
+  const record = sources?.history?.[agentId]
+  if (!record) return 'missing'
+  if (record.sourceType === 'account-snapshot') {
+    if (record.ownerId && sources?.ownerId && String(record.ownerId) !== String(sources.ownerId)) return 'missing'
+    return record.completeness === 'full' ? 'imported' : 'partial'
+  }
+  if (!sources?.uid || record.uid !== sources.uid) return 'missing'
   return record.completeness === 'full' ? 'imported' : 'partial'
+}
+
+export function hasImportedTeammateHistory(sources: TeammateSources | undefined): boolean {
+  if (!sources) return false
+  if (sources.uid) return true
+  return Object.keys(sources.history ?? {}).some(agentId => teammateImportStatus(sources, agentId) === 'imported')
+}
+
+export function teammateRecordSourceLabel(sources: TeammateSources | undefined, agentId: string): string {
+  if (teammateImportStatus(sources, agentId) !== 'imported') return ''
+  const record = sources?.history?.[agentId]
+  if (record?.sourceType === 'account-snapshot') {
+    return record.sourceKind === 'packet-capture' ? '抓包导入' : '快照导入'
+  }
+  return 'Enka 导入'
 }
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 export function sameTeammateValue(left: any, right: any): boolean {

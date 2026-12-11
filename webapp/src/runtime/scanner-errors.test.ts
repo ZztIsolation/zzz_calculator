@@ -144,4 +144,39 @@ describe("scanner error contract", () => {
       expect(isScannerStartupRecovery(code)).toBe(false)
     }
   })
+
+  it.each([
+    "uac_rejected",
+    "PKTMON_BUSY",
+    "PERMISSION_DENIED",
+    "UNSUPPORTED_VERSION",
+    "SEED_NOT_FOUND",
+    "LEASE_EXPIRED",
+    "capture_busy",
+    "scanner_busy",
+    "capture_not_ready",
+    "capture_start_timeout",
+    "capture_client_timeout",
+    "capture_timeout",
+    "in_town_timeout",
+    "capture_manifest_invalid",
+    "capture_manifest_unreachable",
+    "capture_download_failed",
+    "capture_install_failed",
+    "capture_engine_start_failed",
+    "capture_engine_failed",
+    "DRIVE_DISC_STORAGE_QUOTA_EXCEEDED",
+    "PACKET_CAPTURE_STALE_SNAPSHOT",
+    "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED",
+    "CAPTURE_RECEIPT_DIGEST_MISMATCH",
+    "TARGET_OWNER_MISSING",
+    "CURRENT_OWNER_MISMATCH",
+  ])("maps packet-capture error code %s to friendly Chinese guidance", code => {
+    const result = normalizeScannerFailure({ code, message: "raw native capture error" }, { phase: "capture" })
+    expect(result.code).toBe(code)
+    expect(result.title).toMatch(chinese)
+    expect(result.message).toMatch(chinese)
+    expect(result.remedy).toMatch(chinese)
+    expect(result.actions.length).toBeGreaterThan(0)
+  })
 })

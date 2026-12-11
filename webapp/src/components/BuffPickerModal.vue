@@ -8,7 +8,16 @@ import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
 import TeammateSelect from "@/components/TeammateSelect.vue"
 import TeammateBuffCard from "@/components/TeammateBuffCard.vue"
-import { recordEnkaTeammateEdit, syncEnkaTeammates, teammateImportStatus, teammateLoadoutOptions, type TeammateSources, type TeammateSyncOperation } from '@/utils/enkaTeammates'
+import {
+  hasImportedTeammateHistory,
+  recordEnkaTeammateEdit,
+  syncEnkaTeammates,
+  teammateImportStatus,
+  teammateLoadoutOptions,
+  teammateRecordSourceLabel,
+  type TeammateSources,
+  type TeammateSyncOperation,
+} from '@/utils/enkaTeammates'
 import { thumbnailForBuff } from "@/utils/assets"
 import {
   inferBuffPickerState,
@@ -128,22 +137,19 @@ function clearImportedOverride(key: string) {
 
 function teammateSourceLabel(buff: any): string {
   const owner = teammateOwnerId(buff)
-  const imported = Boolean(props.teammateSources?.uid
-    && props.teammateSources.history[owner]?.uid === props.teammateSources.uid
-    && props.teammateSources.history[owner]?.completeness === 'full')
-  if (!imported) return ''
+  if (teammateImportStatus(props.teammateSources, owner) !== 'imported') return ''
   const enabledKey = `enabled:${buff.id}`
   const runtimeKey = `runtime:${buff.id}`
   if (hasManualTeammateKey(draftBuffPickerState.value, enabledKey)
     || hasManualTeammateKey(draftBuffPickerState.value, runtimeKey)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, runtimeKey)) return '用户修改'
-  return 'Enka 导入'
+  return teammateRecordSourceLabel(props.teammateSources, owner)
 }
 
 function canRestoreTeammateBuff(buff: any): boolean {
   const source = teammateSourceLabel(buff)
-  return source === '用户修改' && Boolean(props.teammateSources?.uid)
+  return source === '用户修改' && teammateImportStatus(props.teammateSources, teammateOwnerId(buff)) === 'imported'
 }
 const fieldVersion = ref("")
 const fieldPeriod = ref("")
@@ -739,8 +745,7 @@ function setTeammateCinema(index: number, value: number) {
   slots[index] = { ...slot, cinemaLevel }
   draftBuffPickerState.value = { ...draftBuffPickerState.value, teammateSlots: slots }
   const source = props.teammateSources
-  if (source?.uid && source.history[slot.teammateId]?.uid === source.uid
-    && source.history[slot.teammateId]?.completeness === 'full') {
+  if (teammateImportStatus(source, slot.teammateId) === 'imported') {
     syncTeammates({ kind: 'cinema', slotIndex: index })
     return
   }
@@ -753,13 +758,10 @@ function setTeammateCinema(index: number, value: number) {
 function teammateCinemaSource(index: number): string {
   const slot = draftBuffPickerState.value.teammateSlots[index]
   if (!slot) return ''
-  const imported = Boolean(props.teammateSources?.uid
-    && props.teammateSources.history[slot.teammateId]?.uid === props.teammateSources.uid
-    && props.teammateSources.history[slot.teammateId]?.completeness === 'full')
-  if (!imported) return ''
+  if (teammateImportStatus(props.teammateSources, slot.teammateId) !== 'imported') return ''
   if (hasManualTeammateKey(draftBuffPickerState.value, `cinema:${slot.teammateId}`)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) return '用户修改'
-  return 'Enka 导入'
+  return teammateRecordSourceLabel(props.teammateSources, slot.teammateId)
 }
 
 function restoreTeammateCinema(index: number) {
@@ -1355,7 +1357,7 @@ async function apply() {
         <NInput v-model:value="query" clearable placeholder="搜索来源、名称、效果" style="max-width: 360px" />
         <NTag round>已选 {{ selectedCount }} 项</NTag>
         <NButton
-          v-if="activeTab === 'teammate' && teammateSources?.uid"
+          v-if="activeTab === 'teammate' && hasImportedTeammateHistory(teammateSources)"
           size="small"
           @click="syncTeammates({ kind: 'resync' })"
         >从导入资料重新同步</NButton>
@@ -1472,7 +1474,7 @@ async function apply() {
               class="teammate-loadout-select"
               :value="section.slot.loadoutId ?? null"
               :options="teammateLoadoutOptions(teammateSources, section.slot.teammateId)"
-              clearable placeholder="使用 Enka 导入配装"
+              clearable placeholder="使用导入配装"
               :aria-label="`${section.label}驱动盘方案`"
               @update:value="setTeammateLoadout(section.slotIndex, $event)"
             />

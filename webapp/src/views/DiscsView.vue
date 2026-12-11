@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from "vue"
 import { routeLocationKey } from "vue-router"
-import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
-import { Ban, Download, FileText, LockKeyhole, Plus, Radar, Upload, X } from "lucide-vue-next"
+import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NSelect, NTag, useMessage } from "naive-ui"
+import { Ban, Download, FileText, LockKeyhole, Plus, Radar, Radio, Upload, X } from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
@@ -12,16 +12,19 @@ import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
 import { useDriveDiscPagination, usePersistedPageSize } from "@/utils/driveDiscPagination"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
+import ExpandToggle from "@/components/ExpandToggle.vue"
+import type { GameImportTab } from "@/components/GameImportModal.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
-import ScannerErrorState from "@/components/ScannerErrorState.vue"
-import { formatNumber, statLabel, labelOf } from "@/utils/format"
+import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
+import { attributeLabel, formatNumber, labelOf, specialtyLabel, statLabel } from "@/utils/format"
 import { thumbnailForAgent, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
-import { driveDiscScannerSequence } from "@/utils/driveDiscProvenance"
+import { driveDiscDisplayId, driveDiscScannerSequence } from "@/utils/driveDiscProvenance"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { useAccountStore } from "@/stores/account"
+import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { isAccountSnapshotPayload } from "@core/account-import/index.js"
 import {
   driveDiscReservationStateForLoadout,
@@ -30,12 +33,12 @@ import {
 } from "@core/inventory-model.js"
 import { DRIVE_DISC_STORE_BUSY } from "@runtime/drive-disc-import-lock"
 import { DRIVE_DISC_STORAGE_TIMEOUT } from "@runtime/local-store.js"
-import { scanTelemetryPreferenceEnabled } from "@runtime/scan-telemetry"
 
 const catalogStore = useCatalogStore()
 const appConfigStore = useAppConfigStore()
 const inventoryStore = useInventoryStore()
 const accountStore = useAccountStore()
+const packetCaptureStore = usePacketCaptureStore()
 defineOptions({ name: "DiscsView" })
 const pageActive = ref(true)
 const route = inject(routeLocationKey, null)
@@ -44,7 +47,18 @@ const message = useMessage()
 const { pageSize: discPageSizeSetting, pageSizeOptions: discPageSizeOptions } = usePersistedPageSize("zzz-calculator.webapp.discs.pageSize.v2")
 const { page: discPage, pageSize: discPageSize, pagedItems: pagedDiscs } = useDriveDiscPagination(computed(() => inventoryStore.filteredDriveDiscs), discPageSizeSetting)
 const ALL_PRESET_AGENTS = "__all__"
+const PRESET_PAGE_SIZE = 12
+const SPECIALTY_ORDER = ["attack", "stun", "anomaly", "support", "defense", "rupture", "armorer"]
+const ATTRIBUTE_ORDER = ["physical", "fire", "ice", "electric", "ether", "frost", "auric_ink", "honed_edge", "wind"]
+
 const presetAgentId = ref<string>(ALL_PRESET_AGENTS)
+const presetSpecialty = ref<string>("")
+const presetAttribute = ref<string>("")
+const presetSearch = ref<string>("")
+const presetPage = ref<number>(1)
+const expandedLoadoutIds = ref<Set<string>>(new Set())
+const collapsedLoadoutIds = ref<Set<string>>(new Set())
+
 const presetAgentOptions = computed(() => {
   const counts = new Map<string, number>()
   for (const loadout of inventoryStore.loadouts) {
@@ -57,17 +71,162 @@ const presetAgentOptions = computed(() => {
     ...Array.from(counts, ([value, count]) => ({ value, label: `${agentName(value)}（${count} 套）` })),
   ]
 })
+const presetSpecialtyOptions = computed(() => {
+  const seen = new Set<string>()
+  for (const loadout of inventoryStore.loadouts) {
+    const specialty = String(agentForId(loadout.agentId)?.specialty ?? "").trim()
+    if (specialty) seen.add(specialty)
+  }
+  const ordered = [...seen].sort((left, right) => {
+    const leftIdx = SPECIALTY_ORDER.indexOf(left)
+    const rightIdx = SPECIALTY_ORDER.indexOf(right)
+    if (leftIdx >= 0 && rightIdx >= 0) return leftIdx - rightIdx
+    if (leftIdx >= 0) return -1
+    if (rightIdx >= 0) return 1
+    return specialtyLabel(left).localeCompare(specialtyLabel(right), "zh-CN")
+  })
+  return [
+    { value: "", label: "全部职业" },
+    ...ordered.map(value => ({ value, label: specialtyLabel(value) })),
+  ]
+})
+const presetAttributeOptions = computed(() => {
+  const seen = new Set<string>()
+  for (const loadout of inventoryStore.loadouts) {
+    const attribute = String(agentForId(loadout.agentId)?.attribute ?? "").trim()
+    if (attribute) seen.add(attribute)
+  }
+  const ordered = [...seen].sort((left, right) => {
+    const leftIdx = ATTRIBUTE_ORDER.indexOf(left)
+    const rightIdx = ATTRIBUTE_ORDER.indexOf(right)
+    if (leftIdx >= 0 && rightIdx >= 0) return leftIdx - rightIdx
+    if (leftIdx >= 0) return -1
+    if (rightIdx >= 0) return 1
+    return attributeLabel(left).localeCompare(attributeLabel(right), "zh-CN")
+  })
+  return [
+    { value: "", label: "全部属性" },
+    ...ordered.map(value => ({ value, label: attributeLabel(value) })),
+  ]
+})
+const hasActivePresetFilters = computed(() => (
+  presetAgentId.value !== ALL_PRESET_AGENTS
+  || Boolean(presetSpecialty.value)
+  || Boolean(presetAttribute.value)
+  || Boolean(presetSearch.value.trim())
+))
+function resetPresetFilters() {
+  presetAgentId.value = ALL_PRESET_AGENTS
+  presetSpecialty.value = ""
+  presetAttribute.value = ""
+  presetSearch.value = ""
+}
 watch(presetAgentOptions, options => {
   if (!options.some(option => option.value === presetAgentId.value)) {
     presetAgentId.value = ALL_PRESET_AGENTS
   }
 }, { immediate: true, flush: "sync" })
-const visibleLoadouts = computed(() => inventoryStore.loadouts.filter(
-  (loadout: any) => presetAgentId.value === ALL_PRESET_AGENTS
-    || String(loadout.agentId ?? "") === presetAgentId.value,
+watch(presetSpecialtyOptions, options => {
+  if (presetSpecialty.value && !options.some(option => option.value === presetSpecialty.value)) {
+    presetSpecialty.value = ""
+  }
+}, { flush: "sync" })
+watch(presetAttributeOptions, options => {
+  if (presetAttribute.value && !options.some(option => option.value === presetAttribute.value)) {
+    presetAttribute.value = ""
+  }
+}, { flush: "sync" })
+watch(presetAgentId, () => {
+  expandedLoadoutIds.value = new Set()
+  collapsedLoadoutIds.value = new Set()
+  presetPage.value = 1
+})
+watch([presetSpecialty, presetAttribute, presetSearch], () => {
+  presetPage.value = 1
+})
+const visibleLoadouts = computed(() => {
+  const needle = presetSearch.value.trim().toLowerCase()
+  return inventoryStore.loadouts.filter((loadout: any) => {
+    if (presetAgentId.value !== ALL_PRESET_AGENTS && String(loadout.agentId ?? "") !== presetAgentId.value) {
+      return false
+    }
+    const agent = agentForId(loadout.agentId)
+    if (presetSpecialty.value && String(agent?.specialty ?? "") !== presetSpecialty.value) {
+      return false
+    }
+    if (presetAttribute.value && String(agent?.attribute ?? "") !== presetAttribute.value) {
+      return false
+    }
+    if (!needle) return true
+    const setNames = loadoutSetSummary(loadout).map(item => item.name)
+    const haystack = [
+      loadoutDisplayName(loadout),
+      agentName(loadout.agentId),
+      String(loadout.agentId ?? ""),
+      agent?.specialty ? specialtyLabel(agent.specialty) : "",
+      agent?.attribute ? attributeLabel(agent.attribute) : "",
+      ...setNames,
+    ].join(" ").toLowerCase()
+    return haystack.includes(needle)
+  })
+})
+const presetTotalPages = computed(() => Math.max(1, Math.ceil(visibleLoadouts.value.length / PRESET_PAGE_SIZE)))
+watch(presetTotalPages, total => {
+  if (presetPage.value > total) presetPage.value = total
+}, { flush: "sync" })
+const pagedLoadouts = computed(() => {
+  const start = (presetPage.value - 1) * PRESET_PAGE_SIZE
+  return visibleLoadouts.value.slice(start, start + PRESET_PAGE_SIZE)
+})
+const isPresetAutoExpanded = computed(() => (
+  presetAgentId.value !== ALL_PRESET_AGENTS || visibleLoadouts.value.length === 1
 ))
+function isLoadoutExpanded(loadoutId: string): boolean {
+  if (isPresetAutoExpanded.value) return !collapsedLoadoutIds.value.has(loadoutId)
+  return expandedLoadoutIds.value.has(loadoutId)
+}
+function toggleLoadoutExpanded(loadoutId: string) {
+  if (isPresetAutoExpanded.value) {
+    const next = new Set(collapsedLoadoutIds.value)
+    if (next.has(loadoutId)) next.delete(loadoutId)
+    else next.add(loadoutId)
+    collapsedLoadoutIds.value = next
+    return
+  }
+  const next = new Set(expandedLoadoutIds.value)
+  if (next.has(loadoutId)) next.delete(loadoutId)
+  else next.add(loadoutId)
+  expandedLoadoutIds.value = next
+}
+const allPagedLoadoutsExpanded = computed(() => (
+  pagedLoadouts.value.length > 0 && pagedLoadouts.value.every((loadout: any) => isLoadoutExpanded(loadout.id))
+))
+function toggleAllPagedLoadouts() {
+  const expand = !allPagedLoadoutsExpanded.value
+  if (isPresetAutoExpanded.value) {
+    const next = new Set(collapsedLoadoutIds.value)
+    for (const loadout of pagedLoadouts.value) {
+      if (expand) next.delete(loadout.id)
+      else next.add(loadout.id)
+    }
+    collapsedLoadoutIds.value = next
+    return
+  }
+  const next = new Set(expandedLoadoutIds.value)
+  for (const loadout of pagedLoadouts.value) {
+    if (expand) next.add(loadout.id)
+    else next.delete(loadout.id)
+  }
+  expandedLoadoutIds.value = next
+}
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
 const exclusionUiEnabled = computed(() => reservationUiEnabled.value && appConfigStore.driveDiscExclusionsUiEnabled)
+const packetCaptureUiEnabled = computed(() => appConfigStore.packetCaptureUiEnabled)
+const gameImportBadgeText = computed(() => {
+  if (packetCaptureStore.backgroundBadgeText) return packetCaptureStore.backgroundBadgeText
+  if (inventoryStore.scanIsActive) return "扫描中"
+  return ""
+})
 
 const SUB_STAT_LABELS: Record<string, string> = {
   hpFlat: "小生命（固定生命值）",
@@ -126,8 +285,15 @@ const accountSnapshotInitialText = ref("")
 
 const showScan = ref(false)
 
+function openGameImportModal(tab?: GameImportTab) {
+  packetCaptureStore.openImportModal({ tab })
+}
+
 async function loadWarehouse() {
   await Promise.all([catalogStore.load(), inventoryStore.ensureLoaded(accountStore.currentOwnerId)])
+  if (packetCaptureUiEnabled.value) {
+    void packetCaptureStore.loadCaptureManifest()
+  }
 }
 onMounted(loadWarehouse)
 let activatedOnce = false
@@ -183,56 +349,6 @@ watch([importText, removeMissing], () => {
   inventoryStore.clearImportPreview()
 })
 
-async function handleScannerError() {
-  const variant = inventoryStore.scanErrorVariant
-  if (variant === "helper-outdated") {
-    if (inventoryStore.scanHelperCanSelfUpdate) {
-      await inventoryStore.retryHelperUpgrade()
-      return
-    }
-    window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
-    inventoryStore.waitForManualHelperUpgrade()
-    return
-  }
-  if (variant === "helper-rejected") {
-    window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
-    return
-  }
-  if (variant === "helper-missing") {
-    window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
-    return
-  }
-  if (variant === "scan-failed" || variant === "game-not-found") {
-    inventoryStore.startScan()
-    return
-  }
-  inventoryStore.connectScanner()
-}
-
-function handleScannerErrorSecondary() {
-  if (inventoryStore.scanErrorVariant === "helper-outdated" && inventoryStore.scanHelperCanSelfUpdate) {
-    window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
-    inventoryStore.waitForManualHelperUpgrade()
-    return
-  }
-  inventoryStore.connectScanner()
-}
-
-async function handleScannerDiagnosticAction(kind: string) {
-  if (kind === "copy_diagnostics") {
-    const recoveryText = inventoryStore.scanStartupRecovery ? inventoryStore.scannerDiagnosticText() : null
-    await inventoryStore.handleScannerFailureAction(kind)
-    try {
-      await navigator.clipboard.writeText(recoveryText ?? inventoryStore.scannerDiagnosticText())
-      message.success(recoveryText ? "问题信息已复制" : "诊断信息已复制")
-    } catch {
-      message.error("浏览器无法复制诊断信息，请打开日志目录查看")
-    }
-    return
-  }
-  await inventoryStore.handleScannerFailureAction(kind)
-}
-
 const slotTabs = computed(() => [
   { name: "全部", value: 0, count: inventoryStore.driveDiscs.length },
   ...[1, 2, 3, 4, 5, 6].map(slot => ({
@@ -243,7 +359,10 @@ const slotTabs = computed(() => [
 ])
 
 const setOptions = computed(() => catalogStore.driveDiscSets.map((set: any) => ({ label: labelOf(set), value: set.id })))
-const agentOptions = computed(() => catalogStore.agents.map((agent: any) => ({ label: labelOf(agent), value: agent.id })))
+const agentOptions = computed(() => catalogStore.knownAgents.map((agent: any) => ({
+  label: agent.teammateOnly ? `${labelOf(agent)}（队友）` : labelOf(agent),
+  value: agent.id,
+})))
 const restrictionStatusOptions = [
   { label: "全部限制状态", value: "" },
   { label: "可用", value: "available" },
@@ -251,7 +370,7 @@ const restrictionStatusOptions = [
   { label: "已排除", value: "excluded" },
 ]
 const restrictionAgentOptions = computed(() => {
-  const ids = new Set<string>(catalogStore.agents.map((agent: any) => String(agent.id)).filter(Boolean))
+  const ids = new Set<string>(catalogStore.knownAgents.map((agent: any) => String(agent.id)).filter(Boolean))
   for (const disc of inventoryStore.driveDiscs) {
     const reservedForAgentId = String(disc.reservedForAgentId ?? "").trim()
     if (reservedForAgentId) ids.add(reservedForAgentId)
@@ -359,13 +478,34 @@ function driveDiscSetName(disc: any) {
 }
 
 function agentForId(agentId: string | null | undefined) {
-  return catalogStore.agents.find((agent: any) => agent.id === agentId)
+  return catalogStore.knownAgents.find((agent: any) => agent.id === agentId)
 }
 
 function agentName(agentId: string | null | undefined) {
   if (!agentId) return "公共"
   const agent = agentForId(agentId)
   return agent ? labelOf(agent) : `未知角色（${agentId}）`
+}
+
+function agentMetaText(agent: any): string {
+  if (!agent) return ""
+  const parts: string[] = []
+  if (agent.specialty) parts.push(specialtyLabel(agent.specialty))
+  if (agent.attribute) parts.push(attributeLabel(agent.attribute))
+  return parts.join(" · ")
+}
+
+function loadoutSetSummary(loadout: any): Array<{ setId: string; name: string; count: number }> {
+  const counts = new Map<string, { setId: string; name: string; count: number }>()
+  for (const row of loadoutDiscRows(loadout)) {
+    if (!row.disc) continue
+    const setId = String(row.disc.setId || row.disc.setName || "")
+    const name = driveDiscSetName(row.disc)
+    const entry = counts.get(setId)
+    if (entry) entry.count += 1
+    else counts.set(setId, { setId, name, count: 1 })
+  }
+  return [...counts.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "zh-CN"))
 }
 
 function explicitExclusionIds(disc: any): string[] {
@@ -614,13 +754,22 @@ function driveDiscSetIcon(disc: any) {
 }
 
 function driveDiscIdentityMeta(disc: any) {
-  const sequence = driveDiscScannerSequence(disc)
-  return sequence !== null ? `#${sequence}` : disc?.id
+  return driveDiscDisplayId(disc)
+}
+
+function loadoutDisplayName(loadout: any) {
+  const name = String(loadout?.name ?? "").trim()
+  if (name) return name
+  const id = String(loadout?.id ?? "").trim()
+  if (!id || /^(snapshot-loadout:|enka-loadout:|loadout-)/i.test(id)) {
+    return "未命名预设"
+  }
+  return id
 }
 
 function discOptionLabel(disc: any) {
-  const sequence = driveDiscScannerSequence(disc)
-  return `${disc.setName || disc.setId} · ${disc.partition}号位 · ${mainStatText(disc)}${sequence !== null ? ` · #${sequence}` : ""}`
+  const displayId = driveDiscDisplayId(disc)
+  return `${disc.setName || disc.setId} · ${disc.partition}号位 · ${mainStatText(disc)}${displayId ? ` · ${displayId}` : ""}`
 }
 
 function discOptionsForSlot(slot: number) {
@@ -978,24 +1127,6 @@ const importPreviewSections = computed(() => {
   ].filter(section => section.count > 0)
 })
 
-const scanPreviewSections = computed(() => {
-  const preview = inventoryStore.scanSession?.preview
-  if (!preview?.summary) {
-    return []
-  }
-  return [
-    { key: "added", label: "新增", count: preview.summary.added ?? 0, rows: preview.added ?? [] },
-    { key: "updated", label: "更新", count: preview.summary.updated ?? 0, rows: (preview.updated ?? []).map((item: any) => item.after ?? item.imported ?? item) },
-    { key: "sourceMerged", label: "合并来源", count: preview.summary.sourceMerged ?? 0, rows: (preview.sourceMerged ?? []).map((item: any) => item.after ?? item.imported ?? item) },
-    { key: "sourceDetached", label: "移除来源", count: preview.summary.sourceDetached ?? 0, rows: (preview.sourceDetached ?? []).map((item: any) => item.after ?? item.before ?? item) },
-    { key: "unchanged", label: "未变", count: preview.summary.skipped ?? 0, rows: (preview.unchanged ?? []).map((item: any) => item.after ?? item.imported ?? item) },
-    { key: "removed", label: "将删除", count: preview.summary.removed ?? 0, rows: preview.removed ?? [] },
-  ].filter(section => section.count > 0)
-})
-const scanControlsDisabled = computed(() => ["scanning", "stopping", "review"].includes(inventoryStore.scanStatus)
-  || inventoryStore.scanPreparing
-  || inventoryStore.scanStartPending
-  || inventoryStore.scanFinalizing)
 const importControlsLocked = computed(() => Boolean(inventoryStore.importPlan)
   || inventoryStore.importApplying
   || inventoryStore.importResolving)
@@ -1010,38 +1141,6 @@ const nativeImportPreview = computed(() => {
 const removeMissingImportMessage = computed(() => nativeImportPreview.value
   ? "本次导入会按此 Calculator 完整备份同步当前账号库存，并清理相关套装预设槽位。"
   : "本次导入会删除当前账号中未出现在扫描结果里的驱动盘，并清理相关套装预设槽位。")
-const scanTelemetryEnabled = computed(() => scanTelemetryPreferenceEnabled())
-const scanProgressPercentage = computed(() => Math.min(100, Math.max(0, Math.round(inventoryStore.scanProgressPercent ?? 0))))
-const scanRuntimeStatus = computed(() => {
-  if (!["c", "d"].includes(inventoryStore.scanPhase)) return ""
-  if (!inventoryStore.scanHelperVersion || !inventoryStore.scanScannerVersion) return ""
-  const versions = `Helper ${inventoryStore.scanHelperVersion} · Scanner ${inventoryStore.scanScannerVersion}`
-  return inventoryStore.scanStartupRecovery ? versions : `${versions} · 后台运行`
-})
-
-const scanPhaseTitle = computed(() => ({
-  a: "连接扫描助手",
-  b: "准备 OCR 扫描器",
-  c: "扫描配置",
-  d: "扫描进行 / 完成",
-}[inventoryStore.scanPhase] ?? ""))
-
-const scannerErrorMessage = computed(() => {
-  const raw = inventoryStore.scanMessage
-  if (!raw) {
-    return ""
-  }
-  return raw.length > 240 ? `${raw.slice(0, 240)}…` : raw
-})
-const scannerErrorPrimaryLabel = computed(() => (
-  inventoryStore.scanErrorVariant === "helper-outdated" && inventoryStore.scanHelperCanSelfUpdate
-    ? "重试自动更新"
-    : ""
-))
-const scannerErrorSecondaryLabel = computed(() => {
-  if (inventoryStore.scanErrorVariant !== "helper-outdated") return undefined
-  return inventoryStore.scanHelperCanSelfUpdate ? "手动下载最新版" : "重新检测"
-})
 
 function openAccountSnapshot(initialText = "") {
   accountSnapshotInitialText.value = initialText
@@ -1103,22 +1202,6 @@ async function resolveJsonImportConflict(resolution: any) {
     await inventoryStore.resolveImportConflict(resolution)
   } catch (error) {
     importError.value = error instanceof Error ? error.message : String(error)
-  }
-}
-
-async function resolveScanImportConflict(resolution: any) {
-  try {
-    await inventoryStore.resolveScanConflict(resolution)
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : String(error))
-  }
-}
-
-async function confirmScanImportReview() {
-  try {
-    await inventoryStore.confirmScanImport()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : String(error))
   }
 }
 
@@ -1211,7 +1294,7 @@ function clearAllFilters() {
           </NButton>
           <DriveDiscImportUndo v-if="pageActive" />
           <NButton @click="showImport = true">
-            <template #icon><Upload :size="16" /></template>
+            <template #icon><Download :size="16" /></template>
             批量导入
           </NButton>
           <NButton
@@ -1219,10 +1302,20 @@ function clearAllFilters() {
             :title="inventoryStore.hasDriveDiscs ? '导出当前账号的全部驱动盘' : '当前账号没有可导出的驱动盘'"
             @click="exportDriveDiscs"
           >
-            <template #icon><Download :size="16" /></template>
+            <template #icon><Upload :size="16" /></template>
             批量导出
           </NButton>
-          <NButton type="primary" @click="showScan = true">
+          <NButton
+            v-if="packetCaptureUiEnabled"
+            type="primary"
+            data-testid="open-game-import-btn"
+            @click="openGameImportModal()"
+          >
+            <template #icon><Radar :size="16" /></template>
+            扫描 / 读取
+            <span v-if="gameImportBadgeText" class="toolbar-status-badge" data-testid="game-import-status-badge">{{ gameImportBadgeText }}</span>
+          </NButton>
+          <NButton v-else type="primary" @click="showScan = true">
             <template #icon><Radar :size="16" /></template>
             扫描
           </NButton>
@@ -1281,7 +1374,69 @@ function clearAllFilters() {
             </button>
           </div>
         </div>
-        <div v-if="!inventoryStore.hasDriveDiscs" class="scan-empty-state">
+        <div v-if="!inventoryStore.hasDriveDiscs && packetCaptureUiEnabled" class="game-import-empty-state" data-testid="packet-capture-empty-state">
+          <h3 class="scan-empty-title">还没有驱动盘</h3>
+          <p class="scan-empty-subtext">选择一种方式读取游戏数据。</p>
+          <div class="empty-dual-cards">
+            <article
+              class="empty-mode-card empty-mode-card--recommended"
+              data-testid="empty-card-ocr-scan"
+            >
+              <div class="empty-mode-card-head">
+                <div class="empty-mode-card-title">
+                  <Radar :size="20" aria-hidden="true" />
+                  <h4>屏幕扫描（OCR）</h4>
+                </div>
+                <NTag type="info" size="small" round>推荐</NTag>
+              </div>
+              <p class="empty-mode-card-desc">打开背包自动翻页识别驱动盘，免重登、云游戏可用，不涉及游戏网络数据。</p>
+              <div class="empty-mode-card-actions">
+                <NButton
+                  type="primary"
+                  @click="openGameImportModal('ocr')"
+                >
+                  开始屏幕扫描
+                </NButton>
+              </div>
+            </article>
+            <article
+              class="empty-mode-card"
+              data-testid="empty-card-packet-capture"
+            >
+              <div class="empty-mode-card-head">
+                <div class="empty-mode-card-title">
+                  <Radio :size="20" aria-hidden="true" />
+                  <h4>抓包读取（极速）</h4>
+                </div>
+                <NTag v-if="packetCaptureStore.captureRecommended" size="small" round>极速</NTag>
+                <NTag v-else size="small" round>暂不可用</NTag>
+              </div>
+              <p class="empty-mode-card-desc">进游戏几秒读完驱动盘、音擎与角色练度；需 Windows 管理员权限，大版本更新后可能短暂适配。</p>
+              <p v-if="!packetCaptureStore.captureRecommended" class="empty-mode-card-note" data-testid="empty-capture-soft-reason">
+                {{ packetCaptureStore.captureNotRecommendedReason }}
+              </p>
+              <div class="empty-mode-card-actions">
+                <NButton
+                  @click="openGameImportModal('capture')"
+                >
+                  使用抓包读取
+                </NButton>
+              </div>
+            </article>
+          </div>
+          <div class="empty-secondary-links" data-testid="empty-secondary-links">
+            <RouterLink v-if="appConfigStore.enkaImportEnabled" to="/import" class="empty-secondary-link">
+              前往 Enka 展柜导入
+            </RouterLink>
+            <button type="button" class="empty-secondary-link" @click="showImport = true">
+              粘贴 / 上传驱动盘 JSON
+            </button>
+            <button type="button" class="empty-secondary-link" @click="openAccountSnapshot()">
+              账号快照 JSON 导入
+            </button>
+          </div>
+        </div>
+        <div v-else-if="!inventoryStore.hasDriveDiscs" class="scan-empty-state">
           <div class="scan-empty-icon">
             <Radar :size="32" :stroke-width="1.6" />
           </div>
@@ -1318,8 +1473,10 @@ function clearAllFilters() {
                     <ImageAvatar :src="driveDiscSetIcon(disc)" :name="driveDiscSetName(disc)" :size="44" />
                     <div class="disc-row-meta">
                       <strong :title="driveDiscSetName(disc)">{{ driveDiscSetName(disc) }}</strong>
-                      <span :title="driveDiscIdentityMeta(disc)">{{ driveDiscIdentityMeta(disc) }}</span>
-                      <DriveDiscSourceTags :disc="disc" />
+                      <div v-if="driveDiscIdentityMeta(disc) || disc?.provenance || disc?.source" class="disc-row-submeta">
+                        <span v-if="driveDiscIdentityMeta(disc)" class="disc-row-id" :title="driveDiscIdentityMeta(disc)">{{ driveDiscIdentityMeta(disc) }}</span>
+                        <DriveDiscSourceTags :disc="disc" />
+                      </div>
                     </div>
                   </div>
                 </td>
@@ -1389,33 +1546,112 @@ function clearAllFilters() {
       </div>
       <div class="panel-body">
         <template v-if="inventoryStore.loadouts.length">
-          <div class="preset-agent-filter">
-            <span id="preset-agent-label">代理人</span>
-            <NSelect v-model:value="presetAgentId" :options="presetAgentOptions" filterable aria-labelledby="preset-agent-label" aria-label="预设代理人" />
-            <span>显示 {{ visibleLoadouts.length }} / {{ inventoryStore.loadouts.length }} 套预设</span>
+          <div class="preset-filter-toolbar ui-layout-scope" data-layout-surface="loadout-preset-filters">
+            <div class="preset-agent-filter">
+              <div class="preset-filter-field" data-layout-field>
+                <span id="preset-agent-label" class="preset-filter-label">代理人</span>
+                <NSelect v-model:value="presetAgentId" :options="presetAgentOptions" filterable aria-labelledby="preset-agent-label" aria-label="预设代理人" />
+              </div>
+              <div v-if="presetSpecialtyOptions.length > 1" class="preset-filter-field preset-filter-field--narrow" data-layout-field>
+                <span id="preset-specialty-label" class="preset-filter-label">职业</span>
+                <NSelect v-model:value="presetSpecialty" :options="presetSpecialtyOptions" aria-labelledby="preset-specialty-label" aria-label="预设角色职业" />
+              </div>
+              <div v-if="presetAttributeOptions.length > 1" class="preset-filter-field preset-filter-field--narrow" data-layout-field>
+                <span id="preset-attribute-label" class="preset-filter-label">属性</span>
+                <NSelect v-model:value="presetAttribute" :options="presetAttributeOptions" aria-labelledby="preset-attribute-label" aria-label="预设角色属性" />
+              </div>
+              <div class="preset-filter-field preset-filter-field--search" data-layout-field>
+                <NInput
+                  v-model:value="presetSearch"
+                  clearable
+                  placeholder="搜索角色、预设名或套装"
+                  aria-label="搜索套装预设"
+                />
+              </div>
+            </div>
+            <div class="preset-toolbar-meta">
+              <span class="preset-count-summary">显示 {{ visibleLoadouts.length }} / {{ inventoryStore.loadouts.length }} 套预设</span>
+              <NButton v-if="hasActivePresetFilters" size="small" quaternary @click="resetPresetFilters">重置筛选</NButton>
+              <NButton
+                v-if="reservationUiEnabled && pagedLoadouts.length > 1"
+                size="small"
+                quaternary
+                data-testid="toggle-all-loadouts-btn"
+                @click="toggleAllPagedLoadouts"
+              >
+                {{ allPagedLoadoutsExpanded ? "全部收起" : "全部展开" }}
+              </NButton>
+            </div>
           </div>
-          <div v-if="reservationUiEnabled" class="loadout-visual-grid" data-layout-surface="loadout-presets">
-            <article v-for="loadout in visibleLoadouts" :key="loadout.id" class="loadout-visual-card">
-              <div class="panel-header">
-                <div class="loadout-heading-copy">
-                  <h3 class="panel-title">{{ loadout.name || loadout.id }}</h3>
-                  <div class="reservation-agent loadout-agent">
-                    <ImageAvatar :src="thumbnailForAgent(loadoutAgent(loadout))" :name="agentName(loadout.agentId)" :size="24" />
-                    <span>{{ agentName(loadout.agentId) }}</span>
-                  </div>
-                </div>
-                <div class="chip-row">
-                  <NTag :type="loadoutPresentCount(loadout) === 6 ? 'success' : 'warning'" round>{{ loadoutPresentCount(loadout) }} / 6</NTag>
-                  <NTag
-                    :type="loadoutReservationState(loadout).reservedCount === 6 ? 'success' : loadoutReservationState(loadout).conflictingCount ? 'error' : 'default'"
-                    round
+
+          <div v-if="!visibleLoadouts.length" class="empty-state">
+            没有符合当前筛选条件的套装预设
+          </div>
+          <div v-else-if="reservationUiEnabled" class="loadout-compact-list ui-layout-scope" data-layout-surface="loadout-presets">
+            <article
+              v-for="loadout in pagedLoadouts"
+              :key="loadout.id"
+              class="loadout-visual-card"
+              :class="{ 'is-expanded': isLoadoutExpanded(loadout.id) }"
+              :data-loadout-id="loadout.id"
+            >
+              <div class="loadout-summary-row">
+                <div class="loadout-summary-main">
+                  <ExpandToggle
+                    :expanded="isLoadoutExpanded(loadout.id)"
+                    :aria-label="`${isLoadoutExpanded(loadout.id) ? '收起' : '展开'} ${loadoutDisplayName(loadout)} 驱动盘详情`"
+                    @toggle="toggleLoadoutExpanded(loadout.id)"
+                  />
+                  <button
+                    type="button"
+                    class="loadout-summary-trigger"
+                    :aria-expanded="isLoadoutExpanded(loadout.id)"
+                    @click="toggleLoadoutExpanded(loadout.id)"
                   >
-                    专属 {{ loadoutReservationState(loadout).reservedCount }} / 6
-                  </NTag>
-                  <NTag v-if="loadoutScoreText(loadout)" type="info" round>{{ loadoutScoreText(loadout) }}</NTag>
+                    <ImageAvatar :src="thumbnailForAgent(loadoutAgent(loadout))" :name="agentName(loadout.agentId)" :size="32" />
+                    <div class="loadout-heading-copy">
+                      <div class="loadout-title-line">
+                        <h3 class="panel-title">{{ loadoutDisplayName(loadout) }}</h3>
+                        <NTag v-if="loadoutAgent(loadout)?.teammateOnly" size="small" type="info" round>队友</NTag>
+                      </div>
+                      <div class="reservation-agent loadout-agent">
+                        <span>{{ agentName(loadout.agentId) }}</span>
+                        <span v-if="agentMetaText(loadoutAgent(loadout))" class="loadout-agent-meta">· {{ agentMetaText(loadoutAgent(loadout)) }}</span>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+
+                <div class="loadout-set-summary" aria-label="套装组成">
+                  <span
+                    v-for="setItem in loadoutSetSummary(loadout)"
+                    :key="`${loadout.id}-${setItem.setId}`"
+                    class="loadout-set-pill"
+                    :class="{ 'is-four-piece': setItem.count >= 4 }"
+                    :title="`${setItem.name} ${setItem.count} 件`"
+                  >
+                    {{ setItem.name }} ×{{ setItem.count }}
+                  </span>
+                  <span v-if="!loadoutSetSummary(loadout).length" class="loadout-set-pill is-empty">未配置驱动盘</span>
+                </div>
+
+                <div class="loadout-summary-right">
+                  <div class="chip-row">
+                    <NTag size="small" :type="loadoutPresentCount(loadout) === 6 ? 'success' : 'warning'" round>{{ loadoutPresentCount(loadout) }} / 6</NTag>
+                    <NTag
+                      size="small"
+                      :type="loadoutReservationState(loadout).reservedCount === 6 ? 'success' : loadoutReservationState(loadout).conflictingCount ? 'error' : 'default'"
+                      round
+                    >
+                      专属 {{ loadoutReservationState(loadout).reservedCount }} / 6
+                    </NTag>
+                    <NTag v-if="loadoutScoreText(loadout)" size="small" type="info" round>{{ loadoutScoreText(loadout) }}</NTag>
+                  </div>
+                  <NButton size="small" @click="openEditLoadout(loadout)">编辑</NButton>
                 </div>
               </div>
-              <div class="loadout-slot-grid">
+
+              <div v-if="isLoadoutExpanded(loadout.id)" class="loadout-slot-grid">
                 <DriveDiscSlotCard
                   v-for="row in loadoutDiscRows(loadout)"
                   :key="row.slot"
@@ -1424,7 +1660,7 @@ function clearAllFilters() {
                   :disc="row.disc"
                   :drive-disc-sets="catalogStore.driveDiscSets"
                   :meta="catalogStore.meta"
-                  :agents="catalogStore.agents"
+                  :agents="catalogStore.knownAgents"
                   :target-agent-id="loadout.agentId"
                   :missing-reference="row.missingReference"
                   :reservation-busy="reservationSaving"
@@ -1439,15 +1675,18 @@ function clearAllFilters() {
                   @toggle-exclusion="togglePresetDiscExclusion($event, loadout)"
                 />
               </div>
-              <div class="loadout-card-footer">
-                <NButton size="small" @click="openEditLoadout(loadout)">编辑</NButton>
-              </div>
             </article>
           </div>
           <div v-else class="entity-grid">
-            <article v-for="loadout in visibleLoadouts" :key="loadout.id" class="panel">
+            <article v-for="loadout in pagedLoadouts" :key="loadout.id" class="panel">
               <div class="panel-header">
-                <h3 class="panel-title">{{ loadout.name || loadout.id }}</h3>
+                <div class="loadout-heading-copy">
+                  <h3 class="panel-title">{{ loadoutDisplayName(loadout) }}</h3>
+                  <div class="reservation-agent loadout-agent">
+                    <span>{{ agentName(loadout.agentId) }}</span>
+                    <span v-if="agentMetaText(loadoutAgent(loadout))" class="loadout-agent-meta">· {{ agentMetaText(loadoutAgent(loadout)) }}</span>
+                  </div>
+                </div>
                 <NTag :type="loadout.status === 'complete' ? 'success' : 'warning'" round>{{ Object.keys(loadout.driveDiscIdsBySlot ?? loadout.idsBySlot ?? {}).length }} / 6</NTag>
               </div>
               <div class="panel-body section-band">
@@ -1457,6 +1696,12 @@ function clearAllFilters() {
                 <NButton size="small" @click="openEditLoadout(loadout)">编辑</NButton>
               </div>
             </article>
+          </div>
+
+          <div v-if="presetTotalPages > 1" class="preset-pagination" aria-label="套装预设分页">
+            <NButton size="small" :disabled="presetPage <= 1" @click="presetPage -= 1">上一页</NButton>
+            <span class="preset-count-summary">第 {{ presetPage }} / {{ presetTotalPages }} 页</span>
+            <NButton size="small" :disabled="presetPage >= presetTotalPages" @click="presetPage += 1">下一页</NButton>
           </div>
         </template>
         <div v-else class="empty-state">暂无套装预设</div>
@@ -1678,7 +1923,7 @@ function clearAllFilters() {
           :disc="row.disc"
           :drive-disc-sets="catalogStore.driveDiscSets"
           :meta="catalogStore.meta"
-          :agents="catalogStore.agents"
+          :agents="catalogStore.knownAgents"
           :target-agent-id="loadoutDraft.agentId"
           :missing-reference="row.missingReference"
           empty-hint="点击选择当前号位驱动盘"
@@ -1731,7 +1976,7 @@ function clearAllFilters() {
     :selected-id="loadoutDraft.driveDiscIdsBySlot?.[String(activeLoadoutDiscSlot)] ?? ''"
     :drive-disc-sets="catalogStore.driveDiscSets"
     :meta="catalogStore.meta"
-    :agents="catalogStore.agents"
+    :agents="catalogStore.knownAgents"
     :target-agent-id="loadoutDraft.agentId"
     surface="loadout-drive-disc-picker"
     clear-label="清空此槽位"
@@ -1827,7 +2072,7 @@ function clearAllFilters() {
   <NModal
     :show="showAccountSnapshot"
     preset="card"
-    title="账号快照 JSON 导入与导出"
+    title="导入账号数据文件"
     style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
     @update:show="visible => { showAccountSnapshot = visible; if (!visible) accountSnapshotInitialText = '' }"
   >
@@ -1839,9 +2084,8 @@ function clearAllFilters() {
     />
   </NModal>
 
-  <AccountSnapshotImportPanel :show-undo="false" />
-
   <NDrawer
+    v-if="!packetCaptureUiEnabled"
     :show="showScan"
     width="min(460px, 100vw)"
     placement="right"
@@ -1850,175 +2094,7 @@ function clearAllFilters() {
     @update:show="visible => { if (!inventoryStore.importApplying) showScan = visible }"
   >
     <NDrawerContent title="驱动盘扫描" :closable="!inventoryStore.importApplying">
-      <div class="section-band">
-        <ol class="scan-phase-indicator" :data-active="inventoryStore.scanPhase">
-          <li v-for="step in [
-            { key: 'a', label: '连接助手' },
-            { key: 'b', label: '准备 OCR' },
-            { key: 'c', label: '扫描配置' },
-            { key: 'd', label: '扫描 / 完成' },
-          ]" :key="step.key" :class="{ active: inventoryStore.scanPhase === step.key, done: ['a','b','c','d'].indexOf(inventoryStore.scanPhase) > ['a','b','c','d'].indexOf(step.key) }">
-            <span class="scan-phase-dot" />
-            <span class="scan-phase-label">{{ step.label }}</span>
-          </li>
-        </ol>
-        <p class="muted scan-phase-title">{{ scanPhaseTitle }}</p>
-        <p v-if="scanRuntimeStatus" class="scan-runtime-status" role="status" aria-live="polite">
-          {{ scanRuntimeStatus }}
-        </p>
-
-        <ScannerErrorState
-          v-if="inventoryStore.scanErrorVariant"
-          :variant="inventoryStore.scanErrorVariant"
-          :message="scannerErrorMessage"
-          :helper-version="inventoryStore.scanHelperVersion"
-          :primary-label="scannerErrorPrimaryLabel"
-          :secondary-label="scannerErrorSecondaryLabel"
-          :failure="inventoryStore.scanFailure"
-          :presentation="inventoryStore.scanStartupRecovery ? 'startup-recovery' : 'default'"
-          :busy="inventoryStore.scanStartPending"
-          @primary="handleScannerError"
-          @secondary="handleScannerErrorSecondary"
-          @action="handleScannerDiagnosticAction"
-        />
-
-        <div v-else-if="inventoryStore.scanPhase === 'a'" class="scan-phase-panel scan-phase-a">
-          <NSpin size="medium" />
-          <p class="muted">{{ inventoryStore.scanMessage || "正在连接扫描助手" }}</p>
-        </div>
-
-        <div v-else-if="inventoryStore.scanPhase === 'b'" class="scan-phase-panel scan-phase-b">
-          <NProgress
-            type="circle"
-            :percentage="scanProgressPercentage"
-            :status="inventoryStore.scanStatus === 'error' ? 'error' : 'default'"
-          />
-          <p class="scan-phase-b-message">{{ inventoryStore.scanProgressText || inventoryStore.scanMessage || "正在准备 OCR 扫描器..." }}</p>
-        </div>
-
-        <div v-if="inventoryStore.scanShowConfig" class="section-band ui-layout-scope" data-layout-surface="scanner-config">
-          <div class="metric" data-layout-field>
-            <span class="metric-title">客户端</span>
-            <div class="metric-value"><NSelect :value="inventoryStore.scanClient" :disabled="scanControlsDisabled" :options="[{ label: '本地绝区零', value: 'local' }, { label: '云绝区零', value: 'cloud' }]" aria-label="扫描客户端" @update:value="value => inventoryStore.updateScanPreferences({ client: value })" /></div>
-          </div>
-          <div class="metric-grid ui-field-grid">
-            <div class="metric" role="group" aria-label="扫描品质" data-layout-field>
-              <span class="metric-title">品质</span>
-              <div class="metric-value"><NTag type="warning">S</NTag></div>
-            </div>
-            <div class="metric" data-layout-field>
-              <span class="metric-title">上限</span>
-              <div class="metric-value"><NInputNumber :value="inventoryStore.scanMaxItems" :disabled="scanControlsDisabled" :min="0" :max="9999" :precision="0" aria-label="扫描数量上限" @update:value="value => inventoryStore.updateScanPreferences({ maxItems: value ?? 0 })" /></div>
-            </div>
-          </div>
-          <div class="section-band">
-            <NCheckbox :checked="inventoryStore.scanStopAtNonLevel15" :disabled="scanControlsDisabled" @update:checked="value => inventoryStore.updateScanPreferences({ stopAtNonLevel15: value })">遇到非 15 级时停止</NCheckbox>
-            <NCheckbox :checked="inventoryStore.scanRunAsAdmin" :disabled="scanControlsDisabled" @update:checked="value => inventoryStore.updateScanPreferences({ runAsAdmin: value })">以管理员权限启动</NCheckbox>
-            <NCheckbox v-model:checked="inventoryStore.scanRemoveMissing" :disabled="scanControlsDisabled" @update:checked="inventoryStore.cancelScanStartConfirmation">同步删除缺失</NCheckbox>
-          </div>
-          <NAlert v-if="inventoryStore.scanPreferencesWarning" type="warning" :show-icon="false" role="status">{{ inventoryStore.scanPreferencesWarning }}</NAlert>
-          <p v-if="inventoryStore.scanMessage && !inventoryStore.scanErrorVariant" class="muted" role="status" aria-live="polite">{{ inventoryStore.scanMessage }}</p>
-          <div class="toolbar">
-            <NButton type="primary" size="large" :loading="inventoryStore.scanStartPending" :disabled="!inventoryStore.scanCanStart || inventoryStore.scanStartPending" @click="inventoryStore.startScan()">
-              开始扫描
-            </NButton>
-          </div>
-          <NAlert class="scan-telemetry-alert" type="info" title="匿名扫描诊断" :show-icon="false">
-            {{ scanTelemetryEnabled ? "已开启脱敏扫描摘要，记录保留 30 天。" : "当前已关闭，不会上传扫描摘要。" }}
-            <RouterLink to="/settings">前往设置</RouterLink>
-          </NAlert>
-          <NAlert class="scan-prerequisite-alert" type="warning" title="扫描前请确认">
-            <div class="scan-prerequisite-content">
-              <p>请先打开《绝区零》背包中的“驱动盘”界面，并将游戏切换为以下任一显示模式：</p>
-              <ul>
-                <li>1920 × 1080 全屏</li>
-                <li>1600 × 900 窗口</li>
-                <li>1280 × 720 窗口</li>
-              </ul>
-              <p>使用其他分辨率或显示模式会影响识别速度和准确率。</p>
-            </div>
-          </NAlert>
-        </div>
-
-        <div v-else-if="!inventoryStore.scanErrorVariant && inventoryStore.scanPhase === 'd'" class="section-band">
-          <NProgress
-            type="line"
-            :percentage="scanProgressPercentage"
-            :status="inventoryStore.scanStatus === 'error' ? 'error' : undefined"
-          />
-          <p class="muted">{{ inventoryStore.scanProgressText || inventoryStore.scanMessage }}</p>
-          <div v-if="inventoryStore.scanStatus === 'scanning'" class="toolbar">
-            <NButton type="error" @click="inventoryStore.stopScan">
-              停止扫描
-            </NButton>
-          </div>
-          <div v-else-if="inventoryStore.scanStatus === 'stopping'" class="toolbar">
-            <NButton type="error" loading disabled>正在停止</NButton>
-          </div>
-
-          <div v-if="inventoryStore.scanSession?.preview" class="section-band">
-            <div class="toolbar">
-              <NTag type="success" round>新增 {{ inventoryStore.scanSession.preview.summary.added }}</NTag>
-              <NTag type="info" round>更新 {{ inventoryStore.scanSession.preview.summary.updated }}</NTag>
-              <NTag round>未变 {{ inventoryStore.scanSession.preview.summary.skipped }}</NTag>
-              <NTag v-if="inventoryStore.scanSession.preview.summary.removed" type="error" round>删除 {{ inventoryStore.scanSession.preview.summary.removed }}</NTag>
-              <NTag v-if="inventoryStore.scanSession.preview.summary.sourceMerged" type="info" round>合并来源 {{ inventoryStore.scanSession.preview.summary.sourceMerged }}</NTag>
-              <NTag v-if="inventoryStore.scanSession.preview.summary.sourceDetached" type="warning" round>移除来源 {{ inventoryStore.scanSession.preview.summary.sourceDetached }}</NTag>
-              <NTag v-if="inventoryStore.scanSession.preview.summary.conflicts" type="warning" round>待确认 {{ inventoryStore.scanSession.preview.summary.conflicts }}</NTag>
-              <NTag v-if="inventoryStore.scanSession.imported" type="success" round>
-                {{ inventoryStore.scanSession.partial ? "已安全导入" : "已自动导入" }}
-              </NTag>
-            </div>
-            <div
-              v-if="inventoryStore.scanSession.preview.warnings?.length"
-              class="section-band"
-              role="status"
-              aria-live="polite"
-            >
-              <NTag
-                v-for="warning in inventoryStore.scanSession.preview.warnings"
-                :key="warning"
-                type="warning"
-              >{{ warning }}</NTag>
-            </div>
-            <div v-if="scanPreviewSections.length" class="panel" style="max-height: 260px; overflow: auto;">
-              <table class="data-table scan-preview-table">
-                <tbody>
-                  <template v-for="section in scanPreviewSections" :key="section.key">
-                    <tr v-for="disc in section.rows.slice(0, 8)" :key="`${section.key}-${disc.id}`">
-                      <th>
-                        <NTag :type="section.key === 'removed' ? 'error' : section.key === 'added' ? 'success' : 'info'" size="small" round>{{ section.label }}</NTag>
-                        <DriveDiscSourceTags :disc="disc" show-scanner-sequence />
-                      </th>
-                      <td data-label="槽位">{{ disc.partition }}号位</td>
-                      <td data-label="套装">{{ disc.setName || disc.setId }}</td>
-                      <td data-label="主词条">{{ mainStatText(disc) }}</td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-            <DriveDiscConflictResolver
-              v-if="inventoryStore.scanStatus === 'review'"
-              :conflicts="inventoryStore.scanSession.plan?.conflicts ?? []"
-              :resolutions="inventoryStore.scanSession.resolutions ?? {}"
-              :disabled="inventoryStore.importResolving || inventoryStore.importApplying"
-              :meta="catalogStore.meta"
-              @resolve="resolveScanImportConflict"
-            />
-            <div v-if="inventoryStore.scanStatus === 'review'" class="drawer-footer scan-review-actions">
-              <NButton :disabled="inventoryStore.importApplying || inventoryStore.importResolving" @click="inventoryStore.discardScanImportReview">放弃本次结果</NButton>
-              <NButton
-                type="primary"
-                :loading="inventoryStore.importApplying"
-                :disabled="inventoryStore.importResolving || inventoryStore.scanSession.plan?.hasUnresolvedConflicts"
-                @click="confirmScanImportReview"
-              >确认导入</NButton>
-            </div>
-          </div>
-          <NTag v-if="inventoryStore.scanSession?.error" type="error" role="alert">{{ inventoryStore.scanSession.error }}</NTag>
-        </div>
-      </div>
+      <OcrScannerPanel />
     </NDrawerContent>
   </NDrawer>
 
@@ -2048,16 +2124,6 @@ function clearAllFilters() {
     :message="removeMissingImportMessage"
     confirm-text="确认同步删除"
     @confirm="confirmDangerImport"
-  />
-
-  <ConfirmDialog
-    :show="Boolean(inventoryStore.scanDeleteConfirmation)"
-    danger
-    title="扫描后同步删除缺失盘"
-    message="扫描完成后会删除当前账号中未出现在扫描结果里的驱动盘，并清理相关套装预设槽位，且无法恢复。"
-    confirm-text="继续扫描"
-    @update:show="visible => { if (!visible) inventoryStore.cancelScanStartConfirmation() }"
-    @confirm="inventoryStore.confirmScanStart"
   />
   </template>
 </template>
@@ -2154,6 +2220,21 @@ function clearAllFilters() {
   white-space: nowrap;
 }
 
+.disc-row-submeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  min-width: 0;
+}
+
+.disc-row-id {
+  color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
 .disc-row-meta > span:not(.drive-disc-source-tags) {
   margin-top: 2px;
   color: var(--app-muted);
@@ -2161,7 +2242,7 @@ function clearAllFilters() {
 }
 
 .disc-row-meta :deep(.drive-disc-source-tags) {
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .reservation-agent {
@@ -2390,70 +2471,221 @@ function clearAllFilters() {
   }
 }
 
+.preset-filter-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
 .preset-agent-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 8px 12px;
 }
 
-.preset-agent-filter :deep(.n-select) {
-  width: 260px;
-  max-width: 100%;
+.preset-filter-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 210px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.preset-filter-field--narrow {
+  flex: 0 1 168px;
+  max-width: 190px;
+}
+
+.preset-filter-field--search {
+  flex: 1 1 220px;
+  max-width: 300px;
+}
+
+.preset-filter-label {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.preset-filter-field :deep(.n-select),
+.preset-filter-field :deep(.n-input) {
+  width: 100%;
   min-width: 0;
 }
 
-.loadout-agent {
-  margin-top: 6px;
-  color: var(--app-muted);
-  font-size: 12px;
+.preset-toolbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-.loadout-visual-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
+.preset-count-summary {
+  color: var(--app-muted);
+  font-size: 13px;
+}
+
+.loadout-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .loadout-visual-card {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
   background: var(--app-surface);
+  transition: border-color 0.15s ease;
 }
 
-.loadout-visual-card > .panel-header {
-  align-items: flex-start;
+.loadout-visual-card.is-expanded {
+  border-color: var(--app-border-strong);
+}
+
+.loadout-summary-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.25fr) minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  min-width: 0;
+}
+
+.loadout-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.loadout-summary-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.loadout-summary-trigger:hover {
+  background: var(--app-panel-muted);
+}
+
+.loadout-summary-trigger:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .loadout-heading-copy {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.loadout-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .loadout-heading-copy .panel-title {
+  font-size: 14px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.loadout-visual-card > .panel-header > .chip-row {
-  flex: 0 1 auto;
-  justify-content: flex-end;
+.loadout-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.3;
 }
 
-.loadout-slot-grid,
+.loadout-agent-meta {
+  color: var(--app-muted);
+}
+
+.loadout-set-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.loadout-set-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loadout-set-pill.is-four-piece {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-weight: 600;
+}
+
+.loadout-set-pill.is-empty {
+  color: var(--app-muted);
+  border-style: dashed;
+}
+
+.loadout-summary-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.loadout-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+}
+
 .loadout-editor-slot-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
   gap: 10px;
-}
-
-.loadout-slot-grid {
-  padding: 14px 16px;
 }
 
 .loadout-slot-grid :deep(.loadout-slot-card) {
@@ -2473,14 +2705,47 @@ function clearAllFilters() {
   max-width: 100%;
 }
 
-.loadout-card-footer {
+.preset-pagination {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--app-border);
-  background: var(--app-panel-muted);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@container (max-width: 960px) {
+  .loadout-summary-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .loadout-set-summary {
+    grid-column: 1 / -1;
+    padding-left: 30px;
+  }
+
+  .loadout-slot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 620px) {
+  .loadout-summary-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .loadout-set-summary {
+    padding-left: 0;
+  }
+
+  .loadout-summary-right {
+    justify-content: space-between;
+  }
+
+  .loadout-slot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .reservation-conflict-list {
@@ -2702,6 +2967,141 @@ function clearAllFilters() {
   margin-top: 8px;
 }
 
+.toolbar-status-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.game-import-empty-state {
+  display: grid;
+  gap: 14px;
+  padding: 28px 20px 24px;
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  text-align: center;
+  min-width: 0;
+}
+
+.game-import-empty-state .scan-empty-subtext {
+  margin: 0 auto;
+}
+
+.empty-dual-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  text-align: left;
+  min-width: 0;
+}
+
+.empty-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-muted);
+  min-width: 0;
+}
+
+.empty-mode-card--recommended {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+}
+
+.empty-mode-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.empty-mode-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--app-text);
+}
+
+.empty-mode-card-title h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.empty-mode-card-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--app-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.empty-mode-card-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-sm);
+  border: 1px solid var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.empty-mode-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.empty-secondary-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding-top: 4px;
+}
+
+.empty-secondary-link {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.empty-secondary-link:hover {
+  color: var(--app-blue-strong);
+}
+
+.empty-secondary-link:focus-visible {
+  outline: var(--app-focus-ring);
+  border-radius: 4px;
+}
+
+@container ui-layout (max-width: 620px) {
+  .empty-dual-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .active-filter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2793,33 +3193,16 @@ function clearAllFilters() {
   }
 }
 
-@media (max-width: 1100px) {
-  .loadout-visual-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 680px) {
-  .loadout-slot-grid,
+  .preset-filter-field,
+  .preset-filter-field--narrow,
+  .preset-filter-field--search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
   .loadout-editor-slot-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .loadout-visual-card > .panel-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .loadout-visual-card > .panel-header > .chip-row {
-    justify-content: flex-start;
-  }
-
-  .loadout-card-footer {
-    justify-content: stretch;
-  }
-
-  .loadout-card-footer :deep(.n-button) {
-    flex: 1 1 150px;
   }
 }
 

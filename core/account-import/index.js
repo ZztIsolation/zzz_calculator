@@ -13,7 +13,12 @@ export {
   writeOwnerAgentConfigs,
 } from "./agent-config-merge.js"
 export {
+  ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION,
+  accountSnapshotImportHistoryForOwner,
   buildAccountSnapshotImportPlan,
+  latestPacketCaptureWatermark,
+  mergeTeammateImportHistories,
+  normalizeAccountSnapshotImportState,
   snapshotLoadoutId,
 } from "./plan-import.js"
 export { createAccountSnapshotExport } from "./export-snapshot.js"

@@ -2,6 +2,7 @@ import {
   normalizeUnknownGameSetId,
   resolveAgentByGameId,
   resolveDriveDiscSetByGameId,
+  resolveTeammateByGameId,
   resolveWEngineByGameId,
 } from "../game-id-mapping.js"
 import { normalizeDriveDiscSetAlias } from "../inventory-model.js"
@@ -80,6 +81,13 @@ function mapDriveDisc(parsedDisc, { catalogSetsById, gameIdIndex, unknownSetIds,
 export function mapAccountSnapshotToCatalog(parsed, catalog, { gameIdIndex = null } = {}) {
   const index = gameIdIndex ?? catalog?.gameIdIndex ?? null
   const visibleAgents = displayItems(catalog, "displayAgents", "agents")
+  const visibleTeammates = (() => {
+    const groups = displayItems(catalog, "displayTeammateCombatBuffGroups", "teammateCombatBuffGroups")
+    if (groups.length) return groups
+    return Array.isArray(catalog?.combatBuffs?.teammates)
+      ? catalog.combatBuffs.teammates.filter(item => item?.hidden !== true)
+      : []
+  })()
   const visibleWEngines = displayItems(catalog, "displayWEngines", "wEngines")
   const visibleSets = displayItems(catalog, "displayDriveDiscSets", "driveDiscSets")
   const catalogSetsById = new Map(visibleSets.map(item => [String(item?.id ?? ""), item]))
@@ -95,15 +103,26 @@ export function mapAccountSnapshotToCatalog(parsed, catalog, { gameIdIndex = nul
   const skippedAgents = []
 
   for (const agent of parsed?.agents ?? []) {
-    const byGameId = agent.agentGameId != null ? resolveAgentByGameId(index, agent.agentGameId) : null
-    const internalId = byGameId?.id ?? agent.internalAgentId
-    const agentItem = itemById(visibleAgents, internalId)
+    const byAgentGameId = agent.agentGameId != null ? resolveAgentByGameId(index, agent.agentGameId) : null
+    const agentInternalId = byAgentGameId?.id ?? agent.internalAgentId
+    const calculableAgent = itemById(visibleAgents, agentInternalId)
+
+    const byTeammateGameId = !calculableAgent && agent.agentGameId != null
+      ? resolveTeammateByGameId(index, agent.agentGameId)
+      : null
+    const teammateInternalId = byTeammateGameId?.id ?? byAgentGameId?.id ?? agent.internalAgentId
+    const teammateItem = calculableAgent ? null : itemById(visibleTeammates, teammateInternalId)
+
+    const agentItem = calculableAgent ?? teammateItem
+    const byGameId = calculableAgent ? byAgentGameId : (byTeammateGameId ?? byAgentGameId)
+    const teammateOnly = !calculableAgent && Boolean(teammateItem)
+
     if (!agentItem) {
       const label = byGameId?.name
         || (agent.agentGameId != null ? `角色 #${agent.agentGameId}` : String(agent.internalAgentId))
       skippedAgents.push({
         gameId: agent.agentGameId,
-        id: internalId ?? null,
+        id: agentInternalId ?? byTeammateGameId?.id ?? null,
         name: label,
         reason: byGameId ? "Calculator 当前目录未开放" : "Calculator 当前映射未收录",
       })
@@ -112,9 +131,9 @@ export function mapAccountSnapshotToCatalog(parsed, catalog, { gameIdIndex = nul
 
     const agentName = localizedName(agentItem.name) || byGameId?.name || agentItem.id
 
-    // Potential level boundary validation against agent.potentialVision
+    // Potential level boundary validation against agent.potentialVision (playable agents only)
     let potentialLevel = null
-    if (agent.potentialLevel != null) {
+    if (!teammateOnly && agent.potentialLevel != null) {
       const maxPotential = Math.max(0, Math.trunc(Number(agentItem.potentialVision?.maxLevel ?? 0)))
       if (maxPotential <= 0) {
         if (agent.potentialLevel > 0) {
@@ -152,7 +171,11 @@ export function mapAccountSnapshotToCatalog(parsed, catalog, { gameIdIndex = nul
       } else {
         const engineLabel = engineByGameId?.name
           || (agent.wEngine.wEngineGameId != null ? `#${agent.wEngine.wEngineGameId}` : String(agent.wEngine.internalWEngineId))
-        warnings.push(`${agentName} 的音擎 ${engineLabel} 当前目录未收录，保留原音擎配置。`)
+        warnings.push(
+          teammateOnly
+            ? `${agentName} 的音擎 ${engineLabel} 当前目录未收录，不自动带入团队音擎效果。`
+            : `${agentName} 的音擎 ${engineLabel} 当前目录未收录，保留原音擎配置。`,
+        )
       }
     }
 
@@ -161,6 +184,7 @@ export function mapAccountSnapshotToCatalog(parsed, catalog, { gameIdIndex = nul
       agentId: agentItem.id,
       agentName,
       agentGameId: agent.agentGameId ?? byGameId?.gameId ?? null,
+      ...(teammateOnly ? { teammateOnly: true } : {}),
       potentialLevel,
       wEngine: mappedWEngine,
     })
