@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { NAlert, NButton, NCheckbox, NInput, NTag, useMessage } from "naive-ui"
-import { Download, Eye, Upload } from "lucide-vue-next"
+import { NAlert, NButton, NCard, NCheckbox, NInput, NTag, useMessage } from "naive-ui"
+import { ChevronRight, Download, Eye, FileUp, Upload } from "lucide-vue-next"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
+import ExpandToggle from "@/components/ExpandToggle.vue"
+import ImageAvatar from "@/components/ImageAvatar.vue"
+import { thumbnailForAgent } from "@/utils/assets"
+import { labelOf } from "@/utils/format"
 import { useAccountStore } from "@/stores/account"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
@@ -33,6 +37,10 @@ const buildStore = useBuildStore()
 const catalogStore = useCatalogStore()
 const inventoryStore = useInventoryStore()
 
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const pasteExpanded = ref(false)
+const isDragging = ref(false)
+const loadedFileName = ref("")
 const jsonText = ref("")
 const parsedInput = ref<any>(null)
 const plan = ref<any>(null)
@@ -50,9 +58,63 @@ const preview = computed(() => plan.value?.preview ?? null)
 const allMappedAgents = computed<any[]>(() => preview.value?.allMappedAgents ?? [])
 const teammateOnlyMappedCount = computed(() => allMappedAgents.value.filter(item => item.teammateOnly).length)
 const agentPreviews = computed<any[]>(() => preview.value?.agents ?? [])
+const agentPreviewById = computed(() => new Map(agentPreviews.value.map(item => [String(item.agentId), item])))
+const changedAgentCount = computed(() => agentPreviews.value.filter(item => item.hasChanges).length)
 const skippedAgents = computed<any[]>(() => preview.value?.skippedAgents ?? [])
 const warnings = computed<string[]>(() => preview.value?.warnings ?? [])
 const hasDriveDiscsInSnapshot = computed(() => Boolean(parsedInput.value?.driveDiscs))
+
+const SKILL_LABELS: Record<string, string> = {
+  basic: "普攻",
+  dodge: "闪避",
+  assist: "支援",
+  special: "特殊",
+  chain: "连携",
+}
+
+const DISC_MODE_LABELS: Record<string, string> = {
+  loadout: "套装方案",
+  manual: "自选驱动盘",
+  optimized: "优化结果",
+}
+
+function knownAgentFor(agentId: string) {
+  return catalogStore.knownAgents.find((item: any) => String(item?.id ?? "") === String(agentId ?? "")) ?? null
+}
+
+function wEngineNameFor(raw: string): string {
+  const value = String(raw ?? "").trim()
+  if (!value || value === "未设置" || value === "未装备" || value === "未导入") return value || "未设置"
+  const found = catalogStore.wEngines.find((item: any) => String(item?.id ?? "") === value)
+  return found ? labelOf(found) : value
+}
+
+function formatSkillMapText(raw: string): string {
+  const text = String(raw ?? "").trim()
+  if (!text || text === "未设置" || text === "未导入") return text || "未设置"
+  if (!text.startsWith("{")) return text
+  try {
+    const parsed = JSON.parse(text)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return text
+    const parts = Object.entries(parsed)
+      .filter(([, level]) => level != null && level !== "")
+      .map(([key, level]) => `${SKILL_LABELS[key] ?? key} ${level}`)
+    return parts.length ? parts.join(" · ") : "未设置"
+  } catch {
+    return text
+  }
+}
+
+function formatChangeValue(field: string, value: unknown): string {
+  const text = String(value ?? "").trim()
+  if (!text || text === "未设置" || text === "未导入") return text || "未设置"
+  if (field === "skillLevels") return formatSkillMapText(text)
+  if (field === "wEngineId") return wEngineNameFor(text)
+  if (field === "discMode") return DISC_MODE_LABELS[text] ?? text
+  if (field === "coreSkillLevel" && text === "none") return "未解锁"
+  if (field === "selectedLoadoutId" && /^(snapshot-loadout:|enka-loadout:)/i.test(text)) return "导入配装"
+  return text
+}
 
 function resetPreview() {
   plan.value = null
@@ -100,14 +162,14 @@ async function previewTextInput() {
   resetPreview()
   const raw = jsonText.value.trim()
   if (!raw) {
-    error.value = "请先选择账号快照 JSON 文件或粘贴 JSON 内容。"
+    error.value = "请先选择 JSON 文件，或粘贴账号文件内容。"
     return
   }
   try {
     parsedInput.value = JSON.parse(raw)
   } catch (failure) {
     parsedInput.value = null
-    error.value = `JSON 解析失败：${failure instanceof Error ? failure.message : String(failure)}`
+    error.value = `文件不是有效的 JSON 格式：${failure instanceof Error ? failure.message : String(failure)}`
     return
   }
   includeDriveDiscs.value = Boolean(parsedInput.value?.driveDiscs)
@@ -115,18 +177,49 @@ async function previewTextInput() {
   await rebuildPlan(false)
 }
 
-async function handleFileSelect(event: Event) {
-  const inputEl = event.target as HTMLInputElement
-  const file = inputEl.files?.[0]
+function triggerFilePicker() {
+  if (controlsLocked.value) return
+  fileInputRef.value?.click()
+}
+
+async function loadJsonFile(file: File | null | undefined) {
   if (!file) return
+  loadedFileName.value = file.name
   try {
     jsonText.value = await file.text()
     await previewTextInput()
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : String(failure)
+  }
+}
+
+async function handleFileSelect(event: Event) {
+  const inputEl = event.target as HTMLInputElement
+  const file = inputEl.files?.[0]
+  try {
+    await loadJsonFile(file)
   } finally {
     inputEl.value = ""
   }
+}
+
+function handleDragOver() {
+  if (controlsLocked.value) return
+  isDragging.value = true
+}
+
+function handleDragLeave(event: DragEvent) {
+  const current = event.currentTarget as HTMLElement | null
+  const related = event.relatedTarget as Node | null
+  if (current && related && current.contains(related)) return
+  isDragging.value = false
+}
+
+async function handleDrop(event: DragEvent) {
+  isDragging.value = false
+  if (controlsLocked.value) return
+  const file = event.dataTransfer?.files?.[0]
+  await loadJsonFile(file)
 }
 
 function toggleAgentSelection(agentId: string, checked: boolean) {
@@ -134,6 +227,23 @@ function toggleAgentSelection(agentId: string, checked: boolean) {
   if (checked) next.add(agentId)
   else next.delete(agentId)
   selectedAgentIds.value = [...next]
+  void rebuildPlan(true)
+}
+
+function selectAllAgents() {
+  selectedAgentIds.value = allMappedAgents.value.map(item => String(item.agentId))
+  void rebuildPlan(true)
+}
+
+function selectChangedAgentsOnly() {
+  selectedAgentIds.value = agentPreviews.value
+    .filter(item => item.hasChanges)
+    .map(item => String(item.agentId))
+  void rebuildPlan(true)
+}
+
+function clearAgentSelection() {
+  selectedAgentIds.value = []
   void rebuildPlan(true)
 }
 
@@ -149,6 +259,7 @@ function handleRemoveMissingChange(checked: boolean) {
 }
 
 function clearDraft() {
+  loadedFileName.value = ""
   jsonText.value = ""
   parsedInput.value = null
   plan.value = null
@@ -167,15 +278,17 @@ async function confirmImport() {
   try {
     const result = await applyAccountSnapshotImportPlan(plan.value)
     if (result?.isNoop) {
-      statusNotice.value = "当前账号数据已是最新，无需写入更改。"
+      statusNotice.value = "当前账号数据已是最新，无需更改。"
       message.info(statusNotice.value)
       return
     }
     const discSummary = preview.value?.driveDiscs?.summary
-    const changedAgentCount = agentPreviews.value.filter(item => item.hasChanges).length
+    const updatedCount = agentPreviews.value.filter(item => item.hasChanges).length
     plan.value = null
     parsedInput.value = null
     jsonText.value = ""
+    loadedFileName.value = ""
+    pasteExpanded.value = false
     try {
       await Promise.all([inventoryStore.load(), accountStore.load(), catalogStore.load()])
       if (catalogStore.catalog && catalogStore.meta) {
@@ -184,7 +297,7 @@ async function confirmImport() {
     } catch {
       // Data is already persisted; UI refresh failure should not report import failure.
     }
-    const summaryText = `账号快照导入完成：新增盘 ${discSummary?.added ?? 0}，更新盘 ${discSummary?.updated ?? 0}，更新角色 ${changedAgentCount} 个`
+    const summaryText = `导入完成：新增 ${discSummary?.added ?? 0} 张盘、更新 ${discSummary?.updated ?? 0} 张盘，更新 ${updatedCount} 个角色`
     statusNotice.value = summaryText
     message.success(summaryText)
     emit("imported", result)
@@ -215,7 +328,7 @@ async function exportSnapshot() {
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
-    message.success(`已导出账号快照：${exported.payload.driveDiscs.length} 张驱动盘，${exported.payload.agents.length} 个角色`)
+    message.success(`已导出账号文件：${exported.payload.driveDiscs.length} 张驱动盘，${exported.payload.agents.length} 个角色`)
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : String(failure)
   } finally {
@@ -227,6 +340,7 @@ async function exportSnapshot() {
 watch(() => props.initialText, value => {
   const next = String(value ?? "")
   if (next && (next !== jsonText.value || !plan.value)) {
+    pasteExpanded.value = true
     jsonText.value = next
     void previewTextInput()
   }
@@ -239,97 +353,154 @@ watch(() => props.initialText, value => {
     :class="{ 'snapshot-panel--compact': compact }"
     data-layout-surface="account-snapshot-import"
     aria-labelledby="account-snapshot-title"
+    @dragover.prevent="handleDragOver"
+    @dragleave="handleDragLeave"
+    @drop.prevent="handleDrop"
   >
-    <div class="panel snapshot-card">
+    <NCard size="small" class="snapshot-card" :class="{ 'is-dragging': isDragging }">
       <div class="snapshot-header">
         <div class="snapshot-heading">
-          <h2 id="account-snapshot-title" class="snapshot-title">账号快照 JSON 导入与导出（游戏数字 ID）</h2>
+          <h2 id="account-snapshot-title" class="snapshot-title">账号文件导入与导出</h2>
           <p class="snapshot-subtitle">
-            支持 <code>zzz-calculator-account-snapshot</code> v1 格式，按游戏官方数字 ID 一次性导入驱动盘、代理人等级、影画、核心技、潜能、技能、音擎与穿戴配装；仅更新练度与装备，保留自定义 Buff、伤害事件与敌人配置。
+            支持将当前账号的驱动盘与角色练度导出为备份文件以便换设备迁移，或导入第三方工具导出的 JSON 文件；不会改动你配好的 Buff、伤害事件与敌人设置。
           </p>
         </div>
         <div class="snapshot-header-actions">
-          <DriveDiscImportUndo v-if="showUndo" label="撤销快照导入" :only-kinds="['account-snapshot']" />
-          <NButton :loading="exporting" :disabled="controlsLocked" @click="exportSnapshot">
-            <template #icon><Download :size="16" /></template>
-            导出账号快照
-          </NButton>
-        </div>
-      </div>
-
-      <div class="snapshot-body">
-        <div class="notranslate" translate="no">
-          <NInput
-            v-model:value="jsonText"
-            type="textarea"
-            aria-label="账号快照 JSON 内容"
-            placeholder="粘贴 zzz-calculator-account-snapshot JSON，或使用下方按钮选择 .json 文件"
-            :autosize="{ minRows: 5, maxRows: 12 }"
-            :disabled="controlsLocked"
-          />
-        </div>
-
-        <div class="snapshot-toolbar">
           <input
+            ref="fileInputRef"
             type="file"
             accept=".json,application/json"
+            class="snapshot-file-input"
             aria-label="选择账号快照 JSON 文件"
             :disabled="controlsLocked"
             @change="handleFileSelect"
           >
-          <NButton :loading="planning" :disabled="controlsLocked || !jsonText.trim()" @click="previewTextInput">
-            <template #icon><Eye :size="16" /></template>
-            预览导入
+          <NButton
+            type="primary"
+            secondary
+            :loading="planning"
+            :disabled="controlsLocked"
+            data-testid="snapshot-pick-file-btn"
+            @click="triggerFilePicker"
+          >
+            <template #icon><FileUp :size="16" /></template>
+            选择 JSON 文件
           </NButton>
-          <NButton v-if="jsonText || plan" secondary :disabled="controlsLocked" @click="clearDraft">
-            清空
+          <NButton
+            :loading="exporting"
+            :disabled="controlsLocked"
+            data-testid="snapshot-export-btn"
+            @click="exportSnapshot"
+          >
+            <template #icon><Download :size="16" /></template>
+            导出账号文件
           </NButton>
+          <DriveDiscImportUndo v-if="showUndo" label="撤销文件导入" :only-kinds="['account-snapshot']" />
+        </div>
+      </div>
+
+      <div class="snapshot-body">
+        <div class="snapshot-secondary-bar">
+          <ExpandToggle
+            :expanded="pasteExpanded"
+            label="直接粘贴 JSON 文本"
+            expanded-label="收起粘贴框"
+            data-testid="snapshot-toggle-paste"
+            @toggle="pasteExpanded = !pasteExpanded"
+          />
+          <span class="snapshot-meta">
+            {{ isDragging ? "松开鼠标即可读取文件" : loadedFileName ? `当前文件：${loadedFileName}` : "也可直接把 .json 文件拖到这张卡片里" }}
+          </span>
+        </div>
+
+        <div v-if="pasteExpanded" class="snapshot-paste-box">
+          <div class="notranslate" translate="no">
+            <NInput
+              v-model:value="jsonText"
+              type="textarea"
+              aria-label="账号快照 JSON 内容"
+              placeholder="在此粘贴账号文件 JSON 内容，然后点击下方「解析预览」"
+              :autosize="{ minRows: 4, maxRows: 10 }"
+              :disabled="controlsLocked"
+            />
+          </div>
+          <div class="snapshot-toolbar">
+            <NButton
+              type="primary"
+              secondary
+              size="small"
+              :loading="planning"
+              :disabled="controlsLocked || !jsonText.trim()"
+              @click="previewTextInput"
+            >
+              <template #icon><Eye :size="15" /></template>
+              解析预览
+            </NButton>
+            <NButton v-if="jsonText || plan" size="small" quaternary :disabled="controlsLocked" @click="clearDraft">
+              清空
+            </NButton>
+          </div>
         </div>
 
         <NAlert v-if="error" type="error" :title="error" />
         <NAlert v-if="statusNotice" type="success" :title="statusNotice" />
 
-        <div v-if="preview" class="snapshot-preview">
-          <div class="snapshot-options">
+        <div v-if="preview" class="snapshot-preview" data-testid="snapshot-preview">
+          <div class="snapshot-summary-grid">
+            <div class="snapshot-metric-card" data-layout-field>
+              <span class="snapshot-metric-label">驱动盘</span>
+              <strong class="snapshot-metric-value">
+                {{ preview.includeDriveDiscs ? `${preview.driveDiscs.currentCount} → ${preview.driveDiscs.nextCount} 张` : "本次不导入" }}
+              </strong>
+              <div v-if="preview.includeDriveDiscs" class="snapshot-stats">
+                <NTag type="success" size="small" round>新增 {{ preview.driveDiscs.summary.added }}</NTag>
+                <NTag type="info" size="small" round>更新 {{ preview.driveDiscs.summary.updated }}</NTag>
+                <NTag size="small" round>未变 {{ preview.driveDiscs.summary.skipped }}</NTag>
+                <NTag v-if="preview.driveDiscs.summary.removed" type="error" size="small" round>移除 {{ preview.driveDiscs.summary.removed }}</NTag>
+              </div>
+            </div>
+            <div class="snapshot-metric-card" data-layout-field>
+              <span class="snapshot-metric-label">角色与队友</span>
+              <strong class="snapshot-metric-value">
+                已选 {{ selectedAgentIds.length }} / {{ allMappedAgents.length }} 个
+              </strong>
+              <div class="snapshot-stats">
+                <NTag type="info" size="small" round>待更新 {{ changedAgentCount }} 个</NTag>
+                <NTag v-if="teammateOnlyMappedCount" type="success" size="small" round>含队友联动 {{ teammateOnlyMappedCount }} 个</NTag>
+                <NTag v-if="skippedAgents.length" type="warning" size="small" round>未收录跳过 {{ skippedAgents.length }} 个</NTag>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="hasDriveDiscsInSnapshot" class="snapshot-options">
             <NCheckbox
-              v-if="hasDriveDiscsInSnapshot"
               :checked="includeDriveDiscs"
               :disabled="controlsLocked"
               @update:checked="handleIncludeDriveDiscsChange"
             >
-              导入驱动盘（{{ preview.driveDiscs.currentCount }} → {{ preview.driveDiscs.nextCount }}）
+              导入驱动盘
             </NCheckbox>
             <NCheckbox
-              v-if="hasDriveDiscsInSnapshot && includeDriveDiscs"
+              v-if="includeDriveDiscs"
               :checked="removeMissing"
               :disabled="controlsLocked"
               @update:checked="handleRemoveMissingChange"
             >
-              同步移除本次未出现的旧驱动盘
+              同步移除本次文件中未出现的旧驱动盘
             </NCheckbox>
-          </div>
-
-          <div class="snapshot-stats">
-            <NTag round>来源：{{ preview.source?.name || "外部快照" }}</NTag>
-            <NTag v-if="preview.includeDriveDiscs" type="success" round>新增盘 {{ preview.driveDiscs.summary.added }}</NTag>
-            <NTag v-if="preview.includeDriveDiscs" type="info" round>更新盘 {{ preview.driveDiscs.summary.updated }}</NTag>
-            <NTag v-if="preview.includeDriveDiscs" round>未变盘 {{ preview.driveDiscs.summary.skipped }}</NTag>
-            <NTag v-if="preview.driveDiscs.summary.removed" type="error" round>将移除 {{ preview.driveDiscs.summary.removed }}</NTag>
-            <NTag type="info" round>已选角色 {{ selectedAgentIds.length }}/{{ allMappedAgents.length }}</NTag>
-            <NTag v-if="teammateOnlyMappedCount" type="success" round>含队友联动 {{ teammateOnlyMappedCount }} 个</NTag>
           </div>
 
           <NAlert
             v-if="preview.uidMismatch"
             type="warning"
-            title="检测到游戏 UID 与当前账号历史不一致"
+            title="文件里的游戏 UID 与当前账号历史不一致"
           >
-            本次快照的游戏 UID 为 {{ preview.uidMismatch.incomingUid }}，当前账号此前关联过 UID {{ preview.uidMismatch.existingUids.join("、") }}，请确认未选错账号后再确认导入。
+            文件记录的游戏 UID 为 {{ preview.uidMismatch.incomingUid }}，当前账号此前关联过 {{ preview.uidMismatch.existingUids.join("、") }}，请确认没有切错账号后再导入。
           </NAlert>
           <NAlert
             v-if="skippedAgents.length"
             type="warning"
-            :title="`以下 ${skippedAgents.length} 个角色暂未收录，已自动跳过：${skippedAgents.map(a => `${a.name}（${a.reason}）`).join('、')}`"
+            :title="`有 ${skippedAgents.length} 个未收录角色已自动跳过：${skippedAgents.map(a => a.name).join('、')}`"
           />
           <NAlert
             v-for="(warning, idx) in warnings"
@@ -338,58 +509,91 @@ watch(() => props.initialText, value => {
             :title="warning"
           />
 
-          <div v-if="allMappedAgents.length" class="snapshot-agents">
-            <div v-for="agent in allMappedAgents" :key="agent.agentId" class="snapshot-agent-card">
-              <div class="snapshot-agent-head">
-                <NCheckbox
-                  :checked="selectedAgentIds.includes(agent.agentId)"
-                  :disabled="controlsLocked"
-                  @update:checked="checked => toggleAgentSelection(agent.agentId, checked)"
-                >
-                  <strong>{{ agent.agentName }}</strong>
-                  <span v-if="agent.agentGameId" class="snapshot-meta">（#{{ agent.agentGameId }}）</span>
-                </NCheckbox>
-                <NTag v-if="agent.teammateOnly" size="small" type="success" round>队友联动</NTag>
-                <NTag
-                  v-if="agentPreviews.find(item => item.agentId === agent.agentId)?.hasChanges"
-                  size="small"
-                  type="info"
-                  round
-                >
-                  {{ agentPreviews.find(item => item.agentId === agent.agentId)?.changes.length }} 项变更
-                </NTag>
-                <NTag v-else-if="selectedAgentIds.includes(agent.agentId)" size="small" round>无变更</NTag>
+          <div v-if="allMappedAgents.length" class="snapshot-agents-section">
+            <div class="snapshot-agents-toolbar">
+              <span class="snapshot-section-label">角色明细</span>
+              <div class="snapshot-agents-quick-actions">
+                <NButton size="tiny" quaternary :disabled="controlsLocked" @click="selectAllAgents">全选</NButton>
+                <NButton size="tiny" quaternary :disabled="controlsLocked" @click="selectChangedAgentsOnly">仅选有变更</NButton>
+                <NButton size="tiny" quaternary :disabled="controlsLocked" @click="clearAgentSelection">全不选</NButton>
               </div>
-              <ul
-                v-if="agentPreviews.find(item => item.agentId === agent.agentId)?.changes?.length"
-                class="snapshot-change-list"
+            </div>
+            <div class="snapshot-agents">
+              <details
+                v-for="agent in allMappedAgents"
+                :key="agent.agentId"
+                class="snapshot-agent-card"
+                :open="allMappedAgents.length <= 3 && Boolean(agentPreviewById.get(agent.agentId)?.hasChanges)"
               >
-                <li
-                  v-for="(change, cIdx) in agentPreviews.find(item => item.agentId === agent.agentId).changes"
-                  :key="`${agent.agentId}-${change.field}-${cIdx}`"
-                >
-                  <span class="snapshot-change-label">{{ change.label }}：</span>
-                  <span>{{ change.before }} → {{ change.after }}</span>
-                </li>
-              </ul>
+                <summary class="snapshot-agent-head">
+                  <div class="snapshot-agent-left">
+                    <span class="snapshot-agent-check" @click.stop>
+                      <NCheckbox
+                        :checked="selectedAgentIds.includes(agent.agentId)"
+                        :disabled="controlsLocked"
+                        :aria-label="`选择导入 ${agent.agentName}`"
+                        @update:checked="checked => toggleAgentSelection(agent.agentId, checked)"
+                      />
+                    </span>
+                    <ChevronRight class="snapshot-agent-chevron" :size="15" aria-hidden="true" />
+                    <ImageAvatar :src="thumbnailForAgent(knownAgentFor(agent.agentId))" :name="agent.agentName" :size="24" />
+                    <strong>{{ agent.agentName }}</strong>
+                    <NTag v-if="agent.teammateOnly" size="small" type="info" round>队友联动</NTag>
+                  </div>
+                  <div class="snapshot-agent-tags">
+                    <NTag
+                      v-if="agentPreviewById.get(agent.agentId)?.hasChanges"
+                      size="small"
+                      type="warning"
+                      round
+                    >
+                      变更 {{ agentPreviewById.get(agent.agentId)?.changes.length }} 项
+                    </NTag>
+                    <NTag v-else-if="selectedAgentIds.includes(agent.agentId)" size="small" round>无变更</NTag>
+                    <NTag v-else size="small" round>已跳过</NTag>
+                  </div>
+                </summary>
+                <div class="snapshot-agent-body">
+                  <dl
+                    v-if="agentPreviewById.get(agent.agentId)?.changes?.length"
+                    class="snapshot-change-grid"
+                  >
+                    <div
+                      v-for="(change, cIdx) in agentPreviewById.get(agent.agentId).changes"
+                      :key="`${agent.agentId}-${change.field}-${cIdx}`"
+                      class="snapshot-change-row"
+                    >
+                      <dt class="snapshot-change-label">{{ change.label }}</dt>
+                      <dd class="snapshot-change-values">
+                        <span class="snapshot-change-before">{{ formatChangeValue(change.field, change.before) }}</span>
+                        <span class="snapshot-change-arrow" aria-hidden="true">→</span>
+                        <span class="snapshot-change-after">{{ formatChangeValue(change.field, change.after) }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <p v-else class="snapshot-meta">当前账号中该角色的数据与文件一致，无需修改。</p>
+                </div>
+              </details>
             </div>
           </div>
 
           <div class="snapshot-actions">
+            <NButton :disabled="controlsLocked" @click="clearDraft">取消</NButton>
             <NButton
               type="primary"
               :loading="applying"
               :disabled="controlsLocked || !preview.hasChanges"
+              data-testid="snapshot-confirm-import-btn"
               @click="confirmImport"
             >
               <template #icon><Upload :size="16" /></template>
-              确认导入账号快照
+              确认导入
             </NButton>
-            <span v-if="!preview.hasChanges" class="snapshot-meta">当前账号与快照一致，没有需要应用的更改。</span>
+            <span v-if="!preview.hasChanges" class="snapshot-meta">当前账号与文件内容完全一致，没有需要更新的数据。</span>
           </div>
         </div>
       </div>
-    </div>
+    </NCard>
   </section>
 </template>
 
@@ -399,7 +603,13 @@ watch(() => props.initialText, value => {
 }
 
 .snapshot-card {
-  padding: 16px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.snapshot-card.is-dragging {
+  border-color: var(--app-blue);
+  border-style: dashed;
+  background: var(--app-blue-soft);
 }
 
 .snapshot-header {
@@ -407,25 +617,27 @@ watch(() => props.initialText, value => {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 12px 16px;
 }
 
 .snapshot-heading {
-  flex: 1 1 280px;
+  flex: 1 1 300px;
   min-width: 0;
 }
 
 .snapshot-title {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-size: 16px;
+  font-weight: 600;
   line-height: 1.4;
+  color: var(--app-text);
 }
 
 .snapshot-subtitle {
   margin: 0;
   font-size: 13px;
-  color: var(--text-secondary, #64748b);
+  line-height: 1.55;
+  color: var(--app-muted);
   overflow-wrap: anywhere;
 }
 
@@ -436,10 +648,40 @@ watch(() => props.initialText, value => {
   align-items: center;
 }
 
+.snapshot-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .snapshot-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.snapshot-secondary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+}
+
+.snapshot-paste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -450,16 +692,42 @@ watch(() => props.initialText, value => {
   align-items: center;
 }
 
-.snapshot-toolbar input[type="file"] {
-  max-width: 100%;
-  min-width: 0;
-}
-
 .snapshot-preview {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+  min-width: 0;
+}
+
+.snapshot-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   min-width: 0;
+}
+
+.snapshot-metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+  min-width: 0;
+}
+
+.snapshot-metric-label {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.snapshot-metric-value {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--app-text);
 }
 
 .snapshot-options,
@@ -467,23 +735,50 @@ watch(() => props.initialText, value => {
 .snapshot-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 12px;
   align-items: center;
+}
+
+.snapshot-agents-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.snapshot-agents-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.snapshot-section-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-text-secondary);
+}
+
+.snapshot-agents-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .snapshot-agents {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   max-height: 360px;
   overflow: auto;
+  min-width: 0;
 }
 
 .snapshot-agent-card {
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.3));
-  border-radius: 8px;
-  background: var(--surface-subtle, transparent);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface);
   min-width: 0;
 }
 
@@ -493,24 +788,112 @@ watch(() => props.initialText, value => {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  padding: 8px 12px;
+  list-style: none;
+  cursor: pointer;
 }
 
-.snapshot-change-list {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 13px;
+.snapshot-agent-head::-webkit-details-marker {
+  display: none;
+}
+
+.snapshot-agent-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.snapshot-agent-check {
+  display: inline-flex;
+  align-items: center;
+}
+
+.snapshot-agent-chevron {
+  color: var(--app-muted);
+  transition: transform 0.15s ease;
+  flex: 0 0 auto;
+}
+
+.snapshot-agent-card[open] .snapshot-agent-chevron {
+  transform: rotate(90deg);
+}
+
+.snapshot-agent-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.snapshot-agent-body {
+  padding: 8px 12px 10px 42px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+}
+
+.snapshot-change-grid {
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  overflow-wrap: anywhere;
+  gap: 6px;
+}
+
+.snapshot-change-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
 }
 
 .snapshot-change-label {
+  color: var(--app-muted);
+  font-weight: 500;
+}
+
+.snapshot-change-values {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.snapshot-change-before {
+  color: var(--app-muted);
+}
+
+.snapshot-change-arrow {
+  color: var(--app-faint);
+}
+
+.snapshot-change-after {
+  color: var(--app-text);
   font-weight: 600;
 }
 
 .snapshot-meta {
+  margin: 0;
   font-size: 12px;
-  color: var(--text-secondary, #64748b);
+  color: var(--app-muted);
+}
+
+@container (max-width: 560px) {
+  .snapshot-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .snapshot-agent-body {
+    padding-left: 12px;
+  }
+
+  .snapshot-change-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 </style>

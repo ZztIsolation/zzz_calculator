@@ -105,6 +105,9 @@ vi.mock("naive-ui", () => ({
     emits: ["click"],
     template: "<button :disabled=\"disabled\" :data-button-type=\"type || undefined\" :data-loading=\"loading || undefined\" @click=\"$emit('click', $event)\"><slot name=\"icon\" /><slot /></button>",
   },
+  NCard: {
+    template: "<div class=\"n-card\"><slot /></div>",
+  },
   NCheckbox: {
     props: ["checked", "disabled"],
     emits: ["update:checked"],
@@ -1204,5 +1207,110 @@ describe("DiscsView", () => {
     expect(row.text()).not.toContain("快照")
     expect(row.text()).not.toContain("snapshot-disc:")
     wrapper.unmount()
+  })
+
+  it("resolves teammate-only preset characters, collapses multi-preset rows by default, and filters by specialty, attribute, and search", async () => {
+    const prevAgents = catalogFixture.meta.agents
+    const prevTeammates = (catalogFixture.meta as any).teammateCombatBuffGroups
+    try {
+      catalogFixture.meta.agents = [
+        { id: "agent-a", name: { zhCN: "角色甲" }, specialty: "attack", attribute: "fire" },
+        { id: "agent-b", name: { zhCN: "角色乙" }, specialty: "anomaly", attribute: "ice" },
+      ] as any
+      ;(catalogFixture.meta as any).teammateCombatBuffGroups = [
+        { id: "nicole", name: { zhCN: "妮可" }, specialty: "support", attribute: "ether", images: { icon: "/assets/agents/nicole.png" } },
+      ]
+
+      const discs = [
+        driveDisc(1, { id: "d-wp-1", setId: "woodpecker_electro", setName: "啄木鸟电音" }),
+        driveDisc(2, { id: "d-wp-2", setId: "woodpecker_electro", setName: "啄木鸟电音" }),
+        driveDisc(3, { id: "d-wp-3", setId: "woodpecker_electro", setName: "啄木鸟电音" }),
+        driveDisc(4, { id: "d-wp-4", setId: "woodpecker_electro", setName: "啄木鸟电音" }),
+        driveDisc(1, { id: "d-sj-1", setId: "swing_jazz", setName: "摇摆爵士" }),
+        driveDisc(2, { id: "d-sj-2", setId: "swing_jazz", setName: "摇摆爵士" }),
+      ]
+      seedInventory(discs, [
+        {
+          id: "loadout-a",
+          ownerId: "default",
+          name: "主C输出套",
+          agentId: "agent-a",
+          driveDiscIdsBySlot: { 1: "d-wp-1", 2: "d-wp-2", 3: "d-wp-3", 4: "d-wp-4" },
+        },
+        {
+          id: "loadout-nicole",
+          ownerId: "default",
+          name: "导入配装 · 妮可",
+          agentId: "nicole",
+          driveDiscIdsBySlot: { 1: "d-sj-1", 2: "d-sj-2" },
+        },
+        {
+          id: "loadout-unknown",
+          ownerId: "default",
+          name: "历史角色套",
+          agentId: "retired-agent",
+          driveDiscIdsBySlot: {},
+        },
+      ])
+
+      const wrapper = await mountView(true)
+
+      // No duplicate inline AccountSnapshotImportPanel at bottom of /discs
+      expect(wrapper.find('[data-layout-surface="account-snapshot-import"]').exists()).toBe(false)
+
+      // Teammate-only agent displays Chinese name + 队友 badge instead of 未知角色（nicole）
+      const presetText = wrapper.get('[data-layout-surface="loadout-presets"]').text()
+      expect(presetText).toContain("妮可")
+      expect(presetText).toContain("队友")
+      expect(presetText).not.toContain("未知角色（nicole）")
+      expect(presetText).toContain("未知角色（retired-agent）")
+
+      // Multi-preset All-Agents view starts collapsed into compact summary rows with set pills
+      expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(3)
+      expect(wrapper.findAll(".loadout-visual-card .disc-slot-card")).toHaveLength(0)
+      expect(presetText).toContain("啄木鸟电音 ×4")
+      expect(presetText).toContain("摇摆爵士 ×2")
+
+      // Clicking a preset summary expands its 6 slots
+      await wrapper.get('.loadout-visual-card[data-loadout-id="loadout-nicole"] .loadout-summary-trigger').trigger("click")
+      expect(wrapper.findAll('.loadout-visual-card[data-loadout-id="loadout-nicole"] .disc-slot-card')).toHaveLength(6)
+      expect(wrapper.findAll('.loadout-visual-card[data-loadout-id="loadout-a"] .disc-slot-card')).toHaveLength(0)
+
+      // Expand all / collapse all works cleanly
+      await wrapper.get('[data-testid="toggle-all-loadouts-btn"]').trigger("click")
+      expect(wrapper.findAll(".loadout-visual-card .disc-slot-card")).toHaveLength(18)
+      await wrapper.get('[data-testid="toggle-all-loadouts-btn"]').trigger("click")
+      expect(wrapper.findAll(".loadout-visual-card .disc-slot-card")).toHaveLength(0)
+
+      // Filter by specialty (支援 -> only nicole, auto-expands because single match)
+      await wrapper.get('[aria-label="预设角色职业"]').setValue("support")
+      expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(1)
+      expect(wrapper.get(".loadout-visual-card").text()).toContain("妮可")
+      expect(wrapper.findAll(".loadout-visual-card .disc-slot-card")).toHaveLength(6)
+
+      // Reset & filter by attribute (火属性 -> only agent-a)
+      await button(wrapper, "重置筛选").trigger("click")
+      expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(3)
+      await wrapper.get('[aria-label="预设角色属性"]').setValue("fire")
+      expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(1)
+      expect(wrapper.get(".loadout-visual-card").text()).toContain("角色甲")
+
+      // Reset & search by drive disc set name (摇摆爵士 -> matches nicole preset)
+      await button(wrapper, "重置筛选").trigger("click")
+      await wrapper.get('[aria-label="搜索套装预设"]').setValue("摇摆爵士")
+      expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(1)
+      expect(wrapper.get(".loadout-visual-card").text()).toContain("妮可")
+
+      // Selecting a single agent in dropdown auto-expands its 6 slots
+      await button(wrapper, "重置筛选").trigger("click")
+      await wrapper.get('[aria-label="预设代理人"]').setValue("nicole")
+      expect(wrapper.findAll(".loadout-visual-card")).toHaveLength(1)
+      expect(wrapper.findAll(".loadout-visual-card .disc-slot-card")).toHaveLength(6)
+
+      wrapper.unmount()
+    } finally {
+      catalogFixture.meta.agents = prevAgents
+      ;(catalogFixture.meta as any).teammateCombatBuffGroups = prevTeammates
+    }
   })
 })

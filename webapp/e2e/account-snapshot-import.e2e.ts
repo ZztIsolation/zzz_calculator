@@ -111,17 +111,18 @@ test("imports numeric-ID account snapshot end-to-end, calculates, persists, expo
 
   const panel = page.locator('[data-layout-surface="account-snapshot-import"]')
   await expect(panel).toBeVisible()
+  await panel.getByRole("button", { name: "直接粘贴 JSON 文本", exact: true }).click()
   await panel.getByLabel("账号快照 JSON 内容").locator("textarea").fill(JSON.stringify(snapshotPayload))
-  await panel.getByRole("button", { name: "预览导入", exact: true }).click()
+  await panel.getByRole("button", { name: "解析预览", exact: true }).click()
 
-  await expect(panel).toContainText("新增盘 3")
+  await expect(panel).toContainText("新增 3")
   await expect(panel).toContainText("11号")
-  await expect(panel).toContainText("潜能：")
+  await expect(panel).toContainText("潜能")
   await expect(panel).toContainText("已自动跳过")
   await expect(panel).toContainText("39900")
 
-  await panel.getByRole("button", { name: "确认导入账号快照", exact: true }).click()
-  await expect(panel).toContainText("账号快照导入完成")
+  await panel.getByRole("button", { name: "确认导入", exact: true }).click()
+  await expect(panel).toContainText("导入完成")
 
   // Verify persisted IndexedDB & localStorage build config
   const storeAfter = await readInventoryStore(page)
@@ -144,7 +145,7 @@ test("imports numeric-ID account snapshot end-to-end, calculates, persists, expo
 
   // Export numeric-ID snapshot JSON and validate format
   const downloadPromise = page.waitForEvent("download")
-  await panel.getByRole("button", { name: "导出账号快照", exact: true }).click()
+  await panel.getByRole("button", { name: "导出账号文件", exact: true }).click()
   const downloadPath = await (await downloadPromise).path()
   expect(downloadPath).toBeTruthy()
   const exported = JSON.parse(await readFile(downloadPath!, "utf8"))
@@ -174,9 +175,9 @@ test("imports numeric-ID account snapshot end-to-end, calculates, persists, expo
   await expect(legacyModal).toBeVisible()
   await legacyModal.getByLabel("驱动盘 JSON 内容").locator("textarea").fill(JSON.stringify(snapshotPayload))
   await legacyModal.getByRole("button", { name: "预览", exact: true }).click()
-  const snapshotModal = page.locator(".n-modal").filter({ hasText: "账号快照 JSON 导入与导出" })
+  const snapshotModal = page.locator(".n-modal").filter({ hasText: "导入账号数据文件" })
   await expect(snapshotModal).toBeVisible()
-  await expect(snapshotModal).toContainText("新增盘 3")
+  await expect(snapshotModal).toContainText("新增 3")
   expect(pageErrors).toEqual([])
   expect(consoleErrors).toEqual([])
 })

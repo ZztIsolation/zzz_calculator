@@ -12,10 +12,11 @@ import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
 import { useDriveDiscPagination, usePersistedPageSize } from "@/utils/driveDiscPagination"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
+import ExpandToggle from "@/components/ExpandToggle.vue"
 import GameImportModal, { type GameImportTab } from "@/components/GameImportModal.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
-import { formatNumber, statLabel, labelOf } from "@/utils/format"
+import { attributeLabel, formatNumber, labelOf, specialtyLabel, statLabel } from "@/utils/format"
 import { thumbnailForAgent, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { driveDiscAdditionalRollText } from "@/utils/driveDiscSubstats"
 import { driveDiscDisplayId, driveDiscScannerSequence } from "@/utils/driveDiscProvenance"
@@ -46,7 +47,18 @@ const message = useMessage()
 const { pageSize: discPageSizeSetting, pageSizeOptions: discPageSizeOptions } = usePersistedPageSize("zzz-calculator.webapp.discs.pageSize.v2")
 const { page: discPage, pageSize: discPageSize, pagedItems: pagedDiscs } = useDriveDiscPagination(computed(() => inventoryStore.filteredDriveDiscs), discPageSizeSetting)
 const ALL_PRESET_AGENTS = "__all__"
+const PRESET_PAGE_SIZE = 12
+const SPECIALTY_ORDER = ["attack", "stun", "anomaly", "support", "defense", "rupture", "armorer"]
+const ATTRIBUTE_ORDER = ["physical", "fire", "ice", "electric", "ether", "frost", "auric_ink", "honed_edge", "wind"]
+
 const presetAgentId = ref<string>(ALL_PRESET_AGENTS)
+const presetSpecialty = ref<string>("")
+const presetAttribute = ref<string>("")
+const presetSearch = ref<string>("")
+const presetPage = ref<number>(1)
+const expandedLoadoutIds = ref<Set<string>>(new Set())
+const collapsedLoadoutIds = ref<Set<string>>(new Set())
+
 const presetAgentOptions = computed(() => {
   const counts = new Map<string, number>()
   for (const loadout of inventoryStore.loadouts) {
@@ -59,15 +71,154 @@ const presetAgentOptions = computed(() => {
     ...Array.from(counts, ([value, count]) => ({ value, label: `${agentName(value)}（${count} 套）` })),
   ]
 })
+const presetSpecialtyOptions = computed(() => {
+  const seen = new Set<string>()
+  for (const loadout of inventoryStore.loadouts) {
+    const specialty = String(agentForId(loadout.agentId)?.specialty ?? "").trim()
+    if (specialty) seen.add(specialty)
+  }
+  const ordered = [...seen].sort((left, right) => {
+    const leftIdx = SPECIALTY_ORDER.indexOf(left)
+    const rightIdx = SPECIALTY_ORDER.indexOf(right)
+    if (leftIdx >= 0 && rightIdx >= 0) return leftIdx - rightIdx
+    if (leftIdx >= 0) return -1
+    if (rightIdx >= 0) return 1
+    return specialtyLabel(left).localeCompare(specialtyLabel(right), "zh-CN")
+  })
+  return [
+    { value: "", label: "全部职业" },
+    ...ordered.map(value => ({ value, label: specialtyLabel(value) })),
+  ]
+})
+const presetAttributeOptions = computed(() => {
+  const seen = new Set<string>()
+  for (const loadout of inventoryStore.loadouts) {
+    const attribute = String(agentForId(loadout.agentId)?.attribute ?? "").trim()
+    if (attribute) seen.add(attribute)
+  }
+  const ordered = [...seen].sort((left, right) => {
+    const leftIdx = ATTRIBUTE_ORDER.indexOf(left)
+    const rightIdx = ATTRIBUTE_ORDER.indexOf(right)
+    if (leftIdx >= 0 && rightIdx >= 0) return leftIdx - rightIdx
+    if (leftIdx >= 0) return -1
+    if (rightIdx >= 0) return 1
+    return attributeLabel(left).localeCompare(attributeLabel(right), "zh-CN")
+  })
+  return [
+    { value: "", label: "全部属性" },
+    ...ordered.map(value => ({ value, label: attributeLabel(value) })),
+  ]
+})
+const hasActivePresetFilters = computed(() => (
+  presetAgentId.value !== ALL_PRESET_AGENTS
+  || Boolean(presetSpecialty.value)
+  || Boolean(presetAttribute.value)
+  || Boolean(presetSearch.value.trim())
+))
+function resetPresetFilters() {
+  presetAgentId.value = ALL_PRESET_AGENTS
+  presetSpecialty.value = ""
+  presetAttribute.value = ""
+  presetSearch.value = ""
+}
 watch(presetAgentOptions, options => {
   if (!options.some(option => option.value === presetAgentId.value)) {
     presetAgentId.value = ALL_PRESET_AGENTS
   }
 }, { immediate: true, flush: "sync" })
-const visibleLoadouts = computed(() => inventoryStore.loadouts.filter(
-  (loadout: any) => presetAgentId.value === ALL_PRESET_AGENTS
-    || String(loadout.agentId ?? "") === presetAgentId.value,
+watch(presetSpecialtyOptions, options => {
+  if (presetSpecialty.value && !options.some(option => option.value === presetSpecialty.value)) {
+    presetSpecialty.value = ""
+  }
+}, { flush: "sync" })
+watch(presetAttributeOptions, options => {
+  if (presetAttribute.value && !options.some(option => option.value === presetAttribute.value)) {
+    presetAttribute.value = ""
+  }
+}, { flush: "sync" })
+watch(presetAgentId, () => {
+  expandedLoadoutIds.value = new Set()
+  collapsedLoadoutIds.value = new Set()
+  presetPage.value = 1
+})
+watch([presetSpecialty, presetAttribute, presetSearch], () => {
+  presetPage.value = 1
+})
+const visibleLoadouts = computed(() => {
+  const needle = presetSearch.value.trim().toLowerCase()
+  return inventoryStore.loadouts.filter((loadout: any) => {
+    if (presetAgentId.value !== ALL_PRESET_AGENTS && String(loadout.agentId ?? "") !== presetAgentId.value) {
+      return false
+    }
+    const agent = agentForId(loadout.agentId)
+    if (presetSpecialty.value && String(agent?.specialty ?? "") !== presetSpecialty.value) {
+      return false
+    }
+    if (presetAttribute.value && String(agent?.attribute ?? "") !== presetAttribute.value) {
+      return false
+    }
+    if (!needle) return true
+    const setNames = loadoutSetSummary(loadout).map(item => item.name)
+    const haystack = [
+      loadoutDisplayName(loadout),
+      agentName(loadout.agentId),
+      String(loadout.agentId ?? ""),
+      agent?.specialty ? specialtyLabel(agent.specialty) : "",
+      agent?.attribute ? attributeLabel(agent.attribute) : "",
+      ...setNames,
+    ].join(" ").toLowerCase()
+    return haystack.includes(needle)
+  })
+})
+const presetTotalPages = computed(() => Math.max(1, Math.ceil(visibleLoadouts.value.length / PRESET_PAGE_SIZE)))
+watch(presetTotalPages, total => {
+  if (presetPage.value > total) presetPage.value = total
+}, { flush: "sync" })
+const pagedLoadouts = computed(() => {
+  const start = (presetPage.value - 1) * PRESET_PAGE_SIZE
+  return visibleLoadouts.value.slice(start, start + PRESET_PAGE_SIZE)
+})
+const isPresetAutoExpanded = computed(() => (
+  presetAgentId.value !== ALL_PRESET_AGENTS || visibleLoadouts.value.length === 1
 ))
+function isLoadoutExpanded(loadoutId: string): boolean {
+  if (isPresetAutoExpanded.value) return !collapsedLoadoutIds.value.has(loadoutId)
+  return expandedLoadoutIds.value.has(loadoutId)
+}
+function toggleLoadoutExpanded(loadoutId: string) {
+  if (isPresetAutoExpanded.value) {
+    const next = new Set(collapsedLoadoutIds.value)
+    if (next.has(loadoutId)) next.delete(loadoutId)
+    else next.add(loadoutId)
+    collapsedLoadoutIds.value = next
+    return
+  }
+  const next = new Set(expandedLoadoutIds.value)
+  if (next.has(loadoutId)) next.delete(loadoutId)
+  else next.add(loadoutId)
+  expandedLoadoutIds.value = next
+}
+const allPagedLoadoutsExpanded = computed(() => (
+  pagedLoadouts.value.length > 0 && pagedLoadouts.value.every((loadout: any) => isLoadoutExpanded(loadout.id))
+))
+function toggleAllPagedLoadouts() {
+  const expand = !allPagedLoadoutsExpanded.value
+  if (isPresetAutoExpanded.value) {
+    const next = new Set(collapsedLoadoutIds.value)
+    for (const loadout of pagedLoadouts.value) {
+      if (expand) next.delete(loadout.id)
+      else next.add(loadout.id)
+    }
+    collapsedLoadoutIds.value = next
+    return
+  }
+  const next = new Set(expandedLoadoutIds.value)
+  for (const loadout of pagedLoadouts.value) {
+    if (expand) next.add(loadout.id)
+    else next.delete(loadout.id)
+  }
+  expandedLoadoutIds.value = next
+}
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
 const exclusionUiEnabled = computed(() => reservationUiEnabled.value && appConfigStore.driveDiscExclusionsUiEnabled)
 const packetCaptureUiEnabled = computed(() => appConfigStore.packetCaptureUiEnabled)
@@ -219,7 +370,10 @@ const slotTabs = computed(() => [
 ])
 
 const setOptions = computed(() => catalogStore.driveDiscSets.map((set: any) => ({ label: labelOf(set), value: set.id })))
-const agentOptions = computed(() => catalogStore.agents.map((agent: any) => ({ label: labelOf(agent), value: agent.id })))
+const agentOptions = computed(() => catalogStore.knownAgents.map((agent: any) => ({
+  label: agent.teammateOnly ? `${labelOf(agent)}（队友）` : labelOf(agent),
+  value: agent.id,
+})))
 const restrictionStatusOptions = [
   { label: "全部限制状态", value: "" },
   { label: "可用", value: "available" },
@@ -227,7 +381,7 @@ const restrictionStatusOptions = [
   { label: "已排除", value: "excluded" },
 ]
 const restrictionAgentOptions = computed(() => {
-  const ids = new Set<string>(catalogStore.agents.map((agent: any) => String(agent.id)).filter(Boolean))
+  const ids = new Set<string>(catalogStore.knownAgents.map((agent: any) => String(agent.id)).filter(Boolean))
   for (const disc of inventoryStore.driveDiscs) {
     const reservedForAgentId = String(disc.reservedForAgentId ?? "").trim()
     if (reservedForAgentId) ids.add(reservedForAgentId)
@@ -335,13 +489,34 @@ function driveDiscSetName(disc: any) {
 }
 
 function agentForId(agentId: string | null | undefined) {
-  return catalogStore.agents.find((agent: any) => agent.id === agentId)
+  return catalogStore.knownAgents.find((agent: any) => agent.id === agentId)
 }
 
 function agentName(agentId: string | null | undefined) {
   if (!agentId) return "公共"
   const agent = agentForId(agentId)
   return agent ? labelOf(agent) : `未知角色（${agentId}）`
+}
+
+function agentMetaText(agent: any): string {
+  if (!agent) return ""
+  const parts: string[] = []
+  if (agent.specialty) parts.push(specialtyLabel(agent.specialty))
+  if (agent.attribute) parts.push(attributeLabel(agent.attribute))
+  return parts.join(" · ")
+}
+
+function loadoutSetSummary(loadout: any): Array<{ setId: string; name: string; count: number }> {
+  const counts = new Map<string, { setId: string; name: string; count: number }>()
+  for (const row of loadoutDiscRows(loadout)) {
+    if (!row.disc) continue
+    const setId = String(row.disc.setId || row.disc.setName || "")
+    const name = driveDiscSetName(row.disc)
+    const entry = counts.get(setId)
+    if (entry) entry.count += 1
+    else counts.set(setId, { setId, name, count: 1 })
+  }
+  return [...counts.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "zh-CN"))
 }
 
 function explicitExclusionIds(disc: any): string[] {
@@ -1382,33 +1557,112 @@ function clearAllFilters() {
       </div>
       <div class="panel-body">
         <template v-if="inventoryStore.loadouts.length">
-          <div class="preset-agent-filter">
-            <span id="preset-agent-label">代理人</span>
-            <NSelect v-model:value="presetAgentId" :options="presetAgentOptions" filterable aria-labelledby="preset-agent-label" aria-label="预设代理人" />
-            <span>显示 {{ visibleLoadouts.length }} / {{ inventoryStore.loadouts.length }} 套预设</span>
+          <div class="preset-filter-toolbar ui-layout-scope" data-layout-surface="loadout-preset-filters">
+            <div class="preset-agent-filter">
+              <div class="preset-filter-field" data-layout-field>
+                <span id="preset-agent-label" class="preset-filter-label">代理人</span>
+                <NSelect v-model:value="presetAgentId" :options="presetAgentOptions" filterable aria-labelledby="preset-agent-label" aria-label="预设代理人" />
+              </div>
+              <div v-if="presetSpecialtyOptions.length > 1" class="preset-filter-field preset-filter-field--narrow" data-layout-field>
+                <span id="preset-specialty-label" class="preset-filter-label">职业</span>
+                <NSelect v-model:value="presetSpecialty" :options="presetSpecialtyOptions" aria-labelledby="preset-specialty-label" aria-label="预设角色职业" />
+              </div>
+              <div v-if="presetAttributeOptions.length > 1" class="preset-filter-field preset-filter-field--narrow" data-layout-field>
+                <span id="preset-attribute-label" class="preset-filter-label">属性</span>
+                <NSelect v-model:value="presetAttribute" :options="presetAttributeOptions" aria-labelledby="preset-attribute-label" aria-label="预设角色属性" />
+              </div>
+              <div class="preset-filter-field preset-filter-field--search" data-layout-field>
+                <NInput
+                  v-model:value="presetSearch"
+                  clearable
+                  placeholder="搜索角色、预设名或套装"
+                  aria-label="搜索套装预设"
+                />
+              </div>
+            </div>
+            <div class="preset-toolbar-meta">
+              <span class="preset-count-summary">显示 {{ visibleLoadouts.length }} / {{ inventoryStore.loadouts.length }} 套预设</span>
+              <NButton v-if="hasActivePresetFilters" size="small" quaternary @click="resetPresetFilters">重置筛选</NButton>
+              <NButton
+                v-if="reservationUiEnabled && pagedLoadouts.length > 1"
+                size="small"
+                quaternary
+                data-testid="toggle-all-loadouts-btn"
+                @click="toggleAllPagedLoadouts"
+              >
+                {{ allPagedLoadoutsExpanded ? "全部收起" : "全部展开" }}
+              </NButton>
+            </div>
           </div>
-          <div v-if="reservationUiEnabled" class="loadout-visual-grid" data-layout-surface="loadout-presets">
-            <article v-for="loadout in visibleLoadouts" :key="loadout.id" class="loadout-visual-card">
-              <div class="panel-header">
-                <div class="loadout-heading-copy">
-                  <h3 class="panel-title">{{ loadoutDisplayName(loadout) }}</h3>
-                  <div class="reservation-agent loadout-agent">
-                    <ImageAvatar :src="thumbnailForAgent(loadoutAgent(loadout))" :name="agentName(loadout.agentId)" :size="24" />
-                    <span>{{ agentName(loadout.agentId) }}</span>
-                  </div>
-                </div>
-                <div class="chip-row">
-                  <NTag :type="loadoutPresentCount(loadout) === 6 ? 'success' : 'warning'" round>{{ loadoutPresentCount(loadout) }} / 6</NTag>
-                  <NTag
-                    :type="loadoutReservationState(loadout).reservedCount === 6 ? 'success' : loadoutReservationState(loadout).conflictingCount ? 'error' : 'default'"
-                    round
+
+          <div v-if="!visibleLoadouts.length" class="empty-state">
+            没有符合当前筛选条件的套装预设
+          </div>
+          <div v-else-if="reservationUiEnabled" class="loadout-compact-list ui-layout-scope" data-layout-surface="loadout-presets">
+            <article
+              v-for="loadout in pagedLoadouts"
+              :key="loadout.id"
+              class="loadout-visual-card"
+              :class="{ 'is-expanded': isLoadoutExpanded(loadout.id) }"
+              :data-loadout-id="loadout.id"
+            >
+              <div class="loadout-summary-row">
+                <div class="loadout-summary-main">
+                  <ExpandToggle
+                    :expanded="isLoadoutExpanded(loadout.id)"
+                    :aria-label="`${isLoadoutExpanded(loadout.id) ? '收起' : '展开'} ${loadoutDisplayName(loadout)} 驱动盘详情`"
+                    @toggle="toggleLoadoutExpanded(loadout.id)"
+                  />
+                  <button
+                    type="button"
+                    class="loadout-summary-trigger"
+                    :aria-expanded="isLoadoutExpanded(loadout.id)"
+                    @click="toggleLoadoutExpanded(loadout.id)"
                   >
-                    专属 {{ loadoutReservationState(loadout).reservedCount }} / 6
-                  </NTag>
-                  <NTag v-if="loadoutScoreText(loadout)" type="info" round>{{ loadoutScoreText(loadout) }}</NTag>
+                    <ImageAvatar :src="thumbnailForAgent(loadoutAgent(loadout))" :name="agentName(loadout.agentId)" :size="32" />
+                    <div class="loadout-heading-copy">
+                      <div class="loadout-title-line">
+                        <h3 class="panel-title">{{ loadoutDisplayName(loadout) }}</h3>
+                        <NTag v-if="loadoutAgent(loadout)?.teammateOnly" size="small" type="info" round>队友</NTag>
+                      </div>
+                      <div class="reservation-agent loadout-agent">
+                        <span>{{ agentName(loadout.agentId) }}</span>
+                        <span v-if="agentMetaText(loadoutAgent(loadout))" class="loadout-agent-meta">· {{ agentMetaText(loadoutAgent(loadout)) }}</span>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+
+                <div class="loadout-set-summary" aria-label="套装组成">
+                  <span
+                    v-for="setItem in loadoutSetSummary(loadout)"
+                    :key="`${loadout.id}-${setItem.setId}`"
+                    class="loadout-set-pill"
+                    :class="{ 'is-four-piece': setItem.count >= 4 }"
+                    :title="`${setItem.name} ${setItem.count} 件`"
+                  >
+                    {{ setItem.name }} ×{{ setItem.count }}
+                  </span>
+                  <span v-if="!loadoutSetSummary(loadout).length" class="loadout-set-pill is-empty">未配置驱动盘</span>
+                </div>
+
+                <div class="loadout-summary-right">
+                  <div class="chip-row">
+                    <NTag size="small" :type="loadoutPresentCount(loadout) === 6 ? 'success' : 'warning'" round>{{ loadoutPresentCount(loadout) }} / 6</NTag>
+                    <NTag
+                      size="small"
+                      :type="loadoutReservationState(loadout).reservedCount === 6 ? 'success' : loadoutReservationState(loadout).conflictingCount ? 'error' : 'default'"
+                      round
+                    >
+                      专属 {{ loadoutReservationState(loadout).reservedCount }} / 6
+                    </NTag>
+                    <NTag v-if="loadoutScoreText(loadout)" size="small" type="info" round>{{ loadoutScoreText(loadout) }}</NTag>
+                  </div>
+                  <NButton size="small" @click="openEditLoadout(loadout)">编辑</NButton>
                 </div>
               </div>
-              <div class="loadout-slot-grid">
+
+              <div v-if="isLoadoutExpanded(loadout.id)" class="loadout-slot-grid">
                 <DriveDiscSlotCard
                   v-for="row in loadoutDiscRows(loadout)"
                   :key="row.slot"
@@ -1417,7 +1671,7 @@ function clearAllFilters() {
                   :disc="row.disc"
                   :drive-disc-sets="catalogStore.driveDiscSets"
                   :meta="catalogStore.meta"
-                  :agents="catalogStore.agents"
+                  :agents="catalogStore.knownAgents"
                   :target-agent-id="loadout.agentId"
                   :missing-reference="row.missingReference"
                   :reservation-busy="reservationSaving"
@@ -1432,15 +1686,18 @@ function clearAllFilters() {
                   @toggle-exclusion="togglePresetDiscExclusion($event, loadout)"
                 />
               </div>
-              <div class="loadout-card-footer">
-                <NButton size="small" @click="openEditLoadout(loadout)">编辑</NButton>
-              </div>
             </article>
           </div>
           <div v-else class="entity-grid">
-            <article v-for="loadout in visibleLoadouts" :key="loadout.id" class="panel">
+            <article v-for="loadout in pagedLoadouts" :key="loadout.id" class="panel">
               <div class="panel-header">
-                <h3 class="panel-title">{{ loadoutDisplayName(loadout) }}</h3>
+                <div class="loadout-heading-copy">
+                  <h3 class="panel-title">{{ loadoutDisplayName(loadout) }}</h3>
+                  <div class="reservation-agent loadout-agent">
+                    <span>{{ agentName(loadout.agentId) }}</span>
+                    <span v-if="agentMetaText(loadoutAgent(loadout))" class="loadout-agent-meta">· {{ agentMetaText(loadoutAgent(loadout)) }}</span>
+                  </div>
+                </div>
                 <NTag :type="loadout.status === 'complete' ? 'success' : 'warning'" round>{{ Object.keys(loadout.driveDiscIdsBySlot ?? loadout.idsBySlot ?? {}).length }} / 6</NTag>
               </div>
               <div class="panel-body section-band">
@@ -1450,6 +1707,12 @@ function clearAllFilters() {
                 <NButton size="small" @click="openEditLoadout(loadout)">编辑</NButton>
               </div>
             </article>
+          </div>
+
+          <div v-if="presetTotalPages > 1" class="preset-pagination" aria-label="套装预设分页">
+            <NButton size="small" :disabled="presetPage <= 1" @click="presetPage -= 1">上一页</NButton>
+            <span class="preset-count-summary">第 {{ presetPage }} / {{ presetTotalPages }} 页</span>
+            <NButton size="small" :disabled="presetPage >= presetTotalPages" @click="presetPage += 1">下一页</NButton>
           </div>
         </template>
         <div v-else class="empty-state">暂无套装预设</div>
@@ -1671,7 +1934,7 @@ function clearAllFilters() {
           :disc="row.disc"
           :drive-disc-sets="catalogStore.driveDiscSets"
           :meta="catalogStore.meta"
-          :agents="catalogStore.agents"
+          :agents="catalogStore.knownAgents"
           :target-agent-id="loadoutDraft.agentId"
           :missing-reference="row.missingReference"
           empty-hint="点击选择当前号位驱动盘"
@@ -1820,7 +2083,7 @@ function clearAllFilters() {
   <NModal
     :show="showAccountSnapshot"
     preset="card"
-    title="账号快照 JSON 导入与导出"
+    title="导入账号数据文件"
     style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
     @update:show="visible => { showAccountSnapshot = visible; if (!visible) accountSnapshotInitialText = '' }"
   >
@@ -1831,8 +2094,6 @@ function clearAllFilters() {
       @imported="() => { showAccountSnapshot = false; accountSnapshotInitialText = '' }"
     />
   </NModal>
-
-  <AccountSnapshotImportPanel :show-undo="false" />
 
   <GameImportModal
     v-if="packetCaptureUiEnabled"
@@ -2227,70 +2488,221 @@ function clearAllFilters() {
   }
 }
 
+.preset-filter-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
 .preset-agent-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 8px 12px;
 }
 
-.preset-agent-filter :deep(.n-select) {
-  width: 260px;
-  max-width: 100%;
+.preset-filter-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 210px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.preset-filter-field--narrow {
+  flex: 0 1 168px;
+  max-width: 190px;
+}
+
+.preset-filter-field--search {
+  flex: 1 1 220px;
+  max-width: 300px;
+}
+
+.preset-filter-label {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.preset-filter-field :deep(.n-select),
+.preset-filter-field :deep(.n-input) {
+  width: 100%;
   min-width: 0;
 }
 
-.loadout-agent {
-  margin-top: 6px;
-  color: var(--app-muted);
-  font-size: 12px;
+.preset-toolbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-.loadout-visual-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
+.preset-count-summary {
+  color: var(--app-muted);
+  font-size: 13px;
+}
+
+.loadout-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .loadout-visual-card {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
   background: var(--app-surface);
+  transition: border-color 0.15s ease;
 }
 
-.loadout-visual-card > .panel-header {
-  align-items: flex-start;
+.loadout-visual-card.is-expanded {
+  border-color: var(--app-border-strong);
+}
+
+.loadout-summary-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.25fr) minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  min-width: 0;
+}
+
+.loadout-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.loadout-summary-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.loadout-summary-trigger:hover {
+  background: var(--app-panel-muted);
+}
+
+.loadout-summary-trigger:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .loadout-heading-copy {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.loadout-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .loadout-heading-copy .panel-title {
+  font-size: 14px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.loadout-visual-card > .panel-header > .chip-row {
-  flex: 0 1 auto;
-  justify-content: flex-end;
+.loadout-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.3;
 }
 
-.loadout-slot-grid,
+.loadout-agent-meta {
+  color: var(--app-muted);
+}
+
+.loadout-set-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.loadout-set-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loadout-set-pill.is-four-piece {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-weight: 600;
+}
+
+.loadout-set-pill.is-empty {
+  color: var(--app-muted);
+  border-style: dashed;
+}
+
+.loadout-summary-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.loadout-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+}
+
 .loadout-editor-slot-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
   gap: 10px;
-}
-
-.loadout-slot-grid {
-  padding: 14px 16px;
 }
 
 .loadout-slot-grid :deep(.loadout-slot-card) {
@@ -2310,14 +2722,47 @@ function clearAllFilters() {
   max-width: 100%;
 }
 
-.loadout-card-footer {
+.preset-pagination {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--app-border);
-  background: var(--app-panel-muted);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@container (max-width: 960px) {
+  .loadout-summary-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .loadout-set-summary {
+    grid-column: 1 / -1;
+    padding-left: 30px;
+  }
+
+  .loadout-slot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 620px) {
+  .loadout-summary-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .loadout-set-summary {
+    padding-left: 0;
+  }
+
+  .loadout-summary-right {
+    justify-content: space-between;
+  }
+
+  .loadout-slot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .reservation-conflict-list {
@@ -2765,33 +3210,16 @@ function clearAllFilters() {
   }
 }
 
-@media (max-width: 1100px) {
-  .loadout-visual-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 680px) {
-  .loadout-slot-grid,
+  .preset-filter-field,
+  .preset-filter-field--narrow,
+  .preset-filter-field--search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
   .loadout-editor-slot-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .loadout-visual-card > .panel-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .loadout-visual-card > .panel-header > .chip-row {
-    justify-content: flex-start;
-  }
-
-  .loadout-card-footer {
-    justify-content: stretch;
-  }
-
-  .loadout-card-footer :deep(.n-button) {
-    flex: 1 1 150px;
   }
 }
 
