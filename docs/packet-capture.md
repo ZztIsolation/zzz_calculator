@@ -36,7 +36,7 @@
 ## 队友联动与账号快照导出闭环
 
 - **角色映射范围**：[map-snapshot.js](../core/account-import/map-snapshot.js) 先匹配可见主 C 目录（`displayAgents`），未命中时继续匹配可见队友 Buff 目录（`displayTeammateCombatBuffGroups` + `resolveTeammateByGameId`）并标为 `teammateOnly: true`。两类角色都写入按账号隔离的 `accountSnapshotImportState.byOwner[ownerId].history.byAgent` 及驱动盘配装（`snapshot-loadout:<ownerId>:<agentId>`），但 `teammateOnly` 角色不得写入 `buildSelection.byAgent`。
-- **与 Enka 共存规则**：[enka-teammate-sources.ts](../webapp/src/runtime/enka-teammate-sources.ts) 通过 `mergeTeammateImportHistories()` 合并 Enka 与账号快照历史：`completeness: "full"` 优先于 `partial`，同级别按最新 `lastImportedAt` 取新。未绑定 Enka UID 时，账号快照/抓包队友记录仍可在工作台自动同步影画、核心技、关键技能等级、队友团队音擎精炼与四件套效果；用户手动修改始终优先并支持「恢复导入」。
+- **与 Enka 共存规则**：[enka-teammate-sources.ts](../webapp/src/runtime/enka-teammate-sources.ts) 通过 `mergeTeammateImportHistories()` 合并 Enka 与账号快照历史：`completeness: "full"` 优先于 `partial`，同级别按最新 `lastImportedAt` 取新。未绑定 Enka UID 时，账号快照/抓包队友记录仍可在工作台自动同步影画、核心技、关键技能等级、队友团队音擎精炼与四件套效果；用户手动修改始终优先，并可通过队友页签顶部「重置为导入配置」一键恢复导入值（保留手填面板与覆盖率）。
 - **A 类队友往返导出**：[export-snapshot.js](../core/account-import/export-snapshot.js) 导出当前账号全量驱动盘、已配置主 C，以及合并历史中完整（`full`）且属于当前可见目录的队友（A 类队友），优先保障主 C 的驱动盘引用不冲突；既未建模也未进队友目录的 B 类角色不落库、不透传导出。
 - **队友映射守护**：[tests/repository-integrity.test.js](../tests/repository-integrity.test.js) 自动校验 `data/combat_buffs.json` 中全部可见队友均在 `data/enka_zzz_mapping.json` 或 [teammate-identities.js](../core/enka-import/teammate-identities.js) 具备游戏数字 ID（当前 34 位可见队友已 100% 覆盖，含 `1621 -> roxy` 洛克茜；若未来新增未上线测试角色暂无 ID，须显式登记白名单）。导入阶段若遇到未映射角色仍安全跳过且不阻断整包导入。
 

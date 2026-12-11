@@ -9,6 +9,9 @@ import {
     loadCalculatorContext,
     materializeWEngineForModificationLevel,
 } from "../backend/calculator.js"
+import { optimizeDriveDiscs } from "../backend/driveDiscOptimizer.js"
+import { cleanMaintenanceItem } from "../backend/server.js"
+import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 import {
     defaultWEngineIdForAgent,
     defaultRuntimeForBuff,
@@ -87,6 +90,11 @@ const expectedModificationValues = {
     "zzz_wiki_2109:teamBuff:effect_wiki_2109_team_damage:value": [30, 34.5, 39, 43.5, 48],
     "zzz_wiki_2162:selfBuff:effect_wiki_2162_self_battle_edge_crit_dmg:valuePerStack": [32, 36.8, 41.6, 46.4, 51.2],
     "zzz_wiki_2162:selfBuff:effect_wiki_2162_self_bone_chill_ice_res_ignore:value": [20, 23, 26, 29, 32],
+    "zzz_wiki_2291:selfBuff:effect_wiki_2291_self_crit_rate:value": [8, 9.2, 10.4, 11.6, 12.8],
+    "zzz_wiki_2291:selfBuff:effect_wiki_2291_self_low_hp_dmg:value": [15, 17.3, 19.5, 21.8, 24],
+    "zzz_wiki_14165:selfBuff:effect_wiki_14165_self_ap:valuePerStack": [30, 35, 39, 44, 48],
+    "zzz_wiki_14165:selfBuff:effect_wiki_14165_self_full_dmg:value": [35, 40.3, 45.5, 50.8, 56],
+    "zzz_wiki_14165:selfBuff:effect_wiki_14165_self_full_disorder_dmg:value": [15, 17, 20, 22, 24],
 }
 
 for (const engine of catalog.wEngines) {
@@ -1079,5 +1087,227 @@ const languishDamage = createInCombatPanelCalculator(catalog, {
 const languishEvents = Object.fromEntries(languishDamage.damage.events.map(event => [event.id, event]))
 approx(languishEvents.ice.multipliers.critDmg, languishEvents.electric.multipliers.critDmg + 0.3, "Languish should boost ice CRIT DMG")
 approx(languishEvents.fire.multipliers.critDmg, languishEvents.electric.multipliers.critDmg + 0.3, "Languish should boost fire CRIT DMG")
+
+// 3.4 catalog additions: Candlelit Scheme (zzz_wiki_2291 / #13022) & Requiem Araneae (zzz_wiki_14165 / #14165)
+{
+    function assertScoringParity(sourceCatalog, request, label) {
+        const calc = createInCombatPanelCalculator(sourceCatalog, request)
+        const ordinary = calc.calculate([], { round: false })
+        const whiteBox = calc.calculate([], { round: false, includeWhiteBox: true })
+        const expected = ordinary.damage.totalFinalDamage ?? ordinary.damage.finalDamage
+        assert.ok(expected > 0, `${label}: expected positive damage`)
+        approx(whiteBox.damage.totalFinalDamage ?? whiteBox.damage.finalDamage, expected, `${label} whitebox parity`)
+        const dense = calc.compileDensePanelScoreTarget({ statIds: [], setIds: [], setIndexById: new Map() })
+        assert.ok(dense, `${label}: must compile dense scoring target`)
+        const fixed = dense.compileForSetCounts([])
+        const candidates = [
+            calc.scoreOnlyFromSummary(new Map(), new Map()),
+            calc.scoreOnlyFromSummaryLegacy(new Map(), new Map()),
+            dense.scoreDense([], []),
+            fixed.scoreScalar([]),
+        ]
+        if (fixed.scoreObjectiveScalar) candidates.push(fixed.scoreObjectiveScalar([]))
+        for (const summary of candidates) {
+            approx(summary.finalDamage, expected, `${label} kernel parity`)
+        }
+        return ordinary
+    }
+
+    // 1) Candlelit Scheme (烛光诡计, zzz_wiki_2291): A-rank Armorer, Lv60 defBase 356, defPct 40%
+    const candlelit = wEngine("zzz_wiki_2291")
+    assert.ok(candlelit, "Candlelit Scheme (zzz_wiki_2291) should exist in catalog")
+    assert.equal(candlelit.name.zhCN, "烛光诡计")
+    assert.equal(candlelit.rarity, "A")
+    assert.equal(candlelit.specialty, "armorer")
+    assert.equal(candlelit.level60.defBase, 356)
+    assert.equal(candlelit.level60.advancedStat.stat, "defPct")
+    assert.equal(candlelit.level60.advancedStat.value, 40)
+    const cleanedCandlelit = cleanMaintenanceItem("w-engines", clone(candlelit), catalog)
+    assert.deepEqual(validateMaintenanceItem("w-engines", cleanedCandlelit, catalog), { ok: true, errors: [] })
+    assert.deepEqual(cleanedCandlelit.effect.selfBuff.effects, candlelit.effect.selfBuff.effects)
+
+    const critRates = [8, 9.2, 10.4, 11.6, 12.8]
+    const lowHpDmgs = [15, 17.3, 19.5, 21.8, 24]
+    const candlelitBaseOut = calculateOutOfCombatPanel(catalog, {
+        agentId: "sunbringer",
+        coreSkillLevel: "none",
+        wEngineId: "zzz_wiki_2291",
+        wEngineModificationLevel: 5,
+        driveDiscs: [],
+    })
+    for (let level = 1; level <= 5; level += 1) {
+        for (const [critCov, dmgCov] of [[1, 1], [1, 0.5], [0.5, 0], [0, 0]]) {
+            const req = {
+                agentId: "sunbringer",
+                coreSkillLevel: "none",
+                cinemaLevel: 0,
+                wEngineId: "zzz_wiki_2291",
+                wEngineModificationLevel: level,
+                driveDiscs: [],
+                combatBuffs: {
+                    activeBuffIds: ["wEngine:zzz_wiki_2291.self"],
+                    runtimeInputs: {
+                        "wEngine:zzz_wiki_2291.self": {
+                            effects: {
+                                effect_wiki_2291_self_crit_rate: { coverage: critCov },
+                                effect_wiki_2291_self_low_hp_dmg: { coverage: dmgCov },
+                            },
+                        },
+                    },
+                },
+                damage: {
+                    selectedEventId: "sharp",
+                    events: [{ id: "sharp", kind: "sharp", damageElement: "fire", skillMultiplier: 500, count: 1, stunned: true, critMode: "expected" }],
+                },
+            }
+            const res = assertScoringParity(catalog, req, `Candlelit R${level} (${critCov}/${dmgCov})`)
+            approx(res.inCombat.buffTotals.critRate, critRates[level - 1] * critCov / 100, `Candlelit R${level} critRate`)
+            approx(res.inCombat.buffTotals.dmgBonus, lowHpDmgs[level - 1] * dmgCov / 100, `Candlelit R${level} low-HP dmgBonus`)
+            approx(res.outOfCombat.panel.def, candlelitBaseOut.panel.def, "Candlelit passive must not leak into out-of-combat DEF")
+            approx(res.outOfCombat.panel.critRate, candlelitBaseOut.panel.critRate, "Candlelit passive must not leak into out-of-combat CRIT Rate")
+        }
+    }
+    const candlelitWrongSpec = calculateInCombatPanel(catalog, {
+        agentId: "aria",
+        coreSkillLevel: "none",
+        wEngineId: "zzz_wiki_2291",
+        wEngineModificationLevel: 5,
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["wEngine:zzz_wiki_2291.self"] },
+    })
+    approx(candlelitWrongSpec.inCombat.buffTotals.critRate, 0, "Candlelit must reject non-Armorer specialty")
+    approx(candlelitWrongSpec.inCombat.buffTotals.dmgBonus, 0, "Candlelit dmgBonus must reject non-Armorer specialty")
+
+    // Exact optimizer parity on sunbringer with Candlelit Scheme R5
+    const candlelitDiscs = []
+    const candlelitMains = [null, ["hpFlat", 2200], ["atkFlat", 316], ["defFlat", 184], ["critRate", 24], ["fireDmg", 30], ["defPct", 48]]
+    for (let slot = 1; slot <= 6; slot += 1) {
+        for (let variant = 0; variant < 2; variant += 1) {
+            candlelitDiscs.push({
+                id: `cs-${slot}-${variant}`,
+                ownerId: "default",
+                partition: slot,
+                setId: slot <= 4 ? "woodpecker_electro" : "hormone_punk",
+                rarity: "S",
+                level: 15,
+                maxLevel: 15,
+                mainStat: { stat: candlelitMains[slot][0], value: candlelitMains[slot][1], mode: slot >= 4 ? "pct" : "flat" },
+                subStats: [{ stat: "defPct", value: 4.8 + variant * 4.8, mode: "pct" }, { stat: "critRate", value: 2.4 + (1 - variant) * 2.4, mode: "pct" }],
+                source: { type: "test", sequence: slot * 10 + variant },
+            })
+        }
+    }
+    const candlelitStore = { version: 1, owners: [{ id: "default", label: "Test" }], imports: [], driveDiscLoadouts: [], driveDiscs: candlelitDiscs }
+    const candlelitOptReq = {
+        agentId: "sunbringer",
+        coreSkillLevel: "none",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_2291",
+        wEngineModificationLevel: 5,
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["wEngine:zzz_wiki_2291.self"] },
+        damage: { selectedEventId: "sharp", events: [{ id: "sharp", kind: "sharp", damageElement: "fire", skillMultiplier: 500, count: 1, stunned: true, critMode: "expected" }] },
+        settings: { fourPieceSetId: "woodpecker_electro", twoPieceSetId: "hormone_punk", algorithm: "exact-super-bound", objective: "damage" },
+    }
+    const candlelitFast = optimizeDriveDiscs(catalog, candlelitStore, candlelitOptReq)
+    const candlelitTruth = optimizeDriveDiscs(catalog, candlelitStore, { ...candlelitOptReq, settings: { ...candlelitOptReq.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false } })
+    assert.equal(candlelitFast.results.length, 10)
+    assert.deepEqual(candlelitFast.results.map(r => r.driveDiscIdsBySlot), candlelitTruth.results.map(r => r.driveDiscIdsBySlot))
+    approx(candlelitFast.results[0].score, candlelitTruth.results[0].score, "Candlelit strict optimizer top-1 parity")
+
+    // 2) Requiem Araneae (蛛蜕遗歌, zzz_wiki_14165): S-rank Anomaly, Lv60 atkBase 713, energyRegen 60%
+    const requiem = wEngine("zzz_wiki_14165")
+    assert.ok(requiem, "Requiem Araneae (zzz_wiki_14165) should exist in catalog")
+    assert.equal(requiem.name.zhCN, "蛛蜕遗歌")
+    assert.equal(requiem.rarity, "S")
+    assert.equal(requiem.specialty, "anomaly")
+    assert.equal(requiem.attribute, "electric")
+    assert.equal(requiem.level60.atkBase, 713)
+    assert.equal(requiem.level60.advancedStat.stat, "energyRegen")
+    assert.equal(requiem.level60.advancedStat.value, 60)
+    const cleanedRequiem = cleanMaintenanceItem("w-engines", clone(requiem), catalog)
+    assert.deepEqual(validateMaintenanceItem("w-engines", cleanedRequiem, catalog), { ok: true, errors: [] })
+    assert.deepEqual(cleanedRequiem.effect.selfBuff.effects, requiem.effect.selfBuff.effects)
+
+    const requiemGroups = runtimeStackGroups(materializeFrontendWEngine(requiem, 1).effect.selfBuff)
+    assert.equal(requiemGroups.length, 1, "Requiem Araneae must expose one shared stack group")
+    assert.equal(requiemGroups[0].maxStacks, 3)
+    assert.equal(requiemGroups[0].defaultStacks, 3)
+    assert.deepEqual(requiemGroups[0].ruleIds, [
+        "effect_wiki_14165_self_ap",
+        "effect_wiki_14165_self_full_dmg",
+        "effect_wiki_14165_self_full_disorder_dmg",
+    ])
+
+    // Adapt an existing Anomaly agent to Electric in memory (same pattern as anomaly-w-engines.test.js)
+    const electricCatalog = cloneCatalog(catalog)
+    electricCatalog.agents.find(a => a.id === "aria").attribute = "electric"
+    const apPerStack = [30, 35, 39, 44, 48]
+    const fullDmgs = [35, 40.3, 45.5, 50.8, 56]
+    const fullDisorderDmgs = [15, 17, 20, 22, 24]
+    for (let level = 1; level <= 5; level += 1) {
+        for (const stacks of [0, 1, 2, 3]) {
+            for (const cov of [0, 0.5, 1]) {
+                const req = {
+                    agentId: "aria",
+                    coreSkillLevel: "none",
+                    cinemaLevel: 0,
+                    wEngineId: "zzz_wiki_14165",
+                    wEngineModificationLevel: level,
+                    driveDiscs: [],
+                    combatBuffs: {
+                        activeBuffIds: ["wEngine:zzz_wiki_14165.self"],
+                        runtimeInputs: {
+                            "wEngine:zzz_wiki_14165.self": {
+                                effects: {
+                                    effect_wiki_14165_self_ap: { stacks, coverage: cov },
+                                    effect_wiki_14165_self_full_dmg: { stacks, coverage: cov },
+                                    effect_wiki_14165_self_full_disorder_dmg: { stacks, coverage: cov },
+                                },
+                            },
+                        },
+                    },
+                    damage: {
+                        selectedEventId: "disorder",
+                        events: [
+                            { id: "disorder", kind: "anomaly", settlementType: "disorder", anomalyEffect: "shock", elapsedSeconds: 3, count: 1, stunned: true },
+                            { id: "attr", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", elapsedSeconds: 0, count: 1, stunned: true },
+                        ],
+                    },
+                }
+                const res = assertScoringParity(electricCatalog, req, `Requiem R${level} s=${stacks} c=${cov}`)
+                approx(res.inCombat.buffTotals.anomalyProficiencyFlat, apPerStack[level - 1] * stacks * cov, `Requiem R${level} AP`)
+                approx(res.inCombat.buffTotals.dmgBonus, stacks === 3 ? fullDmgs[level - 1] * cov / 100 : 0, `Requiem R${level} 3-stack dmgBonus`)
+                // Disorder bonus must apply to disorder settlement only and never leak into ordinary attribute anomaly
+                const attrEvent = res.damage.events.find(e => e.id === "attr")
+                const disorderEvent = res.damage.events.find(e => e.id === "disorder")
+                const expectedDisorderMult = 1 + (stacks === 3 ? fullDisorderDmgs[level - 1] * cov / 100 : 0)
+                approx(attrEvent.multipliers.disorderDamage, 1, `Requiem disorder bonus must not leak into attribute anomaly`)
+                approx(attrEvent.multipliers.anomalyDamage, 1, `Requiem attribute anomaly multiplier stays 1`)
+                approx(disorderEvent.multipliers.disorderDamage, expectedDisorderMult, `Requiem R${level} 3-stack disorderDamage`)
+                approx(disorderEvent.multipliers.anomalyDamage, expectedDisorderMult, `Requiem R${level} disorder anomalyDamage multiplier`)
+            }
+        }
+    }
+
+    // Non-Electric Anomaly wearer (Ether aria) & Electric non-Anomaly wearer (anby_demara) must be rejected
+    for (const [excludedAgent, reason] of [["aria", "non-Electric Anomaly wearer"], ["anby_demara", "Electric non-Anomaly wearer"]]) {
+        const res = calculateInCombatPanel(catalog, {
+            agentId: excludedAgent,
+            coreSkillLevel: "none",
+            wEngineId: "zzz_wiki_14165",
+            wEngineModificationLevel: 5,
+            driveDiscs: [],
+            combatBuffs: { activeBuffIds: ["wEngine:zzz_wiki_14165.self"] },
+            damage: {
+                selectedEventId: "disorder",
+                events: [{ id: "disorder", kind: "anomaly", settlementType: "disorder", anomalyEffect: "shock", elapsedSeconds: 3, count: 1, stunned: true }],
+            },
+        })
+        approx(res.inCombat.buffTotals.anomalyProficiencyFlat, 0, `Requiem AP rejected for ${reason}`)
+        approx(res.inCombat.buffTotals.dmgBonus, 0, `Requiem dmgBonus rejected for ${reason}`)
+        approx(res.damage.events[0].multipliers.disorderDamage, 1, `Requiem disorderDamage rejected for ${reason}`)
+    }
+}
 
 console.log("w-engine modification tests passed")

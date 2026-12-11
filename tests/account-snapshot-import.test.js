@@ -1919,4 +1919,37 @@ assert.equal("mindscape" in exportedReg.agents[0], false, "null cinemaLevel must
 assert.equal("level" in exportedReg.agents[0].equipped.wEngine, false, "null wEngineLevel must not coerce to 0")
 assert.equal("phase" in exportedReg.agents[0].equipped.wEngine, false, "empty wEngineModificationLevel must not coerce to 0")
 
+// 3.4 W-Engine #13022 (烛光诡计) on Sunbringer (1601) must import cleanly with zero uncataloged-W-Engine warning
+const sunbringerCandlelitPlan = buildAccountSnapshotImportPlan({
+  store: createEmptyInventoryStore(),
+  buildSelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "sunbringer", byAgent: {} } } },
+  legacySelection: { version: 2, currentOwnerId: "default", byOwner: { default: { currentAgentId: "sunbringer", byAgent: {} } } },
+  ownerId: "default",
+  input: {
+    format: ACCOUNT_SNAPSHOT_FORMAT,
+    version: ACCOUNT_SNAPSHOT_VERSION,
+    exportedAt: "2026-12-12T00:30:00.000Z",
+    source: { name: "zzz-capture-engine", version: "1.0.3", kind: "packet-capture" },
+    skillLevelMode: "base",
+    driveDiscs: [],
+    wEngines: [{ id: "we_13022", uid: "5001", wEngineId: 13022, level: 60, modification: 5, phase: 5 }],
+    agents: [
+      {
+        agentId: 1601,
+        level: 60,
+        promotion: 5,
+        mindscape: 0,
+        coreSkill: 6,
+        equipped: { wEngineRef: "we_13022" },
+      },
+    ],
+  },
+  catalog,
+  importedAt: "2026-12-12T00:30:01.000Z",
+})
+assert.equal(sunbringerCandlelitPlan.preview.warnings.length, 0, "Sunbringer equipped with #13022 must produce zero warnings")
+assert.equal(sunbringerCandlelitPlan.nextBuildSelection.byOwner.default.byAgent.sunbringer.wEngineId, "zzz_wiki_2291")
+assert.equal(sunbringerCandlelitPlan.nextBuildSelection.byOwner.default.byAgent.sunbringer.wEngineLevel, 60)
+assert.equal(sunbringerCandlelitPlan.nextBuildSelection.byOwner.default.byAgent.sunbringer.wEngineModificationLevel, 5)
+
 console.log(`account-snapshot-import.test.js: all assertions passed (2000-disc reconcile: ${perfElapsedMs.toFixed(1)}ms)`)
