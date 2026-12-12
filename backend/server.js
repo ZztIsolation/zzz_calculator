@@ -126,6 +126,7 @@ const enkaImportEnabled = envFlag("ENKA_IMPORT_ENABLED")
     ?? (nodeEnv === "production" ? productionRuntimeConfig?.enkaImportEnabled === true : true)
 const driveDiscReservationsUiEnabled = envFlag("DRIVE_DISC_RESERVATIONS_UI_ENABLED") ?? nodeEnv !== "production"
 const driveDiscExclusionsUiEnabled = envFlag("DRIVE_DISC_EXCLUSIONS_UI_ENABLED") ?? nodeEnv !== "production"
+const packetCaptureUiEnabled = envFlag("PACKET_CAPTURE_UI_ENABLED") === true
 const scanTelemetryRetentionDays = Math.max(1, Math.min(365, Number(process.env.SCAN_TELEMETRY_RETENTION_DAYS) || 30))
 const scanTelemetryDirectory = path.resolve(process.env.SCAN_TELEMETRY_DIR || path.join(dataDir, "scan-telemetry"))
 const scanTelemetryStore = scanTelemetryEnabled
@@ -1512,6 +1513,7 @@ function cleanCalculationSkillGroups(groups = [], options = {}) {
                 id,
                 ...(group.name ? { name: zhOnly(group.name) } : {}),
                 ...(cleanOptionalZh(group.description) ? { description: cleanOptionalZh(group.description) } : {}),
+                ...(group.orderSensitive === true ? { orderSensitive: true } : {}),
                 ...(group.authoredCountRange === true
                     ? {
                         authoredCountRange: true,
@@ -2604,6 +2606,7 @@ async function routeApi(req, res, pathname, searchParams) {
             enkaImportEnabled,
             driveDiscReservationsUiEnabled,
             driveDiscExclusionsUiEnabled,
+            packetCaptureUiEnabled,
         })
         return
     }

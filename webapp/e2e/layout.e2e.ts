@@ -200,6 +200,52 @@ test("right workbench column keeps panel, summary, and white box in order", asyn
   await expectStableLayout(page, "damage-whitebox")
 })
 
+test("damage white box shows row sources on expand and opens flat details modal without overflow", async ({ page }) => {
+  await openApp(page)
+
+  const summary = page.locator(".workbench-summary-section")
+  const whiteBox = page.locator(".workbench-whitebox-section")
+  await expect(summary).toContainText("当前总伤害")
+  await expect(summary).not.toContainText("即时刷新")
+  await expect(whiteBox).not.toContainText("随当前驱动盘方案实时刷新")
+  await expect(whiteBox.locator(".panel-header button")).toHaveCount(0)
+
+  const firstRowHead = whiteBox.locator(".damage-whitebox-row.is-expandable .damage-whitebox-row-head").first()
+  await firstRowHead.click()
+  const inlineSourceTrigger = whiteBox.locator(".damage-whitebox-row.is-expanded [data-testid='damage-source-trigger']").first()
+  await expect(inlineSourceTrigger).toBeVisible()
+  await inlineSourceTrigger.click()
+  const popover = page.locator(".damage-source-popover").first()
+  await expect(popover).toBeVisible()
+  const popoverOverflow = await popover.evaluate(el => el.scrollWidth - el.clientWidth)
+  expect(popoverOverflow).toBeLessThanOrEqual(1)
+  await expectStableLayout(page, "damage-whitebox")
+
+  // Real second click on the trigger must close the popover instead of reopening it.
+  await inlineSourceTrigger.click()
+  await expect(inlineSourceTrigger).toHaveAttribute("aria-expanded", "false")
+
+  await whiteBox.getByTestId("whitebox-open-details").click()
+  const detailsSurface = page.locator('[data-layout-surface="damage-details"]')
+  await expect(detailsSurface).toBeVisible()
+  await expect(detailsSurface.locator(".damage-detail-row").first()).toBeVisible()
+  await expectStableLayout(page, "damage-details")
+
+  const modalSourceTrigger = detailsSurface.locator("[data-testid='damage-source-trigger']").first()
+  await expect(modalSourceTrigger).toBeVisible()
+  await modalSourceTrigger.click()
+  const modalPopover = page.locator(".damage-source-popover").last()
+  await expect(modalPopover).toBeVisible()
+  const modalPopoverOverflow = await modalPopover.evaluate(el => el.scrollWidth - el.clientWidth)
+  expect(modalPopoverOverflow).toBeLessThanOrEqual(1)
+  await expectStableLayout(page, "damage-details")
+
+  // Escape closes only the source popover while keeping the details modal open.
+  await page.keyboard.press("Escape")
+  await expect(modalSourceTrigger).toHaveAttribute("aria-expanded", "false")
+  await expect(detailsSurface).toBeVisible()
+})
+
 test("event management keeps disorder labels and controls visible", async ({ page }) => {
   await openApp(page)
   await expectProminentConfigButton(page, "open-calculation-config", "编辑事件", "compact")
@@ -583,7 +629,7 @@ test("administrator default-loop events remain reachable inside the modal", asyn
   }, viewportWidth <= 600 ? ".calculation-event-list" : ".calculation-master-sidebar")
   expect(lastEventIsVisible).toBe(true)
   if (viewportWidth > 600) {
-    await expect(sidebar.getByRole("button", { name: "添加技能", exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(sidebar.getByRole("button", { name: "添加技能（贯穿）", exact: true })).toBeInViewport({ ratio: 1 })
     const listMetrics = await eventList.evaluate(element => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight }))
     expect(listMetrics.scrollHeight).toBeLessThanOrEqual(listMetrics.clientHeight + 1)
   }
@@ -625,5 +671,57 @@ test("inventory filter chips keep long queries inside the page at narrow width",
   await page.waitForLoadState("networkidle")
   await page.getByPlaceholder("搜索套装、主词条或 ID").fill("a".repeat(40))
   await expect(page.locator(".active-filter-chip")).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
+test("packet-capture dual-mode UI and GameImportModal stay free of overflow across viewports and themes", async ({ page }) => {
+  await page.route("**/api/app-config", async route => {
+    const response = await route.fetch()
+    const payload = await response.json()
+    await route.fulfill({
+      response,
+      json: {
+        ...payload,
+        enkaImportEnabled: true,
+        packetCaptureUiEnabled: true,
+      },
+    })
+  })
+
+  await page.goto("/discs")
+  await expect(page.locator("#app")).toBeVisible()
+  await page.waitForLoadState("networkidle")
+
+  await expect(page.getByTestId("open-game-import-btn")).toBeVisible()
+  await expect(page.getByTestId("packet-capture-empty-state")).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+
+  // Open unified dual-mode modal and check both tabs in light & dark themes
+  await page.getByTestId("open-game-import-btn").click()
+  const modalSurface = page.locator('[data-layout-surface="game-import-modal"]')
+  await expect(modalSurface).toBeVisible()
+  await expect(page.getByTestId("tab-packet-capture")).toBeVisible()
+  await expect(page.getByTestId("tab-ocr-scan")).toBeVisible()
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate(nextTheme => document.documentElement.setAttribute("data-theme", nextTheme), theme)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await expect.poll(() => modalSurface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+    await page.getByTestId("tab-ocr-scan").click()
+    await expect(page.getByTestId("panel-ocr-scan")).toBeVisible()
+    await expect.poll(() => modalSurface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+    await page.getByTestId("tab-packet-capture").click()
+    await expect(page.getByTestId("panel-packet-capture")).toBeVisible()
+  }
+
+  // Narrow 320px check on /discs modal and /import banner
+  await page.setViewportSize({ width: 320, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await expect.poll(() => modalSurface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+  await page.goto("/import")
+  await expect(page.getByTestId("import-packet-capture-banner")).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })

@@ -36,7 +36,8 @@ function scannerDisc(sequence, overrides = {}) {
 
 const currentSetAliases = normalizeScannerExport([
     scannerDisc(1, { setName: "谶羽之誓" }),
-    scannerDisc(2, { setName: "棘刺玫瑰", partition: 2 }),
+    scannerDisc(2, { setName: "荆棘玫瑰", partition: 2 }),
+    scannerDisc(3, { setName: "棘刺玫瑰", partition: 2 }),
 ], {
     ownerId: "default",
     sourcePath: "current-set-aliases.json",
@@ -46,8 +47,14 @@ assert.deepEqual(
     currentSetAliases.driveDiscs.map(item => [item.setName, item.setId, item.canonicalSetName]),
     [
         ["谶羽之誓", "zzz_wiki_2116", { zhCN: "谶羽之誓" }],
-        ["棘刺玫瑰", "zzz_wiki_2121", { zhCN: "棘刺玫瑰" }],
+        ["荆棘玫瑰", "zzz_wiki_2121", { zhCN: "荆棘玫瑰" }],
+        ["棘刺玫瑰", "zzz_wiki_2121", { zhCN: "荆棘玫瑰" }],
     ],
+)
+assert.equal(
+    currentSetAliases.driveDiscs[1].contentFingerprint,
+    currentSetAliases.driveDiscs[2].contentFingerprint,
+    "deprecated alias 棘刺玫瑰 and canonical 荆棘玫瑰 must produce identical contentFingerprint",
 )
 
 const driveDiscCatalog = JSON.parse(await readFile(new URL("../data/drive_disc_sets.json", import.meta.url), "utf8"))
@@ -96,7 +103,7 @@ assert.deepEqual(
     migratedAliases.driveDiscs.map(({ setId, canonicalSetName }) => [setId, canonicalSetName]),
     [
         ["zzz_wiki_2116", { zhCN: "谶羽之誓" }],
-        ["zzz_wiki_2121", { zhCN: "棘刺玫瑰" }],
+        ["zzz_wiki_2121", { zhCN: "荆棘玫瑰" }],
         ["zzz_wiki_2116", { zhCN: "谶羽之誓" }],
         ["scanner-set-future", undefined],
         ["custom-user-set", null],
@@ -152,7 +159,7 @@ assert.deepEqual(
     nativeAliasImport.driveDiscs.map(item => [item.ownerId, item.setId, item.canonicalSetName]),
     [
         ["alt", "zzz_wiki_2116", { zhCN: "谶羽之誓" }],
-        ["alt", "zzz_wiki_2121", { zhCN: "棘刺玫瑰" }],
+        ["alt", "zzz_wiki_2121", { zhCN: "荆棘玫瑰" }],
     ],
 )
 

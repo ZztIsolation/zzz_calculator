@@ -21,6 +21,7 @@ describe("DamageSummaryBar", () => {
 
     expect(wrapper.text()).toContain("当前队伍异常评分")
     expect(wrapper.text()).toContain("8,330.59 × k")
+    expect(wrapper.text()).not.toContain("当前总伤害")
     expect(wrapper.text()).not.toContain("当前最终伤害")
     expect(wrapper.text()).not.toContain("归一化")
   })
@@ -36,12 +37,13 @@ describe("DamageSummaryBar", () => {
     expect(wrapper.text()).not.toContain("当前耀变评分")
   })
 
-  it("keeps the ordinary final-damage label for other objectives", () => {
+  it("uses the simplified total-damage label for ordinary objectives", () => {
     const wrapper = mount(DamageSummaryBar, {
       props: { result: { damage: { finalDamage: 100, events: [{}] } } },
     })
 
-    expect(wrapper.text()).toContain("当前最终伤害")
+    expect(wrapper.text()).toContain("当前总伤害")
+    expect(wrapper.text()).not.toContain("即时刷新")
   })
 
   it("does not render a blocked Luminescence score as zero", () => {
@@ -140,13 +142,19 @@ describe("DamageSummaryBar", () => {
     })
   })
 
-  it("keeps only the status chip in the summary row", () => {
-    const wrapper = mount(DamageSummaryBar, {
+  it("hides the ambient status chip when idle and shows only error/loading/blocked states", () => {
+    const idleWrapper = mount(DamageSummaryBar, {
       props: { result: { damage: { finalDamage: 100, events: [{}, {}] } } },
     })
 
-    expect(wrapper.text()).toContain("即时刷新")
-    expect(wrapper.text()).not.toContain("局内面板")
-    expect(wrapper.text()).not.toContain("事件 ")
+    expect(idleWrapper.find(".summary-chip-row").exists()).toBe(false)
+    expect(idleWrapper.text()).not.toContain("即时刷新")
+    expect(idleWrapper.text()).not.toContain("局内面板")
+    expect(idleWrapper.text()).not.toContain("事件 ")
+
+    const errorWrapper = mount(DamageSummaryBar, {
+      props: { result: { damage: { finalDamage: 100, events: [{}] } }, error: "计算失败" },
+    })
+    expect(errorWrapper.find(".summary-chip-row").text()).toContain("计算失败")
   })
 })

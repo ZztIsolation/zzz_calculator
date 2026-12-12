@@ -1,4 +1,5 @@
 import {
+    finalDamageWhiteBoxRow,
     imbuementWhiteBoxRow,
     defenseWhiteBoxRow,
     formatDamageNumber,
@@ -110,13 +111,18 @@ function eventNumber(eventTotals, key) {
 
 export function sharpEffectiveCritRate({
     panel = {},
+    eventTotals = {},
     profile: profileInput = ARMORER_SHARP_PROFILE,
 } = {}) {
     const profile = resolveSharpProfile(profileInput)
-    const rawInCombatCritRate = finite(panel.critRate, 0)
+    const panelCritRate = finite(panel.critRate, 0)
+    const skillTargetedCritRateBonus = eventNumber(eventTotals, "critRate")
+    const rawInCombatCritRate = panelCritRate + skillTargetedCritRateBonus
     const cap = Math.max(0, profile.critRateCapPct) / 100
     const effectiveCritRate = clamp(rawInCombatCritRate, 0, cap)
     return {
+        panelCritRate,
+        skillTargetedCritRateBonus,
         rawInCombatCritRate,
         effectiveCritRate,
         Csharp: effectiveCritRate,
@@ -153,7 +159,7 @@ export function sharpCritBreakdown({
     profile: profileInput = ARMORER_SHARP_PROFILE,
 } = {}) {
     const profile = resolveSharpProfile(profileInput)
-    const critRate = sharpEffectiveCritRate({ panel, profile })
+    const critRate = sharpEffectiveCritRate({ panel, eventTotals, profile })
     const laceration = sharpLacerationDamage({ panel, eventTotals, profile })
     const p1 = clamp(critRate.effectiveCritRate, 0, 1)
     const p2 = clamp(critRate.effectiveCritRate - 1, 0, 1)
@@ -230,10 +236,12 @@ export function sharpDamageValue({
     })
     const effectiveDamageMultiplier = Math.max(0, finite(damageMultiplier, 1))
     const imbuementMultiplier = 1 + Math.max(0, eventNumber(eventTotals, "imbuementDmgBonus"))
+    const finalDamageMultiplier = Math.max(0, 1 + eventNumber(eventTotals, "finalDmgBonus"))
     const singleDamage = basis
         * skill
         * effectiveDamageMultiplier
         * imbuementMultiplier
+        * finalDamageMultiplier
         * Math.max(0, finite(sharpDamageMultiplier, 1))
         * sharpDamageMultiplierForMode(crit, normalized.critMode)
         * Math.max(0, finite(targetMultiplier, 1))
@@ -244,6 +252,7 @@ export function sharpDamageValue({
         skill,
         damageMultiplier: effectiveDamageMultiplier,
         imbuementMultiplier,
+        finalDamageMultiplier,
         sharpDamageMultiplier: Math.max(0, finite(sharpDamageMultiplier, 1)),
         critMultiplier: sharpDamageMultiplierForMode(crit, normalized.critMode),
         crit,
@@ -267,9 +276,14 @@ export function sharpDamageVariants(options = {}) {
 
 function sharpCritRateFormula(crit, profile) {
     const rawCritRate = finite(crit.rawInCombatCritRate, 0)
+    const panelCritRate = finite(crit.panelCritRate, rawCritRate)
+    const targetedCritRate = finite(crit.skillTargetedCritRateBonus, 0)
     const cap = Math.max(0, finite(crit.cap, Math.max(0, profile.critRateCapPct) / 100))
     const effectiveCritRate = clamp(crit.effectiveCritRate, 0, cap)
-    return `C锐暴 = clamp(局内面板暴击率 ${formatDamagePercent(rawCritRate)}, 0%, ${formatDamagePercent(cap)}) = ${formatDamagePercent(effectiveCritRate)}`
+    const sourceText = targetedCritRate !== 0
+        ? `局内面板暴击率 ${formatDamagePercent(panelCritRate)} + 技能目标暴击率 ${formatDamagePercent(targetedCritRate)}`
+        : `局内面板暴击率 ${formatDamagePercent(rawCritRate)}`
+    return `C锐暴 = clamp(${sourceText}, 0%, ${formatDamagePercent(cap)}) = ${formatDamagePercent(effectiveCritRate)}`
 }
 
 function sharpExpectedCritFormula(crit, profile) {
@@ -386,6 +400,10 @@ export function sharpWhiteBoxRows({
         stunWhiteBoxRow(targetBreakdown),
         imbuementWhiteBoxRow(result.imbuementMultiplier ?? 1),
     ]
+    const finalDamageMultiplier = finite(result.finalDamageMultiplier, 1)
+    if (finalDamageMultiplier !== 1) {
+        rows.push(finalDamageWhiteBoxRow(finalDamageMultiplier))
+    }
     if (damageScale !== 1) {
         rows.push({
             label: "伤害比例",
@@ -415,6 +433,7 @@ export function sharpWhiteBoxRows({
                 formatDamageNumber(targetBreakdown.resistanceMultiplier, 4),
                 formatDamageNumber(targetBreakdown.activeStunMultiplier, 4),
                 formatDamageNumber(result.imbuementMultiplier ?? 1, 4),
+                ...(finalDamageMultiplier !== 1 ? [formatDamageNumber(finalDamageMultiplier, 4)] : []),
                 ...(damageScale !== 1 ? [formatDamagePercent(damageScale)] : []),
             ].join(" × ")
             : `${formatDamageNumber(result.singleDamage)} × ${formatDamageNumber(eventCount)}`,

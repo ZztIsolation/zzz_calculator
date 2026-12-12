@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 
 const DB_NAME = "zzz-calculator-user-store"
 const DB_VERSION = 1
@@ -160,12 +161,18 @@ async function seedBrowserState(page: Page): Promise<void> {
   await page.goto(seedPath)
   await openDatabase(page)
   await writeInventoryStore(page, seededStore)
-  await page.evaluate(({ buildSelection, optimizerSettings }) => {
+  await page.evaluate(({ buildSelection, optimizerSettings, defaultAppliedKey, defaultAppliedDoc }) => {
     localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(buildSelection))
     localStorage.setItem("zzz-calculator.homeSelection.v1", JSON.stringify(buildSelection))
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify(optimizerSettings))
-  }, { buildSelection: seededBuildSelection, optimizerSettings: seededOptimizerSettings })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, {
+    buildSelection: seededBuildSelection,
+    optimizerSettings: seededOptimizerSettings,
+    defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY,
+    defaultAppliedDoc: appliedDefaultAgentDocument(),
+  })
   await page.unroute(`**${seedPath}`)
   await page.goto("/")
   await expect(page.locator("#app")).toBeVisible()

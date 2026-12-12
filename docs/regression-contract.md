@@ -20,10 +20,11 @@
 
 - 全局暴击率转固定攻击力必须在固定面板汇总后执行，并先于读取攻击力的伤害公式；定向技能暴击率不得参与转换，反向依赖必须被拒绝。封顶由角色公式声明；非暴击伤害目标也必须保留暴击率作为优化相关属性。验证见[赛维里安算例](../tests/severian-damage.test.js)与[浏览器 Worker](../webapp/e2e/severian.e2e.ts)。
 
-- 默认角色来自可展示 catalog，合法的旧选择尽力恢复；角色切换后推荐音擎、核心技、影画、默认循环和默认 Buff 按新角色重新解析。音擎改装等级和影画等级夹紧到合法范围，没有核心技等级的角色允许 `none`。
+- 默认角色来自可展示 catalog（优先 `data/agents.json` 顶层 `defaultAgentId`，隐藏或缺失时回退首个可见角色；下拉列表按 `defaultAgentId` 置顶）。老账号在 `defaultAgentId` 更新后通过独立键 `zzz-calculator.webapp.defaultAgentApplied.v1` 每账号一次性切换至新默认角色且保留既有角色配置，之后刷新与 Enka 导入/撤销后保持合法旧选择；角色切换后推荐音擎、核心技、影画、默认循环和默认 Buff 按新角色重新解析。音擎改装等级和影画等级夹紧到合法范围，没有核心技等级的角色允许 `none`。
 - 计算支持单事件直伤、贯穿、锐化、异常、紊乱、自定义事件和角色 `defaultCalculationConfig`；影画变体取不超过当前影画的最高已配置等级；管理员默认循环载入后必须转换为运行态 `adminDefault`。
 - 事件级 `stunned` 缺失默认 `true`，技能组引用展开时覆盖全部组内事件，各路径读取同一状态；目标配置不得保存全局 `stunned`，切换结算属性不得覆盖其他属性输入。
 - 乘区归属必须保持[建模说明“乘区归属”](modeling.md#乘区归属)的语义：`stunDmgMultiplierBonusCapAlways`、事件级 `penRatio`、`damageRatioPct`、`anomalyDamageBonus` 的作用域与异放继承、`alienationCoefficientBonus`。独立算例须同时覆盖作用目标和排除目标；`anomalyVariant: polarizedAssault` 显示为“极性强击”。
+- 伤害白盒来源溯源由计算核心（[core/damageWhiteBox.js](../core/damageWhiteBox.js)）在 `includeWhiteBox: true` 时装饰产出稳定 `key / group / details / sources / sourceGroups` 元数据，仅作展示审计，不得影响伤害公式、精度、持久化、compiled/dense、优化器或浏览器 Worker 路径。来源按属性维度分块汇总（带 `categoryLabel` 与分项合计），按固定核对顺序排列（基础白值 → 角色 → 音擎 → 驱动盘 → 套装 → 队友 → 场地/Boss → 手动）；音擎来源必须携带音擎本体名，套装标明 2/4 件套，核心技 A–F 同属性与同源同属性无差异多档规则自动合并；只保留单条规则自身 `item.condition`，不得将父级容器复合总说明下发到无关子规则。驱动盘主词条按 1–6 号位单独列出（`驱动盘x号位｜主词条 …`），副词条按完整词条名跨盘与跨套装合并（`驱动盘｜副词条 …`）并按目录 `statRules.driveDisc.sRankSubStatBaseStep` 折算基础 roll 数（单 roll 不显示“1 条”；非 S 级或无法映射回退按 1 条/词条计数）；`formulaLines` 可为空数组以避免详情弹窗与 `details` 重复渲染，但必须保留原始 `formula` 字段以兼容既有消费者。
 - 异常掌控的百分比与固定点数不共用累加桶（取整算例见[爱丽丝](characters/alice_thymefield.md)）；音擎“空羽复归之诗”精 1 的 20% 默认异常增伤必须得到属性异常 `1.2`、紊乱 `1.0`、异放 `1.2`、耀变 `1.2`；“壳中之灵”只有以太伤害规则带以太属性要求，其异常增伤和紊乱增伤不得继承该要求；“谶羽之誓”使用默认作用域并额外要求装备者为 `lumiflux`。
 - 紊乱与乱流（语义见[建模说明](modeling.md#紊乱与乱流)）：按属性归属过滤，非风角色可添加乱流，风角色不能添加乱流或紊乱，紊乱不得使用风化；`elapsedSeconds` 的步长、保存归一化和计算精度读取目录项 `tickIntervalSeconds`，存储不得按基础时长截断。
 - 异放保存为独立 `settlementType: "release"`，通用事件携带 `triggerActorRef`、倍率方案和唯一 `anomalySource`；新保存不得出现 `anomalyVariant: "release"` 或普通异常触发次数，旧事件与旧纯异放规则自动升级。当前角色作为来源读取实时面板，外部来源使用含角色、配置哈希、捕获时间、面板和修正参数的冻结快照，只有刷新才更新；敌人防御、抗性和事件失衡保持实时；不得实现 A+B 联合驱动盘搜索。
@@ -32,7 +33,7 @@
 - 锋御域由 `core/sharpDamage.js` 统一处理，规则见[克拉蕾](characters/claret.md)。
 - 默认 Buff、影画 Buff、用户手动取消项和 runtime 输入分别保存；Buff 弹窗只编辑草稿，确认后才应用，取消必须无副作用。
 - 工作台自定义 Buff 只允许新建面向用户的精简白名单：六属性伤害加成必须分别保留；六属性版贯穿增伤、属性暴击伤害、属性无视防御、属性减抗和属性抗性无视不得出现在候选项中；“异常掌控超过 140 时每点转异常精通”和“初始异常掌控超过 100 时每点转异常暴击率”不得向用户开放（后者在维护端也只能用于“异常目标 + 异放”）。维护端必须继续提供全部明确属性字段和阈值类型，计算核心及存量自定义 Buff 不得因用户白名单收窄而丢失兼容。
-- 队友配置优先级为“用户手动修改 > 当前 UID 的完整 Enka 导入 > 管理员默认”：首次从管理员默认接入 Enka 时不得把默认未选 Buff 记录成用户覆盖；用户在导入前后修改的队友、影画、Buff、运行时输入和装备关联在普通刷新中必须保留；没有来源标记的旧队伍按用户配置迁移；只有明确重新同步才清除对应用户覆盖。
+- 队友配置优先级为“用户手动修改 > 最新完整导入资料（当前 UID 的 Enka 与当前账号的抓包/账号快照按 `lastImportedAt` 合并，完整记录优先于回填 `partial`） > 管理员默认”：首次从管理员默认接入导入资料时不得把默认未选 Buff 记录成用户覆盖；用户在导入前后修改的队友、影画、Buff、运行时输入和装备关联在普通刷新中必须保留；没有来源标记的旧队伍按用户配置迁移；只有明确重新同步才清除对应用户覆盖。账号快照/抓包记录按 `ownerId` 生效，不要求绑定 Enka UID；Enka 记录仍严格校验当前绑定 UID，切换 UID 必须使旧 Enka 历史失效。来源标签按实际来源区分“抓包导入 / 快照导入 / Enka 导入”。验证见[队友同步](../webapp/src/utils/enkaTeammates.test.ts)与[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
 - 队友音擎 Buff：每个已勾选项独立选择合法范围内的精修等级，新勾选和缺失默认精 1，取消勾选和批量移除同时清理等级引用与 runtime。等级以 `{ id: "wEngine:<engineId>.team", sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel }` 轻量引用保存在 `combat.addedBuffs`，同时保留 active ID 与引用，合法的旧 `addedBuffs`-only 引用恢复为启用；构建输入投影为 `combatBuffs.wEngineTeamModificationLevels[buffId]`；“自定义 N 条”只统计 `sourceKind === "custom"`。
 - 事件管理：目标事件列表完整换行展示可读摘要，列表与详情显示当前倍率并实时更新；角色当前普通技能等级覆盖存量事件的等级快照，核心技等级覆盖核心技事件快照；最大化单技能、贯穿或异常伤害时不得从左侧新增、复制或删除事件。管理员默认事件详情以正常文本色展示中文静态值（含只读“是否失衡”），不得用低对比度禁用控件；非管理员计算方式允许逐事件切换。
 - 角色、音擎和 Buff 来源已有图片时显示真实资源；所有 catalog `/assets/...` 引用必须在构建时验证存在。
@@ -68,8 +69,8 @@
 
 **队友 Buff**
 
-- 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队友 Buff 页签用两个不可重复的槽位，按特性分组选择并保留搜索，批量添加/移除只作用于当前可见 Buff；新选队友默认勾选普通 Buff，影画选择累积切换对应影画 Buff，潜能 Buff 独立手动选择。
-- 程序联动不新增 `enabled:*` 手动键，用户直接编辑槽位、影画、Buff 开关或参数才记录 `manualKeys`，显式批量添加/移除也属手动。旧配置 `legacyUser` 在未接入 Enka 时普通刷新保持旧值，管理员默认可采用完整导入且已有手动覆盖优先；绑定 UID 后可显式“从导入资料重新同步”，只更新草稿，应用后保存，取消保留原配置和覆盖率等场景输入。
+- 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队友 Buff 页签用两个不可重复的槽位，按特性分组选择并保留搜索，批量添加/移除只作用于当前可见 Buff；新选队友默认勾选普通 Buff 与潜能 Buff（默认最高潜能等级，用户可手动取消或调档），影画选择累积切换对应影画 Buff；无有效导入资料时不显示来源标签。
+- 程序联动不新增 `enabled:*` 手动键，用户直接编辑槽位、影画、Buff 开关或参数才记录 `manualKeys`，显式批量添加/移除也属手动。旧配置 `legacyUser` 在未接入导入资料时普通刷新保持旧值，管理员默认可采用完整导入且已有手动覆盖优先；已绑定 Enka UID 或已有账号快照/抓包队友历史时均可显式点击「重置为导入配置」（仅在当前队友与导入资料存在差异时可点并带悬浮说明），只更新草稿并提示应用后生效，取消保留原配置和覆盖率等场景输入。
 - 槽位按账号和角色保存，替换队友只清理原队友的选择及运行时输入；旧配置超过两名队友且无槽位状态时，打开前保留自身及自身音擎 Buff 并持久化重置其余；保存失败恢复原配置并允许重试，重置成功后取消弹窗不得撤销已完成的迁移。队友 Buff 支持删除当前 Buff 和确认后删除整个角色组；旧版 `zzz_maintenance_vue_draft_v1` 草稿可迁移到结构化草稿。
 
 **协议、并发与安全**
@@ -97,6 +98,7 @@
 - 账号、当前账号、驱动盘、导入记录和套装预设继续使用既有 IndexedDB `zzz-calculator-user-store` 与 localStorage fallback `zzz-calculator.userStore.v1`，不迁移结构或键名；旧构建选择键 `zzz-calculator.homeSelection.v1` 继续用于尽力恢复；`zzz-calculator.webapp.build.v1` 的兼容保存必须透传未知角色字段和自定义事件字段，未来版本写入的异常来源快照、异放触发者及原异常来源引用不得被旧版删除。
 - 驱动盘加载、Scanner 导入、Calculator 原生备份导入、直接 upsert 与保存必须复用同一套装规范化器：精确中文 `setName` 已在别名表中时，空 `setId` 或 `scanner-set-*` fallback 补为正式 ID，正式 ID 缺少 `canonicalSetName` 时补全；未知名称与自定义非 Scanner ID 保持原样。首次加载迁移只允许改变命中盘的 `setId` 和 `canonicalSetName`，不得改变仓库版本、顶层时间戳、盘数量与顺序、盘 ID、指纹、词条、锁定、装备、专属/排除、来源/raw、导入记录、账号、套装预设引用或未知扩展字段；重复加载不得再次写；IndexedDB 在同一 `readwrite` 事务内读取、转换、写回并等待完成，localStorage fallback 在无异步间隙的最新值上转换；持久化失败时当前页面仍使用内存补全结果，原始记录不被破坏；不得要求重新扫描或导入，不得变更 Helper、Scanner、manifest、协议、原生包或 IndexedDB schema。
 - 驱动盘仓库始终按当前账号隔离，手动 1–6 号位、套装预设和优化结果互不复制或串改底层驱动盘。导出包含当前账号全部驱动盘且不受搜索、槽位或主词条筛选影响，不含其他账号或套装预设；原生文件使用带版本号的 `zzz-calculator-drive-disc-export` 格式，移除 `ownerId` 和派生指纹，回导时重算指纹并归入当前账号。原生导出文件与扫描器 JSON 共用导入预览和确认流程：同账号同 ID 记录原位更新，完整重复回导不新增副本，同内容不同 ID 的原生记录可在空账号中完整恢复；未知原生版本和损坏结构明确拒绝，不降级为扫描器数据解析。
+- 游戏官方数字 ID 双向映射以 `data/enka_zzz_mapping.json` 与 `core/enka-import/teammate-identities.js` 为单一事实源，经 `loadCatalog` / `normalizeCatalog` 统一分发给服务端、浏览器与 Pages 静态构建（`gameIdMapping` 精简可序列化，`gameIdIndex` 非可枚举派生），不修改现有内部主键、不侵入维护页存储。开放账号快照格式 `zzz-calculator-account-snapshot` v1（规范见[导入导出格式](import-format.md)）同时支持驱动盘、音擎、主 C 角色与仅收录在队友 Buff 目录的角色（`teammateOnly`）：必须走既有账号锁与两阶段事务/撤销管道，按账号隔离持久化 `accountSnapshotImportState`，`teammateOnly` 角色写入队友历史与驱动盘配装但不得污染 `buildSelection.byAgent`；「仅驱动盘」模式不得清空既有队友历史；删号与撤销必须同步清理或回滚 `accountSnapshotImportState`（并向后兼容旧撤销日志）；导出账号快照同时覆盖已配置主 C 与合并后完整的目录可见队友（A 类队友，主 C 优先占位盘位防冲突），不透传未建模且未入队友目录的 B 类角色；使用独立 `provenance.accountSnapshot`，不得伪造或覆盖 `provenance.enkaZzz` 与 Enka UID 绑定，不得清空用户手工配置的队友、Buff、事件或敌人设置；抓包覆盖模式必须拒绝空盘快照与早于水位线的旧快照，同 `(captureTaskId, snapshotSeq)` 收据必须校验摘要一致并幂等去重（详见[抓包导入](packet-capture.md)）；`zzz_wiki_2121` 主名为「荆棘玫瑰」并保留「棘刺玫瑰」历史别名兼容且不破坏老盘指纹与幂等读。验证入口：[数字 ID 映射](../tests/game-id-mapping.test.js)、[账号快照导入](../tests/account-snapshot-import.test.js)、[快照事务](../webapp/src/runtime/account-snapshot-import-transaction.test.ts)、[快照浏览器回归](../webapp/e2e/account-snapshot-import.e2e.ts)。
 - 扫描器导入先展示差异，“同步删除缺失盘”只能在确认流程中显式启用；删除驱动盘、套装和账号必须展示影响范围，当前账号不可直接删除。扫描器本地/云客户端选择、Helper 连接、包准备进度、取消和导入结果保留；扫描 payload 与 manifest 由自动化测试锁定。
 
 **优化结果一键锁定**
@@ -124,7 +126,7 @@
 
 验证入口：[生产服务](../tests/server-production.test.js)、[晋级工作流](../tests/deploy-promotion-workflows.test.js)、[超时](../tests/production-deployment-timeouts.test.js)、[配置静态校验](../scripts/validate-deployment-config.js)。
 
-- Vue 路由包括 `/`、`/discs`、`/accounts`、`/import`、`/settings`、受保护的 `/internal/scans` 和配置开启时的 `/maintenance`；旧 HTML 入口兼容跳转按服务端映射维护；角色导入和维护另有运行配置门禁。
+- Vue 路由包括 `/`、`/discs`、`/accounts`、`/import`、`/settings`、受保护的 `/internal/scans` 和配置开启时的 `/maintenance`；旧 HTML 入口兼容跳转按服务端映射维护；角色导入、抓包双模式入口（`PACKET_CAPTURE_UI_ENABLED`）和维护另有运行配置门禁。`/downloads/zzz-scanner/capture-manifest.json` 在构建时通过 `schemaVersion: 1` 与 Windows 支持块校验，生产 Nginx 必须禁用缓存；详见[抓包导入](packet-capture.md#暗发布开关清单与分发契约)。
 - Node 只服务 Vue 构建产物，不回退到旧静态前端，缺少产物时开发服务给出明确构建提示；非法 URL 百分号编码返回 400 且不得终止服务进程，路径只解码一次。
 - `dist/`、`output/`、`downloads/`、日志和本地用户数据不进入 Git；`examples/`、业务数据、源代码和回归测试必须保留。
 - main 的 Pull Request、push 和手动 CI 负责验证。PR CI 由四组 Node 回归、生产控制面 lane、四路 Playwright shard 和打包 lane 并行执行，必需检查仍为 `verify`；合并后的 main CI 只有在 tree SHA、CI workflow/lockfile 指纹、矩阵版本、同仓库 PR 及全部必需 lane 结果与成功 PR 证明一致时才复用测试，仍重新生成绑定当前 main 完整 SHA 的不可变产物，未匹配时回到完整验证。生产只由显式 `Promote deploy` 晋级，失败恢复使用 `Resume deploy`，推送 main 不部署生产；Pages 仅 `workflow_dispatch` 手动备用，默认不含维护页面。门禁与参数见[生产发布手册](production-deployment-runbook.md#工作流门禁表)。

@@ -6,11 +6,14 @@ import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monito
 import { useRoute, useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
+import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
+import GameImportModal from "@/components/GameImportModal.vue"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 
 const accountStore = useAccountStore()
 const appConfigStore = useAppConfigStore()
+const packetCaptureStore = usePacketCaptureStore()
 const route = useRoute()
 const router = useRouter()
 const props = defineProps<{ startupError?: string }>()
@@ -102,6 +105,7 @@ const removeNavGuard = router.beforeEach(async to => {
 // 被重定向或取消的导航以最终路由为准。
 watch(() => route.path, path => {
   void nextTick(() => moveNavIndicator(path, true))
+  packetCaptureStore.closeImportModalIfSafe?.()
 })
 
 watch(() => [maintenanceEnabled.value, enkaImportEnabled.value], () => {
@@ -202,6 +206,13 @@ onBeforeUnmount(() => {
           >浙ICP备2026054969号-1</a>
         </footer>
       </div>
+      <GameImportModal
+        v-if="appConfigStore.packetCaptureUiEnabled"
+        :show="packetCaptureStore.modalOpen"
+        :initial-tab="packetCaptureStore.modalInitialTab"
+        :initial-scope="packetCaptureStore.modalInitialScope"
+        @update:show="packetCaptureStore.setModalOpen($event)"
+      />
     </NMessageProvider>
   </NConfigProvider>
 </template>

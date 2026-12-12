@@ -15,6 +15,7 @@ import {
 import { commitDriveDiscImportPlan } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
 import { setCurrentAccountId } from "@runtime/selection-storage.js"
+import { clearAppliedDefaultAgentForOwner } from "@/stores/build"
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error"
 
@@ -177,6 +178,7 @@ export const useAccountStore = defineStore("account", {
           metadata: { deletedOwnerId: id },
         })
         await commitDriveDiscImportPlan(plan)
+        clearAppliedDefaultAgentForOwner(id)
         applyAccountSummary(this, await accountSummary())
       })
     },

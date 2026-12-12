@@ -51,6 +51,7 @@ async function startServer(extraEnv = {}, environment = "production") {
             ENKA_IMPORT_ENABLED: "",
             DRIVE_DISC_RESERVATIONS_UI_ENABLED: "",
             DRIVE_DISC_EXCLUSIONS_UI_ENABLED: "",
+            PACKET_CAPTURE_UI_ENABLED: "",
             PORT: String(port),
             ...extraEnv,
         },
@@ -189,6 +190,7 @@ try {
     assert.equal(JSON.parse(appConfig.body).enkaImportEnabled, true)
     assert.equal(JSON.parse(appConfig.body).driveDiscReservationsUiEnabled, false)
     assert.equal(JSON.parse(appConfig.body).driveDiscExclusionsUiEnabled, false)
+    assert.equal(JSON.parse(appConfig.body).packetCaptureUiEnabled, false)
 
     const malformedUrl = await getRaw("/%")
     assert.equal(malformedUrl.status, 400)
@@ -283,6 +285,15 @@ try {
     assert.deepEqual(await getRedirect("/accounts.html"), { status: 308, location: "/accounts", body: "" })
     assert.equal((await getText("/maintenance.html")).status, 404)
     assert.equal((await getText("/downloads/zzz-scanner/manifest.json")).status, 200)
+    const captureManifestRes = await getText("/downloads/zzz-scanner/capture-manifest.json")
+    assert.equal(captureManifestRes.status, 200)
+    const captureManifestJson = JSON.parse(captureManifestRes.body)
+    assert.equal(captureManifestJson.schemaVersion, 1)
+    assert.equal(captureManifestJson.launcherMinVersion, "1.4.0")
+    assert.equal(captureManifestJson.engineVersion, "1.0.3")
+    assert.equal(captureManifestJson.status, "ready")
+    assert.equal(captureManifestJson.package?.entry, "zzz-capture-engine.exe")
+    assert.equal(captureManifestJson.support?.os, "windows")
     const missingRoute = await getText("/missing-route")
     assert.equal(missingRoute.status, 200)
     assert.equal(missingRoute.headers.get("cache-control"), "no-store")
@@ -295,6 +306,7 @@ try {
         MAINTENANCE_ENABLED: "true",
         DRIVE_DISC_RESERVATIONS_UI_ENABLED: "true",
         DRIVE_DISC_EXCLUSIONS_UI_ENABLED: "true",
+        PACKET_CAPTURE_UI_ENABLED: "true",
     })
     await waitForServer()
 
@@ -303,6 +315,7 @@ try {
     assert.equal(JSON.parse(enabledConfig.body).maintenanceEnabled, true)
     assert.equal(JSON.parse(enabledConfig.body).driveDiscReservationsUiEnabled, true)
     assert.equal(JSON.parse(enabledConfig.body).driveDiscExclusionsUiEnabled, true)
+    assert.equal(JSON.parse(enabledConfig.body).packetCaptureUiEnabled, true)
     const enabledMaintenancePage = await getText("/maintenance")
     assert.equal(enabledMaintenancePage.status, 200)
     assert.match(enabledMaintenancePage.body, /<div id="app"><\/div>/)
@@ -371,6 +384,7 @@ try {
     const localDefaultConfig = JSON.parse((await getText("/api/app-config")).body)
     assert.equal(localDefaultConfig.driveDiscReservationsUiEnabled, true)
     assert.equal(localDefaultConfig.driveDiscExclusionsUiEnabled, true)
+    assert.equal(localDefaultConfig.packetCaptureUiEnabled, false)
 
     const fixedDanInput = fixedDanLuminescenceInput()
     const directDanResult = calculateInCombatPanel(directCatalog, fixedDanInput)

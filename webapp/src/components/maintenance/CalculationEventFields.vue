@@ -181,6 +181,12 @@ function eventKindOptions() {
       if (item.value === "sharp" && props.agent?.specialty !== "armorer") {
         return { ...item, disabled: true, label: "锐化（仅锋御）" }
       }
+      if (item.value === "sheer" && props.agent?.specialty !== "rupture") {
+        return { ...item, disabled: true, label: "贯穿（仅命破）" }
+      }
+      if (item.value === "direct" && ["armorer", "rupture"].includes(String(props.agent?.specialty ?? ""))) {
+        return { ...item, disabled: true, label: "直伤（不适用于锋御/命破）" }
+      }
       return item
     })
 }

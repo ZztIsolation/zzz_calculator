@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue"
+import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import { NButton, NTag } from "naive-ui"
 import { Ban, LockKeyhole, Plus } from "lucide-vue-next"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
@@ -66,7 +67,7 @@ const driveDiscSet = computed(() => {
   }
 })
 
-const setName = computed(() => props.disc?.setName || labelOf(driveDiscSet.value) || props.disc?.setId || "未知套装")
+const setName = computed(() => resolveDriveDiscDisplaySetName(props.disc, labelOf(driveDiscSet.value)))
 const title = computed(() => {
   if (props.disc) return `${props.slot}号位 · ${setName.value}`
   return `${props.slot}号位 · ${props.missingReference ? "驱动盘已缺失" : "未选择"}`

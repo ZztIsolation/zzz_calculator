@@ -493,6 +493,16 @@ function mergeImportedAgentHistory({ store, ownerId, uid, mappedAgents, driveByA
   const addedAgentIds = []
   const updatedAgentIds = []
 
+  const opposingSnapshotByAgent = store?.accountSnapshotImportState?.version === 1
+    ? (store.accountSnapshotImportState.byOwner?.[ownerId]?.history?.byAgent ?? {})
+    : {}
+  const parseTs = record => {
+    const raw = record?.lastImportedAt ?? record?.firstImportedAt
+    if (!raw) return Number.NEGATIVE_INFINITY
+    const parsed = Date.parse(String(raw))
+    return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY
+  }
+
   for (const agent of mappedAgents ?? []) {
     const agentId = String(agent?.agentId ?? "").trim()
     const agentName = String(agent?.agentName ?? "").trim()
@@ -505,7 +515,14 @@ function mergeImportedAgentHistory({ store, ownerId, uid, mappedAgents, driveByA
       completeness: "full",
       snapshot: importedAgentHistorySnapshot(agent, driveByAgent.get(agentId)),
     }
-    if (sameValue(materialHistoryRecord(existing), desiredMaterial)) continue
+    const opposingSnapshot = opposingSnapshotByAgent[agentId] ?? null
+    const opposingSnapshotIsNewerOrEqual = Boolean(
+      opposingSnapshot
+      && opposingSnapshot.completeness === "full"
+      && existing
+      && parseTs(opposingSnapshot) >= parseTs(existing),
+    )
+    if (sameValue(materialHistoryRecord(existing), desiredMaterial) && !opposingSnapshotIsNewerOrEqual) continue
     const nextRecord = {
       ...(rawByAgent[agentId] && typeof rawByAgent[agentId] === "object" ? clone(rawByAgent[agentId]) : {}),
       ...desiredMaterial,
@@ -716,6 +733,30 @@ function configDriveDiscReferences(document, ownerId, agentIds) {
   return { driveDiscIds: [...driveDiscIds], loadoutIds: [...loadoutIds] }
 }
 
+function accountSnapshotOwnerState(store, ownerId) {
+  const state = store?.accountSnapshotImportState
+  const ownerState = state?.version === 1 ? state.byOwner?.[ownerId] : undefined
+  return {
+    present: ownerState !== undefined,
+    value: clone(ownerState),
+  }
+}
+
+function applyAccountSnapshotOwnerState(store, ownerId, snapshot) {
+  const source = store?.accountSnapshotImportState?.version === 1
+    ? clone(store.accountSnapshotImportState)
+    : { version: 1, byOwner: {} }
+  const byOwner = { ...(source.byOwner ?? {}) }
+  if (snapshot?.present) byOwner[ownerId] = clone(snapshot.value)
+  else delete byOwner[ownerId]
+  if (!Object.keys(byOwner).length) {
+    const next = { ...store }
+    delete next.accountSnapshotImportState
+    return next
+  }
+  return { ...store, accountSnapshotImportState: { ...source, version: 1, byOwner } }
+}
+
 function inventorySnapshot(store, ownerId, discIds, loadoutIds) {
   return {
     driveDiscs: itemsSnapshot(store.driveDiscs, ownerId, discIds),
@@ -723,6 +764,7 @@ function inventorySnapshot(store, ownerId, discIds, loadoutIds) {
     binding: clone(enkaBindingForOwner(store, ownerId)),
     history: clone(normalizeEnkaImportState(store).byOwner?.[ownerId]?.history ?? null),
     bindingSession: clone(normalizeEnkaImportState(store).byOwner?.[ownerId]?.bindingSession ?? null),
+    accountSnapshotOwnerState: accountSnapshotOwnerState(store, ownerId),
   }
 }
 
@@ -1317,6 +1359,9 @@ export function enkaImportSnapshotMatches({ store, buildSelection, legacySelecti
   if (!Object.prototype.hasOwnProperty.call(snapshot.inventory ?? {}, "history")) {
     delete currentInventory.history
   }
+  if (!Object.prototype.hasOwnProperty.call(snapshot.inventory ?? {}, "accountSnapshotOwnerState")) {
+    delete currentInventory.accountSnapshotOwnerState
+  }
   const materialInventory = inventory => ({
     ...clone(inventory),
     driveDiscs: (inventory?.driveDiscs ?? []).map(materialInventoryItem),
@@ -1356,6 +1401,13 @@ export function applyEnkaImportSnapshot({ store, buildSelection, legacySelection
   }
   nextOwnerState.undoJournal = phase === "after" ? journal : null
   nextStore = setOwnerImportState(nextStore, journal.ownerId, nextOwnerState)
+  if (Object.prototype.hasOwnProperty.call(snapshot.inventory ?? {}, "accountSnapshotOwnerState")) {
+    nextStore = applyAccountSnapshotOwnerState(
+      nextStore,
+      journal.ownerId,
+      snapshot.inventory.accountSnapshotOwnerState,
+    )
+  }
   return {
     store: nextStore,
     buildSelection: applyConfigSnapshot(buildSelection, journal.ownerId, journal.affectedAgentIds, snapshot.buildConfigs),

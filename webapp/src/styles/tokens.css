@@ -26,6 +26,7 @@
   --app-blue-strong: #1d5fd6;
   --app-blue-soft: #edf4ff;
   --app-blue-line: #bcd4fb;
+  --app-select-arrow-bg: #dbeafe;
   --app-green: #0f9f6e;
   --app-green-strong: #087a55;
   --app-green-soft: #e9f7f1;
@@ -74,6 +75,7 @@
     --app-blue-strong: #8db8ff;
     --app-blue-soft: rgba(75, 141, 248, 0.15);
     --app-blue-line: rgba(75, 141, 248, 0.45);
+    --app-select-arrow-bg: #243f65;
     --app-green-strong: #5fd3a6;
     --app-green-soft: rgba(39, 176, 127, 0.16);
     --app-amber: #e0a33a;
@@ -112,6 +114,7 @@
   --app-blue-strong: #8db8ff;
   --app-blue-soft: rgba(75, 141, 248, 0.15);
   --app-blue-line: rgba(75, 141, 248, 0.45);
+  --app-select-arrow-bg: #243f65;
   --app-green-strong: #5fd3a6;
   --app-green-soft: rgba(39, 176, 127, 0.16);
   --app-amber: #e0a33a;
@@ -154,30 +157,34 @@ textarea {
   font: inherit;
 }
 
+.n-select .n-base-selection > .n-base-selection-label {
+  min-height: inherit;
+}
+
 :is(.disc-stat-select, .manual-disc-set-select) .n-base-selection:not(.n-base-selection--disabled) .n-base-selection-placeholder {
   color: var(--app-text-secondary);
 }
 
 .n-select .n-base-suffix {
-  right: 2px;
+  right: 1px;
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 32px;
-  height: calc(var(--n-height) - 4px);
+  height: calc(100% - 2px);
   box-sizing: border-box;
-  border-left: 1px solid var(--app-faint);
-  border-radius: 0 4px 4px 0;
-  background: var(--app-panel-muted);
+  border-left: 1px solid var(--app-blue-line);
+  border-radius: 0 calc(var(--n-border-radius) - 1px) calc(var(--n-border-radius) - 1px) 0;
+  background: var(--app-select-arrow-bg);
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .n-select .n-base-selection:not(.n-base-selection--disabled):hover .n-base-suffix,
 .n-select .n-base-selection--focus .n-base-suffix,
 .n-select .n-base-selection--active .n-base-suffix {
-  border-left-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-left-color: var(--app-blue);
+  background: color-mix(in srgb, var(--app-select-arrow-bg) 88%, var(--app-blue));
 }
 
 .n-select .n-base-selection:not(.n-base-selection--disabled):hover .n-base-suffix__arrow,

@@ -5,6 +5,8 @@ import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { ENKA_TEAMMATE_IDS } from "../core/enka-import/teammate-identities.js"
+import { validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const assetsDir = path.join(rootDir, "webapp", "public", "assets")
@@ -70,6 +72,7 @@ const webappPackage = JSON.parse(await readFile(path.join(rootDir, "webapp", "pa
 const scannerManifestBytes = await readFile(path.join(rootDir, "config", "scanner-manifest.json"))
 const scannerManifest = JSON.parse(scannerManifestBytes.toString("utf8"))
 const helperManifest = JSON.parse(await readFile(path.join(rootDir, "config", "helper-manifest.json"), "utf8"))
+const captureManifest = JSON.parse(await readFile(path.join(rootDir, "config", "capture-manifest.json"), "utf8"))
 const nginxConfig = await readFile(path.join(rootDir, "deploy", "nginx", "zzz-calculator.conf"), "utf8")
 const pagesWorkflow = await readFile(path.join(rootDir, ".github", "workflows", "pages.yml"), "utf8")
 const readmeEn = await readFile(path.join(rootDir, "README.md"), "utf8")
@@ -88,12 +91,102 @@ assert.equal(
     "7b353333423e6c5bab5a7e734625da16a5adfd79e8eaf8953a5a632339ffed0d",
 )
 assert.equal(helperManifest.schemaVersion, 1)
-assert.equal(helperManifest.version, "1.3.1")
-assert.equal(helperManifest.packageUrls[0], "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.3.1/ZZZ-Scanner-Helper.exe")
+assert.equal(helperManifest.version, "1.4.0")
+assert.equal(helperManifest.packageUrls[0], "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.4.0/ZZZ-Scanner-Helper.exe")
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://zzzcaculator.top/downloads/")))
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://github.com/")))
 assert.match(helperManifest.sha256, /^[a-f0-9]{64}$/)
 assert.ok(helperManifest.size > 0)
+
+validateCaptureManifest(captureManifest, { helperManifest })
+
+// Verify shared capture manifest validator enforces schema, HTTPS, checksum, ports, and Helper publish-order gates.
+{
+    const validReady = {
+        schemaVersion: 1,
+        launcherMinVersion: "1.4.0",
+        engineVersion: "1.0.3",
+        supportedGameVersion: "3.4",
+        status: "ready",
+        statusMessage: "",
+        support: { os: "windows", architectures: ["x64"], minWindowsBuild: 19041 },
+        ports: [20501],
+        package: {
+            id: "win-x64",
+            entry: "zzz-capture-engine.exe",
+            packageUrls: ["https://download.zzzcaculator.top/downloads/zzz-scanner/capture/1.0.3/zzz-capture-engine-1.0.3-win-x64.zip"],
+            sha256: "a".repeat(64),
+            size: 1024,
+            expandedSize: 2048,
+        },
+        datamine: {
+            version: "3.4.0",
+            urls: ["https://download.zzzcaculator.top/downloads/zzz-scanner/capture/datamine-3.4.0.json"],
+            sha256: "b".repeat(64),
+            size: 512,
+        },
+        nap: {
+            version: "3.4.0",
+            urls: ["https://download.zzzcaculator.top/downloads/zzz-scanner/capture/nap-3.4.0.json"],
+            sha256: "c".repeat(64),
+            size: 256,
+        },
+    }
+    validateCaptureManifest(validReady, { helperManifest: { version: "1.4.0" } })
+    assert.throws(() => validateCaptureManifest(validReady, { helperManifest: { version: "1.3.1" } }), /Publish Helper first/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, package: null }, { helperManifest: { version: "1.4.0" } }), /declare a package/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, launcherMinVersion: "1.3.1" }), />= 1\.4\.0/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, support: { os: "windows", architectures: ["x64"], minWindowsBuild: 17763 } }), /minWindowsBuild/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, ports: [] }), /1 to 8/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, ports: [70000] }), /invalid UDP port/)
+    assert.throws(() => validateCaptureManifest({ ...validReady, ports: [20501, 20501] }), /duplicate UDP port/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, packageUrls: ["http://example.com/engine.zip"] },
+    }, { helperManifest: { version: "1.4.0" } }), /must use HTTPS/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, sha256: "not-hex" },
+    }, { helperManifest: { version: "1.4.0" } }), /sha256/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, expandedSize: 512 },
+    }, { helperManifest: { version: "1.4.0" } }), /expandedSize/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, entry: "../zzz-capture-engine.exe" },
+    }, { helperManifest: { version: "1.4.0" } }), /traversal/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, entry: "bin/zzz-capture-engine.exe" },
+    }, { helperManifest: { version: "1.4.0" } }), /single \.exe filename/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        status: "updating",
+        engineVersion: "v1.0.3",
+    }), /numeric release version/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, id: "win.x64" },
+    }, { helperManifest: { version: "1.4.0" } }), /\[A-Za-z0-9_-\]/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        package: { ...validReady.package, id: "a".repeat(65) },
+    }, { helperManifest: { version: "1.4.0" } }), /\[A-Za-z0-9_-\]/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        datamine: { ...validReady.datamine, version: "3..4" },
+    }, { helperManifest: { version: "1.4.0" } }), /no '\.\.'/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        datamine: { ...validReady.datamine, urls: ["http://example.com/dm.json"] },
+    }, { helperManifest: { version: "1.4.0" } }), /must use HTTPS/)
+    assert.throws(() => validateCaptureManifest({
+        ...validReady,
+        nap: { ...validReady.nap, size: 0 },
+    }, { helperManifest: { version: "1.4.0" } }), /positive integer/)
+}
+
 assert.equal(scannerManifest.support.minWindowsBuild, 17763)
 assert.deepEqual(scannerManifest.support.architectures, ["x64"])
 assert.deepEqual(scannerManifest.packages.map(packageInfo => packageInfo.id), ["win-x64-fdd", "win-x64-self-contained"])
@@ -110,6 +203,11 @@ assert.ok(scannerManifest.packages[0].size <= 25 * 1024 * 1024)
 assert.ok(scannerManifest.packages[1].size <= 90 * 1024 * 1024)
 assert.match(nginxConfig, /root \/srv\/zzz-download-origin;/)
 assert.match(nginxConfig, /location \^~ \/downloads\//)
+assert.equal(
+    (nginxConfig.match(/location = \/downloads\/zzz-scanner\/capture-manifest\.json\s*\{[\s\S]*?Cache-Control "no-cache, no-store, must-revalidate" always;/g) ?? []).length,
+    2,
+    "Both HTTP and HTTPS nginx blocks must disable caching on /downloads/zzz-scanner/capture-manifest.json",
+)
 assert.match(nginxConfig, /root \/opt\/zzz_calculator\/current\/dist\/pages;/)
 assert.match(pagesWorkflow, /workflow_dispatch:/)
 assert.doesNotMatch(pagesWorkflow, /\bpush:/)
@@ -122,6 +220,35 @@ for (const url of [
 ]) {
     assert.ok(readmeEn.includes(`](${url})`), `README.md must acknowledge ${url}`)
     assert.ok(readmeZh.includes(`](${url})`), `README.zh-CN.md must acknowledge ${url}`)
+}
+
+const combatBuffsCatalog = JSON.parse(await readFile(path.join(rootDir, "data", "combat_buffs.json"), "utf8"))
+const enkaMapping = JSON.parse(await readFile(path.join(rootDir, "data", "enka_zzz_mapping.json"), "utf8"))
+
+// Explicit allowlist for visible teammates whose official numeric game ID is not
+// yet available in either Enka metadata or Nanoka snapshots. Keep this empty
+// whenever possible so new teammates automatically wire into packet capture & Buff sync.
+const UNMAPPED_VISIBLE_TEAMMATE_ALLOWLIST = new Set([])
+
+const allTeammateIds = new Set((combatBuffsCatalog.teammates ?? []).map(item => String(item?.id ?? "")).filter(Boolean))
+const enkaMappedAgentIds = new Set(Object.values(enkaMapping.agents ?? {}).map(entry => String(entry?.id ?? "")).filter(Boolean))
+const teammateIdentityAgentIds = new Set()
+for (const [gameId, agentId] of Object.entries(ENKA_TEAMMATE_IDS)) {
+    assert.match(gameId, /^\d+$/, `ENKA_TEAMMATE_IDS key must be numeric game ID: ${gameId}`)
+    assert.ok(
+        allTeammateIds.has(agentId),
+        `ENKA_TEAMMATE_IDS entry ${gameId} -> ${agentId} does not match any teammate in data/combat_buffs.json`,
+    )
+    teammateIdentityAgentIds.add(agentId)
+}
+for (const teammate of combatBuffsCatalog.teammates ?? []) {
+    if (teammate?.hidden === true) continue
+    const id = String(teammate?.id ?? "")
+    if (!id || UNMAPPED_VISIBLE_TEAMMATE_ALLOWLIST.has(id)) continue
+    assert.ok(
+        enkaMappedAgentIds.has(id) || teammateIdentityAgentIds.has(id),
+        `Visible teammate "${id}" (${teammate?.name?.zhCN ?? id}) is missing a numeric game ID in data/enka_zzz_mapping.json or core/enka-import/teammate-identities.js`,
+    )
 }
 
 console.log(`repository integrity: ok (${referencedAssets.size} catalog assets verified)`)

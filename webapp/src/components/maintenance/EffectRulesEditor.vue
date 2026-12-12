@@ -591,6 +591,23 @@ function eventStunnedRequirementValue(rule: any) {
   return null
 }
 
+const EVENT_DAMAGE_KIND_OPTIONS = [
+  option("direct", "仅直伤"),
+  option("sheer", "仅贯穿"),
+  option("sharp", "仅锐化"),
+  option("anomaly", "仅属性异常"),
+]
+
+function setEventDamageKindRequirement(rule: any, value: string | null) {
+  if (value) {
+    rule.requirement = { ...(rule.requirement ?? {}), eventDamageKind: value }
+  } else if (rule.requirement) {
+    delete rule.requirement.eventDamageKind
+    if (!Object.keys(rule.requirement).length) delete rule.requirement
+  }
+  emit("change")
+}
+
 function changeAnomalyVariants(rule: any, values: unknown) {
   const variants = Array.isArray(values) ? values.map(String) : []
   if (variants.length) rule.target.anomalyVariants = variants
@@ -848,6 +865,7 @@ function setRuleLabel(rule: any, value: string) {
         <label class="maintenance-field"><span>排除特性</span><NSelect multiple :value="rule.requirement?.excludedSpecialties ?? []" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable @update:value="setRuleExcludedSpecialties(rule, $event)" /></label>
         <label class="maintenance-field"><span>装备者属性要求</span><NSelect :value="rule.requirement?.attribute ?? null" :options="ATTRIBUTE_OPTIONS" :disabled="disabled" clearable @update:value="setRuleAttribute(rule, $event ? String($event) : null)" /></label>
         <label class="maintenance-field"><span>失衡状态要求</span><NSelect :value="eventStunnedRequirementValue(rule)" :options="[option('true', '仅失衡'), option('false', '仅非失衡')]" :disabled="disabled" clearable placeholder="不限制" @update:value="setEventStunnedRequirement(rule, $event == null ? null : String($event) === 'true')" /></label>
+        <label class="maintenance-field"><span>事件域要求</span><NSelect :value="rule.requirement?.eventDamageKind ?? null" :options="EVENT_DAMAGE_KIND_OPTIONS" :disabled="disabled" clearable placeholder="不限制" @update:value="setEventDamageKindRequirement(rule, $event ? String($event) : null)" /></label>
         <template v-if="potentialVisionScaling">
           <label class="maintenance-field"><span>最低潜能等级</span><NInputNumber :value="rule.requirement?.minPotentialLevel ?? null" :min="0" :max="6" :precision="0" :disabled="disabled" clearable @update:value="setPotentialRequirement(rule, 'minPotentialLevel', $event)" /></label>
           <label class="maintenance-field"><span>最高潜能等级</span><NInputNumber :value="rule.requirement?.maxPotentialLevel ?? null" :min="0" :max="6" :precision="0" :disabled="disabled" clearable @update:value="setPotentialRequirement(rule, 'maxPotentialLevel', $event)" /></label>

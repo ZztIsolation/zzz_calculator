@@ -1,4 +1,9 @@
+import {
+  driveDiscDisplayId,
+  driveDiscSourceDescriptors,
+} from "@/utils/driveDiscProvenance"
 import { defineStore } from "pinia"
+import { useCatalogStore } from "@/stores/catalog"
 import {
   clearUserDriveDiscStore,
   deleteDriveDiscLoadout,
@@ -19,9 +24,10 @@ import {
   freezeDriveDiscInventoryImportPlan,
 } from "@runtime/drive-disc-import-transaction"
 import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
-import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "@core/driveDiscAnalysis-core.js"
 import { ScannerBridge } from "@runtime/scanner-bridge.js"
+import { isPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
 import { loadScannerPreferences, saveScannerPreferences, type ScannerPreferences } from "@runtime/scanner-preferences"
 import {
   isScannerStartupRecovery,
@@ -390,7 +396,10 @@ export const useInventoryStore = defineStore("inventory", {
         }
         return [
           disc.id,
+          driveDiscDisplayId(disc),
+          ...driveDiscSourceDescriptors(disc).map(source => source.label),
           disc.setName,
+          resolveDriveDiscDisplaySetName(disc),
           disc.setId,
           disc.mainStat?.label,
           disc.mainStat?.stat,
@@ -416,6 +425,11 @@ export const useInventoryStore = defineStore("inventory", {
     ),
     scanPreparing: state => ["connecting", "preparing", "downloading"].includes(state.scanStatus),
     scanWaitingForHelper: state => state.scanStatus === "waiting-helper",
+    scanIsActive: state => Boolean(
+      state.scanStartPending
+      || state.scanFinalizing
+      || ["scanning", "stopping"].includes(state.scanStatus),
+    ),
     hasDriveDiscs: state => (state.store?.driveDiscs ?? []).length > 0,
     scanRaritySelected: () => true,
     scanHelperOutdated: state => Boolean(state.scanHelperVersion) && !helperVersionAtLeast(state.scanHelperVersion),
@@ -643,7 +657,11 @@ export const useInventoryStore = defineStore("inventory", {
       return result.previous
     },
     async prepareCurrentAccountExport(now = new Date()) {
-      const payload = await exportCurrentUserDriveDiscs({ exportedAt: now.toISOString() })
+      const gameIdIndex = useCatalogStore().catalog?.gameIdIndex
+      const payload = await exportCurrentUserDriveDiscs({
+        exportedAt: now.toISOString(),
+        ...(gameIdIndex ? { gameIdIndex } : {}),
+      })
       const accountLabel = String(payload.sourceAccount?.label ?? "account")
       return {
         payload,
@@ -739,9 +757,11 @@ export const useInventoryStore = defineStore("inventory", {
       }
     },
     async createFrozenImportPlan(draft: any) {
+      const gameIdIndex = useCatalogStore().catalog?.gameIdIndex
       const inventoryPlan = await planScannerExportImport(clone(draft.payload), {
         ...clone(draft.options),
         resolutions: clone(draft.resolutions ?? {}),
+        ...(gameIdIndex ? { gameIdIndex } : {}),
       })
       if (draft.options.ownerId && !inventoryPlan.currentStore.owners.some((owner: any) => owner.id === draft.options.ownerId)) {
         throw new Error("本次扫描的目标账号已不存在，扫描结果已保留，未写入其他账号。")
@@ -1597,7 +1617,7 @@ export const useInventoryStore = defineStore("inventory", {
     closeScannerPanel() {
       this.stopScannerPolling()
       const preserveReview = this.scanStatus === "review"
-      if (scanner && !scanner.scanning) {
+      if (scanner && !scanner.scanning && !isPacketCaptureActiveForBridge(scanner)) {
         this.cancelScannerPreparation()
         this.scanRequiresElevation = false
         scanner.disconnect()
@@ -1726,6 +1746,14 @@ export const useInventoryStore = defineStore("inventory", {
       if (this.scanStartPending || this.scanFinalizing || (this.scanActiveRequest && scanner?.scanning)) return
       if (this.scanStatus === "review") {
         this.scanMessage = "请先确认或放弃当前扫描导入。"
+        return
+      }
+      if (isPacketCaptureActiveForBridge(scanner)) {
+        this.applyScannerFailure({
+          code: "capture_busy",
+          phase: "scan",
+          message: "抓包读取正在进行中，请先取消抓包后再启动屏幕扫描。",
+        }, { phase: "scan", context: "scan" })
         return
       }
       if ((this.scanRunAsAdmin || this.scanRequiresElevation) && !this.hasPreparedAdminRequest()) {

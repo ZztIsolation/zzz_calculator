@@ -160,7 +160,7 @@ describe("local-store compatibility", () => {
       expect(migratedVow.setId).toBe("zzz_wiki_2116")
       expect(migratedVow.canonicalSetName).toEqual({ zhCN: "谶羽之誓" })
       expect(migratedThorn.setId).toBe("zzz_wiki_2121")
-      expect(migratedThorn.canonicalSetName).toEqual({ zhCN: "棘刺玫瑰" })
+      expect(migratedThorn.canonicalSetName).toEqual({ zhCN: "荆棘玫瑰" })
       expect(migrated.version).toBe(1)
       expect(migrated.updatedAt).toBe(persisted.updatedAt)
       expect(migrated.owners).toEqual(persisted.owners)
@@ -533,5 +533,87 @@ describe("local-store compatibility", () => {
     }
 
     expect(Object.getOwnPropertyDescriptor(Object, "hasOwn")).toEqual(originalHasOwnDescriptor)
+  })
+
+  it("compacts committed undoJournal on localStorage QuotaExceededError while preserving pendingJournal and failing clearly when still full", async () => {
+    localStorage.clear()
+    const storagePrototype = Object.getPrototypeOf(localStorage)
+    const originalSetItem = storagePrototype.setItem
+
+    // Simulate a ~4KB cap on localStorage to trigger fallback quota compaction deterministically.
+    const setItem = vi.spyOn(storagePrototype, "setItem").mockImplementation(function (key: string, value: string) {
+      if (key === "zzz-calculator.userStore.v1" && value.length > 3000) {
+        throw new DOMException("quota exceeded", "QuotaExceededError")
+      }
+      return originalSetItem.call(this, key, value)
+    })
+
+    const { saveUserDriveDiscStoreUnlocked, DRIVE_DISC_STORAGE_QUOTA_EXCEEDED } = await import("@runtime/local-store.js")
+    try {
+      const storeWithLargeUndo = {
+        version: 1,
+        currentOwnerId: "default",
+        owners: [{ id: "default", label: "默认用户" }],
+        imports: [],
+        driveDiscs: [{
+          id: "keep-disc-1",
+          ownerId: "default",
+          setId: "woodpecker_electro",
+          setName: "啄木鸟电音",
+          partition: 1,
+          rarity: "S",
+          level: 15,
+          mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
+          subStats: [],
+        }],
+        driveDiscLoadouts: [],
+        driveDiscImportState: {
+          version: 1,
+          byOwner: {
+            default: {
+              pendingJournal: { id: "pending-must-survive", status: "prepared" },
+              undoJournal: {
+                version: 1,
+                id: "huge-undo-1",
+                status: "committed",
+                before: { padding: "x".repeat(4000) },
+              },
+            },
+          },
+        },
+      }
+
+      const saved = await saveUserDriveDiscStoreUnlocked(storeWithLargeUndo)
+      expect(saved.driveDiscs).toHaveLength(1)
+      expect(saved.driveDiscImportState.byOwner.default.undoJournal).toBeUndefined()
+      expect(saved.driveDiscImportState.byOwner.default.pendingJournal).toEqual({
+        id: "pending-must-survive",
+        status: "prepared",
+      })
+      const persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+      expect(persisted.driveDiscImportState.byOwner.default.undoJournal).toBeUndefined()
+      expect(persisted.driveDiscImportState.byOwner.default.pendingJournal.id).toBe("pending-must-survive")
+
+      // When the inventory itself exceeds quota with no undoJournal left to trim, surface clear quota error.
+      await expect(saveUserDriveDiscStoreUnlocked({
+        ...storeWithLargeUndo,
+        driveDiscImportState: { version: 1, byOwner: {} },
+        driveDiscs: Array.from({ length: 20 }, (_, i) => ({
+          id: `oversized-${i}`,
+          ownerId: "default",
+          setId: "woodpecker_electro",
+          setName: "啄木鸟电音",
+          partition: 1,
+          rarity: "S",
+          level: 15,
+          mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
+          subStats: [],
+        })),
+      })).rejects.toMatchObject({
+        code: DRIVE_DISC_STORAGE_QUOTA_EXCEEDED,
+      })
+    } finally {
+      setItem.mockRestore()
+    }
   })
 })

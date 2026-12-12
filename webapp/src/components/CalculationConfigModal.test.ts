@@ -2116,6 +2116,58 @@ describe("CalculationConfigModal", () => {
     expect(saved.events[0]).not.toHaveProperty("maimTrigger")
     expect(saved.events[0]).not.toHaveProperty("sharpScenario")
   })
+
+  it("shows only specialty-appropriate skill add buttons for armorer and rupture agents", async () => {
+    const sunbringer = (agentsData as any).agents.find((agent: any) => agent.id === "sunbringer")
+    const sunbringerSkills = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "sunbringer")
+    const armorerWrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "sharp-1",
+        events: [{ id: "sharp-1", kind: "sharp", skillMultiplier: 100, count: 1, stunned: true }],
+      },
+    })
+    await openModal(armorerWrapper)
+    const armorerButtons = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .map(button => button.textContent?.trim())
+    expect(armorerButtons).toContain("添加技能（锐化）")
+    expect(armorerButtons).not.toContain("添加技能")
+    expect(armorerButtons).not.toContain("添加技能（贯穿）")
+    const addSharpButton = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .find(button => button.textContent?.trim() === "添加技能（锐化）") as HTMLButtonElement
+    addSharpButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await nextTick()
+    const armorerSaved = await saveModal(armorerWrapper)
+    expect(armorerSaved.events).toHaveLength(2)
+    expect(armorerSaved.events[1].kind).toBe("sharp")
+    armorerWrapper.unmount()
+
+    const ruptureWrapper = mountModal({
+      agent: yixuan,
+      skillCatalog: yixuanSkillCatalog,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "sheer-1",
+        events: [{ id: "sheer-1", kind: "sheer", skillMultiplier: 100, count: 1, stunned: true }],
+      },
+    })
+    await openModal(ruptureWrapper)
+    const ruptureButtons = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .map(button => button.textContent?.trim())
+    expect(ruptureButtons).toContain("添加技能（贯穿）")
+    expect(ruptureButtons).not.toContain("添加技能")
+    expect(ruptureButtons).not.toContain("添加技能（锐化）")
+    const addSheerButton = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
+      .find(button => button.textContent?.trim() === "添加技能（贯穿）") as HTMLButtonElement
+    addSheerButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await nextTick()
+    const ruptureSaved = await saveModal(ruptureWrapper)
+    expect(ruptureSaved.events).toHaveLength(2)
+    expect(ruptureSaved.events[1].kind).toBe("sheer")
+    ruptureWrapper.unmount()
+  })
 })
 
 it('previews Fioni skill-bound release, switches profiles and preserves the choice on save', async () => {

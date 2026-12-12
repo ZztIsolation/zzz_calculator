@@ -173,6 +173,22 @@ try {
     assert.deepEqual(frenzy.sourceSkillRef, { agentSkillId: "jane_doe", categoryId: "basic" })
     assert(frenzy.effects.some(rule => rule.stat === "atkFlat" && rule.source.kind === "inCombatStat"))
 
+    // Saving an agent must preserve skillGroups[].orderSensitive: true instead of stripping it.
+    const sunbringer = (await read()).agents.agents.find(item => item.id === "sunbringer")
+    const sunbringerSaved = await write(structuredClone(sunbringer), match(sunbringer))
+    assert.equal(sunbringerSaved.status, 200, JSON.stringify(sunbringerSaved.body))
+    const sunbringerReread = (await read()).agents.agents.find(item => item.id === "sunbringer")
+    assert.deepEqual(
+        sunbringerReread.skillGroups.map(group => [group.id, Boolean(group.orderSensitive)]),
+        [
+            ["first_double", true],
+            ["cinema6_double", true],
+            ["first_single", true],
+            ["preparation", false],
+        ],
+    )
+    assert.equal(Object.hasOwn(sunbringerReread.skillGroups.find(group => group.id === "preparation"), "orderSensitive"), false)
+
     console.log("agent maintenance API: conditional writes, disk revisions, concurrent saves, deletion, history failure: ok")
 } finally {
     if (server.exitCode === null) {

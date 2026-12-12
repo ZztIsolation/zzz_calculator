@@ -32,4 +32,29 @@ describe("catalog store display collections", () => {
     expect(store.driveDiscSets.map((item: any) => item.id)).toEqual(["visible_set", "hidden_set"])
     expect(store.displayDriveDiscSets.map((item: any) => item.id)).toEqual(["visible_set"])
   })
+
+  it("promotes the configured defaultAgentId to the front of displayAgents instead of hardcoding claret", () => {
+    const store = useCatalogStore()
+    store.$patch({
+      meta: {
+        defaultAgentId: "sunbringer",
+        displayAgents: [{ id: "ye_shunguang" }, { id: "claret" }, { id: "sunbringer" }],
+      },
+    })
+
+    expect(store.defaultAgentId).toBe("sunbringer")
+    expect(store.displayAgents.map((item: any) => item.id)).toEqual(["sunbringer", "ye_shunguang", "claret"])
+  })
+
+  it("keeps displayAgents order unchanged when defaultAgentId is absent or not visible", () => {
+    const store = useCatalogStore()
+    store.$patch({
+      meta: {
+        defaultAgentId: "missing_agent",
+        displayAgents: [{ id: "ye_shunguang" }, { id: "claret" }],
+      },
+    })
+
+    expect(store.displayAgents.map((item: any) => item.id)).toEqual(["ye_shunguang", "claret"])
+  })
 })

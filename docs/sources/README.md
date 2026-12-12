@@ -6,7 +6,7 @@
 
 ## 读取规则
 
-- **不要整体读取**：9 个文件共约 1.1 MB，单个最大约 250 KB，整目录读完会占满上下文。
+- **不要整体读取**：11 个文件共约 1.4 MB，单个最大约 250 KB，整目录读完会占满上下文。
 - 改动涉及某个角色时，先读[对应角色文档](../characters/README.md)的“资料来源”，需要核对具体数值再用 `grep` 或 `node -e` 取字段，例如 `node -e "const j=require('./docs/sources/<文件>');console.log(j.<字段>)"`。
 - 不要为了“补全”而手工编辑快照；来源更新时新增一份带新版本号的文件，旧文件在对应角色文档不再引用后删除。
 - 抓取脚本和中间产物放在被忽略的 `tmp/`，不提交。
@@ -38,5 +38,14 @@
 | `severian-nanoka-3.4.3+20291004.json` | 赛维里安·洛威尔 | Nanoka 角色 1631 | `3.4.3+20291004` | 2026-11-18 | 无 | [severian_lowell](../characters/severian_lowell.md) |
 | `severian-official-1794906819.json` | 赛维里安·洛威尔 | 官方百科词条 2217 | 修订 `1794906819` | 2026-11-18 | 无（原始响应） | [severian_lowell](../characters/severian_lowell.md) |
 | `severian-official-weapon-1794632419.json` | 禁罪囚笼（赛维里安专武） | 官方百科词条 2305 | 修订 `1794632419` | 2026-11-18 | 无（原始响应） | [severian_lowell](../characters/severian_lowell.md) |
+| `sunbringer-official-1796207825.json` | 挽昼 | 官方百科词条 2290 | 修订 `1796207825` | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
+| `sunbringer-official-weapon-1796178443.json` | 蜃炎梦火（挽昼专武） | 官方百科词条 2330 | 修订 `1796178443` | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
+| `sunbringer-nanoka-3.4.json` | 挽昼 | Nanoka 角色 1601 | `3.4`（正式服） | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
+| `dragonfire-mirage-nanoka-3.4.json` | 蜃炎梦火 | Nanoka 音擎 14160 | `3.4`（正式服） | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
+| `juhufu-nanoka-3.4.json` | 橘福福 | Nanoka 角色 1391 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `robin-nanoka-3.4.json` | 知更鸟 | Nanoka 角色 1661 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `robin-official-1796356867.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796356867` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `robin-official-weapon-1796178526.json` | 星韵流彩（知更鸟专武） | 官方百科词条 2333 | 修订 `1796178526` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `starry-melody-nanoka-3.4.json` | 星韵流彩 | Nanoka 音擎 14166 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。
