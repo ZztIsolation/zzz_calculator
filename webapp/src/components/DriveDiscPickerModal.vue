@@ -1,19 +1,21 @@
 <script setup lang="ts">
+import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
 import { computed, h, ref, watch } from "vue"
 import { NButton, NInput, NModal, NSelect, NTag } from "naive-ui"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
+import DriveDiscPickerEmpty from "@/components/DriveDiscPickerEmpty.vue"
 import { useDriveDiscPagination } from "@/utils/driveDiscPagination"
 import ImageAvatar from "@/components/ImageAvatar.vue"
-import { fallbackIcon, thumbnailForDriveDiscSet } from "@/utils/assets"
+import { thumbnailForDriveDiscSet } from "@/utils/assets"
 import {
   driveDiscDisplayId,
   driveDiscScannerSequence,
   driveDiscSourceDescriptors,
   driveDiscSourceText,
 } from "@/utils/driveDiscProvenance"
-import { driveDiscAdditionalRollText, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
-import { formatStoredStatValue, labelOf, storedStatLabel } from "@/utils/format"
+import { driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
+import { formatDriveDiscStat, labelOf, storedStatLabel } from "@/utils/format"
 import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 
 const props = withDefaults(defineProps<{
@@ -29,6 +31,7 @@ const props = withDefaults(defineProps<{
   showExclusion?: boolean
   surface?: string
   clearLabel?: string
+  inventoryInNewTab?: boolean
 }>(), {
   discs: () => [],
   selectedId: "",
@@ -102,8 +105,9 @@ const filteredDiscs = computed(() => {
         scannerSequence !== null ? `#${scannerSequence}` : "",
         displayId,
         ...driveDiscSourceDescriptors(disc).map(source => source.label),
-        statText(disc.mainStat),
-        ...(disc.subStats ?? []).flatMap((stat: any) => [statText(stat), stat.label]),
+        ...[disc.mainStat, ...(disc.subStats ?? [])].filter(Boolean).flatMap(stat => [
+          statText(stat), storedStatLabel(stat.stat, stat.mode, props.meta), stat.label,
+        ]),
       ].filter(Boolean).join(" ").toLowerCase()
       return (!setFilterIds.value.length || setFilterIds.value.includes(discSetId))
         && (!mainStatFilter.value || disc.mainStat?.stat === mainStatFilter.value)
@@ -153,18 +157,7 @@ function setName(disc: any) {
 }
 
 function statText(stat: any) {
-  if (!stat?.stat) return "-"
-  const mode = String(stat.mode ?? "")
-  return `${storedStatLabel(String(stat.stat), mode, props.meta)} ${formatStoredStatValue(String(stat.stat), stat.value, mode)}`
-}
-
-function subStatText(disc: any) {
-  return (disc?.subStats ?? []).map((stat: any) => {
-    const label = storedStatLabel(String(stat?.stat ?? ""), String(stat?.mode ?? ""), props.meta)
-    const value = formatStoredStatValue(String(stat?.stat ?? ""), stat?.value, String(stat?.mode ?? ""))
-    const additionalRollText = driveDiscAdditionalRollText(stat?.stat, stat?.value, props.meta, disc?.rarity)
-    return `${label}${additionalRollText ? ` ${additionalRollText}` : ""} ${value}`
-  }).join(" / ") || "-"
+  return formatDriveDiscStat(stat, props.meta)
 }
 
 function rarityLevelText(disc: any) {
@@ -230,6 +223,12 @@ function updateSetFilter(value: Array<string | number> | null) {
   setFilterIds.value = Array.isArray(value) ? value.map(String) : []
 }
 
+function clearFilters() {
+  search.value = ""
+  mainStatFilter.value = ""
+  setFilterIds.value = []
+}
+
 function choose(disc: any) {
   emit("select", disc)
 }
@@ -240,8 +239,8 @@ function clearSlot() {
 </script>
 
 <template>
-  <NModal v-model:show="modalVisible" preset="card" :title="title" style="width: min(980px, calc(100vw - 16px)); max-width: 980px">
-    <div class="section-band manual-disc-picker ui-layout-scope" :data-layout-surface="surface">
+  <NModal v-model:show="modalVisible" preset="card" :title="title" class="calculation-modal" style="width: min(980px, calc(100vw - 16px)); max-width: 980px">
+    <div class="section-band calculation-modal-body manual-disc-picker ui-layout-scope" :data-layout-surface="surface">
       <div class="manual-disc-picker-head">
         <span>只显示当前号位的已有驱动盘</span>
         <span class="manual-disc-picker-head-actions">
@@ -269,7 +268,7 @@ function clearSlot() {
               multiple
               filterable
               clearable
-              placeholder="全部套装"
+              placeholder="请选择套装"
               aria-label="驱动盘套装筛选"
               @update:value="updateSetFilter"
             />
@@ -320,19 +319,15 @@ function clearSlot() {
               {{ statText(disc.mainStat) }}
               <em v-if="canSortByEffective" class="manual-disc-effective" :title="`当前角色的有效副词条 ${effectiveRolls(disc)} 条（含强化次数）`">有效 {{ effectiveRolls(disc) }}</em>
             </strong>
-            <span>{{ subStatText(disc) }}</span>
+            <DriveDiscSubStatLine :disc="disc" :meta="meta" empty-text="-" />
           </span>
         </button>
       </div>
-      <div v-else class="empty-state manual-disc-empty">
-        <img :src="fallbackIcon" alt="">
-        <strong>暂无驱动盘</strong>
-        <span>暂无符合筛选条件的驱动盘</span>
-      </div>
-      <DriveDiscPagination v-model:page="page" :total="filteredDiscs.length" :page-size="pageSize" />
+      <DriveDiscPickerEmpty v-else :has-slot-discs="slotDiscs.length > 0" :inventory-in-new-tab="inventoryInNewTab" @clear-filters="clearFilters" />
+      <DriveDiscPagination v-if="filteredDiscs.length" v-model:page="page" :total="filteredDiscs.length" :page-size="pageSize" />
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <span class="modal-summary">{{ slot ? `${slot} 号位` : "未选择槽位" }}</span>
         <span class="toolbar">
           <NButton type="error" :disabled="!selectedId" @click="clearSlot">{{ clearLabel }}</NButton>
@@ -437,8 +432,6 @@ function clearSlot() {
   display: grid;
   grid-auto-rows: max-content;
   gap: 8px;
-  max-height: min(560px, calc(100vh - 300px));
-  overflow: auto;
 }
 
 .manual-disc-option {
@@ -510,10 +503,6 @@ function clearSlot() {
 .manual-disc-option-stat span {
   color: var(--app-muted);
   font-size: 12px;
-}
-
-.manual-disc-empty {
-  min-height: 260px;
 }
 
 @media (max-width: 980px) {

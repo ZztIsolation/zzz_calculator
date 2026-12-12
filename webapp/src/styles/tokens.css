@@ -161,6 +161,10 @@ textarea {
   min-height: inherit;
 }
 
+:is(.disc-stat-select, .manual-disc-set-select) .n-base-selection:not(.n-base-selection--disabled) .n-base-selection-placeholder {
+  color: var(--app-text-secondary);
+}
+
 .n-select .n-base-suffix {
   right: 1px;
   z-index: 2;

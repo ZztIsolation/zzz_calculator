@@ -187,6 +187,12 @@ export function formatStoredStatValue(stat: string, value: unknown, mode = ""): 
   })
 }
 
+export function formatDriveDiscStat(stat: any, meta?: any): string {
+  if (!stat?.stat) return "-"
+  const value = formatStoredStatValue(stat.stat, stat.value, stat.mode)
+  return `${statLabel(stat.stat, meta)} ${value}`
+}
+
 export function rarityText(item: any): string {
   return entityMetaText(item)
 }
