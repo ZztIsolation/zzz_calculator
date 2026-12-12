@@ -104,7 +104,17 @@ export function minimumCinemaLevelForReleaseProfile(profile = {}) {
     return Number.isFinite(numeric) ? numeric : 0
 }
 
-function constantValueForCinema(node = {}, context = {}) {
+function constantValueForContext(node = {}, context = {}) {
+    if (node.valuesByElement !== undefined) {
+        if (!node.valuesByElement || typeof node.valuesByElement !== "object" || Array.isArray(node.valuesByElement)) {
+            throw new Error("异放公式常量的 valuesByElement 必须是按属性映射的对象。")
+        }
+        const element = String(context?.eventElement ?? "").trim()
+        if (!element || !Object.prototype.hasOwnProperty.call(node.valuesByElement, element)) {
+            throw new Error(`异放公式常量缺少属性 ${element || "(未指定)"} 的取值。`)
+        }
+        return node.valuesByElement[element]
+    }
     if (node.cinemaValues === undefined) return node.value
     if (!Array.isArray(node.cinemaValues) || node.cinemaValues.length !== 7
         || !Array.from(node.cinemaValues).every(Number.isFinite)) {
@@ -165,7 +175,7 @@ function evaluateLeaf(node, context) {
     let modifierFactor = null
 
     if (node.kind === "constant") {
-        rawValue = finiteNumber(constantValueForCinema(node, context), "异放公式常量")
+        rawValue = finiteNumber(constantValueForContext(node, context), "异放公式常量")
         sourceLabel = expressionLabel(node, "常量")
     } else if (node.kind === "triggerStat") {
         const panelKind = node.panel === "inCombat" ? "inCombat" : "outOfCombat"
@@ -466,6 +476,7 @@ export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}, opt
     delete normalized.elapsedSeconds
     delete normalized.procCount
     delete normalized.anomalyVariant
+    delete normalized.buildupContributors
     if (velina) {
         delete normalized.triggerActorRef
         delete normalized.anomalySource
@@ -494,7 +505,7 @@ export function evaluateReleaseExpressionInterval(node, context = {}) {
         const unit = node.unit ?? "raw"
         let raw
         if (node.kind === "constant") {
-            raw = intervalOf(constantValueForCinema(node, context), "异放公式常量")
+            raw = intervalOf(constantValueForContext(node, context), "异放公式常量")
         } else if (node.kind === "triggerStat") {
             const panelKind = node.panel === "inCombat" ? "inCombat" : "outOfCombat"
             const stat = String(node.stat ?? "").trim()
@@ -660,6 +671,12 @@ export function validateAnomalyReleaseProfile(profile = {}) {
         if (node.cinemaValues !== undefined && (node.kind !== "constant" || node.op)) {
             errors.push(`${path}.cinemaValues 只能用于常量节点。`)
         }
+        if (node.valuesByElement !== undefined && (node.kind !== "constant" || node.op)) {
+            errors.push(`${path}.valuesByElement 只能用于常量节点。`)
+        }
+        if (node.cinemaValues !== undefined && node.valuesByElement !== undefined) {
+            errors.push(`${path} 不能同时配置 cinemaValues 与 valuesByElement。`)
+        }
         if (node.op) {
             if (!RELEASE_OPERATIONS.has(node.op)) errors.push(`${path} 使用了不支持的运算。`)
             for (const [index, arg] of (node.args ?? []).entries()) validateNode(arg, `${path}.args[${index}]`, allowWhiteBoxRole)
@@ -667,6 +684,21 @@ export function validateAnomalyReleaseProfile(profile = {}) {
         }
         if (!RELEASE_LEAF_KINDS.has(node.kind)) errors.push(`${path} 使用了不支持的节点。`)
         if (!RELEASE_UNITS.has(node.unit)) errors.push(`${path}.unit 必须显式使用 raw、percent 或 decimal。`)
+        if (node.kind === "constant" && node.valuesByElement !== undefined) {
+            if (!node.valuesByElement || typeof node.valuesByElement !== "object" || Array.isArray(node.valuesByElement)) {
+                errors.push(`${path}.valuesByElement 必须是按属性映射的对象。`)
+            } else {
+                const elements = Array.isArray(profile.supportedElements) && profile.supportedElements.length
+                    ? profile.supportedElements
+                    : Object.keys(node.valuesByElement)
+                for (const element of elements) {
+                    if (!Object.prototype.hasOwnProperty.call(node.valuesByElement, element)
+                        || !Number.isFinite(Number(node.valuesByElement[element]))) {
+                        errors.push(`${path}.valuesByElement.${element} 必须是有限数值。`)
+                    }
+                }
+            }
+        }
         if (node.kind === "constant" && node.cinemaValues !== undefined) {
             if (!Array.isArray(node.cinemaValues) || node.cinemaValues.length !== 7) {
                 errors.push(`${path}.cinemaValues 必须包含 0 到 6 影共 7 个数值。`)
@@ -702,16 +734,22 @@ export function validateAnomalyReleaseProfile(profile = {}) {
     validateNode(profile.expression, "expression")
     if (profile.critRateBonusExpression) validateNode(profile.critRateBonusExpression, "critRateBonusExpression", false)
     if (conversionSourceCount !== 1) errors.push("异放倍率方案必须且只能标记一个转换数据来源。")
-    try {
-        evaluateReleaseExpression(profile.expression, {
-            trigger: { outOfCombatPanel: new Proxy({}, { get: () => 100 }), inCombatPanel: new Proxy({}, { get: () => 100 }) },
-            coreScalingRow: new Proxy({}, { get: () => 100 }),
-            releaseSkillMultiplier: 445,
-            event: { stunned: true },
-            eventElement: profile.supportedElements?.[0] ?? "physical",
-        })
-    } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error))
+    const elementsToTest = Array.isArray(profile.supportedElements) && profile.supportedElements.length
+        ? profile.supportedElements
+        : ["physical"]
+    for (const eventElement of elementsToTest) {
+        try {
+            evaluateReleaseExpression(profile.expression, {
+                trigger: { outOfCombatPanel: new Proxy({}, { get: () => 100 }), inCombatPanel: new Proxy({}, { get: () => 100 }) },
+                coreScalingRow: new Proxy({}, { get: () => 100 }),
+                releaseSkillMultiplier: 445,
+                event: { stunned: true },
+                eventElement,
+            })
+        } catch (error) {
+            errors.push(error instanceof Error ? error.message : String(error))
+            break
+        }
     }
     return errors
 }

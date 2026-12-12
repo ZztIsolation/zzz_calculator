@@ -1434,6 +1434,7 @@ function updateAnomalySettlementType(value: string) {
       disorderType: selectedEvent.value?.disorderType ?? "normal",
       elapsedSeconds: normalizeElapsedSeconds(selectedEvent.value?.elapsedSeconds, Number.POSITIVE_INFINITY, disorderElapsedStep(nextEvent)),
       procCount: undefined,
+      buildupContributors: undefined,
       releaseSource: undefined,
       triggerActorRef: undefined,
       anomalySource: undefined,
@@ -1463,6 +1464,7 @@ function updateAnomalySettlementType(value: string) {
         turbulenceElapsedStep(nextEvent),
       ),
       procCount: undefined,
+      buildupContributors: undefined,
       releaseSource: undefined,
       triggerActorRef: undefined,
       disorderType: undefined,
@@ -1507,6 +1509,7 @@ function updateAnomalySettlementType(value: string) {
       disorderType: undefined,
       elapsedSeconds: undefined,
       procCount: undefined,
+      buildupContributors: undefined,
       anomalySource: undefined,
     }, { clearLabel: true })
     draft.value.events = (draft.value.events ?? []).filter((event: any) => event.id === selectedEvent.value?.id)
@@ -1856,6 +1859,12 @@ function save() {
                 <div class="metric-value">
                   <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(anomalyVariantOptions, selectedEvent?.anomalyVariant ?? 'normal') }}</span>
                   <NSelect v-else :value="selectedEvent?.anomalyVariant ?? 'normal'" :options="anomalyVariantOptions" aria-label="异常形态" @update:value="updateSelectedEvent({ anomalyVariant: $event, procCount: selectedEvent?.procCount ?? 1 })" />
+                </div>
+              </div>
+      <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute' && Array.isArray(selectedEvent?.buildupContributors) && selectedEvent.buildupContributors.length" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="buildup-contributors">
+                <span class="metric-title">积蓄技能占比</span>
+                <div class="metric-value">
+                  <span class="calculation-readonly-value">{{ selectedEvent.buildupContributors.map((item: any) => `${damageEventSubjectLabel({ kind: 'direct', skillRef: item.skillRef }, props.meta, props.skillCatalog)} ${Math.round(Number(item.share ?? 0) * 1000) / 10}%`).join(' / ') }}</span>
                 </div>
               </div>
               <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="turbulence-source">

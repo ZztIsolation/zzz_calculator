@@ -1828,6 +1828,36 @@ function validateNonNegativeNumber(errors, value, path, label = "数值") {
     }
 }
 
+function validateBuildupContributors(errors, contributors, path, context = {}, agentId = "") {
+    if (contributors === undefined) {
+        return
+    }
+    if (!Array.isArray(contributors)) {
+        add(errors, path, "积蓄技能占比必须是数组。")
+        return
+    }
+    let totalShare = 0
+    contributors.forEach((entry, index) => {
+        const itemPath = `${path}[${index}]`
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+            add(errors, itemPath, "积蓄技能占比项必须是对象。")
+            return
+        }
+        validateCalculationSkillRef(errors, entry.skillRef, `${itemPath}.skillRef`, context, agentId)
+        validatePositiveNumber(errors, entry.share, `${itemPath}.share`, "积蓄占比")
+        const share = Number(entry.share)
+        if (Number.isFinite(share) && share > 1) {
+            add(errors, `${itemPath}.share`, "单项积蓄占比不能大于 1。")
+        }
+        if (Number.isFinite(share) && share > 0) {
+            totalShare += share
+        }
+    })
+    if (totalShare > 1 + 1e-6) {
+        add(errors, path, "积蓄技能占比合计不能超过 1。")
+    }
+}
+
 function validateCalculationEvent(errors, event, path, context = {}, agentId = "", options = {}) {
     if (!event || typeof event !== "object" || Array.isArray(event)) {
         add(errors, path, "必须是对象。")
@@ -1861,6 +1891,11 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
     }
     if (event.damageRatioPct !== undefined) {
         validateNonNegativeNumber(errors, event.damageRatioPct, `${path}.damageRatioPct`, "伤害比例")
+    }
+    const isAttributeAnomalyEvent = event.kind === "anomaly"
+        && (!ANOMALY_SETTLEMENT_TYPE_VALUES.has(event.settlementType) || event.settlementType === "attribute")
+    if (event.buildupContributors !== undefined && !isAttributeAnomalyEvent) {
+        add(errors, `${path}.buildupContributors`, "只有属性异常事件可以配置积蓄技能占比。")
     }
 
     if (event.kind === "sharp") {
@@ -1958,6 +1993,7 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
                 add(errors, `${path}.anomalyVariant`, "极性强击只能用于强击结算。")
             }
         }
+        validateBuildupContributors(errors, event.buildupContributors, `${path}.buildupContributors`, context, agentId)
         return
     }
     if (settlementType === "turbulence") {

@@ -1126,6 +1126,33 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             collectModifiers(sourceTotals, sourceEvent, !isFrozenRelease, `${frozenName}｜`)
             collectModifiers(triggerOnlyTotals, event, true)
         }
+    } else if (rowMeta.key === "bonus.damage"
+        && event?.kind === "anomaly"
+        && event?.settlementType === "attribute"
+        && Array.isArray(event?.buildupContributors)
+        && event.buildupContributors.length > 0
+        && Array.isArray(sourceContext.result?.components)
+        && sourceContext.result.components.length > 0) {
+        collectModifiers(bonusTotals, event, true)
+        const weightedOccurrences = new Map()
+        for (const component of sourceContext.result.components) {
+            const componentEvent = component?.input
+            const share = Number(componentEvent?.buildupShare ?? 0)
+            if (!componentEvent?.buildupSkillSource || !Number.isFinite(share) || share <= 0) continue
+            const matched = [...modifierKinds].filter(Boolean)
+                .flatMap(kind => helpers.matchingDamageModifiers(bonusTotals, componentEvent, kind))
+                .filter(modifier => modifier?.target?.kind === "skill")
+            for (const modifier of matched) {
+                const source = sourceByKey.get(String(modifier.sourceKey ?? ""))
+                const weightedValue = Number(modifier.value ?? 0) * share
+                const occKey = `${modifier.sourceKey ?? ""}:${modifier.id ?? modifier.kind}:${modifier.kind}`
+                const occ = (weightedOccurrences.get(occKey) ?? 0) + 1
+                weightedOccurrences.set(occKey, occ)
+                addSource(source, { ...modifier, displayValue: undefined }, weightedValue, modifier.kind, "buff", {
+                    uniqueSuffix: `buildup${occ}`,
+                })
+            }
+        }
     } else {
         collectModifiers(bonusTotals, event, true)
     }

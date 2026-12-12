@@ -15346,17 +15346,65 @@
         "anomalyProficiency",
         "anomalyMastery"
       ],
+      "anomalyReleaseProfiles": [
+        {
+          "id": "scorch_toss_release",
+          "name": {
+            "zhCN": "强化特殊技：灼热抛接法"
+          },
+          "default": true,
+          "minimumCinemaLevel": 0,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "originalAnomalyRatio",
+          "expression": {
+            "kind": "constant",
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "valuesByElement": {
+              "ether": 480,
+              "electric": 240,
+              "fire": 600,
+              "physical": 40,
+              "ice": 60,
+              "wind": 24
+            },
+            "label": {
+              "zhCN": "灼热抛接法异放比例"
+            }
+          }
+        }
+      ],
       "defaultCalculationConfig": {
-        "mode": "single",
+        "mode": "custom",
         "name": {
-          "zhCN": "0影单次余烬"
+          "zhCN": "0影双周期紊乱循环"
         },
         "cinemaLevel": 0,
         "events": [
           {
-            "id": "burnice_afterburn",
+            "id": "burnice_afterburn_non_stun",
             "kind": "direct",
-            "count": 1,
+            "count": 17,
+            "stunned": false,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "burnice_white",
+              "categoryId": "core_skill",
+              "moveId": "core_afterburn",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "burnice_afterburn_stun",
+            "kind": "direct",
+            "count": 7,
             "stunned": true,
             "critMode": "expected",
             "skillRef": {
@@ -15365,6 +15413,196 @@
               "moveId": "core_afterburn",
               "rowId": "damage"
             }
+          },
+          {
+            "id": "burnice_ex_double_spray",
+            "kind": "direct",
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "burnice_white",
+              "categoryId": "special",
+              "moveId": "ex_scorch_shake_double",
+              "rowId": "spray_damage"
+            }
+          },
+          {
+            "id": "burnice_ex_double_impact",
+            "kind": "direct",
+            "count": 2,
+            "stunned": false,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "burnice_white",
+              "categoryId": "special",
+              "moveId": "ex_scorch_shake_double",
+              "rowId": "impact_damage"
+            }
+          },
+          {
+            "id": "burnice_chain",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "burnice_white",
+              "categoryId": "chain",
+              "moveId": "chain_fuel_flame",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "burnice_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "burnice_white",
+              "categoryId": "chain",
+              "moveId": "ultimate_blaze",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "burnice_burn_non_stun",
+            "kind": "anomaly",
+            "settlementType": "attribute",
+            "anomalyEffect": "burn",
+            "anomalyVariant": "normal",
+            "critMode": "expected",
+            "procCount": 8,
+            "count": 2,
+            "stunned": false,
+            "label": "4秒灼烧（非失衡）",
+            "buildupContributors": [
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                },
+                "share": 0.42
+              },
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "spray_damage"
+                },
+                "share": 0.26
+              },
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "chain_fuel_flame",
+                  "rowId": "damage"
+                },
+                "share": 0.17
+              },
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_blaze",
+                  "rowId": "damage"
+                },
+                "share": 0.15
+              }
+            ]
+          },
+          {
+            "id": "burnice_burn_stun",
+            "kind": "anomaly",
+            "settlementType": "attribute",
+            "anomalyEffect": "burn",
+            "anomalyVariant": "normal",
+            "critMode": "expected",
+            "procCount": 8,
+            "count": 1,
+            "stunned": true,
+            "label": "4秒灼烧（失衡）",
+            "buildupContributors": [
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                },
+                "share": 0.42
+              },
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "spray_damage"
+                },
+                "share": 0.26
+              },
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "chain_fuel_flame",
+                  "rowId": "damage"
+                },
+                "share": 0.17
+              },
+              {
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_blaze",
+                  "rowId": "damage"
+                },
+                "share": 0.15
+              }
+            ]
+          },
+          {
+            "id": "burnice_burn_disorder_non_stun",
+            "kind": "anomaly",
+            "settlementType": "disorder",
+            "anomalyEffect": "burn",
+            "disorderType": "normal",
+            "elapsedSeconds": 4,
+            "count": 2,
+            "stunned": false
+          },
+          {
+            "id": "burnice_burn_disorder_stun",
+            "kind": "anomaly",
+            "settlementType": "disorder",
+            "anomalyEffect": "burn",
+            "disorderType": "normal",
+            "elapsedSeconds": 4,
+            "count": 1,
+            "stunned": true
+          },
+          {
+            "id": "burnice_scorch_toss_release",
+            "kind": "anomaly",
+            "settlementType": "release",
+            "anomalyEffect": "burn",
+            "critMode": "expected",
+            "triggerActorRef": {
+              "agentId": "burnice_white",
+              "profileId": "scorch_toss_release"
+            },
+            "anomalySource": {
+              "actorRef": {
+                "agentId": "burnice_white"
+              }
+            },
+            "count": 2,
+            "stunned": false
           }
         ],
         "skillLevelsByCategory": {
@@ -15374,7 +15612,752 @@
           "special": 12,
           "chain": 12
         },
-        "selectedEventId": "burnice_afterburn"
+        "selectedEventId": "burnice_afterburn_non_stun",
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 1,
+            "name": {
+              "zhCN": "1影双周期紊乱循环"
+            },
+            "events": [
+              {
+                "id": "burnice_afterburn_non_stun",
+                "kind": "direct",
+                "count": 18,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_afterburn_stun",
+                "kind": "direct",
+                "count": 8,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_ex_double_spray",
+                "kind": "direct",
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "spray_damage"
+                }
+              },
+              {
+                "id": "burnice_ex_double_impact",
+                "kind": "direct",
+                "count": 2,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "impact_damage"
+                }
+              },
+              {
+                "id": "burnice_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "chain_fuel_flame",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_blaze",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_burn_non_stun",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 8,
+                "count": 2,
+                "stunned": false,
+                "label": "4秒灼烧（非失衡）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.47
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.23
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.16
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.14
+                  }
+                ]
+              },
+              {
+                "id": "burnice_burn_stun",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 8,
+                "count": 1,
+                "stunned": true,
+                "label": "4秒灼烧（失衡）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.47
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.23
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.16
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.14
+                  }
+                ]
+              },
+              {
+                "id": "burnice_burn_disorder_non_stun",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "burn",
+                "disorderType": "normal",
+                "elapsedSeconds": 4,
+                "count": 2,
+                "stunned": false
+              },
+              {
+                "id": "burnice_burn_disorder_stun",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "burn",
+                "disorderType": "normal",
+                "elapsedSeconds": 4,
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "burnice_scorch_toss_release",
+                "kind": "anomaly",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "critMode": "expected",
+                "triggerActorRef": {
+                  "agentId": "burnice_white",
+                  "profileId": "scorch_toss_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "burnice_white"
+                  }
+                },
+                "count": 2,
+                "stunned": false
+              }
+            ],
+            "selectedEventId": "burnice_afterburn_non_stun"
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 4,
+            "name": {
+              "zhCN": "4影双周期紊乱循环"
+            },
+            "events": [
+              {
+                "id": "burnice_afterburn_non_stun",
+                "kind": "direct",
+                "count": 18,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_afterburn_stun",
+                "kind": "direct",
+                "count": 8,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_ex_double_spray",
+                "kind": "direct",
+                "count": 1,
+                "damageRatioPct": 120,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "spray_damage"
+                }
+              },
+              {
+                "id": "burnice_ex_double_impact",
+                "kind": "direct",
+                "count": 2,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "impact_damage"
+                }
+              },
+              {
+                "id": "burnice_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "chain_fuel_flame",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_blaze",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_burn_non_stun",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 8,
+                "count": 2,
+                "stunned": false,
+                "label": "4秒灼烧（非失衡）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.46
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.26
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.15
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.13
+                  }
+                ]
+              },
+              {
+                "id": "burnice_burn_stun",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 8,
+                "count": 1,
+                "stunned": true,
+                "label": "4秒灼烧（失衡）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.46
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.26
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.15
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.13
+                  }
+                ]
+              },
+              {
+                "id": "burnice_burn_disorder_non_stun",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "burn",
+                "disorderType": "normal",
+                "elapsedSeconds": 4,
+                "count": 2,
+                "stunned": false
+              },
+              {
+                "id": "burnice_burn_disorder_stun",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "burn",
+                "disorderType": "normal",
+                "elapsedSeconds": 4,
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "burnice_scorch_toss_release",
+                "kind": "anomaly",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "critMode": "expected",
+                "triggerActorRef": {
+                  "agentId": "burnice_white",
+                  "profileId": "scorch_toss_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "burnice_white"
+                  }
+                },
+                "count": 2,
+                "stunned": false
+              }
+            ],
+            "selectedEventId": "burnice_afterburn_non_stun"
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 6,
+            "name": {
+              "zhCN": "6影双周期紊乱循环"
+            },
+            "events": [
+              {
+                "id": "burnice_afterburn_non_stun",
+                "kind": "direct",
+                "count": 18,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_afterburn_stun",
+                "kind": "direct",
+                "count": 8,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "core_skill",
+                  "moveId": "core_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_ex_double_spray",
+                "kind": "direct",
+                "count": 1,
+                "damageRatioPct": 120,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "spray_damage"
+                }
+              },
+              {
+                "id": "burnice_ex_double_impact",
+                "kind": "direct",
+                "count": 2,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "special",
+                  "moveId": "ex_scorch_shake_double",
+                  "rowId": "impact_damage"
+                }
+              },
+              {
+                "id": "burnice_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "chain_fuel_flame",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_blaze",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_c6_special_afterburn",
+                "kind": "direct",
+                "count": 8,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "burnice_white",
+                  "categoryId": "cinema",
+                  "moveId": "cinema_6_special_afterburn",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "burnice_burn_non_stun",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 8,
+                "count": 2,
+                "stunned": false,
+                "label": "4秒灼烧（非失衡）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.46
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.26
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.15
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.13
+                  }
+                ]
+              },
+              {
+                "id": "burnice_burn_stun",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 8,
+                "count": 1,
+                "stunned": true,
+                "label": "4秒灼烧（失衡）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.46
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.26
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.15
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.13
+                  }
+                ]
+              },
+              {
+                "id": "burnice_c6_extra_burn",
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffect": "burn",
+                "anomalyVariant": "normal",
+                "critMode": "expected",
+                "procCount": 18,
+                "count": 2,
+                "stunned": false,
+                "label": "6影额外灼烧结算（1800%）",
+                "buildupContributors": [
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "core_skill",
+                      "moveId": "core_afterburn",
+                      "rowId": "damage"
+                    },
+                    "share": 0.46
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "special",
+                      "moveId": "ex_scorch_shake_double",
+                      "rowId": "spray_damage"
+                    },
+                    "share": 0.26
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "chain_fuel_flame",
+                      "rowId": "damage"
+                    },
+                    "share": 0.15
+                  },
+                  {
+                    "skillRef": {
+                      "agentSkillId": "burnice_white",
+                      "categoryId": "chain",
+                      "moveId": "ultimate_blaze",
+                      "rowId": "damage"
+                    },
+                    "share": 0.13
+                  }
+                ]
+              },
+              {
+                "id": "burnice_burn_disorder_non_stun",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "burn",
+                "disorderType": "normal",
+                "elapsedSeconds": 4,
+                "count": 2,
+                "stunned": false
+              },
+              {
+                "id": "burnice_burn_disorder_stun",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "burn",
+                "disorderType": "normal",
+                "elapsedSeconds": 4,
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "burnice_scorch_toss_release",
+                "kind": "anomaly",
+                "settlementType": "release",
+                "anomalyEffect": "burn",
+                "critMode": "expected",
+                "triggerActorRef": {
+                  "agentId": "burnice_white",
+                  "profileId": "scorch_toss_release"
+                },
+                "anomalySource": {
+                  "actorRef": {
+                    "agentId": "burnice_white"
+                  }
+                },
+                "count": 2,
+                "stunned": false
+              }
+            ],
+            "selectedEventId": "burnice_afterburn_non_stun"
+          }
+        ]
       },
       "sources": [
         "https://baike.mihoyo.com/zzz/wiki/content/840/detail?mhy_presentation_style=fullscreen",
@@ -15385,8 +16368,9 @@
         "officialEntryVersion": "1793886424",
         "level60Stats": "官方 60 级关键数据：生命 7368、攻击 788（不含核心节点）、防御 600、冲击 83、异常掌控 118、异常精通 120、能量自动回复 1.2、穿透率 0%；核心 A/C/E 各 +0.12 能量回复、B/D/F 各 +25 攻击。",
         "afterburn": "核心被动余烬倍率按核心等级 1-7 为 175/205/235/262/290/320/350%，来自官方词条核心技与技能等级文本，取满级核心 F 的 350%。",
-        "potential": "潜能觉醒：沸点派对 P2-P6 的异常掌控与增伤系数来自官方词条潜能觉醒条目；P0-P1 无数值。",
-        "unsupportedMechanics": "燃点/能量资源与 1.35 秒触发节奏、额外能力的 +65% 火属性异常积蓄、[流火]计数与强化特殊技：灼热抛接法（官方词条未给出倍率）、一影燃点上限与 25% 积蓄、四影喷射时长、六影额外灼烧结算 1800%、普攻/闪避反击/快速支援的物理伤害占比均未建模，只保留原文。",
+        "potential": "潜能觉醒：沸点派对 P2-P6 的异常掌控与增伤系数来自官方词条潜能觉醒条目；P0-P1 无数值；强化特殊技：灼热抛接法重击触发异放按原异常单次基础倍率 480%/240%/600%/40%/60%/24%（以太/电/火/物理/冰/风）建模。",
+        "defaultObjective": "默认循环按 P6 紊乱队双周期轴并随影画切换 0/1/4/6 影档位：直伤（余烬、双喷、1次失衡连携、1次失衡终结技、6影特殊余烬）+ 3次时间守恒 4秒灼烧与剩余9秒火紊乱（含积蓄技能增伤加权 buildupContributors）+ 2次灼热抛接法异放 + 6影2次1800%额外灼烧结算。",
+        "unsupportedMechanics": "燃点/能量资源动态消耗与 1.35 秒触发节奏、额外能力的 +65% 火属性异常积蓄与一影 +25% 积蓄仅以默认轴权重与积蓄占比体现、[流火]动态叠层计数与强化特殊技：灼热抛接法的直伤倍率（官方词条未给出直伤倍率，仅建模异放部分）、普攻/闪避反击/快速支援的物理伤害占比未单独动态模拟，只保留原文。",
         "acquiredAt": "2026-11-22",
         "officialEntrySha256": "d125516bcd95e2d70045ce8432b03b33acd3ffd08ac7924846016a7c5f9e623c"
       }

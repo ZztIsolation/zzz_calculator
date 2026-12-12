@@ -140,7 +140,11 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 通用异放事件保留 `triggerActorRef` 和 `anomalySource`。当前来源跟随实时构筑面板，外部快照在优化期间保持固定。每个贡献者先计算完整的非线性异常单元，再合并；能表示归属不等于存在完整的跨角色配装选择器或 A+B 联合优化。固定异放倍率替换异常倍率基础，而不是盲目乘到最终伤害上。
 
-异放方案的 `minimumCinemaLevel` 是0–6的整数门槛；运行时兼容旧字段 `minCinemaLevel`，维护保存统一迁移到标准字段，两者冲突时拒绝保存。常量节点可声明七个有限数值的 `cinemaValues`（依次为0–6影），按当前触发者构筑的影画取值后应用节点单位；未声明时读取 `value`。影画上下文贯穿普通求值、暴击附加公式、白盒、倍率预览、编译评分和区间上界，不从外部异常来源快照推断，也不由旧事件快照覆盖当前构筑。
+异放方案的 `minimumCinemaLevel` 是0–6的整数门槛；运行时兼容旧字段 `minCinemaLevel`，维护保存统一迁移到标准字段，两者冲突时拒绝保存。常量节点可声明七个有限数值的 `cinemaValues`（依次为0–6影），或按伤害属性映射的 `valuesByElement`（覆盖全部 `supportedElements`，两者互斥），按当前触发者影画或事件伤害属性取值后应用节点单位；均未声明时读取 `value`。影画与属性上下文贯穿普通求值、暴击附加公式、白盒、倍率预览、编译评分和区间上界，不从外部异常来源快照推断，也不由旧事件快照覆盖当前构筑。
+
+属性异常事件（`settlementType: "attribute"`）的显式 `procCount` 与 `buildupContributors` 遵循以下边界：
+- 显式传入 `procCount` 时不再叠加 `anomalyDurationBonusSeconds`（用于时间守恒的截断持续异常如 4 秒灼烧 `procCount: 8`，或额外固定跳数结算如六影 1800% 额外灼烧 `procCount: 18`）；省略 `procCount` 时保持默认跳数并按异常持续时间延长折算额外跳数。
+- 仅 `settlementType: "attribute"` 允许配置 `buildupContributors: [{ skillRef, share }]`（单项 `0 < share <= 1`，合计 `<= 1`，余量按无技能增伤来源计）。运行时按占比展开为加权异常子单元，只从匹配对应 `skillRef` 的技能目标规则继承 `dmgBonus` 与同属性 `*Dmg`（含静态规则与局内动态公式，并遵守 `eventStunned`、`elements` 与 `damageKinds` 筛选），严格排除暴击率、暴击伤害、技能倍率加/乘算、`directDamageBonus` 以及技能目标的抗性无视/无视防御/穿透率（避免与异常目标规则重复计入）；白盒在“增伤乘区”按占比汇总加权来源并保留“分段明细”，普通计算、fastTotal、compiled、dense、固定套装标量核与严格优化器路径一致。
 
 爱芮的玩家编辑器把来源限定为她自己的侵蚀，见[爱芮](characters/aria.md)；维琳娜使用 `releaseSource` 并省略冗余的通用字段，见[维琳娜](characters/velina.md)。
 
