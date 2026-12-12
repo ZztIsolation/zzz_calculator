@@ -29,6 +29,7 @@ import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/ut
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
 import { countEffectiveDriveDiscSubstats, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
 import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
+import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import {
   buffEffectLines,
   damageEventSummaryTitle,
@@ -1389,7 +1390,7 @@ function driveDiscSetForDisc(disc: any) {
 }
 
 function driveDiscSetName(disc: any) {
-  return disc?.setName || labelOf(driveDiscSetForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(driveDiscSetForDisc(disc)))
 }
 
 function driveDiscSetIcon(disc: any) {
@@ -1968,7 +1969,6 @@ function formatPercentValue(value: any) {
       :is-luminescence-score="isLuminescenceScore"
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
-      @refresh="recalculate"
     />
   </section>
 

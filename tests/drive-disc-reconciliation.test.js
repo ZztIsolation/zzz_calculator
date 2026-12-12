@@ -881,4 +881,104 @@ function assertSources(disc, expected) {
     assert.equal(repeated.summary.updated, 0)
 }
 
+// Packet-capture disc upgraded in-game then re-imported via Enka matches by
+// shared game instance UID (accountSnapshot.instanceUid === enka.equipmentUid)
+// instead of creating a duplicate disc; distinct twin instance UIDs stay separate.
+{
+    const capturedDisc = normalizedDisc("snapshot-disc:owner-reconcile:cap-eq-1", {
+        level: 12,
+        mainStat: { stat: "hpFlat", mode: "flat", value: 1800, label: "生命值" },
+        source: {
+            type: "account-snapshot",
+            importId: "cap-1",
+            importedAt: NOW,
+            sourceName: "zzz-packet-capture",
+            sourceKind: "packet-capture",
+            instanceUid: "cap-eq-1",
+            sourceRecordId: "cap-eq-1",
+        },
+    })
+    const upgradedEnka = enkaDisc(UID_A, "cap-eq-1", { level: 15 })
+    const merged = planDriveDiscReconciliation({
+        existingDiscs: [capturedDisc],
+        importedDiscs: [upgradedEnka],
+        ownerId: OWNER_ID,
+        sourceKind: "enka",
+        now: NOW,
+    })
+    assert.equal(merged.hasBlockingErrors, false)
+    assert.equal(merged.driveDiscs.length, 1, "upgraded packet-capture disc must merge in-place with Enka")
+    assert.equal(merged.driveDiscs[0].id, capturedDisc.id)
+    assert.equal(merged.driveDiscs[0].level, 15)
+    assert.equal(merged.driveDiscs[0].provenance.accountSnapshot.instanceUid, "cap-eq-1")
+    assert.equal(merged.driveDiscs[0].provenance.enkaZzz.equipmentUid, "cap-eq-1")
+    assert.equal(merged.sourceMerged.length, 1)
+
+    const twinCaptured = normalizedDisc("snapshot-disc:owner-reconcile:twin-1", {
+        source: {
+            type: "account-snapshot",
+            importId: "cap-twin",
+            importedAt: NOW,
+            sourceName: "zzz-packet-capture",
+            sourceKind: "packet-capture",
+            instanceUid: "twin-1",
+            sourceRecordId: "twin-1",
+        },
+    })
+    const twinEnka = enkaDisc(UID_A, "twin-2")
+    const separated = planDriveDiscReconciliation({
+        existingDiscs: [twinCaptured],
+        importedDiscs: [twinEnka],
+        ownerId: OWNER_ID,
+        sourceKind: "enka",
+        now: NOW,
+    })
+    assert.equal(separated.driveDiscs.length, 2, "distinct game instance UIDs with identical stats must remain separate")
+}
+
+// OCR scanner import with removeMissing=true must protect discs that also carry
+// packet-capture / accountSnapshot provenance (detach scanner only, never delete).
+{
+    const capturedDisc = normalizedDisc("snapshot-disc:owner-reconcile:protected-1", {
+        source: {
+            type: "account-snapshot",
+            importId: "cap-protect",
+            importedAt: NOW,
+            sourceName: "zzz-packet-capture",
+            sourceKind: "packet-capture",
+            instanceUid: "protected-1",
+            sourceRecordId: "protected-1",
+        },
+    })
+    const afterScannerMerge = buildScannerImportPlan(storeWith([capturedDisc]), [scannerItem(1)], {
+        ownerId: OWNER_ID,
+        sourcePath: "scan-1.json",
+        importId: "scan-1",
+        importedAt: NOW,
+        now: NOW,
+    })
+    assert.equal(afterScannerMerge.nextStore.driveDiscs.length, 1)
+    assert.ok(afterScannerMerge.nextStore.driveDiscs[0].provenance.scanner)
+    assert.ok(afterScannerMerge.nextStore.driveDiscs[0].provenance.accountSnapshot)
+
+    const afterScannerMiss = buildScannerImportPlan(afterScannerMerge.nextStore, [scannerItem(2, {
+        level: 9,
+        mainStat: { name: "攻击力", value: "316" },
+    })], {
+        ownerId: OWNER_ID,
+        sourcePath: "scan-2.json",
+        importId: "scan-2",
+        importedAt: NOW,
+        now: NOW,
+        removeMissing: true,
+    })
+    const retained = afterScannerMiss.nextStore.driveDiscs.find(d => d.id === capturedDisc.id)
+    assert.ok(retained, "OCR removeMissing must keep disc that still has accountSnapshot provenance")
+    assert.equal(retained.provenance.scanner, undefined, "missing OCR source must be detached")
+    assert.equal(retained.provenance.accountSnapshot.instanceUid, "protected-1")
+    assert.equal(retained.source.type, "account-snapshot")
+    assert.equal(afterScannerMiss.summary.removed, 0)
+    assert.equal(afterScannerMiss.summary.sourceDetached, 1)
+}
+
 console.log("drive-disc-reconciliation.test.js: all assertions passed")

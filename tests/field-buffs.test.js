@@ -3,6 +3,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import {
+    buildMeta,
     calculateInCombatPanel,
     loadCalculatorContext,
 } from "../backend/calculator.js"
@@ -193,7 +194,9 @@ for (const id of Object.values(FIELD_BUFF_IDS)) {
 }
 
 const allFieldBuffs = catalog.combatBuffs.filter(buff => buff.sourceType === "field")
-assert.equal(allFieldBuffs.length, 60, "Field Buff catalog should keep all maintained entries")
+assert.equal(allFieldBuffs.length, 78, "Field Buff catalog should keep all maintained entries")
+const visibleFieldBuffs = buildMeta(catalog).fieldCombatBuffs
+assert.equal(visibleFieldBuffs.length, 66, "Visible Field Buffs should expose 3.4 phase 1 Critical Assault & Defense Battle and hide upcoming 3.4 phases")
 assert.deepEqual(
     allFieldBuffs
         .filter(buff => buff.period?.modeId === "defense_v5" && buff.period?.gameVersion === "3.1" && buff.period?.phaseNo === 3)
@@ -646,7 +649,7 @@ approx(huanyanAttack.damage.targetBreakdown.enemyDefReduction, 0.25, "Huanyan Sh
 const huanyanAnomaly = calculateSkill(FIELD_BUFF_IDS.huanyan, miyabiSkillRefs.basic)
 approx(huanyanAnomaly.inCombat.panel.iceDmg - huanyanAnomaly.outOfCombat.panel.iceDmg, 0.35, "Huanyan Shifeng Ice damage should apply to non-Attack agents")
 approx(huanyanAnomaly.inCombat.panel.critDmg - huanyanAnomaly.outOfCombat.panel.critDmg, 0.25, "Huanyan Shifeng CRIT DMG should apply to non-Attack agents")
-approx(huanyanAnomaly.damage.targetBreakdown.enemyDefReduction, 0, "Huanyan Shifeng DEF reduction should not apply to non-Attack agents")
+approx(huanyanAnomaly.damage.targetBreakdown.enemyDefReduction, 0.25, "Huanyan Shifeng enemy DEF reduction debuff should benefit all squad members")
 const huanyanTriggeredRule = fieldBuff(FIELD_BUFF_IDS.huanyan).effects.find(effect => effect.stat === "enemyDefReduction")
 assert.equal(huanyanTriggeredRule?.condition, "强攻特性代理人攻击命中失衡状态中的敌人后")
 assert.equal(huanyanTriggeredRule?.durationSeconds, 5)
@@ -671,7 +674,7 @@ const zhishuangRules = fieldBuff(FIELD_BUFF_IDS.zhishuang).effects
     .filter(effect => effect.stat === "iceResIgnore" || effect.stat === "etherResIgnore")
 assert.deepEqual(zhishuangRules.map(effect => effect.stat), ["iceResIgnore", "etherResIgnore"])
 assert.ok(zhishuangRules.every(effect => effect.requirement?.specialty === "attack"))
-assert.equal(zhishuangRules.filter(effect => effect.target?.skillTargets?.some(target => target.skillType === "special")).length, 2)
+assert.equal(zhishuangRules.filter(effect => effect.target?.skillTargets?.some(target => target.skillTag === "exSpecial")).length, 2)
 
 const pojingSheer = calculateInCombatPanel(catalog, {
     agentId: "yixuan",
@@ -1408,10 +1411,11 @@ const mingfeng = defense32Phase3[0]
 assert.deepEqual(mingfeng.effects.map(effect => effect.stat), ["sharpDmgBonus", "penRatio", "electricResIgnore"])
 assert.deepEqual(mingfeng.effects[1].target.skillTargets.map(target => target.skillType), ["basic", "special", "ultimate"])
 assert.equal(mingfeng.effects[2].condition, "敌人处于失衡状态")
+assert.deepEqual(mingfeng.effects[2].requirement, { eventStunned: true })
 const qinyin = defense32Phase3[1]
 assert.equal(qinyin.effects[0].formula.expression, "10 * max(x - 1, 0) + 40 * max(x - 2, 0)")
 const shana = defense32Phase3[2]
-assert.deepEqual(shana.effects.map(effect => effect.stat), ["fireDmg", "etherDmg", "sheerDmgBonus", "dmgBonus", "allResIgnore"])
+assert.deepEqual(shana.effects.map(effect => effect.stat), ["fireDmg", "etherDmg", "sharpDmgBonus", "dmgBonus", "allResIgnore"])
 assert.ok(shana.effects.slice(3).every(effect => effect.target.skillTargets[0].skillType === "ultimate"))
 
 function calculateDefensePhase2(buff, { kind = "direct", stunned = false, coverage = 1 } = {}) {
@@ -2101,3 +2105,225 @@ approx(
     '极魄 triggered anomaly damage should honor coverage',
 )
 console.log('3.3 phase 3 Critical Assault field numerical checks passed')
+
+const CRITICAL_ASSAULT_3_4_PHASE_1_IDS = {
+    cuihuo: "field.critical_assault.v3_4.p1.cuihuo",
+    huanliao: "field.critical_assault.v3_4.p1.huanliao",
+    chimie: "field.critical_assault.v3_4.p1.chimie",
+}
+const DEFENSE_3_4_PHASE_1_IDS = {
+    rongfeng: "field.defense_v5.v3_4.p1.rongfeng_fenzhou",
+    liaohuo: "field.defense_v5.v3_4.p1.liaohuo_lianhuan",
+    gangfeng: "field.defense_v5.v3_4.p1.gangfeng_pozhen",
+}
+const HIDDEN_3_4_FIELD_BUFF_IDS = [
+    "field.critical_assault.v3_4.p2.gongbian",
+    "field.critical_assault.v3_4.p2.xuyan",
+    "field.critical_assault.v3_4.p2.niyong",
+    "field.defense_v5.v3_4.p2.jiyan_jinyu",
+    "field.defense_v5.v3_4.p2.leiji_bengxu",
+    "field.defense_v5.v3_4.p2.jimie_shengxi",
+    "field.critical_assault.v3_4.p3.jianfeng",
+    "field.critical_assault.v3_4.p3.dianli",
+    "field.critical_assault.v3_4.p3.yanzhan",
+    "field.defense_v5.v3_4.p3.changqu_zhiru",
+    "field.defense_v5.v3_4.p3.huanbian_guanghua",
+    "field.defense_v5.v3_4.p3.lingfeng_zhengao",
+]
+const visibleFieldBuffIdSet = new Set(visibleFieldBuffs.map(buff => buff.id))
+for (const id of [...Object.values(CRITICAL_ASSAULT_3_4_PHASE_1_IDS), ...Object.values(DEFENSE_3_4_PHASE_1_IDS)]) {
+    const buff = allFieldBuffs.find(item => item.id === id)
+    assert.ok(buff, `${id} should exist in catalog`)
+    assert.notEqual(buff.hidden, true, `${id} should be visible for current 3.4 phase 1`)
+    assert.equal(visibleFieldBuffIdSet.has(id), true, `${id} should be exposed in buildMeta`)
+    const validation = validateMaintenanceItem("field-buffs", buff, {
+        items: catalog.combatBuffs,
+        currentId: id,
+        agentSkills: catalog.agentSkills,
+    })
+    assert.equal(validation.ok, true, `${id} should pass validation: ${JSON.stringify(validation.errors)}`)
+}
+for (const id of HIDDEN_3_4_FIELD_BUFF_IDS) {
+    const buff = allFieldBuffs.find(item => item.id === id)
+    assert.ok(buff, `${id} should exist in catalog`)
+    assert.equal(buff.hidden, true, `${id} should stay hidden until scheduled release`)
+    assert.equal(visibleFieldBuffIdSet.has(id), false, `${id} must be excluded from buildMeta while hidden`)
+    const validation = validateMaintenanceItem("field-buffs", buff, {
+        items: catalog.combatBuffs,
+        currentId: id,
+        agentSkills: catalog.agentSkills,
+    })
+    assert.equal(validation.ok, true, `${id} should pass validation: ${JSON.stringify(validation.errors)}`)
+}
+
+// 3.4 p1 淬火: Armorer DEF +7.5%, Fire DMG +35%; CRIT trigger Laceration DMG +10%
+const cuihuoArmorer = calculateInCombatPanel(catalog, {
+    agentId: "claret",
+    wEngineId: "zzz_wiki_2188",
+    wEngineModificationLevel: 5,
+    coreSkillLevel: "F",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [CRITICAL_ASSAULT_3_4_PHASE_1_IDS.cuihuo], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "cuihuo-sharp",
+        events: [{
+            id: "cuihuo-sharp",
+            kind: "sharp",
+            skillRef: { agentSkillId: "claret", categoryId: "special", moveId: "special_slash_gold", rowId: "hit_1" },
+            critMode: "expected",
+            count: 1,
+        }],
+        target: { defense: 952, levelCoefficient: 794 },
+    },
+})
+approx(
+    cuihuoArmorer.inCombat.panel.def - cuihuoArmorer.outOfCombat.panel.def,
+    cuihuoArmorer.outOfCombat.panel.def * 0.075,
+    "淬火 should grant Armorer agents 7.5% out-of-combat DEF",
+)
+approx(
+    cuihuoArmorer.inCombat.panel.fireDmg - cuihuoArmorer.outOfCombat.panel.fireDmg,
+    0.35,
+    "淬火 should grant Armorer agents 35% Fire DMG",
+)
+approx(
+    cuihuoArmorer.inCombat.panel.lacerationDmg - cuihuoArmorer.outOfCombat.panel.lacerationDmg,
+    0.1,
+    "淬火 should grant 10% Laceration DMG",
+)
+const cuihuoNonArmorer = calculateAttackBasic(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.cuihuo)
+approx(
+    cuihuoNonArmorer.inCombat.panel.def - cuihuoNonArmorer.outOfCombat.panel.def,
+    0,
+    "淬火 DEF should exclude non-Armorer agents",
+)
+approx(
+    cuihuoNonArmorer.inCombat.panel.fireDmg - cuihuoNonArmorer.outOfCombat.panel.fireDmg,
+    0,
+    "淬火 Fire DMG should exclude non-Armorer agents",
+)
+
+// 3.4 p1 环缭: Anomaly ATK +15%, Ice/Ether +30%, Disorder +35%, Release +20%
+const huanliaoDisorder = calculateAnomaly(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.huanliao, {
+    id: "huanliao-disorder", kind: "disorder", anomalyEffect: "burn", elapsedSeconds: 0,
+})
+approx(
+    huanliaoDisorder.inCombat.panel.atk - huanliaoDisorder.outOfCombat.panel.atk,
+    huanliaoDisorder.outOfCombat.panel.atk * 0.15,
+    "环缭 should grant Anomaly agents 15% out-of-combat ATK",
+)
+approx(
+    huanliaoDisorder.inCombat.panel.iceDmg - huanliaoDisorder.outOfCombat.panel.iceDmg,
+    0.3,
+    "环缭 should grant Anomaly agents 30% Ice DMG",
+)
+approx(
+    huanliaoDisorder.inCombat.panel.etherDmg - huanliaoDisorder.outOfCombat.panel.etherDmg,
+    0.3,
+    "环缭 should grant Anomaly agents 30% Ether DMG",
+)
+approx(huanliaoDisorder.damage.multipliers.disorderDamage, 1.35, "环缭 should grant Anomaly agents 35% Disorder DMG")
+const huanliaoAttrAnomaly = calculateAnomaly(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.huanliao, {
+    id: "huanliao-attr", kind: "anomaly", settlementType: "attribute", anomalyEffect: "burn", procCount: 1,
+})
+approx(
+    huanliaoAttrAnomaly.damage.multipliers.attributeAnomalyDamage,
+    1,
+    "环缭 Release bonus must not increase plain attribute anomaly damage",
+)
+const huanliaoAttack = calculateAttackBasic(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.huanliao)
+approx(huanliaoAttack.inCombat.panel.atk - huanliaoAttack.outOfCombat.panel.atk, 0, "环缭 ATK should exclude non-Anomaly agents")
+
+// 3.4 p1 炽灭: Fire +20%, triggered Anomaly DMG +20% (not Disorder)
+const chimieAnomaly = calculateAnomaly(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.chimie, {
+    id: "chimie-burn", kind: "anomaly", settlementType: "attribute", anomalyEffect: "burn", procCount: 1,
+})
+approx(chimieAnomaly.inCombat.panel.fireDmg - chimieAnomaly.outOfCombat.panel.fireDmg, 0.2, "炽灭 should grant 20% Fire DMG")
+approx(chimieAnomaly.damage.multipliers.attributeAnomalyDamage, 1.2, "炽灭 should grant 20% attribute-anomaly DMG")
+const chimieDisorder = calculateAnomaly(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.chimie, {
+    id: "chimie-disorder", kind: "disorder", anomalyEffect: "burn", elapsedSeconds: 0,
+})
+approx(chimieDisorder.damage.multipliers.disorderDamage, 1, "炽灭 should not boost Disorder DMG")
+
+// 3.4 p2 逆涌 (hidden): 2/3 Anomaly agents -> 10%/20% ATK formula
+for (const [count, expectedPct] of [[1, 0], [2, 0.1], [3, 0.2]]) {
+    const niyongRes = calculateAttackBasic("field.critical_assault.v3_4.p2.niyong", {
+        effects: { field_critical_assault_v3_4_p2_niyong_atk_pct: { sourceValue: count } },
+    })
+    approx(
+        niyongRes.inCombat.panel.atk - niyongRes.outOfCombat.panel.atk,
+        niyongRes.outOfCombat.panel.atk * expectedPct,
+        `逆涌 with ${count} Anomaly agents should grant ${expectedPct * 100}% ATK`,
+    )
+}
+
+// 3.4 Defense p1 熔锋焚胄: DEF +15%, Sharp DMG +20%, Armorer Fire RES Ignore 20%
+const rongfengArmorer = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "F",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [DEFENSE_3_4_PHASE_1_IDS.rongfeng], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "rongfeng-sharp",
+        events: [{
+            id: "rongfeng-sharp",
+            kind: "sharp",
+            damageElement: "fire",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+            count: 1,
+        }],
+        target: { defense: 952, levelCoefficient: 794, resistanceByElement: { fire: 20 } },
+    },
+})
+approx(
+    rongfengArmorer.inCombat.panel.def - rongfengArmorer.outOfCombat.panel.def,
+    rongfengArmorer.outOfCombat.panel.def * 0.15,
+    "熔锋焚胄 should grant 15% out-of-combat DEF",
+)
+approx(rongfengArmorer.damage.events[0].multipliers.sharpDmg, 1.2, "熔锋焚胄 should grant 20% Sharp DMG")
+approx(rongfengArmorer.damage.events[0].targetBreakdown.resIgnore, 0.2, "熔锋焚胄 should grant Armorer agents 20% Fire RES ignore")
+const rongfengNonArmorer = calculateAttackBasic(DEFENSE_3_4_PHASE_1_IDS.rongfeng, {}, "fire")
+approx(
+    rongfengNonArmorer.inCombat.panel.def - rongfengNonArmorer.outOfCombat.panel.def,
+    rongfengNonArmorer.outOfCombat.panel.def * 0.15,
+    "熔锋焚胄 DEF should apply to non-Armorer agents",
+)
+approx(rongfengNonArmorer.damage.targetBreakdown.resIgnore, 0, "熔锋焚胄 Fire RES ignore should exclude non-Armorer agents")
+
+// 3.4 Defense p1 燎火连环: Anomaly Burn DMG +10%, triggered Anomaly Proficiency +60
+const liaohuoBurn = calculateAnomaly(DEFENSE_3_4_PHASE_1_IDS.liaohuo, {
+    id: "liaohuo-burn", kind: "anomaly", settlementType: "attribute", anomalyEffect: "burn", procCount: 1,
+})
+approx(liaohuoBurn.damage.multipliers.attributeAnomalyDamage, 1.1, "燎火连环 should grant Anomaly agents 10% Burn anomaly DMG")
+approx(
+    liaohuoBurn.inCombat.panel.anomalyProficiency - liaohuoBurn.outOfCombat.panel.anomalyProficiency,
+    60,
+    "燎火连环 should grant 60 Anomaly Proficiency",
+)
+const liaohuoShock = calculateAnomaly(DEFENSE_3_4_PHASE_1_IDS.liaohuo, {
+    id: "liaohuo-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", procCount: 1,
+})
+approx(liaohuoShock.damage.multipliers.attributeAnomalyDamage, 1, "燎火连环 Burn bonus should not boost Shock anomaly DMG")
+const liaohuoDisorder = calculateAnomaly(DEFENSE_3_4_PHASE_1_IDS.liaohuo, {
+    id: "liaohuo-disorder", kind: "disorder", anomalyEffect: "burn", elapsedSeconds: 0,
+})
+approx(liaohuoDisorder.damage.multipliers.disorderDamage, 1, "燎火连环 Burn bonus should not boost Disorder DMG")
+
+// 3.4 Defense p1 罡风破阵: Attack Wind +30% / ATK +10%, triggered Basic Attack +40% and Wind RES Ignore 20%
+const gangfengAttack = calculateAttackBasic(DEFENSE_3_4_PHASE_1_IDS.gangfeng, {}, "wind")
+approx(gangfengAttack.damage.targetBreakdown.resIgnore, 0.2, "罡风破阵 should ignore 20% Wind RES")
+approx(gangfengAttack.damage.multipliers.directDamageBonus, 0.4, "罡风破阵 should grant 40% Basic Attack DMG")
+approx(gangfengAttack.inCombat.panel.windDmg - gangfengAttack.outOfCombat.panel.windDmg, 0.3, "罡风破阵 should grant Attack agents 30% Wind DMG")
+approx(
+    gangfengAttack.inCombat.panel.atk - gangfengAttack.outOfCombat.panel.atk,
+    gangfengAttack.outOfCombat.panel.atk * 0.1,
+    "罡风破阵 should grant Attack agents 10% out-of-combat ATK",
+)
+const gangfengNonAttack = calculateSkill(DEFENSE_3_4_PHASE_1_IDS.gangfeng, miyabiSkillRefs.basic)
+approx(gangfengNonAttack.inCombat.panel.windDmg - gangfengNonAttack.outOfCombat.panel.windDmg, 0, "罡风破阵 Wind DMG should exclude non-Attack agents")
+approx(gangfengNonAttack.inCombat.panel.atk - gangfengNonAttack.outOfCombat.panel.atk, 0, "罡风破阵 ATK should exclude non-Attack agents")
+
+console.log('3.4 Critical Assault and Defense field checks passed')

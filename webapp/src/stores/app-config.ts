@@ -8,6 +8,7 @@ const DEFAULT_CONFIG: AppConfig = {
   enkaImportEnabled: false,
   driveDiscReservationsUiEnabled: false,
   driveDiscExclusionsUiEnabled: false,
+  packetCaptureUiEnabled: false,
 }
 
 let configPromise: ReturnType<typeof loadAppConfig> | null = null
@@ -21,6 +22,7 @@ export const useAppConfigStore = defineStore("app-config", {
     driveDiscReservationsUiEnabled: state => state.config.driveDiscReservationsUiEnabled,
     driveDiscExclusionsUiEnabled: state => state.config.driveDiscExclusionsUiEnabled,
     enkaImportEnabled: state => state.config.enkaImportEnabled,
+    packetCaptureUiEnabled: state => state.config.packetCaptureUiEnabled,
   },
   actions: {
     async load() {

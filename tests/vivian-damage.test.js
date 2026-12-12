@@ -211,7 +211,9 @@ approx(eventResult.multipliers.releaseScale, 2.0172, "release ratio uses current
 approx(eventResult.multipliers.anomaly, 0.625 * 2.0172, "release base multiplier")
 approx(eventResult.multipliers.attributeAnomalyDamage, 1.12, "additional ability Corruption bonus")
 assert.ok(eventResult.whiteBoxRows.some(row => row.label === "转换数据来源" && row.value === 328))
-assert.ok(eventResult.whiteBoxRows.some(row => row.label === "异放公式：异放倍率" && row.formula.includes("328 / 10")))
+assert.ok(eventResult.whiteBoxRows.some(row => row.label === "异放公式：异放倍率"
+    && row.formula.includes("328 / 10")
+    && (row.details ?? []).some(line => String(line).includes("328 / 10"))))
 
 const withoutDescriptionOnlyCorePassive = calculateInCombatPanel(catalog, releaseInput({
     activeBuffIds: ["agent:vivian.additionalAbility", "wEngine:zzz_wiki_1277.self"],

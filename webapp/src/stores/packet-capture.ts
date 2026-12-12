@@ -1,0 +1,1853 @@
+import { defineStore } from "pinia"
+import { useAccountStore } from "@/stores/account"
+import { useBuildStore } from "@/stores/build"
+import { useCatalogStore } from "@/stores/catalog"
+import { useInventoryStore } from "@/stores/inventory"
+import {
+  applyAccountSnapshotImportPlan,
+  computeSnapshotSha256,
+  planAccountSnapshotImport,
+  type PacketCaptureReceiptInput,
+} from "@runtime/account-snapshot-import-transaction"
+import { setPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
+import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
+import { normalizeScannerFailure, type ScannerFailure } from "@runtime/scanner-errors"
+
+export type PacketCaptureStatus =
+  | "idle"
+  | "ensuring"
+  | "ready"
+  | "starting"
+  | "waiting_login"
+  | "capturing"
+  | "live"
+  | "preview"
+  | "importing"
+  | "done"
+  | "error"
+
+export type PacketCaptureMode = "once" | "live"
+export type PacketCaptureScope = "discs_only" | "full_account"
+export type PacketCaptureOverwriteMode = "overwrite" | "merge"
+export type PacketCaptureManifestStatus = "unknown" | "ready" | "updating" | "disabled"
+export type PacketCaptureGuidanceKind = "" | "already_in_town" | "slow_or_unadapted"
+
+export const PACKET_CAPTURE_REQUIRED_HELPER_VERSION = "1.4.0"
+export const PACKET_CAPTURE_MIN_PROTOCOL_VERSION = 5
+export const IMMEDIATE_TRAFFIC_GUIDANCE_DELAY_MS = 500
+export const NO_TRAFFIC_TIMEOUT_GUIDANCE_DELAY_MS = 15000
+export const CAPTURE_ENGINE_TIMEOUT_MS = 180_000
+export const CAPTURE_CLIENT_FALLBACK_TIMEOUT_MS = 190_000
+export const CAPTURE_MANIFEST_URL = "/downloads/zzz-scanner/capture-manifest.json"
+export const PACKET_CAPTURE_PREFS_STORAGE_KEY = "zzz-calculator.webapp.packet-capture.prefs.v1"
+export const PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY = "zzz-calculator.webapp.packet-capture.active-owner.v1"
+const PACKET_CAPTURE_TAB_ID_SESSION_KEY = "zzz-calculator.webapp.packet-capture.tab-id.v1"
+const ACTIVE_OWNER_CLAIM_TTL_MS = 10 * 60 * 1000
+const HELPER_RECONNECT_POLL_INTERVAL_MS = 2500
+const HELPER_RECONNECT_TIMEOUT_MS = 60_000
+const TERMINAL_CAPTURE_PHASES = new Set(["succeeded", "failed", "timed_out", "cancelled", "canceled", "stopped"])
+
+interface ActiveCaptureOwnerClaim {
+  taskId: string
+  tabId: string
+  updatedAt: number
+}
+
+let cachedTabInstanceId = ""
+let unloadClaimCleanupRegistered = false
+
+function ensureUnloadClaimCleanupRegistered() {
+  if (unloadClaimCleanupRegistered || typeof window === "undefined") return
+  unloadClaimCleanupRegistered = true
+  const cleanup = () => clearActiveOwnerClaim()
+  window.addEventListener("pagehide", cleanup)
+  window.addEventListener("beforeunload", cleanup)
+}
+
+export function getPacketCaptureTabId(): string {
+  if (cachedTabInstanceId) return cachedTabInstanceId
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const existing = sessionStorage.getItem(PACKET_CAPTURE_TAB_ID_SESSION_KEY)
+      if (existing && existing.trim()) {
+        cachedTabInstanceId = existing.trim()
+        return cachedTabInstanceId
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted frames.
+  }
+  const generated = globalThis.crypto?.randomUUID?.()
+    ?? `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  cachedTabInstanceId = generated
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(PACKET_CAPTURE_TAB_ID_SESSION_KEY, generated)
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+  return cachedTabInstanceId
+}
+
+function readActiveOwnerClaim(nowMs = Date.now()): ActiveCaptureOwnerClaim | null {
+  try {
+    if (typeof localStorage === "undefined") return null
+    const raw = localStorage.getItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    const taskId = String(parsed?.taskId ?? "").trim()
+    const tabId = String(parsed?.tabId ?? "").trim()
+    const updatedAt = Number(parsed?.updatedAt ?? 0)
+    if (!taskId || !tabId || !Number.isFinite(updatedAt)) return null
+    if (nowMs - updatedAt > ACTIVE_OWNER_CLAIM_TTL_MS) {
+      localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+      return null
+    }
+    return { taskId, tabId, updatedAt }
+  } catch {
+    return null
+  }
+}
+
+function writeActiveOwnerClaim(taskId: string) {
+  const cleanTaskId = String(taskId ?? "").trim()
+  if (!cleanTaskId) return
+  ensureUnloadClaimCleanupRegistered()
+  try {
+    if (typeof localStorage === "undefined") return
+    const payload: ActiveCaptureOwnerClaim = {
+      taskId: cleanTaskId,
+      tabId: getPacketCaptureTabId(),
+      updatedAt: Date.now(),
+    }
+    localStorage.setItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY, JSON.stringify(payload))
+  } catch {
+    // Ignore storage quota or privacy-mode errors.
+  }
+}
+
+function clearActiveOwnerClaim(expectedTaskId = "") {
+  try {
+    if (typeof localStorage === "undefined") return
+    const existing = readActiveOwnerClaim()
+    if (!existing) {
+      localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+      return
+    }
+    const cleanExpected = String(expectedTaskId ?? "").trim()
+    if (existing.tabId === getPacketCaptureTabId() && (!cleanExpected || existing.taskId === cleanExpected)) {
+      localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function isTaskOwnedByAnotherTab(taskId: string): boolean {
+  const cleanTaskId = String(taskId ?? "").trim()
+  if (!cleanTaskId) return false
+  const claim = readActiveOwnerClaim()
+  if (!claim) return false
+  return claim.taskId === cleanTaskId && claim.tabId !== getPacketCaptureTabId()
+}
+
+const ACTIVE_CAPTURE_STATUSES = new Set<PacketCaptureStatus>([
+  "ensuring",
+  "starting",
+  "waiting_login",
+  "capturing",
+  "live",
+  "importing",
+])
+
+export interface CaptureIntegrityInfo {
+  complete: boolean
+  allThreeLoaded?: boolean
+  settledByTimeout?: boolean
+  missedPackets?: number
+  kcpGapsSkipped?: number
+  kcpBacklogOverflows?: number
+  missingCategories?: string[]
+}
+
+function normalizeCaptureIntegrity(raw: any): CaptureIntegrityInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const missingCategories = Array.isArray(raw.missingCategories)
+    ? raw.missingCategories.map((item: unknown) => String(item ?? "").trim()).filter(Boolean)
+    : []
+  const missedPackets = Number.isFinite(Number(raw.missedPackets)) ? Math.max(0, Math.floor(Number(raw.missedPackets))) : 0
+  const kcpGapsSkipped = Number.isFinite(Number(raw.kcpGapsSkipped)) ? Math.max(0, Math.floor(Number(raw.kcpGapsSkipped))) : 0
+  const kcpBacklogOverflows = Number.isFinite(Number(raw.kcpBacklogOverflows))
+    ? Math.max(0, Math.floor(Number(raw.kcpBacklogOverflows)))
+    : 0
+  const settledByTimeout = Boolean(raw.settledByTimeout)
+  const complete = raw.complete === false
+    ? false
+    : (!settledByTimeout && missedPackets === 0 && kcpGapsSkipped === 0 && kcpBacklogOverflows === 0 && missingCategories.length === 0)
+  return {
+    complete,
+    allThreeLoaded: typeof raw.allThreeLoaded === "boolean" ? raw.allThreeLoaded : undefined,
+    settledByTimeout,
+    missedPackets,
+    kcpGapsSkipped,
+    kcpBacklogOverflows,
+    missingCategories,
+  }
+}
+
+function isIntegrityIncomplete(integrity: CaptureIntegrityInfo | null | undefined): boolean {
+  if (!integrity) return false
+  return integrity.complete === false
+    || Boolean(integrity.settledByTimeout)
+    || (integrity.missedPackets ?? 0) > 0
+    || (integrity.kcpGapsSkipped ?? 0) > 0
+    || (integrity.kcpBacklogOverflows ?? 0) > 0
+    || (integrity.missingCategories?.length ?? 0) > 0
+}
+
+function formatCaptureIntegrityReason(integrity: CaptureIntegrityInfo | null | undefined): string {
+  if (!integrity) return ""
+  const categoryLabels: Record<string, string> = {
+    driveDiscs: "驱动盘",
+    wEngines: "音擎",
+    agents: "角色",
+  }
+  const reasons: string[] = []
+  if (integrity.missingCategories?.length) {
+    const names = integrity.missingCategories.map(key => categoryLabels[key] ?? key).join("、")
+    reasons.push(`未完整收到${names}列表`)
+  }
+  if ((integrity.missedPackets ?? 0) > 0) {
+    reasons.push(`系统抓包缓冲区遗漏 ${integrity.missedPackets} 次数据包`)
+  }
+  if ((integrity.kcpGapsSkipped ?? 0) > 0) {
+    reasons.push(`网络流发生 ${integrity.kcpGapsSkipped} 次分片缺口跳过`)
+  }
+  if ((integrity.kcpBacklogOverflows ?? 0) > 0) {
+    reasons.push(`网络重组队列溢出 ${integrity.kcpBacklogOverflows} 次`)
+  }
+  if (integrity.settledByTimeout && reasons.length === 0) {
+    reasons.push("等待全部背包分类收齐超时，可能仅收到部分数据")
+  }
+  return reasons.join("；") || "抓包完整性校验未通过"
+}
+
+interface PendingCaptureSnapshotEntry {
+  payload: any
+  receipt: PacketCaptureReceiptInput
+  integrity: CaptureIntegrityInfo | null
+  receivedAt: string
+}
+
+let guidanceTimer: ReturnType<typeof setTimeout> | null = null
+let fallbackTimeoutTimer: ReturnType<typeof setTimeout> | null = null
+let helperUpgradePollTimer: ReturnType<typeof setInterval> | null = null
+let helperUpgradeDeadlineTimer: ReturnType<typeof setTimeout> | null = null
+let liveQueue: PendingCaptureSnapshotEntry[] = []
+let liveQueueRunning = false
+
+function clearGuidanceTimer() {
+  if (guidanceTimer) {
+    clearTimeout(guidanceTimer)
+    guidanceTimer = null
+  }
+}
+
+function clearFallbackTimeoutTimer() {
+  if (fallbackTimeoutTimer) {
+    clearTimeout(fallbackTimeoutTimer)
+    fallbackTimeoutTimer = null
+  }
+}
+
+function clearHelperUpgradeTimers() {
+  if (helperUpgradePollTimer) {
+    clearInterval(helperUpgradePollTimer)
+    helperUpgradePollTimer = null
+  }
+  if (helperUpgradeDeadlineTimer) {
+    clearTimeout(helperUpgradeDeadlineTimer)
+    helperUpgradeDeadlineTimer = null
+  }
+}
+
+export function detectWindowsPlatform(nav: Partial<Navigator> | undefined = typeof navigator !== "undefined" ? navigator : undefined): boolean {
+  if (!nav) return true
+  const uaDataPlatform = String((nav as any).userAgentData?.platform ?? "")
+  if (uaDataPlatform) {
+    return /windows/i.test(uaDataPlatform)
+  }
+  const ua = String(nav.userAgent ?? "")
+  const platform = String(nav.platform ?? "")
+  if (!ua && !platform) return true
+  if (/windows|win32|win64|wow64/i.test(ua) || /win/i.test(platform)) return true
+  // jsdom default userAgent contains "jsdom" without OS token; treat unknown test env as Windows unless another OS is named
+  if (/macintosh|mac os|iphone|ipad|android|linux|cros/i.test(ua) || /mac|linux|iphone|ipad|android/i.test(platform)) {
+    return false
+  }
+  return true
+}
+
+function hasChineseText(value: unknown): boolean {
+  return /[\u3400-\u9fff]/.test(String(value ?? ""))
+}
+
+function defaultListeningStatusMessage(
+  status: PacketCaptureStatus,
+  immediateTraffic: boolean,
+  packetCount: number,
+  mode: PacketCaptureMode,
+): string {
+  if (mode === "live" && status === "live") {
+    return "后台同步运行中，获取或强化驱动盘时将自动更新。"
+  }
+  if (status === "starting") {
+    return "正在启动抓包，请在弹出的授权窗口中点「是」…"
+  }
+  if (status === "capturing") {
+    return "已识别到游戏登录，正在读取驱动盘与角色数据…"
+  }
+  if (immediateTraffic) {
+    return "已检测到游戏内活动，请退回登录页再进一次。"
+  }
+  if (packetCount > 0) {
+    return "已检测到新登录连接，正在接收游戏数据…"
+  }
+  return "请打开游戏并点击进入街区；如果已经在街区，稍等片刻系统会自动提示，也可直接按 ESC 退回登录页重进。"
+}
+
+function ensurePacketCaptureSource(snapshot: any) {
+  const cloned = JSON.parse(JSON.stringify(snapshot ?? null))
+  if (!cloned || typeof cloned !== "object" || Array.isArray(cloned)) {
+    throw new Error("抓包返回的账号快照格式无效。")
+  }
+  const rawSource = cloned.source && typeof cloned.source === "object" && !Array.isArray(cloned.source)
+    ? cloned.source
+    : typeof cloned.source === "string"
+      ? { name: cloned.source }
+      : {}
+  cloned.source = {
+    name: String(rawSource.name ?? "").trim() || "zzz-packet-capture",
+    ...(rawSource.version ? { version: String(rawSource.version) } : {}),
+    kind: "packet-capture",
+  }
+  return cloned
+}
+
+function normalizeManifestStatus(value: unknown): PacketCaptureManifestStatus {
+  const raw = String(value ?? "").trim()
+  if (raw === "ready" || raw === "updating" || raw === "disabled") {
+    return raw
+  }
+  return "unknown"
+}
+
+function snapshotConsumptionKey(receipt: PacketCaptureReceiptInput | null | undefined): string {
+  if (!receipt) return ""
+  const taskId = String(receipt.captureTaskId ?? "").trim()
+  const seq = Number(receipt.snapshotSeq ?? 0)
+  const sha = String(receipt.snapshotSha256 ?? "").trim().toLowerCase()
+  if (!taskId && !sha) return ""
+  return `${taskId}:${Number.isFinite(seq) ? seq : 0}:${sha}`
+}
+
+function countWEngines(snapshot: any): number {
+  if (Array.isArray(snapshot?.wEngines) && snapshot.wEngines.length > 0) {
+    return snapshot.wEngines.length
+  }
+  if (!Array.isArray(snapshot?.agents)) return 0
+  return snapshot.agents.filter((agent: any) => Boolean(agent?.equipped?.wEngine || agent?.equipped?.wEngineRef)).length
+}
+
+interface PacketCapturePreferences {
+  mode: PacketCaptureMode
+  scope: PacketCaptureScope
+  overwriteMode: PacketCaptureOverwriteMode
+}
+
+const DEFAULT_PREFERENCES: PacketCapturePreferences = {
+  mode: "once",
+  scope: "full_account",
+  overwriteMode: "merge",
+}
+
+function loadSavedPreferences(): PacketCapturePreferences {
+  try {
+    if (typeof localStorage === "undefined") return { ...DEFAULT_PREFERENCES }
+    const raw = localStorage.getItem(PACKET_CAPTURE_PREFS_STORAGE_KEY)
+    if (!raw) return { ...DEFAULT_PREFERENCES }
+    const parsed = JSON.parse(raw)
+    return {
+      mode: "once",
+      scope: parsed?.scope === "discs_only" ? "discs_only" : "full_account",
+      overwriteMode: parsed?.overwriteMode === "overwrite" ? "overwrite" : "merge",
+    }
+  } catch {
+    return { ...DEFAULT_PREFERENCES }
+  }
+}
+
+function savePreferences(prefs: PacketCapturePreferences) {
+  try {
+    if (typeof localStorage === "undefined") return
+    localStorage.setItem(PACKET_CAPTURE_PREFS_STORAGE_KEY, JSON.stringify(prefs))
+  } catch {
+    // Ignore storage quota or privacy-mode failures.
+  }
+}
+
+function clearSavedPreferences() {
+  try {
+    if (typeof localStorage === "undefined") return
+    localStorage.removeItem(PACKET_CAPTURE_PREFS_STORAGE_KEY)
+  } catch {
+    // Ignore storage failures in test cleanup.
+  }
+}
+
+export const usePacketCaptureStore = defineStore("packet-capture", {
+  state: () => {
+    const prefs = loadSavedPreferences()
+    return {
+      status: "idle" as PacketCaptureStatus,
+      mode: prefs.mode as PacketCaptureMode,
+      scope: prefs.scope as PacketCaptureScope,
+      overwriteMode: prefs.overwriteMode as PacketCaptureOverwriteMode,
+      region: "auto" as string,
+
+    connected: false,
+    connecting: false,
+    helperVersion: "",
+    protocolVersion: 0,
+    capabilities: [] as string[],
+    captureState: null as Record<string, any> | null,
+
+    helperUpdating: false,
+    helperUpdatePercent: 0,
+    helperUpdateMessage: "",
+    helperUpdateError: "",
+
+    manifestLoaded: false,
+    manifestStatus: "unknown" as PacketCaptureManifestStatus,
+    manifestStatusMessage: "",
+    manifestHelperMinVersion: PACKET_CAPTURE_REQUIRED_HELPER_VERSION,
+    isWindowsPlatform: detectWindowsPlatform(),
+
+    taskId: "",
+    externalCaptureTaskId: "",
+    targetOwnerId: "",
+    targetOwnerLabel: "",
+    targetOwnerManuallySelected: false,
+    ensureProgressPercent: 0,
+    ensureProgressText: "",
+    statusMessage: "",
+    immediateTraffic: false,
+    receivedFirstList: false,
+    guidanceKind: "" as PacketCaptureGuidanceKind,
+    packetCount: 0,
+    listeningStartedAt: 0,
+    lastPhase: "",
+    lastBackend: "",
+    lastEngineDetail: "",
+
+    pendingSnapshot: null as any,
+    pendingReceipt: null as PacketCaptureReceiptInput | null,
+    pendingIntegrity: null as CaptureIntegrityInfo | null,
+    lastIntegrity: null as CaptureIntegrityInfo | null,
+    previewPlan: null as any,
+    previewError: null as ScannerFailure | null,
+    lastSnapshotSeq: 0,
+    lastConsumedSnapshotKey: "",
+
+    modalOpen: false,
+    modalInitialTab: "ocr" as "capture" | "ocr",
+    modalInitialScope: undefined as PacketCaptureScope | undefined,
+    lastImportCompletedSeq: 0,
+
+    liveSyncCount: 0,
+    lastSyncedAt: "",
+    liveLastError: "",
+    lastImportSummary: null as {
+      added: number
+      updated: number
+      skipped: number
+      removed: number
+      agentCount: number
+      changedAgentCount: number
+      wEngineCount: number
+      idempotent: boolean
+      isNoop: boolean
+      importedAt: string
+    } | null,
+
+    failure: null as ScannerFailure | null,
+    }
+  },
+  getters: {
+    supportsPacketCapture: state => (
+      state.connected
+      && state.protocolVersion >= PACKET_CAPTURE_MIN_PROTOCOL_VERSION
+      && state.capabilities.includes("packet-capture")
+    ),
+    helperUpgradeRequired(): boolean {
+      return this.connected && !this.supportsPacketCapture
+    },
+    helperCanSelfUpdate: state => state.connected && state.protocolVersion >= 3,
+    isActive: state => ACTIVE_CAPTURE_STATUSES.has(state.status),
+    isListening: state => ["starting", "waiting_login", "capturing", "live"].includes(state.status),
+    captureRecommended: state => (
+      state.isWindowsPlatform
+      && state.manifestStatus !== "updating"
+      && state.manifestStatus !== "disabled"
+    ),
+    captureNotRecommendedReason(state): string {
+      if (!state.isWindowsPlatform) {
+        return "抓包读取仅支持 Windows 电脑客户端，当前设备请使用屏幕扫描或 Enka / JSON 导入。"
+      }
+      if (state.manifestStatus === "updating") {
+        return state.manifestStatusMessage || "抓包功能正在适配最新游戏版本，请先使用屏幕扫描。"
+      }
+      if (state.manifestStatus === "disabled") {
+        return state.manifestStatusMessage || "抓包功能暂未开放，请先使用屏幕扫描。"
+      }
+      return ""
+    },
+    accountSwitchedAway(state): boolean {
+      if (!state.targetOwnerId) return false
+      const accountStore = useAccountStore()
+      const currentId = String(accountStore.currentOwnerId ?? "")
+      return Boolean(currentId && currentId !== state.targetOwnerId)
+    },
+    previewAccountSwitchedBlocked(state): boolean {
+      if (!state.targetOwnerId || state.targetOwnerManuallySelected) return false
+      const accountStore = useAccountStore()
+      const currentId = String(accountStore.currentOwnerId ?? "")
+      return Boolean(currentId && currentId !== state.targetOwnerId)
+    },
+    willSwitchAccountOnConfirm(state): boolean {
+      if (!state.targetOwnerId || !state.targetOwnerManuallySelected) return false
+      const accountStore = useAccountStore()
+      const currentId = String(accountStore.currentOwnerId ?? "")
+      return Boolean(currentId && currentId !== state.targetOwnerId)
+    },
+    backgroundBadgeText(state): string {
+      if (state.status === "ensuring") return "抓包准备中"
+      if (state.status === "starting" || state.status === "waiting_login") return "抓包等待中"
+      if (state.status === "capturing") return "抓包读取中"
+      if (state.status === "live") return "实时同步中"
+      if (state.status === "preview") return "抓包待确认"
+      if (state.status === "importing") return "抓包导入中"
+      return ""
+    },
+    previewWEngineCount: state => countWEngines(state.pendingSnapshot),
+    isExternalTabCapturing: state => Boolean(state.externalCaptureTaskId) && !ACTIVE_CAPTURE_STATUSES.has(state.status),
+    isPendingCaptureIncomplete: state => isIntegrityIncomplete(state.pendingIntegrity),
+    pendingIntegrityReason: state => formatCaptureIntegrityReason(state.pendingIntegrity),
+    effectiveOverwriteMode(state): PacketCaptureOverwriteMode {
+      return isIntegrityIncomplete(state.pendingIntegrity) ? "merge" : state.overwriteMode
+    },
+    isOcrScanBusy(): boolean {
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      return Boolean(
+        inventoryStore.scanIsActive
+        || inventoryStore.scanPreparing
+        || bridge.scanning,
+      )
+    },
+  },
+  actions: {
+    setPlatformOverrideForTest(isWindows: boolean) {
+      this.isWindowsPlatform = isWindows
+    },
+    openImportModal(options: { tab?: "capture" | "ocr"; scope?: PacketCaptureScope } = {}) {
+      const inventoryStore = useInventoryStore()
+      if (options.tab) {
+        this.modalInitialTab = options.tab
+      } else if (inventoryStore.scanIsActive || inventoryStore.scanStatus === "review") {
+        this.modalInitialTab = "ocr"
+      } else if (this.isActive || this.status === "preview") {
+        this.modalInitialTab = "capture"
+      } else {
+        this.modalInitialTab = "ocr"
+      }
+      this.modalInitialScope = options.scope
+      this.modalOpen = true
+    },
+    closeImportModal() {
+      this.modalOpen = false
+    },
+    closeImportModalIfSafe() {
+      if (!this.modalOpen) return
+      const inventoryStore = useInventoryStore()
+      if (this.status === "importing" || inventoryStore.importApplying) return
+      this.modalOpen = false
+    },
+    setModalOpen(visible: boolean) {
+      this.modalOpen = Boolean(visible)
+    },
+    syncExternalTabClaim() {
+      const claim = readActiveOwnerClaim()
+      if (claim && claim.tabId !== getPacketCaptureTabId()) {
+        this.externalCaptureTaskId = claim.taskId
+      } else {
+        this.externalCaptureTaskId = ""
+      }
+    },
+    syncBridgeActiveFlag() {
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      setPacketCaptureActiveForBridge(bridge, ACTIVE_CAPTURE_STATUSES.has(this.status))
+    },
+    setStatus(next: PacketCaptureStatus) {
+      this.status = next
+      this.syncBridgeActiveFlag()
+    },
+    applyManifestMetadata(statusValue: unknown, messageValue: unknown) {
+      const normalized = normalizeManifestStatus(statusValue)
+      const messageText = String(messageValue ?? "").trim()
+      if (normalized !== "unknown") {
+        this.manifestStatus = normalized
+        if (messageText || normalized === "ready") {
+          this.manifestStatusMessage = messageText
+        }
+      } else if (messageText) {
+        this.manifestStatusMessage = messageText
+      }
+    },
+    syncFromBridge() {
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      this.connected = Boolean(bridge.connected)
+      this.helperVersion = bridge.helperVersion || inventoryStore.scanHelperVersion || ""
+      this.protocolVersion = bridge.protocolVersion || inventoryStore.scanHelperProtocolVersion || 0
+      this.capabilities = Array.isArray(bridge.capabilities) ? [...bridge.capabilities] : []
+      this.captureState = bridge.captureState ? JSON.parse(JSON.stringify(bridge.captureState)) : null
+      this.applyManifestMetadata(this.captureState?.manifestStatus, this.captureState?.manifestMessage)
+    },
+    bindCaptureEvents() {
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      bridge.onCaptureEnsureProgress = (progress: any = {}) => {
+        const percent = Number(progress?.percent)
+        if (Number.isFinite(percent)) {
+          this.ensureProgressPercent = Math.min(100, Math.max(0, Math.round(percent)))
+        }
+        this.ensureProgressText = String(progress?.message ?? "正在准备抓包组件...")
+        this.statusMessage = this.ensureProgressText
+      }
+      bridge.onCaptureStatus = (data: any = {}) => {
+        this.handleCaptureStatusEvent(data)
+      }
+      bridge.onCaptureSnapshot = (data: any = {}) => {
+        void this.handleCaptureSnapshot(data)
+      }
+      bridge.onCaptureError = (error: any = {}) => {
+        this.handleCaptureErrorEvent(error)
+      }
+      bridge.onCaptureDisconnect = (error: any = {}) => {
+        this.handleBridgeDisconnect(error)
+      }
+    },
+    async loadCaptureManifest(force = false) {
+      if (this.manifestLoaded && !force) return
+      try {
+        const response = await fetch(CAPTURE_MANIFEST_URL, { cache: "no-store" })
+        if (!response.ok) {
+          this.manifestLoaded = true
+          return
+        }
+        const manifest = await response.json()
+        this.manifestStatus = normalizeManifestStatus(manifest?.status)
+        this.manifestStatusMessage = String(manifest?.statusMessage ?? "").trim()
+        const minVersion = String(manifest?.launcherMinVersion ?? manifest?.helperMinVersion ?? "").trim()
+        if (minVersion) {
+          this.manifestHelperMinVersion = minVersion
+        }
+        this.manifestLoaded = true
+      } catch {
+        this.manifestLoaded = true
+      }
+    },
+    async connectForCapture(options: { launchIfMissing?: boolean; syncExistingStatus?: boolean } = {}) {
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      inventoryStore.bindScannerEvents()
+      this.bindCaptureEvents()
+      this.helperUpdateError = ""
+
+      if (bridge.connected) {
+        this.syncFromBridge()
+        if (this.supportsPacketCapture) {
+          if (this.status === "idle") {
+            this.setStatus("ready")
+          }
+          if (options.syncExistingStatus !== false) {
+            await this.syncExistingCaptureStatusIfNeeded()
+          }
+        }
+        return true
+      }
+
+      this.connecting = true
+      this.failure = null
+      this.statusMessage = "正在连接扫描助手..."
+      try {
+        const hello = await bridge.connect()
+        inventoryStore.scanConnected = true
+        inventoryStore.scanHelperVersion = String(hello?.version ?? bridge.helperVersion ?? "")
+        inventoryStore.scanHelperProtocolVersion = Number(hello?.protocolVersion ?? bridge.protocolVersion ?? 0)
+        this.syncFromBridge()
+        if (this.supportsPacketCapture) {
+          if (this.status === "idle" || this.status === "error") {
+            this.setStatus("ready")
+            this.statusMessage = `已连接 Helper ${this.helperVersion}，支持抓包读取`
+          }
+          if (options.syncExistingStatus !== false) {
+            await this.syncExistingCaptureStatusIfNeeded()
+          }
+        } else {
+          this.statusMessage = `已连接 Helper ${this.helperVersion || "旧版"}，需要升级到 ${PACKET_CAPTURE_REQUIRED_HELPER_VERSION} 才能使用抓包读取`
+        }
+        return true
+      } catch (error) {
+        this.connected = false
+        if (options.launchIfMissing) {
+          bridge.launchHelper()
+        }
+        const normalized = normalizeScannerFailure(error, { phase: "connect", code: "helper_unreachable" })
+        this.failure = normalized
+        this.statusMessage = normalized.message
+        if (this.status !== "preview" && this.status !== "done" && this.status !== "importing") {
+          this.setStatus("idle")
+        }
+        return false
+      } finally {
+        this.connecting = false
+      }
+    },
+    async syncExistingCaptureStatusIfNeeded() {
+      const inventoryStore = useInventoryStore()
+      const accountStore = useAccountStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      if (!bridge.connected || !bridge.supportsPacketCapture) return
+      try {
+        const statusResult = await bridge.getCaptureStatus()
+        if (!statusResult || typeof statusResult !== "object") return
+
+        const captureInfo = statusResult.capture && typeof statusResult.capture === "object"
+          ? statusResult.capture
+          : statusResult
+        this.captureState = { ...(this.captureState ?? {}), ...captureInfo }
+        this.applyManifestMetadata(
+          captureInfo.manifestStatus ?? statusResult.manifestStatus,
+          captureInfo.manifestMessage ?? statusResult.manifestMessage,
+        )
+
+        const activeTask = captureInfo.activeTask && typeof captureInfo.activeTask === "object"
+          ? captureInfo.activeTask
+          : statusResult.active && statusResult.taskId
+            ? statusResult
+            : null
+        const activePhase = String(activeTask?.phase ?? activeTask?.state ?? "").trim()
+        const isActivePhase = ["preparing", "waiting_login", "capturing", "live"].includes(activePhase)
+        if (activeTask && activeTask.taskId && isActivePhase) {
+          const activeTaskId = String(activeTask.taskId)
+          if (activeTask.backend) {
+            this.lastBackend = String(activeTask.backend).trim()
+          }
+          if (isTaskOwnedByAnotherTab(activeTaskId)) {
+            this.externalCaptureTaskId = activeTaskId
+            return
+          }
+        }
+        if (activeTask && activeTask.taskId && isActivePhase && this.status === "ready") {
+          this.taskId = String(activeTask.taskId)
+          this.externalCaptureTaskId = ""
+          writeActiveOwnerClaim(this.taskId)
+          this.mode = activeTask.mode === "live" ? "live" : "once"
+          this.immediateTraffic = Boolean(activeTask.immediateTraffic)
+          this.lastPhase = activePhase
+          if (activeTask.backend) {
+            this.lastBackend = String(activeTask.backend).trim()
+          }
+          const activePackets = Number(activeTask.packetCount)
+          this.packetCount = Number.isFinite(activePackets) && activePackets >= 0 ? Math.floor(activePackets) : 0
+          this.listeningStartedAt = Date.now()
+          if (!this.targetOwnerId) {
+            const ownerId = String(accountStore.currentOwnerId ?? "default")
+            this.targetOwnerId = ownerId
+            this.targetOwnerLabel = String(accountStore.ownerLabelById(ownerId) ?? ownerId)
+          }
+          const activeMessage = String(activeTask.message ?? activeTask.detail ?? "").trim()
+          if (activeMessage) {
+            this.lastEngineDetail = activeMessage
+          }
+          if (activePhase === "preparing") {
+            this.setStatus("starting")
+            this.armFallbackTimeoutTimer()
+          } else if (activePhase === "capturing") {
+            this.setStatus("capturing")
+            this.armGuidanceTimers()
+            this.armFallbackTimeoutTimer()
+          } else if (activePhase === "live") {
+            this.setStatus("live")
+          } else {
+            this.setStatus("waiting_login")
+            this.armGuidanceTimers()
+            this.armFallbackTimeoutTimer()
+          }
+          this.statusMessage = hasChineseText(activeMessage)
+            ? activeMessage
+            : defaultListeningStatusMessage(this.status, this.immediateTraffic, this.packetCount, this.mode)
+          return
+        }
+
+        const latestSnapshot = statusResult.latestSnapshot ?? captureInfo.latestSnapshot ?? null
+        if (!(activeTask && activeTask.taskId && isActivePhase)) {
+          const latestTaskIdForClaim = String(latestSnapshot?.captureTaskId ?? latestSnapshot?.taskId ?? "").trim()
+          const staleClaim = readActiveOwnerClaim()
+          if (staleClaim && (!latestTaskIdForClaim || staleClaim.taskId !== latestTaskIdForClaim)) {
+            this.externalCaptureTaskId = ""
+            try {
+              if (typeof localStorage !== "undefined") {
+                localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+              }
+            } catch {
+              // Ignore storage errors.
+            }
+          }
+          if (!latestSnapshot) {
+            this.externalCaptureTaskId = ""
+          }
+        }
+
+        if (latestSnapshot && this.status === "ready" && !this.pendingSnapshot) {
+          const latestTaskId = String(latestSnapshot?.captureTaskId ?? latestSnapshot?.taskId ?? "").trim()
+          if (latestTaskId && isTaskOwnedByAnotherTab(latestTaskId)) {
+            return
+          }
+          const latestSeq = Number(latestSnapshot?.snapshotSeq ?? latestSnapshot?.seq ?? 0)
+          const latestSha = String(latestSnapshot?.snapshotSha256 ?? latestSnapshot?.sha256 ?? "").trim().toLowerCase()
+          const candidateKey = latestTaskId || latestSha
+            ? `${latestTaskId}:${Number.isFinite(latestSeq) ? latestSeq : 0}:${latestSha}`
+            : ""
+          if (!candidateKey || candidateKey !== this.lastConsumedSnapshotKey) {
+            if (!this.targetOwnerId) {
+              const ownerId = String(accountStore.currentOwnerId ?? "default")
+              this.targetOwnerId = ownerId
+              this.targetOwnerLabel = String(accountStore.ownerLabelById(ownerId) ?? ownerId)
+            }
+            await this.handleCaptureSnapshot(latestSnapshot, { forcePreview: true })
+          }
+        }
+      } catch {
+        // Best-effort status check; ignore if idle or not supported yet.
+      }
+    },
+    async upgradeHelperForCapture() {
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      if (!bridge.connected || bridge.protocolVersion < 3) {
+        window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
+        this.helperUpdateMessage = "请运行下载的新版 Helper 安装器，安装完成后点击重新连接。"
+        return
+      }
+      clearHelperUpgradeTimers()
+      this.helperUpdating = true
+      this.helperUpdatePercent = 10
+      this.helperUpdateMessage = "正在检查并下载 Helper 1.4.0 更新..."
+      this.helperUpdateError = ""
+      const prevProgressHandler = bridge.onHelperUpdateProgress
+      bridge.onHelperUpdateProgress = (progress: any = {}) => {
+        prevProgressHandler?.(progress)
+        const percent = Number(progress?.percent)
+        if (Number.isFinite(percent)) {
+          this.helperUpdatePercent = Math.min(100, Math.max(0, Math.round(percent)))
+        }
+        if (progress?.message) {
+          this.helperUpdateMessage = String(progress.message)
+        }
+      }
+      try {
+        const result = await bridge.updateHelper()
+        if (!result?.restarting) {
+          throw new Error(`当前更新清单暂未发布 Helper ${PACKET_CAPTURE_REQUIRED_HELPER_VERSION}，请稍后再试或手动下载安装器。`)
+        }
+        this.helperUpdatePercent = 100
+        this.helperUpdateMessage = `Helper ${result.availableVersion ?? PACKET_CAPTURE_REQUIRED_HELPER_VERSION} 已就绪，正在重启并重新连接...`
+        bridge.disconnect()
+        this.connected = false
+        this.startHelperUpgradeReconnectPolling()
+      } catch (error) {
+        this.helperUpdating = false
+        this.helperUpdateError = error instanceof Error ? error.message : String(error)
+      }
+    },
+    startHelperUpgradeReconnectPolling() {
+      clearHelperUpgradeTimers()
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      let polling = false
+      helperUpgradePollTimer = setInterval(async () => {
+        if (polling || !this.helperUpdating) return
+        polling = true
+        try {
+          const hello = await bridge.connect()
+          inventoryStore.scanConnected = true
+          inventoryStore.scanHelperVersion = String(hello?.version ?? bridge.helperVersion ?? "")
+          inventoryStore.scanHelperProtocolVersion = Number(hello?.protocolVersion ?? bridge.protocolVersion ?? 0)
+          if (hello?.helperUpdate?.state === "pending_confirmation" && hello?.helperUpdate?.transactionId) {
+            await bridge.confirmHelperUpdate(String(hello.helperUpdate.transactionId))
+          }
+          this.syncFromBridge()
+          if (this.supportsPacketCapture) {
+            clearHelperUpgradeTimers()
+            this.helperUpdating = false
+            this.helperUpdateMessage = `Helper 已升级到 ${this.helperVersion}，现在可以开始抓包读取。`
+            this.setStatus("ready")
+          }
+        } catch {
+          // Wait for Helper restart
+        } finally {
+          polling = false
+        }
+      }, HELPER_RECONNECT_POLL_INTERVAL_MS)
+      helperUpgradeDeadlineTimer = setTimeout(() => {
+        clearHelperUpgradeTimers()
+        this.helperUpdating = false
+        this.helperUpdateError = "等待新版 Helper 重启超时，请手动启动或下载最新版 Helper 后重试。"
+      }, HELPER_RECONNECT_TIMEOUT_MS)
+    },
+    armGuidanceTimers() {
+      clearGuidanceTimer()
+      if (this.receivedFirstList) {
+        this.guidanceKind = ""
+        return
+      }
+      if (!["waiting_login", "capturing"].includes(this.status)) {
+        this.guidanceKind = ""
+        return
+      }
+      if (this.immediateTraffic) {
+        // 仅当 immediateTraffic === true 且 3.5s 未见列表才提示退回登录页
+        if (this.guidanceKind === "slow_or_unadapted") this.guidanceKind = ""
+        guidanceTimer = setTimeout(() => {
+          if (
+            ["waiting_login", "capturing"].includes(this.status)
+            && this.immediateTraffic
+            && !this.receivedFirstList
+          ) {
+            this.guidanceKind = "already_in_town"
+          }
+        }, IMMEDIATE_TRAFFIC_GUIDANCE_DELAY_MS)
+      } else {
+        // immediateTraffic === false 超过 15s 未见列表提示版本未适配或网络受阻并引导切 OCR
+        if (this.guidanceKind === "already_in_town") this.guidanceKind = ""
+        guidanceTimer = setTimeout(() => {
+          if (
+            ["waiting_login", "capturing"].includes(this.status)
+            && !this.immediateTraffic
+            && !this.receivedFirstList
+          ) {
+            this.guidanceKind = "slow_or_unadapted"
+          }
+        }, NO_TRAFFIC_TIMEOUT_GUIDANCE_DELAY_MS)
+      }
+    },
+    armFallbackTimeoutTimer() {
+      clearFallbackTimeoutTimer()
+      if (this.mode === "live" || this.receivedFirstList) return
+      if (!["starting", "waiting_login", "capturing"].includes(this.status)) return
+      fallbackTimeoutTimer = setTimeout(() => {
+        if (!["starting", "waiting_login", "capturing"].includes(this.status) || this.receivedFirstList) {
+          return
+        }
+        const currentTaskId = this.taskId
+        const inventoryStore = useInventoryStore()
+        const bridge = inventoryStore.ensureScannerBridge()
+        if (bridge.connected && bridge.supportsPacketCapture && currentTaskId) {
+          void bridge.stopCapture(currentTaskId).catch(() => {})
+        }
+        clearActiveOwnerClaim(currentTaskId)
+        this.taskId = ""
+        this.listeningStartedAt = 0
+        this.applyCaptureFailure({ code: "capture_client_timeout", phase: "capture" }, { phase: "capture" })
+      }, CAPTURE_CLIENT_FALLBACK_TIMEOUT_MS)
+    },
+    async ensureCaptureComponent(forceRepair = false) {
+      if (this.isOcrScanBusy) {
+        this.applyCaptureFailure({ code: "scanner_busy", phase: "capture" })
+        return false
+      }
+      const connected = await this.connectForCapture({ launchIfMissing: false, syncExistingStatus: false })
+      if (!connected) return false
+      if (!this.supportsPacketCapture) {
+        this.applyCaptureFailure({ code: "capture_unsupported", phase: "helper" })
+        return false
+      }
+
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      this.bindCaptureEvents()
+      this.failure = null
+      this.ensureProgressPercent = 10
+      this.ensureProgressText = forceRepair ? "正在重新下载并修复抓包组件..." : "正在检查并准备抓包组件..."
+      this.statusMessage = this.ensureProgressText
+      this.setStatus("ensuring")
+      try {
+        const ready = await bridge.ensureCapture({ forceRepair })
+        this.syncFromBridge()
+        const readyCapture = ready?.capture && typeof ready.capture === "object" ? ready.capture : null
+        const readyManifestStatus = normalizeManifestStatus(ready?.manifestStatus ?? readyCapture?.manifestStatus)
+        const readyManifestMessage = String(ready?.manifestMessage ?? readyCapture?.manifestMessage ?? "").trim()
+        this.applyManifestMetadata(readyManifestStatus, readyManifestMessage)
+
+        const supported = ready?.supported !== undefined ? ready.supported : readyCapture?.supported
+        if (supported === false) {
+          const unsupportedReason = String(ready?.unsupportedReason ?? readyCapture?.unsupportedReason ?? "").trim()
+          this.applyCaptureFailure({
+            code: "capture_unsupported",
+            phase: "prepare",
+            message: unsupportedReason || "当前系统不支持原生抓包",
+          }, { phase: "prepare" })
+          return false
+        }
+
+        if (
+          ready?.ready === false
+          || readyManifestStatus === "updating"
+          || readyManifestStatus === "disabled"
+        ) {
+          this.applyCaptureFailure({
+            code: "capture_manifest_updating",
+            phase: "prepare",
+            message: readyManifestMessage || undefined,
+          }, { phase: "prepare" })
+          return false
+        }
+
+        const engineVersion = String(
+          ready?.engineVersion
+          ?? ready?.installedVersion
+          ?? readyCapture?.engineVersion
+          ?? readyCapture?.installedVersion
+          ?? "",
+        ).trim()
+        this.ensureProgressPercent = 100
+        this.ensureProgressText = "抓包组件已就绪"
+        this.statusMessage = engineVersion
+          ? `抓包组件 ${engineVersion} 已就绪`
+          : "抓包组件已就绪"
+        this.setStatus("ready")
+        return true
+      } catch (error) {
+        this.applyCaptureFailure(error, { phase: "prepare" })
+        return false
+      }
+    },
+    async startCapture(options: {
+      mode?: PacketCaptureMode
+      scope?: PacketCaptureScope
+      overwriteMode?: PacketCaptureOverwriteMode
+      ownerId?: string
+      region?: string
+      forceRepair?: boolean
+    } = {}) {
+      if (this.isOcrScanBusy) {
+        this.applyCaptureFailure({ code: "scanner_busy", phase: "capture" })
+        return false
+      }
+      if (this.isActive) {
+        return false
+      }
+      if (options.mode) this.mode = options.mode
+      if (options.scope) this.scope = options.scope
+      if (options.overwriteMode) this.overwriteMode = options.overwriteMode
+      if (options.region) this.region = options.region
+      this.syncExternalTabClaim()
+      if (this.externalCaptureTaskId) {
+        this.applyCaptureFailure({
+          code: "capture_busy",
+          phase: "capture",
+          message: "另一个计算器标签页正在进行抓包任务，请切回该标签页查看进度或取消后再试。",
+        })
+        return false
+      }
+      if (this.manifestStatus === "updating" || this.manifestStatus === "disabled") {
+        this.applyCaptureFailure({
+          code: "capture_manifest_updating",
+          phase: "prepare",
+          message: this.manifestStatusMessage || undefined,
+        }, { phase: "prepare" })
+        return false
+      }
+
+      const inventoryStore = useInventoryStore()
+      const accountStore = useAccountStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+
+      const ensured = await this.ensureCaptureComponent(Boolean(options.forceRepair))
+      if (!ensured) return false
+      if (this.isOcrScanBusy) {
+        this.applyCaptureFailure({ code: "scanner_busy", phase: "capture" })
+        return false
+      }
+      if (this.isActive) {
+        return false
+      }
+
+      // Lock active capture state immediately before async storage reads / account switches
+      // so concurrent clicks or OCR scan starts cannot interleave.
+      this.failure = null
+      this.previewError = null
+      this.pendingSnapshot = null
+      this.pendingReceipt = null
+      this.pendingIntegrity = null
+      this.lastIntegrity = null
+      this.previewPlan = null
+      this.liveLastError = ""
+      this.lastImportSummary = null
+      this.immediateTraffic = false
+      this.receivedFirstList = false
+      this.guidanceKind = ""
+      this.packetCount = 0
+      this.lastPhase = "preparing"
+      this.lastEngineDetail = ""
+      this.listeningStartedAt = Date.now()
+      this.lastSnapshotSeq = 0
+      this.targetOwnerManuallySelected = false
+      this.statusMessage = "正在启动抓包，请在弹出的授权窗口中点「是」…"
+      this.setStatus("starting")
+
+      // Freeze target account at capture start (switching first if the user explicitly picked another account)
+      let freshStore: any = null
+      try {
+        freshStore = await loadUserDriveDiscStoreFresh()
+      } catch (error) {
+        this.applyCaptureFailure({
+          code: "capture_start_failed",
+          phase: "capture",
+          message: error instanceof Error ? error.message : String(error),
+        }, { phase: "capture" })
+        return false
+      }
+      const currentOwnerId = String(freshStore?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
+      const requestedOwnerId = String(options.ownerId ?? "").trim()
+      let ownerId = currentOwnerId
+      if (requestedOwnerId && requestedOwnerId !== currentOwnerId) {
+        const knownOwners = Array.isArray(freshStore?.owners) && freshStore.owners.length > 0
+          ? freshStore.owners
+          : accountStore.owners
+        const targetExists = knownOwners.some((owner: any) => String(owner?.id ?? "") === requestedOwnerId)
+        if (!targetExists) {
+          this.applyCaptureFailure({
+            code: "TARGET_OWNER_MISSING",
+            phase: "capture",
+            message: "选定的目标账号不存在或已被删除，请重新选择账号后再试。",
+          }, { phase: "capture" })
+          return false
+        }
+        try {
+          await accountStore.switchTo(requestedOwnerId)
+        } catch (error) {
+          this.applyCaptureFailure({
+            code: "CURRENT_OWNER_MISMATCH",
+            phase: "capture",
+            message: error instanceof Error ? error.message : String(error),
+          }, { phase: "capture" })
+          return false
+        }
+        ownerId = requestedOwnerId
+      }
+      const ownerLabel = accountStore.ownerLabelById(ownerId)
+        ?? freshStore?.owners?.find((owner: any) => String(owner?.id) === ownerId)?.label
+        ?? ownerId
+
+      this.targetOwnerId = ownerId
+      this.targetOwnerLabel = String(ownerLabel)
+
+      try {
+        const started = await bridge.startCapture({
+          mode: this.mode,
+          region: this.region,
+        })
+        this.taskId = String(started?.taskId ?? `capture-${Date.now()}`)
+        this.externalCaptureTaskId = ""
+        writeActiveOwnerClaim(this.taskId)
+        this.immediateTraffic = Boolean(started?.immediateTraffic)
+        const startedPhase = String(started?.phase ?? started?.state ?? "").trim()
+        this.lastPhase = startedPhase || "waiting_login"
+        this.listeningStartedAt = Date.now()
+        const startedMessage = String(started?.message ?? started?.detail ?? "").trim()
+        if (startedMessage) {
+          this.lastEngineDetail = startedMessage
+        }
+        if (startedPhase === "preparing") {
+          this.setStatus("starting")
+          this.armFallbackTimeoutTimer()
+        } else if (startedPhase === "capturing") {
+          this.setStatus("capturing")
+          this.armGuidanceTimers()
+          this.armFallbackTimeoutTimer()
+        } else if (startedPhase === "live") {
+          this.setStatus("live")
+        } else {
+          this.setStatus("waiting_login")
+          this.armGuidanceTimers()
+          this.armFallbackTimeoutTimer()
+        }
+        this.statusMessage = hasChineseText(startedMessage)
+          ? startedMessage
+          : defaultListeningStatusMessage(this.status, this.immediateTraffic, this.packetCount, this.mode)
+        return true
+      } catch (error) {
+        this.applyCaptureFailure(error, { phase: "capture" })
+        return false
+      }
+    },
+    async stopCapture() {
+      clearGuidanceTimer()
+      clearFallbackTimeoutTimer()
+      this.guidanceKind = ""
+      liveQueue = []
+      const currentTaskId = this.taskId
+      const inventoryStore = useInventoryStore()
+      const bridge = inventoryStore.ensureScannerBridge()
+      if (bridge.connected && bridge.supportsPacketCapture && (this.isListening || currentTaskId)) {
+        try {
+          await bridge.stopCapture(currentTaskId)
+        } catch {
+          // Ensure local state always resets cleanly even if Helper already stopped the task.
+        }
+      }
+      clearActiveOwnerClaim(currentTaskId)
+      this.taskId = ""
+      this.immediateTraffic = false
+      this.receivedFirstList = false
+      this.packetCount = 0
+      this.listeningStartedAt = 0
+      this.lastPhase = ""
+      this.liveLastError = ""
+      this.statusMessage = bridge.connected ? "已停止抓包，可随时重新开始。" : "已停止抓包。"
+      this.setStatus(bridge.connected && this.supportsPacketCapture ? "ready" : "idle")
+    },
+    handleCaptureStatusEvent(data: any = {}) {
+      const eventTaskId = String(data?.taskId ?? "").trim()
+      const nextPhase = String(data?.phase ?? data?.state ?? "").trim()
+      if (data?.backend) {
+        this.lastBackend = String(data.backend).trim()
+      }
+      if (eventTaskId && isTaskOwnedByAnotherTab(eventTaskId)) {
+        if (TERMINAL_CAPTURE_PHASES.has(nextPhase)) {
+          if (this.externalCaptureTaskId === eventTaskId) {
+            this.externalCaptureTaskId = ""
+          }
+        } else {
+          this.externalCaptureTaskId = eventTaskId
+        }
+        return
+      }
+      if (eventTaskId && this.taskId && eventTaskId !== this.taskId) {
+        return
+      }
+      if (!this.isListening) return
+      if (this.taskId) {
+        writeActiveOwnerClaim(this.taskId)
+      }
+
+      const prevStatus = this.status
+      let immediateTrafficChanged = false
+      if (typeof data?.immediateTraffic === "boolean") {
+        immediateTrafficChanged = data.immediateTraffic !== this.immediateTraffic
+        this.immediateTraffic = data.immediateTraffic
+      }
+      const nextPacketCount = Number(data?.packetCount)
+      if (Number.isFinite(nextPacketCount) && nextPacketCount >= 0) {
+        this.packetCount = Math.floor(nextPacketCount)
+      }
+      const nextIntegrity = normalizeCaptureIntegrity(data?.integrity)
+      if (nextIntegrity) {
+        this.lastIntegrity = nextIntegrity
+      }
+
+      if (nextPhase) {
+        this.lastPhase = nextPhase
+      }
+      if (nextPhase === "preparing") {
+        if (this.status === "starting" || this.status === "waiting_login") {
+          this.setStatus("starting")
+          clearGuidanceTimer()
+          this.guidanceKind = ""
+        }
+      } else if (nextPhase === "waiting_login") {
+        if (this.status !== "waiting_login") {
+          this.setStatus("waiting_login")
+        }
+      } else if (nextPhase === "capturing") {
+        if (this.status === "starting" || this.status === "waiting_login") {
+          this.setStatus("capturing")
+        }
+      } else if (nextPhase === "live") {
+        this.setStatus("live")
+        clearGuidanceTimer()
+        clearFallbackTimeoutTimer()
+        this.guidanceKind = ""
+      }
+
+      const enteredListeningGuidancePhase = !["waiting_login", "capturing"].includes(prevStatus)
+        && ["waiting_login", "capturing"].includes(this.status)
+      if (immediateTrafficChanged && !this.immediateTraffic && this.guidanceKind === "already_in_town") {
+        this.guidanceKind = ""
+      }
+      if ((immediateTrafficChanged || enteredListeningGuidancePhase) && !this.receivedFirstList) {
+        this.armGuidanceTimers()
+      }
+
+      const statusText = String(data?.message ?? data?.detail ?? "").trim()
+      if (statusText) {
+        this.lastEngineDetail = statusText
+      }
+      if (hasChineseText(statusText)) {
+        this.statusMessage = statusText
+      } else {
+        this.statusMessage = defaultListeningStatusMessage(
+          this.status,
+          this.immediateTraffic,
+          this.packetCount,
+          this.mode,
+        )
+      }
+    },
+    handleCaptureErrorEvent(error: any = {}) {
+      const eventTaskId = String(error?.taskId ?? "").trim()
+      if (eventTaskId && isTaskOwnedByAnotherTab(eventTaskId)) {
+        if (this.externalCaptureTaskId === eventTaskId) {
+          this.externalCaptureTaskId = ""
+        }
+        return
+      }
+      if (eventTaskId && this.taskId && eventTaskId !== this.taskId) {
+        return
+      }
+      clearGuidanceTimer()
+      clearFallbackTimeoutTimer()
+      clearActiveOwnerClaim(this.taskId || eventTaskId)
+      this.guidanceKind = ""
+      this.taskId = ""
+      this.listeningStartedAt = 0
+      this.applyCaptureFailure(error, { phase: "capture" })
+    },
+    handleBridgeDisconnect(error: any = {}) {
+      clearGuidanceTimer()
+      clearFallbackTimeoutTimer()
+      this.connected = false
+      this.guidanceKind = ""
+      if (this.helperUpdating) return
+      if (this.isListening || this.status === "ensuring") {
+        clearActiveOwnerClaim(this.taskId)
+        this.taskId = ""
+        this.listeningStartedAt = 0
+        this.applyCaptureFailure(error ?? { code: "helper_disconnected", phase: "helper" }, { phase: "helper" })
+      } else if (this.status === "ready") {
+        this.setStatus("idle")
+      }
+    },
+    applyCaptureFailure(error: unknown, fallback: { phase?: "connect" | "helper" | "prepare" | "capture" | "import"; code?: string } = {}) {
+      clearGuidanceTimer()
+      clearFallbackTimeoutTimer()
+      this.guidanceKind = ""
+      this.listeningStartedAt = 0
+      this.previewError = null
+      const normalized = normalizeScannerFailure(error, {
+        phase: fallback.phase ?? "capture",
+        code: fallback.code,
+      })
+      this.failure = normalized
+      this.statusMessage = normalized.message
+      this.setStatus("error")
+      return normalized
+    },
+    resetCompletedOrFailedState() {
+      if (this.isActive || this.status === "preview") return
+      if (this.status === "done" || this.status === "error") {
+        clearActiveOwnerClaim(this.taskId || this.pendingReceipt?.captureTaskId || "")
+        this.taskId = ""
+        this.pendingSnapshot = null
+        this.pendingReceipt = null
+        this.pendingIntegrity = null
+        this.lastIntegrity = null
+        this.previewPlan = null
+        this.previewError = null
+        this.targetOwnerId = ""
+        this.targetOwnerLabel = ""
+        this.targetOwnerManuallySelected = false
+        this.failure = null
+        this.statusMessage = ""
+        this.lastEngineDetail = ""
+        this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
+      }
+    },
+    resetForNewCapture() {
+      if (this.isActive) return
+      clearActiveOwnerClaim(this.taskId || this.pendingReceipt?.captureTaskId || "")
+      this.taskId = ""
+      this.pendingSnapshot = null
+      this.pendingReceipt = null
+      this.pendingIntegrity = null
+      this.lastIntegrity = null
+      this.previewPlan = null
+      this.previewError = null
+      this.targetOwnerId = ""
+      this.targetOwnerLabel = ""
+      this.targetOwnerManuallySelected = false
+      this.lastImportSummary = null
+      this.failure = null
+      this.statusMessage = ""
+      this.lastEngineDetail = ""
+      this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
+    },
+    buildDiagnosticSummary(): string {
+      const engineVer = String(
+        this.captureState?.engineVersion
+        ?? this.captureState?.installedVersion
+        ?? "",
+      ).trim()
+      const windowsBuild = Number(this.captureState?.windowsBuild ?? 0)
+      const backend = String(
+        this.lastBackend
+        || this.captureState?.activeTask?.backend
+        || "",
+      ).trim()
+      const lines = [
+        "ZZZ Calculator 抓包诊断信息",
+        `时间: ${new Date().toISOString()}`,
+        `助手版本: ${this.helperVersion || "未连接"} (协议 v${this.protocolVersion || 0})`,
+        `抓包组件: ${engineVer || "未安装"} (清单状态: ${this.manifestStatus})`,
+        ...(Number.isFinite(windowsBuild) && windowsBuild > 0 ? [`系统版本: Windows Build ${windowsBuild}`] : []),
+        ...(backend ? [`抓包后端: ${backend}`] : []),
+        `当前状态: ${this.status}${this.lastPhase ? ` / ${this.lastPhase}` : ""}`,
+        `流量状态: immediateTraffic=${this.immediateTraffic ? "是" : "否"}, packetCount=${this.packetCount}`,
+      ]
+      if (this.externalCaptureTaskId) {
+        lines.push(`外部标签页任务: ${this.externalCaptureTaskId}`)
+      }
+      if (this.lastEngineDetail) {
+        lines.push(`引擎状态详情: ${this.lastEngineDetail}`)
+      }
+      const diagIntegrity = this.pendingIntegrity ?? this.lastIntegrity
+      if (diagIntegrity) {
+        lines.push(
+          `抓包完整度: complete=${diagIntegrity.complete ? "是" : "否"}, missed=${diagIntegrity.missedPackets ?? 0}, kcpGaps=${diagIntegrity.kcpGapsSkipped ?? 0}, timeout=${diagIntegrity.settledByTimeout ? "是" : "否"}`,
+        )
+      }
+      if (this.failure) {
+        lines.push(`错误代码: ${this.failure.code}`)
+        if (this.failure.diagnosticId) {
+          lines.push(`诊断编号: ${this.failure.diagnosticId}`)
+        }
+        lines.push(`错误说明: ${this.failure.title} - ${this.failure.message}`)
+        const rawMessage = typeof this.failure.details?.rawMessage === "string"
+          ? this.failure.details.rawMessage
+          : ""
+        if (rawMessage) {
+          lines.push(`原始详情: ${rawMessage}`)
+        }
+      }
+      return lines.join("\n")
+    },
+    async handleCaptureSnapshot(event: any = {}, options: { forcePreview?: boolean } = {}) {
+      const eventTaskId = String(event?.captureTaskId ?? event?.taskId ?? this.taskId ?? "").trim()
+      if (!options.forcePreview && eventTaskId && isTaskOwnedByAnotherTab(eventTaskId)) {
+        if (TERMINAL_CAPTURE_PHASES.has(String(event?.phase ?? "").trim()) && this.externalCaptureTaskId === eventTaskId) {
+          this.externalCaptureTaskId = ""
+        }
+        return
+      }
+      if (this.taskId && eventTaskId && eventTaskId !== this.taskId) {
+        return
+      }
+      const rawSnapshot = event?.snapshot ?? event?.payload ?? (event?.format === "zzz-calculator-account-snapshot" ? event : null)
+      if (!rawSnapshot) {
+        clearActiveOwnerClaim(eventTaskId || this.taskId)
+        this.taskId = ""
+        this.applyCaptureFailure({
+          code: "scan_result_invalid",
+          phase: "capture",
+          message: "抓包返回了空的账号快照数据。",
+        }, { phase: "capture" })
+        return
+      }
+
+      this.receivedFirstList = true
+      clearGuidanceTimer()
+      clearFallbackTimeoutTimer()
+      this.guidanceKind = ""
+      this.listeningStartedAt = 0
+
+      let normalizedSnapshot: any
+      try {
+        normalizedSnapshot = ensurePacketCaptureSource(rawSnapshot)
+      } catch (error) {
+        clearActiveOwnerClaim(eventTaskId || this.taskId)
+        this.taskId = ""
+        this.applyCaptureFailure(error, { phase: "capture" })
+        return
+      }
+
+      const rawSeq = event?.snapshotSeq ?? event?.seq
+      const snapshotSeq = Number.isInteger(Number(rawSeq)) && Number(rawSeq) >= 0
+        ? Number(rawSeq)
+        : this.lastSnapshotSeq + 1
+      this.lastSnapshotSeq = Math.max(this.lastSnapshotSeq, snapshotSeq)
+
+      const rawSha = String(event?.snapshotSha256 ?? event?.sha256 ?? "").trim().toLowerCase()
+      const snapshotSha256 = rawSha || await computeSnapshotSha256(normalizedSnapshot)
+      const receipt: PacketCaptureReceiptInput = {
+        captureTaskId: eventTaskId || `capture-${Date.now()}`,
+        snapshotSeq,
+        snapshotSha256,
+        exportedAt: normalizedSnapshot.exportedAt ?? null,
+      }
+
+      const integrity = normalizeCaptureIntegrity(event?.integrity) ?? this.lastIntegrity
+      const entry: PendingCaptureSnapshotEntry = {
+        payload: normalizedSnapshot,
+        receipt,
+        integrity,
+        receivedAt: new Date().toISOString(),
+      }
+
+      if (this.mode === "live" && this.isListening && !options.forcePreview) {
+        this.setStatus("live")
+        this.enqueueLiveSnapshot(entry)
+        return
+      }
+
+      this.pendingSnapshot = normalizedSnapshot
+      this.pendingReceipt = receipt
+      this.pendingIntegrity = integrity
+      this.previewError = null
+      this.taskId = ""
+      await this.buildPreviewPlan()
+    },
+    async buildPreviewPlan() {
+      if (!this.pendingSnapshot) return
+      const catalogStore = useCatalogStore()
+      const accountStore = useAccountStore()
+      if (!catalogStore.catalog) {
+        await catalogStore.load()
+      }
+      const targetOwnerId = this.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
+      const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
+      this.failure = null
+      this.previewError = null
+      try {
+        const plan = await planAccountSnapshotImport({
+          input: this.pendingSnapshot,
+          catalog: catalogStore.catalog,
+          ownerId: targetOwnerId,
+          selectedAgentIds: this.scope === "discs_only" ? [] : null,
+          includeDriveDiscs: true,
+          removeMissing: allowRemoveMissing,
+          requireCurrentOwner: false,
+          captureReceipt: this.pendingReceipt,
+        })
+        this.previewPlan = plan
+        this.previewError = null
+        this.statusMessage = plan?.idempotentReplay
+          ? "这份数据之前已导入过，点击确认不会重复写入。"
+          : "数据已读取完成，核对下方内容后点击确认导入。"
+        this.setStatus("preview")
+      } catch (error) {
+        this.previewPlan = null
+        const normalized = normalizeScannerFailure({
+          code: (error as any)?.code || "capture_import_failed",
+          phase: "import",
+          message: error instanceof Error ? error.message : String(error),
+        }, { phase: "import", code: "capture_import_failed" })
+        if (this.pendingSnapshot) {
+          this.previewError = normalized
+          this.failure = null
+          this.statusMessage = normalized.message
+          this.setStatus("preview")
+        } else {
+          this.applyCaptureFailure(normalized, { phase: "import", code: "capture_import_failed" })
+        }
+      }
+    },
+    persistPreferences() {
+      savePreferences({
+        mode: this.mode,
+        scope: this.scope,
+        overwriteMode: this.overwriteMode,
+      })
+    },
+    updateMode(mode: PacketCaptureMode) {
+      this.mode = mode
+      this.persistPreferences()
+    },
+    async updateScope(scope: PacketCaptureScope) {
+      this.scope = scope
+      this.persistPreferences()
+      if (this.status === "preview" && this.pendingSnapshot) {
+        await this.buildPreviewPlan()
+      }
+    },
+    async updateOverwriteMode(overwriteMode: PacketCaptureOverwriteMode) {
+      this.overwriteMode = overwriteMode
+      this.persistPreferences()
+      if (this.status === "preview" && this.pendingSnapshot) {
+        await this.buildPreviewPlan()
+      }
+    },
+    async updatePreviewTargetOwner(ownerId: string) {
+      const nextOwnerId = String(ownerId ?? "").trim()
+      if (!nextOwnerId) return
+      const accountStore = useAccountStore()
+      const nextLabel = accountStore.ownerLabelById(nextOwnerId) ?? nextOwnerId
+      if (this.targetOwnerId === nextOwnerId && this.targetOwnerManuallySelected && this.previewPlan && !this.previewError) {
+        this.targetOwnerLabel = nextLabel
+        return
+      }
+      this.targetOwnerId = nextOwnerId
+      this.targetOwnerLabel = nextLabel
+      this.targetOwnerManuallySelected = true
+      if (this.status === "preview" && this.pendingSnapshot) {
+        await this.buildPreviewPlan()
+      }
+    },
+    async reconcileDeletedTargetOwner() {
+      if (this.status !== "preview" || !this.targetOwnerId) return
+      const accountStore = useAccountStore()
+      const owners = accountStore.owners ?? []
+      if (owners.length === 0) return
+      const exists = owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
+      if (exists) return
+      const fallbackId = String(accountStore.currentOwnerId ?? owners[0]?.id ?? "default")
+      this.targetOwnerId = fallbackId
+      this.targetOwnerLabel = String(accountStore.ownerLabelById(fallbackId) ?? fallbackId)
+      this.targetOwnerManuallySelected = false
+      if (this.pendingSnapshot) {
+        await this.buildPreviewPlan()
+      }
+    },
+    async confirmPreviewImport() {
+      if (!this.previewPlan || this.status === "importing") return null
+      if (this.previewAccountSwitchedBlocked) {
+        this.applyCaptureFailure({
+          code: "CURRENT_OWNER_MISMATCH",
+          phase: "import",
+          message: `当前账号已切换，请先切回目标账号「${this.targetOwnerLabel || this.targetOwnerId}」或在上方重新选择导入账号。`,
+        }, { phase: "import", code: "capture_import_failed" })
+        return null
+      }
+
+      let plan = this.previewPlan
+      const receipt = this.pendingReceipt
+      const wEngineCount = countWEngines(this.pendingSnapshot)
+      const accountStore = useAccountStore()
+      const needsOwnerSwitch = Boolean(
+        this.targetOwnerManuallySelected
+        && this.targetOwnerId
+        && this.targetOwnerId !== String(accountStore.currentOwnerId ?? ""),
+      )
+      this.failure = null
+      this.previewError = null
+      this.setStatus("importing")
+      this.statusMessage = needsOwnerSwitch ? "正在切换目标账号并保存到本地…" : "正在保存到本地账号…"
+      try {
+        if (needsOwnerSwitch) {
+          const targetExists = (accountStore.owners ?? []).length === 0
+            || accountStore.owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
+          if (!targetExists) {
+            throw Object.assign(
+              new Error("选定的目标账号不存在或已被删除，请重新选择账号后再试。"),
+              { code: "TARGET_OWNER_MISSING" },
+            )
+          }
+          await accountStore.switchTo(this.targetOwnerId)
+          if (this.pendingSnapshot) {
+            const catalogStore = useCatalogStore()
+            if (!catalogStore.catalog) {
+              await catalogStore.load()
+            }
+            const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
+            plan = await planAccountSnapshotImport({
+              input: this.pendingSnapshot,
+              catalog: catalogStore.catalog,
+              ownerId: this.targetOwnerId,
+              selectedAgentIds: this.scope === "discs_only" ? [] : null,
+              includeDriveDiscs: true,
+              removeMissing: allowRemoveMissing,
+              requireCurrentOwner: true,
+              captureReceipt: receipt,
+            })
+            this.previewPlan = plan
+          }
+        }
+        const committed = await applyAccountSnapshotImportPlan(plan, {
+          requireCurrentOwner: true,
+          captureReceipt: receipt,
+        })
+        const discSummary = plan.preview?.driveDiscs?.summary ?? { added: 0, updated: 0, skipped: 0, removed: 0 }
+        const agentPreviews = Array.isArray(plan.preview?.agents) ? plan.preview.agents : []
+        const changedAgentCount = agentPreviews.filter((item: any) => item.hasChanges).length
+        const isNoopOrIdempotent = Boolean(committed?.idempotent || committed?.isNoop)
+        this.lastImportSummary = {
+          added: isNoopOrIdempotent ? 0 : Number(discSummary.added ?? 0),
+          updated: isNoopOrIdempotent ? 0 : Number(discSummary.updated ?? 0),
+          skipped: Number(discSummary.skipped ?? 0),
+          removed: isNoopOrIdempotent ? 0 : Number(discSummary.removed ?? 0),
+          agentCount: agentPreviews.length,
+          changedAgentCount: isNoopOrIdempotent ? 0 : changedAgentCount,
+          wEngineCount,
+          idempotent: Boolean(committed?.idempotent),
+          isNoop: Boolean(committed?.isNoop),
+          importedAt: new Date().toISOString(),
+        }
+        this.lastConsumedSnapshotKey = snapshotConsumptionKey(receipt)
+        clearActiveOwnerClaim(receipt?.captureTaskId ?? "")
+        this.previewPlan = null
+        this.previewError = null
+        this.pendingSnapshot = null
+        this.pendingReceipt = null
+        this.pendingIntegrity = null
+        this.targetOwnerManuallySelected = false
+
+        await this.refreshStoresAfterCommit()
+        this.statusMessage = committed?.idempotent
+          ? "该结果已导入过，未重复写入。"
+          : committed?.isNoop
+            ? "当前账号数据已是最新，无需更改。"
+            : `导入完成：新增 ${discSummary.added ?? 0}、更新 ${discSummary.updated ?? 0}、移除 ${discSummary.removed ?? 0}`
+        this.lastImportCompletedSeq += 1
+        this.setStatus("done")
+        return committed
+      } catch (error) {
+        this.applyCaptureFailure({
+          code: (error as any)?.code || "capture_import_failed",
+          phase: "import",
+          message: error instanceof Error ? error.message : String(error),
+        }, { phase: "import", code: "capture_import_failed" })
+        return null
+      }
+    },
+    discardPreview() {
+      this.lastConsumedSnapshotKey = snapshotConsumptionKey(this.pendingReceipt)
+      clearActiveOwnerClaim(this.pendingReceipt?.captureTaskId ?? "")
+      this.previewPlan = null
+      this.previewError = null
+      this.pendingSnapshot = null
+      this.pendingReceipt = null
+      this.pendingIntegrity = null
+      this.targetOwnerId = ""
+      this.targetOwnerLabel = ""
+      this.targetOwnerManuallySelected = false
+      this.failure = null
+      this.statusMessage = "已取消本次导入。"
+      this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
+    },
+    enqueueLiveSnapshot(entry: PendingCaptureSnapshotEntry) {
+      liveQueue.push(entry)
+      if (!liveQueueRunning) {
+        void this.drainLiveQueue()
+      }
+    },
+    async drainLiveQueue() {
+      if (liveQueueRunning) return
+      liveQueueRunning = true
+      try {
+        while (liveQueue.length > 0 && this.status === "live") {
+          const next = liveQueue.shift()!
+          await this.processLiveSnapshotEntry(next)
+        }
+      } finally {
+        liveQueueRunning = false
+      }
+    },
+    async processLiveSnapshotEntry(entry: PendingCaptureSnapshotEntry) {
+      if (this.accountSwitchedAway) {
+        this.liveLastError = `当前账号已切换，实时同步已暂停写入目标账号「${this.targetOwnerLabel || this.targetOwnerId}」。请切回原账号或停止实时同步。`
+        return
+      }
+      const catalogStore = useCatalogStore()
+      if (!catalogStore.catalog) {
+        await catalogStore.load()
+      }
+      try {
+        const allowLiveRemoveMissing = !isIntegrityIncomplete(entry.integrity) && this.overwriteMode === "overwrite"
+        const plan = await planAccountSnapshotImport({
+          input: entry.payload,
+          catalog: catalogStore.catalog,
+          ownerId: this.targetOwnerId,
+          selectedAgentIds: this.scope === "discs_only" ? [] : null,
+          includeDriveDiscs: true,
+          removeMissing: allowLiveRemoveMissing,
+          requireCurrentOwner: true,
+          captureReceipt: entry.receipt,
+        })
+        const committed = await applyAccountSnapshotImportPlan(plan, {
+          requireCurrentOwner: true,
+          captureReceipt: entry.receipt,
+        })
+        const discSummary = plan.preview?.driveDiscs?.summary ?? { added: 0, updated: 0, skipped: 0, removed: 0 }
+        const agentPreviews = Array.isArray(plan.preview?.agents) ? plan.preview.agents : []
+        this.liveLastError = ""
+        this.liveSyncCount += 1
+        this.lastSyncedAt = entry.receivedAt
+        this.lastImportSummary = {
+          added: Number(discSummary.added ?? 0),
+          updated: Number(discSummary.updated ?? 0),
+          skipped: Number(discSummary.skipped ?? 0),
+          removed: Number(discSummary.removed ?? 0),
+          agentCount: agentPreviews.length,
+          changedAgentCount: agentPreviews.filter((item: any) => item.hasChanges).length,
+          wEngineCount: countWEngines(entry.payload),
+          idempotent: Boolean(committed?.idempotent),
+          isNoop: Boolean(committed?.isNoop),
+          importedAt: entry.receivedAt,
+        }
+        if (!committed?.isNoop) {
+          await this.refreshStoresAfterCommit()
+        }
+      } catch (error) {
+        this.liveLastError = error instanceof Error ? error.message : String(error)
+      }
+    },
+    async refreshStoresAfterCommit() {
+      try {
+        const inventoryStore = useInventoryStore()
+        const accountStore = useAccountStore()
+        const catalogStore = useCatalogStore()
+        const buildStore = useBuildStore()
+        await Promise.all([inventoryStore.load(), accountStore.load()])
+        if (catalogStore.catalog && catalogStore.meta) {
+          buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
+        }
+      } catch {
+        // Data is already persisted atomically; UI refresh error must not report import failure.
+      }
+    },
+    resetForTest() {
+      clearGuidanceTimer()
+      clearFallbackTimeoutTimer()
+      clearHelperUpgradeTimers()
+      liveQueue = []
+      liveQueueRunning = false
+      clearSavedPreferences()
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY)
+        }
+      } catch {
+        // Ignore storage errors in test cleanup.
+      }
+      const inventoryStore = useInventoryStore()
+      setPacketCaptureActiveForBridge(inventoryStore.ensureScannerBridge(), false)
+      this.$reset()
+      this.isWindowsPlatform = detectWindowsPlatform()
+    },
+  },
+})

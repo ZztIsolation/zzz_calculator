@@ -164,10 +164,16 @@ function inventoryFixture() {
     }
 }
 
-function localStorageFixture(store) {
+function localStorageFixture(store, defaultAgentId = "") {
     return {
         "zzz-calculator.userStore.v1": JSON.stringify({ ...store, fallbackSentinel: "keep" }),
         "zzz-calculator.currentAccount.v1": "default",
+        ...(defaultAgentId ? {
+            "zzz-calculator.webapp.defaultAgentApplied.v1": JSON.stringify({
+                version: 1,
+                byOwner: { default: defaultAgentId },
+            }),
+        } : {}),
         "zzz-calculator.homeSelection.v1": JSON.stringify({
             version: 2,
             currentOwnerId: "default",
@@ -450,7 +456,7 @@ function assertCanonicalSetMigration(store) {
         assert.deepEqual(byId.get(id)?.canonicalSetName, { zhCN: "谶羽之誓" })
     }
     assert.equal(byId.get("cicd-thorn-disc")?.setId, "zzz_wiki_2121")
-    assert.deepEqual(byId.get("cicd-thorn-disc")?.canonicalSetName, { zhCN: "棘刺玫瑰" })
+    assert.deepEqual(byId.get("cicd-thorn-disc")?.canonicalSetName, { zhCN: "荆棘玫瑰" })
     assert.equal(byId.get("cicd-unknown-disc")?.setId, "scanner-set-future")
     assert.equal(byId.get("cicd-unknown-disc")?.canonicalSetName, undefined)
     assert.equal(byId.get("cicd-custom-disc")?.setId, "custom-set-preserve")
@@ -538,7 +544,7 @@ async function inspectCandidateCatalog(page) {
         const catalog = await response.json()
         const sets = Array.isArray(catalog.driveDiscSets) ? catalog.driveDiscSets : []
         const checked = []
-        for (const [id, name] of [["zzz_wiki_2116", "谶羽之誓"], ["zzz_wiki_2121", "棘刺玫瑰"]]) {
+        for (const [id, name] of [["zzz_wiki_2116", "谶羽之誓"], ["zzz_wiki_2121", "荆棘玫瑰"]]) {
             const set = sets.find(item => item?.id === id)
             if (!set || set?.name?.zhCN !== name || !set?.images?.icon) {
                 throw new Error(`Catalog set ${id} is incomplete`)
@@ -785,8 +791,12 @@ async function main() {
         const pageErrors = []
         page.on("pageerror", error => pageErrors.push(error.stack || error.message))
 
+        const candidateAgentsRaw = JSON.parse(await readFile(path.join(options.candidateDir, "data", "agents.json"), "utf8"))
+        const candidateDefaultAgentId = typeof candidateAgentsRaw?.defaultAgentId === "string"
+            ? candidateAgentsRaw.defaultAgentId.trim()
+            : ""
         const initialStore = inventoryFixture()
-        const initialLocalStorage = localStorageFixture(initialStore)
+        const initialLocalStorage = localStorageFixture(initialStore, candidateDefaultAgentId)
         const storageKeys = Object.keys(initialLocalStorage)
         await seedBrowserStorage(page, initialStore, initialLocalStorage)
 

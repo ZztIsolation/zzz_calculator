@@ -187,17 +187,17 @@ for (const { target, path } of storedTargets) {
         }
     }
 }
-assert.equal(moveCount, 277)
-assert.equal(rowCount, 674)
+assert.equal(moveCount, 305)
+assert.equal(rowCount, 749)
 assert.deepEqual(Object.fromEntries(skillTagCounts), {
-    dashAttack: 25,
-    assistAttack: 44,
-    exSpecial: 37,
+    dashAttack: 28,
+    assistAttack: 49,
+    exSpecial: 43,
     fireSuppression: 3,
-    dodgeCounter: 21,
+    dodgeCounter: 23,
 })
 // Field Buff imports add skill-scoped targets; keep the catalog total explicit.
-const expectedTargetCount = 129
+const expectedTargetCount = 142
 assert.equal(storedTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, storedTargets))
 
 // Check diagnostic output using an in-memory omission, without changing catalog data.
@@ -206,7 +206,7 @@ const incompleteTargets = storedTargets.slice(1)
 assert.throws(
     () => assert.equal(incompleteTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, incompleteTargets)),
     error => error.code === "ERR_ASSERTION"
-        && error.message.includes("expected 129, actual 128")
+        && error.message.includes(`expected ${expectedTargetCount}, actual ${expectedTargetCount - 1}`)
         && error.message.includes("data/agents.json:")
         && error.message.includes("data/combat_buffs.json:")
         && error.message.includes(`${omittedTarget.ownerId}:`),
@@ -226,7 +226,7 @@ const zhishuangTargets = combatBuffCatalog.fieldBuffs
 assert.equal(zhishuangTargets.length, 6)
 assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, chainSource)).length, 2)
 assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, exSpecialSource)).length, 2)
-assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, normalSpecialSource)).length, 2)
+assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, normalSpecialSource)).length, 0)
 const bingxiTargets = combatBuffCatalog.fieldBuffs
     .find(buff => buff.id === "field.critical_assault.v3_1.p3.bingxi")
     .effects.flatMap(effect => effect.target?.skillTargets ?? [])

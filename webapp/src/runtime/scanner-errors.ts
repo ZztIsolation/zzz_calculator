@@ -1,4 +1,4 @@
-export type ScannerFailurePhase = "connect" | "helper" | "prepare" | "scan" | "import"
+export type ScannerFailurePhase = "connect" | "helper" | "prepare" | "scan" | "capture" | "import"
 export type ScannerFailureSeverity = "error" | "warning"
 
 export type ScannerFailureAction = {
@@ -29,6 +29,19 @@ const retryPrepare = [
 const retryScan = [
   { kind: "retry_scan", label: "重新扫描" },
   { kind: "open_logs", label: "打开日志" },
+]
+const retryCapture = [
+  { kind: "retry_capture", label: "重试抓包" },
+  { kind: "switch_to_ocr", label: "切换到屏幕扫描（OCR）" },
+]
+const repairCapture = [
+  { kind: "repair_capture", label: "重新下载并修复组件" },
+  { kind: "switch_to_ocr", label: "切换到屏幕扫描（OCR）" },
+  { kind: "open_logs", label: "打开日志" },
+]
+const switchToOcr = [
+  { kind: "switch_to_ocr", label: "切换到屏幕扫描（OCR）" },
+  { kind: "retry_capture", label: "重试抓包" },
 ]
 const startupDiagnostics = [
   { kind: "copy_diagnostics", label: "复制问题信息" },
@@ -166,11 +179,76 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
     { kind: "retry_import", label: "重试导入" },
     { kind: "copy_diagnostics", label: "复制诊断信息" },
   ]),
+  uac_rejected: failure("capture", "已取消管理员授权", "抓包读取需要 Windows 管理员权限来读取登录数据包，你取消了系统授权。", "请重新点击开始抓包并在弹出的系统窗口中点「是」，或改用无需权限的屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  pktmon_busy: failure("capture", "系统网络监听正被占用", "另一个抓包工具或上次未正常退出的进程正在占用系统监听通道。", "请先关闭其他抓包工具或重启本机助手后再试；也可以直接使用屏幕扫描（OCR）。", retryCapture),
+  permission_denied: failure("capture", "缺少管理员权限", "未能获得读取本机网络数据所需的管理员权限。", "请在弹出的系统授权窗口中点「是」，或检查安全软件拦截；也可以改用屏幕扫描（OCR）。", retryCapture),
+  unsupported_version: failure("capture", "当前游戏版本暂未适配抓包", "游戏刚更新了版本，抓包规则尚未同步适配。", "请等待适配更新，期间可直接使用屏幕扫描（OCR）读取驱动盘。", switchToOcr),
+  seed_not_found: failure("capture", "未检测到登录数据", "已监听到游戏网络通信，但没有捕获到登录时的初始数据。", "请退回游戏登录页重新点击进入游戏，或重启游戏客户端后再试。", retryCapture),
+  lease_expired: failure("capture", "抓包已自动停止", "后台监听已超过有效时间，系统已自动停止并释放监听。", "如需继续读取，请重新点击开始抓包。", retryCapture, { severity: "warning" }),
+  capture_busy: failure("capture", "抓包任务正在运行", "当前已有正在进行中的抓包任务。", "请等待当前任务完成，或先点击「取消抓包」后再试。", [{ kind: "open_logs", label: "打开日志" }], { severity: "warning" }),
+  scanner_busy: failure("capture", "屏幕扫描（OCR）正在运行", "屏幕扫描进行期间无法同时启动抓包。", "请等待当前扫描完成，或先停止扫描后再启动抓包。", switchToOcr, { severity: "warning" }),
+  capture_unsupported: failure("helper", "当前本机助手版本过低", "当前助手版本暂不支持抓包读取。", "请将助手升级到 1.4.0 或更高版本；升级前可继续使用屏幕扫描（OCR）。", [
+    { kind: "update_helper", label: "升级到助手 1.4.0" },
+    { kind: "switch_to_ocr", label: "先用屏幕扫描（OCR）" },
+  ], { severity: "warning" }),
+  capture_not_ready: failure("prepare", "抓包组件尚未准备就绪", "本机助手尚未完成抓包组件校验或初始化。", "请重试抓包以自动检查并准备组件，或切换到屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  capture_prepare_timeout: failure("prepare", "抓包组件准备超时", "抓包组件在 15 分钟内未能完成下载或安装。", "请检查网络或安全软件后重试，也可以先切换到屏幕扫描（OCR）。", repairCapture),
+  capture_prepare_stalled: failure("prepare", "抓包组件准备无进展", "抓包组件下载过程连续 90 秒没有进展。", "请检查网络连接后重试或修复组件，也可以先切换到屏幕扫描（OCR）。", repairCapture),
+  capture_start_timeout: failure("capture", "启动抓包超时", "等待启动抓包超过规定时间，可能是系统管理员授权窗口被遮挡在后台。", "请查看电脑底部任务栏是否有闪烁的盾牌图标，点击允许后重试；若持续无响应请重启本机助手。", retryCapture),
+  capture_stop_timeout: failure("capture", "停止抓包超时", "发送停止请求后 15 秒内未收到本机助手回复。", "请重新连接助手，或在系统托盘中重启助手以确保监听已停止。", retryConnect),
+  capture_client_timeout: failure("capture", "抓包等待超时", "监听超过 3 分钟仍未收到游戏背包数据，已自动停止。", "请确认进入游戏时已完成登录（若已在街区需退回登录页重进）；如开启了网易 UU / 雷神 / 奇游等加速器（进程代理模式）或 VPN/TUN，请临时关闭后重试，也可以直接使用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  capture_timeout: failure("capture", "抓包等待超时", "监听超过 3 分钟仍未检测到游戏进入街区，已自动停止。", "请先点击开始抓包，再打开游戏并点击进入街区；如开启了网易 UU / 雷神 / 奇游等加速器（进程代理模式）或 VPN/TUN，部分模式会遮蔽游戏端口流量，可临时关闭加速后重试，或直接使用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  in_town_timeout: failure("capture", "未检测到重新登录", "检测到游戏一直在街区内，等待期间未退回登录页重新进入，已自动停止。", "请点击重试抓包，并在游戏内按 ESC 菜单 → 返回登录页 → 重新点击进入游戏。", retryCapture, { severity: "warning" }),
+  capture_manifest_unreachable: failure("prepare", "无法获取抓包组件信息", "本机助手无法下载抓包组件清单。", "请检查网络或代理设置后重试，也可以先使用屏幕扫描（OCR）。", retryCapture),
+  capture_manifest_invalid: failure("prepare", "抓包组件信息无效", "下载到的抓包组件清单格式或版本字段不合法。", "请稍后重试或升级本机助手；也可以先使用屏幕扫描（OCR）。", retryCapture),
+  capture_manifest_not_ready: failure("prepare", "抓包功能暂未开放", "当前抓包组件清单尚未开放下载或正在维护。", "请稍后再试，期间可直接切换到屏幕扫描（OCR）。", switchToOcr, { severity: "warning" }),
+  capture_download_failed: failure("prepare", "抓包组件下载失败", "无法下载抓包组件安装包。", "请检查网络连接后重试，也可以先使用屏幕扫描（OCR）。", repairCapture),
+  capture_package_corrupt: failure("prepare", "抓包组件校验失败", "下载的抓包组件不完整或已损坏。", "请点击重新下载并修复组件；如果问题持续，请切换到屏幕扫描（OCR）。", repairCapture),
+  capture_datamine_corrupt: failure("prepare", "抓包规则文件校验失败", "下载的游戏协议规则文件校验未通过。", "请点击重新下载并修复组件；如果问题持续，请切换到屏幕扫描（OCR）。", repairCapture),
+  capture_install_failed: failure("prepare", "抓包组件安装失败", "本机助手无法完成抓包组件的解压或安装。", "请点击重新下载并修复组件；若仍失败请检查安全软件拦截或切换屏幕扫描（OCR）。", repairCapture),
+  capture_install_access_denied: failure("prepare", "没有权限安装抓包组件", "系统或安全软件拒绝写入抓包组件目录。", "请检查安全软件与受控文件夹访问设置后重试修复，或切换屏幕扫描（OCR）。", repairCapture),
+  capture_not_installed: failure("prepare", "抓包组件尚未安装", "未找到已安装的抓包组件文件。", "请点击重新下载并修复组件以完成安装，或切换屏幕扫描（OCR）。", repairCapture),
+  capture_manifest_updating: failure("prepare", "抓包功能正在适配新版本", "当前正在适配游戏最新协议，抓包读取暂时不可用。", "请稍后再试，期间可直接切换到屏幕扫描（OCR）或使用 Enka / JSON 导入。", switchToOcr, { severity: "warning" }),
+  capture_engine_start_failed: failure("capture", "抓包程序启动失败", "本机助手未能成功启动抓包程序。", "请重试并在弹出的管理员授权窗口中点「是」；若仍失败请检查安全软件或切换屏幕扫描（OCR）。", retryCapture),
+  capture_engine_stopping: failure("capture", "上一个抓包引擎正在退出", "上一个抓包进程仍在释放 Windows 系统网络监听，请稍候几秒后再试。", "通常 3~15 秒内会自动完成释放；如长时间未释放，可重启本机助手或改用屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),
+  capture_engine_blocked_by_av: failure("capture", "抓包程序可能被安全软件拦截", "Windows Defender 或第三方安全软件（如 360、火绒等）阻止了未签名的提权抓包程序运行。", "可在安全软件中查看拦截记录并将抓包组件加入白名单后重试，或直接改用无需管理员权限的屏幕扫描（OCR）。", [
+    { kind: "switch_to_ocr", label: "切换到屏幕扫描（OCR）" },
+    { kind: "retry_capture", label: "放行后重试抓包" },
+    { kind: "open_logs", label: "打开日志" },
+  ]),
+  capture_engine_failed: failure("capture", "抓包读取失败", "抓包程序未能成功读取游戏数据。", "请重试抓包；如果问题持续，请复制诊断信息反馈或改用屏幕扫描（OCR）。", retryCapture),
+  capture_engine_exited: failure("capture", "抓包进程意外退出", "抓包程序在读取完成前意外退出了。", "请检查安全软件是否有拦截提示并重试；持续发生时可改用屏幕扫描（OCR）。", retryCapture),
+  helper_update_required: failure("helper", "需要升级本机助手", "当前抓包组件要求更新版本的本机助手。", "请升级到最新版助手后再使用抓包；升级前可先使用屏幕扫描（OCR）。", [
+    { kind: "update_helper", label: "升级本机助手" },
+    { kind: "switch_to_ocr", label: "先用屏幕扫描（OCR）" },
+  ], { retryable: false, severity: "warning" }),
+  capture_import_failed: failure("import", "保存抓包数据失败", "游戏数据已读取成功，但保存到当前账号时发生错误。", "请确认未切换目标账号后重试导入，或复制诊断信息反馈。", [
+    { kind: "retry_import", label: "重试导入" },
+    { kind: "open_logs", label: "打开日志" },
+  ]),
+  drive_disc_storage_quota_exceeded: failure("import", "浏览器本地存储空间不足", "浏览器本地存储配额已满，无法保存本次导入的数据。", "请清理浏览器站点数据或导出备份后删除部分历史账号，再重试导入。", [
+    { kind: "open_logs", label: "打开日志" },
+    { kind: "copy_diagnostics", label: "复制诊断信息" },
+  ], { retryable: false }),
+  packet_capture_stale_snapshot: failure("import", "抓包数据已过期", "这份抓包快照的生成时间早于当前账号已导入的记录，已阻止覆盖写入。", "请重新进游戏抓取最新数据，或切换为「保留旧盘，只补新盘」模式导入。", retryCapture, { severity: "warning" }),
+  packet_capture_empty_overwrite_rejected: failure("import", "已阻止空背包覆盖清空", "本次抓包未读取到任何驱动盘，已拦截「与游戏背包保持一致」覆盖模式以保护现有仓库。", "请重新退回登录页抓包，或改用「保留旧盘，只补新盘」安全导入。", retryCapture, { severity: "warning" }),
+  capture_receipt_digest_mismatch: failure("import", "抓包收据校验不一致", "同一抓包序号收到内容摘要不一致的快照，已停止写入以防数据错乱。", "请重新抓包后再确认导入；如持续出现请复制诊断信息反馈。", [
+    { kind: "retry_capture", label: "重新抓包" },
+    { kind: "copy_diagnostics", label: "复制诊断信息" },
+  ]),
+  target_owner_missing: failure("import", "目标账号不存在", "选定的导入目标账号已被删除或不再可用。", "请重新选择有效的目标账号后再导入。", [
+    { kind: "retry_capture", label: "重新抓包" },
+  ]),
+  current_owner_mismatch: failure("import", "当前账号已切换", "当前激活的计算器账号与本次抓包锁定的目标账号不一致，已暂停写入。", "请切回原目标账号，或在预览顶部重新选择目标账号后再重试导入。", [
+    { kind: "retry_import", label: "重试导入" },
+    { kind: "copy_diagnostics", label: "复制诊断信息" },
+  ], { severity: "warning" }),
 }
 
 const allowedActionKinds = new Set([
   "retry_connect", "download_helper", "update_helper", "retry", "repair", "restart_elevated",
   "retry_scan", "open_logs", "copy_diagnostics", "retry_import", "import_partial",
+  "retry_capture", "repair_capture", "switch_to_ocr",
 ])
 
 function hasChinese(value: unknown) {
@@ -180,12 +258,13 @@ function hasChinese(value: unknown) {
 function phaseFallbackCode(phase: ScannerFailurePhase) {
   if (phase === "connect") return "connect_failed"
   if (phase === "import") return "import_failed"
+  if (phase === "capture") return "capture_engine_exited"
   if (phase === "scan") return "scan_failed"
   return "prepare_failed"
 }
 
 function asPhase(value: unknown, fallback: ScannerFailurePhase): ScannerFailurePhase {
-  return ["connect", "helper", "prepare", "scan", "import"].includes(String(value))
+  return ["connect", "helper", "prepare", "scan", "capture", "import"].includes(String(value))
     ? value as ScannerFailurePhase
     : fallback
 }
@@ -198,8 +277,12 @@ export function normalizeScannerFailure(
   const fallbackPhase = fallback.phase ?? "scan"
   const rawCode = String(input.code ?? fallback.code ?? "").trim()
   const code = rawCode || phaseFallbackCode(fallbackPhase)
+  const lowerCode = code.toLowerCase()
+  const fallbackCode = String(fallback.code ?? "").trim()
   const catalog = SCANNER_ERROR_CATALOG[code]
-    ?? SCANNER_ERROR_CATALOG[fallback.code ?? ""]
+    ?? SCANNER_ERROR_CATALOG[lowerCode]
+    ?? SCANNER_ERROR_CATALOG[fallbackCode]
+    ?? SCANNER_ERROR_CATALOG[fallbackCode.toLowerCase()]
     ?? SCANNER_ERROR_CATALOG[phaseFallbackCode(fallbackPhase)]
     ?? SCANNER_ERROR_CATALOG.unknown_error
   const phase = asPhase(input.phase, catalog.phase)

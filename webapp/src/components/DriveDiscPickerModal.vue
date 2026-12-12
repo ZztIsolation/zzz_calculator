@@ -7,13 +7,14 @@ import { useDriveDiscPagination } from "@/utils/driveDiscPagination"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import { fallbackIcon, thumbnailForDriveDiscSet } from "@/utils/assets"
 import {
+  driveDiscDisplayId,
   driveDiscScannerSequence,
   driveDiscSourceDescriptors,
   driveDiscSourceText,
 } from "@/utils/driveDiscProvenance"
 import { driveDiscAdditionalRollText, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
 import { formatStoredStatValue, labelOf, storedStatLabel } from "@/utils/format"
-import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
+import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -91,6 +92,7 @@ const filteredDiscs = computed(() => {
       const set = setForDisc(disc)
       const discSetId = String(set?.id || disc?.setId || "")
       const scannerSequence = driveDiscScannerSequence(disc)
+      const displayId = driveDiscDisplayId(disc)
       const haystack = [
         disc.id,
         disc.setId,
@@ -98,6 +100,7 @@ const filteredDiscs = computed(() => {
         setName(disc),
         scannerSequence,
         scannerSequence !== null ? `#${scannerSequence}` : "",
+        displayId,
         ...driveDiscSourceDescriptors(disc).map(source => source.label),
         statText(disc.mainStat),
         ...(disc.subStats ?? []).flatMap((stat: any) => [statText(stat), stat.label]),
@@ -146,7 +149,7 @@ function setForDisc(disc: any) {
 }
 
 function setName(disc: any) {
-  return disc?.setName || labelOf(setForDisc(disc)) || disc?.setId || "未知套装"
+  return resolveDriveDiscDisplaySetName(disc, labelOf(setForDisc(disc)))
 }
 
 function statText(stat: any) {

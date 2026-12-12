@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from './default-agent-helper'
 import { createEmptyInventoryStore } from '../../core/inventory-model.js'
 
 const special = 'yaojiayin.special_aria_buff'
@@ -41,7 +42,7 @@ async function seed(page: Page, origin: 'adminDefault' | 'legacyUser' = 'adminDe
   await page.goto('/')
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
   await setImportedLevel(page, 12)
-  await page.addInitScript(({ special, core, origin }) => {
+  await page.addInitScript(({ special, core, origin, defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem('enka-teammate-sync-seeded')) return
     sessionStorage.setItem('enka-teammate-sync-seeded', '1')
     const config = {
@@ -58,7 +59,8 @@ async function seed(page: Page, origin: 'adminDefault' | 'legacyUser' = 'adminDe
     }
     const document = { version: 2, currentOwnerId: 'default', byOwner: { default: { currentAgentId: 'ye_shunguang', byAgent: { ye_shunguang: config } } } }
     for (const key of ['zzz-calculator.webapp.build.v1', 'zzz-calculator.homeSelection.v1']) localStorage.setItem(key, JSON.stringify(document))
-  }, { special, core, origin })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { special, core, origin, defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.reload()
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
 }
@@ -135,7 +137,9 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
   await page.reload()
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
   await openPicker(page)
-  await page.getByRole('button', { name: '从导入资料重新同步' }).click()
+  await page.getByRole('button', { name: '重置为导入配置' }).click()
+  await expect(page.getByTestId('buff-picker-resync-notice')).toContainText('已重置为导入配置')
+  await expect(page.getByRole('button', { name: '重置为导入配置' })).toBeDisabled()
   await expect(page.locator(`[data-buff-id="${core}"]`)).toHaveClass(/is-selected/)
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -144,7 +148,8 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
 
   await openPicker(page)
   await expect(page.locator(`[data-buff-id="${core}"]`)).not.toHaveClass(/is-selected/)
-  await page.getByRole('button', { name: '从导入资料重新同步' }).click()
+  await page.getByRole('button', { name: '重置为导入配置' }).click()
+  await expect(page.getByTestId('buff-picker-resync-notice')).toContainText('已重置为导入配置')
   await page.getByRole('button', { name: '应用选择', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   const resynced = await saved(page)

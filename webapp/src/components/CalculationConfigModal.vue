@@ -103,6 +103,12 @@ const isAdminDefaultMode = computed(() => draft.value.mode === "adminDefault")
 const canEditEventStructure = computed(() => draft.value.mode === "custom")
 const canUseSheerDamage = computed(() => isRuptureAgent(props.agent))
 const canUseSharpDamage = computed(() => isArmorerAgent(props.agent))
+const primarySkillEventKind = computed(() =>
+  canUseSharpDamage.value ? "sharp" : canUseSheerDamage.value ? "sheer" : "direct",
+)
+const primarySkillButtonLabel = computed(() =>
+  canUseSharpDamage.value ? "添加技能（锐化）" : canUseSheerDamage.value ? "添加技能（贯穿）" : "添加技能",
+)
 const canUseAdminDefault = computed(() => hasAdminDefaultCalculation(props.agent, props.cinemaLevel ?? 0, props.potentialLevel ?? 0))
 const adminCalculationConfig = computed(() => resolveDefaultCalculationConfig(
   props.agent?.defaultCalculationConfig,
@@ -1243,16 +1249,17 @@ function addEvent(kind: string) {
   if (!canEditEventStructure.value) {
     return
   }
-  if (kind === "sheer" && !canUseSheerDamage.value) {
+  const normalizedKind = kind === "direct" ? primarySkillEventKind.value : kind
+  if (normalizedKind === "sheer" && !canUseSheerDamage.value) {
     return
   }
-  if (kind === "sharp" && !canUseSharpDamage.value) {
+  if (normalizedKind === "sharp" && !canUseSharpDamage.value) {
     return
   }
-  if (kind === "skillGroup" && !hasSkillGroups.value) {
+  if (normalizedKind === "skillGroup" && !hasSkillGroups.value) {
     return
   }
-  const event = newEvent(kind)
+  const event = newEvent(normalizedKind)
   draft.value.events = [...(draft.value.events ?? []), event]
   draft.value.selectedEventId = event.id
   draft.value.mode = "custom"
@@ -1675,9 +1682,7 @@ function save() {
             </div>
             <div v-else class="calculation-event-empty">还没有目标事件</div>
             <div v-if="canEditEventStructure && !(draft.events ?? []).some(isLuminescenceSettlement)" class="toolbar calculation-add-toolbar">
-              <NButton class="calculation-add-button" size="medium" @click="addEvent('direct')">添加技能</NButton>
-              <NButton v-if="canUseSheerDamage" class="calculation-add-button" size="medium" @click="addEvent('sheer')">添加贯穿</NButton>
-              <NButton v-if="canUseSharpDamage" class="calculation-add-button" size="medium" @click="addEvent('sharp')">添加锐化</NButton>
+              <NButton class="calculation-add-button" size="medium" @click="addEvent(primarySkillEventKind)">{{ primarySkillButtonLabel }}</NButton>
               <NButton class="calculation-add-button" size="medium" @click="addEvent('anomaly')">添加异常事件</NButton>
               <NButton v-if="!isWindAgent" class="calculation-add-button" size="medium" @click="addEvent('turbulence')">添加乱流事件</NButton>
               <NButton v-if="hasSkillGroups" class="calculation-add-button" size="medium" @click="addEvent('skillGroup')">添加技能组</NButton>

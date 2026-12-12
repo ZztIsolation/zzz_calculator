@@ -1,5 +1,5 @@
 import vue from "@vitejs/plugin-vue"
-import { copyFileSync, mkdirSync } from "node:fs"
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite"
@@ -9,6 +9,7 @@ import {
   assertBrowserCompatibilityOutputDirectory,
   assertBrowserCompatibilitySources,
 } from "../scripts/browser-compatibility-guard.js"
+import { validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, "..")
@@ -37,7 +38,11 @@ function scannerManifestPlugin() {
     closeBundle() {
       const targetDir = path.join(pagesDir, "downloads", "zzz-scanner")
       mkdirSync(targetDir, { recursive: true })
+      const helperManifest = JSON.parse(readFileSync(path.join(rootDir, "config", "helper-manifest.json"), "utf8"))
+      const captureManifest = JSON.parse(readFileSync(path.join(rootDir, "config", "capture-manifest.json"), "utf8"))
+      validateCaptureManifest(captureManifest, { helperManifest })
       copyFileSync(path.join(rootDir, "config", "scanner-manifest.json"), path.join(targetDir, "manifest.json"))
+      copyFileSync(path.join(rootDir, "config", "capture-manifest.json"), path.join(targetDir, "capture-manifest.json"))
     },
   }
 }

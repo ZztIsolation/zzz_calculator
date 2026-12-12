@@ -105,6 +105,24 @@ assert.match(
     /^1 \+ 0\.10 \+ 0\.0002 × [\d.]+ = [\d.]+$/,
     "Alienation row must show the complete substituted formula",
 )
+for (const row of baselineEvent.whiteBoxRows) {
+    assert.ok(String(row.key ?? "").length, `Luminescence whitebox row ${row.label} should expose a stable key`)
+    assert.ok(
+        ["basis", "skill", "crit", "bonus", "target", "extra", "result"].includes(row.group),
+        `Luminescence whitebox row ${row.label} should use a known group`,
+    )
+    assert.equal(typeof row.summary, "boolean")
+    assert.ok(Array.isArray(row.sources))
+}
+assert.equal(baselineEvent.whiteBoxRows.find(row => row.label === "队友初始攻击力")?.key, "basis.teammateAtk")
+assert.equal(baselineEvent.whiteBoxRows.find(row => row.label === "异化倍率")?.key, "bonus.luminescenceAlienation")
+const luminescenceScoreRow = baselineEvent.whiteBoxRows.find(row => row.label === "队伍异常评分")
+assert.equal(luminescenceScoreRow?.key, "result.luminescenceScore")
+assert.equal(luminescenceScoreRow?.group, "result")
+assert.ok(
+    (luminescenceScoreRow?.details ?? []).some(line => String(line).startsWith("丹所在队伍伤害的最大化")),
+    "Luminescence score explanation should move into the detail rows",
+)
 const whiteBoxText = JSON.stringify(baselineEvent.whiteBoxRows)
 assert.match(whiteBoxText, /× k/)
 assert.match(whiteBoxText, /0\.002 ×/, "F-core white box must use the flattened decimal coefficient")

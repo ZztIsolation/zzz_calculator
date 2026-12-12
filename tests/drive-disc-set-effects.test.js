@@ -273,7 +273,7 @@ assert.deepEqual(shadowRules.map(rule => [
     rule.stackGroup,
     rule.basis ?? null,
 ]), [
-    ["atkPct", 4, 3, 3, 15, "shadow_harmony_stacks", "baseAtk"],
+    ["atkPct", 4, 3, 3, 15, "shadow_harmony_stacks", "outOfCombatAtk"],
     ["critRate", 4, 3, 3, 15, "shadow_harmony_stacks", null],
 ])
 
@@ -311,12 +311,35 @@ assert.deepEqual([
     puffer.fourPiece.selfBuff.effects[1].value,
     puffer.fourPiece.selfBuff.effects[1].basis,
     puffer.fourPiece.selfBuff.effects[1].durationSeconds,
-], [20, "atkPct", 15, "baseAtk", 12])
+], [20, "atkPct", 15, "outOfCombatAtk", 12])
 
 const infernoRule = catalog.driveDiscSetsMap.get("inferno_metal").fourPiece.selfBuff.effects[0]
 assert.deepEqual([infernoRule.stat, infernoRule.value, infernoRule.durationSeconds, infernoRule.coverage.default], ["critRate", 28, 8, 1])
 const thunderRule = catalog.driveDiscSetsMap.get("thunder_metal").fourPiece.selfBuff.effects[0]
-assert.deepEqual([thunderRule.stat, thunderRule.value, thunderRule.basis, thunderRule.coverage.default], ["atkPct", 28, "baseAtk", 1])
+assert.deepEqual([thunderRule.stat, thunderRule.value, thunderRule.basis, thunderRule.coverage.default], ["atkPct", 28, "outOfCombatAtk", 1])
+
+const woodpeckerRule = catalog.driveDiscSetsMap.get("woodpecker_electro").fourPiece.selfBuff.effects[0]
+assert.equal(woodpeckerRule.basis, "outOfCombatAtk")
+assert.equal(woodpeckerRule.value, undefined)
+
+const swingJazzSet = catalog.driveDiscSetsMap.get("swing_jazz")
+assert.equal(swingJazzSet.fourPiece.selfBuff, null)
+assert.deepEqual([
+    swingJazzSet.fourPiece.teamBuff.effects[0].stat,
+    swingJazzSet.fourPiece.teamBuff.effects[0].value,
+    swingJazzSet.fourPiece.teamBuff.exclusiveGroup,
+], ["dmgBonus", 15, "swing_jazz_4pc_team_dmg"])
+
+const yunkuiRules = catalog.driveDiscSetsMap.get("yunkui_tales").fourPiece.selfBuff.effects
+assert.equal(yunkuiRules[0].stackGroup, "yunkui_tales_4pc_stacks")
+assert.equal(yunkuiRules[1].type, "stacked")
+assert.equal(yunkuiRules[1].activationStacks, 3)
+assert.equal(yunkuiRules[1].stackGroup, "yunkui_tales_4pc_stacks")
+assert.equal(yunkuiRules[1].value, 10)
+
+assert.deepEqual(catalog.driveDiscSetsMap.get("zzz_wiki_1907").fourPiece.teamBuff.wearerRequirement, { specialty: "defense" })
+assert.deepEqual(catalog.driveDiscSetsMap.get("moonlight_lullaby").fourPiece.teamBuff.wearerRequirement, { specialty: "support" })
+assert.deepEqual(catalog.driveDiscSetsMap.get("king_of_the_summit").fourPiece.teamBuff.wearerRequirement, { specialty: "stun" })
 
 const polarId = "polar_metal"
 const polarSet = catalog.driveDiscSetsMap.get(polarId)
@@ -369,7 +392,7 @@ for (const setId of Object.keys(expectedFourPieceRules)) {
 }
 
 const thornSet = catalog.driveDiscSetsMap.get("zzz_wiki_2121")
-assert.equal(thornSet.name.zhCN, "棘刺玫瑰")
+assert.equal(thornSet.name.zhCN, "荆棘玫瑰")
 assert.ok(existsSync(path.join(rootDir, "webapp", "public", thornSet.images.icon)), "Thorned Rose local icon should exist")
 assert.deepEqual(thornSet.twoPiece.effects.map(rule => [rule.stat, rule.value, rule.mode]), [["defPct", 16, "pct"]])
 assert.deepEqual(thornSet.fourPiece.selfBuff.effects.map(rule => [
@@ -465,7 +488,7 @@ const monumentSet = catalog.driveDiscSetsMap.get(monumentId)
 assert.equal(monumentSet.name.zhCN, "星之碑")
 assert.ok(existsSync(path.join(rootDir, "webapp", "public", monumentSet.images.icon)), "Monument of the Star local icon should exist")
 const monumentInput = {
-    agentId: "claret",
+    agentId: "sunbringer",
     wEngineId,
     coreSkillLevel: "none",
     combatBuffs: { activeBuffIds: [`driveDisc4pc:${monumentId}.self`] },
@@ -496,11 +519,68 @@ for (const pieces of [0, 2, 3, 4]) {
     approx(fixed.scoreScalar([]).finalDamage, build.damage.totalFinalDamage, `Monument of the Star dense score parity @ ${pieces}pc`)
 }
 
-// Bloodwing Nocturne (3.4): 2pc Energy Regen +20%; 4pc self CRIT DMG +30%, Stun teammate teamBuff Sharp DMG +8%.
+// Bloodwing Nocturne (3.4): 2pc Energy Regen +20%, 4pc self CRIT DMG +30%, 4pc Stun team Sharp DMG +8% (exclusiveGroup).
 const bloodwingId = "bloodwing_nocturne"
 const bloodwingSet = catalog.driveDiscSetsMap.get(bloodwingId)
 assert.equal(bloodwingSet.name.zhCN, "赤翼夜曲")
 assert.ok(existsSync(path.join(rootDir, "webapp", "public", bloodwingSet.images.icon)), "Bloodwing Nocturne local icon should exist")
+const bloodwingEvents = {
+    target: { defense: 0, levelCoefficient: 794, resistance: 0 },
+    events: [
+        { id: "sharp-fire", kind: "sharp", damageElement: "fire", skillMultiplier: 100, critMode: "nonCrit" },
+        { id: "direct-fire", kind: "direct", damageElement: "fire", skillMultiplier: 100, critMode: "nonCrit" },
+    ],
+}
+const bloodwingNone = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [] }, damage: bloodwingEvents,
+}, { round: false })
+const bloodwingTwo = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 2),
+    combatBuffs: { activeBuffIds: [] }, damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingTwo.outOfCombat.panel.energyRegen, bloodwingNone.outOfCombat.panel.energyRegen * 1.2, "Bloodwing Nocturne 2pc Energy Regen +20%")
+approx(bloodwingTwo.inCombat.panel.energyRegen, bloodwingNone.inCombat.panel.energyRegen * 1.2, "Bloodwing Nocturne 2pc in-combat Energy Regen +20%")
+
+// Non-stun wearer (Sunbringer) receives 4pc self CRIT DMG +30%, but does not trigger the stun-only 4pc team Sharp DMG +8%.
+const bloodwingFourArmorer = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`, `driveDisc4pc:${bloodwingId}.team`] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingFourArmorer.inCombat.panel.critDmg - bloodwingFourArmorer.outOfCombat.panel.critDmg, 0.30, "Bloodwing Nocturne 4pc self CRIT DMG +30%")
+approx(bloodwingFourArmorer.damage.events[0].multipliers.sharpDmg, 1, "Non-stun wearer does not trigger Bloodwing Nocturne 4pc team Sharp DMG")
+assert.ok(bloodwingFourArmorer.inCombat.ignoredEffects.some(effect => effect.key === `driveDisc4pc:${bloodwingId}.team` && effect.reason === "specialtyMismatch"))
+
+// Stun wearer (Nangongyu) triggers Bloodwing Nocturne 4pc team Sharp DMG +8% on sharp events only.
+const bloodwingFourStun = calculateInCombatPanel(catalog, {
+    agentId: "nangongyu", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.self`, `driveDisc4pc:${bloodwingId}.team`] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingFourStun.inCombat.panel.critDmg - bloodwingFourStun.outOfCombat.panel.critDmg, 0.30, "Stun wearer receives Bloodwing Nocturne 4pc self CRIT DMG +30%")
+approx(bloodwingFourStun.damage.events[0].multipliers.sharpDmg, 1.08, "Bloodwing Nocturne 4pc team Sharp DMG +8% applies to sharp event for stun wearer")
+approx(bloodwingFourStun.damage.events[1].multipliers.dmg, 1, "Bloodwing Nocturne 4pc team Sharp DMG does not apply to direct event")
+
+// External teammate wearing Bloodwing Nocturne 4pc grants +8% Sharp DMG without self CRIT DMG.
+const bloodwingExternalTeam = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer", wEngineId, coreSkillLevel: "none", driveDiscs: [],
+    combatBuffs: { activeBuffIds: [], teammateDriveDiscSetIds: [bloodwingId] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingExternalTeam.inCombat.panel.critDmg - bloodwingExternalTeam.outOfCombat.panel.critDmg, 0, "External Bloodwing Nocturne team buff does not grant self CRIT DMG")
+approx(bloodwingExternalTeam.damage.events[0].multipliers.sharpDmg, 1.08, "External Bloodwing Nocturne team buff grants +8% Sharp DMG")
+
+// exclusiveGroup prevents double-counting when both a stun wearer and external teammate activate Bloodwing Nocturne 4pc team buff.
+const bloodwingDedup = calculateInCombatPanel(catalog, {
+    agentId: "nangongyu", wEngineId, coreSkillLevel: "none", driveDiscs: discs(bloodwingId, 4),
+    combatBuffs: { activeBuffIds: [`driveDisc4pc:${bloodwingId}.team`], teammateDriveDiscSetIds: [bloodwingId] },
+    damage: bloodwingEvents,
+}, { round: false })
+approx(bloodwingDedup.damage.events[0].multipliers.sharpDmg, 1.08, "Bloodwing Nocturne 4pc exclusiveGroup deduplicates stun wearer and teammate copies")
+assert.ok(bloodwingDedup.inCombat.ignoredEffects.some(effect => effect.reason === "exclusiveGroup" && effect.exclusiveGroup === "bloodwing_nocturne_4pc_team_sharp_dmg"))
+
+// Dense optimizer parity for Bloodwing Nocturne 4pc selfBuff and teammate 4pc teamBuff.
 const bloodwingBaseInput = {
     agentId: "claret",
     wEngineId,

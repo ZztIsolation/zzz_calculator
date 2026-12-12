@@ -2,7 +2,16 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { buildMeta, calculateInCombatPanel, loadCalculatorContext } from '../../../backend/calculator.js'
-import { recordEnkaTeammateEdit, syncEnkaTeammates, teammateImportStatus, type TeammateSources } from './enkaTeammates'
+import {
+  hasImportedRuntimeOverride,
+  hasImportedTeammateHistory,
+  recordEnkaTeammateEdit,
+  syncEnkaTeammates,
+  teammateImportStatus,
+  teammateRecordSourceLabel,
+  type TeammateSources,
+} from './enkaTeammates'
+import { mergeTeammateImportHistories } from '@runtime/enka-teammate-sources'
 import { teamWEngineBuffCandidates } from './combatBuffs'
 
 let meta: any
@@ -381,5 +390,235 @@ describe('Enka synchronization operations and calculation regressions', () => {
     const incomplete = sync(result, source)
     expect(incomplete.payload.runtimeInputs[buff.id].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(14)
     expect(incomplete.notices.some(text => text.includes('请核对'))).toBe(true)
+  })
+
+  it('auto-syncs packet-capture teammates without an Enka UID and applies mindscape, W-Engine refinement, and 4pc set', () => {
+    const captureSource: TeammateSources = {
+      ownerId: 'default',
+      uid: '',
+      configs: {},
+      loadouts: [{
+        id: 'snapshot-loadout:default:yaojiayin',
+        agentId: 'yaojiayin',
+        name: '导入配装 · 耀嘉音',
+        driveDiscIdsBySlot: { 1: 'c1', 2: 'c2', 3: 'c3', 4: 'c4' },
+      }],
+      discs: [1, 2, 3, 4].map(partition => ({ id: `c${partition}`, partition, setId: 'zzz_wiki_1001' })),
+      history: {
+        yaojiayin: {
+          agentId: 'yaojiayin',
+          agentName: '耀嘉音',
+          ownerId: 'default',
+          sourceType: 'account-snapshot',
+          sourceKind: 'packet-capture',
+          uid: null,
+          completeness: 'full',
+          lastImportedAt: '2026-12-10T10:00:00.000Z',
+          snapshot: {
+            cinemaLevel: 2,
+            coreSkillLevel: 6,
+            skillLevels: { special: 12 },
+            wEngine: { id: 'zzz_wiki_1107', name: '玲珑妆匣', level: 60, modificationLevel: 3 },
+            selectedLoadoutId: 'snapshot-loadout:default:yaojiayin',
+            driveDiscCount: 4,
+          },
+        },
+      },
+    }
+
+    expect(teammateImportStatus(captureSource, 'yaojiayin')).toBe('imported')
+    expect(teammateImportStatus({ ...captureSource, ownerId: 'other' }, 'yaojiayin')).toBe('missing')
+    expect(hasImportedTeammateHistory(captureSource)).toBe(true)
+    expect(teammateRecordSourceLabel(captureSource, 'yaojiayin')).toBe('抓包导入')
+
+    const initial = draft()
+    initial.buffPickerState.teammateSlots = [{ teammateId: 'yaojiayin', cinemaLevel: 0 }, null]
+    const synced = syncEnkaTeammates(initial, captureSource, meta, 'ye_shunguang', { kind: 'select', slotIndex: 0 }).payload
+    expect(synced.buffPickerState.teammateSlots[0].cinemaLevel).toBe(2)
+    expect(synced.selectedBuffIds).toContain('yaojiayin.cinema_1.enemy_res_reduction')
+    expect(synced.selectedBuffIds).toContain('wEngine:zzz_wiki_1107.team')
+    expect(synced.addedBuffs.find((item: any) => item.id === 'wEngine:zzz_wiki_1107.team')?.wEngineModificationLevel).toBe(3)
+    expect(synced.selectedBuffIds).toContain('teammateDriveDisc4pc:zzz_wiki_1001')
+    expect(synced.runtimeInputs['yaojiayin.special_aria_buff']?.effects?.yaojiayin_special_aria_dmg_bonus?.sourceValue).toBe(12)
+
+    // Subsequent refresh stays stable with uid: '' and upgrades cleanly when capture changes
+    expect(syncEnkaTeammates(synced, captureSource, meta, 'ye_shunguang').payload).toEqual(synced)
+    captureSource.history.yaojiayin.snapshot.cinemaLevel = 4
+    captureSource.history.yaojiayin.snapshot.wEngine.modificationLevel = 5
+    const upgraded = syncEnkaTeammates(synced, captureSource, meta, 'ye_shunguang').payload
+    expect(upgraded.buffPickerState.teammateSlots[0].cinemaLevel).toBe(4)
+    expect(upgraded.addedBuffs.find((item: any) => item.id === 'wEngine:zzz_wiki_1107.team')?.wEngineModificationLevel).toBe(5)
+  })
+
+  it('merges Enka and account-snapshot teammate histories by newest timestamp and completeness', () => {
+    const enkaByAgent = {
+      yaojiayin: { agentId: 'yaojiayin', uid: '10001', completeness: 'full', lastImportedAt: '2026-12-01T10:00:00.000Z', snapshot: { cinemaLevel: 0 } },
+      nicole: { agentId: 'nicole', uid: '10001', completeness: 'full', lastImportedAt: '2026-12-10T10:00:00.000Z', snapshot: { cinemaLevel: 6 } },
+      zhao: { agentId: 'zhao', uid: '10001', completeness: 'partial', lastImportedAt: '2026-12-11T10:00:00.000Z', snapshot: { driveDiscCount: 6 } },
+    }
+    const snapshotByAgent = {
+      yaojiayin: { agentId: 'yaojiayin', ownerId: 'default', sourceType: 'account-snapshot', sourceKind: 'packet-capture', completeness: 'full', lastImportedAt: '2026-12-09T10:00:00.000Z', snapshot: { cinemaLevel: 2 } },
+      nicole: { agentId: 'nicole', ownerId: 'default', sourceType: 'account-snapshot', sourceKind: 'exporter', completeness: 'full', lastImportedAt: '2026-12-05T10:00:00.000Z', snapshot: { cinemaLevel: 4 } },
+      zhao: { agentId: 'zhao', ownerId: 'default', sourceType: 'account-snapshot', sourceKind: 'packet-capture', completeness: 'full', lastImportedAt: '2026-12-02T10:00:00.000Z', snapshot: { cinemaLevel: 1 } },
+    }
+    const merged = mergeTeammateImportHistories(enkaByAgent, snapshotByAgent)
+    expect(merged.yaojiayin.sourceType).toBe('account-snapshot')
+    expect(merged.yaojiayin.snapshot.cinemaLevel).toBe(2)
+    expect(merged.nicole.sourceType).toBe('enka')
+    expect(merged.nicole.snapshot.cinemaLevel).toBe(6)
+    expect(merged.zhao.sourceType).toBe('account-snapshot')
+    expect(merged.zhao.snapshot.cinemaLevel).toBe(1)
+  })
+
+  it('only flags imported runtime overrides for actual imported skill fields, not coverage or non-imported stats', () => {
+    const source = sources()
+    const initial = draft()
+    initial.buffPickerState.teammateSlots = [{ teammateId: 'yaojiayin', cinemaLevel: 0 }, { teammateId: 'robin', cinemaLevel: 0 }]
+    source.history.robin = {
+      agentId: 'robin',
+      agentName: '知更鸟',
+      uid: source.uid,
+      completeness: 'full',
+      snapshot: { agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 0, skillLevels: { special: 12 }, wEngine: null },
+    }
+    const synced = syncEnkaTeammates(initial, source, meta, 'ye_shunguang', { kind: 'select', slotIndex: 0 }).payload
+    const withRobin = syncEnkaTeammates(synced, source, meta, 'ye_shunguang', { kind: 'select', slotIndex: 1 }).payload
+
+    // Editing non-imported formula sourceValue (Robin initial HP) does not mark an imported runtime override
+    recordEnkaTeammateEdit(
+      withRobin.buffPickerState,
+      'runtime:robin.special.guardian_aria',
+      { effects: { robin_special_guardian_aria_def: { sourceValue: 25500, coverage: 1 } } },
+      withRobin.runtimeInputs['robin.special.guardian_aria'],
+    )
+    expect(hasImportedRuntimeOverride(withRobin.buffPickerState, 'robin.special.guardian_aria')).toBe(false)
+
+    // Editing only coverage on Yaojiayin special buff does not mark an imported runtime override
+    const prevYao = withRobin.runtimeInputs['yaojiayin.special_aria_buff']
+    recordEnkaTeammateEdit(
+      withRobin.buffPickerState,
+      'runtime:yaojiayin.special_aria_buff',
+      {
+        effects: {
+          yaojiayin_special_aria_dmg_bonus: { ...prevYao.effects.yaojiayin_special_aria_dmg_bonus, coverage: 0.5 },
+          yaojiayin_special_aria_crit_dmg: { ...prevYao.effects.yaojiayin_special_aria_crit_dmg },
+        },
+      },
+      prevYao,
+    )
+    expect(hasImportedRuntimeOverride(withRobin.buffPickerState, 'yaojiayin.special_aria_buff')).toBe(false)
+
+    // Editing imported skill level DOES mark an imported runtime override, and resync clears it while preserving coverage
+    recordEnkaTeammateEdit(
+      withRobin.buffPickerState,
+      'runtime:yaojiayin.special_aria_buff',
+      {
+        effects: {
+          yaojiayin_special_aria_dmg_bonus: { sourceValue: 15, coverage: 0.5 },
+          yaojiayin_special_aria_crit_dmg: { sourceValue: 15, coverage: 1 },
+        },
+      },
+      prevYao,
+    )
+    withRobin.runtimeInputs['yaojiayin.special_aria_buff'] = {
+      effects: {
+        yaojiayin_special_aria_dmg_bonus: { sourceValue: 15, coverage: 0.5 },
+        yaojiayin_special_aria_crit_dmg: { sourceValue: 15, coverage: 1 },
+      },
+    }
+    expect(hasImportedRuntimeOverride(withRobin.buffPickerState, 'yaojiayin.special_aria_buff')).toBe(true)
+
+    const resynced = syncEnkaTeammates(withRobin, source, meta, 'ye_shunguang', { kind: 'resync' }).payload
+    expect(hasImportedRuntimeOverride(resynced.buffPickerState, 'yaojiayin.special_aria_buff')).toBe(false)
+    expect(resynced.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).toMatchObject({
+      sourceValue: 12,
+      coverage: 0.5,
+    })
+  })
+
+  it('heals stale teammate W-Engine manualKeys on teammate select while preserving in-slot overrides', () => {
+    const engineBuffId = 'wEngine:zzz_wiki_2333.team'
+    const source: TeammateSources = {
+      ownerId: 'default',
+      uid: '',
+      configs: {},
+      loadouts: [{
+        id: 'snapshot-loadout:default:robin',
+        agentId: 'robin',
+        name: '导入配装 · 知更鸟',
+        driveDiscIdsBySlot: { 1: 'r1', 2: 'r2', 3: 'r3', 4: 'r4' },
+      }],
+      discs: [1, 2, 3, 4].map(partition => ({ id: `r${partition}`, partition, setId: 'zzz_wiki_1001' })),
+      history: {
+        robin: {
+          agentId: 'robin',
+          agentName: '知更鸟',
+          ownerId: 'default',
+          sourceType: 'account-snapshot',
+          sourceKind: 'packet-capture',
+          uid: null,
+          completeness: 'full',
+          lastImportedAt: '2026-12-11T10:00:00.000Z',
+          snapshot: {
+            agentLevel: 60,
+            coreSkillLevel: 6,
+            cinemaLevel: 0,
+            skillLevels: { special: 12 },
+            wEngine: { id: 'zzz_wiki_2333', name: '星韵流彩', level: 60, modificationLevel: 2 },
+            selectedLoadoutId: 'snapshot-loadout:default:robin',
+            driveDiscCount: 4,
+          },
+        },
+      },
+    }
+
+    // Legacy persisted state with stale manualKeys (and even stale enka.owners) for an unchecked W-Engine.
+    const staleInput: any = {
+      selectedBuffIds: [],
+      addedBuffs: [],
+      runtimeInputs: {},
+      buffPickerState: {
+        origin: 'adminDefault',
+        manualKeys: [`enabled:${engineBuffId}`, `engine:${engineBuffId}`],
+        teammateSlots: [{ teammateId: 'robin', cinemaLevel: 0 }, null],
+        enka: {
+          version: 1,
+          ownerId: 'default',
+          uid: '',
+          owners: { [`enabled:${engineBuffId}`]: 'robin' },
+          applied: { [`enabled:${engineBuffId}`]: false },
+          overrides: { [`enabled:${engineBuffId}`]: false },
+        },
+      },
+    }
+    const selected = syncEnkaTeammates(staleInput, source, meta, 'sunbringer', { kind: 'select', slotIndex: 0 }).payload
+    expect(selected.selectedBuffIds).toContain(engineBuffId)
+    expect(selected.selectedBuffIds).toContain('teammateDriveDisc4pc:zzz_wiki_1001')
+    expect(selected.addedBuffs).toContainEqual(expect.objectContaining({ id: engineBuffId, wEngineModificationLevel: 2 }))
+    expect(selected.buffPickerState.manualKeys ?? []).not.toContain(`enabled:${engineBuffId}`)
+
+    // Manually unchecking while Robin stays active is preserved across refresh.
+    const unchecked = copy(selected)
+    recordEnkaTeammateEdit(unchecked.buffPickerState, `enabled:${engineBuffId}`, false)
+    unchecked.selectedBuffIds = unchecked.selectedBuffIds.filter((id: string) => id !== engineBuffId)
+    unchecked.addedBuffs = unchecked.addedBuffs.filter((item: any) => item.id !== engineBuffId)
+    const refreshed = syncEnkaTeammates(unchecked, source, meta, 'sunbringer', { kind: 'refresh' }).payload
+    expect(refreshed.selectedBuffIds).not.toContain(engineBuffId)
+    expect(refreshed.selectedBuffIds).toContain('teammateDriveDisc4pc:zzz_wiki_1001')
+
+    // Pre-selected W-Engine refinement is preserved when selecting Robin while it is already checked.
+    const preselected: any = {
+      selectedBuffIds: [engineBuffId],
+      addedBuffs: [{ id: engineBuffId, sourceCategory: 'wEngine', sourceKind: 'wEngineTeam', wEngineModificationLevel: 5 }],
+      runtimeInputs: {},
+      buffPickerState: {
+        origin: 'adminDefault',
+        manualKeys: [`enabled:${engineBuffId}`, `engine:${engineBuffId}`],
+        teammateSlots: [{ teammateId: 'robin', cinemaLevel: 0 }, null],
+      },
+    }
+    const kept = syncEnkaTeammates(preselected, source, meta, 'sunbringer', { kind: 'select', slotIndex: 0 }).payload
+    expect(kept.selectedBuffIds).toContain(engineBuffId)
+    expect(kept.addedBuffs).toContainEqual(expect.objectContaining({ id: engineBuffId, wEngineModificationLevel: 5 }))
   })
 })

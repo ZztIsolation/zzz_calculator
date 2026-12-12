@@ -559,6 +559,7 @@ declare module "@core/drive-disc-import/transaction-plan.js" {
   export function driveDiscImportSnapshotMatches(input: any, phase?: "before" | "after"): boolean
   export function driveDiscImportUndoFingerprint(input: any): string
   export function driveDiscImportUndoJournalFingerprint(journal: any): string
+  export function normalizeDriveDiscImportState(store: any): { version: number; byOwner: Record<string, any> }
   export function pendingDriveDiscImportJournal(store: any, ownerId: string): any
   export function pendingDriveDiscImportOwners(store: any): string[]
   export function positionedOwnerItemsSnapshot(items: any[], ownerId: string, ids: Iterable<string>): any
@@ -580,6 +581,7 @@ declare module "@core/inventory-model.js" {
   export function setDriveDiscReservations(store: any, input: { ownerId?: string; discIds: string[]; reservedForAgentId: string | null; allowTransfer?: boolean; allowExclusionOverride?: boolean; expectedReservedForAgentId?: string }): any
   export function setDriveDiscExclusions(store: any, input: { ownerId?: string; discIds: string[]; excludedForAgentId: string; excluded: boolean; allowReservationRelease?: boolean }): any
   export function driveDiscUsageStateForAgent(disc: any, agentId: string): any
+  export function resolveDriveDiscDisplaySetName(disc: any, catalogSetLabel?: string): string
   export function driveDiscOptimizationInventoryFingerprint(store: any, input: { ownerId?: string; agentId?: string }): string
   export function driveDiscReservationStateForLoadout(store: any, loadout: any): any
   export function deleteDriveDisc(store: any, id: string): any
@@ -590,6 +592,46 @@ declare module "@core/inventory-model.js" {
   export function updateAccount(store: any, id: string, patch?: any): any
   export function switchAccount(store: any, id: string): any
   export function deleteAccount(store: any, id: string): any
+}
+
+declare module "@core/game-id-mapping.js" {
+  export const GAME_SET_ID_PREFIX: string
+  export function buildGameIdIndex(gameIdMapping?: any, catalog?: any): any
+  export function compactGameIdMapping(enkaMapping: any, options?: any): any
+  export function parsePositiveGameId(value: any): number | null
+  export function parseDriveDiscEquipmentId(rawEquipmentId: any): any
+  export function buildDriveDiscEquipmentId(setGameId: any, rarity: any, slot: any): number | null
+  export function resolveAgentByGameId(gameIdIndex: any, rawAgentId: any): any
+  export function resolveTeammateByGameId(gameIdIndex: any, rawAgentId: any): any
+  export function resolveWEngineByGameId(gameIdIndex: any, rawWEngineId: any): any
+  export function resolveDriveDiscSetByGameId(gameIdIndex: any, rawSetId: any): any
+  export function resolveDriveDiscEquipment(gameIdIndex: any, rawEquipmentId: any): any
+  export function resolvePropertyByGameId(gameIdIndex: any, rawPropertyId: any): any
+  export function driveDiscSetGameId(gameIdIndex: any, internalSetId: any): number | null
+  export function agentGameId(gameIdIndex: any, internalAgentId: any): number | null
+  export function wEngineGameId(gameIdIndex: any, internalWEngineId: any): number | null
+  export function propertyGameId(gameIdIndex: any, statKey: any): number | null
+}
+
+declare module "@core/account-import/index.js" {
+  export const ACCOUNT_SNAPSHOT_FORMAT: string
+  export const ACCOUNT_SNAPSHOT_VERSION: number
+  export const SKILL_CATEGORY_KEYS: readonly string[]
+  export const VALID_SKILL_LEVEL_MODES: readonly string[]
+  export function isAccountSnapshotPayload(input: any): boolean
+  export function parseAccountSnapshot(input: any, options?: any): any
+  export function mapAccountSnapshotToCatalog(parsed: any, catalog: any, options?: any): any
+  export function mergeImportedAgentConfig(currentConfig: any, agent: any, driveResult?: any, options?: any): any
+  export function readOwnerSelection(document: any, ownerId: string): any
+  export function writeOwnerAgentConfigs(document: any, ownerId: string, updatedByAgent: any): any
+  export const ACCOUNT_SNAPSHOT_IMPORT_STATE_VERSION: number
+  export function normalizeAccountSnapshotImportState(store: any): { version: number; byOwner: Record<string, any> }
+  export function accountSnapshotImportHistoryForOwner(store: any, ownerId: string): { version: number; byAgent: Record<string, any> }
+  export function mergeTeammateImportHistories(enkaByAgent?: Record<string, any>, snapshotByAgent?: Record<string, any>): Record<string, any>
+  export function snapshotLoadoutId(ownerId: string, agentId: string): string
+  export function latestPacketCaptureWatermark(store: any, ownerId: string): { ms: number; exportedAt: string } | null
+  export function buildAccountSnapshotImportPlan(options?: any): any
+  export function createAccountSnapshotExport(options?: any): any
 }
 
 declare module "@core/driveDiscAnalysis-core.js" {
@@ -611,6 +653,11 @@ declare module "@runtime/scanner-bridge.js" {
     onHeartbeat: ((payload: any) => void) | null
     onStopAck: ((payload: any) => void) | null
     onDisconnect: ((failure?: any) => void) | null
+    onCaptureEnsureProgress: ((payload: any) => void) | null
+    onCaptureStatus: ((payload: any) => void) | null
+    onCaptureSnapshot: ((payload: any) => void) | null
+    onCaptureError: ((payload: any) => void) | null
+    onCaptureDisconnect: ((failure?: any) => void) | null
     readonly connected: boolean
     readonly connectionEpoch: number
     readonly scanning: boolean
@@ -620,6 +667,9 @@ declare module "@runtime/scanner-bridge.js" {
     readonly scannerInfo: any
     readonly scannerVersion: string
     readonly helperUpdate: any
+    readonly capabilities: string[]
+    readonly captureState: Record<string, any> | null
+    readonly supportsPacketCapture: boolean
     connect(): Promise<any>
     launchHelper(): void
     getStorageInfo(): Promise<any>
@@ -627,6 +677,10 @@ declare module "@runtime/scanner-bridge.js" {
     updateHelper(): Promise<any>
     getDiagnostics(): Promise<any>
     confirmHelperUpdate(transactionId: string): Promise<any>
+    ensureCapture(options?: { forceRepair?: boolean }): Promise<any>
+    startCapture(options?: { mode?: "once" | "live"; region?: string }): Promise<any>
+    stopCapture(taskId?: string): Promise<any>
+    getCaptureStatus(): Promise<any>
     ensureScanner(): Promise<any>
     repairScanner(): Promise<any>
     restartScannerElevated(): Promise<any>

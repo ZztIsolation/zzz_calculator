@@ -20,6 +20,7 @@ describe("app config store", () => {
       enkaImportEnabled: true,
       driveDiscReservationsUiEnabled: true,
       driveDiscExclusionsUiEnabled: true,
+      packetCaptureUiEnabled: true,
     })
     const store = useAppConfigStore()
     await Promise.all([store.load(), store.load()])
@@ -27,6 +28,7 @@ describe("app config store", () => {
     expect(store.driveDiscReservationsUiEnabled).toBe(true)
     expect(store.driveDiscExclusionsUiEnabled).toBe(true)
     expect(store.enkaImportEnabled).toBe(true)
+    expect(store.packetCaptureUiEnabled).toBe(true)
     expect(loadAppConfig).toHaveBeenCalledOnce()
   })
 
@@ -39,5 +41,6 @@ describe("app config store", () => {
     expect(store.driveDiscReservationsUiEnabled).toBe(false)
     expect(store.driveDiscExclusionsUiEnabled).toBe(false)
     expect(store.enkaImportEnabled).toBe(false)
+    expect(store.packetCaptureUiEnabled).toBe(false)
   })
 })

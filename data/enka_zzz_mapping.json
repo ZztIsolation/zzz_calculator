@@ -2,7 +2,7 @@
   "version": 1,
   "source": {
     "repository": "EnkaNetwork/API-docs",
-    "commit": "9780bb7dc728cf1862de8e080e9d56e60a7c496b"
+    "commit": "20f2a252183db70a06bcd4efe80e3ec1e4a45492"
   },
   "agents": {
     "1011": {
@@ -80,6 +80,10 @@
     "1591": {
       "id": "sigrid",
       "name": "希格莉德·德拉叙尔"
+    },
+    "1601": {
+      "id": "sunbringer",
+      "name": "挽昼"
     },
     "1611": {
       "id": "claret",
@@ -242,6 +246,10 @@
     "13021": {
       "id": "zzz_wiki_2189",
       "name": "血髓秘匣"
+    },
+    "13022": {
+      "id": "zzz_wiki_2291",
+      "name": "烛光诡计"
     },
     "13101": {
       "id": "demara_battery_mark_ii",
@@ -487,6 +495,10 @@
       "id": "zzz_wiki_2162",
       "name": "骁骑礼赞"
     },
+    "14160": {
+      "id": "zzz_wiki_2330",
+      "name": "蜃炎梦火"
+    },
     "14161": {
       "id": "zzz_wiki_2188",
       "name": "猩红渴望"
@@ -502,6 +514,14 @@
     "14164": {
       "id": "zzz_wiki_2259",
       "name": "涅槃初翎"
+    },
+    "14165": {
+      "id": "zzz_wiki_14165",
+      "name": "蛛蜕遗歌"
+    },
+    "14166": {
+      "id": "zzz_wiki_2333",
+      "name": "星韵流彩"
     }
   },
   "driveDiscSuits": {
@@ -623,7 +643,7 @@
     },
     "34200": {
       "id": "zzz_wiki_2121",
-      "name": "棘刺玫瑰"
+      "name": "荆棘玫瑰"
     },
     "34300": {
       "id": "monument_of_the_star",
@@ -4291,126 +4311,378 @@
     },
     "34221": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "B",
       "maxLevel": 9,
       "levelScale": 0.3
     },
     "34222": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "B",
       "maxLevel": 9,
       "levelScale": 0.3
     },
     "34223": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "B",
       "maxLevel": 9,
       "levelScale": 0.3
     },
     "34224": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "B",
       "maxLevel": 9,
       "levelScale": 0.3
     },
     "34225": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "B",
       "maxLevel": 9,
       "levelScale": 0.3
     },
     "34226": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "B",
       "maxLevel": 9,
       "levelScale": 0.3
     },
     "34231": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "A",
       "maxLevel": 12,
       "levelScale": 0.25
     },
     "34232": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "A",
       "maxLevel": 12,
       "levelScale": 0.25
     },
     "34233": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "A",
       "maxLevel": 12,
       "levelScale": 0.25
     },
     "34234": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "A",
       "maxLevel": 12,
       "levelScale": 0.25
     },
     "34235": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "A",
       "maxLevel": 12,
       "levelScale": 0.25
     },
     "34236": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "A",
       "maxLevel": 12,
       "levelScale": 0.25
     },
     "34241": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "S",
       "maxLevel": 15,
       "levelScale": 0.2
     },
     "34242": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "S",
       "maxLevel": 15,
       "levelScale": 0.2
     },
     "34243": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "S",
       "maxLevel": 15,
       "levelScale": 0.2
     },
     "34244": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "S",
       "maxLevel": 15,
       "levelScale": 0.2
     },
     "34245": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
       "rarity": "S",
       "maxLevel": 15,
       "levelScale": 0.2
     },
     "34246": {
       "setId": "zzz_wiki_2121",
-      "setName": "棘刺玫瑰",
+      "setName": "荆棘玫瑰",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34321": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34322": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34323": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34324": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34325": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34326": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34331": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34332": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34333": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34334": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34335": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34336": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34341": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34342": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34343": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34344": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34345": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34346": {
+      "setId": "monument_of_the_star",
+      "setName": "星之碑",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34421": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34422": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34423": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34424": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34425": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34426": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "B",
+      "maxLevel": 9,
+      "levelScale": 0.3
+    },
+    "34431": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34432": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34433": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34434": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34435": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34436": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "A",
+      "maxLevel": 12,
+      "levelScale": 0.25
+    },
+    "34441": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34442": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34443": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34444": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34445": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
+      "rarity": "S",
+      "maxLevel": 15,
+      "levelScale": 0.2
+    },
+    "34446": {
+      "setId": "bloodwing_nocturne",
+      "setName": "赤翼夜曲",
       "rarity": "S",
       "maxLevel": 15,
       "levelScale": 0.2

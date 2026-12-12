@@ -53,7 +53,7 @@ function assertScannerPackageManifest() {
     assert.equal(manifest.launcherMinVersion, "1.3.1")
     assert.equal(manifest.scannerVersion, "1.0.53")
     assert.equal(helperManifest.schemaVersion, 1)
-    assert.equal(helperManifest.version, "1.3.1")
+    assert.equal(helperManifest.version, "1.4.0")
     assert.equal(manifest.support.minWindowsBuild, 17763)
     assert.deepEqual(manifest.support.architectures, ["x64"])
     assert.deepEqual(manifest.packages.map(packageInfo => packageInfo.id), ["win-x64-fdd", "win-x64-self-contained"])
@@ -256,6 +256,202 @@ try {
     assert.equal(legacyAttempted, true)
     await assert.rejects(legacyBridge.restartScannerElevated(), { code: "scanner_elevation_unsupported" })
     legacyBridge.disconnect()
+
+    // Helper 1.3.1 (protocolVersion 4, no packet-capture capability) compatibility
+    globalThis.fetch = async (url) => (
+        String(url).endsWith("/") ? okJson({ scanner: { installed: true, version: "1.0.53" } }) : okJson({ token: "v4" })
+    )
+    class HelperV4Socket {
+        static OPEN = 1
+        constructor(url) {
+            this.url = url
+            this.readyState = HelperV4Socket.OPEN
+            HelperV4Socket.last = this
+            this.sent = []
+            queueMicrotask(() => this.onmessage?.({
+                data: JSON.stringify({ cmd: "hello", data: { version: "1.3.1", protocolVersion: 4 } }),
+            }))
+        }
+        send(raw) {
+            const envelope = JSON.parse(raw)
+            this.sent.push(envelope)
+            if (envelope.cmd === "ensure_scanner") {
+                queueMicrotask(() => this.onmessage?.({
+                    data: JSON.stringify({ cmd: "scanner_ready", data: { installed: true, version: "1.0.53" } }),
+                }))
+            }
+        }
+        close() {}
+    }
+    globalThis.WebSocket = HelperV4Socket
+    const v4Bridge = new ScannerBridge()
+    await v4Bridge.connect()
+    assert.equal(v4Bridge.protocolVersion, 4)
+    assert.deepEqual(v4Bridge.capabilities, [])
+    assert.equal(v4Bridge.captureState, null)
+    assert.equal(v4Bridge.supportsPacketCapture, false)
+    await assert.rejects(v4Bridge.ensureCapture(), { code: "capture_unsupported" })
+    await assert.rejects(v4Bridge.startCapture(), { code: "capture_unsupported" })
+    const v4ScannerReady = await v4Bridge.ensureScanner()
+    assert.equal(v4ScannerReady.version, "1.0.53")
+    v4Bridge.disconnect()
+
+    // Helper 1.4.0+ (protocolVersion 5 + packet-capture capability) full command & event coverage
+    globalThis.fetch = async (url) => (
+        String(url).endsWith("/") ? okJson({ scanner: { installed: true, version: "1.0.53" } }) : okJson({ token: "v5" })
+    )
+    class HelperV5Socket {
+        static OPEN = 1
+        constructor(url) {
+            this.url = url
+            this.readyState = HelperV5Socket.OPEN
+            HelperV5Socket.last = this
+            this.sent = []
+            queueMicrotask(() => this.onmessage?.({
+                data: JSON.stringify({
+                    cmd: "hello",
+                    data: {
+                        version: "1.4.0",
+                        protocolVersion: 5,
+                        capabilities: ["ocr-scan", "packet-capture"],
+                        capture: { installed: false, engineVersion: "" },
+                    },
+                }),
+            }))
+        }
+        send(raw) {
+            const envelope = JSON.parse(raw)
+            this.sent.push(envelope)
+            const reqId = envelope.data?.requestId
+            if (envelope.cmd === "ensure_capture") {
+                queueMicrotask(() => {
+                    this.onmessage?.({
+                        data: JSON.stringify({ cmd: "capture_ensure_progress", data: { stage: "download", percent: 55 } }),
+                    })
+                    this.onmessage?.({
+                        data: JSON.stringify({ cmd: "capture_ready", data: { requestId: reqId, installed: true, engineVersion: "0.2.0" } }),
+                    })
+                })
+            } else if (envelope.cmd === "start_capture") {
+                queueMicrotask(() => this.onmessage?.({
+                    data: JSON.stringify({ cmd: "capture_started", data: { requestId: reqId, taskId: "cap-101", mode: envelope.data.mode } }),
+                }))
+            } else if (envelope.cmd === "get_capture_status") {
+                queueMicrotask(() => this.onmessage?.({
+                    data: JSON.stringify({ cmd: "capture_status_result", data: { requestId: reqId, state: "waiting_login", taskId: "cap-101" } }),
+                }))
+            } else if (envelope.cmd === "stop_capture") {
+                queueMicrotask(() => this.onmessage?.({
+                    data: JSON.stringify({ cmd: "capture_stopped", data: { requestId: reqId, taskId: envelope.data.taskId, stopped: true } }),
+                }))
+            }
+        }
+        close() {}
+    }
+    globalThis.WebSocket = HelperV5Socket
+    const v5Bridge = new ScannerBridge()
+    const ensureProgressEvents = []
+    const captureStatusEvents = []
+    const captureSnapshotEvents = []
+    const captureErrorEvents = []
+    v5Bridge.onCaptureEnsureProgress = data => ensureProgressEvents.push(data)
+    v5Bridge.onCaptureStatus = data => captureStatusEvents.push(data)
+    v5Bridge.onCaptureSnapshot = data => captureSnapshotEvents.push(data)
+    v5Bridge.onCaptureError = data => captureErrorEvents.push(data)
+
+    await v5Bridge.connect()
+    assert.equal(v5Bridge.protocolVersion, 5)
+    assert.deepEqual(v5Bridge.capabilities, ["ocr-scan", "packet-capture"])
+    assert.deepEqual(v5Bridge.captureState, { installed: false, engineVersion: "" })
+    assert.equal(v5Bridge.supportsPacketCapture, true)
+
+    const readyCapture = await v5Bridge.ensureCapture({ forceRepair: true })
+    assert.equal(readyCapture.engineVersion, "0.2.0")
+    assert.equal(HelperV5Socket.last.sent[0].cmd, "ensure_capture")
+    assert.equal(HelperV5Socket.last.sent[0].data.forceRepair, true)
+    assert.equal(ensureProgressEvents.length, 1)
+    assert.equal(ensureProgressEvents[0].percent, 55)
+    assert.equal(v5Bridge.captureState.installed, true)
+
+    const startedCapture = await v5Bridge.startCapture({ mode: "live", region: "cn" })
+    assert.equal(startedCapture.taskId, "cap-101")
+    assert.equal(HelperV5Socket.last.sent[1].cmd, "start_capture")
+    assert.equal(HelperV5Socket.last.sent[1].data.mode, "live")
+    assert.equal(HelperV5Socket.last.sent[1].data.region, "cn")
+
+    const statusResult = await v5Bridge.getCaptureStatus()
+    assert.equal(statusResult.state, "waiting_login")
+
+    HelperV5Socket.last.onmessage({
+        data: JSON.stringify({ cmd: "capture_status", data: { taskId: "cap-101", state: "waiting_login", immediateTraffic: true } }),
+    })
+    HelperV5Socket.last.onmessage({
+        data: JSON.stringify({ cmd: "capture_snapshot", data: { taskId: "cap-101", snapshotSeq: 1, snapshotSha256: "abc" } }),
+    })
+    HelperV5Socket.last.onmessage({
+        data: JSON.stringify({ cmd: "capture_error", data: { code: "PKTMON_BUSY", message: "busy" } }),
+    })
+    assert.equal(captureStatusEvents.length, 1)
+    assert.equal(captureStatusEvents[0].immediateTraffic, true)
+    assert.equal(captureSnapshotEvents.length, 1)
+    assert.equal(captureSnapshotEvents[0].snapshotSeq, 1)
+    assert.equal(captureErrorEvents.length, 1)
+    assert.equal(captureErrorEvents[0].code, "PKTMON_BUSY")
+
+    const stoppedCapture = await v5Bridge.stopCapture("cap-101")
+    assert.equal(stoppedCapture.stopped, true)
+    assert.equal(HelperV5Socket.last.sent[3].cmd, "stop_capture")
+    assert.equal(HelperV5Socket.last.sent[3].data.taskId, "cap-101")
+    v5Bridge.disconnect()
+
+    // Helper 1.4.0 CaptureReadyResponse with ready=false must NOT falsely mark captureState.installed=true
+    class HelperV5UpdatingSocket {
+        static OPEN = 1
+        constructor(url) {
+            this.url = url
+            this.readyState = HelperV5UpdatingSocket.OPEN
+            this.sent = []
+            queueMicrotask(() => this.onmessage?.({
+                data: JSON.stringify({
+                    cmd: "hello",
+                    data: {
+                        version: "1.4.0",
+                        protocolVersion: 5,
+                        capabilities: ["ocr-scan", "packet-capture"],
+                        capture: { installed: false, manifestStatus: "updating" },
+                    },
+                }),
+            }))
+        }
+        send(raw) {
+            const envelope = JSON.parse(raw)
+            this.sent.push(envelope)
+            if (envelope.cmd === "ensure_capture") {
+                queueMicrotask(() => this.onmessage?.({
+                    data: JSON.stringify({
+                        cmd: "capture_ready",
+                        data: {
+                            requestId: envelope.data?.requestId,
+                            ready: false,
+                            supported: true,
+                            manifestStatus: "updating",
+                            manifestMessage: "暗发占位中",
+                            capture: { installed: false, manifestStatus: "updating" },
+                        },
+                    }),
+                }))
+            }
+        }
+        close() {}
+    }
+    globalThis.WebSocket = HelperV5UpdatingSocket
+    const v5UpdatingBridge = new ScannerBridge()
+    await v5UpdatingBridge.connect()
+    const updatingReady = await v5UpdatingBridge.ensureCapture()
+    assert.equal(updatingReady.ready, false)
+    assert.equal(updatingReady.manifestStatus, "updating")
+    assert.equal(v5UpdatingBridge.captureState.installed, false)
+    v5UpdatingBridge.disconnect()
 
     assertScannerPackageManifest()
 } finally {

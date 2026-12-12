@@ -56,10 +56,12 @@
 
 ## 驱动盘仓库与设置
 
-- 驱动盘仓库工具栏保持“扫描”为唯一主按钮，批量导入/导出常驻；不提供“刷新库存”按钮，切回浏览器标签页时自动重读当前账号库存，覆盖其他标签页改写数据的场景。
+- 驱动盘仓库工具栏保持唯一主按钮（开启 `packetCaptureUiEnabled` 时为“扫描 / 读取”打开双模式 `GameImportModal` 弹窗，关闭时为“扫描”打开旧 OCR 抽屉），批量导入/导出常驻；不提供“刷新库存”按钮，切回浏览器标签页时自动重读当前账号库存，覆盖其他标签页改写数据的场景。
 - 生效中的筛选条件以“已筛选”标签展示，可单独清除或全部清除；标签宽度受容器限制并允许换行，长搜索词或 ID 不得造成页面横向溢出。
+- 驱动盘页「套装预设」区使用 `data-layout-surface="loadout-preset-filters"` 与 `data-layout-surface="loadout-presets"`：多套预设在「全部角色」下默认折叠为紧凑摘要行（角色头像、职业/属性、套装构成徽标、完整度/专属/评分与编辑按钮），展开后按 `@container` 宽度响应为 3 列 / 2 列 / 单列六槽驱动盘网格；选中单个角色或筛出仅 1 套时自动展开。
+- 「账号文件导入与导出」面板（`AccountSnapshotImportPanel.vue`）只常驻在 `/import` 页，使用与展柜区一致的 `NCard` 与 `tokens.css` 双主题变量；主操作为文件选择按钮、拖拽上传与导出按钮，「直接粘贴 JSON 文本」默认收起在 `ExpandToggle` 内；预览区按折叠行展示带头像的角色明细，技能与音擎变更以可读中文呈现。`/discs` 页面底部不再重复挂出该面板（仅保留误选账号文件时的弹窗兜底）。
 - 设置页中不可撤销的操作集中放在页面末尾的“危险操作”区，并说明执行前先导出完整备份；其他区域不再放置“清除网页数据”。
-- 验收入口：`webapp/src/views/DiscsView.test.ts`（工具栏、筛选标签、切回标签页重载）、`webapp/src/views/SettingsView.test.ts`（危险区位置）、`webapp/e2e/layout.e2e.ts`（320px 长查询无横向溢出）。
+- 验收入口：`webapp/src/views/DiscsView.test.ts`（工具栏、筛选标签、套装预设折叠/筛选/队友识别、切回标签页重载）、`webapp/src/components/GameImportModal.test.ts`、`webapp/src/components/AccountSnapshotImportPanel.test.ts`、`webapp/src/views/SettingsView.test.ts`（危险区位置）、`webapp/e2e/layout.e2e.ts`（320px 长查询与双模式弹窗无横向溢出）、`webapp/e2e/account-snapshot-import.e2e.ts`、`webapp/e2e/drive-disc-reservations.e2e.ts`。
 
 ## 工作台
 
@@ -81,7 +83,8 @@
 
 - 面板区用一张表展示「属性 / 局外 / 局内」的原始数值，不计算、不展示差值或增益标记；某一侧数据尚未就绪时该侧显示 `—`，不得用 0 或负数冒充结果。
 - 结果条把评分与“有效副词条（含/不含穿透值）”分开呈现；没有优化结果时沿用当前方案的评分口径。
-- 伤害白盒的乘区推导默认折叠，仅“最终伤害”默认展开；标题行可单独展开/收起，工具栏提供“全部展开 / 全部收起”，按钮位置固定并带 `aria-expanded`。
+- 伤害汇总在普通伤害目标下标题为“当前总伤害”（流明评分仍为“当前队伍异常评分”），正常计算态不显示“即时刷新”等常驻状态标签，仅加载、参数待确认或计算错误时显示状态标签；涨跌提示仍固定在独立状态行，不导致数字行回流。白盒卡片标题不显示冗余副标题或手动刷新按钮。
+- 伤害白盒的乘区推导默认折叠，仅“最终伤害”默认展开；标题行可单独展开/收起，工具栏提供“全部展开 / 全部收起”与“查看详情”入口，按钮位置固定并带 `aria-expanded`。乘区展开后同时展示公式、明细及来源按钮（`来源 N`，按需展示，不撑高未展开行）；点击“查看详情”打开扁平伤害详情弹窗（`data-layout-surface="damage-details"`），多事件时弹窗内提供事件切换选择器，按“基础 → 技能 → 暴击/专属 → 增伤 → 目标 → 附加 → 结果”顺序逐行卡片展示并以行首主题色条区分组别。来源弹层按属性维度分块并展示分项合计（如暴击率/锐暴伤害、异常暴击率/异常暴击伤害、减防/穿透率/穿透值，超上限时标明有效上限），每条来源带来源大类徽标（基础/角色/音擎/驱动盘/套装/队友/场地/Boss/手动/配置）与主体名称（音擎显示本体名，套装标明 2/4 件套，核心技 A–F 与同源多档固定规则自动合并），只展示运行参数与单条规则自身条件，不把父级容器复合说明贴到无关子规则下；所有样式复用双主题语义变量，支持桌面悬浮/聚焦和移动端点击开关（点击展开后再次点击收起），指针移入弹层保持打开、长列表在弹层内滚动，页面与弹窗均不得产生横向溢出。
 - 技能等级支持“全 Lv12 / 全满级”快捷设置：按类别取最接近目标或最高档，只写有变化的类别并一次持久化；这是用户显式操作，不覆盖未被点按的旧配置。
 
 **驱动盘布局**
@@ -93,8 +96,9 @@
 
 **驱动盘分析弹窗**
 
-- 副词条差异视图在精确表格上方提供边际收益条形图：按“每加一条副词条”的伤害提升从大到小排序，最长条为 100%；仅最佳项常驻显示数值，其余项在悬停或键盘聚焦时显示。
-- 条形使用主题强调色，聚焦框使用主题焦点色；同名属性（如攻击力百分比与固定值）必须补 `%` 或“（固定）”区分。
+- 副词条差异视图在表格上方提供边际收益条形图，支持在“当前最后一条”与“新增一条”之间切换：按伤害提升从大到小排序，最长条为 100%；所有条形常驻显示百分比数值（右侧独立列对齐，不截断条长比例），不显示多余的引导说明文案。
+- 副词条差异表精简为「候选副词条 / 当前词条数 / 当前最后一条 / 新增一条」，以百分比为主、绝对伤害差值为次级灰字；替换参考表仅展示正收益替换并按提升降序；主词条差异卡片去除内部来源标签与固定满级数值列；收益曲线页去除与“新增一条”重复的柱状图。
+- 条形使用主题强调色，聚焦框使用主题焦点色；百分比/固定值成对属性（攻击力、防御力、生命值）在全部页签统一补 `%` 或“（固定）”区分。
 - 弹窗内图表与表格不得造成横向溢出；精确数值表必须保留，不能用图形替代原始数据。
 
 **Buff 选择弹窗**
@@ -105,7 +109,7 @@
 - 按实际效果提供筛选，队友音擎额外按特性筛选；切换页签或重新打开时重置筛选；适用技能超过三个时可折叠查看。
 - 展开、筛选和排序只改变展示；取消丢弃草稿，应用成功后才保存选择和参数。
 
-**工作台验收入口**：`webapp/src/views/WorkbenchView.test.ts`（结果栏顺序、弹窗接线）、`webapp/src/components/workbench/OptimizerSetChoiceModal.test.ts`、`WorkbenchSegmentedControl.test.ts`、`webapp/src/components/ExpandToggle.test.ts`、`webapp/src/utils/workbenchPreferences.test.ts`（Buff 收起状态持久化）、`webapp/src/utils/activeBuffGroups.test.ts`、`webapp/src/components/PanelStatTable.test.ts`（无数据占位、不推导差值）、`DamageWhiteBox.test.ts`（折叠/全部展开）、`OptimizerResultSelector.test.ts`、`webapp/src/stores/build.test.ts`（批量设置一次持久化）、`DriveDiscAnalysisModal.test.ts`、`BuffPickerModal.test.ts`、`webapp/e2e/layout.e2e.ts`（右栏布局）。
+**工作台验收入口**：`webapp/src/views/WorkbenchView.test.ts`（结果栏顺序、弹窗接线）、`webapp/src/components/workbench/OptimizerSetChoiceModal.test.ts`、`WorkbenchSegmentedControl.test.ts`、`webapp/src/components/ExpandToggle.test.ts`、`webapp/src/utils/workbenchPreferences.test.ts`（Buff 收起状态持久化）、`webapp/src/utils/activeBuffGroups.test.ts`、`webapp/src/components/PanelStatTable.test.ts`（无数据占位、不推导差值）、`DamageSummaryBar.test.ts`、`DamageWhiteBox.test.ts`（折叠/全部展开/行内来源/详情弹窗入口）、`DamageWhiteBoxDetailsModal.test.ts`、`OptimizerResultSelector.test.ts`、`webapp/src/stores/build.test.ts`（批量设置一次持久化）、`DriveDiscAnalysisModal.test.ts`、`BuffPickerModal.test.ts`、`webapp/e2e/layout.e2e.ts`（右栏布局与伤害白盒来源/详情弹窗）。
 
 ## 自动验收
 

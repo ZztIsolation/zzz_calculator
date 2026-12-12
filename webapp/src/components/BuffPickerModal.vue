@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { NButton, NCheckbox, NInput, NInputNumber, NModal, NRadioButton, NRadioGroup, NSelect, NScrollbar, NTabPane, NTabs, NTag } from "naive-ui"
+import { NButton, NCheckbox, NInput, NInputNumber, NModal, NRadioButton, NRadioGroup, NSelect, NScrollbar, NTabPane, NTabs, NTag, NTooltip } from "naive-ui"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import { BUFF_EFFECT_GROUPS, effectGroupsForRules, type BuffEffectGroup } from "@/utils/buffEffectGroups"
 import { buffEffectSummary } from "@/utils/buffEffectSummary"
@@ -8,11 +8,21 @@ import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
 import TeammateSelect from "@/components/TeammateSelect.vue"
 import TeammateBuffCard from "@/components/TeammateBuffCard.vue"
-import { recordEnkaTeammateEdit, syncEnkaTeammates, teammateImportStatus, teammateLoadoutOptions, type TeammateSources, type TeammateSyncOperation } from '@/utils/enkaTeammates'
+import {
+  hasImportedRuntimeOverride,
+  hasImportedTeammateHistory,
+  recordEnkaTeammateEdit,
+  sameTeammateValue,
+  syncEnkaTeammates,
+  teammateImportStatus,
+  teammateLoadoutOptions,
+  teammateRecordSourceLabel,
+  type TeammateSources,
+  type TeammateSyncOperation,
+} from '@/utils/enkaTeammates'
 import { thumbnailForBuff } from "@/utils/assets"
 import {
   inferBuffPickerState,
-  isTeammatePotentialBuff,
   clearManualTeammateKeys,
   hasManualTeammateKey,
   normalizeBuffPickerState,
@@ -99,6 +109,7 @@ const draftRuntimeInputs = ref<Record<string, any>>({})
 const draftBuffPickerState = ref<BuffPickerState>({ teammateSlots: [null, null] })
 const saving = ref(false)
 const saveError = ref('')
+const resyncNotice = ref('')
 
 function syncTeammates(operation: TeammateSyncOperation = { kind: 'refresh' }) {
   if (!props.teammateSources) return
@@ -115,36 +126,21 @@ function syncTeammates(operation: TeammateSyncOperation = { kind: 'refresh' }) {
 function setTeammateLoadout(index: number, value: string | null) {
   const slot = draftBuffPickerState.value.teammateSlots[index]
   if (!slot) return
+  resyncNotice.value = ''
   recordEnkaTeammateEdit(draftBuffPickerState.value, `loadout:${index}`, value || null)
   if (value) slot.loadoutId = value
   else delete slot.loadoutId
   syncTeammates()
 }
 
-function clearImportedOverride(key: string) {
-  clearManualTeammateKeys(draftBuffPickerState.value, candidate => candidate === key)
-  if (draftBuffPickerState.value.enka?.overrides) delete draftBuffPickerState.value.enka.overrides[key]
-  syncTeammates({ kind: 'restore', key })
-}
-
 function teammateSourceLabel(buff: any): string {
-  const enabledKey = `enabled:${buff.id}`
-  const runtimeKey = `runtime:${buff.id}`
-  if (hasManualTeammateKey(draftBuffPickerState.value, enabledKey)
-    || hasManualTeammateKey(draftBuffPickerState.value, runtimeKey)
-    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)
-    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, runtimeKey)) return '用户修改'
   const owner = teammateOwnerId(buff)
-  const imported = Boolean(props.teammateSources?.uid
-    && props.teammateSources.history[owner]?.uid === props.teammateSources.uid
-    && props.teammateSources.history[owner]?.completeness === 'full')
-  if (imported) return 'Enka 导入'
-  return draftBuffPickerState.value.origin === 'adminDefault' ? '管理员默认' : ''
-}
-
-function canRestoreTeammateBuff(buff: any): boolean {
-  const source = teammateSourceLabel(buff)
-  return source === '用户修改' && Boolean(props.teammateSources?.uid)
+  if (teammateImportStatus(props.teammateSources, owner) !== 'imported') return ''
+  const enabledKey = `enabled:${buff.id}`
+  if (hasManualTeammateKey(draftBuffPickerState.value, enabledKey)
+    || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)
+    || hasImportedRuntimeOverride(draftBuffPickerState.value, buff.id)) return '用户修改'
+  return teammateRecordSourceLabel(props.teammateSources, owner)
 }
 const fieldVersion = ref("")
 const fieldPeriod = ref("")
@@ -202,6 +198,7 @@ watch(() => props.show, value => {
     syncSelectedTeamWEngineReferences(teamWEngineCandidates)
     draftRuntimeInputs.value = JSON.parse(JSON.stringify(props.runtimeInputs ?? {}))
     saveError.value = ''
+    resyncNotice.value = ''
     syncTeammates()
     query.value = ""
     fieldVersion.value = ""
@@ -714,7 +711,28 @@ function setTeammateSlot(index: number, value: string | null) {
     })
     const ids = new Set([...groupedBuffs.value.teammate, ...allCandidates]
       .filter(buff => teammateOwnerId(buff) === previousId).map(buff => buff.id))
+    const otherSlotId = slots[1 - index]?.teammateId ?? ""
+    const otherImportedEngineId = otherSlotId
+      && teammateImportStatus(props.teammateSources, otherSlotId) === 'imported'
+      ? props.teammateSources?.history?.[otherSlotId]?.snapshot?.wEngine?.id
+      : null
+    const sharedEngineBuffId = otherImportedEngineId ? `wEngine:${otherImportedEngineId}.team` : ""
+    const previousOwnedKeys = new Set(
+      Object.entries(draftBuffPickerState.value.enka?.owners ?? {})
+        .filter(([, owner]) => owner === previousId)
+        .map(([key]) => key),
+    )
+    const previousEngineId = teammateImportStatus(props.teammateSources, previousId) === 'imported'
+      ? props.teammateSources?.history?.[previousId]?.snapshot?.wEngine?.id
+      : null
+    const previousEngineBuffId = previousEngineId ? `wEngine:${previousEngineId}.team` : ""
+    if (previousEngineBuffId && previousEngineBuffId !== sharedEngineBuffId) {
+      previousOwnedKeys.add(`enabled:${previousEngineBuffId}`)
+      previousOwnedKeys.add(`engine:${previousEngineBuffId}`)
+      previousOwnedKeys.add(`runtime:${previousEngineBuffId}`)
+    }
     clearManualTeammateKeys(draftBuffPickerState.value, key => key === `cinema:${previousId}`
+      || previousOwnedKeys.has(key)
       || [...ids].some(id => key === `enabled:${id}` || key === `runtime:${id}` || key === `engine:${id}`))
     draft.value = new Set([...draft.value].filter(id => !ids.has(id)))
     draftRuntimeInputs.value = Object.fromEntries(Object.entries(draftRuntimeInputs.value)
@@ -725,10 +743,10 @@ function setTeammateSlot(index: number, value: string | null) {
   draftBuffPickerState.value = { ...draftBuffPickerState.value, teammateSlots: nextSlots }
   if (teammateId) {
     for (const buff of groupedBuffs.value.teammate) {
-      if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null
-        && !isTeammatePotentialBuff(buff)) toggle(buff.id, true, false)
+      if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null) toggle(buff.id, true, false)
     }
   }
+  resyncNotice.value = ''
   syncTeammates({ kind: 'select', slotIndex: index })
 }
 
@@ -736,13 +754,13 @@ function setTeammateCinema(index: number, value: number) {
   const slot = draftBuffPickerState.value.teammateSlots[index]
   const cinemaLevel = Math.max(0, Math.min(6, Math.trunc(Number(value) || 0)))
   if (!slot || slot.cinemaLevel === cinemaLevel) return
+  resyncNotice.value = ''
   recordEnkaTeammateEdit(draftBuffPickerState.value, `cinema:${slot.teammateId}`, cinemaLevel, slot.cinemaLevel)
   const slots = [...draftBuffPickerState.value.teammateSlots] as BuffPickerState["teammateSlots"]
   slots[index] = { ...slot, cinemaLevel }
   draftBuffPickerState.value = { ...draftBuffPickerState.value, teammateSlots: slots }
   const source = props.teammateSources
-  if (source?.uid && source.history[slot.teammateId]?.uid === source.uid
-    && source.history[slot.teammateId]?.completeness === 'full') {
+  if (teammateImportStatus(source, slot.teammateId) === 'imported') {
     syncTeammates({ kind: 'cinema', slotIndex: index })
     return
   }
@@ -755,19 +773,70 @@ function setTeammateCinema(index: number, value: number) {
 function teammateCinemaSource(index: number): string {
   const slot = draftBuffPickerState.value.teammateSlots[index]
   if (!slot) return ''
+  if (teammateImportStatus(props.teammateSources, slot.teammateId) !== 'imported') return ''
   if (hasManualTeammateKey(draftBuffPickerState.value, `cinema:${slot.teammateId}`)
     || Object.prototype.hasOwnProperty.call(draftBuffPickerState.value.enka?.overrides ?? {}, `cinema:${slot.teammateId}`)) return '用户修改'
-  const imported = Boolean(props.teammateSources?.uid
-    && props.teammateSources.history[slot.teammateId]?.uid === props.teammateSources.uid
-    && props.teammateSources.history[slot.teammateId]?.completeness === 'full')
-  if (imported) return 'Enka 导入'
-  return draftBuffPickerState.value.origin === 'adminDefault' ? '管理员默认' : ''
+  return teammateRecordSourceLabel(props.teammateSources, slot.teammateId)
 }
 
-function restoreTeammateCinema(index: number) {
-  const slot = draftBuffPickerState.value.teammateSlots[index]
-  if (!slot) return
-  clearImportedOverride(`cinema:${slot.teammateId}`)
+const hasSelectedImportedTeammate = computed(() =>
+  draftBuffPickerState.value.teammateSlots.some(slot =>
+    Boolean(slot && slot.teammateId !== props.agentId
+      && teammateImportStatus(props.teammateSources, slot.teammateId) === 'imported')))
+
+const canResyncTeammates = computed(() => {
+  if (!props.show || activeTab.value !== 'teammate' || !props.teammateSources || !hasSelectedImportedTeammate.value) {
+    return false
+  }
+  const currentSelected = [...draft.value].sort()
+  const resynced = syncEnkaTeammates({
+    selectedBuffIds: [...draft.value],
+    addedBuffs: draftAddedBuffs.value,
+    runtimeInputs: draftRuntimeInputs.value,
+    buffPickerState: draftBuffPickerState.value,
+  }, props.teammateSources, props.meta, props.agentId ?? '', { kind: 'resync' }, props.wEngineId).payload
+
+  const sortAddedBuffs = (items: any[] | undefined) => [...(items ?? [])].sort((left, right) => {
+    const leftKey = `${String(left?.sourceKind ?? '')}:${String(left?.id ?? '')}`
+    const rightKey = `${String(right?.sourceKind ?? '')}:${String(right?.id ?? '')}`
+    return leftKey.localeCompare(rightKey)
+  })
+  const resyncedSelected = [...(resynced.selectedBuffIds ?? [])].sort()
+  if (!sameTeammateValue(currentSelected, resyncedSelected)) return true
+  if (!sameTeammateValue(sortAddedBuffs(draftAddedBuffs.value), sortAddedBuffs(resynced.addedBuffs))) return true
+  if (!sameTeammateValue(draftRuntimeInputs.value, resynced.runtimeInputs)) return true
+  if (!sameTeammateValue(draftBuffPickerState.value.teammateSlots, resynced.buffPickerState?.teammateSlots)) return true
+
+  const slots = draftBuffPickerState.value.teammateSlots
+  for (let index = 0; index < slots.length; index += 1) {
+    if (teammateCinemaSource(index) === '用户修改') return true
+  }
+  const activeImportedOwners = new Set(
+    slots
+      .filter(slot => slot && slot.teammateId !== props.agentId
+        && teammateImportStatus(props.teammateSources, slot.teammateId) === 'imported')
+      .map(slot => slot!.teammateId),
+  )
+  for (const buff of groupedBuffs.value.teammate ?? []) {
+    if (activeImportedOwners.has(teammateOwnerId(buff)) && teammateSourceLabel(buff) === '用户修改') return true
+  }
+  return false
+})
+
+const resyncTeammateTooltip = computed(() => {
+  if (!hasSelectedImportedTeammate.value) {
+    return '当前未选择已导入资料的队友。'
+  }
+  if (!canResyncTeammates.value) {
+    return '当前队友配置已与导入数据一致，无需重置（仅同步影画、技能等级、音擎、Buff 勾选与驱动盘，保留手填面板与覆盖率）。'
+  }
+  return '将当前队友的影画、技能等级、音擎、Buff 勾选与驱动盘恢复为最近一次导入的数据（保留手填面板与覆盖率，点「应用选择」后生效）。'
+})
+
+function resyncTeammatesFromImport() {
+  if (!canResyncTeammates.value) return
+  syncTeammates({ kind: 'resync' })
+  resyncNotice.value = '已重置为导入配置，点击「应用选择」后生效。'
 }
 
 const categoryBuffs = computed(() => {
@@ -973,6 +1042,7 @@ function removeTeamWEngineReference(id: string) {
 }
 
 function setTeamWEngineModificationLevel(buff: any, value: unknown) {
+  resyncNotice.value = ''
   upsertTeamWEngineReference(buff, value)
   recordEnkaTeammateEdit(draftBuffPickerState.value, `engine:${buff.id}`, normalizedTeamWEngineLevel(buff, value))
 }
@@ -1065,6 +1135,7 @@ function modifierLinesFor(buff: any) {
 }
 
 function updateRuntime(buff: any, runtime: any) {
+  resyncNotice.value = ''
   if (isTeammateOwnedBuff(buff)) recordEnkaTeammateEdit(draftBuffPickerState.value, `runtime:${buff.id}`, runtime, runtimeFor(buff))
   draftRuntimeInputs.value = {
     ...draftRuntimeInputs.value,
@@ -1141,6 +1212,7 @@ function toggle(id: string, checked: boolean, recordManual = true) {
   const next = new Set(draft.value)
   const nextRuntime = { ...draftRuntimeInputs.value }
   const buff = Object.values(groupedBuffs.value).flat().find((item: any) => item?.id === id) as any
+  if (recordManual) resyncNotice.value = ''
   if (recordManual && isTeammateOwnedBuff(buff)) {
     recordEnkaTeammateEdit(draftBuffPickerState.value, `enabled:${id}`, checked)
   }
@@ -1189,7 +1261,9 @@ function addVisibleBuffs() {
   if (!canBulkAddVisible.value) {
     return
   }
+  const skipUnchanged = activeTab.value === "teammateWEngine"
   for (const buff of visibleBuffs.value) {
+    if (skipUnchanged && draft.value.has(buff.id)) continue
     toggle(buff.id, true)
   }
 }
@@ -1198,7 +1272,9 @@ function removeVisibleBuffs() {
   if (activeTab.value === "custom") {
     return
   }
+  const skipUnchanged = activeTab.value === "teammateWEngine"
   for (const buff of visibleBuffs.value) {
+    if (skipUnchanged && !draft.value.has(buff.id)) continue
     toggle(buff.id, false)
   }
 }
@@ -1291,6 +1367,7 @@ function removeCustomBuff(id: string) {
 
 function close() {
   if (saving.value) return
+  resyncNotice.value = ''
   emit("update:show", false)
 }
 
@@ -1325,6 +1402,7 @@ async function apply() {
   }
   saving.value = true
   saveError.value = ''
+  resyncNotice.value = ''
   try {
     if (props.save) await props.save(payload)
     else emit('apply', payload)
@@ -1353,14 +1431,25 @@ async function apply() {
     <div :inert="saving || undefined" class="section-band buff-picker-layout calculation-modal-body ui-layout-scope" :class="{ 'is-teammate-layout': activeTab === 'teammate' }" data-layout-surface="buff-picker">
       <p v-if="saveError" role="alert">{{ saveError }}</p>
       <p v-if="resetNotice" class="buff-picker-reset-notice" role="status" data-testid="buff-picker-reset-notice">{{ resetNotice }}</p>
+      <p v-if="resyncNotice" class="buff-picker-resync-notice" role="status" data-testid="buff-picker-resync-notice">{{ resyncNotice }}</p>
       <div class="toolbar">
         <NInput v-model:value="query" clearable placeholder="搜索来源、名称、效果" style="max-width: 360px" />
         <NTag round>已选 {{ selectedCount }} 项</NTag>
-        <NButton
-          v-if="activeTab === 'teammate' && teammateSources?.uid"
-          size="small"
-          @click="syncTeammates({ kind: 'resync' })"
-        >从导入资料重新同步</NButton>
+        <NTooltip
+          v-if="activeTab === 'teammate' && hasImportedTeammateHistory(teammateSources)"
+          trigger="hover"
+        >
+          <template #trigger>
+            <span class="toolbar-tooltip-trigger">
+              <NButton
+                size="small"
+                :disabled="!canResyncTeammates"
+                @click="resyncTeammatesFromImport"
+              >重置为导入配置</NButton>
+            </span>
+          </template>
+          {{ resyncTeammateTooltip }}
+        </NTooltip>
         <NButton size="small" :disabled="!canBulkAddVisible" @click="addVisibleBuffs">添加当前列表</NButton>
         <NButton size="small" :disabled="activeTab === 'custom'" @click="removeVisibleBuffs">移除当前列表</NButton>
       </div>
@@ -1461,12 +1550,6 @@ async function apply() {
                   @update:value="setTeammateCinema(section.slotIndex, $event)"
                 />
                 <span v-if="teammateCinemaSource(section.slotIndex)" class="teammate-source-tag">{{ teammateCinemaSource(section.slotIndex) }}</span>
-                <NButton
-                  v-if="teammateCinemaSource(section.slotIndex) === '用户修改' && teammateSources"
-                  size="tiny"
-                  quaternary
-                  @click="restoreTeammateCinema(section.slotIndex)"
-                >恢复导入</NButton>
               </div>
             <span class="teammate-selection-count">已选 {{ section.selectedCount }}</span>
             <NSelect
@@ -1474,7 +1557,7 @@ async function apply() {
               class="teammate-loadout-select"
               :value="section.slot.loadoutId ?? null"
               :options="teammateLoadoutOptions(teammateSources, section.slot.teammateId)"
-              clearable placeholder="使用 Enka 导入配装"
+              clearable placeholder="使用导入配装"
               :aria-label="`${section.label}驱动盘方案`"
               @update:value="setTeammateLoadout(section.slotIndex, $event)"
             />
@@ -1568,13 +1651,11 @@ async function apply() {
               :effect-rows="effectRowsFor(buff)"
               :modifier-lines="modifierLinesFor(buff)"
               :source-label="teammateSourceLabel(buff)"
-              :can-restore="canRestoreTeammateBuff(buff)"
               @toggle="toggle(buff.id, $event)"
               @coverage="(rule, value) => setRuleCoverage(buff, rule, value)"
               @source-value="(group, value) => setSourceValue(buff, group, value)"
               @stacks="(group, value) => setStacks(buff, group, value)"
               @parameter="(definition, value) => setRuntimeParameterValue(buff, definition, value)"
-              @restore="clearImportedOverride(`enabled:${buff.id}`)"
             />
             <article
               v-else
@@ -1773,6 +1854,11 @@ ${buffSubtitle(buff)}`">{{ summaryFor(buff) }}</small>
   min-width: 0;
 }
 
+.toolbar-tooltip-trigger {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
 .buff-picker-reset-notice {
   margin: 0;
   padding: 10px 12px;
@@ -1781,6 +1867,18 @@ ${buffSubtitle(buff)}`">{{ summaryFor(buff) }}</small>
   background: var(--app-panel-muted);
   color: var(--app-text);
   line-height: 1.6;
+}
+
+.buff-picker-resync-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--app-blue);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-blue-soft);
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .buff-sections,

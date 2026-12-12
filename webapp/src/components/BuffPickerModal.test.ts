@@ -115,6 +115,9 @@ vi.mock("naive-ui", async () => {
     NTag: {
       template: "<span><slot /></span>",
     },
+    NTooltip: {
+      template: "<span class=\"n-tooltip-stub\"><slot name=\"trigger\" /><span class=\"n-tooltip-content\"><slot /></span></span>",
+    },
   }
 })
 
@@ -1930,8 +1933,8 @@ describe("BuffPickerModal", () => {
     expect(payload.buffPickerState).toEqual(teammateSlotState("slot_a", "slot_b", 2))
   })
 
-  it("auto-selects ordinary Buffs and cumulatively changes cinema without changing potential or ordinary choices", async () => {
-    const wrapper = mountModal({ meta: cinemaTeammateMeta() })
+  it("auto-selects ordinary and potential Buffs (without source tags when unimported) and cumulatively changes cinema", async () => {
+    const wrapper = mountModal({ meta: cinemaTeammateMeta(), buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] } })
     await openTeammateTab(wrapper)
     await teammateSlot(wrapper, 0).setValue("slot_a")
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("0")
@@ -1940,27 +1943,30 @@ describe("BuffPickerModal", () => {
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(false)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(false)
     expect(selectedRow(wrapper, "最终增益")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(wrapper.text()).not.toContain("管理员默认")
+    expect(wrapper.text()).not.toContain("用户修改")
     expect(wrapper.findAll(".buff-row")).toHaveLength(6)
 
     await buffRowByText(wrapper, "队友甲 | 额外能力").find(".buff-row-toggle").trigger("click")
     await buffRowByText(wrapper, "潜能觉醒").find(".buff-row-toggle").trigger("click")
+    expect(wrapper.text()).not.toContain("用户修改")
     await teammateCinema(wrapper, 0).setValue("2")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(true)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(true)
     expect(selectedRow(wrapper, "最终增益")).toBe(false)
     expect(selectedRow(wrapper, "队友甲 | 额外能力")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
     await teammateCinema(wrapper, 0).setValue("1")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(true)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(false)
-    expect(selectedRow(wrapper, "潜能觉醒")).toBe(true)
+    expect(selectedRow(wrapper, "潜能觉醒")).toBe(false)
 
     // The shortcut never makes high-cinema Buffs inaccessible to manual selection.
     await buffRowByText(wrapper, "最终增益").find(".buff-row-toggle").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
-    expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["slot_a.core", "nonstandard_alpha", "slot_a.potential", "slot_a.cinema.6"]))
+    expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["slot_a.core", "nonstandard_alpha", "slot_a.cinema.6"]))
     expect(payload.buffPickerState.teammateSlots).toEqual(teammateSlotState("slot_a", null, 1).teammateSlots)
     expect(payload.buffPickerState.manualKeys).toEqual(expect.arrayContaining([
       "slot:0:teammateId",
@@ -2042,6 +2048,70 @@ describe("BuffPickerModal", () => {
     const payload = wrapper.emitted('apply')?.[0]?.[0] as any
     expect(payload.selectedBuffIds).toContain('nonstandard_alpha')
     expect(payload.buffPickerState.teammateSlots[0].cinemaLevel).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('supports packet-capture teammate sync without an Enka UID and labels imported source as 抓包导入', async () => {
+    const captureSources = {
+      ownerId: 'default',
+      uid: '',
+      configs: {},
+      loadouts: [],
+      discs: [],
+      history: {
+        slot_a: {
+          agentId: 'slot_a',
+          agentName: '队友甲',
+          ownerId: 'default',
+          sourceType: 'account-snapshot',
+          sourceKind: 'packet-capture',
+          uid: null,
+          completeness: 'full',
+          snapshot: { coreSkillLevel: 6, cinemaLevel: 2 },
+        },
+      },
+    }
+    const wrapper = mountModal({ meta: cinemaTeammateMeta(), teammateSources: captureSources })
+    await openTeammateTab(wrapper)
+
+    const resyncButton = () => buttonByText(wrapper, '重置为导入配置')
+    expect(resyncButton().attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.n-tooltip-content').text()).toContain('当前未选择已导入资料的队友')
+
+    await teammateSlot(wrapper, 0).setValue('slot_a')
+    expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe('2')
+    expect(wrapper.text()).toContain('抓包导入')
+    expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
+    expect(selectedRow(wrapper, '影画二：进阶增益')).toBe(true)
+    expect(resyncButton().attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.n-tooltip-content').text()).toContain('已与导入数据一致')
+
+    // Non-imported runtime edits (e.g. coverage) stay labeled as 抓包导入 and keep reset disabled
+    const coreRow = buffRowByText(wrapper, '队友甲 | 核心被动')
+    await coreRow.find('input[type="number"]').setValue('0.6')
+    expect(coreRow.find('.buff-source-tag').text()).toBe('抓包导入')
+    expect(wrapper.findAll('button').some(btn => btn.text().trim() === '恢复导入')).toBe(false)
+    expect(resyncButton().attributes('disabled')).toBeDefined()
+
+    // User manual cinema override enables 重置为导入配置, and clicking resets cleanly with inline feedback
+    await teammateCinema(wrapper, 0).setValue('0')
+    expect(wrapper.text()).toContain('用户修改')
+    expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(false)
+    expect(wrapper.findAll('button').some(btn => btn.text().trim() === '恢复导入')).toBe(false)
+    expect(resyncButton().attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('.n-tooltip-content').text()).toContain('保留手填面板与覆盖率')
+    await resyncButton().trigger('click')
+    expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe('2')
+    expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
+    expect(selectedRow(wrapper, '影画二：进阶增益')).toBe(true)
+    expect((coreRow.find('input[type="number"]').element as HTMLInputElement).value).toBe('0.6')
+    expect(wrapper.get('[data-testid="buff-picker-resync-notice"]').text()).toContain('已重置为导入配置')
+    expect(resyncButton().attributes('disabled')).toBeDefined()
+
+    // Subsequent edit clears the resync feedback notice and re-enables reset
+    await buffRowByText(wrapper, '队友甲 | 核心被动').find('.buff-row-toggle').trigger('click')
+    expect(wrapper.find('[data-testid="buff-picker-resync-notice"]').exists()).toBe(false)
+    expect(resyncButton().attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -2388,17 +2458,35 @@ describe("BuffPickerModal", () => {
     expect(visibleRows.some(text => text.includes("湮亡"))).toBe(false)
   })
 
-  it("defaults the real catalog to Critical Assault 3.3 phase 3", async () => {
+  it("defaults the real catalog to Defense Battle 3.4 phase 1 and hides future 3.4 phases", async () => {
     const wrapper = mountModal({ buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
     const selects = wrapper.findAll(".field-buff-filter-row select")
-    expect((selects[0].element as HTMLSelectElement).value).toBe("3.3")
-    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.3|3")
+    expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
+    expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.4|1")
+    const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
+    expect(versionValues[0]).toBe("3.4")
+    const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
+    expect(periodValues).toEqual(["defense_v5|3.4|1", "critical_assault|3.4|1"])
     const rows = wrapper.findAll(".buff-row").map(row => row.text())
     expect(rows).toHaveLength(3)
-    for (const [index, name] of ["掠霜", "奔霆", "极魄"].entries()) {
+    for (const [index, name] of ["熔锋焚胄", "燎火连环", "罡风破阵"].entries()) {
       expect(rows[index]).toContain(name)
     }
+    const allText = rows.join(" ")
+    for (const hiddenName of ["攻砭", "极炎烬狱", "尖峰", "长驱直入"]) {
+      expect(allText).not.toContain(hiddenName)
+    }
+    await selects[1].setValue("critical_assault|3.4|1")
+    await nextTick()
+    const critical34Rows = wrapper.findAll(".buff-row").map(row => row.text())
+    expect(critical34Rows).toHaveLength(3)
+    for (const [index, name] of ["淬火", "环缭", "炽灭"].entries()) {
+      expect(critical34Rows[index]).toContain(name)
+    }
+    await selects[0].setValue("3.3")
+    await nextTick()
+    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.3|3")
     await selects[1].setValue("defense_v5|3.3|2")
     await nextTick()
     expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("岚火燎天")
@@ -3222,5 +3310,232 @@ describe("Roxy and general imbuement", () => {
     await openModal(wrapper)
     expect(wrapper.findAll(".n-tabs-tab").map(item => item.text())).not.toContain("通用 Buff")
     expect(wrapper.findAll('[data-buff-id="system.imbuement"]')).toHaveLength(0)
+  })
+})
+
+describe("Imported teammate W-Engine auto-selection with prior manual edits", () => {
+  const robin = combatBuffCatalog.teammates.find(item => item.id === "robin")!
+  const starryMelody = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_2333")!
+  const otherTeamEngine = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_1753")!
+  const teamDiscSet = {
+    id: "zzz_wiki_1001",
+    name: { zhCN: "静听嘉音" },
+    fourPiece: {
+      effectText: { zhCN: "四件套团队增伤" },
+      teamBuff: {
+        scope: "inCombat",
+        effects: [{ id: "set_1001_dmg", type: "fixed", stat: "dmgBonus", mode: "flat", value: 24 }],
+      },
+    },
+  }
+  const robinMeta = {
+    ...meta,
+    teammateCombatBuffGroups: [robin],
+    wEngines: [...meta.wEngines, starryMelody, otherTeamEngine],
+    driveDiscSets: [teamDiscSet],
+  }
+  const robinSources = {
+    ownerId: "default",
+    uid: "",
+    configs: {},
+    loadouts: [{
+      id: "snapshot-loadout:default:robin",
+      agentId: "robin",
+      name: "导入配装 · 知更鸟",
+      driveDiscIdsBySlot: { 1: "r1", 2: "r2", 3: "r3", 4: "r4" },
+    }],
+    discs: [1, 2, 3, 4].map(partition => ({ id: `r${partition}`, partition, setId: "zzz_wiki_1001" })),
+    history: {
+      robin: {
+        agentId: "robin",
+        agentName: "知更鸟",
+        ownerId: "default",
+        sourceType: "account-snapshot",
+        sourceKind: "packet-capture",
+        uid: null,
+        completeness: "full",
+        lastImportedAt: "2026-12-11T10:00:00.000Z",
+        snapshot: {
+          agentLevel: 60,
+          coreSkillLevel: 6,
+          cinemaLevel: 0,
+          skillLevels: { special: 12 },
+          wEngine: { id: "zzz_wiki_2333", name: "星韵流彩", level: 60, modificationLevel: 3 },
+          selectedLoadoutId: "snapshot-loadout:default:robin",
+          driveDiscCount: 4,
+        },
+      },
+    },
+  }
+
+  it("auto-selects Robin's W-Engine even after prior manual W-Engine toggles or bulk removal", async () => {
+    const wrapper = mountModal({
+      meta: robinMeta,
+      driveDiscSets: [teamDiscSet],
+      teammateSources: robinSources,
+    })
+    await openTeammateWEngineTab(wrapper)
+
+    // Toggle Starry Melody on then off, and bulk-remove on the W-Engine tab.
+    await buffRowByText(wrapper, "星韵流彩").find(".buff-row-toggle").trigger("click")
+    await nextTick()
+    await buffRowByText(wrapper, "星韵流彩").find(".buff-row-toggle").trigger("click")
+    await nextTick()
+    await buttonByText(wrapper, "移除当前列表").trigger("click")
+    await nextTick()
+
+    // Now pick Robin in the teammate tab.
+    await wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("队友 Buff"))!.trigger("click")
+    await nextTick()
+    await teammateSlot(wrapper, 0).setValue("robin")
+    await nextTick()
+    await buttonByText(wrapper, "应用选择").trigger("click")
+
+    const payload = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(payload.selectedBuffIds).toContain("wEngine:zzz_wiki_2333.team")
+    expect(payload.selectedBuffIds).toContain("teammateDriveDisc4pc:zzz_wiki_1001")
+    expect(payload.addedBuffs).toContainEqual(expect.objectContaining({
+      id: "wEngine:zzz_wiki_2333.team",
+      wEngineModificationLevel: 3,
+    }))
+    // Bulk removal on teammateWEngine tab must not pollute manualKeys with unchecked engines.
+    expect(payload.buffPickerState.manualKeys ?? []).not.toContain("enabled:wEngine:zzz_wiki_1753.team")
+    wrapper.unmount()
+  })
+
+  it("keeps manual W-Engine uncheck while Robin stays active, and re-enables it after removing and re-selecting Robin", async () => {
+    const wrapper = mountModal({
+      meta: robinMeta,
+      driveDiscSets: [teamDiscSet],
+      teammateSources: robinSources,
+    })
+    await openTeammateTab(wrapper)
+    await teammateSlot(wrapper, 0).setValue("robin")
+    await nextTick()
+
+    // Uncheck Starry Melody while Robin is active.
+    await wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("队友音擎 Buff"))!.trigger("click")
+    await nextTick()
+    await buffRowByText(wrapper, "星韵流彩").find(".buff-row-toggle").trigger("click")
+    await nextTick()
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const afterUncheck = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(afterUncheck.selectedBuffIds).not.toContain("wEngine:zzz_wiki_2333.team")
+
+    // Reopen: manual uncheck persists while Robin stays in the slot.
+    await wrapper.setProps({
+      show: false,
+      selectedIds: afterUncheck.selectedBuffIds,
+      addedBuffs: afterUncheck.addedBuffs,
+      runtimeInputs: afterUncheck.runtimeInputs,
+      buffPickerState: afterUncheck.buffPickerState,
+    })
+    await openTeammateTab(wrapper)
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const afterReopen = wrapper.emitted("apply")?.[1]?.[0] as any
+    expect(afterReopen.selectedBuffIds).not.toContain("wEngine:zzz_wiki_2333.team")
+
+    // Remove Robin, then re-select Robin: Starry Melody is cleanly auto-enabled again.
+    await wrapper.setProps({
+      show: false,
+      selectedIds: afterReopen.selectedBuffIds,
+      addedBuffs: afterReopen.addedBuffs,
+      runtimeInputs: afterReopen.runtimeInputs,
+      buffPickerState: afterReopen.buffPickerState,
+    })
+    await openTeammateTab(wrapper)
+    await teammateSlot(wrapper, 0).setValue("")
+    await nextTick()
+    await teammateSlot(wrapper, 0).setValue("robin")
+    await nextTick()
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const afterReselect = wrapper.emitted("apply")?.[2]?.[0] as any
+    expect(afterReselect.selectedBuffIds).toContain("wEngine:zzz_wiki_2333.team")
+    expect(afterReselect.selectedBuffIds).toContain("teammateDriveDisc4pc:zzz_wiki_1001")
+    expect(afterReselect.addedBuffs).toContainEqual(expect.objectContaining({
+      id: "wEngine:zzz_wiki_2333.team",
+      wEngineModificationLevel: 3,
+    }))
+    wrapper.unmount()
+  })
+
+  it("ignores addedBuffs array reordering when checking resync diff and guards non-imported history on slot removal", async () => {
+    const customBuff = {
+      id: "custom.user_extra_atk",
+      name: { zhCN: "手填额外攻击" },
+      sourceKind: "custom",
+      sourceCategory: "custom",
+      scope: "inCombat",
+      effects: [{ id: "e1", type: "fixed", stat: "atkPct", value: 10, mode: "pct" }],
+    }
+    const wrapper = mountModal({
+      meta: robinMeta,
+      driveDiscSets: [teamDiscSet],
+      teammateSources: robinSources,
+      selectedIds: [customBuff.id],
+      addedBuffs: [customBuff],
+    })
+    await openTeammateTab(wrapper)
+    await teammateSlot(wrapper, 0).setValue("robin")
+    await nextTick()
+
+    // Simulate a state where the imported team W-Engine precedes a custom buff in addedBuffs.
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    const engineItem = applied.addedBuffs.find((item: any) => item.id === "wEngine:zzz_wiki_2333.team")
+    const customItem = applied.addedBuffs.find((item: any) => item.id === customBuff.id)
+    expect(engineItem).toBeDefined()
+    expect(customItem).toBeDefined()
+
+    await wrapper.setProps({
+      show: false,
+      selectedIds: applied.selectedBuffIds,
+      addedBuffs: [engineItem, customItem],
+      runtimeInputs: applied.runtimeInputs,
+      buffPickerState: applied.buffPickerState,
+    })
+    await openTeammateTab(wrapper)
+    const resyncButton = buttonByText(wrapper, "重置为导入配置")
+    expect(resyncButton.attributes("disabled")).toBeDefined()
+    expect(wrapper.find(".n-tooltip-content").text()).toContain("音擎")
+    wrapper.unmount()
+
+    // Non-imported (mismatched Enka UID) history must not strip unrelated manual W-Engine manualKeys on slot removal.
+    const mismatchedSources: TeammateSources = {
+      ...robinSources,
+      uid: "999999999",
+      history: {
+        robin: {
+          ...robinSources.history.robin,
+          sourceType: "enka-zzz",
+          uid: "111111111",
+        },
+      },
+    }
+    const mismatchedWrapper = mountModal({
+      meta: robinMeta,
+      driveDiscSets: [teamDiscSet],
+      teammateSources: mismatchedSources,
+      selectedIds: ["wEngine:zzz_wiki_2333.team"],
+      addedBuffs: [{
+        id: "wEngine:zzz_wiki_2333.team",
+        sourceCategory: "wEngine",
+        sourceKind: "wEngineTeam",
+        wEngineModificationLevel: 5,
+      }],
+      buffPickerState: {
+        origin: "legacyUser",
+        manualKeys: ["enabled:wEngine:zzz_wiki_2333.team", "engine:wEngine:zzz_wiki_2333.team"],
+        teammateSlots: [{ teammateId: "robin", cinemaLevel: 0 }, null],
+      },
+    })
+    await openTeammateTab(mismatchedWrapper)
+    await teammateSlot(mismatchedWrapper, 0).setValue("")
+    await nextTick()
+    await buttonByText(mismatchedWrapper, "应用选择").trigger("click")
+    const removedPayload = mismatchedWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(removedPayload.buffPickerState.manualKeys).toContain("enabled:wEngine:zzz_wiki_2333.team")
+    expect(removedPayload.buffPickerState.manualKeys).toContain("engine:wEngine:zzz_wiki_2333.team")
+    mismatchedWrapper.unmount()
   })
 })

@@ -217,7 +217,7 @@ function explicitEnkaUid(item) {
 
 function hasNonEnkaProvenance(item) {
   const provenance = item?.provenance ?? {}
-  return Boolean(provenance.scanner || provenance.calculatorJson || provenance.manual)
+  return Boolean(provenance.accountSnapshot || provenance.scanner || provenance.calculatorJson || provenance.manual)
 }
 
 function projectSource(provenance, fallback = null) {
@@ -228,6 +228,18 @@ function projectSource(provenance, fallback = null) {
       equipmentUid: provenance.enkaZzz.equipmentUid,
       ...(provenance.enkaZzz.equipmentId ? { equipmentId: provenance.enkaZzz.equipmentId } : {}),
       ...(provenance.enkaZzz.lastAgentId ? { agentId: provenance.enkaZzz.lastAgentId } : {}),
+    }
+  }
+  if (provenance?.accountSnapshot) {
+    return {
+      type: "account-snapshot",
+      importId: provenance.accountSnapshot.lastImportId ?? null,
+      sourceName: provenance.accountSnapshot.sourceName ?? null,
+      sourceKind: provenance.accountSnapshot.sourceKind ?? null,
+      ...(provenance.accountSnapshot.accountUid ? { accountUid: provenance.accountSnapshot.accountUid } : {}),
+      ...(provenance.accountSnapshot.instanceUid ? { instanceUid: provenance.accountSnapshot.instanceUid } : {}),
+      sourceRecordId: provenance.accountSnapshot.sourceRecordId ?? null,
+      ...(provenance.accountSnapshot.equipmentId ? { equipmentId: provenance.accountSnapshot.equipmentId } : {}),
     }
   }
   if (provenance?.scanner) {
@@ -551,7 +563,12 @@ export function buildEnkaBindingCleanup({ store, ownerId, buildSelection, legacy
     }
     const remainingProvenance = clone(disc.provenance ?? { version: 1 })
     delete remainingProvenance.enkaZzz
-    const hasOtherSource = Boolean(remainingProvenance.scanner || remainingProvenance.calculatorJson || remainingProvenance.manual)
+    const hasOtherSource = Boolean(
+      remainingProvenance.accountSnapshot
+      || remainingProvenance.scanner
+      || remainingProvenance.calculatorJson
+      || remainingProvenance.manual,
+    )
     if (entry.createdByBinding && !hasOtherSource) {
       deletedDriveDiscIds.push(id)
       continue
@@ -585,11 +602,27 @@ export function buildEnkaBindingCleanup({ store, ownerId, buildSelection, legacy
       deletedLoadoutIds.push(id)
       continue
     }
+    const removedDiscIds = Object.values(loadout.driveDiscIdsBySlot ?? {})
+      .map(discId => String(discId))
+      .filter(discId => deletedDriveDiscIds.includes(discId))
     const nextIds = Object.fromEntries(Object.entries(loadout.driveDiscIdsBySlot ?? {})
       .filter(([, discId]) => !deletedDriveDiscIds.includes(String(discId))))
-    retainedLoadouts.push(sameValue(nextIds, loadout.driveDiscIdsBySlot ?? {})
-      ? clone(loadout)
-      : { ...clone(loadout), driveDiscIdsBySlot: nextIds, updatedAt: now.toISOString() })
+    if (sameValue(nextIds, loadout.driveDiscIdsBySlot ?? {})) {
+      retainedLoadouts.push(clone(loadout))
+    } else {
+      const missingSlots = [1, 2, 3, 4, 5, 6].filter(slot => !nextIds[String(slot)])
+      const missingDriveDiscIds = missingSlots.length
+        ? [...new Set([...(loadout.missingDriveDiscIds ?? []), ...removedDiscIds])]
+        : []
+      retainedLoadouts.push({
+        ...clone(loadout),
+        driveDiscIdsBySlot: nextIds,
+        status: missingSlots.length ? "incomplete" : "complete",
+        missingSlots,
+        missingDriveDiscIds,
+        updatedAt: now.toISOString(),
+      })
+    }
   }
 
   const restoredBuild = restoreConfigDocument(buildSelection, ownerId, session.configs?.canonical)
@@ -602,8 +635,33 @@ export function buildEnkaBindingCleanup({ store, ownerId, buildSelection, legacy
   delete nextOwnerState.bindingSession
   delete nextOwnerState.history
   nextOwnerState.undoJournal = null
+
+  let nextAccountSnapshotImportState = store.accountSnapshotImportState
+    ? clone(store.accountSnapshotImportState)
+    : undefined
+  if (deletedLoadoutIds.length
+    && nextAccountSnapshotImportState?.version === 1
+    && nextAccountSnapshotImportState.byOwner?.[ownerId]?.history?.byAgent) {
+    const deletedLoadoutSet = new Set(deletedLoadoutIds.map(String))
+    const historyByAgent = nextAccountSnapshotImportState.byOwner[ownerId].history.byAgent
+    for (const [agentId, historyEntry] of Object.entries(historyByAgent)) {
+      const selectedId = String(historyEntry?.snapshot?.selectedLoadoutId ?? "")
+      if (selectedId && deletedLoadoutSet.has(selectedId)) {
+        historyByAgent[agentId] = {
+          ...historyEntry,
+          snapshot: {
+            ...historyEntry.snapshot,
+            selectedLoadoutId: null,
+            driveDiscCount: 0,
+          },
+        }
+      }
+    }
+  }
+
   const nextStore = withOwnerImportState({
     ...clone(store),
+    ...(nextAccountSnapshotImportState ? { accountSnapshotImportState: nextAccountSnapshotImportState } : {}),
     driveDiscs: [
       ...(store.driveDiscs ?? []).filter(item => ownerIdOf(item) !== ownerId),
       ...nextOwnerDiscs,

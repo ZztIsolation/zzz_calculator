@@ -79,7 +79,7 @@ async function provePackagedMappingSurvivesLegacyValidationData() {
   )
   try {
     const mapping = await loadEnkaMappingSnapshot(backendDir, legacyDataDir)
-    assert.equal(mapping.source.commit, "9780bb7dc728cf1862de8e080e9d56e60a7c496b")
+    assert.equal(mapping.source.commit, "20f2a252183db70a06bcd4efe80e3ec1e4a45492")
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

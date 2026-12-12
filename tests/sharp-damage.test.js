@@ -550,7 +550,7 @@ const luckyUntriggered = calculateInCombatPanel(catalog, {
         selectedEventId: "ready",
     },
 })
-approx(luckyReady.inCombat.panel.def, (441 + 356) * (1 + 0.4 + 0.12 + 0.12), "Lucky Paw permanent DEF")
+approx(luckyReady.inCombat.panel.def, (441 + 356) * 1.4 * (1 + 0.12 + 0.12), "Lucky Paw in-combat DEF multiplies out-of-combat DEF")
 approx(luckyReady.damage.events[0].multipliers.damageBasisValue, luckyReady.inCombat.panel.def, "Lucky Paw triggered DEF joins the in-combat panel")
 approx(luckyUntriggered.damage.events[0].multipliers.damageBasisValue, luckyReady.damage.events[0].multipliers.damageBasisValue, "Legacy engine toggle does not change sharp DEF")
 assert.equal(Object.hasOwn(luckyUntriggered.damage.events[0].input, "sharpScenario"), false)
@@ -697,5 +697,130 @@ const ordinary = calculateInCombatPanel(catalog, {
     },
 })
 assert.equal(ordinary.damage.events[0].multipliers.critRate, 1, "ordinary CR remains capped at 100%")
+
+// Regression 1: Skill-targeted critRate applies to matching sharp events (and excludes non-matching) across all paths.
+const targetedCritInput = {
+    ...sharpInput("zzz_wiki_2188", {
+        mode: "custom",
+        events: [
+            {
+                id: "ult-hit",
+                kind: "sharp",
+                skillRef: { agentSkillId: "claret", categoryId: "chain", moveId: "ultimate_hundred_hammers", rowId: "damage" },
+                critMode: "expected",
+                count: 1,
+                stunned: true,
+            },
+            {
+                id: "basic-hit",
+                kind: "sharp",
+                skillRef: { agentSkillId: "claret", categoryId: "basic", moveId: "basic_blood_forge", rowId: "hit_1" },
+                critMode: "expected",
+                count: 1,
+                stunned: true,
+            },
+        ],
+        selectedEventId: "ult-hit",
+    }),
+    combatBuffs: {
+        activeBuffIds: ["agent:claret.corePassive"],
+        manualEffects: [{
+            id: "ult-crit-rate",
+            label: "终结技暴击率+30%",
+            effects: [{
+                id: "e-ult-crit",
+                type: "fixed",
+                stat: "critRate",
+                value: 30,
+                mode: "flat",
+                target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+            }],
+        }],
+    },
+}
+const targetedCritRes = calculateInCombatPanel(catalog, targetedCritInput)
+const ultCritEvent = targetedCritRes.damage.events[0]
+const basicCritEvent = targetedCritRes.damage.events[1]
+const expectedPanelCr = targetedCritRes.inCombat.panel.critRate
+approx(ultCritEvent.multipliers.critRate, expectedPanelCr + 0.30, "matching sharp ultimate receives +30% skill-targeted CRIT Rate")
+approx(basicCritEvent.multipliers.critRate, expectedPanelCr, "non-matching sharp basic does not receive ultimate CRIT Rate")
+assert.match(
+    ultCritEvent.whiteBoxRows.find(row => row.label === "锐暴乘区")?.formula ?? "",
+    /技能目标暴击率 30%/u,
+    "sharp whitebox should show skill-targeted CRIT Rate",
+)
+const targetedCritCalc = createInCombatPanelCalculator(catalog, targetedCritInput)
+const tcStatIds = ["defFlat", "critRate"]
+const tcZero = new Float64Array(tcStatIds.length)
+const tcDense = targetedCritCalc.compileDensePanelScoreTarget({ statIds: tcStatIds, setIds: [] })
+const tcFixed = tcDense.compileForSetCounts(new Int16Array())
+for (const [label, score] of [
+    ["prepared", targetedCritCalc.scoreOnlyFromSummaryLegacy(new Map(), new Map()).finalDamage],
+    ["compiled", targetedCritCalc.scoreOnlyFromSummary(new Map(), new Map()).finalDamage],
+    ["dense", tcDense.scoreDense(tcZero, new Int16Array()).finalDamage],
+    ["fixed", tcFixed.scoreScalar(tcZero).finalDamage],
+    ["objective", tcFixed.scoreObjectiveScalar(tcZero).finalDamage],
+    ["combined", tcFixed.scoreCombinedScalar(tcZero, null, null, null).finalDamage],
+]) {
+    approx(score, targetedCritRes.damage.totalFinalDamage, `sharp skill-targeted CRIT Rate ${label} parity`)
+}
+
+// Regression 2: directDamageBonus applies consistently across normal, dense, and fixed-set objective kernels for sharp events.
+const sharpDirectBonusInput = {
+    ...targetedCritInput,
+    combatBuffs: {
+        activeBuffIds: ["agent:claret.corePassive"],
+        manualEffects: [{
+            id: "ult-direct-dmg",
+            label: "终结技直伤增伤+25%",
+            effects: [{
+                id: "e-ult-direct-dmg",
+                type: "damageModifier",
+                kind: "directDamageBonus",
+                value: 25,
+                target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "ultimate" }] },
+            }],
+        }],
+    },
+}
+const sharpDirectRes = calculateInCombatPanel(catalog, sharpDirectBonusInput)
+approx(sharpDirectRes.damage.events[0].multipliers.damage, 1.25, "matching sharp ultimate receives +25% directDamageBonus")
+approx(sharpDirectRes.damage.events[1].multipliers.damage, 1, "non-matching sharp basic excludes ultimate directDamageBonus")
+const sharpDirectCalc = createInCombatPanelCalculator(catalog, sharpDirectBonusInput)
+const sdDense = sharpDirectCalc.compileDensePanelScoreTarget({ statIds: tcStatIds, setIds: [] })
+const sdFixed = sdDense.compileForSetCounts(new Int16Array())
+for (const [label, score] of [
+    ["prepared", sharpDirectCalc.scoreOnlyFromSummaryLegacy(new Map(), new Map()).finalDamage],
+    ["compiled", sharpDirectCalc.scoreOnlyFromSummary(new Map(), new Map()).finalDamage],
+    ["dense", sdDense.scoreDense(tcZero, new Int16Array()).finalDamage],
+    ["fixed", sdFixed.scoreScalar(tcZero).finalDamage],
+    ["objective", sdFixed.scoreObjectiveScalar(tcZero).finalDamage],
+    ["combined", sdFixed.scoreCombinedScalar(tcZero, null, null, null).finalDamage],
+]) {
+    approx(score, sharpDirectRes.damage.totalFinalDamage, `sharp directDamageBonus ${label} parity`)
+}
+
+// Regression 3: In-combat defPct (Lucky Paw + manual defPct) multiplies out-of-combat DEF panel (including disc DEF).
+const defBasisInput = {
+    ...sharpInput("zzz_wiki_2200", fixedDefDamage),
+    driveDiscs: [
+        { partition: 3, setId: "monument_of_the_star", mainStat: { stat: "defFlat", value: 184, mode: "flat" }, subStats: [] },
+        { partition: 6, setId: "monument_of_the_star", mainStat: { stat: "defPct", value: 48, mode: "pct" }, subStats: [] },
+    ],
+    combatBuffs: {
+        activeBuffIds: ["wEngine:zzz_wiki_2200.self"],
+        manualStats: [{ stat: "defPct", value: 20, mode: "pct" }],
+    },
+}
+const defBasisRes = calculateInCombatPanel(catalog, defBasisInput)
+const expectedOutDef = (441 + 356) * (1 + 0.4 + 0.48 + 0.16) + 184
+approx(defBasisRes.outOfCombat.panel.def, expectedOutDef, "out-of-combat DEF includes W-Engine, disc main/2pc, and flat DEF")
+approx(defBasisRes.inCombat.panel.def, expectedOutDef * (1 + 0.12 + 0.12 + 0.20), "in-combat defPct multiplies out-of-combat DEF")
+const defBasisCalc = createInCombatPanelCalculator(catalog, defBasisInput)
+const defBasisDense = defBasisCalc.compileDensePanelScoreTarget({ statIds: ["defFlat", "defPct"], setIds: ["monument_of_the_star"] })
+const defBasisSetCounts = new Int16Array([2])
+const defBasisFixed = defBasisDense.compileForSetCounts(defBasisSetCounts)
+const defBasisValues = Float64Array.of(184, 48)
+approx(defBasisFixed.scoreObjectiveScalar(defBasisValues).finalDamage, defBasisRes.damage.totalFinalDamage, "in-combat defPct fixed objective parity")
 
 console.log("sharp damage tests passed")

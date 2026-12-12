@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import { readdirSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -11,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 test("Fioni default release survives editing, save, and reload", async ({ page }, testInfo) => {
   const errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
-  await page.addInitScript(() => {
+  await page.addInitScript(({ defaultAppliedKey, defaultAppliedDoc }) => {
     if (sessionStorage.getItem("fioni-seeded")) return
     sessionStorage.setItem("fioni-seeded", "1")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
@@ -19,7 +20,8 @@ test("Fioni default release survives editing, save, and reload", async ({ page }
       currentOwnerId: "default",
       byOwner: { default: { currentAgentId: "fioni", byAgent: { fioni: {} } } },
     }))
-  })
+    if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
+  }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   await expect(page.locator("body")).toContainText("菲欧妮")
   await page.getByTestId("open-calculation-config").click()

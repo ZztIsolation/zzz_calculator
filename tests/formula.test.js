@@ -37,9 +37,11 @@ const expectedTeammateProfiles = {
     qingyi: ["electric", "stun"],
     remielle_dan: ["lumiflux", "anomaly"],
     rina: ["electric", "support"],
+    robin: ["ether", "defense"],
     roxy: ["wind", "stun"],
     seed: ["electric", "attack"],
     soukaku: ["ice", "support"],
+    sunbringer: ["fire", "armorer"],
     trigger: ["electric", "stun"],
     tsukishiro_yanagi: ["electric", "anomaly"],
     velina: ["wind", "anomaly"],
@@ -63,8 +65,8 @@ function countTeammateProfile(index) {
     }, {})
 }
 
-assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 5, fire: 8, ice: 3, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 7, armorer: 1, attack: 3, defense: 3, stun: 10, support: 8 })
+assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 9, ice: 3, lumiflux: 1, physical: 6, wind: 2 })
+assert.deepEqual(countTeammateProfile(1), { anomaly: 7, armorer: 2, attack: 3, defense: 4, stun: 10, support: 8 })
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
@@ -166,6 +168,65 @@ assert.equal(juhufuCoreCritDmgEffect.source?.max, undefined, "Juhufu initial ATK
 assert.equal(juhufuCoreCritDmgEffect.source?.step, 50)
 assert.equal(juhufuCoreCritDmgEffect.formula?.expression, "clamp(20 + floor((x - 2800) / 2) / 10, 20, 50)")
 assert.equal(juhufuCoreCritDmgEffect.formula?.valueUnit, "storedPercent")
+assert.equal(
+    juhufuCoreBuff?.effects.length,
+    3,
+    "Juhufu teammate core passive should keep only teammate-applicable effects",
+)
+assert.equal(
+    catalog.combatBuffs.find(buff => buff.id === "juhufu.additional_eight_winds"),
+    undefined,
+    "Juhufu P1 stun multiplier belongs in juhufu.potential.fierce_tiger rather than an un-gated ordinary additional ability",
+)
+const juhufuPotential = catalog.combatBuffs.find(buff => buff.id === "juhufu.potential.fierce_tiger")
+assert.ok(juhufuPotential, "Juhufu 3.4 potential buff should exist")
+assert.deepEqual(juhufuPotential.runtimeParameters?.[0]?.values, ["P1", "P2", "P3", "P4", "P5", "P6"])
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_p1_stun_multiplier")?.value, 20)
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_chain_final_dmg_p2")?.stat, "finalDmgBonus")
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_chain_final_dmg_p2")?.value, 3)
+assert.equal(juhufuPotential.effects.find(effect => effect.id === "juhufu_potential_ultimate_final_dmg_p6")?.value, 25)
+const juhufuCinema2 = catalog.combatBuffs.find(buff => buff.id === "juhufu.cinema_2_tiger_roar_crit_dmg")
+assert.deepEqual(
+    juhufuCinema2?.effects.map(effect => [effect.id, effect.stat, effect.value]),
+    [["juhufu_cinema_2_tiger_roar_crit_dmg", "critDmg", 22]],
+    "Juhufu Cinema 2 should keep only its own +22% team CRIT DMG effect",
+)
+
+const robinCoreBuff = catalog.combatBuffs.find(buff => buff.id === "robin.core_polyphonic_resonance")
+assert.equal(robinCoreBuff?.effects.find(effect => effect.id === "robin_core_resonant_aria_damage")?.value, 20)
+const robinSpecialBuff = catalog.combatBuffs.find(buff => buff.id === "robin.special.guardian_aria")
+assert.equal(
+    robinSpecialBuff?.effects.find(effect => effect.id === "robin_special_guardian_aria_def")?.formula?.expression,
+    "clamp(floor((x - 16000) / 1000) * 80, 0, 800)",
+)
+assert.equal(
+    catalog.combatBuffs.find(buff => buff.id === "robin.additional_accent_resonance")?.effects[0]?.value,
+    800,
+)
+assert.equal(
+    catalog.combatBuffs.find(buff => buff.id === "robin.cinema_2.diligent_effort")?.effects[0]?.stat,
+    "allResIgnore",
+)
+const robinSpecialResult = calculateInCombatPanel(catalog, {
+    ...input,
+    combatBuffs: { activeBuffIds: ["robin.special.guardian_aria"] },
+})
+const robinBeatResult = calculateInCombatPanel(catalog, {
+    ...input,
+    combatBuffs: { activeBuffIds: ["robin.special.guardian_aria", "robin.core_guardian_aria_beat"] },
+})
+approx(
+    robinSpecialResult.inCombat.panel.def - robinSpecialResult.outOfCombat.panel.def,
+    800,
+    "Robin guardian aria defense at the default 26000 HP source (special Lv12)",
+)
+approx(
+    robinBeatResult.inCombat.panel.def - robinBeatResult.outOfCombat.panel.def,
+    1000,
+    "Robin beat-enhanced guardian aria defense (special Lv12)",
+)
+assert.equal(catalog.combatBuffs.find(buff => buff.id === "robin.cinema_3.we_sing"), undefined)
+assert.equal(catalog.combatBuffs.find(buff => buff.id === "robin.cinema_5.melody_lingers"), undefined)
 
 function calculateJuhufuCoreCritDmg(sourceValue) {
     return calculateInCombatPanel(catalog, {
@@ -507,9 +568,9 @@ for (const [potentialLevel, values] of Object.entries(koledaPotentialValues)) {
         `Koleda ${potentialLevel} should grant non-Armorer crit damage`,
     )
     assert.equal(
-        nonArmorer.inCombat.activeEffects[0].resolvedStats.some(stat => stat.stat === "sharpDmgBonus"),
+        nonArmorer.inCombat.activeEffects[0].resolvedStats.some(stat => stat.stat === "lacerationDmg"),
         false,
-        `Koleda ${potentialLevel} should not grant non-Armorer sharp damage`,
+        `Koleda ${potentialLevel} should not grant non-Armorer laceration damage`,
     )
 
     const armorer = calculateInCombatPanel(catalog, {
@@ -519,15 +580,76 @@ for (const [potentialLevel, values] of Object.entries(koledaPotentialValues)) {
         driveDiscs: [],
         combatBuffs: { activeBuffIds: [koledaPotential.id], runtimeInputs },
     })
-    const sharpModifier = armorer.inCombat.activeEffects[0].resolvedDamageModifiers
-        .find(modifier => modifier.kind === "sharpDmgBonus")
-    approx(sharpModifier?.value, values.sharp / 100,
-        `Koleda ${potentialLevel} should grant Armorer sharp damage`)
+    approx(
+        armorer.inCombat.panel.lacerationDmg - armorer.outOfCombat.panel.lacerationDmg,
+        values.sharp / 100,
+        `Koleda ${potentialLevel} should grant Armorer laceration damage`,
+    )
+    assert.equal(
+        armorer.inCombat.activeEffects[0].resolvedDamageModifiers.some(modifier => modifier.kind === "sharpDmgBonus"),
+        false,
+        `Koleda ${potentialLevel} should not grant Armorer sharpDmgBonus`,
+    )
     assert.equal(
         armorer.inCombat.activeEffects[0].resolvedStats.some(stat => stat.stat === "critDmg"),
         false,
         `Koleda ${potentialLevel} should not grant Armorer crit damage`,
     )
+}
+
+// Audit regressions: Liuyin no double-counted stun multiplier, Youye 15% dmgBonus, Orphie FP floor precision, Zhao allResIgnore, Rina Shock +3s
+{
+    const liuyinBoth = calculateInCombatPanel(catalog, {
+        agentId: "aria",
+        coreSkillLevel: "F",
+        wEngineId: "zzz_wiki_1883",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["buff_6646686e01", "buff_81803b7f10"] },
+        damage: koledaBasicDamage,
+    })
+    approx(liuyinBoth.inCombat.buffTotals.dmgBonus, 0.4, "Liuyin additional ability should grant 40% dmgBonus")
+    approx(liuyinBoth.damage.multipliers.stun, 1.8, "Liuyin core + additional should grant +30% stun multiplier once (1.8), not +60% (2.1)")
+
+    const youyeCore = calculateInCombatPanel(catalog, {
+        agentId: "aria",
+        coreSkillLevel: "F",
+        wEngineId: "zzz_wiki_1883",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["buff_883a921c63"] },
+        damage: koledaBasicDamage,
+    })
+    approx(youyeCore.inCombat.buffTotals.dmgBonus, 0.15, "Youye core passive should grant exact 15% dmgBonus")
+
+    for (const [energyRegen, expectedAtk] of [[2.0, 360], [3.0, 560]]) {
+        const orphieRes = calculateInCombatPanel(catalog, {
+            agentId: "aria",
+            coreSkillLevel: "F",
+            wEngineId: "zzz_wiki_1883",
+            driveDiscs: [],
+            combatBuffs: {
+                activeBuffIds: ["orphie.core_crosshair_focus_atk"],
+                runtimeInputs: {
+                    "orphie.core_crosshair_focus_atk": {
+                        effects: { orphie_core_crosshair_focus_atk: { sourceValue: energyRegen } },
+                    },
+                },
+            },
+            damage: koledaBasicDamage,
+        })
+        approx(orphieRes.inCombat.buffTotals.atkFlat, expectedAtk, `Orphie energyRegen=${energyRegen} should grant exact ${expectedAtk} ATK without FP floor truncation`)
+    }
+
+    const zhaoGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "zhao")
+    const zhaoC1 = zhaoGroup.buffs.find(buff => buff.id === "zhao.cinema_1.off_field_res_ignore")
+    assert.equal(zhaoC1.effects[0].stat, "allResIgnore", "Zhao C1 should use allResIgnore")
+
+    const rinaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "rina")
+    const rinaAdd = rinaGroup.buffs.find(buff => buff.id === "rina.additional_electric_damage")
+    const rinaShockDurations = rinaAdd.effects
+        .filter(effect => effect.stat === "anomalyDurationBonusSeconds")
+        .map(effect => effect.target?.settlementType)
+        .sort()
+    assert.deepEqual(rinaShockDurations, ["attribute", "disorder", "turbulence"], "Rina additional ability should extend Shock duration for attribute, disorder, and turbulence")
 }
 
 const luciaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "lucia_elowen")

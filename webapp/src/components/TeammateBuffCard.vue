@@ -20,7 +20,6 @@ const props = defineProps<{
   effectRows: Array<{ id: string, rule: any, text: string, coverage: any }>
   modifierLines: string[]
   sourceLabel?: string
-  canRestore?: boolean
 }>()
 const emit = defineEmits<{
   toggle: [checked: boolean]
@@ -28,7 +27,6 @@ const emit = defineEmits<{
   sourceValue: [group: any, value: number]
   stacks: [group: any, value: number]
   parameter: [definition: any, value: unknown]
-  restore: []
 }>()
 
 const fullName = computed(() => buffDisplayName(props.buff))
@@ -68,7 +66,6 @@ function parameterLabel(definition: any) {
       <span class="buff-effect-summary" :title="`${effectSummary}
 ${description}`">{{ effectSummary }}</span>
       <span v-if="sourceLabel" class="buff-source-tag">{{ sourceLabel }}</span>
-      <button v-if="canRestore" type="button" class="buff-restore-button" @click="emit('restore')">恢复导入</button>
       <ExpandToggle
         class="buff-expand-toggle"
         :expanded="expanded"
@@ -164,17 +161,6 @@ ${description}`">{{ effectSummary }}</span>
   color: var(--app-muted);
   font-size: 12px;
   font-weight: 500;
-}
-.buff-restore-button {
-  flex: 0 0 auto;
-  min-height: 28px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  color: var(--app-blue);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 .buff-row-toggle {
   display: flex;

@@ -1178,11 +1178,18 @@ assertInvalid("field-buffs", {
         gameVersion: "",
     },
 }, "period.gameVersion")
-assertInvalid("field-buffs", {
+assertValid("field-buffs", {
     ...validFieldBuff,
     period: {
         ...validFieldBuff.period,
         gameVersion: "3.4",
+    },
+})
+assertInvalid("field-buffs", {
+    ...validFieldBuff,
+    period: {
+        ...validFieldBuff.period,
+        gameVersion: "3.5",
     },
 }, "period.gameVersion")
 assertInvalid("field-buffs", {

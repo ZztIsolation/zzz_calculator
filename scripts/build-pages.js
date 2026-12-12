@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 
 import { loadCalculatorContext } from "../backend/calculator.js"
+import { compareReleaseVersions, validateCaptureManifest } from "./validate-capture-manifest.js"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, "..")
@@ -16,8 +17,10 @@ const outDir = path.join(rootDir, "dist", "pages")
 
 const scannerManifestPath = path.join(rootDir, "config", "scanner-manifest.json")
 const helperManifestPath = path.join(rootDir, "config", "helper-manifest.json")
+const captureManifestPath = path.join(rootDir, "config", "capture-manifest.json")
 const scannerManifestSource = JSON.parse(await readFile(scannerManifestPath, "utf8"))
 const helperManifestSource = JSON.parse(await readFile(helperManifestPath, "utf8"))
+const captureManifestSource = JSON.parse(await readFile(captureManifestPath, "utf8"))
 const scannerVersion = String(scannerManifestSource.scannerVersion)
 const scannerPackages = (scannerManifestSource.packages ?? []).map(packageInfo => {
     const packageUrls = Array.isArray(packageInfo.packageUrls) ? packageInfo.packageUrls : []
@@ -50,22 +53,8 @@ for (const packageInfo of scannerPackages) {
         throw new Error(`Scanner package ${packageInfo.id} file manifest size mismatch.`)
     }
 }
-function parseReleaseVersion(value, label) {
-    const text = String(value ?? "").trim()
-    if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(text)) {
-        throw new Error(`${label} must be a numeric release version.`)
-    }
-    return text.split(".").map(part => Number(part))
-}
-
 function versionAtLeast(actual, required) {
-    const left = parseReleaseVersion(actual, "Helper manifest version")
-    const right = parseReleaseVersion(required, "Scanner launcherMinVersion")
-    for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-        const delta = (left[index] ?? 0) - (right[index] ?? 0)
-        if (delta !== 0) return delta > 0
-    }
-    return true
+    return compareReleaseVersions(actual, required, "Helper manifest version", "Scanner launcherMinVersion") >= 0
 }
 
 if (helperManifestSource.schemaVersion !== 1) {
@@ -76,6 +65,7 @@ if (!versionAtLeast(helperManifestSource.version, scannerManifestSource.launcher
         `Helper ${helperManifestSource.version} does not satisfy Scanner launcherMinVersion ${scannerManifestSource.launcherMinVersion}.`,
     )
 }
+validateCaptureManifest(captureManifestSource, { helperManifest: helperManifestSource })
 
 function run(command, args, cwd, extraEnv = {}) {
     return new Promise((resolve, reject) => {
@@ -188,6 +178,7 @@ async function verifyPagesArtifact(maintenanceEnabled) {
         "static/app-config.json",
         "downloads/zzz-scanner/manifest.json",
         "downloads/zzz-scanner/helper-manifest.json",
+        "downloads/zzz-scanner/capture-manifest.json",
     ]) {
         assertArtifact(paths.has(requiredPath), `missing ${requiredPath}`)
     }
@@ -206,6 +197,7 @@ async function verifyPagesArtifact(maintenanceEnabled) {
     assertArtifact(appConfig.enkaImportEnabled === false, "Pages must keep Enka import disabled")
     assertArtifact(appConfig.driveDiscReservationsUiEnabled === driveDiscReservationsUiEnabled, "app-config reservation UI flag mismatch")
     assertArtifact(appConfig.driveDiscExclusionsUiEnabled === driveDiscExclusionsUiEnabled, "app-config exclusion UI flag mismatch")
+    assertArtifact(appConfig.packetCaptureUiEnabled === packetCaptureUiEnabled, "app-config packet capture UI flag mismatch")
     assertArtifact(manifest.schemaVersion === 3, "scanner manifest schema mismatch")
     assertArtifact(manifest.scannerVersion === scannerVersion, "scanner version mismatch")
     assertArtifact(Array.isArray(manifest.packages) && manifest.packages.length === scannerPackages.length, "scanner package count mismatch")
@@ -223,6 +215,11 @@ async function verifyPagesArtifact(maintenanceEnabled) {
     const helperManifest = JSON.parse(await readFile(path.join(outDir, "downloads", "zzz-scanner", "helper-manifest.json"), "utf8"))
     assertArtifact(helperManifest.version === helperManifestSource.version, "Helper manifest version mismatch")
     assertArtifact(helperManifest.sha256 === helperManifestSource.sha256, "Helper manifest SHA-256 mismatch")
+    const captureManifest = JSON.parse(await readFile(path.join(outDir, "downloads", "zzz-scanner", "capture-manifest.json"), "utf8"))
+    validateCaptureManifest(captureManifest, { helperManifest })
+    assertArtifact(captureManifest.schemaVersion === captureManifestSource.schemaVersion, "Capture manifest schema mismatch")
+    assertArtifact(captureManifest.launcherMinVersion === captureManifestSource.launcherMinVersion, "Capture manifest launcherMinVersion mismatch")
+    assertArtifact(captureManifest.status === captureManifestSource.status, "Capture manifest status mismatch")
     assertArtifact(!paths.has("settings.html"), "settings.html would intercept the /settings SPA route")
 
     for (const [fileName, target] of [
@@ -282,6 +279,7 @@ function envFlag(name) {
 const maintenanceEnabled = envFlag("MAINTENANCE_ENABLED") === true
 const driveDiscReservationsUiEnabled = envFlag("DRIVE_DISC_RESERVATIONS_UI_ENABLED") === true
 const driveDiscExclusionsUiEnabled = envFlag("DRIVE_DISC_EXCLUSIONS_UI_ENABLED") === true
+const packetCaptureUiEnabled = envFlag("PACKET_CAPTURE_UI_ENABLED") === true
 const skipWebappBuild = envFlag("SKIP_WEBAPP_BUILD") === true
 if (!skipWebappBuild) {
     const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm"
@@ -299,11 +297,13 @@ await writeJson(path.join(outDir, "static", "app-config.json"), {
     enkaImportEnabled: false,
     driveDiscReservationsUiEnabled,
     driveDiscExclusionsUiEnabled,
+    packetCaptureUiEnabled,
 })
 await ensurePagesScannerPackages()
 
 await copyFile(scannerManifestPath, path.join(outDir, "downloads", "zzz-scanner", "manifest.json"))
 await copyFile(helperManifestPath, path.join(outDir, "downloads", "zzz-scanner", "helper-manifest.json"))
+await copyFile(captureManifestPath, path.join(outDir, "downloads", "zzz-scanner", "capture-manifest.json"))
 
 await rm(path.join(outDir, "CNAME"), { force: true })
 await copyFile(path.join(outDir, "index.html"), path.join(outDir, "404.html"))
