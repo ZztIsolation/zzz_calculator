@@ -7669,7 +7669,8 @@
         "level60Stats": "source-checked-mihoyo-baike-entry-1964-version-1778221212-2026-09-30",
         "effectText": "source-checked-mihoyo-baike-entry-1964-version-1778221212-2026-09-30",
         "effectBuff": "source-checked; Ice wearers only; shared 0-2 stacks; full-stack fixed bonus targets Release only; trigger timing is configured manually"
-      }
+      },
+      "relatedAgentId": "promeia"
     },
     {
       "id": "zzz_wiki_841",

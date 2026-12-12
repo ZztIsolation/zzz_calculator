@@ -149,6 +149,8 @@ assert.deepEqual(mapping.agents["1591"], { id: "sigrid", name: "希格莉德·�
 assert.deepEqual(mapping.agents["1331"], { id: "vivian", name: "薇薇安·班希" })
 assert.deepEqual(mapping.agents["1611"], { id: "claret", name: "克拉蕾·弗林特" })
 assert.deepEqual(mapping.agents["1551"], { id: "pyrois", name: "佩洛伊斯" })
+assert.deepEqual(mapping.agents["1541"], { id: "promeia", name: "普罗米娅" })
+assert.deepEqual(mapping.wEngines["14154"], { id: "zzz_wiki_1964", name: "朔月裁霜" })
 assert.deepEqual(mapping.wEngines["14159"], { id: "zzz_wiki_2162", name: "骁骑礼赞" })
 assert.deepEqual(mapping.wEngines["14161"], { id: "zzz_wiki_2188", name: "猩红渴望" })
 assert.deepEqual(mapping.wEngines["12016"], { id: "zzz_wiki_2190", name: "「月相」-弦" })

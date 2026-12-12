@@ -550,3 +550,16 @@ it("preserves Roxy formulas and imbuement when preparing maintenance drafts", ()
   expect(statOptions({}, "default")).toContainEqual({ value: "imbuementDmgBonus", label: "浸染增伤%" })
   expect(statOptions({}, "anomaly", "attribute").some(item => item.value === "imbuementDmgBonus")).toBe(false)
 })
+
+it("preserves Promeia outOfCombatStat release anomalyDamageBonus formula target when preparing drafts", () => {
+  const promeia = agentsCatalog.agents.find((agent: any) => agent.id === "promeia")!
+  const draft = prepareDraft("agents", structuredClone(promeia))
+  const releaseRule = draft.combatBuffs.corePassive.effects.find((rule: any) => rule.id === "promeia-core-mastery-to-release-dmg")
+  expect(releaseRule).toMatchObject({
+    type: "formula",
+    stat: "anomalyDamageBonus",
+    target: { kind: "anomaly", settlementType: "release" },
+    source: { kind: "outOfCombatStat", stat: "anomalyMastery", unit: "storedValue" },
+    formula: { expression: "max(floor(x) - 150, 0) * 0.35", valueUnit: "storedPercent" },
+  })
+})

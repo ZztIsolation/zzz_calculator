@@ -6080,6 +6080,168 @@
         "acquiredAt": "2026-12-05",
         "modelingAssumptions": "[守护咏叹]按特殊技12级建模（同卢西娅口径，不单建影画三/五）；资源回复、护盾叠加时长与后台追加攻击频率不模拟。"
       }
+    },
+    {
+      "id": "promeia",
+      "name": {
+        "zhCN": "普罗米娅"
+      },
+      "attribute": "ice",
+      "specialty": "anomaly",
+      "images": {
+        "icon": "/assets/agents/promeia.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/05/02/34600917/92e74d05f5a68b8a84b3d35bc79fca9e_1342197640853565616.png"
+      },
+      "buffs": [
+        {
+          "id": "promeia.core.release_damage",
+          "source": {
+            "zhCN": "核心被动：盗火"
+          },
+          "description": {
+            "zhCN": "若普罗米娅的初始异常掌控大于150点，每超过1点初始异常掌控提升0.35%全队造成的[异放]伤害（按初始异常掌控向下取整计算）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "promeia_core_team_release_dmg",
+              "type": "formula",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "普罗米娅初始异常掌控"
+                },
+                "defaultValue": 248,
+                "min": 0,
+                "max": 400
+              },
+              "formula": {
+                "expression": "max(floor(x) - 150, 0) * 0.35",
+                "valueUnit": "storedPercent"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "promeia.additional.drink_ice",
+          "source": {
+            "zhCN": "额外能力：饮冰"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他[异常]角色或[支援]角色时触发：队伍中任意角色对敌人施加[霜寒]效果时持续时间提升3秒；普罗米娅发动[强化特殊技]命中敌人施加[有罪推定]（持续30秒），全队角色对[有罪推定]状态的敌人造成[异放]效果时无视40%防御力。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "promeia_additional_frostbite_duration_disorder",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffects": [
+                  "frozen"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "promeia_additional_frostbite_duration_turbulence",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "turbulence",
+                "anomalyEffects": [
+                  "shatter"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "promeia_additional_presumption_of_guilt_def_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 40,
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "promeia.cinema_1.presumption_of_guilt",
+          "source": {
+            "zhCN": "影画一：理想稚嫩"
+          },
+          "description": {
+            "zhCN": "全队角色对[有罪推定]状态的敌人造成[异放]效果时额外无视20%防御力。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "promeia_c1_presumption_of_guilt_def_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryId": "1926",
+        "officialVersion": "1794576043",
+        "modelingAssumptions": "外部初始异常掌控默认 248（对应核心 F 148 搭配专武 30% + 6 号掌控 30% + 法厄同 2 件 8% 的取整值 248，提供 +34.3% 全队异放增伤），用户可自由调整；[霜寒]延长 3 秒作用于常规冰异常的霜寒紊乱（frozen）与碎冰乱流（shatter）；普罗米娅自身的异常精通转换、影画二及影画六个人效果不进入队友条目。"
+      }
     }
   ],
   "fieldBuffs": [
