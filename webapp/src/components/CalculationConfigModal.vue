@@ -50,6 +50,7 @@ import {
     normalizeElapsedSeconds,
     normalizeDamageScale,
     resolveDamageEventMultiplier,
+    resolvePolarizedDisorderSkillRef,
     turbulenceBaseMultiplier,
     turbulenceElapsedStepSeconds,
 } from "@core/damageEventMultipliers.js"
@@ -758,6 +759,56 @@ function disorderEffectShortLabel(effect: any) {
   return disorderEffectLabel(effect?.id, props.meta).replace(/紊乱(?:（.*）)?$/, "") || "异常"
 }
 
+const polarizedDisorderSkillOptions = computed(() => {
+  const skill = props.skillCatalog
+  if (!skill) return []
+  return (skill.categories ?? []).flatMap((category: any) => (category.moves ?? []).flatMap((move: any) => (move.rows ?? [])
+    .filter((row: any) => row.kind === "polarizedDisorderMultiplier")
+    .map((row: any) => ({
+      value: `${category.id}:${move.id}:${row.id}`,
+      label: `${textOf(move.name) || move.id} / ${textOf(row.label) || row.id}`,
+      ref: { agentSkillId: skill.id, categoryId: category.id, moveId: move.id, rowId: row.id },
+    }))))
+})
+
+function polarizedDisorderSkillValue(event: any) {
+  const ref = event?.additionalProficiencySkillRef
+  return ref?.categoryId && ref?.moveId && ref?.rowId ? `${ref.categoryId}:${ref.moveId}:${ref.rowId}` : null
+}
+
+function resolvedPolarizedAdditionalFor(event: any) {
+  if (!event || event.disorderType !== "polarized") {
+    return { multiplier: 0, multiplierPct: 0, sourceLabel: "" }
+  }
+  if (event.additionalProficiencySkillRef && props.skillCatalog) {
+    try {
+      const resolved = resolvePolarizedDisorderSkillRef(
+        { agentSkills: [props.skillCatalog] },
+        props.agent,
+        event.additionalProficiencySkillRef,
+        {
+          skillLevelsByCategory: props.skillLevels,
+          coreSkillLevel: props.releaseContext?.coreSkillLevel,
+        },
+      )
+      if (resolved) {
+        return {
+          multiplier: resolved.additionalProficiencyMultiplier,
+          multiplierPct: resolved.additionalProficiencyMultiplierPct,
+          sourceLabel: `${resolved.additionalProficiencySkillSource.label}（${resolved.additionalProficiencySkillSource.levelLabel}）`,
+        }
+      }
+    } catch {
+      // Fall back to explicit percentage if skill ref cannot resolve in draft state.
+    }
+  }
+  const pct = Number(event.additionalProficiencyMultiplierPct ?? 0)
+  if (Number.isFinite(pct) && pct > 0) {
+    return { multiplier: pct / 100, multiplierPct: pct, sourceLabel: "" }
+  }
+  return { multiplier: 0, multiplierPct: 0, sourceLabel: "" }
+}
+
 function disorderBreakdown(event: any) {
   if (!event || (event.kind !== "disorder" && event.settlementType !== "disorder")) {
     return null
@@ -774,7 +825,8 @@ function disorderBreakdown(event: any) {
   const base = disorderBaseMultiplier(effect, event.elapsedSeconds, durationBonus)
   const fixedMultiplier = Math.max(0, Number(effect.fixedMultiplier ?? 4.5))
   const tickMultiplier = Math.max(0, Number(effect.tickMultiplier ?? 0))
-  const typeScale = disorderMultiplierScale(event.disorderType)
+  const typeScale = disorderMultiplierScale(event.disorderType, event.polarizedRatioPct)
+  const polarizedAdditional = resolvedPolarizedAdditionalFor(event)
   const damageScale = normalizeDamageScale(event)
   const effectiveBaseMultiplier = Math.max(0, base.baseMultiplier + baseMultiplierBonus)
   const typeAdjustedMultiplier = effectiveBaseMultiplier * typeScale
@@ -792,6 +844,10 @@ function disorderBreakdown(event: any) {
     effectiveBaseMultiplier,
     typeAdjustedMultiplier,
     currentMultiplier: typeAdjustedMultiplier * damageScale,
+    polarizedAdditionalMultiplier: polarizedAdditional.multiplier,
+    polarizedAdditionalMultiplierPct: polarizedAdditional.multiplierPct,
+    polarizedAdditionalSourceLabel: polarizedAdditional.sourceLabel,
+    hasPolarizedAdditional: polarizedAdditional.multiplier > 0,
     durationSources,
     baseMultiplierSources,
     modifierNotes: [
@@ -1468,6 +1524,9 @@ function updateAnomalySettlementType(value: string) {
       releaseSource: undefined,
       triggerActorRef: undefined,
       disorderType: undefined,
+      polarizedRatioPct: undefined,
+      additionalProficiencySkillRef: undefined,
+      additionalProficiencyMultiplierPct: undefined,
       previousAnomalyEffect: undefined,
       windSource: undefined,
       anomalySource: undefined,
@@ -1507,6 +1566,9 @@ function updateAnomalySettlementType(value: string) {
       anomalyVariant: undefined,
       previousAnomalyEffect: undefined,
       disorderType: undefined,
+      polarizedRatioPct: undefined,
+      additionalProficiencySkillRef: undefined,
+      additionalProficiencyMultiplierPct: undefined,
       elapsedSeconds: undefined,
       procCount: undefined,
       buildupContributors: undefined,
@@ -1521,6 +1583,9 @@ function updateAnomalySettlementType(value: string) {
     anomalyEffect: defaultAgentEffectId("attribute"),
     previousAnomalyEffect: undefined,
     disorderType: undefined,
+    polarizedRatioPct: undefined,
+    additionalProficiencySkillRef: undefined,
+    additionalProficiencyMultiplierPct: undefined,
     elapsedSeconds: undefined,
     procCount: selectedEvent.value?.procCount ?? 1,
     anomalyVariant: selectedEvent.value?.anomalyVariant === "polarizedAssault" ? "polarizedAssault" : "normal",
@@ -1572,6 +1637,47 @@ function updateDisorderEffect(effectId: string) {
     previousAnomalyEffect: undefined,
     elapsedSeconds: normalizeElapsedSeconds(selectedEvent.value?.elapsedSeconds, Number.POSITIVE_INFINITY, disorderElapsedStep(nextEvent)),
   }, { clearLabel: true })
+}
+
+function updateDisorderType(value: string) {
+  if (value !== "polarized") {
+    updateSelectedEvent({
+      disorderType: value,
+      polarizedRatioPct: undefined,
+      additionalProficiencySkillRef: undefined,
+      additionalProficiencyMultiplierPct: undefined,
+    })
+    return
+  }
+  updateSelectedEvent({ disorderType: value })
+}
+
+function updatePolarizedRatioPct(value: number | null) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) <= 0) {
+    updateSelectedEvent({ polarizedRatioPct: undefined })
+    return
+  }
+  updateSelectedEvent({ polarizedRatioPct: Number(value) })
+}
+
+function updatePolarizedDisorderSkill(value: string | null) {
+  const found = polarizedDisorderSkillOptions.value.find((item: any) => item.value === value)
+  if (found) {
+    updateSelectedEvent({
+      additionalProficiencySkillRef: { ...found.ref },
+      additionalProficiencyMultiplierPct: undefined,
+    })
+    return
+  }
+  updateSelectedEvent({ additionalProficiencySkillRef: undefined })
+}
+
+function updateAdditionalProficiencyMultiplierPct(value: number | null) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) < 0) {
+    updateSelectedEvent({ additionalProficiencyMultiplierPct: undefined })
+    return
+  }
+  updateSelectedEvent({ additionalProficiencyMultiplierPct: Number(value) })
 }
 
 function updateElapsedSeconds(value: unknown) {
@@ -1933,7 +2039,28 @@ function save() {
                 <span class="metric-title">紊乱类型</span>
                 <div class="metric-value">
                   <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(disorderTypeOptions, selectedEvent?.disorderType ?? 'normal') }}</span>
-                  <NSelect v-else :value="selectedEvent?.disorderType ?? 'normal'" :options="disorderTypeOptions" aria-label="紊乱类型" @update:value="updateSelectedEvent({ disorderType: $event })" />
+                  <NSelect v-else :value="selectedEvent?.disorderType ?? 'normal'" :options="disorderTypeOptions" aria-label="紊乱类型" @update:value="updateDisorderType(String($event))" />
+                </div>
+              </div>
+              <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized'" class="metric calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ratio">
+                <span class="metric-title">极性比例 (%)</span>
+                <div class="metric-value">
+                  <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.polarizedRatioPct ?? 25) }}%</span>
+                  <NInputNumber v-else :value="selectedEvent?.polarizedRatioPct ?? null" :min="0.1" :step="5" placeholder="25" clearable aria-label="极性紊乱比例" @update:value="updatePolarizedRatioPct($event)" />
+                </div>
+              </div>
+              <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized' && (polarizedDisorderSkillOptions.length > 0 || selectedEvent?.additionalProficiencySkillRef)" class="metric calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="polarized-skill">
+                <span class="metric-title">附加精通来源</span>
+                <div class="metric-value">
+                  <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ selectedDisorderBreakdown?.polarizedAdditionalSourceLabel || '无' }}</span>
+                  <NSelect v-else :value="polarizedDisorderSkillValue(selectedEvent)" :options="polarizedDisorderSkillOptions" clearable placeholder="无（可手填）" aria-label="极性紊乱附加精通来源" @update:value="updatePolarizedDisorderSkill($event)" />
+                </div>
+              </div>
+              <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized' && !selectedEvent?.additionalProficiencySkillRef && (!isAdminDefaultMode || Number(selectedEvent?.additionalProficiencyMultiplierPct ?? 0) > 0)" class="metric calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ap-pct">
+                <span class="metric-title">附加精通倍率 (%)</span>
+                <div class="metric-value">
+                  <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.additionalProficiencyMultiplierPct ?? 0) }}%</span>
+                  <NInputNumber v-else :value="selectedEvent?.additionalProficiencyMultiplierPct ?? null" :min="0" :step="25" placeholder="0" clearable aria-label="极性紊乱附加精通倍率" @update:value="updateAdditionalProficiencyMultiplierPct($event)" />
                 </div>
               </div>
               <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="metric calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="elapsed-seconds">
@@ -2008,6 +2135,10 @@ function save() {
                 <p v-if="selectedDisorderBreakdown.hasTypeScale">
                   <span>极性紊乱倍率</span>
                   <strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.effectiveBaseMultiplier) }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.typeScale) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.typeAdjustedMultiplier) }}</strong>
+                </p>
+                <p v-if="selectedDisorderBreakdown.hasPolarizedAdditional">
+                  <span>极性紊乱附加精通倍率</span>
+                  <strong>+ 异常精通 × {{ formatDisorderMultiplier(selectedDisorderBreakdown.polarizedAdditionalMultiplier) }}{{ selectedDisorderBreakdown.polarizedAdditionalSourceLabel ? `（${selectedDisorderBreakdown.polarizedAdditionalSourceLabel}）` : "" }}</strong>
                 </p>
                 <p v-if="selectedDisorderBreakdown.hasDamageScale">
                   <span>事件比例折算</span>

@@ -216,6 +216,32 @@ assert.equal(visibleSeverian.mappedAgents[0].wEngine.id, "zzz_wiki_2305")
   assert.equal(mapping.driveDiscSuits["34300"]?.id, "monument_of_the_star")
   assert.equal(mapping.driveDiscSuits["34400"]?.id, "bloodwing_nocturne")
 }
+// Enka avatar 1221 (Tsukishiro Yanagi) + signature WeaponId 14122 (zzz_wiki_915 Timeweaver)
+{
+  const yanagiParsed = parseEnkaShowcase({
+    PlayerInfo: {
+      ShowcaseDetail: {
+        AvatarList: [makeAvatar(1221, {
+          TalentLevel: 2,
+          CoreSkillEnhancement: 6,
+          SkillLevelList: makeSkillList(12),
+          Weapon: { Id: 14122, Level: 60, UpgradeLevel: 1 },
+        })],
+      },
+    },
+  })
+  const yanagiCatalog = {
+    agents: [{ id: "tsukishiro_yanagi", name: { zhCN: "月城柳" } }],
+    wEngines: [{ id: "zzz_wiki_915", name: { zhCN: "时流贤者" } }],
+    driveDiscSets: [],
+  }
+  const mappedYanagi = mapShowcaseToCatalog(yanagiParsed, yanagiCatalog, mapping, { uid: "12210001" })
+  assert.equal(mappedYanagi.mappedAgents.length, 1)
+  assert.deepEqual(mappedYanagi.skippedAgents, [])
+  assert.equal(mappedYanagi.mappedAgents[0].agentId, "tsukishiro_yanagi")
+  assert.equal(mappedYanagi.mappedAgents[0].agentName, "月城柳")
+  assert.equal(mappedYanagi.mappedAgents[0].wEngine.id, "zzz_wiki_915")
+}
 const mappedPyrois = mapShowcaseToCatalog(
   parseEnkaShowcase({
     PlayerInfo: {

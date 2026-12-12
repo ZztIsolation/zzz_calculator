@@ -1286,17 +1286,38 @@ function cleanCalculationEvent(event = {}, index = 0, options = {}) {
     }
     if (kind === "anomaly") {
         if (settlementType === "disorder") {
-            return {
+            const disorderType = ["normal", "polarized"].includes(event.disorderType) ? event.disorderType : "normal"
+            const result = {
                 ...base,
                 settlementType: "disorder",
                 anomalyEffect: String(event.anomalyEffect ?? event.previousAnomalyEffect ?? "").trim(),
-                disorderType: ["normal", "polarized"].includes(event.disorderType) ? event.disorderType : "normal",
+                disorderType,
                 elapsedSeconds: normalizeElapsedSeconds(
                     event.elapsedSeconds,
                     Number.POSITIVE_INFINITY,
                     disorderElapsedStepSeconds(event, options),
                 ),
             }
+            if (disorderType === "polarized") {
+                if (event.polarizedRatioPct !== undefined && event.polarizedRatioPct !== null && event.polarizedRatioPct !== "") {
+                    const ratio = Number(event.polarizedRatioPct)
+                    if (Number.isFinite(ratio) && ratio > 0) {
+                        result.polarizedRatioPct = ratio
+                    }
+                }
+                const additionalSkillRef = cleanCalculationSkillRef(event.additionalProficiencySkillRef)
+                if (additionalSkillRef) {
+                    result.additionalProficiencySkillRef = additionalSkillRef
+                } else if (event.additionalProficiencyMultiplierPct !== undefined
+                    && event.additionalProficiencyMultiplierPct !== null
+                    && event.additionalProficiencyMultiplierPct !== "") {
+                    const pct = Number(event.additionalProficiencyMultiplierPct)
+                    if (Number.isFinite(pct) && pct >= 0) {
+                        result.additionalProficiencyMultiplierPct = pct
+                    }
+                }
+            }
+            return result
         }
         if (event.critMode !== undefined) base.critMode = normalizeAnomalyCritMode(event.critMode)
         if (settlementType === "release") {

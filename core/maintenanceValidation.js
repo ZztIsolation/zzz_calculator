@@ -237,7 +237,7 @@ const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCom
 const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue"])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
-const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
+const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
 const SKILL_ROW_DAMAGE_BASIS_VALUES = new Set(["atk", "def", "sheerForce", "anomalyProficiency"])
 const SKILL_LEVEL_SCALE_VALUES = new Set(["skill", "coreSkill"])
 const CORE_SKILL_LEVEL_VALUES = new Set(["0", "A", "B", "C", "D", "E", "F"])
@@ -1787,6 +1787,41 @@ function validateReleaseSkillRef(errors, skillRef, path, context = {}, agentId =
     return { skill, category, move, row }
 }
 
+function validatePolarizedDisorderSkillRef(errors, skillRef, path, context = {}, agentId = "") {
+    if (!skillRef || typeof skillRef !== "object" || Array.isArray(skillRef)) {
+        add(errors, path, "必须选择极性紊乱附加倍率来源技能。")
+        return null
+    }
+    for (const key of ["agentSkillId", "categoryId", "moveId", "rowId"]) {
+        if (!String(skillRef[key] ?? "").trim()) add(errors, `${path}.${key}`, "必填。")
+    }
+    const skill = skillCatalogForRef(context, skillRef)
+    if (!skill) {
+        add(errors, `${path}.agentSkillId`, "技能倍率目录不存在。")
+        return null
+    }
+    if (agentId && skill.agentId !== agentId) add(errors, `${path}.agentSkillId`, "技能倍率目录不属于当前角色。")
+    const category = (skill.categories ?? []).find(item => item.id === skillRef.categoryId)
+    if (!category) {
+        add(errors, `${path}.categoryId`, "技能大类不存在。")
+        return null
+    }
+    const move = (category.moves ?? []).find(item => item.id === skillRef.moveId)
+    if (!move) {
+        add(errors, `${path}.moveId`, "技能招式不存在。")
+        return null
+    }
+    const row = (move.rows ?? []).find(item => item.id === skillRef.rowId)
+    if (!row) {
+        add(errors, `${path}.rowId`, "技能倍率行不存在。")
+        return null
+    }
+    if (row.kind !== "polarizedDisorderMultiplier") {
+        add(errors, `${path}.rowId`, "极性紊乱附加倍率只能选择 polarizedDisorderMultiplier 行。")
+    }
+    return { skill, category, move, row }
+}
+
 function validateSkillBuffSourceRef(errors, skillRef, path, context = {}, agentId = "") {
     if (!skillRef || typeof skillRef !== "object" || Array.isArray(skillRef)) {
         add(errors, path, "必须选择来源技能，或填写来源标签。")
@@ -2153,6 +2188,27 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
     if (event.disorderType !== undefined) {
         requireEnum(errors, event.disorderType, DISORDER_TYPE_VALUES, `${path}.disorderType`)
     }
+    if (event.polarizedRatioPct !== undefined) {
+        if (event.disorderType !== "polarized") {
+            add(errors, `${path}.polarizedRatioPct`, "极性紊乱比例仅适用于极性紊乱事件。")
+        } else {
+            validatePositiveNumber(errors, event.polarizedRatioPct, `${path}.polarizedRatioPct`, "极性紊乱比例")
+        }
+    }
+    if (event.additionalProficiencySkillRef !== undefined) {
+        if (event.disorderType !== "polarized") {
+            add(errors, `${path}.additionalProficiencySkillRef`, "极性紊乱附加精通倍率来源仅适用于极性紊乱事件。")
+        } else {
+            validatePolarizedDisorderSkillRef(errors, event.additionalProficiencySkillRef, `${path}.additionalProficiencySkillRef`, context, agentId)
+        }
+    }
+    if (event.additionalProficiencyMultiplierPct !== undefined) {
+        if (event.disorderType !== "polarized") {
+            add(errors, `${path}.additionalProficiencyMultiplierPct`, "极性紊乱附加精通倍率仅适用于极性紊乱事件。")
+        } else {
+            validateNonNegativeNumber(errors, event.additionalProficiencyMultiplierPct, `${path}.additionalProficiencyMultiplierPct`, "极性紊乱附加精通倍率")
+        }
+    }
     validateNonNegativeNumber(errors, event.elapsedSeconds ?? 0, `${path}.elapsedSeconds`, "已生效秒数")
 }
 
@@ -2493,7 +2549,7 @@ function validateSkillValues(errors, row, levelRange, path) {
 
     row.values.forEach((value, index) => {
         const numericValue = requireFinite(errors, value, `${path}.values[${index}]`)
-        if (Number.isFinite(numericValue) && numericValue <= 0 && ["damageMultiplier", "releaseMultiplier"].includes(row.kind ?? "damageMultiplier")) {
+        if (Number.isFinite(numericValue) && numericValue <= 0 && ["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier"].includes(row.kind ?? "damageMultiplier")) {
             add(errors, `${path}.values[${index}]`, "伤害倍率必须大于 0。")
         }
     })

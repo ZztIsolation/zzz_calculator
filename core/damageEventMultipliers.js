@@ -1,5 +1,12 @@
 import { anomalyReleaseProfile, evaluateAnomalyReleaseProfile, isReleaseSettlement, resolveReleaseSkillRef } from "./anomalyRelease.js"
 import { corePassiveScalingRow } from "./corePassiveScaling.js"
+import {
+    defaultSkillLevel,
+    isCoreSkillLevelScale,
+    isValidSkillLevel,
+    skillLevelLabel,
+    skillRowValue,
+} from "./skillMultiplierCandidates.js"
 
 const DEFAULT_ELAPSED_STEP_SECONDS = 0.5
 
@@ -124,8 +131,84 @@ export function turbulenceBaseMultiplier(effect = {}, elapsedSeconds, durationBo
     }
 }
 
-export function disorderMultiplierScale(type) {
-    return type === "polarized" ? 0.25 : 1
+export function disorderMultiplierScale(type, polarizedRatioPct = undefined) {
+    if (type !== "polarized") return 1
+    if (polarizedRatioPct !== undefined && polarizedRatioPct !== null && polarizedRatioPct !== "") {
+        const numeric = Number(polarizedRatioPct)
+        if (Number.isFinite(numeric) && numeric > 0) {
+            return numeric / 100
+        }
+    }
+    return 0.25
+}
+
+function localizedSkillText(value, fallback = "") {
+    if (typeof value === "string") return value
+    if (value && typeof value === "object") {
+        return String(value.zhCN ?? value.en ?? fallback)
+    }
+    return String(fallback ?? "")
+}
+
+export function resolvePolarizedDisorderSkillRef(catalog = {}, agent = {}, skillRef = null, options = {}) {
+    if (!skillRef || typeof skillRef !== "object") return null
+    const agentSkillId = String(skillRef.agentSkillId ?? "").trim()
+    const skillSets = Array.isArray(catalog?.agentSkills)
+        ? catalog.agentSkills
+        : catalog?.agentSkills?.agentSkills ?? []
+    const skillSet = (typeof catalog?.agentSkillsMap?.get === "function" ? catalog.agentSkillsMap.get(agentSkillId) : null)
+        ?? skillSets.find(item => item?.id === agentSkillId)
+    if (!skillSet || (agent?.id && skillSet.agentId !== agent.id)) {
+        throw new Error(`Unknown polarized disorder skill catalog: ${agentSkillId || agent?.id || ""}`)
+    }
+    const categoryId = String(skillRef.categoryId ?? "").trim()
+    const moveId = String(skillRef.moveId ?? "").trim()
+    const rowId = String(skillRef.rowId ?? "").trim()
+    const category = (skillSet.categories ?? []).find(item => item?.id === categoryId)
+    const move = category?.moves?.find(item => item?.id === moveId)
+    const row = move?.rows?.find(item => item?.id === rowId)
+    if (!category || !move || !row || row.kind !== "polarizedDisorderMultiplier") {
+        throw new Error(`Unknown polarized disorder skill multiplier row: ${skillSet.id}.${categoryId}.${moveId}.${rowId}`)
+    }
+    const defaultLevel = defaultSkillLevel(category, move, row)
+    const rawRequestedLevel = (isCoreSkillLevelScale(category) ? options.coreSkillLevel : options.skillLevelsByCategory?.[categoryId])
+        ?? skillRef.level
+        ?? defaultLevel
+    const requestedLevel = isCoreSkillLevelScale(category)
+        ? (String(rawRequestedLevel ?? "").trim() === "" || rawRequestedLevel === "none" ? "0" : String(rawRequestedLevel).trim())
+        : Number(rawRequestedLevel)
+    if (!isValidSkillLevel(category, move, row, requestedLevel)) {
+        throw new Error(`Polarized disorder skill level out of range for ${skillSet.id}.${categoryId}.${moveId}.${rowId}: ${rawRequestedLevel}`)
+    }
+    const rawValue = skillRowValue(category, move, row, requestedLevel)
+    if (!Number.isFinite(rawValue) || rawValue < 0) {
+        throw new Error(`Missing polarized disorder multiplier for ${skillSet.id}.${categoryId}.${moveId}.${rowId}`)
+    }
+    return {
+        additionalProficiencySkillRef: {
+            agentSkillId: skillSet.id,
+            categoryId,
+            moveId,
+            rowId,
+            level: requestedLevel,
+        },
+        additionalProficiencyMultiplierPct: rawValue,
+        additionalProficiencyMultiplier: rawValue / 100,
+        additionalProficiencySkillSource: {
+            agentSkillId: skillSet.id,
+            categoryId,
+            moveId,
+            rowId,
+            level: requestedLevel,
+            levelLabel: skillLevelLabel(category, requestedLevel),
+            label: [
+                localizedSkillText(category.name, category.id),
+                localizedSkillText(move.name, move.id),
+                localizedSkillText(row.label, row.id),
+            ].join(" / "),
+            value: rawValue,
+        },
+    }
 }
 
 export function resolveDamageEventMultiplier(event = {}, catalog = {}, releaseContext = {}) {
@@ -154,7 +237,7 @@ export function resolveDamageEventMultiplier(event = {}, catalog = {}, releaseCo
 
     if (isDisorder) {
         const disorder = disorderBaseMultiplier(effect, event.elapsedSeconds)
-        return disorder.baseMultiplier * disorderMultiplierScale(event.disorderType) * damageScale
+        return disorder.baseMultiplier * disorderMultiplierScale(event.disorderType, event.polarizedRatioPct) * damageScale
     }
 
     if (isTurbulence) {

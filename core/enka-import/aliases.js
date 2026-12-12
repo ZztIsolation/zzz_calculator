@@ -3,6 +3,7 @@ export const AGENT_ID_OVERRIDES = Object.freeze({
   "1021": "nekomata",
   "1171": "burnice_white",
   "1201": "asaba_harumasa",
+  "1221": "tsukishiro_yanagi",
   "1321": "evelyn_chevalier",
   "1261": "jane_doe",
   "1091": "hoshimi_miyabi",
