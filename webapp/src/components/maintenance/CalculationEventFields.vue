@@ -216,6 +216,62 @@ function updateDisorderEffect(value: string) {
   emit("change")
 }
 
+function updateDisorderType(value: string) {
+  props.event.disorderType = value
+  if (value !== "polarized") {
+    delete props.event.polarizedRatioPct
+    delete props.event.additionalProficiencySkillRef
+    delete props.event.additionalProficiencyMultiplierPct
+  }
+  emit("change")
+}
+
+function polarizedDisorderSkillRows() {
+  const skill = agentSkill()
+  if (!skill) return []
+  return (skill.categories ?? []).flatMap((category: any) => (category.moves ?? []).flatMap((move: any) => (move.rows ?? [])
+    .filter((row: any) => row.kind === "polarizedDisorderMultiplier")
+    .map((row: any) => ({
+      value: `${category.id}:${move.id}:${row.id}`,
+      label: `${textOf(move.name) || move.id} / ${textOf(row.label) || row.id}`,
+      ref: { agentSkillId: skill.id, categoryId: category.id, moveId: move.id, rowId: row.id },
+    }))))
+}
+
+function polarizedDisorderSkillValue() {
+  const ref = props.event.additionalProficiencySkillRef
+  return ref?.categoryId && ref?.moveId && ref?.rowId ? `${ref.categoryId}:${ref.moveId}:${ref.rowId}` : null
+}
+
+function updatePolarizedDisorderSkill(value: string | null) {
+  const found = polarizedDisorderSkillRows().find((item: any) => item.value === value)
+  if (found) {
+    props.event.additionalProficiencySkillRef = { ...found.ref }
+    delete props.event.additionalProficiencyMultiplierPct
+  } else {
+    delete props.event.additionalProficiencySkillRef
+  }
+  emit("change")
+}
+
+function updatePolarizedRatioPct(value: number | null) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) <= 0) {
+    delete props.event.polarizedRatioPct
+  } else {
+    props.event.polarizedRatioPct = Number(value)
+  }
+  emit("change")
+}
+
+function updateAdditionalProficiencyMultiplierPct(value: number | null) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) < 0) {
+    delete props.event.additionalProficiencyMultiplierPct
+  } else {
+    props.event.additionalProficiencyMultiplierPct = Number(value)
+  }
+  emit("change")
+}
+
 function updateTurbulenceEffect(value: string) {
   Object.assign(props.event, normalizeTurbulenceEditorEvent({ ...props.event, anomalyEffect: value }, props.agent, props.catalog))
   emit("change")
@@ -288,9 +344,14 @@ function critModeOptions() {
       @update="Object.assign(event, $event); emit('change')"
     />
     <template v-if="visibleKind() === 'disorder'">
-      <label class="maintenance-field"><span>紊乱类型</span><NSelect v-model:value="event.disorderType" :options="DISORDER_TYPE_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
+      <label class="maintenance-field"><span>紊乱类型</span><NSelect :value="event.disorderType ?? 'normal'" :options="DISORDER_TYPE_OPTIONS" :disabled="disabled" @update:value="updateDisorderType(String($event))" /></label>
       <label class="maintenance-field"><span>原异常</span><NSelect filterable :value="event.anomalyEffect" :options="anomalyOptions(catalog, true)" :disabled="disabled" @update:value="updateDisorderEffect(String($event))" /></label>
       <label class="maintenance-field"><span>已生效秒数</span><NInputNumber :key="`elapsed-${event.anomalyEffect ?? event.previousAnomalyEffect ?? 'unknown'}`" :value="event.elapsedSeconds" :disabled="disabled" :min="0" :step="elapsedStep()" :precision="elapsedPrecision()" @update:value="updateElapsedSeconds" /></label>
+      <template v-if="event.disorderType === 'polarized'">
+        <label class="maintenance-field"><span>极性比例%</span><NInputNumber :value="event.polarizedRatioPct ?? null" :disabled="disabled" :min="0.1" :step="5" placeholder="默认 25" clearable @update:value="updatePolarizedRatioPct" /></label>
+        <label v-if="polarizedDisorderSkillRows().length" class="maintenance-field"><span>附加精通来源</span><NSelect :value="polarizedDisorderSkillValue()" :options="polarizedDisorderSkillRows()" :disabled="disabled" clearable placeholder="无（可手填）" @update:value="updatePolarizedDisorderSkill" /></label>
+        <label v-if="!event.additionalProficiencySkillRef" class="maintenance-field"><span>附加精通倍率%</span><NInputNumber :value="event.additionalProficiencyMultiplierPct ?? null" :disabled="disabled" :min="0" :step="25" placeholder="0" clearable @update:value="updateAdditionalProficiencyMultiplierPct" /></label>
+      </template>
     </template>
   </div>
 </template>

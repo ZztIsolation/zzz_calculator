@@ -1780,7 +1780,8 @@
         "level60Stats": "source-checked",
         "effectText": "source-checked",
         "effectBuff": "source-checked"
-      }
+      },
+      "relatedAgentId": "tsukishiro_yanagi"
     },
     {
       "id": "zzz_wiki_214",

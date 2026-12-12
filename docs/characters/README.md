@@ -28,6 +28,7 @@
 | `sigrid` | 希格莉德·德拉叙尔 | 1591 | 可见 | [sigrid.md](sigrid.md) | `test:sigrid-damage` |
 | `soldier_11` | 11号 | 1041 | 可见 | [soldier_11.md](soldier_11.md) | `test:soldier-11-damage` |
 | `sunbringer` | 挽昼 | 1601 | 可见 | [sunbringer.md](sunbringer.md) | `test:sunbringer` |
+| `tsukishiro_yanagi` | 月城柳 | 1221 | 可见 | [tsukishiro_yanagi.md](tsukishiro_yanagi.md) | `test:yanagi-damage` |
 | `velina` | 维琳娜·艾嘉德 | 1561 | 可见 | [velina.md](velina.md)（含风属性异常结算） | `test:velina-damage`、`test:velina-c6-damage`、`test:velina-optimizer`、`test:turbulence-damage` |
 | `vivian` | 薇薇安·班希 | 1331 | 可见 | [vivian.md](vivian.md) | `test:vivian-damage`、`test:teammate-team-effects` |
 | `ye_shunguang` | 叶瞬光 | 1431 | 可见 | [ye_shunguang.md](ye_shunguang.md) | 无专属测试 |

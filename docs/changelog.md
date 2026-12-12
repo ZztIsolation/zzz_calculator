@@ -4,6 +4,16 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-12 — 新增月城柳（`tsukishiro_yanagi`）全量建模与通用极性紊乱扩展
+
+- 问题：目录中月城柳仅存在队友条目与专武「时流贤者」（`zzz_wiki_915`），尚未作为可选主控角色录入；同时既有极性紊乱实现写死 `25%` 比例且不支持技能等级驱动的「异常精通附加基础伤害」（月城柳强化特殊技/终结技极性紊乱与后续卡芙卡类机制均依赖该公式）。
+- 变化：
+  - **通用极性紊乱扩展（向后兼容）**：在 [damageEventMultipliers.js](../core/damageEventMultipliers.js)、[calculator-core.js](../core/calculator-core.js)、[damageWhiteBox.js](../core/damageWhiteBox.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[server.js](../backend/server.js) 及技能表新增 `polarizedDisorderMultiplier` 行类型，并为 `disorderType: "polarized"` 事件增加可选 `polarizedRatioPct`（省略时保持 `25%` 兼容南宫羽）与 `additionalProficiencySkillRef` / `additionalProficiencyMultiplierPct`（在基础区按 `ATK × 紊乱有效倍率 × 极性比例 + AP × 附加倍率` 结算，保持对 `(ATK, AP)` 单调非递减，同步贯通白盒、8 条评分路径与 `exact-super-bound` 严格剪枝）；同步补齐 [CalculationConfigModal.vue](../webapp/src/components/CalculationConfigModal.vue)、[CalculationEventFields.vue](../webapp/src/components/maintenance/CalculationEventFields.vue) 与 [CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue) 交互与说明推导。
+  - **月城柳完整交付**：在 [data/agent_skills.json](../data/agent_skills.json) 录入 11 个招式 / 44 行 / 1–16 级倍率（普攻按上弦/下弦拆分为两招，强化特殊技与终结技挂接 `polarizedDisorderMultiplier` 附加倍率行，7 行 10 格官方百科人工笔误按 Nanoka `3.4` 客户端精确线性值校准）；在 [data/agents.json](../data/agents.json) 录入 `tsukishiro_yanagi` 60 级白值、核心 A–F 节点与核心被动七档成长、上弦/下弦双架势 `skillBuffs`、1/4/6 影 Buff（6 影限定 `exSpecial`）、1–6 影说明、推荐盘及 6 事件极简紊乱默认轴（`1× 普通感电紊乱(t=0) + 2× 强特直伤（突刺×2/×6/×10 + 下落×2）+ 1× 终结技直伤 + 2× 强特极性紊乱(t=2, 15%/50%/80%) + 1× 终结技极性紊乱(t=2, 15%)`）；保留 [data/combat_buffs.json](../data/combat_buffs.json) 既有队友条目及 ID 不动；[data/w_engines.json](../data/w_engines.json) 仅回填 `zzz_wiki_915.relatedAgentId = "tsukishiro_yanagi"` 而不改动既有效果规则；在 [aliases.js](../core/enka-import/aliases.js) 登记 `1221 -> tsukishiro_yanagi` 并重生成 [data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)。
+  - **测试与文档**：新增 [tests/yanagi-damage.test.js](../tests/yanagi-damage.test.js)、[tests/fixtures/yanagi-source-values.json](../tests/fixtures/yanagi-source-values.json)、[tests/fixtures/yanagi-optimizer.js](../tests/fixtures/yanagi-optimizer.js) 并接入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `tests/skill-targets.test.js`、`tests/enka-import.test.js`、`webapp/src/components/CalculationConfigModal.test.ts`；新增 [docs/characters/tsukishiro_yanagi.md](characters/tsukishiro_yanagi.md) 并同步角色索引、来源索引与[建模说明](modeling.md)。
+- 关键边界：额外能力普攻电积蓄 +45%、1 影 1 秒无敌、2 影突刺积蓄 +20% 与额外耗能、6 影前 4 次突刺能耗减半、普攻第 1–2 段物理伤害拆分及专武 ≥375 异常精通门槛均保持未建模/不改既有口径。
+- 验证：本地在 `feat/yanagi-modeling` 分支变基至最新 `main`（含柏妮思与普罗米娅）后运行 `node scripts/ci-test-groups.js --check`、全量 `npm test` 与 `npm run build:webapp`；远端以 PR CI `verify` 为准。
+
 ## 2026-12-12 — 新增冰属性异常角色「普罗米娅」（`promeia`）建模、队友条目与局外掌控转异放增伤优化器支持
 
 - 问题：目录此前已收录普罗米娅专武「朔月裁霜」（`zzz_wiki_1964`）与专属驱动盘「囚徒手记」（`zzz_wiki_1906`），但缺少普罗米娅本体角色、技能表、队友条目与 Enka `1541` 映射；同时计算核心与维护校验此前仅允许局外异常掌控公式输出 `anomalyCritRate`，尚未支持无上限 `max(floor(x) - threshold, 0) * rate` 局外公式输出 `anomalyProficiency` 与 `anomalyDamageBonus`（`release`）并接入严格优化器区间上界剪枝。

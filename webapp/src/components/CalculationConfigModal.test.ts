@@ -2190,3 +2190,52 @@ it('previews Fioni skill-bound release, switches profiles and preserves the choi
  expect(document.body.querySelector('[aria-label="原异常施加者"]')).toBeNull()
  expect(source).not.toBeNull()
 })
+
+it("previews and edits Yanagi custom Polarized Disorder ratio and skill-bound AP multiplier", async () => {
+  const yanagi = (agentsData as any).agents.find((a: any) => a.id === "tsukishiro_yanagi")
+  const wrapper = mountModal({
+    agent: yanagi,
+    cinemaLevel: 2,
+    skillLevels: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 },
+    damageConfig: {
+      mode: "custom",
+      selectedEventId: "yanagi_ex_polarized_disorder",
+      events: JSON.parse(JSON.stringify(yanagi.defaultCalculationConfig.variants[0].events)),
+    },
+  })
+  await openModal(wrapper)
+  expect(document.body.textContent).toContain("50%")
+  expect(document.body.textContent).toContain("3,200%")
+  await wrapper.setProps({ skillLevels: { basic: 12, dodge: 12, assist: 12, special: 16, chain: 12 } })
+  await nextTick()
+  expect(document.body.textContent).toContain("4,100%")
+
+  const ultOption = selectComponentWithOption(wrapper, "chain:ultimate_raiei_tenge:polarized_ap_bonus")!
+  expect(ultOption).toBeTruthy()
+  await ultOption.vm.$emit("update:value", "chain:ultimate_raiei_tenge:polarized_ap_bonus")
+  await nextTick()
+  expect(document.body.textContent).toContain("3,200%")
+
+  const savedPolarized = await saveModal(wrapper)
+  const savedPolarizedEvent = savedPolarized.events.find((e: any) => e.id === "yanagi_ex_polarized_disorder")
+  expect(savedPolarizedEvent.polarizedRatioPct).toBe(50)
+  expect(savedPolarizedEvent.additionalProficiencySkillRef).toEqual({
+    agentSkillId: "tsukishiro_yanagi",
+    categoryId: "chain",
+    moveId: "ultimate_raiei_tenge",
+    rowId: "polarized_ap_bonus",
+  })
+
+  // Switching to normal disorder clears polarized-only fields cleanly
+  await openModal(wrapper)
+  const disorderTypeSelect = selectComponentWithOption(wrapper, "normal")!
+  await disorderTypeSelect.vm.$emit("update:value", "normal")
+  await nextTick()
+  const savedNormal = await saveModal(wrapper)
+  const savedNormalEvent = savedNormal.events.find((e: any) => e.id === "yanagi_ex_polarized_disorder")
+  expect(savedNormalEvent.disorderType).toBe("normal")
+  expect(savedNormalEvent.polarizedRatioPct).toBeUndefined()
+  expect(savedNormalEvent.additionalProficiencySkillRef).toBeUndefined()
+  expect(savedNormalEvent.additionalProficiencyMultiplierPct).toBeUndefined()
+  wrapper.unmount()
+})

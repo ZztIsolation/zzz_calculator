@@ -74,7 +74,8 @@ declare module "@core/damageEventMultipliers.js" {
   export function normalizeDamageScale(event?: any): number
   export function disorderBaseMultiplier(effect?: any, elapsedSeconds?: unknown, durationBonusSeconds?: unknown): { baseDuration: number, durationBonus: number, duration: number, elapsed: number, remaining: number, tickIntervalSeconds: number, tickCount: number, baseMultiplier: number }
   export function turbulenceBaseMultiplier(effect?: any, elapsedSeconds?: unknown, durationBonusSeconds?: unknown): { baseDuration: number, durationBonus: number, duration: number, elapsed: number, remaining: number, tickIntervalSeconds: number, tickCount: number, baseMultiplier: number }
-  export function disorderMultiplierScale(type?: unknown): number
+  export function disorderMultiplierScale(type?: unknown, polarizedRatioPct?: unknown): number
+  export function resolvePolarizedDisorderSkillRef(catalog?: any, agent?: any, skillRef?: any, options?: any): any
   export function resolveDamageEventMultiplier(event?: any, catalog?: any, releaseContext?: any): number | null
   export function disorderDurationSeconds(event?: any, catalog?: any, durationBonusSeconds?: unknown): number
 }

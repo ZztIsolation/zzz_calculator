@@ -20,6 +20,7 @@ import {
     disorderMultiplierScale,
     normalizeDamageScale,
     normalizeElapsedSeconds,
+    resolvePolarizedDisorderSkillRef,
     turbulenceBaseMultiplier,
 } from "./damageEventMultipliers.js"
 import {
@@ -4038,11 +4039,64 @@ function normalizeAnomalyDamageEvent(event = {}, agent = {}, catalog = {}, index
     }
 }
 
-function normalizeDisorderDamageEvent(event = {}, catalog = {}, index = 0) {
+function normalizePolarizedDisorderExtras(event = {}, disorderType = "normal", catalog = {}, agent = {}, options = {}) {
+    if (disorderType !== "polarized") {
+        return { additionalProficiencyMultiplier: 0 }
+    }
+    const result = { additionalProficiencyMultiplier: 0 }
+    if (event.polarizedRatioPct !== undefined && event.polarizedRatioPct !== null && event.polarizedRatioPct !== "") {
+        const ratio = Number(event.polarizedRatioPct)
+        if (Number.isFinite(ratio) && ratio > 0) {
+            result.polarizedRatioPct = ratio
+        }
+    }
+    const hasSkillCatalog = Boolean(
+        catalog?.agentSkillsMap?.size
+        || (Array.isArray(catalog?.agentSkills) && catalog.agentSkills.length)
+        || (Array.isArray(catalog?.agentSkills?.agentSkills) && catalog.agentSkills.agentSkills.length),
+    )
+    if (event.additionalProficiencySkillRef && hasSkillCatalog) {
+        const resolved = resolvePolarizedDisorderSkillRef(catalog, agent, event.additionalProficiencySkillRef, options)
+        if (resolved) {
+            result.additionalProficiencySkillRef = resolved.additionalProficiencySkillRef
+            result.additionalProficiencySkillSource = resolved.additionalProficiencySkillSource
+            result.additionalProficiencyMultiplierPct = resolved.additionalProficiencyMultiplierPct
+            result.additionalProficiencyMultiplier = resolved.additionalProficiencyMultiplier
+            return result
+        }
+    }
+    if (event.additionalProficiencySkillRef) {
+        result.additionalProficiencySkillRef = { ...event.additionalProficiencySkillRef }
+    }
+    if (event.additionalProficiencySkillSource) {
+        result.additionalProficiencySkillSource = { ...event.additionalProficiencySkillSource }
+    }
+    if (event.additionalProficiencyMultiplierPct !== undefined
+        && event.additionalProficiencyMultiplierPct !== null
+        && event.additionalProficiencyMultiplierPct !== "") {
+        const pct = Number(event.additionalProficiencyMultiplierPct)
+        if (Number.isFinite(pct) && pct >= 0) {
+            result.additionalProficiencyMultiplierPct = pct
+            result.additionalProficiencyMultiplier = pct / 100
+            return result
+        }
+    }
+    if (event.additionalProficiencyMultiplier !== undefined && Number.isFinite(Number(event.additionalProficiencyMultiplier))) {
+        const mult = Math.max(0, Number(event.additionalProficiencyMultiplier))
+        result.additionalProficiencyMultiplier = mult
+        if (mult > 0) {
+            result.additionalProficiencyMultiplierPct = mult * 100
+        }
+    }
+    return result
+}
+
+function normalizeDisorderDamageEvent(event = {}, catalog = {}, index = 0, agent = {}, options = {}) {
     if ((event.anomalyEffect ?? event.previousAnomalyEffect) === "wind_corrosion" || event.damageElement === "wind") {
         throw new Error("紊乱事件不支持风化或风属性。")
     }
     const disorderType = normalizeDisorderType(event.disorderType)
+    const polarizedExtras = normalizePolarizedDisorderExtras(event, disorderType, catalog, agent, options)
     if (event.normalized === true) {
         let effect = null
         try {
@@ -4063,12 +4117,20 @@ function normalizeDisorderDamageEvent(event = {}, catalog = {}, index = 0) {
             tickMultiplier,
             tickIntervalSeconds,
         }, elapsed)
+        const cleanedEvent = { ...event }
+        if (disorderType !== "polarized") {
+            delete cleanedEvent.polarizedRatioPct
+            delete cleanedEvent.additionalProficiencySkillRef
+            delete cleanedEvent.additionalProficiencySkillSource
+            delete cleanedEvent.additionalProficiencyMultiplierPct
+        }
         return {
-            ...event,
+            ...cleanedEvent,
             id: String(event.id ?? `disorder-${index + 1}`),
             kind: "anomaly",
             settlementType: "disorder",
             disorderType,
+            ...polarizedExtras,
             normalized: true,
             previousAnomalyEffect: effect?.id ?? String(event.previousAnomalyEffect ?? event.anomalyEffect ?? ""),
             anomalyEffect: effect?.id ?? String(event.anomalyEffect ?? event.previousAnomalyEffect ?? ""),
@@ -4103,6 +4165,7 @@ function normalizeDisorderDamageEvent(event = {}, catalog = {}, index = 0) {
         kind: "anomaly",
         settlementType: "disorder",
         disorderType,
+        ...polarizedExtras,
         normalized: true,
         previousAnomalyEffect: effect.id,
         anomalyEffect: effect.id,
@@ -4142,7 +4205,7 @@ function normalizeDamageEvent(event = {}, agent = {}, catalog = {}, index = 0, o
         throw new Error("风属性角色不能配置紊乱事件。")
     }
     if (kind === "anomaly" && event.settlementType === "disorder") {
-        return normalizeDisorderDamageEvent(event, catalog, index)
+        return normalizeDisorderDamageEvent(event, catalog, index, agent, options)
     }
     if (kind === "anomaly" && (event.settlementType === "turbulence" || event.anomalyVariant === "turbulence")) {
         return normalizeTurbulenceDamageEvent(event, agent, catalog, index)
@@ -4154,7 +4217,7 @@ function normalizeDamageEvent(event = {}, agent = {}, catalog = {}, index = 0, o
         return normalizeAnomalyDamageEvent(event, agent, catalog, index, options)
     }
     if (kind === "disorder") {
-        return normalizeDisorderDamageEvent(event, catalog, index)
+        return normalizeDisorderDamageEvent(event, catalog, index, agent, options)
     }
     if (kind === "sheer") {
         return normalizeSheerDamageEvent(event, agent, catalog, index, options)
@@ -5131,12 +5194,14 @@ function calculateInitialMasteryConvertedAnomalyCritRate(initialAnomalyMastery, 
     return masteryAboveThreshold * Math.max(0, Number(critRatePerPoint ?? 0))
 }
 
-function anomalyDamageWhiteBoxRows({ event, atk, selectedDmgBonus, skillDamageBonus, dmgMultiplier, targetBreakdown, anomalyProficiencyMultiplier, levelMultiplier, anomalyDamageBonus, attributeAnomalyDamageBonus = null, turbulenceDamageBonusMultiplier = null, alienation, anomalyCrit, releaseBreakdown = null, baseMultiplierBonus, effectiveBaseMultiplier, finalDamage, singleDamage }) {
+function anomalyDamageWhiteBoxRows({ event, atk, anomalyProficiencyValue = 0, additionalProficiencyMultiplier = 0, additionalBaseDamage = 0, baseDamage = null, selectedDmgBonus, skillDamageBonus, dmgMultiplier, targetBreakdown, anomalyProficiencyMultiplier, levelMultiplier, anomalyDamageBonus, attributeAnomalyDamageBonus = null, turbulenceDamageBonusMultiplier = null, alienation, anomalyCrit, releaseBreakdown = null, baseMultiplierBonus, effectiveBaseMultiplier, finalDamage, singleDamage }) {
     const damageElementText = damageElementLabel(event.damageElement)
     const effectLabel = localizedName(event.anomalyLabel, event.anomalyEffect ?? event.previousAnomalyEffect)
     const isDisorder = isDisorderDamageEvent(event)
     const isTurbulence = isTurbulenceSettlement(event)
-    const multiplierScale = disorderMultiplierScale(event.disorderType)
+    const multiplierScale = disorderMultiplierScale(event.disorderType, event.polarizedRatioPct)
+    const hasPolarizedAdditional = isDisorder && event.disorderType === "polarized" && additionalProficiencyMultiplier > 0
+    const effectiveBaseDamage = baseDamage === null ? atk * effectiveBaseMultiplier : baseDamage
     const isRelease = isReleaseSettlement(event)
     const fixedReleaseSource = isRelease
         && releaseBreakdown?.resultMode === "fixedAnomalyMultiplier"
@@ -5170,6 +5235,22 @@ function anomalyDamageWhiteBoxRows({ event, atk, selectedDmgBonus, skillDamageBo
             value: effectiveBaseMultiplier,
             displayValue: formatDamagePercent(effectiveBaseMultiplier),
         },
+        ...(hasPolarizedAdditional
+            ? [
+                {
+                    label: "极性紊乱附加伤害",
+                    formula: `${event.additionalProficiencySkillSource?.label ? `${event.additionalProficiencySkillSource.label}（${event.additionalProficiencySkillSource.levelLabel}）：` : ""}局内异常精通 ${formatDamageNumber(anomalyProficiencyValue)} × ${formatDamagePercent(additionalProficiencyMultiplier)}`,
+                    value: additionalBaseDamage,
+                    displayValue: formatDamageNumber(additionalBaseDamage),
+                },
+                {
+                    label: "极性紊乱基础伤害",
+                    formula: `局内攻击力 ${formatDamageNumber(atk)} × 紊乱倍率 ${formatDamagePercent(effectiveBaseMultiplier)} + 附加伤害 ${formatDamageNumber(additionalBaseDamage)}`,
+                    value: effectiveBaseDamage,
+                    displayValue: formatDamageNumber(effectiveBaseDamage),
+                },
+            ]
+            : []),
         {
             label: "增伤乘区",
             formula: `1 + 通用/属性增伤 ${formatDamagePercent(selectedDmgBonus)}${skillDamageBonus ? ` + 技能目标增伤 ${formatDamagePercent(skillDamageBonus)}` : ""}`,
@@ -5275,8 +5356,9 @@ function anomalyDamageWhiteBoxRows({ event, atk, selectedDmgBonus, skillDamageBo
         label: "最终伤害",
         formula: event.count === 1
             ? [
-                formatDamageNumber(atk),
-                formatDamagePercent(effectiveBaseMultiplier),
+                ...(hasPolarizedAdditional
+                    ? [formatDamageNumber(effectiveBaseDamage)]
+                    : [formatDamageNumber(atk), formatDamagePercent(effectiveBaseMultiplier)]),
                 formatDamageNumber(dmgMultiplier, 4),
                 formatDamageNumber(targetBreakdown.defenseMultiplier, 4),
                 formatDamageNumber(targetBreakdown.resistanceMultiplier, 4),
@@ -6616,12 +6698,21 @@ function calculateAnomalyDamageEventCore({ event, panel, outOfCombatPanel = pane
     const baseMultiplierBonus = isDisorder
         ? sumDamageModifiers(bonusTotals, event, "disorderBaseMultiplierBonus")
         : sumDamageModifiers(bonusTotals, event, "baseMultiplierBonus")
-    const baseMultiplierScale = isDisorder ? disorderMultiplierScale(event.disorderType) : 1
+    const baseMultiplierScale = isDisorder ? disorderMultiplierScale(event.disorderType, event.polarizedRatioPct) : 1
     const baseMultiplier = Number(event.baseMultiplier ?? 0)
     const effectiveBaseMultiplier = Math.max(0, baseMultiplier + baseMultiplierBonus) * baseMultiplierScale
+    const anomalyProficiencyValue = Math.max(0, Number(panel.anomalyProficiency ?? 0))
+    const additionalProficiencyMultiplier = isDisorder && event.disorderType === "polarized"
+        ? Math.max(0, Number(event.additionalProficiencyMultiplier ?? 0))
+        : 0
+    const additionalBaseDamage = additionalProficiencyMultiplier > 0
+        ? anomalyProficiencyValue * additionalProficiencyMultiplier
+        : 0
+    const baseDamage = additionalProficiencyMultiplier > 0
+        ? atk * effectiveBaseMultiplier + additionalBaseDamage
+        : atk * effectiveBaseMultiplier
     const anomalyCrit = resolveAnomalyCritForEvent(event, bonusTotals, panel, outOfCombatPanel)
-    const baseSingleDamage = atk
-        * effectiveBaseMultiplier
+    const baseSingleDamage = baseDamage
         * dmgMultiplier
         * targetBreakdown.defenseMultiplier
         * targetBreakdown.resistanceMultiplier
@@ -6674,6 +6765,9 @@ function calculateAnomalyDamageEventCore({ event, panel, outOfCombatPanel = pane
             baseMultiplierBonus,
             disorderBaseMultiplierBonus: isDisorder ? baseMultiplierBonus : 0,
             baseMultiplierScale,
+            additionalProficiencyMultiplier,
+            additionalBaseDamage,
+            baseDamage,
             dmg: dmgMultiplier,
             skillDamageBonus,
             defense: targetBreakdown.defenseMultiplier,
@@ -6706,6 +6800,10 @@ function calculateAnomalyDamageEventCore({ event, panel, outOfCombatPanel = pane
             ? anomalyDamageWhiteBoxRows({
                 event,
                 atk,
+                anomalyProficiencyValue,
+                additionalProficiencyMultiplier,
+                additionalBaseDamage,
+                baseDamage,
                 selectedDmgBonus,
                 skillDamageBonus,
                 dmgMultiplier,
@@ -7012,18 +7110,24 @@ function calculateAnomalyDamageFinalValueCore(event, panel, bonusTotals, target,
     const elementDmgKey = `${event.damageElement}Dmg`
     const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
     const skillDamageBonus = Number(eventTotals.dmgBonus ?? 0) + Number(eventTotals[elementDmgKey] ?? 0)
-    const anomalyProficiencyMultiplier = Math.max(0, Number(panel.anomalyProficiency ?? 0)) / 100
+    const anomalyProficiencyValue = Math.max(0, Number(panel.anomalyProficiency ?? 0))
+    const anomalyProficiencyMultiplier = anomalyProficiencyValue / 100
     const baseMultiplierBonus = isDisorder
         ? sumDamageModifiers(bonusTotals, event, "disorderBaseMultiplierBonus")
         : sumDamageModifiers(bonusTotals, event, "baseMultiplierBonus")
-    const baseMultiplierScale = isDisorder ? disorderMultiplierScale(event.disorderType) : 1
+    const baseMultiplierScale = isDisorder ? disorderMultiplierScale(event.disorderType, event.polarizedRatioPct) : 1
     const baseMultiplier = Number(event.baseMultiplier ?? 0)
     const effectiveBaseMultiplier = Math.max(0, baseMultiplier + baseMultiplierBonus) * baseMultiplierScale
+    const additionalProficiencyMultiplier = isDisorder && event.disorderType === "polarized"
+        ? Math.max(0, Number(event.additionalProficiencyMultiplier ?? 0))
+        : 0
+    const baseDamage = additionalProficiencyMultiplier > 0
+        ? Number(panel.atk ?? 0) * effectiveBaseMultiplier + anomalyProficiencyValue * additionalProficiencyMultiplier
+        : Number(panel.atk ?? 0) * effectiveBaseMultiplier
     const anomalyDamageBonus = 1 + Number(eventTotals.anomalyDamageBonus ?? 0)
     const alienationMultiplier = alienationBreakdownForEvent(bonusTotals, event).multiplier
     const anomalyCritMultiplierValue = resolveAnomalyCritForEvent(event, bonusTotals, panel, outOfCombatPanel).multiplier
-    return Number(panel.atk ?? 0)
-        * effectiveBaseMultiplier
+    return baseDamage
         * (1 + selectedDmgBonus + skillDamageBonus)
         * targetDamageMultiplierForElement(panel, bonusTotals, target, event.damageElement, eventTotals, event.stunned)
         * anomalyProficiencyMultiplier
@@ -7176,7 +7280,10 @@ function compileDamageScoreEvent(event = {}) {
         tickIntervalSeconds: Number(event.tickIntervalSeconds ?? 0.5),
         baseDurationSeconds: Number(event.baseDurationSeconds ?? event.durationSeconds ?? 0),
         elapsedSeconds: Number(event.elapsedSeconds ?? 0),
-        baseMultiplierScale: isDisorderDamageEvent(event) ? disorderMultiplierScale(event.disorderType) : 1,
+        baseMultiplierScale: isDisorderDamageEvent(event) ? disorderMultiplierScale(event.disorderType, event.polarizedRatioPct) : 1,
+        additionalProficiencyMultiplier: isDisorderDamageEvent(event) && event.disorderType === "polarized"
+            ? Math.max(0, Number(event.additionalProficiencyMultiplier ?? 0))
+            : 0,
         damageBasis: normalizeDirectDamageBasis(event.damageBasis),
         damageScale: Number(event.damageScale ?? 1),
         remainingSeconds: Number(event.remainingSeconds ?? 0),
@@ -7474,11 +7581,14 @@ function calculateCompiledDamageScoreValue({ agent, panel, outOfCombatPanel = pa
             0,
             1 + (compiledEvent.isTurbulence ? 0 : compiledModifierSum(sums, "alienationCoefficientBonus")),
         )
-        total += Number(panel.atk ?? 0)
-            * effectiveBaseMultiplier
+        const anomalyProficiencyValue = Math.max(0, Number(panel.anomalyProficiency ?? 0))
+        const baseDamage = compiledEvent.additionalProficiencyMultiplier > 0
+            ? Number(panel.atk ?? 0) * effectiveBaseMultiplier + anomalyProficiencyValue * compiledEvent.additionalProficiencyMultiplier
+            : Number(panel.atk ?? 0) * effectiveBaseMultiplier
+        total += baseDamage
             * (1 + selectedDmgBonus + skillDamageBonus)
             * compiledTargetDamageMultiplier(panel, bonusTotals, target, compiledEvent, sums)
-            * (Math.max(0, Number(panel.anomalyProficiency ?? 0)) / 100)
+            * (anomalyProficiencyValue / 100)
             * compiledDamageTarget.anomalyLevelMultiplier
             * anomalyDamageBonus
             * alienationMultiplier
@@ -7846,11 +7956,14 @@ function calculateCompiledDamageScoreValueDense({
             0,
             1 + (compiledEvent.isTurbulence ? 0 : denseModifierSum(modifierSums, "alienationCoefficientBonus")),
         )
-        total += densePanelValue(panelValues, "atk")
-            * effectiveBaseMultiplier
+        const anomalyProficiencyValue = Math.max(0, densePanelValue(panelValues, "anomalyProficiency"))
+        const baseDamage = compiledEvent.additionalProficiencyMultiplier > 0
+            ? densePanelValue(panelValues, "atk") * effectiveBaseMultiplier + anomalyProficiencyValue * compiledEvent.additionalProficiencyMultiplier
+            : densePanelValue(panelValues, "atk") * effectiveBaseMultiplier
+        total += baseDamage
             * (1 + selectedDmgBonus + skillDamageBonus)
             * denseTargetDamageMultiplier(panelValues, combatValues, target, compiledEvent, modifierSums)
-            * (Math.max(0, densePanelValue(panelValues, "anomalyProficiency")) / 100)
+            * (anomalyProficiencyValue / 100)
             * compiledDamageTarget.anomalyLevelMultiplier
             * anomalyDamageBonus
             * alienationMultiplier
@@ -10519,6 +10632,7 @@ export function createInCombatPanelCalculator(catalog, input) {
                         "releaseProficiencyYieldBonus",
                     ),
                     baseMultiplierScale: event.baseMultiplierScale,
+                    additionalProficiencyMultiplier: event.additionalProficiencyMultiplier,
                     anomalyDamageBonus: 1
                         + denseModifierSum(
                             sums,
@@ -11063,13 +11177,16 @@ export function createInCombatPanelCalculator(catalog, input) {
                             }
                         }
                     }
-                    total += atk
-                        * effectiveBaseMultiplier
+                    const anomalyProficiencyValue = Math.max(0, anomalyProficiency)
+                    const baseDamage = event.additionalProficiencyMultiplier > 0
+                        ? atk * effectiveBaseMultiplier + anomalyProficiencyValue * event.additionalProficiencyMultiplier
+                        : atk * effectiveBaseMultiplier
+                    total += baseDamage
                         * (1 + dmgBonus + elementDmg + event.skillDamageBonus + eventDynDmg)
                         * defenseMultiplier
                         * resistanceMultiplier
                         * event.stunMultiplier
-                        * (Math.max(0, anomalyProficiency) / 100)
+                        * (anomalyProficiencyValue / 100)
                         * compiledDamageTarget.anomalyLevelMultiplier
                         * (event.anomalyDamageBonus + dynamicAnomalyDamageBonus)
                         * event.alienationMultiplier

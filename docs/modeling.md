@@ -188,6 +188,10 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 紊乱只使用紊乱倍率、紊乱增伤和通用基础乘区，不读取通用异常增伤或异常暴击/爆伤。乱流按基底属性读取属性伤害和抗性，火乱流不能读取风属性伤害。
 
+极性紊乱（`disorderType: "polarized"`）默认按原紊乱有效倍率的 `25%` 结算（兼容南宫羽等既有事件），并支持两个可选扩展字段：
+- `polarizedRatioPct`：正数百分比，覆盖默认 `25%` 极性比例（如月城柳 0/2/6 影对应的 `15% / 50% / 80%`）。
+- `additionalProficiencySkillRef`（绑定技能表中的 `kind: "polarizedDisorderMultiplier"` 倍率行，随工作台对应技能等级自动更新）或 `additionalProficiencyMultiplierPct`（手动回退百分比）：在紊乱基础伤害区内叠加 `局内异常精通 × 附加倍率`，即基础区为 `局内攻击力 × 紊乱有效倍率 × 极性比例 + max(0, 异常精通) × 附加倍率`，随后再与增伤、防御、抗性、失衡、异常精通区（`异常精通 / 100`）、等级区、紊乱增伤区、异化乘区及事件比例相乘。该基础区对攻击力与异常精通单调非递减，全路径贯通普通计算、白盒（展示「极性紊乱附加伤害」与「极性紊乱基础伤害」）、编译/稠密/固定套装评分及 `exact-super-bound` 严格优化器。
+
 ### 异常三档结果
 
 [anomalyCrit.js](../core/anomalyCrit.js) 支持 `expected`、`crit` 和 `nonCrit`；缺省或未知模式规范化为 `expected`。支持的事件是 `kind: "anomaly"` 且结算类型缺省、`attribute`、`release` 或 `turbulence`；紊乱不支持。

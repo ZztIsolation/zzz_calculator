@@ -49,5 +49,7 @@
 | `robin-official-1796356867.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796356867` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-weapon-1796178526.json` | 星韵流彩（知更鸟专武） | 官方百科词条 2333 | 修订 `1796178526` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `starry-melody-nanoka-3.4.json` | 星韵流彩 | Nanoka 音擎 14166 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `yanagi-official-1793886390.json` | 月城柳 | 官方百科词条 916 | 修订 `1793886390` | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
+| `yanagi-nanoka-3.4.json` | 月城柳 | Nanoka 角色 1221 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。

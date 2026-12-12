@@ -69,7 +69,12 @@ export const EVENT_SOURCE_OPTIONS = [option("skill", "技能倍率"), option("ma
 export const DISORDER_TYPE_OPTIONS = [option("normal", "（普通）紊乱"), option("polarized", "极性紊乱")]
 export const ANOMALY_SETTLEMENT_OPTIONS = [option("attribute", "属性异常"), option("turbulence", "乱流"), option("disorder", "紊乱"), option("release", "异放"), option("luminescence", "耀变")]
 export const LEVEL_SCALE_OPTIONS = [option("skill", "技能等级"), option("coreSkill", "核心技等级")]
-export const SKILL_ROW_KIND_OPTIONS = [option("damageMultiplier", "伤害倍率"), option("releaseMultiplier", "异放倍率"), option("dazeMultiplier", "失衡倍率")]
+export const SKILL_ROW_KIND_OPTIONS = [
+  option("damageMultiplier", "伤害倍率"),
+  option("releaseMultiplier", "异放倍率"),
+  option("polarizedDisorderMultiplier", "极性紊乱附加倍率"),
+  option("dazeMultiplier", "失衡倍率"),
+]
 export const DAMAGE_BASIS_OPTIONS = [option("", "攻击力（默认）"), option("def", "防御力"), option("sheerForce", "贯穿力")]
 export const CORE_SKILL_LEVELS = ["A", "B", "C", "D", "E", "F"]
 export const FORMULA_VALUE_UNIT_OPTIONS = [option("storedValue", "普通数值"), option("storedPercent", "百分比数值")]

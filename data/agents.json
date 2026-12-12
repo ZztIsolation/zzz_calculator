@@ -18426,6 +18426,835 @@
           "影画6每15秒额外触发一次200%特殊异放的自动冷却调度（通过独立异放方案 promeia_c6_extra_release 手动按次加入）"
         ]
       }
+    },
+    {
+      "id": "tsukishiro_yanagi",
+      "name": {
+        "zhCN": "月城柳"
+      },
+      "rarity": "S",
+      "attribute": "electric",
+      "damageElement": "electric",
+      "specialty": "anomaly",
+      "attackTypes": [
+        "slash"
+      ],
+      "faction": "对空六课",
+      "images": {
+        "portrait": "/assets/agents/tsukishiro_yanagi.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/10/29/76099754/dc3af8ec666a63e03d49b88aac5bb044_8292939597769078774.png"
+      },
+      "level60": {
+        "hpBase": 7788,
+        "atkBase": 797,
+        "defBase": 612,
+        "impact": 86,
+        "anomalyMastery": 112,
+        "anomalyProficiency": 114,
+        "critRate": 5,
+        "critDmg": 50,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "defaultChecked": true,
+          "name": {
+            "zhCN": "核心被动：月蚀"
+          },
+          "description": {
+            "zhCN": "月城柳发动[强化特殊技]后，队伍中任意角色对敌人施加[紊乱]效果时，[紊乱]效果的伤害倍率提升125%/145%/166%/188%/208%/230%/250%，持续15秒；[强化特殊技]命中敌人时，月城柳对目标造成的电属性伤害提升10%/11.6%/13.3%/15%/16.6%/18.3%/20%，持续15秒。"
+          },
+          "effects": [
+            {
+              "id": "yanagi_core_disorder_base_multiplier_bonus",
+              "type": "fixed",
+              "stat": "disorderBaseMultiplierBonus",
+              "mode": "flat",
+              "value": 125,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "disorderBaseMultiplierBonusPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "yanagi_core_electric_dmg",
+              "type": "fixed",
+              "stat": "electricDmg",
+              "mode": "flat",
+              "value": 10,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "electricDmgPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "defaultChecked": true,
+          "name": {
+            "zhCN": "额外能力：月相"
+          },
+          "description": {
+            "zhCN": "队伍中存在其他[异常]角色或与自身属性相同的角色时触发：\n架势切换后，月城柳发动[普通攻击：夜见尊神乐]命中敌人时累积的电属性异常积蓄值提升45%，持续8秒。"
+          },
+          "effects": [],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "stance_jougen",
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "sourceSkillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "basic",
+              "moveId": "basic_stance_jougen"
+            },
+            "name": {
+              "zhCN": "架势：上弦"
+            },
+            "description": {
+              "zhCN": "[上弦]架势增益：自身造成的电属性伤害提升10%，[普通攻击]发动期间抗打断等级提升；架势切换后仍可继续保有上一架势的架势增益，持续8秒。"
+            },
+            "effects": [
+              {
+                "id": "yanagi_stance_jougen_electric_dmg",
+                "type": "fixed",
+                "stat": "electricDmg",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "default"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "id": "stance_kagen",
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "sourceSkillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "basic",
+              "moveId": "basic_stance_kagen"
+            },
+            "name": {
+              "zhCN": "架势：下弦"
+            },
+            "description": {
+              "zhCN": "[下弦]架势增益：自身穿透率提升10%，[普通攻击]的打断等级提升；架势切换后仍可继续保有上一架势的架势增益，持续8秒。"
+            },
+            "effects": [
+              {
+                "id": "yanagi_stance_kagen_pen_ratio",
+                "type": "fixed",
+                "stat": "penRatio",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "default"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "知己知彼"
+            },
+            "name": {
+              "zhCN": "影画1｜知己知彼"
+            },
+            "description": {
+              "zhCN": "队伍中任意角色对敌人施加属性异常效果时，月城柳会获得1层[洞悉]，持续15秒，最多叠加3层，重复触发时刷新持续时间；受到敌方攻击时，月城柳将消耗1层[洞悉]并获得无敌效果，持续1秒；拥有1层或以上[洞悉]时，月城柳的异常精通提升80点。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "yanagi_cinema_1_ap",
+                "type": "fixed",
+                "stat": "anomalyProficiency",
+                "mode": "flat",
+                "value": 80,
+                "target": {
+                  "kind": "default"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "掌棋者"
+            },
+            "name": {
+              "zhCN": "影画4｜掌棋者"
+            },
+            "description": {
+              "zhCN": "月城柳对敌人造成属性异常伤害时，会为其施加[识破]效果，持续15秒；处于[识破]效果下的敌人受到攻击时，本次攻击的穿透率提升16%。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "yanagi_cinema_4_pen_ratio",
+                "type": "fixed",
+                "stat": "penRatio",
+                "mode": "flat",
+                "value": 16,
+                "target": {
+                  "kind": "default"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "非人之血"
+            },
+            "name": {
+              "zhCN": "影画6｜非人之血"
+            },
+            "description": {
+              "zhCN": "在[强化特殊技]中发动突刺攻击后，[森罗万象]状态的持续时间提升至30秒，状态持续期间，[强化特殊技]造成的伤害提升20%；[卓越适应性]中，[极性紊乱]伤害倍率额外提升效果的触发次数上限提升至4次，前4次额外发动突刺攻击时所需的能量消耗减半。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": false,
+            "effects": [
+              {
+                "id": "yanagi_cinema_6_ex_special_dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 20,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "skillTag",
+                      "skillTag": "exSpecial"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "知己知彼"
+          },
+          "description": {
+            "zhCN": "队伍中任意角色对敌人施加属性异常效果时，月城柳会获得1层[洞悉]，持续15秒，最多叠加3层，重复触发时刷新持续时间；受到敌方攻击时，月城柳将消耗1层[洞悉]并获得无敌效果，持续1秒；拥有1层或以上[洞悉]时，月城柳的异常精通提升80点。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "卓越适应性"
+          },
+          "description": {
+            "zhCN": "[强化特殊技]中，快速突刺累积的电属性异常积蓄值提升20%；快速突刺命中敌人时，保持长按「特殊攻击」按键，可以额外消耗10点能量，再次发动突刺攻击，能量不足或停止长按后将自动衔接下落攻击；下落攻击命中处于属性异常状态下的敌人并触发[极性紊乱]效果时，对目标造成的伤害倍率提升至原本[紊乱]效果的20%，每额外发动一次突刺攻击，该伤害倍率额外提升15%，伤害倍率额外提升效果最多触发2次。\n（强化特殊技极性紊乱比例 20%/35%/50% 由极性紊乱事件及 2 影默认计算配置承载；突刺电属性异常积蓄 +20% 与额外能量消耗未建模）"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "月城氏管理学"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2\n技能等级输入是最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "掌棋者"
+          },
+          "description": {
+            "zhCN": "月城柳对敌人造成属性异常伤害时，会为其施加[识破]效果，持续15秒；处于[识破]效果下的敌人受到攻击时，本次攻击的穿透率提升16%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "鬼「妈妈」"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2\n技能等级输入是最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "非人之血"
+          },
+          "description": {
+            "zhCN": "在[强化特殊技]中发动突刺攻击后，[森罗万象]状态的持续时间提升至30秒，状态持续期间，[强化特殊技]造成的伤害提升20%；[卓越适应性]中，[极性紊乱]伤害倍率额外提升效果的触发次数上限提升至4次，前4次额外发动突刺攻击时所需的能量消耗减半。\n（森罗万象期间强化特殊技增伤 +20% 由 6 影 Buff 承载，最多 4 次额外突刺对应 80% 极性紊乱比例由 6 影默认计算配置与事件参数承载；前 4 次额外突刺能耗减半未建模）"
+          },
+          "modeled": true
+        }
+      ],
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：月蚀"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：月蚀"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "disorderBaseMultiplierBonusPct": 125,
+              "electricDmgPct": 10
+            },
+            {
+              "level": 2,
+              "disorderBaseMultiplierBonusPct": 145,
+              "electricDmgPct": 11.6
+            },
+            {
+              "level": 3,
+              "disorderBaseMultiplierBonusPct": 166,
+              "electricDmgPct": 13.3
+            },
+            {
+              "level": 4,
+              "disorderBaseMultiplierBonusPct": 188,
+              "electricDmgPct": 15
+            },
+            {
+              "level": 5,
+              "disorderBaseMultiplierBonusPct": 208,
+              "electricDmgPct": 16.6
+            },
+            {
+              "level": 6,
+              "disorderBaseMultiplierBonusPct": 230,
+              "electricDmgPct": 18.3
+            },
+            {
+              "level": 7,
+              "disorderBaseMultiplierBonusPct": 250,
+              "electricDmgPct": 20
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/916/detail?mhy_presentation_style=fullscreen",
+          "https://zzz.nanoka.cc/character/1221"
+        ]
+      },
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "chaos_jazz",
+          "zzz_wiki_2116"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "anomalyProficiency",
+            "atkPct"
+          ],
+          "5": [
+            "electricDmg",
+            "penRatio",
+            "atkPct"
+          ],
+          "6": [
+            "anomalyMastery",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "anomalyProficiency",
+        "atkPct"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "anomalyProficiency",
+        "anomalyMastery",
+        "penRatio"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影双强特一大招极简紊乱轴"
+        },
+        "selectedEventId": "yanagi_ex_polarized_disorder",
+        "events": [
+          {
+            "id": "yanagi_shock_disorder",
+            "kind": "anomaly",
+            "settlementType": "disorder",
+            "anomalyEffect": "shock",
+            "disorderType": "normal",
+            "elapsedSeconds": 0,
+            "count": 1,
+            "stunned": true
+          },
+          {
+            "id": "yanagi_ex_thrust",
+            "kind": "direct",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "special",
+              "moveId": "special_lunar_eclipse",
+              "rowId": "thrust_damage"
+            }
+          },
+          {
+            "id": "yanagi_ex_plunge",
+            "kind": "direct",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "special",
+              "moveId": "special_lunar_eclipse",
+              "rowId": "plunge_damage"
+            }
+          },
+          {
+            "id": "yanagi_ultimate_direct",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "chain",
+              "moveId": "ultimate_raiei_tenge",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "yanagi_ex_polarized_disorder",
+            "kind": "anomaly",
+            "settlementType": "disorder",
+            "anomalyEffect": "shock",
+            "disorderType": "polarized",
+            "polarizedRatioPct": 15,
+            "additionalProficiencySkillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "special",
+              "moveId": "special_lunar_eclipse",
+              "rowId": "polarized_ap_bonus"
+            },
+            "elapsedSeconds": 2,
+            "count": 2,
+            "stunned": true
+          },
+          {
+            "id": "yanagi_ult_polarized_disorder",
+            "kind": "anomaly",
+            "settlementType": "disorder",
+            "anomalyEffect": "shock",
+            "disorderType": "polarized",
+            "polarizedRatioPct": 15,
+            "additionalProficiencySkillRef": {
+              "agentSkillId": "tsukishiro_yanagi",
+              "categoryId": "chain",
+              "moveId": "ultimate_raiei_tenge",
+              "rowId": "polarized_ap_bonus"
+            },
+            "elapsedSeconds": 2,
+            "count": 1,
+            "stunned": true
+          }
+        ],
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 2,
+            "name": {
+              "zhCN": "2影双满突刺强特一大招紊乱轴"
+            },
+            "selectedEventId": "yanagi_ex_polarized_disorder",
+            "events": [
+              {
+                "id": "yanagi_shock_disorder",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "shock",
+                "disorderType": "normal",
+                "elapsedSeconds": 0,
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "yanagi_ex_thrust",
+                "kind": "direct",
+                "count": 6,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "special",
+                  "moveId": "special_lunar_eclipse",
+                  "rowId": "thrust_damage"
+                }
+              },
+              {
+                "id": "yanagi_ex_plunge",
+                "kind": "direct",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "special",
+                  "moveId": "special_lunar_eclipse",
+                  "rowId": "plunge_damage"
+                }
+              },
+              {
+                "id": "yanagi_ultimate_direct",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_raiei_tenge",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "yanagi_ex_polarized_disorder",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "shock",
+                "disorderType": "polarized",
+                "polarizedRatioPct": 50,
+                "additionalProficiencySkillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "special",
+                  "moveId": "special_lunar_eclipse",
+                  "rowId": "polarized_ap_bonus"
+                },
+                "elapsedSeconds": 2,
+                "count": 2,
+                "stunned": true
+              },
+              {
+                "id": "yanagi_ult_polarized_disorder",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "shock",
+                "disorderType": "polarized",
+                "polarizedRatioPct": 15,
+                "additionalProficiencySkillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_raiei_tenge",
+                  "rowId": "polarized_ap_bonus"
+                },
+                "elapsedSeconds": 2,
+                "count": 1,
+                "stunned": true
+              }
+            ]
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 6,
+            "name": {
+              "zhCN": "6影双满突刺强特一大招紊乱轴"
+            },
+            "selectedEventId": "yanagi_ex_polarized_disorder",
+            "events": [
+              {
+                "id": "yanagi_shock_disorder",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "shock",
+                "disorderType": "normal",
+                "elapsedSeconds": 0,
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "yanagi_ex_thrust",
+                "kind": "direct",
+                "count": 10,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "special",
+                  "moveId": "special_lunar_eclipse",
+                  "rowId": "thrust_damage"
+                }
+              },
+              {
+                "id": "yanagi_ex_plunge",
+                "kind": "direct",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "special",
+                  "moveId": "special_lunar_eclipse",
+                  "rowId": "plunge_damage"
+                }
+              },
+              {
+                "id": "yanagi_ultimate_direct",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_raiei_tenge",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "yanagi_ex_polarized_disorder",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "shock",
+                "disorderType": "polarized",
+                "polarizedRatioPct": 80,
+                "additionalProficiencySkillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "special",
+                  "moveId": "special_lunar_eclipse",
+                  "rowId": "polarized_ap_bonus"
+                },
+                "elapsedSeconds": 2,
+                "count": 2,
+                "stunned": true
+              },
+              {
+                "id": "yanagi_ult_polarized_disorder",
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffect": "shock",
+                "disorderType": "polarized",
+                "polarizedRatioPct": 15,
+                "additionalProficiencySkillRef": {
+                  "agentSkillId": "tsukishiro_yanagi",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_raiei_tenge",
+                  "rowId": "polarized_ap_bonus"
+                },
+                "elapsedSeconds": 2,
+                "count": 1,
+                "stunned": true
+              }
+            ]
+          }
+        ]
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/916/detail?mhy_presentation_style=fullscreen",
+        "https://zzz.nanoka.cc/character/1221"
+      ],
+      "verification": {
+        "officialEntryPageId": "916",
+        "officialEntryVersion": "1793886390",
+        "officialEntrySha256": "4885782da2ebcca82df4d76f02b4d8aa576d4d4f41d5a88e4b744b7f9b9a2bf4",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "e11b4cad988f6adb746fff879b69b81e2d111d28b9e5bca83fcb9fcf9eb731c2",
+        "level60Stats": "Verified against Nanoka 3.4 (1221) base+growth+ascension6: HP 7788, ATK 797 (872 at Core F), DEF 612, Impact 86, AM 112 (148 at Core F), AP 114, CRIT 5%/50%, ER 120.",
+        "defaultObjective": "Compact 6-event disorder rotation: 1x normal Shock Disorder (elapsedSeconds=0, conserving Shock ticks + normal Disorder base) + 2x EX Special direct (thrust x2/x6/x10 at C0/C2/C6 + plunge x2) + 1x Ultimate direct + 2x EX Special Polarized Disorder (elapsedSeconds=2, polarizedRatioPct 15%/50%/80% at C0/C2/C6) + 1x Ultimate Polarized Disorder (elapsedSeconds=2, polarizedRatioPct 15%), all stunned=true.",
+        "unsupportedMechanics": "Additional Ability +45% Basic Attack electric anomaly buildup efficiency, C1 1s invulnerability, C2 +20% thrust electric anomaly buildup and extra 10 energy per thrust, C6 half energy cost for first 4 extra thrusts, stance-switch timing, and Basic Attack hits 1-2 physical split remain unmodeled/descriptive.",
+        "acquiredAt": "2026-12-12"
+      }
     }
   ]
 }

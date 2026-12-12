@@ -39,6 +39,7 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:fioni-damage",
         "test:promeia-damage",
         "test:burnice-damage",
+        "test:yanagi-damage",
         "test:turbulence-damage",
         "test:sharp-damage",
         "test:sunbringer",

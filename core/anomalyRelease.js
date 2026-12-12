@@ -473,6 +473,9 @@ export function normalizeAnomalyReleaseEventForAgent(event = {}, agent = {}, opt
     if (profile && !profile.releaseSkillRef && !expressionUsesSkillMultiplier(profile.expression)) delete normalized.releaseSkillRef
     delete normalized.previousAnomalyEffect
     delete normalized.disorderType
+    delete normalized.polarizedRatioPct
+    delete normalized.additionalProficiencySkillRef
+    delete normalized.additionalProficiencyMultiplierPct
     delete normalized.elapsedSeconds
     delete normalized.procCount
     delete normalized.anomalyVariant

@@ -107,6 +107,8 @@ export const WHITE_BOX_ROW_META = Object.freeze({
     "异放最终倍率": { key: "skill.releaseMultiplier", group: "skill", summary: true, modifierKinds: ["baseMultiplierBonus", "releaseProficiencyYieldBonus"] },
     "异常倍率": { key: "skill.anomalyMultiplier", group: "skill", summary: true, modifierKinds: ["baseMultiplierBonus"] },
     "紊乱倍率": { key: "skill.disorderMultiplier", group: "skill", summary: true, modifierKinds: ["disorderBaseMultiplierBonus"] },
+    "极性紊乱附加伤害": { key: "skill.polarizedAdditionalDamage", group: "skill", summary: true, panelStats: ["anomalyProficiency"] },
+    "极性紊乱基础伤害": { key: "basis.polarizedBaseDamage", group: "basis", summary: true },
     "乱流倍率": { key: "skill.turbulenceMultiplier", group: "skill", summary: true, modifierKinds: ["turbulenceBaseMultiplierBonus"] },
     "暴击乘区": { key: "crit.ordinary", group: "crit", summary: true, panelStats: ["critRate", "critDmg"], modifierKinds: ["critRate", "critDmg"] },
     "锐暴乘区": { key: "crit.sharp", group: "crit", summary: true, panelStats: ["critRate", "lacerationDmg"], modifierKinds: ["critRate", "lacerationDmg"] },
@@ -159,6 +161,7 @@ const WHITE_BOX_INPUT_STAT_LABELS = Object.freeze({
     targetResistance: "敌方抗性",
     stunMultiplier: "失衡倍率",
     skillMultiplier: "技能基础倍率",
+    additionalProficiencyMultiplier: "极性紊乱附加倍率",
     level: "角色等级",
     count: "事件次数",
     damageScale: "伤害比例",
@@ -1174,6 +1177,14 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
         }
         if (["skill.multiplier", "skill.sheerMultiplier"].includes(rowMeta.key)) {
             input(event.skillSource?.label ?? event.label ?? "手动技能倍率", Number(event.skillMultiplier), "skillMultiplier", formatDamagePercent(event.skillMultiplier))
+        }
+        if (rowMeta.key === "skill.polarizedAdditionalDamage") {
+            input(
+                event.additionalProficiencySkillSource?.label ?? "极性紊乱附加倍率",
+                Number(event.additionalProficiencyMultiplier ?? 0),
+                "additionalProficiencyMultiplier",
+                formatDamagePercent(event.additionalProficiencyMultiplier),
+            )
         }
         if (rowMeta.key === "target.level") {
             const effectiveLevel = isFrozenRelease
