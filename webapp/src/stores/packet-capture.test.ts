@@ -1113,4 +1113,121 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.lastImportSummary?.removed).toBe(0)
     expect(captureStore.lastImportSummary?.changedAgentCount).toBe(0)
   })
+
+  it("preserves initial PktMon detail, detected region, counts, elapsed time, and deduplicated status timeline in copied diagnostics", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-12T04:10:00.000Z"))
+    const inventoryStore = useInventoryStore()
+    const captureStore = usePacketCaptureStore()
+    const { bridge } = attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+    captureStore.manifestSupportedGameVersion = "3.4"
+    captureStore.captureState = {
+      installedVersion: "1.0.3",
+      windowsBuild: 26300,
+    }
+
+    await captureStore.startCapture({ mode: "once" })
+
+    bridge._handleMessage({
+      cmd: "capture_status",
+      data: {
+        taskId: "task-v5",
+        phase: "waiting_login",
+        backend: "pktmon",
+        region: "auto",
+        immediateTraffic: false,
+        packetCount: 0,
+        counts: { driveDiscs: 0, wEngines: 0, agents: 0 },
+        detail: "Listening for UDP port 20501 login traffic (pktmon-realtime, sources=3)",
+      },
+    })
+
+    // Multiple periodic heartbeats collapse into a single timeline slot
+    vi.advanceTimersByTime(2000)
+    bridge._handleMessage({
+      cmd: "capture_status",
+      data: {
+        taskId: "task-v5",
+        phase: "waiting_login",
+        region: "auto",
+        immediateTraffic: false,
+        packetCount: 15,
+        counts: { driveDiscs: 0, wEngines: 0, agents: 0 },
+        detail: "Listening for login traffic (15 packets)",
+      },
+    })
+    vi.advanceTimersByTime(5000)
+    bridge._handleMessage({
+      cmd: "capture_status",
+      data: {
+        taskId: "task-v5",
+        phase: "waiting_login",
+        region: "auto",
+        immediateTraffic: false,
+        packetCount: 420,
+        counts: { driveDiscs: 0, wEngines: 0, agents: 0 },
+        detail: "Listening for login traffic (420 packets)",
+      },
+    })
+
+    // Capturing phase identifies region and partial counts
+    vi.advanceTimersByTime(3000)
+    bridge._handleMessage({
+      cmd: "capture_status",
+      data: {
+        taskId: "task-v5",
+        phase: "capturing",
+        region: "CN",
+        immediateTraffic: false,
+        packetCount: 900,
+        counts: { driveDiscs: 0, wEngines: 12, agents: 18 },
+        detail: "Decoding traffic for region CN",
+      },
+    })
+
+    vi.advanceTimersByTime(170000)
+    bridge._handleMessage({
+      cmd: "capture_status",
+      data: {
+        taskId: "task-v5",
+        phase: "timed_out",
+        region: "CN",
+        immediateTraffic: false,
+        packetCount: 1653,
+        counts: { driveDiscs: 0, wEngines: 12, agents: 18 },
+        detail: "Timed out after 180s without receiving drive disc inventory (1653 packets; in=980 out=673 hs=2 fresh=4 mid=1640 disc=0 other=7 maxB=1248; region=CN msgs=84 dec=80 fail=4 srvKey=1 sesKey=1 gaps=0 ovf=0 inv=0/12/18; pktmon-realtime, sources=3)",
+      },
+    })
+    bridge._handleMessage({
+      cmd: "capture_error",
+      data: {
+        taskId: "task-v5",
+        code: "UNSUPPORTED_VERSION",
+        title: "当前游戏版本暂未适配抓包",
+        message: "已检测到游戏登录流量，但未能解析出背包数据，可能是游戏刚更新了版本。",
+        diagnosticId: "diag-test-1",
+        details: {
+          taskId: "task-v5",
+          rawMessage: "Timed out after 180s without receiving drive disc inventory (1653 packets; in=980 out=673 hs=2 fresh=4 mid=1640 disc=0 other=7 maxB=1248; region=CN msgs=84 dec=80 fail=4 srvKey=1 sesKey=1 gaps=0 ovf=0 inv=0/12/18; pktmon-realtime, sources=3)",
+        },
+      },
+    })
+
+    const diag = captureStore.buildDiagnosticSummary()
+    expect(diag).toContain("适配游戏: 3.4")
+    expect(diag).toContain("taskId=task-v5, mode=once, 请求区服=auto, 识别区服=CN, 耗时=180.0s")
+    expect(diag).toContain("已解析计数: 驱动盘=0, 音擎=12, 角色=18")
+    expect(diag).toContain("初始抓包环境: Listening for UDP port 20501 login traffic (pktmon-realtime, sources=3)")
+    expect(diag).toContain("原始详情: Timed out after 180s")
+    expect(diag).toContain("状态轨迹:")
+    // First heartbeat (15 packets) was collapsed into the 420-packet heartbeat slot
+    expect(diag).not.toContain("Listening for login traffic (15 packets)")
+    expect(diag).toContain("Listening for login traffic (420 packets)")
+    expect(diag).toContain("Decoding traffic for region CN")
+  })
 })
