@@ -3828,6 +3828,86 @@ function normalizeLuminescenceDamageEvent(event = {}, agent = {}, index = 0, opt
     }
 }
 
+function normalizeAnomalyBuildupContributors(rawContributors, agent = {}, catalog = {}, options = {}) {
+    if (!Array.isArray(rawContributors) || !rawContributors.length) {
+        return []
+    }
+    const contributors = []
+    let totalShare = 0
+    for (let index = 0; index < rawContributors.length; index += 1) {
+        const entry = rawContributors[index]
+        const share = Number(entry?.share)
+        if (!Number.isFinite(share) || share <= 0) {
+            throw new Error(`属性异常积蓄技能占比 buildupContributors[${index}].share 必须是大于 0 的有限数值。`)
+        }
+        let skillRef = entry?.skillRef ?? null
+        let skillSource = entry?.skillSource ?? null
+        const hasCatalogSkills = Boolean(
+            (typeof catalog?.agentSkillsMap?.size === "number" && catalog.agentSkillsMap.size > 0)
+            || (Array.isArray(catalog?.agentSkills) && catalog.agentSkills.length > 0),
+        )
+        if (skillRef && hasCatalogSkills) {
+            const resolved = resolveDamageSkillRef(catalog, agent, skillRef, options)
+            if (!resolved?.skillSource) {
+                throw new Error(`属性异常积蓄技能引用 buildupContributors[${index}].skillRef 无法解析。`)
+            }
+            skillRef = resolved.skillRef
+            skillSource = resolved.skillSource
+        } else if (!skillSource) {
+            throw new Error(`属性异常积蓄技能引用 buildupContributors[${index}].skillRef 缺失。`)
+        }
+        totalShare += share
+        contributors.push({
+            ...(skillRef ? { skillRef } : {}),
+            skillSource,
+            share,
+        })
+    }
+    if (totalShare > 1 + 1e-6) {
+        throw new Error(`属性异常积蓄技能占比合计不能超过 1（当前 ${totalShare}）。`)
+    }
+    return contributors
+}
+
+function buildupContributorAnomalyEvents(event = {}) {
+    const contributors = Array.isArray(event?.buildupContributors) ? event.buildupContributors : []
+    if (event?.kind !== "anomaly"
+        || event?.settlementType !== "attribute"
+        || !contributors.length) {
+        return [event]
+    }
+    let totalShare = 0
+    const baseCount = Number(event.count ?? 1)
+    const components = contributors.map((contributor, index) => {
+        const share = Number(contributor.share ?? 0)
+        totalShare += share
+        return {
+            ...event,
+            id: `${event.id}::buildup:${index + 1}`,
+            label: contributor.skillSource?.label ?? `积蓄来源 ${index + 1}`,
+            buildupContributors: [],
+            buildupSkillSource: contributor.skillSource ?? null,
+            buildupShare: share,
+            buildupParentEventId: event.id,
+            count: baseCount * share,
+        }
+    })
+    const remainder = 1 - totalShare
+    if (remainder > 1e-9) {
+        components.push({
+            ...event,
+            id: `${event.id}::buildup:unattributed`,
+            label: "其他积蓄来源",
+            buildupContributors: [],
+            buildupSkillSource: null,
+            buildupShare: remainder,
+            buildupParentEventId: event.id,
+            count: baseCount * remainder,
+        })
+    }
+    return components
+}
+
 function normalizeAnomalyDamageEvent(event = {}, agent = {}, catalog = {}, index = 0, options = {}) {
     const releaseSettlement = isReleaseSettlement(event)
     if (releaseSettlement && isVelinaReleaseAgent(agent)) {
@@ -3836,6 +3916,9 @@ function normalizeAnomalyDamageEvent(event = {}, agent = {}, catalog = {}, index
     if (event.normalized === true) {
         const damageElement = DAMAGE_ELEMENTS.includes(event.damageElement) ? event.damageElement : "physical"
         const release = releaseSettlement ? anomalyReleaseEventData(event, agent, damageElement, options, catalog) : null
+        const buildupContributors = releaseSettlement
+            ? []
+            : normalizeAnomalyBuildupContributors(event.buildupContributors, agent, catalog, options)
         return {
             ...event,
             id: String(event.id ?? `anomaly-${index + 1}`),
@@ -3856,6 +3939,7 @@ function normalizeAnomalyDamageEvent(event = {}, agent = {}, catalog = {}, index
             usesDefaultProcCount: releaseSettlement ? false : event.usesDefaultProcCount === true,
             baseDurationSeconds: Math.max(0, Number(event.baseDurationSeconds ?? 0)),
             tickIntervalSeconds: Math.max(0, Number(event.tickIntervalSeconds ?? 0)),
+            ...(buildupContributors.length ? { buildupContributors } : {}),
             ...(release ? {
                 releaseProfile: release.profile,
                 cinemaLevel: release.cinemaLevel,
@@ -3879,6 +3963,9 @@ function normalizeAnomalyDamageEvent(event = {}, agent = {}, catalog = {}, index
             ? "polarizedAssault"
             : "normal"
     const release = releaseSettlement ? anomalyReleaseEventData(event, agent, effect.element, options, catalog) : null
+    const buildupContributors = releaseSettlement
+        ? []
+        : normalizeAnomalyBuildupContributors(event.buildupContributors, agent, catalog, options)
     const usesDefaultProcCount = event.procCount === undefined || event.procCount === null || event.procCount === ""
     const procCount = releaseSettlement
         ? 1
@@ -3901,6 +3988,7 @@ function normalizeAnomalyDamageEvent(event = {}, agent = {}, catalog = {}, index
         usesDefaultProcCount: releaseSettlement ? false : usesDefaultProcCount,
         baseDurationSeconds: Math.max(0, Number(effect.baseDurationSeconds ?? 0)),
         tickIntervalSeconds: Math.max(0, Number(effect.tickIntervalSeconds ?? 0)),
+        ...(buildupContributors.length ? { buildupContributors } : {}),
         ...(release ? {
             releaseProfile: release.profile,
             cinemaLevel: release.cinemaLevel,
@@ -4375,6 +4463,10 @@ function modifierValueForEvent(modifier = {}, event = {}) {
     return Number.isFinite(weight) ? value * weight : value
 }
 
+function isBuildupInheritedModifierKind(kind, damageElement) {
+    return kind === "dmgBonus" || (Boolean(damageElement) && kind === `${damageElement}Dmg`)
+}
+
 export function damageModifierAppliesTo(modifier, event) {
     const matchingEvent = modifierMatchingEvent(modifier, event)
     if ((modifier.kind === "imbuementDmgBonus" || modifier.kind === "finalDmgBonus")
@@ -4436,9 +4528,22 @@ export function damageModifierAppliesTo(modifier, event) {
     if (Array.isArray(appliesTo.elements) && appliesTo.elements.length && !appliesTo.elements.includes(matchingEvent.damageElement)) {
         return false
     }
-    if (skillTargets.length
-        && !skillTargetsApplyTo(skillTargets, matchingEvent)) {
-        return false
+    if (skillTargets.length) {
+        if (matchingEvent.skillSource) {
+            if (!skillTargetsApplyTo(skillTargets, matchingEvent)) {
+                return false
+            }
+        } else if (matchingEvent.kind === "anomaly"
+            && matchingEvent.settlementType === "attribute"
+            && matchingEvent.buildupSkillSource
+            && modifier.target?.kind === "skill"
+            && isBuildupInheritedModifierKind(modifier.kind, matchingEvent.damageElement)) {
+            if (!skillTargets.some(target => skillTargetMatches(target, matchingEvent.buildupSkillSource))) {
+                return false
+            }
+        } else {
+            return false
+        }
     }
     return true
 }
@@ -6460,19 +6565,7 @@ function calculateLuminescenceDamageEvent({ event, panel, outOfCombatPanel = pan
     }
 }
 
-function calculateAnomalyDamageEvent({ event, panel, outOfCombatPanel = panel, bonusTotals, target, agentLevel, includeWhiteBox }) {
-    if (isLuminescenceSettlement(event)) {
-        return calculateLuminescenceDamageEvent({ event, panel, outOfCombatPanel, bonusTotals, includeWhiteBox })
-    }
-    event = effectiveDisorderDamageEvent(event, bonusTotals)
-    event = effectiveTurbulenceDamageEvent(event, bonusTotals)
-    event = effectiveAttributeAnomalyDamageEvent(event, bonusTotals)
-    if (isTurbulenceSettlement(event)) {
-        return calculateTurbulenceDamageEvent({ event, panel, outOfCombatPanel, bonusTotals, target, agentLevel, includeWhiteBox })
-    }
-    if (isReleaseSettlement(event)) {
-        return calculateReleaseDamageEvent({ event, panel, outOfCombatPanel, bonusTotals, target, agentLevel, includeWhiteBox })
-    }
+function calculateAnomalyDamageEventCore({ event, panel, outOfCombatPanel = panel, bonusTotals, target, agentLevel, includeWhiteBox }) {
     const atk = Number(panel.atk ?? 0)
     const isDisorder = isDisorderDamageEvent(event)
     const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
@@ -6549,6 +6642,7 @@ function calculateAnomalyDamageEvent({ event, panel, outOfCombatPanel = panel, b
             disorderBaseMultiplierBonus: isDisorder ? baseMultiplierBonus : 0,
             baseMultiplierScale,
             dmg: dmgMultiplier,
+            skillDamageBonus,
             defense: targetBreakdown.defenseMultiplier,
             resistance: targetBreakdown.resistanceMultiplier,
             stun: targetBreakdown.activeStunMultiplier,
@@ -6595,6 +6689,130 @@ function calculateAnomalyDamageEvent({ event, panel, outOfCombatPanel = panel, b
             })
             : [],
     }
+}
+
+function aggregateBuildupContributorAnomalyEvent({ event, panel, outOfCombatPanel = panel, bonusTotals, target, agentLevel, includeWhiteBox }) {
+    const componentEvents = buildupContributorAnomalyEvents(event)
+    const componentResults = componentEvents.map(componentEvent =>
+        calculateAnomalyDamageEventCore({
+            event: componentEvent,
+            panel,
+            outOfCombatPanel,
+            bonusTotals,
+            target,
+            agentLevel,
+            includeWhiteBox,
+        }))
+    const parentBaseResult = calculateAnomalyDamageEventCore({
+        event: {
+            ...event,
+            buildupContributors: [],
+        },
+        panel,
+        outOfCombatPanel,
+        bonusTotals,
+        target,
+        agentLevel,
+        includeWhiteBox: false,
+    })
+    const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
+    const weightedDmgMultiplier = componentResults.reduce(
+        (sum, component, index) => sum + Number(componentEvents[index].buildupShare ?? 0) * Number(component.multipliers?.dmg ?? 1),
+        0,
+    )
+    const weightedSkillDamageBonus = weightedDmgMultiplier - 1 - selectedDmgBonus
+    const totalFinalDamage = componentResults.reduce((sum, component) => sum + Number(component.finalDamage ?? 0), 0)
+    const totalSingleDamage = event.count > 0 ? totalFinalDamage / event.count : 0
+    const anomalyCrit = parentBaseResult.critInfo
+    const baseSingleDamage = anomalyCrit?.multiplier > 0 ? totalSingleDamage / anomalyCrit.multiplier : totalSingleDamage
+    const alienation = alienationBreakdownForEvent(bonusTotals, event)
+    let whiteBoxRows = []
+    if (includeWhiteBox) {
+        whiteBoxRows = anomalyDamageWhiteBoxRows({
+            event,
+            atk: parentBaseResult.multipliers.atk,
+            selectedDmgBonus,
+            skillDamageBonus: weightedSkillDamageBonus,
+            dmgMultiplier: weightedDmgMultiplier,
+            targetBreakdown: parentBaseResult.targetBreakdown,
+            anomalyProficiencyMultiplier: parentBaseResult.multipliers.anomalyProficiency,
+            levelMultiplier: parentBaseResult.multipliers.anomalyLevel,
+            anomalyDamageBonus: parentBaseResult.multipliers.anomalyDamage,
+            alienation,
+            anomalyCrit,
+            baseMultiplierBonus: parentBaseResult.multipliers.baseMultiplierBonus,
+            effectiveBaseMultiplier: parentBaseResult.multipliers.anomaly,
+            finalDamage: totalFinalDamage,
+            singleDamage: totalSingleDamage,
+        })
+        const dmgRow = whiteBoxRows.find(row => row.label === "增伤乘区")
+        if (dmgRow) {
+            const contributorLines = componentResults.map((component, index) => {
+                const share = Number(componentEvents[index].buildupShare ?? 0)
+                const compSkillDmg = Number(component.multipliers?.skillDamageBonus ?? 0)
+                return `${index + 1}. ${component.label}（积蓄占比 ${formatDamagePercent(share)}）：技能增伤 ${formatDamagePercent(compSkillDmg)} → 加权 ${formatDamagePercent(share * compSkillDmg)}`
+            })
+            dmgRow.formulaLines = [
+                `1 + 通用/属性增伤 ${formatDamagePercent(selectedDmgBonus)} + 积蓄技能加权增伤 ${formatDamagePercent(weightedSkillDamageBonus)}`,
+                ...contributorLines,
+            ]
+            delete dmgRow.formula
+        }
+        whiteBoxRows.push({
+            label: "分段明细",
+            formulaLines: componentResults.map((component, index) => {
+                const share = Number(componentEvents[index].buildupShare ?? 0)
+                return `${index + 1}. ${component.label}（积蓄占比 ${formatDamagePercent(share)}）= ${formatDamageNumber(component.finalDamage)}`
+            }),
+            value: totalFinalDamage,
+            displayValue: formatDamageNumber(totalFinalDamage),
+        })
+    }
+    return {
+        ...parentBaseResult,
+        id: event.id,
+        kind: event.kind,
+        settlementType: event.settlementType ?? "attribute",
+        label: event.label ?? (event.anomalyVariant === "polarizedAssault"
+            ? "极性强击"
+            : localizedName(event.anomalyLabel, event.anomalyEffect)),
+        finalDamage: totalFinalDamage,
+        singleDamage: totalSingleDamage,
+        ...(includeWhiteBox && anomalyCrit?.available ? { damageVariants: anomalyDamageVariants(baseSingleDamage, event.count, anomalyCrit) } : {}),
+        count: event.count,
+        input: {
+            ...event,
+            target,
+            agentLevel: normalizeAgentLevel(agentLevel),
+        },
+        multipliers: {
+            ...parentBaseResult.multipliers,
+            dmg: weightedDmgMultiplier,
+            skillDamageBonus: weightedSkillDamageBonus,
+            buildupWeighted: true,
+        },
+        components: componentResults,
+        whiteBoxRows,
+    }
+}
+
+function calculateAnomalyDamageEvent({ event, panel, outOfCombatPanel = panel, bonusTotals, target, agentLevel, includeWhiteBox }) {
+    if (isLuminescenceSettlement(event)) {
+        return calculateLuminescenceDamageEvent({ event, panel, outOfCombatPanel, bonusTotals, includeWhiteBox })
+    }
+    event = effectiveDisorderDamageEvent(event, bonusTotals)
+    event = effectiveTurbulenceDamageEvent(event, bonusTotals)
+    event = effectiveAttributeAnomalyDamageEvent(event, bonusTotals)
+    if (isTurbulenceSettlement(event)) {
+        return calculateTurbulenceDamageEvent({ event, panel, outOfCombatPanel, bonusTotals, target, agentLevel, includeWhiteBox })
+    }
+    if (isReleaseSettlement(event)) {
+        return calculateReleaseDamageEvent({ event, panel, outOfCombatPanel, bonusTotals, target, agentLevel, includeWhiteBox })
+    }
+    if (event.settlementType === "attribute" && Array.isArray(event.buildupContributors) && event.buildupContributors.length > 0) {
+        return aggregateBuildupContributorAnomalyEvent({ event, panel, outOfCombatPanel, bonusTotals, target, agentLevel, includeWhiteBox })
+    }
+    return calculateAnomalyDamageEventCore({ event, panel, outOfCombatPanel, bonusTotals, target, agentLevel, includeWhiteBox })
 }
 
 function whiteBoxDecoratorHelpers() {
@@ -6755,6 +6973,35 @@ function calculateDirectDamageFinalValueCore(event, panel, bonusTotals, target) 
         * Number(event.count ?? 1)
 }
 
+function calculateAnomalyDamageFinalValueCore(event, panel, bonusTotals, target, agentLevel, outOfCombatPanel = panel) {
+    const isDisorder = isDisorderDamageEvent(event)
+    const eventTotals = eventTargetTotalsForElement(bonusTotals, event)
+    const elementDmgKey = `${event.damageElement}Dmg`
+    const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
+    const skillDamageBonus = Number(eventTotals.dmgBonus ?? 0) + Number(eventTotals[elementDmgKey] ?? 0)
+    const anomalyProficiencyMultiplier = Math.max(0, Number(panel.anomalyProficiency ?? 0)) / 100
+    const baseMultiplierBonus = isDisorder
+        ? sumDamageModifiers(bonusTotals, event, "disorderBaseMultiplierBonus")
+        : sumDamageModifiers(bonusTotals, event, "baseMultiplierBonus")
+    const baseMultiplierScale = isDisorder ? disorderMultiplierScale(event.disorderType) : 1
+    const baseMultiplier = Number(event.baseMultiplier ?? 0)
+    const effectiveBaseMultiplier = Math.max(0, baseMultiplier + baseMultiplierBonus) * baseMultiplierScale
+    const anomalyDamageBonus = 1 + Number(eventTotals.anomalyDamageBonus ?? 0)
+    const alienationMultiplier = alienationBreakdownForEvent(bonusTotals, event).multiplier
+    const anomalyCritMultiplierValue = resolveAnomalyCritForEvent(event, bonusTotals, panel, outOfCombatPanel).multiplier
+    return Number(panel.atk ?? 0)
+        * effectiveBaseMultiplier
+        * (1 + selectedDmgBonus + skillDamageBonus)
+        * targetDamageMultiplierForElement(panel, bonusTotals, target, event.damageElement, eventTotals, event.stunned)
+        * anomalyProficiencyMultiplier
+        * anomalyLevelMultiplier(agentLevel)
+        * anomalyDamageBonus
+        * alienationMultiplier
+        * anomalyCritMultiplierValue
+        * event.damageScale
+        * Number(event.count ?? 1)
+}
+
 function calculateAnomalyDamageFinalValue(event, panel, bonusTotals, target, agentLevel, outOfCombatPanel = panel) {
     if (isLuminescenceSettlement(event)) {
         return evaluateLuminescenceForPanels(event, panel, outOfCombatPanel, bonusTotals).score
@@ -6784,32 +7031,13 @@ function calculateAnomalyDamageFinalValue(event, panel, bonusTotals, target, age
             includeWhiteBox: false,
         }).finalDamage
     }
-    const isDisorder = isDisorderDamageEvent(event)
-    const eventTotals = eventTargetTotalsForElement(bonusTotals, event)
-    const elementDmgKey = `${event.damageElement}Dmg`
-    const selectedDmgBonus = selectedDmgBonusForElement(panel, event.damageElement)
-    const skillDamageBonus = Number(eventTotals.dmgBonus ?? 0) + Number(eventTotals[elementDmgKey] ?? 0)
-    const anomalyProficiencyMultiplier = Math.max(0, Number(panel.anomalyProficiency ?? 0)) / 100
-    const baseMultiplierBonus = isDisorder
-        ? sumDamageModifiers(bonusTotals, event, "disorderBaseMultiplierBonus")
-        : sumDamageModifiers(bonusTotals, event, "baseMultiplierBonus")
-    const baseMultiplierScale = isDisorder ? disorderMultiplierScale(event.disorderType) : 1
-    const baseMultiplier = Number(event.baseMultiplier ?? 0)
-    const effectiveBaseMultiplier = Math.max(0, baseMultiplier + baseMultiplierBonus) * baseMultiplierScale
-    const anomalyDamageBonus = 1 + Number(eventTotals.anomalyDamageBonus ?? 0)
-    const alienationMultiplier = alienationBreakdownForEvent(bonusTotals, event).multiplier
-    const anomalyCritMultiplierValue = resolveAnomalyCritForEvent(event, bonusTotals, panel, outOfCombatPanel).multiplier
-    return Number(panel.atk ?? 0)
-        * effectiveBaseMultiplier
-        * (1 + selectedDmgBonus + skillDamageBonus)
-        * targetDamageMultiplierForElement(panel, bonusTotals, target, event.damageElement, eventTotals, event.stunned)
-        * anomalyProficiencyMultiplier
-        * anomalyLevelMultiplier(agentLevel)
-        * anomalyDamageBonus
-        * alienationMultiplier
-        * anomalyCritMultiplierValue
-        * event.damageScale
-        * Number(event.count ?? 1)
+    if (event.settlementType === "attribute" && Array.isArray(event.buildupContributors) && event.buildupContributors.length > 0) {
+        return buildupContributorAnomalyEvents(event).reduce(
+            (total, componentEvent) => total + calculateAnomalyDamageFinalValueCore(componentEvent, panel, bonusTotals, target, agentLevel, outOfCombatPanel),
+            0,
+        )
+    }
+    return calculateAnomalyDamageFinalValueCore(event, panel, bonusTotals, target, agentLevel, outOfCombatPanel)
 }
 
 function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent = {}) {
@@ -6932,11 +7160,14 @@ function compileDamageScoreTarget(damageRequest = {}, agent = {}) {
         anomalyLevelMultiplier: anomalyLevelMultiplier(damageRequest.agentLevel),
         isRuptureAgent: isRuptureAgent(agent),
         // Keep the stored parent event intact for the UI, while compiled score
-        // kernels evaluate generated hit totals one constituent at a time.
+        // kernels evaluate generated hit totals and anomaly buildup contributors
+        // one constituent at a time.
         events: (damageRequest.events ?? [])
             .flatMap(event => event.kind === "sharp"
                 ? generatedSharpDamageComponentEvents(event)
-                : generatedDirectDamageComponentEvents(event))
+                : event.kind === "anomaly" && event.settlementType === "attribute"
+                    ? buildupContributorAnomalyEvents(event)
+                    : generatedDirectDamageComponentEvents(event))
             .map(event => compileDamageScoreEvent(event)),
     }
 }
@@ -10116,9 +10347,13 @@ export function createInCombatPanelCalculator(catalog, input) {
             const hasRelease = events.some(event => event.isRelease)
             const activeDynamicFormulaEntries = dynamicFormulaEntries.filter(entry => fixedEntryFlags[entry.entryIndex])
             const dynamicPlan = compileInlineDynamicInCombatPlan(activeDynamicFormulaEntries, events)
+            const hasDynamicReleasePanelFormula = Boolean(dynamicPlan)
+                && hasRelease
+                && (dynamicPlan.atkFormulas.length > 0 || dynamicPlan.defaultDmgFormulas.length > 0)
+                && events.some(event => event.isRelease && releaseFormulaStatDependencies(event.releaseProfile).length > 0)
             if (!events.length
                 || !dynamicPlan
-                || (hasRelease && activeDynamicFormulaEntries.some(entry => !entry.initialMasteryCrit))
+                || hasDynamicReleasePanelFormula
                 || (hasRelease && conditionalStats.length > 0)
                 || events.every(event => event.kind === "direct")
                 || events.some(event => !["direct", "anomaly", "disorder", "sheer", "sharp"].includes(event.kind))

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { loadCalculatorContext, calculateInCombatPanel } from '../backend/calculator.js'
+import { loadCalculatorContext, calculateInCombatPanel, createInCombatPanelCalculator } from '../backend/calculator.js'
+import { resolveDefaultCalculationConfig } from '../core/defaultCalculationConfig.js'
 import { validateMaintenanceItem } from '../core/maintenanceValidation.js'
 import { optimizeDriveDiscs } from '../backend/driveDiscOptimizer.js'
 import { storedEffectRulesText, defaultRuntimeForBuff } from '../core/shared-combat.js'
@@ -167,25 +168,227 @@ approx(potential(6).inCombat.panel.dmgBonus, 0.08, 'P6 damage')
 approx(calc({ potentialLevel: 6 }).inCombat.panel.anomalyMastery, 118, 'threshold Mastery')
 approx(calc({ potentialLevel: 6 }).inCombat.panel.dmgBonus, 0, 'threshold damage')
 
-// Default configuration: a single Afterburn hit at 0 cinema.
-assert.equal(agent.defaultCalculationConfig.mode, 'single')
-assert.equal(agent.defaultCalculationConfig.events.length, 1)
-assert.deepEqual(agent.defaultCalculationConfig.events[0].skillRef, afterburnEvent.skillRef)
-assert.equal(agent.defaultCalculationConfig.selectedEventId, 'burnice_afterburn')
+// Default configuration: 4-tier P6 double-cycle Disorder rotations across C0/C1/C4/C6.
+assert.equal(agent.defaultCalculationConfig.mode, 'custom')
 assert.equal(agent.defaultCalculationConfig.cinemaLevel, 0)
+assert.equal(agent.defaultCalculationConfig.selectedEventId, 'burnice_afterburn_non_stun')
+assert.equal(agent.defaultCalculationConfig.events.length, 11)
+assert.equal(agent.defaultCalculationConfig.variants.length, 3)
+assert.deepEqual(agent.defaultCalculationConfig.variants.map(v => v.cinemaLevel), [1, 4, 6])
 assert.equal(agent.potentialVision.defaultLevel, 6)
 assert.equal(agent.potentialVision.mechanicUnlockLevel, 1)
+
+for (const [cinemaLevel, expectedName, expectedEventCount, expectedAfterburnNonStun, expectedAfterburnStun, expectedSprayRatio, expectedAfterburnShare] of [
+    [0, '0影双周期紊乱循环', 11, 17, 7, undefined, 0.42],
+    [1, '1影双周期紊乱循环', 11, 18, 8, undefined, 0.47],
+    [2, '1影双周期紊乱循环', 11, 18, 8, undefined, 0.47],
+    [3, '1影双周期紊乱循环', 11, 18, 8, undefined, 0.47],
+    [4, '4影双周期紊乱循环', 11, 18, 8, 120, 0.46],
+    [5, '4影双周期紊乱循环', 11, 18, 8, 120, 0.46],
+    [6, '6影双周期紊乱循环', 13, 18, 8, 120, 0.46],
+]) {
+    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, 6)
+    assert.equal(resolved.name.zhCN, expectedName, `C${cinemaLevel} config name`)
+    assert.equal(resolved.events.length, expectedEventCount, `C${cinemaLevel} event count`)
+    assert.equal(resolved.events.find(e => e.id === 'burnice_afterburn_non_stun').count, expectedAfterburnNonStun)
+    assert.equal(resolved.events.find(e => e.id === 'burnice_afterburn_stun').count, expectedAfterburnStun)
+    assert.equal(resolved.events.find(e => e.id === 'burnice_ex_double_spray').damageRatioPct, expectedSprayRatio)
+    assert.equal(resolved.events.find(e => e.id === 'burnice_chain').count, 1)
+    const burnEv = resolved.events.find(e => e.id === 'burnice_burn_non_stun')
+    assert.equal(burnEv.procCount, 8)
+    assert.equal(burnEv.buildupContributors[0].share, expectedAfterburnShare)
+    const totalShare = burnEv.buildupContributors.reduce((s, item) => s + item.share, 0)
+    approx(totalShare, 1, `C${cinemaLevel} buildup share sum`)
+}
+
+// Time-conserving truncated Burn (4s = 8 ticks) + remaining 9s Burn Disorder (elapsed 4s).
+{
+    const truncatedBurn = {
+        id: 'burn-4s', kind: 'anomaly', settlementType: 'attribute', anomalyEffect: 'burn',
+        procCount: 8, count: 1, stunned: false, critMode: 'expected',
+    }
+    const disorderAfter4s = {
+        id: 'disorder-4s', kind: 'anomaly', settlementType: 'disorder', anomalyEffect: 'burn',
+        disorderType: 'normal', elapsedSeconds: 4, count: 1, stunned: false,
+    }
+    const truncWithAdd = calc({ event: truncatedBurn })
+    const truncNoAdd = calculateInCombatPanel(catalog, {
+        ...input({ event: truncatedBurn }),
+        combatBuffs: { activeBuffIds: ['agent:burnice_white.corePassive'] },
+    })
+    // Explicit procCount: 8 must stay at 8 × 50% = 400%, never double-counting +3s duration bonus.
+    approx(truncWithAdd.damage.multipliers.anomaly, 4.0, '4s truncated Burn baseMultiplier')
+    approx(truncWithAdd.damage.multipliers.durationBonusSeconds, 0, '4s truncated Burn ignores duration bonus')
+    approx(truncWithAdd.damage.finalDamage, truncNoAdd.damage.finalDamage, '4s truncated Burn unaffected by +3s')
+
+    // Companion Burn Disorder at elapsedSeconds=4 gets full +3s extension: (10 + 3 - 4) = 9s = 18 ticks -> 450% + 900% = 1350%.
+    const disWithAdd = calc({ event: disorderAfter4s })
+    const disNoAdd = calculateInCombatPanel(catalog, {
+        ...input({ event: disorderAfter4s }),
+        combatBuffs: { activeBuffIds: ['agent:burnice_white.corePassive'] },
+    })
+    approx(disWithAdd.damage.multipliers.remainingSeconds, 9, 'Burn Disorder remaining seconds with +3s')
+    approx(disWithAdd.damage.multipliers.anomaly, 4.5 + 18 * 0.5, 'Burn Disorder 9s multiplier = 1350%')
+    approx(disNoAdd.damage.multipliers.remainingSeconds, 6, 'Burn Disorder remaining seconds without +3s')
+    approx(disNoAdd.damage.multipliers.anomaly, 4.5 + 12 * 0.5, 'Burn Disorder 6s multiplier = 1050%')
+}
+
+// C6 1800% extra Burn settlement (18 ticks × 50% = 900%) without +3s double-count, receiving C6 Burn RES ignore once.
+{
+    const c6ExtraBurn = {
+        id: 'c6-extra-burn', kind: 'anomaly', settlementType: 'attribute', anomalyEffect: 'burn',
+        procCount: 18, count: 1, stunned: false, critMode: 'expected',
+        buildupContributors: [
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'special', moveId: 'ex_scorch_shake_double', rowId: 'spray_damage' }, share: 0.5 },
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'chain', moveId: 'chain_fuel_flame', rowId: 'damage' }, share: 0.5 },
+        ],
+    }
+    const res = calc({ event: c6ExtraBurn, cinemaLevel: 6, buffs: ['agent:burnice_white.cinema.6'], target: resTarget })
+    approx(res.damage.multipliers.anomaly, 9.0, 'C6 1800% extra Burn = 900% baseMultiplier')
+    approx(res.damage.multipliers.durationBonusSeconds, 0, 'C6 extra Burn ignores +3s duration bonus')
+    // Must be 1 - (0.20 - 0.25) = 1.05, NEVER 1.30 (skill-targeted fireResIgnore must NOT leak into Burn buildup).
+    approx(res.damage.multipliers.resistance, 1.05, 'C6 extra Burn Fire RES ignore not double-counted')
+}
+
+// Potential Vision Scorch Toss Anomaly Release across all 6 elements (P0 and P6) and C6 Fire RES inheritance.
+{
+    assert.equal(agent.anomalyReleaseProfiles.length, 1)
+    assert.equal(agent.anomalyReleaseProfiles[0].id, 'scorch_toss_release')
+    assert.equal(agent.anomalyReleaseProfiles[0].default, true)
+    assert.equal(agent.anomalyReleaseProfiles[0].minimumCinemaLevel, 0)
+
+    const releaseCases = [
+        ['corruption', 0.625, 4.8, 3.0],
+        ['shock', 1.25, 2.4, 3.0],
+        ['burn', 0.5, 6.0, 3.0],
+        ['assault', 7.13, 0.4, 2.852],
+        ['shatter', 5.0, 0.6, 3.0],
+        ['wind_corrosion', 12.5, 0.24, 3.0],
+    ]
+    for (const [anomalyEffect, origBase, ratio, expectedMult] of releaseCases) {
+        const relEvent = {
+            id: `rel-${anomalyEffect}`, kind: 'anomaly', settlementType: 'release', anomalyEffect,
+            critMode: 'expected', count: 1, stunned: false,
+            triggerActorRef: { agentId: 'burnice_white', profileId: 'scorch_toss_release' },
+            anomalySource: { actorRef: { agentId: 'burnice_white' } },
+        }
+        const resP0 = calc({ event: relEvent, potentialLevel: 0 })
+        approx(resP0.damage.multipliers.originalAnomalyBaseMultiplier, origBase, `${anomalyEffect} origBase`)
+        approx(resP0.damage.multipliers.releaseScale, ratio, `${anomalyEffect} releaseScale`)
+        approx(resP0.damage.multipliers.anomaly, expectedMult, `${anomalyEffect} final release multiplier`)
+        // Independent hand calculation check.
+        const expectedHand = resP0.inCombat.panel.atk
+            * expectedMult
+            * resP0.damage.multipliers.dmg
+            * resP0.damage.multipliers.defense
+            * resP0.damage.multipliers.resistance
+            * resP0.damage.multipliers.stun
+            * (resP0.inCombat.panel.anomalyProficiency / 100)
+            * resP0.damage.multipliers.anomalyLevel
+            * resP0.damage.multipliers.anomalyDamage
+        approx(resP0.damage.finalDamage, expectedHand, `${anomalyEffect} hand formula`)
+    }
+    const burnRel = {
+        id: 'rel-burn-c6', kind: 'anomaly', settlementType: 'release', anomalyEffect: 'burn',
+        critMode: 'expected', count: 1, stunned: false,
+        triggerActorRef: { agentId: 'burnice_white', profileId: 'scorch_toss_release' },
+        anomalySource: { actorRef: { agentId: 'burnice_white' } },
+    }
+    const relC6 = calc({ event: burnRel, cinemaLevel: 6, potentialLevel: 6, buffs: ['agent:burnice_white.cinema.6'], target: resTarget })
+    approx(relC6.damage.multipliers.resistance, 1.05, 'C6 Burn release inherits 25% Fire RES ignore')
+    const relP6Energy = calc({ event: burnRel, potentialLevel: 6, drives: energyDrive() })
+    approx(relP6Energy.inCombat.panel.dmgBonus, 0.08, 'P6 energy dmgBonus applies to release')
+}
+
+// buildupContributors: static skill DMG%, dynamic in-combat skill DMG%, partial share, exclusions, and WhiteBox attribution.
+{
+    const burnWithContributors = {
+        id: 'burn-contrib', kind: 'anomaly', settlementType: 'attribute', anomalyEffect: 'burn',
+        procCount: 8, count: 2, stunned: false, critMode: 'expected',
+        label: '4秒灼烧（非失衡）',
+        buildupContributors: [
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'core_skill', moveId: 'core_afterburn', rowId: 'damage' }, share: 0.42 },
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'special', moveId: 'ex_scorch_shake_double', rowId: 'spray_damage' }, share: 0.26 },
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'chain', moveId: 'chain_fuel_flame', rowId: 'damage' }, share: 0.17 },
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'chain', moveId: 'ultimate_blaze', rowId: 'damage' }, share: 0.15 },
+        ],
+    }
+    const chaosJazzFourPiece = () => [1, 2, 3, 4].map(partition => ({
+        id: `cj-${partition}`, ownerId: 'default', setId: 'chaos_jazz', partition,
+        rarity: 'S', level: 0, maxLevel: 15, mainStat: { stat: 'hpFlat', value: 0 }, subStats: [],
+        source: { type: 'test', sequence: partition },
+    }))
+    // 1. Static Chaos Jazz 4pc (+15% panel fireDmg; +20% skill dmgBonus on exSpecial & assistAttack; 2pc +30 AP -> 150 AP)
+    //    + Dynamic Core Passive (+15% at AP=150 on core_afterburn).
+    //    Expected weighted skill DMG% = 0.42 * (0.20 + 0.15) + 0.26 * 0.20 = 0.147 + 0.052 = 0.199.
+    const withChaosAndCore = calc({
+        event: burnWithContributors,
+        drives: chaosJazzFourPiece(),
+        buffs: ['driveDisc4pc:chaos_jazz.self'],
+    })
+    const expectedPanelFireDmg = 0.15
+    const expectedWeightedAt150 = 0.42 * (0.20 + 0.15) + 0.26 * 0.20
+    approx(withChaosAndCore.damage.multipliers.skillDamageBonus, expectedWeightedAt150, 'weighted skill DMG% at AP=150 with Chaos Jazz 4pc')
+    approx(withChaosAndCore.damage.multipliers.dmg, 1 + expectedPanelFireDmg + expectedWeightedAt150, 'dmg multiplier with Chaos Jazz 4pc + Core Passive')
+    const baseNoContrib = calc({
+        event: { ...burnWithContributors, buildupContributors: undefined },
+        drives: chaosJazzFourPiece(),
+        buffs: ['driveDisc4pc:chaos_jazz.self'],
+    })
+    approx(
+        withChaosAndCore.damage.finalDamage,
+        baseNoContrib.damage.finalDamage * ((1 + expectedPanelFireDmg + expectedWeightedAt150) / (1 + expectedPanelFireDmg)),
+        'exact weighted damage ratio',
+    )
+
+    // 2. Dynamic Core Passive scaling with AP: AP=300 (capped 30%) & AP=400 (still 30%) without Chaos Jazz.
+    for (const ap of [300, 400]) {
+        const dynRes = calc({ event: burnWithContributors, drives: apDrive(ap - 120) })
+        approx(dynRes.damage.multipliers.skillDamageBonus, 0.42 * 0.30, `dynamic weighted skill DMG% at AP=${ap}`)
+    }
+
+    // 3. Partial contributor sum (50% EX Double + 50% unattributed): Chaos Jazz +20% -> +10% weighted DMG%.
+    const partialBurn = {
+        id: 'burn-partial', kind: 'anomaly', settlementType: 'attribute', anomalyEffect: 'burn',
+        procCount: 8, count: 1, stunned: false, critMode: 'expected',
+        buildupContributors: [
+            { skillRef: { agentSkillId: 'burnice_white', categoryId: 'special', moveId: 'ex_scorch_shake_double', rowId: 'spray_damage' }, share: 0.5 },
+        ],
+    }
+    const partialRes = calc({ event: partialBurn, drives: chaosJazzFourPiece(), buffs: ['driveDisc4pc:chaos_jazz.self'] })
+    approx(partialRes.damage.multipliers.skillDamageBonus, 0.5 * 0.20, 'partial buildup contributor 50% share')
+
+    // 4. Exclusions: C1 skillMultiplierBonus (+100% Afterburn) and C4 critRate (+30% EX/Assist) must NOT affect Burn.
+    const c0Burn = calc({ event: burnWithContributors })
+    const c1Burn = calc({ event: burnWithContributors, cinemaLevel: 1, buffs: ['agent:burnice_white.cinema.1'] })
+    approx(c1Burn.damage.finalDamage, c0Burn.damage.finalDamage, 'C1 skillMultiplierBonus excluded from Burn buildup')
+    const c4Burn = calc({ event: burnWithContributors, cinemaLevel: 4, buffs: ['agent:burnice_white.cinema.4'] })
+    approx(c4Burn.damage.finalDamage, c0Burn.damage.finalDamage, 'C4 critRate excluded from Burn buildup')
+    assert.equal(c4Burn.damage.events[0].critInfo.available, false, 'C4 direct critRate does not enable anomaly crit')
+
+    // 5. WhiteBox attribution: "增伤乘区" sources sum cleanly to selectedDmgBonus + weightedSkillDamageBonus (zero residual).
+    const dmgRow = withChaosAndCore.damage.whiteBoxRows.find(row => row.label === '增伤乘区')
+    assert.ok(dmgRow, 'WhiteBox has 增伤乘区 row')
+    approx(dmgRow.value, 1 + expectedPanelFireDmg + expectedWeightedAt150, 'WhiteBox 增伤乘区 value')
+    assert.ok(Array.isArray(dmgRow.formulaLines) && dmgRow.formulaLines.length === 5, 'WhiteBox 增伤乘区 lists all 4 contributors')
+    const dmgSourcesSum = dmgRow.sources.reduce((s, item) => s + Number(item.value ?? 0), 0)
+    approx(dmgSourcesSum, expectedPanelFireDmg + expectedWeightedAt150, 'WhiteBox 增伤乘区 source sum matches exact panel + weighted skill DMG%')
+    assert.ok(!dmgRow.sources.some(item => item.sourceKey === 'panel:dmgBonus'), 'No residual panel:dmgBonus source')
+    const segRow = withChaosAndCore.damage.whiteBoxRows.find(row => row.label === '分段明细')
+    assert.ok(segRow, 'WhiteBox has 分段明细 row')
+    approx(segRow.value, withChaosAndCore.damage.finalDamage, 'WhiteBox 分段明细 value matches finalDamage')
+}
 
 // White box reports the same Afterburn skill multiplier and target.
 const white = calc({})
 assert.ok(Array.isArray(white.damage.whiteBoxRows) && white.damage.whiteBoxRows.length > 0)
 approx(white.damage.totalFinalDamage, white.damage.finalDamage * 1, 'single event total')
 
-// Unsupported mechanics stay recorded instead of being approximated.
+// Unsupported mechanics stay recorded for remaining unmodeled boundaries.
 assert.match(agent.verification.unsupportedMechanics, /灼热抛接法/)
-assert.match(agent.verification.unsupportedMechanics, /灼烧/)
+assert.match(agent.verification.unsupportedMechanics, /直伤倍率/)
 
-// Exact optimizer path: the top build must match a direct panel calculation.
+// Exact optimizer & full path parity on Burnice's full 4-tier default rotations (C0P6, C4P6, C6P6).
 const mains = [null, ['hpFlat', 2200], ['atkFlat', 316], ['defFlat', 184], ['anomalyProficiency', 92], ['fireDmg', 30], ['energyRegen', 60]]
 const store = { version: 1, currentOwnerId: 'default', owners: [{ id: 'default', label: 'Synthetic' }], imports: [], driveDiscLoadouts: [], driveDiscs: [] }
 for (let slot = 1; slot <= 6; slot += 1) for (let variant = 0; variant < 2; variant += 1) {
@@ -195,14 +398,93 @@ for (let slot = 1; slot <= 6; slot += 1) for (let variant = 0; variant < 2; vari
         subStats: [{ stat: 'atkPct', value: 3 + variant * 6 }, { stat: 'anomalyProficiency', value: 9 + variant * 18 }].filter(sub => sub.stat !== stat),
         source: { type: 'test', sequence: slot * 10 + variant } })
 }
-const optimizeInput = { ...input({ potentialLevel: 6 }), settings: { ...input().settings, fourPieceSetId: 'chaos_jazz', twoPieceSetId: 'phaethons_melody', algorithm: 'exact-super-bound', topN: 3,
-    mainStatLimits: { 4: ['anomalyProficiency'], 5: ['fireDmg'], 6: ['energyRegen', 'anomalyMastery'] } } }
-const optimized = optimizeDriveDiscs(catalog, store, optimizeInput)
-assert.equal(optimized.metrics.strictExact, true)
-assert.ok(optimized.results.length >= 3)
-const best = optimized.results[0]
-const bestPanel = calculateInCombatPanel(catalog, { ...optimizeInput, driveDiscs: best.driveDiscs,
-    combatBuffs: { activeBuffIds: [...optimizeInput.combatBuffs.activeBuffIds, 'driveDisc4pc:chaos_jazz.self'] } })
-approx(bestPanel.damage.finalDamage, best.score, 'optimizer top score')
+
+for (const cinemaLevel of [0, 4, 6]) {
+    const defaultDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, 6)
+    const cinemaBuffIds = (agent.combatBuffs?.cinemaBuffs ?? [])
+        .filter(c => Number(c.cinemaLevel ?? c.level ?? 0) <= cinemaLevel)
+        .map(c => `agent:burnice_white.cinema.${c.id ?? c.cinemaLevel}`)
+    const optInput = {
+        agentId: 'burnice_white',
+        coreSkillLevel: 'F',
+        cinemaLevel,
+        potentialLevel: 6,
+        wEngineId: 'zzz_wiki_841',
+        wEngineModificationLevel: 1,
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: [
+                'agent:burnice_white.corePassive',
+                'agent:burnice_white.additionalAbility',
+                ...cinemaBuffIds,
+                'wEngine:zzz_wiki_841.self',
+            ],
+        },
+        damage: {
+            agentLevel: 60,
+            ...defaultDamage,
+            target: { presetId: 'deadly_assault' },
+        },
+        settings: {
+            fourPieceSetId: 'chaos_jazz',
+            twoPieceSetId: 'phaethons_melody',
+            mainStatLimits: { 4: ['anomalyProficiency'], 5: ['fireDmg'], 6: ['energyRegen', 'anomalyMastery'] },
+            objective: 'damage',
+            topN: 10,
+            disableParallel: true,
+        },
+    }
+    const exact = optimizeDriveDiscs(catalog, store, {
+        ...optInput,
+        settings: { ...optInput.settings, algorithm: 'exact-super-bound' },
+    })
+    const brute = optimizeDriveDiscs(catalog, store, {
+        ...optInput,
+        settings: { ...optInput.settings, algorithm: 'exact-legacy', enableUpperBoundPruning: false },
+    })
+    assert.equal(exact.metrics.strictExact, true, `C${cinemaLevel} strictExact`)
+    assert.equal(exact.metrics.releaseIntervalBoundEnabled, true, `C${cinemaLevel} releaseIntervalBoundEnabled`)
+    assert.ok(exact.results.length === 10, `C${cinemaLevel} returns Top-10`)
+    assert.deepEqual(
+        exact.results.map(r => r.driveDiscs.map(d => d.id).join(',')),
+        brute.results.map(r => r.driveDiscs.map(d => d.id).join(',')),
+        `C${cinemaLevel} exact-super-bound Top-10 IDs/order match brute force`,
+    )
+    exact.results.forEach((entry, rank) => {
+        approx(entry.score, brute.results[rank].score, `C${cinemaLevel} rank ${rank + 1} score vs brute force`)
+    })
+    // Also cross-check best build against full WhiteBox, fastTotal (legacy), compiled, dense, and fixed-set scalar.
+    const best = exact.results[0]
+    const bestInput = {
+        ...optInput,
+        driveDiscs: best.driveDiscs,
+        combatBuffs: { activeBuffIds: [...optInput.combatBuffs.activeBuffIds, 'driveDisc4pc:chaos_jazz.self'] },
+    }
+    const fullCalc = calculateInCombatPanel(catalog, bestInput)
+    const prepared = createInCombatPanelCalculator(catalog, bestInput)
+    const statTotals = new Map()
+    const setCounts = new Map()
+    for (const disc of best.driveDiscs) {
+        if (disc.mainStat?.stat) statTotals.set(disc.mainStat.stat, (statTotals.get(disc.mainStat.stat) ?? 0) + Number(disc.mainStat.value ?? 0))
+        for (const sub of disc.subStats ?? []) statTotals.set(sub.stat, (statTotals.get(sub.stat) ?? 0) + Number(sub.value ?? 0))
+        setCounts.set(disc.setId, (setCounts.get(disc.setId) ?? 0) + 1)
+    }
+    const fastScore = prepared.scoreOnlyFromSummaryLegacy(statTotals, setCounts)
+    const compiledScore = prepared.scoreOnlyFromSummary(statTotals, setCounts)
+    const statIds = [...statTotals.keys()]
+    const statValues = Float64Array.from(statIds, key => statTotals.get(key))
+    const setIds = [...setCounts.keys()]
+    const setIndexById = new Map(setIds.map((id, idx) => [id, idx]))
+    const setCountValues = Int16Array.from(setIds, id => setCounts.get(id))
+    const denseTarget = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    const denseScore = denseTarget.scoreDense(statValues, setCountValues)
+    const fixedTarget = denseTarget.compileForSetCounts(setCountValues)
+    const fixedScalar = fixedTarget.scoreObjectiveScalar(statValues)
+    approx(fullCalc.damage.totalFinalDamage, best.score, `C${cinemaLevel} top score vs full WhiteBox`)
+    approx(fastScore.finalDamage, best.score, `C${cinemaLevel} top score vs fastTotal`)
+    approx(compiledScore.finalDamage, best.score, `C${cinemaLevel} top score vs compiled`)
+    approx(denseScore.finalDamage, best.score, `C${cinemaLevel} top score vs dense`)
+    approx(fixedScalar.finalDamage, best.score, `C${cinemaLevel} top score vs fixed-set objective scalar`)
+}
 
 console.log('burnice damage tests passed')

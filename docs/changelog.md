@@ -4,6 +4,17 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-12 — 属性异常积蓄技能增伤加权（`buildupContributors`）、灼热抛接法异放与柏妮思 P6 分影画默认循环
+
+- 问题：柏妮思（`burnice_white`）此前默认目标仅为「0影单次余烬」，未覆盖紊乱队循环中的双喷、连携、终结技、时间守恒灼烧+火紊乱、潜能「强化特殊技：灼热抛接法」异放与 6 影特殊余烬/1800% 额外灼烧结算；同时实测表明属性异常会按参与积蓄的各技能占比继承对应技能的伤害加成（如混沌爵士 4 件套强化特殊技/支援攻击增伤、柏妮思核心被动精通转余烬增伤），计算核心此前缺少通用的积蓄技能占比语义。
+- 变化：
+  - **通用属性异常积蓄技能增伤加权（[core/calculator-core.js](../core/calculator-core.js)、[core/damageWhiteBox.js](../core/damageWhiteBox.js)、[core/maintenanceValidation.js](../core/maintenanceValidation.js)）**：为 `settlementType: "attribute"` 属性异常事件新增可选字段 `buildupContributors: [{ skillRef, share }]`（单项 `0 < share <= 1`、合计 `<= 1`），按积蓄占比展开为加权异常子单元并贯穿普通计算、白盒、fastTotal、compiled、dense、固定套装标量核与 `exact-super-bound` 严格优化器；只继承匹配技能目标的 `dmgBonus` 与同属性 `*Dmg`（含静态规则与局内动态公式），严格排除暴击、倍率加算/乘算与技能目标抗性无视（防六影火抗无视双算）；白盒在“增伤乘区”汇总加权来源并附“分段明细”；同时在非直伤固定套装标量核中安全放开“异放与仅定向 `eventDmgFormulas` 共存”的区间上界条件，使柏妮思默认循环启用 `releaseIntervalBound` 剪枝。
+  - **异放按属性常量与灼热抛接法（[core/anomalyRelease.js](../core/anomalyRelease.js)、[ReleaseExpressionEditor.vue](../webapp/src/components/maintenance/ReleaseExpressionEditor.vue)）**：在异放公式 `constant` 节点新增与 `cinemaValues` 互斥的 `valuesByElement` 映射及维护编辑器支持；为柏妮思新增默认异放方案 `scorch_toss_release`（原异常单次基础倍率以太 480% / 电 240% / 火 600% / 物理 40% / 冰 60% / 风 24%，`minimumCinemaLevel: 0`）。
+  - **柏妮思 P6 四档影画默认循环（[data/agents.json](../data/agents.json)、[CalculationConfigModal.vue](../webapp/src/components/CalculationConfigModal.vue)、[DefaultCalculationConfigModal.vue](../webapp/src/components/maintenance/DefaultCalculationConfigModal.vue)）**：将柏妮思 `defaultCalculationConfig` 升级为 0/1/4/6 影四档 P6 双周期紊乱循环（含 1 次失衡连携、1 次失衡终结技、3 次时间守恒 4 秒截断灼烧 `procCount: 8` + 剩余 9 秒火紊乱 `elapsedSeconds: 4`、2 次灼热抛接法异放、4/6 影双喷 `damageRatioPct: 120` 与 6 影 8 次特殊余烬 + 2 次 `procCount: 18` 1800% 额外灼烧结算），工作台只读展示 `buildupContributors` 并在切换非属性异常结算类型时自动清理；同步更新 [docs/modeling.md](modeling.md) 与 [docs/characters/burnice_white.md](characters/burnice_white.md)。
+  - **回归测试**：在 [tests/burnice-damage.test.js](../tests/burnice-damage.test.js) 与 [tests/maintenance-validation.test.js](../tests/maintenance-validation.test.js) 补齐时间守恒灼烧+火紊乱、六属性灼热抛接法异放、6 影 1800% 额外灼烧、静态/动态 `buildupContributors` 独立手算与排除边界、白盒零残差溯源、0–6 影默认循环解析、全路径一致及 C0/C4/C6 严格优化器 `exact-super-bound` 与穷举 Top-10 对拍测试。
+- 关键边界：燃点/能量资源、[流火] 动态叠层、1.35/1.5 秒触发节奏与积蓄效率仍不做动态时间线模拟，仅以默认轴事件权重与 `buildupContributors` 占比近似；官方词条仍未提供「灼热抛接法」直伤倍率，该招式仅建模异放部分。
+- 验证：本地运行完整 `npm test`（全部 Node 回归含 `test:burnice-damage`、`test:compiled-panel-score`、`test:maintenance-validation`、`test:optimizer`、`test:optimizer-fuzz` 等 + Vitest `85` 文件 / `1152` 项全部通过）及 `npm run build:webapp`（缩略图检查、`vue-tsc --noEmit`、Vite 构建与 Worker 产物全部通过）；均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-12 — 补录音擎「烛光诡计」（#13022）与「蛛蜕遗歌」（#14165）、修复导入队友音擎自动带入及优化队友重置交互
 
 - 问题：玩家抓包导入佩戴 3.3 活动锋御音擎「烛光诡计」（`#13022`）的挽昼时触发“当前目录未收录”告警，对照 3.4 正式服游戏数据表（106 把音擎）尚缺 `13022` 与 `14165` 两把音擎及数字 ID 映射；老用户本地残留的 `manualKeys`（含「队友音擎」页签批量移除未选音擎造成的污染）会压制新选导入队友自动带入其团队音擎（如知更鸟的「星韵流彩」）；队友卡片和影画旁的「恢复导入」按钮语义不清、修改覆盖率等非导入参数误标「用户修改」，顶部「从导入资料重新同步」文案也不够直观且无差异时仍可点击。

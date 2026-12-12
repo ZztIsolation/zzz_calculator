@@ -3628,4 +3628,40 @@ assertInvalid("driveDiscSets", {
     },
 }, "最小值不能大于最大值")
 
+// Attribute anomaly buildupContributors validation and constant valuesByElement release profile validation.
+{
+    const burniceAgent = catalog.agents.find(item => item.id === "burnice_white")
+    assert.ok(burniceAgent, "Burnice exists in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", burniceAgent, catalog), { ok: true, errors: [] })
+
+    const overSumAgent = clone(burniceAgent)
+    overSumAgent.defaultCalculationConfig.events.find(e => e.id === "burnice_burn_non_stun").buildupContributors[0].share = 0.9
+    const overSumResult = validateMaintenanceItem("agents", overSumAgent, catalog)
+    assert.equal(overSumResult.ok, false)
+    assert.ok(overSumResult.errors.some(e => e.includes("积蓄技能占比合计不能超过 1")), overSumResult.errors.join("; "))
+
+    const zeroShareAgent = clone(burniceAgent)
+    zeroShareAgent.defaultCalculationConfig.events.find(e => e.id === "burnice_burn_non_stun").buildupContributors[0].share = 0
+    const zeroShareResult = validateMaintenanceItem("agents", zeroShareAgent, catalog)
+    assert.equal(zeroShareResult.ok, false)
+    assert.ok(zeroShareResult.errors.some(e => e.includes("积蓄占比必须大于 0")), zeroShareResult.errors.join("; "))
+
+    const onDisorderAgent = clone(burniceAgent)
+    onDisorderAgent.defaultCalculationConfig.events.find(e => e.id === "burnice_burn_disorder_non_stun").buildupContributors = [
+        {
+            skillRef: { agentSkillId: "burnice_white", categoryId: "core_skill", moveId: "core_afterburn", rowId: "damage" },
+            share: 0.5,
+        },
+    ]
+    const onDisorderResult = validateMaintenanceItem("agents", onDisorderAgent, catalog)
+    assert.equal(onDisorderResult.ok, false)
+    assert.ok(onDisorderResult.errors.some(e => e.includes("只有属性异常事件可以配置积蓄技能占比")), onDisorderResult.errors.join("; "))
+
+    const missingElementRelease = clone(burniceAgent)
+    delete missingElementRelease.anomalyReleaseProfiles[0].expression.valuesByElement.wind
+    const missingElementResult = validateMaintenanceItem("agents", missingElementRelease, catalog)
+    assert.equal(missingElementResult.ok, false)
+    assert.ok(missingElementResult.errors.some(e => e.includes("valuesByElement.wind 必须是有限数值")), missingElementResult.errors.join("; "))
+}
+
 console.log("maintenance validation tests passed")

@@ -108,9 +108,11 @@ function normalizeEntry(entry: any) {
         event.anomalySource ??= { actorRef: { agentId: event.triggerActorRef.agentId } }
         delete event.anomalyVariant
         delete event.procCount
+        delete event.buildupContributors
       }
     }
     if (event.kind === "disorder" || event.settlementType === "disorder") {
+      delete event.buildupContributors
       event.elapsedSeconds = normalizeElapsedSeconds(
         event.elapsedSeconds,
         Number.POSITIVE_INFINITY,
@@ -118,6 +120,7 @@ function normalizeEntry(entry: any) {
       )
     }
     if (event.settlementType === "turbulence") {
+      delete event.buildupContributors
       Object.assign(event, normalizeTurbulenceEditorEvent(event, props.agent, props.catalog))
       for (const key of [
         "windSource",
