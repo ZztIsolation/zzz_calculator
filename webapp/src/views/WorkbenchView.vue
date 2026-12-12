@@ -3118,6 +3118,7 @@ function formatPercentValue(value: any) {
 
 .manual-disc-option-list {
   display: grid;
+  grid-auto-rows: max-content;
   gap: 8px;
   max-height: min(560px, calc(100vh - 300px));
   overflow: auto;
