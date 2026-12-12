@@ -341,12 +341,12 @@ function normalizeEffectRule(rule: any) {
         : "storedValue"
     } else if (rule.source.kind === "outOfCombatStat") {
       rule.scope = "inCombat"
-      const anomalyCritTarget = rule.stat === "anomalyCritRate"
+      const anomalyFormulaTarget = ["anomalyCritRate", "anomalyDamageBonus"].includes(rule.stat)
         && rule.source.stat === "anomalyMastery"
         && rule.formula?.valueUnit === "storedPercent"
         && rule.target?.kind === "anomaly"
         && anomalySettlementTypes(rule.target).every((type: string) => ["attribute", "turbulence", "release"].includes(type))
-      if (!anomalyCritTarget) rule.target = { kind: "default" }
+      if (!anomalyFormulaTarget) rule.target = { kind: "default" }
       rule.source.variable = "x"
       rule.source.unit ??= ["critRate", "critDmg", "energyRegen", "penRatio"].includes(rule.source.stat)
         ? "storedPercent"

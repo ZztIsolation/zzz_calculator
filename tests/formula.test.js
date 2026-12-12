@@ -33,6 +33,7 @@ const expectedTeammateProfiles = {
     norma_hollowell: ["fire", "stun"],
     orphie_magusa: ["fire", "attack"],
     pan_yinhu: ["physical", "defense"],
+    promeia: ["ice", "anomaly"],
     qianxia: ["physical", "support"],
     qingyi: ["electric", "stun"],
     remielle_dan: ["lumiflux", "anomaly"],
@@ -65,8 +66,8 @@ function countTeammateProfile(index) {
     }, {})
 }
 
-assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 9, ice: 3, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 7, armorer: 2, attack: 3, defense: 4, stun: 10, support: 8 })
+assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 9, ice: 4, lumiflux: 1, physical: 6, wind: 2 })
+assert.deepEqual(countTeammateProfile(1), { anomaly: 8, armorer: 2, attack: 3, defense: 4, stun: 10, support: 8 })
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))

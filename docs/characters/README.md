@@ -4,7 +4,7 @@
 
 文件名使用 `data/agents.json` 中的角色 ID。新增或修订角色的流程见[角色制作指南](../character-authoring-guide.md)，文件格式见[模板](_template.md)。表中的游戏 ID、可见性以 `data/agents.json` 和 `data/enka_zzz_mapping.json` 为准，核对基线为 `9d51640c23697a849bdd3674b7f645a30c9f76b0`。
 
-## 角色清单（`data/agents.json`，共 23 个）
+## 角色清单（`data/agents.json`，共 24 个）
 
 | 角色 ID | 名称 | 游戏 ID | 首页与优化器 | 专属文档 | 测试入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@
 | `jane_doe` | 简·杜 | 1261 | 可见 | [jane_doe.md](jane_doe.md) | `test:jane-damage` |
 | `nangongyu` | 南宫羽 | 1511 | 可见 | [nangongyu.md](nangongyu.md) | `test:nangongyu-damage` |
 | `nekomata` | 猫又 | 1021 | **隐藏** | [nekomata.md](nekomata.md) | `test:pr81-characters` |
+| `promeia` | 普罗米娅 | 1541 | 可见 | [promeia.md](promeia.md) | `test:promeia-damage` |
 | `pyrois` | 佩洛伊斯 | 1551 | 可见 | [pyrois.md](pyrois.md) | `test:pyrois-damage` |
 | `remielle_dan` | 蕾米埃尔·丹 | 1581 | 可见 | [remielle_dan.md](remielle_dan.md)（队伍异常评分） | `test:luminescence`、`test:remielle-teammate-buffs` |
 | `severian_lowell` | 赛维里安·洛威尔 | 1631 | **隐藏** | [severian_lowell.md](severian_lowell.md) | `test:severian-damage` |

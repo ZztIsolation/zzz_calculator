@@ -1039,8 +1039,13 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 && anomalySettlementTypes(rule.target).every(type => ["attribute", "turbulence", "release"].includes(type))
                 && source.stat === "anomalyMastery"
                 && rule.formula?.valueUnit === "storedPercent"
-            if (targetKind !== "default" && !anomalyCritFormulaTarget) {
-                add(errors, `${path}.target.kind`, "局外面板公式只能作用于常规属性 / 全局效果，或异常暴击率的属性异常/异放目标。")
+            const anomalyDamageFormulaTarget = rule.stat === "anomalyDamageBonus"
+                && targetKind === "anomaly"
+                && anomalySettlementTypes(rule.target).every(type => ["attribute", "turbulence", "release"].includes(type))
+                && source.stat === "anomalyMastery"
+                && rule.formula?.valueUnit === "storedPercent"
+            if (targetKind !== "default" && !anomalyCritFormulaTarget && !anomalyDamageFormulaTarget) {
+                add(errors, `${path}.target.kind`, "局外面板公式只能作用于常规属性 / 全局效果，或异常暴击率/异常增伤的属性异常/异放目标。")
             }
         } else {
             requireName(errors, source.label ?? rule.sourceLabel, `${path}.source.label`)

@@ -51,6 +51,13 @@ export function isInitialMasteryAnomalyCritRule(rule = {}) {
         && rule.formula?.valueUnit === "storedPercent" && (rule.mode ?? "flat") === "flat"
 }
 
+export function isInitialMasteryReleaseDamageRule(rule = {}) {
+    return isOutOfCombatFormulaRule(rule) && rule.source?.stat === "anomalyMastery"
+        && rule.source?.unit === "storedValue" && rule.stat === "anomalyDamageBonus"
+        && commonAnomalyCritTarget(rule)
+        && rule.formula?.valueUnit === "storedPercent" && (rule.mode ?? "flat") === "flat"
+}
+
 const FORMULA_ATOM = "([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)|[A-Za-z_][A-Za-z0-9_]*)"
 
 // Compiles the initial-mastery -> anomaly CRIT conversion clamp into a
@@ -95,6 +102,60 @@ export function compileInitialMasteryAnomalyCritFormula(rule = {}) {
     return evaluate
 }
 
+// Compiles proven-monotone initial-mastery -> anomalyDamageBonus formulas (e.g. Promeia core passive)
+// into a zero-allocation evaluator returning calc decimal (storedPercent / 100) for fixed-set & interval bounds.
+export function compileInitialMasteryReleaseDamageFormula(rule = {}) {
+    if (!isInitialMasteryReleaseDamageRule(rule)) return null
+    const variable = String(rule.source?.variable ?? "x")
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return null
+    const parameters = formulaParameterValues(rule)
+    if (Object.prototype.hasOwnProperty.call(parameters, variable)) return null
+    const expression = String(rule.formula?.expression ?? "")
+    const compact = expression.replace(/\s+/g, "")
+    const resolveToken = token => Object.prototype.hasOwnProperty.call(parameters, token)
+        ? parameters[token]
+        : Number(token)
+
+    let rawEvaluator = null
+    const floorLinearMatch = compact.match(new RegExp(`^max\\(floor\\(${variable}\\)-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM}$`))
+    if (floorLinearMatch) {
+        const [threshold, rate] = floorLinearMatch.slice(1).map(resolveToken)
+        if ([threshold, rate].every(Number.isFinite) && rate >= 0) {
+            rawEvaluator = x => Math.max(Math.floor(x) - threshold, 0) * rate
+        }
+    }
+    if (!rawEvaluator) {
+        const linearMatch = compact.match(new RegExp(`^max\\(${variable}-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM}$`))
+        if (linearMatch) {
+            const [threshold, rate] = linearMatch.slice(1).map(resolveToken)
+            if ([threshold, rate].every(Number.isFinite) && rate >= 0) {
+                rawEvaluator = x => Math.max(x - threshold, 0) * rate
+            }
+        }
+    }
+    if (!rawEvaluator) {
+        const clampFloorMatch = compact.match(new RegExp(`^clamp\\(max\\(floor\\(${variable}\\)-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`))
+        if (clampFloorMatch) {
+            const [threshold, rate, cap] = clampFloorMatch.slice(1).map(resolveToken)
+            if ([threshold, rate, cap].every(Number.isFinite) && rate >= 0 && cap >= 0) {
+                rawEvaluator = x => Math.max(0, Math.min(cap, Math.max(Math.floor(x) - threshold, 0) * rate))
+            }
+        }
+    }
+    if (!rawEvaluator) {
+        const clampLinearMatch = compact.match(new RegExp(`^clamp\\(max\\(${variable}-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`))
+        if (clampLinearMatch) {
+            const [threshold, rate, cap] = clampLinearMatch.slice(1).map(resolveToken)
+            if ([threshold, rate, cap].every(Number.isFinite) && rate >= 0 && cap >= 0) {
+                rawEvaluator = x => Math.max(0, Math.min(cap, Math.max(x - threshold, 0) * rate))
+            }
+        }
+    }
+    if (!rawEvaluator) return null
+    const wrapped = wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variable, parameters)
+    return wrapped ? rawMastery => wrapped(rawMastery) / 100 : null
+}
+
 // A deliberately small, monotone subset of the existing expression language.
 // Preserve the interpreter's operation order, including floor at FP boundaries.
 // Unsupported expressions must retain the ordinary calculator fallback.
@@ -112,7 +173,7 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
         const rounded = source.integer === true ? Math.round(input) : input
         return Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
     }
-    const sampleInputs = [0, 0.5, 1.2, 1.8, 2.5, 3.6, 50, 100, 110, 155, 200, 300]
+    const sampleInputs = [0, 0.5, 1.2, 1.8, 2.5, 3.6, 50, 100, 110, 149.9, 150, 150.4, 150.9, 151, 155, 200, 248.64, 300]
     for (const x of sampleInputs) {
         let expected
         try {
@@ -210,6 +271,54 @@ export function compileMonotonicOutOfCombatFormula(rule = {}) {
         const evaluate = wrapOutOfCombatFormulaEvaluator(
             rule,
             x => Math.max(x - threshold, 0),
+            expression,
+            variable,
+            parameters,
+        )
+        return evaluate ? { sourceStat, evaluate } : null
+    }
+
+    // Pattern: max(floor(x) - threshold, 0) * rate (e.g. Promeia core passive: anomalyMastery -> anomalyProficiency)
+    const floorLinearPattern = new RegExp(`^max\\(floor\\(${variable}\\)-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM}$`)
+    const floorLinearMatch = compact.match(floorLinearPattern)
+    if (floorLinearMatch) {
+        const [threshold, rate] = floorLinearMatch.slice(1).map(resolveToken)
+        if (![threshold, rate].every(Number.isFinite) || rate < 0) return null
+        const evaluate = wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(Math.floor(x) - threshold, 0) * rate,
+            expression,
+            variable,
+            parameters,
+        )
+        return evaluate ? { sourceStat, evaluate } : null
+    }
+
+    // Pattern: max(x - threshold, 0) * rate
+    const uncappedLinearPattern = new RegExp(`^max\\(${variable}-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM}$`)
+    const uncappedLinearMatch = compact.match(uncappedLinearPattern)
+    if (uncappedLinearMatch) {
+        const [threshold, rate] = uncappedLinearMatch.slice(1).map(resolveToken)
+        if (![threshold, rate].every(Number.isFinite) || rate < 0) return null
+        const evaluate = wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(x - threshold, 0) * rate,
+            expression,
+            variable,
+            parameters,
+        )
+        return evaluate ? { sourceStat, evaluate } : null
+    }
+
+    // Pattern: clamp(max(floor(x) - threshold, 0) * rate, 0, cap)
+    const clampFloorLinearPattern = new RegExp(`^clamp\\(max\\(floor\\(${variable}\\)-${FORMULA_ATOM},0\\)\\*${FORMULA_ATOM},0,${FORMULA_ATOM}\\)$`)
+    const clampFloorLinearMatch = compact.match(clampFloorLinearPattern)
+    if (clampFloorLinearMatch) {
+        const [threshold, rate, cap] = clampFloorLinearMatch.slice(1).map(resolveToken)
+        if (![threshold, rate, cap].every(Number.isFinite) || rate < 0 || cap < 0) return null
+        const evaluate = wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(0, Math.min(cap, Math.max(Math.floor(x) - threshold, 0) * rate)),
             expression,
             variable,
             parameters,

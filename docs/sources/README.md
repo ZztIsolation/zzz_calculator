@@ -35,6 +35,8 @@
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `nangongyu-nanoka-3.3.4+19304006.json` | 南宫羽 | Nanoka 角色 1511 | `3.3.4+19304006` | 2026-10-10 | 无 | [nangongyu](../characters/nangongyu.md) |
 | `nekomata-nanoka-3.3.12+19520738.json` | 猫又 | Nanoka 角色 1021 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [nekomata](../characters/nekomata.md) |
+| `promeia-official-1794576043.json` | 普罗米娅 | 官方百科词条 1926 | 修订 `1794576043` | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
+| `promeia-nanoka-3.4.json` | 普罗米娅 | Nanoka 角色 1541 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
 | `severian-nanoka-3.4.3+20291004.json` | 赛维里安·洛威尔 | Nanoka 角色 1631 | `3.4.3+20291004` | 2026-11-18 | 无 | [severian_lowell](../characters/severian_lowell.md) |
 | `severian-official-1794906819.json` | 赛维里安·洛威尔 | 官方百科词条 2217 | 修订 `1794906819` | 2026-11-18 | 无（原始响应） | [severian_lowell](../characters/severian_lowell.md) |
 | `severian-official-weapon-1794632419.json` | 禁罪囚笼（赛维里安专武） | 官方百科词条 2305 | 修订 `1794632419` | 2026-11-18 | 无（原始响应） | [severian_lowell](../characters/severian_lowell.md) |

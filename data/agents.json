@@ -17766,6 +17766,666 @@
           "modeled": true
         }
       ]
+    },
+    {
+      "id": "promeia",
+      "name": {
+        "zhCN": "普罗米娅"
+      },
+      "rarity": "S",
+      "attribute": "ice",
+      "specialty": "anomaly",
+      "attackTypes": [
+        "slash"
+      ],
+      "faction": "坎卜斯黑枝",
+      "images": {
+        "portrait": "/assets/agents/promeia.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/05/02/34600917/92e74d05f5a68b8a84b3d35bc79fca9e_1342197640853565616.png"
+      },
+      "level60": {
+        "hpBase": 7788,
+        "atkBase": 797,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 86,
+        "anomalyProficiency": 114,
+        "anomalyMastery": 112,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "盗火"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：盗火"
+          },
+          "levels": [
+            {
+              "level": 1,
+              "releaseFixedMultiplierPct": 330
+            },
+            {
+              "level": 2,
+              "releaseFixedMultiplierPct": 385
+            },
+            {
+              "level": 3,
+              "releaseFixedMultiplierPct": 435
+            },
+            {
+              "level": 4,
+              "releaseFixedMultiplierPct": 485
+            },
+            {
+              "level": 5,
+              "releaseFixedMultiplierPct": 535
+            },
+            {
+              "level": 6,
+              "releaseFixedMultiplierPct": 585
+            },
+            {
+              "level": 7,
+              "releaseFixedMultiplierPct": 635
+            }
+          ],
+          "defaultLevelAtCoreSkill": "F"
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1926/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1541.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：盗火"
+          },
+          "description": {
+            "zhCN": "核心被动：盗火\n若普罗米娅的初始异常掌控大于150点，每超过1点初始异常掌控会提升自身1.5点异常精通，提升0.35%全队造成的[异放]伤害；\n普罗米娅的不同攻击命中敌人时回复一定[寒蚀值]，队伍中角色触发[冻结]效果、[紊乱]效果、敌人被触发[乱流]效果、自身触发[强化特殊技：处刑式·匿影]时，额外回复5/5/5/10点[寒蚀值]，最多积累100点[寒蚀值]；\n队友触发[异放]效果命中敌人时，普罗米娅额外回复15点[寒蚀值]；\n若[寒蚀值]大于等于50点，则消耗50点[寒蚀值]，转化为1点[霜刑]，最多获得2点[霜刑]；\n进入战场时，普罗米娅获得2点[霜刑]；\n发动[强化特殊技：处刑式·绝裁]的终结一击命中处于冰属性异常状态、以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、风属性异常状态的敌人时，消耗1点[霜刑]触发1次[异放]效果，固定结算330%/385%/435%/485%/535%/585%/635%倍率的对应属性的属性异常伤害；\n普罗米娅触发[异放]效果命中敌人时额外回复100点喧响值，0.5秒内最多触发一次，发动[终结技：彻骨磔罚]时获得[寒誓]效果，拥有[寒誓]效果时，发动[强化特殊技：处刑式·绝裁]、[连携技：倒悬清算]、[终结技：彻骨磔罚]后点按或长按可消耗[寒誓]效果直接衔接[特殊技：处刑式·重霜]，[寒誓]效果最多获得1层。"
+          },
+          "effects": [
+            {
+              "id": "promeia-core-mastery-to-proficiency",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "anomalyProficiency",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "初始异常掌控"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "max(floor(x) - 150, 0) * 1.5",
+                "valueUnit": "storedValue"
+              }
+            },
+            {
+              "id": "promeia-core-mastery-to-release-dmg",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "初始异常掌控"
+                },
+                "variable": "x"
+              },
+              "formula": {
+                "expression": "max(floor(x) - 150, 0) * 0.35",
+                "valueUnit": "storedPercent"
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：饮冰"
+          },
+          "description": {
+            "zhCN": "额外能力：饮冰\n队伍中存在其他[异常]角色或[支援]角色时触发：\n发动[强化特殊技]时，普罗米娅的冰异常积蓄效率提升30%，持续30秒，重复触发时刷新持续时间；\n队伍中任意角色对敌人施加[霜寒]效果时，该效果的持续时间提升3秒；\n普罗米娅发动[强化特殊技]命中敌人时，敌人获得[有罪推定]状态，全队角色对[有罪推定]状态的敌人造成[异放]效果时无视40%防御力，[有罪推定]状态持续30秒，重复触发时刷新持续时间。"
+          },
+          "effects": [
+            {
+              "id": "promeia-additional-frostbite-duration-disorder",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffects": [
+                  "frozen"
+                ]
+              }
+            },
+            {
+              "id": "promeia-additional-frostbite-duration-turbulence",
+              "type": "fixed",
+              "stat": "anomalyDurationBonusSeconds",
+              "value": 3,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "turbulence",
+                "anomalyEffects": [
+                  "shatter"
+                ]
+              }
+            },
+            {
+              "id": "promeia-additional-presumption-of-guilt-def-ignore",
+              "type": "fixed",
+              "stat": "enemyDefIgnore",
+              "value": 40,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "condition": "发动强化特殊技命中敌人施加[有罪推定]，持续30秒，重复触发刷新持续时间",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "理想稚嫩"
+            },
+            "name": {
+              "zhCN": "影画一：理想稚嫩"
+            },
+            "description": {
+              "zhCN": "影画一：理想稚嫩\n普罗米娅发动[终结技：彻骨磔罚]时额外获得效果：[霜刑]不满时获得1点[霜刑]，该效果在发动[终结技：彻骨磔罚]后可触发一次；\n全队角色对[有罪推定]状态的敌人造成[异放]效果时额外无视20%防御力。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "promeia-c1-presumption-of-guilt-def-ignore",
+                "type": "fixed",
+                "stat": "enemyDefIgnore",
+                "value": 20,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "release"
+                },
+                "condition": "敌人处于[有罪推定]状态",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "信念飘摇"
+            },
+            "name": {
+              "zhCN": "影画二：信念飘摇"
+            },
+            "description": {
+              "zhCN": "影画二：信念飘摇\n普罗米娅的异常精通提升40点；\n消耗[霜刑]造成的[异放]效果的倍率提升120%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "promeia-c2-anomaly-proficiency",
+                "type": "fixed",
+                "stat": "anomalyProficiency",
+                "value": 40,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "故事未完待续"
+            },
+            "name": {
+              "zhCN": "影画六：故事未完待续"
+            },
+            "description": {
+              "zhCN": "影画六：故事未完待续\n普罗米娅消耗[霜刑]触发[异放]效果时，额外触发一次特殊的[异放]效果，固定结算200%倍率的对应属性的属性异常伤害，同时回复5点[寒蚀值]、100点喧响值，该效果每15秒最多触发一次；\n此外，普罗米娅造成的属性异常伤害、[紊乱]伤害无视敌人15%全属性伤害抗性。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "promeia-c6-anomaly-all-res-ignore",
+                "type": "fixed",
+                "stat": "allResIgnore",
+                "value": 15,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementTypes": [
+                    "attribute",
+                    "turbulence",
+                    "release"
+                  ]
+                }
+              },
+              {
+                "id": "promeia-c6-disorder-all-res-ignore",
+                "type": "fixed",
+                "stat": "allResIgnore",
+                "value": 15,
+                "mode": "flat",
+                "target": {
+                  "kind": "anomaly",
+                  "settlementType": "disorder"
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "理想稚嫩"
+          },
+          "description": {
+            "zhCN": "普罗米娅发动[终结技：彻骨磔罚]时额外获得效果：[霜刑]不满时获得1点[霜刑]，该效果在发动[终结技：彻骨磔罚]后可触发一次；全队角色对[有罪推定]状态的敌人造成[异放]效果时额外无视20%防御力。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "信念飘摇"
+          },
+          "description": {
+            "zhCN": "普罗米娅的异常精通提升40点；消耗[霜刑]造成的[异放]效果的倍率提升120%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "月光残忍"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技]技能等级+2\n技能等级输入是最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "冷酷罪名"
+          },
+          "description": {
+            "zhCN": "普罗米娅触发[异放]效果时，回复5点[寒蚀值]，0.5秒内最多触发一次。\n纯资源循环效果，不自动模拟。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "飞蛾将死"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技]技能等级+2\n技能等级输入是最终等级，不重复加级。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "故事未完待续"
+          },
+          "description": {
+            "zhCN": "普罗米娅消耗[霜刑]触发[异放]效果时，额外触发一次特殊的[异放]效果，固定结算200%倍率的对应属性的属性异常伤害，同时回复5点[寒蚀值]、100点喧响值，该效果每15秒最多触发一次；此外，普罗米娅造成的属性异常伤害、[紊乱]伤害无视敌人15%全属性伤害抗性。"
+          },
+          "modeled": true
+        }
+      ],
+      "anomalyReleaseProfiles": [
+        {
+          "id": "promeia_merciless_judgment_release",
+          "name": {
+            "zhCN": "处刑式·绝裁异放（消耗霜刑）"
+          },
+          "default": true,
+          "minimumCinemaLevel": 0,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "op": "add",
+            "label": {
+              "zhCN": "绝裁异放固定倍率"
+            },
+            "args": [
+              {
+                "kind": "coreSkillScaling",
+                "field": "releaseFixedMultiplierPct",
+                "unit": "percent",
+                "whiteBoxRole": "conversionSource",
+                "label": {
+                  "zhCN": "核心被动固定异放倍率"
+                }
+              },
+              {
+                "kind": "constant",
+                "value": 0,
+                "cinemaValues": [
+                  0,
+                  0,
+                  120,
+                  120,
+                  120,
+                  120,
+                  120
+                ],
+                "unit": "percent",
+                "label": {
+                  "zhCN": "影画二倍率提升"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "promeia_chain_release",
+          "name": {
+            "zhCN": "连携技：倒悬清算异放"
+          },
+          "default": false,
+          "minimumCinemaLevel": 0,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "kind": "constant",
+            "value": 100,
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "label": {
+              "zhCN": "连携技固定异放倍率"
+            }
+          }
+        },
+        {
+          "id": "promeia_ultimate_release",
+          "name": {
+            "zhCN": "终结技：彻骨磔罚异放"
+          },
+          "default": false,
+          "minimumCinemaLevel": 0,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "kind": "constant",
+            "value": 250,
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "label": {
+              "zhCN": "终结技固定异放倍率"
+            }
+          }
+        },
+        {
+          "id": "promeia_c6_extra_release",
+          "name": {
+            "zhCN": "影画六额外特殊异放"
+          },
+          "default": false,
+          "minimumCinemaLevel": 6,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "kind": "constant",
+            "value": 200,
+            "unit": "percent",
+            "whiteBoxRole": "conversionSource",
+            "label": {
+              "zhCN": "影画六固定异放倍率"
+            }
+          }
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "zzz_wiki_1906"
+        ],
+        "defaultTwoPieceSetIds": [
+          "phaethons_melody"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "anomalyProficiency",
+            "atkPct"
+          ],
+          "5": [
+            "iceDmg",
+            "atkPct",
+            "penRatio"
+          ],
+          "6": [
+            "anomalyMastery",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "anomalyProficiency",
+        "atkPct"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "anomalyProficiency",
+        "anomalyMastery"
+      ],
+      "hidden": false,
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1926/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1926",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1541.json",
+        "https://raw.githubusercontent.com/EnkaNetwork/API-docs/20f2a252183db70a06bcd4efe80e3ec1e4a45492/store/zzz/avatars.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1926",
+        "officialEntryVersion": "1794576043",
+        "sourceVersion": "3.4",
+        "sourceId": 1541,
+        "level60Stats": "官方百科 1926（修订 1794576043）、Nanoka 3.4（1541）与 Enka 1541 三源一致：60 级未计核心白值 HP 7788 / ATK 797 / DEF 612 / 冲击 86 / 精通 114 / 掌控 112；核心 A/C/E 各 +12 掌控、B/D/F 各 +25 攻击，满核心 F 攻击 872 / 掌控 148。",
+        "defaultObjective": "策略 A：省略管理员默认循环与技能组，工作台由 defaultReleaseDamageConfigForAgent 生成单次失衡自源碎冰异放（处刑式·绝裁，核心 F 0–1 影 635% / 2–6 影 755%）。",
+        "masteryPrecision": "按用户决定，核心被动初始异常掌控转模按向下取整 floor(初始异常掌控) 计算：max(floor(x) - 150, 0) * 1.5 异常精通与 max(floor(x) - 150, 0) * 0.35% 全队异放增伤。",
+        "acquiredAt": "2026-12-12",
+        "officialEntrySha256": "2c789e9c97c0ca3a778f6c408ba7b8e5fbc1c14020674cd8a3d00def6751af65",
+        "unsupportedMechanics": [
+          "寒蚀值积累与上限（100点）、50点寒蚀值转1点霜刑（上限2点）、进战2点霜刑及影画1/4/6的霜刑与寒蚀值回复循环",
+          "异放命中额外回复100点喧响值（0.5秒冷却）、终结技获得[寒誓]衔接重霜、[镣锁赦罪]自动极限闪避与[铁律]状态机",
+          "额外能力发动强化特殊技提升30%冰属性异常积蓄效率（30秒）",
+          "影画6每15秒额外触发一次200%特殊异放的自动冷却调度（通过独立异放方案 promeia_c6_extra_release 手动按次加入）"
+        ]
+      }
     }
   ]
 }
