@@ -171,6 +171,74 @@ export interface CaptureIntegrityInfo {
   missingCategories?: string[]
 }
 
+export interface CaptureCountsInfo {
+  driveDiscs: number
+  wEngines: number
+  agents: number
+}
+
+export interface CaptureDiagnosticTimelineEntry {
+  atMs: number
+  phase: string
+  packetCount: number
+  immediateTraffic: boolean
+  region: string
+  detail: string
+  kindKey: string
+}
+
+const MAX_DIAGNOSTIC_TIMELINE_ENTRIES = 10
+
+function normalizeCaptureCounts(raw: any): CaptureCountsInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const driveDiscs = Number(raw.driveDiscs ?? raw.drive_discs)
+  const wEngines = Number(raw.wEngines ?? raw.w_engines)
+  const agents = Number(raw.agents)
+  if (!Number.isFinite(driveDiscs) && !Number.isFinite(wEngines) && !Number.isFinite(agents)) {
+    return null
+  }
+  return {
+    driveDiscs: Number.isFinite(driveDiscs) ? Math.max(0, Math.floor(driveDiscs)) : 0,
+    wEngines: Number.isFinite(wEngines) ? Math.max(0, Math.floor(wEngines)) : 0,
+    agents: Number.isFinite(agents) ? Math.max(0, Math.floor(agents)) : 0,
+  }
+}
+
+function normalizeDetectedRegion(raw: unknown): string {
+  const text = String(raw ?? "").trim()
+  if (!text) return ""
+  const lower = text.toLowerCase()
+  if (lower === "auto" || lower === "unknown") return ""
+  return text
+}
+
+function classifyDiagnosticDetailKind(detail: string): string {
+  const trimmed = detail.trim()
+  if (!trimmed) return ""
+  if (/^Listening for login traffic \(\d+ packets\)$/i.test(trimmed)) {
+    return "listening_heartbeat"
+  }
+  if (/^Detected existing in-game session \(\d+ packets\); waiting for re-login$/i.test(trimmed)) {
+    return "in_town_heartbeat"
+  }
+  const capturingMatch = /^Capturing \(\d+ packets: (\d+) drive discs, (\d+) w-engines, (\d+) agents\)$/i.exec(trimmed)
+  if (capturingMatch) {
+    return `capturing_heartbeat:${capturingMatch[1]}/${capturingMatch[2]}/${capturingMatch[3]}`
+  }
+  return `detail:${trimmed.slice(0, 140)}`
+}
+
+function formatUtcOffsetLabel(date = new Date()): string {
+  const offsetMinutes = -date.getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? "+" : "-"
+  const abs = Math.abs(offsetMinutes)
+  const hours = Math.floor(abs / 60)
+  const mins = abs % 60
+  return mins > 0
+    ? `UTC${sign}${hours}:${String(mins).padStart(2, "0")}`
+    : `UTC${sign}${hours}`
+}
+
 function normalizeCaptureIntegrity(raw: any): CaptureIntegrityInfo | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   const missingCategories = Array.isArray(raw.missingCategories)
@@ -432,9 +500,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     manifestStatus: "unknown" as PacketCaptureManifestStatus,
     manifestStatusMessage: "",
     manifestHelperMinVersion: PACKET_CAPTURE_REQUIRED_HELPER_VERSION,
+    manifestSupportedGameVersion: "",
     isWindowsPlatform: detectWindowsPlatform(),
 
     taskId: "",
+    lastTaskId: "",
     externalCaptureTaskId: "",
     targetOwnerId: "",
     targetOwnerLabel: "",
@@ -447,9 +517,15 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     guidanceKind: "" as PacketCaptureGuidanceKind,
     packetCount: 0,
     listeningStartedAt: 0,
+    captureStartedAtMs: 0,
+    lastElapsedMs: 0,
     lastPhase: "",
     lastBackend: "",
+    detectedRegion: "",
+    lastCounts: null as CaptureCountsInfo | null,
+    initialEngineDetail: "",
     lastEngineDetail: "",
+    diagnosticTimeline: [] as CaptureDiagnosticTimelineEntry[],
 
     pendingSnapshot: null as any,
     pendingReceipt: null as PacketCaptureReceiptInput | null,
@@ -665,6 +741,10 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         if (minVersion) {
           this.manifestHelperMinVersion = minVersion
         }
+        const supportedGame = String(manifest?.supportedGameVersion ?? "").trim()
+        if (supportedGame) {
+          this.manifestSupportedGameVersion = supportedGame
+        }
         this.manifestLoaded = true
       } catch {
         this.manifestLoaded = true
@@ -764,6 +844,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         }
         if (activeTask && activeTask.taskId && isActivePhase && this.status === "ready") {
           this.taskId = String(activeTask.taskId)
+          this.lastTaskId = this.taskId
           this.externalCaptureTaskId = ""
           writeActiveOwnerClaim(this.taskId)
           this.mode = activeTask.mode === "live" ? "live" : "once"
@@ -772,9 +853,21 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           if (activeTask.backend) {
             this.lastBackend = String(activeTask.backend).trim()
           }
+          const syncedRegion = normalizeDetectedRegion(activeTask.region)
+          if (syncedRegion) {
+            this.detectedRegion = syncedRegion
+          }
+          const syncedCounts = normalizeCaptureCounts(activeTask.counts)
+          if (syncedCounts) {
+            this.lastCounts = syncedCounts
+          }
           const activePackets = Number(activeTask.packetCount)
           this.packetCount = Number.isFinite(activePackets) && activePackets >= 0 ? Math.floor(activePackets) : 0
-          this.listeningStartedAt = Date.now()
+          const nowMs = Date.now()
+          this.listeningStartedAt = nowMs
+          if (!this.captureStartedAtMs) {
+            this.captureStartedAtMs = nowMs
+          }
           if (!this.targetOwnerId) {
             const ownerId = String(accountStore.currentOwnerId ?? "default")
             this.targetOwnerId = ownerId
@@ -782,8 +875,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           }
           const activeMessage = String(activeTask.message ?? activeTask.detail ?? "").trim()
           if (activeMessage) {
+            if (!this.initialEngineDetail) {
+              this.initialEngineDetail = activeMessage
+            }
             this.lastEngineDetail = activeMessage
           }
+          this.recordDiagnosticMilestone({
+            phase: activePhase,
+            packetCount: this.packetCount,
+            immediateTraffic: this.immediateTraffic,
+            region: this.detectedRegion,
+            detail: activeMessage,
+          })
           if (activePhase === "preparing") {
             this.setStatus("starting")
             this.armFallbackTimeoutTimer()
@@ -1113,9 +1216,16 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.receivedFirstList = false
       this.guidanceKind = ""
       this.packetCount = 0
+      this.lastTaskId = ""
       this.lastPhase = "preparing"
+      this.detectedRegion = ""
+      this.lastCounts = null
+      this.initialEngineDetail = ""
       this.lastEngineDetail = ""
-      this.listeningStartedAt = Date.now()
+      this.diagnosticTimeline = []
+      this.lastElapsedMs = 0
+      this.captureStartedAtMs = Date.now()
+      this.listeningStartedAt = this.captureStartedAtMs
       this.lastSnapshotSeq = 0
       this.targetOwnerManuallySelected = false
       this.statusMessage = "正在启动抓包，请在弹出的授权窗口中点「是」…"
@@ -1174,16 +1284,35 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           region: this.region,
         })
         this.taskId = String(started?.taskId ?? `capture-${Date.now()}`)
+        this.lastTaskId = this.taskId
         this.externalCaptureTaskId = ""
         writeActiveOwnerClaim(this.taskId)
         this.immediateTraffic = Boolean(started?.immediateTraffic)
         const startedPhase = String(started?.phase ?? started?.state ?? "").trim()
         this.lastPhase = startedPhase || "waiting_login"
-        this.listeningStartedAt = Date.now()
+        const startedAtMs = Date.now()
+        this.listeningStartedAt = startedAtMs
+        this.captureStartedAtMs = startedAtMs
+        const startedRegion = normalizeDetectedRegion(started?.region)
+        if (startedRegion) {
+          this.detectedRegion = startedRegion
+        }
+        const startedCounts = normalizeCaptureCounts(started?.counts)
+        if (startedCounts) {
+          this.lastCounts = startedCounts
+        }
         const startedMessage = String(started?.message ?? started?.detail ?? "").trim()
         if (startedMessage) {
+          this.initialEngineDetail = startedMessage
           this.lastEngineDetail = startedMessage
         }
+        this.recordDiagnosticMilestone({
+          phase: this.lastPhase,
+          packetCount: this.packetCount,
+          immediateTraffic: this.immediateTraffic,
+          region: this.detectedRegion,
+          detail: startedMessage,
+        })
         if (startedPhase === "preparing") {
           this.setStatus("starting")
           this.armFallbackTimeoutTimer()
@@ -1267,6 +1396,17 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       if (Number.isFinite(nextPacketCount) && nextPacketCount >= 0) {
         this.packetCount = Math.floor(nextPacketCount)
       }
+      if (eventTaskId) {
+        this.lastTaskId = eventTaskId
+      }
+      const nextRegion = normalizeDetectedRegion(data?.region)
+      if (nextRegion) {
+        this.detectedRegion = nextRegion
+      }
+      const nextCounts = normalizeCaptureCounts(data?.counts)
+      if (nextCounts) {
+        this.lastCounts = nextCounts
+      }
       const nextIntegrity = normalizeCaptureIntegrity(data?.integrity)
       if (nextIntegrity) {
         this.lastIntegrity = nextIntegrity
@@ -1307,8 +1447,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
 
       const statusText = String(data?.message ?? data?.detail ?? "").trim()
       if (statusText) {
+        if (!this.initialEngineDetail) {
+          this.initialEngineDetail = statusText
+        }
         this.lastEngineDetail = statusText
       }
+      this.recordDiagnosticMilestone({
+        phase: nextPhase || this.lastPhase || this.status,
+        packetCount: this.packetCount,
+        immediateTraffic: this.immediateTraffic,
+        region: this.detectedRegion,
+        detail: statusText,
+      })
       if (hasChineseText(statusText)) {
         this.statusMessage = statusText
       } else {
@@ -1334,9 +1484,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       clearGuidanceTimer()
       clearFallbackTimeoutTimer()
       clearActiveOwnerClaim(this.taskId || eventTaskId)
+      if (eventTaskId) {
+        this.lastTaskId = eventTaskId
+      }
       this.guidanceKind = ""
       this.taskId = ""
-      this.listeningStartedAt = 0
       this.applyCaptureFailure(error, { phase: "capture" })
     },
     handleBridgeDisconnect(error: any = {}) {
@@ -1354,9 +1506,53 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.setStatus("idle")
       }
     },
+    recordDiagnosticMilestone(entry: {
+      phase: string
+      packetCount: number
+      immediateTraffic: boolean
+      region: string
+      detail: string
+    }) {
+      const nowMs = Date.now()
+      const baseMs = this.captureStartedAtMs || this.listeningStartedAt || nowMs
+      if (!this.captureStartedAtMs) {
+        this.captureStartedAtMs = baseMs
+      }
+      const cleanPhase = String(entry.phase ?? "").trim() || this.status
+      const cleanDetail = String(entry.detail ?? "").trim()
+      const cleanRegion = String(entry.region ?? "").trim()
+      const detailKind = classifyDiagnosticDetailKind(cleanDetail)
+      const kindKey = `${cleanPhase}|${entry.immediateTraffic ? "1" : "0"}|${cleanRegion}|${detailKind}`
+      const nextItem: CaptureDiagnosticTimelineEntry = {
+        atMs: Math.max(0, nowMs - baseMs),
+        phase: cleanPhase,
+        packetCount: entry.packetCount,
+        immediateTraffic: entry.immediateTraffic,
+        region: cleanRegion,
+        detail: cleanDetail,
+        kindKey,
+      }
+      const last = this.diagnosticTimeline[this.diagnosticTimeline.length - 1]
+      if (last && last.kindKey === kindKey) {
+        this.diagnosticTimeline[this.diagnosticTimeline.length - 1] = nextItem
+        return
+      }
+      this.diagnosticTimeline.push(nextItem)
+      if (this.diagnosticTimeline.length > MAX_DIAGNOSTIC_TIMELINE_ENTRIES) {
+        // Keep the initial entry (often carries PktMon backend/sources summary) plus the newest entries.
+        this.diagnosticTimeline = [
+          this.diagnosticTimeline[0],
+          ...this.diagnosticTimeline.slice(-(MAX_DIAGNOSTIC_TIMELINE_ENTRIES - 1)),
+        ]
+      }
+    },
     applyCaptureFailure(error: unknown, fallback: { phase?: "connect" | "helper" | "prepare" | "capture" | "import"; code?: string } = {}) {
       clearGuidanceTimer()
       clearFallbackTimeoutTimer()
+      const startedRef = this.captureStartedAtMs || this.listeningStartedAt
+      if (startedRef > 0) {
+        this.lastElapsedMs = Math.max(this.lastElapsedMs, Date.now() - startedRef)
+      }
       this.guidanceKind = ""
       this.listeningStartedAt = 0
       this.previewError = null
@@ -1366,6 +1562,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       })
       this.failure = normalized
       this.statusMessage = normalized.message
+      const errorDetail = typeof normalized.details?.rawMessage === "string" && normalized.details.rawMessage.trim()
+        ? normalized.details.rawMessage.trim()
+        : normalized.code
+      if (this.captureStartedAtMs > 0 || this.diagnosticTimeline.length > 0) {
+        this.recordDiagnosticMilestone({
+          phase: this.lastPhase || "error",
+          packetCount: this.packetCount,
+          immediateTraffic: this.immediateTraffic,
+          region: this.detectedRegion,
+          detail: `${normalized.code}: ${errorDetail}`,
+        })
+      }
       this.setStatus("error")
       return normalized
     },
@@ -1374,6 +1582,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       if (this.status === "done" || this.status === "error") {
         clearActiveOwnerClaim(this.taskId || this.pendingReceipt?.captureTaskId || "")
         this.taskId = ""
+        this.lastTaskId = ""
         this.pendingSnapshot = null
         this.pendingReceipt = null
         this.pendingIntegrity = null
@@ -1385,7 +1594,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.targetOwnerManuallySelected = false
         this.failure = null
         this.statusMessage = ""
+        this.detectedRegion = ""
+        this.lastCounts = null
+        this.initialEngineDetail = ""
         this.lastEngineDetail = ""
+        this.diagnosticTimeline = []
+        this.captureStartedAtMs = 0
+        this.lastElapsedMs = 0
         this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
       }
     },
@@ -1393,6 +1608,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       if (this.isActive) return
       clearActiveOwnerClaim(this.taskId || this.pendingReceipt?.captureTaskId || "")
       this.taskId = ""
+      this.lastTaskId = ""
       this.pendingSnapshot = null
       this.pendingReceipt = null
       this.pendingIntegrity = null
@@ -1405,13 +1621,25 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.lastImportSummary = null
       this.failure = null
       this.statusMessage = ""
+      this.detectedRegion = ""
+      this.lastCounts = null
+      this.initialEngineDetail = ""
       this.lastEngineDetail = ""
+      this.diagnosticTimeline = []
+      this.captureStartedAtMs = 0
+      this.lastElapsedMs = 0
       this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
     },
     buildDiagnosticSummary(): string {
+      const now = new Date()
       const engineVer = String(
         this.captureState?.engineVersion
         ?? this.captureState?.installedVersion
+        ?? "",
+      ).trim()
+      const supportedGameVer = String(
+        this.captureState?.supportedGameVersion
+        ?? this.manifestSupportedGameVersion
         ?? "",
       ).trim()
       const windowsBuild = Number(this.captureState?.windowsBuild ?? 0)
@@ -1420,18 +1648,44 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         || this.captureState?.activeTask?.backend
         || "",
       ).trim()
+      const activeOrLastTaskId = String(
+        this.taskId
+        || this.lastTaskId
+        || this.failure?.details?.taskId
+        || this.captureState?.activeTask?.taskId
+        || "",
+      ).trim()
+      const detectedRegion = this.detectedRegion
+        || normalizeDetectedRegion(this.captureState?.activeTask?.region)
+      const elapsedMs = this.listeningStartedAt > 0
+        ? Math.max(0, now.getTime() - (this.captureStartedAtMs || this.listeningStartedAt))
+        : this.lastElapsedMs
+      const counts = this.lastCounts ?? normalizeCaptureCounts(this.captureState?.activeTask?.counts)
+      const manifestParts = [`清单状态: ${this.manifestStatus}`]
+      if (supportedGameVer) {
+        manifestParts.push(`适配游戏: ${supportedGameVer}`)
+      }
       const lines = [
         "ZZZ Calculator 抓包诊断信息",
-        `时间: ${new Date().toISOString()}`,
+        `时间: ${now.toISOString()} (${formatUtcOffsetLabel(now)})`,
         `助手版本: ${this.helperVersion || "未连接"} (协议 v${this.protocolVersion || 0})`,
-        `抓包组件: ${engineVer || "未安装"} (清单状态: ${this.manifestStatus})`,
+        `抓包组件: ${engineVer || "未安装"} (${manifestParts.join(", ")})`,
         ...(Number.isFinite(windowsBuild) && windowsBuild > 0 ? [`系统版本: Windows Build ${windowsBuild}`] : []),
         ...(backend ? [`抓包后端: ${backend}`] : []),
         `当前状态: ${this.status}${this.lastPhase ? ` / ${this.lastPhase}` : ""}`,
+        `任务信息: taskId=${activeOrLastTaskId || "无"}, mode=${this.mode}, 请求区服=${this.region || "auto"}, 识别区服=${detectedRegion || "未识别"}${elapsedMs > 0 ? `, 耗时=${(elapsedMs / 1000).toFixed(1)}s` : ""}`,
         `流量状态: immediateTraffic=${this.immediateTraffic ? "是" : "否"}, packetCount=${this.packetCount}`,
       ]
+      if (counts) {
+        lines.push(`已解析计数: 驱动盘=${counts.driveDiscs}, 音擎=${counts.wEngines}, 角色=${counts.agents}`)
+      } else if (activeOrLastTaskId || this.packetCount > 0) {
+        lines.push("已解析计数: 驱动盘=0, 音擎=0, 角色=0")
+      }
       if (this.externalCaptureTaskId) {
         lines.push(`外部标签页任务: ${this.externalCaptureTaskId}`)
+      }
+      if (this.initialEngineDetail && this.initialEngineDetail !== this.lastEngineDetail) {
+        lines.push(`初始抓包环境: ${this.initialEngineDetail}`)
       }
       if (this.lastEngineDetail) {
         lines.push(`引擎状态详情: ${this.lastEngineDetail}`)
@@ -1453,6 +1707,15 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           : ""
         if (rawMessage) {
           lines.push(`原始详情: ${rawMessage}`)
+        }
+      }
+      if (this.diagnosticTimeline.length > 0) {
+        lines.push("状态轨迹:")
+        for (const item of this.diagnosticTimeline) {
+          const sec = (item.atMs / 1000).toFixed(1)
+          const regionTag = item.region ? ` region=${item.region}` : ""
+          const detailTag = item.detail ? ` | ${item.detail}` : ""
+          lines.push(`  +${sec}s [${item.phase}] pkt=${item.packetCount}${regionTag}${detailTag}`)
         }
       }
       return lines.join("\n")
@@ -1481,6 +1744,22 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       }
 
       this.receivedFirstList = true
+      if (eventTaskId) {
+        this.lastTaskId = eventTaskId
+      }
+      const snapshotRegion = normalizeDetectedRegion(event?.region ?? rawSnapshot?.account?.server)
+      if (snapshotRegion) {
+        this.detectedRegion = snapshotRegion
+      }
+      const snapshotCounts = normalizeCaptureCounts(event?.counts) ?? {
+        driveDiscs: Array.isArray(rawSnapshot?.driveDiscs) ? rawSnapshot.driveDiscs.length : 0,
+        wEngines: Array.isArray(rawSnapshot?.wEngines) ? rawSnapshot.wEngines.length : 0,
+        agents: Array.isArray(rawSnapshot?.agents) ? rawSnapshot.agents.length : 0,
+      }
+      this.lastCounts = snapshotCounts
+      if (this.captureStartedAtMs > 0 || this.listeningStartedAt > 0) {
+        this.lastElapsedMs = Math.max(this.lastElapsedMs, Date.now() - (this.captureStartedAtMs || this.listeningStartedAt))
+      }
       clearGuidanceTimer()
       clearFallbackTimeoutTimer()
       this.guidanceKind = ""
