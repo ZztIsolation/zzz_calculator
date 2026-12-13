@@ -27,7 +27,6 @@ const percentStats = new Set([
   "electricDmg",
   "etherDmg",
   "windDmg",
-  "energyRegen",
 ])
 
 const baseKeys = [
@@ -39,6 +38,7 @@ const baseKeys = [
   "impact",
   "anomalyProficiency",
   "anomalyMastery",
+  "energyRegen",
   "penFlat",
   "penRatio",
   "dmgBonus",
@@ -61,6 +61,9 @@ const importantStatKeys = computed(() => new Set(
 function formatPanelValue(key: string, value: number): string {
   if (key === "anomalyMastery") {
     return formatNumber(Math.trunc(value), 0)
+  }
+  if (key === "energyRegen") {
+    return formatNumber(value, 2)
   }
   if (key === "lacerationDmg") {
     return formatPercent(value)

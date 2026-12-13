@@ -1,8 +1,18 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-12；基准提交：`fd9d0f88f1ac2c487779a96fe7e63ccd393239fb`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-13；基准提交：`fd9d0f88f1ac2c487779a96fe7e63ccd393239fb`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-13 — 核对并修订猫又（`nekomata`）机制、默认方案、驱动盘推荐并开放可见
+
+- 问题：猫又此前标记为 `hidden: true`，其 P1–P6 默认循环遗漏核心潜能招式「闪避反击：绒爪穿刺」，额外能力「猫步秀」默认关闭，推荐驱动盘包含无正式追加攻击标签的「如影相随」，`cinemaBuffs` 含 2/3/5 影空条目且缺少 `cinemaDescriptions`，`nekomata-meatball-potential-crit-dmg` 的 `minPotentialLevel` 设为 `1`（导致 P1 展示 `+0%` 规则），原版普攻期望组含浮点长小数 `1.6666666666666665`，且尚未对照官方百科词条 `378` 完成最终核实。
+- 变化：
+  - **官方来源与实机机制核实**：抓取并保存[官方百科词条 378 快照](sources/nekomata-official-1785926798.json)（修订 `1785926798`，SHA-256 `46a6d74836ee4c09a83bdacb8c3a93d6fce6c7a578ce82337b6e248b07e58622`）并与 Nanoka `3.4`（与 `3.3.12` 字节级一致）交叉验证全部面板、33 行 × 1–16 级技能倍率与潜能 2–6 暴伤（0 误差）；拆帧核实官方百科词条 378 的「普通攻击：猫猫爪刺（招式强化）」与「普通攻击：赤色之刃（招式强化）」实机演示动画并对照官方日语文本（`斬撃を3回放つ`），确认“重复攻击三次”为**总计 3 次**来回穿刺斩击，同时确认「超凶爪印」不含正式 `[追加攻击]` 标签。
+  - **角色数据与默认配置修订（[data/agents.json](../data/agents.json)）**：开放猫又可见（`hidden: false`）；潜能 P1–P6 默认方案补入 **2 次**「闪避反击：绒爪穿刺」（对应单失衡窗口呼噜能量收支），方案名称统一为 `0影原版失衡：1大2强化技3套普攻` 与 `0影潜能失衡：1大2绒爪穿刺2强化技3套普攻＋10爪印`；默认启用额外能力「猫步秀」（`defaultChecked: true`）；推荐驱动盘移除如影相随，改为「啄木鸟电音、獠牙重金属、激素朋克、河豚电音」并补齐 4 件套运行时默认快照；`cinemaBuffs` 精简为仅含建模数值效果的 1/4/6 影并补齐 1–6 影 `cinemaDescriptions`；将 `nekomata-meatball-potential-crit-dmg` 的 `minPotentialLevel` 修正为 `2`；将 `basic_expected` 技能组改为全整数三套普攻（`hit_1`–`hit_4` 各 3 次、`hit_5` 合计 5 次，原版默认引用 `count: 1`），彻底消除无限小数展示。
+  - **回归测试与文档**：同步清理 [data/agent_skills.json](../data/agent_skills.json) 中猫又招式描述残留的 `[Icon_*]` 与 `[状态]`（修正为 `[呼噜能量]`）占位符并更新来源元数据至官方百科 `378` / Nanoka `3.4`；在 [tests/pr81-characters.test.js](../tests/pr81-characters.test.js) 与 [tests/fixtures/pr81-characters.js](../tests/fixtures/pr81-characters.js) 切换猫又夹具至啄木鸟电音并新增猫又 C0 P6 全默认循环独立手算公式、P0/P1/P2/P6 潜能与猫步秀定向覆盖、C1/C4/C6 独立算例、无占位符与全整数次数、无空影画及 Enka `1021` 正常导入断言，同步更新 [webapp/src/stores/pr81-characters.test.ts](../webapp/src/stores/pr81-characters.test.ts)、[docs/characters/nekomata.md](characters/nekomata.md)、[docs/characters/README.md](characters/README.md)、[docs/sources/README.md](sources/README.md) 与 [docs/character-modeling-handbook.md](character-modeling-handbook.md)。
+- 关键边界：呼噜能量动态收支、动作时长、二影能量获得效率、失衡生成与自动强击积蓄仍属未建模范围；猫又推荐盘默认满层/满覆盖假设不替代队伍实战验证。
+- 验证：本地运行 `test:pr81-characters`、`test:maintenance-validation`、`test:default-calculation-config`、`test:calculation-skill-groups`、`test:enka-import`、`test:game-id-mapping`、`test:repository-integrity`、`test:skill-targets`、`test:catalog-loader`、`test:account-snapshot-import`、`test:damage-whitebox`、`test:maintenance-api`、`test:optimizer`、`test:webapp`（85 文件 / 1158 用例）与 `npm run build:webapp`，并核验 `127.0.0.1:8787` 实机接口返回；均为本地验证，不代表远端 CI 或生产验收。
 
 ## 2026-12-12 — 新增月城柳（`tsukishiro_yanagi`）全量建模与通用极性紊乱扩展
 

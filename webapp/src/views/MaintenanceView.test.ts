@@ -1175,7 +1175,7 @@ describe("MaintenanceView structured editor", () => {
       .map((item: any) => item.attributes("value"))
 
     expect(values()).toEqual([
-      "hp", "atk", "def", "critRate", "critDmg", "impact", "anomalyProficiency", "anomalyMastery", "penFlat", "penRatio", "dmgBonus",
+      "hp", "atk", "def", "critRate", "critDmg", "impact", "anomalyProficiency", "anomalyMastery", "energyRegen", "penFlat", "penRatio", "dmgBonus",
     ])
 
     await field(wrapper, "特性").find("select").setValue("rupture")

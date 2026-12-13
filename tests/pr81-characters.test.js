@@ -40,12 +40,12 @@ for (const [index, id] of characterIds.entries()) {
     }
     assert.equal(AGENT_ID_OVERRIDES[["1021", "1201", "1321"][index]], id)
     assert.equal(catalog.wEnginesMap.get(input(id).wEngineId).relatedAgentId, id)
-    if (id === "evelyn_chevalier") {
-        assert.equal(agent.hidden, false, "Evelyn remains visible on the workbench")
-        assert.ok(catalog.displayAgents.some(item => item.id === id))
-    } else {
+    if (id === "asaba_harumasa") {
         assert.equal(agent.hidden, true, `${id} stays in the catalog but is hidden from the workbench until review finishes`)
         assert.equal(catalog.displayAgents.some(item => item.id === id), false)
+    } else {
+        assert.equal(agent.hidden, false, `${id} remains visible on the workbench`)
+        assert.ok(catalog.displayAgents.some(item => item.id === id))
     }
 }
 
@@ -60,35 +60,101 @@ const imported = mapShowcaseToCatalog(parseEnkaShowcase({ PlayerInfo: { Showcase
         SkillLevelList: [0, 1, 2, 3, 6].map(Index => ({ Index, Level: 12 })),
         Weapon: { Id: [14102, 14120, 14132][i], Level: 60, UpgradeLevel: 1 }, EquippedList: [] })),
 } } }), catalog, mapping, { uid: "100000001" })
-assert.deepEqual(imported.skippedAgents.map(item => item.enkaId), ["1021", "1201"])
+assert.deepEqual(imported.skippedAgents.map(item => item.enkaId), ["1201"])
 assert.ok(imported.skippedAgents.every(item => item.reason === "Calculator 当前目录未开放"))
-assert.deepEqual(imported.mappedAgents.map(a => a.agentId), ["evelyn_chevalier"])
-assert.deepEqual(imported.mappedAgents.map(a => a.wEngine.id), ["zzz_wiki_1159"])
+assert.deepEqual(imported.mappedAgents.map(a => a.agentId), ["nekomata", "evelyn_chevalier"])
+assert.deepEqual(imported.mappedAgents.map(a => a.wEngine.id), ["zzz_wiki_224", "zzz_wiki_1159"])
 assert.ok(imported.mappedAgents.every(a => a.coreSkillLevel === "F" && a.skillLevels.chain === 12))
 
-// Explicit default events and independent multiplier sums preserve the author's
-// scope, including original fifth-hit expectation and potential claw count.
+// Explicit default events, integer counts, buff boundaries, and independent
+// arithmetic proofs for Nekomata across P0, P1, P6, and C1/C4/C6.
+const nekomata = catalog.agentsMap.get("nekomata")
+const nekomataSkill = catalog.agentSkillsMap.get("nekomata")
+assert.equal(/\[Icon_|\[状态\]/.test(JSON.stringify(nekomataSkill)), false, "Nekomata skill descriptions contain no raw icon/state placeholders")
+assert.equal(nekomata.combatBuffs.additionalAbility.defaultChecked, true, "Nekomata Catwalk enabled by default")
+assert.deepEqual(nekomata.combatBuffs.cinemaBuffs.map(b => b.cinemaLevel), [1, 4, 6], "only modeled Nekomata cinemas in cinemaBuffs")
+assert.deepEqual(nekomata.cinemaDescriptions.map(d => [d.cinemaLevel, d.modeled]),
+    [[1, true], [2, false], [3, false], [4, true], [5, false], [6, true]], "full 1-6 Nekomata cinemaDescriptions")
+assert.deepEqual(nekomata.preferredDriveDiscs.defaultSetIds,
+    ["woodpecker_electro", "fanged_metal", "hormone_punk", "puffer_electro"], "updated Nekomata disc candidates without Shadow Harmony")
+for (const group of nekomata.skillGroups) {
+    assert.ok(group.events.every(ev => Number.isInteger(ev.count)), `Nekomata skill group ${group.id} uses integer counts`)
+}
 for (const potential of [0, 1, 6]) {
     const request = input("nekomata", potential)
     const events = request.damage.events
     const count = (move, row) => events.filter(e => e.skillRef?.moveId === move && (!row || e.skillRef.rowId === row)).reduce((n, e) => n + e.count, 0)
-    approx(count("basic_claw", "hit_5"), potential ? 9 : 5, "Nekomata fifth hits")
+    assert.ok(events.every(ev => Number.isInteger(ev.count)), `Nekomata P${potential} expanded events use integer counts`)
+    assert.equal(count("basic_claw", "hit_5"), potential ? 9 : 5, "Nekomata fifth hits")
+    assert.equal(count("potential_dodge_counter"), potential ? 2 : 0, "Nekomata Fluffy Piercing Claw count")
     assert.equal(count("claw_mark"), potential ? 10 : 0)
     assert.equal(count("ex_ambush"), 2)
     assert.equal(count("ultimate_claw"), 1)
 }
 const claw = event("nekomata", "core_skill", "claw_mark")
 const claw0 = calculateEvent("nekomata", 0, claw)
+const claw1 = calculateEvent("nekomata", 1, claw)
+const claw2 = calculateEvent("nekomata", 2, claw)
 const claw6 = calculateEvent("nekomata", 6, claw)
+approx(claw1.inCombat.panel.critDmg, claw0.inCombat.panel.critDmg, "P1 does not grant Meatball CRIT DMG yet")
+assert.equal(
+    claw1.inCombat.appliedEffects?.some?.(item => item.id === "nekomata-meatball-potential-crit-dmg") ?? false,
+    false,
+    "P1 filters out P2+ Meatball CRIT DMG rule",
+)
+approx(claw2.inCombat.panel.critDmg - claw0.inCombat.panel.critDmg, 0.2, "P2 meatball CRIT DMG")
 approx(claw6.inCombat.panel.critDmg - claw0.inCombat.panel.critDmg, 0.6, "P6 meatball CRIT DMG")
 approx(claw6.damage.events[0].multipliers.skill, 0.3, "claw fixed 30% multiplier")
 const shadowDiscs = [1, 2].map(slot => ({ slot, setId: "shadow_harmony", mainStat: { stat: "hpFlat", value: 0 } }))
 approx(calculateEvent("nekomata", 6, claw, { driveDiscs: shadowDiscs }).damage.totalFinalDamage,
-    claw6.damage.totalFinalDamage, "unconfirmed claw follow-up classification is excluded")
+    claw6.damage.totalFinalDamage, "claw without followUp tag does not receive Shadow Harmony 2pc")
 const dash = event("nekomata", "dodge", "dash_attack")
 const dashBase = calculateEvent("nekomata", 6, dash)
 const dashSet = calculateEvent("nekomata", 6, dash, { driveDiscs: shadowDiscs })
 approx(dashSet.damage.events[0].multipliers.directDamageBonus - dashBase.damage.events[0].multipliers.directDamageBonus, .15, "Shadow Harmony dash bonus")
+
+// Independent Nekomata P6 C0 default rotation arithmetic (no discs, R1 Steel Cushion, Core F, Lv12, Catwalk enabled)
+{
+    const nkP6 = calculateInCombatPanel(catalog, input("nekomata", 6))
+    const baseAtk = 835 + 75 + 684
+    const critMult = 1 + (0.05 + 0.144 + 0.24) * (0.5 + 0.6)
+    const defMult = 794 / (794 + 953)
+    const stunMult = 1.5
+    const baseDmgMult = 1 + 0.6 + 0.2 + 0.25
+    const catwalkDmgMult = baseDmgMult + 0.7 // 2 stacks * 35% * 100% on EX & Dodge Counter
+    const basicSetMult = 1.113 + 1.253 + 1.464 + 3.407 + 3 * 2.479
+    const expectedTotal = baseAtk * critMult * defMult * stunMult * (
+        (31.43 + 3 * basicSetMult + 10 * 0.3) * baseDmgMult
+        + (2 * 25.278 + 2 * 10.798) * catwalkDmgMult
+    )
+    approx(nkP6.damage.totalFinalDamage, expectedTotal, "independent Nekomata C0 P6 default rotation formula")
+
+    // Verify P0 Catwalk: 2 stacks * 35% * 50% coverage = +35% on EX only, +0% on Dodge Counter
+    const exEv = event("nekomata", "special", "ex_ambush")
+    const pdcEv = event("nekomata", "dodge", "potential_dodge_counter")
+    const exP0 = calculateEvent("nekomata", 0, exEv)
+    const pdcP0 = calculateEvent("nekomata", 0, pdcEv)
+    const pdcP6 = calculateEvent("nekomata", 6, pdcEv)
+    approx(exP0.damage.events[0].multipliers.directDamageBonus, 0.35, "P0 Catwalk 50% coverage on EX")
+    approx(pdcP0.damage.events[0].multipliers.directDamageBonus, 0, "P0 Catwalk excludes Dodge Counter")
+    approx(pdcP6.damage.events[0].multipliers.directDamageBonus, 0.7, "P1+ Catwalk 100% coverage on Fluffy Piercing Claw")
+
+    // Verify C1 (+16% phys RES ignore), C4 (+14% CR), C6 (+54% CD) independent formula on Fluffy Piercing Claw
+    const reqC6 = input("nekomata", 6)
+    const resC6 = calculateEvent("nekomata", 6, pdcEv, {
+        cinemaLevel: 6,
+        combatBuffs: {
+            activeBuffIds: [
+                ...reqC6.combatBuffs.activeBuffIds,
+                "agent:nekomata.cinema.1",
+                "agent:nekomata.cinema.4",
+                "agent:nekomata.cinema.6",
+            ],
+        },
+    })
+    const expectedPdcC6 = baseAtk * 25.278 * (1 + (0.434 + 0.14) * (1.1 + 0.54)) * catwalkDmgMult * defMult * 1.16 * stunMult
+    approx(resC6.damage.totalFinalDamage, expectedPdcC6, "independent Nekomata C6 P6 Fluffy Piercing Claw formula")
+}
 
 for (const potential of [0, 1, 6]) {
     const result = calculateInCombatPanel(catalog, input("asaba_harumasa", potential))
@@ -142,7 +208,7 @@ for (const id of characterIds) for (const critRate of [0, 11.59, 11.6, 11.61, 50
 // Exhaustive ordinary-calculator oracle (64 combinations), not an alternate
 // optimizer kernel. Also cover fewer than 10 legal builds and Node workers.
 for (const id of characterIds) for (const variants of [1, 2]) {
-    const store = characterStore(variants), request = input(id)
+    const request = input(id), store = characterStore(variants, request.settings.fourPieceSetId)
     const buckets = Array.from({ length: 6 }, (_, i) => store.driveDiscs.filter(d => d.partition === i + 1))
     const oracle = []
     function enumerate(discs) {

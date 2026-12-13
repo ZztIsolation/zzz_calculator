@@ -135,7 +135,7 @@ function importantSubStatOptions() {
 }
 
 const PANEL_STAT_KEYS = [
-  "hp", "atk", "def", "critRate", "critDmg", "impact", "anomalyProficiency", "anomalyMastery", "penFlat", "penRatio", "dmgBonus",
+  "hp", "atk", "def", "critRate", "critDmg", "impact", "anomalyProficiency", "anomalyMastery", "energyRegen", "penFlat", "penRatio", "dmgBonus",
 ]
 
 function importantPanelStatOptions() {

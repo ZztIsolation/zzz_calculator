@@ -601,7 +601,7 @@ assertInvalid("agents", {
 }, "importantSubStats[0]", "必须是非空属性标识")
 assertValid("agents", {
     ...validAgent,
-    importantPanelStats: ["atk", "critRate", "critDmg", "penFlat", "sheerForce", "lacerationDmg"],
+    importantPanelStats: ["atk", "critRate", "critDmg", "energyRegen", "penFlat", "sheerForce", "lacerationDmg"],
 })
 assertValid("agents", { ...validAgent, importantPanelStats: [] })
 const cleanedImportantPanelStats = cleanMaintenanceItem("agents", {

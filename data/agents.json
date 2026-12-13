@@ -8238,7 +8238,8 @@
       ],
       "importantPanelStats": [
         "atk",
-        "anomalyProficiency"
+        "anomalyProficiency",
+        "energyRegen"
       ]
     },
     {
@@ -12135,11 +12136,14 @@
           "clawMarkCooldownSeconds": 1,
           "referenceClawMarkCount": 10,
           "referenceClawMarkWindowSeconds": 10,
-          "clawMarkFormalFollowUpTag": "unconfirmed"
+          "referencePotentialDodgeCounterCount": 2,
+          "basicFifthHitRepeatTotalHits": 3,
+          "clawMarkFormalFollowUpTag": "absent"
         },
         "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/378/detail?mhy_presentation_style=fullscreen",
           "https://zzz.nanoka.cc/character/1021",
-          "https://static.nanoka.cc/zzz/3.3.12+19520738/zh/character/1021.json"
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1021.json"
         ]
       },
       "combatBuffs": {
@@ -12150,7 +12154,7 @@
           },
           "defaultChecked": true,
           "description": {
-            "zhCN": "闪避反击或快速支援命中后，自身伤害提升30%/35%/40%/45%/50%/55%/60%。原版持续6秒，潜能1后持续40秒。潜能1后绒爪穿刺触发肉球突袭40秒，攻击均视为背后命中，并可每秒触发一次30%攻击力爪印。潜能2至6肉球状态暴伤提升20%/30%/40%/50%/60%。默认已在失衡前完成铺垫；爪印次数独立维护，不自动增加事件。"
+            "zhCN": "闪避反击或快速支援命中后，自身伤害提升30%/35%/40%/45%/50%/55%/60%。原版持续6秒，潜能1后持续40秒。潜能1后绒爪穿刺触发肉球突袭40秒，攻击均视为背后命中，并可每秒触发一次30%攻击力超凶爪印。潜能2至6肉球状态暴击伤害提升20%/30%/40%/50%/60%。默认已在失衡前完成铺垫；爪印次数独立维护，不自动增加事件。"
           },
           "effects": [
             {
@@ -12187,7 +12191,7 @@
                 "field": "meatballCritDmgPct"
               },
               "requirement": {
-                "minPotentialLevel": 1
+                "minPotentialLevel": 2
               },
               "coverage": {
                 "default": 1,
@@ -12204,9 +12208,9 @@
           "name": {
             "zhCN": "额外能力：猫步秀"
           },
-          "defaultChecked": false,
+          "defaultChecked": true,
           "description": {
-            "zhCN": "原版需同属性或同阵营队友；强击后下一次强化特殊技每层增伤35%，最多2层。原版两次强化技参考组合只覆盖下一次，启用时该规则默认50%覆盖，可按实际次数调整。潜能1后支援队友也满足条件；尾巴失踪术或强击可叠层，强化特殊技和闪避反击获得每层35%增伤，最多2层，持续30秒。队友和叠层前提尚未确认，默认关闭。"
+            "zhCN": "原版需同属性或同阵营队友；强击后下一次强化特殊技每层增伤35%，最多2层（原版两次强化技参考组合默认50%覆盖）。潜能1后支援角色或同属性／同阵营队友均可触发；发动尾巴失踪术或队伍施加强击后，强化特殊技与闪避反击（含绒爪穿刺）每层增伤35%，最多2层，持续30秒，默认满层全覆盖。"
           },
           "effects": [
             {
@@ -12314,32 +12318,6 @@
             "buffModifiers": []
           },
           {
-            "cinemaLevel": 2,
-            "cinemaName": {
-              "zhCN": "猫鼠游戏"
-            },
-            "scope": "inCombat",
-            "defaultChecked": false,
-            "description": {
-              "zhCN": "当场上只有一名敌人且自身位于前场时，猫又的能量获得效率提升25%。"
-            },
-            "effects": [],
-            "buffModifiers": []
-          },
-          {
-            "cinemaLevel": 3,
-            "cinemaName": {
-              "zhCN": "好奇的左尾"
-            },
-            "scope": "inCombat",
-            "defaultChecked": false,
-            "description": {
-              "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2\n技能输入为最终等级，不在计算中重复加级。"
-            },
-            "effects": [],
-            "buffModifiers": []
-          },
-          {
             "cinemaLevel": 4,
             "cinemaName": {
               "zhCN": "磨爪"
@@ -12375,19 +12353,6 @@
                 "durationSeconds": 15
               }
             ],
-            "buffModifiers": []
-          },
-          {
-            "cinemaLevel": 5,
-            "cinemaName": {
-              "zhCN": "幸运的右尾"
-            },
-            "scope": "inCombat",
-            "defaultChecked": false,
-            "description": {
-              "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2\n技能输入为最终等级，不在计算中重复加级。"
-            },
-            "effects": [],
             "buffModifiers": []
           },
           {
@@ -12427,8 +12392,71 @@
             ],
             "buffModifiers": []
           }
-        ]
+        ],
+        "skillBuffs": []
       },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "猎鸟技巧"
+          },
+          "description": {
+            "zhCN": "从背后攻击命中敌人时，猫又无视目标16%物理伤害抗性；敌方处于失衡状态时，猫又对其的所有攻击均被视为背后攻击。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "猫鼠游戏"
+          },
+          "description": {
+            "zhCN": "当场上只有一名敌人且自身位于前场时，猫又的能量获得效率提升25%。（能量资源机制，不建模）"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "好奇的左尾"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。（工作台技能输入为最终等级，不重复加级）"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "磨爪"
+          },
+          "description": {
+            "zhCN": "发动[强化特殊技]时，猫又的暴击率提升7%，最多叠加2层，持续15秒，每层效果单独结算持续时间。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "幸运的右尾"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。（工作台技能输入为最终等级，不重复加级）"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "捕食者血统"
+          },
+          "description": {
+            "zhCN": "发动[连携技]或[终结技]时，猫又的暴击伤害提升18%，最多叠加3层，退出接战状态时增益效果结束；猫又击败敌人时，该增益效果直接叠加至层数上限。"
+          },
+          "modeled": true
+        }
+      ],
       "skillGroups": [
         {
           "id": "basic_single",
@@ -12509,7 +12537,7 @@
         {
           "id": "basic_expected",
           "name": {
-            "zhCN": "原版普攻五段（末段三连概率期望，不含爪印）"
+            "zhCN": "原版三套普攻（末段期望5次，不含爪印）"
           },
           "defaultCount": 1,
           "minCount": 0,
@@ -12518,7 +12546,7 @@
             {
               "id": "a1",
               "kind": "direct",
-              "count": 1,
+              "count": 3,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
@@ -12531,7 +12559,7 @@
             {
               "id": "a2",
               "kind": "direct",
-              "count": 1,
+              "count": 3,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
@@ -12544,7 +12572,7 @@
             {
               "id": "a3",
               "kind": "direct",
-              "count": 1,
+              "count": 3,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
@@ -12557,7 +12585,7 @@
             {
               "id": "a4",
               "kind": "direct",
-              "count": 1,
+              "count": 3,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
@@ -12570,7 +12598,7 @@
             {
               "id": "a5",
               "kind": "direct",
-              "count": 1.6666666666666665,
+              "count": 5,
               "stunned": true,
               "critMode": "expected",
               "skillRef": {
@@ -12663,7 +12691,7 @@
         "mode": "custom",
         "cinemaLevel": 0,
         "name": {
-          "zhCN": "固定失衡组合：1大2强化技3套普攻（原版末段概率期望）"
+          "zhCN": "0影原版失衡：1大2强化技3套普攻"
         },
         "events": [
           {
@@ -12696,7 +12724,7 @@
             "id": "basic_3",
             "kind": "skillGroup",
             "skillGroupId": "basic_expected",
-            "count": 3,
+            "count": 1,
             "stunned": true
           }
         ],
@@ -12705,10 +12733,8 @@
           {
             "mode": "custom",
             "cinemaLevel": 0,
-            "minPotentialLevel": 1,
-            "maxPotentialLevel": 6,
             "name": {
-              "zhCN": "固定失衡组合：1大2强化技3套普攻（末段三连）＋10爪印"
+              "zhCN": "0影潜能失衡：1大2绒爪穿刺2强化技3套普攻＋10爪印"
             },
             "events": [
               {
@@ -12721,6 +12747,19 @@
                   "agentSkillId": "nekomata",
                   "categoryId": "chain",
                   "moveId": "ultimate_claw",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "potential_dodge_2",
+                "kind": "direct",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "nekomata",
+                  "categoryId": "dodge",
+                  "moveId": "potential_dodge_counter",
                   "rowId": "damage"
                 }
               },
@@ -12758,29 +12797,20 @@
                 }
               }
             ],
-            "selectedEventId": "ultimate_1"
+            "selectedEventId": "ultimate_1",
+            "minPotentialLevel": 1,
+            "maxPotentialLevel": 6
           }
         ]
       },
       "preferredDriveDiscs": {
         "defaultSetIds": [
-          "shadow_harmony",
           "woodpecker_electro",
-          "fanged_metal"
+          "fanged_metal",
+          "hormone_punk",
+          "puffer_electro"
         ],
         "defaultFourPieceBuffRuntimeInputs": {
-          "driveDisc4pc:shadow_harmony.self": {
-            "effects": {
-              "effect_shadow_harmony_4pc_atk_pct": {
-                "stacks": 3,
-                "coverage": 1
-              },
-              "effect_shadow_harmony_4pc_crit_rate": {
-                "stacks": 3,
-                "coverage": 1
-              }
-            }
-          },
           "driveDisc4pc:woodpecker_electro.self": {
             "effects": {
               "effect_k4p9x1nd": {
@@ -12792,6 +12822,20 @@
           "driveDisc4pc:fanged_metal.self": {
             "effects": {
               "effect_03c221a712": {
+                "coverage": 1
+              }
+            }
+          },
+          "driveDisc4pc:hormone_punk.self": {
+            "effects": {
+              "effect_w8d5k2lm": {
+                "coverage": 1
+              }
+            }
+          },
+          "driveDisc4pc:puffer_electro.self": {
+            "effects": {
+              "effect_puffer_electro_4pc_atk_pct": {
                 "coverage": 1
               }
             }
@@ -12824,20 +12868,24 @@
         "critRate",
         "critDmg"
       ],
-      "hidden": true,
+      "hidden": false,
       "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/378/detail?mhy_presentation_style=fullscreen",
         "https://zzz.nanoka.cc/character/1021",
-        "https://static.nanoka.cc/zzz/3.3.12+19520738/zh/character/1021.json"
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1021.json"
       ],
       "verification": {
-        "dataVersion": "3.3.12+19520738",
-        "acquiredAt": "2026-10-13",
-        "level60Stats": "floor(base + published growth * 59 / 10000 + promotion tier 6), excluding core nodes. This matches existing published source arithmetic.",
-        "reference": "User-confirmed 0 Cinema / P6 / core F / final skills 12 / R1 signature; 1 Ultimate + 2 EX + 3 five-hit Basic strings during stun, plus 10 Claw Marks as a 10-second active-hit reference.",
-        "buffState": "User-confirmed core damage and Meatball state at full coverage; no default teammates. Catwalk extra ability is disabled until team condition and stacks are specified.",
-        "driveDiscs": "User-confirmed all three set Buffs pre-stacked at full coverage; comparison candidates, not a proven best set.",
-        "boundaries": "No action times, decibels, energy or automatic buildup simulation. Claw Mark formal follow-up classification remains unconfirmed; it is not assigned that tag.",
-        "defaultRotationFallback": "When user says a future character rotation is uncertain: one Ultimate, two EX Specials and three complete Basic strings, all stunned. Ask each new character before implementation."
+        "officialEntryPageId": "378",
+        "officialEntryVersion": "1785926798",
+        "officialEntrySha256": "46a6d74836ee4c09a83bdacb8c3a93d6fce6c7a578ce82337b6e248b07e58622",
+        "dataVersion": "3.4",
+        "acquiredAt": "2026-12-13",
+        "level60Stats": "floor(base + published growth * 59 / 10000 + promotion tier 6), excluding core nodes; cross-checked against official wiki entry 378 and Nanoka 3.4.",
+        "reference": "User-confirmed 0 Cinema / P6 / core F / final skills 12 / R1 signature; P1+ stun reference includes 1 Ultimate + 2 Fluffy Piercing Claw + 2 EX + 3 five-hit Basic strings (3 hits on 5th) + 10 Claw Marks.",
+        "basicFifthHitVerification": "Frame-by-frame inspection of official wiki 378 enhanced Basic 5 and Crimson Blade demos plus official JA text confirms 3 total dashes when triggered (not 4). Original 3-string group uses integer counts (hit_1..4 = 3, hit_5 = 5) matching 3 * (5/3) = 5 with no repeating decimal.",
+        "buffState": "Core passive, Meatball P2-P6 CRIT DMG (minPotentialLevel 2), and Catwalk additional ability enabled by default; no default teammates.",
+        "driveDiscs": "Woodpecker Electro, Fanged Metal, Hormone Punk and Puffer Electro; Shadow Harmony removed because Super Mean Pawprint has no formal Aftershock/followUp tag in official wiki 378 or Nanoka 3.4.",
+        "unsupportedMechanics": "No action times, decibels, energy, Purr Energy ledger, C2 energy regen, or automatic Assault buildup simulation."
       }
     },
     {
@@ -15344,7 +15392,8 @@
       "importantPanelStats": [
         "atk",
         "anomalyProficiency",
-        "anomalyMastery"
+        "anomalyMastery",
+        "energyRegen"
       ],
       "anomalyReleaseProfiles": [
         {

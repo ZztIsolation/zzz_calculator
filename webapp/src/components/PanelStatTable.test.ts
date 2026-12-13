@@ -12,6 +12,7 @@ describe("PanelStatTable", () => {
     impact: 93,
     anomalyProficiency: 99,
     anomalyMastery: 92,
+    energyRegen: 1.56,
     penFlat: 36,
     penRatio: 0,
     dmgBonus: 0,
@@ -116,5 +117,21 @@ describe("PanelStatTable", () => {
     const wrapper = mount(PanelStatTable, { props: { panel } })
 
     expect(wrapper.findAll("th.panel-stat-important")).toHaveLength(0)
+  })
+
+  it("formats energy regen as points per second instead of percentage and supports highlighting", () => {
+    const wrapper = mount(PanelStatTable, {
+      props: {
+        panel: { ...panel, energyRegen: 1.56 },
+        inCombatPanel: { ...panel, energyRegen: 2.28 },
+        importantStats: ["energyRegen"],
+      },
+    })
+
+    const energyRow = wrapper.findAll("tbody tr").find(row => row.find("th").text() === "能量自动回复")
+    expect(energyRow).toBeTruthy()
+    expect(energyRow?.find("th").classes()).toContain("panel-stat-important")
+    expect(energyRow?.findAll("td").map(cell => cell.text())).toEqual(["1.56", "2.28"])
+    expect(energyRow?.text()).not.toContain("%")
   })
 })

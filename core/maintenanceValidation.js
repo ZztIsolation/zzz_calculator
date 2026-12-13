@@ -398,6 +398,7 @@ const IMPORTANT_PANEL_STAT_VALUES = new Set([
     "impact",
     "anomalyProficiency",
     "anomalyMastery",
+    "energyRegen",
     "penFlat",
     "penRatio",
     "dmgBonus",
