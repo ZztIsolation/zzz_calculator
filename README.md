@@ -1,5 +1,7 @@
 # ZZZ Calculator
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 ZZZ Calculator is a Vue 3 and shared-core tool for Zenless Zone Zero agent panels, damage snapshots, Drive Disc optimization, local inventory and Scanner imports. Calculation and optimization run in the browser; the Node service provides catalogs, static assets, local maintenance and bounded integrations.
 
 Language: [简体中文](README.zh-CN.md)
@@ -85,3 +87,9 @@ ZZZ Calculator is independent and is not affiliated with or endorsed by Enka.Net
 - [Documentation index](docs/README.md): task-oriented index of all current specifications, character notes, deployment guides, and archived evidence.
 
 All calculator models, public data, frontend/backend code, examples, tests and release scripts are maintained in this repository. See [AGENTS.md](AGENTS.md) for the project entry point used by coding assistants.
+
+## License
+
+The original source code in this repository is licensed under the [MIT License](LICENSE).
+
+Game assets included in this repository (such as images and icons under `webapp/public/assets/`), character/item names, and original game data remain the property of HoYoverse / miHoYo and are not covered by the MIT License. See [Third-party services and acknowledgements](#third-party-services-and-acknowledgements) above for Enka.Network upstream mapping and third-party redistribution boundaries.

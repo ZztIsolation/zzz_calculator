@@ -1,5 +1,7 @@
 # ZZZ 计算器
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 ZZZ 计算器是一个基于 Vue 3 和共享核心的绝区零工具，覆盖角色面板、伤害快照、驱动盘优化、本地仓库和扫描器导入。计算与优化在浏览器本地运行；Node 服务负责目录、静态资源、本地维护和受限集成。
 
 语言： [English](README.md)
@@ -85,3 +87,9 @@ ZZZ 计算器是独立项目，与 Enka.Network 及 HoYoverse 没有官方隶属
 - [文档索引](docs/README.md)：按任务列出全部现行规范、角色专题、部署手册和历史档案。
 
 计算器模型、公开数据、前后端代码、示例、测试和发布脚本均在本仓库维护。Coding assistant 的项目入口见 [AGENTS.md](AGENTS.md)。
+
+## 许可证
+
+本仓库的自研源代码采用 [MIT 许可证](LICENSE)开源。
+
+仓库中包含的游戏相关美术素材（如 `webapp/public/assets/` 下的图标与图片）、角色/道具名称及原始游戏数据版权仍归 HoYoverse / 米哈游所有，不包含在上述 MIT 授权范围内；Enka.Network 上游映射与第三方服务的再分发边界见上方[第三方服务与致谢](#第三方服务与致谢)。
