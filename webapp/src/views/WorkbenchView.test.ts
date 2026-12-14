@@ -17,15 +17,16 @@ const slotCardSource = readFileSync(path.join(componentDir, "DriveDiscSlotCard.v
 const pickerSource = readFileSync(path.join(componentDir, "DriveDiscPickerModal.vue"), "utf8")
 
 describe("WorkbenchView optimizer progress", () => {
-  it("uses the start button as the only optimizer entrypoint", () => {
+  it("uses the start button as the only optimizer entrypoint with precheck delegation", () => {
     expect(source).not.toContain("任务规模预估")
     expect(source).not.toContain("previewOptimization")
-    expect(source).toContain("@click=\"runOptimization\"")
+    expect(source).toContain("@click=\"handleStartOptimizationClick\"")
+    expect(source).toContain("async function runOptimization")
   })
 
-  it("renders optimizer progress only after a run has started", () => {
-    expect(source).toContain("optimizer-progress-card")
-    expect(source).toContain('v-if="optimizerProgressVisible"')
+  it("renders optimizer progress inside the fixed-height status slot while busy", () => {
+    expect(source).toContain('data-testid="optimizer-status-slot"')
+    expect(source).toContain('v-if="optimizerStore.isBusy"')
     expect(source).toContain("const optimizerProgressVisible = computed")
     expect(source).not.toContain(':data-active="optimizerProgress ? \'true\' : \'false\'"')
   })
@@ -100,12 +101,12 @@ describe("WorkbenchView optimizer progress", () => {
     }
   })
 
-  it("keeps save actions in the drive-disc scheme instead of the optimizer controls", () => {
-    const optimizerSectionStart = source.indexOf('<section class="workbench-section optimizer-constraint-panel">')
-    const driveDiscSectionStart = source.indexOf('<section class="workbench-section drive-disc-workbench-panel">')
+  it("places optimizer controls above the drive-disc scheme and keeps save actions in the scheme panel", () => {
+    const optimizerSectionStart = source.indexOf('class="workbench-card workbench-section optimizer-constraint-panel card-opt-top"')
+    const driveDiscSectionStart = source.indexOf('class="workbench-card workbench-section drive-disc-workbench-panel card-discs"')
     expect(optimizerSectionStart).toBeGreaterThan(-1)
     expect(driveDiscSectionStart).toBeGreaterThan(optimizerSectionStart)
-    const optimizerSection = source.slice(optimizerSectionStart, driveDiscSectionStart)
+    const optimizerSection = source.slice(optimizerSectionStart, source.indexOf("</section>", optimizerSectionStart))
     expect(optimizerSection).not.toContain("openSaveOptimizedLoadout")
     expect(optimizerSection).not.toContain("存为套装")
     expect(source).toContain('@click="openSaveCurrentLoadout"')
@@ -143,16 +144,19 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier")
   })
 
-  it("edits Luminescence team parameters inside the calculation summary", () => {
+  it("opens Luminescence team parameters directly from Step 4 summary and prioritizes missing params on optimize", () => {
     expect(source).toContain('import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"')
     expect(source).toContain('import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"')
     expect(source).toContain("const activeLuminescenceEvent = computed")
-    expect(source).toContain("resolveLuminescenceParameters(activeLuminescenceEvent.value).valid")
+    expect(source).toContain("resolveLuminescenceParameters(activeLuminescenceEvent.value)")
     expect(source).toContain('data-layout-surface="calculation-summary"')
+    expect(source).toContain('data-testid="luminescence-summary-row"')
+    expect(source).toContain('data-testid="open-luminescence-modal"')
+    expect(source).toContain('data-testid="luminescence-param-modal"')
     expect(source).toContain("队伍评分参数")
     expect(source).toContain('variant="compact"')
     expect(source).toContain('@update="updateLuminescenceParameters"')
-    expect(source).toContain("事件 {{ buildStore.damageConfig.events?.length ?? 1 }} 项")
+    expect(source).toContain("共 {{ damageEventSummary.length }} 项事件")
     const updater = source.slice(
       source.indexOf("function updateLuminescenceParameters"),
       source.indexOf("function saveOptimizerConfig"),
@@ -164,11 +168,10 @@ describe("WorkbenchView optimizer progress", () => {
     expect(updater).not.toContain("buildStore.upsertDamageEvent")
   })
 
-  it("keeps non-Luminescence summaries unchanged and locks calculation inputs while optimizing", () => {
-    expect(source).toContain('v-if="!activeLuminescenceEvent" class="metric calculation-event-summary"')
-    expect(source).toContain('class="calculation-event-summary-heading"')
-    expect(source).toContain('class="calculation-event-count"')
-    expect(source).toContain(':disabled="optimizerStore.isBusy" @click="showCalculationConfig = true"')
+  it("keeps Step 4 compact without inline expansion and locks calculation inputs while optimizing", () => {
+    expect(source).toContain('class="battle-row"')
+    expect(source).not.toContain("calculation-event-summary-toggle")
+    expect(source).toMatch(/data-testid="open-calculation-config"[\s\S]*?:disabled="optimizerStore\.isBusy"[\s\S]*?@click="showCalculationConfig = true"/)
     expect(source).toContain(':disabled="optimizerStore.isBusy"')
     expect(source).toContain("&& luminescenceParametersValid.value")
     expect(source).toContain("请先填写有效的队友初始攻击力和耀变伤害占比。")
@@ -181,42 +184,42 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).not.toContain("patch.referenceLuminescenceDamageMultiplier")
   })
 
-  it("shows every active combat Buff in grouped source lists", () => {
+  it("splits buff counts across character, team, and environment cards without counting own W-Engine team buffs as teammates", () => {
     expect(source).toContain("activeBuffIdsForPanel")
-    expect(source).toContain("const activeBuffGroups = computed(() => groupActiveBuffs(activeBuffBadges.value))")
-    expect(source).toContain('import { groupActiveBuffs } from "@/utils/activeBuffGroups"')
-    expect(source).not.toContain(".slice(0, 8).map(id =>")
-    expect(source).toContain("v-if=\"!activeBuffIdsForPanel.length\"")
-  })
-
-  it("keeps the in-combat Buff section collapsed by default and persists the toggle", () => {
-    expect(source).toContain('import { readBuffSectionExpanded, writeBuffSectionExpanded } from "@/utils/workbenchPreferences"')
-    expect(source).toContain("const buffSectionExpanded = ref(false)")
-    expect(source).toContain('data-testid="toggle-workbench-buff"')
-    expect(source).toContain(':expanded="buffSectionExpanded"')
-    expect(source).toContain('aria-controls="workbench-buff-content"')
-    expect(source).toContain("buffSectionExpanded.value = readBuffSectionExpanded()")
-    expect(source).toContain("watch(buffSectionExpanded, expanded => writeBuffSectionExpanded(expanded))")
-    expect(source).toContain(':hidden="!buffSectionExpanded && !buffContextError"')
-  })
-
-  it("wires teammate w-engine refinement labels while counting only true custom buffs", () => {
-    expect(source).toContain("buffLabelForId(id, {")
-    expect(source).toContain("addedBuffs: buildStore.addedBuffs")
+    expect(source).toContain("buildCombatBuffGroups({")
+    expect(source).toContain("const characterBuffCount = computed")
+    expect(source).toContain("const teamTotalBuffCount = computed")
+    expect(source).toContain("const envTotalBuffCount = computed")
+    expect(source).toContain("const hasAnyTeammateConfig = computed")
     expect(source).toContain("const customAddedBuffCount = computed")
-    expect(source).toContain('.filter((buff: any) => buff?.sourceKind === "custom").length')
-    expect(source).toContain("自定义 {{ customAddedBuffCount }} 条")
-    expect(source).not.toContain("自定义 {{ buildStore.addedBuffs.length }} 条")
+    expect(source).toContain('buff?.sourceKind === "custom"')
   })
 
-  it("merges damage and optimizer into one three-column workbench", () => {
+  it("scopes BuffPickerModal to character, team, or environment and runs legacy teammate reset only after read-only pre-check confirmation on team scope", () => {
+    expect(source).toContain('buildStore.needsLegacyTeammateReset(catalogStore.meta)')
+    expect(source).toContain('data-testid="legacy-teammate-reset-modal"')
+    expect(source).toContain('scope === "team" && Boolean(options?.confirmedLegacyReset)\n      ? await buildStore.prepareBuffPicker(catalogStore.meta)\n      : false')
+    expect(source).toContain('data-testid="open-character-config"')
+    expect(source).toContain('data-testid="open-buff-picker"')
+    expect(source).toContain('data-testid="open-env-buff-picker"')
+    expect(source).toContain(':allowed-categories="buffPickerAllowedCategories"')
+    expect(source).toContain(':include-skills-tab="buffPickerIncludeSkillsTab"')
+    expect(source).toContain(':skill-level-controls="skillLevelControls"')
+    expect(source).toContain(':next-step-label="buffPickerNextStepLabel"')
+    expect(source).toContain(':advance-next="advanceFromBuffPicker"')
+    expect(source).toContain(':target-config="buildStore.targetConfig"')
+    expect(source).toContain(':save-handler="saveCalculationAndTargetConfig"')
+  })
+
+  it("merges damage and optimizer into one three-column modular card workbench", () => {
     expect(source).not.toContain("<NTabs")
     expect(source).not.toContain("NTabPane")
     expect(source).toContain("workbench-merged-grid")
     expect(source).toContain("workbench-left")
     expect(source).toContain("workbench-center")
     expect(source).toContain("workbench-right")
-    expect(source.match(/class="[^"]*workbench-surface/g)).toHaveLength(3)
+    expect(source.match(/class="[^"]*workbench-column/g)).toHaveLength(3)
+    expect(source.match(/class="[^"]*workbench-card/g)?.length ?? 0).toBeGreaterThanOrEqual(8)
     expect(source).toContain("workbench-section")
     expect(source).toContain("DamageWhiteBox")
     expect(source).toContain("PanelStatTable")
@@ -227,61 +230,31 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).not.toContain("damage-panel-grid")
   })
 
-  it("offers one-click skill level presets that write all categories at once", () => {
-    expect(source).toContain('data-testid="skill-level-preset-12"')
-    expect(source).toContain('data-testid="skill-level-preset-max"')
-    expect(source).toContain("buildStore.updateSkillLevels(levels)")
-    expect(source).toContain(':aria-pressed="skillLevelPresetActive(12)"')
+  it("moves 5 skill levels and quick presets into the character configuration modal", () => {
+    const buffPickerSource = readFileSync(path.join(componentDir, "BuffPickerModal.vue"), "utf8")
+    expect(source).toContain("skillLevelsSummaryText")
+    expect(buffPickerSource).toContain('data-testid="skill-level-preset-12"')
+    expect(buffPickerSource).toContain('data-testid="skill-level-preset-max"')
+    expect(source).not.toContain('data-layout-surface="skill-level-fields"')
   })
 
-  it("orders the right column as panel, damage summary, then white box", () => {
+  it("orders the right column as damage summary, panel, then white box", () => {
+    const summaryStart = source.indexOf("<DamageSummaryBar")
     const panelStart = source.indexOf('<section class="workbench-section damage-panel-card">')
-    const summaryStart = source.indexOf('<DamageSummaryBar class="workbench-summary-section"')
-    const whiteBoxStart = source.indexOf('<section class="workbench-section workbench-whitebox-section">')
+    const whiteBoxStart = source.indexOf('<section class="workbench-card workbench-section workbench-whitebox-section">')
 
-    expect(panelStart).toBeGreaterThan(-1)
-    expect(summaryStart).toBeGreaterThan(panelStart)
-    expect(whiteBoxStart).toBeGreaterThan(summaryStart)
-    expect(source).toContain(".workbench-section + .workbench-summary-section,")
+    expect(summaryStart).toBeGreaterThan(-1)
+    expect(panelStart).toBeGreaterThan(summaryStart)
+    expect(whiteBoxStart).toBeGreaterThan(panelStart)
+    expect(source).toContain(".workbench-summary-section + .workbench-section")
   })
 
-  it("prevents long Miyabi calculation labels from widening the left workbench column", () => {
-    expect(source).toContain('class="workbench-section-body metric-grid calculation-summary-grid"')
-    expect(source).toContain('class="metric calculation-event-summary"')
-    expect(source).toContain('class="workbench-inset-list calculation-event-summary-tags"')
+  it("prevents long calculation labels from widening the left workbench column", () => {
     expect(source).toContain(".workbench-left .section-band {")
     expect(source).toContain("grid-template-columns: minmax(0, 1fr);")
     expect(source).toContain(".workbench-left > *,")
-    expect(source).toContain(".workbench-inset-name {")
-    expect(source).toContain("overflow-wrap: anywhere;")
+    expect(source).toContain(".battle-row-copy strong {")
     expect(source).toContain("text-overflow: ellipsis;")
-  })
-
-  it("uses compact spacing and shared label typography in the calculation summary", () => {
-    expect(source).toContain(`.calculation-summary-grid > .metric {
-  margin: 0;
-}`)
-    expect(source).toContain(`.calculation-event-summary-heading .metric-title {
-  min-width: 0;
-  margin: 0;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.6;
-}`)
-  })
-
-  it("keeps all calculation events collapsed by default behind an accessible toggle", () => {
-    expect(source).toContain("const showAllDamageEvents = ref(false)")
-    expect(source).toContain("const visibleDamageEventSummary = computed(() => showAllDamageEvents.value ? damageEventSummary.value : [])")
-    expect(source).toContain('data-testid="calculation-event-summary-toggle"')
-    expect(source).toContain(':expanded="showAllDamageEvents"')
-    expect(source).toContain('aria-controls="calculation-event-summary-list"')
-    expect(source.match(/label="展开"\n\s*expanded-label="收起"/g)).toHaveLength(2)
-    expect(source).toContain('<ol v-show="showAllDamageEvents" id="calculation-event-summary-list"')
-    const heading = source.slice(source.indexOf('<div class="calculation-event-summary-heading">'), source.indexOf('id="calculation-event-summary-list" class="workbench-inset-list'))
-    expect(heading).toContain('data-testid="calculation-event-summary-toggle"')
-    expect(source).toContain("watch(damageEventSummarySignature")
   })
 
   it("passes the rupture sheer-force flag to the panel comparison table", () => {
@@ -307,30 +280,33 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).not.toContain('{ key: "energyRegen", label: "能量自动回复%" }')
   })
 
-  it("makes all workbench configuration entrypoints prominent", () => {
-    expect(source).toContain('<NButton class="prominent-config-button workbench-action-button workbench-action-button--buff" type="primary" size="small" data-testid="open-buff-picker"')
-    expect(source).toContain('<NButton class="prominent-config-button workbench-action-button workbench-action-button--calculation" type="primary" size="small" data-testid="open-calculation-config"')
-    expect(source).toContain("编辑事件")
-    expect(source).toContain('<NButton class="prominent-config-button workbench-action-button workbench-action-button--optimizer" type="primary" size="large" data-testid="open-optimizer-config"')
-    expect(source.match(/class="prominent-config-button(?:\s|"|')/g)).toHaveLength(3)
-    expect(source).toContain("选择 Buff")
-    expect(source).toContain(".workbench-left .prominent-config-button")
-    expect(source).toContain("min-width: 112px;")
-    expect(source).toContain("height: 40px;")
-    expect(source).toContain("border: 2px solid var(--app-blue);")
-    expect(source).toContain(".prominent-config-button:focus-visible")
-    // All three entrypoints share one fill, so they must share one rule.
-    expect(source).toContain(".workbench-action-button--buff,\n.workbench-action-button--calculation,\n.workbench-action-button--optimizer {")
+  it("wires the 4-step left cards, empty-team one-time confirmation, and always-prominent start CTA", () => {
+    expect(source).not.toContain("<WorkbenchGuideBar")
+    expect(source).not.toContain("<WorkbenchPrecheckModal")
+    expect(source).toContain('data-testid="empty-team-confirm-modal"')
+    expect(source).not.toContain("workbench-agent-hero-frame")
+    expect(source).toContain(':imported-agent-ids="importedAgentIds"')
+    expect(source).toContain('data-testid="open-character-config"')
+    expect(source).toContain("技能与增益")
+    expect(source).toContain('data-testid="open-buff-picker"')
+    expect(source).toContain("配置队友与队友增益")
+    expect(source).toContain('data-testid="open-env-buff-picker"')
+    expect(source).toContain('data-testid="open-calculation-config"')
+    expect(source).toContain("配置技能循环与目标")
+    expect(source).toContain('data-testid="open-enemy-target-modal"')
+    expect(source).toContain("Boss 设置")
+    expect(source).toContain('data-testid="open-optimizer-config"')
+    expect(source).toContain("计算配置")
+    expect(source).toContain('data-testid="disc-restriction-help"')
   })
 
-  it("separates optimizer execution styling from configuration actions", () => {
-    expect(source).toContain('<NButton v-if="!optimizerStore.isBusy" class="optimizer-action-button optimizer-action-button--start" type="primary" :disabled="!canRunOptimization" @click="runOptimization">')
-    expect(source).toContain('<NButton v-else class="optimizer-action-button optimizer-action-button--cancel" type="warning" @click="optimizerStore.cancel">取消优化</NButton>')
-    expect(source).toContain("linear-gradient(135deg, #0f9f6e 0%, #087a55 100%)")
-    expect(source).toContain("linear-gradient(135deg, #18b57e 0%, #066847 100%)")
-    expect(source).toContain("rgba(8, 122, 85, 0.28)")
+  it("keeps the start optimization button always prominent and swaps to cancel in-place when running", () => {
+    expect(source).toContain('class="optimizer-action-button optimizer-action-button--start"')
+    expect(source).toContain("optimizer-action-button--cancel")
+    expect(source).toContain("取消优化")
+    expect(source).toContain("var(--app-cta-ready-bg)")
     expect(source).toContain("min-width: 116px;")
-    expect(source).toContain("height: 40px;")
+    expect(source).toContain("height: 34px;")
     expect(source).toContain("@media (prefers-reduced-motion: reduce)")
   })
 
@@ -354,19 +330,19 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain('aria-label="选择音擎"')
   })
 
-  it("packs the agent selector and level controls into a denser three-column section", () => {
-    expect(source).toContain("workbench-agent-header")
-    expect(source).toContain(".workbench-left .build-profile-grid,")
+  it("packs the agent selector and level controls into a denser profile grid", () => {
+    expect(source).toContain("workbench-agent-hero")
+    expect(source).toContain(".workbench-left .build-profile-grid {")
     expect(source).toContain("grid-template-columns: repeat(3, minmax(0, 1fr));")
     expect(source).toContain(".workbench-left .build-profile-grid .compact-field-wide")
-    expect(source).toContain(".workbench-agent-section .build-skill-grid")
-    expect(source).toContain("min-height: 30px;")
+    expect(source).toContain("min-height: 28px;")
   })
 
-  it("keeps workbench borders scoped to one surface per column", () => {
-    expect(source).toContain(".workbench-surface {")
+  it("keeps workbench borders scoped to modular cards across the three columns", () => {
+    expect(source).toContain(".workbench-column {")
+    expect(source).toContain(".workbench-card {")
     expect(source).toContain(".workbench-section + .workbench-section")
-    expect(source).toContain(".workbench-surface .metric:not(.layer-metric)")
+    expect(source).toContain(".workbench-card .metric:not(.layer-metric)")
     expect(source).toContain(".workbench-summary-section")
     expect(source).not.toContain('class="panel optimizer-constraint-panel"')
     expect(source).not.toContain('class="panel drive-disc-workbench-panel"')
@@ -381,7 +357,7 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("selectedAgent.value?.defaultCalculationConfig,")
     expect(source).toContain("buildStore.potentialLevel,")
     expect(source).toContain("`默认循环（${name}）`")
-    expect(source).toContain("<dd>{{ calculationModeLabel }}</dd>")
+    expect(source).toContain("<strong>{{ calculationModeLabel }}</strong>")
     expect(source).not.toContain("<dd>{{ damageModeLabel(buildStore.damageConfig.mode) }}</dd>")
   })
 
@@ -414,7 +390,7 @@ describe("WorkbenchView optimizer progress", () => {
   it("prevents optimization when a required display collection is empty", () => {
     expect(source).toContain("const canRunOptimization = computed")
     expect(source).toContain("if (!canRunOptimization.value)")
-    expect(source).toContain(':disabled="!canRunOptimization"')
+    expect(source).toContain(':disabled="!canTriggerOptimization"')
     expect(source).toContain("当前没有可用于优化的可见角色、音擎或驱动盘套装")
     expect(source).toContain("&& optimizerStore.fourPieceSetIds.length")
     // 弹窗内部用 require-selection + 草稿是否变化控制“应用限制”，细节见 OptimizerSetChoiceModal.test.ts
@@ -504,9 +480,10 @@ describe("WorkbenchView optimizer result details", () => {
     expect(source).not.toContain("panelSummaryText")
   })
 
-  it("labels optimized results with the four-piece set that produced them", () => {
+  it("labels optimized results with the actual set composition summary", () => {
     expect(source).toContain("selectedOptimizedScheme.value?.fourPieceSetId")
-    expect(source).toContain("实际 4 件套：{{ labelOf(selectedOptimizedFourPieceSet) }}")
+    expect(source).toContain("equippedSetCompositionText")
+    expect(source).toContain('class="actual-4pc-pill actual-set-composition-pill"')
   })
 
   it("gates one-disc reservation controls without exposing batch reservation actions", () => {
@@ -637,10 +614,10 @@ describe("WorkbenchView first-screen dedup", () => {
     expect(source).not.toContain("totalDamageLabel")
   })
 
-  it("hides the optimized four-piece set label when it only repeats the user's own limit", () => {
-    expect(source).toContain("const optimizedResultSetIsUserPinned = computed")
-    expect(source).toContain("optimizerStore.fourPieceSetIds.includes(id)")
-    expect(source).toContain("buildStore.discMode === 'optimized' && selectedOptimizedFourPieceSet && !optimizedResultSetIsUserPinned")
+  it("renders real equipped set composition cleanly beside the capped result slider", () => {
+    expect(source).toContain("equippedSetCompositionText")
+    expect(source).toContain("actual-set-composition-text")
+    expect(source).toContain("actual-set-composition-pill")
   })
 })
 
@@ -648,7 +625,7 @@ describe("WorkbenchView drive disc scheme source", () => {
   it("separates the scheme source segmented control from the action buttons", () => {
     expect(source).toContain("const driveDiscModeOptions = [")
     expect(source).toContain('class="drive-disc-source-row"')
-    expect(source).toContain('class="drive-disc-source-label"')
+    expect(source).toContain('class="mode-control-slot"')
     expect(source).toContain("<WorkbenchSegmentedControl")
     expect(source).toContain(':model-value="buildStore.discMode"')
     expect(source).toContain('role="radiogroup"')

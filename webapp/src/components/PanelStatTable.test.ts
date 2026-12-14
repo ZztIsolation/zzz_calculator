@@ -117,4 +117,24 @@ describe("PanelStatTable", () => {
 
     expect(wrapper.findAll("th.panel-stat-important")).toHaveLength(0)
   })
+
+  it("filters rows to important stats when focusImportantOnly is enabled and falls back cleanly if none are configured", () => {
+    const filtered = mount(PanelStatTable, {
+      props: {
+        panel,
+        importantStats: ["atk", "critRate", "critDmg"],
+        focusImportantOnly: true,
+      },
+    })
+    expect(filtered.findAll("tbody th").map(item => item.text())).toEqual(["攻击力", "暴击率", "暴击伤害"])
+
+    const fallback = mount(PanelStatTable, {
+      props: {
+        panel,
+        importantStats: [],
+        focusImportantOnly: true,
+      },
+    })
+    expect(fallback.findAll("tbody tr").length).toBeGreaterThan(3)
+  })
 })

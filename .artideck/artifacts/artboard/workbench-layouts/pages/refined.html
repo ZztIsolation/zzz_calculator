@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN" data-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同屏调参 · 乘区常显</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+main{grid-template-columns:minmax(290px,23fr) minmax(534px,45fr) minmax(344px,28fr)}
+.result{gap:12px}
+.resultTop,.proof{padding:12px 16px}
+.resultTop>.spread:first-child{margin-bottom:10px}
+.resultTop .damage{font-size:32px;margin:0;line-height:1.15;letter-spacing:-.8px}
+.resultTop .totalLabel{font-size:14px;font-weight:600;color:var(--sub)}
+.resultTop .totalLabel ryugi-icon,.proof .head h2 ryugi-icon{color:var(--blue)}
+.resultTop .panel{padding:0;border:0}
+.resultTop .panel .head{margin:0 0 5px;min-height:28px}
+.resultTop .panel h2{font-size:15px}
+.resultTop .panel .head button{min-height:26px;padding:0 5px}
+.resultTop th,.resultTop td{padding:2px 8px;line-height:18px}
+.resultTop th{padding-block:3px}
+.resultTop .panel td:first-child{width:40%}
+.proof .head{margin:0 0 10px}
+.proof .head .link{font-size:12px}
+.proof .head .line{gap:4px}
+.eventNav{display:grid;grid-template-columns:32px 1fr 32px;gap:6px;align-items:stretch;margin-bottom:10px}
+.eventNav button{background:var(--soft);border:1px solid transparent}
+.eventNav .pickHit{justify-content:space-between;color:var(--ink);text-align:left;gap:6px;padding:4px 10px}
+.pickHit small{color:var(--mut);white-space:nowrap;font-size:12px}
+.damageSplit{display:flex;height:5px;gap:3px;margin:8px 0 9px}
+.damageSplit span{background:var(--faintBar);border-radius:1px}
+.damageSplit .picked{background:var(--blue)}
+.parts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.part{display:flex;flex-direction:column;align-items:start;border:1px solid transparent;position:relative;padding:7px 10px;background:var(--soft);gap:3px;color:var(--ink);cursor:help;line-height:1.25}
+.part small{display:flex;align-items:center;justify-content:space-between;gap:2px;color:var(--mut);width:100%}
+.part small ryugi-icon{opacity:.8}
+.part b{font-size:18px;font-weight:620;letter-spacing:-.2px;overflow-wrap:anywhere}
+.part[aria-expanded=true],.part:focus-visible,.part:hover{background:var(--wash);border-color:var(--blue);color:var(--blue)}
+.part[aria-expanded=true] small,.part:hover small{color:var(--blue)}
+.part.sum{width:100%;padding:10px 12px;margin-top:8px;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;background:var(--wash);color:var(--blue)}
+.sum b{font-size:20px}
+.sum span{font-size:13px;display:flex;gap:6px;align-items:center}
+.sum em{font-size:12px;padding:2px 5px;border-radius:4px;background:var(--paper)}
+.compare{display:flex;justify-content:space-between;flex-wrap:wrap;color:var(--mut);font-size:12px;gap:4px 12px;margin-top:9px}
+.compare b{color:var(--sub);font-weight:550;margin-left:4px}
+#explain{position:fixed;width:390px;z-index:15;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);border:1px solid var(--app-border-strong);border-radius:12px;box-shadow:0 12px 38px #0613332e,0 1px 6px #06133314;font-size:13px}
+#explain>div:first-child{padding:10px 14px 8px;flex:none}
+#explain .popHead{display:flex;align-items:center;gap:8px;font-size:16px;margin-bottom:6px}
+.popHead b{font-size:19px;color:var(--blue);margin-left:auto}
+.math{padding:10px 12px;border-radius:8px;background:var(--wash);color:var(--sub);line-height:1.6;white-space:pre-line;overflow-wrap:anywhere}
+.popTitle{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px;padding:2px 16px 8px;flex:none;border-bottom:1px solid var(--edge)}
+.popTitle span{margin-left:auto}
+.popScroll{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 16px 12px;scrollbar-width:thin}
+.sourceGroup{display:flex;align-items:center;gap:6px;padding:10px 0;font-size:13px;flex-wrap:wrap}
+.sourceGroup b{margin-left:auto}.sourceGroup .hot{font-weight:500;font-size:12px}
+.orig{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--edge);line-height:1.45}
+.orig .type{background:var(--soft);padding:2px 5px;color:var(--mut);font-size:12px;border-radius:4px}
+.orig b{text-align:right}.orig small{grid-column:2/-1}
+#explain .iconBtn{min-height:30px}
+#explain .sourceGroup:not(:first-child){margin-top:6px;border-top:1px solid var(--app-border-strong)}
+.hitList{display:grid;gap:3px}
+.hitList button{display:grid;grid-template-columns:1fr 85px 53px;padding:10px 12px;gap:5px 8px;align-items:center;text-align:left;border:none;font-size:13px}
+.hitList button b,.hitList button small{text-align:right}
+.hitList .track{grid-column:1/-1;height:6px;background:var(--app-panel-sunken)}
+.hitList [aria-pressed=true] u{background:var(--blue)}
+.hitList .tint{color:var(--blue)}
+.hitList button:not(.tint) u{background:var(--faintBar)}
+.hitList .tint .track{background:var(--paper)}
+.hitList .line{gap:4px}
+.inside .inspector .picked .record{height:62px;width:62px}
+.inside .gains .gainRows{gap:9px}
+.peekHint{margin-top:2px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--mut)}
+@media(min-width:1051px){
+ .disc{padding-block:6px 10px}
+ .mainStat{margin-block:4px 8px}
+ .optimizer{padding-block:14px}
+ .optimizer .bottom{padding-top:10px;margin-top:10px}
+ .gridCard .substats{column-gap:12px}
+}
+@media(min-width:1200px) and (max-width:1366px){
+ main{padding:14px;gap:12px}.column{gap:12px}.pad{padding:14px}
+ .gridCard .discGrid{gap:8px}.disc{padding-inline:8px}.substats{column-gap:8px}.line{gap:5px}
+ .sourceLine .segments{min-width:0}.segments button{padding:0 9px}
+ .setField{padding-inline:6px;font-size:12px}.setField span{gap:3px}
+}
+@media(min-width:1200px) and (max-height:850px){
+ .result{gap:10px}.resultTop,.proof{padding:10px 12px}
+ .resultTop .damage{font-size:28px}
+ .resultTop>.spread:first-child{margin-bottom:6px}
+ .resultTop .panel td{padding-block:1px;line-height:17px}
+ .resultTop .panel th{padding-block:1px}.resultTop .panel .head{margin-bottom:2px}
+ .parts{gap:5px}.part{padding:5px 9px;gap:2px}.part b{font-size:16px}
+ .part.sum{padding:7px 10px;margin-top:6px}.sum b{font-size:18px}
+ .proof .head{margin-bottom:6px}.eventNav{margin-bottom:6px}.compare{margin-top:6px}.damageSplit{margin:5px 0 6px}
+ .proof .head{margin-bottom:4px}
+ .resultTop,.proof{padding-block:8px}
+ .resultTop .panel .head{min-height:26px}
+ .resultTop>.spread:first-child{margin-bottom:4px}
+ .resultTop .panel .head{margin-bottom:0}
+ .eventNav .pickHit,.eventNav .iconBtn{min-height:30px}
+}
+@media(min-width:761px) and (max-width:1199px){
+ main{grid-template-columns:1fr 1fr!important}
+ .result{display:contents}.resultTop{grid-area:1/1}.proof{grid-area:1/2}
+ .mid{grid-column:1/-1;grid-row:2}.agentCol{grid-column:1/-1;grid-template-columns:1fr 1fr}
+}
+@media(max-width:760px){
+ .proof{padding:12px}.part{padding:9px 8px;gap:4px}.part b{font-size:17px}
+ .part.sum b{font-size:19px}.part.sum{padding:10px}
+ .eventNav{grid-template-columns:40px 1fr 40px}.eventNav .pickHit{padding:4px 7px}
+ .proof .head{margin-bottom:6px}.proof .head .link{padding:0 3px}
+ .proof .head h2{gap:6px}.parts{gap:6px}
+ #explain .iconBtn{min-height:40px}
+ .hitList button{padding:8px 6px;grid-template-columns:1fr 72px 46px}
+ .inside .gains .head{align-items:center}
+ .part{cursor:pointer}.compare{margin-top:10px}
+ #explain>div:first-child{max-height:55%;overflow:auto}
+ #explain .math{max-height:122px;overflow:auto}
+}
+@media(max-width:359px){
+ .part small ryugi-icon,.proof .head h2 ryugi-icon,.pickHit small,.sum em{display:none}
+ .part{padding:8px 4px}.part b{font-size:15px}.part small{font-size:11px}
+ .sum b{font-size:17px}.compare{column-gap:5px}
+ .orig{font-size:12px}.proof .head .line{gap:0}
+}
+</style>
+<link rel="stylesheet" href="guide.css">
+<link rel="stylesheet" href="vinyl.css">
+</head>
+<body data-board="a">
+<ryugi-ios-shell appearance="light"><div id="app"></div></ryugi-ios-shell>
+<ryugi-icon name="calculator" hidden></ryugi-icon>
+<script src="sample.js"></script>
+<script src="workbench.js"></script>
+<script src="guide.js"></script>
+<script>
+
+const baseDialog=content
+const baseAction=handle
+const formatLayer=v=>String(v).replace(/^\d+/,digits=>Number(digits).toLocaleString('en-US'))
+const baseDraw=draw
+let focusLayer=null,pinned=false,showTimer,hideTimer,skipFocus=false
+function breakdown(e){
+ const parts=e.layers.slice(0,-1)
+ if(!parts.some(l=>l[0]==='事件次数'))parts.push(['事件次数','1','单次伤害 × 1',null])
+ return [...parts,e.layers.at(-1)]
+}
+function eventMenu(){
+ const list=traces.map((t,index)=>({...t,index}))
+ if(state.sort)list.sort((a,b)=>num(b.damage)-num(a.damage))
+ return `<div class="spread"><span class="sub">默认循环 · 7 项事件 / 10 条明细</span>${btn('sort',state.sort?'按伤害排序':'按循环顺序','arrow-down-wide-narrow','tiny')}</div>
+ <div class="hitList">${list.map(t=>btn('pickHit:'+t.index,`<span>${t.name} ×${t.count}</span><b>${t.damage}</b><small>${share(t)}</small><span class="track"><u style="width:${num(t.damage)/30707.69}%"></u></span>`,'',t.index===state.hit?'tint':'',`aria-pressed="${t.index===state.hit}"`)).join('')}</div>`
+}
+content=function(act,arg){
+ if(act==='hitList')return ['选择事件 · 伤害分布',eventMenu()]
+ if(act==='slot')return ['驱动盘详情',inspector(+arg)+gainChart().replace('副词条收益','整套副词条收益')]
+ return baseDialog(act,arg)
+}
+handle=function(key){
+ if(key.startsWith('pickHit:')||key==='prevHit'||key==='nextHit'){
+  if(key.startsWith('pickHit:')){state.hit=Number(key.split(':')[1]);back()}
+  else state.hit=(state.hit+(key==='prevHit'?-1:1)+traces.length)%traces.length
+  state.all=state.fold=false
+  draw()
+  return
+ }
+ if(key==='whiteOpen'){state.all=true;state.fold=false;openModal('white');return}
+ baseAction(key)
+}
+function proof(){
+ const e=traces[state.hit],layers=breakdown(e)
+ return `<section class="surface proof">
+ ${head('伤害白盒','layers',`<div class="line">${action('全部展开','','whiteOpen')}${action('查看详情','arrow-up-right','detail')}</div>`)}
+ <div class="eventNav">${ib('prevHit','chevron-left','上一条伤害明细')}${btn('hitList',`<span>${e.name} ×${e.count}</span><small>${state.hit+1} / ${traces.length}</small>${down()}`,'','pickHit',`aria-label="查看伤害分布，当前${e.name} ×${e.count}"`)}${ib('nextHit','chevron-right','下一条伤害明细')}</div>
+ <div class="parts">${layers.slice(0,-1).map(([n,v],i)=>`<button class="part" data-layer="${i}" aria-expanded="false" aria-controls="explain"><small>${n}${icon('info',12)}</small><b>${formatLayer(v)}</b></button>`).join('')}</div>
+ <button data-layer="9" class="part sum" aria-expanded="false" aria-controls="explain"><span>本事件伤害 <em>${share(e)}</em></span><b>${e.damage}</b></button>
+ <div class="damageSplit" aria-hidden="true">${traces.map((t,j)=>`<span style="flex:${num(t.damage)}" class="${state.hit===j?'picked':''}"></span>`).join('')}</div>
+ <div class="compare"><span>暴击<b>${e.damage}</b></span><span>非暴击<b>${e.normal}</b></span><span>${narrow()?'点按':'悬停'}查看推导</span></div></section>`
+}
+function layout(){
+ if(narrow())return `<main>${phoneTop()}${tabs([['discs','六盘'],['profile','角色'],['opt','优化'],['stats','面板'],['white','白盒']])}${state.section==='white'?proof():state.section==='stats'?panel():section(state.section)}${state.section==='discs'?optimizer():''}</main>`
+ return `<main><aside class="column agentCol">${profile()}${combat()}</aside><div class="column mid">${grid()}${optimizer()}</div><aside class="column result">
+ <section class="surface resultTop"><div class="spread"><div class="line totalLabel">${icon('crosshair',17)}当前总伤害</div><b class="damage">7,158,875</b></div>${panel()}</section>
+ ${proof()}</aside></main>`
+}
+function groupSources(text){
+ const groups=[],data=text.split('\n')
+ const category=/^(基础|角色|音擎|队友|驱动盘|套装|配置)$/
+ for(let i=0;i<data.length;i++){
+  const line=data[i],g=groups.at(-1)
+  if(category.test(line)){
+   const name=data[++i],str=data[++i]
+   const [value,more]=str.split('（')
+   g.items.push({type:line,name,value,notes:more?[more.replace(/）$/,'')]:[]})
+  }else if(line.startsWith('合计'))g.total=line
+  else if(line.startsWith('有效上限'))g.cap=line
+  else if(/^(层数|覆盖率|普通攻击命中|冲刺攻击造成)/.test(line))g.items.at(-1).notes.push(line)
+  else groups.push({label:line,items:[]})
+ }
+ return groups.map(g=>`<div class="sourceGroup"><strong>${g.label}</strong><span class="hot">${g.cap||''}</span><b>${g.total||''}</b></div>
+ ${g.items.map(item=>`<div class="orig"><span class="type">${item.type}</span><span>${item.name}</span><b>${item.value}</b>${item.notes.length?`<small>${item.notes.join(' · ')}</small>`:''}</div>`).join('')}`).join('')
+}
+function contentFor(layer){
+ const e=traces[state.hit],layers=breakdown(e)
+ const [name,v,math,src]=layers[layer],data=sources[state.hit][name]
+ const extra=name==='最终伤害'?rows(layers.slice(0,9).map(([n,x])=>[n,x])):''
+ const group=data?groupSources(data):extra
+ const caption=data?src:extra?'本事件各项数值':name==='事件次数'?'事件配置 · '+e.name:'本事件未计入额外浸染增伤'
+ return `<div><div class="popHead"><strong>${name}</strong><b>${formatLayer(v)}</b><button class="iconBtn" type="button" aria-label="关闭推导" data-dismiss>${icon('x')}</button></div><div class="math">${math}</div></div>
+ <div class="popTitle">${caption||''}<span>${narrow()?'点按同一项关闭':pinned?'已固定 · 再点关闭':'点击乘区可固定'}</span></div>${group?`<div class="popScroll" tabindex="0" aria-label="来源明细">${group}</div>`:''}`
+}
+function resetTimers(){clearTimeout(showTimer);clearTimeout(hideTimer)}
+function dismiss(restore=false){
+ resetTimers()
+ const trigger=focusLayer
+ focusLayer=null;pinned=false
+ trigger?.setAttribute('aria-expanded','false')
+ const tooltip=$('#explain')
+ if(tooltip){tooltip.hidden=true;tooltip.innerHTML=''}
+ if(restore&&trigger?.isConnected){
+  skipFocus=true;trigger.focus({preventScroll:true});skipFocus=false
+ }
+}
+function showLayer(trigger,lock=false){
+ resetTimers()
+ if(focusLayer&&focusLayer!==trigger)focusLayer.setAttribute('aria-expanded','false')
+ focusLayer=trigger;pinned=lock
+ const tooltip=$('#explain'),rect=trigger.getBoundingClientRect(),area=$('.proof').getBoundingClientRect()
+ const mobile=narrow(),inset=phone?72:12
+ tooltip.setAttribute('aria-label',trigger.innerText.split('\n')[0]+'推导与来源')
+ tooltip.innerHTML=contentFor(Number(trigger.dataset.layer))
+ tooltip.hidden=false
+ trigger.setAttribute('aria-expanded','true')
+ const w=Math.min(392,innerWidth-24),h=Math.min(570,innerHeight-inset-(phone?52:12))
+ Object.assign(tooltip.style,{width:w+'px',maxHeight:h+'px',left:'0px',top:'0px'})
+ const height=tooltip.offsetHeight
+ let left=area.left-w-8,top=Math.max(inset,Math.min(innerHeight-height-12,rect.top+(rect.height-height)/2))
+ if(mobile||left<8){
+  left=(innerWidth-w)/2
+  const above=rect.top-inset-8,below=innerHeight-rect.bottom-(phone?52:12)-8
+  if(above>=245||below>=245){
+   const up=above>=below
+   tooltip.style.maxHeight=Math.min(h,up?above:below)+'px'
+   top=up?rect.top-8-tooltip.offsetHeight:rect.bottom+8
+  }else top=innerHeight-height-(phone?50:12)
+ }
+ tooltip.style.left=left+'px';tooltip.style.top=top+'px'
+}
+function leave(){
+ if(!pinned){clearTimeout(hideTimer);hideTimer=setTimeout(dismiss,260)}
+}
+draw=function(){dismiss();baseDraw()}
+if(narrow())state.section='white'
+if(window.ryugiProps?.finish==='vinyl'){
+ const root=document.documentElement
+ root.dataset.finish='vinyl'
+ state.theme=window.ryugiProps.defaultMode==='dark'?'dark':'light'
+ root.dataset.appearance=state.theme
+}
+installGuide()
+init()
+document.body.insertAdjacentHTML('beforeend','<aside hidden id="explain" role="region"></aside>')
+const bubble=$('#explain')
+document.addEventListener('pointerover',ev=>{
+ if(ev.pointerType!=='mouse'||narrow()||pinned)return
+ const t=ev.target.closest('[data-layer]')
+ if(!t)return
+ resetTimers()
+ if(t!==focusLayer)showTimer=setTimeout(()=>showLayer(t),focusLayer?180:100)
+})
+document.addEventListener('pointerout',ev=>{
+ const t=ev.target.closest('[data-layer]')
+ if(t&&!t.contains(ev.relatedTarget)&&!pinned){clearTimeout(showTimer);leave()}
+})
+bubble.addEventListener('pointerenter',resetTimers)
+bubble.addEventListener('pointerleave',leave)
+bubble.addEventListener('focusin',resetTimers)
+document.addEventListener('focusin',ev=>{
+ if(skipFocus)return
+ if(bubble.contains(ev.target)){resetTimers();return}
+ const t=ev.target.closest('[data-layer]')
+ if(t&&t.matches(':focus-visible'))showLayer(t)
+ else if(!t)dismiss()
+})
+document.addEventListener('pointerdown',ev=>{
+ if(!ev.target.closest('[data-layer],#explain'))dismiss()
+})
+document.addEventListener('click',ev=>{
+ if(ev.target.closest('[data-dismiss]'))return dismiss(true)
+ const t=ev.target.closest('[data-layer]')
+ if(!t)return
+ if(pinned&&focusLayer===t)return dismiss()
+ showLayer(t,true)
+ if(!ev.detail)bubble.querySelector('button').focus({preventScroll:true})
+})
+document.addEventListener('keydown',ev=>{
+ if(ev.key==='Escape'&&focusLayer){ev.preventDefault();dismiss(true)}
+})
+$('#app').addEventListener('scroll',()=>dismiss(),{passive:true})
+window.addEventListener('resize',()=>dismiss())
+</script>
+</body>
+</html>

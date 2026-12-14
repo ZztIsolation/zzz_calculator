@@ -87,4 +87,29 @@ describe("OptimizerSetChoiceModal", () => {
     await wrapper.setProps({ show: true })
     expect(wrapper.findAll("input[type=checkbox]").map(box => (box.element as HTMLInputElement).checked)).toEqual([true, false])
   })
+
+  it("supports live search without losing off-filter selections, chip removal, and clear all", async () => {
+    const wrapper = mountModal({
+      initialIds: ["woodpecker", "chaos_jazz"],
+      committedIds: ["woodpecker"],
+      requireSelection: false,
+    })
+
+    // 搜索仅显示混沌爵士，但已选芯片条仍保留啄木鸟电音和混沌爵士
+    const searchInput = wrapper.get("input[type='search']")
+    await searchInput.setValue("混沌")
+    expect(wrapper.findAll("input[type=checkbox]")).toHaveLength(1)
+    expect(wrapper.get("[data-testid='set-choice-selected-chips']").text()).toContain("啄木鸟电音")
+    expect(wrapper.get("[data-testid='set-choice-selected-chips']").text()).toContain("混沌爵士")
+
+    // 点选芯片移除啄木鸟电音
+    await wrapper.get("[data-testid='set-choice-selected-chips'] button[aria-label='移除 啄木鸟电音']").trigger("click")
+    expect(wrapper.get("[data-testid='set-choice-selected-chips']").text()).not.toContain("啄木鸟电音")
+
+    // 清空选择按钮清掉全部草稿
+    await wrapper.get("[data-testid='set-choice-clear']").trigger("click")
+    expect(wrapper.find("[data-testid='set-choice-selected-chips']").exists()).toBe(false)
+    await applyButton(wrapper).trigger("click")
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual([])
+  })
 })

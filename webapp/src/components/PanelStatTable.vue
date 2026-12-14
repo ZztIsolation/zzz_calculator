@@ -9,10 +9,13 @@ const props = withDefaults(defineProps<{
   meta?: any
   includeSheerForce?: boolean
   importantStats?: string[] | null
+  /** 仅展示配置的重要属性（用于工作台“只看重点”筛选） */
+  focusImportantOnly?: boolean
 }>(), {
   inCombatPanel: undefined,
   includeSheerForce: false,
   importantStats: () => [],
+  focusImportantOnly: false,
 })
 
 const percentStats = new Set([
@@ -58,6 +61,14 @@ const importantStatKeys = computed(() => new Set(
   (Array.isArray(props.importantStats) ? props.importantStats : []).filter(Boolean).map(String),
 ))
 
+const visibleKeys = computed(() => {
+  if (props.focusImportantOnly && importantStatKeys.value.size > 0) {
+    const filtered = keys.value.filter(key => importantStatKeys.value.has(key))
+    if (filtered.length > 0) return filtered
+  }
+  return keys.value
+})
+
 function formatPanelValue(key: string, value: number): string {
   if (key === "anomalyMastery") {
     return formatNumber(Math.trunc(value), 0)
@@ -85,7 +96,7 @@ function cellValue(values: Record<string, number> | null | undefined, key: strin
       </tr>
     </thead>
     <tbody>
-      <tr v-for="key in keys" :key="key">
+      <tr v-for="key in visibleKeys" :key="key">
         <th :class="{ 'panel-stat-important': importantStatKeys.has(key) }">{{ statLabel(key, meta) }}</th>
         <td class="num panel-stat-out">{{ cellValue(panel, key) }}</td>
         <td class="num panel-stat-in">{{ cellValue(inCombatPanel, key) }}</td>
@@ -95,15 +106,60 @@ function cellValue(values: Record<string, number> | null | undefined, key: strin
 </template>
 
 <style scoped>
-.panel-stat-important {
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.data-table thead th {
+  padding: calc(3px + 0.125 * var(--wb-breath, 0px)) 8px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+}
+
+.data-table tbody th,
+.data-table tbody td {
+  padding: calc(1.5px + 0.09375 * var(--wb-breath, 0px)) 8px;
+  border-bottom: 1px solid var(--app-border);
+  line-height: calc(16px + 0.0625 * var(--wb-breath, 0px));
+}
+
+@media (min-height: 860px) {
+  .data-table {
+    font-size: 13.5px;
+  }
+
+  .panel-stat-head {
+    font-size: 12px;
+  }
+}
+
+.data-table tbody tr:last-child th,
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover th,
+.data-table tbody tr:hover td {
+  background: var(--app-panel-muted);
+}
+
+.data-table tbody th {
+  color: var(--app-text-secondary);
+  font-weight: 500;
+  text-align: left;
+}
+
+.data-table tbody th.panel-stat-important {
   color: var(--app-highlight);
   font-weight: 700;
 }
 
 .panel-stat-head {
   color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 600;
   text-align: right;
 }
 
@@ -113,10 +169,16 @@ function cellValue(values: Record<string, number> | null | undefined, key: strin
 
 .panel-stat-out,
 .panel-stat-in {
+  font-family: var(--app-font-num);
   text-align: right;
 }
 
+.panel-stat-out {
+  color: var(--app-text-secondary);
+}
+
 .panel-stat-in {
+  color: var(--app-text);
   font-weight: 700;
 }
 </style>

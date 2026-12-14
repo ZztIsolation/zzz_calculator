@@ -10,12 +10,18 @@ test.use({ launchOptions: {
 
 async function openTeammates(page: Page) {
   await page.getByTestId("open-buff-picker").click()
-  await page.locator(".n-tabs-tab").filter({ hasText: /^队友 Buff(?: \(\d+\))?$/ }).click()
+  await expect(page.getByTestId("team-master-rail")).toBeVisible()
   await expect(page.getByTestId("teammate-slot-0")).toBeVisible()
   await expect(page.locator(".calculation-modal")).toHaveCSS("transform", "none")
 }
 
+async function selectTeamSlotTab(page: Page, slot: number) {
+  await page.getByTestId(`team-nav-slot-${slot}`).click()
+  await expect(page.getByTestId(`teammate-slot-${slot}`)).toBeVisible()
+}
+
 async function openSupportMenu(page: Page, mobile = false, slot = 0) {
+  await selectTeamSlotTab(page, slot)
   const control = page.getByTestId(`teammate-slot-${slot}`)
   await control.click()
   const menu = page.locator(".teammate-select-menu")
@@ -63,6 +69,7 @@ async function expectReachable(option: Locator, container: Locator) {
 }
 
 async function chooseTeammate(page: Page, slot: number, name: string) {
+  await selectTeamSlotTab(page, slot)
   const control = page.getByTestId(`teammate-slot-${slot}`)
   await control.click()
   await control.locator("input").fill(name)
@@ -183,11 +190,11 @@ test("category text and native scrollbars adapt across narrow, short and large v
   }
 })
 
-test("teammates remain in their own responsive columns and preserve manual cinema choices after reload", async ({ page }, testInfo) => {
+test("teammates remain in master-detail layout and preserve manual cinema choices after reload", async ({ page }, testInfo) => {
   await page.goto("/")
   await expect(page.getByTestId("open-buff-picker")).toBeVisible()
   await openTeammates(page)
-  await expect(page.locator(".teammate-buff-column")).toHaveCount(2)
+  await expect(page.locator(".teammate-buff-column")).toHaveCount(1)
   await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
   await expect(page.getByTestId("teammate-attribute-filter")).toHaveCount(0)
   await expect(page.getByTestId("teammate-specialty-filter")).toHaveCount(0)
@@ -213,21 +220,24 @@ test("teammates remain in their own responsive columns and preserve manual cinem
   if (testInfo.project.use.isMobile) await qianxiaOption.tap()
   else await qianxiaOption.click()
   await expect(page.getByTestId("teammate-slot-0").locator("img")).toBeVisible()
+  await expect(page.getByTestId("team-nav-slot-0")).toContainText("千夏")
   await chooseTeammate(page, 1, "琉音")
+  await expect(page.getByTestId("team-nav-slot-1")).toContainText("琉音")
+  await selectTeamSlotTab(page, 0)
 
-  const columns = page.locator(".teammate-buff-column")
-  const first = await columns.nth(0).boundingBox()
-  const second = await columns.nth(1).boundingBox()
-  expect(first).not.toBeNull()
-  expect(second).not.toBeNull()
+  const railBox = await page.getByTestId("team-master-rail").boundingBox()
+  const mainBox = await page.locator(".buff-team-main").boundingBox()
+  expect(railBox).not.toBeNull()
+  expect(mainBox).not.toBeNull()
   if (page.viewportSize()!.width >= 1000) {
-    expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width)
-    expect(Math.abs(second!.y - first!.y)).toBeLessThan(2)
+    expect(mainBox!.x).toBeGreaterThanOrEqual(railBox!.x + railBox!.width - 2)
+    expect(Math.abs(mainBox!.y - railBox!.y)).toBeLessThan(4)
   } else {
-    expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
-    expect(Math.abs(second!.x - first!.x)).toBeLessThan(2)
+    expect(mainBox!.y).toBeGreaterThanOrEqual(railBox!.y + railBox!.height - 2)
+    expect(Math.abs(mainBox!.x - railBox!.x)).toBeLessThan(4)
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2)
+  const columns = page.locator(".teammate-buff-column")
   await expect(columns.locator(".buff-row .avatar")).toHaveCount(0)
   await expect(columns.locator(".buff-row .chip-row")).toHaveCount(0)
   const applyButton = page.getByRole("button", { name: "应用选择", exact: true })
@@ -250,7 +260,11 @@ test("teammates remain in their own responsive columns and preserve manual cinem
       contentType: "application/json",
     })
     if (page.viewportSize()!.height >= 1080) {
-      expect(lastCard!.y + lastCard!.height).toBeLessThanOrEqual(applyBox!.y)
+      const scroller = columns.nth(0).locator(".buff-list-scrollbar .n-scrollbar-container").first()
+      await scroller.evaluate(element => { element.scrollTop = element.scrollHeight })
+      const scrolledLastCard = await columns.nth(0).locator(".buff-row").last().boundingBox()
+      expect(scrolledLastCard!.y + scrolledLastCard!.height).toBeLessThanOrEqual(applyBox!.y)
+      await scroller.evaluate(element => { element.scrollTop = 0 })
     }
   } else {
     const scrollContainers = await page.locator('[data-layout-surface="buff-picker"]').evaluate(root =>
@@ -297,11 +311,12 @@ test("teammates remain in their own responsive columns and preserve manual cinem
   await page.reload()
   await openTeammates(page)
   await expect(page.getByTestId("teammate-slot-0")).toContainText("千夏")
-  await expect(page.getByTestId("teammate-slot-1")).toContainText("琉音")
   await expect(page.getByTestId("teammate-cinema-0")).toContainText("2 影")
   await expect(cinemaOne).not.toHaveClass(/is-selected/)
   await expect(cinemaTwo).toHaveClass(/is-selected/)
   await expect(cinemaFour).toBeAttached()
+  await selectTeamSlotTab(page, 1)
+  await expect(page.getByTestId("teammate-slot-1")).toContainText("琉音")
 
   await page.getByRole("button", { name: "取消", exact: true }).click()
 })
@@ -353,7 +368,26 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
   await page.goto("/")
   await expect(page.getByTestId("open-buff-picker")).toBeVisible()
   expect((await savedSelection(page)).combat.activeBuffIds).toEqual(expect.arrayContaining(teammateIds))
+
+  // Opening non-team scoped modals must not trigger the legacy >2-teammate reset.
+  await page.getByTestId("open-character-config").click()
+  await page.getByRole("button", { name: "取消", exact: true }).click()
+  await page.getByTestId("open-env-buff-picker").click()
+  await page.getByRole("button", { name: "取消", exact: true }).click()
+  expect((await savedSelection(page)).combat.activeBuffIds).toEqual(expect.arrayContaining(teammateIds))
+
+  // Entering team scope on a legacy >2-teammate save asks for confirmation before mutating anything.
   await page.getByTestId("open-buff-picker").click()
+  const legacyConfirm = page.getByTestId("legacy-teammate-reset-modal")
+  await expect(legacyConfirm).toBeVisible()
+  await page.getByTestId("legacy-teammate-reset-cancel").click()
+  await expect(legacyConfirm).toHaveCount(0)
+  expect((await savedSelection(page)).combat.activeBuffIds).toEqual(expect.arrayContaining(teammateIds))
+
+  // Confirming cleanup persists the reset and opens the team picker with the notice.
+  await page.getByTestId("open-buff-picker").click()
+  await expect(legacyConfirm).toBeVisible()
+  await page.getByTestId("legacy-teammate-reset-confirm").click()
   const notice = page.getByText("旧配置包含超过两名队友，已保留自身及自身音擎 Buff，其余已重置", { exact: true })
   await expect(notice).toBeVisible()
 
@@ -368,12 +402,6 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
   expect(reset.combat.manuallyUncheckedDefaultBuffIds).toEqual([selfId])
   expect(reset.combat.runtimeInputs).toEqual(ownRuntime)
   expect(reset.combat.addedBuffs).toEqual([])
-  await expect(page.locator(`[data-buff-id="${selfId}"]`)).not.toHaveClass(/is-selected/)
-  await expect(page.locator(`[data-buff-id="${selfCinemaId}"]`)).toHaveClass(/is-selected/)
-  await page.locator(".n-tabs-tab").filter({ hasText: /^自身音擎 Buff(?: \(\d+\))?$/ }).click()
-  await expect(page.locator(`[data-buff-id="${engineSelfId}"]`)).toHaveClass(/is-selected/)
-  await expect(page.locator(`[data-buff-id="${engineTeamId}"]`)).toHaveClass(/is-selected/)
-  await page.locator(".n-tabs-tab").filter({ hasText: /^队友 Buff(?: \(\d+\))?$/ }).click()
   await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
   // Subsequent edits remain a cancellable draft even though the reset was immediate.
   await chooseTeammate(page, 0, "千夏")
@@ -383,6 +411,14 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
     origin: "legacyUser",
     teammateSlots: [null, null],
   })
+
+  // Own and own-W-Engine Buffs remain intact in the single-page character scoped modal.
+  await page.getByTestId("open-character-config").click()
+  await expect(page.locator(`[data-buff-id="${selfId}"]`)).not.toHaveClass(/is-selected/)
+  await expect(page.locator(`[data-buff-id="${selfCinemaId}"]`)).toHaveClass(/is-selected/)
+  await expect(page.locator(`[data-buff-id="${engineSelfId}"]`)).toHaveClass(/is-selected/)
+  await expect(page.locator(`[data-buff-id="${engineTeamId}"]`)).toHaveClass(/is-selected/)
+  await page.getByRole("button", { name: "取消", exact: true }).click()
 
   await page.reload()
   await openTeammates(page)

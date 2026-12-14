@@ -1,7 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
-const categories = ["自身 Buff", "自身音擎 Buff", "队友 Buff", "队友音擎 Buff", "队友驱动盘 Buff", "场地 Buff", "Boss Buff", "自定义 Buff"]
-
 async function expectPinnedActions(page: Page) {
   const modal = page.getByRole("dialog")
   await expect(modal).toHaveClass(/calculation-modal/)
@@ -45,36 +43,74 @@ async function scrollWithoutMovingActions(page: Page, scroller: Locator) {
 }
 
 async function exerciseBuffCategories(page: Page) {
+  // 1. 角色与装备配置（单页：身份摘要 + 5 技能 + 自身/音擎分组）
+  await page.getByTestId("open-character-config").click()
+  const charModal = page.getByRole("dialog")
+  await expect(charModal.getByTestId("character-identity-summary")).toBeVisible()
+  await expect(charModal.getByTestId("character-skills-pane")).toBeVisible()
+  await expectPinnedActions(page)
+  const charList = charModal.locator(".buff-list-scrollbar .n-scrollbar-container").first()
+  expect((await charList.boundingBox())!.height, "character: readable content area").toBeGreaterThan(60)
+  await charModal.getByTestId("character-buff-more-toggle").click()
+  await expect(charModal.getByTestId("character-buff-more-panel")).toBeVisible()
+  await expectPinnedActions(page)
+  await charModal.getByTestId("character-buff-more-toggle").click()
+  const charCancel = charModal.getByRole("button", { name: "取消", exact: true })
+  await charCancel.focus()
+  await expect(charCancel).toBeFocused()
+  await charCancel.press("Tab")
+  await expect(charModal.getByRole("button", { name: "应用选择", exact: true })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(charModal).toHaveCount(0)
+
+  // 2. 队伍与队友增益（主从分栏：槽1 / 槽2 / 队友音擎 / 队友驱动盘）
   await page.getByTestId("open-buff-picker").click()
-  const modal = page.getByRole("dialog")
-  const header = modal.locator(".n-card-header")
-  const toolbar = modal.locator(".toolbar")
-
-  for (const category of categories) {
-    await modal.locator(".n-tabs-tab").filter({ hasText: new RegExp(`^${category}(?: \\(\\d+\\))?$`) }).click()
+  const teamModal = page.getByRole("dialog")
+  const teamHeader = teamModal.locator(".n-card-header")
+  for (const navId of ["team-nav-slot-0", "team-nav-slot-1", "team-nav-wengine", "team-nav-disc4"]) {
+    await teamModal.getByTestId(navId).click()
     await expectPinnedActions(page)
-    const list = modal.locator(".buff-list-scrollbar .n-scrollbar-container").first()
+    const list = teamModal.locator(".buff-list-scrollbar .n-scrollbar-container").first()
     const listBox = await list.boundingBox()
-    expect(listBox!.height, `${category}: readable content area`).toBeGreaterThan(60)
+    expect(listBox!.height, `${navId}: readable content area`).toBeGreaterThan(60)
 
-    if (category === "队友音擎 Buff") {
-      const headerBefore = await header.boundingBox()
+    if (navId === "team-nav-wengine") {
+      const toolbar = teamModal.locator(".toolbar")
+      const headerBefore = await teamHeader.boundingBox()
       const toolbarBefore = await toolbar.boundingBox()
       await scrollWithoutMovingActions(page, list)
-      expect((await header.boundingBox())!.y).toBeCloseTo(headerBefore!.y, 0)
+      expect((await teamHeader.boundingBox())!.y).toBeCloseTo(headerBefore!.y, 0)
       expect((await toolbar.boundingBox())!.y).toBeCloseTo(toolbarBefore!.y, 0)
-      const lastRow = modal.locator(".buff-row").last()
+      const lastRow = teamModal.locator(".buff-row").last()
       const lastBox = await lastRow.boundingBox()
       expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 2)
       await lastRow.locator(".buff-check").click()
       await expect(lastRow).toHaveClass(/is-selected/)
       await expectPinnedActions(page)
     }
+  }
+  const teamCancel = teamModal.getByRole("button", { name: "取消", exact: true })
+  await teamCancel.focus()
+  await expect(teamCancel).toBeFocused()
+  await teamCancel.press("Tab")
+  await expect(teamModal.getByRole("button", { name: "应用选择", exact: true })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(teamModal).toHaveCount(0)
+
+  // 3. 环境与其他 Buff（分段页签：场地 / Boss / 自定义）
+  await page.getByTestId("open-env-buff-picker").click()
+  const envModal = page.getByRole("dialog")
+  for (const category of ["场地 Buff", "Boss Buff", "自定义 Buff"]) {
+    await envModal.locator(".n-tabs-tab").filter({ hasText: new RegExp(`^${category}(?: \\(\\d+\\))?$`) }).click()
+    await expectPinnedActions(page)
+    const list = envModal.locator(".buff-list-scrollbar .n-scrollbar-container").first()
+    const listBox = await list.boundingBox()
+    expect(listBox!.height, `${category}: readable content area`).toBeGreaterThan(60)
 
     if (category === "自定义 Buff") {
-      await modal.getByPlaceholder("名称", { exact: true }).fill("短屏草稿")
-      await modal.locator(".n-radio-button").filter({ hasText: /^指定角色招式$/ }).click()
-      const add = modal.getByRole("button", { name: "添加到本次选择", exact: true })
+      await envModal.getByPlaceholder("名称", { exact: true }).fill("短屏草稿")
+      await envModal.locator(".n-radio-button").filter({ hasText: /^指定角色招式$/ }).click()
+      const add = envModal.getByRole("button", { name: "添加到本次选择", exact: true })
       await add.scrollIntoViewIfNeeded()
       await expect(add).toBeInViewport()
       await expectPinnedActions(page)
@@ -82,13 +118,13 @@ async function exerciseBuffCategories(page: Page) {
       await expect(list.locator(".custom-buff-editor")).toHaveCount(1)
     }
   }
-  const cancel = modal.getByRole("button", { name: "取消", exact: true })
-  await cancel.focus()
-  await expect(cancel).toBeFocused()
-  await cancel.press("Tab")
-  await expect(modal.getByRole("button", { name: "应用选择", exact: true })).toBeFocused()
+  const envCancel = envModal.getByRole("button", { name: "取消", exact: true })
+  await envCancel.focus()
+  await expect(envCancel).toBeFocused()
+  await envCancel.press("Tab")
+  await expect(envModal.getByRole("button", { name: "应用选择", exact: true })).toBeFocused()
   await page.keyboard.press("Escape")
-  await expect(modal).toHaveCount(0)
+  await expect(envModal).toHaveCount(0)
 }
 
 async function exerciseOtherModals(page: Page) {
@@ -170,30 +206,31 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 576
 
 test("Buff scrolling preserves the draft until apply and restores it on cancel", async ({ page }) => {
   await page.goto("/")
-  // 弹窗里改动未应用前，计算页上的已启用数量不变
-  const selectedOnPage = page.getByTestId("workbench-buff-count")
+  // 弹窗里改动未应用前，计算页上的队伍状态不变
+  const statusOnPage = page.getByTestId("workbench-team-status")
   await expect(page.getByTestId("open-buff-picker")).toBeVisible()
   const openList = async () => {
     await page.getByTestId("open-buff-picker").click()
-    await page.locator(".n-tabs-tab").filter({ hasText: /^队友音擎 Buff(?: \(\d+\))?$/ }).click()
+    await page.getByTestId("team-nav-wengine").click()
   }
   await openList()
-  const original = await selectedOnPage.innerText()
+  const original = await statusOnPage.innerText()
   // 已选会在重新打开时置顶，按 Buff id 跟踪同一条，而不是按位置
   const buffId = await page.getByRole("dialog").locator(".buff-row").last().getAttribute("data-buff-id")
   expect(buffId).toBeTruthy()
   const row = page.getByRole("dialog").locator(`.buff-row[data-buff-id="${buffId}"]`)
   await row.locator(".buff-check").click()
   await expect(row).toHaveClass(/is-selected/)
-  expect(await selectedOnPage.innerText()).toBe(original)
+  expect(await statusOnPage.innerText()).toBe(original)
   await page.getByRole("button", { name: "取消", exact: true }).click()
   await openList()
   await expect(row).not.toHaveClass(/is-selected/)
   await row.locator(".buff-check").click()
   await expectPinnedActions(page)
   await page.getByRole("button", { name: "应用选择", exact: true }).click()
-  // 应用后计算页上的已启用数量多一个
-  await expect(selectedOnPage).toHaveText(String(Number(original) + 1))
+  // 应用后计算页上的队伍音擎 Buff 数量发生变化
+  await expect(statusOnPage).not.toHaveText(original)
+  await expect(statusOnPage).toContainText("音擎 ")
   await openList()
   await expect(row).toHaveClass(/is-selected/)
   await page.keyboard.press("Escape")

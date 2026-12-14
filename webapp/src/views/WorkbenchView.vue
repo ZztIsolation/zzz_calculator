@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
 import DriveDiscPickerEmpty from "@/components/DriveDiscPickerEmpty.vue"
 import { computed, h, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue"
-import { NAlert, NButton, NInput, NInputNumber, NModal, NSelect, NTag, useMessage } from "naive-ui"
-import { Ban, CheckSquare, LineChart, LockKeyhole, UnlockKeyhole, Save, SlidersHorizontal, Sparkles, X } from "lucide-vue-next"
+import { NAlert, NButton, NInput, NInputNumber, NModal, NPopover, NSelect, NTag, NTooltip, useMessage } from "naive-ui"
+import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Sparkles, UnlockKeyhole, Users, X } from "lucide-vue-next"
 import BuffPickerModal from "@/components/BuffPickerModal.vue"
 import CalculationConfigModal from "@/components/CalculationConfigModal.vue"
 import DriveDiscAnalysisModal from "@/components/DriveDiscAnalysisModal.vue"
 import DriveDiscPickerModal from "@/components/DriveDiscPickerModal.vue"
 import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
-import ExpandToggle from "@/components/ExpandToggle.vue"
 import { useDriveDiscPagination } from "@/utils/driveDiscPagination"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import EnemyTargetConfigPanel from "@/components/EnemyTargetConfigPanel.vue"
@@ -22,22 +20,24 @@ import OptimizerSetChoiceModal from "@/components/workbench/OptimizerSetChoiceMo
 import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
 import WEngineSelect from "@/components/WEngineSelect.vue"
-import { groupActiveBuffs } from "@/utils/activeBuffGroups"
-import { readBuffSectionExpanded, writeBuffSectionExpanded } from "@/utils/workbenchPreferences"
-import { thumbnailForDriveDiscSet } from "@/utils/assets"
-import { buffLabelForId, teammateBuffCandidates } from "@/utils/combatBuffs"
-import { inferBuffPickerState, selectedTeammateOwnerIds } from '@/utils/teammateBuffPicker'
+import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
+import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
+import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
-import { countEffectiveDriveDiscSubstats, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
+import { accountSnapshotImportHistoryForOwner, mergeTeammateImportHistories } from "@core/account-import/index.js"
+import { enkaImportHistoryForOwner } from "@core/enka-import/import-plan.js"
+import { countEffectiveDriveDiscSubstats, driveDiscAdditionalRollText, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
 import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
 import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import {
   buffEffectLines,
   damageEventSummaryTitle,
   damageModeLabel,
+  entityMetaText,
   formatNumber,
   formatDriveDiscStat,
+  formatStoredStatValue,
   labelOf,
   skillCategoryLabel,
   statLabel,
@@ -71,17 +71,23 @@ const message = useMessage()
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
 const exclusionUiEnabled = computed(() => reservationUiEnabled.value && appConfigStore.driveDiscExclusionsUiEnabled)
 
+type BuffPickerScope = "character" | "team" | "environment"
 const showBuffPicker = ref(false)
+const buffPickerScope = ref<BuffPickerScope>("team")
+const buffPickerInitialTab = ref<BuffCategory | "skills" | undefined>(undefined)
 const openingBuffPicker = ref(false)
 const buffContextReady = ref(false)
 const buffContextError = ref('')
 const buffPickerResetNotice = ref("")
-const buffSectionExpanded = ref(false)
-function restoreBuffSectionState() {
-  buffSectionExpanded.value = readBuffSectionExpanded()
-}
-watch(buffSectionExpanded, expanded => writeBuffSectionExpanded(expanded))
 const teammateSources = ref<TeammateSources>()
+const soloConfirmedAgents = ref<Set<string>>(new Set())
+const showEmptyTeamModal = ref(false)
+const showLegacyTeammateResetModal = ref(false)
+const legacyTeammateResetBusy = ref(false)
+const pendingTeamOpenTarget = ref<{ initialTab?: BuffCategory | "skills", teamTarget?: "slot0" | "slot1" | "wengine" | "disc4" } | null>(null)
+const showLuminescenceModal = ref(false)
+const showOptimizerErrorDetail = ref(false)
+const restrictionHelpOpen = ref(false)
 let buffSession: { context: Awaited<ReturnType<typeof readTeammateSources>>, state: string, agentId: string } | null = null
 let disposed = false
 let optimizationRequest = 0
@@ -142,7 +148,7 @@ async function refreshAutomaticTeammates() {
   if (!sameTeammateValue(currentBuffPayload(), result.payload)) await commitBuffDraft(result.payload, { context, state, agentId })
 }
 const showCalculationConfig = ref(false)
-const showAllDamageEvents = ref(false)
+const showEnemyTargetModal = ref(false)
 const showOptimizerConfig = ref(false)
 const showDriveDiscAnalysis = ref(false)
 const showFourPieceSetModal = ref(false)
@@ -209,7 +215,6 @@ async function loadWorkbench(initial = false) {
   }
 }
 onMounted(() => loadWorkbench(true))
-onMounted(restoreBuffSectionState)
 watch(() => accountStore.currentOwnerId, () => loadWorkbench())
 
 // 优化结果只在内存里，刷新或切换角色后会丢失；这里从本地恢复该角色上次的结果。
@@ -259,19 +264,39 @@ const restoredResultsNoteText = computed(() => {
 })
 
 const selectedAgent = computed(() => catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId))
+const importedAgentIds = computed(() => {
+  const store = inventoryStore.store
+  const ownerId = String(accountStore.currentOwnerId || store?.currentOwnerId || "default")
+  if (!store) return []
+  const enkaHistory = enkaImportHistoryForOwner(store, ownerId)
+  const snapshotHistory = accountSnapshotImportHistoryForOwner(store, ownerId)
+  const merged = mergeTeammateImportHistories(enkaHistory?.byAgent ?? {}, snapshotHistory?.byAgent ?? {})
+  return Object.keys(merged)
+})
 const selectedWEngine = computed(() => catalogStore.displayWEngines.find((item: any) => item.id === buildStore.wEngineId))
 const selectedSkillCatalog = computed(() => catalogStore.displayAgentSkills.find((item: any) => item.id === buildStore.agentId || item.agentId === buildStore.agentId))
 const activeLuminescenceEvent = computed(() => (buildStore.damageConfig.events ?? [])
   .find((event: any) => isLuminescenceSettlement(event)) ?? null)
-const luminescenceParametersValid = computed(() => activeLuminescenceEvent.value
-  ? resolveLuminescenceParameters(activeLuminescenceEvent.value).valid
+const resolvedLuminescenceParams = computed(() => activeLuminescenceEvent.value
+  ? resolveLuminescenceParameters(activeLuminescenceEvent.value)
+  : null)
+const luminescenceParametersValid = computed(() => resolvedLuminescenceParams.value
+  ? resolvedLuminescenceParams.value.valid
   : true)
-const canRunOptimization = computed(() => Boolean(
+const luminescenceSummaryText = computed(() => {
+  const params = resolvedLuminescenceParams.value
+  if (!params) return ""
+  if (!params.valid) return "参数未完善，点击填写"
+  const atk = formatNumber(params.teammateAttack ?? 0, 0)
+  const share = formatNumber(params.luminescenceDamageSharePct ?? 0, 1)
+  return `队友攻 ${atk} · 耀变占比 ${share}%`
+})
+const canTriggerOptimization = computed(() => Boolean(
   buildStore.agentId
   && buildStore.wEngineId
-  && optimizerStore.fourPieceSetIds.length
-  && luminescenceParametersValid.value,
+  && optimizerStore.fourPieceSetIds.length,
 ))
+const canRunOptimization = computed(() => canTriggerOptimization.value && luminescenceParametersValid.value)
 const selectedOptimizedScheme = computed(() => optimizerStore.selectedResult(buildStore.selectedOptimizedRank))
 const currentAgentLoadouts = computed(() => inventoryStore.loadoutsForAgent(buildStore.agentId))
 const selectedLoadout = computed(() => currentAgentLoadouts.value
@@ -343,6 +368,10 @@ const optimizerSetChoices = computed(() => [...catalogStore.displayDriveDiscSets
 const selectedOptimizerSets = computed(() => optimizerStore.fourPieceSetIds
   .map(id => catalogStore.displayDriveDiscSets.find((set: any) => set.id === id))
   .filter(Boolean))
+const FOUR_PIECE_VISIBLE_CHIP_LIMIT = 3
+const TWO_PIECE_VISIBLE_CHIP_LIMIT = 2
+const visibleFourPieceSets = computed(() => selectedOptimizerSets.value.slice(0, FOUR_PIECE_VISIBLE_CHIP_LIMIT))
+const hiddenFourPieceSets = computed(() => selectedOptimizerSets.value.slice(FOUR_PIECE_VISIBLE_CHIP_LIMIT))
 const selectedOptimizedFourPieceSet = computed(() => catalogStore.displayDriveDiscSets
   .find((set: any) => set.id === selectedOptimizedScheme.value?.fourPieceSetId))
 const optimizedResultSetIsUserPinned = computed(() => {
@@ -352,6 +381,8 @@ const optimizedResultSetIsUserPinned = computed(() => {
 const selectedTwoPieceSets = computed(() => optimizerStore.twoPieceSetIds
   .map(id => catalogStore.displayDriveDiscSets.find((set: any) => set.id === id))
   .filter(Boolean))
+const visibleTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(0, TWO_PIECE_VISIBLE_CHIP_LIMIT))
+const hiddenTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(TWO_PIECE_VISIBLE_CHIP_LIMIT))
 const optimizerAlgorithmOptions = [
   { label: "精确搜索（超界剪枝）", value: "exact-super-bound" },
   { label: "启发式潜力", value: "heuristic-potential" },
@@ -503,7 +534,30 @@ const manualDiscSortMode = ref<"effective" | "set">("effective")
 const manualDiscImportantSubStats = computed(() => importantSubStatsForAgent(
   buildStore.agentId, catalogStore.meta, catalogStore.displayAgents,
 ))
+const manualDiscImportantSubStatSet = computed(() => new Set(manualDiscImportantSubStats.value))
 const manualDiscCanSortByEffective = computed(() => manualDiscImportantSubStats.value.length > 0)
+const manualDiscHasActiveFilters = computed(() => Boolean(
+  manualDiscSetFilterIds.value.length || manualDiscMainStatFilter.value || manualDiscSearch.value.trim(),
+))
+function manualDiscMainStatLabel(disc: any) {
+  const stat = disc?.mainStat
+  if (!stat?.stat) return "-"
+  return storedStatLabel(stat.stat, stat.mode, catalogStore.meta)
+}
+function manualDiscMainStatValue(disc: any) {
+  const stat = disc?.mainStat
+  if (!stat?.stat) return ""
+  return formatStoredStatValue(stat.stat, stat.value, stat.mode)
+}
+function manualDiscSubStatRows(disc: any) {
+  return (disc?.subStats ?? []).map((stat: any) => ({
+    stat: String(stat.stat ?? ""),
+    label: statLabel(stat.stat, catalogStore.meta),
+    rolls: driveDiscAdditionalRollText(stat.stat, stat.value, catalogStore.meta, disc?.rarity),
+    value: formatStoredStatValue(stat.stat, stat.value, stat.mode),
+    important: manualDiscImportantSubStatSet.value.has(String(stat.stat ?? "")),
+  }))
+}
 const manualDiscSlotDiscs = computed(() => inventoryStore.driveDiscs
   .filter((disc: any) => Number(disc.partition) === Number(activeManualDiscSlot.value)))
 const manualDiscEffectiveRollsById = computed(() => driveDiscEffectiveRollsById(
@@ -634,26 +688,11 @@ const skillLevelControls = computed(() => SKILL_CATEGORIES.map(categoryId => {
     summary: `${labelOf(firstMove)} · ${labelOf(firstRow)} · ${skillLevelLabel(category, value)}`,
   }
 }))
-// 每个类别取可选值中最接近目标的一档；“max”取最高档。
-function skillLevelPresetFor(control: { options: { value: any }[] }, target: number | "max") {
-  const values = control.options.map(option => Number(option.value)).filter(Number.isFinite)
-  if (!values.length) return null
-  if (target === "max") return Math.max(...values)
-  return values.reduce((best, value) => Math.abs(value - target) < Math.abs(best - target) ? value : best, values[0]!)
-}
-function skillLevelPresetActive(target: number | "max") {
-  const controls = skillLevelControls.value
-  return controls.length > 0 && controls.every(control => Number(control.value) === skillLevelPresetFor(control, target))
-}
-function applySkillLevelPreset(target: number | "max") {
-  const levels: Record<string, number> = {}
-  for (const control of skillLevelControls.value) {
-    const level = skillLevelPresetFor(control, target)
-    if (level !== null && Number(control.value) !== level) levels[control.id] = level
-  }
-  buildStore.updateSkillLevels(levels)
-}
-// 事件摘要拆成“名称 + 次数”两列显示；标题文字末尾的“×N”就是次数。默认全部收起，只显示总数。
+const skillLevelsSummaryText = computed(() => skillLevelControls.value
+  .map(control => String(control.value))
+  .join("/"))
+const agentEyebrowMeta = computed(() => selectedAgent.value ? entityMetaText(selectedAgent.value) : "")
+// 事件摘要拆成“名称 + 次数”两列显示；标题文字末尾的“×N”就是次数。
 const damageEventSummary = computed(() => (buildStore.damageConfig.events ?? []).map((event: any) => {
   const label = damageEventSummaryTitle(event, catalogStore.meta, selectedSkillCatalog.value)
   const match = /^(.*?)\s*×\s*([\d.]+)$/.exec(label)
@@ -664,14 +703,15 @@ const damageEventSummary = computed(() => (buildStore.damageConfig.events ?? [])
     count: match ? match[2] : "",
   }
 }))
-const visibleDamageEventSummary = computed(() => showAllDamageEvents.value ? damageEventSummary.value : [])
-const damageEventSummarySignature = computed(() => [
-  buildStore.agentId,
-  buildStore.damageConfig.mode,
-  ...(buildStore.damageConfig.events ?? []).map((event: any) => String(event?.id ?? "")),
-].join("|"))
-watch(damageEventSummarySignature, () => {
-  showAllDamageEvents.value = false
+const damageEventTooltipText = computed(() => damageEventSummary.value
+  .map((event: { label: string }) => event.label)
+  .join(" / "))
+const currentDamageModePill = computed(() => {
+  if (isLuminescenceScore.value) return "队伍异常评分"
+  const critMode = selectedDamageEvent.value?.critMode
+  if (critMode === "crit") return "暴击"
+  if (critMode === "nonCrit") return "非暴击"
+  return "期望"
 })
 const selectedDamageEvent = computed(() => {
   const events = buildStore.damageConfig.events ?? []
@@ -705,23 +745,214 @@ const fourPieceRuntimeBuffs = computed(() => {
   return buffs
 })
 const activeBuffIdsForPanel = computed(() => buildStore.activeBuffIds(catalogStore.meta, catalogStore.catalog, selectedDriveDiscs.value))
-const activeBuffBadges = computed(() => activeBuffIdsForPanel.value.map(id => ({
-  id,
-  label: buffLabelForId(id, {
-    meta: catalogStore.meta,
-    catalogBuffs: catalogStore.combatBuffs,
-    driveDiscSets: catalogStore.driveDiscSets,
-    agentId: buildStore.agentId,
-    cinemaLevel: buildStore.cinemaLevel,
-    potentialLevel: buildStore.potentialLevel,
-    wEngineId: buildStore.wEngineId,
-    wEngineModificationLevel: buildStore.wEngineModificationLevel,
-    addedBuffs: buildStore.addedBuffs,
-  }),
-})))
-const activeBuffGroups = computed(() => groupActiveBuffs(activeBuffBadges.value))
+const activeBuffIdSet = computed(() => new Set(activeBuffIdsForPanel.value))
+const combatBuffGroupsForWorkbench = computed(() => buildCombatBuffGroups({
+  meta: catalogStore.meta,
+  catalogBuffs: catalogStore.combatBuffs,
+  driveDiscSets: catalogStore.displayDriveDiscSets,
+  agentId: buildStore.agentId,
+  coreSkillLevel: String(buildStore.coreSkillLevel),
+  cinemaLevel: buildStore.cinemaLevel,
+  potentialLevel: buildStore.potentialLevel,
+  wEngineId: buildStore.wEngineId,
+  wEngineModificationLevel: buildStore.wEngineModificationLevel,
+  addedBuffs: buildStore.addedBuffs,
+}))
+function countActiveBuffsInCategory(category: BuffCategory): number {
+  const active = activeBuffIdSet.value
+  return (combatBuffGroupsForWorkbench.value[category] ?? []).filter((buff: any) => active.has(buff.id)).length
+}
+const selfBuffCount = computed(() => countActiveBuffsInCategory("self"))
+const selfWEngineBuffCount = computed(() => countActiveBuffsInCategory("selfWEngine"))
+const characterBuffCount = computed(() => selfBuffCount.value + selfWEngineBuffCount.value)
+const teammateBuffCount = computed(() => countActiveBuffsInCategory("teammate"))
+const teammateWEngineBuffCount = computed(() => countActiveBuffsInCategory("teammateWEngine"))
+const teammateDriveDiscBuffCount = computed(() => countActiveBuffsInCategory("teammateDriveDisc"))
+const teamTotalBuffCount = computed(() => teammateBuffCount.value + teammateWEngineBuffCount.value + teammateDriveDiscBuffCount.value)
+const fieldBuffCount = computed(() => countActiveBuffsInCategory("field"))
+const bossBuffCount = computed(() => countActiveBuffsInCategory("boss"))
 const customAddedBuffCount = computed(() => buildStore.addedBuffs
-  .filter((buff: any) => buff?.sourceKind === "custom").length)
+  .filter((buff: any) => buff?.sourceKind === "custom" && activeBuffIdSet.value.has(buff.id)).length)
+const envTotalBuffCount = computed(() => fieldBuffCount.value + bossBuffCount.value + customAddedBuffCount.value)
+const envSummaryText = computed(() => {
+  const parts: string[] = []
+  if (fieldBuffCount.value) parts.push(`场地 ${fieldBuffCount.value}`)
+  if (bossBuffCount.value) parts.push(`Boss ${bossBuffCount.value}`)
+  if (customAddedBuffCount.value) parts.push(`自定义 ${customAddedBuffCount.value}`)
+  return parts.length ? parts.join(" · ") : "未启用场地、Boss 或自定义增益"
+})
+
+const buffPickerModalTitle = computed(() => {
+  if (buffPickerScope.value === "character") {
+    return `角色与装备配置（${selectedAgent.value ? labelOf(selectedAgent.value) : "当前角色"}）`
+  }
+  if (buffPickerScope.value === "environment") {
+    return "配置环境与其他 Buff"
+  }
+  return "配置队伍与队友增益"
+})
+const buffPickerAllowedCategories = computed<BuffCategory[]>(() => {
+  if (buffPickerScope.value === "character") return ["self", "selfWEngine"]
+  if (buffPickerScope.value === "environment") return ["field", "boss", "custom"]
+  return ["teammate", "teammateWEngine", "teammateDriveDisc"]
+})
+const buffPickerIncludeSkillsTab = computed(() => buffPickerScope.value === "character")
+const buffPickerInitialTeamTarget = ref<"slot0" | "slot1" | "wengine" | "disc4">("slot0")
+const characterModalSummary = computed(() => {
+  if (!selectedAgent.value) return null
+  return {
+    name: labelOf(selectedAgent.value),
+    meta: agentEyebrowMeta.value,
+    src: thumbnailForAgent(selectedAgent.value),
+    level: Number(buildStore.agentLevel ?? 60),
+    cinema: Number(buildStore.cinemaLevel ?? 0),
+    potential: potentialLevelOptions.value.length > 1 ? Number(buildStore.potentialLevel ?? 0) : null,
+    core: String(buildStore.coreSkillLevel ?? "F"),
+    wEngineName: selectedWEngine.value ? labelOf(selectedWEngine.value) : "",
+    wEngineLevel: Number(buildStore.wEngineLevel ?? 60),
+    refine: Number(buildStore.wEngineModificationLevel ?? 1),
+  }
+})
+
+type ResolvedTeammateSlotItem = {
+  index: 0 | 1
+  slot: TeammateSlot | null
+  id: string
+  name: string
+  src: string
+  meta: string
+}
+
+const resolvedTeammateSlots = computed<ResolvedTeammateSlotItem[]>(() => {
+  const candidates = teammateBuffCandidates(catalogStore.meta)
+  const normalized = normalizeBuffPickerState(buildStore.buffPickerState)
+  const rawSlots = normalized
+    ? normalized.teammateSlots
+    : inferBuffPickerState(candidates, activeBuffIdsForPanel.value).teammateSlots
+  const agents = catalogStore.meta?.agents ?? []
+  const active = activeBuffIdSet.value
+  return ([0, 1] as const).map(index => {
+    const slot = rawSlots[index] ?? null
+    if (!slot?.teammateId) {
+      return { index, slot: null, id: "", name: "", src: "", meta: "" }
+    }
+    const id = slot.teammateId
+    const agent = agents.find((item: any) => item.id === id)
+    const sampleBuff = candidates.find((buff: any) => String(buff?.ownerId ?? buff?.teammateId ?? "") === id)
+    const ownerActiveCount = candidates.filter((buff: any) =>
+      String(buff?.ownerId ?? buff?.teammateId ?? "") === id && active.has(buff.id)).length
+    const name = agent
+      ? labelOf(agent)
+      : (sampleBuff?.ownerName ? labelOf({ name: sampleBuff.ownerName }) : id)
+    const src = agent
+      ? thumbnailForAgent(agent)
+      : (sampleBuff ? thumbnailForBuff(sampleBuff) : "")
+    const meta = ownerActiveCount > 0
+      ? `${slot.cinemaLevel} 影 · ${ownerActiveCount} 项`
+      : `${slot.cinemaLevel} 影`
+    return { index, slot, id, name, src, meta }
+  })
+})
+
+const hasAnyTeammateConfig = computed(() =>
+  resolvedTeammateSlots.value.some(item => Boolean(item.slot))
+  || teamTotalBuffCount.value > 0,
+)
+
+const currentSoloConfirmKey = computed(() =>
+  `${accountStore.currentOwnerId || "default"}:${buildStore.agentId || "none"}`,
+)
+
+watch(hasAnyTeammateConfig, hasTeam => {
+  if (!hasTeam) return
+  if (soloConfirmedAgents.value.has(currentSoloConfirmKey.value)) {
+    const next = new Set(soloConfirmedAgents.value)
+    next.delete(currentSoloConfirmKey.value)
+    soloConfirmedAgents.value = next
+  }
+})
+
+const equippedSetSummary = computed(() => {
+  const counts = new Map<string, { name: string, count: number }>()
+  for (const disc of selectedDriveDiscs.value) {
+    const set = driveDiscSetForDisc(disc)
+    const id = String(set?.id || disc?.setId || "")
+    if (!id) continue
+    const name = driveDiscSetName(disc)
+    const existing = counts.get(id)
+    if (existing) existing.count += 1
+    else counts.set(id, { name, count: 1 })
+  }
+  const activeParts = [...counts.values()]
+    .filter(item => item.count >= 2)
+    .sort((left, right) => right.count - left.count)
+    .map(item => `${item.name} ${item.count >= 4 ? "4" : "2"}`)
+  if (activeParts.length) {
+    return { text: activeParts.join(" + "), hasActiveSets: true }
+  }
+  return {
+    text: selectedDriveDiscs.value.length ? "未凑齐套装效果" : "点击下方槽位选择驱动盘",
+    hasActiveSets: false,
+  }
+})
+const equippedSetCompositionText = computed(() => equippedSetSummary.value.text)
+const hasActiveEquippedSetEffects = computed(() => equippedSetSummary.value.hasActiveSets)
+const emberSettlementEventCount = computed(() => (buildStore.result?.damage?.events ?? [])
+  .filter((event: any) => event?.kind === "emberSettlement").length)
+
+const resistanceElementLabels: Record<string, string> = {
+  physical: "物理",
+  fire: "火",
+  ice: "冰",
+  electric: "电",
+  ether: "以太",
+  wind: "风",
+}
+
+const bossCompactSummary = computed(() => {
+  const target = buildStore.targetConfig ?? {}
+  const presets = catalogStore.meta?.damageTargetPresets ?? []
+  const preset = presets.find((item: any) => item.id === target.presetId)
+  const presetName = preset ? labelOf(preset) : "自定义 Boss"
+  const defense = preset && Number.isFinite(Number(preset.defense)) ? Number(preset.defense) : Number(target.defense ?? 953)
+  const stunRatio = Number(target.stunMultiplierPercent ?? 150)
+  const element = String(currentDamageElement.value ?? "")
+  const resLabel = resistanceElementLabels[element]
+  const resVal = resLabel ? Number(target.resistanceByElement?.[element] ?? 0) : null
+  return {
+    presetName,
+    statsText: `防御 ${defense} · 失衡 ${stunRatio}%${resLabel ? ` · ${resLabel}抗 ${resVal}%` : ""}`,
+  }
+})
+
+function handleStartOptimizationClick() {
+  if (!luminescenceParametersValid.value) {
+    showLuminescenceModal.value = true
+    return
+  }
+  if (!canTriggerOptimization.value) {
+    void runOptimization()
+    return
+  }
+  if (!hasAnyTeammateConfig.value && !soloConfirmedAgents.value.has(currentSoloConfirmKey.value)) {
+    showEmptyTeamModal.value = true
+    return
+  }
+  void runOptimization()
+}
+
+function handleEmptyTeamGoConfig() {
+  showEmptyTeamModal.value = false
+  void openBuffPicker("team", "teammate")
+}
+
+function handleEmptyTeamContinueRun() {
+  const next = new Set(soloConfirmedAgents.value)
+  next.add(currentSoloConfirmKey.value)
+  soloConfirmedAgents.value = next
+  showEmptyTeamModal.value = false
+  void runOptimization()
+}
 const optimizerProgress = computed(() => optimizerStore.progress ?? null)
 const optimizerMetrics = computed(() => optimizerProgress.value?.metrics ?? optimizerStore.metrics ?? {})
 const optimizerProgressPercent = computed(() => Math.max(0, Math.min(100, Number(optimizerProgress.value?.percent ?? 0))))
@@ -828,6 +1059,13 @@ const currentDriveDiscScore = computed<number | null>(() => {
   const numeric = Number(value)
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
 })
+const unifiedDisplayScore = computed<number | null>(() => {
+  if (buildStore.discMode === "optimized") {
+    const schemeScore = Number(selectedOptimizedScheme.value?.score)
+    if (Number.isFinite(schemeScore) && schemeScore > 0) return schemeScore
+  }
+  return currentDriveDiscScore.value
+})
 const optimizerReferenceScore = computed<number | null>(() => {
   const numeric = Number(topOptimizedResultSchemes.value[0]?.score)
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
@@ -917,29 +1155,91 @@ function clearManualDiscFilters() {
   manualDiscSetFilterIds.value = []
 }
 
-async function openBuffPicker() {
-  if (openingBuffPicker.value || !buffContextReady.value) return
+const buffPickerNextStepLabel = computed(() => {
+  if (buffPickerScope.value === "character") return "去配队"
+  if (buffPickerScope.value === "team") return "去环境 Buff"
+  return "去技能循环"
+})
+
+async function advanceFromBuffPicker() {
+  const fromScope = buffPickerScope.value
+  await nextTick()
+  if (disposed) return
+  if (fromScope === "character") {
+    await openBuffPicker("team", "teammate")
+    return
+  }
+  if (fromScope === "team") {
+    await openBuffPicker("environment", "field")
+    return
+  }
+  showCalculationConfig.value = true
+}
+
+function cancelLegacyTeammateReset() {
+  if (legacyTeammateResetBusy.value) return
+  showLegacyTeammateResetModal.value = false
+  pendingTeamOpenTarget.value = null
+}
+
+async function confirmLegacyTeammateReset() {
+  if (legacyTeammateResetBusy.value) return
+  const pending = pendingTeamOpenTarget.value
+  legacyTeammateResetBusy.value = true
+  try {
+    const opened = await openBuffPicker("team", pending?.initialTab, pending?.teamTarget, { confirmedLegacyReset: true })
+    if (opened) {
+      showLegacyTeammateResetModal.value = false
+      pendingTeamOpenTarget.value = null
+    }
+  } finally {
+    legacyTeammateResetBusy.value = false
+  }
+}
+
+async function openBuffPicker(
+  scope: BuffPickerScope = "team",
+  initialTab?: BuffCategory | "skills",
+  teamTarget?: "slot0" | "slot1" | "wengine" | "disc4",
+  options?: { confirmedLegacyReset?: boolean },
+): Promise<boolean> {
+  if (openingBuffPicker.value || !buffContextReady.value) return false
+  // 仅在队伍视角对旧版 >2 队友存档做只读预检，确认后再清理并写入，默认进入不擅自修改旧数据。
+  if (scope === "team" && !options?.confirmedLegacyReset && buildStore.needsLegacyTeammateReset(catalogStore.meta)) {
+    pendingTeamOpenTarget.value = { initialTab, teamTarget }
+    showLegacyTeammateResetModal.value = true
+    return false
+  }
   const ownerId = accountStore.currentOwnerId
   const agentId = buildStore.agentId
   openingBuffPicker.value = true
+  buffPickerScope.value = scope
+  buffPickerInitialTab.value = initialTab ?? (scope === "character" ? "skills" : scope === "environment" ? "field" : "teammate")
+  buffPickerInitialTeamTarget.value = teamTarget
+    ?? (initialTab === "teammateWEngine" ? "wengine" : initialTab === "teammateDriveDisc" ? "disc4" : "slot0")
   buffPickerResetNotice.value = ""
   try {
-    const reset = await buildStore.prepareBuffPicker(catalogStore.meta)
+    // 只有打开队伍弹窗并经确认时才执行旧版 >2 队友清理，避免角色/环境弹窗意外改动旧配置。
+    const reset = scope === "team" && Boolean(options?.confirmedLegacyReset)
+      ? await buildStore.prepareBuffPicker(catalogStore.meta)
+      : false
     // Flush calculation watchers and queued writes before capturing the draft baseline.
     await nextTick()
-    if (disposed || ownerId !== accountStore.currentOwnerId || agentId !== buildStore.agentId) return
+    if (disposed || ownerId !== accountStore.currentOwnerId || agentId !== buildStore.agentId) return false
     await buildStore.persist()
     const context = await readTeammateSources()
-    if (ownerId !== accountStore.currentOwnerId || agentId !== buildStore.agentId) return
-    if (context.sources.ownerId !== ownerId || disposed) return
+    if (ownerId !== accountStore.currentOwnerId || agentId !== buildStore.agentId) return false
+    if (context.sources.ownerId !== ownerId || disposed) return false
     teammateSources.value = context.sources
     buffSession = { context, state: buildStore.buffSaveFingerprint(), agentId }
     buffPickerResetNotice.value = reset
       ? "旧配置包含超过两名队友，已保留自身及自身音擎 Buff，其余已重置"
       : ""
     showBuffPicker.value = true
+    return true
   } catch (error) {
     message.error(error instanceof Error ? error.message : "Buff 配置保存失败，请重试。")
+    return false
   } finally {
     openingBuffPicker.value = false
   }
@@ -952,6 +1252,14 @@ async function applyBuffs(payload: any) {
 
 function saveCalculationConfig(config: any) {
   buildStore.setDamageConfig(config, selectedAgent.value)
+}
+
+async function saveCalculationAndTargetConfig(payload: { damageConfig: any, targetConfig?: any }) {
+  buildStore.setDamageConfig(payload.damageConfig, selectedAgent.value)
+  if (payload.targetConfig && typeof payload.targetConfig === "object") {
+    buildStore.setTargetConfig(payload.targetConfig)
+  }
+  await buildStore.persist()
 }
 
 function updateLuminescenceParameters(patch: Record<string, unknown>) {
@@ -1470,20 +1778,29 @@ function formatPercentValue(value: any) {
 </script>
 
 <template>
-  <section class="workbench-grid workbench-merged-grid ui-layout-scope" data-layout-surface="workbench">
-    <aside class="workbench-left workbench-surface">
-      <section class="workbench-section workbench-agent-section">
-        <div class="panel-header workbench-section-header workbench-agent-header">
-          <h1 class="panel-title">角色</h1>
+  <div class="workbench-page-shell">
+    <section class="workbench-grid workbench-merged-grid ui-layout-scope" data-layout-surface="workbench">
+    <aside class="workbench-left workbench-column">
+      <!-- 1. 角色与装备 -->
+      <section class="workbench-card workbench-section workbench-agent-section card-agent">
+        <div class="workbench-agent-hero">
+          <div class="workbench-agent-step-eyebrow">
+            <div class="workbench-step-title-group">
+              <span class="workbench-step-badge">1</span>
+              <h1 class="panel-title">角色与装备</h1>
+            </div>
+          </div>
           <AgentSelect
             class="workbench-entity-select"
             :value="buildStore.agentId"
             :items="catalogStore.displayAgents"
+            :imported-agent-ids="importedAgentIds"
             aria-label="选择角色"
             @update:value="value => selectAgent(String(value))"
           />
         </div>
-        <div class="workbench-section-body section-band">
+
+        <div class="workbench-agent-body">
           <div
             class="build-compact-grid build-profile-grid ui-field-grid"
             :class="{ 'build-profile-grid--potential': selectedAgent?.potentialVision }"
@@ -1491,7 +1808,7 @@ function formatPercentValue(value: any) {
           >
             <label class="compact-field ui-field" data-layout-field>
               <span>等级</span>
-              <NInputNumber v-model:value="buildStore.agentLevel" :min="1" :max="60" size="small" />
+              <NInputNumber v-model:value="buildStore.agentLevel" :min="1" :max="60" :show-button="false" size="small" />
             </label>
             <label class="compact-field ui-field" data-layout-field>
               <span>影画</span>
@@ -1512,261 +1829,350 @@ function formatPercentValue(value: any) {
                 @update:value="buildStore.setPotentialLevel(Number($event ?? 0), catalogStore.meta)"
               />
             </label>
-            <label class="compact-field compact-field-wide ui-field ui-field--full" data-layout-field>
+            <label class="compact-field compact-field-wide ui-field" data-layout-field>
               <span>核心技</span>
               <NSelect v-model:value="buildStore.coreSkillLevel" :options="coreSkillOptions" size="small" />
             </label>
           </div>
-          <div class="skill-level-presets" role="group" aria-label="技能等级快捷设置">
-            <span>技能等级</span>
-            <button
-              type="button"
-              class="skill-level-preset"
-              :class="{ active: skillLevelPresetActive(12) }"
-              :aria-pressed="skillLevelPresetActive(12)"
-              data-testid="skill-level-preset-12"
-              @click="applySkillLevelPreset(12)"
-            >全 Lv12</button>
-            <button
-              type="button"
-              class="skill-level-preset"
-              :class="{ active: skillLevelPresetActive('max') }"
-              :aria-pressed="skillLevelPresetActive('max')"
-              data-testid="skill-level-preset-max"
-              @click="applySkillLevelPreset('max')"
-            >全满级</button>
-          </div>
-          <div class="build-skill-grid ui-field-grid" data-layout-surface="skill-level-fields">
-            <label v-for="control in skillLevelControls" :key="control.id" class="compact-field ui-field" data-layout-field>
-              <span>{{ control.label }}</span>
-              <NSelect
-                :value="control.value"
-                :options="control.options"
-                size="small"
-                @update:value="buildStore.updateSkillLevel(control.id, $event)"
-              />
-            </label>
-          </div>
-        </div>
-      </section>
 
-      <section class="workbench-section workbench-w-engine-section">
-        <div class="panel-header workbench-section-header">
-          <h2 class="panel-title">音擎</h2>
-        </div>
-        <div class="workbench-section-body section-band">
-          <WEngineSelect
-            class="workbench-entity-select"
-            :value="buildStore.wEngineId"
-            :items="catalogStore.displayWEngines"
-            :agent="selectedAgent"
-            aria-label="选择音擎"
-            @update:value="value => buildStore.selectWEngine(value, catalogStore.meta)"
-          />
-          <div class="build-compact-grid ui-field-grid" data-layout-surface="w-engine-fields">
-            <label class="compact-field ui-field" data-layout-field>
-              <span>等级</span>
-              <NInputNumber v-model:value="buildStore.wEngineLevel" :min="0" :max="60" size="small" />
-            </label>
-            <label class="compact-field ui-field" data-layout-field>
-              <span>精修</span>
-              <NSelect v-model:value="buildStore.wEngineModificationLevel" :options="modificationOptions" size="small" />
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section class="workbench-section workbench-buff-section">
-        <div class="panel-header workbench-section-header">
-          <div class="workbench-buff-title">
-            <h2 class="panel-title">局内 Buff</h2>
-            <!-- 已启用数量用小徽标显示，窄栏里不会被截断 -->
-            <span class="workbench-count-badge" :class="{ 'is-empty': !activeBuffIdsForPanel.length }" data-testid="workbench-buff-count" :title="`已启用 ${activeBuffIdsForPanel.length} 个 Buff`">{{ activeBuffIdsForPanel.length }}</span>
-            <ExpandToggle
-              class="workbench-collapse-button"
-              data-testid="toggle-workbench-buff"
-              :expanded="buffSectionExpanded"
-              aria-controls="workbench-buff-content"
-              :aria-label="buffSectionExpanded ? '收起局内 Buff' : '展开局内 Buff'"
-              @toggle="buffSectionExpanded = !buffSectionExpanded"
+          <div class="workbench-w-engine-section">
+            <WEngineSelect
+              class="workbench-entity-select"
+              :value="buildStore.wEngineId"
+              :items="catalogStore.displayWEngines"
+              :agent="selectedAgent"
+              aria-label="选择音擎"
+              @update:value="value => buildStore.selectWEngine(value, catalogStore.meta)"
             />
+            <div class="build-compact-grid workbench-w-engine-inline-fields ui-field-grid" data-layout-surface="w-engine-fields">
+              <label class="compact-field compact-field--inline ui-field" data-layout-field>
+                <span>等级</span>
+                <NInputNumber v-model:value="buildStore.wEngineLevel" :min="0" :max="60" :show-button="false" size="small" />
+              </label>
+              <label class="compact-field compact-field--inline ui-field" data-layout-field>
+                <span>精修</span>
+                <NSelect v-model:value="buildStore.wEngineModificationLevel" :options="modificationOptions" size="small" />
+              </label>
+            </div>
           </div>
-          <NButton class="prominent-config-button workbench-action-button workbench-action-button--buff" type="primary" size="small" data-testid="open-buff-picker" :loading="openingBuffPicker" :disabled="openingBuffPicker || !buffContextReady" @click="openBuffPicker">
-            <template #icon><SlidersHorizontal :size="16" /></template>
-            选择 Buff
-          </NButton>
+
+          <button
+            type="button"
+            class="agent-summary-bar"
+            data-testid="open-character-config"
+            :disabled="openingBuffPicker || !buffContextReady"
+            @click="openBuffPicker('character', 'skills')"
+          >
+            <span class="agent-summary-text">
+              <span>技能 <b>{{ skillLevelsSummaryText }}</b></span>
+              <span class="agent-summary-dot">·</span>
+              <span>自身/音擎 <b>{{ characterBuffCount }}</b> 项</span>
+            </span>
+            <span class="agent-summary-action">
+              技能与增益
+              <ChevronRight :size="14" aria-hidden="true" />
+            </span>
+          </button>
         </div>
-        <div id="workbench-buff-content" class="workbench-section-body section-band" :hidden="!buffSectionExpanded && !buffContextError">
-          <p v-if="buffContextError" role="alert">
-            {{ buffContextError }}
-            <NButton size="small" @click="loadWorkbench()">重新加载队友资料</NButton>
+      </section>
+
+      <!-- 2. 队伍配置 -->
+      <section class="workbench-card workbench-section card-team">
+        <div class="panel-header workbench-section-header workbench-compact-head">
+          <div class="workbench-step-title-group">
+            <span class="workbench-step-badge">2</span>
+            <h2 class="panel-title">队伍配置</h2>
+          </div>
+          <span
+            v-if="!hasAnyTeammateConfig"
+            class="wb-pill wb-pill--warn"
+            data-testid="workbench-team-status"
+          >
+            未选队友
+          </span>
+          <span
+            v-else
+            class="wb-pill wb-pill--ok"
+            data-testid="workbench-team-status"
+            :title="`队友 Buff ${teammateBuffCount} · 队友音擎 ${teammateWEngineBuffCount} · 队友驱动盘 ${teammateDriveDiscBuffCount}`"
+          >
+            Buff {{ teammateBuffCount }} · 音擎 {{ teammateWEngineBuffCount }} · 盘 {{ teammateDriveDiscBuffCount }}
+          </span>
+        </div>
+        <div class="workbench-section-body workbench-compact-body">
+          <p v-if="buffContextError" class="workbench-inline-error" role="alert">
+            <span>{{ buffContextError }}</span>
+            <NButton size="tiny" @click="loadWorkbench()">重试</NButton>
           </p>
-          <!-- 按来源分组：同一位代理人的 Buff 放一组，组内只写“核心被动 / 影画一…” -->
-          <div v-if="buffSectionExpanded" class="workbench-buff-groups workbench-buff-tags">
-            <div v-for="group in activeBuffGroups" :key="group.key" class="workbench-buff-group">
-              <span class="workbench-buff-group-title">{{ group.title }}</span>
-              <div class="workbench-buff-group-items">
-                <span v-for="item in group.items" :key="item.id" class="workbench-buff-chip" :title="item.title">{{ item.label }}</span>
-              </div>
-            </div>
-            <p v-if="!activeBuffIdsForPanel.length" class="workbench-buff-empty">未启用 Buff</p>
+          <div class="team-slots">
+            <button
+              v-for="item in resolvedTeammateSlots"
+              :key="item.index"
+              type="button"
+              class="team-slot-btn"
+              :class="{ 'is-empty': !item.slot }"
+              :data-testid="`workbench-teammate-slot-${item.index}`"
+              :disabled="openingBuffPicker || !buffContextReady"
+              @click="openBuffPicker('team', 'teammate', item.index === 1 ? 'slot1' : 'slot0')"
+            >
+              <template v-if="item.slot">
+                <ImageAvatar :src="item.src" :name="item.name" :size="30" round />
+                <span class="team-slot-copy">
+                  <strong>{{ item.name }}</strong>
+                  <small>{{ item.meta }}</small>
+                </span>
+              </template>
+              <template v-else>
+                <Plus :size="14" aria-hidden="true" />
+                <span>选择队友 {{ item.index + 1 }}</span>
+              </template>
+            </button>
           </div>
-          <NTag v-if="buffSectionExpanded && customAddedBuffCount" type="info" size="small" round>自定义 {{ customAddedBuffCount }} 条</NTag>
-        </div>
-      </section>
-
-      <section class="workbench-section workbench-calculation-section">
-        <div class="panel-header workbench-section-header">
-          <h2 class="panel-title">计算设置</h2>
-          <NButton class="prominent-config-button workbench-action-button workbench-action-button--calculation" type="primary" size="small" data-testid="open-calculation-config" :disabled="optimizerStore.isBusy" @click="showCalculationConfig = true">
-            <template #icon><CheckSquare :size="16" /></template>
-            编辑事件
+          <NButton
+            class="left-sec-btn workbench-action-button"
+            size="small"
+            data-testid="open-buff-picker"
+            :loading="openingBuffPicker"
+            :disabled="openingBuffPicker || !buffContextReady"
+            @click="openBuffPicker('team', 'teammate')"
+          >
+            <template #icon><Users :size="15" /></template>
+            <span>配置队友与队友增益</span>
+            <ArrowRight :size="14" class="workbench-action-arrow" aria-hidden="true" />
           </NButton>
         </div>
-        <div class="workbench-section-body metric-grid calculation-summary-grid" data-layout-surface="calculation-summary">
-          <dl class="metric" :class="{ 'calculation-mode-summary--luminescence': activeLuminescenceEvent }" data-layout-field>
-            <dt>模式</dt>
-            <dd>{{ calculationModeLabel }}</dd>
-          </dl>
-          <section v-if="activeLuminescenceEvent" class="metric calculation-luminescence-parameters" data-layout-field>
-            <div class="calculation-luminescence-heading">
-              <span>队伍评分参数</span>
-              <NTag v-if="!luminescenceParametersValid" type="error" size="small" round>参数无效</NTag>
-            </div>
-            <LuminescenceParameterFields
-              :event="activeLuminescenceEvent"
-              :disabled="optimizerStore.isBusy"
-              variant="compact"
-              @update="updateLuminescenceParameters"
-            />
-          </section>
-          <div v-if="activeLuminescenceEvent" id="calculation-event-summary-list" class="calculation-luminescence-summary" data-layout-field>
-            <strong>事件 {{ buildStore.damageConfig.events?.length ?? 1 }} 项</strong>
-            <ExpandToggle
-              v-if="damageEventSummary.length"
-              class="calculation-event-summary-toggle"
-              data-testid="calculation-event-summary-toggle"
-              :expanded="showAllDamageEvents"
-              aria-controls="calculation-event-summary-list"
-              label="展开"
-              expanded-label="收起"
-              @toggle="showAllDamageEvents = !showAllDamageEvents"
-            />
-            <NTag v-for="event in visibleDamageEventSummary" :key="event.id" round>{{ event.label }}</NTag>
+      </section>
+
+      <!-- 3. 环境与其他 Buff -->
+      <section class="workbench-card workbench-section card-env">
+        <div class="panel-header workbench-section-header workbench-compact-head">
+          <div class="workbench-step-title-group">
+            <span class="workbench-step-badge">3</span>
+            <h2 class="panel-title">环境与其他 Buff</h2>
           </div>
-          <div v-if="!activeLuminescenceEvent" class="metric calculation-event-summary" data-layout-field>
-            <div class="calculation-event-summary-heading">
-              <span class="metric-title">事件摘要</span>
-              <strong class="calculation-event-count">{{ buildStore.damageConfig.events?.length ?? 1 }} 项</strong>
-              <!-- 默认全部收起；开关在这一行，展开后位置不变 -->
-              <ExpandToggle
-                v-if="damageEventSummary.length"
-                class="calculation-event-summary-toggle"
-                data-testid="calculation-event-summary-toggle"
-                :expanded="showAllDamageEvents"
-                aria-controls="calculation-event-summary-list"
-                label="展开"
-                expanded-label="收起"
-                @toggle="showAllDamageEvents = !showAllDamageEvents"
-              />
-            </div>
-            <ol v-show="showAllDamageEvents" id="calculation-event-summary-list" class="workbench-inset-list calculation-event-summary-tags">
-              <li v-for="event in visibleDamageEventSummary" :key="event.id" class="workbench-inset-row calculation-event-row">
-                <span class="workbench-inset-name" :title="event.label">{{ event.name }}</span>
-                <span v-if="event.count" class="workbench-inset-value num">×{{ event.count }}</span>
-              </li>
-            </ol>
+          <span
+            class="wb-pill"
+            :class="envTotalBuffCount > 0 ? 'wb-pill--ok' : 'wb-pill--muted'"
+            data-testid="workbench-env-status"
+          >
+            {{ envTotalBuffCount > 0 ? `已启用 ${envTotalBuffCount} 项` : '未启用' }}
+          </span>
+        </div>
+        <div class="workbench-section-body workbench-compact-body">
+          <div class="env-summary-row">
+            <span class="env-summary-text" :title="envSummaryText">{{ envSummaryText }}</span>
+            <NButton
+              size="tiny"
+              data-testid="open-env-buff-picker"
+              :loading="openingBuffPicker && buffPickerScope === 'environment'"
+              :disabled="openingBuffPicker || !buffContextReady"
+              @click="openBuffPicker('environment', 'field')"
+            >
+              配置
+            </NButton>
           </div>
         </div>
       </section>
 
-      <EnemyTargetConfigPanel
-        class="workbench-section workbench-enemy-section"
-        :target-config="buildStore.targetConfig"
-        :meta="catalogStore.meta"
-        :damage-element="currentDamageElement"
-        @update:target-config="updateTargetConfig"
-      />
+      <!-- 4. 战斗与目标 -->
+      <section class="workbench-card workbench-section workbench-calculation-section card-battle">
+        <div class="panel-header workbench-section-header workbench-compact-head">
+          <div class="workbench-step-title-group">
+            <span class="workbench-step-badge">4</span>
+            <h2 class="panel-title">战斗与目标</h2>
+          </div>
+          <span class="wb-pill wb-pill--muted">{{ currentDamageModePill }}</span>
+        </div>
+        <div class="workbench-section-body workbench-compact-body card-battle-body" data-layout-surface="calculation-summary">
+          <div class="battle-row" :title="damageEventTooltipText">
+            <div class="battle-row-copy">
+              <strong>{{ calculationModeLabel }}</strong>
+              <small v-if="emberSettlementEventCount > 0">
+                {{ damageEventSummary.length }} 项配置 · 另有 {{ emberSettlementEventCount }} 段烬灭
+              </small>
+              <small v-else>共 {{ damageEventSummary.length }} 项事件</small>
+            </div>
+            <NButton
+              size="tiny"
+              :disabled="optimizerStore.isBusy"
+              @click="showCalculationConfig = true"
+            >
+              查看
+            </NButton>
+          </div>
+
+          <div
+            v-if="activeLuminescenceEvent"
+            class="battle-row"
+            :class="{ 'is-error': !luminescenceParametersValid }"
+            data-testid="luminescence-summary-row"
+          >
+            <div class="battle-row-copy">
+              <strong>队伍评分参数</strong>
+              <small>{{ luminescenceSummaryText }}</small>
+            </div>
+            <NButton
+              size="tiny"
+              :type="luminescenceParametersValid ? 'default' : 'error'"
+              data-testid="open-luminescence-modal"
+              :disabled="optimizerStore.isBusy"
+              @click="showLuminescenceModal = true"
+            >
+              {{ luminescenceParametersValid ? '参数' : '立即填写' }}
+            </NButton>
+          </div>
+
+          <div class="battle-row">
+            <div class="battle-row-copy">
+              <strong>{{ bossCompactSummary.presetName }}</strong>
+              <small>{{ bossCompactSummary.statsText }}</small>
+            </div>
+            <NButton size="tiny" data-testid="open-enemy-target-modal" @click="showEnemyTargetModal = true">Boss 设置</NButton>
+          </div>
+
+          <NButton
+            class="left-sec-btn workbench-action-button card-battle-cta"
+            size="small"
+            data-testid="open-calculation-config"
+            :disabled="optimizerStore.isBusy"
+            @click="showCalculationConfig = true"
+          >
+            <template #icon><CheckSquare :size="15" /></template>
+            <span>配置技能循环与目标</span>
+            <ArrowRight :size="14" class="workbench-action-arrow" aria-hidden="true" />
+          </NButton>
+        </div>
+      </section>
     </aside>
 
-    <main class="workbench-center workbench-surface">
-      <section class="workbench-section optimizer-constraint-panel">
-        <div class="panel-header workbench-section-header">
-          <div>
-            <h2 class="panel-title">优化约束</h2>
-            <p class="panel-subtitle">外部只保留套装限制，高级项在计算配置中调整</p>
+    <main class="workbench-center workbench-column">
+      <!-- 顶部卡片：驱动盘优化（固定高度结构，主按钮永远显眼，优化中原位换取消） -->
+      <section class="workbench-card workbench-section optimizer-constraint-panel card-opt-top">
+        <div class="panel-header workbench-section-header opt-top-head">
+          <div class="workbench-card-title-group">
+            <SlidersHorizontal :size="15" class="workbench-card-title-icon" aria-hidden="true" />
+            <h2 class="panel-title">驱动盘优化</h2>
           </div>
-          <div class="toolbar optimizer-config-actions">
-            <NButton class="prominent-config-button workbench-action-button workbench-action-button--optimizer" type="primary" size="large" data-testid="open-optimizer-config" @click="showOptimizerConfig = true">
-              <template #icon><SlidersHorizontal :size="18" /></template>
+          <div class="opt-top-actions">
+            <NButton
+              class="workbench-action-button workbench-action-button--optimizer"
+              size="small"
+              data-testid="open-optimizer-config"
+              @click="showOptimizerConfig = true"
+            >
+              <template #icon><SlidersHorizontal :size="14" /></template>
               计算配置
             </NButton>
-            <NTag v-if="optimizerResultsAreStale" type="warning" round>配置已更新，需重新优化</NTag>
+            <NButton
+              v-if="!optimizerStore.isBusy"
+              class="optimizer-action-button optimizer-action-button--start"
+              type="primary"
+              data-testid="start-optimization-btn"
+              :disabled="!canTriggerOptimization"
+              @click="handleStartOptimizationClick"
+            >
+              <template #icon><Sparkles :size="15" /></template>
+              开始优化
+            </NButton>
+            <NButton
+              v-else
+              class="optimizer-action-button optimizer-action-button--cancel"
+              type="error"
+              data-testid="cancel-optimization-btn"
+              @click="optimizerStore.cancel"
+            >
+              取消优化
+            </NButton>
           </div>
         </div>
-        <div class="workbench-section-body section-band">
-          <div class="optimizer-set-grid ui-field-grid ui-field-grid--comfortable" data-layout-surface="optimizer-set-fields">
-            <div class="metric optimizer-set-choice-field ui-field" data-layout-field>
-              <dt>限定 4 件套</dt>
-              <dd class="set-summary-actions">
-                <NButton class="optimizer-set-select-button" size="small" @click="openFourPieceSetModal">选择</NButton>
-                <div class="selected-set-summary" aria-live="polite">
-                  <template v-if="selectedOptimizerSets.length">
-                    <span v-for="set in selectedOptimizerSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon">
-                      <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
-                      <span>{{ labelOf(set) }}</span>
-                    </span>
-                  </template>
-                  <span v-else class="selected-set-empty">未选择限定 4 件套</span>
-                </div>
-              </dd>
-            </div>
-            <div class="metric optimizer-set-choice-field ui-field" data-layout-field>
-              <dt class="metric-title-row">
-                <span>额外 2 件套</span>
-                <NButton size="tiny" text :disabled="!optimizerStore.twoPieceSetIds.length" @click="clearTwoPieceSetLimits">清空</NButton>
-              </dt>
-              <dd class="set-summary-actions">
-                <NButton class="optimizer-set-select-button" size="small" @click="openTwoPieceSetModal">选择</NButton>
-                <div class="selected-set-summary" aria-live="polite">
-                  <span v-if="!selectedTwoPieceSets.length" class="selected-set-empty">自动匹配任意 2 件套</span>
-                  <template v-else>
-                    <span v-for="set in selectedTwoPieceSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon">
-                      <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
-                      <span>{{ labelOf(set) }}</span>
-                      <button type="button" class="selected-set-remove" :aria-label="`移除 ${labelOf(set)}`" @click="removeTwoPieceSet(set.id)">
-                        <X :size="14" />
-                      </button>
-                    </span>
-                  </template>
-                </div>
-              </dd>
-            </div>
-          </div>
-          <div v-if="optimizerConstraintChips.length" class="chip-row optimizer-constraint-chips">
-            <NTag v-for="chip in optimizerConstraintChips" :key="chip?.key" :type="chip?.type" round>{{ chip?.label }}</NTag>
-          </div>
-          <div class="optimizer-run-row" :class="{ 'optimizer-run-row-has-progress': optimizerProgressVisible }">
-            <div class="toolbar">
-              <NButton v-if="!optimizerStore.isBusy" class="optimizer-action-button optimizer-action-button--start" type="primary" :disabled="!canRunOptimization" @click="runOptimization">
-                <template #icon><Sparkles :size="16" /></template>
-                开始优化
-              </NButton>
-              <NButton v-else class="optimizer-action-button optimizer-action-button--cancel" type="warning" @click="optimizerStore.cancel">取消优化</NButton>
-            </div>
-            <div
-              v-if="optimizerProgressVisible"
-              class="optimizer-progress-card"
-              :data-status="optimizerUiStatus"
-              role="status"
-              aria-live="polite"
-            >
-              <div class="optimizer-progress-head">
-                <strong>{{ optimizerProgressPrimaryText }}</strong>
-                <span>{{ optimizerElapsed }}</span>
+
+        <div class="workbench-section-body opt-top-body">
+          <div class="opt-set-grid" data-layout-surface="optimizer-set-fields">
+            <div class="opt-set-box" data-layout-field="four-piece-sets">
+              <div class="opt-set-head">
+                <span>限定 4 件套</span>
+                <NButton class="optimizer-set-select-button" size="tiny" @click="openFourPieceSetModal">选择</NButton>
               </div>
+              <div class="opt-set-chips" aria-live="polite">
+                <template v-if="selectedOptimizerSets.length">
+                  <span v-for="set in visibleFourPieceSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon">
+                    <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
+                    <span>{{ labelOf(set) }}</span>
+                  </span>
+                  <NTooltip v-if="hiddenFourPieceSets.length" trigger="hover">
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="set-chip-more"
+                        :aria-label="`还有 ${hiddenFourPieceSets.length} 套限定 4 件套`"
+                        @click="openFourPieceSetModal"
+                      >
+                        +{{ hiddenFourPieceSets.length }}
+                      </button>
+                    </template>
+                    {{ selectedOptimizerSets.map(labelOf).join("、") }}
+                  </NTooltip>
+                </template>
+                <span v-else class="selected-set-empty">未选择限定 4 件套</span>
+              </div>
+            </div>
+
+            <div class="opt-set-box" data-layout-field="two-piece-sets">
+              <div class="opt-set-head">
+                <span>额外 2 件套</span>
+                <span class="optimizer-set-head-actions">
+                  <NButton v-if="optimizerStore.twoPieceSetIds.length" size="tiny" text @click="clearTwoPieceSetLimits">清空</NButton>
+                  <NButton class="optimizer-set-select-button" size="tiny" @click="openTwoPieceSetModal">选择</NButton>
+                </span>
+              </div>
+              <div class="opt-set-chips" aria-live="polite">
+                <span v-if="!selectedTwoPieceSets.length" class="selected-set-empty">自动匹配任意 2 件套</span>
+                <template v-else>
+                  <span v-for="set in visibleTwoPieceSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon">
+                    <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
+                    <span>{{ labelOf(set) }}</span>
+                    <button type="button" class="selected-set-remove" :aria-label="`移除 ${labelOf(set)}`" @click="removeTwoPieceSet(set.id)">
+                      <X :size="12" />
+                    </button>
+                  </span>
+                  <NTooltip v-if="hiddenTwoPieceSets.length" trigger="hover">
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="set-chip-more"
+                        :aria-label="`还有 ${hiddenTwoPieceSets.length} 套额外 2 件套`"
+                        @click="openTwoPieceSetModal"
+                      >
+                        +{{ hiddenTwoPieceSets.length }}
+                      </button>
+                    </template>
+                    {{ selectedTwoPieceSets.map(labelOf).join("、") }}
+                  </NTooltip>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- 固定 32px 单行状态与进度槽（全状态 0 跳动） -->
+          <div
+            class="opt-status-slot"
+            :class="{
+              'is-running': optimizerStore.isBusy,
+              'is-error': !optimizerStore.isBusy && Boolean(optimizerStore.error),
+              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || optimizedResultsExpired || optimizerResultsAreStale || optimizerInventoryStale),
+            }"
+            data-testid="optimizer-status-slot"
+            :data-status="optimizerUiStatus"
+            role="status"
+            aria-live="polite"
+            :title="optimizerGuidance || undefined"
+          >
+            <template v-if="optimizerStore.isBusy">
+              <span class="opt-status-text">
+                <strong>{{ optimizerStatusSummary }}</strong>
+              </span>
               <div
-                class="optimizer-progress-track"
+                class="opt-progress-bar"
                 role="progressbar"
                 aria-valuemin="0"
                 aria-valuemax="100"
@@ -1775,150 +2181,235 @@ function formatPercentValue(value: any) {
                 :aria-label="optimizerStatusSummary"
               >
                 <div
-                  class="optimizer-progress-fill"
+                  class="opt-progress-fill"
                   :class="{ 'is-indeterminate': optimizerProgressIndeterminate }"
                   :style="optimizerProgressIndeterminate ? undefined : optimizerProgressFillStyle"
-                ></div>
+                />
               </div>
-              <div class="optimizer-progress-copy">
-                <strong>{{ optimizerStatusSummary }}</strong>
-                <p v-if="optimizerGuidance">{{ optimizerGuidance }}</p>
-              </div>
-            </div>
+              <span class="opt-elapsed">{{ optimizerProgressPrimaryText }} · {{ optimizerElapsed }}</span>
+            </template>
+
+            <template v-else-if="optimizerStore.error">
+              <span class="opt-status-text optimizer-error-state" role="alert" :title="optimizerStore.error">
+                <AlertCircle :size="14" aria-hidden="true" />
+                <span>{{ optimizerStore.error }}</span>
+              </span>
+              <NButton size="tiny" text type="error" @click="showOptimizerErrorDetail = true">查看详情</NButton>
+            </template>
+
+            <template v-else-if="optimizerStore.resultsAreProvisional">
+              <span class="opt-status-text" data-testid="optimizer-provisional-notice">
+                搜索未完成，当前为临时结果，完整结果出来后可保存或锁定。
+              </span>
+              <NButton v-if="buildStore.discMode !== 'optimized'" size="tiny" text type="primary" @click="buildStore.selectOptimizedRank(1)">
+                查看当前方案
+              </NButton>
+            </template>
+
+            <template v-else-if="optimizedResultsExpired">
+              <span class="opt-status-text" data-testid="optimizer-results-expired-notice">
+                上次优化结果已失效，已切换到“自选”，重新优化即可生成新方案。
+              </span>
+              <button type="button" class="opt-status-dismiss" aria-label="关闭提示" @click="optimizedResultsExpired = false">
+                <X :size="13" />
+              </button>
+            </template>
+
+            <template v-else-if="optimizerInventoryStale || optimizerResultsAreStale">
+              <span class="opt-status-text">
+                {{ optimizerInventoryStale ? '驱动盘使用限制已更新，需重新优化。当前结果仍可查看和计算。' : '配置已更新，需重新优化' }}
+              </span>
+              <span class="opt-status-pill">需重跑</span>
+            </template>
+
+            <template v-else-if="optimizerProgressVisible || restoredResultsNoteText">
+              <span class="opt-status-text" :data-testid="restoredResultsNoteText && !optimizerProgressVisible ? 'optimizer-restored-results-note' : undefined">
+                {{ optimizerProgressVisible ? optimizerStatusSummary : restoredResultsNoteText }}
+              </span>
+              <span class="opt-status-pill">{{ optimizerProgressVisible ? optimizerElapsed : '已恢复' }}</span>
+            </template>
+
+            <template v-else>
+              <span class="opt-status-text">
+                <template v-if="optimizerConstraintChips.length">
+                  <span v-for="chip in optimizerConstraintChips" :key="chip?.key" class="opt-constraint-inline-chip">{{ chip?.label }}</span>
+                </template>
+                <span v-else>就绪 · 可调整套装或计算配置后开始优化</span>
+              </span>
+              <span class="opt-status-pill">待优化</span>
+            </template>
           </div>
-          <NAlert v-if="optimizerStore.error" type="error" :show-icon="false" class="optimizer-error-state">
-            {{ optimizerStore.error }}
-          </NAlert>
         </div>
       </section>
 
-      <section class="workbench-section drive-disc-workbench-panel">
+      <!-- 底部卡片：驱动盘方案（统一顶行指标 + 固定 38px 模式槽 + 6 槽左右分栏 116px） -->
+      <section class="workbench-card workbench-section drive-disc-workbench-panel card-discs">
         <div class="panel-header workbench-section-header">
-          <div>
-            <h2 class="panel-title">驱动盘方案</h2>
-          </div>
-        </div>
-        <div class="workbench-section-body section-band">
-          <div class="drive-disc-source-row" role="group" aria-label="驱动盘方案来源">
-            <span class="drive-disc-source-label">方案来源</span>
-            <WorkbenchSegmentedControl
-              class="drive-disc-source-options"
-              :model-value="buildStore.discMode"
-              :options="driveDiscModeOptions.map(option => ({ ...option, disabled: option.value === 'optimized' && !optimizerStore.resultSchemes.length }))"
-              aria-label="驱动盘方案来源"
-              @update:model-value="value => buildStore.setDiscMode(value as any)"
-            />
+          <div class="disc-head-left">
+            <div class="workbench-card-title-group">
+              <Disc3 :size="16" class="workbench-card-title-icon" aria-hidden="true" />
+              <h2 class="panel-title">驱动盘方案</h2>
+            </div>
+            <NPopover
+              v-if="reservationUiEnabled"
+              v-model:show="restrictionHelpOpen"
+              trigger="hover"
+              placement="bottom-start"
+              :show-arrow="false"
+            >
+              <template #trigger>
+                <button
+                  type="button"
+                  class="help-pill-btn"
+                  data-testid="disc-restriction-help"
+                  aria-label="驱动盘锁定与排除说明"
+                  @click="restrictionHelpOpen = !restrictionHelpOpen"
+                >
+                  <span class="q-dot" aria-hidden="true">?</span>
+                  <span>锁/排说明</span>
+                </button>
+              </template>
+              <div class="disc-help-popover-body" aria-label="驱动盘使用限制说明">
+                <div class="disc-help-row">
+                  <span class="restriction-hint-button restriction-hint-button-lock" aria-hidden="true">
+                    <LockKeyhole :size="12" />
+                  </span>
+                  <span><strong>锁定：</strong>自动优化时只供当前角色使用，其他角色会自动排除。</span>
+                </div>
+                <div v-if="exclusionUiEnabled" class="disc-help-row">
+                  <span class="restriction-hint-button restriction-hint-button-exclusion" aria-hidden="true">
+                    <Ban :size="12" />
+                  </span>
+                  <span><strong>排除：</strong>当前角色下次优化跳过此盘，不影响其他角色、手动方案或已有套装。</span>
+                </div>
+              </div>
+            </NPopover>
           </div>
           <div class="toolbar drive-disc-action-toolbar">
             <NButton size="small" :disabled="!canSaveCurrentScheme" @click="openSaveCurrentLoadout">
-              <template #icon><Save :size="16" /></template>
+              <template #icon><Save :size="15" /></template>
               存为套装
             </NButton>
             <NButton type="primary" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @click="showDriveDiscAnalysis = true">
-              <template #icon><LineChart :size="16" /></template>
+              <template #icon><LineChart :size="15" /></template>
               词条分析
             </NButton>
           </div>
+        </div>
 
-          <div class="drive-disc-analysis-strip">
-            <div>
-              <span>{{ selectedDriveDiscs.length ? `${selectedDriveDiscs.length} 件驱动盘参与当前${isLuminescenceScore ? "评分" : "伤害"}计算` : "未选择驱动盘" }}</span>
+        <div class="workbench-section-body section-band drive-disc-panel-body">
+          <div class="drive-disc-source-bar">
+            <div class="drive-disc-source-row" role="group" aria-label="驱动盘方案来源">
+              <WorkbenchSegmentedControl
+                class="drive-disc-source-options"
+                :model-value="buildStore.discMode"
+                :options="driveDiscModeOptions.map(option => ({ ...option, disabled: option.value === 'optimized' && !optimizerStore.resultSchemes.length }))"
+                aria-label="驱动盘方案来源"
+                @update:model-value="value => buildStore.setDiscMode(value as any)"
+              />
             </div>
-          </div>
 
-          <NAlert
-            v-if="optimizedResultsExpired"
-            type="info"
-            :show-icon="false"
-            closable
-            data-testid="optimizer-results-expired-notice"
-            @close="optimizedResultsExpired = false"
-          >
-            上次的优化结果已失效（驱动盘有变化或尚未保存），已切换到“自选”。重新优化即可得到新方案。
-          </NAlert>
-          <p
-            v-if="buildStore.discMode === 'optimized' && restoredResultsNoteText"
-            class="restored-results-note"
-            data-testid="optimizer-restored-results-note"
-          >
-            {{ restoredResultsNoteText }}
-          </p>
-
-          <NAlert v-if="optimizerStore.resultsAreProvisional" type="info" :show-icon="false" data-testid="optimizer-provisional-notice">
-            {{ optimizerStore.isBusy ? '搜索仍在进行' : '搜索未完成' }}，以下为当前已找到的方案，尚未确认最终最优。完整结果出来后可保存或锁定。
-            <NButton v-if="buildStore.discMode !== 'optimized'" text type="primary" @click="buildStore.selectOptimizedRank(1)">
-              查看当前方案
-            </NButton>
-          </NAlert>
-
-          <div v-if="buildStore.discMode === 'loadout'" class="drive-disc-mode-control">
-            <NSelect
-              :value="selectedLoadout?.id ?? ''"
-              :options="loadoutOptions"
-              filterable
-              @update:value="buildStore.selectLoadout(String($event ?? ''))"
+            <div v-if="!selectedDriveDiscs.length" class="drive-disc-analysis-strip">
+              <span>未选择驱动盘</span>
+            </div>
+            <OptimizerResultSelector
+              v-else
+              class="drive-disc-inline-score"
+              compact
+              :model-value="buildStore.discMode === 'optimized' ? buildStore.selectedOptimizedRank : 0"
+              :results="buildStore.discMode === 'optimized' ? topOptimizedResultSchemes : []"
+              :current-score="unifiedDisplayScore"
+              :reference-score="optimizerReferenceScore"
+              :stale="buildStore.discMode === 'optimized' && optimizerResultsAreStale"
+              :show-rank="false"
+              :show-controls="false"
+              :show-percentage="showDriveDiscComparisonPercentage"
+              :score-label="isLuminescenceScore ? '队伍异常评分' : '评分'"
+              :score-suffix="currentScoreSuffix"
+              :score-digits="isLuminescenceScore ? 3 : 0"
+              :effective-substat-counts="effectiveDriveDiscSubstats"
             />
-            <NAlert
-              v-if="hasMismatchedLoadoutSelection"
-              type="warning"
-              :show-icon="false"
-              class="loadout-agent-mismatch-alert"
-            >
-              当前保存的套装不属于该角色，请重新选择该角色的套装。
-            </NAlert>
           </div>
-          <OptimizerResultSelector
-            v-else-if="buildStore.discMode === 'optimized'"
-            class="drive-disc-mode-control"
-            :model-value="buildStore.selectedOptimizedRank"
-            :results="topOptimizedResultSchemes"
-            :stale="optimizerResultsAreStale"
-            :score-label="isLuminescenceScore ? '队伍异常评分' : '评分'"
-            :score-suffix="currentScoreSuffix"
-            :score-digits="isLuminescenceScore ? 3 : 0"
-            :effective-substat-counts="effectiveDriveDiscSubstats"
-            @update:model-value="buildStore.selectOptimizedRank"
-          >
-            <template v-if="reservationUiEnabled" #rank-actions>
-              <NButton
+
+          <!-- 固定 38px 模式控制栏（自选 / 已有套装 / 优化结果严格同高） -->
+          <div class="mode-control-slot" data-testid="disc-mode-control-slot">
+            <div v-if="buildStore.discMode === 'manual'" class="mode-manual-bar">
+              <span class="mode-manual-summary">
+                <strong>已装备 {{ selectedDriveDiscs.length }}/6 盘</strong>
+                <span>{{ equippedSetCompositionText }}</span>
+              </span>
+              <span class="mode-manual-tip">点击下方槽位可更换</span>
+            </div>
+
+            <div v-else-if="buildStore.discMode === 'loadout'" class="mode-loadout-wrap">
+              <NSelect
+                :value="selectedLoadout?.id ?? ''"
+                :options="loadoutOptions"
                 size="small"
-                type="primary"
-                secondary
-                data-testid="lock-optimized-scheme"
-                :loading="schemeReservationBusy"
-                :disabled="optimizerStore.resultsAreProvisional || !selectedSchemeCanBeLocked || schemeReservationBusy"
-                :title="selectedSchemeIsLocked ? '解除当前方案六张盘对当前角色的专属锁定' : '将当前方案六张盘锁定给当前角色'"
-                @click="toggleSelectedSchemeReservation"
-              >
-                <template #icon><UnlockKeyhole v-if="selectedSchemeIsLocked" :size="16" /><LockKeyhole v-else :size="16" /></template>
-                {{ selectedSchemeIsLocked ? '一键解锁' : '一键锁定' }}
-              </NButton>
-            </template>
-          </OptimizerResultSelector>
-          <OptimizerResultSelector
-            v-else-if="selectedDriveDiscs.length"
-            class="drive-disc-mode-control"
-            :model-value="0"
-            :results="[]"
-            :current-score="currentDriveDiscScore"
-            :reference-score="optimizerReferenceScore"
-            :show-rank="false"
-            :show-controls="false"
-            :show-percentage="showDriveDiscComparisonPercentage"
-            :score-label="isLuminescenceScore ? '队伍异常评分' : '评分'"
-            :score-suffix="currentScoreSuffix"
-            :score-digits="isLuminescenceScore ? 3 : 0"
-            :effective-substat-counts="effectiveDriveDiscSubstats"
-          />
-          <div v-if="buildStore.discMode === 'optimized' && selectedOptimizedFourPieceSet && !optimizedResultSetIsUserPinned" class="selected-set-summary optimized-result-set">
-            <span class="selected-set-chip selected-set-chip-with-icon">
-              <img :src="thumbnailForDriveDiscSet(selectedOptimizedFourPieceSet)" alt="" loading="lazy" decoding="async">
-              <span>实际 4 件套：{{ labelOf(selectedOptimizedFourPieceSet) }}</span>
-            </span>
+                filterable
+                @update:value="buildStore.selectLoadout(String($event ?? ''))"
+              />
+              <div class="mode-loadout-meta">
+                <span v-if="hasMismatchedLoadoutSelection" class="wb-pill wb-pill--warn" title="当前保存的套装不属于该角色，请重新选择该角色的套装。">
+                  当前保存的套装不属于该角色
+                </span>
+                <template v-else-if="selectedLoadout">
+                  <span class="mode-loadout-sets" :title="equippedSetCompositionText">{{ equippedSetCompositionText }}</span>
+                  <span class="wb-pill" :class="selectedDriveDiscs.length === 6 ? 'wb-pill--ok' : 'wb-pill--warn'">
+                    {{ selectedDriveDiscs.length === 6 ? '完整 6/6' : `缺 ${6 - selectedDriveDiscs.length} 盘` }}
+                  </span>
+                </template>
+                <span v-else class="mode-loadout-sets">选择已保存的套装预设</span>
+              </div>
+            </div>
+
+            <OptimizerResultSelector
+              v-else
+              class="mode-opt-bar"
+              bar-mode
+              :show-metrics="false"
+              :model-value="buildStore.selectedOptimizedRank"
+              :results="topOptimizedResultSchemes"
+              :stale="optimizerResultsAreStale"
+              :score-label="isLuminescenceScore ? '队伍异常评分' : '评分'"
+              :score-suffix="currentScoreSuffix"
+              :score-digits="isLuminescenceScore ? 3 : 0"
+              :effective-substat-counts="effectiveDriveDiscSubstats"
+              @update:model-value="buildStore.selectOptimizedRank"
+            >
+              <template #middle>
+                <span
+                  v-if="hasActiveEquippedSetEffects"
+                  class="actual-4pc-pill actual-set-composition-pill"
+                  :title="equippedSetCompositionText"
+                >
+                  <img
+                    v-if="selectedOptimizedFourPieceSet"
+                    :src="thumbnailForDriveDiscSet(selectedOptimizedFourPieceSet)"
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  >
+                  <span class="actual-set-composition-text">{{ equippedSetCompositionText }}</span>
+                </span>
+              </template>
+              <template v-if="reservationUiEnabled" #rank-actions>
+                <NButton
+                  size="tiny"
+                  type="primary"
+                  secondary
+                  data-testid="lock-optimized-scheme"
+                  :loading="schemeReservationBusy"
+                  :disabled="optimizerStore.resultsAreProvisional || !selectedSchemeCanBeLocked || schemeReservationBusy"
+                  :title="selectedSchemeIsLocked ? '解除当前方案六张盘对当前角色的专属锁定' : '将当前方案六张盘锁定给当前角色'"
+                  @click="toggleSelectedSchemeReservation"
+                >
+                  <template #icon><UnlockKeyhole v-if="selectedSchemeIsLocked" :size="14" /><LockKeyhole v-else :size="14" /></template>
+                  {{ selectedSchemeIsLocked ? '一键解锁' : '一键锁定' }}
+                </NButton>
+              </template>
+            </OptimizerResultSelector>
           </div>
-          <NAlert v-if="optimizerInventoryStale" type="warning" :show-icon="false" class="optimizer-stale-alert">
-            驱动盘使用限制已更新，需重新优化。当前结果仍可查看和计算。
-          </NAlert>
 
           <div class="drive-disc-slot-grid">
             <DriveDiscSlotCard
@@ -1943,20 +2434,6 @@ function formatPercentValue(value: any) {
               @toggle-exclusion="toggleSchemeDiscExclusion"
             />
           </div>
-          <div v-if="exclusionUiEnabled" class="drive-disc-restriction-hints ui-notice" aria-label="驱动盘使用限制说明">
-            <div class="drive-disc-restriction-hint">
-              <span class="restriction-hint-button restriction-hint-button-lock" title="锁定按钮" aria-hidden="true">
-                <LockKeyhole :size="16" />
-              </span>
-              <span><strong>锁定：</strong>自动优化时只供当前角色使用，其他角色会自动排除。</span>
-            </div>
-            <div class="drive-disc-restriction-hint">
-              <span class="restriction-hint-button restriction-hint-button-exclusion" title="排除按钮" aria-hidden="true">
-                <Ban :size="16" />
-              </span>
-              <span><strong>排除：</strong>当前角色下次优化跳过此盘，不影响其他角色、手动方案或已有套装。</span>
-            </div>
-          </div>
         </div>
       </section>
     </main>
@@ -1968,6 +2445,121 @@ function formatPercentValue(value: any) {
       :selected-skill-catalog="selectedSkillCatalog"
     />
   </section>
+  </div>
+
+  <!-- 空队单人优化确认弹窗（仅未配置任何队友及队友增益时提示一次） -->
+  <NModal
+    :show="showLegacyTeammateResetModal"
+    preset="card"
+    title="整理旧版多队友配置"
+    class="calculation-modal"
+    style="width: min(480px, calc(100vw - 24px)); max-width: 480px"
+    data-testid="legacy-teammate-reset-modal"
+    :mask-closable="!legacyTeammateResetBusy"
+    :close-on-esc="!legacyTeammateResetBusy"
+    :closable="!legacyTeammateResetBusy"
+    @update:show="value => { if (!value) cancelLegacyTeammateReset() }"
+  >
+    <p class="empty-team-modal-copy">
+      当前角色的旧版配置包含超过 2 名队友。整理并进入后，将保留自身与自身音擎增益，并清空其余旧队友与环境勾选项。
+    </p>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton data-testid="legacy-teammate-reset-cancel" :disabled="legacyTeammateResetBusy" @click="cancelLegacyTeammateReset">先返回</NButton>
+        <NButton type="primary" data-testid="legacy-teammate-reset-confirm" :loading="legacyTeammateResetBusy" @click="confirmLegacyTeammateReset">整理旧配置并进入</NButton>
+      </div>
+    </template>
+  </NModal>
+
+  <NModal
+    v-model:show="showEmptyTeamModal"
+    preset="card"
+    title="尚未配置队友"
+    class="calculation-modal"
+    style="width: min(460px, calc(100vw - 24px)); max-width: 460px"
+    data-testid="empty-team-confirm-modal"
+  >
+    <p class="empty-team-modal-copy">
+      当前未选择队友或队友增益，继续优化将按单人面板计算驱动盘方案。
+    </p>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer empty-team-footer">
+        <NButton @click="showEmptyTeamModal = false">取消</NButton>
+        <span class="toolbar">
+          <NButton data-testid="empty-team-continue" @click="handleEmptyTeamContinueRun">不带队友，继续优化</NButton>
+          <NButton type="primary" data-testid="empty-team-go-config" @click="handleEmptyTeamGoConfig">去配置队友</NButton>
+        </span>
+      </div>
+    </template>
+  </NModal>
+
+  <!-- 耀变队伍评分参数独立弹窗 -->
+  <NModal
+    v-model:show="showLuminescenceModal"
+    preset="card"
+    title="队伍评分参数"
+    class="calculation-modal"
+    style="width: min(500px, calc(100vw - 24px)); max-width: 500px"
+    data-testid="luminescence-param-modal"
+  >
+    <div v-if="activeLuminescenceEvent" class="section-band" data-layout-surface="luminescence-params">
+      <NAlert v-if="!luminescenceParametersValid" type="error" :show-icon="false">
+        请先填写有效的队友初始攻击力和耀变伤害占比。
+      </NAlert>
+      <LuminescenceParameterFields
+        :event="activeLuminescenceEvent"
+        :disabled="optimizerStore.isBusy"
+        variant="compact"
+        @update="updateLuminescenceParameters"
+      />
+    </div>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton type="primary" @click="showLuminescenceModal = false">完成</NButton>
+      </div>
+    </template>
+  </NModal>
+
+  <!-- 优化错误详情弹窗（避免长报错破坏中栏固定高度） -->
+  <NModal
+    v-model:show="showOptimizerErrorDetail"
+    preset="card"
+    title="优化失败详情"
+    class="calculation-modal"
+    style="width: min(500px, calc(100vw - 24px)); max-width: 500px"
+  >
+    <NAlert type="error" :show-icon="false">{{ optimizerStore.error }}</NAlert>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton type="primary" @click="showOptimizerErrorDetail = false">关闭</NButton>
+      </div>
+    </template>
+  </NModal>
+
+  <NModal
+    v-model:show="showEnemyTargetModal"
+    preset="card"
+    title="Boss / 敌方效果"
+    class="calculation-modal"
+    style="width: min(500px, calc(100vw - 24px)); max-width: 500px"
+    data-testid="enemy-target-modal"
+  >
+    <div class="calculation-modal-body ui-layout-scope" data-layout-surface="enemy-target">
+      <EnemyTargetConfigPanel
+        class="workbench-enemy-modal-panel"
+        :target-config="buildStore.targetConfig"
+        :meta="catalogStore.meta"
+        :damage-element="currentDamageElement"
+        hide-header
+        @update:target-config="updateTargetConfig"
+      />
+    </div>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton type="primary" @click="showEnemyTargetModal = false">完成</NButton>
+      </div>
+    </template>
+  </NModal>
 
   <DriveDiscPickerModal
     v-if="reservationUiEnabled"
@@ -1984,19 +2576,22 @@ function formatPercentValue(value: any) {
     @select="selectManualDriveDisc"
     @clear="clearManualDriveDiscSlot"
   />
-  <NModal v-else v-model:show="showManualDiscPicker" preset="card" :title="manualDiscPickerTitle" class="calculation-modal" style="width: min(980px, calc(100vw - 16px)); max-width: 980px">
+  <NModal v-else v-model:show="showManualDiscPicker" preset="card" :title="manualDiscPickerTitle" class="calculation-modal" style="width: min(1020px, calc(100vw - 24px)); max-width: 1020px">
     <div class="section-band calculation-modal-body manual-disc-picker ui-layout-scope" data-layout-surface="manual-drive-disc-picker">
       <div class="manual-disc-picker-head">
-        <span>只显示当前号位的已有驱动盘</span>
+        <span class="manual-disc-picker-head-copy">
+          <span>只显示当前号位的已有驱动盘</span>
+          <NTag round size="small">{{ filteredManualDiscOptions.length }} 件可选</NTag>
+        </span>
         <span class="manual-disc-picker-head-actions">
-          <label v-if="manualDiscCanSortByEffective" class="manual-disc-sort">
-            排序
-            <select v-model="manualDiscSortMode" aria-label="驱动盘排序方式">
-              <option value="effective">有效词条优先</option>
-              <option value="set">按套装</option>
-            </select>
-          </label>
-          <NTag round>{{ filteredManualDiscOptions.length }} 件可选</NTag>
+          <WorkbenchSegmentedControl
+            v-if="manualDiscCanSortByEffective"
+            :model-value="manualDiscSortMode"
+            :options="[{ label: '有效词条优先', value: 'effective' }, { label: '按套装', value: 'set' }]"
+            aria-label="驱动盘排序方式"
+            @update:model-value="manualDiscSortMode = $event === 'set' ? 'set' : 'effective'"
+          />
+          <NButton v-if="manualDiscHasActiveFilters" size="tiny" @click="clearManualDiscFilters">清空筛选</NButton>
         </span>
       </div>
       <div class="manual-disc-filter-row ui-field-grid ui-field-grid--comfortable" data-layout-surface="manual-drive-disc-filters">
@@ -2044,18 +2639,38 @@ function formatPercentValue(value: any) {
           :class="{ active: buildStore.manualDriveDiscIdsBySlot[String(activeManualDiscSlot)] === disc.id }"
           @click="selectManualDriveDisc(disc)"
         >
-          <img :src="driveDiscSetIcon(disc)" alt="" loading="lazy" decoding="async">
-          <span class="manual-disc-option-main">
-            <strong>{{ driveDiscSetName(disc) }}</strong>
-            <span>{{ disc.partition }}号位 · {{ driveDiscRarityLevelText(disc) }}{{ disc.source?.sequence ? ` · #${disc.source.sequence}` : "" }}</span>
-          </span>
-          <span class="manual-disc-option-stat">
-            <strong>
-              {{ driveDiscStatText(disc.mainStat) }}
+          <div class="manual-disc-vinyl-left">
+            <div class="manual-disc-vinyl-head">
+              <span class="manual-disc-slot-badge">{{ disc.partition }}</span>
+              <strong class="manual-disc-set-title">{{ driveDiscSetName(disc) }}</strong>
+              <span class="manual-disc-rarity-lvl">{{ driveDiscRarityLevelText(disc) }}</span>
+            </div>
+            <div class="manual-disc-vinyl-main">
+              <img :src="driveDiscSetIcon(disc)" alt="" loading="lazy" decoding="async">
+              <div class="manual-disc-main-copy">
+                <small>{{ manualDiscMainStatLabel(disc) }}</small>
+                <strong class="num">{{ manualDiscMainStatValue(disc) || driveDiscStatText(disc.mainStat) }}</strong>
+              </div>
+            </div>
+            <div class="manual-disc-option-tags">
               <em v-if="manualDiscCanSortByEffective" class="manual-disc-effective" :title="`当前角色的有效副词条 ${manualDiscEffectiveRolls(disc)} 条（含强化次数）`">有效 {{ manualDiscEffectiveRolls(disc) }}</em>
-            </strong>
-            <DriveDiscSubStatLine :disc="disc" :meta="catalogStore.meta" empty-text="-" />
-          </span>
+              <span v-if="disc.source?.sequence" class="manual-disc-seq-chip">#{{ disc.source.sequence }}</span>
+            </div>
+          </div>
+          <span class="manual-disc-vinyl-divider" aria-hidden="true"></span>
+          <div class="manual-disc-option-stat">
+            <span
+              v-for="(row, idx) in manualDiscSubStatRows(disc)"
+              :key="`${disc.id}-${row.stat}-${idx}`"
+              class="manual-disc-sub-row"
+              :class="{ 'is-important': row.important }"
+            >
+              <span class="manual-disc-sub-label">{{ row.label }}</span>
+              <span class="manual-disc-sub-roll num">{{ row.rolls ? ` ${row.rolls}` : "" }}</span>
+              <span class="manual-disc-sub-val num">{{ ` ${row.value}` }}</span>
+            </span>
+            <span v-if="!manualDiscSubStatRows(disc).length" class="manual-disc-sub-empty">-</span>
+          </div>
         </button>
       </div>
       <DriveDiscPickerEmpty v-else :has-slot-discs="manualDiscSlotDiscs.length > 0" @clear-filters="clearManualDiscFilters" />
@@ -2083,7 +2698,8 @@ function formatPercentValue(value: any) {
     v-model:show="showSchemeReservationConflict"
     preset="card"
     :title="schemeRestrictionConfirmMode.title"
-    style="width: min(720px, calc(100vw - 16px)); max-width: 720px"
+    class="calculation-modal"
+    style="width: min(680px, calc(100vw - 24px)); max-width: 680px"
   >
     <div class="section-band">
       <NAlert type="warning" :show-icon="false">
@@ -2101,7 +2717,7 @@ function formatPercentValue(value: any) {
       </div>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton :disabled="schemeReservationBusy" @click="showSchemeReservationConflict = false">取消</NButton>
         <NButton type="primary" :loading="schemeReservationBusy" @click="confirmSchemeReservationTransfer">{{ schemeRestrictionConfirmMode.action }}</NButton>
       </div>
@@ -2112,7 +2728,8 @@ function formatPercentValue(value: any) {
     :show="showSaveLoadoutModal"
     preset="card"
     :title="saveLoadoutTitle"
-    style="width: min(640px, calc(100vw - 16px)); max-width: 640px"
+    class="calculation-modal"
+    style="width: min(560px, calc(100vw - 24px)); max-width: 560px"
     data-testid="save-loadout-modal"
     :mask-closable="!saveLoadoutBusy"
     :close-on-esc="!saveLoadoutBusy"
@@ -2142,7 +2759,7 @@ function formatPercentValue(value: any) {
       {{ saveLoadoutError }}
     </NAlert>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <span class="modal-summary">保存后会更新驱动盘页中的套装预设</span>
         <span class="toolbar">
           <NButton data-testid="cancel-save-loadout" :disabled="saveLoadoutBusy" @click="closeSaveLoadoutModal">取消</NButton>
@@ -2186,6 +2803,14 @@ function formatPercentValue(value: any) {
 
   <BuffPickerModal
     v-model:show="showBuffPicker"
+    :scope="buffPickerScope"
+    :initial-team-target="buffPickerInitialTeamTarget"
+    :agent-summary="characterModalSummary"
+    :modal-title="buffPickerModalTitle"
+    :allowed-categories="buffPickerAllowedCategories"
+    :initial-tab="buffPickerInitialTab"
+    :include-skills-tab="buffPickerIncludeSkillsTab"
+    :skill-level-controls="skillLevelControls"
     :buffs="catalogStore.combatBuffs"
     :selected-ids="buildStore.activeBuffIds(catalogStore.meta)"
     :default-ids="buildStore.defaultBuffIds(catalogStore.meta)"
@@ -2205,6 +2830,8 @@ function formatPercentValue(value: any) {
     :teammate-sources="teammateSources"
     :save="applyBuffs"
     :out-of-combat-panel="buildStore.result?.outOfCombat?.panel"
+    :next-step-label="buffPickerNextStepLabel"
+    :advance-next="advanceFromBuffPicker"
   />
 
   <CalculationConfigModal
@@ -2219,6 +2846,9 @@ function formatPercentValue(value: any) {
     :combat-effects="buildStore.result?.inCombat?.activeEffects ?? []"
     :release-context="{ inCombatPanel: buildStore.result?.inCombat?.panel, outOfCombatPanel: buildStore.result?.outOfCombat?.panel, outOfCombatBaseAtk: buildStore.result?.outOfCombat?.base?.atk, coreSkillLevel: buildStore.coreSkillLevel, luminescenceDamageMultiplier: currentLuminescenceDamageMultiplier, teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier }"
     :source-snapshot-provider="anomalySourceSnapshotForAgent"
+    :target-config="buildStore.targetConfig"
+    :damage-element="currentDamageElement"
+    :save-handler="saveCalculationAndTargetConfig"
     @save="saveCalculationConfig"
   />
 
@@ -2241,9 +2871,16 @@ function formatPercentValue(value: any) {
 </template>
 
 <style scoped>
+.workbench-page-shell {
+  min-width: 0;
+}
+
+/* 三栏画布：1580px 上限（左 360 / 中 780 / 右 416，两道 12px 间距，平滑无断层跳变） */
 .workbench-merged-grid {
-  grid-template-columns: minmax(250px, 300px) minmax(480px, 1fr) minmax(340px, 430px);
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(294px, 360fr) minmax(580px, 780fr) minmax(352px, 416fr);
+  gap: 12px;
+  align-items: start;
 }
 
 .workbench-left,
@@ -2253,9 +2890,15 @@ function formatPercentValue(value: any) {
 }
 
 .workbench-left {
-  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: 100%;
+  gap: calc(8px + 0.25 * var(--wb-breath));
+}
+
+.workbench-center {
+  gap: calc(10px + 0.25 * var(--wb-breath));
+  container-type: inline-size;
+  container-name: center-col;
 }
 
 .workbench-left > *,
@@ -2269,120 +2912,457 @@ function formatPercentValue(value: any) {
 
 .workbench-left .section-band {
   grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.workbench-step-title-group,
+.workbench-card-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workbench-card-title-icon {
+  flex: 0 0 auto;
+  color: var(--app-accent);
+}
+
+.workbench-step-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--app-slot-bg);
+  color: var(--app-slot-ink);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.workbench-compact-head {
+  padding: calc(8px + 0.1875 * var(--wb-breath)) 12px calc(5px + 0.125 * var(--wb-breath));
   gap: 8px;
 }
 
-.workbench-left .build-compact-grid,
-.workbench-left .build-skill-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.workbench-compact-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + 0.1875 * var(--wb-breath));
+  padding: 0 12px calc(9px + 0.1875 * var(--wb-breath));
+  min-width: 0;
 }
 
-.workbench-left .build-profile-grid,
-.workbench-left .build-skill-grid {
+.wb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-pill--warn {
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+
+.wb-pill--ok {
+  border-color: color-mix(in srgb, var(--app-green-strong) 38%, transparent);
+  background: var(--app-green-soft);
+  color: var(--app-green-strong);
+}
+
+/* ===== 左栏步骤 1：角色与装备 ===== */
+.card-agent {
+  flex: 0 0 auto;
+}
+
+.workbench-agent-hero {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + 0.125 * var(--wb-breath));
+  padding: calc(8px + 0.1875 * var(--wb-breath)) 12px calc(9px + 0.1875 * var(--wb-breath));
+  border-bottom: 1px solid var(--app-border);
+  background-color: var(--app-hero-bg);
+  background-image:
+    linear-gradient(122deg, transparent 0 72%, color-mix(in srgb, var(--app-accent) 9%, transparent) 72% 100%);
+}
+
+.workbench-agent-step-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workbench-agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(7px + 0.1875 * var(--wb-breath));
+  padding: calc(8px + 0.1875 * var(--wb-breath)) 12px calc(10px + 0.1875 * var(--wb-breath));
+}
+
+.workbench-left .build-profile-grid {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .workbench-left .build-profile-grid--potential {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.18fr) minmax(0, 1.12fr) minmax(0, 0.86fr);
+  gap: 5px;
+}
+
+.workbench-left .build-profile-grid--potential :deep(.n-base-selection) {
+  --n-padding-single: 0 20px 0 6px;
+}
+
+.workbench-left .build-profile-grid--potential :deep(.n-base-selection-label) {
+  padding-left: 6px;
+  padding-right: 18px;
+}
+
+.workbench-left .build-profile-grid--potential :deep(.n-base-selection-input),
+.workbench-left .build-profile-grid--potential :deep(.n-base-selection-overlay) {
+  padding-left: 6px;
+  padding-right: 18px;
+}
+
+.workbench-left .build-profile-grid--potential :deep(.n-base-suffix) {
+  right: 4px;
+}
+
+.workbench-left .build-profile-grid--potential :deep(.n-input__input-el) {
+  padding-left: 6px;
+  padding-right: 6px;
 }
 
 .workbench-left .build-profile-grid .compact-field-wide {
   grid-column: auto;
 }
 
-.workbench-agent-header {
+.workbench-w-engine-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px + 0.125 * var(--wb-breath));
+  padding-top: calc(7px + 0.1875 * var(--wb-breath));
+  border-top: 1px solid var(--app-border);
+}
+
+.workbench-w-engine-inline-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.compact-field--inline {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-}
-
-.workbench-agent-section .workbench-section-body {
-  gap: 6px;
-  padding-top: 4px;
-}
-
-.workbench-agent-section .build-profile-grid,
-.workbench-agent-section .build-skill-grid {
-  gap: 6px 8px;
-}
-
-.workbench-agent-section .compact-field {
-  gap: 2px;
-}
-
-.workbench-left .compact-field {
-  gap: 4px;
-}
-
-.skill-level-presets {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  margin-top: 4px;
 }
 
-.skill-level-presets > span {
-  flex: 1 1 auto;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 650;
+.compact-field--inline > span {
+  white-space: nowrap;
 }
 
-.skill-level-preset {
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--app-border-strong);
-  border-radius: 999px;
-  background: var(--app-panel);
+.agent-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: calc(32px + 0.25 * var(--wb-breath));
+  padding: 4px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
   color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.skill-level-preset:hover {
-  border-color: var(--app-blue);
-  color: var(--app-blue-strong);
-}
-
-.skill-level-preset.active {
+.agent-summary-bar:not(:disabled):hover {
   border-color: var(--app-blue-line);
   background: var(--app-blue-soft);
   color: var(--app-blue-strong);
 }
 
-.skill-level-preset:focus-visible {
+.agent-summary-bar:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: 2px;
 }
 
-.workbench-left .prominent-config-button {
-  min-width: 112px;
-  height: 40px;
-  padding: 0 12px;
-  border-width: 2px;
+.agent-summary-bar:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.workbench-left .workbench-buff-tags {
-  gap: 4px 6px;
+.agent-summary-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.workbench-enemy-section :deep(.enemy-target-config-header) {
-  padding: 10px 12px;
-  border-bottom: 0;
+.agent-summary-text b {
+  color: var(--app-text);
+  font-family: var(--app-font-num);
+  font-weight: 700;
 }
 
-.workbench-enemy-section :deep(.enemy-target-config-body) {
-  padding: 8px 12px 12px;
+.agent-summary-dot {
+  color: var(--app-muted);
+}
+
+.agent-summary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  color: var(--app-blue-strong);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* ===== 左栏步骤 2：队伍配置 ===== */
+.card-team {
+  flex: 0 0 auto;
+}
+
+.workbench-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--app-red-line);
+  border-radius: 7px;
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+  font-size: 12px;
+}
+
+.team-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.team-slot-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  height: calc(46px + 0.5 * var(--wb-breath));
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel-muted);
+  color: var(--app-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.team-slot-btn.is-empty {
+  justify-content: center;
+  border-style: dashed;
+  border-color: var(--app-border-strong);
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.team-slot-btn:not(:disabled):hover {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+.team-slot-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.team-slot-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.team-slot-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.team-slot-copy strong {
+  color: var(--app-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-slot-copy small {
+  color: var(--app-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.left-sec-btn {
+  width: 100%;
+  height: calc(32px + 0.25 * var(--wb-breath));
+  padding: 0 11px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.left-sec-btn:not(.n-button--disabled):hover {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+.left-sec-btn :deep(.n-button__content) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ===== 左栏步骤 3：环境与其他 Buff ===== */
+.card-env {
+  flex: 0 0 auto;
+}
+
+.env-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: calc(32px + 0.375 * var(--wb-breath));
+  padding: 5px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+}
+
+.env-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ===== 左栏步骤 4：战斗与目标 ===== */
+.card-battle {
+  flex: 0 0 auto;
+}
+
+.card-battle-body {
+  flex: 0 0 auto;
+}
+
+.battle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: calc(38px + 0.25 * var(--wb-breath));
+  padding: 6px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
+}
+
+.battle-row.is-error {
+  border-color: var(--app-red-line);
+  background: var(--app-red-soft);
+}
+
+.battle-row.is-error strong,
+.battle-row.is-error small {
+  color: var(--app-red-strong);
+}
+
+.battle-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.battle-row-copy strong {
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.battle-row-copy small {
+  color: var(--app-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-battle-cta {
+  margin-top: 2px;
+}
+
+.workbench-enemy-modal-panel {
+  border: 0;
+  box-shadow: none;
+}
+
+.workbench-enemy-modal-panel :deep(.enemy-target-config-header) {
+  padding: 0 0 10px;
+}
+
+.workbench-enemy-modal-panel :deep(.enemy-target-config-body) {
+  padding: 10px 0 0;
 }
 
 .workbench-left :deep(.n-input),
 .workbench-left :deep(.n-input-number),
 .workbench-left :deep(.n-base-selection) {
-  min-height: 32px;
+  min-height: calc(28px + 0.1875 * var(--wb-breath));
 }
 
 .workbench-left :deep(.n-select),
@@ -2394,285 +3374,82 @@ function formatPercentValue(value: any) {
   max-width: 100%;
 }
 
-.calculation-summary-grid .metric dd,
-.calculation-event-summary,
-.calculation-event-summary-tags {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.workbench-action-arrow {
+  margin-left: auto;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.calculation-summary-grid > .metric {
-  margin: 0;
-}
-
-/* 计算设置：左列标签、右列内容对齐，像一张小表。 */
-.calculation-summary-grid {
-  --calculation-summary-label-width: 60px;
-  gap: 8px;
-}
-
-.calculation-summary-grid > dl.metric:not(.calculation-mode-summary--luminescence) {
-  display: grid;
-  grid-template-columns: var(--calculation-summary-label-width) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 8px;
-}
-
-.calculation-summary-grid > dl.metric:not(.calculation-mode-summary--luminescence) dt {
-  margin: 0;
-}
-
-.calculation-summary-grid > dl.metric:not(.calculation-mode-summary--luminescence) dd {
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.5;
-}
-
-.calculation-event-summary {
-  grid-column: 1 / -1;
-}
-
-.calculation-event-summary-heading {
-  display: grid;
-  grid-template-columns: var(--calculation-summary-label-width) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 28px;
-}
-
-.calculation-event-summary-tags {
-  margin-top: 6px;
-}
-
-.calculation-event-summary-heading .metric-title {
-  min-width: 0;
-  margin: 0;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.6;
-}
-
-/* 展开开关靠右，与“N 项”同一行。 */
-.calculation-event-summary-heading .calculation-event-summary-toggle {
-  justify-self: end;
-}
-
-.calculation-event-count {
-  color: var(--app-text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.calculation-mode-summary--luminescence,
-.calculation-luminescence-parameters,
-.calculation-luminescence-summary {
-  grid-column: 1 / -1;
-}
-
-.calculation-luminescence-parameters {
-  display: grid;
-  gap: 10px;
-}
-
-.calculation-luminescence-heading,
-.calculation-luminescence-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.calculation-luminescence-heading > span {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.calculation-luminescence-summary {
-  min-height: 30px;
-  padding: 2px 2px 0;
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.calculation-luminescence-summary strong {
-  color: var(--app-text);
-  font-size: 13px;
-}
-
-.calculation-event-summary-tags :deep(.n-tag) {
-  max-width: 100%;
-  height: auto;
-  min-height: 28px;
-  white-space: normal;
-}
-
-.calculation-event-summary-tags :deep(.n-tag__content) {
-  min-width: 0;
-  line-height: 1.35;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.calculation-event-summary-toggle-row {
-  display: flex;
-  flex: 0 0 100%;
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.calculation-event-summary-toggle {
-  flex: 0 0 auto;
-  min-height: 30px;
-  max-width: 100%;
-  padding: 0 6px;
-  border-radius: 4px;
-  color: var(--app-blue);
-  font-size: 14px;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
-.calculation-event-summary-toggle:not(.n-button--disabled):hover {
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-}
-
-.calculation-event-summary-toggle:not(.n-button--disabled):active {
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-}
-
-.calculation-event-summary-toggle:focus-visible {
-  outline: 3px solid rgba(47, 125, 246, 0.28);
-  outline-offset: 2px;
-}
-
-.calculation-event-summary-toggle :deep(.n-button__content) {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.prominent-config-button {
-  min-width: 116px;
-  height: 40px;
-  padding: 0 16px;
-  border: 2px solid var(--app-blue);
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  font-weight: 750;
-  box-shadow: 0 2px 5px rgba(47, 125, 246, 0.12);
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.prominent-config-button:not(.n-button--disabled):hover {
-  border-color: var(--app-blue);
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  box-shadow: 0 3px 8px rgba(47, 125, 246, 0.18);
-  transform: translateY(-1px);
-}
-
-.prominent-config-button:not(.n-button--disabled):active {
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  box-shadow: 0 1px 3px rgba(47, 125, 246, 0.16);
-  transform: translateY(0);
-}
-
-.prominent-config-button:focus-visible {
-  outline: 3px solid rgba(47, 125, 246, 0.28);
-  outline-offset: 2px;
+.workbench-action-button:not(.n-button--disabled):hover .workbench-action-arrow {
+  transform: translateX(3px);
 }
 
 .workbench-action-button {
   position: relative;
   overflow: hidden;
-  border-radius: 9px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
 }
 
-.workbench-action-button::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: "";
-  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
-  opacity: 0;
-  transform: translateX(-120%);
-  transition: opacity 0.18s ease, transform 0.45s ease;
-}
-
-.workbench-action-button :deep(.n-button__content),
-.workbench-action-button :deep(.n-button__icon) {
-  position: relative;
-  z-index: 1;
-}
-
-.workbench-action-button :deep(.n-button__icon) {
-  margin-right: 6px;
-}
-
-.workbench-action-button--buff,
-.workbench-action-button--calculation,
-.workbench-action-button--optimizer {
-  border-color: #1d64d8;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: #fff;
-  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-
-.workbench-action-button--buff:not(.n-button--disabled):hover,
-.workbench-action-button--calculation:not(.n-button--disabled):hover,
-.workbench-action-button--optimizer:not(.n-button--disabled):hover {
-  border-color: #174ea6;
-  background: linear-gradient(135deg, #4b8df8 0%, #1d4ed8 100%);
-  color: #fff;
-  box-shadow: 0 7px 16px rgba(37, 99, 235, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  transform: translateY(-2px);
-}
-
-.workbench-action-button:not(.n-button--disabled):hover::after {
-  opacity: 1;
-  transform: translateX(120%);
-}
-
-.workbench-action-button:not(.n-button--disabled):active {
-  box-shadow: 0 2px 5px rgba(47, 125, 246, 0.2), inset 0 1px 3px rgba(15, 23, 42, 0.12);
-  transform: translateY(0);
+.workbench-action-button :deep(.n-button__border),
+.workbench-action-button :deep(.n-button__state-border),
+.optimizer-action-button :deep(.n-button__border),
+.optimizer-action-button :deep(.n-button__state-border) {
+  display: none;
 }
 
 .workbench-action-button:focus-visible {
-  outline: 3px solid rgba(47, 125, 246, 0.32);
-  outline-offset: 3px;
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
-.workbench-action-button.n-button--disabled {
-  opacity: 0.56;
-  box-shadow: none;
+/* ===== 中栏上卡：驱动盘优化（固定高度，全状态 0 跳动） ===== */
+.card-opt-top {
+  flex: 0 0 auto;
+}
+
+.opt-top-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(9px + 0.125 * var(--wb-breath)) 12px calc(7px + 0.125 * var(--wb-breath));
+}
+
+.opt-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.workbench-action-button--optimizer {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.workbench-action-button--optimizer:not(.n-button--disabled):hover {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
 }
 
 .optimizer-action-button {
   position: relative;
   min-width: 116px;
-  height: 40px;
+  height: 34px;
   padding: 0 16px;
   overflow: hidden;
   border-radius: 9px;
-  border-style: solid;
-  border-width: 2px;
+  border: 2px solid transparent;
+  font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 0.01em;
-  transition: background-color 0.18s ease, background-image 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, transform 0.16s ease;
 }
 
 .optimizer-action-button::after {
@@ -2680,7 +3457,7 @@ function formatPercentValue(value: any) {
   inset: 0;
   pointer-events: none;
   content: "";
-  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
   opacity: 0;
   transform: translateX(-120%);
   transition: opacity 0.18s ease, transform 0.45s ease;
@@ -2692,56 +3469,46 @@ function formatPercentValue(value: any) {
   z-index: 1;
 }
 
-.optimizer-action-button :deep(.n-button__icon) {
-  margin-right: 6px;
+.optimizer-action-button--start {
+  border-color: var(--app-cta-ready-bg);
+  background: var(--app-cta-ready-bg);
+  color: var(--app-cta-ready-ink);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--app-accent) 28%, transparent);
 }
 
-.optimizer-action-button:not(.n-button--disabled):hover {
-  transform: translateY(-2px);
+.optimizer-action-button--start:not(.n-button--disabled):hover {
+  border-color: var(--app-cta-ready-hover);
+  background: var(--app-cta-ready-hover);
+  color: var(--app-cta-ready-ink);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--app-accent) 34%, transparent);
+  transform: translateY(-1px);
 }
 
-.optimizer-action-button:not(.n-button--disabled):hover::after {
+.optimizer-action-button--start:not(.n-button--disabled):hover::after {
   opacity: 1;
   transform: translateX(120%);
 }
 
-.optimizer-action-button:not(.n-button--disabled):active {
-  transform: translateY(0);
+.optimizer-action-button--cancel {
+  border-color: var(--app-red);
+  background: var(--app-red);
+  color: #ffffff;
 }
 
-.optimizer-action-button--start {
-  border-color: #066847;
-  background: linear-gradient(135deg, #0f9f6e 0%, #087a55 100%);
-  color: #fff;
-  box-shadow: 0 5px 12px rgba(8, 122, 85, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+.optimizer-action-button--cancel:not(.n-button--disabled):hover {
+  border-color: var(--app-red-strong);
+  background: var(--app-red-strong);
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
-.optimizer-action-button--start:not(.n-button--disabled):hover {
-  border-color: #05573d;
-  background: linear-gradient(135deg, #18b57e 0%, #066847 100%);
-  color: #fff;
-  box-shadow: 0 7px 16px rgba(8, 122, 85, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-
-.optimizer-action-button--start:not(.n-button--disabled):active {
-  border-color: #04452f;
-  background: #05573d;
-  color: #fff;
-  box-shadow: 0 2px 5px rgba(8, 122, 85, 0.22), inset 0 1px 3px rgba(4, 69, 47, 0.2);
-}
-
-.optimizer-action-button--start:focus-visible {
-  outline: 3px solid rgba(8, 122, 85, 0.28);
-  outline-offset: 3px;
-}
-
-.optimizer-action-button--cancel:focus-visible {
-  outline: 3px solid rgba(183, 121, 31, 0.3);
+.optimizer-action-button:focus-visible {
+  outline: var(--app-focus-ring);
   outline-offset: 3px;
 }
 
 .optimizer-action-button.n-button--disabled {
-  opacity: 0.56;
+  opacity: 0.54;
   filter: saturate(0.35);
   box-shadow: none;
 }
@@ -2752,16 +3519,11 @@ function formatPercentValue(value: any) {
   transition: none;
 }
 
-.optimizer-action-button :deep(.n-button__border),
-.optimizer-action-button :deep(.n-button__state-border),
-.workbench-action-button :deep(.n-button__border),
-.workbench-action-button :deep(.n-button__state-border) {
-  display: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .optimizer-action-button,
-  .optimizer-action-button::after {
+  .optimizer-action-button::after,
+  .workbench-action-button,
+  .workbench-action-arrow {
     transition: none;
   }
 
@@ -2776,248 +3538,523 @@ function formatPercentValue(value: any) {
   }
 }
 
-.optimizer-set-grid {
-  --ui-field-min: 220px;
-  gap: 10px;
+.opt-top-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px + 0.125 * var(--wb-breath));
+  padding: 0 12px calc(10px + 0.125 * var(--wb-breath));
 }
 
-.optimizer-constraint-chips {
+.opt-set-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+
+.opt-set-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: calc(54px + 0.375 * var(--wb-breath));
+  padding: 5px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
+  min-width: 0;
+}
+
+.opt-set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.optimizer-set-head-actions {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
-.optimizer-run-row {
-  display: grid;
-  grid-template-columns: auto;
-  align-items: start;
-  gap: 10px;
-  min-width: 0;
-}
-
-.optimizer-run-row-has-progress {
-  grid-template-columns: minmax(120px, auto) minmax(0, 1fr);
-}
-
-.optimizer-run-row > * {
-  min-width: 0;
-}
-
-.optimizer-run-row > .toolbar {
-  align-content: start;
-}
-
-.optimizer-error-state {
-  min-height: 0;
-}
-
-.drive-disc-source-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: center;
-  padding: 8px 10px;
-  border-left: 3px solid var(--app-blue);
-  background: var(--app-panel-muted);
-}
-
-.drive-disc-source-label {
-  color: var(--app-muted);
-  font-size: var(--font-xs);
-  font-weight: 700;
-}
-
-.drive-disc-source-options {
-  width: 100%;
-  min-width: 0;
-}
-
-.drive-disc-action-toolbar {
-  justify-content: flex-end;
-}
-
-.drive-disc-analysis-strip {
-  padding: 8px 10px;
-  border: 0;
-  border-left: 3px solid var(--app-blue-line);
-  border-radius: 0;
-  background: var(--app-blue-soft);
-}
-
-.drive-disc-analysis-strip > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.drive-disc-analysis-strip span {
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.drive-disc-mode-control {
-  min-width: 0;
-}
-
-.loadout-agent-mismatch-alert {
-  margin-top: 8px;
-}
-
-.drive-disc-slot-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  container-type: inline-size;
-  container-name: drive-disc-slots;
-}
-
-@container drive-disc-slots (max-width: 540px) {
-  .drive-disc-slot-grid :deep(.disc-slot-card) {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 8px;
-  }
-
-  .drive-disc-slot-grid :deep(.disc-slot-card-meta) {
-    grid-column: 1;
-    grid-template-columns: auto minmax(0, 1fr);
-    justify-items: start;
-    gap: 6px;
-    width: 100%;
-    max-width: 100%;
-  }
-
-  .drive-disc-slot-grid :deep(.disc-slot-card-actions) {
-    grid-column: 1 / -1;
-    justify-content: start;
-  }
-
-  .drive-disc-slot-grid :deep(.disc-slot-card-meta .n-tag__content) {
-    text-align: left;
-  }
-}
-
-.drive-disc-restriction-hints {
+.opt-set-chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  color: var(--app-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.drive-disc-restriction-hint {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  min-width: min(100%, 220px);
-  flex: 1 1 230px;
+  gap: 5px;
+  height: 22px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.drive-disc-restriction-hints strong {
-  color: var(--app-text);
-}
-
-.restriction-hint-button {
+.set-chip-more {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid;
-  border-radius: 50%;
-  background: var(--app-panel);
+  flex: 0 0 auto;
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 999px;
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-family: var(--app-font-num);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.restriction-hint-button-lock {
+/* 单行状态与进度槽（随视口高度在 28~32px 间定高）：常态去空灰通栏底色，运行/告警/报错切高亮条带，全状态 0 跳动 */
+.opt-status-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: calc(28px + 0.25 * var(--wb-breath));
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 12px;
+  overflow: hidden;
+  transition: background-color 0.16s ease, border-color 0.16s ease, padding 0.16s ease;
+}
+
+.opt-status-slot.is-running {
+  justify-content: space-between;
+  padding: 0 10px;
   border-color: var(--app-blue-line);
   background: var(--app-blue-soft);
-  color: var(--app-blue);
+  color: var(--app-text-secondary);
 }
 
-.restriction-hint-button-exclusion {
+.opt-status-slot.is-warn {
+  padding: 0 10px;
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+
+.opt-status-slot.is-error {
+  justify-content: space-between;
+  padding: 0 10px;
   border-color: var(--app-red-line);
   background: var(--app-red-soft);
   color: var(--app-red-strong);
 }
 
-.optimizer-stale-alert {
-  margin-top: 2px;
-}
-
-.restored-results-note {
-  margin: 0;
-  color: var(--app-muted);
-  font-size: var(--font-xs);
-  line-height: 1.5;
-}
-
-.disc-slot-card {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+.opt-status-text {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  min-height: 112px;
-  padding: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.opt-status-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opt-constraint-inline-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
+  border-radius: 999px;
   background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  flex: 0 0 auto;
 }
 
-.disc-slot-card-empty {
-  background: var(--app-panel-muted);
+.opt-status-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-muted);
+  font-family: var(--app-font-num);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.disc-slot-card-manual {
+.opt-status-dismiss {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
 }
 
-.disc-slot-card-manual:hover {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+.opt-progress-bar {
+  position: relative;
+  flex: 1 1 160px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--app-border);
 }
 
-.disc-slot-card img {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-  border-radius: var(--app-radius-sm);
+.opt-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--app-accent);
+  transition: width 0.2s ease;
+}
+
+.opt-progress-fill.is-indeterminate {
+  width: 36%;
+  animation: optimizer-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes optimizer-progress-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.opt-elapsed {
+  flex: 0 0 auto;
+  color: var(--app-text);
+  font-family: var(--app-font-num);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ===== 中栏下卡：驱动盘方案（均匀行距 + 固定 38px 模式槽 + 6 盘左右分栏） ===== */
+.card-discs {
+  flex: 0 0 auto;
+}
+
+.card-discs > .panel-header {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding: calc(10px + 0.1875 * var(--wb-breath)) 12px calc(7px + 0.125 * var(--wb-breath));
+}
+
+.card-discs .panel-title {
+  white-space: nowrap;
+}
+
+.drive-disc-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(11px + 0.1875 * var(--wb-breath));
+  padding: 2px 12px calc(14px + 0.1875 * var(--wb-breath));
+}
+
+.disc-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 显眼的「? 锁/排说明」大号悬停/点击胶囊 */
+.help-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 4px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 999px;
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.help-pill-btn:hover {
+  border-color: var(--app-accent);
+}
+
+.help-pill-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.help-pill-btn .q-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--app-accent);
+  color: var(--app-accent-on);
+  font-family: var(--app-font-num);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.drive-disc-action-toolbar {
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"]:not(.n-button--disabled)) {
+  border: 1px solid var(--app-border-strong);
+  background: var(--app-panel-muted);
+  color: var(--app-text);
+}
+
+.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"]:not(.n-button--disabled):hover) {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"] .n-button__border),
+.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"] .n-button__state-border) {
+  display: none;
+}
+
+.drive-disc-source-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  min-height: calc(34px + 0.25 * var(--wb-breath));
+  min-width: 0;
+}
+
+.drive-disc-source-row {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.drive-disc-source-options {
+  min-width: min(216px, 100%);
+}
+
+@container center-col (max-width: 690px) {
+  .drive-disc-source-options {
+    min-width: 184px;
+  }
+
+  .drive-disc-source-options :deep(.workbench-segmented-control__option) {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+
+@container center-col (max-width: 520px) {
+  .drive-disc-source-bar {
+    flex-wrap: wrap;
+  }
+}
+
+.drive-disc-analysis-strip {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
   background: var(--app-panel-muted);
 }
 
-.disc-slot-card-copy {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.disc-slot-card-copy strong {
-  color: var(--app-text);
-  font-size: 13px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.disc-slot-card-copy span,
-.disc-slot-card-copy small {
+.drive-disc-analysis-strip span {
   color: var(--app-muted);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.disc-slot-card-copy span {
   font-size: 12px;
+  font-weight: 600;
+}
+
+.drive-disc-inline-score {
+  margin-left: auto;
+}
+
+/* 模式控制槽（自选 / 已有套装 / 优化结果同高，随视口高度在 38~44px 间定高） */
+.mode-control-slot {
+  display: flex;
+  align-items: center;
+  height: calc(38px + 0.375 * var(--wb-breath));
+  padding: 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: mode-bar;
+}
+
+.mode-manual-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.mode-manual-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mode-manual-summary strong {
+  color: var(--app-text);
   font-weight: 700;
+  flex: 0 0 auto;
 }
 
-.disc-slot-card-copy small {
-  font-size: 11px;
+.mode-manual-summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.disc-slot-card-meta {
+.mode-manual-tip {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.mode-loadout-wrap {
   display: grid;
-  justify-items: end;
-  gap: 6px;
+  grid-template-columns: minmax(190px, 0.95fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.mode-loadout-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+  color: var(--app-text-secondary);
+  font-size: 11.5px;
+}
+
+.mode-loadout-sets {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mode-opt-bar {
+  width: 100%;
+}
+
+.actual-4pc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  height: 24px;
+  padding: 0 8px 0 5px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.actual-set-composition-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actual-4pc-pill img {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+@container mode-bar (max-width: 500px) {
+  .actual-set-composition-pill {
+    display: none;
+  }
+}
+
+@container mode-bar (max-width: 470px) {
+  .mode-loadout-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mode-loadout-meta,
+  .mode-manual-tip {
+    display: none;
+  }
+}
+
+/* 6 槽 2×3 网格（均匀行距，消除卡片底部空带） */
+.drive-disc-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: calc(16px + 0.25 * var(--wb-breath));
+  column-gap: 10px;
+  min-width: 0;
+  container-type: inline-size;
+  container-name: drive-disc-slots;
+}
+
+.drive-disc-slot-grid > * {
+  min-width: 0;
+}
+
+.empty-team-modal-copy {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.empty-team-footer {
+  justify-content: space-between;
 }
 
 .manual-disc-picker {
@@ -3109,71 +4146,214 @@ function formatPercentValue(value: any) {
   max-width: 100%;
 }
 
+.manual-disc-picker-head-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .manual-disc-option-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
-  gap: 8px;
+  gap: 9px;
+}
+
+@container ui-layout (min-width: 720px) {
+  .manual-disc-option-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .manual-disc-option {
   display: grid;
-  grid-template-columns: 54px minmax(160px, 0.78fr) minmax(220px, 1.22fr);
-  align-items: center;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.05fr) 1px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0 11px;
   width: 100%;
-  min-height: 72px;
-  padding: 10px;
+  min-height: 108px;
+  padding: 9px 11px;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
+  border-radius: 11px;
+  background: var(--app-disc-bg, var(--app-panel));
   color: inherit;
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.manual-disc-option:hover,
+.manual-disc-option:hover {
+  border-color: var(--app-blue-line);
+}
+
 .manual-disc-option.active {
   border-color: var(--app-blue);
-  background: var(--app-blue-soft);
+  background: color-mix(in srgb, var(--app-blue-soft) 62%, var(--app-panel));
+  box-shadow: inset 3px 0 0 var(--app-blue);
 }
 
-.manual-disc-option.active {
-  box-shadow: inset 4px 0 0 #facc15;
+.manual-disc-option:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
-.manual-disc-option img {
-  width: 48px;
-  height: 48px;
+.manual-disc-vinyl-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manual-disc-vinyl-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manual-disc-slot-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--app-slot-bg);
+  color: var(--app-slot-ink);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.manual-disc-set-title {
+  color: var(--app-text);
+  font-size: 12.5px;
+  font-weight: 750;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-disc-rarity-lvl {
+  margin-left: auto;
+  color: var(--app-muted);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.manual-disc-vinyl-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.manual-disc-vinyl-main img {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
+  border-radius: 7px;
   background: var(--app-panel-muted);
 }
 
-.manual-disc-option-main,
-.manual-disc-option-stat {
+.manual-disc-main-copy {
   display: grid;
+  gap: 1px;
   min-width: 0;
+}
+
+.manual-disc-main-copy small {
+  color: var(--app-muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-disc-main-copy strong {
+  color: var(--app-text);
+  font-family: var(--app-font-num);
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.manual-disc-option-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 
-.manual-disc-option-main strong,
-.manual-disc-option-stat strong,
-.manual-disc-option-main span,
-.manual-disc-option-stat span {
+.manual-disc-seq-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+  color: var(--app-muted);
+  font-family: var(--app-font-num);
+  font-size: 11px;
+}
+
+.manual-disc-vinyl-divider {
+  background: var(--app-border);
+}
+
+.manual-disc-option-stat {
+  display: grid;
+  align-content: center;
+  gap: 4px;
   min-width: 0;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
 }
 
-.manual-disc-option-main strong,
-.manual-disc-option-stat strong {
+.manual-disc-sub-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(36px, auto);
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--app-muted);
+}
+
+.manual-disc-sub-row.is-important {
+  color: var(--app-highlight);
+  font-weight: 700;
+}
+
+.manual-disc-sub-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-disc-sub-roll {
+  text-align: right;
+  color: var(--app-highlight);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.manual-disc-sub-val {
+  text-align: right;
   color: var(--app-text);
-  font-size: 13px;
+  font-family: var(--app-font-num);
+  font-weight: 650;
 }
 
-.manual-disc-option-main span,
-.manual-disc-option-stat span {
+.manual-disc-sub-row.is-important .manual-disc-sub-val {
+  color: var(--app-highlight);
+}
+
+.manual-disc-sub-empty {
   color: var(--app-muted);
   font-size: 12px;
 }
@@ -3215,22 +4395,21 @@ function formatPercentValue(value: any) {
   overflow-wrap: anywhere;
 }
 
-.build-compact-grid,
-.build-skill-grid {
-  --ui-field-min: 124px;
-  gap: 8px;
+.build-compact-grid {
+  --ui-field-min: 80px;
+  gap: 6px;
 }
 
 .compact-field {
   display: grid;
   min-width: 0;
-  gap: 5px;
+  gap: 3px;
 }
 
 .compact-field > span {
   overflow: visible;
   color: var(--app-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   text-overflow: clip;
   white-space: normal;
@@ -3248,78 +4427,29 @@ function formatPercentValue(value: any) {
 }
 
 .workbench-entity-select :deep(.n-base-selection) {
-  min-height: 42px;
+  min-height: 36px;
 }
 
 .workbench-entity-select :deep(.n-base-selection-label) {
-  min-height: 40px;
+  min-height: 34px;
   align-items: center;
-}
-
-.workbench-agent-header .workbench-entity-select :deep(.n-base-selection),
-.workbench-agent-header .workbench-entity-select :deep(.n-base-selection-label) {
-  min-height: 38px;
 }
 
 .workbench-agent-section :deep(.n-input),
 .workbench-agent-section :deep(.n-input-number),
 .workbench-agent-section :deep(.n-base-selection) {
-  min-height: 30px;
-}
-
-.buff-runtime-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 10px;
-}
-
-.buff-runtime-metric {
-  display: grid;
-  width: max-content;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.buff-runtime-metric :deep(.n-input-number) {
-  width: 108px;
-  max-width: 100%;
-}
-
-.buff-runtime-layer {
-  flex: 1 1 260px;
-  min-width: min(100%, 260px);
-}
-
-.optimizer-set-choice-field,
-.optimizer-main-stat-field {
-  align-content: start;
-}
-
-.metric-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.set-summary-actions {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  font-weight: 600;
+  min-height: 28px;
 }
 
 /* 边框只由 naive-ui 的覆盖层绘制：宿主若也加 border，覆盖层会被推入内侧，两层叠成双倍粗边。 */
 .optimizer-set-select-button {
-  min-width: 48px;
-  height: 32px;
-  padding: 0 10px;
+  min-width: 40px;
+  height: 22px;
+  padding: 0 7px;
   color: var(--app-text-secondary);
   background: var(--app-panel);
+  font-size: 11.5px;
   font-weight: 650;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
 }
 
 .optimizer-set-select-button :deep(.n-button__border),
@@ -3330,89 +4460,57 @@ function formatPercentValue(value: any) {
 .optimizer-set-select-button:not(.n-button--disabled):hover {
   color: var(--app-text);
   background: var(--app-panel-muted);
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.1);
-}
-
-.optimizer-set-select-button:not(.n-button--disabled):hover :deep(.n-button__border),
-.optimizer-set-select-button:not(.n-button--disabled):hover :deep(.n-button__state-border) {
-  border-color: var(--app-muted);
-}
-
-.optimizer-set-select-button:not(.n-button--disabled):active {
-  background: var(--app-panel-sunken);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
-}
-
-.optimizer-set-select-button:not(.n-button--disabled):active :deep(.n-button__border),
-.optimizer-set-select-button:not(.n-button--disabled):active :deep(.n-button__state-border) {
-  border-color: var(--app-text-secondary);
 }
 
 .optimizer-set-select-button:focus-visible {
-  outline: 3px solid rgba(71, 85, 105, 0.28);
+  outline: var(--app-focus-ring);
   outline-offset: 2px;
 }
 
-.selected-set-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-  min-height: 34px;
-  padding: 5px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
-}
-
 .selected-set-empty {
-  align-self: center;
   color: var(--app-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .selected-set-chip {
   display: inline-flex;
   align-items: center;
-  max-width: 100%;
-  min-height: 26px;
-  gap: 6px;
-  padding: 3px 4px 3px 9px;
-  border: 1px solid var(--app-blue-line);
+  flex: 0 0 auto;
+  height: 21px;
+  gap: 4px;
+  padding: 0 7px 0 4px;
+  border: 1px solid var(--app-border);
   border-radius: 999px;
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.selected-set-chip-with-icon {
-  padding-left: 5px;
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .selected-set-chip img {
-  width: 20px;
-  height: 20px;
+  width: 15px;
+  height: 15px;
   object-fit: contain;
-  border-radius: 4px;
-  background: var(--app-panel-muted);
+  border-radius: 50%;
 }
 
 .selected-set-chip span {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .selected-set-remove {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
   place-items: center;
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--app-blue-strong);
+  color: var(--app-muted);
   cursor: pointer;
 }
 
@@ -3421,231 +4519,8 @@ function formatPercentValue(value: any) {
   color: var(--app-text);
 }
 
-.optimizer-main-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px;
-}
-
-.main-stat-choice-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-.main-stat-choice {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 7px 9px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-.main-stat-choice:hover,
-.main-stat-choice.active {
-  border-color: var(--app-blue);
-  background: var(--app-blue-soft);
-  color: var(--app-blue);
-}
-
-.main-stat-choice input {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  margin: 0;
-  accent-color: var(--app-blue);
-}
-
-.main-stat-choice span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.optimizer-result-detail-shell {
-  gap: 10px;
-}
-
-.optimizer-result-disc-list {
-  display: grid;
-  gap: 8px;
-}
-
-.optimizer-result-disc-row {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 72px;
-  padding: 10px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
-}
-
-.optimizer-result-disc-row-empty {
-  background: var(--app-panel-muted);
-  color: var(--app-muted);
-}
-
-.optimizer-result-disc-row img {
-  width: 46px;
-  height: 46px;
-  object-fit: contain;
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel-muted);
-}
-
-.optimizer-result-disc-copy {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.optimizer-result-disc-copy strong {
-  color: var(--app-text);
-  font-size: 13px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.optimizer-result-disc-copy span,
-.optimizer-result-disc-copy small {
-  color: var(--app-muted);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.optimizer-result-disc-copy span {
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.optimizer-result-disc-copy small {
-  font-size: 12px;
-}
-
-.optimizer-result-disc-meta {
-  display: grid;
-  justify-items: end;
-  min-width: 72px;
-  gap: 4px;
-}
-
-.optimizer-result-disc-meta span {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-
-.optimizer-progress-card {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  padding: 10px 12px;
-  overflow: hidden;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-blue-soft);
-}
-
-.optimizer-progress-card[data-status="complete"],
-.optimizer-progress-card[data-status="done"] {
-  border-color: var(--app-green-strong);
-  background: var(--app-green-soft);
-}
-
-.optimizer-progress-card[data-status="cancelled"] {
-  background: var(--app-panel-muted);
-}
-
-.optimizer-progress-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.optimizer-progress-head strong {
-  min-width: 0;
-  color: var(--app-blue);
-  font-size: 18px;
-  overflow-wrap: anywhere;
-}
-
-.optimizer-progress-track {
-  position: relative;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--app-panel-sunken);
-}
-
-.optimizer-progress-fill {
-  width: 0;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--app-blue);
-  transition: width 0.18s ease;
-}
-
-.optimizer-progress-fill.is-indeterminate {
-  width: 36%;
-  animation: optimizer-progress-indeterminate 1.2s ease-in-out infinite;
-}
-
-@keyframes optimizer-progress-indeterminate {
-  0% {
-    transform: translateX(-110%);
-  }
-
-  100% {
-    transform: translateX(300%);
-  }
-}
-
-.optimizer-progress-copy {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.optimizer-progress-copy strong {
-  min-width: 0;
-  color: var(--app-text);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.optimizer-progress-copy p {
-  min-width: 0;
-  margin: 0;
-  color: var(--app-muted);
-  font-size: 12px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.optimizer-metric-grid {
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .optimizer-progress-fill.is-indeterminate {
+  .opt-progress-fill.is-indeterminate {
     width: 100%;
     opacity: 0.45;
     animation: none;
@@ -3661,13 +4536,13 @@ function formatPercentValue(value: any) {
 
 @media (max-width: 1280px) {
   .workbench-merged-grid {
-    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+    align-items: start;
   }
 
   .workbench-right {
     grid-column: 1 / -1;
   }
-
 }
 
 @media (max-width: 980px) {
@@ -3689,73 +4564,102 @@ function formatPercentValue(value: any) {
 
   .workbench-left :deep(.n-input),
   .workbench-left :deep(.n-input-number),
-  .workbench-left :deep(.n-base-selection),
-  .workbench-left .prominent-config-button {
-    min-height: 36px;
+  .workbench-left :deep(.n-base-selection) {
+    min-height: 34px;
   }
 
-  .optimizer-run-row,
+  .opt-set-grid,
   .manual-disc-filter-row {
     grid-template-columns: 1fr;
   }
 
-  .drive-disc-source-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+  .drive-disc-source-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .drive-disc-source-row,
+  .drive-disc-source-options {
+    width: 100%;
+  }
+
+  .drive-disc-analysis-strip,
+  .drive-disc-inline-score {
+    margin-left: 0;
   }
 
   .drive-disc-action-toolbar {
     justify-content: flex-start;
   }
-
-  .drive-disc-analysis-strip {
-    align-items: stretch;
-    flex-direction: column;
-  }
 }
 
 @media (max-width: 680px) {
+  .workbench-left .build-profile-grid--potential {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .drive-disc-slot-grid {
+    grid-template-columns: 1fr;
+  }
+
   .scheme-reservation-conflict-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
 
-  .optimizer-result-disc-row {
-    grid-template-columns: 42px minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .optimizer-result-disc-row img {
-    width: 42px;
-    height: 42px;
-  }
-
-  .optimizer-result-disc-meta {
-    grid-column: 2;
-    justify-items: start;
-  }
-
-  .optimizer-result-disc-meta span {
-    text-align: left;
-  }
-
-  .set-summary-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .manual-disc-option {
-    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
-  .manual-disc-option-stat {
-    grid-column: 2;
+  .manual-disc-vinyl-divider {
+    height: 1px;
   }
+}
+</style>
 
-  .manual-disc-option img {
-    width: 42px;
-    height: 42px;
-  }
-
+<style>
+.disc-help-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(320px, calc(100vw - 32px));
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text-secondary);
 }
 
+.disc-help-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.disc-help-row strong {
+  color: var(--app-text);
+}
+
+.disc-help-popover-body .restriction-hint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 1px solid;
+  border-radius: 50%;
+}
+
+.disc-help-popover-body .restriction-hint-button-lock {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+.disc-help-popover-body .restriction-hint-button-exclusion {
+  border-color: var(--app-red-line);
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+}
 </style>

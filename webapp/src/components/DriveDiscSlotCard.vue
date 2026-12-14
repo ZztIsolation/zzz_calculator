@@ -205,107 +205,247 @@ function toggleExclusion() {
     @keydown.enter.prevent="choose"
     @keydown.space.prevent="choose"
   >
-    <span class="disc-slot-card-icon">
-      <span v-if="showAddPlaceholder" class="disc-slot-card-add" aria-hidden="true"><Plus :size="22" /></span>
-      <img v-else :src="disc ? thumbnailForDriveDiscSet(driveDiscSet) : fallbackIcon" alt="" loading="lazy" decoding="async">
-    </span>
-    <div class="disc-slot-card-copy">
-      <strong>{{ title }}</strong>
-      <dl v-if="statLayout === 'vertical' && disc" class="disc-slot-card-stats">
-        <div class="disc-slot-card-stat-row disc-slot-card-main-stat">
-          <dt>{{ statLabel(disc.mainStat) }}</dt>
-          <dd>{{ statValue(disc.mainStat) }}</dd>
+    <!-- 工作台黑胶左右分栏卡片（v3.1：左信息+左下操作 / 右 4 条竖排三列对齐，统一 116px 稳高） -->
+    <template v-if="statLayout === 'vertical'">
+      <div v-if="disc" class="disc-slot-card-copy disc-vinyl-split">
+        <div class="disc-vinyl-left">
+          <div class="disc-vinyl-head">
+            <span class="disc-slot-card-badge disc-vinyl-slot-badge">{{ slot }}<span class="sr-only">号位</span></span>
+            <span class="disc-vinyl-set-name" :title="title">{{ setName }}</span>
+            <span class="disc-vinyl-level num">{{ rarityLevel }}</span>
+          </div>
+
+          <div class="disc-vinyl-main">
+            <span class="disc-slot-card-icon disc-vinyl-record">
+              <img :src="thumbnailForDriveDiscSet(driveDiscSet)" alt="" loading="lazy" decoding="async">
+            </span>
+            <dl class="disc-vinyl-main-dl">
+              <div class="disc-slot-card-stat-row disc-slot-card-main-stat">
+                <dt :title="statLabel(disc.mainStat)">{{ statLabel(disc.mainStat) }}</dt>
+                <dd class="num">{{ statValue(disc.mainStat) }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="disc-vinyl-bottom">
+            <div v-if="targetAgentId && (reservationAction || exclusionAction)" class="disc-slot-card-actions">
+              <NButton
+                v-if="reservationAction"
+                class="disc-restriction-button disc-reservation-button"
+                :class="[`disc-reservation-button-${reservation.state}`, { 'disc-restriction-button--labeled': !interactive }]"
+                :circle="interactive"
+                secondary
+                :type="reservation.state === 'current' ? 'primary' : ['other', 'unknown'].includes(reservation.state) ? 'warning' : 'default'"
+                :loading="reservationBusy"
+                :disabled="reservationBusy || exclusionBusy"
+                :title="reservationActionLabel"
+                :aria-label="reservationActionLabel"
+                @click.stop="toggleReservation"
+                @keydown.stop
+              >
+                <template #icon><LockKeyhole :size="12" /></template>
+                <span v-if="!interactive" class="disc-restriction-label">{{ reservation.state === 'current' ? '已锁' : '锁定' }}</span>
+              </NButton>
+              <NButton
+                v-if="showExclusion && exclusionAction"
+                class="disc-restriction-button disc-exclusion-button"
+                :class="[`disc-exclusion-button-${usage.state}`, { 'disc-restriction-button--labeled': !interactive }]"
+                :circle="interactive"
+                secondary
+                :type="usage.state === 'excluded-explicit' ? 'error' : usage.state === 'excluded-by-reservation' ? 'warning' : 'default'"
+                :loading="exclusionBusy"
+                :disabled="exclusionDisabled || reservationBusy"
+                :title="exclusionActionLabel"
+                :aria-label="exclusionActionLabel"
+                @click.stop="toggleExclusion"
+                @keydown.stop
+              >
+                <template #icon><Ban :size="12" /></template>
+                <span v-if="!interactive" class="disc-restriction-label">{{ usage.state === 'excluded-explicit' ? '已排' : '排除' }}</span>
+              </NButton>
+            </div>
+            <NButton v-if="interactive" size="tiny" quaternary class="disc-vinyl-replace-btn" @click.stop="choose">
+              更换
+            </NButton>
+            <NTag
+              v-if="showReservation && usageTag.state !== 'public' && usageTag.state !== 'available'"
+              :type="usageTag.type"
+              size="small"
+              round
+              class="disc-vinyl-status-tag"
+              :title="usageTag.label"
+            >
+              {{ usageTag.label }}
+            </NTag>
+          </div>
         </div>
-        <div
-          v-for="(stat, index) in verticalSubStats"
-          :key="`${String(stat?.stat ?? 'unknown')}-${String(stat?.mode ?? '')}-${index}`"
-          class="disc-slot-card-stat-row disc-slot-card-sub-stat"
-          :class="{ 'disc-slot-card-sub-stat-important': isImportantSubStat(stat), 'disc-slot-card-sub-stat-minor': isMinorSubStat(stat) }"
-        >
-          <dt>
-            {{ statLabel(stat) }}
+
+        <dl class="disc-slot-card-stats disc-vinyl-right" aria-label="副词条">
+          <div
+            v-for="(stat, index) in verticalSubStats"
+            :key="`${String(stat?.stat ?? 'unknown')}-${String(stat?.mode ?? '')}-${index}`"
+            class="disc-slot-card-stat-row disc-slot-card-sub-stat"
+            :class="{ 'disc-slot-card-sub-stat-important': isImportantSubStat(stat), 'disc-slot-card-sub-stat-minor': isMinorSubStat(stat) }"
+          >
+            <dt :title="statLabel(stat)">{{ statLabel(stat) }}</dt>
             <span
               v-if="additionalRollTextFor(stat)"
               class="disc-slot-card-sub-stat-rolls"
               :class="{ 'disc-slot-card-sub-stat-rolls-important': isImportantSubStat(stat) }"
             >{{ additionalRollTextFor(stat) }}</span>
-          </dt>
-          <dd>{{ statValue(stat) }}</dd>
+            <span v-else class="disc-slot-card-sub-stat-rolls-spacer" aria-hidden="true"></span>
+            <dd class="num">{{ statValue(stat) }}</dd>
+          </div>
+          <div v-if="verticalSubStats.length === 0" class="disc-slot-card-no-substats">无副词条</div>
+        </dl>
+      </div>
+
+      <div v-else class="disc-vinyl-empty-wrap">
+        <div class="disc-vinyl-head">
+          <span class="disc-slot-card-badge disc-vinyl-slot-badge">{{ slot }}<span class="sr-only">号位</span></span>
+          <span class="disc-vinyl-set-name">{{ missingReference ? "驱动盘已缺失" : "空槽位" }}</span>
+          <NButton v-if="interactive" size="tiny" quaternary class="disc-vinyl-replace-btn" @click.stop="choose">
+            选择
+          </NButton>
         </div>
-        <div v-if="verticalSubStats.length === 0" class="disc-slot-card-no-substats">无副词条</div>
-      </dl>
-      <div v-else-if="statLayout === 'vertical'" class="disc-slot-card-stats disc-slot-card-stats-empty">
+        <div class="disc-slot-card-copy disc-vinyl-empty-body">
+          <span class="disc-slot-card-icon disc-vinyl-record">
+            <span v-if="showAddPlaceholder" class="disc-slot-card-add" aria-hidden="true"><Plus :size="18" /></span>
+            <img v-else :src="fallbackIcon" alt="" loading="lazy" decoding="async">
+          </span>
+          <div class="disc-slot-card-stats disc-slot-card-stats-empty">
+            <strong>{{ detail }}</strong>
+            <small>{{ secondary }}</small>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 仓库/预设紧致单行卡片（compact 模式保持原语义） -->
+    <template v-else>
+      <span class="disc-slot-card-icon">
+        <span class="disc-slot-card-badge" aria-hidden="true">{{ slot }}</span>
+        <span v-if="showAddPlaceholder" class="disc-slot-card-add" aria-hidden="true"><Plus :size="22" /></span>
+        <img v-else :src="disc ? thumbnailForDriveDiscSet(driveDiscSet) : fallbackIcon" alt="" loading="lazy" decoding="async">
+      </span>
+      <div class="disc-slot-card-copy">
+        <strong>{{ title }}</strong>
         <span>{{ detail }}</span>
         <small>{{ secondary }}</small>
+        <DriveDiscSourceTags v-if="disc" :disc="disc" :show-scanner-sequence="showSequence" />
       </div>
-      <template v-else>
-        <span>{{ detail }}</span>
-        <small>{{ secondary }}</small>
-      </template>
-      <DriveDiscSourceTags v-if="disc" :disc="disc" :show-scanner-sequence="showSequence" />
-    </div>
-    <div class="disc-slot-card-meta">
-      <div v-if="disc && targetAgentId && (reservationAction || exclusionAction)" class="disc-slot-card-actions">
-        <NButton
-          v-if="reservationAction"
-          class="disc-restriction-button disc-reservation-button"
-          :class="`disc-reservation-button-${reservation.state}`"
-          circle
-          secondary
-          :type="reservation.state === 'current' ? 'primary' : ['other', 'unknown'].includes(reservation.state) ? 'warning' : 'default'"
-          :loading="reservationBusy"
-          :disabled="reservationBusy || exclusionBusy"
-          :title="reservationActionLabel"
-          :aria-label="reservationActionLabel"
-          @click.stop="toggleReservation"
-          @keydown.stop
-        >
-          <template #icon><LockKeyhole :size="17" /></template>
-        </NButton>
-        <NButton
-          v-if="showExclusion && exclusionAction"
-          class="disc-restriction-button disc-exclusion-button"
-          :class="`disc-exclusion-button-${usage.state}`"
-          circle
-          secondary
-          :type="usage.state === 'excluded-explicit' ? 'error' : usage.state === 'excluded-by-reservation' ? 'warning' : 'default'"
-          :loading="exclusionBusy"
-          :disabled="exclusionDisabled || reservationBusy"
-          :title="exclusionActionLabel"
-          :aria-label="exclusionActionLabel"
-          @click.stop="toggleExclusion"
-          @keydown.stop
-        >
-          <template #icon><Ban :size="17" /></template>
+      <div class="disc-slot-card-meta">
+        <div v-if="disc && targetAgentId && (reservationAction || exclusionAction)" class="disc-slot-card-actions">
+          <NButton
+            v-if="reservationAction"
+            class="disc-restriction-button disc-reservation-button"
+            :class="`disc-reservation-button-${reservation.state}`"
+            circle
+            secondary
+            :type="reservation.state === 'current' ? 'primary' : ['other', 'unknown'].includes(reservation.state) ? 'warning' : 'default'"
+            :loading="reservationBusy"
+            :disabled="reservationBusy || exclusionBusy"
+            :title="reservationActionLabel"
+            :aria-label="reservationActionLabel"
+            @click.stop="toggleReservation"
+            @keydown.stop
+          >
+            <template #icon><LockKeyhole :size="17" /></template>
+          </NButton>
+          <NButton
+            v-if="showExclusion && exclusionAction"
+            class="disc-restriction-button disc-exclusion-button"
+            :class="`disc-exclusion-button-${usage.state}`"
+            circle
+            secondary
+            :type="usage.state === 'excluded-explicit' ? 'error' : usage.state === 'excluded-by-reservation' ? 'warning' : 'default'"
+            :loading="exclusionBusy"
+            :disabled="exclusionDisabled || reservationBusy"
+            :title="exclusionActionLabel"
+            :aria-label="exclusionActionLabel"
+            @click.stop="toggleExclusion"
+            @keydown.stop
+          >
+            <template #icon><Ban :size="17" /></template>
+          </NButton>
+        </div>
+        <NTag v-if="disc" round>{{ rarityLevel }}</NTag>
+        <NTag v-if="showReservation && disc" :type="usageTag.type" size="small" round>
+          {{ usageTag.label }}
+        </NTag>
+        <NButton v-if="interactive" size="tiny" @click.stop="choose">
+          {{ disc ? "更换" : "选择" }}
         </NButton>
       </div>
-      <NTag v-if="disc" round>{{ rarityLevel }}</NTag>
-      <NTag v-if="showReservation && disc" :type="usageTag.type" size="small" round>
-        {{ usageTag.label }}
-      </NTag>
-      <NButton v-if="interactive" size="tiny" @click.stop="choose">
-        {{ disc ? "更换" : "选择" }}
-      </NButton>
-    </div>
+    </template>
   </article>
 </template>
 
 <style scoped>
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .disc-slot-card {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 112px;
+  min-height: 104px;
   padding: 10px;
+  overflow: hidden;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-  background: var(--app-panel);
+  border-radius: 10px;
+  background: var(--app-disc-bg, var(--app-panel));
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.disc-slot-card {
-  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+/* 黑胶同心圆暗纹：极克制地呼应驱动盘唱片质感 */
+.disc-slot-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-radial-gradient(circle at 12% 10%, transparent 0 7px, var(--app-disc-dial, rgba(148, 163, 184, 0.12)) 7px 8px);
+  mask-image: linear-gradient(132deg, black, transparent 32%);
+  opacity: 0.65;
+}
+
+.disc-slot-card-badge {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--app-slot-bg, #242b3d);
+  color: var(--app-slot-ink, #ffffff);
+  font-family: var(--app-font-num);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.disc-slot-card-manual:hover .disc-slot-card-badge,
+.disc-slot-card-manual:focus-visible .disc-slot-card-badge {
+  background: var(--app-accent, var(--app-blue));
+  color: var(--app-accent-on, #ffffff);
 }
 
 /* 空槽位用虚线框，与已装备的实线卡片区分 */
@@ -404,7 +544,7 @@ function toggleExclusion() {
 }
 
 .disc-reservation-button-current {
-  color: #fff;
+  color: var(--app-accent-on, #fff);
 }
 
 .disc-reservation-button-other,
@@ -484,6 +624,7 @@ function toggleExclusion() {
 
 .disc-slot-card-stat-row dd {
   color: var(--app-text);
+  font-family: var(--app-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -554,17 +695,451 @@ function toggleExclusion() {
   min-height: 24px;
 }
 
+/* =========================================================================
+ * 工作台黑胶左右分栏卡片样式（v3.1：左信息+左下操作 / 右 4 条竖排对齐，随视口高度 116~134px 同高）
+ * ========================================================================= */
+.disc-slot-card-vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  height: calc(116px + 1.125 * var(--wb-breath, 0px));
+  min-height: calc(116px + 1.125 * var(--wb-breath, 0px));
+  padding: calc(8px + 0.125 * var(--wb-breath, 0px)) 10px;
+  container-type: inline-size;
+  container-name: disc-vinyl-card;
+}
+
+.disc-vinyl-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.96fr);
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.disc-vinyl-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  min-width: 0;
+}
+
+.disc-vinyl-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  min-width: 0;
+}
+
+.disc-vinyl-set-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--app-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.disc-vinyl-level {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.disc-vinyl-main {
+  display: grid;
+  grid-template-columns: calc(36px + 0.375 * var(--wb-breath, 0px)) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  height: calc(44px + 0.5 * var(--wb-breath, 0px));
+  min-width: 0;
+}
+
+.disc-slot-card-vertical .disc-vinyl-record {
+  width: calc(36px + 0.375 * var(--wb-breath, 0px));
+  height: calc(36px + 0.375 * var(--wb-breath, 0px));
+}
+
+.disc-slot-card-vertical .disc-vinyl-record img,
+.disc-slot-card-vertical .disc-vinyl-record .disc-slot-card-add {
+  width: calc(36px + 0.375 * var(--wb-breath, 0px));
+  height: calc(36px + 0.375 * var(--wb-breath, 0px));
+}
+
+.disc-vinyl-main-dl {
+  margin: 0;
+  min-width: 0;
+}
+
+.disc-slot-card-vertical .disc-slot-card-main-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.disc-slot-card-vertical .disc-slot-card-main-stat dt {
+  max-width: 100%;
+  color: var(--app-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.disc-slot-card-vertical .disc-slot-card-main-stat dd {
+  color: var(--app-text);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+/* 左下角操作区：锁 / 排 / 更换 + 极简状态标 */
+.disc-vinyl-bottom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 0;
+}
+
+.disc-vinyl-bottom .disc-slot-card-actions {
+  display: inline-flex;
+  align-items: center;
+  min-width: auto;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.disc-slot-card-vertical .disc-restriction-button {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.disc-slot-card-vertical .disc-restriction-button--labeled {
+  width: auto;
+  min-width: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.disc-slot-card-vertical .disc-restriction-button--labeled :deep(.n-button__icon) {
+  margin-right: 3px;
+}
+
+.disc-slot-card-vertical .disc-restriction-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: inherit;
+  white-space: nowrap;
+}
+
+@container disc-vinyl-card (max-width: 318px) {
+  .disc-slot-card-vertical .disc-restriction-button--labeled {
+    width: 24px;
+    padding: 0;
+  }
+
+  .disc-slot-card-vertical .disc-restriction-button--labeled :deep(.n-button__icon) {
+    margin-right: 0;
+  }
+
+  .disc-slot-card-vertical .disc-restriction-label {
+    display: none;
+  }
+}
+
+.disc-vinyl-replace-btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel-muted);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--app-accent);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.disc-vinyl-status-tag {
+  max-width: 112px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 右侧 4 条副词条竖排（名称 / +强化 / 数值三列对齐） */
+.disc-slot-card-vertical .disc-vinyl-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--app-border);
+  min-width: 0;
+}
+
+.disc-slot-card-vertical .disc-slot-card-sub-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px 40px;
+  align-items: baseline;
+  column-gap: 5px;
+  min-height: calc(22px + 0.25 * var(--wb-breath, 0px));
+  height: calc(22px + 0.25 * var(--wb-breath, 0px));
+  line-height: calc(22px + 0.25 * var(--wb-breath, 0px));
+  min-width: 0;
+}
+
+.disc-slot-card-vertical .disc-slot-card-sub-stat dt {
+  font-size: 11.5px;
+  line-height: calc(22px + 0.25 * var(--wb-breath, 0px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.disc-slot-card-vertical .disc-slot-card-sub-stat-rolls,
+.disc-slot-card-vertical .disc-slot-card-sub-stat-rolls-spacer {
+  display: inline-block;
+  margin-left: 0;
+  font-family: var(--app-font-num);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: calc(22px + 0.25 * var(--wb-breath, 0px));
+  text-align: right;
+  white-space: nowrap;
+}
+
+.disc-slot-card-vertical .disc-slot-card-sub-stat dd {
+  font-size: 11.5px;
+  line-height: calc(22px + 0.25 * var(--wb-breath, 0px));
+  text-align: right;
+}
+
+@media (min-height: 860px) {
+  .disc-vinyl-set-name {
+    font-size: 12px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-main-stat dt {
+    font-size: 12px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-main-stat dd {
+    font-size: 19px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-sub-stat dt,
+  .disc-slot-card-vertical .disc-slot-card-sub-stat dd {
+    font-size: 12.5px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-sub-stat-rolls {
+    font-size: 11.5px;
+  }
+}
+
+.disc-slot-card-vertical .disc-slot-card-no-substats {
+  font-size: 11.5px;
+  margin: auto 0;
+}
+
+/* 空槽位与缺失槽位：同 116px 固定高，切换 0 跳动 */
+.disc-vinyl-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.disc-vinyl-empty-body {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.disc-slot-card-vertical .disc-slot-card-stats-empty {
+  min-height: 0;
+  gap: 1px;
+  margin: 0;
+}
+
+.disc-slot-card-vertical .disc-slot-card-stats-empty strong {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.disc-slot-card-vertical .disc-slot-card-stats-empty small {
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.disc-slot-card-vertical .disc-vinyl-slot-badge {
+  position: relative;
+  top: auto;
+  left: auto;
+  isolation: isolate;
+  width: 20px;
+  height: 18px;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 11.5px;
+}
+
+.disc-slot-card-vertical .disc-vinyl-slot-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 4px;
+  background: var(--app-slot-bg, #242b3d);
+  transform: skewX(-9deg);
+}
+
+.disc-slot-card-vertical.disc-slot-card-manual:hover .disc-vinyl-slot-badge,
+.disc-slot-card-vertical.disc-slot-card-manual:focus-visible .disc-vinyl-slot-badge {
+  background: transparent;
+  color: var(--app-accent-on, #ffffff);
+}
+
+.disc-slot-card-vertical.disc-slot-card-manual:hover .disc-vinyl-slot-badge::before,
+.disc-slot-card-vertical.disc-slot-card-manual:focus-visible .disc-vinyl-slot-badge::before {
+  background: var(--app-accent, var(--app-blue));
+}
+
+.disc-slot-card-vertical .disc-vinyl-record img {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.disc-slot-card-vertical:hover .disc-vinyl-record img {
+  transform: rotate(-6deg) scale(1.05);
+}
+
+/* 单卡内宽 <= 285px（外宽 ~305px，手机或 1281 极窄边）自动回退上下排版，保数值与操作完整 */
+@container disc-vinyl-card (max-width: 285px) {
+  .disc-vinyl-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    height: auto;
+  }
+
+  .disc-vinyl-left {
+    gap: 4px;
+    height: auto;
+  }
+
+  .disc-vinyl-main {
+    height: 34px;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .disc-slot-card-vertical .disc-vinyl-record,
+  .disc-slot-card-vertical .disc-vinyl-record img,
+  .disc-slot-card-vertical .disc-vinyl-record .disc-slot-card-add {
+    width: 30px;
+    height: 30px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-main-stat {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-main-stat dd {
+    font-size: 15px;
+  }
+
+  .disc-slot-card-vertical .disc-vinyl-right {
+    border-left: 0;
+    border-top: 1px solid var(--app-border);
+    padding-left: 0;
+    padding-top: 4px;
+    height: auto;
+    gap: 1px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-sub-stat {
+    height: 17px;
+    min-height: 17px;
+    line-height: 17px;
+    font-size: 11px;
+  }
+
+  .disc-slot-card-vertical .disc-slot-card-sub-stat dt,
+  .disc-slot-card-vertical .disc-slot-card-sub-stat dd,
+  .disc-slot-card-vertical .disc-slot-card-sub-stat-rolls,
+  .disc-slot-card-vertical .disc-slot-card-sub-stat-rolls-spacer {
+    line-height: 17px;
+  }
+}
+
+@media (max-width: 760px) {
+  .disc-slot-card-vertical {
+    height: auto;
+    min-height: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc-vinyl-record img {
+    transition: none;
+  }
+
+  .disc-slot-card-vertical:hover .disc-vinyl-record img {
+    transform: none;
+  }
+}
+
 @media (max-width: 480px) {
-  .disc-slot-card {
+  .disc-slot-card:not(.disc-slot-card-vertical) {
     grid-template-columns: 44px minmax(0, 1fr);
   }
 
-  .disc-slot-card img {
+  .disc-slot-card:not(.disc-slot-card-vertical) img {
     width: 42px;
     height: 42px;
   }
 
-  .disc-slot-card-icon {
+  .disc-slot-card:not(.disc-slot-card-vertical) .disc-slot-card-icon {
     width: 42px;
     height: 42px;
   }
@@ -577,7 +1152,7 @@ function toggleExclusion() {
     max-width: 100%;
   }
 
-  .disc-slot-card-actions {
+  .disc-slot-card:not(.disc-slot-card-vertical) .disc-slot-card-actions {
     grid-column: 1 / -1;
     justify-content: start;
   }

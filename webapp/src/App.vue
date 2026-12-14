@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
             <span class="account-chip" aria-live="polite">{{ accountChipText }}</span>
           </div>
         </header>
-        <main class="app-main">
+        <main class="app-main" :class="{ 'app-main--workbench': route.path === '/' }">
           <NAlert v-if="storageIssues.length" type="error" title="本地数据读取失败，原始内容已保留">
             已阻止相关数据保存。请先下载原始内容，再使用备份恢复；不要清空浏览器数据。
             <NButton @click="exportUnreadableData">导出原始内容</NButton>

@@ -212,6 +212,21 @@ describe("build store", () => {
     expect(store.selectedBuffIds).not.toContain('field.buff')
   })
 
+  it("detects legacy three-owner selections read-only without mutating store or storage", () => {
+    const { store, meta } = legacyBuffPickerBuild()
+    const beforeBuild = localStorage.getItem("zzz-calculator.webapp.build.v1")
+    const beforeLegacy = localStorage.getItem("zzz-calculator.homeSelection.v1")
+    const beforeIds = [...store.selectedBuffIds]
+    const beforeAdded = [...store.addedBuffs]
+
+    expect(store.needsLegacyTeammateReset(meta)).toBe(true)
+    expect(store.selectedBuffIds).toEqual(beforeIds)
+    expect(store.addedBuffs).toEqual(beforeAdded)
+    expect(store.buffPickerState).toBeNull()
+    expect(localStorage.getItem("zzz-calculator.webapp.build.v1")).toBe(beforeBuild)
+    expect(localStorage.getItem("zzz-calculator.homeSelection.v1")).toBe(beforeLegacy)
+  })
+
   it("resets legacy three-owner selections before editing while retaining both own Buff tabs exactly", async () => {
     const { store, meta } = legacyBuffPickerBuild()
     const ownIds = ["agent:agent_a.skill.optional", "agent:agent_a.additionalAbility", "wEngine:engine_a.team"]

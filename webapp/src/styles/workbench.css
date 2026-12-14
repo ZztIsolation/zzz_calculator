@@ -3,16 +3,16 @@
  * 计算页和拆出去的子组件（如右侧结果栏）都使用这些类，因此放在全局。
  */
 
-.workbench-surface {
-  display: grid;
-  align-self: start;
+/* 工作台纵向舒展基准：视口高 <=768px 为 0px（守住矮屏紧凑），>=960px 封顶 16px（1080p/2K 舒展至 ~805px），随 dvh 平滑过渡 */
+:root {
+  --wb-breath: clamp(0px, calc(8.3333dvh - 64px), 16px);
+}
+
+.workbench-column {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px + 0.25 * var(--wb-breath));
   min-width: 0;
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-  background: var(--app-panel);
-  box-shadow: var(--app-shadow-sm);
 }
 
 .workbench-section {
@@ -29,34 +29,51 @@
   border-top: 1px solid var(--app-border);
 }
 
+.workbench-surface,
+.workbench-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 13px;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow-sm);
+}
+
 .workbench-section-header {
   min-height: 0;
-  padding: 12px 14px 8px;
+  padding: 10px 14px 6px;
   border-bottom: 0;
 }
 
 .workbench-section-header .panel-title {
-  font-size: 15px;
+  font-size: 14.5px;
 }
 
 .workbench-section-body {
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  padding: 6px 14px 14px;
+  padding: 4px 14px 12px;
 }
 
-.workbench-surface .metric:not(.layer-metric) {
+.workbench-surface .metric:not(.layer-metric),
+.workbench-card .metric:not(.layer-metric) {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.workbench-surface .metric dt {
-  margin-bottom: 4px;
+.workbench-surface .metric dt,
+.workbench-card .metric dt {
+  margin-bottom: 3px;
 }
 
-.workbench-surface .selected-set-summary {
-  min-height: 32px;
+.workbench-surface .selected-set-summary,
+.workbench-card .selected-set-summary {
+  min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -221,45 +238,44 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   min-width: 0;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--app-border);
-  border-radius: 999px;
-  /* 与顶部主导航同一底槽色，选中块同为面板色 + 轻阴影 */
-  background: var(--app-panel-sunken);
+  border-radius: 9px;
+  background: var(--app-panel-muted);
 }
 
 .workbench-segmented-control__indicator {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
   z-index: 0;
-  border-radius: 999px;
-  background: var(--app-panel);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.03);
+  border-radius: 7px;
+  background: var(--app-slot-bg);
+  box-shadow: none;
   transform-origin: left center;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .workbench-segmented-control__option {
   position: relative;
   z-index: 1;
   min-width: 0;
-  min-height: 30px;
+  min-height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 7px;
   background: transparent;
   color: var(--app-muted);
   font: inherit;
-  font-size: var(--font-xs);
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .workbench-segmented-control__option[aria-checked="true"] {
-  color: var(--app-blue-strong);
+  color: var(--app-slot-ink);
 }
 
 .workbench-segmented-control__option:disabled {
@@ -278,6 +294,68 @@
   }
 }
 
+/* 黑胶与电光 v2：工作台步骤编号徽标与统一状态标签（仅对底块斜切，文字保持锐利垂直） */
+.workbench-step-badge {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--app-slot-ink);
+  font-family: var(--app-font-num);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-step-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 4px;
+  background: var(--app-slot-bg);
+  transform: skewX(-9deg);
+}
+
+.workbench-step-badge.is-next {
+  color: var(--app-accent-on);
+}
+
+.workbench-step-badge.is-next::before {
+  background: var(--app-accent);
+}
+
+.workbench-step-badge.is-done {
+  color: var(--app-green-strong);
+}
+
+.workbench-step-badge.is-done::before {
+  background: var(--app-green-soft);
+}
+
+.workbench-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.workbench-status-tag--default,
+.workbench-status-tag--changed,
+.workbench-status-tag--partial {
+  color: var(--app-amber-strong);
+}
+
+.workbench-status-tag--ok,
+.workbench-status-tag--set {
+  color: var(--app-green-strong);
+}
 
 .panel-subtitle {
   margin: 4px 0 0;

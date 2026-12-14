@@ -1,0 +1,1189 @@
+{
+  "version": 1,
+  "title": "绝区零计算器 · 工作台布局提案",
+  "activePage": "v3-modals-core",
+  "pages": [
+    {
+      "id": "v3-modals-core",
+      "name": "v3.1 弹窗 · 核心三配置（角色 / 队伍 / 环境）"
+    },
+    {
+      "id": "v3-modals-ops",
+      "name": "v3.1 弹窗 · 高频操作（配置 / 套装 / 选盘 / 轻弹窗）"
+    },
+    {
+      "id": "v3-modals-pro",
+      "name": "v3.1 弹窗 · 专业分析（技能循环 / 词条分析）"
+    },
+    {
+      "id": "v3-desktop",
+      "name": "v3 定稿 · 1580 稳高三栏"
+    },
+    {
+      "id": "v3-states",
+      "name": "v3 零跳动 · 多状态对照"
+    },
+    {
+      "id": "v3-stress",
+      "name": "v3 边界 · 1366 / 12项白盒 / 流明"
+    },
+    {
+      "id": "v3-phone",
+      "name": "v3 定稿 · 窄屏"
+    },
+    {
+      "id": "vinyl-v2",
+      "name": "收敛定稿 · 桌面"
+    },
+    {
+      "id": "vinyl-v2-stress",
+      "name": "压力验收 · 边界与优化态"
+    },
+    {
+      "id": "vinyl-v2-phone",
+      "name": "收敛定稿 · 窄屏"
+    },
+    {
+      "id": "vinyl",
+      "name": "上一版配色 · 桌面"
+    },
+    {
+      "id": "vinyl-phone",
+      "name": "上一版配色 · 窄屏"
+    },
+    {
+      "id": "guide",
+      "name": "配置引导 · 桌面"
+    },
+    {
+      "id": "guide-phone",
+      "name": "配置引导 · 窄屏"
+    },
+    {
+      "id": "refined",
+      "name": "A · 乘区常显"
+    },
+    {
+      "id": "desktop",
+      "name": "第一轮 · 桌面三案"
+    },
+    {
+      "id": "mobile",
+      "name": "第一轮 · 窄屏三案"
+    }
+  ],
+  "focus": {
+    "target": "v3-modals-core-desktop"
+  },
+  "boards": {
+    "v3-dark-1680": {
+      "file": "pages/v3.html",
+      "page": "v3-desktop",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "v3 深色 · 1580 上限 + 左右分栏 4 条竖排盘（石墨与电光黄）",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "dark",
+        "discSource": 1
+      },
+      "x": 0,
+      "y": 473
+    },
+    "v3-light-1680": {
+      "file": "pages/v3.html",
+      "page": "v3-desktop",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "v3 浅色 · 1580 上限 + 左右分栏 4 条竖排盘（银白与钴蓝）",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "light",
+        "discSource": 1
+      },
+      "x": 1720,
+      "y": 473
+    },
+    "v3-state-empty": {
+      "file": "pages/v3.html",
+      "page": "v3-states",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "状态 A · 0/6 空槽 + 未选队友（点开始优化测提醒弹窗）",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "light",
+        "emptyDiscs": true,
+        "emptyTeam": true,
+        "discSource": 0,
+        "showDemoBar": true
+      },
+      "x": 0,
+      "y": 473
+    },
+    "v3-state-running": {
+      "file": "pages/v3.html",
+      "page": "v3-states",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "状态 B · 优化中（原位变取消 + 进度槽 + 12套折+9）",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "dark",
+        "optState": "running",
+        "manySets": true,
+        "discSource": 1,
+        "showDemoBar": true
+      },
+      "x": 1720,
+      "y": 473
+    },
+    "v3-state-optimized": {
+      "file": "pages/v3.html",
+      "page": "v3-states",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "状态 C · 优化结果 + 统一评分 + 白盒钉住左浮窗",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "dark",
+        "optState": "results",
+        "discSource": 2,
+        "pinLayer": 2,
+        "showDemoBar": true
+      },
+      "x": 3440,
+      "y": 473
+    },
+    "v3-narrow-1366": {
+      "file": "pages/v3.html",
+      "page": "v3-stress",
+      "w": 1366,
+      "h": 800,
+      "fit": false,
+      "interactive": true,
+      "title": "边界 A · 1366 窄桌面 + 左右分栏盘卡（单盘 313px）+ 结果栏退化",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "dark",
+        "optState": "results",
+        "discSource": 2
+      },
+      "x": 0,
+      "y": 473
+    },
+    "v3-alice-12": {
+      "file": "pages/v3.html",
+      "page": "v3-stress",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "边界 B · 爱丽丝 12 项灼烧乱流（4×3 网格 + 13 项聚合）",
+      "props": {
+        "scenario": "alice",
+        "defaultMode": "dark",
+        "pinLayer": 10,
+        "showDemoBar": true
+      },
+      "x": 1446,
+      "y": 473
+    },
+    "v3-remielle-lum": {
+      "file": "pages/v3.html",
+      "page": "v3-stress",
+      "w": 1640,
+      "h": 840,
+      "fit": false,
+      "interactive": true,
+      "title": "边界 C · 蕾米埃尔流明评分（缺必填优先拦 + 5 项白盒）",
+      "props": {
+        "scenario": "remielle",
+        "defaultMode": "light",
+        "lumMissing": true,
+        "showDemoBar": true
+      },
+      "x": 3166,
+      "y": 473
+    },
+    "v3-phone-dark": {
+      "file": "pages/v3.html",
+      "page": "v3-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "v3 移动端深色 · 4 步快捷 + 六盘优先",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "dark",
+        "discSource": 1
+      },
+      "x": 0,
+      "y": 416
+    },
+    "v3-phone-light": {
+      "file": "pages/v3.html",
+      "page": "v3-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "v3 移动端浅色 · 银白与钴蓝",
+      "props": {
+        "scenario": "ellen",
+        "defaultMode": "light",
+        "discSource": 1
+      },
+      "x": 482,
+      "y": 416
+    },
+    "a": {
+      "file": "pages/overview.html",
+      "page": "desktop",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "title": "A　同屏调参 · 左配队，中六盘，右看结果",
+      "interactive": true,
+      "x": 0,
+      "y": 473
+    },
+    "a-m": {
+      "file": "pages/overview.html",
+      "page": "mobile",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "title": "A　同屏调参 · 六盘优先",
+      "interactive": true,
+      "x": 0,
+      "y": 416
+    },
+    "b": {
+      "file": "pages/equipment.html",
+      "page": "desktop",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "title": "B　逐盘配装 · 选槽位，右侧看收益",
+      "interactive": true,
+      "x": 1520,
+      "y": 473
+    },
+    "b-m": {
+      "file": "pages/equipment.html",
+      "page": "mobile",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "title": "B　逐盘配装 · 点选盘位",
+      "interactive": true,
+      "x": 482,
+      "y": 416
+    },
+    "c": {
+      "file": "pages/damage.html",
+      "page": "desktop",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "title": "C　伤害拆解 · 点事件，联动白盒",
+      "interactive": true,
+      "x": 3040,
+      "y": 473
+    },
+    "c-m": {
+      "file": "pages/damage.html",
+      "page": "mobile",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "title": "C　伤害拆解 · 事件列表",
+      "interactive": true,
+      "x": 964,
+      "y": 416
+    },
+    "overview-live": {
+      "file": "pages/refined.html",
+      "page": "refined",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "title": "A · 常显伤害乘区",
+      "interactive": true,
+      "x": 0,
+      "y": 473
+    },
+    "overview-phone": {
+      "file": "pages/refined.html",
+      "page": "refined",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "title": "窄屏 · 点按查看来源",
+      "interactive": true,
+      "x": 1520,
+      "y": 473
+    },
+    "guide-first": {
+      "file": "pages/refined.html",
+      "page": "guide",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "interactive": true,
+      "title": "首次使用 · 待核对",
+      "props": {
+        "review": "first"
+      },
+      "x": 0,
+      "y": 473
+    },
+    "guide-ready": {
+      "file": "pages/refined.html",
+      "page": "guide",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "interactive": true,
+      "title": "已核对 · 常规使用",
+      "props": {
+        "review": "ready"
+      },
+      "x": 1520,
+      "y": 473
+    },
+    "guide-phone-first": {
+      "file": "pages/refined.html",
+      "page": "guide-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "首次使用 · 待核对",
+      "props": {
+        "review": "first"
+      },
+      "x": 0,
+      "y": 416
+    },
+    "guide-phone-ready": {
+      "file": "pages/refined.html",
+      "page": "guide-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "已核对 · 常规使用",
+      "props": {
+        "review": "ready"
+      },
+      "x": 482,
+      "y": 416
+    },
+    "vinyl-dark": {
+      "file": "pages/refined.html",
+      "page": "vinyl",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "interactive": true,
+      "title": "深色 · 石墨与电光黄",
+      "props": {
+        "review": "first",
+        "finish": "vinyl",
+        "defaultMode": "dark"
+      },
+      "x": 0,
+      "y": 473
+    },
+    "vinyl-light": {
+      "file": "pages/refined.html",
+      "page": "vinyl",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "interactive": true,
+      "title": "浅色 · 银白与钴蓝",
+      "props": {
+        "review": "first",
+        "finish": "vinyl",
+        "defaultMode": "light"
+      },
+      "x": 1520,
+      "y": 473
+    },
+    "vinyl-phone-dark": {
+      "file": "pages/refined.html",
+      "page": "vinyl-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "深色 · 石墨与电光黄",
+      "props": {
+        "review": "first",
+        "finish": "vinyl",
+        "defaultMode": "dark"
+      },
+      "x": 0,
+      "y": 416
+    },
+    "vinyl-phone-light": {
+      "file": "pages/refined.html",
+      "page": "vinyl-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "浅色 · 银白与钴蓝",
+      "props": {
+        "review": "first",
+        "finish": "vinyl",
+        "defaultMode": "light"
+      },
+      "x": 482,
+      "y": 416
+    },
+    "v2-dark": {
+      "file": "pages/refined-v2.html",
+      "page": "vinyl-v2",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "interactive": true,
+      "title": "深色 · 收敛焦点（待核对）",
+      "props": {
+        "scenario": "ellen",
+        "review": "first",
+        "finish": "vinyl-v2",
+        "defaultMode": "dark"
+      },
+      "x": 0,
+      "y": 473
+    },
+    "v2-light": {
+      "file": "pages/refined-v2.html",
+      "page": "vinyl-v2",
+      "w": 1440,
+      "h": 920,
+      "fit": false,
+      "interactive": true,
+      "title": "浅色 · 统一银白与钴蓝",
+      "props": {
+        "scenario": "ellen",
+        "review": "first",
+        "finish": "vinyl-v2",
+        "defaultMode": "light"
+      },
+      "x": 1520,
+      "y": 473
+    },
+    "v2-stress-sharp": {
+      "file": "pages/refined-v2.html",
+      "page": "vinyl-v2-stress",
+      "w": 1440,
+      "h": 1120,
+      "fit": false,
+      "interactive": true,
+      "title": "压力 A · 长名锋御 + 异形素材 + 10 乘区原地白盒",
+      "props": {
+        "scenario": "claret",
+        "review": "ready",
+        "finish": "vinyl-v2",
+        "defaultMode": "dark",
+        "openLayer": 2
+      },
+      "x": 0,
+      "y": 473
+    },
+    "v2-stress-opt": {
+      "file": "pages/refined-v2.html",
+      "page": "vinyl-v2-stress",
+      "w": 1440,
+      "h": 1120,
+      "fit": false,
+      "interactive": true,
+      "title": "压力 B · 流明异常评分 + 优化结果与运行态",
+      "props": {
+        "scenario": "remielle",
+        "review": "ready",
+        "finish": "vinyl-v2",
+        "defaultMode": "light",
+        "optView": "results"
+      },
+      "x": 1520,
+      "y": 473
+    },
+    "v2-phone-dark": {
+      "file": "pages/refined-v2.html",
+      "page": "vinyl-v2-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "窄屏深色 · 单条引导 + 默认六盘",
+      "props": {
+        "scenario": "ellen",
+        "review": "first",
+        "finish": "vinyl-v2",
+        "defaultMode": "dark"
+      },
+      "x": 0,
+      "y": 416
+    },
+    "v2-phone-light": {
+      "file": "pages/refined-v2.html",
+      "page": "vinyl-v2-phone",
+      "w": 402,
+      "h": 874,
+      "fit": false,
+      "interactive": true,
+      "title": "窄屏浅色 · 统一银白与钴蓝",
+      "props": {
+        "scenario": "ellen",
+        "review": "first",
+        "finish": "vinyl-v2",
+        "defaultMode": "light"
+      },
+      "x": 482,
+      "y": 416
+    },
+    "m-core-char-light": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "角色与装备 · 浅色常态（单页 5 技能 + 音擎等级 + 自身/音擎分组）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "character",
+        "scenario": "normal"
+      },
+      "x": 0,
+      "y": 460
+    },
+    "m-core-team-dark": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "队伍主从双栏 · 深色（直达 2 号位 + 缺资料/手动覆盖 + 共享装备）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "team",
+        "scenario": "imported-team",
+        "teamTarget": "slot2"
+      },
+      "x": 1520,
+      "y": 460
+    },
+    "m-core-env-light": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "环境与其他 Buff · 浅色（跨期筛选保留已选置顶条 + 可取消单选）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "environment",
+        "scenario": "cross-period",
+        "envTab": "field"
+      },
+      "x": 3040,
+      "y": 460
+    },
+    "m-core-1366-empty": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 短桌面 · 空队选人 + 无队友独立配共享装备 + 保存失败保草稿",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "team",
+        "scenario": "empty-team",
+        "teamTarget": "slot1"
+      },
+      "x": 0,
+      "y": 1420
+    },
+    "m-core-1366-err": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 · 保存失败保草稿（点重试恢复成功）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "character",
+        "scenario": "save-error"
+      },
+      "x": 2892,
+      "y": 1420
+    },
+    "m-core-phone-team": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 390,
+      "h": 844,
+      "fit": false,
+      "interactive": true,
+      "title": "390 触屏 · 队伍顶部横切槽（无套滚）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "team",
+        "scenario": "imported-team",
+        "teamTarget": "slot1"
+      },
+      "x": 4340,
+      "y": 1420
+    },
+    "m-core-phone-char": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 390,
+      "h": 844,
+      "fit": false,
+      "interactive": true,
+      "title": "390 触屏 · 角色与 5 技能单页",
+      "props": {
+        "defaultMode": "light",
+        "modal": "character",
+        "scenario": "normal"
+      },
+      "x": 4800,
+      "y": 1420
+    },
+    "m-ops-config-light": {
+      "file": "pages/modals-ops.html",
+      "page": "v3-modals-ops",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "计算配置 · 浅色（药丸主词条 + 锋御/常规真实 4 项最低值）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "optimizer-config",
+        "role": "sharp"
+      },
+      "x": 0,
+      "y": 460
+    },
+    "m-ops-sets-dark": {
+      "file": "pages/modals-ops.html",
+      "page": "v3-modals-ops",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "限定 4 件套 / 额外 2 件套 · 深色（搜索 + 校验契约 + 可点卡片）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "set-choice",
+        "setMode": "four"
+      },
+      "x": 1520,
+      "y": 460
+    },
+    "m-ops-disc-dark": {
+      "file": "pages/modals-ops.html",
+      "page": "v3-modals-ops",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "选择驱动盘 · 深色（分段排序 + 左右分栏黑胶盘整卡点选）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "disc-picker"
+      },
+      "x": 3040,
+      "y": 460
+    },
+    "m-ops-boss-light": {
+      "file": "pages/modals-ops.html",
+      "page": "v3-modals-ops",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 · Boss 防御与抗性（S 档即时生效 + 激活态快捷药丸）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "enemy-target"
+      },
+      "x": 0,
+      "y": 1420
+    },
+    "m-ops-1366-disc": {
+      "file": "pages/modals-ops.html",
+      "page": "v3-modals-ops",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 · 选择驱动盘浅色",
+      "props": {
+        "defaultMode": "light",
+        "modal": "disc-picker"
+      },
+      "x": 1446,
+      "y": 1420
+    },
+    "m-ops-phone-config": {
+      "file": "pages/modals-ops.html",
+      "page": "v3-modals-ops",
+      "w": 390,
+      "h": 844,
+      "fit": false,
+      "interactive": true,
+      "title": "390 触屏 · 计算配置（常规 4 项 2×2）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "optimizer-config",
+        "role": "normal"
+      },
+      "x": 2900,
+      "y": 1420
+    },
+    "m-pro-calc-dark": {
+      "file": "pages/modals-pro.html",
+      "page": "v3-modals-pro",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "配置技能循环与目标 · 深色（默认循环 · 只读主从双栏）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "calculation-config",
+        "calcMode": "adminDefault"
+      },
+      "x": 0,
+      "y": 460
+    },
+    "m-pro-calc-custom-light": {
+      "file": "pages/modals-pro.html",
+      "page": "v3-modals-pro",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "配置技能循环与目标 · 浅色（自定义可编辑态）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "calculation-config",
+        "calcMode": "custom"
+      },
+      "x": 1520,
+      "y": 460
+    },
+    "m-pro-analysis-light": {
+      "file": "pages/modals-pro.html",
+      "page": "v3-modals-pro",
+      "w": 1440,
+      "h": 820,
+      "fit": false,
+      "interactive": true,
+      "title": "驱动盘词条分析 · 浅色（分段页签 + 差异条与 4/5/6 主词条对比）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "disc-analysis",
+        "analysisTab": "diff"
+      },
+      "x": 3040,
+      "y": 460
+    },
+    "m-pro-analysis-dark": {
+      "file": "pages/modals-pro.html",
+      "page": "v3-modals-pro",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 · 词条收益曲线深色（累计 / 单条边际 + SVG 曲线）",
+      "props": {
+        "defaultMode": "dark",
+        "modal": "disc-analysis",
+        "analysisTab": "gains"
+      },
+      "x": 0,
+      "y": 1420
+    },
+    "m-pro-phone-analysis": {
+      "file": "pages/modals-pro.html",
+      "page": "v3-modals-pro",
+      "w": 390,
+      "h": 844,
+      "fit": false,
+      "interactive": true,
+      "title": "390 触屏 · 驱动盘词条分析",
+      "props": {
+        "defaultMode": "light",
+        "modal": "disc-analysis",
+        "analysisTab": "diff"
+      },
+      "x": 1446,
+      "y": 1420
+    },
+    "m-core-char-switch": {
+      "file": "pages/modals-core.html",
+      "page": "v3-modals-core",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 · 角色未保存切人三选一守卫（应用/放弃/留在当前）",
+      "props": {
+        "defaultMode": "light",
+        "modal": "character",
+        "scenario": "unsaved-switch"
+      },
+      "x": 1446,
+      "y": 1420
+    }
+  },
+  "groups": {
+    "layouts": {
+      "title": "哪种布局最适合日常配装？",
+      "boards": [
+        "a",
+        "b",
+        "c"
+      ],
+      "choose": true,
+      "recommend": "a"
+    },
+    "phones": {
+      "title": "同一套功能在窄屏上的入口",
+      "boards": [
+        "a-m",
+        "b-m",
+        "c-m"
+      ]
+    },
+    "refined-layout": {
+      "title": "同屏查看面板和伤害白盒",
+      "boards": [
+        "overview-live",
+        "overview-phone"
+      ],
+      "round": "refined-intro"
+    },
+    "guide-pair": {
+      "round": "guide-intro",
+      "title": "对比引导展开与收起后的工作台",
+      "boards": [
+        "guide-first",
+        "guide-ready"
+      ]
+    },
+    "guide-phone-pair": {
+      "round": "guide-phone-intro",
+      "title": "移动端 · 同一份配装",
+      "boards": [
+        "guide-phone-first",
+        "guide-phone-ready"
+      ]
+    },
+    "vinyl-pair": {
+      "round": "vinyl-intro",
+      "title": "同一工作台的两种外观",
+      "boards": [
+        "vinyl-dark",
+        "vinyl-light"
+      ]
+    },
+    "vinyl-phone-pair": {
+      "round": "vinyl-phone-intro",
+      "title": "同一工作台的两种外观",
+      "boards": [
+        "vinyl-phone-dark",
+        "vinyl-phone-light"
+      ]
+    },
+    "v2-pair": {
+      "round": "v2-intro",
+      "title": "收敛焦点与统一配色 · 深浅双版",
+      "boards": [
+        "v2-dark",
+        "v2-light"
+      ]
+    },
+    "v2-stress-pair": {
+      "round": "v2-stress-intro",
+      "title": "真实业务压力验收 · 异形素材 / 多伤害域 / 优化态",
+      "boards": [
+        "v2-stress-sharp",
+        "v2-stress-opt"
+      ]
+    },
+    "v2-phone-pair": {
+      "round": "v2-phone-intro",
+      "title": "窄屏收敛版 · 去重引导 + 六盘优先",
+      "boards": [
+        "v2-phone-dark",
+        "v2-phone-light"
+      ]
+    },
+    "v3-desktop-pair": {
+      "round": "v3-desktop-intro",
+      "title": "v3 定稿 · 1580 上限（左 360 / 中 780 / 右 416）+ 驱动盘左右分栏（右 4 条竖排 / 左下锁排换）",
+      "boards": [
+        "v3-dark-1680",
+        "v3-light-1680"
+      ]
+    },
+    "v3-states-group": {
+      "round": "v3-states-intro",
+      "title": "v3 零跳动验收 · 空盘 / 运行中 / 优化结果（三态等高）",
+      "boards": [
+        "v3-state-empty",
+        "v3-state-running",
+        "v3-state-optimized"
+      ]
+    },
+    "v3-stress-group": {
+      "round": "v3-stress-intro",
+      "title": "v3 边界压力 · 1366 窄桌面 / 爱丽丝 12-13 项白盒 / 蕾米埃尔流明",
+      "boards": [
+        "v3-narrow-1366",
+        "v3-alice-12",
+        "v3-remielle-lum"
+      ]
+    },
+    "v3-phone-pair": {
+      "round": "v3-phone-intro",
+      "title": "v3 窄屏移动端 · 点击乘区弹层",
+      "boards": [
+        "v3-phone-dark",
+        "v3-phone-light"
+      ]
+    },
+    "v3-modals-core-desktop": {
+      "round": "v3-modals-core-intro",
+      "title": "核心三配置 · 桌面端（角色与装备 / 队伍主从 / 环境与其他）",
+      "boards": [
+        "m-core-char-light",
+        "m-core-team-dark",
+        "m-core-env-light"
+      ]
+    },
+    "v3-modals-core-edge": {
+      "round": "v3-modals-core-intro",
+      "title": "核心三配置 · 1366 短桌面、失败保草稿与 390 触屏",
+      "boards": [
+        "m-core-1366-empty",
+        "m-core-char-switch",
+        "m-core-1366-err",
+        "m-core-phone-team",
+        "m-core-phone-char"
+      ]
+    },
+    "v3-modals-ops-desktop": {
+      "round": "v3-modals-ops-intro",
+      "title": "高频操作 · 桌面端（计算配置 / 限定套装 / 选择驱动盘）",
+      "boards": [
+        "m-ops-config-light",
+        "m-ops-sets-dark",
+        "m-ops-disc-dark"
+      ]
+    },
+    "v3-modals-ops-edge": {
+      "round": "v3-modals-ops-intro",
+      "title": "高频操作 · 1366 短桌面、S 档轻弹窗与 390 触屏",
+      "boards": [
+        "m-ops-boss-light",
+        "m-ops-1366-disc",
+        "m-ops-phone-config"
+      ]
+    },
+    "v3-modals-pro-desktop": {
+      "round": "v3-modals-pro-intro",
+      "title": "专业分析 · 桌面端（技能循环只读/自定义 + 词条分析）",
+      "boards": [
+        "m-pro-calc-dark",
+        "m-pro-calc-custom-light",
+        "m-pro-analysis-light"
+      ]
+    },
+    "v3-modals-pro-edge": {
+      "round": "v3-modals-pro-intro",
+      "title": "专业分析 · 1366 收益曲线与 390 触屏",
+      "boards": [
+        "m-pro-analysis-dark",
+        "m-pro-phone-analysis"
+      ]
+    }
+  },
+  "notes": {
+    "intro": {
+      "kind": "title",
+      "page": "desktop",
+      "text": "计算工作台 · 三种用法",
+      "description": "点展开查看大图，点播放试用。用标题旁的圆圈选择方案。三稿共用一份艾莲六盘计算快照，只演示界面，不保存、不重算。",
+      "x": 0,
+      "y": 0
+    },
+    "mobileintro": {
+      "kind": "title",
+      "page": "mobile",
+      "text": "窄屏 · 先看角色和总伤害",
+      "description": "可在各稿内滚动、切换分区、打开弹窗。保留逆时针六槽，回桌面页选择整体方案。",
+      "x": 0,
+      "y": 0
+    },
+    "trade": {
+      "kind": "sticky",
+      "page": "desktop",
+      "beside": "layouts",
+      "w": 340,
+      "text": "A 适合反复调参。六盘词条、关键设置和面板同屏，代价是信息较密。\n\nB 适合逐件换盘。点号位查看词条，把收益放在手边。横向比较全部副词条要切换视图。\n\nC 适合核对循环。点伤害条直接查乘区，改配装时要切换分区。",
+      "x": 4608,
+      "y": 473
+    },
+    "refined-intro": {
+      "kind": "title",
+      "page": "refined",
+      "text": "方案 A · 乘区常显",
+      "description": "点播放试用。悬停乘区看公式和来源，点击可固定。点事件名称看伤害分布，点盘面看词条收益。仅演示同一份艾莲快照。",
+      "x": 0,
+      "y": 0
+    },
+    "guide-intro": {
+      "kind": "title",
+      "page": "guide",
+      "text": "方案 A · 计算前核对",
+      "description": "点播放试用。左稿从第 2 步开始核对，也可以直接点「开始优化」。右稿展示已核对状态，试试更换音擎。两稿共用艾莲快照，不重算或写入账号。",
+      "x": 0,
+      "y": 0
+    },
+    "guide-phone-intro": {
+      "kind": "title",
+      "page": "guide-phone",
+      "text": "窄屏 · 核对入口随手可达",
+      "description": "点顶部步骤或伤害旁的提示即可核对。完成后收起步骤，保留队伍、循环和白盒入口。",
+      "x": 0,
+      "y": 0
+    },
+    "vinyl-intro": {
+      "kind": "title",
+      "page": "vinyl",
+      "text": "工作台 A · 黑胶与电光",
+      "description": "两稿共用同一套艾莲配装。点播放试用，顶栏可切换主题。确认队伍与循环后，按钮转为次要样式。伤害沿用样例快照。",
+      "x": 0,
+      "y": 0
+    },
+    "vinyl-phone-intro": {
+      "kind": "title",
+      "page": "vinyl-phone",
+      "text": "窄屏 · 深浅配色",
+      "description": "两版均可点按查看乘区来源。切换主题、核对队伍和循环，观察引导收起后的阅读效果。",
+      "x": 0,
+      "y": 0
+    },
+    "v2-intro": {
+      "kind": "title",
+      "page": "vinyl-v2",
+      "text": "收敛定稿 · 黑胶与电光 v2",
+      "description": "待核对态降低「开始优化」权重，仅高亮当前唯一主步骤；浅色模式移除黑底黄字混搭；顶部引导压缩为单行；白盒改为点击原地展开不遮挡六盘；角色卡兼容全库各类素材与长名。",
+      "x": 0,
+      "y": 0
+    },
+    "v2-stress-intro": {
+      "kind": "title",
+      "page": "vinyl-v2-stress",
+      "text": "压力验收 · 多伤害域与优化态",
+      "description": "左稿：长名锋御（克拉蕾·弗林特）+ 一键切换 5 类真实素材（含白底/黑底海报/8字长名/圆图）+ 10 乘区动态白盒 + 4 档锐暴变体 + 原地展开推导。右稿：流明评分（蕾米埃尔·丹）+ 5 乘区白盒 + 内嵌参数 + 优化结果方案选择器与运行进度条。",
+      "x": 0,
+      "y": 0
+    },
+    "v2-phone-intro": {
+      "kind": "title",
+      "page": "vinyl-v2-phone",
+      "text": "窄屏收敛版 · 六盘优先",
+      "description": "合并原三次重复的待核对提示为单行进度条；默认落点调整为六盘配装，可直接查盘与启动优化。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-desktop-intro": {
+      "kind": "title",
+      "page": "v3-desktop",
+      "text": "v3 定稿 · 1580 稳高三栏 + 驱动盘左右分栏（右 4 条竖排）",
+      "description": "工作台上限微收至 1580px（左 360 / 中 780 / 右 416）；驱动盘改为左信息与左下锁排换、右 4 条副词条按名称/强化/数值竖排对齐（同 116px 高）；已有套装右半行显示实际套装构成与完整度；盘行间距均匀分配消除底边空带。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-states-intro": {
+      "kind": "title",
+      "page": "v3-states",
+      "text": "v3 零跳动多状态验收（空盘 / 运行中 / 优化结果）",
+      "description": "横向对比 0/6 空盘、优化运行中（主按钮原位变取消 + 状态行进度条 + 12 套限定折叠 +9）与优化结果（统一顶行评分 + 单行方案控制栏 + 钉住左浮窗），验证三栏高度严格一致、无跳动。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-stress-intro": {
+      "kind": "title",
+      "page": "v3-stress",
+      "text": "v3 边界与复杂角色验收（1366 / 12项白盒 / 流明）",
+      "description": "左：1366 窄桌面检验单盘顶行与结果控制栏退化；中：爱丽丝 12 项灼烧乱流 4×3 网格与 13 项语义聚合；右：蕾米埃尔流明评分缺必填优先拦截。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-phone-intro": {
+      "kind": "title",
+      "page": "v3-phone",
+      "text": "v3 窄屏移动端 · 深浅双版",
+      "description": "非三栏窄屏自动切换点击乘区弹层查看推导，顶部保留队伍/环境/战斗快捷入口与六盘默认视图。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-modals-core-intro": {
+      "kind": "title",
+      "page": "v3-modals-core",
+      "text": "v3.1 弹窗体系 · 核心三配置（角色 / 队伍主从 / 环境）",
+      "description": "统一 S/M/L 三档尺寸与单标题头，以一期真实 Vue 工作台为底（可关窗点选入口重开并回读）。支持角色切换草稿三选一守卫、队伍直达 2 号位与无队友配共享装备、环境跨期筛选置顶保留已选与可取消单选，以及保存失败保草稿重试。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-modals-ops-intro": {
+      "kind": "title",
+      "page": "v3-modals-ops",
+      "text": "v3.1 弹窗体系 · 高频操作（计算配置 / 限定套装 / 选择驱动盘 / 轻弹窗）",
+      "description": "保留原生语义的 v3.1 可点主词条芯片与套装卡片；局外面板最低值按真实 4 项（宽 4 列 / 窄 2×2）；选盘与工作台共用左右分栏黑胶盘整卡点选（无嵌套锁排按钮）；底栏按草稿提交 / 即时生效 / 选即关 / 确认语义分流。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-modals-pro-intro": {
+      "kind": "title",
+      "page": "v3-modals-pro",
+      "text": "v3.1 弹窗体系 · 专业分析（技能循环与目标 / 驱动盘词条分析）",
+      "description": "技能循环主从双栏明确区分默认循环只读与自定义可编辑；词条分析将按钮行统一为分段页签并适配亮/暗双主题曲线与差异对比表。",
+      "x": 0,
+      "y": 0
+    }
+  }
+}

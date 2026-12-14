@@ -1586,12 +1586,25 @@ export const useBuildStore = defineStore("build", {
       const agent = meta?.agents?.find((item: any) => item.id === this.agentId)
       const pyrois = normalizePyroisBuffSelection(agent, selectedIds, payload.runtimeInputs ?? {})
       const boss = normalizeBossBuffSelection(pyrois.selectedIds, pyrois.runtimeInputs, meta)
+      const skillLevelsPatch = payload?.skillLevels && typeof payload.skillLevels === "object"
+        ? {
+            skillLevels: {
+              ...this.skillLevels,
+              ...Object.fromEntries(
+                Object.entries(payload.skillLevels)
+                  .filter(([, level]) => Number.isFinite(Number(level)))
+                  .map(([key, level]) => [key, Number(level)]),
+              ),
+            },
+          }
+        : {}
       const patch = {
         selectedBuffIds: boss.selectedIds.filter(id => !defaults.includes(id)),
         addedBuffs: normalizeAddedBuffs(payload.addedBuffs, meta),
         runtimeInputs: normalizeAgentSkillBuffRuntimeInputs(agent, boss.runtimeInputs),
         manuallyUncheckedDefaultBuffIds: defaults.filter(id => !pyrois.selectedIds.includes(id)),
         buffPickerState: normalizePersistedBuffPickerState(payload.buffPickerState),
+        ...skillLevelsPatch,
       }
       const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
       await persistBuildSnapshot(snapshot, { ...options, rollbackOnFailure: true })
@@ -1601,7 +1614,7 @@ export const useBuildStore = defineStore("build", {
         this.$patch(state => { Object.assign(state, patch) })
       }
     },
-    async prepareBuffPicker(meta: any): Promise<boolean> {
+    needsLegacyTeammateReset(meta: any): boolean {
       if (!this.agentId || this.buffPickerState) return false
       const groups = buildCombatBuffGroups({
         meta,
@@ -1614,7 +1627,21 @@ export const useBuildStore = defineStore("build", {
         addedBuffs: this.addedBuffs,
       })
       const activeIds = this.activeBuffIds(meta)
-      if (selectedTeammateOwnerIds(groups.teammate, activeIds).size < 3) return false
+      return selectedTeammateOwnerIds(groups.teammate, activeIds).size >= 3
+    },
+    async prepareBuffPicker(meta: any): Promise<boolean> {
+      if (!this.needsLegacyTeammateReset(meta)) return false
+      const groups = buildCombatBuffGroups({
+        meta,
+        agentId: this.agentId,
+        coreSkillLevel: String(this.coreSkillLevel),
+        cinemaLevel: this.cinemaLevel,
+        potentialLevel: this.potentialLevel,
+        wEngineId: this.wEngineId,
+        wEngineModificationLevel: this.wEngineModificationLevel,
+        addedBuffs: this.addedBuffs,
+      })
+      const activeIds = this.activeBuffIds(meta)
 
       const defaultIds = new Set(this.defaultBuffIds(meta))
       const preservedIds = new Set([

@@ -30,13 +30,30 @@ const emit = defineEmits<{
 }>()
 
 const draftIds = ref<string[]>([])
+const query = ref("")
 watch(() => props.show, visible => {
-  if (visible) draftIds.value = [...props.initialIds]
+  if (visible) {
+    draftIds.value = [...props.initialIds]
+    query.value = ""
+  }
 }, { immediate: true })
 
+const filteredSets = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  if (!needle) return props.sets
+  return props.sets.filter(set => {
+    const name = labelOf(set).toLowerCase()
+    const desc = props.describe ? String(props.describe(set) ?? "").toLowerCase() : ""
+    return name.includes(needle) || desc.includes(needle) || String(set.id ?? "").toLowerCase().includes(needle)
+  })
+})
+const selectedSets = computed(() => draftIds.value
+  .map(id => props.sets.find(set => set.id === id))
+  .filter(Boolean))
 const draftUnchanged = computed(() => [...draftIds.value].sort().join("|") === [...props.committedIds].sort().join("|"))
 const summary = computed(() => draftIds.value.length ? props.selectedSummary(draftIds.value.length) : props.emptySummary)
-const canApply = computed(() => !draftUnchanged.value && (!props.requireSelection || draftIds.value.length > 0))
+const invalidEmpty = computed(() => Boolean(props.requireSelection && draftIds.value.length === 0))
+const canApply = computed(() => !draftUnchanged.value && !invalidEmpty.value)
 
 function hasDraft(id: string) {
   return draftIds.value.includes(id)
@@ -48,28 +65,73 @@ function toggleDraft(id: string) {
   else selected.add(id)
   draftIds.value = [...selected]
 }
+
+function clearDraft() {
+  draftIds.value = []
+}
 </script>
 
 <template>
-  <NModal :show="show" preset="card" :title="title" class="calculation-modal" style="width: min(920px, calc(100vw - 16px))" @update:show="emit('update:show', $event)">
-    <div class="calculation-modal-body set-choice-list" data-layout-surface="optimizer-set-choices">
-      <label
-        v-for="set in sets"
-        :key="set.id"
-        class="set-choice"
-        :class="{ active: hasDraft(set.id) }"
-      >
+  <NModal
+    :show="show"
+    preset="card"
+    :title="title"
+    class="calculation-modal"
+    style="width: min(820px, calc(100vw - 24px)); max-width: 820px"
+    @update:show="emit('update:show', $event)"
+  >
+    <div class="calculation-modal-body set-choice-shell ui-layout-scope" data-layout-surface="optimizer-set-choices">
+      <div class="set-choice-toolbar">
         <input
-          type="checkbox"
-          :checked="hasDraft(set.id)"
-          @change="toggleDraft(set.id)"
+          v-model="query"
+          type="search"
+          class="set-choice-search"
+          placeholder="搜索套装名称或 2 件套效果..."
+          aria-label="搜索驱动盘套装"
         >
-        <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
-        <span class="set-choice-text">
-          <strong>{{ labelOf(set) }}</strong>
-          <span v-if="describe">{{ describe(set) }}</span>
+        <NButton size="small" :disabled="!draftIds.length" data-testid="set-choice-clear" @click="clearDraft">清空选择</NButton>
+      </div>
+
+      <div v-if="invalidEmpty" class="set-choice-banner set-choice-banner--warn" role="alert">
+        {{ emptySummary }}，请点选下方套装后再应用。
+      </div>
+      <div v-else-if="selectedSets.length" class="set-selected-chips" data-testid="set-choice-selected-chips">
+        <span v-for="set in selectedSets" :key="set.id" class="set-selected-chip">
+          <span>{{ labelOf(set) }}</span>
+          <button
+            type="button"
+            class="set-selected-chip-remove"
+            :aria-label="`移除 ${labelOf(set)}`"
+            @click="toggleDraft(set.id)"
+          >×</button>
         </span>
-      </label>
+      </div>
+      <div v-else class="set-choice-banner">
+        {{ emptySummary }}
+      </div>
+
+      <div class="set-choice-list">
+        <label
+          v-for="set in filteredSets"
+          :key="set.id"
+          class="set-choice"
+          :class="{ active: hasDraft(set.id) }"
+        >
+          <input
+            class="v3-sr-only"
+            type="checkbox"
+            :checked="hasDraft(set.id)"
+            @change="toggleDraft(set.id)"
+          >
+          <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
+          <span class="set-choice-text">
+            <strong>{{ labelOf(set) }}</strong>
+            <span v-if="describe">{{ describe(set) }}</span>
+          </span>
+          <span class="set-choice-check" aria-hidden="true">✓</span>
+        </label>
+        <div v-if="!filteredSets.length" class="set-choice-empty">无匹配的驱动盘套装</div>
+      </div>
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer set-modal-footer">
@@ -84,57 +146,144 @@ function toggleDraft(id: string) {
 </template>
 
 <style scoped>
+.set-choice-shell {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.set-choice-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-choice-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-size: 13px;
+}
+
+.set-choice-search:hover {
+  border-color: var(--app-blue-line);
+}
+
+.set-choice-search:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.set-choice-banner {
+  padding: 7px 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel-muted);
+  color: var(--app-muted);
+  font-size: 12.5px;
+}
+
+.set-choice-banner--warn {
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-weight: 650;
+}
+
+.set-selected-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.set-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 999px;
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.set-selected-chip-remove {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .set-choice-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+@container ui-layout (min-width: 560px) {
+  .set-choice-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .set-choice {
+  position: relative;
   display: grid;
-  grid-template-columns: 18px 46px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr) 20px;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 64px;
-  padding: 10px;
+  min-height: 58px;
+  padding: 9px 11px;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
+  border-radius: 10px;
   background: var(--app-panel);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.set-choice:hover,
+.set-choice:hover {
+  border-color: var(--app-border-strong);
+}
+
+.set-choice:has(input:focus-visible) {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
 .set-choice.active {
   border-color: var(--app-blue);
-  background: var(--app-blue-soft);
-}
-
-.set-choice input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--app-blue);
+  background: color-mix(in srgb, var(--app-blue-soft) 72%, var(--app-panel));
 }
 
 .set-choice img {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
-  border-radius: var(--app-radius-sm);
+  border-radius: 8px;
   background: var(--app-panel-muted);
 }
 
 .set-choice-text {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: 2px;
 }
 
 .set-choice-text strong {
   color: var(--app-text);
   font-size: 13px;
+  font-weight: 750;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -146,6 +295,32 @@ function toggleDraft(id: string) {
   overflow-wrap: anywhere;
 }
 
+.set-choice-check {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--app-border-strong);
+  border-radius: 999px;
+  color: transparent;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.set-choice.active .set-choice-check {
+  border-color: var(--app-blue);
+  background: var(--app-blue);
+  color: var(--app-accent-on);
+}
+
+.set-choice-empty {
+  grid-column: 1 / -1;
+  padding: 20px;
+  text-align: center;
+  color: var(--app-muted);
+  font-size: 13px;
+}
+
 .set-modal-footer {
   align-items: center;
   justify-content: space-between;
@@ -154,15 +329,11 @@ function toggleDraft(id: string) {
 .modal-summary {
   min-width: 0;
   color: var(--app-muted);
-  font-size: 13px;
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 
 @media (max-width: 680px) {
-  .set-choice-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .set-modal-footer {
     align-items: stretch;
     flex-direction: column;

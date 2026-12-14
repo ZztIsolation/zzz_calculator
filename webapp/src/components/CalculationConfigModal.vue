@@ -4,10 +4,13 @@ import { computed, ref, watch } from "vue"
 import { NButton, NInput, NInputNumber, NModal, NRadioButton, NRadioGroup, NSelect, NSwitch, NTag } from "naive-ui"
 import { Copy, Info, Lock, RefreshCcw, Trash2 } from "lucide-vue-next"
 import SkillPickerModal from "@/components/SkillPickerModal.vue"
+import EnemyTargetConfigPanel from "@/components/EnemyTargetConfigPanel.vue"
 import LuminescenceEventEditor from "@/components/LuminescenceEventEditor.vue"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
 import {
+  ELEMENTS,
   defaultDamageConfig,
+  defaultTargetConfig,
   hasAdminDefaultCalculation,
   isDamageModeAllowedForAgent,
   isArmorerAgent,
@@ -90,6 +93,9 @@ const props = defineProps<{
     teamAnomalyDamageMultiplier?: number
   }
   sourceSnapshotProvider?: (agentId: string) => any
+  targetConfig?: any
+  damageElement?: string
+  saveHandler?: (payload: { damageConfig: any, targetConfig?: any }) => Promise<void> | void
 }>()
 
 const emit = defineEmits<{
@@ -98,8 +104,46 @@ const emit = defineEmits<{
 }>()
 
 const draft = ref<any>(defaultDamageConfig())
+const draftTargetConfig = ref<any>(null)
+const targetEditorOpen = ref(false)
+const saving = ref(false)
+const saveError = ref("")
 const showSkillPicker = ref(false)
 const releaseSnapshotError = ref("")
+
+const targetElementLabels: Record<string, string> = {
+  physical: "物理",
+  fire: "火",
+  ice: "冰",
+  electric: "电",
+  ether: "以太",
+  wind: "风",
+}
+const hasInlineTargetConfig = computed(() => Boolean(props.targetConfig && typeof props.targetConfig === "object"))
+const resolvedDraftTarget = computed(() => {
+  const fallback = defaultTargetConfig()
+  const raw = draftTargetConfig.value ?? props.targetConfig ?? {}
+  return {
+    ...fallback,
+    ...raw,
+    resistanceByElement: {
+      ...fallback.resistanceByElement,
+      ...(raw?.resistanceByElement ?? {}),
+    },
+  }
+})
+const inlineTargetSummaryText = computed(() => {
+  const target = resolvedDraftTarget.value
+  const presets = Array.isArray(props.meta?.damageTargetPresets) ? props.meta.damageTargetPresets : []
+  const preset = presets.find((item: any) => item.id === target.presetId)
+  const presetName = preset ? labelOf(preset) : "自定义敌方"
+  const defense = preset && Number.isFinite(Number(preset.defense)) ? Number(preset.defense) : target.defense
+  const element = String(props.damageElement ?? "")
+  const resText = ELEMENTS.includes(element)
+    ? ` · ${targetElementLabels[element] ?? element}抗 ${Number(target.resistanceByElement?.[element] ?? 0)}%`
+    : ""
+  return `${presetName} · 防御 ${defense} · 失衡 ${target.stunMultiplier}%${resText}`
+})
 const isAdminDefaultMode = computed(() => draft.value.mode === "adminDefault")
 const canEditEventStructure = computed(() => draft.value.mode === "custom")
 const canUseSheerDamage = computed(() => isRuptureAgent(props.agent))
@@ -200,6 +244,11 @@ function normalizeDraftForAgent(config: any) {
 watch(() => props.show, value => {
   if (value) {
     releaseSnapshotError.value = ""
+    saveError.value = ""
+    targetEditorOpen.value = false
+    draftTargetConfig.value = hasInlineTargetConfig.value
+      ? JSON.parse(JSON.stringify(props.targetConfig))
+      : null
     const { target: _target, targetConfig: _targetConfig, ...damageConfig } = props.damageConfig ?? {}
     const fallback = defaultDamageConfig(props.agent, props.cinemaLevel ?? 0, props.potentialLevel ?? 0)
     const shouldUseFallbackEvents = damageConfig?.mode === "adminDefault"
@@ -1687,16 +1736,39 @@ function updateElapsedSeconds(value: unknown) {
 }
 
 function close() {
+  if (saving.value) return
   emit("update:show", false)
 }
 
+async function commitSave(damageConfig: any) {
+  if (saving.value) return
+  if (props.saveHandler) {
+    saving.value = true
+    saveError.value = ""
+    try {
+      await props.saveHandler({
+        damageConfig,
+        ...(hasInlineTargetConfig.value ? { targetConfig: draftTargetConfig.value } : {}),
+      })
+      emit("update:show", false)
+    } catch (error) {
+      saveError.value = error instanceof Error ? error.message : "保存失败，请重试。"
+    } finally {
+      saving.value = false
+    }
+    return
+  }
+  emit("save", damageConfig)
+  close()
+}
+
 function save() {
-  if (turbulenceWarnings.value.length) return
+  if (saving.value || turbulenceWarnings.value.length) return
   if (draft.value.mode === "adminDefault") {
     const fallback = defaultDamageConfig(props.agent, props.cinemaLevel ?? 0, props.potentialLevel ?? 0)
     const draftLuminescenceEvents = (draft.value.events ?? [])
       .filter((event: any) => isLuminescenceSettlement(event))
-    emit("save", {
+    void commitSave({
       ...fallback,
       mode: "adminDefault",
       selectedEventId: fallback.selectedEventId ?? fallback.events?.[0]?.id,
@@ -1713,7 +1785,6 @@ function save() {
         }
       }),
     })
-    close()
     return
   }
   normalizeDraftSkillSelections()
@@ -1729,8 +1800,7 @@ function save() {
     ? draft.value
     : normalizeDraftForAgent(draft.value)
   const { target: _target, targetConfig: _targetConfig, ...damageConfig } = normalizedDraft
-  emit("save", damageConfig)
-  close()
+  void commitSave(damageConfig)
 }
 </script>
 
@@ -1738,12 +1808,40 @@ function save() {
   <NModal
     :show="show"
     preset="card"
-    title="事件管理"
-    class="calculation-modal"
-    style="width: min(1080px, calc(100vw - 16px)); max-width: 1080px"
-    @update:show="emit('update:show', $event)"
+    title="配置技能循环与目标"
+    :mask-closable="!saving"
+    :close-on-esc="!saving"
+    :closable="!saving"
+    class="calculation-modal calculation-config-modal"
+    style="width: min(1080px, calc(100vw - 24px)); max-width: 1080px"
+    @update:show="value => { if (!saving) emit('update:show', value) }"
   >
-    <div class="calculation-modal-body ui-layout-scope" data-layout-surface="calculation-config">
+    <div :inert="saving || undefined" class="calculation-modal-body ui-layout-scope" data-layout-surface="calculation-config">
+    <p v-if="saveError" class="calculation-save-error" role="alert">{{ saveError }}</p>
+    <div v-if="hasInlineTargetConfig" class="calculation-target-inline" data-testid="calculation-inline-target">
+      <div class="calculation-target-summary-bar">
+        <span class="calculation-target-summary-copy">
+          <strong>敌方目标</strong>
+          <span>{{ inlineTargetSummaryText }}</span>
+        </span>
+        <NButton
+          size="tiny"
+          secondary
+          :type="targetEditorOpen ? 'primary' : 'default'"
+          data-testid="calculation-target-toggle"
+          @click="targetEditorOpen = !targetEditorOpen"
+        >{{ targetEditorOpen ? "收起目标 ▴" : "调整目标 ▾" }}</NButton>
+      </div>
+      <div v-if="targetEditorOpen" class="calculation-target-editor-panel" data-testid="calculation-target-editor">
+        <EnemyTargetConfigPanel
+          :target-config="resolvedDraftTarget"
+          :meta="meta"
+          :damage-element="damageElement"
+          hide-header
+          @update:target-config="draftTargetConfig = $event"
+        />
+      </div>
+    </div>
     <div class="calculation-grid ui-master-detail">
       <aside class="section-band">
         <div class="metric">
@@ -1807,7 +1905,7 @@ function save() {
             <div class="calculation-editor-status">
               <NTag round>{{ damageEventKindLabel(selectedEvent) }}</NTag>
               <NTag v-if="isAdminDefaultMode" type="info" round>
-                <span class="calculation-readonly-tag"><Lock :size="13" />{{ isLuminescenceSettlement(selectedEvent) ? '固定评分模型' : '管理员配置 · 只读' }}</span>
+                <span class="calculation-readonly-tag"><Lock :size="13" />{{ isLuminescenceSettlement(selectedEvent) ? '固定评分模型' : '默认循环 · 只读' }}</span>
               </NTag>
             </div>
           </div>
@@ -2239,14 +2337,63 @@ function save() {
       <div class="drawer-footer calculation-modal-footer">
         <span v-if="turbulenceWarnings.length" role="alert">{{ turbulenceWarnings.join(" ") }}</span>
         <span class="muted">事件 {{ draft.events?.length ?? 0 }} 项</span>
-        <NButton @click="close">取消</NButton>
-        <NButton type="primary" :disabled="turbulenceWarnings.length > 0 || (isLuminescenceSettlement(selectedEvent) && eventWarnings.length > 0)" @click="save">保存配置</NButton>
+        <NButton :disabled="saving" @click="close">取消</NButton>
+        <NButton type="primary" :loading="saving" :disabled="turbulenceWarnings.length > 0 || (isLuminescenceSettlement(selectedEvent) && eventWarnings.length > 0)" @click="save">保存配置</NButton>
       </div>
     </template>
   </NModal>
 </template>
 
 <style scoped>
+.calculation-save-error {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--app-red-line);
+  border-radius: 8px;
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.calculation-target-inline {
+  margin-bottom: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-panel-muted);
+  overflow: hidden;
+}
+
+.calculation-target-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+}
+
+.calculation-target-summary-copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  color: var(--app-text-secondary);
+  font-size: 12.5px;
+}
+
+.calculation-target-summary-copy strong {
+  color: var(--app-text);
+  font-weight: 750;
+}
+
+.calculation-target-editor-panel {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel);
+}
+
 .sharp-scenario {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2772,15 +2919,22 @@ function save() {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: start;
-  padding: 8px;
+  padding: 8px 10px;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
+  border-inline-start: 3px solid transparent;
+  border-radius: 10px;
   background: var(--app-panel);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.calculation-event-list-item:hover {
+  border-color: var(--app-border-strong);
 }
 
 .calculation-event-list-item.active {
-  border-color: var(--app-blue);
-  background: var(--app-blue-soft);
+  border-color: var(--app-blue-line);
+  border-inline-start-color: var(--app-blue);
+  background: color-mix(in srgb, var(--app-blue-soft) 55%, var(--app-panel));
 }
 
 .calculation-event-list-item.readonly {
@@ -2806,13 +2960,15 @@ function save() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 34px;
-  height: 26px;
-  border-radius: 999px;
-  background: var(--app-surface);
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 700;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--app-slot-bg);
+  color: var(--app-slot-ink);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 800;
 }
 
 .calculation-event-copy {

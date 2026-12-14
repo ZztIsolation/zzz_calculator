@@ -112,33 +112,23 @@ const rows = [
   },
 ]
 
-function mountModal() {
+function mountModal(propsOverride: Record<string, any> = {}) {
   return mount(DamageWhiteBoxDetailsModal, {
     attachTo: document.body,
+    global: {
+      stubs: {
+        transition: false,
+      },
+    },
     props: {
       show: true,
       eventLabel: "普通攻击 ×24",
       modeLabel: "期望",
       eventValue: "962,869",
       rows,
+      ...propsOverride,
     },
   })
-}
-
-function sourceButton(): HTMLButtonElement | null {
-  return document.body.querySelector(".damage-source-trigger")
-}
-
-function popoverVisible(): boolean {
-  const popover = document.body.querySelector(".damage-source-popover") as HTMLElement | null
-  if (!popover) return false
-  let element: HTMLElement | null = popover
-  while (element) {
-    const style = getComputedStyle(element)
-    if (style.display === "none" || style.visibility === "hidden") return false
-    element = element.parentElement
-  }
-  return true
 }
 
 let wrapper: VueWrapper | null = null
@@ -150,7 +140,7 @@ afterEach(() => {
 })
 
 describe("DamageWhiteBoxDetailsModal", () => {
-  it("renders flat multiplier rows in contract order with formulas and details", () => {
+  it("renders master-detail rows in contract order and displays permanent formula, details, and sources without nested popovers", async () => {
     wrapper = mountModal()
 
     const rowLabels = [...document.body.querySelectorAll(".damage-detail-row .damage-detail-row-title > strong")]
@@ -168,171 +158,122 @@ describe("DamageWhiteBoxDetailsModal", () => {
     expect(document.body.textContent).toContain("伤害详情")
     expect(document.body.textContent).toContain("当前模式：期望")
     expect(document.body.textContent).toContain("962,869")
-    expect(document.body.textContent).toContain("50.6% × (1 + 219.6%) + (1 - 50.6%)")
-    expect(document.body.textContent).toContain("减防后防御 = 953")
-    expect(document.body.textContent).toContain("分段明细：第一段")
+    expect(document.body.querySelector(".damage-source-popover")).toBeNull()
     expect(document.body.querySelectorAll(".damage-detail-row--basis").length).toBe(1)
     expect(document.body.querySelectorAll(".damage-detail-row--target").length).toBe(2)
-    const blockLabels = [...document.body.querySelectorAll(".damage-detail-block-label")]
+
+    // 默认选中首个带来源项（增伤乘区），右侧常驻呈现公式、明细与全部来源
+    const inspector = document.body.querySelector("[data-testid='damage-details-inspector']") as HTMLElement
+    expect(inspector).not.toBeNull()
+    expect(inspector.textContent).toContain("增伤乘区")
+    expect(inspector.textContent).toContain("1 + 通用/属性增伤 20%")
+    expect(inspector.textContent).toContain("分段明细：第一段")
+    expect(inspector.textContent).toContain("测试层数 Buff")
+    expect(inspector.textContent).toContain("覆盖率 50%")
+    expect(inspector.textContent).toContain("层数 ×2")
+    expect(inspector.textContent).toContain("驱动盘6号位｜主词条 攻击力%")
+    expect(inspector.textContent).toContain("21%（面板 +201.72，7 条）")
+    const blockLabels = [...inspector.querySelectorAll(".damage-detail-block-label")]
       .map(element => element.textContent?.trim())
-    expect(blockLabels).toContain("公式")
-    expect(blockLabels).toContain("明细")
+    expect(blockLabels).toEqual(["公式", "明细", "来源构成"])
     expect(
       [...document.body.querySelectorAll(".damage-detail-chip")].some(chip => chip.textContent?.trim() === "中性"),
     ).toBe(true)
+
+    // 点击左侧防御乘区，右侧立即切换显示防御推导与来源
+    const defenseRow = document.body.querySelector("[data-row-key='target.defense']") as HTMLButtonElement
+    defenseRow.click()
+    await nextTick()
+    expect(inspector.textContent).toContain("防御乘区")
+    expect(inspector.textContent).toContain("减防后防御 = 953")
+    expect(inspector.textContent).toContain("敌方配置｜防御力")
   })
 
-  it("opens the scrollable source popover with roll breakdown and keeps it open while hovering the popover", async () => {
-    wrapper = mountModal()
-    const trigger = sourceButton()
-    expect(trigger).not.toBeNull()
-    expect(trigger!.getAttribute("aria-expanded")).toBe("false")
-
-    trigger!.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }))
-    await nextTick()
-
-    expect(trigger!.getAttribute("aria-expanded")).toBe("true")
-    expect(popoverVisible()).toBe(true)
-    const popoverText = document.body.querySelector(".damage-source-popover")?.textContent ?? ""
-    expect(popoverText).toContain("测试层数 Buff")
-    expect(popoverText).toContain("覆盖率 50%")
-    expect(popoverText).toContain("层数 ×2")
-    expect(popoverText).toContain("驱动盘6号位｜主词条 攻击力%")
-    expect(popoverText).toContain("驱动盘｜副词条 攻击力%")
-    expect(popoverText).toContain("21%（面板 +201.72，7 条）")
-
-    // Leaving the trigger and entering the popover must keep it open beyond the close delay.
-    trigger!.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }))
-    const popover = document.body.querySelector(".damage-source-popover") as HTMLElement
-    popover.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, 320))
-    await nextTick()
-    expect(trigger!.getAttribute("aria-expanded")).toBe("true")
-
-    // Scrolling the details list clears the open popover cleanly.
-    const scroller = document.body.querySelector(".damage-details-scroll") as HTMLElement
-    scroller.dispatchEvent(new Event("scroll"))
-    await nextTick()
-    expect(trigger!.getAttribute("aria-expanded")).toBe("false")
-  })
-
-  it("renders grouped stat sections with totals, cap notes, and category badges", async () => {
-    wrapper = mount(DamageWhiteBoxDetailsModal, {
-      attachTo: document.body,
-      props: {
-        show: true,
-        eventLabel: "执旌 ×1",
-        modeLabel: "期望",
-        eventValue: "100,000",
-        rows: [
-          {
-            key: "crit.sharp",
-            group: "crit",
-            groupLabel: "暴击/专属",
-            label: "锐暴乘区",
-            value: 6.6048,
-            displayValue: "6.6048",
-            formula: "锐暴公式",
-            sources: [
-              { id: "s1", label: "蜃炎梦火（灼息）", category: "wEngine", categoryLabel: "音擎", displayValue: "20%", value: 0.2 },
-              { id: "s2", label: "挽昼｜额外能力：领袖之证", category: "agent", categoryLabel: "角色", displayValue: "25%", value: 0.25 },
-            ],
-            sourceGroups: [
-              {
-                key: "critRate",
-                label: "暴击率",
-                totalDisplayValue: "210%",
-                note: "有效上限 200%",
-                items: [
-                  { id: "s1", label: "蜃炎梦火（灼息）", category: "wEngine", categoryLabel: "音擎", displayValue: "20%", value: 0.2 },
-                ],
-              },
-              {
-                key: "lacerationDmg",
-                label: "锐暴伤害",
-                totalDisplayValue: "175%",
-                items: [
-                  { id: "s2", label: "挽昼｜额外能力：领袖之证", category: "agent", categoryLabel: "角色", displayValue: "25%", value: 0.25 },
-                ],
-              },
-            ],
-          },
-        ],
-      },
+  it("auto-focuses initialRowKey and renders grouped stat sections with totals, cap notes, and category badges", async () => {
+    wrapper = mountModal({
+      eventLabel: "执旌 ×1",
+      eventValue: "100,000",
+      initialRowKey: "crit.sharp",
+      rows: [
+        {
+          key: "basis.def",
+          group: "basis",
+          label: "局内防御力",
+          displayValue: "2,961",
+          formula: "面板防御力",
+        },
+        {
+          key: "crit.sharp",
+          group: "crit",
+          groupLabel: "暴击/专属",
+          label: "锐暴乘区",
+          value: 6.6048,
+          displayValue: "6.6048",
+          formula: "锐暴公式",
+          sources: [
+            { id: "s1", label: "蜃炎梦火（灼息）", category: "wEngine", categoryLabel: "音擎", displayValue: "20%", value: 0.2 },
+            { id: "s2", label: "挽昼｜额外能力：领袖之证", category: "agent", categoryLabel: "角色", displayValue: "25%", value: 0.25 },
+          ],
+          sourceGroups: [
+            {
+              key: "critRate",
+              label: "暴击率",
+              totalDisplayValue: "210%",
+              note: "有效上限 200%",
+              items: [
+                { id: "s1", label: "蜃炎梦火（灼息）", category: "wEngine", categoryLabel: "音擎", displayValue: "20%", value: 0.2 },
+              ],
+            },
+            {
+              key: "lacerationDmg",
+              label: "锐暴伤害",
+              totalDisplayValue: "175%",
+              items: [
+                { id: "s2", label: "挽昼｜额外能力：领袖之证", category: "agent", categoryLabel: "角色", displayValue: "25%", value: 0.25 },
+              ],
+            },
+          ],
+        },
+      ],
     })
 
-    const trigger = sourceButton()
-    expect(trigger).not.toBeNull()
-    trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
+    const inspector = document.body.querySelector("[data-testid='damage-details-inspector']") as HTMLElement
+    expect(inspector).not.toBeNull()
+    expect(inspector.querySelectorAll(".detail-source-group")).toHaveLength(2)
+    expect(inspector.textContent).toContain("暴击率")
+    expect(inspector.textContent).toContain("合计 210%")
+    expect(inspector.textContent).toContain("有效上限 200%")
+    expect(inspector.textContent).toContain("锐暴伤害")
+    expect(inspector.textContent).toContain("合计 175%")
+    expect(inspector.textContent).toContain("音擎")
+    expect(inspector.textContent).toContain("蜃炎梦火（灼息）")
+    expect(inspector.textContent).toContain("角色")
 
-    const popover = document.body.querySelector(".damage-source-popover") as HTMLElement
-    expect(popover).not.toBeNull()
-    expect(popover.querySelectorAll(".damage-source-group")).toHaveLength(2)
-    expect(popover.textContent).toContain("暴击率")
-    expect(popover.textContent).toContain("合计 210%")
-    expect(popover.textContent).toContain("有效上限 200%")
-    expect(popover.textContent).toContain("锐暴伤害")
-    expect(popover.textContent).toContain("合计 175%")
-    expect(popover.textContent).toContain("音擎")
-    expect(popover.textContent).toContain("蜃炎梦火（灼息）")
-    expect(popover.textContent).toContain("角色")
-
-    // Real pointer sequence (mousedown -> mouseup -> click) must close a click-opened popover on second click.
-    trigger!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
-    trigger!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
-    trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    // 等模态框初始 FocusTrap 挂载完成后再模拟键盘方向键切换，验证 DOM 焦点同步与右侧滚顶
     await nextTick()
-    expect(trigger!.getAttribute("aria-expanded")).toBe("false")
-  })
-
-  it("keeps click-opened popover on hover over another row, closes on Escape without closing the modal, and closes on Tab blur", async () => {
-    wrapper = mountModal()
-    const triggers = [...document.body.querySelectorAll(".damage-source-trigger")] as HTMLButtonElement[]
-    expect(triggers.length).toBeGreaterThanOrEqual(2)
-    const [firstTrigger, secondTrigger] = triggers
-
-    firstTrigger!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
-    firstTrigger!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
-    firstTrigger!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    const inspectorScroll = document.body.querySelector(".damage-inspector-scroll") as HTMLElement
+    inspectorScroll.scrollTop = 180
+    const initialOption = document.body.querySelector("[data-row-key='crit.sharp']") as HTMLElement
+    initialOption.focus()
+    initialOption.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
     await nextTick()
-    expect(firstTrigger!.getAttribute("aria-expanded")).toBe("true")
-
-    // Hovering another trigger while first is click-pinned must not hijack it.
-    secondTrigger!.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }))
     await nextTick()
-    expect(firstTrigger!.getAttribute("aria-expanded")).toBe("true")
-    expect(secondTrigger!.getAttribute("aria-expanded")).toBe("false")
-
-    // Pressing Escape closes only the source popover, not the details modal.
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-    await nextTick()
-    expect(firstTrigger!.getAttribute("aria-expanded")).toBe("false")
-    expect(wrapper.emitted("update:show")).toBeUndefined()
-
-    // Keyboard Tab blur to another focusable control closes a click-opened popover.
-    firstTrigger!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
-    expect(firstTrigger!.getAttribute("aria-expanded")).toBe("true")
-    firstTrigger!.dispatchEvent(new FocusEvent("blur", { relatedTarget: secondTrigger! }))
-    await nextTick()
-    expect(firstTrigger!.getAttribute("aria-expanded")).toBe("false")
+    expect(inspector.textContent).toContain("局内防御力")
+    const activeOption = document.body.querySelector("[data-row-key='basis.def']") as HTMLElement
+    expect(activeOption.getAttribute("tabindex")).toBe("0")
+    expect(document.activeElement).toBe(activeOption)
+    expect(inspectorScroll.scrollTop).toBe(0)
   })
 
   it("switches events directly inside the modal when multiple events exist", async () => {
-    wrapper = mount(DamageWhiteBoxDetailsModal, {
-      attachTo: document.body,
-      props: {
-        show: true,
-        eventLabel: "事件一",
-        eventValue: "10,000",
-        rows,
-        selectedEventId: "ev-1",
-        eventOptions: [
-          { label: "事件一 | 10,000", value: "ev-1" },
-          { label: "事件二 | 20,000", value: "ev-2" },
-        ],
-      },
+    wrapper = mountModal({
+      eventLabel: "事件一",
+      eventValue: "10,000",
+      selectedEventId: "ev-1",
+      eventOptions: [
+        { label: "事件一 | 10,000", value: "ev-1" },
+        { label: "事件二 | 20,000", value: "ev-2" },
+      ],
     })
 
     const selectWrapper = wrapper.findComponent({ name: "Select" })

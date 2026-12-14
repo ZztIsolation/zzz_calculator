@@ -18,14 +18,19 @@ const props = withDefaults(defineProps<{
   stale?: boolean
   showRank?: boolean
   showControls?: boolean
+  showMetrics?: boolean
   showPercentage?: boolean
+  compact?: boolean
+  barMode?: boolean
   scoreLabel?: string
   scoreSuffix?: string
   scoreDigits?: number
 }>(), {
   showRank: true,
   showControls: true,
+  showMetrics: true,
   showPercentage: true,
+  barMode: false,
 })
 
 const emit = defineEmits<{
@@ -93,7 +98,10 @@ const ratioAriaLabel = computed(() => {
   if (showRank.value) return `当前优化结果相对第一套的${displayedScoreLabel.value}比例`
   return `当前方案相对优化第一套的${displayedScoreLabel.value}比例`
 })
-// 评分下方的说明：第几套、相对第一套的比例
+const resultCaptionShortText = computed(() => [
+  showRank.value ? `第 ${currentRank.value} 套` : "",
+  showPercentage.value ? `相对首套 ${percentageText.value}` : "",
+].filter(Boolean).join(" · "))
 const resultCaptionText = computed(() => [
   showRank.value ? `第 ${currentRank.value} 套` : "",
   showPercentage.value ? `${showRank.value ? "相对第一套" : "相对优化第一套"} ${percentageText.value}` : "",
@@ -152,8 +160,34 @@ function rankTooltip(value: number) {
 </script>
 
 <template>
-  <div v-if="hasValidResults" class="optimizer-result-selector ui-layout-scope" data-layout-surface="optimizer-result-selector">
+  <div
+    v-if="hasValidResults"
+    class="optimizer-result-selector"
+    :class="{
+      'optimizer-result-selector--inline': props.compact,
+      'optimizer-result-selector--bar': props.barMode,
+      'ui-layout-scope': !props.compact && !props.barMode,
+    }"
+    data-layout-surface="optimizer-result-selector"
+  >
     <div v-if="showControls" class="optimizer-result-control-row">
+      <div v-if="props.barMode" class="optimizer-result-bar-rank">
+        <NInputNumber
+          class="optimizer-result-rank-input optimizer-result-rank-input--compact"
+          data-testid="optimizer-result-rank-input"
+          :value="currentRank"
+          :min="minRank"
+          :max="maxRank"
+          :step="1"
+          :precision="0"
+          :disabled="!hasMultipleResults"
+          button-placement="both"
+          size="small"
+          aria-label="优化结果套数"
+          @update:value="updateRank"
+        />
+        <span class="optimizer-result-bar-total num">/ {{ maxRank }} 套</span>
+      </div>
       <NSlider
         class="optimizer-result-slider"
         data-testid="optimizer-result-slider"
@@ -161,14 +195,16 @@ function rankTooltip(value: number) {
         :min="minRank"
         :max="maxRank"
         :step="1"
-        :marks="rankMarks"
+        :marks="props.barMode ? undefined : rankMarks"
         :disabled="!hasMultipleResults"
         :format-tooltip="rankTooltip"
         @update:value="updateRank"
       />
       <div class="optimizer-result-rank-controls">
+        <slot name="middle" />
         <slot name="rank-actions" />
         <NInputNumber
+          v-if="!props.barMode"
           class="optimizer-result-rank-input"
           data-testid="optimizer-result-rank-input"
           :value="currentRank"
@@ -185,7 +221,7 @@ function rankTooltip(value: number) {
       </div>
     </div>
 
-    <div class="optimizer-result-metrics" :class="{ 'is-stale': props.stale }">
+    <div v-if="props.showMetrics !== false" class="optimizer-result-metrics" :class="{ 'is-stale': props.stale }">
       <div
         class="optimizer-result-score"
         :role="showPercentage ? undefined : 'group'"
@@ -206,7 +242,10 @@ function rankTooltip(value: number) {
         >
           <span class="optimizer-result-ratio-fill"></span>
         </div>
-        <span v-if="resultCaptionText" class="optimizer-result-caption">{{ resultCaptionText }}</span>
+        <span v-if="resultCaptionText" class="optimizer-result-caption">
+          <span class="optimizer-result-caption-full">{{ resultCaptionText }}</span>
+          <span v-if="props.compact" class="optimizer-result-caption-short">{{ resultCaptionShortText }}</span>
+        </span>
       </div>
       <div
         v-if="effectiveSubstatSummary"
@@ -215,10 +254,13 @@ function rankTooltip(value: number) {
         :aria-label="effectiveSubstatSummary.title"
         :title="effectiveSubstatSummary.title"
       >
-        <span class="optimizer-result-metric-label">有效副词条</span>
+        <span class="optimizer-result-metric-label">
+          <span class="optimizer-result-metric-label-full">有效副词条</span>
+          <span v-if="props.compact" class="optimizer-result-metric-label-short">有效</span>
+        </span>
         <b class="optimizer-result-effective-total num">{{ effectiveSubstatSummary.total }}</b>
         <small v-if="effectiveSubstatSummary.withoutPenFlat !== null" class="optimizer-result-effective-note">
-          不含穿透值 <b class="num">{{ effectiveSubstatSummary.withoutPenFlat }}</b>
+          <span class="optimizer-result-note-full">不含穿透值</span><span v-if="props.compact" class="optimizer-result-note-short">不含穿透</span> <b class="num">{{ effectiveSubstatSummary.withoutPenFlat }}</b>
         </small>
       </div>
     </div>
@@ -358,6 +400,155 @@ function rankTooltip(value: number) {
 @container ui-layout (max-width: 420px) {
   .optimizer-result-metrics {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 工作台来源行内联紧致态：评分与有效副词条单行右对齐，带轻薄比例微条 */
+.optimizer-result-selector--inline {
+  container-type: normal;
+  gap: 0;
+}
+
+.optimizer-result-selector--inline .optimizer-result-metrics {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.optimizer-result-selector--inline .optimizer-result-score,
+.optimizer-result-selector--inline .optimizer-result-effective-substats {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.optimizer-result-selector--inline .optimizer-result-score-value,
+.optimizer-result-selector--inline .optimizer-result-effective-total {
+  font-family: var(--app-font-num);
+  font-size: 15.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.optimizer-result-selector--inline .optimizer-result-ratio {
+  width: 52px;
+  height: 4px;
+  align-self: center;
+}
+
+.optimizer-result-selector--inline .optimizer-result-ratio-fill {
+  background: var(--app-accent, var(--app-blue));
+}
+
+.optimizer-result-selector--inline .optimizer-result-caption {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.optimizer-result-caption-short,
+.optimizer-result-metric-label-short,
+.optimizer-result-note-short {
+  display: none;
+}
+
+.optimizer-result-selector--inline .optimizer-result-effective-note {
+  font-size: 11px;
+}
+
+/* 1366 等中等桌面中栏（<= 690px）压缩评分行文案并隐藏微条，确保顶行严格单行、空盘/满盘/优化 0 跳动 */
+@container center-col (max-width: 690px) {
+  .optimizer-result-selector--inline .optimizer-result-metrics {
+    gap: 8px;
+  }
+
+  .optimizer-result-selector--inline .optimizer-result-ratio {
+    display: none;
+  }
+
+  .optimizer-result-selector--inline .optimizer-result-caption-full,
+  .optimizer-result-selector--inline .optimizer-result-metric-label-full,
+  .optimizer-result-selector--inline .optimizer-result-note-full {
+    display: none;
+  }
+
+  .optimizer-result-selector--inline .optimizer-result-caption-short,
+  .optimizer-result-selector--inline .optimizer-result-metric-label-short,
+  .optimizer-result-selector--inline .optimizer-result-note-short {
+    display: inline;
+  }
+
+  .optimizer-result-selector--inline .optimizer-result-score-value,
+  .optimizer-result-selector--inline .optimizer-result-effective-total {
+    font-size: 14.5px;
+  }
+}
+
+/* 工作台固定 38px 模式控制栏中的单行优化结果切换条（优先保留套装构成与锁定，滑轨先收缩） */
+.optimizer-result-selector--bar {
+  width: 100%;
+  gap: 0;
+  container-type: inline-size;
+  container-name: optimizer-bar;
+}
+
+.optimizer-result-selector--bar .optimizer-result-control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.optimizer-result-bar-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.optimizer-result-rank-input--compact {
+  width: 92px;
+  flex: 0 0 92px;
+}
+
+.optimizer-result-bar-total {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--app-muted);
+  white-space: nowrap;
+}
+
+.optimizer-result-selector--bar .optimizer-result-slider {
+  flex: 1 2 180px;
+  max-width: 224px;
+  min-width: 64px;
+  display: flex;
+  align-items: center;
+  padding-inline: 5px;
+}
+
+.optimizer-result-selector--bar .optimizer-result-slider :deep(.n-slider-rail) {
+  margin: 0;
+}
+
+.optimizer-result-selector--bar .optimizer-result-rank-controls {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+@container optimizer-bar (max-width: 480px) {
+  .optimizer-result-selector--bar .optimizer-result-slider {
+    display: none;
   }
 }
 </style>

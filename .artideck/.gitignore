@@ -1,0 +1,12 @@
+config.json
+artifacts/*
+!artifacts/document/
+artifacts/document/*/.artifact-id
+
+# Keep only this design proposal visible to Git. Local IDs and feedback stay private.
+!artifacts/artboard/
+artifacts/artboard/*
+!artifacts/artboard/workbench-layouts/
+artifacts/artboard/workbench-layouts/*
+!artifacts/artboard/workbench-layouts/canvas.json
+!artifacts/artboard/workbench-layouts/pages/

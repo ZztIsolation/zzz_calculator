@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>伤害拆解 · ZZZ Calculator</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+main{grid-template-columns:240px minmax(0,1.38fr) minmax(386px,1fr);gap:20px}
+.rail .agentHero{height:152px}.rail .heroArt{width:166%;right:-30%;top:0}
+.rail .onTop{padding:0 16px}.rail .gear{padding:14px 12px;gap:6px;flex-wrap:wrap}.rail .gear img{width:32px}
+.rail .gear>span:nth-last-of-type(1),.rail .gear i{display:none}
+.rail .tabs{display:grid;gap:4px;padding:8px;background:var(--paper);border:1px solid var(--edge);border-radius:12px}
+.rail .tabs button{font-size:14px;justify-content:start;gap:12px;min-height:44px}
+.rail .tabs button[aria-pressed=true]{box-shadow:inset 3px 0 var(--blue)}
+.rail .conditionLine{display:grid;justify-content:stretch;gap:4px}
+.rail .conditionLine button{justify-content:start;gap:12px;font-size:14px;padding:0 8px;min-height:40px}
+.rail .pair{margin-left:0}.rail .pair .portrait{width:30px;height:30px}
+.rail .mutedRow{padding:10px 14px;font-size:12px;cursor:pointer;color:var(--sub)}
+.rail .profileMini{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px;text-align:center;min-height:60px;border-bottom:1px solid var(--edge)}
+.rail .profileMini b{font-size:13px}
+.scoreBand{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px}
+.scoreBand .damage{font-size:48px;margin-bottom:0}
+.scoreBand .density{flex:1;max-width:47%;font-size:13px}
+.density .spread{font-size:13px;margin-bottom:8px;gap:4px}
+.density .spread strong{font-size:16px;color:var(--blue)}.density small{margin-top:8px;text-align:right}
+.densityBar{display:flex;gap:3px;height:26px}.densityBar span{background:var(--faintBar);border-radius:3px}
+.densityBar .pickedPart{background:var(--blue)}
+.chart{padding:20px}.chart .head{margin-bottom:14px}
+.chartHeader,.chartRow{display:grid;grid-template-columns:minmax(125px,1.2fr) 38px 1.5fr 80px 54px;align-items:center;text-align:right;gap:6px;width:100%;padding:0 12px}
+.chartHeader{font-size:12px;min-height:38px;background:var(--soft);margin-bottom:5px;border-radius:6px}
+.chartRow{border:none;color:var(--sub);font-weight:500;background:transparent;min-height:46px}
+.chartRow span:first-child,.chartHeader span:first-child,.trackLabel{text-align:left}
+.chartRow span:nth-child(2),.chartHeader span:nth-child(2){text-align:center}
+.chartRow span:nth-child(2),.chartRow span:last-child{color:var(--mut)}
+.chartRow b{font-size:14px;color:var(--ink)}
+.chartRow .track{height:12px;background:none}
+.chartRow[aria-pressed=true]{color:var(--blue);background:var(--wash)}.chartRow[aria-pressed=true] b,.chartRow[aria-pressed=true] span:last-child{color:var(--blue)}
+.chartRow[aria-pressed=true] u{background:var(--blue)}
+.chartFoot{padding-top:12px;margin-top:10px}
+.white .layers summary{min-height:49px}.white .eventHead{padding:18px;margin-top:18px}
+.white .eventHead strong{font-size:16px}.white .eventHead b{font-size:21px}
+.railHint{color:var(--mut);font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px}
+@media(max-width:1320px){main{grid-template-columns:220px minmax(0,1.38fr) minmax(340px,1fr);gap:12px}.chart{padding:14px}.chartRow,.chartHeader{padding:0 6px;grid-template-columns:126px 32px 1fr 74px 46px}.scoreBand{padding:16px}.scoreBand .damage{font-size:36px}}
+@media(max-width:1050px) and (min-width:761px){.rail{display:grid;grid-template-columns:1fr 1fr}.rail .conditionLine{display:flex;flex-wrap:wrap}.rail .heroArt{width:100%;right:-4%}}
+@media(max-width:760px){
+ .chartHeader,.chartRow{grid-template-columns:minmax(0,1fr) 30px 70px 44px;gap:4px;padding:0 4px}
+ .trackLabel{display:none}.chartRow{height:auto;min-height:56px;padding:6px 4px;font-size:12px}.chartRow b{font-size:12px}
+ .chartRow .track{grid-row:2;grid-column:1/-1;background:var(--soft);height:6px}.chartFoot{gap:6px}.chart{padding:12px}
+}
+</style>
+</head>
+<body data-board="c">
+<ryugi-ios-shell appearance="light"><div id="app"></div></ryugi-ios-shell>
+<ryugi-icon name="calculator" hidden></ryugi-icon>
+<script src="sample.js"></script>
+<script src="workbench.js"></script>
+<script>
+function layout(){
+ const menu=[['damage','伤害总览','chart-bar'],['stats','属性面板','table-2'],['discs','驱动盘','disc-3'],['opt','优化约束','sliders-horizontal'],['profile','角色与战斗','user-round']]
+ if(narrow())return `<main>${phoneTop()}${tabs([['damage','伤害'],['stats','面板'],['discs','六盘'],['opt','优化'],['profile','配置']])}${state.section==='damage'?chart():section(state.section)}</main>`
+ const e=traces[state.hit]
+ const band=`<div class="surface scoreBand">${total(false)}<div class="density"><div class="spread"><span>${e.name}</span><strong>${share(e)}</strong></div><div class="densityBar">${traces.map((t,j)=>`<span style="flex:${num(t.damage)}" class="${state.hit===j?'pickedPart':''}" title="${t.name} · ${share(t)}"></span>`).join('')}</div><small>占当前总伤害</small></div></div>`
+ return `<main><aside class="column rail"><section class="surface">${agentHero()}<div class="profileMini">${['等级','影画','潜能','核心技'].map((n,j)=>`<div><small>${n}</small><b>${['60','0 影','P6','F'][j]}</b></div>`).join('')}</div>${gear()}</section>${tabs(menu)}<section class="surface pad">${head('战斗条件','')}${combatLine()}</section>${startButton()}</aside>
+ <div class="column">${band}${state.section==='damage'?chart():state.section==='opt'?optimizer()+grid():state.section==='stats'?panel():state.section==='profile'?profile()+combat():grid()+optimizer()}</div>
+ <aside class="column">${white()}</aside></main>`
+}
+init()
+</script>
+</body>
+</html>

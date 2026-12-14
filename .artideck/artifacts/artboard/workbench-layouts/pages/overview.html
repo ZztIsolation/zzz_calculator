@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同屏调参 · ZZZ Calculator</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+main{grid-template-columns:minmax(290px,23fr) minmax(534px,46fr) minmax(318px,27fr)}
+.reading{position:relative;isolation:isolate;overflow:hidden;background:var(--paper);padding:18px 20px}
+.reading:before,.reading:after{content:"";position:absolute;right:0;bottom:0;width:120px;height:130px;z-index:-1;background:repeating-linear-gradient(115deg,var(--wash) 0 13px,transparent 13px 19px);clip-path:polygon(85% 0,100% 0,100% 100%,26% 100%)}
+.reading:after{right:24px;height:70px}
+.reading .sub{margin-top:4px}.reading .damage{font-size:42px}
+.panel .head{margin-bottom:8px}.panel td{padding-block:4px}
+@media(min-width:1051px){
+ .miniResult{margin:12px 0}
+ .disc{padding-block:6px 10px}
+ .mainStat{margin-block:4px 8px}
+ .optimizer{padding-block:14px}
+ .optimizer .bottom{padding-top:10px;margin-top:10px}
+ .reading{padding-block:16px}
+}
+@media(min-width:1200px) and (max-width:1366px){
+ main{padding:14px;gap:12px}.column{gap:12px}.pad{padding:14px}
+ .gridCard .discGrid{gap:8px}.disc{padding-inline:8px}.substats{column-gap:8px}.line{gap:5px}
+ .sourceLine .segments{min-width:0}.segments button{padding:0 9px}
+ .setField{padding-inline:6px;font-size:12px}.setField span{gap:3px}
+}
+@media(min-width:1051px) and (max-width:1199px){main{grid-template-columns:300px 1fr}.result{grid-column:span 2;grid-template-columns:1fr 1.2fr}.panel{grid-row:span 2;grid-column:2}}
+@media(min-width:761px) and (max-width:1050px){main{grid-template-columns:1fr 1fr!important}.mid{grid-column:span 2;grid-row:1}.disc .substats{column-gap:12px}}
+</style>
+</head>
+<body data-board="a">
+<ryugi-ios-shell appearance="light"><div id="app"></div></ryugi-ios-shell>
+<ryugi-icon name="calculator" hidden></ryugi-icon>
+<script src="sample.js"></script>
+<script src="workbench.js"></script>
+<script>
+function layout(){
+ if(narrow())return `<main>${phoneTop()}${tabs([['discs','六盘'],['profile','角色'],['opt','优化'],['stats','面板'],['white','白盒']])}${section(state.section)}${state.section==='discs'?optimizer():''}</main>`
+ return `<main><aside class="column">${profile()}${combat()}</aside><div class="column mid">${grid()}${optimizer()}</div><aside class="column result"><section class="surface reading">${total()}</section>${panel()}${traceMini()}</aside></main>`
+}
+init()
+</script>
+</body>
+</html>

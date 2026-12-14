@@ -140,8 +140,8 @@ describe("OptimizerConfigModal", () => {
 
     await openModal(wrapper)
 
-    expect(document.body.textContent).toContain("优化约束")
     expect(document.body.textContent).toContain("计算配置")
+    expect(document.body.textContent).not.toContain("高级设置")
     expect(document.body.textContent).toContain("4号位主词条")
     expect(document.body.textContent).toContain("攻击力")
     expect(document.body.textContent).toContain("异常精通")

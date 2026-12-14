@@ -33,17 +33,34 @@ describe("WorkbenchResultColumn", () => {
     setActivePinia(createPinia())
   })
 
-  it("keeps the right column order as panel, summary, then white box", () => {
+  it("orders the right column as damage summary, panel, then white box", () => {
     const wrapper = mountColumn()
     const right = wrapper.find(".workbench-right")
-    expect(right.find(".damage-panel-card").exists()).toBe(true)
     expect(right.find(".workbench-summary-section").exists()).toBe(true)
+    expect(right.find(".damage-panel-card").exists()).toBe(true)
     expect(right.find(".workbench-whitebox-section").exists()).toBe(true)
     const html = right.html()
-    expect(html.indexOf("damage-panel-card")).toBeLessThan(html.indexOf("workbench-summary-section"))
-    expect(html.indexOf("workbench-summary-section")).toBeLessThan(html.indexOf("workbench-whitebox-section"))
+    expect(html.indexOf("workbench-summary-section")).toBeLessThan(html.indexOf("damage-panel-card"))
+    expect(html.indexOf("damage-panel-card")).toBeLessThan(html.indexOf("workbench-whitebox-section"))
     const headers = wrapper.findAll(".damage-panel-card thead th").map(item => item.text())
     expect(headers).toEqual(["属性", "局外", "局内"])
+    wrapper.unmount()
+  })
+
+  it("toggles between full stats and important stats only when the agent defines importantPanelStats", async () => {
+    const wrapper = mountColumn({
+      props: {
+        selectedAgent: { specialty: "attack", importantPanelStats: ["atk", "critRate"] },
+      },
+    })
+    const fullCount = wrapper.findAll(".damage-panel-card tbody tr").length
+    expect(fullCount).toBeGreaterThan(2)
+
+    const toggle = wrapper.get("[data-testid='panel-focus-important-toggle']")
+    expect(toggle.text()).toContain("只看重点")
+    await toggle.trigger("click")
+    expect(toggle.text()).toContain("显示全部")
+    expect(wrapper.findAll(".damage-panel-card tbody th").map(th => th.text())).toEqual(["攻击力", "暴击率"])
     wrapper.unmount()
   })
 

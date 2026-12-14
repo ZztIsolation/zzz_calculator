@@ -1,0 +1,306 @@
+
+/* 核对引导仅在本轮画板中开启。 */
+.guided .guideLink {gap:6px;padding:0 10px;border-radius:8px;font-size:13px}
+.guided .user {gap:10px}
+.guided .stepsWrap{max-width:1560px;margin:auto;padding:12px 24px 0}
+.guided main{padding-top:12px;gap:14px}
+.guided .column{gap:12px}
+.guideStep .stepCopy,.guideStep .stepCopy>span,.reviewText>span,.reviewText,.reviewFlag,.stepsRail,.statusTag,.ctaArrow,.check,.avatars,.avatars>span,.reviewStrip,.mate>div,.sampleNote,.pickStats,.seq,.badgeStep,.railArrow,.jump,.reviewRow,.reviewStrip,.effectList section,.six>div{display:flex;align-items:center}
+.stepsRail{gap:8px;padding:5px 10px;justify-content:space-between}
+.stepsRail .closeSteps{flex:none;color:var(--mut)}
+.guideStep{flex:1;justify-content:start;gap:12px;padding:3px 12px;border-color:transparent;min-height:50px;text-align:left;background:none}
+.guideStep.next{background:var(--wash);border-color:var(--app-blue-line);color:var(--blue)}
+.seq,.badgeStep{justify-content:center;flex:none;border-radius:50%;background:var(--app-panel-sunken);color:var(--sub);font-weight:650;width:30px;height:30px;font-size:15px}
+.next .seq,.badgeStep{color:var(--on);background:var(--solid)}
+.badgeStep{width:21px;height:21px;font-size:12px}
+.guideStep .stepCopy,.reviewText{align-items:start;flex-direction:column;gap:1px;line-height:1.4}
+.guideStep .stepCopy>span,.reviewText>span{flex-wrap:wrap;gap:10px;font-size:14px;font-weight:650}
+.statusTag{gap:4px;font-size:12px;font-weight:500;color:var(--app-amber-strong);line-height:1.5}
+.guideStep .statusTag.default{color:var(--mut)}
+.guideStep.next .statusTag.default{color:var(--blue)}
+.statusTag.ok,.statusTag.set{color:var(--app-green-strong)}
+.statusTag.changed,.reason{color:var(--app-amber-strong)}
+.guideStep small{line-height:1.4}
+.ctaArrow,.jump{margin-left:auto;gap:4px;font-size:13px;flex:none;color:var(--blue)}
+.railArrow{color:var(--mut)}
+.guideStep:hover .stepCopy>span{color:var(--blue)}
+.guided .agentHero{height:116px}
+.guided .profileCard .pad{padding:14px 16px}
+.guided .heroArt{width:115%;right:-12%;top:-5%}
+.guided .skillHead{margin:10px 0 6px}
+.guided .skills{gap:8px}
+.guided .gear{padding:10px 16px}
+.guided .gear img{width:40px}
+.checksCard .pad{padding:14px 16px;display:grid;gap:9px}
+.checksCard .pad+.pad{border-top:1px solid var(--edge)}
+.avatars{gap:10px;flex-wrap:wrap}
+.avatars>span{gap:4px;font-size:13px;color:var(--sub)}
+.avatars .portrait{width:32px;height:32px}
+.checksCard .members{gap:4px}
+.checksCard .members .tiny,.bossLine .tiny{padding:0 6px}
+.members button{color:var(--blue)}
+.groupBattle summary{min-height:23px}
+.bossLine{font-size:12px;color:var(--mut)}
+.bossLine button{border-color:var(--app-blue-line);background:var(--wash);color:var(--blue)}
+.guided .reviewAction{justify-content:start;gap:9px;min-height:39px;padding:0 16px;font-size:14px}
+.reviewAction ryugi-icon:last-child{margin-left:auto}
+
+.checksCard .pad:has(.statusTag.ok) .reviewAction{color:var(--blue);background:var(--wash);border:1px solid var(--app-blue-line)}
+.guided .optimizer .primary{background:var(--app-green-strong);color:var(--on);font-weight:650;min-width:134px}
+.guided .optimizer .primary:hover{background:var(--app-green-strong);filter:brightness(1.03)}
+.guided .optimizer .link{background:var(--wash);padding:0 10px;font-weight:600}
+.guided .optimizer .head h2{font-size:16px}
+.guided .optimizer .head .line{gap:10px}
+.guided .resultTop .panel .head{display:none}
+.guided .pickStats{min-height:22px;gap:5px;padding:0;border:0;background:none;color:var(--sub);font-size:12px}
+.guided .resultTop th:first-child{width:40%}
+.guided .resultTop .totalLabel{gap:7px;font-size:13px}
+.guided .resultTop .damage{font-size:30px}
+.guided .reviewFlag{padding:0 7px;gap:4px;min-height:28px;font-size:12px;border-radius:6px;font-weight:600;color:var(--app-amber-strong);background:var(--app-amber-soft);border:1px solid var(--app-amber-line)}
+.guided button.reviewFlag:hover{color:var(--app-amber-strong);border-color:var(--app-amber-strong);background:var(--app-amber-soft)}
+.sampleNote{font-size:12px;gap:6px;color:var(--mut);flex-wrap:wrap}
+.sampleNote button{min-height:24px;font-size:12px}
+.guided .resultTop td{line-height:17px;padding-block:2px}
+.guided .resultTop{padding:10px 14px}
+.guided .resultTop>.spread:first-child{gap:4px;margin-bottom:7px}
+.guided .proof{padding:12px 14px}
+.guided .proof .head{margin-bottom:8px}
+.guided .proof .damageSplit{margin:7px 0}
+.guided .proof .compare{margin-top:6px}
+.guided .part{padding:7px 9px}
+.guided .part.sum{padding:9px 10px}
+.guided .proof .eventNav{margin-bottom:8px}
+.guided .gridCard{padding:14px 16px}
+.guided .gridCard .head{margin-bottom:8px}
+.guided .sourceLine{margin-bottom:10px}
+.guided .mid .disc{padding:5px 10px 8px}
+.guided .mid .mainStat{margin:3px 0 7px}
+.guided .optimizer .bottom{margin-top:8px;padding-top:8px}
+.guided .setField{padding:8px 12px}
+.guided .optimizer{padding:12px 16px}
+.guided dialog[data-guide]{width:min(590px,calc(100% - 24px))}
+.guided dialog[data-guide] .inside{gap:14px}
+.guided dialog[data-guide] .dialogFoot button{min-height:40px}
+.guideLink{white-space:nowrap}
+.reviewStrip{gap:8px;justify-content:space-between;padding:11px 12px;background:var(--soft);border-radius:8px;font-size:13px;color:var(--sub)}
+.reviewStrip .statusTag{flex:none}
+.reviewList{display:grid;gap:10px}
+.reviewRow{padding:14px;gap:12px;text-align:left;border-color:var(--edge);background:var(--paper);min-height:76px;justify-content:start}
+.reviewRow .reviewText{gap:5px}
+.reviewRow .jump{font-weight:600}
+.reviewRow:has(.default) .seq,.reviewRow:has(.changed) .seq{color:var(--blue);background:var(--wash)}
+.reviewRow:has(.ok) .jump,.reviewRow:has(.set) .jump{color:var(--mut);font-weight:500}
+.guided .explainPending{font-size:14px}
+.guided .teamFields,.guided .six{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.six>div{gap:8px;padding:6px 10px;background:var(--soft);border-radius:6px;font-size:13px}
+.six .record{width:32px;height:32px}
+.engFields{grid-template-columns:1.5fr 1fr 1fr}
+.mate{border-radius:10px;border:1px solid var(--edge);background:var(--soft);padding:10px;display:grid;gap:6px}
+.mate>div{gap:8px}
+.mate>div .check{width:100%;flex-direction:row-reverse;justify-content:space-between;font-size:14px;font-weight:600}
+.sheetIntro small{margin-top:3px}
+.check{gap:4px;cursor:pointer}
+.guided .check input{margin:0}
+.effectList{border:1px solid var(--edge);border-radius:10px}
+.effectList section{display:grid;grid-template-columns:84px 1fr;gap:4px;font-size:13px;padding:9px 12px}
+.effectList section+section{border-top:1px solid var(--edge)}
+.effectList section>div{display:flex;gap:6px 14px;flex-wrap:wrap}
+.effectList section small{grid-column:2}
+.effectList .mutedGroup{background:var(--soft);color:var(--mut)}
+.otherBuff summary{justify-content:space-between}
+.otherBuff p{font-size:13px}
+.guided [data-guide] .eventList input{margin-top:0;min-height:32px}
+.guided [data-guide] .eventList label{padding:4px 0}
+.guided [data-guide] .eventList input:invalid,.guided [data-guide] .form input:invalid{border-color:var(--app-red-strong)}
+#invalidReview{flex:1 0 100%;color:var(--app-red-strong);font-size:13px}
+.enemyForm .line{margin-top:5px}
+.guided [data-guide] input[type=number]{padding-inline:8px}
+@media(min-width:1200px) and (max-width:1370px){
+ .guided .stepsWrap{padding:10px 14px 0}
+ .guided main{gap:12px;padding-top:10px}
+ .guided .gridCard{padding:12px}
+ .guided .mid .disc{padding-inline:8px}
+ .guided .gridCard .substats{column-gap:8px}
+ .guided .setField{padding-inline:6px}
+ .guided .checksCard .pad{padding-inline:12px}
+ .guided .avatars{gap:6px}
+ .guided .avatars .portrait{width:28px;height:28px}
+ .guided .resultTop .totalLabel>ryugi-icon{display:none}
+ .guided .resultTop .damage{font-size:27px}
+}
+@media(min-width:1200px) and (max-height:869px){
+ .guided .stepsWrap{padding-top:8px}
+ .guided main{padding-top:8px}
+ .guided .column{gap:9px}
+ .guided .guideStep{min-height:44px;padding-block:1px}
+ .guided .stepsRail{padding-block:4px}
+ .guided .resultTop{padding:7px 12px}
+ .guided .resultTop .damage{font-size:26px}
+ .guided .resultTop>.spread:first-child{margin-bottom:4px}
+ .guided .resultTop td{padding-block:1px;line-height:16px}
+ .guided .resultTop th{padding-block:1px}
+ .guided .proof{padding:7px 12px}
+ .guided .proof .head{margin-bottom:4px}
+ .guided .part{padding:5px 8px}
+ .guided .part.sum{padding:6px 10px;margin-top:6px}
+ .guided .proof .damageSplit{margin:4px 0}
+ .guided .proof .compare{margin-top:4px}
+ .guided .proof .eventNav{margin-bottom:6px}
+ .guided .agentHero{height:94px}
+ .guided .profileCard .pad{padding:8px 12px}
+ .guided .agentName{font-size:25px}
+ .guided .gear{padding:5px 14px}
+ .guided .gear img{width:36px;height:36px}
+ .guided .skills{gap:5px 8px}
+ .guided .skillHead{margin:5px 0}
+ .guided .field span{min-height:26px}
+ .guided .field{gap:2px}
+ .guided .checksCard .pad{padding:9px 12px;gap:5px}
+ .guided .checksCard .reviewAction{min-height:34px}
+ .guided .checksCard .members .tiny,.guided .bossLine button{min-height:25px}
+ .guided .mid .disc{padding:4px 8px 6px}
+ .guided .mid .mainStat{margin:1px 0 5px}
+ .guided .mid .record{width:40px;height:40px}
+ .guided .substats{row-gap:3px}
+ .guided .mid .discGrid{gap:7px}
+ .guided .mid .head{margin-bottom:7px}
+ .guided .sourceLine{margin-bottom:7px}
+ .guided .optimizer{padding:9px 12px}
+ .guided .optimizer .bottom{margin-top:4px;padding-top:0}
+ .guided .setField{padding-block:5px}
+}
+
+
+@media(min-width:761px) and (max-width:1199px){
+ .guided .ctaArrow{display:none}.guided .stepsWrap{padding-inline:14px}
+ .guided .guideStep{padding:4px;gap:6px}.guided .stepsRail{gap:4px}
+ .guided .guideStep .stepCopy>span{gap:4px}
+ .guided .guideLink span{display:none}
+ .guided .resultTop .totalLabel>ryugi-icon{display:none}
+}
+@media(max-width:760px){
+ .guided .bar{gap:6px}
+ .guided .user{gap:2px}
+ .guided .guideLink{min-height:40px;padding:0 9px;gap:4px}
+ .guided .guideLink span{display:none}
+ .guided .stepsWrap{padding:8px 10px 0}
+ .guided .stepsRail{gap:0;padding:4px;justify-content:space-around}
+ .guided .guideStep{padding:5px 0;flex-direction:column;gap:3px;min-height:52px;flex:1}
+ .guided .seq{width:19px;height:19px;font-size:12px}
+ .guided .guideStep .stepCopy>span{font-size:12px}
+ .guided .guideStep .stepCopy small,.guided .guideStep .statusTag,.guided .ctaArrow,.guided .stepsRail .closeSteps{display:none}
+ .guided .railArrow ryugi-icon{width:13px}
+ .guided .guideStep:has(.ok) .seq,.guided .guideStep:has(.set) .seq{background:var(--app-green-soft);color:var(--app-green-strong)}
+ .guided main{padding:8px 10px 12px;gap:8px}
+ .guided .phoneTop{padding:10px 12px}
+ .guided .phoneTop .reviewFlag{width:100%;justify-content:start;margin:7px 0 0;min-height:40px;font-size:13px;padding:0 9px}
+ .reviewFlag span{margin-left:auto;display:flex;gap:4px;align-items:center}
+ .compactActions{display:grid;grid-template-columns:1.45fr 1.2fr .65fr;gap:6px;margin-top:8px}
+ .compactActions button.primary,.compactActions button.bossBtn{font-size:13px;gap:4px;padding:0 4px;min-height:40px;line-height:1.2}
+ .compactActions .pair .portrait{height:23px;width:23px;border:1px solid var(--paper)}
+ .compactActions .softAction{color:var(--blue);background:var(--wash);border-color:var(--app-blue-line);font-size:13px;gap:4px;min-height:40px;padding:0 4px}
+ .guided .proof{padding:9px 12px}
+ .guided .proof .head{margin-bottom:4px}
+ .guided .parts .part{padding:7px}
+ .guided .proof .damageSplit{margin:6px 0}
+ .guided .optimizer .primary{width:100%}
+ .guided .optimizer .head{gap:6px}
+ .guided .optimizer .head .line{gap:6px}
+ .guided .guideLink{order:0}
+ .guided .eventNav .pickHit{padding-inline:8px}
+ .guided .reviewAction{min-height:42px}
+ .guided .bossLine button{min-height:40px}
+ .guided .four{grid-template-columns:repeat(2,1fr)}
+ .guided .profileCard .four{grid-template-columns:repeat(4,1fr)}
+ .guided .avatars{gap:7px}
+ .guided .avatars .portrait{width:28px;height:28px}
+ .guided .reviewRow{padding:12px 8px;gap:7px}
+ .reviewRow .reviewText>span{font-size:13px;gap:6px}
+ .guided .reviewText small{font-size:12px}
+ .reviewRow .jump{font-size:12px;gap:1px}
+ .guided dialog[data-guide] .dialogFoot{gap:6px}
+ .guided dialog[data-guide] .dialogFoot button{padding-inline:9px;font-size:13px}
+ .guided [data-guide] .inside{gap:12px}
+ .guided [data-guide] .form,.guided [data-guide] .engFields{grid-template-columns:1fr 1fr}
+ .guided [data-guide] .engFields label:first-child{grid-column:span 2}
+ .guided .six>div{gap:4px;padding:8px 4px;font-size:12px}
+ .guided .six .record{width:24px;height:24px}
+ .effectList section{grid-template-columns:1fr;gap:3px}
+ .effectList section small{grid-column:auto}
+ .effectList label{min-height:36px}.guided .check{min-height:36px}
+ .guided .check input{height:18px;width:18px}
+ .guided [data-guide] .eventList input{min-height:40px}
+ .guided .effectList section>div{gap:0 12px}
+ .guided .reviewStrip{font-size:12px}
+ .guided .teamFields{gap:6px}
+ .guided .mate{padding:8px}
+ .guided .mate .portrait{width:28px;height:28px}
+ .guided .mate>div{gap:5px}
+ .guided .mate>div .check{font-size:13px}
+ .guided .effectList{padding:0}
+ .guided .optimizer .link{min-height:40px}
+}
+@media(max-width:374px){
+ .guided .user .plain{font-size:0;gap:0;width:40px;min-height:40px}
+ .guided .user .plain ryugi-icon{display:inline-flex}
+ .guided .guideStep .stepCopy>span{font-size:11px}
+ .guided .compactActions .pair,.compactActions ryugi-icon{display:none}
+ .guided .parts .part{padding-inline:4px}
+ .guided .profileCard .four{grid-template-columns:repeat(2,1fr)}
+ .guided .effectList label{min-height:40px}
+ .guided .avatars .portrait{height:22px;width:22px}
+ .guided .profileCard .gear{padding-inline:10px;gap:7px}
+ .guided .checksCard .pad{padding-inline:10px}
+ .guided .reviewRow .jump{font-size:11px}
+ .guided .reviewRow .seq{display:none}
+ .guided .reviewRow{gap:2px}
+ .guided .reviewStrip{flex-wrap:wrap}
+}
+
+
+.guided .eyebrow .badgeStep{background:#ffffff26;color:white;box-shadow:inset 0 0 0 1px #ffffff60}
+.guided .resultTop th:first-child .pickStats{display:inline-flex;margin-left:10px;color:var(--blue);font-size:12px}
+.guided .guideStep .stepCopy>span{column-gap:8px}
+.guideStep .statusTag.default{color:var(--app-amber-strong)}
+@media(min-width:1200px) and (min-height:870px){
+ .guided .stepsWrap+main .checksCard .pad{padding-block:11px;gap:7px}
+ .guided .stepsWrap+main .profileCard .pad{padding-block:12px}
+ .guided .stepsWrap+main .gear{padding-block:8px}
+ .guided .stepsWrap+main .agentHero{height:110px}
+ .guided .mid .discGrid{gap:9px}
+ .guided .stepsWrap+main .mid .disc{padding-block:4px 6px}
+ .guided .mid .optimizer .bottom{margin-top:7px;padding-top:7px}
+}
+@media(min-width:1200px) and (max-height:869px){
+ .guided .stepsWrap+main .checksCard .pad{padding-block:8px}
+ .guided .mid .optimizer .bottom{margin-top:0;padding-top:2px}
+ .guided .mid .optimizer{padding-block:6px}
+ .guided .mid .gridCard{padding-block:8px}
+ .guided .mid .head{margin-bottom:6px}
+ .guided .stepsWrap+main .mid .discGrid{gap:6px}
+}
+@media(max-width:760px){
+ .guided .stepsRail .guideStep .stepCopy>span{flex-direction:column;gap:1px}
+ .guided .stepsRail .guideStep .statusTag{display:flex;font-size:11px}
+ .guided .guideStep{gap:1px;padding:3px 0}
+ .guided .guideStep .seq{width:17px;height:17px;font-size:11px}
+ .guided .phoneTop .compactActions{gap:6px}
+ .guided .compactActions .primary{font-size:12px}
+ .guided .reviewStrip .statusTag{flex-shrink:1}
+ .guided .guideStep .statusTag ryugi-icon{width:12px}
+ .guided .stepsRail .guideStep.next .statusTag{color:var(--blue)}
+ .guided .guideStep .statusTag.set,.guided .guideStep .statusTag.ok{color:var(--app-green-strong)}
+ .guided .compactActions .primary{font-size:13px}
+ .guided .stepsWrap+main .proof .part:not(.sum){padding-block:5px;gap:2px}
+ .guided .stepsWrap+main .proof .part.sum{padding-block:6px;margin-top:6px}
+ .guided .stepsWrap+main .parts{gap:4px}
+ .guided .stepsWrap+main .proof{padding-block:6px}
+ .guided .stepsWrap+main .proof .eventNav{margin-bottom:5px}
+ .guided .stepsWrap+main .phoneTop{padding-block:7px}
+ .guided .stepsWrap+main .compactActions,.guided .stepsWrap+main .reviewFlag{margin-top:5px}
+ .guided .stepsWrap+main .proof .compare{font-size:12px;gap:4px}
+ .guided .stepsWrap+main .proof .damageSplit{margin-block:4px}
+ .guided .stepsWrap+main .groupTeam .members{flex-wrap:wrap}
+ .guided .stepsWrap+main .phoneTop .primary:hover{background:var(--solid);color:var(--on)}
+}
+

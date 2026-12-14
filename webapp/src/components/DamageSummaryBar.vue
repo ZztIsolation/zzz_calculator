@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { NTag } from "naive-ui"
+import { Crosshair } from "lucide-vue-next"
 import { formatNumber } from "@/utils/format"
 
 const props = defineProps<{
@@ -37,7 +38,6 @@ const DELTA_SETTLE_MS = 300
 const DELTA_VISIBLE_MS = 5000
 type Sample = { value: number, kind: boolean, context: string }
 const delta = ref<{ text: string, direction: number, id: number } | null>(null)
-const deltaLeaving = ref(false)
 let baseline: Sample | null = null
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 let deltaTimer: ReturnType<typeof setTimeout> | undefined
@@ -46,12 +46,10 @@ let deltaId = 0
 function clearDelta() {
   clearTimeout(deltaTimer)
   delta.value = null
-  deltaLeaving.value = false
 }
 
 function expireDelta() {
   if (!delta.value) return
-  deltaLeaving.value = true
   delta.value = null
 }
 
@@ -65,7 +63,6 @@ function settle(sample: Sample) {
   if (Math.abs(percent) < 0.05) return
   clearTimeout(deltaTimer)
   deltaId += 1
-  deltaLeaving.value = false
   delta.value = {
     text: `${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(Math.abs(percent) >= 10 ? 1 : 2)}%`,
     direction: Math.sign(percent),
@@ -103,8 +100,24 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="summary-bar">
-    <div>
-      <div class="muted">{{ damageLabel }}</div>
+    <div class="summary-head-block">
+      <div class="summary-title-row">
+        <div class="summary-label muted">
+          <Crosshair :size="15" class="summary-label-icon" aria-hidden="true" />
+          <span>{{ damageLabel }}</span>
+        </div>
+        <Transition name="summary-delta">
+          <span
+            v-if="delta"
+            class="summary-delta num"
+            :class="delta.direction > 0 ? 'summary-delta--up' : 'summary-delta--down'"
+            role="status"
+            :aria-label="`较上次${delta.direction > 0 ? '提升' : '下降'} ${delta.text}`"
+          >
+            {{ delta.direction > 0 ? "▲" : "▼" }} {{ delta.text }}
+          </span>
+        </Transition>
+      </div>
       <div class="summary-value-row">
         <div v-if="pending" class="summary-value-skeleton" role="status" aria-label="正在计算"></div>
         <div
@@ -113,34 +126,83 @@ onBeforeUnmount(() => {
           class="summary-value num"
           :class="{ 'summary-value--changed': delta }"
         >
-        {{ error ? "计算异常" : scalarBlocked ? "参数待确认" : displayedValue }}
+          {{ error ? "计算异常" : scalarBlocked ? "参数待确认" : displayedValue }}
         </div>
       </div>
     </div>
-    <!-- 状态提示与涨跌标签放在独立行：正常态不显示常驻标签，出现或消失都不改变数字所在行的布局 -->
-    <div v-if="statusText || delta || deltaLeaving" class="chip-row summary-chip-row">
-      <NTag v-if="statusText" :type="statusType" round size="small">
+    <!-- 仅加载/阻塞/报错态展示状态行；瞬态涨跌并入标题行避免推动右栏跳动 -->
+    <div v-if="statusText" class="chip-row summary-chip-row">
+      <NTag :type="statusType" round size="small">
         {{ statusText }}
       </NTag>
-      <Transition name="summary-delta" @after-leave="deltaLeaving = false">
-        <span
-          v-if="delta"
-          :key="delta.id"
-          class="summary-delta num"
-          :class="delta.direction > 0 ? 'summary-delta--up' : 'summary-delta--down'"
-          role="status"
-          :aria-label="`较上次${delta.direction > 0 ? '提升' : '下降'} ${delta.text}`"
-        >
-          {{ delta.direction > 0 ? "▲" : "▼" }} {{ delta.text }}
-        </span>
-      </Transition>
     </div>
   </section>
 </template>
 
 <style scoped>
 .summary-bar {
+  display: grid;
+  gap: 5px;
   grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+.summary-head-block {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.summary-title-row {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.summary-label-icon {
+  flex: 0 0 auto;
+  color: var(--app-blue-strong);
+}
+
+.summary-pending-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: 6px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, filter 0.15s ease;
+}
+
+.summary-pending-flag:hover {
+  border-color: var(--app-amber-strong);
+}
+
+.summary-pending-flag:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .summary-bar > *,
@@ -168,13 +230,21 @@ onBeforeUnmount(() => {
 .summary-value-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+  align-items: baseline;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 4px 8px;
   min-width: 0;
 }
 
 .summary-value {
   min-width: 0;
+  color: var(--app-blue-strong);
+  font-family: var(--app-font-num);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.4px;
   overflow-wrap: anywhere;
 }
 
@@ -194,12 +264,13 @@ onBeforeUnmount(() => {
 .summary-delta {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 8px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .summary-delta--up {
@@ -234,6 +305,21 @@ onBeforeUnmount(() => {
 @keyframes summary-skeleton {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }
+}
+
+@container (max-width: 340px) {
+  .summary-label {
+    font-size: 12px;
+  }
+
+  .summary-value {
+    font-size: 24px;
+  }
+
+  .summary-delta {
+    padding: 0 6px;
+    font-size: 11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

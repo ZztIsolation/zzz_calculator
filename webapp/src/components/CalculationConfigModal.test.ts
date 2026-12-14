@@ -1,5 +1,5 @@
-import { DOMWrapper, mount } from "@vue/test-utils"
-import { afterEach, describe, expect, it } from "vitest"
+import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { nextTick } from "vue"
 import { NInputNumber } from "naive-ui"
 import CalculationConfigModal from "@/components/CalculationConfigModal.vue"
@@ -159,7 +159,7 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value))
 }
 
-function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, skillCatalog?: any, cinemaLevel?: number, potentialLevel?: number, combatEffects?: any[], releaseContext?: any, sourceSnapshotProvider?: (agentId: string) => any } = {}) {
+function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, skillCatalog?: any, cinemaLevel?: number, potentialLevel?: number, combatEffects?: any[], releaseContext?: any, sourceSnapshotProvider?: (agentId: string) => any, targetConfig?: any, damageElement?: string, saveHandler?: (payload: { damageConfig: any, targetConfig?: any }) => Promise<void> | void } = {}) {
   const agent = overrides.agent ?? miyabi
   const skillCatalog = overrides.skillCatalog
     ?? (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === agent?.id)
@@ -188,6 +188,9 @@ function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, sk
       combatEffects: overrides.combatEffects ?? [],
       releaseContext: overrides.releaseContext,
       sourceSnapshotProvider: overrides.sourceSnapshotProvider,
+      targetConfig: overrides.targetConfig,
+      damageElement: overrides.damageElement,
+      saveHandler: overrides.saveHandler,
     },
     global: {
       stubs: naiveStubs,
@@ -1307,7 +1310,7 @@ describe("CalculationConfigModal", () => {
     const addButtons = Array.from(document.body.querySelectorAll(".toolbar button"))
       .filter(button => ["添加技能", "添加贯穿", "添加异常事件", "添加技能组", "紊乱"].includes(button.textContent?.trim() ?? ""))
     expect(addButtons).toHaveLength(0)
-    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("管理员配置 · 只读")
+    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("默认循环 · 只读")
     document.body.querySelectorAll(".calculation-event-select")[0]
       .dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
@@ -1372,7 +1375,7 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("管理员配置 · 只读")
+    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("默认循环 · 只读")
     expect(readonlyDetailText()).toEqual(expect.arrayContaining([
       "2",
       "是",
@@ -1603,7 +1606,7 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("管理员配置 · 只读")
+    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("默认循环 · 只读")
     expect(readonlyDetailText()).toEqual(expect.arrayContaining(["10", "一变", "1 项"]))
     expect(document.body.querySelector(".calculation-editor-panel input")).toBeNull()
     expect(document.body.querySelector(".calculation-editor-panel select")).toBeNull()
@@ -2237,5 +2240,60 @@ it("previews and edits Yanagi custom Polarized Disorder ratio and skill-bound AP
   expect(savedNormalEvent.polarizedRatioPct).toBeUndefined()
   expect(savedNormalEvent.additionalProficiencySkillRef).toBeUndefined()
   expect(savedNormalEvent.additionalProficiencyMultiplierPct).toBeUndefined()
+  wrapper.unmount()
+})
+
+it("expands inline enemy target parameters sharing Step 4 draft and awaits saveHandler before closing", async () => {
+  const saveHandler = vi.fn().mockRejectedValueOnce(new Error("落盘失败")).mockResolvedValueOnce(undefined)
+  const wrapper = mountModal({
+    targetConfig: {
+      presetId: "normal_boss",
+      defense: 953,
+      stunMultiplier: 150,
+      resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    },
+    damageElement: "fire",
+    saveHandler,
+  })
+  await openModal(wrapper)
+
+  const summary = document.body.querySelector("[data-testid='calculation-inline-target']") as HTMLElement
+  expect(summary).toBeTruthy()
+  expect(summary.textContent).toContain("防御 953")
+  expect(summary.textContent).toContain("火抗 0%")
+  expect(document.body.querySelector("[data-testid='calculation-target-editor']")).toBeNull()
+
+  // 展开调整目标并修改草稿，取消后重新打开恢复原值
+  ;(document.body.querySelector("[data-testid='calculation-target-toggle']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelector("[data-testid='calculation-target-editor']")).toBeTruthy()
+  const targetPanel = wrapper.findComponent({ name: "EnemyTargetConfigPanel" })
+  targetPanel.vm.$emit("update:targetConfig", {
+    presetId: "custom",
+    defense: 1120,
+    stunMultiplier: 180,
+    resistanceByElement: { physical: 0, fire: 20, ice: 0, electric: 0, ether: 0, wind: 0 },
+  })
+  await nextTick()
+  expect(summary.textContent).toContain("防御 1120")
+  expect(summary.textContent).toContain("火抗 20%")
+
+  // 点击保存：首败留在本步展示错误且不关闭，重试成功后携带 damageConfig 与 targetConfig 一并提交
+  const saveBtn = [...document.body.querySelectorAll("button")].find(btn => btn.textContent?.trim() === "保存配置") as HTMLButtonElement
+  saveBtn.click()
+  await flushPromises()
+  expect(saveHandler).toHaveBeenCalledTimes(1)
+  expect(document.body.textContent).toContain("落盘失败")
+  expect(wrapper.emitted("update:show")).toBeUndefined()
+
+  saveBtn.click()
+  await flushPromises()
+  expect(saveHandler).toHaveBeenCalledTimes(2)
+  expect(saveHandler.mock.calls[1][0].targetConfig).toMatchObject({
+    presetId: "custom",
+    defense: 1120,
+    stunMultiplier: 180,
+  })
+  expect(wrapper.emitted("update:show")?.at(-1)).toEqual([false])
   wrapper.unmount()
 })

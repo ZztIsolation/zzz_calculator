@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { NButton, NModal } from "naive-ui"
+import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import {
   analyzeDriveDiscStatDiffs,
   analyzeDriveDiscStatGains,
@@ -375,6 +376,30 @@ function pointsWithMarginalGains(points: any[] = [], baselineFinalDamage = 0) {
   })
 }
 
+const substatDiffBarOptions = computed(() => substatDiffBarTabs.map(mode => ({
+  label: mode.label,
+  value: mode.value,
+  disabled: mode.value === "last" && !hasAnyLastRoll.value,
+})))
+
+function setActiveView(value: string) {
+  if (value === "substats" || value === "gains" || value === "diff") {
+    activeView.value = value
+  }
+}
+
+function setGainDisplayMode(value: string) {
+  if (value === "cumulative" || value === "marginal") {
+    gainDisplayMode.value = value
+  }
+}
+
+function setSubstatDiffBarMode(value: string) {
+  if (value === "next" || value === "last") {
+    substatDiffBarMode.value = value
+  }
+}
+
 function chartX(rolls: unknown) {
   const plotWidth = chartSize.width - chartSize.paddingLeft - chartSize.paddingRight
   return chartSize.paddingLeft + ((Number(rolls) - 1) / Math.max(1, chartMaxRoll.value - 1)) * plotWidth
@@ -402,20 +427,19 @@ function lastPoint(item: any) {
     :show="props.show"
     preset="card"
     title="驱动盘词条分析"
-    style="width: min(1120px, calc(100vw - 32px)); max-width: 1120px"
+    class="calculation-modal"
+    style="width: min(1020px, calc(100vw - 24px)); max-width: 1020px"
     @update:show="setShow"
   >
-    <div class="drive-disc-analysis section-band ui-layout-scope" data-layout-surface="drive-disc-analysis">
-      <div class="toolbar">
-        <NButton
-          v-for="tab in analysisTabs"
-          :key="tab.value"
-          size="small"
-          :type="activeView === tab.value ? 'primary' : 'default'"
-          @click="activeView = tab.value"
-        >
-          {{ tab.label }}
-        </NButton>
+    <div class="drive-disc-analysis calculation-modal-body section-band ui-layout-scope" data-layout-surface="drive-disc-analysis">
+      <div class="analysis-top-bar">
+        <WorkbenchSegmentedControl
+          class="analysis-main-tabs"
+          :model-value="activeView"
+          :options="analysisTabs"
+          aria-label="词条分析视图"
+          @update:model-value="setActiveView"
+        />
       </div>
 
       <div v-if="analysisError" class="empty-state">{{ analysisError }}</div>
@@ -462,17 +486,13 @@ function lastPoint(item: any) {
 
       <template v-else-if="activeView === 'gains'">
         <div class="analysis-mode-row">
-          <div class="toolbar">
-            <NButton
-              v-for="mode in gainModeTabs"
-              :key="mode.value"
-              size="small"
-              :type="gainDisplayMode === mode.value ? 'primary' : 'default'"
-              @click="gainDisplayMode = mode.value"
-            >
-              {{ mode.label }}
-            </NButton>
-          </div>
+          <WorkbenchSegmentedControl
+            class="analysis-sub-tabs"
+            :model-value="gainDisplayMode"
+            :options="gainModeTabs"
+            aria-label="收益曲线展示方式"
+            @update:model-value="setGainDisplayMode"
+          />
           <span>{{ gainDisplayMode === "marginal" ? "第 n 条词条相对第 n-1 条后的提升" : "新增 n 条词条后相对当前基准的提升" }}</span>
         </div>
 
@@ -536,18 +556,15 @@ function lastPoint(item: any) {
         <section class="analysis-section">
           <div class="analysis-section-head">
             <h3>副词条差异计算</h3>
-            <div v-if="substatDiffRows.length" class="toolbar" data-testid="substat-diff-mode-toggle">
-              <NButton
-                v-for="mode in substatDiffBarTabs"
-                :key="mode.value"
-                size="tiny"
-                :disabled="mode.value === 'last' && !hasAnyLastRoll"
-                :type="effectiveSubstatBarMode === mode.value ? 'primary' : 'default'"
-                @click="substatDiffBarMode = mode.value"
-              >
-                {{ mode.label }}
-              </NButton>
-            </div>
+            <WorkbenchSegmentedControl
+              v-if="substatDiffRows.length"
+              class="analysis-sub-tabs"
+              data-testid="substat-diff-mode-toggle"
+              :model-value="effectiveSubstatBarMode"
+              :options="substatDiffBarOptions"
+              aria-label="副词条差异排行口径"
+              @update:model-value="setSubstatDiffBarMode"
+            />
           </div>
           <div v-if="!substatDiffRows.length" class="empty-state compact">当前伤害目标下没有可见的副词条边际收益。</div>
           <figure v-if="substatGainBars.length" class="gain-bars" data-testid="substat-gain-bars">
@@ -664,17 +681,34 @@ function lastPoint(item: any) {
         </section>
       </template>
     </div>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton type="primary" @click="setShow(false)">关闭</NButton>
+      </div>
+    </template>
   </NModal>
 </template>
 
 <style scoped>
 .drive-disc-analysis {
   grid-template-columns: minmax(0, 1fr);
-  max-height: min(calc(100dvh - 120px), 820px);
-  overflow: auto;
   padding-right: 2px;
-  overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+.analysis-top-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.analysis-main-tabs {
+  max-width: 360px;
+}
+
+.analysis-sub-tabs {
+  max-width: 240px;
 }
 
 .analysis-mode-row {
@@ -729,22 +763,27 @@ function lastPoint(item: any) {
   overflow-wrap: anywhere;
 }
 
-/* 条从左侧基线长出：基线端方角、末端 4px 圆角，粗细 14px；轨道与数值分列避免宽度裁切失真 */
 .gain-bar-track {
   position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 22px;
-  border-left: 1px solid var(--app-border-strong);
+  height: 11px;
+  border-radius: 999px;
+  background: var(--app-panel-sunken);
+  overflow: hidden;
 }
 
 .gain-bar-fill {
   flex: 0 0 auto;
-  height: 14px;
+  height: 100%;
   max-width: 100%;
-  border-radius: 0 4px 4px 0;
+  border-radius: 999px;
   background: var(--app-blue);
+}
+
+.gain-bar-row.is-best .gain-bar-fill {
+  background: var(--app-highlight);
 }
 
 .gain-bar-value {
@@ -757,8 +796,8 @@ function lastPoint(item: any) {
 }
 
 .gain-bar-row.is-best .gain-bar-value {
-  color: var(--app-text);
-  font-weight: 750;
+  color: var(--app-highlight);
+  font-weight: 800;
 }
 
 .analysis-section {
@@ -1020,8 +1059,11 @@ function lastPoint(item: any) {
 }
 
 @container ui-layout (max-width: 520px) {
-  .drive-disc-analysis {
-    max-height: calc(100dvh - 104px);
+  .analysis-diff-pair {
+    display: inline-grid;
+    justify-items: end;
+    gap: 1px;
+    line-height: 1.25;
   }
 
   .analysis-slot-block {

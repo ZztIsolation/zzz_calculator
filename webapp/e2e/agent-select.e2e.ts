@@ -1,35 +1,37 @@
 import { expect, test, type Page } from "@playwright/test"
 
-async function openAgentMenu(page: Page) {
+async function openAgentPicker(page: Page) {
   const control = page.locator(".agent-select")
-  await control.locator(".n-base-selection").click()
-  const menu = page.locator(".agent-select-menu")
-  await expect(menu).toBeVisible()
-  return { control, menu }
+  await control.getByTestId("agent-select-trigger").click()
+  const modal = page.getByTestId("agent-picker-modal")
+  await expect(modal).toBeVisible()
+  return { control, modal }
 }
 
-test("selects a role through specialty then character", async ({ page }) => {
+test("selects a role through visual roster specialty filter", async ({ page }) => {
   await page.goto("/")
-  const { control, menu } = await openAgentMenu(page)
-  await expect(menu.getByText("强攻", { exact: true })).toBeVisible()
-  const specialty = menu.getByText("强攻", { exact: true })
+  const { control, modal } = await openAgentPicker(page)
+  const specialty = modal.locator('[data-agent-category="attack"]')
+  await expect(specialty).toBeVisible()
   if (test.info().project.use.isMobile) await specialty.tap()
-  else await specialty.hover()
-  const agent = menu.locator(".agent-select-option").first()
+  else await specialty.click()
+  const agent = modal.locator('[data-testid="agent-picker-grid"] .agent-select-option').first()
   const name = (await agent.locator(".agent-select-name").textContent())!.trim()
   if (test.info().project.use.isMobile) await agent.tap()
   else await agent.click()
   await expect(control).toContainText(name)
-  await expect(menu).toBeHidden()
+  await expect(modal).toHaveCount(0)
 })
 
-test("searches roles across specialties and selects with the keyboard", async ({ page }) => {
+test("searches roles across specialties by name or pinyin and selects with the keyboard", async ({ page }) => {
   await page.goto("/")
-  const { control } = await openAgentMenu(page)
-  await control.locator("input").fill("爱芮")
-  await control.locator("input").press("ArrowDown")
-  await control.locator("input").press("Enter")
+  const { control, modal } = await openAgentPicker(page)
+  const searchInput = modal.locator('[data-testid="agent-picker-search"] input')
+  await searchInput.fill("airui")
+  await expect(modal.locator('[data-testid="agent-picker-grid"] [data-agent-id="aria"]')).toBeVisible()
+  await searchInput.press("Enter")
   await expect(control).toContainText("爱芮")
+  await expect(modal).toHaveCount(0)
 })
 
 test("defaults to sunbringer on first visit and switches returning accounts once per featured release", async ({ page }) => {
@@ -56,23 +58,24 @@ test("defaults to sunbringer on first visit and switches returning accounts once
   await expect(control).toContainText("挽昼")
 
   // After switching manually, reloading keeps the user's chosen character and preserved config.
-  await control.locator(".n-base-selection").click()
-  await control.locator("input").fill("叶瞬光")
-  await control.locator("input").press("ArrowDown")
-  await control.locator("input").press("Enter")
+  const { modal } = await openAgentPicker(page)
+  const searchInput = modal.locator('[data-testid="agent-picker-search"] input')
+  await searchInput.fill("叶瞬光")
+  await searchInput.press("Enter")
   await expect(control).toContainText("叶瞬光")
   await page.reload()
   await expect(control).toContainText("叶瞬光")
 })
 
-test("keeps the role menu inside the viewport at narrow and short sizes", async ({ page }, testInfo) => {
+test("keeps the role picker inside the viewport at narrow and short sizes", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-1920", "The standard projects cover desktop and mobile viewport classes")
   await page.goto("/")
   for (const [width, height] of [[1366, 768], [844, 360], [390, 844], [320, 400]]) {
     await test.step(`${width}x${height}`, async () => {
       await page.setViewportSize({ width, height })
-      const { menu } = await openAgentMenu(page)
-      const bounds = await menu.boundingBox()
+      const { modal } = await openAgentPicker(page)
+      const dialog = page.locator(".agent-picker-modal")
+      const bounds = await dialog.boundingBox()
       expect(bounds).not.toBeNull()
       expect(bounds!.x).toBeGreaterThanOrEqual(-1)
       expect(bounds!.y).toBeGreaterThanOrEqual(-1)
@@ -80,7 +83,7 @@ test("keeps the role menu inside the viewport at narrow and short sizes", async 
       expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height + 1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1)
       await page.keyboard.press("Escape")
-      await expect(menu).toBeHidden()
+      await expect(modal).toHaveCount(0)
     })
   }
 })

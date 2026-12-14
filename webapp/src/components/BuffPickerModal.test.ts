@@ -3538,4 +3538,237 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
     expect(removedPayload.buffPickerState.manualKeys).toContain("engine:wEngine:zzz_wiki_2333.team")
     mismatchedWrapper.unmount()
   })
+
+  it("renders scoped character modal as a single page with read-only summary, 5 skills, grouped self/W-Engine buffs and collapsible more tools", async () => {
+    const selfBuffId = "agent:agent_a.corePassive"
+    const selfEngineBuffId = "wEngine:current_engine.self"
+    const scopedMeta = {
+      ...meta,
+      wEngines: [
+        {
+          id: "current_engine",
+          name: { zhCN: "当前音擎" },
+          effect: {
+            name: { zhCN: "音擎特效" },
+            selfBuff: {
+              scope: "inCombat",
+              effects: [{ id: "engine-crit", type: "fixed", stat: "critRate", value: 15 }],
+            },
+          },
+        },
+        ...teammateWEngines,
+      ],
+    }
+    const levelOptions = [8, 10, 12].map(v => ({ label: `Lv.${v}`, value: v }))
+    const skillLevelControls = [
+      { id: "basic", label: "普通攻击", value: 10, options: levelOptions },
+      { id: "dodge", label: "闪避", value: 8, options: levelOptions },
+      { id: "assist", label: "支援技", value: 8, options: levelOptions },
+      { id: "special", label: "特殊技", value: 10, options: levelOptions },
+      { id: "chain", label: "连携技", value: 10, options: levelOptions },
+    ]
+    const wrapper = mountModal({
+      scope: "character",
+      meta: scopedMeta,
+      allowedCategories: ["self", "selfWEngine"],
+      initialCategory: "skills",
+      includeSkillsTab: true,
+      skillLevelControls,
+      selectedIds: [selfBuffId],
+      defaultIds: [selfBuffId],
+      agentSummary: {
+        name: "角色甲",
+        meta: "冰 · 强攻",
+        src: "",
+        level: 60,
+        cinema: 0,
+        core: "F",
+        wEngineName: "当前音擎",
+        wEngineLevel: 60,
+        refine: 1,
+      },
+    })
+    await openModal(wrapper)
+
+    expect(wrapper.find("[data-testid='character-identity-summary']").text()).toContain("角色甲")
+    expect(wrapper.find("[data-testid='character-identity-summary']").text()).toContain("当前音擎")
+    expect(wrapper.find("[data-testid='character-skills-pane']").exists()).toBe(true)
+    expect(wrapper.findAll(".n-tabs-tab")).toHaveLength(0)
+    expect(wrapper.text()).toContain("角色自身增益")
+    expect(wrapper.text()).toContain("装备音擎增益")
+    expect(wrapper.find("[data-testid='character-buff-more-panel']").exists()).toBe(false)
+
+    // 快捷预设设置全部技能为满级
+    await buttonByText(wrapper, "全满级").trigger("click")
+    await nextTick()
+
+    // 展开更多筛选并批量添加当前列表
+    await wrapper.get("[data-testid='character-buff-more-toggle']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='character-buff-more-panel']").exists()).toBe(true)
+    await buttonByText(wrapper, "添加当前列表").trigger("click")
+    await nextTick()
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.skillLevels).toEqual({ basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 })
+    expect(applied.selectedBuffIds).toEqual(expect.arrayContaining([selfBuffId, selfEngineBuffId]))
+    wrapper.unmount()
+  })
+
+  it("renders scoped team modal with master-detail rail, direct slot 2 entry, and shared gear even without teammates", async () => {
+    const teamDiscSet = {
+      id: "team_disc_a",
+      name: { zhCN: "团队盘甲" },
+      fourPiece: {
+        description: { zhCN: "全队增伤" },
+        teamBuff: {
+          scope: "inCombat",
+          effects: [{ id: "td-1", type: "fixed", stat: "dmgBonus", value: 15 }],
+        },
+      },
+    }
+    const wrapper = mountModal({
+      scope: "team",
+      initialTeamTarget: "slot1",
+      allowedCategories: ["teammate", "teammateWEngine", "teammateDriveDisc"],
+      initialCategory: "teammate",
+      driveDiscSets: [teamDiscSet],
+    })
+    await openModal(wrapper)
+
+    expect(wrapper.find("[data-testid='team-nav-slot-0']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-nav-slot-1']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-nav-wengine']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-nav-disc4']").exists()).toBe(true)
+    // initialTeamTarget="slot1" 直接定位到队友 2
+    expect(wrapper.find("[data-testid='team-nav-slot-1']").classes()).toContain("is-active")
+    expect(wrapper.find("[data-testid='teammate-slot-1']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='teammate-slot-0']").exists()).toBe(false)
+
+    // 即使未选队友，也可直接进入全队共享音擎与 4 件套
+    await wrapper.get("[data-testid='team-nav-wengine']").trigger("click")
+    await nextTick()
+    expect(wrapper.text()).toContain("队友音擎甲")
+
+    await wrapper.get("[data-testid='team-nav-disc4']").trigger("click")
+    await nextTick()
+    expect(wrapper.text()).toContain("团队盘甲")
+
+    // 切回队友 1 并选择物理支援队友
+    await wrapper.get("[data-testid='team-nav-slot-0']").trigger("click")
+    await nextTick()
+    await teammateSlot(wrapper, 0).setValue("physical_support")
+    await nextTick()
+    expect(wrapper.get("[data-testid='team-nav-slot-0']").text()).toContain("物理支援队友")
+    wrapper.unmount()
+  })
+
+  it("keeps the selected environment buff pinned across version/period filtering with locate and clear actions", async () => {
+    const selectedFieldId = "field.defense_v5.v3_0.p2.jijing_chefeng"
+    const wrapper = mountModal({
+      scope: "environment",
+      allowedCategories: ["field", "boss", "custom"],
+      initialCategory: "field",
+      selectedIds: [selectedFieldId],
+    })
+    await openModal(wrapper)
+
+    // 默认按最新模式/版本筛出 3.2 或当前期，已选的 3.0 第二期场地 Buff 仍置顶显示且提示不在当前筛选内
+    const pinned = wrapper.get("[data-testid='env-pinned-selection']")
+    expect(pinned.text()).toContain("极境彻风")
+    expect(pinned.text()).toContain("不在当前筛选内")
+
+    // 点击“查看该项”自动切到对应期数并取消不在当前筛选内提示
+    await wrapper.get("[data-testid='env-pinned-locate']").trigger("click")
+    await nextTick()
+    expect(wrapper.get("[data-testid='env-pinned-selection']").text()).not.toContain("不在当前筛选内")
+
+    // 点击“清除已选”取消场地 Buff 选择，置顶栏随即收起
+    await wrapper.get("[data-testid='env-pinned-clear']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='env-pinned-selection']").exists()).toBe(false)
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.selectedBuffIds).not.toContain(selectedFieldId)
+    wrapper.unmount()
+  })
+
+  it("renders dual-pane character rail, folds verbose lore by default while preserving condition labels, and handles clean vs dirty step relay", async () => {
+    const selfBuffId = "agent:agent_a.corePassive"
+    const longLore = "触发暴击时将暴击率按局外暴击伤害转化为额外锐化收益，并在进入接战状态时获得极昼强化效果。".repeat(2)
+    const advanceNext = vi.fn()
+    const save = vi.fn().mockResolvedValue(undefined)
+    const wrapper = mountModal({
+      scope: "character",
+      allowedCategories: ["self", "selfWEngine"],
+      initialCategory: "self",
+      includeSkillsTab: true,
+      skillLevelControls: [
+        { id: "basic", label: "普通攻击", value: 11, options: [{ label: "LV11", value: 11 }, { label: "LV12", value: 12 }] },
+      ],
+      agentSummary: { name: "角色甲", meta: "锋御 / S级", level: 60, cinema: 0, core: "F", wEngineName: "当前音擎", wEngineLevel: 60, refine: 1 },
+      selectedIds: [selfBuffId],
+      nextStepLabel: "去配队",
+      advanceNext,
+      save,
+      meta: {
+        ...meta,
+        agents: [{
+          id: "agent_a",
+          name: { zhCN: "角色甲" },
+          attribute: "fire",
+          combatBuffs: {
+            corePassive: {
+              scope: "inCombat",
+              source: { zhCN: "核心被动" },
+              conditionLabel: { zhCN: "进入接战状态时" },
+              description: { zhCN: longLore },
+              effects: [{ id: "e1", type: "fixed", stat: "critRate", value: 20 }],
+            },
+          },
+        }],
+      },
+    })
+    await openModal(wrapper)
+
+    // 2A 左栏摘要+技能轨可见；超长原文默认折叠但条件标签与效果数值常驻可见
+    expect(wrapper.find("[data-testid='character-master-rail']").exists()).toBe(true)
+    expect(wrapper.text()).toContain("条件：进入接战状态时")
+    expect(wrapper.text()).toContain("暴击率")
+    expect(wrapper.text()).not.toContain(longLore)
+    await wrapper.get("[data-testid='buff-lore-toggle']").trigger("click")
+    await nextTick()
+    expect(wrapper.text()).toContain(longLore)
+
+    // 3A 无改动时接力按钮显示「去配队 →」，点击不触发冗余保存直接前往下一步
+    const relayBtn = wrapper.get("[data-testid='buff-picker-advance-next']")
+    expect(relayBtn.text()).toBe("去配队 →")
+    await relayBtn.trigger("click")
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+    expect(advanceNext).toHaveBeenCalledTimes(1)
+
+    // 重新打开并改动技能等级后，接力按钮变为「保存并去配队 →」，先原子保存再前往下一步；保存失败时停留在原步
+    await wrapper.setProps({ show: false })
+    await openModal(wrapper)
+    await buttonByText(wrapper, "全 Lv12").trigger("click")
+    await nextTick()
+    expect(wrapper.get("[data-testid='buff-picker-advance-next']").text()).toBe("保存并去配队 →")
+
+    save.mockRejectedValueOnce(new Error("写入失败"))
+    await wrapper.get("[data-testid='buff-picker-advance-next']").trigger("click")
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(advanceNext).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain("写入失败")
+
+    save.mockResolvedValueOnce(undefined)
+    await wrapper.get("[data-testid='buff-picker-advance-next']").trigger("click")
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(advanceNext).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
 })

@@ -278,41 +278,37 @@ function save() {
   <NModal
     :show="show"
     preset="card"
-    title="优化约束"
+    title="计算配置"
     class="calculation-modal"
-    style="width: min(920px, calc(100vw - 16px)); max-width: 920px"
+    style="width: min(860px, calc(100vw - 24px)); max-width: 860px"
     @update:show="emit('update:show', $event)"
   >
     <section class="calculation-modal-body optimizer-config-panel ui-layout-scope" data-layout-surface="optimizer-config">
-      <div class="optimizer-config-header">
-        <div>
-          <h3 class="panel-title">计算配置</h3>
-          <p>算法、4 件套 Buff、主词条和最小值会参与下一次驱动盘优化。</p>
-        </div>
-        <NTag round>高级设置</NTag>
-      </div>
+      <p class="optimizer-config-lead">算法、4 件套 Buff、主词条和面板最低值会参与下一次驱动盘优化。</p>
       <div class="optimizer-config-body ui-field-grid" data-layout-surface="optimizer-fields">
-        <div class="metric optimizer-config-field ui-field" data-layout-field>
-          <dt>算法</dt>
-          <dd>
-            <NSelect
-              :value="optimizerDraft.algorithm"
-              :options="optimizerAlgorithmChoices"
-              @update:value="optimizerDraft.algorithm = String($event)"
-            />
-          </dd>
-        </div>
+        <div class="optimizer-config-top-row ui-field--full">
+          <div class="metric optimizer-config-field ui-field" data-layout-field>
+            <dt>算法</dt>
+            <dd>
+              <NSelect
+                :value="optimizerDraft.algorithm"
+                :options="optimizerAlgorithmChoices"
+                @update:value="optimizerDraft.algorithm = String($event)"
+              />
+            </dd>
+          </div>
 
-        <div class="metric optimizer-config-field optimizer-config-field-wide ui-field ui-field--full" data-layout-field>
-          <dt>4 件套 Buff</dt>
-          <dd class="optimizer-inline-control">
-            <NCheckbox
-              :checked="optimizerDraft.fourPieceBuffMode === 'manual'"
-              @update:checked="setOptimizerFourPieceBuffMode(Boolean($event))"
-            >
-              手动配置触发参数
-            </NCheckbox>
-          </dd>
+          <div class="metric optimizer-config-field ui-field" data-layout-field>
+            <dt>4 件套 Buff</dt>
+            <dd class="optimizer-inline-control">
+              <NCheckbox
+                :checked="optimizerDraft.fourPieceBuffMode === 'manual'"
+                @update:checked="setOptimizerFourPieceBuffMode(Boolean($event))"
+              >
+                手动配置触发参数
+              </NCheckbox>
+            </dd>
+          </div>
         </div>
 
         <div
@@ -400,11 +396,12 @@ function save() {
                 :class="{ active: hasOptimizerMainStat(slot, option.value) }"
               >
                 <input
+                  class="v3-sr-only"
                   type="checkbox"
                   :checked="hasOptimizerMainStat(slot, option.value)"
                   @change="toggleOptimizerMainStat(slot, option.value)"
                 >
-                <span>{{ option.label }}</span>
+                <span class="main-stat-choice-label">{{ option.label }}</span>
               </label>
             </dd>
           </div>
@@ -446,26 +443,13 @@ function save() {
 .optimizer-config-panel {
   display: grid;
   gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-  background: var(--app-panel);
 }
 
-.optimizer-config-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--app-border);
-}
-
-.optimizer-config-header p {
-  margin: 4px 0 0;
+.optimizer-config-lead {
+  margin: 0;
   color: var(--app-muted);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .optimizer-config-body,
@@ -476,6 +460,20 @@ function save() {
 
 .optimizer-config-body {
   --ui-field-min: 280px;
+}
+
+.optimizer-config-top-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+@container ui-layout (max-width: 560px) {
+  .optimizer-config-top-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .optimizer-config-field {
@@ -505,11 +503,12 @@ function save() {
 
 .optimizer-runtime-card {
   display: grid;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel-muted);
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-blue-line);
+  border-inline-start: 3px solid var(--app-blue);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--app-blue-soft) 42%, var(--app-panel));
 }
 
 .optimizer-runtime-head,
@@ -634,50 +633,80 @@ function save() {
 }
 
 .optimizer-main-stat-config {
-  --ui-field-min: 180px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@container ui-layout (min-width: 680px) {
+  .optimizer-main-stat-config {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .main-stat-choice-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  gap: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .main-stat-choice {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
+  gap: 5px;
+  min-height: 29px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 7px;
   background: var(--app-panel);
-  color: var(--app-muted);
+  color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 650;
   cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.main-stat-choice:hover {
+  border-color: var(--app-blue-line);
+  color: var(--app-text);
+}
+
+.main-stat-choice:has(input:focus-visible) {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .main-stat-choice.active {
   border-color: var(--app-blue);
   background: var(--app-blue-soft);
-  color: var(--app-blue);
+  color: var(--app-blue-strong);
+  font-weight: 750;
 }
 
-.main-stat-choice input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--app-blue);
+.main-stat-choice.active::before {
+  content: "✓";
+  font-size: 11px;
+  font-weight: 800;
 }
 
-.main-stat-choice span {
+.main-stat-choice-label {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+/* 局外面板最低值：真实 4 项（窄 2x2 / 宽 4 列） */
 .optimizer-minimum-grid {
-  --ui-field-min: 144px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@container ui-layout (min-width: 660px) {
+  .optimizer-minimum-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .optimizer-minimum-note {

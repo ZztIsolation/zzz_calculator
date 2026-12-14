@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from "vue"
+import { computed, nextTick, ref, watch } from "vue"
 import { NModal, NSelect } from "naive-ui"
-import DamageWhiteBoxSourcesPopover from "@/components/DamageWhiteBoxSourcesPopover.vue"
-import { useWhiteBoxSourcePopover } from "@/composables/useWhiteBoxSourcePopover"
+import { ChevronLeft, ChevronRight } from "lucide-vue-next"
 import { formatNumber } from "@/utils/format"
 
 const props = defineProps<{
@@ -13,6 +12,8 @@ const props = defineProps<{
   eventValue: string
   eventOptions?: Array<{ label: string, value: string }>
   selectedEventId?: string
+  /** 打开详情或窄屏点击白盒乘区时自动定位到对应条目 */
+  initialRowKey?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -21,10 +22,66 @@ const emit = defineEmits<{
 }>()
 
 const groupOrder = ["basis", "skill", "crit", "bonus", "target", "extra", "result"]
-const sourcePopover = useWhiteBoxSourcePopover()
-const hasMultipleEvents = computed(() => (props.eventOptions?.length ?? 0) > 1)
+const groupLabels: Record<string, string> = {
+  basis: "基础",
+  skill: "技能",
+  crit: "暴击/专属",
+  bonus: "增伤",
+  target: "目标",
+  extra: "附加",
+  result: "结果",
+}
 
-const detailRows = computed<any[]>(() => props.rows
+const listRef = ref<HTMLElement | null>(null)
+const inspectorScrollRef = ref<HTMLElement | null>(null)
+const activeRowKey = ref<string | null>(null)
+
+const hasMultipleEvents = computed(() => (props.eventOptions?.length ?? 0) > 1)
+const currentEventIndex = computed(() => {
+  const list = props.eventOptions ?? []
+  const idx = list.findIndex(item => item.value === String(props.selectedEventId ?? ""))
+  return idx >= 0 ? idx : 0
+})
+
+interface DetailEntry {
+  row: any
+  originalIndex: number
+  key: string
+  fallbackKey: string
+  group: string
+  groupLabel: string
+  isDerived: boolean
+  sourceCount: number
+}
+
+function sourceRowKey(row: any, index: number): string {
+  return String(row?.key ?? `${row?.label ?? "row"}-${index}`)
+}
+
+function resolvedSourceGroups(row: any): any[] {
+  if (Array.isArray(row?.sourceGroups) && row.sourceGroups.length) {
+    return row.sourceGroups
+  }
+  if (!Array.isArray(row?.sources) || !row.sources.length) return []
+  return [{
+    key: "default",
+    label: "",
+    totalDisplayValue: "",
+    note: "",
+    items: row.sources,
+  }]
+}
+
+function sourceCountFor(row: any): number {
+  if (Array.isArray(row?.sources) && row.sources.length) return row.sources.length
+  return resolvedSourceGroups(row).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
+}
+
+function isDerivedRow(row: any): boolean {
+  return row?.key === "extra.emberDeposit" || String(row?.label ?? "").trim() === "本次积攒烬痕"
+}
+
+const detailEntries = computed<DetailEntry[]>(() => (props.rows ?? [])
   .map((row, index) => ({ row, index }))
   .sort((left, right) => {
     const leftGroup = groupOrder.indexOf(String(left.row?.group ?? "extra"))
@@ -34,18 +91,87 @@ const detailRows = computed<any[]>(() => props.rows
       || Number(left.row?.priority ?? 50) - Number(right.row?.priority ?? 50)
       || left.index - right.index
   })
-  .map(item => item.row))
+  .map(({ row, index }) => {
+    const group = String(row?.group ?? "extra")
+    return {
+      row,
+      originalIndex: index,
+      key: sourceRowKey(row, index),
+      fallbackKey: String(row?.label ?? ""),
+      group,
+      groupLabel: String(row?.groupLabel ?? groupLabels[group] ?? "其他"),
+      isDerived: isDerivedRow(row),
+      sourceCount: sourceCountFor(row),
+    }
+  }))
 
-watch(() => [props.show, props.selectedEventId], () => {
-  sourcePopover.clear()
+const activeEntry = computed<DetailEntry | null>(() => {
+  if (!detailEntries.value.length) return null
+  if (activeRowKey.value) {
+    const found = detailEntries.value.find(item => item.key === activeRowKey.value)
+    if (found) return found
+  }
+  return detailEntries.value[0] ?? null
 })
 
-watch(detailRows, rows => {
-  const activeKey = sourcePopover.activeKey.value
-  if (!activeKey) return
-  const matching = rows.find((row, index) => sourceRowKey(row, index) === activeKey)
-  if (!matching || !Array.isArray(matching.sources) || !matching.sources.length) {
-    sourcePopover.clear()
+function resolveInitialRowKey(preferred?: string | null): string | null {
+  const entries = detailEntries.value
+  if (!entries.length) return null
+  if (preferred) {
+    const exact = entries.find(item => item.key === preferred)
+    if (exact) return exact.key
+    const byLabel = entries.find(item => item.fallbackKey && preferred.startsWith(`${item.fallbackKey}-`))
+    if (byLabel) return byLabel.key
+  }
+  const withSources = entries.find(item => item.sourceCount > 0)
+  return (withSources ?? entries[0])?.key ?? null
+}
+
+function resetInspectorScroll() {
+  if (inspectorScrollRef.value) {
+    inspectorScrollRef.value.scrollTop = 0
+  }
+}
+
+function scrollActiveIntoView(shouldFocus = false, container?: HTMLElement | null) {
+  void nextTick(() => {
+    const host = container ?? listRef.value
+    const activeEl = host?.querySelector<HTMLElement>("[data-active-detail-row='true']")
+    activeEl?.scrollIntoView?.({ block: "nearest" })
+    if (shouldFocus) {
+      activeEl?.focus?.()
+    }
+  })
+}
+
+watch(
+  () => [props.show, props.initialRowKey] as const,
+  ([visible, initialKey]) => {
+    if (!visible) return
+    activeRowKey.value = resolveInitialRowKey(initialKey)
+    resetInspectorScroll()
+    scrollActiveIntoView()
+  },
+  { immediate: true },
+)
+
+watch(() => props.selectedEventId, () => {
+  activeRowKey.value = resolveInitialRowKey(null)
+  resetInspectorScroll()
+  scrollActiveIntoView()
+})
+
+watch(activeRowKey, () => {
+  void nextTick(resetInspectorScroll)
+})
+
+watch(detailEntries, entries => {
+  if (!entries.length) {
+    activeRowKey.value = null
+    return
+  }
+  if (!activeRowKey.value || !entries.some(item => item.key === activeRowKey.value)) {
+    activeRowKey.value = resolveInitialRowKey(props.initialRowKey)
   }
 })
 
@@ -65,14 +191,64 @@ function rowDisplayValue(row: any): string {
   return formatNumber(row.value, 4)
 }
 
-function sourceRowKey(row: any, index: number): string {
-  return String(row?.key ?? `${row?.label ?? "source-row"}-${index}`)
+function formatSourcePercent(value: number): string {
+  const number = Number(value) * 100
+  return `${Number.isInteger(number) ? number : Number(number.toFixed(2))}%`
+}
+
+function sourceMeta(source: any): string {
+  const parts: string[] = []
+  const coverage = Number(source?.coverage ?? 1)
+  if (Number.isFinite(coverage) && coverage !== 1) parts.push(`覆盖率 ${formatSourcePercent(coverage)}`)
+  const stacks = Number(source?.stacks ?? 1)
+  if (Number.isFinite(stacks) && stacks !== 1) parts.push(`层数 ×${formatNumber(stacks, 2)}`)
+  const modifierFactor = Number(source?.buffModifierFactor ?? 1)
+  if (Number.isFinite(modifierFactor) && modifierFactor !== 1) parts.push(`修正 ×${formatNumber(modifierFactor, 4)}`)
+  const condition = String(source?.condition ?? "").trim()
+  if (condition) parts.push(condition)
+  return parts.join(" · ")
+}
+
+function categoryBadgeClass(source: any): string {
+  const cat = String(source?.category ?? "")
+  if (cat === "wEngine" || cat === "wEngineTeam") return "detail-source-badge--wengine"
+  if (cat === "driveDisc" || cat === "driveDiscSet" || cat === "driveDiscSetTeam") return "detail-source-badge--disc"
+  if (cat === "agent" || cat === "base") return "detail-source-badge--agent"
+  if (cat === "teammate" || cat === "field" || cat === "boss") return "detail-source-badge--team"
+  return "detail-source-badge--neutral"
 }
 
 function handleSelectEvent(value: string | number | null) {
   if (value === null || value === undefined) return
-  sourcePopover.clear()
   emit("update:selectedEventId", String(value))
+}
+
+function stepEvent(delta: number) {
+  const list = props.eventOptions ?? []
+  if (list.length <= 1) return
+  const nextIndex = (currentEventIndex.value + delta + list.length) % list.length
+  const next = list[nextIndex]
+  if (next) emit("update:selectedEventId", next.value)
+}
+
+function selectRow(key: string) {
+  activeRowKey.value = key
+}
+
+function handleListKeydown(event: KeyboardEvent) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+  const entries = detailEntries.value
+  if (!entries.length) return
+  event.preventDefault()
+  const idx = entries.findIndex(item => item.key === activeEntry.value?.key)
+  const delta = event.key === "ArrowDown" ? 1 : -1
+  const nextIdx = (idx + delta + entries.length) % entries.length
+  const next = entries[nextIdx]
+  if (next) {
+    const container = event.currentTarget instanceof HTMLElement ? event.currentTarget : listRef.value
+    activeRowKey.value = next.key
+    scrollActiveIntoView(true, container)
+  }
 }
 </script>
 
@@ -81,92 +257,161 @@ function handleSelectEvent(value: string | number | null) {
     :show="show"
     preset="card"
     title="伤害详情"
-    :close-on-esc="!sourcePopover.hasOpenPopover.value"
     class="damage-details-modal"
-    style="width: min(960px, calc(100vw - 24px)); max-width: 960px; max-height: calc(100dvh - 32px)"
+    style="width: min(980px, calc(100vw - 24px)); max-width: 980px; max-height: calc(100dvh - 36px)"
     @update:show="emit('update:show', $event)"
   >
     <div class="damage-details-surface ui-layout-scope" data-layout-surface="damage-details">
-      <header class="damage-details-hero">
-        <div class="damage-details-event">
-          <span class="damage-details-eyebrow">当前事件</span>
-          <strong class="damage-details-event-title">{{ eventLabel }}</strong>
-          <div v-if="modeLabel" class="damage-details-chips">
-            <span class="damage-details-chip">当前模式：{{ modeLabel }}</span>
+      <!-- 顶部单行紧凑事件与总伤栏 -->
+      <header class="damage-details-topbar">
+        <div class="damage-details-topbar-left">
+          <div v-if="hasMultipleEvents" class="damage-details-event-nav" data-layout-field="damage-details-event">
+            <button
+              type="button"
+              class="damage-details-step-btn"
+              aria-label="上一条事件"
+              @click="stepEvent(-1)"
+            >
+              <ChevronLeft :size="14" aria-hidden="true" />
+            </button>
+            <NSelect
+              :value="selectedEventId ?? eventOptions?.[0]?.value ?? ''"
+              :options="eventOptions"
+              filterable
+              size="small"
+              aria-label="切换事件"
+              :consistent-menu-width="false"
+              data-testid="damage-details-event-select"
+              @update:value="handleSelectEvent"
+            />
+            <button
+              type="button"
+              class="damage-details-step-btn"
+              aria-label="下一条事件"
+              @click="stepEvent(1)"
+            >
+              <ChevronRight :size="14" aria-hidden="true" />
+            </button>
           </div>
+          <strong v-else class="damage-details-event-title">{{ eventLabel }}</strong>
+          <span v-if="modeLabel" class="damage-details-mode-chip">当前模式：{{ modeLabel }}</span>
         </div>
+
         <div class="damage-details-result">
-          <span class="damage-details-eyebrow">本事件</span>
+          <span class="damage-details-result-label">本事件</span>
           <strong class="damage-details-result-value num">{{ eventValue }}</strong>
         </div>
       </header>
 
-      <label v-if="hasMultipleEvents" class="damage-details-event-switcher" data-layout-field="damage-details-event">
-        <span class="damage-details-switcher-label">切换事件</span>
-        <NSelect
-          :value="selectedEventId ?? eventOptions?.[0]?.value ?? ''"
-          :options="eventOptions"
-          filterable
-          size="small"
-          aria-label="切换事件"
-          :consistent-menu-width="false"
-          data-testid="damage-details-event-select"
-          @update:value="handleSelectEvent"
-        />
-      </label>
-
-      <div class="damage-details-toolbar">
-        <span class="damage-details-hint">每个乘区保留完整算式；来源按钮支持悬浮、聚焦与点击开关，长列表可在弹层内滚动。</span>
-      </div>
-
-      <div class="damage-details-scroll" @scroll="sourcePopover.clear()">
-        <article
-          v-for="(row, index) in detailRows"
-          :key="`${row.key ?? row.label}-${index}`"
-          class="damage-detail-row"
-          :class="[
-            `damage-detail-row--${row.group ?? 'extra'}`,
-            { 'damage-detail-row--neutral': row.neutral },
-          ]"
+      <!-- 主从双栏：左侧乘区清单 + 右侧常驻完整公式与来源明细（彻底取消叠中叠浮窗） -->
+      <div class="damage-details-split">
+        <div
+          ref="listRef"
+          class="damage-details-list"
+          role="listbox"
+          aria-label="乘区与推导清单"
+          @keydown="handleListKeydown"
         >
-          <div class="damage-detail-row-heading">
+          <button
+            v-for="entry in detailEntries"
+            :key="entry.key"
+            type="button"
+            role="option"
+            class="damage-detail-row"
+            :class="[
+              `damage-detail-row--${entry.group}`,
+              {
+                'is-active': activeEntry?.key === entry.key,
+                'damage-detail-row--neutral': entry.row.neutral,
+                'damage-detail-row--derived': entry.isDerived,
+              },
+            ]"
+            :tabindex="activeEntry?.key === entry.key ? 0 : -1"
+            :aria-selected="activeEntry?.key === entry.key"
+            :data-active-detail-row="activeEntry?.key === entry.key ? 'true' : undefined"
+            :data-row-key="entry.key"
+            @click="selectRow(entry.key)"
+          >
             <div class="damage-detail-row-title">
-              <strong>{{ row.label }}</strong>
-              <span v-if="row.neutral" class="damage-detail-chip">中性</span>
+              <strong>{{ entry.row.label }}</strong>
+              <span v-if="entry.isDerived" class="damage-detail-chip damage-detail-chip--derived">派生</span>
+              <span v-else-if="entry.row.neutral" class="damage-detail-chip">中性</span>
             </div>
-            <div class="damage-detail-row-value">
-              <span class="damage-detail-value num">{{ rowDisplayValue(row) }}</span>
-              <DamageWhiteBoxSourcesPopover
-                v-if="row.sources?.length"
-                :label="String(row.label ?? '乘区')"
-                :sources="row.sources"
-                :source-groups="row.sourceGroups"
-                :open="sourcePopover.isOpen(sourceRowKey(row, index))"
-                @open="sourcePopover.openByHover(sourceRowKey(row, index))"
-                @toggle="sourcePopover.toggleByClick(sourceRowKey(row, index))"
-                @schedule-close="sourcePopover.scheduleClose()"
-                @trigger-blur="sourcePopover.handleTriggerBlur(sourceRowKey(row, index), $event)"
-                @enter-popover="sourcePopover.enterPopover()"
-                @leave-popover="sourcePopover.leavePopover()"
-                @close="sourcePopover.clear()"
-              />
+            <div class="damage-detail-row-meta">
+              <span v-if="entry.sourceCount > 0" class="damage-detail-source-count num">{{ entry.sourceCount }} 项</span>
+              <span class="damage-detail-value num">{{ rowDisplayValue(entry.row) }}</span>
             </div>
-          </div>
+          </button>
+        </div>
 
-          <div v-if="formulaLines(row).length" class="damage-detail-row-formula">
-            <span class="damage-detail-block-label">公式</span>
-            <div class="damage-detail-formula-lines">
-              <div v-for="(line, lineIndex) in formulaLines(row)" :key="lineIndex">{{ line }}</div>
+        <section
+          v-if="activeEntry"
+          class="damage-details-inspector"
+          data-testid="damage-details-inspector"
+          aria-live="polite"
+        >
+          <header class="damage-inspector-head">
+            <div class="damage-inspector-title-group">
+              <h3>{{ activeEntry.row.label }}</h3>
+              <span class="damage-inspector-group-pill">{{ activeEntry.groupLabel }}</span>
+              <span v-if="activeEntry.isDerived" class="damage-detail-chip damage-detail-chip--derived">派生结果</span>
+              <span v-else-if="activeEntry.row.neutral" class="damage-detail-chip">中性</span>
+            </div>
+            <strong class="damage-inspector-value num">{{ rowDisplayValue(activeEntry.row) }}</strong>
+          </header>
+
+          <div ref="inspectorScrollRef" class="damage-inspector-scroll">
+            <div v-if="formulaLines(activeEntry.row).length" class="damage-detail-block">
+              <span class="damage-detail-block-label">公式</span>
+              <div class="damage-detail-formula-lines">
+                <div v-for="(line, lineIndex) in formulaLines(activeEntry.row)" :key="lineIndex">{{ line }}</div>
+              </div>
+            </div>
+
+            <div v-if="Array.isArray(activeEntry.row.details) && activeEntry.row.details.length" class="damage-detail-block">
+              <span class="damage-detail-block-label">明细</span>
+              <ul class="damage-detail-extra-list">
+                <li v-for="(detail, detailIndex) in activeEntry.row.details" :key="detailIndex">{{ detail }}</li>
+              </ul>
+            </div>
+
+            <div class="damage-detail-block">
+              <div class="damage-detail-block-head">
+                <span class="damage-detail-block-label">来源构成</span>
+                <span v-if="activeEntry.sourceCount > 0" class="damage-detail-block-count num">共 {{ activeEntry.sourceCount }} 项</span>
+              </div>
+
+              <div v-if="resolvedSourceGroups(activeEntry.row).length" class="detail-source-groups">
+                <section
+                  v-for="group in resolvedSourceGroups(activeEntry.row)"
+                  :key="group.key"
+                  class="detail-source-group"
+                >
+                  <header v-if="group.label" class="detail-source-group-header">
+                    <div class="detail-source-group-title">
+                      <span>{{ group.label }}</span>
+                      <span v-if="group.note" class="detail-source-group-note">{{ group.note }}</span>
+                    </div>
+                    <strong v-if="group.totalDisplayValue" class="detail-source-group-total num">合计 {{ group.totalDisplayValue }}</strong>
+                  </header>
+                  <div class="detail-source-items">
+                    <div v-for="source in group.items" :key="source.id" class="detail-source-item">
+                      <div class="detail-source-item-label">
+                        <span v-if="source.categoryLabel" class="detail-source-badge" :class="categoryBadgeClass(source)">{{ source.categoryLabel }}</span>
+                        <span class="detail-source-item-name">{{ source.label }}</span>
+                      </div>
+                      <b class="num">{{ source.displayValue }}</b>
+                      <small v-if="sourceMeta(source)">{{ sourceMeta(source) }}</small>
+                    </div>
+                  </div>
+                </section>
+              </div>
+              <div v-else class="damage-inspector-empty">
+                该项当前为基准公式或参数结果，无额外叠乘来源。
+              </div>
             </div>
           </div>
-
-          <div v-if="Array.isArray(row.details) && row.details.length" class="damage-detail-row-extra">
-            <span class="damage-detail-block-label">明细</span>
-            <ul class="damage-detail-extra-list">
-              <li v-for="(detail, detailIndex) in row.details" :key="detailIndex">{{ detail }}</li>
-            </ul>
-          </div>
-        </article>
+        </section>
       </div>
     </div>
   </NModal>
@@ -183,6 +428,7 @@ function handleSelectEvent(value: string | number | null) {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  padding-top: 8px;
 }
 
 .damage-details-surface {
@@ -190,304 +436,480 @@ function handleSelectEvent(value: string | number | null) {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  max-height: calc(100dvh - 116px);
-  gap: 12px;
+  height: min(620px, calc(100dvh - 132px));
+  gap: 10px;
 }
 
-.damage-details-hero {
+/* 顶部单行事件与总伤栏 */
+.damage-details-topbar {
   display: flex;
   flex: 0 0 auto;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-width: 0;
-  padding: 14px 16px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--app-border);
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--app-blue-soft), var(--app-panel) 65%);
-  box-shadow: var(--app-shadow-sm);
-}
-
-.damage-details-event {
-  display: grid;
+  border-radius: 10px;
+  background: var(--app-panel-muted);
   min-width: 0;
-  gap: 4px;
 }
 
-.damage-details-eyebrow {
-  color: var(--app-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+.damage-details-topbar-left {
+  display: flex;
+  align-items: center;
+  flex: 1 1 360px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.damage-details-event-nav {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  max-width: 480px;
+  gap: 5px;
+  min-width: 0;
+}
+
+.damage-details-event-nav :deep(.n-select) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.damage-details-step-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  cursor: pointer;
+}
+
+.damage-details-step-btn:hover {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
 }
 
 .damage-details-event-title {
-  min-width: 0;
   color: var(--app-text);
-  font-size: 15px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.damage-details-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.damage-details-chip {
+.damage-details-mode-chip {
+  flex: 0 0 auto;
   padding: 2px 8px;
+  border: 1px solid var(--app-blue-line);
   border-radius: 999px;
   background: var(--app-blue-soft);
   color: var(--app-blue-strong);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .damage-details-result {
-  display: grid;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
   flex: 0 0 auto;
-  gap: 2px;
-  text-align: right;
+  margin-left: auto;
+}
+
+.damage-details-result-label {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .damage-details-result-value {
   color: var(--app-blue-strong);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1;
   white-space: nowrap;
 }
 
-.damage-details-event-switcher {
+/* 主从双栏 */
+.damage-details-split {
   display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px 10px;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
   min-width: 0;
 }
 
-.damage-details-switcher-label {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.damage-details-toolbar {
+.damage-details-list {
   display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: 10px;
-  background: var(--app-panel-muted);
-}
-
-.damage-details-hint {
-  color: var(--app-text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.damage-details-scroll {
-  display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
+  gap: 4px;
   min-width: 0;
   min-height: 0;
-  gap: 10px;
   overflow-y: auto;
-  padding: 2px 4px 2px 2px;
+  padding: 4px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-panel-sunken);
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border-strong) transparent;
 }
 
-.damage-detail-row--basis {
-  --group-accent: var(--app-blue);
-}
-
-.damage-detail-row--skill {
-  --group-accent: var(--app-purple);
-}
-
-.damage-detail-row--crit {
-  --group-accent: var(--app-red);
-}
-
-.damage-detail-row--bonus {
-  --group-accent: var(--app-green);
-}
-
-.damage-detail-row--target {
-  --group-accent: var(--app-amber);
-}
-
-.damage-detail-row--extra {
-  --group-accent: var(--app-faint);
-}
-
-.damage-detail-row--result {
-  --group-accent: var(--app-highlight);
+.damage-details-list:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: -1px;
 }
 
 .damage-detail-row {
-  --group-accent: var(--app-faint);
-  display: grid;
-  flex: 0 0 auto;
-  min-width: 0;
-  gap: 8px;
-  padding: 11px 12px;
-  border: 1px solid var(--app-border);
-  border-left: 3px solid var(--group-accent);
-  border-radius: 9px;
-  background: var(--app-panel);
-}
-
-.damage-detail-row--neutral {
-  border-left-color: var(--app-border-strong);
-  background: var(--app-panel-muted);
-}
-
-.damage-detail-row-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  width: 100%;
   min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--app-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.damage-detail-row:hover {
+  background: var(--app-panel);
+  border-color: var(--app-border);
+}
+
+.damage-detail-row.is-active {
+  background: var(--app-panel);
+  border-color: var(--app-blue-line);
+  box-shadow: inset 3px 0 0 var(--app-accent, var(--app-blue));
+}
+
+.damage-detail-row--result {
+  margin-top: 4px;
+  border-top-color: var(--app-border);
+  background: color-mix(in srgb, var(--app-blue-soft) 55%, var(--app-panel));
+}
+
+.damage-detail-row--neutral:not(.is-active) {
+  color: var(--app-muted);
 }
 
 .damage-detail-row-title {
   display: flex;
   align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.damage-detail-row-title > strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.damage-detail-row.is-active .damage-detail-row-title > strong {
+  color: var(--app-blue-strong);
+  font-weight: 750;
+}
+
+.damage-detail-chip {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  color: var(--app-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.damage-detail-chip--derived {
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+
+.damage-detail-row-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.damage-detail-source-count {
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.damage-detail-value {
+  color: var(--app-text);
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.damage-detail-row.is-active .damage-detail-value {
+  color: var(--app-blue-strong);
+}
+
+/* 右侧常驻详情区 */
+.damage-details-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-panel);
+  overflow: hidden;
+}
+
+.damage-inspector-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+}
+
+.damage-inspector-title-group {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
 }
 
-.damage-detail-row-title > strong {
-  min-width: 0;
+.damage-inspector-title-group h3 {
+  margin: 0;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 750;
 }
 
-.damage-detail-row--neutral .damage-detail-row-title > strong {
-  color: var(--app-muted);
-}
-
-.damage-detail-chip {
-  padding: 1px 6px;
+.damage-inspector-group-pill {
+  padding: 1px 7px;
   border: 1px solid var(--app-border);
   border-radius: 999px;
   background: var(--app-panel);
   color: var(--app-muted);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.damage-detail-row-value {
-  display: flex;
+.damage-inspector-value {
   flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.damage-detail-value {
-  padding: 2px 8px;
-  border: 1px solid var(--app-border);
-  border-radius: 6px;
-  background: var(--app-panel-muted);
-  color: var(--app-text);
-  font-size: 14px;
-  font-weight: 750;
+  color: var(--app-blue-strong);
+  font-size: 19px;
+  font-weight: 800;
   white-space: nowrap;
 }
 
-.damage-detail-row--neutral .damage-detail-value {
-  background: var(--app-panel);
-  color: var(--app-muted);
+.damage-inspector-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border-strong) transparent;
 }
 
-.damage-detail-row-formula,
-.damage-detail-row-extra {
+.damage-detail-block {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--app-panel-muted);
-  border-left: 2px solid var(--group-accent);
 }
 
-.damage-detail-row--neutral .damage-detail-row-formula,
-.damage-detail-row--neutral .damage-detail-row-extra {
-  background: var(--app-panel);
-}
-
-.damage-detail-row-extra {
-  border-left-color: var(--app-border-strong);
+.damage-detail-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .damage-detail-block-label {
   color: var(--app-muted);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+}
+
+.damage-detail-block-count {
+  color: var(--app-muted);
+  font-size: 11.5px;
+  font-weight: 650;
 }
 
 .damage-detail-formula-lines {
-  min-width: 0;
-  color: var(--app-text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Microsoft YaHei", monospace;
-  font-size: 11.5px;
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 8px;
+  background: var(--app-blue-soft);
+  color: var(--app-text);
+  font-size: 12.5px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .damage-detail-extra-list {
   margin: 0;
-  padding-left: 16px;
+  padding: 8px 12px 8px 26px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
   color: var(--app-text-secondary);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.55;
+}
+
+.detail-source-groups {
+  display: grid;
+  gap: 10px;
+}
+
+.detail-source-group {
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel-sunken);
+}
+
+.detail-source-group-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.detail-source-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.detail-source-group-note {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--app-highlight);
+}
+
+.detail-source-group-total {
+  color: var(--app-blue-strong);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.detail-source-items {
+  display: grid;
+}
+
+.detail-source-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--app-border);
+  font-size: 12.5px;
+}
+
+.detail-source-item:first-child {
+  border-top: 0;
+}
+
+.detail-source-item-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.detail-source-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--app-panel);
+  border: 1px solid var(--app-border);
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.detail-source-item-name {
+  color: var(--app-text-secondary);
   overflow-wrap: anywhere;
 }
 
-.damage-detail-extra-list li + li {
-  margin-top: 2px;
+.detail-source-item b {
+  color: var(--app-text);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-@container ui-layout (max-width: 640px) {
-  .damage-details-hero {
-    display: grid;
+.detail-source-item small {
+  grid-column: 1 / -1;
+  color: var(--app-muted);
+  font-size: 11.5px;
+}
+
+.damage-inspector-empty {
+  padding: 12px;
+  border: 1px dashed var(--app-border);
+  border-radius: 8px;
+  color: var(--app-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .damage-details-surface {
+    height: min(76dvh, 660px);
   }
 
-  .damage-details-event-switcher {
+  .damage-details-split {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    grid-template-rows: minmax(120px, 34%) minmax(0, 1fr);
+    gap: 8px;
   }
 
-  .damage-details-result {
-    justify-self: start;
-    text-align: left;
+  .damage-details-topbar {
+    padding: 7px 10px;
   }
 
-  .damage-details-toolbar {
-    align-items: flex-start;
-  }
-
-  .damage-detail-row-heading {
-    display: grid;
-  }
-
-  .damage-detail-row-value {
-    justify-content: flex-start;
-    flex-wrap: wrap;
+  .damage-details-result-value {
+    font-size: 17px;
   }
 }
 </style>

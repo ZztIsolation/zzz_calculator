@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
 import { computed, h, ref, watch } from "vue"
 import { NButton, NInput, NModal, NSelect, NTag } from "naive-ui"
+import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import DriveDiscPagination from "@/components/DriveDiscPagination.vue"
 import DriveDiscPickerEmpty from "@/components/DriveDiscPickerEmpty.vue"
@@ -14,8 +14,12 @@ import {
   driveDiscSourceDescriptors,
   driveDiscSourceText,
 } from "@/utils/driveDiscProvenance"
-import { driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
-import { formatDriveDiscStat, labelOf, storedStatLabel } from "@/utils/format"
+import {
+  driveDiscAdditionalRollText,
+  driveDiscEffectiveRollsById,
+  importantSubStatsForAgent,
+} from "@/utils/driveDiscSubstats"
+import { formatDriveDiscStat, formatStoredStatValue, labelOf, statLabel, storedStatLabel } from "@/utils/format"
 import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 
 const props = withDefaults(defineProps<{
@@ -55,8 +59,36 @@ const mainStatFilter = ref("")
 const search = ref("")
 // 排序：默认把当前角色有效副词条多的盘排在前面；角色没有配置重要副词条时按套装
 const sortMode = ref<"effective" | "set">("effective")
+const sortOptions = [
+  { label: "有效词条优先", value: "effective" },
+  { label: "按套装", value: "set" },
+]
 const importantSubStats = computed(() => importantSubStatsForAgent(props.targetAgentId, props.meta, props.agents))
+const importantSubStatSet = computed(() => new Set(importantSubStats.value))
 const canSortByEffective = computed(() => importantSubStats.value.length > 0)
+const hasActiveFilters = computed(() => Boolean(setFilterIds.value.length || mainStatFilter.value || search.value.trim()))
+
+function mainStatLabel(disc: any) {
+  const stat = disc?.mainStat
+  if (!stat?.stat) return "-"
+  return storedStatLabel(stat.stat, stat.mode, props.meta)
+}
+
+function mainStatValue(disc: any) {
+  const stat = disc?.mainStat
+  if (!stat?.stat) return ""
+  return formatStoredStatValue(stat.stat, stat.value, stat.mode)
+}
+
+function subStatRows(disc: any) {
+  return (disc?.subStats ?? []).map((stat: any) => ({
+    stat: String(stat.stat ?? ""),
+    label: statLabel(stat.stat, props.meta),
+    rolls: driveDiscAdditionalRollText(stat.stat, stat.value, props.meta, disc?.rarity),
+    value: formatStoredStatValue(stat.stat, stat.value, stat.mode),
+    important: importantSubStatSet.value.has(String(stat.stat ?? "")),
+  }))
+}
 const effectiveRollsById = computed(() => driveDiscEffectiveRollsById(slotDiscs.value, importantSubStats.value, props.meta))
 function effectiveRolls(disc: any) {
   return effectiveRollsById.value.get(String(disc?.id)) ?? 0
@@ -239,19 +271,23 @@ function clearSlot() {
 </script>
 
 <template>
-  <NModal v-model:show="modalVisible" preset="card" :title="title" class="calculation-modal" style="width: min(980px, calc(100vw - 16px)); max-width: 980px">
+  <NModal v-model:show="modalVisible" preset="card" :title="title" class="calculation-modal" style="width: min(1020px, calc(100vw - 24px)); max-width: 1020px">
     <div class="section-band calculation-modal-body manual-disc-picker ui-layout-scope" :data-layout-surface="surface">
       <div class="manual-disc-picker-head">
-        <span>只显示当前号位的已有驱动盘</span>
+        <span class="manual-disc-picker-head-copy">
+          <span>只显示当前号位的已有驱动盘</span>
+          <NTag round size="small">{{ filteredDiscs.length }} 件可选</NTag>
+        </span>
         <span class="manual-disc-picker-head-actions">
-          <label v-if="canSortByEffective" class="manual-disc-sort">
-            排序
-            <select v-model="sortMode" aria-label="驱动盘排序方式">
-              <option value="effective">有效词条优先</option>
-              <option value="set">按套装</option>
-            </select>
-          </label>
-          <NTag round>{{ filteredDiscs.length }} 件可选</NTag>
+          <WorkbenchSegmentedControl
+            v-if="canSortByEffective"
+            class="manual-disc-sort-seg"
+            :model-value="sortMode"
+            :options="sortOptions"
+            aria-label="驱动盘排序方式"
+            @update:model-value="sortMode = $event === 'set' ? 'set' : 'effective'"
+          />
+          <NButton v-if="hasActiveFilters" size="tiny" @click="clearFilters">清空筛选</NButton>
         </span>
       </div>
       <div class="manual-disc-filter-row ui-field-grid ui-field-grid--comfortable" data-layout-surface="manual-drive-disc-filters">
@@ -305,22 +341,41 @@ function clearSlot() {
           :aria-label="discAriaLabel(disc)"
           @click="choose(disc)"
         >
-          <img :src="thumbnailForDriveDiscSet(setForDisc(disc))" alt="" loading="lazy" decoding="async">
-          <span class="manual-disc-option-main">
-            <strong>{{ setName(disc) }}</strong>
-            <span>{{ disc.partition }}号位 · {{ rarityLevelText(disc) }}</span>
-            <DriveDiscSourceTags :disc="disc" show-scanner-sequence />
-            <NTag v-if="showReservation" :type="restrictionFor(disc).type" size="small" round>
-              {{ restrictionFor(disc).label }}
-            </NTag>
-          </span>
-          <span class="manual-disc-option-stat">
-            <strong>
-              {{ statText(disc.mainStat) }}
+          <div class="manual-disc-vinyl-left">
+            <div class="manual-disc-vinyl-head">
+              <span class="manual-disc-slot-badge">{{ disc.partition }}</span>
+              <strong class="manual-disc-set-title">{{ setName(disc) }}</strong>
+              <span class="manual-disc-rarity-lvl">{{ rarityLevelText(disc) }}</span>
+            </div>
+            <div class="manual-disc-vinyl-main">
+              <img :src="thumbnailForDriveDiscSet(setForDisc(disc))" alt="" loading="lazy" decoding="async">
+              <div class="manual-disc-main-copy">
+                <small>{{ mainStatLabel(disc) }}</small>
+                <strong class="num">{{ mainStatValue(disc) || statText(disc.mainStat) }}</strong>
+              </div>
+            </div>
+            <div class="manual-disc-option-tags">
               <em v-if="canSortByEffective" class="manual-disc-effective" :title="`当前角色的有效副词条 ${effectiveRolls(disc)} 条（含强化次数）`">有效 {{ effectiveRolls(disc) }}</em>
-            </strong>
-            <DriveDiscSubStatLine :disc="disc" :meta="meta" empty-text="-" />
-          </span>
+              <DriveDiscSourceTags :disc="disc" show-scanner-sequence />
+              <NTag v-if="showReservation" :type="restrictionFor(disc).type" size="small" round>
+                {{ restrictionFor(disc).label }}
+              </NTag>
+            </div>
+          </div>
+          <span class="manual-disc-vinyl-divider" aria-hidden="true"></span>
+          <div class="manual-disc-option-stat">
+            <span
+              v-for="(row, idx) in subStatRows(disc)"
+              :key="`${disc.id}-${row.stat}-${idx}`"
+              class="manual-disc-sub-row"
+              :class="{ 'is-important': row.important }"
+            >
+              <span class="manual-disc-sub-label">{{ row.label }}</span>
+              <span class="manual-disc-sub-roll num">{{ row.rolls ? ` ${row.rolls}` : "" }}</span>
+              <span class="manual-disc-sub-val num">{{ ` ${row.value}` }}</span>
+            </span>
+            <span v-if="!subStatRows(disc).length" class="manual-disc-sub-empty">-</span>
+          </div>
         </button>
       </div>
       <DriveDiscPickerEmpty v-else :has-slot-discs="slotDiscs.length > 0" :inventory-in-new-tab="inventoryInNewTab" @clear-filters="clearFilters" />
@@ -328,7 +383,7 @@ function clearSlot() {
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
-        <span class="modal-summary">{{ slot ? `${slot} 号位` : "未选择槽位" }}</span>
+        <span class="modal-summary">{{ slot ? `${slot} 号位 · 点击整卡立即装备` : "未选择槽位" }}</span>
         <span class="toolbar">
           <NButton type="error" :disabled="!selectedId" @click="clearSlot">{{ clearLabel }}</NButton>
           <NButton @click="modalVisible = false">关闭</NButton>
@@ -340,9 +395,20 @@ function clearSlot() {
 
 <style scoped>
 .manual-disc-picker {
-  gap: 12px;
+  gap: 10px;
 }
 
+.manual-disc-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.manual-disc-picker-head-copy,
 .manual-disc-picker-head-actions {
   display: inline-flex;
   flex-wrap: wrap;
@@ -350,49 +416,26 @@ function clearSlot() {
   gap: 8px;
 }
 
-.manual-disc-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.manual-disc-sort select {
-  height: 26px;
-  padding: 0 4px;
-  border: 1px solid var(--app-border-strong, #cbd5e1);
-  border-radius: 6px;
-  background: var(--app-panel, #fff);
-  color: var(--app-text, inherit);
-  font: inherit;
+.manual-disc-sort-seg {
+  max-width: 240px;
 }
 
 .manual-disc-effective {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--app-blue-line);
   border-radius: 999px;
-  background: var(--app-blue-soft, #edf4ff);
-  color: var(--app-blue-strong, #1d5fd6);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
-  vertical-align: middle;
-}
-
-.manual-disc-picker-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--app-muted);
-  font-size: 12px;
 }
 
 .manual-disc-filter-row {
   --ui-field-min: 180px;
-  gap: 10px;
+  gap: 8px;
 }
 
 .manual-disc-set-select-label {
@@ -428,101 +471,216 @@ function clearSlot() {
   max-width: 100%;
 }
 
+/* v3.1 左右分栏黑胶盘网格：整卡单次点选，无嵌套操作按钮 */
 .manual-disc-option-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
-  gap: 8px;
+  gap: 9px;
+}
+
+@container ui-layout (min-width: 720px) {
+  .manual-disc-option-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .manual-disc-option {
   display: grid;
-  grid-template-columns: 54px minmax(160px, 0.78fr) minmax(220px, 1.22fr);
-  align-items: center;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.05fr) 1px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0 11px;
   width: 100%;
-  min-height: 72px;
-  padding: 10px;
+  min-height: 108px;
+  padding: 9px 11px;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
+  border-radius: 11px;
+  background: var(--app-disc-bg, var(--app-panel));
   color: inherit;
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.manual-disc-option:hover,
+.manual-disc-option:hover {
+  border-color: var(--app-blue-line);
+}
+
 .manual-disc-option.active {
   border-color: var(--app-blue);
-  background: var(--app-blue-soft);
-}
-
-.manual-disc-option.active {
-  box-shadow: inset 4px 0 0 #facc15;
+  background: color-mix(in srgb, var(--app-blue-soft) 62%, var(--app-panel));
+  box-shadow: inset 3px 0 0 var(--app-blue);
 }
 
 .manual-disc-option.conflict {
   border-color: var(--app-amber-line);
 }
 
-.manual-disc-option img {
-  width: 48px;
-  height: 48px;
+.manual-disc-option:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.manual-disc-vinyl-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manual-disc-vinyl-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manual-disc-slot-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--app-slot-bg);
+  color: var(--app-slot-ink);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.manual-disc-set-title {
+  color: var(--app-text);
+  font-size: 12.5px;
+  font-weight: 750;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-disc-rarity-lvl {
+  margin-left: auto;
+  color: var(--app-muted);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.manual-disc-vinyl-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.manual-disc-vinyl-main img {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
+  border-radius: 7px;
   background: var(--app-panel-muted);
 }
 
-.manual-disc-option-main,
-.manual-disc-option-stat {
+.manual-disc-main-copy {
   display: grid;
+  gap: 1px;
   min-width: 0;
+}
+
+.manual-disc-main-copy small {
+  color: var(--app-muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-disc-main-copy strong {
+  color: var(--app-text);
+  font-family: var(--app-font-num);
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.manual-disc-option-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 
-.manual-disc-option-main {
-  justify-items: start;
+.manual-disc-vinyl-divider {
+  background: var(--app-border);
 }
 
-.manual-disc-option-main strong,
-.manual-disc-option-stat strong,
-.manual-disc-option-main span,
-.manual-disc-option-stat span {
+.manual-disc-option-stat {
+  display: grid;
+  align-content: center;
+  gap: 4px;
   min-width: 0;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
 }
 
-.manual-disc-option-main strong,
-.manual-disc-option-stat strong {
+.manual-disc-sub-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(36px, auto);
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--app-muted);
+}
+
+.manual-disc-sub-row.is-important {
+  color: var(--app-highlight);
+  font-weight: 700;
+}
+
+.manual-disc-sub-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-disc-sub-roll {
+  text-align: right;
+  color: var(--app-highlight);
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.manual-disc-sub-val {
+  text-align: right;
   color: var(--app-text);
-  font-size: 13px;
+  font-family: var(--app-font-num);
+  font-weight: 650;
 }
 
-.manual-disc-option-main span,
-.manual-disc-option-stat span {
+.manual-disc-sub-row.is-important .manual-disc-sub-val {
+  color: var(--app-highlight);
+}
+
+.manual-disc-sub-empty {
   color: var(--app-muted);
   font-size: 12px;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 680px) {
   .manual-disc-filter-row {
     grid-template-columns: 1fr;
   }
-}
 
-@media (max-width: 680px) {
   .manual-disc-option {
-    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
-  .manual-disc-option-stat {
-    grid-column: 2;
-  }
-
-  .manual-disc-option img {
-    width: 42px;
-    height: 42px;
+  .manual-disc-vinyl-divider {
+    height: 1px;
   }
 }
 </style>

@@ -17,6 +17,8 @@ const props = defineProps<{
   targetConfig: any
   meta: any
   damageElement?: string
+  /** 嵌入外层弹窗时隐藏内部重复标题与卡片边框 */
+  hideHeader?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -107,12 +109,16 @@ function setResistance(value: number | null) {
 </script>
 
 <template>
-  <section class="panel enemy-target-config-panel ui-layout-scope" data-layout-surface="enemy-target-config">
-    <div class="panel-header enemy-target-config-header">
+  <section
+    class="enemy-target-config-panel ui-layout-scope"
+    :class="{ panel: !hideHeader, 'enemy-target-config-panel--embedded': hideHeader }"
+    data-layout-surface="enemy-target-config"
+  >
+    <div v-if="!hideHeader" class="panel-header enemy-target-config-header">
       <h2 class="panel-title">Boss / 敌方效果</h2>
       <NTag round>{{ targetPresetName }}</NTag>
     </div>
-    <div class="panel-body section-band enemy-target-config-body">
+    <div class="section-band enemy-target-config-body" :class="{ 'panel-body': !hideHeader }">
       <div class="enemy-target-config-fields">
         <div class="metric enemy-target-config-field enemy-target-preset-field" data-layout-field>
           <dt>防御预设</dt>
@@ -168,9 +174,13 @@ function setResistance(value: number | null) {
             <dd><span class="target-defense-value">不单独配置</span></dd>
           </div>
           <div v-if="hasResistanceElement" class="toolbar enemy-target-resistance-actions">
-            <NButton size="small" @click="setResistance(0)">0%</NButton>
-            <NButton size="small" @click="setResistance(20)">20%</NButton>
-            <NButton size="small" @click="setResistance(-20)">-20%</NButton>
+            <NButton
+              v-for="preset in [0, 20, -20]"
+              :key="preset"
+              size="small"
+              :type="currentResistanceValue === preset ? 'primary' : 'default'"
+              @click="setResistance(preset)"
+            >{{ preset }}%</NButton>
           </div>
         </div>
       </div>
