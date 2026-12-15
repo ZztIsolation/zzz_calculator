@@ -1622,8 +1622,8 @@ describe("BuffPickerModal", () => {
     expect(row.text()).toContain("暴击伤害% +10%")
     const coverages = row.findAll(".rule-coverage-control input")
     expect(coverages).toHaveLength(2)
-    await coverages[0].setValue(0.4)
-    await coverages[1].setValue(0.7)
+    await coverages[0].setValue(40)
+    await coverages[1].setValue(70)
     const cinema = buffRowByText(wrapper, "层数队友 | 影画一")
     expect(cinema.find(".buff-modifier-line").text()).toContain("提升核心增益")
     await buttonByText(wrapper, "应用选择").trigger("click")
@@ -2254,14 +2254,14 @@ describe("BuffPickerModal", () => {
     const enabledInput = row.find(".rule-enabled-control input")
     const coverageInput = row.find(".rule-coverage-control input")
     expect((enabledInput.element as HTMLInputElement).checked).toBe(true)
-    expect((coverageInput.element as HTMLInputElement).value).toBe("1")
+    expect((coverageInput.element as HTMLInputElement).value).toBe("100")
 
-    await coverageInput.setValue(0.4)
+    await coverageInput.setValue(40)
     await enabledInput.setValue(false)
     await nextTick()
     expect(row.find(".buff-effect-row").classes()).toContain("is-disabled")
     expect((coverageInput.element as HTMLInputElement).disabled).toBe(true)
-    expect((coverageInput.element as HTMLInputElement).value).toBe("0.4")
+    expect((coverageInput.element as HTMLInputElement).value).toBe("40")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -2284,12 +2284,12 @@ describe("BuffPickerModal", () => {
     const reopenedCoverage = reopenedRow.find(".rule-coverage-control input")
     expect((reopenedEnabled.element as HTMLInputElement).checked).toBe(false)
     expect((reopenedCoverage.element as HTMLInputElement).disabled).toBe(true)
-    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("0.4")
+    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("40")
 
     await reopenedEnabled.setValue(true)
     await nextTick()
     expect((reopenedCoverage.element as HTMLInputElement).disabled).toBe(false)
-    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("0.4")
+    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("40")
   })
 
   it("selects at most one Boss Buff without clearing a selected field Buff", async () => {
@@ -2388,14 +2388,14 @@ describe("BuffPickerModal", () => {
     const coverageInput = row.find(".rule-coverage-control input")
     expect((enabledInput.element as HTMLInputElement).disabled).toBe(false)
     expect((enabledInput.element as HTMLInputElement).checked).toBe(true)
-    expect((coverageInput.element as HTMLInputElement).value).toBe("1")
+    expect((coverageInput.element as HTMLInputElement).value).toBe("100")
 
-    await coverageInput.setValue(0.35)
+    await coverageInput.setValue(35)
     await enabledInput.setValue(false)
     await nextTick()
     expect(row.find(".buff-effect-row").classes()).toContain("is-disabled")
     expect((coverageInput.element as HTMLInputElement).disabled).toBe(true)
-    expect((coverageInput.element as HTMLInputElement).value).toBe("0.35")
+    expect((coverageInput.element as HTMLInputElement).value).toBe("35")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -2415,12 +2415,12 @@ describe("BuffPickerModal", () => {
     const reopenedCoverage = reopenedRow.find(".rule-coverage-control input")
     expect((reopenedEnabled.element as HTMLInputElement).checked).toBe(false)
     expect((reopenedCoverage.element as HTMLInputElement).disabled).toBe(true)
-    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("0.35")
+    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("35")
 
     await reopenedEnabled.setValue(true)
     await nextTick()
     expect((reopenedCoverage.element as HTMLInputElement).disabled).toBe(false)
-    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("0.35")
+    expect((reopenedCoverage.element as HTMLInputElement).value).toBe("35")
   })
 
   it("shows all three Defense Battle 3.0 phase 3 buffs in authored order", async () => {
@@ -2607,8 +2607,8 @@ describe("BuffPickerModal", () => {
     await wrapper.find(".buff-row-toggle").trigger("click")
     await nextTick()
     expect((coverageInputs[0].element as HTMLInputElement).disabled).toBe(false)
-    expect((coverageInputs[0].element as HTMLInputElement).value).toBe("0.4")
-    await coverageInputs[0].setValue(0.35)
+    expect((coverageInputs[0].element as HTMLInputElement).value).toBe("40")
+    await coverageInputs[0].setValue(35)
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3287,8 +3287,8 @@ describe("Roxy and general imbuement", () => {
     expect(coreRow.text()).toContain("20%")
     await inputs[0].setValue(50)
     const coverages = coreRow.findAll(".rule-coverage-control input")
-    await coverages[0].setValue(.5)
-    await coverages[1].setValue(.5)
+    await coverages[0].setValue(50)
+    await coverages[1].setValue(50)
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
     expect(payload.runtimeInputs["roxy.core_crit_damage"].effects).toMatchObject({
@@ -3299,7 +3299,7 @@ describe("Roxy and general imbuement", () => {
       runtimeInputs: payload.runtimeInputs, buffPickerState: payload.buffPickerState })
     await openTeammateTab(wrapper)
     expect((wrapper.get('[data-buff-id="roxy.core_crit_damage"] .runtime-grid input').element as HTMLInputElement).value).toBe("50")
-    expect((wrapper.get('[data-buff-id="roxy.core_crit_damage"] .rule-coverage-control input').element as HTMLInputElement).value).toBe("0.5")
+    expect((wrapper.get('[data-buff-id="roxy.core_crit_damage"] .rule-coverage-control input').element as HTMLInputElement).value).toBe("50")
     expect(wrapper.get('[data-buff-id="roxy.additional_ability"]').classes()).toContain("is-selected")
     expect(wrapper.get('[data-buff-id="roxy.cinema_2_stun"]').classes()).not.toContain("is-selected")
   })

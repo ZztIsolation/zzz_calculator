@@ -291,8 +291,8 @@ describe("OptimizerConfigModal", () => {
 
     const inputs = document.body.querySelectorAll(".optimizer-rule-coverage-control input")
     expect(inputs).toHaveLength(1)
-    expect((inputs[0] as HTMLInputElement).value).toBe("0.4")
-    ;(inputs[0] as HTMLInputElement).value = "0.3"
+    expect((inputs[0] as HTMLInputElement).value).toBe("40")
+    ;(inputs[0] as HTMLInputElement).value = "30"
     inputs[0].dispatchEvent(new Event("input", { bubbles: true }))
     await nextTick()
 

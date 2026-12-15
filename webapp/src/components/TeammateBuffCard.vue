@@ -4,6 +4,14 @@ import { NCheckbox, NInputNumber, NRadioButton, NRadioGroup } from "naive-ui"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import type { BuffApplicabilitySummary, RuleApplicability } from "@/utils/buffApplicability"
 import { buffEffectSummary } from "@/utils/buffEffectSummary"
+import {
+  coverageMaxPercent,
+  coverageMinPercent,
+  coverageStepPercent,
+  coverageToPercent,
+  percentToCoverage,
+  stripTrailingCoverageText,
+} from "@/utils/coveragePercent"
 import { buffDisplayName, buffSubtitle } from "@/utils/format"
 import {
   localizedText,
@@ -14,7 +22,7 @@ import {
   runtimeStackGroups,
 } from "@core/shared-combat.js"
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   buff: any
   selected: boolean
   runtime: any
@@ -27,7 +35,9 @@ const props = defineProps<{
   coveragePercent?: boolean
   applicability?: BuffApplicabilitySummary | null
   simulationLabel?: string
-}>()
+}>(), {
+  coveragePercent: true,
+})
 const emit = defineEmits<{
   toggle: [checked: boolean]
   coverage: [rule: any, value: number | null]
@@ -75,51 +85,21 @@ const allRulesStacked = computed(() =>
   props.effectRows.length > 0 && props.effectRows.every(row => row.rule?.type === "stacked"),
 )
 
-function coverageToPercent(value: number): number {
-  return Number((Number(value ?? 0) * 100).toFixed(4))
-}
-
-function coverageMinPercent(coverage: any): number {
-  const min = Number(coverage?.min)
-  return Number.isFinite(min) ? Number((min * 100).toFixed(4)) : 0
-}
-
-function coverageMaxPercent(coverage: any): number {
-  const max = Number(coverage?.max)
-  return Number.isFinite(max) ? Number((max * 100).toFixed(4)) : 100
-}
-
-function coverageStepPercent(coverage: any): number {
-  const step = Number(coverage?.step)
-  return Number.isFinite(step) && step > 0 ? Number((step * 100).toFixed(4)) : 10
-}
-
 function handleCoverageUpdate(row: { rule: any, coverage: any }, rawValue: number | null) {
   if (!props.coveragePercent) {
     emit("coverage", row.rule, rawValue)
     return
   }
-  const minPct = coverageMinPercent(row.coverage)
-  const maxPct = coverageMaxPercent(row.coverage)
-  const numeric = Number.isFinite(Number(rawValue)) ? Number(rawValue) : 0
-  const clampedPct = Math.max(minPct, Math.min(maxPct, numeric))
-  emit("coverage", row.rule, Number((clampedPct / 100).toFixed(6)))
+  emit("coverage", row.rule, percentToCoverage(rawValue, row.coverage))
 }
 
 function displayRuleText(row: { id: string, rule: any, text: string, coverage: any }): string {
   if (!props.coveragePercent) return row.text
-  let text = String(row.text ?? "")
-  if (row.coverage) {
-    text = text.replace(/（覆盖率\s*[0-9.]+）$/u, "")
-  }
-  if (stackGroups.value.length) {
-    if (allRulesStacked.value) {
-      text = text.replace(/（\d+\/\d+\s*层(?:，覆盖率\s*[0-9.]+)?）$/u, "")
-    } else if (row.coverage) {
-      text = text.replace(/（(\d+\/\d+\s*层)，覆盖率\s*[0-9.]+）$/u, "（$1）")
-    }
-  }
-  return text
+  return stripTrailingCoverageText(row.text, {
+    hasCoverage: Boolean(row.coverage),
+    hasStacks: stackGroups.value.length > 0,
+    allRulesStacked: allRulesStacked.value,
+  })
 }
 
 function displayStackLabel(group: any): string {

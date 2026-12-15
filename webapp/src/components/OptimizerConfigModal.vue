@@ -2,6 +2,14 @@
 import { computed, ref, watch } from "vue"
 import { NButton, NCheckbox, NInputNumber, NModal, NSelect, NTag } from "naive-ui"
 import LayerSlider from "@/components/LayerSlider.vue"
+import {
+  coverageMaxPercent,
+  coverageMinPercent,
+  coverageStepPercent,
+  coverageToPercent,
+  percentToCoverage,
+  stripTrailingCoverageText,
+} from "@/utils/coveragePercent"
 import { buffDisplayName } from "@/utils/format"
 import {
   defaultRuntimeForBuff,
@@ -187,18 +195,27 @@ function optimizerBuffDescription(buff: any) {
 
 function optimizerEffectRows(buff: any) {
   const runtime = optimizerRuntimeFor(buff)
-  return effectRules(buff).map((rule: any) => {
+  const hasStacks = runtimeStackGroups(buff).length > 0
+  const rules = effectRules(buff)
+  const allRulesStacked = rules.length > 0 && rules.every((item: any) => item?.type === "stacked")
+  return rules.map((rule: any) => {
     const displayRule = { ...rule, coverage: undefined }
     const displayBuff = {
       ...buff,
       coverage: undefined,
       effects: [displayRule],
     }
+    const coverage = effectRuleCoverage(rule, buff)
+    const rawText = storedEffectRuleText(displayRule, runtime, displayBuff)
     return {
       id: effectRuleId(rule),
       rule,
-      text: storedEffectRuleText(displayRule, runtime, displayBuff),
-      coverage: effectRuleCoverage(rule, buff),
+      text: stripTrailingCoverageText(rawText, {
+        hasCoverage: Boolean(coverage),
+        hasStacks,
+        allRulesStacked,
+      }),
+      coverage,
       enabled: runtime.effects?.[effectRuleId(rule)]?.enabled !== false,
     }
   }).filter((row: any) => row.text)
@@ -219,16 +236,16 @@ function setOptimizerRuleEnabled(buff: any, rule: any, enabled: boolean) {
   })
 }
 
-function setOptimizerRuleCoverage(buff: any, rule: any, value: number | null) {
+function setOptimizerRuleCoverage(buff: any, row: { rule: any, coverage: any }, rawPercent: number | null) {
   const runtime = optimizerRuntimeFor(buff)
-  const id = effectRuleId(rule)
+  const id = effectRuleId(row.rule)
   updateOptimizerRuntime(buff, {
     ...runtime,
     effects: {
       ...(runtime.effects ?? {}),
       [id]: {
         ...(runtime.effects?.[id] ?? {}),
-        coverage: Math.max(0, Math.min(1, Number(value ?? 0))),
+        coverage: percentToCoverage(rawPercent, row.coverage),
       },
     },
   })
@@ -341,14 +358,15 @@ function save() {
                   <label v-if="row.coverage" class="optimizer-rule-coverage-control">
                     <span>覆盖率</span>
                     <NInputNumber
-                      :value="runtimeCoverageForEffectRule(row.rule, buff, optimizerRuntimeFor(buff))"
-                      :min="Number.isFinite(Number(row.coverage.min)) ? Number(row.coverage.min) : 0"
-                      :max="Number.isFinite(Number(row.coverage.max)) ? Number(row.coverage.max) : 1"
-                      :step="Number.isFinite(Number(row.coverage.step)) ? Number(row.coverage.step) : 0.1"
+                      :value="coverageToPercent(runtimeCoverageForEffectRule(row.rule, buff, optimizerRuntimeFor(buff)))"
+                      :min="coverageMinPercent(row.coverage)"
+                      :max="coverageMaxPercent(row.coverage)"
+                      :step="coverageStepPercent(row.coverage)"
                       :disabled="!row.enabled"
                       size="small"
-                      @update:value="setOptimizerRuleCoverage(buff, row.rule, $event)"
+                      @update:value="setOptimizerRuleCoverage(buff, row, $event)"
                     />
+                    <span class="optimizer-coverage-unit">%</span>
                   </label>
                 </div>
               </div>
@@ -506,7 +524,6 @@ function save() {
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--app-accent-surface-border);
-  border-inline-start: 3px solid var(--app-blue);
   border-radius: 10px;
   background: var(--app-accent-surface);
 }
@@ -598,7 +615,13 @@ function save() {
 }
 
 .optimizer-rule-coverage-control :deep(.n-input-number) {
-  width: 104px;
+  width: 96px;
+}
+
+.optimizer-coverage-unit {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .optimizer-runtime-grid {

@@ -6,6 +6,14 @@ import ExpandToggle from "@/components/ExpandToggle.vue"
 import { BUFF_EFFECT_GROUPS, effectGroupsForRules, type BuffEffectGroup } from "@/utils/buffEffectGroups"
 import { buffEffectSummary } from "@/utils/buffEffectSummary"
 import { buffApplicabilityForAgent, ruleApplicabilityForAgent } from "@/utils/buffApplicability"
+import {
+  coverageMaxPercent,
+  coverageMinPercent,
+  coverageStepPercent,
+  coverageToPercent,
+  percentToCoverage,
+  stripTrailingCoverageText,
+} from "@/utils/coveragePercent"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
 import TeamGearDropdown from "@/components/TeamGearDropdown.vue"
@@ -1572,31 +1580,23 @@ function showTeamSlotMoreMenu(index: 0 | 1): boolean {
 }
 
 function teamCoveragePercent(rule: any, buff: any): number {
-  const raw = runtimeCoverageForEffectRule(rule, buff, runtimeFor(buff))
-  return Number((Number(raw ?? 0) * 100).toFixed(4))
+  return coverageToPercent(runtimeCoverageForEffectRule(rule, buff, runtimeFor(buff)))
 }
 
 function teamCoverageMinPercent(coverage: any): number {
-  const min = Number(coverage?.min)
-  return Number.isFinite(min) ? Number((min * 100).toFixed(4)) : 0
+  return coverageMinPercent(coverage)
 }
 
 function teamCoverageMaxPercent(coverage: any): number {
-  const max = Number(coverage?.max)
-  return Number.isFinite(max) ? Number((max * 100).toFixed(4)) : 100
+  return coverageMaxPercent(coverage)
 }
 
 function teamCoverageStepPercent(coverage: any): number {
-  const step = Number(coverage?.step)
-  return Number.isFinite(step) && step > 0 ? Number((step * 100).toFixed(4)) : 10
+  return coverageStepPercent(coverage)
 }
 
 function setTeamRuleCoveragePercent(buff: any, row: { rule: any, coverage: any }, rawPercent: number | null) {
-  const minPct = teamCoverageMinPercent(row.coverage)
-  const maxPct = teamCoverageMaxPercent(row.coverage)
-  const numeric = Number.isFinite(Number(rawPercent)) ? Number(rawPercent) : 0
-  const clampedPct = Math.max(minPct, Math.min(maxPct, numeric))
-  setRuleCoverage(buff, row.rule, Number((clampedPct / 100).toFixed(6)))
+  setRuleCoverage(buff, row.rule, percentToCoverage(rawPercent, row.coverage))
 }
 
 function teamGearDisplayName(buff: any): string {
@@ -1604,21 +1604,14 @@ function teamGearDisplayName(buff: any): string {
 }
 
 function teamGearRuleText(buff: any, row: { rule: any, text: string, coverage: any }): string {
-  let text = String(row.text ?? "")
-  if (row.coverage) {
-    text = text.replace(/（覆盖率\s*[0-9.]+）$/u, "")
-  }
   const stacks = runtimeStackGroups(buff)
-  if (stacks.length) {
-    const rows = effectRowsFor(buff)
-    const allStacked = rows.length > 0 && rows.every((item: any) => item.rule?.type === "stacked")
-    if (allStacked) {
-      text = text.replace(/（\d+\/\d+\s*层(?:，覆盖率\s*[0-9.]+)?）$/u, "")
-    } else if (row.coverage) {
-      text = text.replace(/（(\d+\/\d+\s*层)，覆盖率\s*[0-9.]+）$/u, "（$1）")
-    }
-  }
-  return text
+  const rows = effectRowsFor(buff)
+  const allStacked = rows.length > 0 && rows.every((item: any) => item.rule?.type === "stacked")
+  return stripTrailingCoverageText(row.text, {
+    hasCoverage: Boolean(row.coverage),
+    hasStacks: stacks.length > 0,
+    allRulesStacked: allStacked,
+  })
 }
 
 function teamGearCoverageAriaLabel(buff: any, row: { rule: any, text: string, coverage: any }): string {
@@ -2004,14 +1997,16 @@ function effectRowsFor(buff: any) {
   const runtime = runtimeFor(buff)
   return runtimeEffectRules(buff, runtime).map((rule: any) => {
     const id = effectRuleId(rule)
+    const coverage = effectRuleCoverage(rule, buff)
+    const rawText = storedEffectRuleText(rule, runtime, buff, props.meta, {
+      inCombatPanel: props.inCombatPanel,
+      outOfCombatPanel: props.outOfCombatPanel,
+    })
     return {
       id,
       rule,
-      text: storedEffectRuleText(rule, runtime, buff, props.meta, {
-        inCombatPanel: props.inCombatPanel,
-        outOfCombatPanel: props.outOfCombatPanel,
-      }),
-      coverage: effectRuleCoverage(rule, buff),
+      text: stripTrailingCoverageText(rawText, { hasCoverage: Boolean(coverage) }),
+      coverage,
       enabled: runtime.effects?.[id]?.enabled !== false,
     }
   }).filter((row: any) => row.text)
@@ -2590,12 +2585,15 @@ async function handleAdvanceNext() {
                               <label v-if="row.coverage" class="rule-coverage-control">
                                 <span>覆盖率</span>
                                 <NInputNumber
-                                  :value="runtimeCoverageForEffectRule(row.rule, buff, runtimeFor(buff))"
-                                  :min="0" :max="1" :step="0.1"
+                                  :value="teamCoveragePercent(row.rule, buff)"
+                                  :min="teamCoverageMinPercent(row.coverage)"
+                                  :max="teamCoverageMaxPercent(row.coverage)"
+                                  :step="teamCoverageStepPercent(row.coverage)"
                                   :disabled="!draft.has(buff.id)"
                                   size="small"
-                                  @update:value="setRuleCoverage(buff, row.rule, $event)"
+                                  @update:value="setTeamRuleCoveragePercent(buff, row, $event)"
                                 />
+                                <span class="rule-coverage-unit">%</span>
                               </label>
                             </div>
                             <span v-for="(line, index) in modifierLinesFor(buff)" :key="`modifier-${index}-${line}`">{{ line }}</span>
@@ -3710,14 +3708,15 @@ async function handleAdvanceNext() {
                           <label v-if="row.coverage" class="rule-coverage-control">
                             <span>覆盖率</span>
                             <NInputNumber
-                              :value="runtimeCoverageForEffectRule(row.rule, activePinnedEnvBuff, runtimeFor(activePinnedEnvBuff))"
-                              :min="Number.isFinite(Number(row.coverage.min)) ? Number(row.coverage.min) : 0"
-                              :max="Number.isFinite(Number(row.coverage.max)) ? Number(row.coverage.max) : 1"
-                              :step="Number.isFinite(Number(row.coverage.step)) ? Number(row.coverage.step) : 0.1"
+                              :value="teamCoveragePercent(row.rule, activePinnedEnvBuff)"
+                              :min="teamCoverageMinPercent(row.coverage)"
+                              :max="teamCoverageMaxPercent(row.coverage)"
+                              :step="teamCoverageStepPercent(row.coverage)"
                               :disabled="!row.enabled"
                               size="small"
-                              @update:value="setRuleCoverage(activePinnedEnvBuff, row.rule, $event)"
+                              @update:value="setTeamRuleCoveragePercent(activePinnedEnvBuff, row, $event)"
                             />
+                            <span class="rule-coverage-unit">%</span>
                           </label>
                         </div>
                       </div>
@@ -3912,13 +3911,14 @@ async function handleAdvanceNext() {
                       <label v-for="row in effectRowsFor(buff).filter((r: any) => r.coverage)" :key="row.id" class="rule-coverage-control">
                         <span>覆盖率</span>
                         <NInputNumber
-                          :value="runtimeCoverageForEffectRule(row.rule, buff, runtimeFor(buff))"
-                          :min="0"
-                          :max="1"
-                          :step="0.1"
+                          :value="teamCoveragePercent(row.rule, buff)"
+                          :min="teamCoverageMinPercent(row.coverage)"
+                          :max="teamCoverageMaxPercent(row.coverage)"
+                          :step="teamCoverageStepPercent(row.coverage)"
                           size="small"
-                          @update:value="setRuleCoverage(buff, row.rule, $event)"
+                          @update:value="setTeamRuleCoveragePercent(buff, row, $event)"
                         />
+                        <span class="rule-coverage-unit">%</span>
                       </label>
                     </div>
                   </article>
@@ -4322,27 +4322,29 @@ ${buffSubtitle(buff)}`">{{ summaryFor(buff) }}</small>
                   <label v-if="row.coverage" class="rule-coverage-control">
                     <span>覆盖率</span>
                     <NInputNumber
-                      :value="runtimeCoverageForEffectRule(row.rule, buff, runtimeFor(buff))"
-                      :min="Number.isFinite(Number(row.coverage.min)) ? Number(row.coverage.min) : 0"
-                      :max="Number.isFinite(Number(row.coverage.max)) ? Number(row.coverage.max) : 1"
-                      :step="Number.isFinite(Number(row.coverage.step)) ? Number(row.coverage.step) : 0.1"
+                      :value="teamCoveragePercent(row.rule, buff)"
+                      :min="teamCoverageMinPercent(row.coverage)"
+                      :max="teamCoverageMaxPercent(row.coverage)"
+                      :step="teamCoverageStepPercent(row.coverage)"
                       :disabled="!draft.has(buff.id) || !row.enabled"
                       size="small"
-                      @update:value="setRuleCoverage(buff, row.rule, $event)"
+                      @update:value="setTeamRuleCoveragePercent(buff, row, $event)"
                     />
+                    <span class="rule-coverage-unit">%</span>
                   </label>
                 </div>
                 <label v-else-if="row.coverage" class="rule-coverage-control">
                   <span>覆盖率</span>
                   <NInputNumber
-                    :value="runtimeCoverageForEffectRule(row.rule, buff, runtimeFor(buff))"
-                    :min="0"
-                    :max="1"
-                    :step="0.1"
+                    :value="teamCoveragePercent(row.rule, buff)"
+                    :min="teamCoverageMinPercent(row.coverage)"
+                    :max="teamCoverageMaxPercent(row.coverage)"
+                    :step="teamCoverageStepPercent(row.coverage)"
                     :disabled="activeTab !== 'custom' && !draft.has(buff.id)"
                     size="small"
-                    @update:value="setRuleCoverage(buff, row.rule, $event)"
+                    @update:value="setTeamRuleCoveragePercent(buff, row, $event)"
                   />
+                  <span class="rule-coverage-unit">%</span>
                 </label>
               </div>
               <span v-for="(line, index) in modifierLinesFor(buff)" :key="`modifier-${index}-${line}`">{{ line }}</span>
@@ -7525,7 +7527,13 @@ button.buff-row-toggle:focus-visible {
 }
 
 .rule-coverage-control :deep(.n-input-number) {
-  width: 104px;
+  width: 96px;
+}
+
+.rule-coverage-unit {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .runtime-grid {

@@ -4,70 +4,19 @@ import { NCheckbox, NInput, NModal, NScrollbar, type ScrollbarInst } from "naive
 import { ArrowLeftRight, Check, Search } from "lucide-vue-next"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import { thumbnailForAgent } from "@/utils/assets"
-import { attributeLabel, entityMetaText, entitySearchText, labelOf, rarityLabelText, specialtyLabel } from "@/utils/format"
+import {
+  agentSearchHaystack,
+  attributeDotColor,
+  buildAttributeFilterOptions,
+  buildSpecialtyFilterOptions,
+  filterAttributeForAgent,
+  shortAttributeLabel,
+  SPECIALTY_ORDER,
+} from "@/utils/agentTaxonomy"
+import { attributeLabel, entityMetaText, labelOf, rarityLabelText, specialtyLabel } from "@/utils/format"
 
 const RECENT_AGENTS_STORAGE_KEY = "zzz-calculator.webapp.recentAgents.v1"
 const MAX_RECENT_AGENTS = 5
-
-const AGENT_SEARCH_ALIASES: Record<string, string> = {
-  sunbringer: "wanzhou wz 挽昼",
-  ellen_joe: "ailian al 艾莲 鲨鱼妹",
-  hoshimi_miyabi: "xingjianya xjy ya 星见雅 雅",
-  ye_shunguang: "yeshunguang ysg 叶瞬光",
-  yixuan: "yixuan yx 仪玄",
-  alice_thymefield: "ailisi als 爱丽丝",
-  aria: "airui ar 爱芮",
-  remielle_dan: "leimi'erdan leimierdan lmed dan 蕾米埃尔 丹",
-  sigrid: "xigelide xgld 希格莉德",
-  soldier_11: "11hao shiyihao 11 11号 十一号",
-  vivian: "weiweian wwa 薇薇安",
-  claret: "kelalei kll 克拉蕾",
-  pyrois: "peiluoyisi plys 佩洛伊斯",
-  velina: "weilinna wln 维琳娜",
-  jane_doe: "jiandu jd jian 简 简杜",
-  nangongyu: "nangongyu ngy 南宫羽",
-  fioni: "feiouni fon 菲欧妮",
-  evelyn_chevalier: "yifulin yfl 伊芙琳",
-  severian_lowell: "saiweilian swl 赛维里安",
-  burnice_white: "bonisi bns 柏妮思",
-  promeia: "puluomiya plmy 普罗米娅",
-  tsukishiro_yanagi: "yuechengliu ycl liu 月城柳 柳",
-  anby_demara: "anbi ab 安比",
-  nekomata: "maoyou my 猫又",
-  asaba_harumasa: "qianyuyouzhen qyyz youzhen 浅羽悠真 悠真",
-}
-
-const SPECIALTY_ORDER = ["attack", "anomaly", "rupture", "armorer", "stun", "support", "defense"]
-const ATTRIBUTE_ORDER = ["fire", "ice", "electric", "ether", "physical", "wind", "lumiflux"]
-
-// 仅用于筛选与搜索，角色卡片和伤害计算仍使用原始属性。
-const ATTRIBUTE_GROUPS = new Map([
-  ["frost", "ice"],
-  ["xuanmo", "ether"],
-  ["honed_edge", "physical"],
-])
-
-function filterAttribute(item: any): string {
-  const value = String(item?.attribute ?? "").trim()
-  return ATTRIBUTE_GROUPS.get(value) ?? value
-}
-
-function shortAttribute(value: string): string {
-  return attributeLabel(value).replace(/属性$/, "")
-}
-
-const ATTRIBUTE_COLORS: Record<string, string> = {
-  fire: "#f97316",
-  ice: "#38bdf8",
-  frost: "#60a5fa",
-  electric: "#eab308",
-  ether: "#c084fc",
-  physical: "#94a3b8",
-  wind: "#34d399",
-  honed_edge: "#fb7185",
-  xuanmo: "#a78bfa",
-  lumiflux: "#facc15",
-}
 
 const props = withDefaults(defineProps<{
   items: any[]
@@ -119,49 +68,16 @@ const importedIdSet = computed(() => new Set((props.importedAgentIds ?? []).map(
 
 const selectedItem = computed(() => props.items.find(item => item.id === props.value) ?? null)
 
-const availableAttributes = computed(() => {
-  const present = new Set<string>()
-  for (const item of props.items) {
-    const attr = filterAttribute(item)
-    if (attr) present.add(attr)
-  }
-  const ordered = [
-    ...ATTRIBUTE_ORDER.filter(attr => present.has(attr)),
-    ...[...present].filter(attr => !ATTRIBUTE_ORDER.includes(attr)),
-  ]
-  return ordered.map(value => ({
-    value,
-    label: shortAttribute(value),
-    icon: ATTRIBUTE_ORDER.includes(value) ? `/assets/agent-filters/${value}.png` : "",
-  }))
-})
+const availableAttributes = computed(() =>
+  buildAttributeFilterOptions(props.items.map(item => item?.attribute)),
+)
 
-const availableSpecialties = computed(() => {
-  const present = new Set<string>()
-  let hasEmpty = false
-  for (const item of props.items) {
-    const spec = String(item?.specialty ?? "").trim()
-    if (spec) present.add(spec)
-    else hasEmpty = true
-  }
-  const ordered = [
-    ...SPECIALTY_ORDER.filter(spec => present.has(spec)),
-    ...[...present].filter(spec => !SPECIALTY_ORDER.includes(spec)),
-  ]
-  const list = ordered.map(value => ({
-    value,
-    label: specialtyLabel(value),
-    icon: SPECIALTY_ORDER.includes(value) ? `/assets/agent-filters/${value}.png` : "",
-  }))
-  if (hasEmpty) list.push({ value: "__other__", label: "其他", icon: "" })
-  return list
-})
+const availableSpecialties = computed(() =>
+  buildSpecialtyFilterOptions(props.items.map(item => item?.specialty), SPECIALTY_ORDER, true),
+)
 
 function searchHaystack(item: any): string {
-  const alias = AGENT_SEARCH_ALIASES[String(item?.id ?? "")] ?? ""
-  const group = filterAttribute(item)
-  const groupAlias = group && group !== item?.attribute ? `${group} ${attributeLabel(group)}` : ""
-  return `${entitySearchText(item)} ${alias} ${groupAlias}`.toLocaleLowerCase()
+  return agentSearchHaystack(item)
 }
 
 const hasActiveFilters = computed(() => Boolean(
@@ -173,7 +89,7 @@ const filteredItems = computed(() => {
   const tokens = needle ? needle.split(/\s+/u).filter(Boolean) : []
   return props.items.filter(item => {
     if (importedOnly.value && !importedIdSet.value.has(String(item.id))) return false
-    if (selectedAttribute.value && filterAttribute(item) !== selectedAttribute.value) return false
+    if (selectedAttribute.value && filterAttributeForAgent(item) !== selectedAttribute.value) return false
     if (selectedSpecialty.value) {
       const spec = String(item?.specialty ?? "").trim()
       if (selectedSpecialty.value === "__other__") {
@@ -200,10 +116,6 @@ const importedVisibleCount = computed(() =>
   props.items.filter(item => importedIdSet.value.has(String(item.id))).length,
 )
 
-function attributeDotColor(item: any): string {
-  return ATTRIBUTE_COLORS[String(item?.attribute ?? "").trim()] ?? "var(--app-muted)"
-}
-
 function triggerMetaParts(item: any): string[] {
   return [
     item?.attribute ? attributeLabel(item.attribute) : "",
@@ -214,7 +126,7 @@ function triggerMetaParts(item: any): string[] {
 
 function cardMetaText(item: any): string {
   const parts = [
-    item?.attribute ? shortAttribute(item.attribute) : "",
+    item?.attribute ? shortAttributeLabel(item.attribute) : "",
     item?.specialty ? specialtyLabel(item.specialty) : "",
   ].filter(Boolean)
   return parts.join(" · ") || entityMetaText(item)

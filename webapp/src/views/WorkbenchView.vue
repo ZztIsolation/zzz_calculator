@@ -3822,8 +3822,8 @@ function formatPercentValue(value: any) {
   border-radius: 10px;
   border: 1px solid transparent;
   font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: 650;
+  letter-spacing: 0.02em;
   transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, transform 0.14s ease;
 }
 

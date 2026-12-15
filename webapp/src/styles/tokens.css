@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  font-family: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   /* 跨平台等宽数字字体栈：避免仅依赖 Windows Bahnschrift，且不对正文字形做 skew */
@@ -61,15 +61,15 @@
   --app-sum-val: #1d3ec7;
   --app-sum-badge-bg: #ffffff;
   --app-sum-badge-ink: #2042d4;
-  --app-cta-ready-bg: #3158f8;
-  --app-cta-ready-hover: #294ee8;
-  --app-cta-ready-border: rgba(255, 255, 255, 0.2);
+  --app-cta-ready-bg: #2447e5;
+  --app-cta-ready-hover: #1d3dd1;
+  --app-cta-ready-border: #1b38c4;
   --app-cta-ready-ink: #ffffff;
-  --app-cta-ready-icon: rgba(255, 255, 255, 0.95);
-  --app-cta-ready-sheen: linear-gradient(135deg, #2a83ff 0%, #3158f8 56%, #5046e5 100%);
-  --app-cta-ready-hover-sheen: linear-gradient(135deg, #3b8eff 0%, #3a62ff 56%, #5b52f0 100%);
-  --app-cta-ready-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 0 0 3px rgba(49, 88, 248, 0.11), 0 6px 16px -4px rgba(49, 88, 248, 0.40);
-  --app-cta-ready-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 0 0 3px rgba(49, 88, 248, 0.16), 0 8px 20px -4px rgba(49, 88, 248, 0.48);
+  --app-cta-ready-icon: rgba(255, 255, 255, 0.94);
+  --app-cta-ready-sheen: linear-gradient(180deg, #2e52f0 0%, #2447e5 100%);
+  --app-cta-ready-hover-sheen: linear-gradient(180deg, #2547e5 0%, #1c3bd0 100%);
+  --app-cta-ready-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 6px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.08);
+  --app-cta-ready-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(15, 23, 42, 0.18), 0 2px 4px rgba(15, 23, 42, 0.10);
   --app-cta-wait-bg: #f4f6fb;
   --app-cta-wait-ink: #343d52;
   --app-cta-wait-border: #c4ccdc;
@@ -101,7 +101,7 @@
   /* 形状、阴影与焦点 */
   --app-focus-ring: 3px solid rgba(36, 71, 229, 0.36);
   --app-radius: 12px;
-  --app-radius-sm: 6px;
+  --app-radius-sm: 8px;
   --app-shadow: 0 10px 30px rgba(15, 23, 42, 0.09);
   --app-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.03);
   /* 顶栏高度：布局与吸顶逻辑统一引用，避免魔法数字散落。 */
@@ -170,8 +170,8 @@
     --app-cta-ready-icon: #15171c;
     --app-cta-ready-sheen: none;
     --app-cta-ready-hover-sheen: none;
-    --app-cta-ready-shadow: 0 3px 10px rgba(227, 251, 64, 0.16);
-    --app-cta-ready-hover-shadow: 0 5px 14px rgba(227, 251, 64, 0.24);
+    --app-cta-ready-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 2px 8px rgba(0, 0, 0, 0.36);
+    --app-cta-ready-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px rgba(0, 0, 0, 0.44);
     --app-cta-wait-bg: #23262d;
     --app-cta-wait-ink: #d4d8e2;
     --app-cta-wait-border: #4a505e;
@@ -263,8 +263,8 @@
   --app-cta-ready-icon: #15171c;
   --app-cta-ready-sheen: none;
   --app-cta-ready-hover-sheen: none;
-  --app-cta-ready-shadow: 0 3px 10px rgba(227, 251, 64, 0.16);
-  --app-cta-ready-hover-shadow: 0 5px 14px rgba(227, 251, 64, 0.24);
+  --app-cta-ready-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 2px 8px rgba(0, 0, 0, 0.36);
+  --app-cta-ready-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px rgba(0, 0, 0, 0.44);
   --app-cta-wait-bg: #23262d;
   --app-cta-wait-ink: #d4d8e2;
   --app-cta-wait-border: #4a505e;
@@ -386,7 +386,11 @@ textarea {
   color: var(--app-faint);
 }
 
-.num {
+.num,
+.data-table td.num,
+.metric dd.num,
+.n-input-number input,
+.substat-roll-result {
   font-variant-numeric: tabular-nums;
 }
 

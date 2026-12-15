@@ -1,8 +1,15 @@
 import type { GlobalThemeOverrides } from "naive-ui"
 
 const commonShape = {
-  borderRadius: "6px",
-  fontFamily: "system-ui, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif",
+  borderRadius: "8px",
+  fontFamily: "\"Inter\", \"HarmonyOS Sans SC\", \"MiSans\", \"PingFang SC\", \"Segoe UI\", \"Microsoft YaHei\", system-ui, sans-serif",
+}
+const buttonShape = {
+  borderRadiusTiny: "6px",
+  borderRadiusSmall: "7px",
+  borderRadiusMedium: "8px",
+  borderRadiusLarge: "10px",
+  fontWeight: "600",
 }
 const cardShape = { borderRadius: "12px" }
 const alertShape = { borderRadius: "8px", padding: "10px 12px", titleFontWeight: "700" }
@@ -25,6 +32,28 @@ export const lightThemeOverrides: GlobalThemeOverrides = {
     textColor3: "#556077",
   },
   Card: cardShape,
+  Button: {
+    ...buttonShape,
+    textColorPrimary: "#ffffff",
+    textColorHoverPrimary: "#ffffff",
+    textColorPressedPrimary: "#ffffff",
+    textColorFocusPrimary: "#ffffff",
+    colorPrimary: "#2447e5",
+    colorHoverPrimary: "#1d3dd1",
+    colorPressedPrimary: "#1631b3",
+    colorFocusPrimary: "#1d3dd1",
+    borderPrimary: "1px solid #1b38c4",
+    borderHoverPrimary: "1px solid #1732b0",
+    borderPressedPrimary: "1px solid #132a96",
+    borderFocusPrimary: "1px solid #1732b0",
+    border: "1px solid #c4ccdc",
+    borderHover: "1px solid #2447e5",
+    borderPressed: "1px solid #1631b3",
+    borderFocus: "1px solid #2447e5",
+    textColorHover: "#2042d4",
+    textColorPressed: "#1631b3",
+    textColorFocus: "#2042d4",
+  },
   Radio: {
     boxShadow: "inset 0 0 0 2px #828ea6",
     boxShadowHover: "inset 0 0 0 2px #2447e5",
@@ -131,6 +160,7 @@ export const darkThemeOverrides: GlobalThemeOverrides = {
     boxShadowFocus: "0 0 0 3px rgba(227, 251, 64, 0.22)",
   },
   Button: {
+    ...buttonShape,
     // 深色主色为电光黄，主按钮及焦点态文字必须为石墨深色以保证 >13:1 对比度
     textColorPrimary: "#15171c",
     textColorHoverPrimary: "#15171c",
