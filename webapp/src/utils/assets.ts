@@ -1,6 +1,6 @@
 import thumbnailManifest from "@/generated/thumbnail-manifest.json"
 
-export const fallbackIcon = "/assets/drive-discs/empty-5ad1cbe3.svg"
+export const fallbackIcon = "/assets/drive-discs/empty-e2b6d25d.svg"
 
 const thumbnailPaths: Record<string, string> = thumbnailManifest
 

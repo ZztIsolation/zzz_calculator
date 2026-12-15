@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { cleanStoredReactiveEvent, isWindAgent as hasWindAttribute, WIND_TURBULENCE_NOTICE } from "@core/anomalySettlement.js"
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
-import { NButton, NInput, NInputNumber, NModal, NRadioButton, NRadioGroup, NScrollbar, NSelect, NSwitch, NTag } from "naive-ui"
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, ChevronRight, Copy, Info, Lock, MoreHorizontal, Pencil, Plus, RefreshCcw, Trash2, X } from "lucide-vue-next"
-import SkillCatalogPanel from "@/components/SkillCatalogPanel.vue"
+import { cleanStoredReactiveEvent, isWindAgent as hasWindAttribute } from "@core/anomalySettlement.js"
+import { computed, nextTick, onBeforeUnmount, reactive, ref, toRef, watch } from "vue"
+import { NButton, NModal } from "naive-ui"
 import type { SkillCatalogPickPayload } from "@/components/SkillCatalogPanel.vue"
 import EnemyTargetConfigPanel from "@/components/EnemyTargetConfigPanel.vue"
-import LuminescenceEventEditor from "@/components/LuminescenceEventEditor.vue"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
 import {
   defaultDamageConfig,
@@ -22,16 +19,13 @@ import {
   damageEventKindLabel,
   damageEventNeedsSkillMultiplier,
   damageEventSubjectLabel,
-  damageSkillRefPathLabel,
   disorderEffectLabel,
   formatPercent,
   labelOf,
   textOf,
   skillCategoryLabel,
-  skillRowLabel,
 } from "@/utils/format"
 import {
-  damageSkillRowsWithGeneratedTotals,
   defaultSkillLevel,
   normalizeSkillLevel,
   skillRowValue,
@@ -40,22 +34,21 @@ import { damageModifierAppliesTo, isTeamAnomalyDamageModifier, resolveAnomalyCri
 import {
   calculationSkillGroups,
   defaultSkillGroupReferenceEvent,
-  hasCalculationSkillGroups,
   normalizeSkillGroupReferenceEvent,
   skillGroupById,
   skillGroupCountLimits,
 } from "@core/calculationSkillGroups.js"
 import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.js"
 import {
-    disorderBaseMultiplier,
-    disorderElapsedStepSeconds,
-    disorderMultiplierScale,
-    normalizeElapsedSeconds,
-    normalizeDamageScale,
-    resolveDamageEventMultiplier,
-    resolvePolarizedDisorderSkillRef,
-    turbulenceBaseMultiplier,
-    turbulenceElapsedStepSeconds,
+  disorderBaseMultiplier,
+  disorderElapsedStepSeconds,
+  disorderMultiplierScale,
+  normalizeElapsedSeconds,
+  normalizeDamageScale,
+  resolveDamageEventMultiplier,
+  resolvePolarizedDisorderSkillRef,
+  turbulenceBaseMultiplier,
+  turbulenceElapsedStepSeconds,
 } from "@core/damageEventMultipliers.js"
 import { damageElementForAgent } from "@core/shared-combat.js"
 import { corePassiveScalingRow } from "@core/corePassiveScaling.js"
@@ -72,7 +65,47 @@ import {
   VELINA_RELEASE_SOURCES,
 } from "@core/anomalyRelease.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
-import { defaultTurbulenceEffectId, normalizeTurbulenceEditorEvent, turbulenceConfigurationWarning, turbulenceEffectLabel, turbulenceEffectsFor, turbulenceSourceOptions } from "@/utils/turbulence"
+import {
+  defaultTurbulenceEffectId,
+  normalizeTurbulenceEditorEvent,
+  turbulenceConfigurationWarning,
+  turbulenceEffectLabel,
+  turbulenceEffectsFor,
+  turbulenceSourceOptions,
+} from "@/utils/turbulence"
+import CustomRotationWorkbenchPanel from "@/components/workbench/calculation/CustomRotationWorkbenchPanel.vue"
+import NonCustomCalculationPanel from "@/components/workbench/calculation/NonCustomCalculationPanel.vue"
+import CalculationFloatingMenus from "@/components/workbench/calculation/CalculationFloatingMenus.vue"
+import {
+  ATTRIBUTE_EFFECT_BY_ELEMENT,
+  type CalculationConfigPanelContext,
+  DISORDER_EFFECT_BY_ELEMENT,
+  type SettlementOption,
+  aggregateModifierSources,
+  computePopoverPosition,
+  conciseSkillRowLabel,
+  critOptionsForEvent,
+  eventCount,
+  eventStunValue,
+  explicitNonNegativeMultiplier,
+  formatDisorderMultiplier,
+  formatDisorderSeconds,
+  isComplexDefaultEvent,
+  isDirectSkillEvent,
+  luminescenceFieldsToClear,
+  normalizeEventCountRange,
+  normalizedCountForRange,
+  optionLabel,
+  releaseTraceNode,
+  selectedAnomalyEffectId,
+  selectedDisorderEffectId,
+  selectedTurbulenceEffectId,
+  skillGroupEventCount,
+  skillGroupLabel,
+  skillGroupStunSummary,
+  skillRows,
+  stripLegacySharpFields,
+} from "@/components/workbench/calculation/calculationConfigHelpers"
 
 const props = defineProps<{
   show: boolean
@@ -135,6 +168,16 @@ const presetBtnRef = ref<HTMLElement | null>(null)
 const modalBodyWidth = ref(1180)
 const viewportHeight = ref(typeof window !== "undefined" ? window.innerHeight : 900)
 let bodyResizeObserver: ResizeObserver | null = null
+
+function setAnomalyBtnRef(el: any) {
+  anomalyBtnRef.value = el as HTMLElement | null
+}
+function setPresetBtnRef(el: any) {
+  presetBtnRef.value = el as HTMLElement | null
+}
+function setSkillCatalogRef(el: any) {
+  skillCatalogRef.value = el
+}
 
 const canSideBySide = computed(() => modalBodyWidth.value >= 1012 && viewportHeight.value > 620)
 const isSinglePaneRightActive = computed(() =>
@@ -299,6 +342,7 @@ function confirmChangeBoss() {
   pendingConfirmAction.value = ""
   emit("change-boss")
 }
+
 const isAdminDefaultMode = computed(() => draft.value.mode === "adminDefault")
 const canEditEventStructure = computed(() => draft.value.mode === "custom")
 const isCustomRotationWorkbench = computed(() =>
@@ -308,9 +352,6 @@ const canUseSheerDamage = computed(() => isRuptureAgent(props.agent))
 const canUseSharpDamage = computed(() => isArmorerAgent(props.agent))
 const primarySkillEventKind = computed(() =>
   canUseSharpDamage.value ? "sharp" : canUseSheerDamage.value ? "sheer" : "direct",
-)
-const primarySkillButtonLabel = computed(() =>
-  canUseSharpDamage.value ? "添加技能（锐化）" : canUseSheerDamage.value ? "添加技能（贯穿）" : "添加技能",
 )
 const canUseAdminDefault = computed(() => hasAdminDefaultCalculation(props.agent, props.cinemaLevel ?? 0, props.potentialLevel ?? 0))
 const adminCalculationConfig = computed(() => resolveDefaultCalculationConfig(
@@ -348,17 +389,7 @@ const calculationModeOptions = computed(() => [
   { label: "异常伤害", detail: anomalyModeSubtitle.value, value: "anomaly" },
   { label: "自定义循环", detail: "自由组合技能与异常", value: "custom" },
 ].filter((option): option is { label: string, detail: string, value: string, disabled?: boolean } => Boolean(option)))
-const critModeOptions = [
-  { label: "期望", value: "expected" },
-  { label: "暴击", value: "crit" },
-  { label: "非暴击", value: "nonCrit" },
-]
-const sharpCritModeOptions = [
-  { label: "期望", value: "expected" },
-  { label: "不触发锐暴", value: "nonCrit" },
-  { label: "一次锐暴", value: "sharpCrit" },
-  { label: "二次锐暴", value: "lacerationCrit" },
-]
+
 const releaseProfiles = computed(() => anomalyReleaseProfiles(props.agent, props.cinemaLevel ?? 0))
 const supportsRelease = computed(() => releaseProfiles.value.length > 0)
 const supportsLuminescence = computed(() => props.agent?.id === "remielle_dan" || props.agent?.luminescenceModel?.status === "implemented")
@@ -374,7 +405,6 @@ const velinaReleaseSourceOptions = computed(() => VELINA_RELEASE_SOURCES.map(sou
   label: source.label,
   value: source.value,
 })))
-type SettlementOption = { label: string, value: string, disabled?: boolean, title?: string }
 const anomalySettlementOptions = computed<SettlementOption[]>(() => {
   const options: Array<SettlementOption | null> = [
     { label: "属性异常", value: "attribute" },
@@ -385,14 +415,6 @@ const anomalySettlementOptions = computed<SettlementOption[]>(() => {
   ]
   return options.filter((item): item is SettlementOption => item !== null)
 })
-const disorderTypeOptions = [
-  { label: "普通紊乱", value: "normal" },
-  { label: "极性紊乱", value: "polarized" },
-]
-const anomalyVariantOptions = [
-  { label: "普通异常", value: "normal" },
-  { label: "极性强击", value: "polarizedAssault" },
-]
 
 function eventForMode(mode: string) {
   if (mode === "sheer") return newEvent("sheer")
@@ -485,9 +507,9 @@ watch([() => props.skillCatalog, () => props.skillLevels, () => props.potentialL
 const anomalyOptions = computed(() => (props.meta?.anomalyEffects ?? [])
   .filter((effect: any) => effect.settlementType === "attribute")
   .map((effect: any) => ({
-  label: anomalyEffectLabel(effect.id, props.meta),
-  value: effect.id,
-})))
+    label: anomalyEffectLabel(effect.id, props.meta),
+    value: effect.id,
+  })))
 
 const disorderOptions = computed(() => (props.meta?.disorderEffects ?? []).map((effect: any) => ({
   label: disorderEffectLabel(effect.id, props.meta),
@@ -511,9 +533,9 @@ const releaseSourceOptions = computed(() => (props.meta?.agents ?? []).map((agen
 const selectedEvent = computed(() => (draft.value.events ?? []).find((event: any) => event.id === draft.value.selectedEventId) ?? draft.value.events?.[0])
 const skillCategories = computed(() => props.skillCatalog?.categories ?? [])
 const skillCategoryOptions = computed(() => skillCategories.value.map((category: any) => ({
-    label: skillCategoryLabel(category.id, category),
-    value: category.id,
-  })))
+  label: skillCategoryLabel(category.id, category),
+  value: category.id,
+})))
 
 function luminescencePreviewEvent(event: any) {
   return {
@@ -547,16 +569,6 @@ function luminescenceDamageMultipliersFromEffects(event: any) {
   }
 }
 
-function explicitNonNegativeMultiplier(raw: unknown) {
-  if (raw !== undefined && raw !== null && raw !== "") {
-    const explicit = Number(raw)
-    if (Number.isFinite(explicit) && explicit >= 0) {
-      return explicit
-    }
-  }
-  return null
-}
-
 const luminescencePreviewMultipliers = computed(() => {
   const derived = luminescenceDamageMultipliersFromEffects(selectedEvent.value)
   return {
@@ -566,18 +578,6 @@ const luminescencePreviewMultipliers = computed(() => {
       ?? derived.teamAnomalyDamageMultiplier,
   }
 })
-
-function conciseSkillRowLabel(row: any): string {
-  const raw = skillRowLabel(row).trim()
-  if (!raw || raw === "伤害倍率") return ""
-  return raw.replace(/伤害倍率$/, "") || raw
-}
-
-function hasMultipleSkillRows(event: any): boolean {
-  const selection = selectedSkillSelection(event)
-  if (!selection) return false
-  return skillRows(selection.category, selection.move).length > 1
-}
 
 function conciseDirectSkillLabel(event: any): string {
   const displayEvent = eventWithSkillSelection(event)
@@ -672,22 +672,6 @@ function eventCategoryCellLabel(event: any): string {
   return damageEventKindLabel(event)
 }
 
-function skillGroupStunSummary(group: any): { state: "stunned" | "nonStunned" | "mixed", defaultStunned: boolean, label: string } {
-  const children = Array.isArray(group?.events) ? group.events : []
-  if (!children.length) {
-    return { state: "stunned", defaultStunned: true, label: "失衡" }
-  }
-  const allNonStunned = children.every((item: any) => item?.stunned === false)
-  if (allNonStunned) {
-    return { state: "nonStunned", defaultStunned: false, label: "非失衡" }
-  }
-  const allStunned = children.every((item: any) => item?.stunned !== false)
-  if (allStunned) {
-    return { state: "stunned", defaultStunned: true, label: "失衡" }
-  }
-  return { state: "mixed", defaultStunned: true, label: "默认失衡" }
-}
-
 const customAnomalyAddOptions = computed(() => [
   { value: "attribute", label: "属性异常", desc: `触发 ${anomalyEffectLabel(defaultAgentEffectId("attribute"), props.meta) || "属性异常"} 伤害` },
   !isWindAgent.value ? { value: "disorder", label: "紊乱结算", desc: "结算残留异常的普通/极性紊乱" } : null,
@@ -695,6 +679,7 @@ const customAnomalyAddOptions = computed(() => [
   supportsRelease.value ? { value: "release", label: "异放", desc: "额外结算角色专属异放伤害" } : null,
 ].filter((item): item is { value: string, label: string, desc: string } => Boolean(item)))
 
+const isSingleEventEditMode = computed(() => !isAdminDefaultMode.value && !canEditEventStructure.value)
 const isSingleSkillCatalogMode = computed(() =>
   isSingleEventEditMode.value
   && isDirectSkillEvent(selectedEvent.value)
@@ -708,13 +693,7 @@ function eventCritCellLabel(event: any): string {
   return "—"
 }
 
-function isComplexDefaultEvent(event: any): boolean {
-  if (!event || isLuminescenceSettlement(event)) return false
-  return event.kind === "anomaly" || event.kind === "disorder" || event.kind === "skillGroup"
-}
-
 const selectedDefaultHasExtraDetail = computed(() => isComplexDefaultEvent(selectedEvent.value))
-const isSingleEventEditMode = computed(() => !isAdminDefaultMode.value && !canEditEventStructure.value)
 
 function releaseEffect(event: any) {
   const effectId = String(event?.anomalyEffect ?? "")
@@ -805,24 +784,6 @@ function updateReleaseProfile(profileId: string) {
   }, { clearLabel: true })
 }
 
-function releaseTraceNode(trace: any, predicate: (value: any) => boolean): any | null {
-  if (!trace) return null
-  if (predicate(trace)) return trace
-  for (const child of trace.children ?? []) {
-    const match = releaseTraceNode(child, predicate)
-    if (match) return match
-  }
-  return null
-}
-
-function formatReleaseValue(value: unknown) {
-  const numeric = Number(value)
-  if (!Number.isFinite(numeric)) return "-"
-  return numeric.toLocaleString("zh-CN", { maximumFractionDigits: 6, useGrouping: false })
-}
-
-const ARIA_RELEASE_CORE_DESCRIPTION = "爱芮的第三段[普通攻击：绝对音准]重击命中处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态的目标时，触发一次[异放]：额外结算一次属性异常伤害，相对于原属性异常伤害的比例为每10点初始异常掌控27.5%/14.3%/35.7%/2.5%/3.6%，当目标处于失衡状态下时，该伤害比例额外提升50%。"
-
 const selectedReleaseBreakdown = computed(() => releaseBreakdown(selectedEvent.value))
 
 function eventMultiplier(event: any) {
@@ -843,37 +804,12 @@ function eventMultiplierText(event: any) {
   return multiplier === null ? "-" : formatPercent(multiplier, 3)
 }
 
-function skillGroupLabel(group: any) {
-  return labelOf(group) || group?.id || "技能组"
-}
-
-function skillGroupEventCount(group: any) {
-  return Array.isArray(group?.events) ? group.events.length : 0
-}
-
 function selectedSkillGroup(event: any = selectedEvent.value) {
   return skillGroupById(props.agent, event?.skillGroupId)
 }
 
 function skillGroupChildEvents(group: any = selectedSkillGroup()) {
   return Array.isArray(group?.events) ? group.events : []
-}
-
-function eventCount(event: any) {
-  const count = Number(event?.count ?? 1)
-  return Number.isFinite(count) ? count : 1
-}
-
-function eventStunLabel(event: any) {
-  return event?.stunned === false ? "未失衡" : "失衡"
-}
-
-function eventStunValue(event: any) {
-  return event?.stunned !== false
-}
-
-function critOptionsForEvent(event: any) {
-  return event?.kind === "sharp" ? sharpCritModeOptions : critModeOptions
 }
 
 function anomalyCritPreviewEvent(event: any) {
@@ -937,28 +873,6 @@ function selectedEventCountLimits(event: any = selectedEvent.value) {
   return { ...skillGroupCountLimits(selectedSkillGroup(event) ?? {}), max: null }
 }
 
-function normalizeEventCountRange(value: any) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null
-  const min = Number.isFinite(Number(value.min)) ? Number(value.min) : 0
-  const requestedMax = Number(value.max)
-  const max = Number.isFinite(requestedMax) ? Math.max(min, requestedMax) : null
-  const requestedDefault = Number(value.default)
-  const fallbackDefault = Number.isFinite(requestedDefault) ? requestedDefault : min
-  return {
-    min,
-    max,
-    default: Math.max(min, max === null ? fallbackDefault : Math.min(max, fallbackDefault)),
-  }
-}
-
-function normalizedCountForRange(value: unknown, range: any) {
-  const numeric = Number(value)
-  const fallback = range?.default ?? 1
-  const count = Number.isFinite(numeric) ? numeric : fallback
-  if (!range) return Math.max(0, count)
-  return Math.max(range.min, range.max === null ? count : Math.min(range.max, count))
-}
-
 function normalizeSkillGroupEvent(event: any, index = 0) {
   return normalizeSkillGroupReferenceEvent(event, props.agent, index)
 }
@@ -986,14 +900,6 @@ function selectEvent(eventId: string) {
 
 function isEventActive(event: any) {
   return selectedEvent.value?.id === event?.id
-}
-
-function skillRows(category: any, move: any) {
-  return damageSkillRowsWithGeneratedTotals(category ?? {}, move ?? {})
-}
-
-function isDirectSkillEvent(event: any) {
-  return event?.kind === "direct" || event?.kind === "sheer" || event?.kind === "sharp"
 }
 
 function firstCategoryWithDamageRows() {
@@ -1043,18 +949,6 @@ function skillSelection(categoryId?: string, moveId?: string, rowId?: string) {
 
 function selectedSkillSelection(event: any) {
   return skillSelection(event?.skillRef?.categoryId, event?.skillRef?.moveId, event?.skillRef?.rowId)
-}
-
-function stripLegacySharpFields(event: any) {
-  if (event?.kind !== "sharp") return event
-  const {
-    sharpProfileId: _sharpProfileId,
-    sharpComponent: _sharpComponent,
-    maimTrigger: _maimTrigger,
-    sharpScenario: _sharpScenario,
-    ...cleanEvent
-  } = event
-  return cleanEvent
 }
 
 function eventWithSkillSelection(event: any) {
@@ -1116,14 +1010,6 @@ function matchingDisorderModifiers(event: any, effect: any, kind: string) {
   }).filter((modifier: any) => Number.isFinite(modifier.value) && Math.abs(modifier.value) > 1e-9)
 }
 
-function aggregateModifierSources(modifiers: Array<{ sourceLabel: string, value: number }>) {
-  const totals = new Map<string, number>()
-  for (const modifier of modifiers) {
-    totals.set(modifier.sourceLabel, (totals.get(modifier.sourceLabel) ?? 0) + modifier.value)
-  }
-  return [...totals].map(([sourceLabel, value]) => ({ sourceLabel, value }))
-}
-
 function disorderEffectShortLabel(effect: any) {
   return disorderEffectLabel(effect?.id, props.meta).replace(/紊乱(?:（.*）)?$/, "") || "异常"
 }
@@ -1139,11 +1025,6 @@ const polarizedDisorderSkillOptions = computed(() => {
       ref: { agentSkillId: skill.id, categoryId: category.id, moveId: move.id, rowId: row.id },
     }))))
 })
-
-function polarizedDisorderSkillValue(event: any) {
-  const ref = event?.additionalProficiencySkillRef
-  return ref?.categoryId && ref?.moveId && ref?.rowId ? `${ref.categoryId}:${ref.moveId}:${ref.rowId}` : null
-}
 
 function resolvedPolarizedAdditionalFor(event: any) {
   if (!event || event.disorderType !== "polarized") {
@@ -1234,23 +1115,6 @@ const selectedTurbulenceBreakdown = computed(() => selectedEvent.value?.settleme
   ? turbulencePreview(selectedEvent.value)
   : null)
 
-function formatDisorderSeconds(value: unknown) {
-  return Number(value).toFixed(1)
-}
-
-function formatDisorderMultiplier(value: unknown) {
-  return formatPercent(value, 3)
-}
-
-function disorderTickFormula(breakdown: any) {
-  const remaining = formatDisorderSeconds(breakdown.remaining)
-  if (Math.abs(breakdown.tickIntervalSeconds - 1) < 1e-9) {
-    return `floor(T) = floor(${remaining}) = ${breakdown.tickCount} 段`
-  }
-  const interval = formatDisorderSeconds(breakdown.tickIntervalSeconds)
-  return `floor(T / ${interval}) = floor(${remaining} / ${interval}) = ${breakdown.tickCount} 段`
-}
-
 function normalizeEventElapsedSeconds(event: any) {
   if (event?.kind !== "disorder" && event?.settlementType !== "disorder"
     && event?.settlementType !== "turbulence") return event
@@ -1279,29 +1143,8 @@ function selectedCategory(event: any) {
   return selectedSkillSelection(event)?.category ?? null
 }
 
-function selectedMove(event: any) {
-  return selectedSkillSelection(event)?.move ?? null
-}
-
 function selectedRow(event: any) {
   return selectedSkillSelection(event)?.row ?? null
-}
-
-function selectedCategoryId(event: any) {
-  return selectedCategory(event)?.id ?? null
-}
-
-function selectedMoveId(event: any) {
-  return selectedMove(event)?.id ?? null
-}
-
-function selectedRowId(event: any) {
-  return selectedRow(event)?.id ?? null
-}
-
-function optionLabel(options: Array<{ label: string, value: string }>, value: unknown, fallback = "未配置") {
-  const option = options.find(item => String(item.value) === String(value ?? ""))
-  return option?.label || fallback
 }
 
 function selectedSkillCategoryLabel(event: any) {
@@ -1309,52 +1152,8 @@ function selectedSkillCategoryLabel(event: any) {
   return category ? skillCategoryLabel(category.id, category) : "未配置"
 }
 
-function selectedSkillMoveLabel(event: any) {
-  return labelOf(selectedMove(event)) || "未配置"
-}
-
-function selectedSkillRowLabel(event: any) {
-  const row = selectedRow(event)
-  return row ? skillRowLabel(row) : "未配置"
-}
-
 function selectedSkillGroupLabel(event: any) {
   return skillGroupLabel(selectedSkillGroup(event))
-}
-
-function moveOptions(event: any) {
-  const category = selectedCategory(event)
-  return (category?.moves ?? []).map((move: any) => ({
-    label: labelOf(move),
-    value: move.id,
-  }))
-}
-
-function rowOptions(event: any) {
-  const category = selectedCategory(event)
-  const move = selectedMove(event)
-  return skillRows(category, move).map((row: any) => ({
-    label: conciseSkillRowLabel(row) || skillRowLabel(row),
-    value: row.id,
-  }))
-}
-
-function selectedSkillSummary(event: any) {
-  const displayEvent = eventWithSkillSelection(event)
-  return damageSkillRefPathLabel(displayEvent?.skillRef, props.meta, props.skillCatalog)
-    || (Number.isFinite(Number(displayEvent?.skillMultiplier)) ? `手填倍率 ${Number(displayEvent.skillMultiplier)}%` : "未选择技能倍率")
-}
-
-function selectedAnomalyEffectId(event: any) {
-  return String(event?.anomalyEffect ?? "")
-}
-
-function selectedDisorderEffectId(event: any) {
-  return String(event?.anomalyEffect ?? event?.previousAnomalyEffect ?? "")
-}
-
-function selectedTurbulenceEffectId(event: any) {
-  return String(event?.anomalyEffect ?? "")
 }
 
 function turbulenceEffectFor(event: any) {
@@ -1402,23 +1201,6 @@ function turbulencePreviewText(event: any) {
   return preview ? formatPercent(preview.currentMultiplier, 3) : "-"
 }
 
-const ATTRIBUTE_EFFECT_BY_ELEMENT: Record<string, string> = {
-  physical: "assault",
-  fire: "burn",
-  ice: "shatter",
-  electric: "shock",
-  ether: "corruption",
-  wind: "wind_corrosion",
-}
-
-const DISORDER_EFFECT_BY_ELEMENT: Record<string, string> = {
-  physical: "flinch",
-  fire: "burn",
-  ice: "frozen",
-  electric: "shock",
-  ether: "corruption",
-}
-
 function effectOptionsForSettlement(settlementType: string) {
   if (settlementType === "disorder") return disorderOptions.value
   if (settlementType === "turbulence") return turbulenceOptions.value
@@ -1444,27 +1226,6 @@ function defaultAgentEffectId(settlementType: string) {
   return options.some((option: { value: string }) => String(option.value) === preferred)
     ? preferred
     : options[0]?.value ?? fallback
-}
-
-function luminescenceFieldsToClear() {
-  return {
-    teammateAttack: undefined,
-    luminescenceDamageSharePct: undefined,
-    referenceAnomalyProficiency: undefined,
-    referenceLuminescenceDamageMultiplier: undefined,
-    moveRef: undefined,
-    anomalyAgentCount: undefined,
-    additionalAbilityActive: undefined,
-    records: undefined,
-    specialRecordBaseStrength: undefined,
-    m4MultiplierMode: undefined,
-    resistanceMode: undefined,
-    skillLevel: undefined,
-    coreSkillLevel: undefined,
-    cinemaLevel: undefined,
-    danInitialAtk: undefined,
-    danAnomalyProficiency: undefined,
-  }
 }
 
 function normalizeLuminescenceDraftEvent(event: any) {
@@ -1857,25 +1618,6 @@ function setInsertAfterEvent(eventId: string) {
   openAddSkillCatalog()
 }
 
-function computePopoverPosition(triggerEl: HTMLElement | null, panelWidth: number, estimatedHeight = 280) {
-  if (!triggerEl || typeof window === "undefined") {
-    return { top: 120, left: 120, width: panelWidth }
-  }
-  const rect = triggerEl.getBoundingClientRect()
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const clampedWidth = Math.min(panelWidth, Math.max(220, vw - 24))
-  let left = rect.left
-  if (left + clampedWidth > vw - 12) {
-    left = Math.max(12, vw - clampedWidth - 12)
-  }
-  let top = rect.bottom + 6
-  if (top + estimatedHeight > vh - 12 && rect.top - estimatedHeight - 6 > 12) {
-    top = Math.max(12, rect.top - estimatedHeight - 6)
-  }
-  return { top: Math.round(top), left: Math.round(left), width: Math.round(clampedWidth) }
-}
-
 function toggleHeaderMenu(kind: "anomaly" | "preset", triggerEl: HTMLElement | null) {
   rowMenuEventId.value = null
   if (headerMenuOpen.value === kind) {
@@ -2080,7 +1822,6 @@ function applyMode(mode: string, options: { forceForkFromDefault?: boolean } = {
   pendingConfirmAction.value = ""
   closeFloatingMenus()
 
-  // 在同一次弹窗会话内保留每个模式的草稿，避免误切模式导致自定义循环被清空
   if (prevMode && Array.isArray(draft.value.events)) {
     modeDrafts.value = {
       ...modeDrafts.value,
@@ -2256,30 +1997,6 @@ function applySkill(value: any) {
   }, { clearLabel: true })
 }
 
-function updateSkillRef(categoryId: string, moveId?: string, rowId?: string) {
-  const selection = skillSelection(categoryId, moveId, rowId)
-  if (!selection) {
-    return
-  }
-  updateSelectedEvent({
-    skillMultiplier: selection.skillMultiplier,
-    skillRef: selection.skillRef,
-    ...(selection.eventCountRange ? { count: selection.eventCountRange.default } : {}),
-  }, { clearLabel: true })
-}
-
-function updateSkillCategory(categoryId: string) {
-  updateSkillRef(categoryId)
-}
-
-function updateSkillMove(moveId: string) {
-  updateSkillRef(selectedCategoryId(selectedEvent.value) ?? "", moveId)
-}
-
-function updateSkillRow(rowId: string) {
-  updateSkillRef(selectedCategoryId(selectedEvent.value) ?? "", selectedMoveId(selectedEvent.value) ?? "", rowId)
-}
-
 function updateAnomalySettlementType(value: string) {
   releaseSnapshotError.value = ""
   if (isWindAgent.value && ["disorder", "turbulence"].includes(value)) return
@@ -2418,12 +2135,6 @@ function updateReleaseSourceAgent(agentId: string) {
 function refreshReleaseSourceSnapshot() {
   const agentId = String(selectedEvent.value?.anomalySource?.actorRef?.agentId ?? "")
   if (agentId) updateReleaseSourceAgent(agentId)
-}
-
-function releaseSnapshotTime(snapshot: any) {
-  if (!snapshot?.capturedAt) return "当前面板实时读取"
-  const date = new Date(snapshot.capturedAt)
-  return Number.isNaN(date.getTime()) ? "已冻结" : date.toLocaleString("zh-CN", { hour12: false })
 }
 
 function updateDisorderEffect(effectId: string) {
@@ -2574,6 +2285,128 @@ function save() {
   const { target: _target, targetConfig: _targetConfig, ...damageConfig } = normalizedDraft
   void commitSave(damageConfig)
 }
+
+const panelCtx: CalculationConfigPanelContext = reactive({
+  skillCatalog: toRef(props, "skillCatalog"),
+  skillLevels: toRef(props, "skillLevels"),
+  meta: toRef(props, "meta"),
+  agent: toRef(props, "agent"),
+  cinemaLevel: toRef(props, "cinemaLevel"),
+  releaseContext: toRef(props, "releaseContext"),
+  draft,
+  forkNoticeVisible,
+  customRightPane,
+  customEditReturnPane,
+  insertAnchorEventId,
+  insertAnchorIndex,
+  headerMenuOpen,
+  headerMenuPos,
+  expandedPresetIds,
+  rowMenuEventId,
+  rowMenuPos,
+  calcOverlayPortalRef,
+  anomalyBtnRef,
+  presetBtnRef,
+  canSideBySide,
+  isSinglePaneRightActive,
+  customAddSkillLabel,
+  isAdminDefaultMode,
+  isSingleSkillCatalogMode,
+  primarySkillEventKind,
+  adminCalculationConfig,
+  skillGroups,
+  hasSkillGroups,
+  skillGroupOptions,
+  releaseProfiles,
+  releaseSourceLocked,
+  releaseSourceReadOnly,
+  releaseProfileOptions,
+  isVelinaRelease,
+  velinaReleaseSourceOptions,
+  anomalySettlementOptions,
+  releaseSourceOptions,
+  selectedEvent,
+  skillCategoryOptions,
+  luminescencePreviewMultipliers,
+  customAnomalyAddOptions,
+  selectedDefaultHasExtraDetail,
+  selectedReleaseBreakdown,
+  polarizedDisorderSkillOptions,
+  selectedDisorderBreakdown,
+  selectedTurbulenceBreakdown,
+  rotationOverview,
+  eventWarnings,
+  setAnomalyBtnRef,
+  setPresetBtnRef,
+  setSkillCatalogRef,
+  closeFloatingMenus,
+  agentLabel,
+  eventTitle,
+  eventListTitle,
+  customEventDetailMeta,
+  nonDefaultCritTag,
+  eventCategoryCellLabel,
+  eventCritCellLabel,
+  updateReleaseProfile,
+  eventMultiplierText,
+  selectedSkillGroup,
+  skillGroupChildEvents,
+  anomalyCritModeAvailable,
+  skillGroupChildTotalCount,
+  skillGroupChildTitle,
+  selectedEventCountLimits,
+  updateSelectedSkillGroup,
+  selectEvent,
+  isEventActive,
+  disorderElapsedStep,
+  disorderElapsedPrecision,
+  selectedSkillGroupLabel,
+  turbulenceElapsedStep,
+  turbulenceElapsedPrecision,
+  turbulencePreviewText,
+  anomalyOptionsFor,
+  disorderOptionsFor,
+  turbulenceOptionsFor,
+  selectedAnomalyEffectValue,
+  selectedDisorderEffectValue,
+  selectedAnomalyEffectLabel,
+  selectedDisorderEffectLabel,
+  updateTurbulenceEffect,
+  selectedTurbulenceEffectValue,
+  selectedTurbulenceEffectLabel,
+  setEventCountById,
+  stepEventCount,
+  toggleEventStun,
+  updateSelectedEvent,
+  updateSelectedEventCount,
+  addSkillFromCatalog,
+  addAnomalyBySettlement,
+  addPresetSkillGroup,
+  openAddSkillCatalog,
+  openEditEvent,
+  closeCustomRightPane,
+  setInsertAfterEvent,
+  toggleHeaderMenu,
+  togglePresetPreview,
+  toggleRowActionMenu,
+  addEvent,
+  moveEvent,
+  setAllEventsStunned,
+  forkDefaultToCustom,
+  duplicateEvent,
+  removeEvent,
+  warningsForEvent,
+  applySkill,
+  updateAnomalySettlementType,
+  updateReleaseSourceAgent,
+  refreshReleaseSourceSnapshot,
+  updateDisorderEffect,
+  updateDisorderType,
+  updatePolarizedRatioPct,
+  updatePolarizedDisorderSkill,
+  updateAdditionalProficiencyMultiplierPct,
+  updateElapsedSeconds,
+})
 </script>
 
 <template>
@@ -2661,1399 +2494,13 @@ function save() {
         </span>
       </div>
 
-      <!-- ===== 自定义循环（方案 X+：按任务开合的全宽循环表 + 单一等宽右侧面板） ===== -->
-      <div
-        v-if="isCustomRotationWorkbench"
-        class="calc-custom-shell"
-        :class="{
-          'is-side-by-side': customRightPane !== 'closed' && canSideBySide,
-          'is-single-right': isSinglePaneRightActive,
-        }"
-        data-testid="custom-rotation-workbench"
-      >
-        <section
-          v-show="!isSinglePaneRightActive"
-          class="calc-custom-table-pane"
-          data-testid="custom-rotation-table-pane"
-        >
-          <div class="calc-custom-toolbar">
-            <div class="calc-custom-toolbar-left">
-              <h3 class="panel-title">自定义循环</h3>
-              <NTag round size="small">{{ draft.events?.length ?? 0 }} 项</NTag>
-              <span v-if="forkNoticeVisible" class="calc-fork-pill" data-testid="calc-fork-notice">已复制默认方案</span>
-            </div>
-            <div
-              v-if="!(draft.events ?? []).some(isLuminescenceSettlement)"
-              class="calc-custom-toolbar-actions"
-            >
-              <button
-                type="button"
-                class="calc-header-add-btn calc-header-add-btn--primary"
-                :class="{ 'is-open': customRightPane === 'catalog' }"
-                data-testid="custom-add-skill-btn"
-                @click="openAddSkillCatalog"
-              >
-                <Plus :size="13" aria-hidden="true" />
-                <span>{{ customAddSkillLabel }}</span>
-              </button>
-              <button
-                ref="anomalyBtnRef"
-                type="button"
-                class="calc-header-add-btn"
-                :class="{ 'is-open': headerMenuOpen === 'anomaly' }"
-                data-calc-menu-trigger
-                data-testid="custom-add-anomaly-btn"
-                @click="toggleHeaderMenu('anomaly', anomalyBtnRef)"
-              >
-                <span>异常</span>
-                <ChevronDown :size="13" aria-hidden="true" />
-              </button>
-              <button
-                v-if="hasSkillGroups"
-                ref="presetBtnRef"
-                type="button"
-                class="calc-header-add-btn"
-                :class="{ 'is-open': headerMenuOpen === 'preset' }"
-                data-calc-menu-trigger
-                data-testid="custom-add-preset-btn"
-                @click="toggleHeaderMenu('preset', presetBtnRef)"
-              >
-                <span>{{ skillGroups.length === 1 ? `预设：${skillGroupLabel(skillGroups[0])}` : `预设组合 ${skillGroups.length}` }}</span>
-                <ChevronDown :size="13" aria-hidden="true" />
-              </button>
-              <div
-                v-if="(draft.events?.length ?? 0) > 1"
-                class="calc-bulk-stun-actions"
-              >
-                <NButton size="tiny" quaternary data-testid="calc-bulk-stun-on" @click="setAllEventsStunned(true)">全失衡</NButton>
-                <NButton size="tiny" quaternary data-testid="calc-bulk-stun-off" @click="setAllEventsStunned(false)">全非失衡</NButton>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="isVelinaRelease" class="calculation-turbulence-note calc-custom-turbulence-note" data-testid="velina-turbulence-note">
-            {{ WIND_TURBULENCE_NOTICE }}
-          </div>
-
-          <div v-if="draft.events?.length" class="calc-custom-table-head" aria-hidden="true">
-            <span>#</span>
-            <span>招式 / 事件</span>
-            <span class="calc-col-num">倍率</span>
-            <span class="calc-col-center">次数</span>
-            <span class="calc-col-center">失衡</span>
-            <span class="calc-col-right">操作</span>
-          </div>
-
-          <div class="calc-rail-scroll">
-            <NScrollbar class="calc-pane-scrollbar">
-              <div v-if="draft.events?.length" class="calculation-event-list calc-custom-list">
-                <article
-                  v-for="(event, index) in draft.events"
-                  :key="event.id"
-                  :data-event-id="event.id"
-                  class="calculation-event-list-item calc-custom-row"
-                  :class="{
-                    active: customRightPane === 'edit' && isEventActive(event),
-                    'is-anchor': insertAnchorEventId === event.id && customRightPane === 'catalog',
-                    'has-warning': warningsForEvent(event).length > 0,
-                  }"
-                >
-                  <span class="calc-row-idx">#{{ index + 1 }}</span>
-
-                  <button
-                    type="button"
-                    class="calc-row-edit-trigger calculation-event-select"
-                    :data-testid="`custom-event-edit-${index}`"
-                    :title="`${eventListTitle(event)}（点击编辑或更换）`"
-                    @click="openEditEvent(event.id)"
-                  >
-                    <span class="calc-row-title-line">
-                      <strong class="calc-row-name">{{ eventListTitle(event) }}</strong>
-                      <span v-if="nonDefaultCritTag(event)" class="calc-row-crit-tag">{{ nonDefaultCritTag(event) }}</span>
-                      <span
-                        v-if="warningsForEvent(event).length"
-                        class="calc-row-warn-dot"
-                        :title="warningsForEvent(event).join('；')"
-                        aria-label="该项存在待修正参数"
-                      >
-                        <AlertTriangle :size="12" aria-hidden="true" />
-                      </span>
-                      <Pencil :size="11" class="calc-row-edit-icon" aria-hidden="true" />
-                    </span>
-                    <small v-if="customEventDetailMeta(event)" class="calc-row-meta">{{ customEventDetailMeta(event) }}</small>
-                  </button>
-
-                  <span class="calc-row-mult calc-col-num">
-                    {{ event.kind === 'skillGroup' ? `${skillGroupEventCount(selectedSkillGroup(event))} 项` : eventMultiplierText(event) }}
-                  </span>
-
-                  <div class="calc-row-count">
-                    <template v-if="!isLuminescenceSettlement(event)">
-                      <button
-                        type="button"
-                        class="calc-step-btn"
-                        aria-label="减少次数"
-                        :disabled="Number(event.count ?? 1) <= selectedEventCountLimits(event).min"
-                        @click.stop="stepEventCount(event, -1)"
-                      >−</button>
-                      <input
-                        type="number"
-                        class="calc-step-input"
-                        aria-label="事件次数"
-                        :min="selectedEventCountLimits(event).min"
-                        :max="selectedEventCountLimits(event).max ?? undefined"
-                        :step="selectedEventCountLimits(event).step"
-                        :value="eventCount(event)"
-                        @change="setEventCountById(event, ($event.target as HTMLInputElement).value)"
-                        @click.stop
-                      >
-                      <button
-                        type="button"
-                        class="calc-step-btn"
-                        aria-label="增加次数"
-                        :disabled="selectedEventCountLimits(event).max !== null && Number(event.count ?? 1) >= Number(selectedEventCountLimits(event).max)"
-                        @click.stop="stepEventCount(event, 1)"
-                      >+</button>
-                    </template>
-                    <span v-else class="muted">—</span>
-                  </div>
-
-                  <div class="calc-row-stun-cell">
-                    <button
-                      v-if="!isLuminescenceSettlement(event)"
-                      type="button"
-                      class="calc-row-stun"
-                      :class="{ 'is-stunned': eventStunValue(event) }"
-                      :aria-pressed="eventStunValue(event)"
-                      :data-testid="`custom-event-stun-${index}`"
-                      @click.stop="toggleEventStun(event)"
-                    >
-                      {{ eventStunLabel(event) }}
-                    </button>
-                    <span v-else class="muted">—</span>
-                  </div>
-
-                  <div class="calc-row-actions">
-                    <span v-if="(draft.events?.length ?? 0) > 1" class="calc-row-move-btns">
-                      <NButton
-                        circle
-                        quaternary
-                        size="tiny"
-                        :disabled="index === 0"
-                        title="上移目标事件"
-                        aria-label="上移目标事件"
-                        @click.stop="moveEvent(event.id, -1)"
-                      >
-                        <template #icon><ArrowUp :size="13" /></template>
-                      </NButton>
-                      <NButton
-                        circle
-                        quaternary
-                        size="tiny"
-                        :disabled="index === (draft.events?.length ?? 0) - 1"
-                        title="下移目标事件"
-                        aria-label="下移目标事件"
-                        @click.stop="moveEvent(event.id, 1)"
-                      >
-                        <template #icon><ArrowDown :size="13" /></template>
-                      </NButton>
-                    </span>
-                    <NButton
-                      v-if="!isLuminescenceSettlement(event)"
-                      circle
-                      quaternary
-                      size="tiny"
-                      title="复制目标事件"
-                      aria-label="复制目标事件"
-                      @click.stop="duplicateEvent(event.id)"
-                    >
-                      <template #icon><Copy :size="13" /></template>
-                    </NButton>
-                    <NButton
-                      circle
-                      quaternary
-                      size="tiny"
-                      data-calc-menu-trigger
-                      title="更多操作"
-                      aria-label="更多操作"
-                      :data-testid="`custom-event-more-${index}`"
-                      @click.stop="toggleRowActionMenu(event.id, $event)"
-                    >
-                      <template #icon><MoreHorizontal :size="14" /></template>
-                    </NButton>
-                  </div>
-                </article>
-              </div>
-              <div v-else class="calculation-event-empty calc-custom-empty" data-testid="calc-empty-custom-state">
-                <strong>当前循环为空</strong>
-                <p>从右侧招式目录点击添加招式，或点击上方「异常」{{ hasSkillGroups ? '、「预设组合」' : '' }}开始构建。</p>
-                <NButton v-if="customRightPane === 'closed'" size="small" type="primary" @click="openAddSkillCatalog">打开招式目录</NButton>
-              </div>
-            </NScrollbar>
-          </div>
-        </section>
-
-        <!-- 单一等宽右侧面板：目录态 ↔ 编辑态原位切换 -->
-        <aside
-          v-if="customRightPane !== 'closed'"
-          class="calc-custom-side-pane"
-          data-testid="custom-right-pane"
-        >
-          <!-- 右栏状态 A：添加招式目录（v-show 保留搜索、分类与滚动位置） -->
-          <div v-show="customRightPane === 'catalog'" :inert="customRightPane !== 'catalog' || undefined" class="calc-side-inner" data-testid="custom-catalog-pane">
-            <header class="calc-side-head">
-              <div class="calc-side-head-main">
-                <button
-                  v-if="isSinglePaneRightActive && (draft.events?.length ?? 0) > 0"
-                  type="button"
-                  class="calc-side-back-btn"
-                  @click="closeCustomRightPane"
-                >
-                  <ArrowLeft :size="13" aria-hidden="true" />
-                  <span>返回列表 ({{ draft.events?.length ?? 0 }})</span>
-                </button>
-                <strong class="calc-side-title">添加{{ customAddSkillLabel }}</strong>
-                <span v-if="insertAnchorIndex >= 0" class="calc-insert-anchor-pill" data-testid="custom-insert-anchor">
-                  插在第 #{{ insertAnchorIndex + 1 }} 项后
-                  <button type="button" aria-label="改回添加到末尾" @click="insertAnchorEventId = null">×</button>
-                </span>
-                <span v-else class="calc-side-sub">添加到末尾</span>
-              </div>
-              <button
-                v-if="(draft.events?.length ?? 0) > 0 && !isSinglePaneRightActive"
-                type="button"
-                class="calc-side-close-btn"
-                title="收起目录恢复全宽"
-                aria-label="收起招式目录"
-                data-testid="custom-catalog-close-btn"
-                @click="closeCustomRightPane"
-              >
-                <X :size="14" aria-hidden="true" />
-              </button>
-            </header>
-
-            <div class="calc-side-catalog-body">
-              <SkillCatalogPanel
-                v-if="skillCategoryOptions.length"
-                ref="skillCatalogRef"
-                :skill-catalog="skillCatalog"
-                :skill-levels="skillLevels"
-                mode="add"
-                @pick="addSkillFromCatalog"
-              />
-              <div v-else class="calc-catalog-fallback">
-                <p>当前角色暂无技能倍率表，可直接添加一条手填倍率事件后再编辑倍率。</p>
-                <NButton size="small" type="primary" @click="addEvent(primarySkillEventKind)">添加手填倍率技能</NButton>
-              </div>
-            </div>
-          </div>
-
-          <!-- 右栏状态 B：编辑第 #N 项 -->
-          <div v-if="customRightPane === 'edit' && selectedEvent" class="calc-side-inner" data-testid="custom-edit-pane">
-            <header class="calc-side-head">
-              <div class="calc-side-head-main">
-                <button
-                  type="button"
-                  class="calc-side-back-btn"
-                  data-testid="custom-edit-back-btn"
-                  @click="closeCustomRightPane"
-                >
-                  <ArrowLeft :size="13" aria-hidden="true" />
-                  <span>{{ customEditReturnPane === 'catalog' ? '返回目录' : '返回列表' }}</span>
-                </button>
-                <strong
-                  class="calc-side-title"
-                  :title="eventTitle(selectedEvent)"
-                >#{{ Math.max(1, (draft.events ?? []).findIndex((e: any) => e.id === selectedEvent?.id) + 1) }} {{ isDirectSkillEvent(selectedEvent) ? damageEventKindLabel(selectedEvent) : eventTitle(selectedEvent) }}</strong>
-              </div>
-              <NButton
-                circle
-                quaternary
-                size="tiny"
-                type="error"
-                title="删除目标事件"
-                aria-label="删除目标事件"
-                @click="removeEvent(selectedEvent.id)"
-              >
-                <template #icon><Trash2 :size="13" /></template>
-              </NButton>
-            </header>
-
-            <!-- 普通/贯穿/锐化技能编辑：顶部暴击模式 + 下方同源中文分组招式目录（点替换） -->
-            <div v-if="isDirectSkillEvent(selectedEvent)" class="calc-side-skill-edit">
-              <div class="calc-side-skill-params">
-                <div class="calc-side-current-skill">
-                  <span class="calc-side-current-label">当前招式</span>
-                  <strong :title="eventListTitle(selectedEvent)">{{ eventListTitle(selectedEvent) }}</strong>
-                  <span class="calc-side-current-mult">{{ eventMultiplierText(selectedEvent) }}</span>
-                </div>
-                <div class="calc-side-skill-controls">
-                  <div class="calc-side-inline-field">
-                    <span>暴击模式</span>
-                    <NSelect
-                      size="small"
-                      :value="selectedEvent?.critMode ?? 'expected'"
-                      :options="critOptionsForEvent(selectedEvent)"
-                      aria-label="暴击模式"
-                      @update:value="updateSelectedEvent({ critMode: $event })"
-                    />
-                  </div>
-                  <div v-if="!skillCategoryOptions.length" class="calc-side-inline-field">
-                    <span>技能倍率%</span>
-                    <NInputNumber
-                      size="small"
-                      :value="selectedEvent?.skillMultiplier ?? 100"
-                      :min="0"
-                      :step="0.1"
-                      aria-label="技能倍率百分比"
-                      @update:value="updateSelectedEvent({ skillMultiplier: Number($event ?? 0) })"
-                    />
-                  </div>
-                </div>
-              </div>
-              <SkillCatalogPanel
-                v-if="skillCategoryOptions.length"
-                :skill-catalog="skillCatalog"
-                :skill-levels="skillLevels"
-                mode="replace"
-                :active-skill-ref="selectedEvent?.skillRef"
-                @pick="applySkill"
-              />
-            </div>
-
-            <!-- 异常 / 紊乱 / 乱流 / 异放 / 耀变 / 预设组合编辑 -->
-            <div v-else class="calc-editor-scroll">
-              <NScrollbar class="calc-pane-scrollbar">
-                <div class="calc-editor-body calc-editor-body--compact section-band">
-                  <div
-                    v-if="selectedEvent?.kind === 'anomaly'"
-                    class="calculation-settlement-selector calculation-settlement-selector--side"
-                    data-testid="anomaly-settlement-selector"
-                  >
-                    <strong class="calculation-settlement-label">结算类型</strong>
-                    <NRadioGroup
-                      class="calculation-settlement-options"
-                      :value="selectedEvent?.settlementType ?? 'attribute'"
-                      aria-label="结算类型"
-                    >
-                      <NRadioButton
-                        v-for="option in anomalySettlementOptions"
-                        :key="option.value"
-                        :value="option.value"
-                        :label="option.label"
-                        :disabled="option.disabled"
-                        :title="option.title"
-                        @click="updateAnomalySettlementType(option.value)"
-                      />
-                    </NRadioGroup>
-                  </div>
-
-                  <div
-                    v-if="!isLuminescenceSettlement(selectedEvent)"
-                    class="calculation-editor-grid calc-fields-grid calc-fields-grid--side ui-field-grid"
-                    :class="{ 'calculation-editor-grid--release': isReleaseSettlement(selectedEvent) }"
-                    data-layout-surface="calculation-fields"
-                  >
-                    <div
-                      class="calc-field calculation-editor-field calculation-editor-field-short ui-field"
-                      :class="{ 'calculation-skill-group-count-field': selectedEvent?.kind === 'skillGroup' }"
-                      data-layout-field
-                    >
-                      <span class="metric-title">次数</span>
-                      <div class="metric-value">
-                        <NInputNumber
-                          size="small"
-                          :value="selectedEvent?.count ?? 1"
-                          :min="selectedEventCountLimits().min"
-                          :max="selectedEventCountLimits().max ?? undefined"
-                          :step="selectedEventCountLimits().step"
-                          aria-label="事件次数"
-                          @update:value="updateSelectedEventCount($event)"
-                        />
-                      </div>
-                    </div>
-                    <div class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="event-stunned">
-                      <span class="metric-title">是否失衡</span>
-                      <div class="metric-value calculation-event-stun-value">
-                        <NSwitch
-                          :value="eventStunValue(selectedEvent)"
-                          data-testid="event-stunned-switch"
-                          aria-label="是否失衡"
-                          @update:value="updateSelectedEvent({ stunned: Boolean($event) })"
-                        >
-                          <template #checked>是</template>
-                          <template #unchecked>否</template>
-                        </NSwitch>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind !== 'skillGroup'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="event-multiplier">
-                      <span class="metric-title">当前倍率</span>
-                      <div class="metric-value"><span class="calculation-readonly-value calculation-current-multiplier">{{ eventMultiplierText(selectedEvent) }}</span></div>
-                    </div>
-                    <div v-if="anomalyCritModeAvailable(selectedEvent)" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field>
-                      <span class="metric-title">暴击模式</span>
-                      <div class="metric-value">
-                        <NSelect
-                          size="small"
-                          :value="selectedEvent?.critMode ?? 'expected'"
-                          :options="critOptionsForEvent(selectedEvent)"
-                          aria-label="暴击模式"
-                          @update:value="updateSelectedEvent({ critMode: $event })"
-                        />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'skillGroup'" class="calc-field calculation-editor-field calculation-editor-field-wide calculation-skill-group-select-field ui-field ui-field--full" data-layout-field>
-                      <span class="metric-title">预设组合</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedEvent?.skillGroupId" :options="skillGroupOptions" aria-label="技能组" @update:value="updateSelectedSkillGroup(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType !== 'disorder' && selectedEvent?.settlementType !== 'turbulence' && !(isReleaseSettlement(selectedEvent) && isVelinaRelease)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field>
-                      <span class="metric-title">{{ isReleaseSettlement(selectedEvent) ? '原异常' : '异常类型' }}</span>
-                      <div class="metric-value">
-                        <span v-if="isReleaseSettlement(selectedEvent) && releaseSourceLocked" class="calculation-readonly-value">{{ selectedAnomalyEffectLabel(selectedEvent) }}</span>
-                        <NSelect v-else size="small" :value="selectedAnomalyEffectValue(selectedEvent)" :options="anomalyOptionsFor(selectedEvent)" :aria-label="isReleaseSettlement(selectedEvent) ? '异放原异常' : '异常类型'" @update:value="updateSelectedEvent({ anomalyEffect: $event, anomalyVariant: !isReleaseSettlement(selectedEvent) && $event === 'assault' ? (selectedEvent?.anomalyVariant ?? 'normal') : undefined }, { clearLabel: true })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field>
-                      <span class="metric-title">触发次数</span>
-                      <div class="metric-value">
-                        <NInputNumber size="small" :value="selectedEvent?.procCount ?? 1" :min="0" :step="1" aria-label="异常触发次数" @update:value="updateSelectedEvent({ procCount: Number($event ?? 1) })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                      <span class="metric-title">异常形态</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedEvent?.anomalyVariant ?? 'normal'" :options="anomalyVariantOptions" aria-label="异常形态" @update:value="updateSelectedEvent({ anomalyVariant: $event, procCount: selectedEvent?.procCount ?? 1 })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute' && Array.isArray(selectedEvent?.buildupContributors) && selectedEvent.buildupContributors.length" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field="buildup-contributors">
-                      <span class="metric-title">积蓄技能占比</span>
-                      <div class="metric-value">
-                        <span class="calculation-readonly-value">{{ selectedEvent.buildupContributors.map((item: any) => `${damageEventSubjectLabel({ kind: 'direct', skillRef: item.skillRef }, props.meta, props.skillCatalog)} ${Math.round(Number(item.share ?? 0) * 1000) / 10}%`).join(' / ') }}</span>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field="turbulence-source">
-                      <span class="metric-title">原异常</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedTurbulenceEffectValue(selectedEvent)" :options="turbulenceOptionsFor(selectedEvent)" aria-label="乱流原异常" @update:value="updateTurbulenceEffect(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="turbulence-elapsed-seconds">
-                      <span class="metric-title">已流逝时间</span>
-                      <div class="metric-value">
-                        <NInputNumber size="small" :value="Number(selectedEvent?.elapsedSeconds ?? 0)" :min="0" :step="turbulenceElapsedStep(selectedEvent)" :precision="turbulenceElapsedPrecision(selectedEvent)" aria-label="乱流已流逝时间" @update:value="updateSelectedEvent({ elapsedSeconds: normalizeElapsedSeconds($event, Number.POSITIVE_INFINITY, turbulenceElapsedStep(selectedEvent)) })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field="turbulence-multiplier">
-                      <span class="metric-title">当前乱流倍率</span>
-                      <div class="metric-value"><span class="calculation-readonly-value">{{ turbulencePreviewText(selectedEvent) }}</span></div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field="release-trigger">
-                      <span class="metric-title">异放触发者</span>
-                      <div class="metric-value"><span class="calculation-readonly-value">{{ labelOf(agent) }}</span></div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && isVelinaRelease" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field="velina-release-source">
-                      <span class="metric-title">异放来源</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedEvent?.releaseSource ?? 'broad_vortex'" :options="velinaReleaseSourceOptions" aria-label="异放来源" @update:value="updateSelectedEvent({ releaseSource: String($event), anomalyEffect: 'wind_corrosion' }, { clearLabel: true })" />
-                      </div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !isFioniReleaseSourceLocked(agent)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field="release-source">
-                      <span class="metric-title">原异常施加者</span>
-                      <div class="metric-value">
-                        <span v-if="releaseSourceLocked" class="calculation-readonly-value release-source-readonly">
-                          <strong>{{ agentLabel(selectedEvent?.anomalySource?.actorRef?.agentId) }}</strong>
-                          <small>当前面板实时读取</small>
-                        </span>
-                        <NSelect v-else size="small" :value="selectedEvent?.anomalySource?.actorRef?.agentId" :options="releaseSourceOptions" filterable aria-label="原异常施加者" @update:value="updateReleaseSourceAgent(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && releaseProfiles.length > 1" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" :data-layout-field="isFioniReleaseSourceLocked(agent) ? 'fioni-release-profile' : 'release-profile'">
-                      <span class="metric-title">{{ isFioniReleaseSourceLocked(agent) ? '异放来源' : '倍率方案' }}</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedEvent?.triggerActorRef?.profileId" :options="releaseProfileOptions" :aria-label="isFioniReleaseSourceLocked(agent) ? '菲欧妮异放来源' : '异放倍率方案'" @update:value="updateReleaseProfile(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !releaseSourceReadOnly" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field="release-snapshot">
-                      <span class="metric-title">来源快照</span>
-                      <div class="metric-value release-snapshot-value">
-                        <span class="calculation-readonly-value">{{ releaseSnapshotTime(selectedEvent?.anomalySource?.snapshot) }}</span>
-                        <NButton v-if="selectedEvent?.anomalySource?.snapshot" quaternary circle size="tiny" title="刷新来源快照" aria-label="刷新来源快照" @click="refreshReleaseSourceSnapshot">
-                          <template #icon><RefreshCcw :size="14" /></template>
-                        </NButton>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field>
-                      <span class="metric-title">原异常</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedDisorderEffectValue(selectedEvent)" :options="disorderOptionsFor(selectedEvent)" aria-label="紊乱原异常" @update:value="updateDisorderEffect(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                      <span class="metric-title">紊乱类型</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="selectedEvent?.disorderType ?? 'normal'" :options="disorderTypeOptions" aria-label="紊乱类型" @update:value="updateDisorderType(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ratio">
-                      <span class="metric-title">极性比例 (%)</span>
-                      <div class="metric-value">
-                        <NInputNumber size="small" :value="selectedEvent?.polarizedRatioPct ?? null" :min="0.1" :step="5" placeholder="25" clearable aria-label="极性紊乱比例" @update:value="updatePolarizedRatioPct($event)" />
-                      </div>
-                    </div>
-                    <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized' && (polarizedDisorderSkillOptions.length > 0 || selectedEvent?.additionalProficiencySkillRef)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--full" data-layout-field="polarized-skill">
-                      <span class="metric-title">附加精通来源</span>
-                      <div class="metric-value">
-                        <NSelect size="small" :value="polarizedDisorderSkillValue(selectedEvent)" :options="polarizedDisorderSkillOptions" clearable placeholder="无（可手填）" aria-label="极性紊乱附加精通来源" @update:value="updatePolarizedDisorderSkill($event)" />
-                      </div>
-                    </div>
-                    <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized' && !selectedEvent?.additionalProficiencySkillRef" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ap-pct">
-                      <span class="metric-title">附加精通倍率 (%)</span>
-                      <div class="metric-value">
-                        <NInputNumber size="small" :value="selectedEvent?.additionalProficiencyMultiplierPct ?? null" :min="0" :step="25" placeholder="0" clearable aria-label="极性紊乱附加精通倍率" @update:value="updateAdditionalProficiencyMultiplierPct($event)" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="elapsed-seconds">
-                      <span class="metric-title">已流逝秒数</span>
-                      <div class="metric-value">
-                        <NInputNumber size="small" :key="`elapsed-${selectedDisorderEffectValue(selectedEvent)}`" :value="selectedEvent?.elapsedSeconds ?? 0" :min="0" :step="disorderElapsedStep(selectedEvent)" :precision="disorderElapsedPrecision(selectedEvent)" aria-label="异常已流逝秒数" @update:value="updateElapsedSeconds($event)" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <LuminescenceEventEditor
-                    v-if="isLuminescenceSettlement(selectedEvent)"
-                    :event="selectedEvent"
-                    :agent="agent"
-                    :cinema-level="cinemaLevel ?? 0"
-                    :core-skill-level="releaseContext?.coreSkillLevel ?? 'F'"
-                    :in-combat-panel="releaseContext?.inCombatPanel"
-                    :out-of-combat-panel="releaseContext?.outOfCombatPanel"
-                    :luminescence-damage-multiplier="luminescencePreviewMultipliers.luminescenceDamageMultiplier"
-                    :team-anomaly-damage-multiplier="luminescencePreviewMultipliers.teamAnomalyDamageMultiplier"
-                    @update="updateSelectedEvent"
-                  />
-
-                  <div v-if="eventWarnings.length" class="chip-row">
-                    <NTag v-for="warning in eventWarnings" :key="warning" type="warning" round>{{ warning }}</NTag>
-                  </div>
-
-                  <details v-if="selectedDisorderBreakdown" class="calc-formula-details">
-                    <summary>查看紊乱倍率推导（当前 {{ formatDisorderMultiplier(selectedDisorderBreakdown.currentMultiplier) }}）</summary>
-                    <section class="disorder-explanation" aria-labelledby="disorder-explanation-title">
-                      <div class="disorder-explanation-head">
-                        <Info :size="17" aria-hidden="true" />
-                        <div>
-                          <strong id="disorder-explanation-title">紊乱倍率说明</strong>
-                          <p>当前原异常按每 {{ formatDisorderSeconds(selectedDisorderBreakdown.tickIntervalSeconds) }} 秒结算一段；已流逝秒数按该间隔就近取整。</p>
-                        </div>
-                      </div>
-                      <dl class="disorder-explanation-metrics">
-                        <div><dt>本次计算时长上限</dt><dd>{{ formatDisorderSeconds(selectedDisorderBreakdown.duration) }} 秒</dd></div>
-                        <div><dt>已流逝</dt><dd>{{ formatDisorderSeconds(selectedDisorderBreakdown.elapsed) }} 秒</dd></div>
-                        <div><dt>剩余时间 T</dt><dd>{{ formatDisorderSeconds(selectedDisorderBreakdown.duration) }} - {{ formatDisorderSeconds(selectedDisorderBreakdown.elapsed) }} = {{ formatDisorderSeconds(selectedDisorderBreakdown.remaining) }} 秒</dd></div>
-                      </dl>
-                      <div class="disorder-explanation-formula" aria-label="紊乱倍率推导">
-                        <p><span>可结算段数</span><strong>{{ disorderTickFormula(selectedDisorderBreakdown) }}</strong></p>
-                        <p><span>{{ selectedDisorderBreakdown.hasBaseMultiplierBonus || selectedDisorderBreakdown.hasTypeScale || selectedDisorderBreakdown.hasDamageScale ? "基础紊乱倍率" : "当前倍率" }}</span><strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.fixedMultiplier) }} + {{ selectedDisorderBreakdown.tickCount }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.tickMultiplier) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.baseMultiplier) }}</strong></p>
-                        <p v-if="selectedDisorderBreakdown.hasBaseMultiplierBonus"><span>紊乱倍率加算</span><strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.baseMultiplier) }} + {{ formatDisorderMultiplier(selectedDisorderBreakdown.baseMultiplierBonus) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.effectiveBaseMultiplier) }}</strong></p>
-                        <p v-if="selectedDisorderBreakdown.hasTypeScale"><span>极性紊乱倍率</span><strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.effectiveBaseMultiplier) }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.typeScale) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.typeAdjustedMultiplier) }}</strong></p>
-                        <p v-if="selectedDisorderBreakdown.hasPolarizedAdditional"><span>极性紊乱附加精通倍率</span><strong>+ 异常精通 × {{ formatDisorderMultiplier(selectedDisorderBreakdown.polarizedAdditionalMultiplier) }}{{ selectedDisorderBreakdown.polarizedAdditionalSourceLabel ? `（${selectedDisorderBreakdown.polarizedAdditionalSourceLabel}）` : "" }}</strong></p>
-                        <p v-if="selectedDisorderBreakdown.hasDamageScale"><span>事件比例折算</span><strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.typeAdjustedMultiplier) }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.damageScale) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.currentMultiplier) }}</strong></p>
-                      </div>
-                      <div class="disorder-explanation-notes">
-                        <p>结算间隔：灼烧、侵蚀每0.5秒一段；感电、畏缩、霜寒、烈霜霜寒每1秒一段。</p>
-                        <p v-for="note in selectedDisorderBreakdown.modifierNotes" :key="note">{{ note }}</p>
-                      </div>
-                    </section>
-                  </details>
-
-                  <details v-if="selectedTurbulenceBreakdown" class="calc-formula-details">
-                    <summary>查看乱流倍率推导（当前 {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.currentMultiplier) }}）</summary>
-                    <section class="disorder-explanation turbulence-explanation" aria-labelledby="turbulence-explanation-title">
-                      <div class="disorder-explanation-head">
-                        <Info :size="17" aria-hidden="true" />
-                        <div>
-                          <strong id="turbulence-explanation-title">乱流倍率说明</strong>
-                          <p>乱流结算所选原异常，伤害使用当前非风属性角色的面板；风属性代理人面板不参与该事件的计算。</p>
-                          <p>当前按每 {{ formatDisorderSeconds(selectedTurbulenceBreakdown.tickIntervalSeconds) }} 秒结算一段，已流逝时间会按该间隔就近取整。</p>
-                        </div>
-                      </div>
-                      <div class="disorder-explanation-formula" aria-label="乱流倍率推导">
-                        <p><span>剩余时间 T</span><strong>{{ formatDisorderSeconds(selectedTurbulenceBreakdown.duration) }} - {{ formatDisorderSeconds(selectedTurbulenceBreakdown.elapsed) }} = {{ formatDisorderSeconds(selectedTurbulenceBreakdown.remaining) }} 秒</strong></p>
-                        <p><span>可结算段数</span><strong>{{ disorderTickFormula(selectedTurbulenceBreakdown) }}</strong></p>
-                        <p><span>基础乱流倍率</span><strong>{{ formatDisorderMultiplier(selectedTurbulenceBreakdown.fixedMultiplier) }} + {{ selectedTurbulenceBreakdown.tickCount }} × {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.tickMultiplier) }} = {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.baseMultiplier) }}</strong></p>
-                        <p><span>当前倍率</span><strong>({{ formatDisorderMultiplier(selectedTurbulenceBreakdown.baseMultiplier) }}{{ selectedTurbulenceBreakdown.baseMultiplierBonus ? ` + ${formatDisorderMultiplier(selectedTurbulenceBreakdown.baseMultiplierBonus)}` : "" }}) × {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.damageScale) }} = {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.currentMultiplier) }}</strong></p>
-                      </div>
-                      <div class="disorder-explanation-notes">
-                        <p>最终伤害使用“异常增伤区 + 乱流增伤区”，并保留异常暴击区与异常爆伤区。</p>
-                      </div>
-                    </section>
-                  </details>
-
-                  <details v-if="selectedReleaseBreakdown" class="calc-formula-details">
-                    <summary>查看异放倍率推导（当前 {{ formatDisorderMultiplier(selectedReleaseBreakdown.currentMultiplier) }}）</summary>
-                    <section class="disorder-explanation release-explanation" aria-labelledby="release-explanation-title">
-                      <div class="disorder-explanation-head">
-                        <Info :size="17" aria-hidden="true" />
-                        <div>
-                          <strong id="release-explanation-title">异放倍率说明</strong>
-                          <p v-if="isVelinaRelease">使用维琳娜当前面板结算风属性异放，倍率由所选异放来源决定。</p>
-                          <p v-else-if="isFioniReleaseSourceLocked(agent)">使用菲欧妮当前面板结算所选属性异放，技能倍率随工作台对应技能等级更新。</p>
-                          <p v-else>{{ selectedReleaseBreakdown.sourceLabel }}提供原异常单次倍率与伤害快照，{{ selectedReleaseBreakdown.triggerLabel }}提供角色专属异放倍率。</p>
-                          <p v-if="releaseSourceLocked">{{ ARIA_RELEASE_CORE_DESCRIPTION }}</p>
-                        </div>
-                      </div>
-                      <dl class="disorder-explanation-metrics release-explanation-metrics">
-                        <div><dt>{{ selectedReleaseBreakdown.conversionSourceLabel }}</dt><dd>{{ formatReleaseValue(selectedReleaseBreakdown.conversionSourceValue) }}{{ selectedReleaseBreakdown.conversionSourceUnit === "percent" ? "%" : "" }}</dd></div>
-                        <div v-if="selectedReleaseBreakdown.hasProficiencyYieldModifier"><dt>异放精通收益修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.proficiencyYieldFactor) }}</dd></div>
-                        <div v-if="selectedReleaseBreakdown.hasStunnedRatio"><dt>异放失衡倍率修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.stunnedRatio) }}</dd></div>
-                        <div><dt>异放最终倍率</dt><dd>{{ formatDisorderMultiplier(selectedReleaseBreakdown.currentMultiplier) }}</dd></div>
-                      </dl>
-                    </section>
-                  </details>
-
-                  <section v-if="selectedEvent?.kind === 'skillGroup'" class="skill-group-child-preview" aria-label="预设组合内技能只读预览">
-                    <div class="skill-group-child-preview-head">
-                      <strong>组内招式明细（只读）</strong>
-                      <span>当前合计按 ×{{ eventCount(selectedEvent) }} 轮 · {{ eventStunLabel(selectedEvent) }}</span>
-                    </div>
-                    <div v-if="!selectedSkillGroup()" class="skill-group-child-preview-empty">未找到预设组合</div>
-                    <div v-else-if="!skillGroupChildEvents().length" class="skill-group-child-preview-empty">组合内暂无事件</div>
-                    <ol v-else class="skill-group-child-list">
-                      <li v-for="(childEvent, cIdx) in skillGroupChildEvents()" :key="childEvent.id ?? cIdx" class="skill-group-child-item">
-                        <span class="skill-group-child-order">#{{ cIdx + 1 }}</span>
-                        <span class="skill-group-child-copy">
-                          <strong>{{ skillGroupChildTitle(childEvent) }}</strong>
-                          <small>倍率 {{ eventMultiplierText(childEvent) }} · 每轮 ×{{ eventCount(childEvent) }} · 合计 ×{{ skillGroupChildTotalCount(childEvent) }}</small>
-                        </span>
-                      </li>
-                    </ol>
-                  </section>
-                </div>
-              </NScrollbar>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      <!-- ===== 非自定义模式（默认方案 / 单个技能伤害 / 异常伤害 / 耀变） ===== -->
-      <div v-else class="calculation-grid calc-split calc-split--single">
-        <section class="calc-detail-pane calculation-editor-column">
-          <div class="calculation-editor-panel calc-editor-card">
-            <!-- 默认循环（非耀变）：以整轴循环为标题，编辑按钮贴近循环标题 -->
-            <div v-if="isAdminDefaultMode && !isLuminescenceSettlement(selectedEvent)" class="panel-header calc-editor-head calc-default-head">
-              <div class="calc-default-head-main">
-                <h3 class="panel-title">{{ labelOf(adminCalculationConfig) }}</h3>
-                <div class="calc-rotation-overview-pills">
-                  <span>{{ rotationOverview.totalEvents }} 项事件 · 合计 {{ rotationOverview.totalHits }} 次</span>
-                  <span v-if="rotationOverview.stunnedCount">失衡 {{ rotationOverview.stunnedCount }}</span>
-                  <span v-if="rotationOverview.nonStunnedCount">非失衡 {{ rotationOverview.nonStunnedCount }}</span>
-                  <span v-if="rotationOverview.kindBreakdown">{{ rotationOverview.kindBreakdown }}</span>
-                </div>
-              </div>
-              <div class="calculation-editor-status">
-                <NButton
-                  size="small"
-                  secondary
-                  type="primary"
-                  data-testid="calculation-fork-custom"
-                  @click="forkDefaultToCustom"
-                >
-                  <template #icon><Pencil :size="13" /></template>
-                  复制并编辑
-                </NButton>
-              </div>
-            </div>
-
-            <!-- 单个技能伤害（复用统一中文分组招式目录） -->
-            <template v-else-if="isSingleSkillCatalogMode">
-              <div class="panel-header calc-editor-head calc-single-skill-head" data-layout-surface="calculation-fields">
-                <div class="calc-single-skill-title-wrap">
-                  <h3 class="panel-title">{{ eventTitle(selectedEvent) }}</h3>
-                  <NTag round size="small">{{ damageEventKindLabel(selectedEvent) }}</NTag>
-                </div>
-                <div class="calc-single-skill-inline-controls">
-                  <div class="calc-single-inline-field" data-layout-field>
-                    <span>次数</span>
-                    <NInputNumber
-                      size="small"
-                      :value="selectedEvent?.count ?? 1"
-                      :min="selectedEventCountLimits().min"
-                      :max="selectedEventCountLimits().max ?? undefined"
-                      :step="selectedEventCountLimits().step"
-                      aria-label="事件次数"
-                      @update:value="updateSelectedEventCount($event)"
-                    />
-                  </div>
-                  <div class="calc-single-inline-field" data-layout-field="event-stunned">
-                    <span>失衡</span>
-                    <NSwitch
-                      :value="eventStunValue(selectedEvent)"
-                      data-testid="event-stunned-switch"
-                      aria-label="是否失衡"
-                      @update:value="updateSelectedEvent({ stunned: Boolean($event) })"
-                    >
-                      <template #checked>是</template>
-                      <template #unchecked>否</template>
-                    </NSwitch>
-                  </div>
-                  <div class="calc-single-inline-field" data-layout-field>
-                    <span>暴击</span>
-                    <NSelect
-                      size="small"
-                      :value="selectedEvent?.critMode ?? 'expected'"
-                      :options="critOptionsForEvent(selectedEvent)"
-                      aria-label="暴击模式"
-                      @update:value="updateSelectedEvent({ critMode: $event })"
-                    />
-                  </div>
-                  <div class="calc-single-inline-field calc-single-inline-mult" data-layout-field="event-multiplier">
-                    <span>当前倍率</span>
-                    <strong class="calculation-readonly-value calculation-current-multiplier">{{ eventMultiplierText(selectedEvent) }}</strong>
-                  </div>
-                </div>
-              </div>
-              <div class="calc-single-skill-catalog-body">
-                <SkillCatalogPanel
-                  :skill-catalog="skillCatalog"
-                  :skill-levels="skillLevels"
-                  mode="select"
-                  layout="grid"
-                  :active-skill-ref="selectedEvent?.skillRef"
-                  @pick="applySkill"
-                />
-              </div>
-            </template>
-
-            <!-- 异常伤害 / 丹耀变 / 无目录单技能头部 -->
-            <template v-else>
-              <div class="panel-header calc-editor-head">
-                <h3 class="panel-title">{{ eventTitle(selectedEvent) }}</h3>
-                <div class="calculation-editor-status">
-                  <NTag round size="small">{{ damageEventKindLabel(selectedEvent) }}</NTag>
-                  <NTag v-if="isAdminDefaultMode" type="info" round size="small">
-                    <span class="calculation-readonly-tag"><Lock :size="13" />固定评分模型</span>
-                  </NTag>
-                </div>
-              </div>
-            </template>
-
-            <div v-if="!isSingleSkillCatalogMode" class="calc-editor-scroll">
-              <NScrollbar class="calc-pane-scrollbar">
-                <div class="calc-editor-body section-band">
-                  <!-- 默认循环整轴紧凑表 -->
-                  <section
-                    v-if="isAdminDefaultMode && !isLuminescenceSettlement(selectedEvent)"
-                    class="calc-default-table-wrap"
-                    data-testid="calc-rotation-overview"
-                  >
-                    <div class="calc-default-table" role="list">
-                      <div class="calc-default-table-head" aria-hidden="true">
-                        <span>#</span>
-                        <span>招式 / 事件</span>
-                        <span>类别</span>
-                        <span class="calc-col-num">倍率</span>
-                        <span class="calc-col-num">次数</span>
-                        <span class="calc-col-center">失衡</span>
-                        <span class="calc-col-center">暴击</span>
-                      </div>
-                      <template v-for="(event, idx) in draft.events" :key="`def-${event.id}`">
-                        <button
-                          v-if="isComplexDefaultEvent(event)"
-                          type="button"
-                          role="listitem"
-                          class="calc-default-row calc-default-row--interactive calculation-event-select"
-                          :class="{ active: isEventActive(event), 'is-active': isEventActive(event) }"
-                          @click="selectEvent(event.id)"
-                        >
-                          <span class="calc-rotation-idx">#{{ idx + 1 }}</span>
-                          <span class="calc-default-name-cell">
-                            <strong class="calc-rotation-name">{{ eventListTitle(event) }}</strong>
-                            <span class="calc-row-detail-pill">查看推导</span>
-                          </span>
-                          <span class="calc-default-cat">{{ eventCategoryCellLabel(event) }}</span>
-                          <span class="calc-rotation-mult calc-col-num">{{ event.kind === 'skillGroup' ? `${skillGroupEventCount(selectedSkillGroup(event))} 项` : eventMultiplierText(event) }}</span>
-                          <span class="calc-rotation-count calc-col-num">×{{ eventCount(event) }}</span>
-                          <span class="calc-col-center">
-                            <span class="calc-rotation-stun" :class="{ 'is-stunned': eventStunValue(event) }">{{ eventStunLabel(event) }}</span>
-                          </span>
-                          <span class="calc-default-crit calc-col-center">{{ eventCritCellLabel(event) }}</span>
-                        </button>
-                        <div
-                          v-else
-                          role="listitem"
-                          class="calc-default-row calc-default-row--static calculation-event-select"
-                        >
-                          <span class="calc-rotation-idx">#{{ idx + 1 }}</span>
-                          <span class="calc-default-name-cell">
-                            <strong class="calc-rotation-name">{{ eventListTitle(event) }}</strong>
-                          </span>
-                          <span class="calc-default-cat">{{ eventCategoryCellLabel(event) }}</span>
-                          <span class="calc-rotation-mult calc-col-num">{{ eventMultiplierText(event) }}</span>
-                          <span class="calc-rotation-count calc-col-num">×{{ eventCount(event) }}</span>
-                          <span class="calc-col-center">
-                            <span class="calc-rotation-stun" :class="{ 'is-stunned': eventStunValue(event) }">{{ eventStunLabel(event) }}</span>
-                          </span>
-                          <span class="calc-default-crit calc-col-center">{{ eventCritCellLabel(event) }}</span>
-                        </div>
-                      </template>
-                    </div>
-                  </section>
-
-                  <div
-                    v-if="isAdminDefaultMode && selectedDefaultHasExtraDetail"
-                    class="calc-default-inspector-head"
-                    data-testid="calc-default-inspector-head"
-                  >
-                    <strong>{{ eventTitle(selectedEvent) }}</strong>
-                    <NTag round size="small">{{ damageEventKindLabel(selectedEvent) }}</NTag>
-                  </div>
-
-                  <div v-if="isVelinaRelease && draft.mode === 'anomaly'" class="calculation-turbulence-note" data-testid="velina-turbulence-note">
-                    {{ WIND_TURBULENCE_NOTICE }}
-                  </div>
-                  <template v-if="!isAdminDefaultMode || isLuminescenceSettlement(selectedEvent) || selectedDefaultHasExtraDetail">
-                  <div
-                    v-if="selectedEvent?.kind === 'anomaly'"
-                    class="calculation-settlement-selector"
-                    data-testid="anomaly-settlement-selector"
-                  >
-                    <strong class="calculation-settlement-label">结算类型</strong>
-                    <span v-if="isAdminDefaultMode" class="calculation-readonly-value calculation-settlement-readonly">
-                      {{ optionLabel(anomalySettlementOptions, selectedEvent?.settlementType ?? 'attribute') }}
-                    </span>
-                    <NRadioGroup
-                      v-else
-                      class="calculation-settlement-options"
-                      :value="selectedEvent?.settlementType ?? 'attribute'"
-                      aria-label="结算类型"
-                    >
-                      <NRadioButton
-                        v-for="option in anomalySettlementOptions"
-                        :key="option.value"
-                        :value="option.value"
-                        :label="option.label"
-                        :disabled="option.disabled"
-                        :title="option.title"
-                        @click="updateAnomalySettlementType(option.value)"
-                      />
-                    </NRadioGroup>
-                  </div>
-
-                  <div
-                    v-if="!isLuminescenceSettlement(selectedEvent)"
-                    class="calculation-editor-grid calc-fields-grid ui-field-grid"
-                    :class="{
-                      'calculation-editor-grid--release': isReleaseSettlement(selectedEvent),
-                      'calc-fields-grid--readonly': isAdminDefaultMode,
-                    }"
-                    data-layout-surface="calculation-fields"
-                  >
-                    <div
-                      class="calc-field calculation-editor-field calculation-editor-field-short ui-field"
-                      :class="{ 'calculation-skill-group-count-field': selectedEvent?.kind === 'skillGroup' }"
-                      data-layout-field
-                    >
-                      <span class="metric-title">次数</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ eventCount(selectedEvent) }}</span>
-                        <NInputNumber
-                          v-else
-                          :value="selectedEvent?.count ?? 1"
-                          :min="selectedEventCountLimits().min"
-                          :max="selectedEventCountLimits().max ?? undefined"
-                          :step="selectedEventCountLimits().step"
-                          aria-label="事件次数"
-                          @update:value="updateSelectedEventCount($event)"
-                        />
-                      </div>
-                    </div>
-                    <div class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="event-stunned">
-                      <span class="metric-title">是否失衡</span>
-                      <div class="metric-value calculation-event-stun-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ eventStunValue(selectedEvent) ? '是' : '否' }}</span>
-                        <NSwitch
-                          v-else
-                          :value="eventStunValue(selectedEvent)"
-                          data-testid="event-stunned-switch"
-                          aria-label="是否失衡"
-                          @update:value="updateSelectedEvent({ stunned: Boolean($event) })"
-                        >
-                          <template #checked>是</template>
-                          <template #unchecked>否</template>
-                        </NSwitch>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind !== 'skillGroup'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="event-multiplier">
-                      <span class="metric-title">当前倍率</span>
-                      <div class="metric-value"><span class="calculation-readonly-value calculation-current-multiplier">{{ eventMultiplierText(selectedEvent) }}</span></div>
-                    </div>
-                    <div v-if="['direct', 'sheer', 'sharp'].includes(selectedEvent?.kind) || anomalyCritModeAvailable(selectedEvent)" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field>
-                      <span class="metric-title">暴击模式</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(critOptionsForEvent(selectedEvent), selectedEvent?.critMode ?? 'expected') }}</span>
-                        <NSelect
-                          v-else
-                          :value="selectedEvent?.critMode ?? 'expected'"
-                          :options="critOptionsForEvent(selectedEvent)"
-                          aria-label="暴击模式"
-                          @update:value="updateSelectedEvent({ critMode: $event })"
-                        />
-                      </div>
-                    </div>
-                    <div
-                      v-if="selectedEvent?.kind === 'skillGroup'"
-                      class="calc-field calculation-editor-field calculation-editor-field-wide calculation-skill-group-select-field ui-field ui-field--wide"
-                      data-layout-field
-                    >
-                      <span class="metric-title">预设组合</span>
-                      <div class="metric-value">
-                        <span class="calculation-readonly-value">{{ selectedSkillGroupLabel(selectedEvent) }}</span>
-                      </div>
-                    </div>
-                    <div
-                      v-if="selectedEvent?.kind === 'skillGroup'"
-                      class="calc-field calculation-editor-field calculation-editor-field-medium calculation-skill-group-summary-field ui-field"
-                      data-layout-field
-                    >
-                      <span class="metric-title">组内事件</span>
-                      <div class="metric-value"><span class="calculation-readonly-value">{{ skillGroupEventCount(selectedSkillGroup()) }} 项</span></div>
-                    </div>
-                    <div v-if="['direct', 'sheer', 'sharp'].includes(selectedEvent?.kind) && !skillCategoryOptions.length" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                      <span class="metric-title">技能倍率%</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.skillMultiplier ?? 100) }}%</span>
-                        <NInputNumber v-else :value="selectedEvent?.skillMultiplier ?? 100" :min="0" :step="0.1" aria-label="技能倍率百分比" @update:value="updateSelectedEvent({ skillMultiplier: Number($event ?? 0) })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType !== 'disorder' && selectedEvent?.settlementType !== 'turbulence' && !isLuminescenceSettlement(selectedEvent) && !(isReleaseSettlement(selectedEvent) && isVelinaRelease)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field>
-                      <span class="metric-title">{{ isReleaseSettlement(selectedEvent) ? '原异常' : '异常类型' }}</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode || (isReleaseSettlement(selectedEvent) && releaseSourceLocked)" class="calculation-readonly-value">{{ selectedAnomalyEffectLabel(selectedEvent) }}</span>
-                        <NSelect v-else :value="selectedAnomalyEffectValue(selectedEvent)" :options="anomalyOptionsFor(selectedEvent)" :aria-label="isReleaseSettlement(selectedEvent) ? '异放原异常' : '异常类型'" @update:value="updateSelectedEvent({ anomalyEffect: $event, anomalyVariant: !isReleaseSettlement(selectedEvent) && $event === 'assault' ? (selectedEvent?.anomalyVariant ?? 'normal') : undefined }, { clearLabel: true })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field>
-                      <span class="metric-title">触发次数</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.procCount ?? 1) }}</span>
-                        <NInputNumber v-else :value="selectedEvent?.procCount ?? 1" :min="0" :step="1" aria-label="异常触发次数" @update:value="updateSelectedEvent({ procCount: Number($event ?? 1) })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                      <span class="metric-title">异常形态</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(anomalyVariantOptions, selectedEvent?.anomalyVariant ?? 'normal') }}</span>
-                        <NSelect v-else :value="selectedEvent?.anomalyVariant ?? 'normal'" :options="anomalyVariantOptions" aria-label="异常形态" @update:value="updateSelectedEvent({ anomalyVariant: $event, procCount: selectedEvent?.procCount ?? 1 })" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'attribute' && Array.isArray(selectedEvent?.buildupContributors) && selectedEvent.buildupContributors.length" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="buildup-contributors">
-                      <span class="metric-title">积蓄技能占比</span>
-                      <div class="metric-value">
-                        <span class="calculation-readonly-value">{{ selectedEvent.buildupContributors.map((item: any) => `${damageEventSubjectLabel({ kind: 'direct', skillRef: item.skillRef }, props.meta, props.skillCatalog)} ${Math.round(Number(item.share ?? 0) * 1000) / 10}%`).join(' / ') }}</span>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="turbulence-source">
-                      <span class="metric-title">原异常</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ selectedTurbulenceEffectLabel(selectedEvent) }}</span>
-                        <NSelect v-else :value="selectedTurbulenceEffectValue(selectedEvent)" :options="turbulenceOptionsFor(selectedEvent)" aria-label="乱流原异常" @update:value="updateTurbulenceEffect(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="turbulence-elapsed-seconds">
-                      <span class="metric-title">已流逝时间</span>
-                      <div class="metric-value">
-                        <NInputNumber v-if="!isAdminDefaultMode" :value="Number(selectedEvent?.elapsedSeconds ?? 0)" :min="0" :step="turbulenceElapsedStep(selectedEvent)" :precision="turbulenceElapsedPrecision(selectedEvent)" aria-label="乱流已流逝时间" @update:value="updateSelectedEvent({ elapsedSeconds: normalizeElapsedSeconds($event, Number.POSITIVE_INFINITY, turbulenceElapsedStep(selectedEvent)) })" />
-                        <span v-else class="calculation-readonly-value">{{ Number(selectedEvent?.elapsedSeconds ?? 0) }} 秒</span>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field="turbulence-multiplier">
-                      <span class="metric-title">当前乱流倍率</span>
-                      <div class="metric-value"><span class="calculation-readonly-value">{{ turbulencePreviewText(selectedEvent) }}</span></div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field="release-trigger">
-                      <span class="metric-title">异放触发者</span>
-                      <div class="metric-value"><span class="calculation-readonly-value">{{ labelOf(agent) }}</span></div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && isVelinaRelease" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="velina-release-source">
-                      <span class="metric-title">异放来源</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(velinaReleaseSourceOptions, selectedEvent?.releaseSource ?? 'broad_vortex') }}</span>
-                        <NSelect v-else :value="selectedEvent?.releaseSource ?? 'broad_vortex'" :options="velinaReleaseSourceOptions" aria-label="异放来源" @update:value="updateSelectedEvent({ releaseSource: String($event), anomalyEffect: 'wind_corrosion' }, { clearLabel: true })" />
-                      </div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !isFioniReleaseSourceLocked(agent)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-source">
-                      <span class="metric-title">原异常施加者</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode || releaseSourceLocked" class="calculation-readonly-value release-source-readonly">
-                          <strong>{{ agentLabel(selectedEvent?.anomalySource?.actorRef?.agentId) }}</strong>
-                          <small v-if="releaseSourceLocked">当前面板实时读取</small>
-                        </span>
-                        <NSelect v-else :value="selectedEvent?.anomalySource?.actorRef?.agentId" :options="releaseSourceOptions" filterable aria-label="原异常施加者" @update:value="updateReleaseSourceAgent(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && releaseProfiles.length > 1" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" :data-layout-field="isFioniReleaseSourceLocked(agent) ? 'fioni-release-profile' : 'release-profile'">
-                      <span class="metric-title">{{ isFioniReleaseSourceLocked(agent) ? '异放来源' : '倍率方案' }}</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(releaseProfileOptions, selectedEvent?.triggerActorRef?.profileId ?? '') }}</span>
-                        <NSelect v-else :value="selectedEvent?.triggerActorRef?.profileId" :options="releaseProfileOptions" :aria-label="isFioniReleaseSourceLocked(agent) ? '菲欧妮异放来源' : '异放倍率方案'" @update:value="updateReleaseProfile(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="isReleaseSettlement(selectedEvent) && !isVelinaRelease && !releaseSourceReadOnly" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-snapshot">
-                      <span class="metric-title">来源快照</span>
-                      <div class="metric-value release-snapshot-value">
-                        <span class="calculation-readonly-value">{{ releaseSnapshotTime(selectedEvent?.anomalySource?.snapshot) }}</span>
-                        <NButton v-if="!isAdminDefaultMode && selectedEvent?.anomalySource?.snapshot" quaternary circle title="刷新来源快照" aria-label="刷新来源快照" @click="refreshReleaseSourceSnapshot">
-                          <template #icon><RefreshCcw :size="16" /></template>
-                        </NButton>
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field>
-                      <span class="metric-title">原异常</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ selectedDisorderEffectLabel(selectedEvent) }}</span>
-                        <NSelect v-else :value="selectedDisorderEffectValue(selectedEvent)" :options="disorderOptionsFor(selectedEvent)" aria-label="紊乱原异常" @update:value="updateDisorderEffect(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                      <span class="metric-title">紊乱类型</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(disorderTypeOptions, selectedEvent?.disorderType ?? 'normal') }}</span>
-                        <NSelect v-else :value="selectedEvent?.disorderType ?? 'normal'" :options="disorderTypeOptions" aria-label="紊乱类型" @update:value="updateDisorderType(String($event))" />
-                      </div>
-                    </div>
-                    <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ratio">
-                      <span class="metric-title">极性比例 (%)</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.polarizedRatioPct ?? 25) }}%</span>
-                        <NInputNumber v-else :value="selectedEvent?.polarizedRatioPct ?? null" :min="0.1" :step="5" placeholder="25" clearable aria-label="极性紊乱比例" @update:value="updatePolarizedRatioPct($event)" />
-                      </div>
-                    </div>
-                    <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized' && (polarizedDisorderSkillOptions.length > 0 || selectedEvent?.additionalProficiencySkillRef)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="polarized-skill">
-                      <span class="metric-title">附加精通来源</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ selectedDisorderBreakdown?.polarizedAdditionalSourceLabel || '无' }}</span>
-                        <NSelect v-else :value="polarizedDisorderSkillValue(selectedEvent)" :options="polarizedDisorderSkillOptions" clearable placeholder="无（可手填）" aria-label="极性紊乱附加精通来源" @update:value="updatePolarizedDisorderSkill($event)" />
-                      </div>
-                    </div>
-                    <div v-if="(selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder') && selectedEvent?.disorderType === 'polarized' && !selectedEvent?.additionalProficiencySkillRef && (!isAdminDefaultMode || Number(selectedEvent?.additionalProficiencyMultiplierPct ?? 0) > 0)" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ap-pct">
-                      <span class="metric-title">附加精通倍率 (%)</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.additionalProficiencyMultiplierPct ?? 0) }}%</span>
-                        <NInputNumber v-else :value="selectedEvent?.additionalProficiencyMultiplierPct ?? null" :min="0" :step="25" placeholder="0" clearable aria-label="极性紊乱附加精通倍率" @update:value="updateAdditionalProficiencyMultiplierPct($event)" />
-                      </div>
-                    </div>
-                    <div v-if="selectedEvent?.kind === 'disorder' || selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="elapsed-seconds">
-                      <span class="metric-title">已流逝秒数</span>
-                      <div class="metric-value">
-                        <span v-if="isAdminDefaultMode" class="calculation-readonly-value">{{ Number(selectedEvent?.elapsedSeconds ?? 0) }} 秒</span>
-                        <NInputNumber v-else :key="`elapsed-${selectedDisorderEffectValue(selectedEvent)}`" :value="selectedEvent?.elapsedSeconds ?? 0" :min="0" :step="disorderElapsedStep(selectedEvent)" :precision="disorderElapsedPrecision(selectedEvent)" aria-label="异常已流逝秒数" @update:value="updateElapsedSeconds($event)" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <LuminescenceEventEditor
-                    v-if="isLuminescenceSettlement(selectedEvent)"
-                    :event="selectedEvent"
-                    :agent="agent"
-                    :cinema-level="cinemaLevel ?? 0"
-                    :core-skill-level="releaseContext?.coreSkillLevel ?? 'F'"
-                    :in-combat-panel="releaseContext?.inCombatPanel"
-                    :out-of-combat-panel="releaseContext?.outOfCombatPanel"
-                    :luminescence-damage-multiplier="luminescencePreviewMultipliers.luminescenceDamageMultiplier"
-                    :team-anomaly-damage-multiplier="luminescencePreviewMultipliers.teamAnomalyDamageMultiplier"
-                    @update="updateSelectedEvent"
-                  />
-
-                  <div v-if="eventWarnings.length" class="chip-row">
-                    <NTag v-for="warning in eventWarnings" :key="warning" type="warning" round>{{ warning }}</NTag>
-                  </div>
-
-                  <section
-                    v-if="selectedDisorderBreakdown"
-                    class="disorder-explanation"
-                    aria-labelledby="disorder-explanation-title"
-                  >
-                    <div class="disorder-explanation-head">
-                      <Info :size="19" aria-hidden="true" />
-                      <div>
-                        <strong id="disorder-explanation-title">紊乱倍率说明</strong>
-                        <p>“已流逝秒数”指原异常生效后，到另一种异常触发紊乱前经过的时间。已流逝越久，剩余时间越短，可结算段数越少，紊乱倍率越低。</p>
-                        <p>当前原异常按每 {{ formatDisorderSeconds(selectedDisorderBreakdown.tickIntervalSeconds) }} 秒结算一段；已流逝秒数会按该间隔就近取整。</p>
-                      </div>
-                    </div>
-
-                    <dl class="disorder-explanation-metrics">
-                      <div>
-                        <dt>本次计算时长上限</dt>
-                        <dd>{{ formatDisorderSeconds(selectedDisorderBreakdown.duration) }} 秒</dd>
-                      </div>
-                      <div>
-                        <dt>已流逝</dt>
-                        <dd>{{ formatDisorderSeconds(selectedDisorderBreakdown.elapsed) }} 秒</dd>
-                      </div>
-                      <div>
-                        <dt>剩余时间 T</dt>
-                        <dd>
-                          {{ formatDisorderSeconds(selectedDisorderBreakdown.duration) }} -
-                          {{ formatDisorderSeconds(selectedDisorderBreakdown.elapsed) }} =
-                          {{ formatDisorderSeconds(selectedDisorderBreakdown.remaining) }} 秒
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <div class="disorder-explanation-formula" aria-label="紊乱倍率推导">
-                      <p>
-                        <span>可结算段数</span>
-                        <strong>{{ disorderTickFormula(selectedDisorderBreakdown) }}</strong>
-                      </p>
-                      <p>
-                        <span>{{ selectedDisorderBreakdown.hasBaseMultiplierBonus || selectedDisorderBreakdown.hasTypeScale || selectedDisorderBreakdown.hasDamageScale ? "基础紊乱倍率" : "当前倍率" }}</span>
-                        <strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.fixedMultiplier) }} + {{ selectedDisorderBreakdown.tickCount }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.tickMultiplier) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.baseMultiplier) }}</strong>
-                      </p>
-                      <p v-if="selectedDisorderBreakdown.hasBaseMultiplierBonus">
-                        <span>紊乱倍率加算</span>
-                        <strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.baseMultiplier) }} + {{ formatDisorderMultiplier(selectedDisorderBreakdown.baseMultiplierBonus) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.effectiveBaseMultiplier) }}</strong>
-                      </p>
-                      <p v-if="selectedDisorderBreakdown.hasTypeScale">
-                        <span>极性紊乱倍率</span>
-                        <strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.effectiveBaseMultiplier) }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.typeScale) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.typeAdjustedMultiplier) }}</strong>
-                      </p>
-                      <p v-if="selectedDisorderBreakdown.hasPolarizedAdditional">
-                        <span>极性紊乱附加精通倍率</span>
-                        <strong>+ 异常精通 × {{ formatDisorderMultiplier(selectedDisorderBreakdown.polarizedAdditionalMultiplier) }}{{ selectedDisorderBreakdown.polarizedAdditionalSourceLabel ? `（${selectedDisorderBreakdown.polarizedAdditionalSourceLabel}）` : "" }}</strong>
-                      </p>
-                      <p v-if="selectedDisorderBreakdown.hasDamageScale">
-                        <span>事件比例折算</span>
-                        <strong>{{ formatDisorderMultiplier(selectedDisorderBreakdown.typeAdjustedMultiplier) }} × {{ formatDisorderMultiplier(selectedDisorderBreakdown.damageScale) }} = {{ formatDisorderMultiplier(selectedDisorderBreakdown.currentMultiplier) }}</strong>
-                      </p>
-                    </div>
-
-                    <div class="disorder-explanation-notes">
-                      <p>结算间隔：灼烧、侵蚀每0.5秒一段；感电、畏缩、霜寒、烈霜霜寒每1秒一段。</p>
-                      <p v-for="note in selectedDisorderBreakdown.modifierNotes" :key="note">{{ note }}</p>
-                    </div>
-                  </section>
-
-                  <section
-                    v-if="selectedTurbulenceBreakdown"
-                    class="disorder-explanation turbulence-explanation"
-                    aria-labelledby="turbulence-explanation-title"
-                  >
-                    <div class="disorder-explanation-head">
-                      <Info :size="19" aria-hidden="true" />
-                      <div>
-                        <strong id="turbulence-explanation-title">乱流倍率说明</strong>
-                        <p>乱流结算所选原异常，伤害使用当前非风属性角色的面板；风属性代理人面板不参与该事件的计算。</p>
-                        <p>当前按每 {{ formatDisorderSeconds(selectedTurbulenceBreakdown.tickIntervalSeconds) }} 秒结算一段，已流逝时间会按该间隔就近取整。</p>
-                      </div>
-                    </div>
-                    <div class="disorder-explanation-formula" aria-label="乱流倍率推导">
-                      <p><span>剩余时间 T</span><strong>{{ formatDisorderSeconds(selectedTurbulenceBreakdown.duration) }} - {{ formatDisorderSeconds(selectedTurbulenceBreakdown.elapsed) }} = {{ formatDisorderSeconds(selectedTurbulenceBreakdown.remaining) }} 秒</strong></p>
-                      <p><span>可结算段数</span><strong>{{ disorderTickFormula(selectedTurbulenceBreakdown) }}</strong></p>
-                      <p><span>基础乱流倍率</span><strong>{{ formatDisorderMultiplier(selectedTurbulenceBreakdown.fixedMultiplier) }} + {{ selectedTurbulenceBreakdown.tickCount }} × {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.tickMultiplier) }} = {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.baseMultiplier) }}</strong></p>
-                      <p><span>当前倍率</span><strong>({{ formatDisorderMultiplier(selectedTurbulenceBreakdown.baseMultiplier) }}{{ selectedTurbulenceBreakdown.baseMultiplierBonus ? ` + ${formatDisorderMultiplier(selectedTurbulenceBreakdown.baseMultiplierBonus)}` : "" }}) × {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.damageScale) }} = {{ formatDisorderMultiplier(selectedTurbulenceBreakdown.currentMultiplier) }}</strong></p>
-                    </div>
-                    <div class="disorder-explanation-notes"><p>最终伤害使用“异常增伤区 + 乱流增伤区”，并保留异常暴击区与异常爆伤区。</p></div>
-                  </section>
-
-                  <section
-                    v-if="selectedReleaseBreakdown"
-                    class="disorder-explanation release-explanation"
-                    aria-labelledby="release-explanation-title"
-                  >
-                    <div class="disorder-explanation-head">
-                      <Info :size="19" aria-hidden="true" />
-                      <div>
-                        <strong id="release-explanation-title">异放倍率说明</strong>
-                        <p v-if="isVelinaRelease">使用维琳娜当前面板结算风属性异放，倍率由所选异放来源决定。</p>
-                        <p v-else-if="isFioniReleaseSourceLocked(agent)">使用菲欧妮当前面板结算所选属性异放，技能倍率随工作台对应技能等级更新。</p>
-                        <p v-else>{{ selectedReleaseBreakdown.sourceLabel }}提供原异常单次倍率与伤害快照，{{ selectedReleaseBreakdown.triggerLabel }}提供角色专属异放倍率。</p>
-                        <p v-if="releaseSourceLocked">{{ ARIA_RELEASE_CORE_DESCRIPTION }}</p>
-                      </div>
-                    </div>
-                    <dl class="disorder-explanation-metrics release-explanation-metrics">
-                      <div><dt>{{ selectedReleaseBreakdown.conversionSourceLabel }}</dt><dd>{{ formatReleaseValue(selectedReleaseBreakdown.conversionSourceValue) }}{{ selectedReleaseBreakdown.conversionSourceUnit === "percent" ? "%" : "" }}</dd></div>
-                      <div v-if="selectedReleaseBreakdown.hasProficiencyYieldModifier"><dt>异放精通收益修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.proficiencyYieldFactor) }}</dd></div>
-                      <div v-if="selectedReleaseBreakdown.hasStunnedRatio"><dt>异放失衡倍率修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.stunnedRatio) }}</dd></div>
-                      <div><dt>异放最终倍率</dt><dd>{{ formatDisorderMultiplier(selectedReleaseBreakdown.currentMultiplier) }}</dd></div>
-                    </dl>
-                  </section>
-
-                  <section v-if="selectedEvent?.kind === 'skillGroup'" class="skill-group-child-preview" aria-label="预设组合内技能只读预览">
-                    <div class="skill-group-child-preview-head">
-                      <strong>组内技能（只读）</strong>
-                      <span>按当前预设组合次数 ×{{ eventCount(selectedEvent) }} 展示合计次数</span>
-                    </div>
-                    <div v-if="!selectedSkillGroup()" class="skill-group-child-preview-empty">未找到预设组合</div>
-                    <div v-else-if="!skillGroupChildEvents().length" class="skill-group-child-preview-empty">组内暂无事件</div>
-                    <ol v-else class="skill-group-child-list">
-                      <li v-for="(childEvent, index) in skillGroupChildEvents()" :key="childEvent.id ?? index" class="skill-group-child-item">
-                        <span class="skill-group-child-order">#{{ index + 1 }}</span>
-                        <span class="skill-group-child-copy">
-                          <strong>{{ skillGroupChildTitle(childEvent) }}</strong>
-                          <small>当前倍率 {{ eventMultiplierText(childEvent) }} · 组内次数 ×{{ eventCount(childEvent) }} · 当前合计 ×{{ skillGroupChildTotalCount(childEvent) }} · {{ eventStunLabel(selectedEvent) }}</small>
-                        </span>
-                      </li>
-                    </ol>
-                  </section>
-                  </template>
-                </div>
-              </NScrollbar>
-            </div>
-          </div>
-        </section>
-      </div>
+      <CustomRotationWorkbenchPanel v-if="isCustomRotationWorkbench" :ctx="panelCtx" />
+      <NonCustomCalculationPanel v-else :ctx="panelCtx" />
     </div>
 
     <!-- NModal 焦点树内部浮层挂点：异常选择 / 预设组合预览 / 行操作菜单 -->
     <div ref="calcOverlayPortalRef" class="calc-overlay-portal" />
-
-    <Teleport :to="calcOverlayPortalRef" :disabled="!calcOverlayPortalRef">
-      <div
-        v-if="headerMenuOpen === 'anomaly'"
-        class="calc-popover-menu calc-anomaly-menu"
-        role="menu"
-        aria-label="选择异常结算类型"
-        data-testid="custom-anomaly-menu"
-        :style="{ top: `${headerMenuPos.top}px`, left: `${headerMenuPos.left}px`, width: `${headerMenuPos.width}px` }"
-      >
-        <button
-          v-for="opt in customAnomalyAddOptions"
-          :key="opt.value"
-          type="button"
-          role="menuitem"
-          class="calc-popover-item"
-          :data-testid="`custom-add-anomaly-${opt.value}`"
-          @click="addAnomalyBySettlement(opt.value)"
-        >
-          <strong>{{ opt.label }}</strong>
-          <small>{{ opt.desc }}</small>
-        </button>
-      </div>
-
-      <div
-        v-if="headerMenuOpen === 'preset'"
-        class="calc-popover-menu calc-preset-menu"
-        role="dialog"
-        aria-label="选择预设组合"
-        data-testid="custom-preset-menu"
-        :style="{ top: `${headerMenuPos.top}px`, left: `${headerMenuPos.left}px`, width: `${headerMenuPos.width}px` }"
-      >
-        <div class="calc-preset-menu-list">
-          <div v-for="group in skillGroups" :key="group.id" class="calc-preset-card" :data-testid="`custom-preset-item-${group.id}`">
-            <div class="calc-preset-card-head">
-              <div class="calc-preset-card-info">
-                <strong>{{ skillGroupLabel(group) }}</strong>
-                <span class="calc-preset-card-meta">
-                  <span>{{ skillGroupEventCount(group) }} 项</span>
-                  <span class="calc-preset-stun-tag" :class="{ 'is-non-stunned': !skillGroupStunSummary(group).defaultStunned }">{{ skillGroupStunSummary(group).label }}</span>
-                </span>
-              </div>
-              <div class="calc-preset-card-actions">
-                <button
-                  type="button"
-                  class="calc-preset-preview-btn"
-                  :aria-expanded="expandedPresetIds.includes(group.id)"
-                  @click="togglePresetPreview(group.id)"
-                >
-                  <ChevronDown v-if="expandedPresetIds.includes(group.id)" :size="12" aria-hidden="true" />
-                  <ChevronRight v-else :size="12" aria-hidden="true" />
-                  <span>明细</span>
-                </button>
-                <button
-                  type="button"
-                  class="calc-preset-add-btn"
-                  :data-testid="`custom-preset-add-${group.id}`"
-                  @click="addPresetSkillGroup(group.id)"
-                >
-                  <Plus :size="12" aria-hidden="true" />
-                  <span>添加</span>
-                </button>
-              </div>
-            </div>
-            <ol v-if="expandedPresetIds.includes(group.id)" class="calc-preset-detail-list">
-              <li v-for="(child, cIdx) in skillGroupChildEvents(group)" :key="child.id ?? cIdx">
-                <span class="calc-preset-detail-idx">#{{ cIdx + 1 }}</span>
-                <span class="calc-preset-detail-name">{{ skillGroupChildTitle(child) }}</span>
-                <span class="calc-preset-detail-count">×{{ eventCount(child) }}</span>
-              </li>
-            </ol>
-          </div>
-        </div>
-      </div>
-
-      <div
-        v-if="rowMenuEventId"
-        class="calc-popover-menu calc-row-more-menu"
-        role="menu"
-        aria-label="事件更多操作"
-        data-testid="custom-row-more-menu"
-        :style="{ top: `${rowMenuPos.top}px`, left: `${rowMenuPos.left}px` }"
-      >
-        <template v-for="(menuEvent, mIdx) in (draft.events ?? []).filter((e: any) => e.id === rowMenuEventId)" :key="menuEvent.id">
-          <button type="button" role="menuitem" class="calc-row-menu-item" @click="openEditEvent(menuEvent.id)">
-            <Pencil :size="13" aria-hidden="true" />
-            <span>{{ isDirectSkillEvent(menuEvent) ? '换招 / 改暴击' : '编辑详情' }}</span>
-          </button>
-          <button
-            v-if="!isLuminescenceSettlement(menuEvent)"
-            type="button"
-            role="menuitem"
-            class="calc-row-menu-item"
-            data-testid="custom-row-menu-insert-after"
-            @click="setInsertAfterEvent(menuEvent.id)"
-          >
-            <Plus :size="13" aria-hidden="true" />
-            <span>在此后插入</span>
-          </button>
-          <button
-            v-if="(draft.events?.length ?? 0) > 1"
-            type="button"
-            role="menuitem"
-            class="calc-row-menu-item"
-            :disabled="(draft.events ?? []).findIndex((e: any) => e.id === menuEvent.id) === 0"
-            @click="moveEvent(menuEvent.id, -1); closeFloatingMenus()"
-          >
-            <ArrowUp :size="13" aria-hidden="true" />
-            <span>上移</span>
-          </button>
-          <button
-            v-if="(draft.events?.length ?? 0) > 1"
-            type="button"
-            role="menuitem"
-            class="calc-row-menu-item"
-            :disabled="(draft.events ?? []).findIndex((e: any) => e.id === menuEvent.id) === (draft.events?.length ?? 0) - 1"
-            @click="moveEvent(menuEvent.id, 1); closeFloatingMenus()"
-          >
-            <ArrowDown :size="13" aria-hidden="true" />
-            <span>下移</span>
-          </button>
-          <button
-            v-if="!isLuminescenceSettlement(menuEvent)"
-            type="button"
-            role="menuitem"
-            class="calc-row-menu-item"
-            @click="duplicateEvent(menuEvent.id)"
-          >
-            <Copy :size="13" aria-hidden="true" />
-            <span>复制</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            class="calc-row-menu-item calc-row-menu-item--danger"
-            data-testid="custom-row-menu-delete"
-            @click="removeEvent(menuEvent.id)"
-          >
-            <Trash2 :size="13" aria-hidden="true" />
-            <span>删除</span>
-          </button>
-        </template>
-      </div>
-    </Teleport>
+    <CalculationFloatingMenus :ctx="panelCtx" />
 
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
@@ -4069,2359 +2516,7 @@ function save() {
   </NModal>
 </template>
 
-<style scoped>
-.calc-modal-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  gap: 8px;
-}
-
-.calculation-save-error {
-  margin: 0;
-  padding: 8px 11px;
-  border: 1px solid var(--app-red-line);
-  border-radius: 8px;
-  background: var(--app-red-soft);
-  color: var(--app-red-strong);
-  font-size: 12.5px;
-  font-weight: 650;
-  flex-shrink: 0;
-}
-
-.calculation-target-inline {
-  flex-shrink: 0;
-  border: 1px solid var(--app-border);
-  border-radius: 10px;
-  background: var(--app-panel-muted);
-  overflow: hidden;
-}
-
-.calculation-target-editor-panel {
-  padding: 6px 12px;
-  background: var(--app-panel-muted);
-}
-
-.calc-mode-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-  padding: 0 0 0 13px;
-}
-
-.calc-mode-bar-label {
-  flex: 0 0 58px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--app-muted);
-  white-space: nowrap;
-}
-
-.calc-mode-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.calc-mode-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-  min-height: 46px;
-  padding: 6px 11px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 10px;
-  background: var(--app-radio-card-bg);
-  box-shadow: var(--app-radio-card-shadow);
-  color: var(--app-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
-}
-
-.calc-mode-tab:hover:not(:disabled):not(.is-active) {
-  border-color: var(--app-radio-card-hover-border);
-  background: var(--app-radio-card-hover-bg);
-  box-shadow: var(--app-radio-card-hover-shadow);
-  color: var(--app-text);
-}
-
-.calc-mode-tab:hover:not(:disabled):not(.is-active) .calc-mode-radio {
-  border-color: var(--app-radio-card-radio-hover-border);
-}
-
-.calc-mode-tab:focus-visible {
-  outline: var(--app-focus-ring);
-  outline-offset: 2px;
-}
-
-.calc-mode-tab.is-active {
-  background: var(--app-radio-card-active-bg);
-  border-color: var(--app-blue);
-  box-shadow: var(--app-radio-card-active-shadow);
-  color: var(--app-text);
-}
-
-.calc-mode-tab.is-active .calc-mode-tab-title {
-  color: var(--app-blue-strong);
-}
-
-.calc-mode-tab.is-active .calc-mode-tab-sub {
-  color: var(--app-text-secondary);
-}
-
-.calc-mode-tab.is-disabled {
-  opacity: 0.46;
-  border-style: dashed;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
-.calc-mode-tab-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
-
-.calc-mode-radio {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  border: 2px solid var(--app-radio-card-radio-border);
-  background: transparent;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-
-.calc-mode-radio-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--app-accent-on);
-  opacity: 0;
-  transform: scale(0.5);
-  transition: opacity 0.14s ease, transform 0.14s ease;
-}
-
-.calc-mode-radio.is-checked {
-  border-color: var(--app-blue);
-  background: var(--app-blue);
-}
-
-.calc-mode-radio.is-checked .calc-mode-radio-dot {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.calc-mode-tab-title {
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.calc-mode-tab-sub {
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-  line-height: 1.25;
-  color: var(--app-muted);
-}
-
-.calc-confirm-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  flex-shrink: 0;
-  padding: 7px 12px;
-  border: 1px solid var(--app-amber-line);
-  border-radius: 9px;
-  background: var(--app-amber-soft);
-  color: var(--app-amber-strong);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.calc-confirm-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.calc-fork-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-shrink: 0;
-  padding: 7px 12px;
-  border: 1px solid var(--app-blue-line);
-  border-radius: 9px;
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.calc-fork-notice-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.calc-fork-notice-close:hover {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.calc-split {
-  display: grid;
-  grid-template-columns: minmax(320px, 376px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 14px;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-}
-
-.calc-split--single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.calc-rail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  border: 1px solid var(--app-border);
-  border-radius: 12px;
-  background: var(--app-panel-sunken);
-  overflow: hidden;
-}
-
-.calc-rail-top {
-  display: grid;
-  gap: 10px;
-  padding: 12px 12px 10px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel);
-  flex-shrink: 0;
-}
-
-.calc-mode-field {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
-
-.calc-mode-field > span {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--app-muted);
-}
-
-.calc-rail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.calc-rail-title-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.calc-rail-title-group .panel-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 800;
-}
-
-.calc-bulk-stun-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.calc-rail-scroll,
-.calc-editor-scroll {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-}
-
-.calc-rail-scroll :deep(.calc-pane-scrollbar),
-.calc-editor-scroll :deep(.calc-pane-scrollbar) {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  height: auto;
-  min-height: 0;
-  min-width: 0;
-}
-
-.calc-rail-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-container),
-.calc-editor-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-container) {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-  overscroll-behavior: contain;
-}
-
-.calc-detail-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
-
-.calc-editor-card {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-  border: 1px solid var(--app-border);
-  border-radius: 12px;
-  background: var(--app-panel);
-  overflow: hidden;
-}
-
-.calc-editor-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel);
-  flex-shrink: 0;
-}
-
-.calc-editor-head .panel-title {
-  flex: 1 1 260px;
-  min-width: 0;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-
-.calc-editor-body {
-  display: grid;
-  gap: 14px;
-  padding: 14px 16px 16px;
-  min-width: 0;
-}
-
-.calculation-add-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.calculation-add-button {
-  min-width: 0;
-}
-
-.calculation-add-button :deep(.n-button__content) {
-  font-weight: 650;
-}
-
-.calculation-editor-status {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 7px;
-}
-
-.calculation-settlement-selector {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  min-width: 0;
-  padding: 2px 0 6px;
-}
-
-.calculation-turbulence-note {
-  padding: 10px 12px;
-  border: 1px solid var(--app-amber-line);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-amber-soft);
-  color: var(--app-amber-strong);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.calculation-settlement-label {
-  flex: 0 0 auto;
-  min-width: 60px;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.calculation-settlement-options {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.calculation-settlement-options :deep(.n-radio-group__splitor) {
-  display: none;
-}
-
-.calculation-settlement-options :deep(.n-radio-button) {
-  flex: 0 1 auto;
-  min-width: 118px;
-  height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--app-radio-card-border) !important;
-  border-radius: 9px !important;
-  background: var(--app-radio-card-bg);
-  box-shadow: var(--app-radio-card-shadow);
-  color: var(--app-text);
-  font-size: 13px;
-  font-weight: 650;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
-}
-
-.calculation-settlement-options :deep(.n-radio-button__state-border) {
-  display: none;
-}
-
-.calculation-settlement-options :deep(.n-radio-button:hover:not(.n-radio-button--disabled):not(.n-radio-button--checked)) {
-  border-color: var(--app-radio-card-hover-border) !important;
-  background: var(--app-radio-card-hover-bg);
-  box-shadow: var(--app-radio-card-hover-shadow);
-  color: var(--app-text);
-}
-
-.calculation-settlement-options :deep(.n-radio-button.n-radio-button--checked) {
-  border-color: var(--app-blue) !important;
-  background: var(--app-radio-card-active-bg) !important;
-  box-shadow: var(--app-radio-card-active-shadow) !important;
-  color: var(--app-blue-strong) !important;
-  font-weight: 750;
-}
-
-.calculation-settlement-options :deep(.n-radio-button.n-radio-button--disabled) {
-  opacity: 0.46;
-  border-style: dashed !important;
-  box-shadow: none !important;
-}
-
-.calculation-settlement-options :deep(.n-radio__label) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.calculation-settlement-options :deep(.n-radio__label::before) {
-  content: "";
-  box-sizing: border-box;
-  flex: 0 0 14px;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  border: 2px solid var(--app-radio-card-radio-border);
-  background: transparent;
-  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
-}
-
-.calculation-settlement-options :deep(.n-radio-button:hover:not(.n-radio-button--disabled):not(.n-radio-button--checked) .n-radio__label::before) {
-  border-color: var(--app-radio-card-radio-hover-border);
-}
-
-.calculation-settlement-options :deep(.n-radio-button.n-radio-button--checked .n-radio__label::before) {
-  border-color: var(--app-blue);
-  background: var(--app-blue);
-  box-shadow: inset 0 0 0 2.5px var(--app-radio-card-active-bg);
-}
-
-.calculation-settlement-readonly {
-  font-weight: 750;
-}
-
-.calculation-readonly-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 700;
-}
-
-.calculation-editor-grid {
-  --ui-field-min: 140px;
-  gap: 12px 14px;
-  align-items: start;
-}
-
-.calc-fields-grid--readonly {
-  padding: 12px 14px;
-  border: 1px solid var(--app-border);
-  border-radius: 10px;
-  background: var(--app-panel-muted);
-  gap: 10px 16px;
-}
-
-.calc-fields-grid--readonly .calc-field:last-child.ui-field--wide {
-  grid-column: span 1;
-}
-
-.calc-field {
-  min-width: 0;
-}
-
-.calculation-editor-field {
-  min-width: 0;
-  min-height: 0;
-}
-
-.calc-skill-picker-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--app-border);
-  font-size: 12px;
-}
-
-.calc-default-head {
-  gap: 10px 14px;
-}
-
-.calc-default-head-main {
-  display: flex;
-  flex: 1 1 320px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  min-width: 0;
-}
-
-.calc-default-head-main .panel-title {
-  flex: 0 1 auto;
-}
-
-.calc-rotation-overview-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.calc-rotation-overview-pills span {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--app-panel-muted);
-  border: 1px solid var(--app-border);
-  color: var(--app-text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.calc-default-table-wrap {
-  display: grid;
-  min-width: 0;
-}
-
-.calc-default-table {
-  display: grid;
-  border: 1px solid var(--app-border);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--app-panel);
-}
-
-.calc-default-table-head {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 96px 92px 62px 70px 76px;
-  gap: 8px 12px;
-  align-items: center;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel-muted);
-  color: var(--app-muted);
-  font-size: 11.5px;
-  font-weight: 750;
-}
-
-.calc-default-table .calc-default-row.calculation-event-select {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 96px 92px 62px 70px 76px;
-  gap: 8px 12px;
-  align-items: center;
-  width: 100%;
-  padding: 9px 14px;
-  border: 0;
-  border-bottom: 1px solid var(--app-border);
-  background: transparent;
-  color: var(--app-text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  transition: background-color 0.12s ease;
-}
-
-.calc-default-table .calc-default-row--static.calculation-event-select {
-  cursor: default;
-}
-
-.calc-default-table .calc-default-row--interactive.calculation-event-select {
-  cursor: pointer;
-}
-
-.calc-default-table .calc-default-row.calculation-event-select:last-child {
-  border-bottom: 0;
-}
-
-.calc-default-table .calc-default-row--interactive.calculation-event-select:hover {
-  background: var(--app-panel-muted);
-}
-
-.calc-default-table .calc-default-row--interactive.calculation-event-select.is-active {
-  background: var(--app-accent-surface);
-}
-
-.calc-default-name-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.calc-default-name-cell .calc-rotation-name {
-  font-weight: 700;
-}
-
-.calc-row-detail-pill {
-  flex: 0 0 auto;
-  padding: 1px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--app-blue-line);
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.calc-default-cat {
-  color: var(--app-text-secondary);
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.calc-default-crit {
-  color: var(--app-text-secondary);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.calc-col-num {
-  text-align: right;
-}
-
-.calc-col-center {
-  text-align: center;
-}
-
-.calc-col-right {
-  text-align: right;
-}
-
-/* ===== 方案 X+：全宽紧凑循环表 + 按任务开合单一等宽侧栏 ===== */
-.calc-overlay-portal {
-  position: relative;
-  z-index: 2600;
-}
-
-.calc-custom-shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-}
-
-.calc-custom-shell.is-side-by-side {
-  grid-template-columns: minmax(620px, 1fr) minmax(380px, 430px);
-}
-
-.calc-custom-table-pane {
-  container: calc-table / inline-size;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  border: 1px solid var(--app-border);
-  border-radius: 12px;
-  background: var(--app-panel);
-  overflow: hidden;
-}
-
-.calc-custom-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  min-height: 40px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel);
-  flex-shrink: 0;
-}
-
-.calc-custom-toolbar-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.calc-custom-toolbar-left .panel-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.calc-fork-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--app-accent-surface-border);
-  background: var(--app-accent-surface);
-  color: var(--app-blue-strong);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.calc-custom-toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.calc-header-add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 7px;
-  background: var(--app-radio-card-bg);
-  color: var(--app-text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
-}
-
-.calc-header-add-btn:hover {
-  border-color: var(--app-radio-card-hover-border);
-  background: var(--app-radio-card-hover-bg);
-}
-
-.calc-header-add-btn--primary {
-  border-color: var(--app-blue);
-  background: var(--app-accent-surface);
-  color: var(--app-blue-strong);
-}
-
-.calc-header-add-btn--primary:hover,
-.calc-header-add-btn.is-open {
-  border-color: var(--app-blue);
-  background: var(--app-radio-card-active-bg);
-  color: var(--app-blue-strong);
-  box-shadow: var(--app-radio-card-active-shadow);
-}
-
-.calc-header-add-btn:focus-visible {
-  outline: var(--app-focus-ring);
-  outline-offset: 1px;
-}
-
-.calc-custom-turbulence-note {
-  margin: 8px 12px 0;
-  flex-shrink: 0;
-}
-
-.calc-custom-table-head {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 76px 86px 56px 64px;
-  gap: 8px;
-  align-items: center;
-  min-height: 28px;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel-sunken);
-  color: var(--app-muted);
-  font-size: 11px;
-  font-weight: 750;
-  flex-shrink: 0;
-}
-
-.calc-custom-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-}
-
-.calc-custom-row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 76px 86px 56px 64px;
-  gap: 8px;
-  align-items: center;
-  min-height: 39px;
-  padding: 4px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--app-border);
-  border-inline-start: 3px solid transparent;
-  border-radius: 0;
-  background: var(--app-panel);
-  box-shadow: none;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-
-.calc-custom-row:last-child {
-  border-bottom: 0;
-}
-
-.calc-custom-row:hover:not(.active) {
-  background: var(--app-radio-card-hover-bg);
-  border-inline-start-color: transparent;
-}
-
-.calc-custom-row.active {
-  background: var(--app-accent-surface);
-  border-inline-start-color: var(--app-blue);
-  box-shadow: none;
-}
-
-.calc-custom-row.is-anchor {
-  border-bottom: 2px solid var(--app-blue);
-}
-
-.calc-custom-row.has-warning {
-  border-inline-start-color: var(--app-amber);
-}
-
-.calc-row-idx {
-  font-family: var(--app-font-num);
-  font-size: 11.5px;
-  font-weight: 750;
-  color: var(--app-muted);
-  white-space: nowrap;
-}
-
-.calc-row-edit-trigger {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 1px;
-  width: 100%;
-  min-width: 0;
-  min-height: 28px;
-  padding: 2px 4px;
-  margin: -2px -4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--app-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.calc-row-edit-trigger:hover .calc-row-name {
-  color: var(--app-blue-strong);
-}
-
-.calc-row-edit-trigger:focus-visible {
-  outline: var(--app-focus-ring);
-  outline-offset: 1px;
-}
-
-.calc-row-title-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-}
-
-.calc-row-name {
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color 0.12s ease;
-}
-
-.calc-row-crit-tag {
-  flex: 0 0 auto;
-  padding: 0 5px;
-  border-radius: 4px;
-  border: 1px solid var(--app-accent-surface-border);
-  background: var(--app-accent-surface);
-  color: var(--app-blue-strong);
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 17px;
-  white-space: nowrap;
-}
-
-.calc-row-warn-dot {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  color: var(--app-amber-strong);
-}
-
-.calc-row-edit-icon {
-  flex: 0 0 auto;
-  color: var(--app-muted);
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.calc-row-edit-trigger:hover .calc-row-edit-icon,
-.calc-row-edit-trigger:focus-visible .calc-row-edit-icon,
-.calc-custom-row.active .calc-row-edit-icon {
-  opacity: 0.85;
-}
-
-.calc-row-meta {
-  display: block;
-  max-width: 100%;
-  color: var(--app-muted);
-  font-size: 11px;
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.calc-row-mult {
-  font-family: var(--app-font-num);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--app-text-secondary);
-  white-space: nowrap;
-}
-
-.calc-row-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-
-.calc-step-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 5px;
-  background: var(--app-radio-card-bg);
-  color: var(--app-text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
-}
-
-.calc-step-btn:hover:not(:disabled) {
-  border-color: var(--app-blue);
-  background: var(--app-radio-card-hover-bg);
-}
-
-.calc-step-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.calc-step-input {
-  width: 34px;
-  height: 24px;
-  padding: 0 3px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 5px;
-  background: var(--app-panel);
-  color: var(--app-text);
-  font-family: var(--app-font-num);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: center;
-  -moz-appearance: textfield;
-}
-
-.calc-step-input::-webkit-outer-spin-button,
-.calc-step-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.calc-step-input:focus-visible {
-  outline: var(--app-focus-ring);
-  outline-offset: 0;
-}
-
-.calc-row-stun-cell {
-  display: flex;
-  justify-content: center;
-}
-
-.calc-row-stun {
-  height: 24px;
-  min-width: 48px;
-  padding: 0 7px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 6px;
-  background: var(--app-radio-card-bg);
-  color: var(--app-muted);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
-}
-
-.calc-row-stun:hover {
-  border-color: var(--app-radio-card-hover-border);
-  color: var(--app-text);
-}
-
-.calc-row-stun.is-stunned {
-  border-color: var(--app-blue);
-  background: var(--app-accent-surface);
-  color: var(--app-blue-strong);
-}
-
-.calc-row-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-}
-
-.calc-row-actions :deep(.n-button) {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-}
-
-.calc-row-move-btns {
-  display: none;
-  align-items: center;
-  gap: 2px;
-}
-
-@container calc-table (min-width: 700px) {
-  .calc-custom-table-head,
-  .calc-custom-row {
-    grid-template-columns: 28px minmax(0, 1fr) 80px 88px 56px 108px;
-  }
-
-  .calc-row-move-btns {
-    display: inline-flex;
-  }
-}
-
-@container calc-table (max-width: 540px) {
-  .calc-custom-table-head {
-    display: none;
-  }
-
-  .calc-custom-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    padding: 8px 10px;
-  }
-
-  .calc-row-idx {
-    flex: 0 0 auto;
-  }
-
-  .calc-row-edit-trigger {
-    flex: 1 1 calc(100% - 110px);
-    min-width: 140px;
-  }
-
-  .calc-row-mult {
-    flex: 0 0 auto;
-    margin-left: auto;
-  }
-
-  .calc-row-count,
-  .calc-row-stun-cell {
-    flex: 0 0 auto;
-  }
-
-  .calc-row-actions {
-    flex: 0 0 auto;
-    margin-left: auto;
-  }
-}
-
-.calc-custom-empty {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  margin: 18px 14px;
-  padding: 28px 18px;
-}
-
-.calc-custom-empty strong {
-  font-size: 14px;
-  color: var(--app-text);
-}
-
-.calc-custom-empty p {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--app-muted);
-}
-
-/* 右侧单一等宽侧栏（目录 ↔ 编辑原位切换） */
-.calc-custom-side-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  border: 1px solid var(--app-border);
-  border-radius: 12px;
-  background: var(--app-panel);
-  overflow: hidden;
-}
-
-.calc-side-inner {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-}
-
-.calc-side-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 40px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel);
-  flex-shrink: 0;
-}
-
-.calc-side-head-main {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-
-.calc-side-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--app-text);
-  white-space: nowrap;
-}
-
-.calc-side-sub {
-  font-size: 11.5px;
-  color: var(--app-muted);
-  white-space: nowrap;
-}
-
-.calc-insert-anchor-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--app-blue);
-  background: var(--app-accent-surface);
-  color: var(--app-blue-strong);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.calc-insert-anchor-pill button {
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.calc-side-back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 6px;
-  background: var(--app-radio-card-bg);
-  color: var(--app-text);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.calc-side-back-btn:hover {
-  border-color: var(--app-blue);
-  color: var(--app-blue-strong);
-}
-
-.calc-side-close-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--app-muted);
-  cursor: pointer;
-}
-
-.calc-side-close-btn:hover {
-  border-color: var(--app-border);
-  background: var(--app-panel-muted);
-  color: var(--app-text);
-}
-
-.calc-side-catalog-body,
-.calc-side-skill-edit {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-  padding: 10px;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.calc-side-skill-params {
-  display: grid;
-  gap: 7px;
-  padding: 8px 10px;
-  border: 1px solid var(--app-border);
-  border-radius: 9px;
-  background: var(--app-panel-sunken);
-  flex-shrink: 0;
-}
-
-.calc-side-current-skill {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.calc-side-current-label {
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--app-muted);
-}
-
-.calc-side-current-skill strong {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 750;
-  color: var(--app-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.calc-side-current-mult {
-  flex: 0 0 auto;
-  font-family: var(--app-font-num);
-  font-size: 12px;
-  font-weight: 750;
-  color: var(--app-blue-strong);
-}
-
-.calc-side-skill-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.calc-side-inline-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--app-muted);
-}
-
-.calc-side-inline-field :deep(.n-select) {
-  width: 124px;
-}
-
-.calc-side-inline-field :deep(.n-input-number) {
-  width: 112px;
-}
-
-.calc-catalog-fallback {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 24px 14px;
-  text-align: center;
-  color: var(--app-muted);
-  font-size: 12.5px;
-}
-
-.calc-editor-body--compact {
-  padding: 10px 12px 14px;
-  gap: 10px;
-}
-
-.calculation-settlement-selector--side {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-.calculation-settlement-selector--side :deep(.n-radio-button) {
-  min-width: 92px;
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
-.calc-fields-grid--side {
-  --ui-field-min: 116px;
-  gap: 8px 10px;
-}
-
-.calc-formula-details {
-  border: 1px solid var(--app-border);
-  border-radius: 9px;
-  background: var(--app-panel-sunken);
-  overflow: hidden;
-}
-
-.calc-formula-details > summary {
-  padding: 8px 11px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--app-blue-strong);
-  cursor: pointer;
-  user-select: none;
-}
-
-.calc-formula-details[open] > summary {
-  border-bottom: 1px solid var(--app-border);
-}
-
-.calc-formula-details .disorder-explanation {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 10px 12px;
-}
-
-/* 单技能模式复用中文分组目录 */
-.calc-single-skill-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-}
-
-.calc-single-skill-title-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 220px;
-}
-
-.calc-single-skill-title-wrap .panel-title {
-  flex: 0 1 auto;
-}
-
-.calc-single-skill-inline-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  flex: 0 1 auto;
-}
-
-.calc-single-inline-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--app-muted);
-}
-
-.calc-single-inline-field :deep(.n-input-number) {
-  width: 96px;
-}
-
-.calc-single-inline-field :deep(.n-select) {
-  width: 118px;
-}
-
-.calc-single-inline-mult .calculation-readonly-value {
-  min-height: 28px;
-  color: var(--app-blue-strong);
-}
-
-.calc-single-skill-catalog-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  padding: 10px 14px 12px;
-  overflow: hidden;
-}
-
-/* 浮层菜单：异常 / 预设组合预览 / 行更多操作 */
-.calc-popover-menu {
-  position: fixed;
-  z-index: 2600;
-  max-height: min(380px, calc(100dvh - 32px));
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 11px;
-  background: var(--app-panel);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
-}
-
-.calc-anomaly-menu {
-  display: grid;
-  gap: 4px;
-}
-
-.calc-popover-item {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--app-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.calc-popover-item:hover {
-  border-color: var(--app-radio-card-hover-border);
-  background: var(--app-radio-card-hover-bg);
-}
-
-.calc-popover-item strong {
-  font-size: 12.5px;
-  font-weight: 750;
-}
-
-.calc-popover-item small {
-  font-size: 11px;
-  color: var(--app-muted);
-}
-
-.calc-preset-menu-list {
-  display: grid;
-  gap: 6px;
-}
-
-.calc-preset-card {
-  display: grid;
-  gap: 6px;
-  padding: 8px 9px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 9px;
-  background: var(--app-radio-card-bg);
-}
-
-.calc-preset-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.calc-preset-card-info {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.calc-preset-card-info strong {
-  font-size: 12.5px;
-  font-weight: 750;
-  color: var(--app-text);
-  line-height: 1.3;
-}
-
-.calc-preset-card-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--app-muted);
-}
-
-.calc-preset-stun-tag {
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--app-accent-surface);
-  color: var(--app-blue-strong);
-  font-weight: 700;
-}
-
-.calc-preset-stun-tag.is-non-stunned {
-  background: var(--app-panel-sunken);
-  color: var(--app-text-secondary);
-}
-
-.calc-preset-card-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.calc-preset-preview-btn,
-.calc-preset-add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 24px;
-  padding: 0 7px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 6px;
-  background: var(--app-panel);
-  color: var(--app-text-secondary);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.calc-preset-preview-btn:hover {
-  border-color: var(--app-radio-card-hover-border);
-  color: var(--app-text);
-}
-
-.calc-preset-add-btn {
-  border-color: var(--app-blue);
-  background: var(--app-blue);
-  color: var(--app-accent-on);
-}
-
-.calc-preset-detail-list {
-  display: grid;
-  gap: 3px;
-  margin: 0;
-  padding: 6px 8px;
-  list-style: none;
-  border-radius: 7px;
-  background: var(--app-panel-sunken);
-  font-size: 11.5px;
-}
-
-.calc-preset-detail-list li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: center;
-}
-
-.calc-preset-detail-idx {
-  color: var(--app-muted);
-  font-family: var(--app-font-num);
-  font-size: 10.5px;
-}
-
-.calc-preset-detail-name {
-  color: var(--app-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.calc-preset-detail-count {
-  color: var(--app-muted);
-  font-family: var(--app-font-num);
-  font-weight: 700;
-}
-
-.calc-row-more-menu {
-  width: 152px;
-  display: grid;
-  gap: 2px;
-}
-
-.calc-row-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  height: 28px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--app-text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-}
-
-.calc-row-menu-item:hover:not(:disabled) {
-  background: var(--app-radio-card-hover-bg);
-}
-
-.calc-row-menu-item:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.calc-row-menu-item--danger {
-  color: var(--app-red-strong);
-}
-
-.calc-row-menu-item--danger:hover:not(:disabled) {
-  background: var(--app-red-soft);
-}
-
-.calc-default-inspector-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--app-border);
-}
-
-.calc-default-inspector-head strong {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--app-text);
-}
-
-.calc-rotation-idx {
-  font-family: var(--app-font-num);
-  font-size: 11.5px;
-  font-weight: 750;
-  color: var(--app-muted);
-}
-
-.calc-rotation-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.calc-rotation-mult,
-.calc-rotation-count {
-  font-family: var(--app-font-num);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--app-text-secondary);
-  white-space: nowrap;
-}
-
-.calc-rotation-stun {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--app-panel-sunken);
-  color: var(--app-muted);
-  font-size: 11px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.calc-rotation-stun.is-stunned {
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-}
-
-.calc-footer-alert {
-  color: var(--app-red-strong);
-  font-size: 12.5px;
-  font-weight: 650;
-}
-
-.calc-footer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.metric-title {
-  display: block;
-  margin: 0 0 4px;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.metric-value {
-  margin: 0;
-  font-weight: 750;
-}
-
-.calculation-editor-field .metric-value {
-  min-width: 0;
-}
-
-.calculation-event-stun-value {
-  display: flex;
-  min-height: 34px;
-  align-items: center;
-}
-
-.calculation-readonly-value {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 34px;
-  color: var(--app-text);
-  font-size: 14px;
-  font-weight: 750;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.calculation-editor-field :deep(.n-select),
-.calculation-editor-field :deep(.n-input-number) {
-  width: 100%;
-}
-
-.calculation-editor-field :deep(.n-base-selection-label),
-.calculation-editor-field :deep(.n-input-wrapper) {
-  min-width: 0;
-}
-
-.calculation-editor-grid--release {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.calculation-editor-grid--release .ui-field--wide {
-  grid-column: span 1;
-}
-
-.release-snapshot-value {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.release-snapshot-value .calculation-readonly-value {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.release-source-readonly {
-  display: grid;
-  align-content: center;
-  gap: 1px;
-}
-
-.release-source-readonly strong {
-  font-size: 14px;
-}
-
-.release-source-readonly small {
-  color: var(--app-muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.calculation-readonly-summary {
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  padding: 10px 12px;
-  border-left: 3px solid var(--app-blue);
-  background: var(--app-panel-muted);
-  color: var(--app-text);
-  font-weight: 700;
-  line-height: 1.5;
-}
-
-.calculation-readonly-summary svg {
-  flex: 0 0 auto;
-  margin-top: 3px;
-  color: var(--app-blue);
-}
-
-.calculation-readonly-summary span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.disorder-explanation {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-  margin-top: 4px;
-  padding: 16px 18px;
-  border-left: 3px solid var(--app-blue);
-  background: var(--app-panel-muted);
-}
-
-.release-explanation {
-  gap: 10px;
-  padding: 12px 14px;
-}
-
-.release-explanation .disorder-explanation-head p {
-  line-height: 1.45;
-}
-
-.release-explanation-metrics dd {
-  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-}
-
-.disorder-explanation-head {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  min-width: 0;
-}
-
-.disorder-explanation-head svg {
-  margin-top: 1px;
-  color: var(--app-blue);
-}
-
-.disorder-explanation-head div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.disorder-explanation-head strong {
-  color: var(--app-text);
-  font-size: 14px;
-}
-
-.disorder-explanation-head p,
-.disorder-explanation-notes p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.disorder-explanation-head p {
-  color: var(--app-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.disorder-explanation-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  min-width: 0;
-  margin: 0;
-}
-
-.disorder-explanation-metrics div {
-  min-width: 0;
-  padding-right: 12px;
-  border-right: 1px solid var(--app-border);
-}
-
-.disorder-explanation-metrics div:last-child {
-  padding-right: 0;
-  border-right: 0;
-}
-
-.disorder-explanation-metrics dt {
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.disorder-explanation-metrics dd {
-  margin: 4px 0 0;
-  color: var(--app-text);
-  font-size: 14px;
-  font-weight: 750;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.disorder-explanation-formula {
-  display: grid;
-  gap: 0;
-  min-width: 0;
-  border-top: 1px solid var(--app-border);
-}
-
-.disorder-explanation-formula p {
-  display: grid;
-  grid-template-columns: minmax(108px, 0.32fr) minmax(0, 1fr);
-  gap: 12px;
-  min-width: 0;
-  margin: 0;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--app-border);
-}
-
-.disorder-explanation-formula span {
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.disorder-explanation-formula strong {
-  min-width: 0;
-  color: var(--app-text);
-  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.disorder-explanation-notes {
-  display: grid;
-  gap: 4px;
-  color: var(--app-muted);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.skill-group-panel .panel-body {
-  gap: 10px;
-}
-
-.skill-group-preset-field {
-  min-height: 0;
-}
-
-.skill-group-count-list {
-  display: grid;
-  gap: 8px;
-}
-
-.skill-group-count-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
-  gap: 8px;
-  align-items: center;
-  padding: 8px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
-}
-
-.skill-group-count-row span {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.skill-group-count-row strong,
-.skill-group-count-row small {
-  min-width: 0;
-  overflow: visible;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.skill-group-count-row small {
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.skill-group-count-row :deep(.n-input-number) {
-  width: 100%;
-}
-
-.skill-group-child-preview {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--app-border);
-}
-
-.skill-group-child-preview-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.skill-group-child-preview-head strong {
-  color: var(--app-text);
-  font-size: 14px;
-}
-
-.skill-group-child-preview-head span {
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.skill-group-child-list {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.skill-group-child-item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
-}
-
-.skill-group-child-order {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 34px;
-  height: 26px;
-  border-radius: 999px;
-  background: var(--app-surface);
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.skill-group-child-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.skill-group-child-copy strong,
-.skill-group-child-copy small {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.skill-group-child-copy strong {
-  color: var(--app-text);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.skill-group-child-copy small,
-.skill-group-child-preview-empty {
-  color: var(--app-muted);
-  font-size: 12px;
-}
-
-.skill-group-child-preview-empty {
-  padding: 14px;
-  border: 1px dashed var(--app-border);
-  border-radius: var(--app-radius-sm);
-  text-align: center;
-}
-
-.calculation-event-empty {
-  margin: 10px;
-  padding: 18px 12px;
-  border: 1px dashed var(--app-border);
-  border-radius: var(--app-radius);
-  color: var(--app-muted);
-  text-align: center;
-}
-
-@media (max-width: 860px), (max-height: 620px) {
-  .calculation-modal-body.calc-modal-body {
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-  }
-
-  .calc-split,
-  .calc-custom-shell {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-    overflow: visible;
-    gap: 10px;
-  }
-
-  .calc-rail,
-  .calc-detail-pane,
-  .calc-editor-card,
-  .calc-custom-table-pane,
-  .calc-custom-side-pane,
-  .calc-side-inner,
-  .calc-side-catalog-body,
-  .calc-side-skill-edit,
-  .calc-single-skill-catalog-body {
-    flex: 0 0 auto;
-    overflow: visible;
-  }
-
-  .calc-rail-scroll,
-  .calc-editor-scroll {
-    flex: none;
-  }
-
-  .calc-custom-side-pane :deep(.skill-catalog),
-  .calc-single-skill-catalog-body :deep(.skill-catalog),
-  .calc-custom-side-pane :deep(.skill-catalog-scroll),
-  .calc-single-skill-catalog-body :deep(.skill-catalog-scroll) {
-    flex: 0 0 auto;
-    height: auto;
-    min-height: auto;
-    overflow: visible;
-  }
-
-  .calc-rail-scroll :deep(.calc-pane-scrollbar),
-  .calc-editor-scroll :deep(.calc-pane-scrollbar),
-  .calc-custom-side-pane :deep(.skill-catalog-scrollbar),
-  .calc-single-skill-catalog-body :deep(.skill-catalog-scrollbar) {
-    display: block;
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-
-  .calc-rail-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-container),
-  .calc-editor-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-container),
-  .calc-custom-side-pane :deep(.skill-catalog-scrollbar > .n-scrollbar-container),
-  .calc-single-skill-catalog-body :deep(.skill-catalog-scrollbar > .n-scrollbar-container) {
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-  }
-
-  .calc-rail-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-rail),
-  .calc-editor-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-rail),
-  .calc-custom-side-pane :deep(.skill-catalog-scrollbar > .n-scrollbar-rail),
-  .calc-single-skill-catalog-body :deep(.skill-catalog-scrollbar > .n-scrollbar-rail) {
-    display: none;
-  }
-}
-
-@container ui-layout (max-width: 820px) {
-  .calc-mode-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding: 0;
-  }
-
-  .calc-mode-bar-label {
-    flex: none;
-  }
-
-  .calc-mode-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .calc-mode-tab {
-    min-height: 48px;
-    padding: 7px 10px;
-  }
-
-  .calc-split {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-    overflow: visible;
-    gap: 10px;
-  }
-
-  .calc-default-table-head {
-    display: none;
-  }
-
-  .calc-default-table .calc-default-row.calculation-event-select {
-    grid-template-columns: 30px minmax(0, 1fr) auto auto;
-    gap: 4px 8px;
-    padding: 8px 10px;
-  }
-
-  .calc-default-cat,
-  .calc-default-crit,
-  .calc-default-table .calc-rotation-stun {
-    display: none;
-  }
-
-  .calc-rail,
-  .calc-detail-pane,
-  .calc-editor-card {
-    flex: 0 0 auto;
-    overflow: visible;
-  }
-
-  .calc-rail-scroll,
-  .calc-editor-scroll {
-    flex: none;
-  }
-
-  .calc-rail-scroll :deep(.calc-pane-scrollbar),
-  .calc-editor-scroll :deep(.calc-pane-scrollbar) {
-    display: block;
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-
-  .calc-rail-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-container),
-  .calc-editor-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-container) {
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-  }
-
-  .calc-rail-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-rail),
-  .calc-editor-scroll :deep(.calc-pane-scrollbar > .n-scrollbar-rail) {
-    display: none;
-  }
-
-  .calculation-settlement-selector {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .calculation-editor-grid--release {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .disorder-explanation {
-    padding: 14px;
-  }
-
-  .disorder-explanation-metrics {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .disorder-explanation-metrics div {
-    padding: 0 0 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--app-border);
-  }
-
-  .disorder-explanation-metrics div:last-child {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .disorder-explanation-formula p {
-    grid-template-columns: 1fr;
-    gap: 3px;
-  }
-}
-</style>
+<style src="./workbench/calculation/CalculationConfigModal.css"></style>
 
 <style>
 .calculation-modal.calculation-config-modal.n-card {

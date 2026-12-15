@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
@@ -11,6 +11,7 @@ const source = [
   viewSource,
   ...readdirSync(workbenchComponentDir).filter(file => file.endsWith(".vue")).sort().map(file => readFileSync(path.join(workbenchComponentDir, file), "utf8")),
   readFileSync(path.resolve(viewDir, "../styles/workbench.css"), "utf8"),
+  readFileSync(path.resolve(viewDir, "../styles/workbench-view.css"), "utf8"),
 ].join("\n")
 const componentDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../components")
 const slotCardSource = readFileSync(path.join(componentDir, "DriveDiscSlotCard.vue"), "utf8")
@@ -231,7 +232,13 @@ describe("WorkbenchView optimizer progress", () => {
   })
 
   it("moves 5 skill levels and quick presets into the character configuration modal", () => {
-    const buffPickerSource = readFileSync(path.join(componentDir, "BuffPickerModal.vue"), "utf8")
+    const buffsSubdir = path.join(workbenchComponentDir, "buffs")
+    const buffPickerSource = [
+      readFileSync(path.join(componentDir, "BuffPickerModal.vue"), "utf8"),
+      ...(existsSync(buffsSubdir)
+        ? readdirSync(buffsSubdir).filter(file => file.endsWith(".vue")).sort().map(file => readFileSync(path.join(buffsSubdir, file), "utf8"))
+        : []),
+    ].join("\n")
     expect(source).toContain("skillLevelsSummaryText")
     expect(buffPickerSource).toContain('data-testid="skill-level-preset-12"')
     expect(buffPickerSource).toContain('data-testid="skill-level-preset-max"')
@@ -535,10 +542,13 @@ describe("WorkbenchView optimizer result details", () => {
 
   it("uses a modal picker and current-scheme save for manual drive discs", () => {
     expect(source).toContain("showManualDiscPicker")
-    expect(source).toContain("manual-disc-option-list")
-    expect(source).toContain("manualDiscSetFilterOptions")
-    expect(source).toContain("manualDiscMainStatFilterOptions")
-    expect(source).toContain("manualDiscSearch")
+    expect(viewSource).toContain("<DriveDiscPickerModal")
+    expect(viewSource).toContain(':show-reservation="reservationUiEnabled"')
+    expect(viewSource).not.toMatch(/<DriveDiscPickerModal[\s\S]*?v-if="reservationUiEnabled"/)
+    expect(pickerSource).toContain("manual-disc-option-list")
+    expect(pickerSource).toContain("setFilterOptions")
+    expect(pickerSource).toContain("mainStatOptions")
+    expect(pickerSource).toContain("search")
     expect(source).toContain("clearManualDriveDiscSlot")
     expect(source).toContain("showSaveLoadoutModal")
     expect(source).toContain("openSaveCurrentLoadout")
@@ -592,25 +602,24 @@ describe("WorkbenchView optimizer result details", () => {
   })
 
   it("uses an icon-rich multi-select for manual drive disc sets", () => {
-    expect(source).toContain("const manualDiscSetFilterIds = ref<string[]>([])")
-    expect(source).toContain("for (const disc of inventoryStore.driveDiscs)")
-    expect(source).toContain(':render-label="renderManualDiscSetLabel"')
-    expect(source).toContain('max-tag-count="responsive"')
-    expect(source).toContain("multiple")
-    expect(source).toContain('placeholder="请选择套装"')
-    expect(source).toContain("thumbnailForDriveDiscSet(set)")
-    expect(source).not.toContain('{ label: "全部套装", value: "" }')
+    expect(pickerSource).toContain("const setFilterIds = ref<string[]>([])")
+    expect(pickerSource).toContain("for (const disc of props.discs)")
+    expect(pickerSource).toContain(':render-label="renderSetLabel"')
+    expect(pickerSource).toContain('max-tag-count="responsive"')
+    expect(pickerSource).toContain("multiple")
+    expect(pickerSource).toContain('placeholder="请选择套装"')
+    expect(pickerSource).toContain("thumbnailForDriveDiscSet(set)")
+    expect(pickerSource).not.toContain('{ label: "全部套装", value: "" }')
   })
 
   it("shares set filters across slots while resetting slot-specific filters", () => {
-    expect(source).toContain("!setIds.length || setIds.includes(discSetId)")
-    expect(source).toContain("manualDiscSetFilterIds.value.filter(id => availableSetIds.has(id))")
-    expect(source).not.toMatch(/manualDiscSetFilterIds\.value = \[\]\s+manualDiscMainStatFilter\.value = ""/)
-    expect(source).toMatch(/activeManualDiscSlot\.value = Number\(slot\)\s+manualDiscMainStatFilter\.value = ""\s+manualDiscSearch\.value = ""/)
+    expect(pickerSource).toContain("!setFilterIds.value.length || setFilterIds.value.includes(discSetId)")
+    expect(pickerSource).toContain("setFilterIds.value.filter(id => validIds.has(id))")
+    expect(pickerSource).toMatch(/watch\(\(\) => props\.slot, \(\) => \{\s+mainStatFilter\.value = ""\s+search\.value = ""/)
   })
 
   it("formats stored drive disc stats through the shared combat formatter", () => {
-    expect(source).toContain("storedStatLabel")
+    expect(pickerSource).toContain("storedStatLabel")
     expect(source).toContain("formatDriveDiscStat")
   })
 })
@@ -662,13 +671,13 @@ describe("WorkbenchView drive disc scheme source", () => {
 })
 
 describe("WorkbenchView default drive disc picker", () => {
-  it("keeps the legacy picker aligned with 20 rows and effective-substat sorting", () => {
-    expect(source).toContain("useDriveDiscPagination(filteredManualDiscOptions, 20)")
-    expect(source).toContain("driveDiscEffectiveRollsById")
-    expect(source).toContain("manualDiscSortMode")
-    expect(source).toContain("manualDiscCanSortByEffective")
-    expect(source).toContain('aria-label="驱动盘排序方式"')
-    expect(source).toContain("manualDiscEffectiveRolls")
-    expect(source).toContain('data-layout-surface="manual-drive-disc-picker"')
+  it("delegates manual drive disc picking uniformly to DriveDiscPickerModal with 20 rows and effective-substat sorting", () => {
+    expect(pickerSource).toContain("useDriveDiscPagination(filteredDiscs, 20)")
+    expect(pickerSource).toContain("driveDiscEffectiveRollsById")
+    expect(pickerSource).toContain("sortMode")
+    expect(pickerSource).toContain("canSortByEffective")
+    expect(pickerSource).toContain('aria-label="驱动盘排序方式"')
+    expect(pickerSource).toContain("effectiveRolls")
+    expect(pickerSource).toContain('surface: "manual-drive-disc-picker"')
   })
 })

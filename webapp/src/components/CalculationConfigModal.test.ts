@@ -153,9 +153,6 @@ const naiveStubs = {
   NTag: {
     template: "<span><slot /></span>",
   },
-  SkillPickerModal: {
-    template: "<div />",
-  },
 }
 
 let wrappers: Array<ReturnType<typeof mount>> = []

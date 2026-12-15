@@ -412,6 +412,7 @@ function resetFilters() {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  padding-bottom: 4px;
 }
 
 @container ui-layout (min-width: 560px) {

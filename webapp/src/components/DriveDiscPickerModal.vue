@@ -171,6 +171,11 @@ watch(() => props.show, visible => {
   search.value = ""
 })
 
+watch(() => props.slot, () => {
+  mainStatFilter.value = ""
+  search.value = ""
+})
+
 function setForDisc(disc: any) {
   const byId = props.driveDiscSets.find(set => set.id === disc?.setId)
   if (byId) return byId
