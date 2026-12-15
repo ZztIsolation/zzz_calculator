@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DriveDiscSubStatLine from "@/components/DriveDiscSubStatLine.vue"
-import { computed, inject, onMounted, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from "vue"
+import { computed, h, inject, onMounted, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from "vue"
 import { routeLocationKey } from "vue-router"
 import { NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NInputNumber, NModal, NSelect, NTag, useMessage } from "naive-ui"
 import { Ban, Download, FileText, LockKeyhole, Plus, Radar, Radio, Upload, X } from "lucide-vue-next"
@@ -17,6 +17,8 @@ import ExpandToggle from "@/components/ExpandToggle.vue"
 import type { GameImportTab } from "@/components/GameImportModal.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
+import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
+import { ATTRIBUTE_ORDER, canonicalFilterAttribute, SPECIALTY_ORDER } from "@/utils/agentTaxonomy"
 import { attributeLabel, formatDriveDiscStat, formatNumber, labelOf, specialtyLabel, statLabel } from "@/utils/format"
 import { thumbnailForAgent, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { driveDiscDisplayId, driveDiscScannerSequence } from "@/utils/driveDiscProvenance"
@@ -48,8 +50,22 @@ const { pageSize: discPageSizeSetting, pageSizeOptions: discPageSizeOptions } = 
 const { page: discPage, pageSize: discPageSize, pagedItems: pagedDiscs } = useDriveDiscPagination(computed(() => inventoryStore.filteredDriveDiscs), discPageSizeSetting)
 const ALL_PRESET_AGENTS = "__all__"
 const PRESET_PAGE_SIZE = 12
-const SPECIALTY_ORDER = ["attack", "stun", "anomaly", "support", "defense", "rupture", "armorer"]
-const ATTRIBUTE_ORDER = ["physical", "fire", "ice", "electric", "ether", "frost", "auric_ink", "honed_edge", "wind"]
+
+const activeSection = ref<"inventory" | "presets">(route?.query?.tab === "presets" ? "presets" : "inventory")
+watch(() => route?.query?.tab, tab => {
+  if (tab === "presets") activeSection.value = "presets"
+  else if (tab === "inventory") activeSection.value = "inventory"
+})
+const sectionOptions = computed(() => [
+  { label: `驱动盘库存（${inventoryStore.driveDiscs.length}）`, value: "inventory" },
+  { label: `套装预设（${inventoryStore.loadouts.length}）`, value: "presets" },
+])
+
+function canonicalPresetAttribute(raw: unknown): string {
+  const value = String(raw ?? "").trim()
+  if (value === "auric_ink") return "ether"
+  return canonicalFilterAttribute(value)
+}
 
 const presetAgentId = ref<string>(ALL_PRESET_AGENTS)
 const presetSpecialty = ref<string>("")
@@ -78,8 +94,8 @@ const presetSpecialtyOptions = computed(() => {
     if (specialty) seen.add(specialty)
   }
   const ordered = [...seen].sort((left, right) => {
-    const leftIdx = SPECIALTY_ORDER.indexOf(left)
-    const rightIdx = SPECIALTY_ORDER.indexOf(right)
+    const leftIdx = (SPECIALTY_ORDER as readonly string[]).indexOf(left)
+    const rightIdx = (SPECIALTY_ORDER as readonly string[]).indexOf(right)
     if (leftIdx >= 0 && rightIdx >= 0) return leftIdx - rightIdx
     if (leftIdx >= 0) return -1
     if (rightIdx >= 0) return 1
@@ -93,12 +109,12 @@ const presetSpecialtyOptions = computed(() => {
 const presetAttributeOptions = computed(() => {
   const seen = new Set<string>()
   for (const loadout of inventoryStore.loadouts) {
-    const attribute = String(agentForId(loadout.agentId)?.attribute ?? "").trim()
+    const attribute = canonicalPresetAttribute(agentForId(loadout.agentId)?.attribute)
     if (attribute) seen.add(attribute)
   }
   const ordered = [...seen].sort((left, right) => {
-    const leftIdx = ATTRIBUTE_ORDER.indexOf(left)
-    const rightIdx = ATTRIBUTE_ORDER.indexOf(right)
+    const leftIdx = (ATTRIBUTE_ORDER as readonly string[]).indexOf(left)
+    const rightIdx = (ATTRIBUTE_ORDER as readonly string[]).indexOf(right)
     if (leftIdx >= 0 && rightIdx >= 0) return leftIdx - rightIdx
     if (leftIdx >= 0) return -1
     if (rightIdx >= 0) return 1
@@ -154,7 +170,7 @@ const visibleLoadouts = computed(() => {
     if (presetSpecialty.value && String(agent?.specialty ?? "") !== presetSpecialty.value) {
       return false
     }
-    if (presetAttribute.value && String(agent?.attribute ?? "") !== presetAttribute.value) {
+    if (presetAttribute.value && canonicalPresetAttribute(agent?.attribute) !== presetAttribute.value) {
       return false
     }
     if (!needle) return true
@@ -358,7 +374,43 @@ const slotTabs = computed(() => [
   })),
 ])
 
-const setOptions = computed(() => catalogStore.driveDiscSets.map((set: any) => ({ label: labelOf(set), value: set.id })))
+const setOptions = computed(() => catalogStore.driveDiscSets.map((set: any) => ({ label: labelOf(set), value: set.id, set })))
+const inventorySetFilterOptions = computed(() => {
+  const byId = new Map<string, { label: string, value: string, set: any }>()
+  for (const set of catalogStore.driveDiscSets) {
+    const id = String(set?.id ?? "").trim()
+    if (!id) continue
+    byId.set(id, { label: labelOf(set), value: id, set })
+  }
+  for (const disc of inventoryStore.driveDiscs) {
+    const resolved = driveDiscSetForDisc(disc)
+    const id = String(resolved?.id || disc?.setId || "").trim()
+    if (!id || byId.has(id)) continue
+    byId.set(id, { label: driveDiscSetName(disc), value: id, set: resolved })
+  }
+  return [...byId.values()].sort((left, right) => left.label.localeCompare(right.label, "zh-CN"))
+})
+function updateInventorySetFilter(value: Array<string | number> | null) {
+  inventoryStore.setFilterIds = Array.isArray(value) ? value.map(String).filter(Boolean) : []
+}
+function renderSetOptionLabel(option: any) {
+  const set = option?.set ?? catalogStore.driveDiscSets.find((item: any) => item.id === option?.value)
+  const name = String(option?.label ?? labelOf(set) ?? option?.value ?? "未知套装")
+  return h("span", { class: "discs-select-option-row" }, [
+    h(ImageAvatar, { src: thumbnailForDriveDiscSet(set), name, size: 20, round: true, bare: true }),
+    h("span", { class: "discs-select-option-text", title: name }, name),
+  ])
+}
+function renderAgentOptionLabel(option: any) {
+  const id = String(option?.value ?? "")
+  const text = String(option?.label ?? id)
+  const agent = id && id !== ALL_PRESET_AGENTS && !["reserved", "public"].includes(id) ? agentForId(id) : null
+  if (!agent) return text
+  return h("span", { class: "discs-select-option-row" }, [
+    h(ImageAvatar, { src: thumbnailForAgent(agent), name: labelOf(agent), size: 20, round: true }),
+    h("span", { class: "discs-select-option-text", title: text }, text),
+  ])
+}
 const agentOptions = computed(() => catalogStore.knownAgents.map((agent: any) => ({
   label: agent.teammateOnly ? `${labelOf(agent)}（队友）` : labelOf(agent),
   value: agent.id,
@@ -435,10 +487,6 @@ const loadoutMissingSlots = computed(() => [1, 2, 3, 4, 5, 6]
   .filter(slot => !loadoutDraft.value.driveDiscIdsBySlot?.[String(slot)]))
 const loadoutEditorRows = computed(() => loadoutDiscRows(loadoutDraft.value))
 const discEditorValidationMessage = computed(() => validateDiscDraft())
-const discDraftStoragePreview = computed(() => ({
-  ...discDraft.value,
-  subStats: (discDraft.value.subStats ?? []).map((item: any) => storedSubStat(item)),
-}))
 
 function mainStatText(disc: any) {
   return formatDriveDiscStat(disc?.mainStat, catalogStore.meta)
@@ -1003,13 +1051,27 @@ async function deleteSelectedDisc() {
   confirmDelete.value = false
 }
 
+function suggestWarehouseLoadoutName(targetAgentId: string): string {
+  const baseLabel = targetAgentId ? agentName(targetAgentId) : "通用"
+  const prefix = `${baseLabel} · 预设 `
+  let maxIndex = 0
+  for (const loadout of inventoryStore.loadouts) {
+    const existing = String(loadout?.name ?? "").trim()
+    if (!existing.startsWith(prefix)) continue
+    const suffix = Number(existing.slice(prefix.length))
+    if (Number.isInteger(suffix) && suffix > maxIndex) maxIndex = suffix
+  }
+  return `${prefix}${maxIndex + 1}`
+}
+
 function openNewLoadout() {
   const selectedAgentId = presetAgentId.value === ALL_PRESET_AGENTS ? "" : presetAgentId.value
+  const initialAgentId = selectedAgentId || catalogStore.agents[0]?.id || ""
   loadoutIsNew.value = true
   loadoutDraft.value = {
     id: `loadout-${Date.now()}`,
-    name: "未命名套装",
-    agentId: selectedAgentId || catalogStore.agents[0]?.id || "",
+    name: suggestWarehouseLoadoutName(initialAgentId),
+    agentId: initialAgentId,
     driveDiscIdsBySlot: {},
   }
   activeLoadoutDiscSlot.value = 0
@@ -1017,6 +1079,14 @@ function openNewLoadout() {
   showLoadoutDiscPicker.value = false
   showLoadoutEditor.value = true
 }
+
+watch(() => loadoutDraft.value?.agentId, (nextAgentId, prevAgentId) => {
+  if (!showLoadoutEditor.value || !loadoutIsNew.value || nextAgentId === prevAgentId) return
+  const currentName = String(loadoutDraft.value?.name ?? "").trim()
+  if (!currentName || /· 预设 \d+$/.test(currentName)) {
+    loadoutDraft.value.name = suggestWarehouseLoadoutName(String(nextAgentId ?? ""))
+  }
+})
 
 function openEditLoadout(loadout: any) {
   loadoutIsNew.value = false
@@ -1246,6 +1316,16 @@ const activeFilterChips = computed(() => {
   const chips: Array<{ key: string, label: string, clear: () => void }> = []
   const search = String(inventoryStore.search ?? "").trim()
   if (search) chips.push({ key: "search", label: `搜索：${search}`, clear: () => { inventoryStore.search = "" } })
+  for (const setId of inventoryStore.setFilterIds) {
+    const option = inventorySetFilterOptions.value.find(item => item.value === setId)
+    chips.push({
+      key: `set:${setId}`,
+      label: `套装：${option?.label ?? setId}`,
+      clear: () => {
+        inventoryStore.setFilterIds = inventoryStore.setFilterIds.filter(id => id !== setId)
+      },
+    })
+  }
   if (inventoryStore.mainStatFilter) {
     chips.push({ key: "mainStat", label: `主词条：${statLabel(inventoryStore.mainStatFilter, catalogStore.meta)}`, clear: () => { inventoryStore.mainStatFilter = "" } })
   }
@@ -1276,8 +1356,17 @@ function clearAllFilters() {
   <section class="section-band ui-layout-scope" data-layout-surface="drive-discs-page">
     <div class="panel">
       <div class="panel-header inventory-toolbar-header">
-        <h1 class="panel-title">驱动盘仓库</h1>
-        <div class="toolbar inventory-toolbar-actions">
+        <div class="discs-header-left">
+          <h1 class="panel-title">驱动盘仓库</h1>
+          <WorkbenchSegmentedControl
+            v-model="activeSection"
+            :options="sectionOptions"
+            aria-label="驱动盘页面视图"
+            class="discs-section-switcher"
+            data-testid="discs-section-tabs"
+          />
+        </div>
+        <div v-if="activeSection === 'inventory'" class="toolbar inventory-toolbar-actions">
           <NButton data-testid="open-drive-disc-editor" @click="openNewDisc">
             <template #icon><Plus :size="16" /></template>
             新增单个
@@ -1310,10 +1399,31 @@ function clearAllFilters() {
             扫描
           </NButton>
         </div>
+        <div v-else class="toolbar inventory-toolbar-actions">
+          <NButton type="primary" data-testid="new-loadout-preset-btn" @click="openNewLoadout">
+            <template #icon><Plus :size="16" /></template>
+            新增预设
+          </NButton>
+        </div>
       </div>
-      <div class="panel-body section-band">
+
+      <div v-if="activeSection === 'inventory'" class="panel-body section-band">
         <div class="toolbar inventory-filter-toolbar">
-          <NInput v-model:value="inventoryStore.search" clearable placeholder="搜索套装、主词条或 ID" style="max-width: 320px" />
+          <NInput v-model:value="inventoryStore.search" clearable placeholder="搜索套装、主词条或 ID" style="max-width: 280px" />
+          <NSelect
+            class="disc-set-filter-select"
+            :value="inventoryStore.setFilterIds"
+            :options="inventorySetFilterOptions"
+            :render-label="renderSetOptionLabel"
+            multiple
+            filterable
+            clearable
+            max-tag-count="responsive"
+            placeholder="筛选套装"
+            aria-label="套装筛选"
+            style="max-width: 240px"
+            @update:value="updateInventorySetFilter"
+          />
           <NSelect
             class="disc-stat-select"
             :value="inventoryStore.mainStatFilter || null"
@@ -1328,6 +1438,7 @@ function clearAllFilters() {
             v-if="reservationUiEnabled && !exclusionUiEnabled"
             v-model:value="inventoryStore.reservationFilter"
             :options="reservationFilterOptions"
+            :render-label="renderAgentOptionLabel"
             style="max-width: 220px"
             aria-label="专属角色筛选"
           />
@@ -1342,12 +1453,11 @@ function clearAllFilters() {
             v-if="exclusionUiEnabled"
             v-model:value="inventoryStore.restrictionAgentFilter"
             :options="restrictionAgentOptions"
+            :render-label="renderAgentOptionLabel"
             filterable
             style="max-width: 220px"
             aria-label="限制角色筛选"
           />
-          <NTag round>{{ inventoryStore.driveDiscs.length }} 件</NTag>
-          <NTag round>{{ inventoryStore.loadouts.length }} 个套装预设</NTag>
         </div>
         <div v-if="activeFilterChips.length" class="active-filter-chips" role="group" aria-label="当前筛选条件">
           <span class="active-filter-label">已筛选</span>
@@ -1452,7 +1562,7 @@ function clearAllFilters() {
             </NButton>
           </div>
         </div>
-        <div v-else class="panel inventory-table-panel" style="max-height: 620px; overflow: auto;">
+        <div v-else class="panel inventory-table-panel">
           <table class="data-table inventory-table">
             <thead>
               <tr>
@@ -1536,20 +1646,14 @@ function clearAllFilters() {
         </div>
         <DriveDiscPagination v-model:page="discPage" v-model:page-size="discPageSize" :total="inventoryStore.filteredDriveDiscs.length" :page-size-options="discPageSizeOptions" />
       </div>
-    </div>
 
-    <div class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">套装预设</h2>
-        <NButton size="small" @click="openNewLoadout">新增预设</NButton>
-      </div>
-      <div class="panel-body">
+      <div v-else class="panel-body">
         <template v-if="inventoryStore.loadouts.length">
           <div class="preset-filter-toolbar ui-layout-scope" data-layout-surface="loadout-preset-filters">
             <div class="preset-agent-filter">
               <div class="preset-filter-field" data-layout-field>
                 <span id="preset-agent-label" class="preset-filter-label">代理人</span>
-                <NSelect v-model:value="presetAgentId" :options="presetAgentOptions" filterable aria-labelledby="preset-agent-label" aria-label="预设代理人" />
+                <NSelect v-model:value="presetAgentId" :options="presetAgentOptions" :render-label="renderAgentOptionLabel" filterable aria-labelledby="preset-agent-label" aria-label="预设代理人" />
               </div>
               <div v-if="presetSpecialtyOptions.length > 1" class="preset-filter-field preset-filter-field--narrow" data-layout-field>
                 <span id="preset-specialty-label" class="preset-filter-label">职业</span>
@@ -1709,12 +1813,18 @@ function clearAllFilters() {
   </section>
 
   <template v-if="pageActive">
-  <NModal v-model:show="showDiscEditor" preset="card" :title="selectedDisc ? '编辑驱动盘' : '新增驱动盘'" style="width: min(920px, calc(100vw - 16px)); max-width: 920px">
-    <div class="section-band ui-layout-scope" data-layout-surface="drive-disc-editor">
+  <NModal
+    v-model:show="showDiscEditor"
+    preset="card"
+    class="calculation-modal"
+    :title="selectedDisc ? '编辑驱动盘' : '新增驱动盘'"
+    style="width: min(920px, calc(100vw - 16px)); max-width: 920px"
+  >
+    <div class="section-band calculation-modal-body ui-layout-scope" data-layout-surface="drive-disc-editor">
       <div class="metric-grid ui-field-grid">
         <div class="metric" data-layout-field>
           <span class="metric-title">套装</span>
-          <div class="metric-value"><NSelect v-model:value="discDraft.setId" :options="setOptions" aria-label="驱动盘套装" filterable /></div>
+          <div class="metric-value"><NSelect v-model:value="discDraft.setId" :options="setOptions" :render-label="renderSetOptionLabel" aria-label="驱动盘套装" filterable /></div>
         </div>
         <div class="metric" data-layout-field>
           <span class="metric-title">位置</span>
@@ -1776,13 +1886,9 @@ function clearAllFilters() {
         </div>
       </div>
       <p v-if="discEditorValidationMessage" class="disc-editor-warning" role="alert">{{ discEditorValidationMessage }}</p>
-      <details>
-        <summary>原始 JSON 预览</summary>
-        <pre class="raw">{{ JSON.stringify(discDraftStoragePreview, null, 2) }}</pre>
-      </details>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton @click="showDiscEditor = false">取消</NButton>
         <NButton v-if="selectedDisc" type="error" @click="confirmDelete = true">删除</NButton>
         <NButton type="primary" :loading="discSaving" :disabled="discSaving || Boolean(discEditorValidationMessage)" @click="saveDisc">保存</NButton>
@@ -1794,10 +1900,11 @@ function clearAllFilters() {
     v-if="exclusionUiEnabled"
     v-model:show="showDiscExclusions"
     preset="card"
+    class="calculation-modal"
     title="管理排除角色"
     style="width: min(600px, calc(100vw - 16px)); max-width: 600px"
   >
-    <div v-if="exclusionDisc" class="section-band">
+    <div v-if="exclusionDisc" class="section-band calculation-modal-body">
       <div class="disc-row-identity">
         <ImageAvatar :src="driveDiscSetIcon(exclusionDisc)" :name="driveDiscSetName(exclusionDisc)" :size="46" round bare />
         <div class="disc-row-meta">
@@ -1818,6 +1925,7 @@ function clearAllFilters() {
             clearable
             max-tag-count="responsive"
             :options="exclusionAgentOptions"
+            :render-label="renderAgentOptionLabel"
             placeholder="选择下次优化要跳过此盘的角色"
             aria-label="主动排除角色"
           />
@@ -1829,7 +1937,7 @@ function clearAllFilters() {
       </div>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton @click="showDiscExclusions = false">取消</NButton>
         <NButton
           v-if="exclusionDisc?.reservedForAgentId"
@@ -1848,10 +1956,11 @@ function clearAllFilters() {
     v-if="reservationUiEnabled"
     v-model:show="showDiscReservation"
     preset="card"
+    class="calculation-modal"
     title="设置专属角色"
     style="width: min(520px, calc(100vw - 16px)); max-width: 520px"
   >
-    <div v-if="reservationDisc" class="section-band">
+    <div v-if="reservationDisc" class="section-band calculation-modal-body">
       <div class="disc-row-identity">
         <ImageAvatar :src="driveDiscSetIcon(reservationDisc)" :name="driveDiscSetName(reservationDisc)" :size="46" round bare />
         <div class="disc-row-meta">
@@ -1862,12 +1971,12 @@ function clearAllFilters() {
       <div class="metric">
         <span class="metric-title">专属角色</span>
         <div class="metric-value">
-          <NSelect v-model:value="reservationAgentId" clearable filterable :options="reservationAgentOptions" placeholder="公共驱动盘" aria-label="专属角色" />
+          <NSelect v-model:value="reservationAgentId" clearable filterable :options="reservationAgentOptions" :render-label="renderAgentOptionLabel" placeholder="公共驱动盘" aria-label="专属角色" />
         </div>
       </div>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton @click="showDiscReservation = false">取消</NButton>
         <NButton type="primary" :loading="reservationSaving" @click="applyDiscReservation">
           {{ reservationAgentId ? "应用专属" : "解除专属" }}
@@ -1880,10 +1989,11 @@ function clearAllFilters() {
     v-if="reservationUiEnabled"
     v-model:show="showReservationConflict"
     preset="card"
+    class="calculation-modal"
     :title="restrictionConflictMode.title"
     style="width: min(720px, calc(100vw - 16px)); max-width: 720px"
   >
-    <div class="section-band ui-layout-scope" data-layout-surface="reservation-conflict">
+    <div class="section-band calculation-modal-body ui-layout-scope" data-layout-surface="reservation-conflict">
       <NAlert type="warning" :show-icon="false">
         {{ restrictionConflictMode.copy }}
       </NAlert>
@@ -1898,7 +2008,7 @@ function clearAllFilters() {
       </div>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton @click="showReservationConflict = false">取消</NButton>
         <NButton type="primary" :loading="reservationSaving" @click="confirmReservationTransfer">{{ restrictionConflictMode.action }}</NButton>
       </div>
@@ -1908,13 +2018,14 @@ function clearAllFilters() {
   <NModal
     v-model:show="showLoadoutEditor"
     preset="card"
+    class="calculation-modal"
     title="编辑套装预设"
     :mask-closable="!loadoutSaving"
     :close-on-esc="!loadoutSaving"
     :closable="!loadoutSaving"
     :style="reservationUiEnabled ? 'width: min(1120px, calc(100vw - 16px)); max-width: 1120px' : 'width: min(880px, calc(100vw - 16px)); max-width: 880px'"
   >
-    <div class="section-band ui-layout-scope" data-layout-surface="loadout-editor">
+    <div class="section-band calculation-modal-body ui-layout-scope" data-layout-surface="loadout-editor">
       <div v-if="reservationUiEnabled" class="loadout-editor-slot-grid">
         <DriveDiscSlotCard
           v-for="row in loadoutEditorRows"
@@ -1941,10 +2052,10 @@ function clearAllFilters() {
         </div>
         <div class="metric" data-layout-field>
           <span class="metric-title">角色</span>
-          <div class="metric-value"><NSelect v-model:value="loadoutDraft.agentId" :options="agentOptions" aria-label="套装预设角色" filterable :disabled="loadoutSaving" /></div>
+          <div class="metric-value"><NSelect v-model:value="loadoutDraft.agentId" :options="agentOptions" :render-label="renderAgentOptionLabel" aria-label="套装预设角色" filterable :disabled="loadoutSaving" /></div>
         </div>
       </div>
-      <div class="metric-grid ui-field-grid">
+      <div v-if="!reservationUiEnabled" class="metric-grid ui-field-grid">
         <div v-for="slot in [1,2,3,4,5,6]" :key="slot" class="metric" data-layout-field>
           <span class="metric-title">{{ slot }}号位</span>
           <div class="metric-value"><NSelect v-model:value="loadoutDraft.driveDiscIdsBySlot[String(slot)]" clearable filterable :options="discOptionsForSlot(slot)" :aria-label="`${slot}号位驱动盘`" :disabled="loadoutSaving" /></div>
@@ -1960,7 +2071,7 @@ function clearAllFilters() {
       </NAlert>
     </div>
     <template #footer>
-      <div class="drawer-footer">
+      <div class="drawer-footer calculation-modal-footer">
         <NButton :disabled="loadoutSaving" @click="cancelLoadoutEditor">取消</NButton>
         <NButton v-if="loadoutDraft.id && (!reservationUiEnabled || !loadoutIsNew)" type="error" :disabled="loadoutSaving" @click="deleteLoadoutId = loadoutDraft.id">删除</NButton>
         <NButton type="primary" :loading="loadoutSaving" :disabled="loadoutSaving" @click="saveLoadout">保存</NButton>
@@ -2074,16 +2185,19 @@ function clearAllFilters() {
   <NModal
     :show="showAccountSnapshot"
     preset="card"
+    class="calculation-modal"
     title="导入账号数据文件"
     style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
     @update:show="visible => { showAccountSnapshot = visible; if (!visible) accountSnapshotInitialText = '' }"
   >
-    <AccountSnapshotImportPanel
-      :initial-text="accountSnapshotInitialText"
-      :show-undo="false"
-      compact
-      @imported="() => { showAccountSnapshot = false; accountSnapshotInitialText = '' }"
-    />
+    <div class="calculation-modal-body">
+      <AccountSnapshotImportPanel
+        :initial-text="accountSnapshotInitialText"
+        :show-undo="false"
+        compact
+        @imported="() => { showAccountSnapshot = false; accountSnapshotInitialText = '' }"
+      />
+    </div>
   </NModal>
 
   <NDrawer
@@ -2191,13 +2305,36 @@ function clearAllFilters() {
   line-height: 1.5;
 }
 
-.raw {
-  max-height: 260px;
-  overflow: auto;
-  padding: 12px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel-muted);
+.discs-header-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.discs-section-switcher {
+  width: min(330px, 100%);
+  min-width: 240px;
+}
+
+.inventory-table-panel {
+  overflow-x: auto;
+}
+
+:global(.discs-select-option-row) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:global(.discs-select-option-text) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .disc-row-identity {

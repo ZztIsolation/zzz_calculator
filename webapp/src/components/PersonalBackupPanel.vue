@@ -61,21 +61,43 @@ async function restore() {
       </div>
     </div>
   </section>
-  <NModal :show="Boolean(plan)" preset="card" title="确认完整恢复范围" style="width: min(680px, calc(100vw - 24px))" :mask-closable="!busy" :closable="!busy" :close-on-esc="!busy" @update:show="value => { if (!value && !busy) plan = null }">
-    <div v-if="plan" class="section-band" data-layout-surface="personal-restore">
-      <p>将用备份整份替换当前个人数据。请先关闭其他计算器标签页，下载恢复前副本并确认文件已保存。</p>
-      <p>当前：{{ plan.current.accounts }} 个账号、{{ plan.current.discs }} 张盘、{{ plan.current.loadouts }} 个套装、{{ plan.current.documents }} 份设置。</p>
-      <p>恢复后：{{ plan.incoming.accounts }} 个账号、{{ plan.incoming.discs }} 张盘、{{ plan.incoming.loadouts }} 个套装、{{ plan.incoming.documents }} 份设置。</p>
-      <p>备份账号：{{ plan.incoming.labels.join('、') }}</p>
+  <NModal
+    :show="Boolean(plan)"
+    preset="card"
+    title="确认完整恢复范围"
+    class="calculation-modal"
+    style="width: min(680px, calc(100vw - 24px)); max-width: 680px"
+    :mask-closable="!busy"
+    :closable="!busy"
+    :close-on-esc="!busy"
+    @update:show="value => { if (!value && !busy) plan = null }"
+  >
+    <div v-if="plan" class="section-band calculation-modal-body" data-layout-surface="personal-restore">
+      <p class="restore-lead">将用备份整份替换当前个人数据。请先关闭其他计算器标签页，下载恢复前副本并确认文件已保存。</p>
+      <div class="restore-compare-grid">
+        <div class="restore-compare-card">
+          <strong>当前：</strong>
+          <span>{{ plan.current.accounts }} 个账号、{{ plan.current.discs }} 张盘、{{ plan.current.loadouts }} 个套装、{{ plan.current.documents }} 份设置。</span>
+        </div>
+        <div class="restore-compare-card is-incoming">
+          <strong>恢复后：</strong>
+          <span>{{ plan.incoming.accounts }} 个账号、{{ plan.incoming.discs }} 张盘、{{ plan.incoming.loadouts }} 个套装、{{ plan.incoming.documents }} 份设置。</span>
+        </div>
+      </div>
+      <p class="restore-accounts">备份账号：{{ plan.incoming.labels.join('、') }}</p>
       <NAlert v-if="plan.current.unreadable" type="warning">当前库存无法解析，恢复前副本会保留原始内容，供人工修复。</NAlert>
       <NAlert v-if="error" type="error">{{ error }}</NAlert>
-      <NButton :disabled="busy" @click="downloadBefore">下载恢复前副本</NButton>
+      <div>
+        <NButton :disabled="busy" @click="downloadBefore">下载恢复前副本</NButton>
+      </div>
       <NCheckbox v-model:checked="confirmed" :disabled="busy">我已保存副本，并确认替换以上全部个人数据</NCheckbox>
     </div>
-    <template #footer><div class="toolbar">
-      <NButton :disabled="busy" @click="plan = null">取消</NButton>
-      <NButton type="warning" :disabled="!backedUp || !confirmed || busy" :loading="busy" @click="restore">确认完整恢复</NButton>
-    </div></template>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton :disabled="busy" @click="plan = null">取消</NButton>
+        <NButton type="warning" :disabled="!backedUp || !confirmed || busy" :loading="busy" @click="restore">确认完整恢复</NButton>
+      </div>
+    </template>
   </NModal>
 </template>
 
@@ -87,5 +109,41 @@ async function restore() {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.restore-lead,
+.restore-accounts {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.restore-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.restore-compare-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.restore-compare-card.is-incoming {
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+}
+
+@media (max-width: 560px) {
+  .restore-compare-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

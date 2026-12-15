@@ -41,7 +41,7 @@ import AccountsView from "@/views/AccountsView.vue"
 
 const PassStub = defineComponent({
   inheritAttrs: false,
-  template: `<div v-bind="$attrs"><slot/><slot name="icon"/><slot name="action"/></div>`,
+  template: `<div v-bind="$attrs"><slot/><slot name="icon"/><slot name="action"/><slot name="footer"/></div>`,
 })
 
 describe("AccountsView", () => {

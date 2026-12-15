@@ -454,6 +454,7 @@ test("five-agent import requires preview, persists both configs, and can undo", 
   await importFiveAgents(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/discs")
+  await page.getByRole("radio", { name: /套装预设/ }).click()
   await expect(page.getByText(showcaseLoadoutName, { exact: true })).toBeVisible()
   await expect(page.getByText(miyabiHistoryLoadoutName, { exact: true })).toBeVisible()
   await expect(page.getByText(ariaHistoryLoadoutName, { exact: true })).toBeVisible()

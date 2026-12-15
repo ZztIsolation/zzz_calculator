@@ -119,6 +119,7 @@ test("reservation UI stays absent when the runtime flag is disabled", async ({ p
 
   await expect(page.getByLabel("专属角色筛选")).toHaveCount(0)
   await expect(page.locator(".loadout-visual-grid")).toHaveCount(0)
+  await page.getByRole("radio", { name: /套装预设/ }).click()
   await expect(page.locator(".entity-grid")).toBeVisible()
   await expect(page.getByText("旧数据六槽预设", { exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => localStorage.getItem("zzz-calculator.reservation-e2e-sentinel"))).toBe("preserve-me")
@@ -128,6 +129,7 @@ test("empty preset picker keeps the draft open when visiting the warehouse", asy
   await seedLegacyLocalStorage(page, { ...legacyStore, driveDiscs: legacyDiscs.slice(0, 1) })
   await mockRestrictionUi(page, true)
   await openDiscs(page)
+  await page.getByRole("radio", { name: /套装预设/ }).click()
   await page.locator(".loadout-visual-card").first().getByRole("button", { name: "编辑", exact: true }).click()
   const slots = page.locator(".loadout-editor-slot-grid")
   await slots.locator('[data-slot="1"]').click()
@@ -152,16 +154,17 @@ test("reservation UI preserves legacy data and supports per-disc visual workflow
   await mockRestrictionUi(page, true)
   await openDiscs(page)
 
+  await expect(page.getByLabel("专属角色筛选")).toBeVisible()
+  await page.getByLabel("专属角色筛选").click()
+  await expect(page.locator(".n-base-select-option").filter({ hasText: "未知角色（retired-agent）" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("radio", { name: /套装预设/ }).click()
   const preset = page.locator(".loadout-visual-card").filter({ hasText: "旧数据六槽预设" })
   await expect(preset.locator(".disc-slot-card")).toHaveCount(6)
   await expect(preset).toContainText("专属 0 / 6")
   await expect(preset).toContainText("评分 197,608,702")
   await expect(preset.getByRole("button", { name: /整套/ })).toHaveCount(0)
-  await expect(page.getByLabel("专属角色筛选")).toBeVisible()
-
-  await page.getByLabel("专属角色筛选").click()
-  await expect(page.locator(".n-base-select-option").filter({ hasText: "未知角色（retired-agent）" })).toBeVisible()
-  await page.keyboard.press("Escape")
 
   const publicDisc = preset.locator('.disc-slot-card[data-slot="3"]')
   await publicDisc.locator(".disc-reservation-button").click()
@@ -210,6 +213,7 @@ test("exclusion UI supports effective states and both confirmed conversions", as
   await expect(page.getByLabel("限制角色筛选")).toBeVisible()
   await expect(page.locator('[data-field="usage-restriction"]').first()).toBeVisible()
 
+  await page.getByRole("radio", { name: /套装预设/ }).click()
   const preset = page.locator(".loadout-visual-card").filter({ hasText: "旧数据六槽预设" })
   const publicDisc = preset.locator('.disc-slot-card[data-slot="3"]')
   const autoExcludedDisc = preset.locator('.disc-slot-card[data-slot="2"]')

@@ -140,12 +140,25 @@ async function switchAccount(id: string) {
     </div>
   </section>
 
-  <NModal v-model:show="showEditor" :closable="!accountStore.operation" :mask-closable="!accountStore.operation" :close-on-esc="!accountStore.operation" preset="dialog" :title="editingId ? '重命名账号' : '新建账号'">
-    <NAlert v-if="accountStore.operationError" type="error">{{ accountStore.operationError }}</NAlert>
-    <NInput v-model:value="labelDraft" :disabled="Boolean(accountStore.operation)" placeholder="账号名称" />
-    <template #action>
-      <NButton :disabled="Boolean(accountStore.operation)" @click="showEditor = false">取消</NButton>
-      <NButton type="primary" :loading="Boolean(accountStore.operation)" @click="saveEditor">保存</NButton>
+  <NModal
+    v-model:show="showEditor"
+    preset="card"
+    class="calculation-modal"
+    style="width: min(460px, calc(100vw - 24px)); max-width: 460px"
+    :closable="!accountStore.operation"
+    :mask-closable="!accountStore.operation"
+    :close-on-esc="!accountStore.operation"
+    :title="editingId ? '重命名账号' : '新建账号'"
+  >
+    <div class="section-band calculation-modal-body">
+      <NAlert v-if="accountStore.operationError" type="error">{{ accountStore.operationError }}</NAlert>
+      <NInput v-model:value="labelDraft" :disabled="Boolean(accountStore.operation)" placeholder="账号名称" @keyup.enter="saveEditor" />
+    </div>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton :disabled="Boolean(accountStore.operation)" @click="showEditor = false">取消</NButton>
+        <NButton type="primary" :loading="Boolean(accountStore.operation)" @click="saveEditor">保存</NButton>
+      </div>
     </template>
   </NModal>
 
@@ -170,8 +183,9 @@ async function switchAccount(id: string) {
 }
 
 .account-card.is-current {
-  border-color: var(--app-blue-line);
-  box-shadow: 0 0 0 1px var(--app-blue-line);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+  box-shadow: var(--app-shadow-sm);
 }
 
 .account-metrics {

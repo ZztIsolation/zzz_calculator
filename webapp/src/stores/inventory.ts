@@ -4,6 +4,7 @@ import {
 } from "@/utils/driveDiscProvenance"
 import { defineStore } from "pinia"
 import { useCatalogStore } from "@/stores/catalog"
+import { labelOf } from "@/utils/format"
 import {
   clearUserDriveDiscStore,
   deleteDriveDiscLoadout,
@@ -280,6 +281,7 @@ export const useInventoryStore = defineStore("inventory", {
     loading: false,
     error: "",
     slotFilter: 0,
+    setFilterIds: [] as string[],
     mainStatFilter: "",
     reservationFilter: "",
     restrictionStatusFilter: "",
@@ -360,9 +362,35 @@ export const useInventoryStore = defineStore("inventory", {
     },
     filteredDriveDiscs(): any[] {
       const needle = this.search.trim().toLowerCase()
+      const selectedSetIds = Array.isArray(this.setFilterIds) ? this.setFilterIds.filter(Boolean) : []
+      const selectedSetIdSet = new Set(selectedSetIds)
+      const selectedSetNames = new Set<string>()
+      if (selectedSetIds.length) {
+        const catalogSets = useCatalogStore().driveDiscSets ?? []
+        for (const set of catalogSets) {
+          if (selectedSetIdSet.has(String(set?.id ?? ""))) {
+            const name = labelOf(set)
+            if (name) selectedSetNames.add(name)
+            if (set?.name?.zhCN) selectedSetNames.add(String(set.name.zhCN))
+            if (set?.name?.en) selectedSetNames.add(String(set.name.en))
+          }
+        }
+      }
       return this.driveDiscs.filter((disc: any) => {
         if (this.slotFilter && Number(disc.partition) !== this.slotFilter) {
           return false
+        }
+        if (selectedSetIds.length) {
+          const rawSetId = String(disc?.setId ?? "")
+          const displaySetName = resolveDriveDiscDisplaySetName(disc)
+          const rawSetName = String(disc?.setName ?? "")
+          if (
+            !selectedSetIdSet.has(rawSetId)
+            && !(displaySetName && selectedSetNames.has(displaySetName))
+            && !(rawSetName && selectedSetNames.has(rawSetName))
+          ) {
+            return false
+          }
         }
         if (this.mainStatFilter && disc.mainStat?.stat !== this.mainStatFilter) {
           return false

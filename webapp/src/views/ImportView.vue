@@ -846,14 +846,20 @@ onBeforeUnmount(() => {
 <template>
   <section class="import-view" aria-labelledby="import-title" aria-describedby="import-description">
     <header class="page-header">
-      <div>
-        <h1 id="import-title">展柜数据导入</h1>
-        <p v-if="accountStore.loadState === 'error'">当前账号：加载失败</p>
-        <p v-else-if="accountLabel">当前账号：{{ accountLabel }}<span v-if="binding"> / 已绑定 UID {{ binding.uid }}</span></p>
-        <p v-else>当前账号：加载中…</p>
-        <p id="import-description" class="import-description">输入游戏 UID，读取公开展柜中的角色、音擎和驱动盘；确认后同步到当前 Calculator 账号。每个账号同时绑定一个 UID，可通过安全换绑撤回旧 UID 数据。最近一次成功导入可撤销。展柜更新后请等待1~2分钟再重新读取。</p>
-        <p class="import-impact"><strong>会覆盖：</strong>角色等级、影画、技能、成功映射的音擎、展柜佩戴套装和自选槽位。</p>
-        <p class="import-impact"><strong>会保留：</strong>Buff、伤害事件、敌人设置、优化设置及用户自定义套装。</p>
+      <div class="page-header-main">
+        <div class="page-title-row">
+          <h1 id="import-title">展柜数据导入</h1>
+          <span v-if="accountStore.loadState === 'error'" class="import-account-pill is-error">当前账号：加载失败</span>
+          <span v-else-if="accountLabel" class="import-account-pill">
+            当前账号：{{ accountLabel }}<template v-if="binding"> · 已绑定 UID {{ binding.uid }}</template>
+          </span>
+          <span v-else class="import-account-pill">当前账号：加载中…</span>
+        </div>
+        <p id="import-description" class="import-description">输入游戏 UID，读取公开展柜中的角色、音擎和驱动盘，支持安全换绑与最近一次导入撤销（展柜更新后请等待1~2分钟再重新读取）。</p>
+        <div class="import-impact-strip">
+          <span class="import-impact-item"><strong>会覆盖：</strong>角色等级、影画、技能、成功映射的音擎、展柜佩戴套装和自选槽位。</span>
+          <span class="import-impact-item"><strong>会保留：</strong>Buff、伤害事件、敌人设置、优化设置及用户自定义套装。</span>
+        </div>
       </div>
       <NButton v-if="canUndo" secondary :loading="undoing" :disabled="controlsLocked" @click="undoImport">
         <template #icon><RotateCcw :size="16" /></template>
@@ -882,6 +888,7 @@ onBeforeUnmount(() => {
       </div>
       <NButton
         type="primary"
+        secondary
         :disabled="accountUnavailable"
         data-testid="import-open-packet-capture-btn"
         @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
@@ -1040,7 +1047,7 @@ onBeforeUnmount(() => {
       @update:show="shown => { if (!shown) closePreview() }"
     >
       <NCard
-        class="preview-modal"
+        class="calculation-modal preview-modal"
         :title="previewPlan?.kind === 'enka-rebind' ? '确认更换游戏 UID' : '确认展柜数据导入'"
         role="dialog"
         aria-modal="true"
@@ -1128,7 +1135,7 @@ onBeforeUnmount(() => {
           </div>
         </NSpin>
         <template #footer>
-          <div class="modal-actions">
+          <div class="modal-actions calculation-modal-footer">
             <NButton :disabled="applying || planning" @click="closePreview">取消</NButton>
             <NButton
               type="primary"
@@ -1150,13 +1157,48 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .import-view { display: flex; flex-direction: column; gap: 16px; }
-.page-header, .list-header, .modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.list-header, .modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.page-header-main { display: grid; gap: 6px; min-width: 0; }
+.page-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .page-header h1, .list-header h2, .preview-agent h3 { margin: 0; }
-.page-header h1 { font-size: 24px; }
-.page-header p { margin: 4px 0 0; color: var(--app-muted); font-size: 13px; }
-.page-header .import-description { max-width: 760px; margin-top: 10px; color: var(--app-text-secondary); line-height: 1.6; }
-.page-header .import-impact { max-width: 900px; color: var(--app-text-secondary); line-height: 1.55; }
-.import-impact strong { color: var(--app-text-secondary); }
+.page-header h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.import-account-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+.import-account-pill.is-error {
+  border-color: var(--app-red-line);
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+}
+.page-header .import-description { margin: 0; max-width: 820px; color: var(--app-muted); font-size: 13px; line-height: 1.5; }
+.import-impact-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 2px;
+}
+.import-impact-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.import-impact-item strong { color: var(--app-text); font-weight: 700; }
 .field-label { display: block; margin-bottom: 6px; color: var(--app-text-secondary); font-size: 13px; font-weight: 600; }
 .uid-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .block { margin-top: 12px; }

@@ -358,9 +358,10 @@ onMounted(() => {
 
 .settings-band {
   padding: 18px;
-  border-top: 1px solid var(--app-border);
-  border-bottom: 1px solid var(--app-border);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
   background: var(--app-panel);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .settings-heading,

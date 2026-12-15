@@ -223,6 +223,14 @@ function button(wrapper: any, label: string) {
   return match
 }
 
+async function openPresetsSection(wrapper: any) {
+  const tab = wrapper.findAll('[data-testid="discs-section-tabs"] button')
+    .find((item: any) => item.text().includes("套装预设"))
+  if (!tab) throw new Error("Presets section tab not found")
+  await tab.trigger("click")
+  await flushPromises()
+}
+
 async function setSubStat(wrapper: any, index: number, stat: string, rolls: number) {
   const row = wrapper.findAll(".substat-editor-row")[index]
   const selects = row.findAll("select")
@@ -296,6 +304,7 @@ describe("DiscsView", () => {
       driveDiscIdsBySlot: { 1: "preset-disc-1" },
     })))
     const wrapper = await mountView(visual)
+    await openPresetsSection(wrapper)
     const titles = () => wrapper.findAll("h3").map(title => title.text())
     expect(titles()).toEqual(["预设0", "预设1", "预设2", "预设3", "预设4"])
     const picker = wrapper.get('[aria-label="预设代理人"]')
@@ -318,7 +327,10 @@ describe("DiscsView", () => {
   it("shows the saved agent after creating or reassigning a preset", async () => {
     seedInventory([driveDisc(1)], [{ id: "existing", name: "原预设", agentId: "agent-a", driveDiscIdsBySlot: {} }])
     const wrapper = await mountView(true)
+    await openPresetsSection(wrapper)
     await button(wrapper, "新增预设").trigger("click")
+    expect((wrapper.get('[aria-label="套装预设名称"]').element as HTMLInputElement).value).toBe("角色甲 · 预设 1")
+    expect(wrapper.findAll('[data-layout-surface="loadout-editor"] select[aria-label$="号位驱动盘"]')).toHaveLength(0)
     await wrapper.get('[aria-label="套装预设名称"]').setValue("乙的新预设")
     await wrapper.get('[aria-label="套装预设角色"]').setValue("agent-b")
     await button(wrapper, "保存").trigger("click")
@@ -430,17 +442,19 @@ describe("DiscsView", () => {
 
     const inventory = useInventoryStore()
     inventory.search = "啄木鸟"
+    inventory.setFilterIds = ["woodpecker_electro"]
     inventory.slotFilter = 1
     await flushPromises()
     const chips = () => wrapper.findAll(".active-filter-chip").map(chip => chip.text())
-    expect(chips()).toEqual(["搜索：啄木鸟", "1号位"])
+    expect(chips()).toEqual(["搜索：啄木鸟", "套装：啄木鸟电音", "1号位"])
 
-    await wrapper.findAll(".active-filter-chip")[1]!.trigger("click")
+    await wrapper.findAll(".active-filter-chip")[2]!.trigger("click")
     expect(inventory.slotFilter).toBe(0)
-    expect(chips()).toEqual(["搜索：啄木鸟"])
+    expect(chips()).toEqual(["搜索：啄木鸟", "套装：啄木鸟电音"])
 
     await wrapper.get('[data-testid="clear-drive-disc-filters"]').trigger("click")
     expect(inventory.search).toBe("")
+    expect(inventory.setFilterIds).toEqual([])
     expect(wrapper.find('[aria-label="当前筛选条件"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -541,6 +555,7 @@ describe("DiscsView", () => {
       score: 197608702,
     }])
     const wrapper = await mountView(true)
+    await openPresetsSection(wrapper)
     const card = wrapper.get(".loadout-visual-card")
 
     expect(card.findAll(".disc-slot-card")).toHaveLength(6)
@@ -562,6 +577,7 @@ describe("DiscsView", () => {
 
   it("keeps a timed-out loadout save visible and allows an explicit retry", async () => {
     const wrapper = await mountView()
+    await openPresetsSection(wrapper)
     const inventoryStore = useInventoryStore()
     let rejectFirstSave!: (reason: unknown) => void
     const firstSave = new Promise((_, reject) => {
@@ -604,6 +620,7 @@ describe("DiscsView", () => {
   it("makes visual loadout slots read-only while a save is pending", async () => {
     seedInventory([driveDisc(1)])
     const wrapper = await mountView(true)
+    await openPresetsSection(wrapper)
     const inventoryStore = useInventoryStore()
     let resolveSave!: (value: unknown) => void
     vi.spyOn(inventoryStore, "saveLoadout").mockReturnValue(new Promise(resolve => {
@@ -1092,8 +1109,11 @@ describe("DiscsView", () => {
     await wrapper.find("tbody tr").trigger("click")
     const modal = wrapper.find(".test-modal")
     expect(modal.text()).toContain("手动编辑仅支持 S 级驱动盘")
+    expect(modal.text()).not.toContain("原始 JSON 预览")
+    expect(modal.find(".raw").exists()).toBe(false)
     expect(button(wrapper, "保存").attributes()).toHaveProperty("disabled")
-    expect(modal.find(".raw").text()).toContain('"value": 3.1')
+    const stored = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    expect(stored.driveDiscs[0].subStats).toEqual([{ stat: "critRate", value: 3.1 }])
   })
 
   it("does not round a non-integral legacy S-rank value", async () => {
@@ -1114,8 +1134,10 @@ describe("DiscsView", () => {
     await wrapper.find("tbody tr").trigger("click")
     const modal = wrapper.find(".test-modal")
     expect(modal.text()).toContain("无法精确换算为 1～6 个词条")
+    expect(modal.find(".raw").exists()).toBe(false)
     expect(button(wrapper, "保存").attributes()).toHaveProperty("disabled")
-    expect(modal.find(".raw").text()).toContain('"value": 3.1')
+    const stored = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    expect(stored.driveDiscs[0].subStats).toEqual([{ stat: "critRate", value: 3.1 }])
   })
 
   it("keeps legacy scan toolbar and empty state intact when packetCaptureUiEnabled is false", async () => {
@@ -1254,6 +1276,8 @@ describe("DiscsView", () => {
       ])
 
       const wrapper = await mountView(true)
+      expect(wrapper.get(".inventory-table-panel").attributes("style")).toBeUndefined()
+      await openPresetsSection(wrapper)
 
       // No duplicate inline AccountSnapshotImportPanel at bottom of /discs
       expect(wrapper.find('[data-layout-surface="account-snapshot-import"]').exists()).toBe(false)

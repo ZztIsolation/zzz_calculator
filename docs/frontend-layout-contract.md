@@ -62,9 +62,10 @@
 - 仓库、选盘弹窗和槽位卡片的百分号跟在数值后面，例如“防御力 15 / 防御力 +1 9.6%”。只有仓库列表用主题正文色单独加粗强化次数。工作台槽位卡片中，重要词条的名称和强化次数都使用橙色。
 - 驱动盘仓库工具栏保持唯一主按钮（开启 `packetCaptureUiEnabled` 时为“扫描 / 读取”打开双模式 `GameImportModal` 弹窗，关闭时为“扫描”打开旧 OCR 抽屉），批量导入/导出常驻；不提供“刷新库存”按钮，切回浏览器标签页时自动重读当前账号库存，覆盖其他标签页改写数据的场景。
 - 生效中的筛选条件以“已筛选”标签展示，可单独清除或全部清除；标签宽度受容器限制并允许换行，长搜索词或 ID 不得造成页面横向溢出。
-- 驱动盘页「套装预设」区使用 `data-layout-surface="loadout-preset-filters"` 与 `data-layout-surface="loadout-presets"`：多套预设在「全部角色」下默认折叠为紧凑摘要行（角色头像、职业/属性、套装构成徽标、完整度/专属/评分与编辑按钮），展开后按 `@container` 宽度响应为 3 列 / 2 列 / 单列六槽驱动盘网格；选中单个角色或筛出仅 1 套时自动展开。
-- 「账号文件导入与导出」面板（`AccountSnapshotImportPanel.vue`）只常驻在 `/import` 页，使用与展柜区一致的 `NCard` 与 `tokens.css` 双主题变量；主操作为文件选择按钮、拖拽上传与导出按钮，「直接粘贴 JSON 文本」默认收起在 `ExpandToggle` 内；预览区按折叠行展示带头像的角色明细，技能与音擎变更以可读中文呈现。`/discs` 页面底部不再重复挂出该面板（仅保留误选账号文件时的弹窗兜底）。
-- 设置页中不可撤销的操作集中放在页面末尾的“危险操作”区，并说明执行前先导出完整备份；其他区域不再放置“清除网页数据”。
+- 驱动盘页（`/discs`）顶栏左侧使用 `WorkbenchSegmentedControl` 在「驱动盘库存（N）」与「套装预设（M）」之间一键切换（支持 `?tab=presets` 直达），取消库存表的 `620px` 内层限高双滚动；库存筛选栏支持多选「套装筛选」（带圆形盘面缩略图）、主词条与专属/限制角色筛选，当前生效筛选统一展示在可逐项移除与一键清空的芯片栏；驱动盘新增/编辑弹窗不向普通用户展示内部原始 JSON 预览，套装预设编辑弹窗在开启可视六槽卡时隐藏下方重复的 6 个文本槽位下拉，新建预设默认按角色自动递增命名（`角色 · 预设 n`），页内全部卡片弹窗统一使用 `.calculation-modal` 外壳。
+- 驱动盘页「套装预设」区使用 `data-layout-surface="loadout-preset-filters"` 与 `data-layout-surface="loadout-presets"`：属性筛选与工作台统一归并七属性（烈霜→冰、玄墨→以太、凛刃→物理），代理人下拉带圆形头像；多套预设在「全部角色」下默认折叠为紧凑摘要行（角色头像、职业/属性、套装构成徽标、完整度/专属/评分与编辑按钮），展开后按 `@container` 宽度响应为 3 列 / 2 列 / 单列六槽驱动盘网格；选中单个角色或筛出仅 1 套时自动展开。
+- 展柜导入页（`/import`）顶栏将账号绑定胶囊、单行说明与结构化「会覆盖 / 会保留」双徽标紧凑排布；当顶部展示 PC 抓包横幅时，横幅按钮采用轻强调次钮（`secondary`），保持下方 UID 卡片「读取展柜」为首屏唯一实心主按钮，预览弹窗统一采用 `.calculation-modal` 外壳。「账号文件导入与导出」面板（`AccountSnapshotImportPanel.vue`）只常驻在 `/import` 页，使用与展柜区一致的 `NCard` 与 `tokens.css` 双主题变量；主操作为文件选择按钮、拖拽上传与导出按钮，「直接粘贴 JSON 文本」默认收起在 `ExpandToggle` 内；预览区按折叠行展示带头像的角色明细，技能与音擎变更以可读中文呈现。`/discs` 页面底部不再重复挂出该面板（仅保留误选账号文件时的弹窗兜底）。
+- 账号页（`/accounts`）当前激活账号卡片采用 `--app-accent-surface` 轻染色高亮，新建/重命名弹窗统一采用 `.calculation-modal` 外壳；设置页（`/settings`）各分组统一使用完整圆角描边卡片，完整恢复确认弹窗以双卡并排对比「当前 / 恢复后」范围，不可撤销的操作集中放在页面末尾的“危险操作”区，并说明执行前先导出完整备份；其他区域不再放置“清除网页数据”。
 - 验收入口：`webapp/src/views/DiscsView.test.ts`（工具栏、筛选标签、套装预设折叠/筛选/队友识别、切回标签页重载）、`webapp/src/components/GameImportModal.test.ts`、`webapp/src/components/AccountSnapshotImportPanel.test.ts`、`webapp/src/views/SettingsView.test.ts`（危险区位置）、`webapp/e2e/layout.e2e.ts`（320px 长查询与双模式弹窗无横向溢出）、`webapp/e2e/account-snapshot-import.e2e.ts`、`webapp/e2e/drive-disc-reservations.e2e.ts`。
 
 ## 工作台
