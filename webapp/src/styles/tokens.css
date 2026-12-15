@@ -341,6 +341,69 @@ textarea {
   max-width: 100%;
 }
 
+.github-star-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.github-star-link__mark {
+  flex: 0 0 auto;
+}
+
+.github-star-link__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.github-star-link__star {
+  flex: 0 0 auto;
+  color: var(--app-amber);
+  transition: transform 0.15s ease, fill 0.15s ease, color 0.15s ease;
+}
+
+.github-star-link:hover {
+  border-color: var(--app-blue-line);
+  color: var(--app-text);
+}
+
+.github-star-link:hover .github-star-link__star {
+  color: var(--app-amber-strong);
+  fill: currentColor;
+  transform: scale(1.08);
+}
+
+.github-star-link:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .github-star-link,
+  .github-star-link__star {
+    transition: none;
+  }
+
+  .github-star-link:hover .github-star-link__star {
+    transform: none;
+  }
+}
+
 .theme-toggle {
   display: inline-grid;
   flex: 0 0 30px;
@@ -852,6 +915,17 @@ textarea {
   }
 }
 
+@media (min-width: 901px) and (max-width: 1120px) {
+  .github-star-link {
+    width: 30px;
+    padding: 0;
+  }
+
+  .github-star-link__label {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .app-topbar {
     align-items: flex-start;
@@ -906,6 +980,15 @@ textarea {
 }
 
 @media (max-width: 360px) {
+  .github-star-link {
+    width: 30px;
+    padding: 0;
+  }
+
+  .github-star-link__label {
+    display: none;
+  }
+
   .nav a {
     gap: 0;
     padding: 0 1px;

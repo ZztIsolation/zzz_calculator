@@ -67,7 +67,12 @@ for (const width of [1440, 390, 320]) {
     await page.emulateMedia({ colorScheme: "light" })
     await page.goto("/")
     const button = page.getByTestId("theme-toggle")
+    const githubLink = page.getByTestId("github-star-link")
     const resultScore = page.locator(".optimizer-result-score-value")
+    await expect(githubLink).toBeVisible()
+    await expect(githubLink).toHaveAttribute("href", "https://github.com/ZztIsolation/zzz_calculator")
+    await expect(githubLink).toHaveAccessibleName("开源仓库 · 觉得好用欢迎点颗 Star 支持")
+    await expectReadable(githubLink)
     await expect(button).toHaveAccessibleName("主题：跟随系统（点击切换为浅色）")
     await expect(page.getByText("未选择驱动盘", { exact: true }).first()).toBeVisible()
     await expect(resultScore).toHaveCount(0)
@@ -80,6 +85,7 @@ for (const width of [1440, 390, 320]) {
     await button.press("Space")
     await expect(button).toHaveAccessibleName("主题：深色（点击切换为跟随系统）")
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(14, 19, 29)")
+    await expectReadable(githubLink)
     for (const selector of [".drive-disc-source-label", ".selected-set-chip", ".optimizer-set-select-button"]) {
       await expectReadable(page.locator(selector).first())
     }
@@ -89,11 +95,13 @@ for (const width of [1440, 390, 320]) {
     const overflow = await page.locator(".app-topbar").evaluate(el => ({
       page: document.documentElement.scrollWidth - innerWidth,
       bar: el.scrollWidth - el.clientWidth,
+      githubRight: el.querySelector(".github-star-link")!.getBoundingClientRect().right,
       buttonRight: el.querySelector(".theme-toggle")!.getBoundingClientRect().right,
     }))
     expect(overflow.page).toBeLessThanOrEqual(2)
     expect(overflow.bar).toBeLessThanOrEqual(2)
     await expectNavigationFits(page)
+    expect(overflow.githubRight).toBeLessThanOrEqual(width)
     expect(overflow.buttonRight).toBeLessThanOrEqual(width)
     await page.reload()
     await expect(button).toHaveAccessibleName("主题：深色（点击切换为跟随系统）")
