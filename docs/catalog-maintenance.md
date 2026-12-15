@@ -42,14 +42,14 @@
 
 数据在 `data/bosses.json`（当前 25 个 Boss）。
 
-- Boss 记录：`id`（`boss.<slug>`）、`name`、`aliases`、`images`（`icon`、`source`）、`target`（`defense`、`weaknessElements`、`resistanceElements`、`resistanceOverrides`）、`encounters[]`、`hidden`。
+- Boss 记录：`id`（`boss.<slug>`）、`name`、`aliases`、`images`（`icon`、`source`）、`target`（`defense`、`weaknessElements`、`resistanceElements`、`resistanceOverrides`）、`encounters[]`、`hidden`。其中 `target.defense` 支持最多 1 位小数，常规 Lv70 怪物口径统一按 `base × 15.88` 录入：普通 Boss 为 `952.8`（外部维基若标 `952` 或 `953` 统一录 `952.8`），低防怪如太初梦魇为 `476.4`（外部标 `476` 统一录 `476.4`），高防怪彷徨猎手为 `1588`。
 - 敌情记录：`id`（`boss_encounter.<slug>.v<版本>.p<期>`）、`appearances[]`（`modeId`、`gameVersion`、`phaseNo`）、`enemyIntel`、`recommendedSpecialties`、`playerBuffs`、`playerDebuffs`、`sources`、`hidden`。
 - 同一个 Boss 在新一期的目标数据（防御、弱点、抗性）与旧期不同时，**新建带版本后缀的 Boss 条目，旧条目保持不变**（例：`boss.replica_blood_hunter_janitor.v3_3`）；目标数据相同时，在既有 Boss 上追加 `encounters` 即可。
 - 头像放在 `webapp/public/assets/bosses/<slug>.webp`，记录里写 `images.icon: "/assets/bosses/<slug>.webp"` 和 `images.source`。仓库完整性测试会校验所有 `/assets/...` 引用文件存在；最近一次新增 Boss 头像（`9d51640`）没有改动缩略图清单。
 
 ## 三、音擎与驱动盘套装
 
-- 数据在 `data/w_engines.json` 和 `data/drive_disc_sets.json`，图片在 `webapp/public/assets/w-engines`、`drive-discs`。新图片需要生成缩略图：`npm --prefix webapp run assets:thumbnails`；`npm run build:webapp` 会以 `--check` 校验缩略图是否最新。
+- 数据在 `data/w_engines.json` 和 `data/drive_disc_sets.json`，图片在 `webapp/public/assets/w-engines`、`drive-discs`。驱动盘套装图标统一采用游戏内无方框圆形盘面 WebP（`webapp/public/assets/drive-discs/<slug>.webp`，不得混入斜盒包装图）。新增或替换图片后需要生成缩略图：`npm --prefix webapp run assets:thumbnails`（自动清理旧哈希残留）；`npm run build:webapp` 会以 `--check` 校验缩略图尺寸与清单是否最新。
 - 音擎 `effect.description.zhCN` 必须按精炼 1→5 枚举全部五档（规则见[回归契约](regression-contract.md#目录与维护)）。
 - 目录里存在不等于可由 Enka 导入：需要核对 `data/enka_zzz_mapping.json` 的 `wEngines`、`driveDiscSuits` 和别名适配。
 - 相关测试：`npm run test:drive-disc-set-effects`、`test:w-engine-modification`、`test:attack-w-engines`、`test:anomaly-w-engines`。

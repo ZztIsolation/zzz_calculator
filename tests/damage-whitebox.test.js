@@ -166,15 +166,14 @@ const normalBoss = calculateInCombatPanel(catalog, minimalInput({
     damage: {
         target: {
             presetId: "normal-boss",
-            defense: 953,
             levelCoefficient: 794,
         },
     },
 }))
 approx(
     normalBoss.damage.multipliers.defense,
-    794 / (794 + 953),
-    "Normal Boss defense multiplier should match 794 / (794 + 953)",
+    794 / (794 + 952.8),
+    "Normal Boss defense multiplier should match 794 / (794 + 952.8)",
 )
 assert.equal(normalBoss.damage.multipliers.resistance, 1)
 
@@ -653,7 +652,7 @@ for (const [skillId, categoryId, moveId] of [
 const physicalResisted = calculateInCombatPanel(catalog, minimalInput({
     damage: {
         target: {
-            defense: 953,
+            defense: 952.8,
             levelCoefficient: 794,
             resistanceByElement: {
                 physical: 20,
@@ -671,7 +670,7 @@ approx(
 const physicalWeakness = calculateInCombatPanel(catalog, minimalInput({
     damage: {
         target: {
-            defense: 953,
+            defense: 952.8,
             levelCoefficient: 794,
             resistanceByElement: {
                 physical: -20,
@@ -682,14 +681,14 @@ const physicalWeakness = calculateInCombatPanel(catalog, minimalInput({
 approx(physicalWeakness.damage.multipliers.resistance, 1.2, "-20% physical RES should be a 1.2 multiplier")
 
 for (const [presetId, defense] of [
-    ["taichu-nightmare", 476],
+    ["taichu-nightmare", 476.4],
+    ["normal-boss", 952.8],
     ["wandering-hunter", 1588],
 ]) {
     const result = calculateInCombatPanel(catalog, minimalInput({
         damage: {
             target: {
                 presetId,
-                defense,
                 levelCoefficient: 794,
             },
         },

@@ -1228,10 +1228,109 @@ describe("build store", () => {
     expect(store.runtimeInputs).toHaveProperty("boss.encounter.b")
     expect(store.targetConfig).toEqual({
       presetId: "normal-boss",
-      defense: 953,
+      defense: 952.8,
       levelCoefficient: 794,
       stunMultiplierPercent: 175,
       resistanceByElement: Object.fromEntries(["physical", "fire", "ice", "electric", "ether", "wind"].map(element => [element, 0])),
+    })
+  })
+
+  it("auto-links active Boss defense and 6-element resistances via effectiveTargetConfig and exits cleanly to custom", () => {
+    const store = useBuildStore()
+    const meta = {
+      agents: [{ id: "agent_a", name: { zhCN: "角色 A" }, attribute: "fire" }],
+      wEngines: [{ id: "engine_a", name: { zhCN: "音擎 A" } }],
+      // 模拟真实 catalogMeta：combatBuffs 不含 target，完整 target 在 bossCombatBuffs 中
+      combatBuffs: [
+        {
+          id: "boss.replica_v3_3",
+          sourceType: "boss",
+          bossName: { zhCN: "复写体·猎血清道夫" },
+          effects: [],
+        },
+      ],
+      bossCombatBuffs: [
+        {
+          id: "boss.replica_v3_3",
+          sourceType: "boss",
+          bossName: { zhCN: "复写体·猎血清道夫" },
+          target: {
+            defense: 476.4,
+            weaknessElements: ["fire", "wind"],
+            resistanceElements: ["physical"],
+            resistanceOverrides: { ice: 40 },
+          },
+          effects: [],
+        },
+      ],
+    }
+
+    store.applyAgentConfig("agent_a", meta, {
+      wEngineId: "engine_a",
+      combat: { activeBuffIds: [] },
+      targetConfig: {
+        presetId: "custom",
+        defense: 1200,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 180,
+        resistanceByElement: { physical: 0, fire: 10, ice: 0, electric: 0, ether: 0, wind: 0 },
+      },
+    })
+
+    // 1) 未选 Boss 时使用自定义目标
+    expect(store.activeBossBuff(meta)).toBeNull()
+    expect(store.effectiveTargetConfig(meta)).toMatchObject({
+      presetId: "custom",
+      defense: 1200,
+      stunMultiplierPercent: 180,
+    })
+
+    // 2) 选中 Boss 后，effectiveTargetConfig 自动应用 Boss 防御与 6 属性抗性（含 overrides 优先），保留失衡倍率，且不破坏底层自定义目标
+    store.selectedBuffIds = ["boss.replica_v3_3"]
+    store.runtimeInputs = { "boss.replica_v3_3": { effects: { r1: { stacks: 2 } } } }
+    expect(store.activeBossBuff(meta)?.id).toBe("boss.replica_v3_3")
+    expect(store.effectiveTargetConfig(meta)).toEqual({
+      presetId: "boss",
+      defense: 476.4,
+      levelCoefficient: 794,
+      stunMultiplierPercent: 180,
+      resistanceByElement: {
+        physical: 20,
+        fire: -20,
+        ice: 40,
+        electric: 0,
+        ether: 0,
+        wind: -20,
+      },
+    })
+    expect(store.targetConfig.defense).toBe(1200)
+    expect(store.buildInput(null, meta, []).damage.target.defense).toBe(476.4)
+    expect(store.buildInput(null, meta, []).damage.target.resistanceByElement.fire).toBe(-20)
+
+    // 3) 清除 Boss 后恢复原自定义目标
+    store.selectedBuffIds = []
+    expect(store.effectiveTargetConfig(meta).defense).toBe(1200)
+    expect(store.effectiveTargetConfig(meta).resistanceByElement.fire).toBe(10)
+
+    // 4) 再次选中 Boss 后点击「改为自定义」：复制 Boss 防御/抗性入自定义目标，并一并移除 Boss Buff 与其 runtimeInputs
+    store.selectedBuffIds = ["boss.replica_v3_3"]
+    store.runtimeInputs = { "boss.replica_v3_3": { effects: { r1: { stacks: 2 } } } }
+    store.exitBossTargetToCustom(meta)
+    expect(store.selectedBuffIds).toEqual([])
+    expect(store.runtimeInputs).not.toHaveProperty("boss.replica_v3_3")
+    expect(store.activeBossBuff(meta)).toBeNull()
+    expect(store.targetConfig).toMatchObject({
+      presetId: "taichu-nightmare",
+      defense: 476.4,
+      stunMultiplierPercent: 180,
+    })
+    expect(store.targetConfig.resistanceByElement).toEqual({
+      physical: 20,
+      fire: -20,
+      ice: 40,
+      electric: 0,
+      ether: 0,
+      wind: -20,
     })
   })
 

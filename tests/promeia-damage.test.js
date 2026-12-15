@@ -134,12 +134,12 @@ approx(combatAmOnly.damage.multipliers.anomalyDamage, 1 + 50 * 0.0035, "combat A
     // AP = 114 + 92 (slot4) + 48 (4pc) + 98 * 1.5 (core) = 401
     // Ice DMG = 0.10 (2pc) + 0.30 (slot5) + 0.40 (W-Engine 2x20%) = 0.80 => dmg mult = 1.80
     // Release anomaly dmg = 1 + 0.16 (4pc) + 0.35 (W-Engine 2-stack) + 98 * 0.0035 (core = 0.343) = 1.853
-    // Defense = 794 / (794 + 953 * (1 - 0.40)) = 794 / 1365.8
+    // Defense = 794 / (794 + 952.8 * (1 - 0.40)) = 794 / 1365.68
     // Stun = 1.5, Level = 2, Fixed Release Mult = 6.35
     approx(res.outOfCombat.panel.atk, 1901, "sig outOfCombat ATK")
     approx(res.outOfCombat.panel.anomalyMastery, 148 * 1.68, "sig outOfCombat AM")
     approx(res.inCombat.panel.anomalyProficiency, 401, "sig inCombat AP")
-    const expectedDamage = 1901 * 6.35 * 1.80 * (794 / (794 + 953 * 0.60)) * 1.5 * (401 / 100) * 2 * 1.853
+    const expectedDamage = 1901 * 6.35 * 1.80 * (794 / (794 + 952.8 * 0.60)) * 1.5 * (401 / 100) * 2 * 1.853
     approx(res.damage.finalDamage, expectedDamage, "independent full Promeia Release oracle")
     assert.ok(Array.isArray(res.damage.whiteBoxRows) && res.damage.whiteBoxRows.length > 0, "whitebox rows populated")
 }
@@ -253,7 +253,7 @@ approx(runC6(directSkill).damage.targetBreakdown.resIgnore, 0, "C6 resIgnore exc
     approx(extRes.damage.targetBreakdown.enemyDefReduction, 0.60, "External release gets Promeia 60% def ignore")
     approx(extRes.damage.targetBreakdown.resIgnore, 0.15, "External release gets Promeia C6 15% res ignore")
     approx(extRes.damage.multipliers.anomalyDamage, 1 + 50 * 0.0035, "External release gets Promeia mastery release dmg")
-    const expectedExt = 3000 * 7.55 * 1.5 * (794 / (794 + 953 * 0.40)) * 1.15 * 1.5 * 4.0 * 2 * (1 + 50 * 0.0035)
+    const expectedExt = 3000 * 7.55 * 1.5 * (794 / (794 + 952.8 * 0.40)) * 1.15 * 1.5 * 4.0 * 2 * (1 + 50 * 0.0035)
     approx(extRes.damage.finalDamage, expectedExt, "External-source Release independent oracle")
 }
 

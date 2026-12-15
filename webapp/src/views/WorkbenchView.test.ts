@@ -130,7 +130,7 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("showDriveDiscAnalysis")
     expect(source).toContain("driveDiscAnalysisInput")
     expect(source).toContain("词条分析")
-    expect(source).toContain('<NButton type="primary" size="small" data-testid="open-drive-disc-analysis"')
+    expect(source).toContain('class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis"')
     expect(source).not.toContain("driveDiscAnalysisSourceLabel")
   })
 
@@ -289,7 +289,9 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain('data-testid="open-character-config"')
     expect(source).toContain("技能与增益")
     expect(source).toContain('data-testid="open-buff-picker"')
-    expect(source).toContain("配置队友与队友增益")
+    expect(source).toContain("配置队友与装备增益")
+    expect(source).toContain('data-testid="workbench-team-wengine-pill"')
+    expect(source).toContain('data-testid="workbench-team-disc-pill"')
     expect(source).toContain('data-testid="open-env-buff-picker"')
     expect(source).toContain('data-testid="open-calculation-config"')
     expect(source).toContain("配置技能循环与目标")
@@ -300,13 +302,22 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain('data-testid="disc-restriction-help"')
   })
 
-  it("keeps the start optimization button always prominent and swaps to cancel in-place when running", () => {
+  it("places the prominent optimization CTA beside set selectors, swaps to high-contrast cancel, and decouples rerun label from dismissed notices", () => {
+    expect(source).toContain('class="opt-cta-cell"')
     expect(source).toContain('class="optimizer-action-button optimizer-action-button--start"')
     expect(source).toContain("optimizer-action-button--cancel")
     expect(source).toContain("取消优化")
+    expect(source).toContain("重新优化")
+    expect(source).toContain("expiredNoticeDismissed")
+    expect(source).toContain("countVisibleSetChips")
     expect(source).toContain("var(--app-cta-ready-bg)")
-    expect(source).toContain("min-width: 116px;")
-    expect(source).toContain("height: 34px;")
+    expect(source).toContain("var(--app-cta-ready-icon)")
+    expect(source).toContain("optimizer-cta-disc-icon")
+    expect(source).toContain("var(--app-red-soft)")
+    expect(source).toContain("var(--app-red-strong)")
+    expect(source).toContain("height: calc(40px + 0.125 * var(--wb-breath));")
+    expect(source).toContain("font-size: 14px;")
+    expect(source).toContain("font-weight: 600;")
     expect(source).toContain("@media (prefers-reduced-motion: reduce)")
   })
 
@@ -356,7 +367,7 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("const calculationModeLabel = computed")
     expect(source).toContain("selectedAgent.value?.defaultCalculationConfig,")
     expect(source).toContain("buildStore.potentialLevel,")
-    expect(source).toContain("`默认循环（${name}）`")
+    expect(source).toContain("`默认方案 · ${name}`")
     expect(source).toContain("<strong>{{ calculationModeLabel }}</strong>")
     expect(source).not.toContain("<dd>{{ damageModeLabel(buildStore.damageConfig.mode) }}</dd>")
   })
@@ -465,7 +476,7 @@ describe("WorkbenchView optimizer result details", () => {
     expect(source).not.toContain('<template v-if="reservationUiEnabled">')
   })
 
-  it("uses the unified score selector for every non-optimized scheme source", () => {
+  it("uses the substat-first 4A inline strip with optimal ratio and no duplicated raw score", () => {
     expect(source).toContain("const currentDriveDiscScore = computed<number | null>")
     expect(source).toContain("const optimizerReferenceScore = computed<number | null>")
     expect(source).toContain(':reference-score="optimizerReferenceScore"')
@@ -476,6 +487,7 @@ describe("WorkbenchView optimizer result details", () => {
     expect(source).toContain(':effective-substat-counts="effectiveDriveDiscSubstats"')
     expect(source).toContain(':show-rank="false"')
     expect(source).toContain(':show-controls="false"')
+    expect(source).toContain(':show-score="false"')
     expect(source).toContain(':show-percentage="showDriveDiscComparisonPercentage"')
     expect(source).not.toContain("panelSummaryText")
   })
@@ -639,10 +651,13 @@ describe("WorkbenchView drive disc scheme source", () => {
     expect(source).toContain("option.value === 'optimized' && !optimizerStore.resultSchemes.length")
   })
 
-  it("keeps save and analysis as secondary actions next to the source row", () => {
+  it("emphasizes drive disc analysis over save loadout and uses 5A default loadout naming", () => {
     expect(source).toContain('class="toolbar drive-disc-action-toolbar"')
     expect(source).toContain("openSaveCurrentLoadout")
-    expect(source).toContain('<NButton type="primary" size="small" data-testid="open-drive-disc-analysis"')
+    expect(source).toContain('class="drive-disc-save-btn"')
+    expect(source).toContain('class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis"')
+    expect(source).toContain("buildDefaultLoadoutName")
+    expect(source).not.toContain("六槽完整")
   })
 })
 

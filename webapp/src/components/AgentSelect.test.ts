@@ -103,6 +103,46 @@ describe("AgentSelect", () => {
     expect(selected.emitted("update:value")).toEqual([["anomaly-b"]])
   })
 
+  it("groups special attributes for discovery while preserving exact labels and searches", async () => {
+    const roster = [
+      agent("hoshimi_miyabi", "anomaly", "frost"),
+      agent("ellen_joe", "attack", "ice"),
+      agent("promeia", "anomaly", "ice"),
+      agent("yixuan", "rupture", "xuanmo"),
+      agent("ye_shunguang", "attack", "honed_edge"),
+      agent("remielle_dan", "anomaly", "lumiflux"),
+    ]
+    const selected = mountSelect("hoshimi_miyabi", roster, ["hoshimi_miyabi"])
+    const modal = await openPicker()
+    const input = modal.get('[data-testid="agent-picker-search"] input')
+    expect(modal.findAll("[data-agent-attribute]").map(btn => btn.text())).toEqual(["冰", "以太", "物理", "流明"])
+    expect(modal.get('[data-agent-attribute="ice"] img').attributes("src")).toBe("/assets/agent-filters/ice.png")
+    expect(modal.get('[data-agent-category="anomaly"] img').attributes("src")).toBe("/assets/agent-filters/anomaly.png")
+    for (const [group, id, label] of [
+      ["physical", "ye_shunguang", "凛刃"],
+      ["ether", "yixuan", "玄墨"],
+      ["lumiflux", "remielle_dan", "流明"],
+    ]) {
+      await modal.get(`[data-agent-attribute="${group}"]`).trigger("click")
+      expect(gridIds(modal)).toEqual([id])
+      expect(modal.get(".agent-picker-card-meta-text").text()).toContain(label)
+    }
+    await modal.get('[data-agent-attribute="ice"]').trigger("click")
+    expect(gridIds(modal)).toEqual(["hoshimi_miyabi", "ellen_joe", "promeia"])
+    await modal.get('[data-agent-category="anomaly"]').trigger("click")
+    expect(gridIds(modal)).toEqual(["hoshimi_miyabi", "promeia"])
+    expect(modal.get(".agent-picker-card-meta-text").text()).toBe("烈霜 · 异常")
+    await input.setValue("冰 异常")
+    expect(gridIds(modal)).toEqual(["hoshimi_miyabi", "promeia"])
+    await input.setValue("烈霜")
+    expect(gridIds(modal)).toEqual(["hoshimi_miyabi"])
+    await modal.get('[data-testid="agent-picker-imported-only"]').trigger("click")
+    await new DOMWrapper(document.body).get(".agent-filter-clear").trigger("click")
+    expect(gridIds(modal)).toEqual(roster.map(item => item.id))
+    expect((input.element as HTMLInputElement).value).toBe("")
+    expect(selected.emitted("update:value")).toBeUndefined()
+  })
+
   it("searches by English name and pinyin and selects with the keyboard", async () => {
     const selected = mountSelect("")
     const modal = await openPicker()

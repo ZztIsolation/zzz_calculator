@@ -3664,4 +3664,18 @@ assertInvalid("driveDiscSets", {
     assert.ok(missingElementResult.errors.some(e => e.includes("valuesByElement.wind 必须是有限数值")), missingElementResult.errors.join("; "))
 }
 
+// Boss target defense allows up to 1 decimal place (952.8 / 476.4 / 1588).
+{
+    const sampleBoss = clone(catalog.bosses[0])
+    const sampleEncounter = clone(sampleBoss.encounters[0])
+    sampleBoss.target.defense = 952.8
+    assert.deepEqual(validateMaintenanceItem("boss-buffs", { boss: sampleBoss, encounter: sampleEncounter }, catalog), { ok: true, errors: [] })
+    sampleBoss.target.defense = 476.4
+    assert.deepEqual(validateMaintenanceItem("boss-buffs", { boss: sampleBoss, encounter: sampleEncounter }, catalog), { ok: true, errors: [] })
+    sampleBoss.target.defense = 952.85
+    const twoDecimals = validateMaintenanceItem("boss-buffs", { boss: sampleBoss, encounter: sampleEncounter }, catalog)
+    assert.equal(twoDecimals.ok, false)
+    assert.ok(twoDecimals.errors.some(e => e.includes("最多保留 1 位小数")), twoDecimals.errors.join("; "))
+}
+
 console.log("maintenance validation tests passed")

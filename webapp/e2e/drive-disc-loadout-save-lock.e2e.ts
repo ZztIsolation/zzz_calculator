@@ -235,7 +235,7 @@ async function openSaveOptimizedLoadout(page: Page, name: string) {
   const modal = page.getByTestId("save-loadout-modal")
   await expect(modal).toBeVisible()
   await expect(modal).toContainText("保存优化结果")
-  await expect(modal).toContainText("六槽完整")
+  await expect(modal).toContainText("有效副词条")
   await modal.getByPlaceholder("输入套装名称").fill(name)
   return modal
 }

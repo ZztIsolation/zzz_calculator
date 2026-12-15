@@ -239,21 +239,23 @@ function clearDraft() {
 .set-choice {
   position: relative;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 20px;
+  grid-template-columns: 44px minmax(0, 1fr) 20px;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 58px;
+  min-height: 60px;
   padding: 9px 11px;
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-radio-card-border);
   border-radius: 10px;
-  background: var(--app-panel);
+  background: var(--app-radio-card-bg);
+  box-shadow: var(--app-radio-card-shadow);
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .set-choice:hover {
-  border-color: var(--app-border-strong);
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
 }
 
 .set-choice:has(input:focus-visible) {
@@ -263,15 +265,17 @@ function clearDraft() {
 
 .set-choice.active {
   border-color: var(--app-blue);
-  background: color-mix(in srgb, var(--app-blue-soft) 72%, var(--app-panel));
+  background: var(--app-radio-card-active-bg);
+  box-shadow: var(--app-radio-card-active-shadow);
 }
 
 .set-choice img {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   object-fit: contain;
-  border-radius: 8px;
-  background: var(--app-panel-muted);
+  border-radius: 50%;
+  background: transparent;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.16));
 }
 
 .set-choice-text {
@@ -298,13 +302,20 @@ function clearDraft() {
 .set-choice-check {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1.5px solid var(--app-border-strong);
-  border-radius: 999px;
+  justify-self: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--app-radio-card-radio-border);
+  border-radius: 5px;
+  background: transparent;
   color: transparent;
   font-size: 11px;
   font-weight: 800;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.set-choice:hover .set-choice-check {
+  border-color: var(--app-radio-card-hover-border);
 }
 
 .set-choice.active .set-choice-check {

@@ -1,8 +1,12 @@
 {
   "version": 1,
   "title": "绝区零计算器 · 工作台布局提案",
-  "activePage": "v3-modals-core",
+  "activePage": "v3-team-modal",
   "pages": [
+    {
+      "id": "v3-team-modal",
+      "name": "v3.2 队伍配置 A+（双队友身份卡 + 常驻全队装备）"
+    },
     {
       "id": "v3-modals-core",
       "name": "v3.1 弹窗 · 核心三配置（角色 / 队伍 / 环境）"
@@ -73,7 +77,7 @@
     }
   ],
   "focus": {
-    "target": "v3-modals-core-desktop"
+    "target": "v3-team-modal-desktop"
   },
   "boards": {
     "v3-dark-1680": {
@@ -864,6 +868,111 @@
       },
       "x": 1446,
       "y": 1420
+    },
+    "m-team-aplus-imported-light": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 1440,
+      "h": 860,
+      "fit": false,
+      "interactive": true,
+      "title": "方案 A+ 浅色 · 双导入配队 + 高影画模拟露出 + 右侧常驻音擎与 7 套四件套",
+      "props": {
+        "defaultMode": "light",
+        "scenario": "imported-full"
+      },
+      "x": 0,
+      "y": 460
+    },
+    "m-team-aplus-manual-dark": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 1440,
+      "h": 860,
+      "fit": false,
+      "interactive": true,
+      "title": "方案 A+ 深色 · 手动配队（无虚假装备占位）+ 未配音擎/四件套防遗漏态",
+      "props": {
+        "defaultMode": "dark",
+        "scenario": "manual-no-gear"
+      },
+      "x": 1520,
+      "y": 460
+    },
+    "m-team-aplus-pickers-light": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 1440,
+      "h": 860,
+      "fit": false,
+      "interactive": true,
+      "title": "方案 A+ 浅色 · 左侧原位可视化选人网格 + 右侧原位音擎选择器（按队伍特性推荐）",
+      "props": {
+        "defaultMode": "light",
+        "scenario": "inline-pickers"
+      },
+      "x": 3040,
+      "y": 460
+    },
+    "m-team-aplus-1366-anomaly": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 短桌面深色 · 驱动盘方案失效就地告警 + 同屏高度压力验收",
+      "props": {
+        "defaultMode": "dark",
+        "scenario": "anomaly-1366"
+      },
+      "x": 0,
+      "y": 1460
+    },
+    "m-team-aplus-1366-empty": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 1366,
+      "h": 768,
+      "fit": false,
+      "interactive": true,
+      "title": "1366×768 浅色 · 空队直达选人网格 + 无队友独立配共享装备（关窗可看外部第 2 步卡片）",
+      "props": {
+        "defaultMode": "light",
+        "scenario": "empty-shared"
+      },
+      "x": 1446,
+      "y": 1460
+    },
+    "m-team-aplus-phone-dark": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 390,
+      "h": 844,
+      "fit": false,
+      "interactive": true,
+      "title": "390 触屏深色 · 2×2 顶部导航（带真实装备图）+ 队友增益单层滚",
+      "props": {
+        "defaultMode": "dark",
+        "scenario": "mobile-imported"
+      },
+      "x": 2892,
+      "y": 1460
+    },
+    "m-team-aplus-phone-light": {
+      "file": "pages/team-modal-aplus.html",
+      "page": "v3-team-modal",
+      "w": 390,
+      "h": 844,
+      "fit": false,
+      "interactive": true,
+      "title": "390 触屏浅色 · 四件套双列快选 + 下方全宽参数区",
+      "props": {
+        "defaultMode": "light",
+        "scenario": "mobile-gear"
+      },
+      "x": 3352,
+      "y": 1460
     }
   },
   "groups": {
@@ -1037,6 +1146,25 @@
         "m-pro-analysis-dark",
         "m-pro-phone-analysis"
       ]
+    },
+    "v3-team-modal-desktop": {
+      "round": "v3-team-modal-intro",
+      "title": "方案 A+ · 核心桌面态（双导入 / 手动防遗漏 / 原位选人与音擎选择器）",
+      "boards": [
+        "m-team-aplus-imported-light",
+        "m-team-aplus-manual-dark",
+        "m-team-aplus-pickers-light"
+      ]
+    },
+    "v3-team-modal-edge": {
+      "round": "v3-team-modal-intro",
+      "title": "方案 A+ · 1366 短桌面、异常提示、无队友共享装备与 390 触屏",
+      "boards": [
+        "m-team-aplus-1366-anomaly",
+        "m-team-aplus-1366-empty",
+        "m-team-aplus-phone-dark",
+        "m-team-aplus-phone-light"
+      ]
     }
   },
   "notes": {
@@ -1182,6 +1310,14 @@
       "page": "v3-modals-pro",
       "text": "v3.1 弹窗体系 · 专业分析（技能循环与目标 / 驱动盘词条分析）",
       "description": "技能循环主从双栏明确区分默认循环只读与自定义可编辑；词条分析将按钮行统一为分段页签并适配亮/暗双主题曲线与差异对比表。",
+      "x": 0,
+      "y": 0
+    },
+    "v3-team-modal-intro": {
+      "kind": "title",
+      "page": "v3-team-modal",
+      "text": "v3.2 队伍配置方案 A+ · 双队友身份卡 + 常驻全队装备区",
+      "description": "取消 4 页签左轨，改为顶部 2 行紧凑双队友卡 + 下方左队友右装备同屏：选完第 2 名队友无需额外点击即可看清已配音擎、全部 7 套四件套及空缺项。空槽直达原位头像网格，高影画默认折叠且支持手动模拟独立露出，导入反馈按来源标签/可展开说明/异常就地提示三级分层。",
       "x": 0,
       "y": 0
     }

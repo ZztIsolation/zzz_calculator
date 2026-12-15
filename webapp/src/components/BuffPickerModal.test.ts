@@ -23,7 +23,7 @@ vi.mock("naive-ui", async () => {
       template: "<label><input type=\"checkbox\" :checked=\"checked\" :disabled=\"disabled\" @change=\"$emit('update:checked', $event.target.checked)\"><slot /></label>",
     },
     NInput: {
-      props: ["value", "placeholder"],
+      props: ["value", "placeholder", "size", "clearable"],
       emits: ["update:value"],
       template: "<input :placeholder=\"placeholder\" :value=\"value\" @input=\"$emit('update:value', $event.target.value)\">",
     },
@@ -35,7 +35,7 @@ vi.mock("naive-ui", async () => {
     NModal: {
       props: ["show"],
       emits: ["update:show"],
-      template: "<div v-if=\"show\" role=\"dialog\"><slot /><slot name=\"footer\" /></div>",
+      template: "<div v-if=\"show\" role=\"dialog\"><slot name=\"header-extra\" /><slot /><slot name=\"footer\" /></div>",
     },
     NScrollbar: {
       template: "<div><slot /></div>",
@@ -3616,51 +3616,418 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
     wrapper.unmount()
   })
 
-  it("renders scoped team modal with master-detail rail, direct slot 2 entry, and shared gear even without teammates", async () => {
-    const teamDiscSet = {
-      id: "team_disc_a",
-      name: { zhCN: "团队盘甲" },
+  it("renders scoped team modal Plan A with permanent gear headers, clickable empty slots, parameter-first cards, on-demand lore, one-time empty gear cue and Escape-first closing", async () => {
+    const makeDiscSet = (id: string, name: string, value: number, condition?: string) => ({
+      id,
+      name: { zhCN: name },
       fourPiece: {
-        description: { zhCN: "全队增伤" },
+        description: { zhCN: `${name}简述` },
+        effectText: { zhCN: `${name}完整四件套原文：发动连携技或终结技时全队伤害提升 ${value}%，同名唯一。` },
         teamBuff: {
           scope: "inCombat",
-          effects: [{ id: "td-1", type: "fixed", stat: "dmgBonus", value: 15 }],
+          ...(condition ? { condition: { zhCN: condition } } : {}),
+          effects: [{ id: `${id}-dmg`, type: "fixed", stat: "dmgBonus", value, coverage: { default: 1, min: 0, max: 1, step: 0.1 } }],
         },
       },
-    }
+    })
+    const driveDiscSets = [
+      makeDiscSet("team_disc_a", "团队盘甲", 15, "发动[连携技]或[终结技]时"),
+      makeDiscSet("team_disc_b", "团队盘乙", 18),
+      makeDiscSet("team_disc_c", "团队盘丙", 20),
+    ]
     const wrapper = mountModal({
       scope: "team",
       initialTeamTarget: "slot1",
       allowedCategories: ["teammate", "teammateWEngine", "teammateDriveDisc"],
       initialCategory: "teammate",
-      driveDiscSets: [teamDiscSet],
+      driveDiscSets,
     })
     await openModal(wrapper)
 
     expect(wrapper.find("[data-testid='team-nav-slot-0']").exists()).toBe(true)
     expect(wrapper.find("[data-testid='team-nav-slot-1']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='team-nav-wengine']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='team-nav-disc4']").exists()).toBe(true)
-    // initialTeamTarget="slot1" 直接定位到队友 2
+    expect(wrapper.find("[data-testid='team-nav-gear']").exists()).toBe(true)
     expect(wrapper.find("[data-testid='team-nav-slot-1']").classes()).toContain("is-active")
-    expect(wrapper.find("[data-testid='teammate-slot-1']").exists()).toBe(true)
-    expect(wrapper.find("[data-testid='teammate-slot-0']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='teammate-inline-picker']").exists()).toBe(true)
+    // 两类装备各有独立常驻标题、数量、添加入口与可点击空槽，无重复装备名与大段说明文案
+    expect(wrapper.find("[data-testid='team-wengine-header']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-disc4-header']").exists()).toBe(true)
+    expect(wrapper.get("[data-testid='team-wengine-count']").text()).toBe("0")
+    expect(wrapper.get("[data-testid='team-disc4-count']").text()).toBe("0")
+    expect(wrapper.find("[data-testid='team-wengine-empty-slot']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-disc4-empty-slot']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-wengine-dropdown-panel']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='team-disc4-dropdown-panel']").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='team-footer-summary']").exists()).toBe(false)
 
-    // 即使未选队友，也可直接进入全队共享音擎与 4 件套
-    await wrapper.get("[data-testid='team-nav-wengine']").trigger("click")
+    // 点击可点击空槽即可打开四件套多选下拉；多选 3 套后顶栏触发钮不重复罗列装备名，参数首屏直出，长原文默认按需展开
+    await wrapper.get("[data-testid='team-disc4-empty-slot']").trigger("click")
     await nextTick()
-    expect(wrapper.text()).toContain("队友音擎甲")
-
-    await wrapper.get("[data-testid='team-nav-disc4']").trigger("click")
+    expect(wrapper.find("[data-testid='team-disc4-dropdown-panel']").exists()).toBe(true)
+    await wrapper.get("[data-testid='team-disc-tile-team_disc_a']").trigger("click")
+    await wrapper.get("[data-testid='team-disc-tile-team_disc_b']").trigger("click")
+    await wrapper.get("[data-testid='team-disc-tile-team_disc_c']").trigger("click")
     await nextTick()
-    expect(wrapper.text()).toContain("团队盘甲")
+    expect(wrapper.get("[data-testid='team-disc4-count']").text()).toBe("3")
+    expect(wrapper.get("[data-testid='team-disc4-dropdown-trigger']").text()).not.toContain("团队盘甲")
+    expect(wrapper.get("[data-testid='team-disc4-overflow-note']").text()).toContain("3 套")
+    const discCardA = wrapper.get("[data-buff-id='teammateDriveDisc4pc:team_disc_a']")
+    expect(discCardA.text()).toContain("发动[连携技]或[终结技]时")
+    expect(discCardA.find("[data-testid='team-gear-lore']").exists()).toBe(false)
+    await discCardA.get("[data-testid='team-gear-lore-toggle']").trigger("click")
+    await nextTick()
+    expect(discCardA.get("[data-testid='team-gear-lore']").text()).toContain("团队盘甲完整四件套原文")
 
-    // 切回队友 1 并选择物理支援队友
+    // Esc 优先关闭已打开的装备下拉，不关闭整个队伍弹窗
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }))
+    await nextTick()
+    expect(wrapper.find("[data-testid='team-disc4-dropdown-panel']").exists()).toBe(false)
+    expect(wrapper.find("[role='dialog']").exists()).toBe(true)
+
+    // 手动选满两名队友后：仅仍为空的「队友音擎」获得一次短暂主题色提示，已填的「驱动盘四件套」不重复提示
     await wrapper.get("[data-testid='team-nav-slot-0']").trigger("click")
     await nextTick()
-    await teammateSlot(wrapper, 0).setValue("physical_support")
+    await wrapper.get("[data-testid='teammate-option-physical_support']").trigger("click")
     await nextTick()
-    expect(wrapper.get("[data-testid='team-nav-slot-0']").text()).toContain("物理支援队友")
+    expect(wrapper.find("[data-testid='teammate-inline-picker']").exists()).toBe(false)
+    expect(wrapper.get("[data-testid='team-slot-pane-0']").text()).toContain("物理支援队友")
+    expect(wrapper.find("[data-testid='team-wengine-section']").classes()).not.toContain("is-cue-highlight")
+
+    await wrapper.get("[data-testid='team-empty-pick-1']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='teammate-inline-picker']").exists()).toBe(true)
+    await wrapper.get("[data-testid='teammate-option-fire_support']").trigger("click")
+    await nextTick()
+    expect(wrapper.get("[data-testid='team-wengine-section']").classes()).toContain("is-cue-highlight")
+    expect(wrapper.get("[data-testid='team-disc4-section']").classes()).not.toContain("is-cue-highlight")
+
+    // 打开音擎多选下拉立即消除提示，勾选队友音擎后展开精修与效果区，并去掉「（队友携带）」后缀
+    await wrapper.get("[data-testid='team-wengine-dropdown-trigger']").trigger("click")
+    await nextTick()
+    expect(wrapper.get("[data-testid='team-wengine-section']").classes()).not.toContain("is-cue-highlight")
+    expect(wrapper.find("[data-testid='team-wengine-search']").exists()).toBe(true)
+    expect(wrapper.get("[data-testid='team-wengine-dropdown-panel']").text()).toContain("队友音擎甲")
+    expect(wrapper.get("[data-testid='team-wengine-dropdown-panel']").text()).not.toContain("队友音擎甲（队友携带）")
+    await wrapper.find("[data-testid='team-wengine-dropdown-panel'] .ta-we-picker-btn").trigger("click")
+    await nextTick()
+    expect(wrapper.get("[data-testid='team-selected-wengines']").text()).toContain("队友音擎甲")
+    expect(wrapper.find("[data-testid='team-wengine-refine-wEngine:team_engine_a.team']").exists()).toBe(true)
+
+    // 移动端全队装备入口清晰显示音擎与四件套计数
+    expect(wrapper.get("[data-testid='team-nav-gear-counts']").text()).toBe("音擎 1 · 四件套 3")
+
+    // 清空队友 1 后，另一槽队友 2 与全队共享装备均保留（不伪造按人归属）
+    await wrapper.get("[data-testid='team-clear-slot-0']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='teammate-inline-picker']").exists()).toBe(true)
+    expect(wrapper.get("[data-testid='team-nav-slot-1']").text()).toContain("火系支援队友")
+    expect(wrapper.get("[data-testid='team-selected-wengines']").text()).toContain("队友音擎甲")
+    wrapper.unmount()
+  })
+
+  it("lists all visible teammate cinemas directly in level and catalog order without higher-cinema fold or simulation tags, keeps More menu & invalid loadout alert, and hides noisy source labels", async () => {
+    const teamDiscSet = {
+      id: "swing_jazz",
+      name: { zhCN: "摇摆爵士" },
+      fourPiece: {
+        effectText: { zhCN: "发动连携技或终结技时全队造成伤害提升 15%。" },
+        teamBuff: { scope: "inCombat", effects: [{ id: "sj-1", type: "fixed", stat: "dmgBonus", value: 15 }] },
+      },
+    }
+    const sources: TeammateSources = {
+      ownerId: "default",
+      uid: "u1",
+      configs: {},
+      loadouts: [{ id: "valid-loadout", agentId: "slot_a", name: "导入配装", driveDiscIdsBySlot: { 1: "d1", 2: "d2", 3: "d3", 4: "d4" } }],
+      discs: [1, 2, 3, 4].map(partition => ({ id: `d${partition}`, partition, setId: "swing_jazz" })),
+      history: {
+        slot_a: {
+          completeness: "full",
+          uid: "u1",
+          snapshot: { coreSkillLevel: 6, cinemaLevel: 0, selectedLoadoutId: "valid-loadout" },
+        },
+      },
+    }
+    const wrapper = mountModal({
+      scope: "team",
+      meta: cinemaTeammateMeta(),
+      driveDiscSets: [teamDiscSet],
+      teammateSources: sources,
+      selectedIds: ["slot_a.core", "nonstandard_beta"],
+      buffPickerState: {
+        origin: "enkaAuto",
+        manualKeys: ["enabled:nonstandard_beta", "loadout:0"],
+        teammateSlots: [{ teammateId: "slot_a", cinemaLevel: 0, loadoutId: "expired-loadout" }, null],
+      },
+    })
+    await openModal(wrapper)
+
+    // 失效驱动盘方案异常就地保留并可一键恢复；驱动盘方案下拉与重置收在所属列的「更多」内
+    const slotPane0 = wrapper.get("[data-testid='team-slot-pane-0']")
+    expect(wrapper.find("[data-testid='teammate-loadout-0']").exists()).toBe(false)
+    expect(slotPane0.get("[data-testid='team-slot-issue']").text()).toContain("已失效")
+    await slotPane0.get("[data-testid='team-fix-invalid-loadout']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='team-slot-issue']").exists()).toBe(false)
+    expect(wrapper.get("[data-testid='team-disc4-params']").text()).toContain("摇摆爵士")
+    expect(wrapper.get("[data-testid='team-disc4-params']").text()).not.toContain("来自队友甲")
+    expect(slotPane0.text()).not.toContain("Enka 导入")
+    expect(slotPane0.text()).not.toContain("用户修改")
+
+    // 打开所属列的「更多」菜单可访问驱动盘方案和重置为导入配置
+    await slotPane0.get("[data-testid='team-more-trigger-0']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='team-more-menu']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='teammate-loadout-0']").exists()).toBe(true)
+    expect(wrapper.find("[data-testid='team-resync-import']").exists()).toBe(true)
+
+    // 所有可见影画在常规增益之后按等级直接列出，无「更高影画增益」折叠条或「X影模拟」标签，勾选不挪行
+    expect(wrapper.find("[data-testid='team-higher-cinema-toggle']").exists()).toBe(false)
+    expect(slotPane0.text()).not.toContain("更高影画增益")
+    expect(slotPane0.text()).not.toContain("手动模拟")
+    expect(slotPane0.text()).not.toContain("2影模拟")
+    const cardIdsBefore = slotPane0.findAll(".teammate-buff-card").map(card => card.attributes("data-buff-id"))
+    expect(cardIdsBefore).toEqual([
+      "slot_a.core",
+      "slot_a.additional",
+      "slot_a.potential",
+      "nonstandard_alpha",
+      "nonstandard_beta",
+      "slot_a.cinema.6",
+    ])
+    expect(slotPane0.get("[data-buff-id='slot_a.cinema.6']").classes()).not.toContain("is-selected")
+
+    // 直接勾选影画六并取消影画二：不挪行，且影画档位保持 0 影
+    await slotPane0.get("[data-buff-id='slot_a.cinema.6'] .buff-row-toggle").trigger("click")
+    await slotPane0.get("[data-buff-id='nonstandard_beta'] .buff-row-toggle").trigger("click")
+    await nextTick()
+    const cardIdsAfter = slotPane0.findAll(".teammate-buff-card").map(card => card.attributes("data-buff-id"))
+    expect(cardIdsAfter).toEqual(cardIdsBefore)
+    expect(slotPane0.get("[data-buff-id='slot_a.cinema.6']").classes()).toContain("is-selected")
+    expect(slotPane0.get("[data-buff-id='nonstandard_beta']").classes()).not.toContain("is-selected")
+    expect((slotPane0.get("[data-testid='teammate-cinema-0']").element as HTMLSelectElement).value).toBe("0")
+    wrapper.unmount()
+  })
+
+  it("supports simultaneous dual-teammate independent editing, free cinema overrides (1-cinema Yanagi + C4, 2-cinema Qianxia - C1 + C4), picker cancel rollback, and percentage coverage roundtrip", async () => {
+    const yanagi = combatBuffCatalog.teammates.find((tm: any) => tm.id === "tsukishiro_yanagi")!
+    const qianxia = combatBuffCatalog.teammates.find((tm: any) => tm.id === "qianxia")!
+    const halfSugarBunny = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_1753")!
+    const weepingCradle = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_218")!
+    const kingOfSummit = {
+      id: "king_of_the_summit",
+      name: { zhCN: "山大王" },
+      fourPiece: {
+        effectText: { zhCN: "山大王完整四件套原文" },
+        teamBuff: {
+          scope: "inCombat",
+          effects: [{
+            id: "kots_crit_dmg",
+            type: "stacked",
+            stat: "critDmg",
+            valuePerStack: 15,
+            maxStacks: 2,
+            defaultStacks: 2,
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+          }],
+        },
+      },
+    }
+    const dualMeta = {
+      ...meta,
+      teammateCombatBuffGroups: [yanagi, qianxia, ...teammateGroups],
+      wEngines: [...meta.wEngines, halfSugarBunny, weepingCradle],
+      driveDiscSets: [kingOfSummit],
+    }
+
+    const wrapper = mountModal({
+      scope: "team",
+      meta: dualMeta,
+      driveDiscSets: [kingOfSummit],
+      selectedIds: [
+        "yanagi.core_disorder_multiplier_bonus",
+        "buff_j8kf2r9m4q",
+        "wEngine:zzz_wiki_1753.team",
+        "wEngine:zzz_wiki_218.team",
+        "teammateDriveDisc4pc:king_of_the_summit",
+      ],
+      addedBuffs: [
+        { id: "wEngine:zzz_wiki_1753.team", sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel: 1 },
+        { id: "wEngine:zzz_wiki_218.team", sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel: 1 },
+      ],
+      buffPickerState: {
+        origin: "adminDefault",
+        manualKeys: [],
+        teammateSlots: [
+          { teammateId: "tsukishiro_yanagi", cinemaLevel: 0 },
+          { teammateId: "qianxia", cinemaLevel: 0 },
+        ],
+      },
+    })
+    await openModal(wrapper)
+
+    // 1. 双队友分列同时存在且互不串槽：槽 0 月城柳设为 1 影并单独勾选影画四（档位仍为 1 影）
+    const pane0 = wrapper.get("[data-testid='team-slot-pane-0']")
+    const pane1 = wrapper.get("[data-testid='team-slot-pane-1']")
+    expect(pane0.get("[data-testid='teammate-slot-0']").text()).toContain("月城柳")
+    expect(pane1.get("[data-testid='teammate-slot-1']").text()).toContain("千夏")
+
+    await pane0.get("[data-testid='teammate-cinema-0']").setValue("1")
+    await nextTick()
+    expect((pane0.get("[data-testid='teammate-cinema-0']").element as HTMLSelectElement).value).toBe("1")
+    expect((pane1.get("[data-testid='teammate-cinema-1']").element as HTMLSelectElement).value).toBe("0")
+    const yanagiC4 = pane0.get("[data-buff-id='yanagi.cinema_4.insight_pen_ratio']")
+    expect(yanagiC4.classes()).not.toContain("is-selected")
+    await yanagiC4.find(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(yanagiC4.classes()).toContain("is-selected")
+    expect((pane0.get("[data-testid='teammate-cinema-0']").element as HTMLSelectElement).value).toBe("1")
+
+    // 2. 槽 1 千夏设为 2 影（批量勾中影画一、二），随后取消影画一并另选影画四，不影响槽 0 月城柳草稿
+    await pane1.get("[data-testid='teammate-cinema-1']").setValue("2")
+    await nextTick()
+    const qxC1 = pane1.get("[data-buff-id='qianxia.cinema_1.cat_gaze_def_reduction']")
+    const qxC2 = pane1.get("[data-buff-id='qianxia.cinema_2.aether_curtain_atk_pct']")
+    const qxC4 = pane1.get("[data-buff-id='qianxia.cinema_4.ultimate_team_dmg_bonus']")
+    expect(qxC1.classes()).toContain("is-selected")
+    expect(qxC2.classes()).toContain("is-selected")
+    expect(qxC4.classes()).not.toContain("is-selected")
+    await qxC1.find(".buff-row-toggle").trigger("click")
+    await qxC4.find(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(qxC1.classes()).not.toContain("is-selected")
+    expect(qxC2.classes()).toContain("is-selected")
+    expect(qxC4.classes()).toContain("is-selected")
+    expect((pane1.get("[data-testid='teammate-cinema-1']").element as HTMLSelectElement).value).toBe("2")
+    expect(pane0.get("[data-buff-id='yanagi.cinema_4.insight_pen_ratio']").classes()).toContain("is-selected")
+
+    // 3. 点槽 0「切换」再按返回（及键盘 Escape）取消换人：两槽草稿完整保留，不重新套用默认选择
+    await pane0.get("[data-testid='team-switch-slot-0']").trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='teammate-inline-picker']").exists()).toBe(true)
+    await wrapper.get("[data-testid='teammate-inline-picker']").trigger("keydown", { key: "Escape" })
+    await nextTick()
+    expect(wrapper.find("[data-testid='teammate-inline-picker']").exists()).toBe(false)
+    expect(wrapper.get("[data-buff-id='yanagi.cinema_4.insight_pen_ratio']").classes()).toContain("is-selected")
+    expect(wrapper.get("[data-buff-id='qianxia.cinema_1.cat_gaze_def_reduction']").classes()).not.toContain("is-selected")
+    expect(wrapper.get("[data-buff-id='qianxia.cinema_4.ultimate_team_dmg_bonus']").classes()).toContain("is-selected")
+
+    // 4. 百分比覆盖率转换（100% <-> 1, 70% <-> 0.7, 0% <-> 0, 35.5% <-> 0.355）与多效果独立控件、去重文案验证
+    const yanagiCoreCov = wrapper.get("[data-buff-id='yanagi.core_disorder_multiplier_bonus'] .rule-coverage-control input")
+    expect((yanagiCoreCov.element as HTMLInputElement).value).toBe("100")
+    await yanagiCoreCov.setValue(70)
+    await nextTick()
+    expect(wrapper.get("[data-buff-id='yanagi.core_disorder_multiplier_bonus']").text()).not.toContain("覆盖率 0.7")
+
+    // 多效果音擎「半糖雪兔」保持 3 条独立覆盖率控件，绝不合并或丢控件
+    const bunnyCard = wrapper.get("[data-buff-id='wEngine:zzz_wiki_1753.team']")
+    const bunnyCovInputs = bunnyCard.findAll(".rule-coverage-control input")
+    expect(bunnyCovInputs).toHaveLength(3)
+    await bunnyCovInputs[0]!.setValue(0)
+    await bunnyCovInputs[1]!.setValue(35.5)
+    await bunnyCovInputs[2]!.setValue(70)
+
+    // 混合固定+叠层多效果音擎「啜泣摇篮」保留 2 条覆盖率 + 1 个层数控件，且去掉重复的「覆盖率 1」
+    const cradleCard = wrapper.get("[data-buff-id='wEngine:zzz_wiki_218.team']")
+    expect(cradleCard.findAll(".rule-coverage-control input")).toHaveLength(2)
+    expect(cradleCard.findAll(".stack-input")).toHaveLength(1)
+    expect(cradleCard.text()).toContain("（6/6 层）")
+    expect(cradleCard.text()).not.toContain("覆盖率 1")
+
+    // 单叠层四件套「山大王」不重复显示「（2/2 层，覆盖率 1）」，支持独立改层数与百分比覆盖率
+    const summitCard = wrapper.get("[data-buff-id='teammateDriveDisc4pc:king_of_the_summit']")
+    expect(summitCard.text()).not.toContain("2/2 层")
+    expect(summitCard.text()).not.toContain("覆盖率 1")
+    await summitCard.get(".stack-input").setValue(1)
+    await summitCard.get(".rule-coverage-control input").setValue(70)
+    await nextTick()
+
+    // 5. 应用并重开回读：底层仍以 0..1 小数保存，重开后界面准确还原百分比与自由影画勾选且不闪烁空装备提示
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.buffPickerState.teammateSlots).toEqual([
+      { teammateId: "tsukishiro_yanagi", cinemaLevel: 1 },
+      { teammateId: "qianxia", cinemaLevel: 2 },
+    ])
+    expect(applied.selectedBuffIds).toEqual(expect.arrayContaining([
+      "yanagi.cinema_4.insight_pen_ratio",
+      "qianxia.cinema_2.aether_curtain_atk_pct",
+      "qianxia.cinema_4.ultimate_team_dmg_bonus",
+    ]))
+    expect(applied.selectedBuffIds).not.toContain("qianxia.cinema_1.cat_gaze_def_reduction")
+    expect(applied.runtimeInputs["yanagi.core_disorder_multiplier_bonus"].effects).toMatchObject({
+      yanagi_core_disorder_base_multiplier_bonus: { coverage: 0.7 },
+    })
+    expect(applied.runtimeInputs["wEngine:zzz_wiki_1753.team"].effects).toMatchObject({
+      effect_wiki_1753_team_atk: { coverage: 0 },
+      effect_wiki_1753_team_hp: { coverage: 0.355 },
+      effect_wiki_1753_team_crit_dmg: { coverage: 0.7 },
+    })
+    expect(applied.runtimeInputs["teammateDriveDisc4pc:king_of_the_summit"].effects).toMatchObject({
+      kots_crit_dmg: { stacks: 1, coverage: 0.7 },
+    })
+
+    await wrapper.setProps({
+      show: false,
+      selectedIds: applied.selectedBuffIds,
+      addedBuffs: applied.addedBuffs,
+      runtimeInputs: applied.runtimeInputs,
+      buffPickerState: applied.buffPickerState,
+    })
+    await openModal(wrapper)
+    expect(wrapper.get("[data-testid='team-wengine-section']").classes()).not.toContain("is-cue-highlight")
+    expect(wrapper.get("[data-testid='team-disc4-section']").classes()).not.toContain("is-cue-highlight")
+    expect((wrapper.get("[data-testid='teammate-cinema-0']").element as HTMLSelectElement).value).toBe("1")
+    expect((wrapper.get("[data-testid='teammate-cinema-1']").element as HTMLSelectElement).value).toBe("2")
+    expect(wrapper.get("[data-buff-id='yanagi.cinema_4.insight_pen_ratio']").classes()).toContain("is-selected")
+    expect(wrapper.get("[data-buff-id='qianxia.cinema_1.cat_gaze_def_reduction']").classes()).not.toContain("is-selected")
+    expect(wrapper.get("[data-buff-id='qianxia.cinema_4.ultimate_team_dmg_bonus']").classes()).toContain("is-selected")
+    const reopenedBunnyCov = wrapper.get("[data-buff-id='wEngine:zzz_wiki_1753.team']").findAll(".rule-coverage-control input")
+    expect(reopenedBunnyCov.map(input => (input.element as HTMLInputElement).value)).toEqual(["0", "35.5", "70"])
+    expect((wrapper.get("[data-buff-id='teammateDriveDisc4pc:king_of_the_summit'] .rule-coverage-control input").element as HTMLInputElement).value).toBe("70")
+    expect((wrapper.get("[data-buff-id='teammateDriveDisc4pc:king_of_the_summit'] .stack-input").element as HTMLInputElement).value).toBe("1")
+    wrapper.unmount()
+  })
+
+  it("shows full original lore directly on selected teammate buffs in team D1 mode and marks structured specialty applicability accurately", async () => {
+    const sunbringer = agentsData.agents.find((agent: any) => agent.id === "sunbringer")!
+    const robin = combatBuffCatalog.teammates.find((tm: any) => tm.id === "robin")!
+    const roxy = combatBuffCatalog.teammates.find((tm: any) => tm.id === "roxy")!
+    const wrapper = mountModal({
+      scope: "team",
+      agentId: "sunbringer",
+      meta: {
+        ...meta,
+        agents: [sunbringer],
+        teammateCombatBuffGroups: [robin, roxy],
+      },
+      selectedIds: ["robin.core_polyphonic_resonance", "robin.additional_accent_resonance", "roxy.core_crit_damage"],
+      buffPickerState: {
+        origin: "adminDefault",
+        manualKeys: [],
+        teammateSlots: [{ teammateId: "robin", cinemaLevel: 0 }, { teammateId: "roxy", cinemaLevel: 0 }],
+      },
+    })
+    await openModal(wrapper)
+
+    // 已选队友 Buff 默认直接展开完整原文，不再要求点「原文说明 ▾」
+    const robinCore = wrapper.get("[data-buff-id='robin.core_polyphonic_resonance']")
+    expect(robinCore.find("[data-testid='teammate-buff-lore-toggle']").exists()).toBe(false)
+    expect(robinCore.get("[data-testid='teammate-buff-lore']").text()).toContain("激昂咏叹")
+
+    // 知更鸟额外能力仅限击破 -> 卡头显示「对挽昼无加成」，单条规则仅保留简洁的「仅限击破」不重复赘述
+    const robinAdd = wrapper.get("[data-buff-id='robin.additional_accent_resonance']")
+    expect(robinAdd.get("[data-testid='buff-inapplicable-badge']").text()).toBe("对挽昼无加成")
+    expect(robinAdd.get("[data-testid='buff-rule-scope-tag']").text()).toBe("仅限击破")
+
+    // 切到槽 2 洛克茜：核心被动含非锋御 + 仅限锋御两条规则，不得误判整卡无加成
+    await wrapper.get("[data-testid='team-nav-slot-1']").trigger("click")
+    await nextTick()
+    const roxyCore = wrapper.get("[data-buff-id='roxy.core_crit_damage']")
+    expect(roxyCore.find("[data-testid='buff-inapplicable-badge']").exists()).toBe(false)
+    const ruleTags = roxyCore.findAll("[data-testid='buff-rule-scope-tag']").map(node => node.text())
+    expect(ruleTags).toContain("非锋御 · 当前角色不生效")
+    expect(ruleTags).toContain("仅限锋御")
     wrapper.unmount()
   })
 
@@ -3769,6 +4136,92 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
     await flushPromises()
     expect(save).toHaveBeenCalledTimes(2)
     expect(advanceNext).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it("renders 3 status-bearing environment cards, deduplicates Boss intel, shows 4A auto-link note, and edits custom buffs in place", async () => {
+    const bossIntelText = "焚昼余火开启焚风状态后获得5层赴火。"
+    const bossBuff = {
+      id: "boss.test_encounter",
+      sourceType: "boss",
+      sourceCategory: "boss",
+      sourceKind: "boss",
+      bossId: "boss.test",
+      bossName: { zhCN: "焚昼余火·法厄同" },
+      name: { zhCN: "焚昼余火·法厄同 | 3.4版本第1期敌情" },
+      description: { zhCN: bossIntelText },
+      conditionLabel: { zhCN: bossIntelText },
+      enemyIntel: { zhCN: bossIntelText },
+      appearances: [{ modeId: "critical_assault", gameVersion: "3.4", phaseNo: 1 }],
+      target: { defense: 952.8, weaknessElements: ["fire"], resistanceElements: ["physical"] },
+      effects: [
+        { id: "r1", type: "stacked", stat: "critDmg", valuePerStack: 5, maxStacks: 5, defaultStacks: 3, coverage: { default: 1 } },
+      ],
+      playerBuffs: [{ id: "pb1", name: { zhCN: "赴火" }, description: { zhCN: "暴伤提升" }, calculationStatus: "modeled" }],
+      playerDebuffs: [],
+    }
+    const wrapper = mountModal({
+      scope: "environment",
+      allowedCategories: ["field", "boss", "custom"],
+      initialTab: "boss",
+      buffs: [bossBuff],
+      selectedIds: [bossBuff.id],
+      damageElement: "fire",
+      targetConfig: {
+        presetId: "normal-boss",
+        defense: 952.8,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+      },
+      meta: {
+        ...meta,
+        damageTargetPresets: [{ id: "normal-boss", name: { zhCN: "正常boss" }, defense: 952.8 }],
+      },
+    })
+    await openModal(wrapper)
+
+    // 0) 顶部 3 张等宽状态导航卡清楚展示各类已选状态，防止漏选
+    expect(wrapper.get("[data-testid='env-tab-field']").text()).toContain("未选择")
+    expect(wrapper.get("[data-testid='env-tab-boss']").text()).toContain("焚昼余火·法厄同")
+    expect(wrapper.get("[data-testid='env-tab-boss']").text()).toContain("已关联目标")
+    expect(wrapper.get("[data-testid='env-tab-custom']").text()).toContain("未添加")
+
+    // 1) 敌情原文只渲染一次，不重复展示
+    const detailText = wrapper.get("[data-testid='env-detail-pane']").text()
+    expect(detailText.split(bossIntelText).length - 1).toBe(1)
+
+    // 2) 4A 自动联动：取消手动同步按钮，直接说明应用后自动关联敌方目标并展示 952.8 防御
+    expect(detailText).toContain("防御 952.8")
+    expect(wrapper.find("[data-testid='env-boss-sync-target']").exists()).toBe(false)
+    expect(wrapper.get("[data-testid='env-boss-auto-link-note']").text()).toContain("自动设为敌方目标")
+
+    // 3) 切到自定义页签：添加后支持原地点击「编辑」修改数值，不产生重复条目
+    await wrapper.get("[data-testid='env-tab-custom']").trigger("click")
+    await nextTick()
+    await wrapper.get("input[placeholder='名称']").setValue("自定义暴伤")
+    const numInput = wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']")
+    await numInput.setValue("25")
+    await numInput.trigger("input")
+    await buttonByText(wrapper, "添加到本次选择").trigger("click")
+    await nextTick()
+    expect(wrapper.findAll(".env-custom-added-card")).toHaveLength(1)
+    expect(wrapper.get(".env-custom-added-card").text()).toContain("自定义暴伤")
+    expect(wrapper.get("[data-testid='env-tab-custom']").text()).toContain("已添加 1 项")
+
+    await buttonByText(wrapper, "编辑").trigger("click")
+    await nextTick()
+    await wrapper.get("input[placeholder='名称']").setValue("自定义暴伤改")
+    await buttonByText(wrapper, "保存修改").trigger("click")
+    await nextTick()
+    expect(wrapper.findAll(".env-custom-added-card")).toHaveLength(1)
+    expect(wrapper.get(".env-custom-added-card").text()).toContain("自定义暴伤改")
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.targetConfig).toBeUndefined()
+    expect(applied.selectedBuffIds).toContain(bossBuff.id)
+    expect(applied.addedBuffs).toHaveLength(1)
+    expect(applied.addedBuffs[0].name.zhCN).toBe("自定义暴伤改")
     wrapper.unmount()
   })
 })

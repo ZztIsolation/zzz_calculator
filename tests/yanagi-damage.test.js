@@ -213,7 +213,7 @@ for (const [catId, ref] of [["special", exSkillRef], ["chain", ultSkillRef]]) {
     const expectedEffectiveBaseMult = (4.5 + 10 * 1.25 + 2.5) * 0.15
     const expectedAdditionalBaseDmg = panel.anomalyProficiency * 32
     const expectedBaseDmg = panel.atk * expectedEffectiveBaseMult + expectedAdditionalBaseDmg
-    const effectiveDef = 953 * (1 - panel.penRatio)
+    const effectiveDef = 952.8 * (1 - panel.penRatio)
     const defMult = 794 / (794 + effectiveDef)
     const dmgMult = 1 + panel.dmgBonus + panel.electricDmg
     const disorderDmgMult = 1 + 0.25 // Timeweaver R1

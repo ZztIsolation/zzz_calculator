@@ -1167,9 +1167,9 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  border: 1px solid var(--app-blue-line);
+  border: 1px solid var(--app-accent-surface-border);
   border-radius: var(--app-radius);
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
   min-width: 0;
 }
 .capture-import-banner-copy {

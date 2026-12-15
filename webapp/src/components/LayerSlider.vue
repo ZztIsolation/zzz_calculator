@@ -71,8 +71,9 @@ function updateValue(event: Event) {
   width: min(100%, 360px);
   min-width: 0;
   padding: 12px;
-  border-radius: 4px;
-  background: var(--app-blue-soft);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel-muted);
 }
 
 .layer-slider-head {

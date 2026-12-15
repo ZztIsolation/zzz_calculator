@@ -1469,7 +1469,7 @@ function clearAllFilters() {
               <tr v-for="disc in pagedDiscs" :key="disc.id" @click="openEditDisc(disc)">
                 <td>
                   <div class="disc-row-identity">
-                    <ImageAvatar :src="driveDiscSetIcon(disc)" :name="driveDiscSetName(disc)" :size="44" />
+                    <ImageAvatar :src="driveDiscSetIcon(disc)" :name="driveDiscSetName(disc)" :size="46" round bare />
                     <div class="disc-row-meta">
                       <strong :title="driveDiscSetName(disc)">{{ driveDiscSetName(disc) }}</strong>
                       <div v-if="driveDiscIdentityMeta(disc) || disc?.provenance || disc?.source" class="disc-row-submeta">
@@ -1799,7 +1799,7 @@ function clearAllFilters() {
   >
     <div v-if="exclusionDisc" class="section-band">
       <div class="disc-row-identity">
-        <ImageAvatar :src="driveDiscSetIcon(exclusionDisc)" :name="driveDiscSetName(exclusionDisc)" :size="44" />
+        <ImageAvatar :src="driveDiscSetIcon(exclusionDisc)" :name="driveDiscSetName(exclusionDisc)" :size="46" round bare />
         <div class="disc-row-meta">
           <strong>{{ driveDiscSetName(exclusionDisc) }} · {{ exclusionDisc.partition }}号位</strong>
           <span>{{ mainStatText(exclusionDisc) }}</span>
@@ -1853,7 +1853,7 @@ function clearAllFilters() {
   >
     <div v-if="reservationDisc" class="section-band">
       <div class="disc-row-identity">
-        <ImageAvatar :src="driveDiscSetIcon(reservationDisc)" :name="driveDiscSetName(reservationDisc)" :size="44" />
+        <ImageAvatar :src="driveDiscSetIcon(reservationDisc)" :name="driveDiscSetName(reservationDisc)" :size="46" round bare />
         <div class="disc-row-meta">
           <strong>{{ driveDiscSetName(reservationDisc) }} · {{ reservationDisc.partition }}号位</strong>
           <span>{{ mainStatText(reservationDisc) }}</span>

@@ -64,8 +64,13 @@ type DiscMode = typeof DISC_MODES[number]
 
 const TARGET_PRESET_DEFENSES: Record<string, number> = {
   "wandering-hunter": 1588,
-  "taichu-nightmare": 476,
-  "normal-boss": 953,
+  "taichu-nightmare": 476.4,
+  "normal-boss": 952.8,
+}
+
+function roundTargetDefense(value: unknown, fallback = 952.8): number {
+  const num = Math.max(0, numeric(value, fallback))
+  return Math.round(num * 10) / 10
 }
 
 function readJson(key: string) {
@@ -227,18 +232,50 @@ function normalizeDiscMode(value: unknown): DiscMode {
 export function defaultTargetConfig() {
   return {
     presetId: "normal-boss",
-    defense: 953,
+    defense: 952.8,
     levelCoefficient: 794,
     stunMultiplierPercent: 150,
     resistanceByElement: Object.fromEntries(ELEMENTS.map(element => [element, 0])),
   }
 }
 
+export function resolveBossTargetConfig(bossBuff: any, baseTargetConfig: any = {}) {
+  const base = normalizeTargetConfig(baseTargetConfig)
+  const bossTarget = bossBuff?.target ?? {}
+  const defense = roundTargetDefense(bossTarget.defense, base.defense)
+  const weakness = Array.isArray(bossTarget.weaknessElements) ? bossTarget.weaknessElements : []
+  const resistance = Array.isArray(bossTarget.resistanceElements) ? bossTarget.resistanceElements : []
+  const overrides = bossTarget.resistanceOverrides && typeof bossTarget.resistanceOverrides === "object"
+    ? bossTarget.resistanceOverrides
+    : {}
+  const resistanceByElement: Record<string, number> = {}
+  for (const element of ELEMENTS) {
+    const override = Number(overrides[element])
+    if (Number.isFinite(override)) {
+      resistanceByElement[element] = Math.round(Math.min(100, Math.max(-100, override)))
+    } else if (weakness.includes(element)) {
+      resistanceByElement[element] = -20
+    } else if (resistance.includes(element)) {
+      resistanceByElement[element] = 20
+    } else {
+      resistanceByElement[element] = 0
+    }
+  }
+  return {
+    presetId: "boss",
+    defense,
+    levelCoefficient: base.levelCoefficient,
+    stunMultiplierPercent: base.stunMultiplierPercent,
+    resistanceByElement,
+  }
+}
+
 function normalizeTargetConfig(value: any = {}) {
   const fallback = defaultTargetConfig()
   const requestedPresetId = String(value?.presetId ?? "")
+  const parsedDefense = roundTargetDefense(value?.defense, fallback.defense)
   const matchingPresetId = Object.entries(TARGET_PRESET_DEFENSES)
-    .find(([, defense]) => defense === Number(value?.defense))?.[0]
+    .find(([, defense]) => Math.abs(defense - parsedDefense) < 1e-9)?.[0]
   const presetId = requestedPresetId === "custom" || TARGET_PRESET_DEFENSES[requestedPresetId] !== undefined
     ? requestedPresetId
     : matchingPresetId ?? fallback.presetId
@@ -249,7 +286,7 @@ function normalizeTargetConfig(value: any = {}) {
   return {
     presetId,
     defense: presetId === "custom"
-      ? Math.max(0, numeric(value?.defense, fallback.defense))
+      ? parsedDefense
       : TARGET_PRESET_DEFENSES[presetId] ?? fallback.defense,
     levelCoefficient: numeric(value?.levelCoefficient, fallback.levelCoefficient),
     stunMultiplierPercent: Math.max(0, numeric(value?.stunMultiplierPercent, fallback.stunMultiplierPercent)),
@@ -257,10 +294,19 @@ function normalizeTargetConfig(value: any = {}) {
   }
 }
 
+function bossBuffList(meta: any) {
+  const byId = new Map<string, any>()
+  for (const buff of meta?.combatBuffs ?? []) {
+    if (buff?.sourceType === "boss" && buff?.id) byId.set(String(buff.id), buff)
+  }
+  for (const buff of meta?.bossCombatBuffs ?? []) {
+    if (buff?.id) byId.set(String(buff.id), buff)
+  }
+  return [...byId.values()]
+}
+
 function bossBuffIdSet(meta: any) {
-  return new Set<string>((meta?.combatBuffs ?? [])
-    .filter((buff: any) => buff?.sourceType === "boss")
-    .map((buff: any) => String(buff.id)))
+  return new Set<string>(bossBuffList(meta).map((buff: any) => String(buff.id)))
 }
 
 function normalizeBossBuffSelection(selectedIds: string[], runtimeInputs: Record<string, any>, meta: any, preferredBossId = "") {
@@ -1401,7 +1447,7 @@ export const useBuildStore = defineStore("build", {
       this.targetConfig = normalizeTargetConfig(legacyBossEncounterId ? {
         ...rawTargetConfig,
         presetId: "normal-boss",
-        defense: 953,
+        defense: 952.8,
         resistanceByElement: Object.fromEntries(ELEMENTS.map(element => [element, 0])),
       } : rawTargetConfig)
       this.discMode = normalizeDiscMode(config.discMode ?? config.driveDiscMode ?? config.mode)
@@ -1513,6 +1559,38 @@ export const useBuildStore = defineStore("build", {
     },
     setTargetConfig(target: any) {
       this.targetConfig = normalizeTargetConfig(target)
+      this.persist()
+    },
+    activeBossBuff(meta: any) {
+      const bosses = bossBuffList(meta)
+      const byId = new Map(bosses.map((buff: any) => [String(buff.id), buff]))
+      const selectedId = this.selectedBuffIds.find(id => byId.has(String(id)))
+      return selectedId ? (byId.get(String(selectedId)) ?? null) : null
+    },
+    effectiveTargetConfig(meta: any) {
+      const boss = this.activeBossBuff(meta)
+      if (boss?.target && typeof boss.target === "object") {
+        return resolveBossTargetConfig(boss, this.targetConfig)
+      }
+      return clone(this.targetConfig)
+    },
+    exitBossTargetToCustom(meta: any, nextCustomTarget?: any) {
+      const boss = this.activeBossBuff(meta)
+      const seed = nextCustomTarget ?? (boss?.target ? resolveBossTargetConfig(boss, this.targetConfig) : this.targetConfig)
+      const matchingPresetId = Object.entries(TARGET_PRESET_DEFENSES)
+        .find(([, defense]) => Math.abs(defense - roundTargetDefense(seed?.defense, 952.8)) < 1e-9)?.[0]
+      this.targetConfig = normalizeTargetConfig({
+        ...seed,
+        presetId: seed?.presetId && seed.presetId !== "boss" ? seed.presetId : (matchingPresetId ?? "custom"),
+      })
+      if (boss) {
+        this.selectedBuffIds = this.selectedBuffIds.filter(id => id !== boss.id)
+        if (this.runtimeInputs && Object.prototype.hasOwnProperty.call(this.runtimeInputs, boss.id)) {
+          const nextRuntime = { ...this.runtimeInputs }
+          delete nextRuntime[boss.id]
+          this.runtimeInputs = nextRuntime
+        }
+      }
       this.persist()
     },
     setRuntimeInputs(runtimeInputs: Record<string, any>) {
@@ -1777,7 +1855,7 @@ export const useBuildStore = defineStore("build", {
         },
         damage: {
           ...expandedDamage,
-          target: clone(this.targetConfig),
+          target: clone(this.effectiveTargetConfig(meta)),
         },
         label: `${nameOf(agent)} / ${nameOf(wEngine)}`,
       }

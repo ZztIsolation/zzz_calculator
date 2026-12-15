@@ -8,7 +8,7 @@ import {
   skillLevelLabel,
   skillRowValue,
 } from "@core/skillMultiplierCandidates.js"
-import { labelOf } from "@/utils/format"
+import { labelOf, skillCategoryLabel, skillRowLabel } from "@/utils/format"
 
 const props = defineProps<{
   show: boolean
@@ -28,7 +28,7 @@ const availableCategories = computed(() => props.skillCatalog?.categories ?? [])
 watch(() => props.show, value => {
   if (value) {
     query.value = ""
-    selectedCategoryId.value = availableCategories.value[0]?.id ?? ""
+    selectedCategoryId.value = ""
   }
 })
 
@@ -54,15 +54,16 @@ const rows = computed(() => {
       for (const row of damageSkillRowsWithGeneratedTotals(category, move)) {
         const level = normalizeSkillLevel(category, move, row, props.skillLevels?.[category.id] ?? defaultSkillLevel(category, move, row))
         const value = skillRowValue(category, move, row, level)
+        const rowText = skillRowLabel(row) || "伤害倍率"
+        const catText = skillCategoryLabel(category.id, category)
         const haystack = [
-          labelOf(category),
+          catText,
           labelOf(move),
-          labelOf(row),
-          row.id,
+          rowText,
           value,
         ].join(" ").toLowerCase()
         if (!needle || haystack.includes(needle)) {
-          result.push({ category, move, row, level, value })
+          result.push({ category, move, row, level, value, catText, rowText })
         }
       }
     }
@@ -82,7 +83,7 @@ function choose(item: any) {
       level: item.level,
     },
     ...(eventCountRange ? { eventCountRange } : {}),
-    summary: `${labelOf(item.category)} / ${labelOf(item.move)} / ${labelOf(item.row)} · ${skillLevelLabel(item.category, item.level)} · ${item.value}%`,
+    summary: `${item.catText} / ${labelOf(item.move)} / ${item.rowText} · ${skillLevelLabel(item.category, item.level)} · ${item.value}%`,
   })
   emit("update:show", false)
 }
@@ -114,7 +115,7 @@ function normalizeEventCountRange(value: any) {
         <button v-for="item in rows" :key="`${item.category.id}:${item.move.id}:${item.row.id}`" type="button" class="skill-row" @click="choose(item)">
           <span>
             <strong :title="labelOf(item.move)">{{ labelOf(item.move) }}</strong>
-            <small :title="`${labelOf(item.category)} / ${labelOf(item.row)} · ${skillLevelLabel(item.category, item.level)}`">{{ labelOf(item.category) }} / {{ labelOf(item.row) }} · {{ skillLevelLabel(item.category, item.level) }}</small>
+            <small :title="`${item.catText} / ${item.rowText} · ${skillLevelLabel(item.category, item.level)}`">{{ item.catText }} / {{ item.rowText }} · {{ skillLevelLabel(item.category, item.level) }}</small>
           </span>
           <span class="num">{{ item.value }}%</span>
         </button>
@@ -139,16 +140,25 @@ function normalizeEventCountRange(value: any) {
   align-items: center;
   min-height: 58px;
   padding: 10px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-  background: var(--app-panel);
+  border: 1px solid var(--app-radio-card-border);
+  border-radius: 10px;
+  background: var(--app-radio-card-bg);
+  box-shadow: var(--app-radio-card-shadow);
   color: var(--app-text);
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .skill-row:hover {
-  border-color: var(--app-blue);
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
+  box-shadow: var(--app-radio-card-hover-shadow);
+}
+
+.skill-row:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .skill-row span {

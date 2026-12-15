@@ -10,6 +10,12 @@ const props = defineProps<{
   error?: string
   /** 计算对象标识（如角色 ID）；变化时只重置基准，不显示涨跌 */
   contextKey?: string
+  /** 耀变阻塞时是否允许直接从总伤栏打开队伍评分参数弹窗 */
+  canConfigureBlocked?: boolean
+}>()
+
+const emit = defineEmits<{
+  configureBlocked: []
 }>()
 
 const damage = computed(() => props.result?.damage ?? {})
@@ -27,9 +33,9 @@ const displayedValue = computed(() => {
   if (!isLuminescenceScore.value) return value
   return `${value} ${String(damage.value?.scoreSuffix ?? props.result?.scoreSuffix ?? "× k")}`
 })
-const statusType = computed(() => props.error ? "error" : scalarBlocked.value ? "warning" : "info")
-const statusText = computed(() => props.error
-  || (props.loading || pending.value ? "加载中" : scalarBlocked.value ? "参数待确认" : ""))
+const statusType = computed(() => props.error ? "error" : "info")
+// 耀变阻塞状态直接承载于右侧数值槽（可选直达填写按钮），避免主值与下方状态标签连续重复两遍“参数待确认”
+const statusText = computed(() => props.error || (props.loading || pending.value ? "加载中" : ""))
 
 // 数值变化提示：数值稳定后与上一次稳定值比较，显示涨跌幅，几秒后淡出。
 // 一次操作可能连续重算多次（例如换盘后 4 件套触发参数下一拍才更新），
@@ -120,13 +126,29 @@ onBeforeUnmount(() => {
       </div>
       <div class="summary-value-row">
         <div v-if="pending" class="summary-value-skeleton" role="status" aria-label="正在计算"></div>
+        <button
+          v-else-if="!error && scalarBlocked && canConfigureBlocked"
+          type="button"
+          class="summary-blocked-action"
+          data-testid="summary-configure-luminescence"
+          @click="emit('configureBlocked')"
+        >
+          <span>参数待确认 · 去填写 →</span>
+        </button>
+        <div
+          v-else-if="!error && scalarBlocked"
+          class="summary-blocked-text"
+          role="status"
+        >
+          参数待确认
+        </div>
         <div
           v-else
           :key="delta?.id ?? 0"
           class="summary-value num"
           :class="{ 'summary-value--changed': delta }"
         >
-          {{ error ? "计算异常" : scalarBlocked ? "参数待确认" : displayedValue }}
+          {{ error ? "计算异常" : displayedValue }}
         </div>
       </div>
     </div>
@@ -179,30 +201,44 @@ onBeforeUnmount(() => {
   color: var(--app-blue-strong);
 }
 
-.summary-pending-flag {
+.summary-blocked-action {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-height: 22px;
-  padding: 0 7px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
   border: 1px solid var(--app-amber-line);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--app-amber-soft);
   color: var(--app-amber-strong);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 0.15s ease, filter 0.15s ease;
 }
 
-.summary-pending-flag:hover {
+.summary-blocked-action:hover {
   border-color: var(--app-amber-strong);
 }
 
-.summary-pending-flag:focus-visible {
+.summary-blocked-action:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: 2px;
+}
+
+.summary-blocked-text {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: 7px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .summary-bar > *,

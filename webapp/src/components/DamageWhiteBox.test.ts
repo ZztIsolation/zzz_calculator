@@ -8,7 +8,7 @@ describe("DamageWhiteBox", () => {
   afterEach(() => {
     document.body.innerHTML = ""
   })
-  it("shows three anomaly outcomes, current mode and guaranteed-CRIT counterfactual without changing configuration", async () => {
+  it("shows inline active mode badge, deduplicated guaranteed-CRIT counterfactual without changing configuration", async () => {
     const event = {
       id: "assault", kind: "anomaly", settlementType: "attribute", count: 2, finalDamage: 20000,
       input: { kind: "anomaly", anomalyEffect: "assault", critMode: "nonCrit" },
@@ -16,28 +16,35 @@ describe("DamageWhiteBox", () => {
       damageVariants: { expected: { finalDamage: 30000 }, crit: { finalDamage: 30000 }, nonCrit: { finalDamage: 20000 } },
     }
     const wrapper = mount(DamageWhiteBox, { props: { damage: { events: [event] } } })
-    expect(wrapper.text()).toContain("当前模式：非暴击")
-    expect(wrapper.text()).toContain("非暴击（对照） 20,000")
-    expect(wrapper.get('.damage-selected-variant').text()).toContain("非暴击")
-    await wrapper.get('.damage-selected-variant').trigger('click')
+    // 单事件不渲染伪下拉，展示清晰标题且次数不重复
+    expect(wrapper.findComponent(NSelect).exists()).toBe(false)
+    expect(wrapper.get("[data-testid='whitebox-single-event-title']").text()).toBe("属性异常 · 强击 ×2")
+    expect(wrapper.get("[data-testid='whitebox-current-mode']").text()).toBe("非暴击")
+    // 满暴且当前为非暴击时，期望与暴击数值相同合并去重，只展示一次暴击 (100%) 30,000
+    const counterfactuals = wrapper.findAll("[data-testid='whitebox-counterfactual-variant']")
+    expect(counterfactuals).toHaveLength(1)
+    expect(counterfactuals[0]!.text()).toContain("暴击")
+    expect(counterfactuals[0]!.text()).toContain("100%")
+    expect(counterfactuals[0]!.text()).toContain("30,000")
+    await counterfactuals[0]!.trigger("click")
     expect(event.input.critMode).toBe("nonCrit")
     await wrapper.setProps({ damage: { events: [{ ...event, critInfo: { ...event.critInfo, available: false }, damageVariants: undefined }] } })
-    expect(wrapper.find('.damage-selected-variants').exists()).toBe(false)
-    expect(wrapper.find('.damage-current-mode').exists()).toBe(false)
+    expect(wrapper.find(".damage-selected-variants").exists()).toBe(false)
+    expect(wrapper.find("[data-testid='whitebox-current-mode']").exists()).toBe(false)
     wrapper.unmount()
   })
 
   it.each([
     [undefined, "乱流 · 烈霜（星见雅） ×1"],
     ["手动命名事件", "乱流 · 手动命名事件 ×1"],
-  ])("uses the shared turbulence title while retaining authored label %s", (label, expected) => {
+  ])("uses the shared turbulence title as a static single-event title while retaining authored label %s", (label, expected) => {
     const wrapper = mount(DamageWhiteBox, { props: { damage: { events: [{
       id: "turbulence", kind: "anomaly", settlementType: "turbulence", count: 1,
       label: label ?? "乱流（烈霜乱流）", finalDamage: 1500,
       input: { kind: "anomaly", settlementType: "turbulence", anomalyEffect: "frost_frozen", count: 1, label },
     }] } } })
-    expect(wrapper.find(".damage-whitebox-current").text()).toContain(expected)
-    expect((wrapper.getComponent(NSelect).props("options") as any[])[0].label).toContain(expected)
+    expect(wrapper.findComponent(NSelect).exists()).toBe(false)
+    expect(wrapper.get("[data-testid='whitebox-single-event-title']").text()).toContain(expected)
     expect(wrapper.text()).not.toContain("乱流（烈霜乱流）")
     wrapper.unmount()
   })
@@ -123,19 +130,30 @@ describe("DamageWhiteBox", () => {
     ],
   }
 
-  it("shows the selected skill event, multiplier tiles, floating formula popover, event variants, and a compact event select", async () => {
+  it("shows the selected skill event, multiplier tiles, floating formula popover, deduplicated counterfactuals, and a compact event select", async () => {
     const wrapper = mountWhiteBox()
 
-    expect(wrapper.text()).toContain("普通攻击 / 强化普攻：霜月 / 三段蓄力斩击伤害倍率 ×2")
+    expect(wrapper.text()).toContain("强化普攻：霜月 · 三段蓄力斩击 ×2")
+    expect(wrapper.get("[data-testid='whitebox-event-index']").text()).toBe("1/2")
     expect(wrapper.find(".damage-whitebox-sum").text()).toContain("本事件")
+    expect(wrapper.find(".damage-whitebox-sum").text()).toContain("×2")
+    expect(wrapper.find(".damage-whitebox-sum").text()).toContain("期望")
     expect(wrapper.find(".damage-whitebox-sum").text()).toContain("1,235")
     expect(wrapper.text()).not.toContain("总计 3,457")
-    expect(wrapper.text()).toContain("期望 389,141")
-    expect(wrapper.text()).not.toContain("389,141.437")
+    // 对照栏排除已展示在结果条上的当前模式（期望），只呈现暴击 / 非暴击与触发概率
+    const counterfactuals = wrapper.findAll("[data-testid='whitebox-counterfactual-variant']")
+    expect(counterfactuals).toHaveLength(2)
+    expect(counterfactuals[0]!.text()).toContain("暴击")
+    expect(counterfactuals[0]!.text()).toContain("72%")
+    expect(counterfactuals[0]!.text()).toContain("1,600")
+    expect(counterfactuals[1]!.text()).toContain("非暴击")
+    expect(counterfactuals[1]!.text()).toContain("28%")
+    expect(counterfactuals[1]!.text()).toContain("900")
     expect(wrapper.find(".damage-event-select .n-select").exists()).toBe(true)
-    const options = wrapper.getComponent(NSelect).props("options") as Array<{ label: string, value: string }>
+    const options = wrapper.getComponent(NSelect).props("options") as Array<{ label: string, value: string, valueText: string }>
     expect(options.map(option => option.value)).toEqual(["direct-1", "disorder-1"])
-    expect(options[0]?.label).toContain("1,235")
+    expect(options[0]?.label).toBe("强化普攻：霜月 · 三段蓄力斩击 ×2")
+    expect(options[0]?.valueText).toContain("1,235")
     expect(options.map(option => option.label).join("|")).not.toContain("技能组")
     expect(wrapper.findAll(".damage-event-button")).toHaveLength(0)
     expect(wrapper.findAll("[data-testid='whitebox-event-share-segment']")).toHaveLength(2)
@@ -203,7 +221,8 @@ describe("DamageWhiteBox", () => {
       await segments[1]!.trigger("click")
       await wrapper.vm.$nextTick()
       expect(document.body.querySelector("[data-testid='whitebox-floating-popover']")).toBeNull()
-      expect(wrapper.text()).toContain("烈霜霜寒紊乱（星见雅） ×1")
+      expect(wrapper.text()).toContain("烈霜霜寒紊乱（星见雅）")
+      expect(wrapper.get("[data-testid='whitebox-event-index']").text()).toBe("2/2")
       expect(wrapper.text()).toContain("紊乱倍率")
 
       // 同角色切盘刷新 damage（selectedEventId 仍指向 direct-1），应保留玩家当前查看的 disorder-1
@@ -215,7 +234,7 @@ describe("DamageWhiteBox", () => {
         },
       })
       await wrapper.vm.$nextTick()
-      expect(wrapper.text()).toContain("烈霜霜寒紊乱（星见雅） ×1")
+      expect(wrapper.text()).toContain("烈霜霜寒紊乱（星见雅）")
       expect(wrapper.find(".damage-whitebox-sum").text()).toContain("2,600")
 
       await wrapper.get("[data-testid='whitebox-multiplier-tile']").trigger("click")
@@ -318,9 +337,11 @@ describe("DamageWhiteBox", () => {
       },
     })
 
+    // 分段明细归入底部结果条浮窗，不再伪装成乘区格；局内攻击力大数统一千分位
     const tiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
-    expect(tiles).toHaveLength(3)
-    expect(tiles.map(tile => tile.attributes("aria-expanded"))).toEqual(["false", "false", "false"])
+    expect(tiles).toHaveLength(2)
+    expect(tiles[0]!.get(".damage-whitebox-tile-value").text()).toBe("3,000")
+    expect(tiles.map(tile => tile.attributes("aria-expanded"))).toEqual(["false", "false"])
 
     await tiles[0]!.trigger("click")
     await wrapper.vm.$nextTick()
@@ -329,7 +350,8 @@ describe("DamageWhiteBox", () => {
     expect(popover.textContent).toContain("驱动盘｜副词条 攻击力%")
     expect(popover.textContent).toContain("21%（面板 +201.72，7 条）")
 
-    await tiles[1]!.trigger("click")
+    // 点击底部结果条可查看并入的分段明细
+    await wrapper.get(".damage-whitebox-sum").trigger("click")
     await wrapper.vm.$nextTick()
     expect(document.body.querySelector("[data-testid='whitebox-floating-popover']")?.textContent).toContain("1. 第一段 = 5000")
 
@@ -342,7 +364,7 @@ describe("DamageWhiteBox", () => {
     document.body.innerHTML = ""
   })
 
-  it("moves derived ember deposit next to event result to keep 9 sharp multipliers in 3x3 and folds >12 intermediate rows", async () => {
+  it("moves derived ember deposit next to result, deduplicates sharp variants with probabilities, and always folds semantic derivations regardless of tile count", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1600 })
     const sharpNineRows = Array.from({ length: 9 }, (_, idx) => ({
       key: `m-${idx}`,
@@ -364,6 +386,7 @@ describe("DamageWhiteBox", () => {
             label: "普通攻击 / 普通攻击：执旌 / 伤害倍率",
             count: 1,
             finalDamage: 500000,
+            multipliers: { critRate: 1.993 },
             damageVariants: {
               expected: { finalDamage: 500000 },
               nonCrit: { finalDamage: 300000 },
@@ -380,8 +403,11 @@ describe("DamageWhiteBox", () => {
       },
     })
 
-    // 挽昼 9 个真乘区回落至 3×3，本次积攒烬痕移到结果条并列显示整数千分位
-    expect(wrapper.findAll("[data-testid='whitebox-multiplier-tile']")).toHaveLength(9)
+    // 挽昼 9 个真乘区保持 3×3，其中数值=1 乘区获得中性降权样式；本次积攒烬痕移到结果条并列显示整数千分位
+    const nineTiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
+    expect(nineTiles).toHaveLength(9)
+    expect(nineTiles[0]!.classes()).toContain("is-neutral")
+    expect(nineTiles[1]!.classes()).not.toContain("is-neutral")
     expect(wrapper.find(".damage-whitebox-grid").classes()).not.toContain("damage-whitebox-grid--cols-4")
     const derivedTile = wrapper.get("[data-testid='whitebox-derived-tile']")
     expect(derivedTile.text()).toContain("积攒烬痕")
@@ -390,63 +416,165 @@ describe("DamageWhiteBox", () => {
     await wrapper.vm.$nextTick()
     expect(document.body.querySelector("[data-testid='whitebox-floating-popover']")?.textContent).toContain("实际伤害 619162 × 81%")
 
-    // 去重重复技能大类前缀
-    expect((wrapper.getComponent(NSelect).props("options") as any[])[0].label).toContain("普通攻击：执旌 / 伤害倍率")
-    expect((wrapper.getComponent(NSelect).props("options") as any[])[0].label).not.toContain("普通攻击 / 普通攻击：执旌")
+    // 单事件展示精简静态标题（去掉重复技能大类前缀与冗余 / 伤害倍率），不渲染伪下拉
+    expect(wrapper.findComponent(NSelect).exists()).toBe(false)
+    expect(wrapper.get("[data-testid='whitebox-single-event-title']").text()).toBe("普通攻击：执旌")
 
-    expect(wrapper.find(".damage-selected-variants").classes()).toContain("damage-selected-variants--grid")
-    expect(wrapper.text()).toContain("一次锐暴 480,000")
-    expect(wrapper.text()).toContain("二次锐暴 680,000")
-    expect(wrapper.text()).toContain("烬灭合计 120,000")
-    expect(wrapper.text()).toContain("待引爆烬痕 45,000")
+    // 锋御对照栏采用三列单排且排除已显示在结果条上的期望，同时标注触发概率并弱化 0% 档
+    expect(wrapper.find(".damage-selected-variants").classes()).toContain("damage-selected-variants--cols-3")
+    const sharpVars = wrapper.findAll("[data-testid='whitebox-counterfactual-variant']")
+    expect(sharpVars).toHaveLength(3)
+    expect(sharpVars[0]!.classes()).toContain("is-zero-prob")
+    expect(sharpVars[0]!.text()).toContain("0%")
+    expect(sharpVars[1]!.text()).toContain("一次锐暴")
+    expect(sharpVars[1]!.text()).toContain("0.7%")
+    expect(sharpVars[1]!.text()).toContain("480,000")
+    expect(sharpVars[2]!.text()).toContain("二次锐暴")
+    expect(sharpVars[2]!.text()).toContain("99.3%")
+    expect(sharpVars[2]!.text()).toContain("680,000")
+    const emberSummary = wrapper.get("[data-testid='whitebox-ember-summary']")
+    expect(emberSummary.text()).toContain("整轴烬灭合计")
+    expect(emberSummary.text()).toContain("120,000")
+    expect(emberSummary.text()).toContain("24.0%")
+    expect(emberSummary.text()).toContain("待引爆 45,000")
+    expect(wrapper.get("[data-testid='whitebox-bottom-bar']").find("[data-testid='whitebox-open-details']").exists()).toBe(true)
 
-    // 真 10 项乘区走无空缺 12 栅格布局
-    const tenRows = [
-      ...sharpNineRows,
-      { key: "extra.count", group: "extra", label: "事件次数", formula: "×2", displayValue: "2" },
-      { key: "result.finalDamage", group: "result", label: "最终伤害", displayValue: "500,000" },
+    // 仪玄贯穿（<=12 项）：贯穿力换算永久折入局内贯穿力且保留来源、固定为 1 的防御与无来源浸染不占主网格、事件次数归入结果条
+    const yixuanRows = [
+      { key: "basis.sheerForce", group: "basis", label: "局内贯穿力", value: 1616.595, displayValue: "1616.595", formula: "来自生命/攻击/固定贯穿" },
+      {
+        key: "basis.sheerForceBreakdown",
+        group: "basis",
+        label: "贯穿力换算",
+        value: 1616.595,
+        displayValue: "1616.595",
+        formula: "10000 × 10% + 2055 × 30%",
+        sources: [{ id: "hp-1", label: "生命值基数", category: "base", categoryLabel: "基础", displayValue: "10,000" }],
+      },
+      { key: "skill.sheerMultiplier", group: "skill", label: "贯穿倍率", value: 10.666, displayValue: "1066.6%" },
+      { key: "crit.ordinary", group: "crit", label: "暴击乘区", value: 1.5, displayValue: "1.5" },
+      { key: "bonus.ordinary", group: "bonus", label: "普通增伤区", value: 1.3, displayValue: "1.3" },
+      { key: "bonus.sheer", group: "bonus", label: "贯穿增伤区", value: 1, displayValue: "1" },
+      { key: "target.defense", group: "target", label: "防御乘区", value: 1, displayValue: "1", formula: "贯穿无视防御" },
+      { key: "target.resistance", group: "target", label: "抗性乘区", value: 1, displayValue: "1" },
+      { key: "target.stun", group: "target", label: "失衡乘区", value: 1.5, displayValue: "1.5" },
+      { key: "extra.imbuement", group: "extra", label: "浸染乘区", value: 1, displayValue: "1" },
+      { key: "extra.count", group: "extra", label: "事件次数", value: 2, displayValue: "2", formula: "单次 × 2" },
+      { key: "result.finalDamage", group: "result", label: "最终伤害", value: 320000, displayValue: "320000" },
     ]
     await wrapper.setProps({
       damage: {
-        finalDamage: 500000,
-        totalFinalDamage: 500000,
-        events: [{ id: "ten-1", kind: "direct", label: "十乘区", count: 2, finalDamage: 500000, whiteBoxRows: tenRows }],
+        finalDamage: 320000,
+        totalFinalDamage: 320000,
+        events: [{ id: "sheer-1", kind: "sheer", label: "连携技 / 连携技：玄墨迅击 / 伤害倍率", count: 2, finalDamage: 320000, whiteBoxRows: yixuanRows }],
       },
     })
-    expect(wrapper.find(".damage-whitebox-grid").classes()).toContain("damage-whitebox-grid--cols-4")
-    expect(wrapper.find(".damage-whitebox-grid").classes()).toContain("damage-whitebox-grid--n-10")
+    const yixuanTiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
+    expect(yixuanTiles).toHaveLength(7)
+    expect(yixuanTiles[0]!.text()).toContain("局内贯穿力")
+    expect(yixuanTiles[0]!.text()).toContain("1,616.6")
+    expect(yixuanTiles.map(t => t.text()).join("|")).not.toContain("贯穿力换算")
+    expect(yixuanTiles.map(t => t.text()).join("|")).not.toContain("浸染乘区")
+    expect(yixuanTiles.map(t => t.text()).join("|")).not.toContain("防御乘区")
+    expect(yixuanTiles.map(t => t.text()).join("|")).not.toContain("事件次数")
+    expect(wrapper.find(".damage-whitebox-sum").text()).toContain("×2")
+    await yixuanTiles[0]!.trigger("click")
+    await wrapper.vm.$nextTick()
+    const yixuanPop = document.body.querySelector("[data-testid='whitebox-floating-popover']")?.textContent ?? ""
+    expect(yixuanPop).toContain("贯穿力换算")
+    expect(yixuanPop).toContain("生命值基数")
 
-    // 超过 12 项时：既支持异常增伤合计折叠，也支持异放中间推导项折叠到异放最终倍率
-    const releaseOverflowRows = [
-      ...Array.from({ length: 10 }, (_, idx) => ({ key: `base-${idx}`, label: `乘区 ${idx + 1}`, displayValue: "1.1" })),
-      { key: "extra.releaseConversionSource", group: "extra", label: "转换数据来源", formula: "异常精通", displayValue: "420" },
-      { key: "extra.releaseFormula.main", group: "extra", label: "异放公式：倍率", formula: "420 × 0.08%", displayValue: "33.6%" },
-      { key: "skill.releaseMultiplier", group: "skill", label: "异放最终倍率", formula: "原始倍率 × 33.6%", displayValue: "180%" },
-      { key: "result.finalDamage", group: "result", label: "最终伤害", displayValue: "900,000" },
+    // 异放即使 <=12 项（如薇薇安/南宫羽 12 项），也永久将前置公式折入异放最终倍率，且详情弹窗完整保留原始行
+    const releaseTwelveRows = [
+      { key: "basis.atk", group: "basis", label: "局内攻击力", value: 1736.37, displayValue: "1736.37" },
+      { key: "skill.originalAnomaly", group: "skill", label: "原异常单次倍率", value: 0.625, displayValue: "62.5%" },
+      { key: "extra.releaseConversionSource", group: "extra", label: "转换数据来源", formula: "异常精通", value: 235, displayValue: "235" },
+      { key: "extra.releaseFormula.main", group: "extra", label: "异放公式：颤音异放比例", formula: "4 × 3.6", value: 14.4, displayValue: "14.4" },
+      { key: "skill.releaseMultiplier", group: "skill", label: "异放最终倍率", formula: "62.5% × 14.4", value: 9, displayValue: "900%" },
+      { key: "bonus.damage", group: "bonus", label: "增伤乘区", value: 1.3, displayValue: "1.3" },
+      { key: "target.defense", group: "target", label: "防御乘区", value: 0.4545, displayValue: "0.4545" },
+      { key: "target.resistance", group: "target", label: "抗性乘区", value: 1, displayValue: "1" },
+      { key: "target.stun", group: "target", label: "失衡乘区", value: 1.5, displayValue: "1.5" },
+      { key: "target.anomalyProficiency", group: "target", label: "异常精通区", value: 2.35, displayValue: "2.35" },
+      { key: "target.level", group: "target", label: "等级区", value: 2, displayValue: "2" },
+      { key: "bonus.attributeAnomaly", group: "bonus", label: "属性异常增伤区", value: 1, displayValue: "1" },
+      { key: "result.finalDamage", group: "result", label: "最终伤害", value: 30447, displayValue: "30447" },
     ]
     await wrapper.setProps({
       damage: {
-        finalDamage: 900000,
-        totalFinalDamage: 900000,
-        events: [{ id: "release-overflow-1", kind: "anomaly", label: "异放", count: 1, finalDamage: 900000, whiteBoxRows: releaseOverflowRows }],
+        finalDamage: 30447,
+        totalFinalDamage: 30447,
+        events: [{ id: "release-12", kind: "anomaly", settlementType: "release", label: "异放", count: 1, finalDamage: 30447, whiteBoxRows: releaseTwelveRows }],
       },
     })
     const releaseFolded = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
-    expect(releaseFolded).toHaveLength(11)
+    expect(releaseFolded).toHaveLength(9)
+    expect(wrapper.text()).not.toContain("项已聚合为")
     const releaseMergedTile = releaseFolded.find(t => t.text().includes("异放最终倍率"))!
     await releaseMergedTile.trigger("click")
     await wrapper.vm.$nextTick()
     const releasePopoverText = document.body.querySelector("[data-testid='whitebox-floating-popover']")?.textContent ?? ""
+    expect(releasePopoverText).toContain("原异常单次倍率")
     expect(releasePopoverText).toContain("转换数据来源")
-    expect(releasePopoverText).toContain("异放公式：倍率")
+    expect(releasePopoverText).toContain("异放公式：颤音异放比例")
 
-    // 打开详情弹窗必须保留全部 14 条原始行（原始行守恒）
+    // 打开详情弹窗必须保留全部 13 条原始行（原始行守恒）
     await wrapper.get("[data-testid='whitebox-open-details']").trigger("click")
     await wrapper.vm.$nextTick()
-    expect(document.body.querySelectorAll(".damage-detail-row").length).toBe(releaseOverflowRows.length)
+    expect(document.body.querySelectorAll(".damage-detail-row").length).toBe(releaseTwelveRows.length)
 
     wrapper.unmount()
     document.body.innerHTML = ""
+  })
+
+  it("disambiguates duplicate event names by polarity and stun state and folds polarized disorder base components", () => {
+    const wrapper = mount(DamageWhiteBox, {
+      props: {
+        damage: {
+          finalDamage: 100000,
+          totalFinalDamage: 100000,
+          selectedEventId: "pol-1",
+          events: [
+            {
+              id: "reg-1",
+              kind: "anomaly",
+              settlementType: "disorder",
+              label: "感电紊乱",
+              count: 1,
+              finalDamage: 60000,
+              input: { kind: "anomaly", settlementType: "disorder", disorderType: "regular", stunned: true },
+              whiteBoxRows: [{ key: "result.finalDamage", group: "result", label: "最终伤害", value: 60000, displayValue: "60000" }],
+            },
+            {
+              id: "pol-1",
+              kind: "anomaly",
+              settlementType: "disorder",
+              label: "感电紊乱",
+              count: 2,
+              finalDamage: 40000,
+              input: { kind: "anomaly", settlementType: "disorder", disorderType: "polarized", stunned: false },
+              whiteBoxRows: [
+                { key: "basis.atk", group: "basis", label: "局内攻击力", value: 2203.15, displayValue: "2203.15" },
+                { key: "skill.disorderMultiplier", group: "skill", label: "紊乱倍率", value: 2.175, displayValue: "217.5%" },
+                { key: "skill.polarizedAdditionalDamage", group: "skill", label: "极性紊乱附加伤害", value: 4512, displayValue: "4512" },
+                { key: "basis.polarizedBaseDamage", group: "basis", label: "极性紊乱基础伤害", value: 9303.851, displayValue: "9303.851" },
+                { key: "bonus.damage", group: "bonus", label: "增伤乘区", value: 1.3, displayValue: "1.3" },
+                { key: "result.finalDamage", group: "result", label: "最终伤害", value: 40000, displayValue: "40000" },
+              ],
+            },
+          ],
+        },
+      },
+    })
+
+    const options = wrapper.getComponent(NSelect).props("options") as Array<{ label: string, value: string }>
+    expect(options[0]?.label).toBe("感电紊乱 · 失衡")
+    expect(options[1]?.label).toBe("感电紊乱（极性） · 非失衡 ×2")
+    const tiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
+    expect(tiles).toHaveLength(2)
+    expect(tiles[0]!.text()).toContain("极性基础伤")
+    expect(tiles[0]!.text()).toContain("9,303.9")
+    wrapper.unmount()
   })
 
   it("renders settlement derivation stage for Wanzhou ember and M6 echo settlements instead of an empty grid", async () => {
@@ -536,7 +664,7 @@ describe("DamageWhiteBox", () => {
       },
     })
     await wrapper.vm.$nextTick()
-    expect(wrapper.text()).toContain("烈霜霜寒紊乱（星见雅） ×1")
+    expect(wrapper.text()).toContain("烈霜霜寒紊乱（星见雅）")
 
     wrapper.unmount()
     document.body.innerHTML = ""

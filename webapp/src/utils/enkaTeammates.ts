@@ -22,6 +22,21 @@ export type TeammateSyncOperation =
   | { kind: 'refresh' | 'resync' }
   | { kind: 'select' | 'cinema'; slotIndex: number }
 
+export type TeammateSlotIssue = {
+  code: 'invalid_loadout' | 'missing_loadout' | 'partial_discs' | 'incomplete_import'
+  text: string
+  canResetLoadout?: boolean
+}
+
+export type TeammateSyncSummary = {
+  /** Keyed by buff id (wEngine:<id>.team or teammateDriveDisc4pc:<setId>) -> owning teammate name */
+  equipmentOwnerNames: Record<string, string>
+  /** Actionable per-slot issues (never populated for normal manual unimported slots) */
+  slotIssues: Record<number, TeammateSlotIssue[]>
+  /** Auto-resolution notes (dedupe higher refine, duplicate 4pc set, same as main agent W-Engine) */
+  autoNotes: string[]
+}
+
 export function teammateImportStatus(sources: TeammateSources | undefined, agentId: string): 'imported' | 'missing' | 'partial' {
   const record = sources?.history?.[agentId]
   if (!record) return 'missing'
@@ -129,11 +144,31 @@ function automaticBuff(buff: any, snapshot: any) {
 export function teammateLoadoutOptions(sources: TeammateSources, teammateId: string) {
   return sources.loadouts.filter(item => item.agentId === teammateId).map(item => ({ label: item.name || item.id, value: item.id }))
 }
-function selectedDiscs(sources: TeammateSources, slot: any, snapshot: any, notices: string[], name: string): any[] {
+function selectedDiscs(
+  sources: TeammateSources,
+  slot: any,
+  snapshot: any,
+  notices: string[],
+  name: string,
+  issues?: TeammateSlotIssue[],
+  autoNotes?: string[],
+): any[] {
   const loadoutId = slot.loadoutId ?? snapshot.selectedLoadoutId
   const loadout = sources.loadouts.find(item => item.id === loadoutId && item.agentId === slot.teammateId)
   if (!loadout) {
     notices.push(`${name}：${slot.loadoutId ? '所选驱动盘方案已失效' : '缺少有效导入配装'}，请重新选择或导入；四件套仅保留手动设置`)
+    if (slot.loadoutId) {
+      issues?.push({
+        code: 'invalid_loadout',
+        text: '原驱动盘方案已失效，四件套未自动带入',
+        canResetLoadout: Boolean(snapshot.selectedLoadoutId && sources.loadouts.some(item => item.id === snapshot.selectedLoadoutId && item.agentId === slot.teammateId)),
+      })
+    } else if (snapshot.selectedLoadoutId) {
+      issues?.push({
+        code: 'missing_loadout',
+        text: '缺少有效导入配装，四件套未自动带入',
+      })
+    }
     return []
   }
   notices.push(`${name}：驱动盘来源为${slot.loadoutId ? '手选方案' : '导入配装'}「${loadout.name || loadout.id}」`)
@@ -145,7 +180,10 @@ function selectedDiscs(sources: TeammateSources, slot: any, snapshot: any, notic
     ids.add(id)
     return [disc]
   })
-  if (discs.length < 6) notices.push(`${name}：方案仅有 ${discs.length} 个有效盘位，按现有驱动盘判断四件套`)
+  if (discs.length < 6) {
+    notices.push(`${name}：方案仅有 ${discs.length} 个有效盘位，按现有驱动盘判断四件套`)
+    autoNotes?.push(`${name}：当前驱动盘方案仅有 ${discs.length} 个有效盘位，已按现有驱动盘判断四件套`)
+  }
   return discs
 }
 
@@ -201,16 +239,34 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     && characterBuffs.some(buff => teammateOwnerId(buff) === slot.teammateId)
     && teammateImportStatus(sources, slot.teammateId) === 'imported')
   // Choose the owner before materializing shared engine effects and defaults.
-  const engines = new Map<string, { owner: string, engine: any }>()
+  const engines = new Map<string, { owner: string, engine: any, count: number }>()
   for (const slot of availableSlots) {
     const engine = sources.history[slot!.teammateId]?.snapshot?.wEngine
     if (!engine || !Number.isInteger(engine.modificationLevel)) continue
     const id = `wEngine:${engine.id}.team`
-    if (!engines.has(id) || engine.modificationLevel > engines.get(id)!.engine.modificationLevel) engines.set(id, { owner: slot!.teammateId, engine })
+    const existing = engines.get(id)
+    if (!existing) {
+      engines.set(id, { owner: slot!.teammateId, engine, count: 1 })
+    } else if (engine.modificationLevel > existing.engine.modificationLevel) {
+      engines.set(id, { owner: slot!.teammateId, engine, count: existing.count + 1 })
+    } else {
+      existing.count += 1
+    }
   }
   const values: Record<string, any> = {}
   const owners: Record<string, string> = {}
   const notices: string[] = []
+  const equipmentOwnerNames: Record<string, string> = {}
+  const slotIssues: Record<number, TeammateSlotIssue[]> = {}
+  const autoNotes: string[] = []
+  const ownerDisplayName = (ownerId: string) =>
+    localizedText(characterBuffs.find(buff => teammateOwnerId(buff) === ownerId)?.ownerName) || '队友'
+  const pushSlotIssue = (slotIndex: number, issue: TeammateSlotIssue) => {
+    slotIssues[slotIndex] ??= []
+    if (!slotIssues[slotIndex]!.some(existing => existing.code === issue.code && existing.text === issue.text)) {
+      slotIssues[slotIndex]!.push(issue)
+    }
+  }
   const put = (owner: string, key: string, baseline: any) => {
     if (key in values) return
     if (previous?.owners[key] && previous.owners[key] !== owner) delete overrides[key]
@@ -238,14 +294,19 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     put(owner, key, normalizeRuntimeForBuff(buff, mergeFields(runtime, auto.imported)))
     return auto
   }
-  for (const slot of picker.teammateSlots) {
+  for (let slotIndex = 0; slotIndex < picker.teammateSlots.length; slotIndex += 1) {
+    const slot = picker.teammateSlots[slotIndex]
     if (!slot) continue
-    if (!allowFirstAdoption && !previous) continue
     const owner = slot.teammateId
+    const status = teammateImportStatus(sources, owner)
+    const name = ownerDisplayName(owner)
+    if (status === 'partial') {
+      pushSlotIssue(slotIndex, { code: 'incomplete_import', text: '导入资料不完整，相关增益与装备需手动核对' })
+    }
+    if (!allowFirstAdoption && !previous) continue
     if (owner === agentId || !characterBuffs.some(buff => teammateOwnerId(buff) === owner)) { notices.push('队友已不在可用目录中，自动效果已清理'); continue }
     const record = sources.history[owner]
-    const name = localizedText(characterBuffs.find(buff => teammateOwnerId(buff) === owner)?.ownerName) || '队友'
-    if (teammateImportStatus(sources, owner) !== 'imported') { notices.push(`${name}：暂无完整导入资料，仅保留手动设置`); continue }
+    if (status !== 'imported') { notices.push(`${name}：暂无完整导入资料，仅保留手动设置`); continue }
     const snapshot = record.snapshot ?? {}
     if (operation.kind === 'resync') delete slot.loadoutId
     const cinemaKey = `cinema:${owner}`
@@ -263,8 +324,11 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     }
     const engine = snapshot.wEngine
     const engineId = engine ? `wEngine:${engine.id}.team` : ''
-    if (engineId === ownEngineBuffId) notices.push(`${name}与当前角色携带相同音擎，团队效果沿用自身音擎配置`)
-    else if (engines.get(engineId)?.owner === owner) {
+    if (engineId && engineId === ownEngineBuffId) {
+      const msg = `${name}与当前角色携带相同音擎，团队效果沿用自身音擎配置`
+      notices.push(msg)
+      autoNotes.push(msg)
+    } else if (engines.get(engineId)?.owner === owner) {
       const key = `engine:${engineId}`
       const enabledKey = `enabled:${engineId}`
       const runtimeKey = `runtime:${engineId}`
@@ -285,14 +349,26 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
         byId.set(engineId, buff)
         putBuff(owner, buff, snapshot, automaticBuff(buff, snapshot).selectable)
         put(owner, key, engine.modificationLevel)
+        equipmentOwnerNames[engineId] = name
         notices.push(`${name}：团队音擎「${engine.name || engine.id}」来源为导入精修 ${engine.modificationLevel}；重复音擎优先较高精修，仅计算一次`)
+        if ((engines.get(engineId)?.count ?? 1) > 1) {
+          autoNotes.push(`两位队友均携带「${engine.name || engine.id}」，按较高精修（${engine.modificationLevel} 精）仅计算一次`)
+        }
       }
     } else if (!engine) notices.push(`${name}：音擎缺少有效映射，不自动带入`)
+    const slotDiscIssues: TeammateSlotIssue[] = []
     const counts = new Map<string, number>()
-    for (const disc of selectedDiscs(sources, slot, snapshot, notices, name)) counts.set(disc.setId, (counts.get(disc.setId) ?? 0) + 1)
+    for (const disc of selectedDiscs(sources, slot, snapshot, notices, name, slotDiscIssues, autoNotes)) counts.set(disc.setId, (counts.get(disc.setId) ?? 0) + 1)
+    for (const issue of slotDiscIssues) pushSlotIssue(slotIndex, issue)
     for (const buff of setBuffs) if ((counts.get(buff.setId) ?? 0) >= 4) {
-      if (`enabled:${buff.id}` in values) { notices.push('重复团队效果仅计算一次，四件套采用队友一的配置'); continue }
+      if (`enabled:${buff.id}` in values) {
+        const dupMsg = `两位队友均携带「${localizedText(buff.name) || buff.setId}」，重名四件套仅计算一次（采用队友一）`
+        notices.push('重复团队效果仅计算一次，四件套采用队友一的配置')
+        autoNotes.push(dupMsg)
+        continue
+      }
       const auto = putBuff(owner, buff, snapshot, automaticBuff(buff, snapshot).selectable)
+      equipmentOwnerNames[buff.id] = name
       notices.push(...auto.notices.map(text => `${name}的四件套：${text}`))
     }
   }
@@ -338,5 +414,17 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
   } else if (previous) {
     picker.enka = { version: 1, ownerId: sources.ownerId, uid: sources.uid, owners, applied, overrides }
   }
-  return { payload, notices: [...new Set(notices)] }
+  for (const [key, owner] of Object.entries(owners)) {
+    if (!key.startsWith('enabled:')) continue
+    const id = key.slice('enabled:'.length)
+    if (!equipmentOwnerNames[id] && (id.startsWith('wEngine:') || id.startsWith('teammateDriveDisc4pc:')) && !hasManual(key)) {
+      equipmentOwnerNames[id] = ownerDisplayName(owner)
+    }
+  }
+  const syncSummary: TeammateSyncSummary = {
+    equipmentOwnerNames,
+    slotIssues,
+    autoNotes: [...new Set(autoNotes)],
+  }
+  return { payload, notices: [...new Set(notices)], syncSummary }
 }

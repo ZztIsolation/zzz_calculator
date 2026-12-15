@@ -60,7 +60,16 @@ describe("driveDiscSubstats", () => {
       },
     })
 
-    expect(counts).toEqual({ total: 6, withoutPenFlat: 4, includesPenFlat: true })
+    expect(counts).toEqual({
+      total: 6,
+      withoutPenFlat: 4,
+      includesPenFlat: true,
+      breakdown: [
+        { stat: "critRate", label: "暴率", rolls: 3 },
+        { stat: "atkPct", label: "攻击%", rolls: 1 },
+        { stat: "penFlat", label: "穿透", rolls: 2 },
+      ],
+    })
   })
 
   it("counts unknown and lower-rarity values once without inventing extra rolls", () => {
@@ -75,13 +84,18 @@ describe("driveDiscSubstats", () => {
       },
     ], ["critRate"], meta)
 
-    expect(counts).toEqual({ total: 2, withoutPenFlat: 2, includesPenFlat: false })
+    expect(counts).toEqual({
+      total: 2,
+      withoutPenFlat: 2,
+      includesPenFlat: false,
+      breakdown: [{ stat: "critRate", label: "暴率", rolls: 2 }],
+    })
   })
 
   it("returns zero for an empty important-substat configuration", () => {
     expect(countEffectiveDriveDiscSubstats([
       { rarity: "S", subStats: [{ stat: "critRate", value: 7.2 }] },
-    ], [], meta)).toEqual({ total: 0, withoutPenFlat: 0, includesPenFlat: false })
+    ], [], meta)).toEqual({ total: 0, withoutPenFlat: 0, includesPenFlat: false, breakdown: [] })
   })
 
   it("resolves important substats from metadata before the fallback agent list", () => {

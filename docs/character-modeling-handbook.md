@@ -143,7 +143,7 @@
 - 流程：确认上游 `avatars.json`、`weapons.json` 已收录新角色和专武；Enka 官方名与目录名不同时，在 `core/enka-import/aliases.js` 登记 `AGENT_ID_OVERRIDES` 或 `WENGINE_ID_OVERRIDES`；升级固定提交后运行脚本，审阅差异，更新 `test:enka-import` 里的映射断言。
 - 上游尚未收录时，角色保持 `hidden: true`，待上游收录后升级固定提交重新生成。
 
-**头像**：文件放 `webapp/public/assets/agents/<角色ID>.png|webp`，`images.portrait` 写 `/assets/agents/<角色ID>.<扩展名>`，`images.source` 写官方来源 URL；用 `npm --prefix webapp run assets:thumbnails` 生成缩略图，`build:webapp` 会用 `--check` 校验。新角色一律用 `portrait`，不使用 `icon`。
+**头像**：统一采用 **1:1 正方大头/半身特写标准**（优先取米游社绝区零官方百科代理人频道 `channel_id=43` 的 `300×300` 深灰影棚底 `#202020` 标准方头；若百科条目标识为多格拼图或新角色尚未上架，则暂以 Nanoka `IconRoleCrop<角色数字ID>.webp` 同构图单人方头过渡，不得录入竖版全身立绘或 `142×142` 低清圆切图）。透明边角统一合成深色底板，避免浅色主题下出现白边；文件放 `webapp/public/assets/agents/<角色ID>.png|webp`，`images.portrait` 写 `/assets/agents/<角色ID>.<扩展名>`，`images.source` 写实际来源图片 URL；运行 `npm --prefix webapp run assets:thumbnails` 生成 `256×256` WebP 缩略图并自动清理旧哈希残留，`build:webapp` 会执行 `--check` 门禁（校验 `min(宽,高) >= 200px`、近似 `1:1` 纵横比 `<= 1.1` 及无孤立缩略图）。新角色一律用 `portrait`，不使用 `icon`。
 
 **推荐配装**：`preferredDriveDiscs` 的 `defaultSetIds`（4 件套）必须存在于 `drive_disc_sets.json`；`mainStatLimits` 与重要属性按定位给模板，具体取舍以资料和用户为准，重要属性只影响展示，不进入优化权重。
 

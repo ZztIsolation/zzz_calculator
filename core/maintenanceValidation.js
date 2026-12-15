@@ -3318,8 +3318,8 @@ function validateBossEncounterPayload(item, context) {
     validateOptionalSources(errors, boss, boss?.images?.icon)
 
     const defense = requireFinite(errors, boss?.target?.defense, "boss.target.defense")
-    if (Number.isFinite(defense) && (!Number.isInteger(defense) || defense < 0)) {
-        add(errors, "boss.target.defense", "必须是大于等于 0 的整数。")
+    if (Number.isFinite(defense) && (defense < 0 || Math.abs(Math.round(defense * 10) - defense * 10) > 1e-9)) {
+        add(errors, "boss.target.defense", "必须是大于等于 0 且最多保留 1 位小数的数值。")
     }
     const weaknessElements = Array.isArray(boss?.target?.weaknessElements) ? boss.target.weaknessElements : []
     const resistanceElements = Array.isArray(boss?.target?.resistanceElements) ? boss.target.resistanceElements : []

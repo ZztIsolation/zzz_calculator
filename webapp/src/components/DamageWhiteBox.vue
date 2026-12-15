@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NSelect, NTooltip } from "naive-ui"
 import { ArrowUpRight, ChevronLeft, ChevronRight, Info, Layers, X } from "lucide-vue-next"
 import DamageWhiteBoxDetailsModal from "@/components/DamageWhiteBoxDetailsModal.vue"
 import { useWhiteBoxSourcePopover } from "@/composables/useWhiteBoxSourcePopover"
 import {
+  damageEventKindLabel,
+  damageEventSubjectLabel,
   damageEventTitle,
   formatNumber,
 } from "@/utils/format"
@@ -53,21 +55,114 @@ function isLuminescenceScoreKind(value: unknown): boolean {
 }
 
 const isLuminescenceScore = computed(() => isLuminescenceScoreKind(selectedEvent.value?.objectiveKind ?? props.damage?.objectiveKind))
-const eventOptions = computed(() => events.value.map(event => ({
-  label: `${eventLabel(event)} | ${eventValue(event.finalDamage ?? 0, event)}`,
-  value: String(event?.id ?? ""),
+
+interface EventDisplayMeta {
+  index: number
+  id: string
+  shortTitle: string
+  fullTitle: string
+  valueText: string
+  shareText: string
+}
+
+const eventDisplayMetaList = computed<EventDisplayMeta[]>(() => {
+  const list = events.value
+  const rawEntries = list.map((event, index) => {
+    const base = baseEventTitle(event)
+    const count = Number(event?.count ?? 1)
+    const isTurbulence = event?.input?.settlementType === "turbulence"
+    const isPolarized = event?.input?.disorderType === "polarized"
+    const stunned = event?.input?.stunned
+    return { event, index, base, count, isTurbulence, isPolarized, stunned }
+  })
+
+  // 检测同名事件（如柏妮思 2 个余烬/灼烧紊乱、月城柳 3 个感电紊乱、希格莉德 2 个敛枪式第三段），按极性/失衡状态自动补区分标
+  const groupByBase = new Map<string, typeof rawEntries>()
+  for (const item of rawEntries) {
+    const arr = groupByBase.get(item.base) ?? []
+    arr.push(item)
+    groupByBase.set(item.base, arr)
+  }
+
+  return rawEntries.map(item => {
+    const peers = groupByBase.get(item.base) ?? [item]
+    let title = item.base
+    if (peers.length > 1) {
+      const hasMixedPolarity = peers.some(p => p.isPolarized) && peers.some(p => !p.isPolarized)
+      if (hasMixedPolarity && item.isPolarized) {
+        title = `${title}（极性）`
+      }
+      const hasStunned = peers.some(p => p.stunned === true)
+      const hasUnstunned = peers.some(p => p.stunned === false)
+      if (hasStunned && hasUnstunned && typeof item.stunned === "boolean") {
+        title = `${title} · ${item.stunned ? "失衡" : "非失衡"}`
+      }
+    }
+    const countSuffix = !item.isTurbulence && Number.isFinite(item.count) && item.count !== 1 ? ` ×${item.count}` : ""
+    const shortTitle = `${title}${countSuffix}`
+    const valueText = eventValue(item.event?.finalDamage ?? 0, item.event)
+    const shareText = eventShareText(item.event)
+    const fullTitle = list.length > 1
+      ? `#${item.index + 1} ${shortTitle} · ${valueText}${shareText ? ` (${shareText})` : ""}`
+      : `${shortTitle} | ${valueText}`
+    return {
+      index: item.index,
+      id: String(item.event?.id ?? ""),
+      shortTitle,
+      fullTitle,
+      valueText,
+      shareText,
+    }
+  })
+})
+
+const eventOptions = computed(() => eventDisplayMetaList.value.map(meta => ({
+  label: meta.shortTitle,
+  value: meta.id,
+  menuIndex: meta.index + 1,
+  valueText: meta.valueText,
+  shareText: meta.shareText,
 })))
+
+const detailsEventOptions = computed(() => eventDisplayMetaList.value.map(meta => ({
+  label: meta.fullTitle,
+  value: meta.id,
+})))
+
+function renderEventSelectLabel(option: any) {
+  return h("span", { class: "wb-event-opt" }, [
+    option.menuIndex ? h("span", { class: "wb-event-opt-idx num" }, `#${option.menuIndex}`) : null,
+    h("span", { class: "wb-event-opt-title" }, String(option.label ?? "")),
+    option.valueText
+      ? h("span", { class: "wb-event-opt-meta num" }, option.shareText ? `${option.valueText} (${option.shareText})` : option.valueText)
+      : null,
+  ])
+}
+
 const selectedVariantItems = computed(() => eventVariantItems(selectedEvent.value))
-const isFourVariantSharp = computed(() => selectedEvent.value?.kind === "sharp" && selectedVariantItems.value.length >= 3)
+const activeVariantKey = computed(() => selectedVariantKey(selectedEvent.value))
 const selectedModeLabel = computed(() => {
-  const key = selectedVariantKey(selectedEvent.value)
+  const key = activeVariantKey.value
   if (selectedEvent.value?.kind === "sharp") {
     return ({ expected: "期望", nonCrit: "不触发锐暴", sharpCrit: "一次锐暴", lacerationCrit: "二次锐暴" } as Record<string, string>)[key] ?? "期望"
   }
   return ({ expected: "期望", crit: "暴击", nonCrit: "非暴击" } as Record<string, string>)[key] ?? "期望"
 })
+const isGuaranteedCritActive = computed(() => {
+  const ev = selectedEvent.value
+  if (!ev || ev.kind === "sharp") return false
+  const rate = resolveEventCritRate(ev)
+  return rate !== null && rate >= 1 && activeVariantKey.value === "expected"
+})
+const counterfactualVariantItems = computed(() => buildCounterfactualVariants(selectedEvent.value, selectedVariantItems.value, activeVariantKey.value))
+const isThreeColCounterfactual = computed(() => counterfactualVariantItems.value.length === 3)
 const detailModeLabel = computed(() => (selectedVariantItems.value.length ? selectedModeLabel.value : ""))
-const currentEventTitle = computed(() => (selectedEvent.value ? eventLabel(selectedEvent.value) : "单次伤害"))
+const currentEventMeta = computed(() => eventDisplayMetaList.value[selectedEventIndex.value] ?? null)
+const currentEventTitle = computed(() => currentEventMeta.value?.shortTitle || (selectedEvent.value ? eventLabel(selectedEvent.value) : "单次伤害"))
+const currentEventCount = computed(() => {
+  const count = Number(selectedEvent.value?.count ?? 1)
+  return Number.isFinite(count) && count !== 1 ? count : 1
+})
 const currentEventValueText = computed(() => eventValue(selectedEvent.value?.finalDamage ?? totalDamage.value ?? 0))
 const currentEventShareText = computed(() => {
   if (!hasMultipleEvents.value || !selectedEvent.value) return ""
@@ -75,6 +170,12 @@ const currentEventShareText = computed(() => {
   const current = Number(selectedEvent.value?.finalDamage ?? 0)
   if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(current)) return ""
   return `${(current / total * 100).toFixed(1)}%`
+})
+const emberSettledShareText = computed(() => {
+  const settled = Number(props.damage?.ember?.settledDamage ?? 0)
+  const total = Number(totalDamage.value ?? 0)
+  if (!Number.isFinite(settled) || !Number.isFinite(total) || total <= 0) return ""
+  return `${(settled / total * 100).toFixed(1)}%`
 })
 
 const resultRowIndex = computed(() => {
@@ -84,6 +185,35 @@ const resultRowIndex = computed(() => {
   return -1
 })
 
+function isSegmentDetailRow(row: any): boolean {
+  return row?.key === "extra.segments" || String(row?.label ?? "").trim() === "分段明细"
+}
+
+function isEventCountRow(row: any): boolean {
+  return row?.key === "extra.count" || String(row?.label ?? "").trim() === "事件次数"
+}
+
+function isHiddenStructuralNeutralRow(row: any, event: any): boolean {
+  const numericVal = Number(row?.value)
+  const isOne = Number.isFinite(numericVal) && Math.abs(numericVal - 1) < 1e-9
+  if (!isOne) return false
+  const hasSources = sourceCountFor(row) > 0
+  // 浸染乘区仅在少数带浸染机制的队伍中触发，=1 且无来源时收进详情不占主网格
+  if ((row?.key === "extra.imbuement" || String(row?.label ?? "").trim() === "浸染乘区") && !hasSources) {
+    return true
+  }
+  // 贯穿伤害天生忽略防御、防御乘区恒为 1，主网格不重复占位（详情弹窗完整保留）
+  if (event?.kind === "sheer" && (row?.key === "target.defense" || String(row?.label ?? "").trim() === "防御乘区") && !hasSources) {
+    return true
+  }
+  return false
+}
+
+const resultAttachedRows = computed<any[]>(() => selectedRows.value
+  .filter((row, index) => index !== resultRowIndex.value && (isSegmentDetailRow(row) || isEventCountRow(row))))
+
+const hasSegmentBreakdown = computed(() => resultAttachedRows.value.some(isSegmentDetailRow))
+
 const rawMultiplierEntries = computed<WhiteboxDisplayEntry[]>(() => selectedRows.value
   .map((row, index) => ({
     row,
@@ -91,7 +221,13 @@ const rawMultiplierEntries = computed<WhiteboxDisplayEntry[]>(() => selectedRows
     key: sourceRowKey(row, index),
     mergedChildren: [] as any[],
   }))
-  .filter(entry => entry.index !== resultRowIndex.value && !isDerivedResultRow(entry.row)))
+  .filter(entry =>
+    entry.index !== resultRowIndex.value
+    && !isDerivedResultRow(entry.row)
+    && !isSegmentDetailRow(entry.row)
+    && !isEventCountRow(entry.row)
+    && !isHiddenStructuralNeutralRow(entry.row, selectedEvent.value),
+  ))
 
 const derivedEntries = computed<WhiteboxDisplayEntry[]>(() => selectedRows.value
   .map((row, index) => ({
@@ -103,12 +239,12 @@ const derivedEntries = computed<WhiteboxDisplayEntry[]>(() => selectedRows.value
   .filter(entry => entry.index !== resultRowIndex.value && isDerivedResultRow(entry.row)))
 
 /**
- * 展示层乘区聚合：当单个事件的非结果/非派生行超过 12 项时，按语义折叠中间推导子项到对应合计格，
- * 并在该格浮窗内展示全部子项；不改动原始 whiteBoxRows，详情弹窗始终保留全部原始行。
+ * 展示层永久语义分层：无论乘区总数是否超过 12 项，中间推导/换算子项一律折入对应主乘区格浮窗，
+ * 确保网格内每个格子均为真实叠乘因子，不与前置换算行或加法组合行混排造成“重复相乘”错觉；
+ * 不改动原始 whiteBoxRows，详情弹窗始终完整保留全部原始行。
  */
 const displayMultiplierEntries = computed<WhiteboxDisplayEntry[]>(() => {
   const list = rawMultiplierEntries.value.map(entry => ({ ...entry, mergedChildren: [] as any[] }))
-  if (list.length <= 12) return list
 
   const foldIntoTotal = (totalMatcher: (row: any) => boolean, childMatcher: (row: any, idx: number, targetIdx: number) => boolean) => {
     const totalIdx = list.findIndex(entry => totalMatcher(entry.row))
@@ -127,50 +263,61 @@ const displayMultiplierEntries = computed<WhiteboxDisplayEntry[]>(() => {
     }
   }
 
-  // 1) 乱流/异常增伤中间行 -> 异常增伤合计
+  // 1) 贯穿力换算 -> 局内贯穿力（消除仪玄前两格重复显示同一数值）
+  foldIntoTotal(
+    row => /局内贯穿力|basis\.sheerForce$/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
+    row => /贯穿力换算|basis\.sheerForceBreakdown/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
+  )
+
+  // 2) 乱流/异常增伤子项 -> 异常增伤合计（消除乱流三格同时显示 1）
   foldIntoTotal(
     row => /异常增伤合计|anomalyTotal|anomalyDmgTotal/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
     row => /(?:异常增伤区|乱流增伤区|紊乱增伤区|bonus\.turbulenceAttribute|bonus\.turbulence|anomalyDmg$|turbulenceDmg$|disorderDmg$)/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
   )
 
-  // 2) 异放中间推导项（转换数据来源 / 异放条件 / 异放公式 / 失衡修正）-> 异放最终倍率
-  if (list.length > 12) {
-    foldIntoTotal(
-      row => /异放最终倍率|skill\.releaseMultiplier/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
-      (row, idx, targetIdx) => (
-        /转换数据来源|异放失衡倍率修正|异放公式：|extra\.releaseConversionSource|extra\.releaseStunAdjust|extra\.releaseFormula\./i.test(`${row?.key ?? ""} ${row?.label ?? ""}`)
-        || (idx < targetIdx && row?.group === "extra" && !row?.summary)
-      ),
-    )
-  }
+  // 3) 异放前置推导（原异常单次倍率 / 转换数据来源 / 异放失衡修正 / 异放公式）-> 异放最终倍率
+  foldIntoTotal(
+    row => /异放最终倍率|skill\.releaseMultiplier/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
+    (row, idx, targetIdx) => (
+      /原异常单次倍率|skill\.originalAnomaly|转换数据来源|异放失衡倍率修正|异放公式：|extra\.releaseConversionSource|extra\.releaseStunAdjust|extra\.releaseFormula\./i.test(`${row?.key ?? ""} ${row?.label ?? ""}`)
+      || (idx < targetIdx && row?.group === "extra" && !row?.summary)
+    ),
+  )
 
-  // 3) 贯穿力换算 -> 局内贯穿力
-  if (list.length > 12) {
-    foldIntoTotal(
-      row => /局内贯穿力|basis\.sheerForce$/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
-      row => /贯穿力换算|basis\.sheerForceBreakdown/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
-    )
-  }
-
-  // 4) 极端 13+ 异放场景兜底：原异常单次倍率 -> 异放最终倍率
-  if (list.length > 12) {
-    foldIntoTotal(
-      row => /异放最终倍率|skill\.releaseMultiplier/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
-      row => /原异常单次倍率|skill\.originalAnomaly/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
-    )
-  }
+  // 4) 极性紊乱加法基础项（局内攻击力 × 紊乱倍率 + 极性附加伤）-> 极性基础伤
+  foldIntoTotal(
+    row => /极性紊乱基础伤害|basis\.polarizedBaseDamage/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
+    row => /局内攻击力|basis\.atk$|紊乱倍率|skill\.disorderMultiplier|极性紊乱附加伤害|skill\.polarizedAdditionalDamage/i.test(`${row?.key ?? ""} ${row?.label ?? ""}`),
+  )
 
   return list
 })
 
-const resultEntry = computed<WhiteboxDisplayEntry | null>(() => (resultRowIndex.value >= 0
-  ? {
+const resultEntry = computed<WhiteboxDisplayEntry | null>(() => {
+  if (resultRowIndex.value >= 0) {
+    return {
       row: selectedRows.value[resultRowIndex.value],
       index: resultRowIndex.value,
       key: sourceRowKey(selectedRows.value[resultRowIndex.value], resultRowIndex.value),
-      mergedChildren: [],
+      mergedChildren: resultAttachedRows.value,
     }
-  : null))
+  }
+  if (resultAttachedRows.value.length) {
+    return {
+      row: {
+        key: "result.finalDamage",
+        group: "result",
+        label: isLuminescenceScore.value ? "队伍异常评分" : "最终伤害",
+        value: selectedEvent.value?.finalDamage ?? totalDamage.value ?? 0,
+        displayValue: currentEventValueText.value,
+      },
+      index: selectedRows.value.length,
+      key: "result.finalDamage",
+      mergedChildren: resultAttachedRows.value,
+    }
+  }
+  return null
+})
 
 const allDisplayEntries = computed<WhiteboxDisplayEntry[]>(() => [
   ...displayMultiplierEntries.value,
@@ -180,15 +327,16 @@ const allDisplayEntries = computed<WhiteboxDisplayEntry[]>(() => [
 
 const gridLayoutClass = computed(() => {
   const count = displayMultiplierEntries.value.length
-  if (count === 1) return "damage-whitebox-grid--n-1"
-  if (count === 2 || count === 4) return "damage-whitebox-grid--cols-2"
-  if (count === 5) return "damage-whitebox-grid--n-5"
+  const compact = count > 0 && count <= 6 ? " damage-whitebox-grid--compact-rows" : ""
+  if (count === 1) return `damage-whitebox-grid--n-1${compact}`
+  if (count === 2 || count === 4) return `damage-whitebox-grid--cols-2${compact}`
+  if (count === 5) return `damage-whitebox-grid--n-5${compact}`
   if (count === 7) return "damage-whitebox-grid--n-7"
   if (count === 8) return "damage-whitebox-grid--n-8"
   if (count === 10) return "damage-whitebox-grid--cols-4 damage-whitebox-grid--n-10"
   if (count === 11) return "damage-whitebox-grid--cols-4 damage-whitebox-grid--n-11"
   if (count >= 12) return "damage-whitebox-grid--cols-4 damage-whitebox-grid--n-12"
-  return ""
+  return compact.trim()
 })
 
 const activePopoverEntry = computed<WhiteboxDisplayEntry | null>(() => {
@@ -326,10 +474,37 @@ function eventValue(value: unknown, event: any = selectedEvent.value): string {
 }
 
 function rowValue(row: any): string {
-  if (row?.displayValue !== null && row?.displayValue !== undefined) {
-    return String(row.displayValue)
+  const rawDisplay = row?.displayValue !== null && row?.displayValue !== undefined
+    ? String(row.displayValue).trim()
+    : ""
+  if (rawDisplay) {
+    // 面板基数类纯大数（如局内攻击力/防御力/贯穿力/极性基础伤）统一千分位与 1 位小数，与上方面板口径一致
+    if (/^-?\d{4,}(\.\d+)?$/u.test(rawDisplay)) {
+      const numeric = Number(rawDisplay)
+      if (Number.isFinite(numeric)) {
+        return formatNumber(numeric, Number.isInteger(numeric) ? 0 : 1)
+      }
+    }
+    return rawDisplay
+  }
+  const numeric = Number(row?.value)
+  if (Number.isFinite(numeric) && Math.abs(numeric) >= 1000) {
+    return formatNumber(numeric, Number.isInteger(numeric) ? 0 : 1)
   }
   return damageNumber(row?.value, 4)
+}
+
+function isNeutralMultiplierRow(row: any): boolean {
+  const rawDisplay = String(row?.displayValue ?? "").trim()
+  if (rawDisplay.endsWith("%")) return false
+  const numeric = Number(row?.value)
+  if (!Number.isFinite(numeric) || Math.abs(numeric - 1) >= 1e-9) return false
+  const key = String(row?.key ?? "")
+  const label = String(row?.label ?? "")
+  if (/^basis\.|^skill\./u.test(key) || /攻击力|防御力|贯穿力|精通|倍率|占比|基础伤|附加伤/u.test(label)) {
+    return false
+  }
+  return true
 }
 
 function formulaLines(row: any): string[] {
@@ -418,19 +593,51 @@ function readableLabel(value: unknown): string {
   return text && !isRawIdentifierText(text) ? text : ""
 }
 
-function dedupeSkillPath(text: string): string {
+const REDUNDANT_CATEGORY_PREFIXES = new Set([
+  "普通攻击",
+  "普攻",
+  "特殊技",
+  "连携技",
+  "连携技与终结技",
+  "终结技",
+  "闪避",
+  "支援技",
+  "核心技",
+])
+
+function cleanSkillPath(text: string): string {
   const parts = text.split(" / ").map(part => part.trim()).filter(Boolean)
-  if (parts.length >= 2 && parts[1].startsWith(parts[0])) {
-    return parts.slice(1).join(" / ")
+  if (!parts.length) return ""
+  const working = [...parts]
+  // 去掉与招式名重复或冗余的技能大类前缀（如 “连携技与终结技 / 终结技：xxx” -> “终结技：xxx”）
+  if (working.length >= 2) {
+    const first = working[0]
+    const second = working[1]
+    if (second.startsWith(first) || (REDUNDANT_CATEGORY_PREFIXES.has(first) && /[：:]/u.test(second))) {
+      working.shift()
+    }
   }
-  return text
+  if (working.length === 1) return working[0]
+  // 清理尾段冗余 “伤害倍率” 后缀，与第 4 步弹窗保持一致
+  const rowText = working[working.length - 1]
+  const moveHead = working.slice(0, -1).join(" / ")
+  if (rowText === "伤害倍率" || rowText === "倍率") {
+    return moveHead
+  }
+  const compactRow = rowText.replace(/伤害倍率$/u, "").replace(/倍率$/u, "").trim()
+  if (!compactRow) return moveHead
+  const moveSuffix = moveHead.includes("：") ? moveHead.slice(moveHead.lastIndexOf("：") + 1).trim() : moveHead
+  if (compactRow === moveSuffix || moveHead.endsWith(compactRow)) {
+    return moveHead
+  }
+  return `${moveHead} · ${compactRow}`
 }
 
 function eventSkillLabel(event: any): string {
   const raw = readableLabel(event?.input?.skillSource?.label)
     || readableLabel(event?.skillSource?.label)
     || readableLabel(event?.label)
-  return raw ? dedupeSkillPath(raw) : ""
+  return raw ? cleanSkillPath(raw) : ""
 }
 
 function eventShareText(event: any): string {
@@ -440,8 +647,8 @@ function eventShareText(event: any): string {
   return `${(current / total * 100).toFixed(1)}%`
 }
 
-function eventLabel(event: any): string {
-  if (event?.kind === "emberSettlement") return event.label
+function baseEventTitle(event: any): string {
+  if (event?.kind === "emberSettlement") return String(event.label ?? "烬灭")
   if (isLuminescenceScoreKind(event?.objectiveKind ?? props.damage?.objectiveKind)) {
     return "队伍异常评分"
   }
@@ -449,10 +656,123 @@ function eventLabel(event: any): string {
     return damageEventTitle(event.input, props.meta, props.skillCatalog)
   }
   const skillLabel = eventSkillLabel(event)
-  if (skillLabel) {
-    return `${skillLabel} ×${event?.count ?? 1}`
+  if (skillLabel) return skillLabel
+  const source = event?.input ?? event
+  return `${damageEventKindLabel(source)} · ${damageEventSubjectLabel(source, props.meta, props.skillCatalog)}`
+}
+
+function eventLabel(event: any): string {
+  const base = baseEventTitle(event)
+  if (event?.kind === "emberSettlement"
+    || isLuminescenceScoreKind(event?.objectiveKind ?? props.damage?.objectiveKind)
+    || event?.input?.settlementType === "turbulence") {
+    return base
   }
-  return damageEventTitle(event?.input ?? event, props.meta, props.skillCatalog)
+  const count = Number(event?.count ?? 1)
+  return Number.isFinite(count) && count !== 1 ? `${base} ×${count}` : base
+}
+
+function resolveEventCritRate(event: any): number | null {
+  const raw = event?.kind === "anomaly"
+    ? event?.critInfo?.critRate
+    : event?.kind === "sharp"
+      ? (event?.sharp?.crit?.effectiveCritRate ?? event?.multipliers?.critRate ?? event?.panelSnapshot?.effectiveCritRate)
+      : (event?.multipliers?.critRate ?? event?.panelSnapshot?.critRate)
+  const num = Number(raw)
+  return Number.isFinite(num) ? Math.max(0, num) : null
+}
+
+function formatProbPercent(prob: number): string {
+  const pct = Math.max(0, Math.min(100, prob * 100))
+  if (pct === 0 || pct === 100) return `${Math.round(pct)}%`
+  const rounded = Number(pct.toFixed(1))
+  return `${Number.isInteger(rounded) ? rounded : rounded}%`
+}
+
+interface CounterfactualVariantItem {
+  key: string
+  label: string
+  value: number
+  probText: string
+  isZeroProb: boolean
+}
+
+function buildCounterfactualVariants(
+  event: any,
+  items: Array<{ key: string, label: string, value: any }>,
+  activeKey: string,
+): CounterfactualVariantItem[] {
+  if (!event || !items.length) return []
+  const critRate = resolveEventCritRate(event)
+
+  if (event.kind === "sharp") {
+    const p1 = critRate !== null ? Math.min(1, Math.max(0, critRate)) : null
+    const p2 = critRate !== null ? Math.min(1, Math.max(0, critRate - 1)) : null
+    const probByKey: Record<string, number | null> = {
+      expected: null,
+      nonCrit: p1 !== null ? 1 - p1 : null,
+      sharpCrit: p1 !== null && p2 !== null ? p1 * (1 - p2) : null,
+      lacerationCrit: p1 !== null && p2 !== null ? p1 * p2 : null,
+    }
+    const shortLabels: Record<string, string> = {
+      expected: "期望",
+      nonCrit: "不触发",
+      sharpCrit: "一次锐暴",
+      lacerationCrit: "二次锐暴",
+    }
+    return items
+      .filter(item => item.key !== activeKey)
+      .map(item => {
+        const prob = probByKey[item.key] ?? null
+        return {
+          key: item.key,
+          label: shortLabels[item.key] ?? item.label,
+          value: Number(item.value),
+          probText: prob !== null ? formatProbPercent(prob) : "",
+          isZeroProb: prob !== null && prob <= 1e-6,
+        }
+      })
+  }
+
+  // 直伤 / 贯穿 / 可暴击异常：排除已展示在结果条上的当前模式，并在满暴（期望=暴击）时去重合并
+  const probByKey: Record<string, number | null> = {
+    expected: null,
+    crit: critRate !== null ? Math.min(1, Math.max(0, critRate)) : null,
+    nonCrit: critRate !== null ? Math.max(0, 1 - Math.min(1, critRate)) : null,
+  }
+  const activeItem = items.find(item => item.key === activeKey)
+  const activeRounded = activeItem ? summaryNumber(activeItem.value, event) : ""
+  const guaranteedCrit = critRate !== null && critRate >= 1
+
+  const filtered: CounterfactualVariantItem[] = []
+  for (const item of items) {
+    if (item.key === activeKey) continue
+    // 满暴且当前为期望：暴击数值与期望完全一致，避免重复展示
+    if (guaranteedCrit && activeKey === "expected" && item.key === "crit" && summaryNumber(item.value, event) === activeRounded) {
+      continue
+    }
+    // 满暴且当前为暴击：期望数值与暴击完全一致
+    if (guaranteedCrit && activeKey === "crit" && item.key === "expected" && summaryNumber(item.value, event) === activeRounded) {
+      continue
+    }
+    // 满暴且当前为非暴击：期望与暴击完全一致，合并为“暴击 (100%)”避免同值双写
+    if (guaranteedCrit && activeKey === "nonCrit" && item.key === "expected") {
+      const critItem = items.find(v => v.key === "crit")
+      if (critItem && summaryNumber(critItem.value, event) === summaryNumber(item.value, event)) {
+        continue
+      }
+    }
+    const prob = probByKey[item.key] ?? null
+    const cleanLabel = item.key === "nonCrit" ? "非暴击" : item.label
+    filtered.push({
+      key: item.key,
+      label: cleanLabel,
+      value: Number(item.value),
+      probText: prob !== null ? formatProbPercent(prob) : "",
+      isZeroProb: prob !== null && prob <= 1e-6,
+    })
+  }
+  return filtered
 }
 
 function eventVariantItems(event: any) {
@@ -528,8 +848,8 @@ function openDetailsModal(initialRowKey?: string | null) {
 
 const HOVER_PREVIEW_SOURCE_LIMIT = 5
 
-function visiblePopoverSourceGroups(row: any, pinned: boolean) {
-  const groups = resolvedSourceGroups(row)
+function visiblePopoverSourceGroups(entry: WhiteboxDisplayEntry, pinned: boolean) {
+  const groups = resolvedEntrySourceGroups(entry)
   if (pinned || !groups.length) return { groups, hiddenCount: 0 }
   let remaining = HOVER_PREVIEW_SOURCE_LIMIT
   let hiddenCount = 0
@@ -564,9 +884,29 @@ function resolvedSourceGroups(row: any): any[] {
   }]
 }
 
+/** 聚合主行及被语义折叠进来的子推导行来源（如贯穿力换算承载 HP/ATK 来源），保证折叠不丢任何来源追溯 */
+function resolvedEntrySourceGroups(entry: WhiteboxDisplayEntry): any[] {
+  const groups: any[] = [...resolvedSourceGroups(entry.row)]
+  const seenKeys = new Set(groups.map(group => `${group.key ?? ""}::${group.label ?? ""}`))
+  for (const child of entry.mergedChildren) {
+    for (const group of resolvedSourceGroups(child)) {
+      const label = group.label || String(child?.label ?? "")
+      const dedupeKey = `${group.key ?? ""}::${label}`
+      if (seenKeys.has(dedupeKey)) continue
+      seenKeys.add(dedupeKey)
+      groups.push({ ...group, label })
+    }
+  }
+  return groups
+}
+
 function sourceCountFor(row: any): number {
   if (Array.isArray(row?.sources) && row.sources.length) return row.sources.length
   return resolvedSourceGroups(row).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
+}
+
+function entrySourceCount(entry: WhiteboxDisplayEntry): number {
+  return resolvedEntrySourceGroups(entry).reduce((sum, group) => sum + (group.items?.length ?? 0), 0)
 }
 
 function formatSourcePercent(value: number): string {
@@ -599,11 +939,10 @@ function categoryBadgeClass(source: any): string {
 
 <template>
   <div ref="rootRef" v-if="damage" class="damage-whitebox ui-layout-scope" data-layout-surface="damage-whitebox">
-    <!-- 顶部事件选择与详情入口 -->
+    <!-- 顶部事件选择（详情入口沉底至白盒底栏，释放顶栏全宽展示完整招式名） -->
     <div class="damage-whitebox-top-row damage-whitebox-current">
-      <div v-if="events.length" class="damage-event-nav">
+      <div v-if="hasMultipleEvents" class="damage-event-nav">
         <button
-          v-if="hasMultipleEvents"
           type="button"
           class="damage-event-step-btn"
           aria-label="上一条伤害明细"
@@ -616,6 +955,7 @@ function categoryBadgeClass(source: any): string {
           <NSelect
             :value="String(selectedEvent?.id ?? selectedEventId ?? '')"
             :options="eventOptions"
+            :render-label="renderEventSelectLabel"
             size="small"
             filterable
             :consistent-menu-width="false"
@@ -623,7 +963,6 @@ function categoryBadgeClass(source: any): string {
           />
         </label>
         <button
-          v-if="hasMultipleEvents"
           type="button"
           class="damage-event-step-btn"
           aria-label="下一条伤害明细"
@@ -631,28 +970,14 @@ function categoryBadgeClass(source: any): string {
         >
           <ChevronRight :size="14" aria-hidden="true" />
         </button>
+        <span class="damage-event-index num" data-testid="whitebox-event-index">{{ selectedEventIndex + 1 }}/{{ events.length }}</span>
       </div>
-      <div v-else class="damage-whitebox-current-title">
-        <strong :title="currentEventTitle">{{ selectedEvent ? eventLabel(selectedEvent) : "单次伤害" }}</strong>
+      <div v-else class="damage-whitebox-current-title" data-testid="whitebox-single-event-title">
+        <strong :title="currentEventTitle">{{ currentEventTitle }}</strong>
       </div>
-      <button
-        v-if="selectedRows.length"
-        type="button"
-        class="damage-whitebox-action"
-        data-testid="whitebox-open-details"
-        aria-haspopup="dialog"
-        @click="openDetailsModal()"
-      >
-        <span>查看详情</span>
-        <ArrowUpRight :size="13" aria-hidden="true" />
-      </button>
     </div>
 
-    <div v-if="selectedEvent?.kind === 'anomaly' && selectedEvent?.critInfo?.available" class="damage-current-mode-bar">
-      <small class="damage-current-mode">当前模式：{{ selectedModeLabel }}</small>
-    </div>
-
-    <!-- 自适应无空缺乘区网格（按数量走 1/2/3/12 栅格铺满，>12 展示层语义聚合；无乘区结算事件直接展示公式推导卡） -->
+    <!-- 自适应无空缺乘区网格（永久按语义折叠中间推导，无乘区结算事件直接展示公式推导卡） -->
     <template v-if="selectedRows.length">
       <div class="damage-whitebox-stage">
         <div v-if="displayMultiplierEntries.length" class="damage-whitebox-grid" :class="gridLayoutClass">
@@ -665,6 +990,7 @@ function categoryBadgeClass(source: any): string {
               'is-active': sourcePopover.isOpen(entry.key),
               'is-expandable': entryHasExpandableContent(entry),
               'is-merged': entry.mergedChildren.length > 0,
+              'is-neutral': isNeutralMultiplierRow(entry.row),
             }"
             data-testid="whitebox-multiplier-tile"
             data-whitebox-trigger
@@ -713,7 +1039,7 @@ function categoryBadgeClass(source: any): string {
         </button>
       </div>
 
-      <!-- 底部结果条：本事件伤害 + 派生结果（如本次积攒烬痕）并列，保留公式与来源交互 -->
+      <!-- 底部结果条：本事件伤害（含次数/当前模式/占比/分段标）+ 派生结果（如本次积攒烬痕）并列 -->
       <div class="damage-whitebox-result-strip" :class="{ 'has-derived': derivedEntries.length > 0 }">
         <component
           :is="resultEntry && entryHasExpandableContent(resultEntry) ? 'button' : 'div'"
@@ -727,8 +1053,20 @@ function categoryBadgeClass(source: any): string {
           @click="resultEntry && handleEntryClick(resultEntry)"
         >
           <span class="damage-whitebox-sum-label">
-            {{ isLuminescenceScore ? "队伍异常评分" : "本事件" }}
+            <span>{{ isLuminescenceScore ? "队伍异常评分" : hasMultipleEvents ? "本事件" : "最终伤害" }}</span>
+            <em v-if="currentEventCount !== 1" class="damage-whitebox-sum-count num">×{{ currentEventCount }}</em>
+            <em
+              v-if="detailModeLabel"
+              class="damage-whitebox-mode-badge"
+              data-testid="whitebox-current-mode"
+            >{{ isGuaranteedCritActive ? "期望 · 必暴" : selectedModeLabel }}</em>
             <em v-if="currentEventShareText" class="damage-whitebox-sum-share num">{{ currentEventShareText }}</em>
+            <Layers
+              v-if="hasSegmentBreakdown"
+              :size="11"
+              class="damage-whitebox-sum-layers"
+              aria-hidden="true"
+            />
           </span>
           <b class="damage-whitebox-sum-value num">{{ selectedEvent ? eventValue(selectedEvent.finalDamage) : currentEventValueText }}</b>
         </component>
@@ -742,12 +1080,15 @@ function categoryBadgeClass(source: any): string {
           data-testid="whitebox-derived-tile"
           data-whitebox-trigger
           :aria-expanded="entryHasExpandableContent(derived) ? sourcePopover.isOpen(derived.key) : undefined"
-          :title="`${derived.row.label}：${rowValue(derived.row)}`"
+          :title="`${derived.row.label}（存入烬痕池，后续烬灭结算）：${rowValue(derived.row)}`"
           @mouseenter="handleEntryHover(derived)"
           @mouseleave="handleEntryLeave"
           @click="handleEntryClick(derived)"
         >
-          <span class="damage-whitebox-derived-label">{{ derivedShortLabel(derived.row) }}</span>
+          <span class="damage-whitebox-derived-label">
+            <span>{{ derivedShortLabel(derived.row) }}</span>
+            <Info v-if="entryHasExpandableContent(derived)" :size="10" class="damage-whitebox-derived-info" aria-hidden="true" />
+          </span>
           <b class="damage-whitebox-derived-value num">{{ derivedCompactValue(derived.row) }}</b>
         </button>
       </div>
@@ -756,7 +1097,13 @@ function categoryBadgeClass(source: any): string {
     <template v-else>
       <div v-if="selectedEvent" class="damage-whitebox-sum">
         <span class="damage-whitebox-sum-label">
-          {{ isLuminescenceScore ? "队伍异常评分" : "本事件" }}
+          <span>{{ isLuminescenceScore ? "队伍异常评分" : hasMultipleEvents ? "本事件" : "最终伤害" }}</span>
+          <em v-if="currentEventCount !== 1" class="damage-whitebox-sum-count num">×{{ currentEventCount }}</em>
+          <em
+            v-if="detailModeLabel"
+            class="damage-whitebox-mode-badge"
+            data-testid="whitebox-current-mode"
+          >{{ isGuaranteedCritActive ? "期望 · 必暴" : selectedModeLabel }}</em>
           <em v-if="currentEventShareText" class="damage-whitebox-sum-share num">{{ currentEventShareText }}</em>
         </span>
         <b class="damage-whitebox-sum-value num">{{ eventValue(selectedEvent.finalDamage) }}</b>
@@ -790,42 +1137,76 @@ function categoryBadgeClass(source: any): string {
             data-testid="whitebox-event-share-segment"
             :style="{ flexGrow: Math.max(Number(event?.finalDamage ?? 0), 1) }"
             :aria-pressed="index === selectedEventIndex"
-            :aria-label="`${eventLabel(event)}，伤害 ${eventValue(event.finalDamage ?? 0, event)}，占比 ${eventShareText(event)}`"
+            :aria-label="`#${index + 1} ${eventDisplayMetaList[index]?.shortTitle ?? eventLabel(event)}，伤害 ${eventValue(event.finalDamage ?? 0, event)}，占比 ${eventShareText(event)}`"
             @click="selectEventId(String(event?.id ?? ''))"
           />
         </template>
-        <span>{{ eventLabel(event) }} · {{ eventValue(event.finalDamage ?? 0, event) }}{{ eventShareText(event) ? ` (${eventShareText(event)})` : "" }}</span>
+        <span>#{{ index + 1 }} {{ eventDisplayMetaList[index]?.shortTitle ?? eventLabel(event) }} · {{ eventValue(event.finalDamage ?? 0, event) }}{{ eventShareText(event) ? ` (${eventShareText(event)})` : "" }}</span>
       </NTooltip>
     </div>
 
-    <!-- 底部变体对照与特殊汇总（去重总计与常驻提示，高亮已选模式） -->
+    <!-- 底部对照档位（去重当前模式 + 触发概率）与贴底详情脚栏（兼顾整轴烬灭汇总与三栏齐底锚点） -->
     <div
-      v-if="selectedVariantItems.length || damage.ember || displayMultiplierEntries.length < rawMultiplierEntries.length"
+      v-if="counterfactualVariantItems.length || damage.ember || selectedRows.length"
       class="damage-whitebox-footer"
     >
       <div
-        v-if="selectedVariantItems.length"
+        v-if="counterfactualVariantItems.length"
         class="damage-selected-variants"
-        :class="{ 'damage-selected-variants--grid': isFourVariantSharp }"
+        :class="{
+          'damage-selected-variants--cols-3': isThreeColCounterfactual,
+          'damage-selected-variants--cols-2': counterfactualVariantItems.length === 2,
+          'damage-selected-variants--single': counterfactualVariantItems.length === 1,
+        }"
       >
         <span
-          v-for="item in selectedVariantItems"
+          v-for="item in counterfactualVariantItems"
           :key="item.key"
           class="damage-variant-item"
-          :class="{ 'damage-selected-variant': item.key === selectedVariantKey(selectedEvent) }"
+          :class="{ 'is-zero-prob': item.isZeroProb }"
+          data-testid="whitebox-counterfactual-variant"
         >
-          <span>{{ item.label }}</span>{{ " " }}<b class="num">{{ summaryNumber(item.value) }}</b>
+          <span class="damage-variant-head">
+            <span class="damage-variant-label">{{ item.label }}</span>
+            <em v-if="item.probText" class="damage-variant-prob num">{{ item.probText }}</em>
+          </span>
+          <b class="damage-variant-val num">{{ summaryNumber(item.value) }}</b>
         </span>
       </div>
       <div
-        v-if="damage.ember || displayMultiplierEntries.length < rawMultiplierEntries.length"
-        class="damage-whitebox-current-values"
+        v-if="damage.ember || selectedRows.length"
+        class="damage-whitebox-bottom-bar"
+        data-testid="whitebox-bottom-bar"
       >
-        <span v-if="damage.ember">烬灭合计 <b class="num">{{ summaryNumber(damage.ember.settledDamage) }}</b></span>
-        <span v-if="damage.ember?.pendingDamage > 0">待引爆烬痕 <b class="num">{{ summaryNumber(damage.ember.pendingDamage) }}</b></span>
-        <span v-if="displayMultiplierEntries.length < rawMultiplierEntries.length" class="damage-whitebox-merged-note">
-          {{ rawMultiplierEntries.length }} 项已聚合为 {{ displayMultiplierEntries.length }} 格
+        <div
+          v-if="damage.ember"
+          class="damage-whitebox-current-values"
+          data-testid="whitebox-ember-summary"
+        >
+          <span class="damage-whitebox-ember-item">
+            <i class="damage-whitebox-ember-dot" aria-hidden="true"></i>
+            <span>整轴烬灭合计</span>
+            <b class="num">{{ summaryNumber(damage.ember.settledDamage) }}</b>
+            <em v-if="emberSettledShareText" class="damage-whitebox-ember-share num">({{ emberSettledShareText }})</em>
+          </span>
+          <span v-if="damage.ember?.pendingDamage > 0" class="damage-whitebox-ember-pending">
+            待引爆 <b class="num">{{ summaryNumber(damage.ember.pendingDamage) }}</b>
+          </span>
+        </div>
+        <span v-else class="damage-whitebox-bottom-meta">
+          白盒明细 · 共 <b class="num">{{ selectedRows.length }}</b> 项
         </span>
+        <button
+          v-if="selectedRows.length"
+          type="button"
+          class="damage-whitebox-action"
+          data-testid="whitebox-open-details"
+          aria-haspopup="dialog"
+          @click="openDetailsModal()"
+        >
+          <span>查看详情</span>
+          <ArrowUpRight :size="13" aria-hidden="true" />
+        </button>
       </div>
     </div>
 
@@ -881,13 +1262,13 @@ function categoryBadgeClass(source: any): string {
           </div>
         </header>
         <div class="whitebox-pop-meta">
-          <span>{{ sourceCountFor(activePopoverEntry.row) ? `来源 ${sourceCountFor(activePopoverEntry.row)} 项` : "公式基准" }}</span>
+          <span>{{ entrySourceCount(activePopoverEntry) ? `来源 ${entrySourceCount(activePopoverEntry)} 项` : "公式基准" }}</span>
           <span>{{ isPopoverPinned ? "点其他乘区可切换 · Esc 关闭" : "点击固定查看完整来源" }}</span>
         </div>
         <div class="whitebox-pop-scroll" tabindex="0">
           <div v-if="activePopoverEntry.mergedChildren.length" class="whitebox-pop-merged-block">
             <div class="inline-source-group-header">
-              <span>包含的中间推导项</span>
+              <span>包含的推导与明细</span>
               <strong class="num">{{ activePopoverEntry.mergedChildren.length }} 项</strong>
             </div>
             <div v-for="(child, cIdx) in activePopoverEntry.mergedChildren" :key="`mc-${cIdx}`" class="whitebox-pop-subitem">
@@ -895,13 +1276,14 @@ function categoryBadgeClass(source: any): string {
                 <span>{{ child.label }}</span>
                 <b class="num">{{ rowValue(child) }}</b>
               </div>
-              <small v-if="formulaLines(child).length">{{ formulaLines(child).join(" / ") }}</small>
+              <small v-for="(line, fIdx) in formulaLines(child)" :key="`mcf-${fIdx}`">{{ line }}</small>
+              <small v-for="(line, dIdx) in detailLines(child)" :key="`mcd-${dIdx}`">{{ line }}</small>
             </div>
           </div>
 
-          <template v-if="visiblePopoverSourceGroups(activePopoverEntry.row, isPopoverPinned).groups.length">
+          <template v-if="visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).groups.length">
             <section
-              v-for="group in visiblePopoverSourceGroups(activePopoverEntry.row, isPopoverPinned).groups"
+              v-for="group in visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).groups"
               :key="group.key"
               class="inline-source-group"
             >
@@ -924,10 +1306,10 @@ function categoryBadgeClass(source: any): string {
               </div>
             </section>
             <div
-              v-if="visiblePopoverSourceGroups(activePopoverEntry.row, isPopoverPinned).hiddenCount > 0"
+              v-if="visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).hiddenCount > 0"
               class="whitebox-pop-more-hint"
             >
-              还有 {{ visiblePopoverSourceGroups(activePopoverEntry.row, isPopoverPinned).hiddenCount }} 项来源，点击乘区可固定滚动查看
+              还有 {{ visiblePopoverSourceGroups(activePopoverEntry, isPopoverPinned).hiddenCount }} 项来源，点击乘区可固定滚动查看
             </div>
           </template>
           <div v-else-if="!activePopoverEntry.mergedChildren.length" class="damage-whitebox-inline-empty">
@@ -943,7 +1325,7 @@ function categoryBadgeClass(source: any): string {
       :mode-label="detailModeLabel"
       :rows="selectedRows"
       :event-value="currentEventValueText"
-      :event-options="eventOptions"
+      :event-options="detailsEventOptions"
       :selected-event-id="String(selectedEvent?.id ?? selectedEventId ?? '')"
       :initial-row-key="detailsInitialRowKey"
       @update:selected-event-id="selectEventId"
@@ -953,10 +1335,11 @@ function categoryBadgeClass(source: any): string {
 
 <style scoped>
 .damage-whitebox {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 6px;
+  gap: 5px;
   container-type: inline-size;
   container-name: whitebox-surface;
 }
@@ -965,7 +1348,8 @@ function categoryBadgeClass(source: any): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 5px;
+  min-height: 28px;
   min-width: 0;
 }
 
@@ -973,7 +1357,7 @@ function categoryBadgeClass(source: any): string {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -981,6 +1365,34 @@ function categoryBadgeClass(source: any): string {
   flex: 1 1 auto;
   display: block;
   min-width: 0;
+}
+
+.damage-event-select :deep(.n-base-selection-label) {
+  padding-left: 7px;
+  padding-right: 24px;
+}
+
+.damage-event-select :deep(.n-base-selection-input) {
+  padding-left: 7px;
+  padding-right: 24px;
+}
+
+.damage-event-select :deep(.n-base-suffix) {
+  width: 22px;
+}
+
+.damage-event-select :deep(.wb-event-opt-idx),
+.damage-event-select :deep(.wb-event-opt-meta) {
+  display: none;
+}
+
+.damage-event-index {
+  flex: 0 0 auto;
+  padding-left: 1px;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .sr-only {
@@ -998,8 +1410,8 @@ function categoryBadgeClass(source: any): string {
 .damage-event-step-btn {
   display: inline-grid;
   place-items: center;
-  flex: 0 0 26px;
-  width: 26px;
+  flex: 0 0 22px;
+  width: 22px;
   height: 28px;
   padding: 0;
   border: 1px solid var(--app-border);
@@ -1010,15 +1422,15 @@ function categoryBadgeClass(source: any): string {
 }
 
 .damage-event-step-btn:hover {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
   color: var(--app-blue-strong);
 }
 
 .damage-whitebox-current-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--app-text);
   overflow: hidden;
@@ -1029,46 +1441,48 @@ function categoryBadgeClass(source: any): string {
 .damage-whitebox-action {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   flex: 0 0 auto;
-  min-height: 24px;
-  padding: 0 6px;
+  min-height: 20px;
+  padding: 0 3px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--app-blue-strong);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .damage-whitebox-action:hover {
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
 }
 
-.damage-current-mode-bar {
-  margin-top: -3px;
-}
-
-.damage-current-mode {
-  color: var(--app-muted);
-  font-size: 11.5px;
-}
-
-/* 自适应无空缺乘区网格区：随视口高度在 148~170px 间平滑舒展，全数量无右下角空洞 */
+/* 自适应无空缺乘区网格区：内容饱满时严守紧凑不撑破中栏，有富余高度时有界呼吸，且不拉开结果条与暴击对照的间距 */
 .damage-whitebox-stage {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: calc(148px + 1.375 * var(--wb-breath, 0px));
+  min-height: calc(136px + 1.15 * var(--wb-breath, 0px));
+  max-height: calc(174px + 1.5 * var(--wb-breath, 0px));
 }
 
 .damage-whitebox-grid {
+  flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(calc(44px + 0.35 * var(--wb-breath, 0px)), 1fr);
+  align-content: center;
   gap: calc(5px + 0.0625 * var(--wb-breath, 0px));
   min-width: 0;
+}
+
+/* 1~2 行少项（如丹 5 项）锁住单行舒适上限并居中，避免拉成高砖 */
+.damage-whitebox-grid--compact-rows {
+  flex: 0 1 auto;
+  grid-auto-rows: calc(50px + 0.45 * var(--wb-breath, 0px));
 }
 
 .damage-whitebox-grid--n-1 {
@@ -1113,6 +1527,7 @@ function categoryBadgeClass(source: any): string {
 
 /* 10~12 项默认采用窄容器布局（< 369px，含 368.35px/368.5px 亚像素），>= 369px 同特异性覆盖为宽容器布局，彻底消除断点空档 */
 .damage-whitebox-grid--cols-4 {
+  grid-auto-rows: auto;
   gap: 4px;
 }
 
@@ -1138,8 +1553,8 @@ function categoryBadgeClass(source: any): string {
 }
 
 .damage-whitebox-grid--cols-4 .damage-whitebox-tile {
-  min-height: calc(42px + 0.375 * var(--wb-breath, 0px));
-  padding: 4px 6px;
+  min-height: calc(40px + 0.3 * var(--wb-breath, 0px));
+  padding: 3px 6px;
 }
 
 .damage-whitebox-grid--cols-4 .damage-whitebox-tile-value {
@@ -1173,7 +1588,7 @@ function categoryBadgeClass(source: any): string {
   }
 
   .damage-whitebox-grid--cols-4 .damage-whitebox-tile {
-    min-height: calc(46px + 0.4375 * var(--wb-breath, 0px));
+    min-height: calc(44px + 0.35 * var(--wb-breath, 0px));
     padding: 4px 6px;
   }
 
@@ -1189,8 +1604,8 @@ function categoryBadgeClass(source: any): string {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: calc(148px + 1.375 * var(--wb-breath, 0px));
-  padding: 12px 13px;
+  min-height: calc(136px + 1.15 * var(--wb-breath, 0px));
+  padding: 11px 13px;
   border: 1px solid var(--app-border);
   border-radius: 10px;
   background: var(--app-panel-muted);
@@ -1203,7 +1618,7 @@ function categoryBadgeClass(source: any): string {
 .damage-whitebox-settlement-card:hover,
 .damage-whitebox-settlement-card.is-active {
   border-color: var(--app-accent, var(--app-blue));
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
 }
 
 .damage-whitebox-settlement-head {
@@ -1263,8 +1678,8 @@ function categoryBadgeClass(source: any): string {
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  min-height: calc(46px + 0.4375 * var(--wb-breath, 0px));
-  padding: calc(5px + 0.0625 * var(--wb-breath, 0px)) 8px;
+  min-height: calc(44px + 0.35 * var(--wb-breath, 0px));
+  padding: calc(4px + 0.0625 * var(--wb-breath, 0px)) 8px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
   background: var(--app-panel-muted);
@@ -1275,7 +1690,7 @@ function categoryBadgeClass(source: any): string {
 }
 
 .damage-whitebox-grid--cols-4 .damage-whitebox-tile {
-  padding: 4px 6px;
+  padding: 3px 6px;
 }
 
 .damage-whitebox-tile.is-expandable {
@@ -1284,13 +1699,24 @@ function categoryBadgeClass(source: any): string {
 
 .damage-whitebox-tile.is-merged {
   border-style: dashed;
-  border-color: var(--app-blue-line);
+  border-color: var(--app-accent-surface-border);
+}
+
+/* 中性无加成乘区（=1）：视觉适度降权，让真正生效的乘区更易扫视 */
+.damage-whitebox-tile.is-neutral {
+  background: color-mix(in srgb, var(--app-panel-muted) 52%, var(--app-panel));
+  border-color: color-mix(in srgb, var(--app-border) 78%, transparent);
+}
+
+.damage-whitebox-tile.is-neutral .damage-whitebox-tile-value {
+  color: var(--app-muted);
+  font-weight: 650;
 }
 
 .damage-whitebox-tile.is-expandable:hover,
 .damage-whitebox-tile.is-active {
   border-color: var(--app-accent, var(--app-blue));
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
 }
 
 .damage-whitebox-tile-label {
@@ -1377,9 +1803,30 @@ function categoryBadgeClass(source: any): string {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.damage-whitebox-sum-count {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--app-sum-badge-bg, var(--app-panel));
+  color: var(--app-sum-ink, var(--app-text));
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.damage-whitebox-mode-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--app-sum-badge-bg, var(--app-panel));
+  color: var(--app-sum-ink, var(--app-text-secondary));
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 650;
 }
 
 .damage-whitebox-sum-share {
@@ -1390,6 +1837,12 @@ function categoryBadgeClass(source: any): string {
   font-style: normal;
   font-size: 11px;
   font-weight: 700;
+}
+
+.damage-whitebox-sum-layers {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  opacity: 0.85;
 }
 
 .damage-whitebox-sum-value {
@@ -1420,15 +1873,23 @@ function categoryBadgeClass(source: any): string {
 .damage-whitebox-derived:hover,
 .damage-whitebox-derived.is-active {
   border-color: var(--app-accent, var(--app-blue));
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
 }
 
 .damage-whitebox-derived-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--app-muted);
   font-size: 10px;
   font-weight: 650;
   line-height: 1.1;
   white-space: nowrap;
+}
+
+.damage-whitebox-derived-info {
+  flex: 0 0 auto;
+  opacity: 0.72;
 }
 
 .damage-whitebox-derived-value {
@@ -1449,7 +1910,7 @@ function categoryBadgeClass(source: any): string {
   align-items: center;
   width: 100%;
   min-width: 0;
-  height: 10px;
+  height: 8px;
   gap: 2px;
   overflow: hidden;
 }
@@ -1462,7 +1923,7 @@ function categoryBadgeClass(source: any): string {
   position: relative;
   flex-basis: 0;
   min-width: min(10px, max(2px, calc((100% - (var(--seg-count, 1) - 1) * 2px) / var(--seg-count, 1))));
-  height: 10px;
+  height: 8px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1508,60 +1969,144 @@ function categoryBadgeClass(source: any): string {
 }
 
 .damage-whitebox-footer {
-  display: grid;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
   color: var(--app-muted);
 }
 
 .damage-selected-variants {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px 8px;
+  display: grid;
+  gap: 4px;
 }
 
-.damage-selected-variants--grid {
-  display: grid;
+.damage-selected-variants--cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.damage-selected-variants--cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px 8px;
+}
+
+.damage-selected-variants--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .damage-variant-item {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 4px;
-  padding: 1px 4px;
-  border-radius: 5px;
   min-width: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--app-panel-muted) 60%, var(--app-panel));
+  line-height: 1.25;
 }
 
-.damage-selected-variant {
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
+.damage-selected-variants--cols-3 .damage-variant-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: 2px 6px;
+}
+
+.damage-variant-item.is-zero-prob {
+  opacity: 0.55;
+}
+
+.damage-variant-head {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.damage-variant-label {
+  font-size: 11px;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.damage-variant-prob {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--app-faint);
+  white-space: nowrap;
+}
+
+.damage-variant-val {
+  color: var(--app-text-secondary);
+  font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
-.damage-selected-variant b {
-  color: var(--app-blue-strong);
+.damage-whitebox-bottom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-top: auto;
+  padding-top: 4px;
+  border-top: 1px solid var(--app-border);
+}
+
+.damage-whitebox-bottom-meta {
+  color: var(--app-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.damage-whitebox-bottom-meta b {
+  color: var(--app-text-secondary);
+  font-weight: 700;
 }
 
 .damage-whitebox-current-values {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.damage-whitebox-ember-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.damage-whitebox-ember-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--app-amber-line);
+  flex: 0 0 auto;
 }
 
 .damage-whitebox-current-values b {
   color: var(--app-text-secondary);
+  font-weight: 750;
 }
 
-.damage-whitebox-merged-note {
-  margin-left: auto;
-  color: var(--app-blue-strong);
+.damage-whitebox-ember-share {
+  font-style: normal;
+  color: var(--app-muted);
   font-weight: 600;
+}
+
+.damage-whitebox-ember-pending {
+  color: var(--app-amber-strong);
 }
 </style>
 
@@ -1603,11 +2148,44 @@ function categoryBadgeClass(source: any): string {
   color: var(--app-text);
 }
 
+.wb-event-opt {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.wb-event-opt-idx {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wb-event-opt-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-event-opt-meta {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--app-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .whitebox-pop-pin {
   padding: 1px 6px;
-  border: 1px solid var(--app-blue-line);
+  border: 1px solid var(--app-accent-surface-border);
   border-radius: 999px;
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
   color: var(--app-blue-strong);
   font-size: 10.5px;
   font-weight: 700;
@@ -1637,8 +2215,8 @@ function categoryBadgeClass(source: any): string {
 }
 
 .whitebox-pop-details-btn:hover {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
 }
 
 .whitebox-pop-close {
@@ -1672,9 +2250,9 @@ function categoryBadgeClass(source: any): string {
   display: grid;
   gap: 3px;
   padding: 8px 10px;
-  border: 1px solid var(--app-blue-line);
+  border: 1px solid var(--app-accent-surface-border);
   border-radius: 8px;
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
   color: var(--app-text-secondary);
   font-size: 12px;
   line-height: 1.5;

@@ -2,7 +2,7 @@
 import DriveDiscPickerEmpty from "@/components/DriveDiscPickerEmpty.vue"
 import { computed, h, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue"
 import { NAlert, NButton, NInput, NInputNumber, NModal, NPopover, NSelect, NTag, NTooltip, useMessage } from "naive-ui"
-import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Sparkles, UnlockKeyhole, Users, X } from "lucide-vue-next"
+import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
 import BuffPickerModal from "@/components/BuffPickerModal.vue"
 import CalculationConfigModal from "@/components/CalculationConfigModal.vue"
 import DriveDiscAnalysisModal from "@/components/DriveDiscAnalysisModal.vue"
@@ -28,6 +28,8 @@ import { readTeammateSources } from '@runtime/enka-teammate-sources'
 import { accountSnapshotImportHistoryForOwner, mergeTeammateImportHistories } from "@core/account-import/index.js"
 import { enkaImportHistoryForOwner } from "@core/enka-import/import-plan.js"
 import { countEffectiveDriveDiscSubstats, driveDiscAdditionalRollText, driveDiscEffectiveRollsById, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
+import { buildDefaultLoadoutName } from "@/utils/loadoutNaming"
+import { countVisibleSetChips } from "@/utils/optimizerSetChips"
 import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
 import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import {
@@ -42,6 +44,7 @@ import {
   skillCategoryLabel,
   statLabel,
   storedStatLabel,
+  textOf,
 } from "@/utils/format"
 import { SKILL_CATEGORIES, activeDriveDisc4pcRuntimeInputs, isArmorerAgent, savedAnomalySourceSnapshotForAgent, useBuildStore } from "@/stores/build"
 import { useAccountStore } from "@/stores/account"
@@ -99,6 +102,8 @@ watch(() => [accountStore.currentOwnerId, buildStore.agentId], invalidateOptimiz
 onBeforeUnmount(() => {
   disposed = true
   optimizationRequest++
+  setChipsResizeObserver?.disconnect()
+  setChipsResizeObserver = null
   // Leaving the page must settle a running task, but a completed result should
   // stay available when the user navigates back within the same session.
   if (optimizerStore.isBusy) optimizerStore.reset()
@@ -172,6 +177,7 @@ type SaveLoadoutDraft = {
   ownerId: string
   mode: "manual" | "optimized"
   defaultName: string
+  summaryText?: string
   agentId: string
   driveDiscIdsBySlot: Record<string, string>
   source: Record<string, unknown>
@@ -214,12 +220,18 @@ async function loadWorkbench(initial = false) {
     if (!disposed && sequence === loadSequence) buffContextError.value = error instanceof Error ? error.message : '队友资料加载失败，请重试。'
   }
 }
-onMounted(() => loadWorkbench(true))
+onMounted(() => {
+  observeSetChipsWidth()
+  void loadWorkbench(true)
+})
 watch(() => accountStore.currentOwnerId, () => loadWorkbench())
 
 // 优化结果只在内存里，刷新或切换角色后会丢失；这里从本地恢复该角色上次的结果。
 // 恢复不到却仍停在“优化结果”时，回到“自选”并提示，避免显示一个空方案。
+// 提示是否关闭与结果是否失效解耦：点 × 仅隐藏横幅，按钮仍保持「重新优化」。
 const optimizedResultsExpired = ref(false)
+const expiredNoticeDismissed = ref(false)
+const showExpiredNotice = computed(() => optimizedResultsExpired.value && !expiredNoticeDismissed.value)
 const catalogFingerprint = computed(() => catalogStore.meta
   ? driveDiscImportFingerprint(catalogStore.meta)
   : "")
@@ -237,16 +249,21 @@ function restoreOptimizerResults() {
   }
   if (restored || optimizerStore.resultSchemes.length) {
     optimizedResultsExpired.value = false
+    expiredNoticeDismissed.value = false
     return
   }
   if (buildStore.discMode === "optimized") {
     buildStore.setDiscMode("manual")
     optimizedResultsExpired.value = true
+    expiredNoticeDismissed.value = false
   }
 }
 watch(() => buildStore.agentId, (agentId, previousAgentId) => {
   // 加载时角色从空值初始化不算切换，不能清掉刚出现的“已失效”提示
-  if (previousAgentId && previousAgentId !== agentId) optimizedResultsExpired.value = false
+  if (previousAgentId && previousAgentId !== agentId) {
+    optimizedResultsExpired.value = false
+    expiredNoticeDismissed.value = false
+  }
   void nextTick(restoreOptimizerResults)
 })
 const restoredResultsTimeText = computed(() => {
@@ -296,6 +313,19 @@ const canTriggerOptimization = computed(() => Boolean(
   && buildStore.wEngineId
   && optimizerStore.fourPieceSetIds.length,
 ))
+const optimizerBlockedReason = computed(() => {
+  if (!buildStore.agentId) return "请先选择角色"
+  if (!buildStore.wEngineId) return "请先选择音擎"
+  if (!optimizerStore.fourPieceSetIds.length) return "请至少选择一套限定 4 件套后开始优化"
+  return ""
+})
+const optimizerNeedsRerun = computed(() => Boolean(
+  optimizedResultsExpired.value
+  || optimizerResultsAreStale.value
+  || optimizerInventoryStale.value
+  || optimizerStore.error,
+))
+const optimizerPrimaryActionLabel = computed(() => optimizerNeedsRerun.value ? "重新优化" : "开始优化")
 const canRunOptimization = computed(() => canTriggerOptimization.value && luminescenceParametersValid.value)
 const selectedOptimizedScheme = computed(() => optimizerStore.selectedResult(buildStore.selectedOptimizedRank))
 const currentAgentLoadouts = computed(() => inventoryStore.loadoutsForAgent(buildStore.agentId))
@@ -368,10 +398,37 @@ const optimizerSetChoices = computed(() => [...catalogStore.displayDriveDiscSets
 const selectedOptimizerSets = computed(() => optimizerStore.fourPieceSetIds
   .map(id => catalogStore.displayDriveDiscSets.find((set: any) => set.id === id))
   .filter(Boolean))
-const FOUR_PIECE_VISIBLE_CHIP_LIMIT = 3
-const TWO_PIECE_VISIBLE_CHIP_LIMIT = 2
-const visibleFourPieceSets = computed(() => selectedOptimizerSets.value.slice(0, FOUR_PIECE_VISIBLE_CHIP_LIMIT))
-const hiddenFourPieceSets = computed(() => selectedOptimizerSets.value.slice(FOUR_PIECE_VISIBLE_CHIP_LIMIT))
+const fourPieceChipsEl = ref<HTMLElement | null>(null)
+const twoPieceChipsEl = ref<HTMLElement | null>(null)
+const fourPieceChipsWidth = ref(234)
+const twoPieceChipsWidth = ref(197)
+let setChipsResizeObserver: ResizeObserver | null = null
+
+function measureSetChipsWidth() {
+  if (fourPieceChipsEl.value && fourPieceChipsEl.value.clientWidth > 0) {
+    fourPieceChipsWidth.value = fourPieceChipsEl.value.clientWidth
+  }
+  if (twoPieceChipsEl.value && twoPieceChipsEl.value.clientWidth > 0) {
+    twoPieceChipsWidth.value = twoPieceChipsEl.value.clientWidth
+  }
+}
+
+function observeSetChipsWidth() {
+  measureSetChipsWidth()
+  if (typeof ResizeObserver === "undefined") return
+  setChipsResizeObserver?.disconnect()
+  setChipsResizeObserver = new ResizeObserver(() => measureSetChipsWidth())
+  if (fourPieceChipsEl.value) setChipsResizeObserver.observe(fourPieceChipsEl.value)
+  if (twoPieceChipsEl.value) setChipsResizeObserver.observe(twoPieceChipsEl.value)
+}
+
+const fourPieceVisibleLimit = computed(() => countVisibleSetChips(
+  selectedOptimizerSets.value.map(labelOf),
+  fourPieceChipsWidth.value,
+  { removable: false, maxVisible: 4 },
+))
+const visibleFourPieceSets = computed(() => selectedOptimizerSets.value.slice(0, fourPieceVisibleLimit.value))
+const hiddenFourPieceSets = computed(() => selectedOptimizerSets.value.slice(fourPieceVisibleLimit.value))
 const selectedOptimizedFourPieceSet = computed(() => catalogStore.displayDriveDiscSets
   .find((set: any) => set.id === selectedOptimizedScheme.value?.fourPieceSetId))
 const optimizedResultSetIsUserPinned = computed(() => {
@@ -381,8 +438,13 @@ const optimizedResultSetIsUserPinned = computed(() => {
 const selectedTwoPieceSets = computed(() => optimizerStore.twoPieceSetIds
   .map(id => catalogStore.displayDriveDiscSets.find((set: any) => set.id === id))
   .filter(Boolean))
-const visibleTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(0, TWO_PIECE_VISIBLE_CHIP_LIMIT))
-const hiddenTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(TWO_PIECE_VISIBLE_CHIP_LIMIT))
+const twoPieceVisibleLimit = computed(() => countVisibleSetChips(
+  selectedTwoPieceSets.value.map(labelOf),
+  twoPieceChipsWidth.value,
+  { removable: true, maxVisible: 3 },
+))
+const visibleTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(0, twoPieceVisibleLimit.value))
+const hiddenTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(twoPieceVisibleLimit.value))
 const optimizerAlgorithmOptions = [
   { label: "精确搜索（超界剪枝）", value: "exact-super-bound" },
   { label: "启发式潜力", value: "heuristic-potential" },
@@ -483,13 +545,13 @@ const calculationModeLabel = computed(() => {
     buildStore.potentialLevel,
   )
   if (!config) {
-    return "默认循环"
+    return "默认方案"
   }
   const name = labelOf(config).trim()
   if (!name || name === "-") {
-    return "默认循环"
+    return "默认方案"
   }
-  return /^默认循环[（(]/u.test(name) ? name : `默认循环（${name}）`
+  return /^默认方案[（(·\s]/u.test(name) ? name : `默认方案 · ${name}`
 })
 const activeManualDiscSlotDiscs = computed(() => inventoryStore.discOptionsForSlot(activeManualDiscSlot.value))
 const manualDiscPickerTitle = computed(() => activeManualDiscSlot.value ? `选择 ${activeManualDiscSlot.value} 号位驱动盘` : "选择驱动盘")
@@ -614,7 +676,7 @@ const saveLoadoutIdsBySlot = computed(() => saveLoadoutDraft.value?.driveDiscIds
 const saveLoadoutDiscCount = computed(() => Object.keys(saveLoadoutIdsBySlot.value).length)
 const saveLoadoutMissingSlots = computed(() => OPTIMIZER_RESULT_SLOTS.filter(slot => !saveLoadoutIdsBySlot.value[String(slot)]))
 const saveLoadoutTitle = computed(() => saveLoadoutDraft.value?.mode === "optimized" ? "保存优化结果" : "保存自选套装")
-const saveLoadoutSourceLabel = computed(() => saveLoadoutDraft.value?.mode === "optimized" ? "优化结果" : "手动选择")
+const saveLoadoutSummaryText = computed(() => saveLoadoutDraft.value?.summaryText ?? "")
 const canSaveCurrentScheme = computed(() => {
   if (buildStore.discMode === "manual") {
     return selectedDriveDiscs.value.length > 0
@@ -774,6 +836,31 @@ const bossBuffCount = computed(() => countActiveBuffsInCategory("boss"))
 const customAddedBuffCount = computed(() => buildStore.addedBuffs
   .filter((buff: any) => buff?.sourceKind === "custom" && activeBuffIdSet.value.has(buff.id)).length)
 const envTotalBuffCount = computed(() => fieldBuffCount.value + bossBuffCount.value + customAddedBuffCount.value)
+const activeFieldBuff = computed(() => {
+  const active = activeBuffIdSet.value
+  return (combatBuffGroupsForWorkbench.value.field ?? []).find((buff: any) => active.has(buff.id)) ?? null
+})
+const activeBossBuff = computed(() => buildStore.activeBossBuff(catalogStore.meta))
+const envCategoryPills = computed(() => [
+  {
+    key: "field" as const,
+    label: "场地",
+    active: Boolean(activeFieldBuff.value),
+    text: activeFieldBuff.value ? labelOf(activeFieldBuff.value) : "未选",
+  },
+  {
+    key: "boss" as const,
+    label: "Boss",
+    active: Boolean(activeBossBuff.value),
+    text: activeBossBuff.value ? (textOf(activeBossBuff.value.bossName) || labelOf(activeBossBuff.value)) : "未选",
+  },
+  {
+    key: "custom" as const,
+    label: "自定义",
+    active: customAddedBuffCount.value > 0,
+    text: customAddedBuffCount.value > 0 ? `${customAddedBuffCount.value} 项` : "0",
+  },
+])
 const envSummaryText = computed(() => {
   const parts: string[] = []
   if (fieldBuffCount.value) parts.push(`场地 ${fieldBuffCount.value}`)
@@ -789,7 +876,7 @@ const buffPickerModalTitle = computed(() => {
   if (buffPickerScope.value === "environment") {
     return "配置环境与其他 Buff"
   }
-  return "配置队伍与队友增益"
+  return "配置队伍与装备增益"
 })
 const buffPickerAllowedCategories = computed<BuffCategory[]>(() => {
   if (buffPickerScope.value === "character") return ["self", "selfWEngine"]
@@ -909,18 +996,48 @@ const resistanceElementLabels: Record<string, string> = {
   wind: "风",
 }
 
+const effectiveTargetConfig = computed(() => buildStore.effectiveTargetConfig(catalogStore.meta))
+
+const activeLinkedBoss = computed(() => {
+  const boss = activeBossBuff.value
+  if (!boss?.target || typeof boss.target !== "object") return null
+  const eff = effectiveTargetConfig.value
+  const appearance = Array.isArray(boss.appearances) ? boss.appearances[0] : null
+  const modeLabel = appearance?.modeId === "critical_assault"
+    ? "危局强袭战"
+    : appearance?.modeId === "defense_v5"
+      ? "式舆防卫战"
+      : ""
+  const period = appearance
+    ? `${modeLabel ? `${modeLabel} · ` : ""}${appearance.gameVersion ?? "?"}版本第${appearance.phaseNo ?? "?"}期`
+    : ""
+  return {
+    id: String(boss.id),
+    name: textOf(boss.bossName) || labelOf(boss),
+    period,
+    icon: thumbnailForBuff(boss),
+    defense: Number(eff?.defense ?? boss.target.defense ?? 952.8),
+    resistanceByElement: eff?.resistanceByElement ?? {},
+  }
+})
+
 const bossCompactSummary = computed(() => {
-  const target = buildStore.targetConfig ?? {}
+  const linked = activeLinkedBoss.value
+  const target = effectiveTargetConfig.value ?? {}
   const presets = catalogStore.meta?.damageTargetPresets ?? []
-  const preset = presets.find((item: any) => item.id === target.presetId)
-  const presetName = preset ? labelOf(preset) : "自定义 Boss"
-  const defense = preset && Number.isFinite(Number(preset.defense)) ? Number(preset.defense) : Number(target.defense ?? 953)
+  const preset = !linked ? presets.find((item: any) => item.id === target.presetId) : null
+  const presetName = linked ? linked.name : (preset ? labelOf(preset) : "自定义 Boss")
+  const rawDefense = linked
+    ? linked.defense
+    : (preset && Number.isFinite(Number(preset.defense)) ? Number(preset.defense) : Number(target.defense ?? 952.8))
+  const defense = Math.round(rawDefense * 10) / 10
   const stunRatio = Number(target.stunMultiplierPercent ?? 150)
   const element = String(currentDamageElement.value ?? "")
   const resLabel = resistanceElementLabels[element]
   const resVal = resLabel ? Number(target.resistanceByElement?.[element] ?? 0) : null
   return {
     presetName,
+    isBossLinked: Boolean(linked),
     statsText: `防御 ${defense} · 失衡 ${stunRatio}%${resLabel ? ` · ${resLabel}抗 ${resVal}%` : ""}`,
   }
 })
@@ -1139,7 +1256,9 @@ function renderManualDiscSetLabel(option: any) {
     h(ImageAvatar, {
       src: thumbnailForDriveDiscSet(set),
       name: label,
-      size: 20,
+      size: 22,
+      round: true,
+      bare: true,
     }),
     h("span", { class: "manual-disc-set-select-name", title: label }, label),
   ])
@@ -1254,12 +1373,35 @@ function saveCalculationConfig(config: any) {
   buildStore.setDamageConfig(config, selectedAgent.value)
 }
 
-async function saveCalculationAndTargetConfig(payload: { damageConfig: any, targetConfig?: any }) {
+async function saveCalculationAndTargetConfig(payload: { damageConfig: any, targetConfig?: any, detachBoss?: boolean }) {
   buildStore.setDamageConfig(payload.damageConfig, selectedAgent.value)
-  if (payload.targetConfig && typeof payload.targetConfig === "object") {
-    buildStore.setTargetConfig(payload.targetConfig)
+  if (payload.detachBoss) {
+    buildStore.exitBossTargetToCustom(catalogStore.meta, payload.targetConfig)
+  } else if (payload.targetConfig && typeof payload.targetConfig === "object") {
+    if (activeLinkedBoss.value) {
+      buildStore.setTargetConfig({
+        ...buildStore.targetConfig,
+        stunMultiplierPercent: payload.targetConfig.stunMultiplierPercent,
+      })
+    } else {
+      buildStore.setTargetConfig(payload.targetConfig)
+    }
   }
   await buildStore.persist()
+}
+
+function openBossFromTargetModal() {
+  showEnemyTargetModal.value = false
+  void openBuffPicker("environment", "boss")
+}
+
+function detachLinkedBossTarget() {
+  buildStore.exitBossTargetToCustom(catalogStore.meta)
+}
+
+function openBossFromCalculationModal() {
+  showCalculationConfig.value = false
+  void openBuffPicker("environment", "boss")
 }
 
 function updateLuminescenceParameters(patch: Record<string, unknown>) {
@@ -1292,6 +1434,13 @@ function selectAgent(agentId: string) {
 }
 
 function updateTargetConfig(config: any) {
+  if (activeLinkedBoss.value) {
+    buildStore.setTargetConfig({
+      ...buildStore.targetConfig,
+      stunMultiplierPercent: config?.stunMultiplierPercent,
+    })
+    return
+  }
   buildStore.setTargetConfig(config)
 }
 
@@ -1344,6 +1493,8 @@ async function runOptimization() {
   }
   await optimizerStore.run(catalogStore.catalog, inventoryStore.store, input)
   if (isCurrent() && optimizerStore.status === "done" && optimizerStore.resultSchemes[0]) {
+    optimizedResultsExpired.value = false
+    expiredNoticeDismissed.value = false
     buildStore.selectOptimizedRank(Number(optimizerStore.resultSchemes[0].rank))
   }
 }
@@ -1356,13 +1507,28 @@ function driveDiscIdsBySlotFromDiscs(discs: any[] = []) {
   )
 }
 
-function defaultLoadoutName(mode: "manual" | "optimized") {
-  const agentName = labelOf(selectedAgent.value) || buildStore.agentId || "当前角色"
-  if (mode === "optimized" && selectedOptimizedScheme.value) {
-    const scheme = selectedOptimizedScheme.value
-    return scheme.loadoutName || `${agentName}-${Math.round(Number(scheme.score ?? 0))}-第${scheme.rank}名`
+function defaultLoadoutName() {
+  return buildDefaultLoadoutName({
+    wEngineName: selectedWEngine.value ? labelOf(selectedWEngine.value) : "",
+    teammateNames: resolvedTeammateSlots.value.map(item => item.name).filter(Boolean),
+    existingNames: currentAgentLoadouts.value.map((item: any) => String(item?.name ?? "")),
+  })
+}
+
+function buildSaveLoadoutSummaryText(discs: any[]) {
+  const parts: string[] = []
+  if (equippedSetCompositionText.value) {
+    parts.push(equippedSetCompositionText.value)
   }
-  return `${agentName}-自选套装`
+  if (selectedAgentImportantSubStats.value.length > 0 && discs.length > 0) {
+    const counts = countEffectiveDriveDiscSubstats(discs, selectedAgentImportantSubStats.value, catalogStore.meta)
+    parts.push(
+      counts.includesPenFlat
+        ? `有效副词条 ${counts.total}（不含穿透 ${counts.withoutPenFlat}）`
+        : `有效副词条 ${counts.total}`,
+    )
+  }
+  return parts.join(" · ")
 }
 
 function createLoadoutId() {
@@ -1384,12 +1550,13 @@ function openSaveManualLoadout() {
   if (!selectedDriveDiscs.value.length) {
     return
   }
-  const defaultName = defaultLoadoutName("manual")
+  const defaultName = defaultLoadoutName()
   saveLoadoutDraft.value = {
     id: createLoadoutId(),
     ownerId: String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default"),
     mode: "manual",
     defaultName,
+    summaryText: buildSaveLoadoutSummaryText(selectedDriveDiscs.value),
     agentId: String(buildStore.agentId ?? ""),
     driveDiscIdsBySlot: driveDiscIdsBySlotFromDiscs(selectedDriveDiscs.value),
     source: { type: "manual", scope: "workbench" },
@@ -1405,12 +1572,13 @@ function openSaveOptimizedLoadout() {
   if (!scheme?.driveDiscs?.length) {
     return
   }
-  const defaultName = defaultLoadoutName("optimized")
+  const defaultName = defaultLoadoutName()
   saveLoadoutDraft.value = {
     id: createLoadoutId(),
     ownerId: String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default"),
     mode: "optimized",
     defaultName,
+    summaryText: buildSaveLoadoutSummaryText(scheme.driveDiscs),
     agentId: String(buildStore.agentId ?? ""),
     driveDiscIdsBySlot: driveDiscIdsBySlotFromDiscs(scheme.driveDiscs),
     score: scheme.score,
@@ -1890,14 +2058,33 @@ function formatPercentValue(value: any) {
           >
             未选队友
           </span>
-          <span
+          <div
             v-else
-            class="wb-pill wb-pill--ok"
+            class="wb-gear-pills"
             data-testid="workbench-team-status"
-            :title="`队友 Buff ${teammateBuffCount} · 队友音擎 ${teammateWEngineBuffCount} · 队友驱动盘 ${teammateDriveDiscBuffCount}`"
+            :title="`队友 Buff ${teammateBuffCount} · 队友音擎 ${teammateWEngineBuffCount} · 队友四件套 ${teammateDriveDiscBuffCount}`"
           >
-            Buff {{ teammateBuffCount }} · 音擎 {{ teammateWEngineBuffCount }} · 盘 {{ teammateDriveDiscBuffCount }}
-          </span>
+            <button
+              type="button"
+              class="wb-pill wb-gear-pill"
+              :class="{ 'wb-gear-pill--active': teammateWEngineBuffCount > 0 }"
+              data-testid="workbench-team-wengine-pill"
+              :disabled="openingBuffPicker || !buffContextReady"
+              @click="openBuffPicker('team', 'teammateWEngine', 'wengine')"
+            >
+              音擎 {{ teammateWEngineBuffCount }}
+            </button>
+            <button
+              type="button"
+              class="wb-pill wb-gear-pill"
+              :class="{ 'wb-gear-pill--active': teammateDriveDiscBuffCount > 0 }"
+              data-testid="workbench-team-disc-pill"
+              :disabled="openingBuffPicker || !buffContextReady"
+              @click="openBuffPicker('team', 'teammateDriveDisc', 'disc4')"
+            >
+              四件套 {{ teammateDriveDiscBuffCount }}
+            </button>
+          </div>
         </div>
         <div class="workbench-section-body workbench-compact-body">
           <p v-if="buffContextError" class="workbench-inline-error" role="alert">
@@ -1937,7 +2124,7 @@ function formatPercentValue(value: any) {
             @click="openBuffPicker('team', 'teammate')"
           >
             <template #icon><Users :size="15" /></template>
-            <span>配置队友与队友增益</span>
+            <span>配置队友与装备增益</span>
             <ArrowRight :size="14" class="workbench-action-arrow" aria-hidden="true" />
           </NButton>
         </div>
@@ -1958,19 +2145,33 @@ function formatPercentValue(value: any) {
             {{ envTotalBuffCount > 0 ? `已启用 ${envTotalBuffCount} 项` : '未启用' }}
           </span>
         </div>
-        <div class="workbench-section-body workbench-compact-body">
-          <div class="env-summary-row">
-            <span class="env-summary-text" :title="envSummaryText">{{ envSummaryText }}</span>
-            <NButton
-              size="tiny"
-              data-testid="open-env-buff-picker"
-              :loading="openingBuffPicker && buffPickerScope === 'environment'"
+        <div class="workbench-section-body workbench-compact-body card-env-body">
+          <div class="env-mini-pills" :title="envSummaryText">
+            <button
+              v-for="item in envCategoryPills"
+              :key="item.key"
+              type="button"
+              class="env-mini-pill"
+              :class="{ 'is-active': item.active }"
               :disabled="openingBuffPicker || !buffContextReady"
-              @click="openBuffPicker('environment', 'field')"
+              @click="openBuffPicker('environment', item.key)"
             >
-              配置
-            </NButton>
+              <span class="env-mini-pill-k">{{ item.label }}</span>
+              <strong :title="item.text">{{ item.text }}</strong>
+            </button>
           </div>
+          <NButton
+            class="left-sec-btn workbench-action-button"
+            size="small"
+            data-testid="open-env-buff-picker"
+            :loading="openingBuffPicker && buffPickerScope === 'environment'"
+            :disabled="openingBuffPicker || !buffContextReady"
+            @click="openBuffPicker('environment', 'field')"
+          >
+            <template #icon><SlidersHorizontal :size="14" /></template>
+            <span>配置环境与 Boss Buff</span>
+            <ArrowRight :size="14" class="workbench-action-arrow" aria-hidden="true" />
+          </NButton>
         </div>
       </section>
 
@@ -1984,22 +2185,22 @@ function formatPercentValue(value: any) {
           <span class="wb-pill wb-pill--muted">{{ currentDamageModePill }}</span>
         </div>
         <div class="workbench-section-body workbench-compact-body card-battle-body" data-layout-surface="calculation-summary">
-          <div class="battle-row" :title="damageEventTooltipText">
-            <div class="battle-row-copy">
+          <button
+            type="button"
+            class="battle-row battle-row--clickable"
+            :title="damageEventTooltipText"
+            :disabled="optimizerStore.isBusy"
+            @click="showCalculationConfig = true"
+          >
+            <span class="battle-row-copy">
               <strong>{{ calculationModeLabel }}</strong>
               <small v-if="emberSettlementEventCount > 0">
                 {{ damageEventSummary.length }} 项配置 · 另有 {{ emberSettlementEventCount }} 段烬灭
               </small>
               <small v-else>共 {{ damageEventSummary.length }} 项事件</small>
-            </div>
-            <NButton
-              size="tiny"
-              :disabled="optimizerStore.isBusy"
-              @click="showCalculationConfig = true"
-            >
-              查看
-            </NButton>
-          </div>
+            </span>
+            <ChevronRight :size="14" class="battle-row-chevron" aria-hidden="true" />
+          </button>
 
           <div
             v-if="activeLuminescenceEvent"
@@ -2022,12 +2223,21 @@ function formatPercentValue(value: any) {
             </NButton>
           </div>
 
-          <div class="battle-row">
+          <div class="battle-row" :class="{ 'is-boss-linked': bossCompactSummary.isBossLinked }">
             <div class="battle-row-copy">
-              <strong>{{ bossCompactSummary.presetName }}</strong>
+              <strong class="battle-target-title">
+                <span>{{ bossCompactSummary.presetName }}</span>
+                <span v-if="bossCompactSummary.isBossLinked" class="battle-boss-tag">跟随 Boss</span>
+              </strong>
               <small>{{ bossCompactSummary.statsText }}</small>
             </div>
-            <NButton size="tiny" data-testid="open-enemy-target-modal" @click="showEnemyTargetModal = true">Boss 设置</NButton>
+            <NButton
+              size="tiny"
+              secondary
+              :type="bossCompactSummary.isBossLinked ? 'primary' : 'default'"
+              data-testid="open-enemy-target-modal"
+              @click="showEnemyTargetModal = true"
+            >{{ bossCompactSummary.isBossLinked ? '查看目标' : 'Boss 设置' }}</NButton>
           </div>
 
           <NButton
@@ -2046,7 +2256,7 @@ function formatPercentValue(value: any) {
     </aside>
 
     <main class="workbench-center workbench-column">
-      <!-- 顶部卡片：驱动盘优化（固定高度结构，主按钮永远显眼，优化中原位换取消） -->
+      <!-- 顶部卡片：驱动盘优化（方案 A：卡头独立计算配置，中间行 4 件套 + 2 件套 + 右侧等高独立大执行块，底部通栏状态槽，全状态 0 跳动） -->
       <section class="workbench-card workbench-section optimizer-constraint-panel card-opt-top">
         <div class="panel-header workbench-section-header opt-top-head">
           <div class="workbench-card-title-group">
@@ -2063,26 +2273,6 @@ function formatPercentValue(value: any) {
               <template #icon><SlidersHorizontal :size="14" /></template>
               计算配置
             </NButton>
-            <NButton
-              v-if="!optimizerStore.isBusy"
-              class="optimizer-action-button optimizer-action-button--start"
-              type="primary"
-              data-testid="start-optimization-btn"
-              :disabled="!canTriggerOptimization"
-              @click="handleStartOptimizationClick"
-            >
-              <template #icon><Sparkles :size="15" /></template>
-              开始优化
-            </NButton>
-            <NButton
-              v-else
-              class="optimizer-action-button optimizer-action-button--cancel"
-              type="error"
-              data-testid="cancel-optimization-btn"
-              @click="optimizerStore.cancel"
-            >
-              取消优化
-            </NButton>
           </div>
         </div>
 
@@ -2093,7 +2283,7 @@ function formatPercentValue(value: any) {
                 <span>限定 4 件套</span>
                 <NButton class="optimizer-set-select-button" size="tiny" @click="openFourPieceSetModal">选择</NButton>
               </div>
-              <div class="opt-set-chips" aria-live="polite">
+              <div ref="fourPieceChipsEl" class="opt-set-chips" aria-live="polite">
                 <template v-if="selectedOptimizerSets.length">
                   <span v-for="set in visibleFourPieceSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon">
                     <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
@@ -2125,10 +2315,10 @@ function formatPercentValue(value: any) {
                   <NButton class="optimizer-set-select-button" size="tiny" @click="openTwoPieceSetModal">选择</NButton>
                 </span>
               </div>
-              <div class="opt-set-chips" aria-live="polite">
+              <div ref="twoPieceChipsEl" class="opt-set-chips" aria-live="polite">
                 <span v-if="!selectedTwoPieceSets.length" class="selected-set-empty">自动匹配任意 2 件套</span>
                 <template v-else>
-                  <span v-for="set in visibleTwoPieceSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon">
+                  <span v-for="set in visibleTwoPieceSets" :key="set.id" class="selected-set-chip selected-set-chip-with-icon selected-set-chip--removable">
                     <img :src="thumbnailForDriveDiscSet(set)" alt="" loading="lazy" decoding="async">
                     <span>{{ labelOf(set) }}</span>
                     <button type="button" class="selected-set-remove" :aria-label="`移除 ${labelOf(set)}`" @click="removeTwoPieceSet(set.id)">
@@ -2151,15 +2341,57 @@ function formatPercentValue(value: any) {
                 </template>
               </div>
             </div>
+
+            <div class="opt-cta-cell">
+              <NButton
+                v-if="!optimizerStore.isBusy"
+                class="optimizer-action-button optimizer-action-button--start"
+                :class="{ 'is-rerun': optimizerNeedsRerun }"
+                type="primary"
+                data-testid="start-optimization-btn"
+                :disabled="!canTriggerOptimization"
+                @click="handleStartOptimizationClick"
+              >
+                <template #icon>
+                  <svg
+                    class="optimizer-cta-disc-icon"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="6" />
+                    <circle cx="8" cy="8" r="2" />
+                    <path d="M8 2v1.6M14 8h-1.6M8 14v-1.6M2 8h1.6" />
+                  </svg>
+                </template>
+                {{ optimizerPrimaryActionLabel }}
+              </NButton>
+              <NButton
+                v-else
+                type="error"
+                class="optimizer-action-button optimizer-action-button--cancel"
+                data-testid="cancel-optimization-btn"
+                @click="optimizerStore.cancel"
+              >
+                <template #icon><Square :size="13" /></template>
+                取消优化
+              </NButton>
+            </div>
           </div>
 
-          <!-- 固定 32px 单行状态与进度槽（全状态 0 跳动） -->
+          <!-- 固定 28~32px 单行通栏状态与进度槽（全状态 0 跳动） -->
           <div
             class="opt-status-slot"
             :class="{
               'is-running': optimizerStore.isBusy,
               'is-error': !optimizerStore.isBusy && Boolean(optimizerStore.error),
-              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || optimizedResultsExpired || optimizerResultsAreStale || optimizerInventoryStale),
+              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || showExpiredNotice || optimizerResultsAreStale || optimizerInventoryStale || !canTriggerOptimization),
             }"
             data-testid="optimizer-status-slot"
             :data-status="optimizerUiStatus"
@@ -2206,13 +2438,20 @@ function formatPercentValue(value: any) {
               </NButton>
             </template>
 
-            <template v-else-if="optimizedResultsExpired">
+            <template v-else-if="showExpiredNotice">
               <span class="opt-status-text" data-testid="optimizer-results-expired-notice">
-                上次优化结果已失效，已切换到“自选”，重新优化即可生成新方案。
+                上次优化结果已失效，已切换到“自选”，点击「重新优化」生成新方案。
               </span>
-              <button type="button" class="opt-status-dismiss" aria-label="关闭提示" @click="optimizedResultsExpired = false">
+              <button type="button" class="opt-status-dismiss" aria-label="关闭提示" @click="expiredNoticeDismissed = true">
                 <X :size="13" />
               </button>
+            </template>
+
+            <template v-else-if="!canTriggerOptimization && optimizerBlockedReason">
+              <span class="opt-status-text" data-testid="optimizer-blocked-notice">
+                {{ optimizerBlockedReason }}
+              </span>
+              <span class="opt-status-pill">待完善</span>
             </template>
 
             <template v-else-if="optimizerInventoryStale || optimizerResultsAreStale">
@@ -2286,11 +2525,11 @@ function formatPercentValue(value: any) {
             </NPopover>
           </div>
           <div class="toolbar drive-disc-action-toolbar">
-            <NButton size="small" :disabled="!canSaveCurrentScheme" @click="openSaveCurrentLoadout">
-              <template #icon><Save :size="15" /></template>
+            <NButton class="drive-disc-save-btn" size="small" :disabled="!canSaveCurrentScheme" @click="openSaveCurrentLoadout">
+              <template #icon><Save :size="14" /></template>
               存为套装
             </NButton>
-            <NButton type="primary" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @click="showDriveDiscAnalysis = true">
+            <NButton class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @click="showDriveDiscAnalysis = true">
               <template #icon><LineChart :size="15" /></template>
               词条分析
             </NButton>
@@ -2323,6 +2562,7 @@ function formatPercentValue(value: any) {
               :stale="buildStore.discMode === 'optimized' && optimizerResultsAreStale"
               :show-rank="false"
               :show-controls="false"
+              :show-score="false"
               :show-percentage="showDriveDiscComparisonPercentage"
               :score-label="isLuminescenceScore ? '队伍异常评分' : '评分'"
               :score-suffix="currentScoreSuffix"
@@ -2350,7 +2590,7 @@ function formatPercentValue(value: any) {
                 @update:value="buildStore.selectLoadout(String($event ?? ''))"
               />
               <div class="mode-loadout-meta">
-                <span v-if="hasMismatchedLoadoutSelection" class="wb-pill wb-pill--warn" title="当前保存的套装不属于该角色，请重新选择该角色的套装。">
+                <span v-if="hasMismatchedLoadoutSelection" class="wb-pill wb-pill--warn loadout-agent-mismatch-alert" title="当前保存的套装不属于该角色，请重新选择该角色的套装。">
                   当前保存的套装不属于该角色
                 </span>
                 <template v-else-if="selectedLoadout">
@@ -2443,6 +2683,7 @@ function formatPercentValue(value: any) {
       :is-luminescence-score="isLuminescenceScore"
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
+      @open-luminescence="showLuminescenceModal = true"
     />
   </section>
   </div>
@@ -2547,11 +2788,14 @@ function formatPercentValue(value: any) {
     <div class="calculation-modal-body ui-layout-scope" data-layout-surface="enemy-target">
       <EnemyTargetConfigPanel
         class="workbench-enemy-modal-panel"
-        :target-config="buildStore.targetConfig"
+        :target-config="effectiveTargetConfig"
         :meta="catalogStore.meta"
         :damage-element="currentDamageElement"
+        :linked-boss="activeLinkedBoss"
         hide-header
         @update:target-config="updateTargetConfig"
+        @change-boss="openBossFromTargetModal"
+        @detach-boss="detachLinkedBossTarget"
       />
     </div>
     <template #footer>
@@ -2741,12 +2985,11 @@ function formatPercentValue(value: any) {
         <dt>套装名称</dt>
         <dd><NInput v-model:value="loadoutNameDraft" clearable placeholder="输入套装名称" :disabled="saveLoadoutBusy" /></dd>
       </div>
-      <div class="chip-row save-loadout-summary">
-        <NTag round>{{ saveLoadoutSourceLabel }}</NTag>
-        <NTag round>{{ saveLoadoutDiscCount }} / 6</NTag>
-        <NTag :type="saveLoadoutMissingSlots.length ? 'warning' : 'success'" round>
-          {{ saveLoadoutMissingSlots.length ? `缺失 ${saveLoadoutMissingSlots.join('、')} 号位` : '六槽完整' }}
+      <div v-if="saveLoadoutSummaryText || saveLoadoutMissingSlots.length" class="save-loadout-summary">
+        <NTag v-if="saveLoadoutMissingSlots.length" type="warning" size="small" round>
+          缺失 {{ saveLoadoutMissingSlots.join('、') }} 号位
         </NTag>
+        <span v-if="saveLoadoutSummaryText" class="save-loadout-summary-text">{{ saveLoadoutSummaryText }}</span>
       </div>
     </div>
     <NAlert
@@ -2830,6 +3073,8 @@ function formatPercentValue(value: any) {
     :teammate-sources="teammateSources"
     :save="applyBuffs"
     :out-of-combat-panel="buildStore.result?.outOfCombat?.panel"
+    :target-config="buildStore.targetConfig"
+    :damage-element="currentDamageElement"
     :next-step-label="buffPickerNextStepLabel"
     :advance-next="advanceFromBuffPicker"
   />
@@ -2846,9 +3091,11 @@ function formatPercentValue(value: any) {
     :combat-effects="buildStore.result?.inCombat?.activeEffects ?? []"
     :release-context="{ inCombatPanel: buildStore.result?.inCombat?.panel, outOfCombatPanel: buildStore.result?.outOfCombat?.panel, outOfCombatBaseAtk: buildStore.result?.outOfCombat?.base?.atk, coreSkillLevel: buildStore.coreSkillLevel, luminescenceDamageMultiplier: currentLuminescenceDamageMultiplier, teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier }"
     :source-snapshot-provider="anomalySourceSnapshotForAgent"
-    :target-config="buildStore.targetConfig"
+    :target-config="effectiveTargetConfig"
+    :linked-boss="activeLinkedBoss"
     :damage-element="currentDamageElement"
     :save-handler="saveCalculationAndTargetConfig"
+    @change-boss="openBossFromCalculationModal"
     @save="saveCalculationConfig"
   />
 
@@ -2892,7 +3139,7 @@ function formatPercentValue(value: any) {
 .workbench-left {
   width: 100%;
   max-width: 100%;
-  gap: calc(8px + 0.25 * var(--wb-breath));
+  gap: calc(6px + 0.1875 * var(--wb-breath));
 }
 
 .workbench-center {
@@ -2985,6 +3232,37 @@ function formatPercentValue(value: any) {
   color: var(--app-green-strong);
 }
 
+.wb-gear-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.wb-gear-pill {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.wb-gear-pill:hover:not(:disabled) {
+  border-color: var(--app-blue-line);
+  color: var(--app-text);
+}
+
+.wb-gear-pill:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.wb-gear-pill--active {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
 /* ===== 左栏步骤 1：角色与装备 ===== */
 .card-agent {
   flex: 0 0 auto;
@@ -2993,8 +3271,8 @@ function formatPercentValue(value: any) {
 .workbench-agent-hero {
   display: flex;
   flex-direction: column;
-  gap: calc(6px + 0.125 * var(--wb-breath));
-  padding: calc(8px + 0.1875 * var(--wb-breath)) 12px calc(9px + 0.1875 * var(--wb-breath));
+  gap: calc(5px + 0.0625 * var(--wb-breath));
+  padding: calc(6px + 0.125 * var(--wb-breath)) 12px calc(7px + 0.125 * var(--wb-breath));
   border-bottom: 1px solid var(--app-border);
   background-color: var(--app-hero-bg);
   background-image:
@@ -3012,8 +3290,8 @@ function formatPercentValue(value: any) {
 .workbench-agent-body {
   display: flex;
   flex-direction: column;
-  gap: calc(7px + 0.1875 * var(--wb-breath));
-  padding: calc(8px + 0.1875 * var(--wb-breath)) 12px calc(10px + 0.1875 * var(--wb-breath));
+  gap: calc(6px + 0.125 * var(--wb-breath));
+  padding: calc(6px + 0.125 * var(--wb-breath)) 12px calc(8px + 0.125 * var(--wb-breath));
 }
 
 .workbench-left .build-profile-grid {
@@ -3174,9 +3452,9 @@ function formatPercentValue(value: any) {
   justify-content: flex-start;
   gap: 7px;
   width: 100%;
-  height: calc(46px + 0.5 * var(--wb-breath));
+  height: calc(40px + 0.375 * var(--wb-breath));
   min-width: 0;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: 1px solid var(--app-border);
   border-radius: 9px;
   background: var(--app-panel-muted);
@@ -3238,18 +3516,18 @@ function formatPercentValue(value: any) {
 
 .left-sec-btn {
   width: 100%;
-  height: calc(32px + 0.25 * var(--wb-breath));
+  height: calc(30px + 0.125 * var(--wb-breath));
   padding: 0 11px;
-  border: 1px solid var(--app-border-strong);
+  border: 1px solid var(--app-blue-line);
   border-radius: 8px;
-  background: var(--app-panel);
-  color: var(--app-text-secondary);
+  background: color-mix(in srgb, var(--app-blue-soft) 68%, var(--app-panel));
+  color: var(--app-blue-strong);
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .left-sec-btn:not(.n-button--disabled):hover {
-  border-color: var(--app-blue-line);
+  border-color: var(--app-blue);
   background: var(--app-blue-soft);
   color: var(--app-blue-strong);
 }
@@ -3266,25 +3544,114 @@ function formatPercentValue(value: any) {
   flex: 0 0 auto;
 }
 
-.env-summary-row {
+.card-env-body {
+  display: grid;
+  gap: 5px;
+}
+
+.env-mini-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.env-mini-pill {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-height: calc(32px + 0.375 * var(--wb-breath));
-  padding: 5px 9px;
+  gap: 3px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  line-height: 1.2;
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--app-panel-muted);
   color: var(--app-text-secondary);
-  font-size: 12px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.env-summary-text {
+.env-mini-pill:not(:disabled):hover {
+  border-color: var(--app-blue-line);
+  background: var(--app-blue-soft);
+}
+
+.env-mini-pill.is-active {
+  border-color: color-mix(in srgb, var(--app-green) 42%, transparent);
+  background: var(--app-green-soft);
+}
+
+.env-mini-pill-k {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--app-muted);
+  font-weight: 650;
+}
+
+.env-mini-pill strong {
   min-width: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--app-text);
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-mini-pill:not(.is-active) strong {
+  color: var(--app-muted);
+  font-weight: 600;
+}
+
+.battle-row--clickable {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.battle-row--clickable:not(:disabled):hover {
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
+}
+
+.battle-row-chevron {
+  flex-shrink: 0;
+  color: var(--app-muted);
+}
+
+.battle-row.is-boss-linked {
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+}
+
+.battle-target-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.battle-target-title > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battle-boss-tag {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--app-blue-soft);
+  border: 1px solid var(--app-blue-line);
+  color: var(--app-blue-strong);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
 }
 
 /* ===== 左栏步骤 4：战斗与目标 ===== */
@@ -3411,7 +3778,7 @@ function formatPercentValue(value: any) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(9px + 0.125 * var(--wb-breath)) 12px calc(7px + 0.125 * var(--wb-breath));
+  padding: calc(10px + 0.125 * var(--wb-breath)) 12px calc(8px + 0.125 * var(--wb-breath));
 }
 
 .opt-top-actions {
@@ -3423,44 +3790,41 @@ function formatPercentValue(value: any) {
 
 .workbench-action-button--optimizer {
   height: 32px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--app-border-strong);
   border-radius: 8px;
   background: var(--app-panel-muted);
-  color: var(--app-text-secondary);
+  color: var(--app-text);
   font-size: 12.5px;
   font-weight: 650;
 }
 
 .workbench-action-button--optimizer:not(.n-button--disabled):hover {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
   color: var(--app-blue-strong);
+}
+
+.opt-cta-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
 }
 
 .optimizer-action-button {
   position: relative;
-  min-width: 116px;
-  height: 34px;
-  padding: 0 16px;
+  width: 100%;
+  min-width: 136px;
+  height: calc(40px + 0.125 * var(--wb-breath));
+  padding: 0 12px;
   overflow: hidden;
-  border-radius: 9px;
-  border: 2px solid transparent;
-  font-size: 13.5px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, transform 0.16s ease;
-}
-
-.optimizer-action-button::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: "";
-  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
-  opacity: 0;
-  transform: translateX(-120%);
-  transition: opacity 0.18s ease, transform 0.45s ease;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, transform 0.14s ease;
 }
 
 .optimizer-action-button :deep(.n-button__content),
@@ -3469,37 +3833,84 @@ function formatPercentValue(value: any) {
   z-index: 1;
 }
 
+.optimizer-action-button :deep(.n-button__icon) {
+  margin-right: 7px;
+}
+
 .optimizer-action-button--start {
-  border-color: var(--app-cta-ready-bg);
-  background: var(--app-cta-ready-bg);
+  --n-color: var(--app-cta-ready-bg);
+  --n-color-hover: var(--app-cta-ready-hover);
+  --n-color-pressed: var(--app-cta-ready-bg);
+  --n-color-focus: var(--app-cta-ready-bg);
+  --n-text-color: var(--app-cta-ready-ink);
+  --n-text-color-hover: var(--app-cta-ready-ink);
+  --n-text-color-pressed: var(--app-cta-ready-ink);
+  --n-text-color-focus: var(--app-cta-ready-ink);
+  --n-border: 1px solid var(--app-cta-ready-border);
+  --n-border-hover: 1px solid var(--app-cta-ready-border);
+  --n-border-pressed: 1px solid var(--app-cta-ready-border);
+  --n-border-focus: 1px solid var(--app-cta-ready-border);
+  border-color: var(--app-cta-ready-border);
+  background-color: var(--app-cta-ready-bg);
+  background-image: var(--app-cta-ready-sheen);
   color: var(--app-cta-ready-ink);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--app-accent) 28%, transparent);
+  box-shadow: var(--app-cta-ready-shadow);
+}
+
+.optimizer-action-button--start:not(.n-button--disabled) :deep(.n-button__icon) {
+  color: var(--app-cta-ready-icon);
+}
+
+.optimizer-action-button--start:not(.n-button--disabled):hover,
+.optimizer-action-button--start:not(.n-button--disabled):focus-visible {
+  border-color: var(--app-cta-ready-border);
+  background-color: var(--app-cta-ready-hover);
+  background-image: var(--app-cta-ready-hover-sheen);
+  color: var(--app-cta-ready-ink);
 }
 
 .optimizer-action-button--start:not(.n-button--disabled):hover {
-  border-color: var(--app-cta-ready-hover);
-  background: var(--app-cta-ready-hover);
-  color: var(--app-cta-ready-ink);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--app-accent) 34%, transparent);
+  box-shadow: var(--app-cta-ready-hover-shadow);
   transform: translateY(-1px);
 }
 
-.optimizer-action-button--start:not(.n-button--disabled):hover::after {
-  opacity: 1;
-  transform: translateX(120%);
+.optimizer-action-button--start:not(.n-button--disabled):active {
+  transform: translateY(0);
 }
 
 .optimizer-action-button--cancel {
+  border-width: 1.5px;
+  --n-color: var(--app-red-soft);
+  --n-color-hover: color-mix(in srgb, var(--app-red) 20%, var(--app-panel));
+  --n-color-pressed: color-mix(in srgb, var(--app-red) 24%, var(--app-panel));
+  --n-color-focus: var(--app-red-soft);
+  --n-text-color: var(--app-red-strong);
+  --n-text-color-hover: var(--app-red-strong);
+  --n-text-color-pressed: var(--app-red-strong);
+  --n-text-color-focus: var(--app-red-strong);
+  --n-border: 1.5px solid var(--app-red-line);
+  --n-border-hover: 1.5px solid var(--app-red);
+  --n-border-pressed: 1.5px solid var(--app-red);
+  --n-border-focus: 1.5px solid var(--app-red);
+  border-color: var(--app-red-line);
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+  box-shadow: none;
+}
+
+.optimizer-action-button--cancel:not(.n-button--disabled):hover,
+.optimizer-action-button--cancel:not(.n-button--disabled):focus-visible {
   border-color: var(--app-red);
-  background: var(--app-red);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--app-red) 20%, var(--app-panel));
+  color: var(--app-red-strong);
 }
 
 .optimizer-action-button--cancel:not(.n-button--disabled):hover {
-  border-color: var(--app-red-strong);
-  background: var(--app-red-strong);
-  color: #ffffff;
   transform: translateY(-1px);
+}
+
+.optimizer-action-button--cancel:not(.n-button--disabled):active {
+  transform: translateY(0);
 }
 
 .optimizer-action-button:focus-visible {
@@ -3508,20 +3919,17 @@ function formatPercentValue(value: any) {
 }
 
 .optimizer-action-button.n-button--disabled {
-  opacity: 0.54;
-  filter: saturate(0.35);
+  border-color: var(--app-border);
+  background-color: var(--app-panel-muted);
+  background-image: none;
+  color: var(--app-muted);
+  opacity: 0.78;
+  filter: none;
   box-shadow: none;
-}
-
-.optimizer-action-button.n-button--disabled::after {
-  opacity: 0;
-  transform: none;
-  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .optimizer-action-button,
-  .optimizer-action-button::after,
   .workbench-action-button,
   .workbench-action-arrow {
     transition: none;
@@ -3531,11 +3939,6 @@ function formatPercentValue(value: any) {
   .optimizer-action-button:not(.n-button--disabled):active {
     transform: none;
   }
-
-  .optimizer-action-button:not(.n-button--disabled):hover::after {
-    opacity: 0;
-    transform: none;
-  }
 }
 
 .opt-top-body {
@@ -3543,13 +3946,30 @@ function formatPercentValue(value: any) {
   flex-direction: column;
   gap: calc(8px + 0.125 * var(--wb-breath));
   padding: 0 12px calc(10px + 0.125 * var(--wb-breath));
+  container-type: inline-size;
+  container-name: opt-top;
 }
 
 .opt-set-grid {
   display: grid;
-  grid-template-columns: 1.45fr 1fr;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr) clamp(138px, 20.8%, 148px);
+  align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+@container opt-top (max-width: 560px) {
+  .opt-set-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .opt-cta-cell {
+    grid-column: 1 / -1;
+  }
+
+  .optimizer-action-button {
+    height: 42px;
+  }
 }
 
 .opt-set-box {
@@ -3557,7 +3977,7 @@ function formatPercentValue(value: any) {
   flex-direction: column;
   justify-content: space-between;
   height: calc(54px + 0.375 * var(--wb-breath));
-  padding: 5px 9px;
+  padding: 5px 7px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
   background: var(--app-panel-muted);
@@ -3583,8 +4003,9 @@ function formatPercentValue(value: any) {
 .opt-set-chips {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   height: 22px;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -3776,26 +4197,27 @@ function formatPercentValue(value: any) {
   min-width: 0;
 }
 
-/* 显眼的「? 锁/排说明」大号悬停/点击胶囊 */
+/* 克制的「? 锁/排说明」中性胶囊，仅问号圆点微强调，不与主执行钮抢焦 */
 .help-pill-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 26px;
   padding: 0 9px 0 4px;
-  border: 1px solid var(--app-blue-line);
+  border: 1px solid var(--app-border);
   border-radius: 999px;
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
   font-size: 11.5px;
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .help-pill-btn:hover {
-  border-color: var(--app-accent);
+  border-color: var(--app-accent-surface-border);
+  color: var(--app-text);
 }
 
 .help-pill-btn:focus-visible {
@@ -3819,23 +4241,49 @@ function formatPercentValue(value: any) {
 
 .drive-disc-action-toolbar {
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
-.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"]:not(.n-button--disabled)) {
-  border: 1px solid var(--app-border-strong);
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn:not(.n-button--disabled)) {
+  border: 1px solid var(--app-border);
+  background: transparent;
+  color: var(--app-text-secondary);
+  font-weight: 600;
+}
+
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn:not(.n-button--disabled):hover) {
+  border-color: var(--app-border-strong);
   background: var(--app-panel-muted);
   color: var(--app-text);
 }
 
-.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"]:not(.n-button--disabled):hover) {
-  border-color: var(--app-blue-line);
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn .n-button__border),
+.drive-disc-action-toolbar :deep(.drive-disc-save-btn .n-button__state-border) {
+  display: none;
+}
+
+.drive-disc-action-toolbar :deep(.drive-disc-analysis-btn:not(.n-button--disabled)) {
+  border: 1px solid var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+  color: var(--app-blue-strong);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.drive-disc-action-toolbar :deep(.drive-disc-analysis-btn:not(.n-button--disabled):hover) {
+  border-color: var(--app-accent);
   background: var(--app-blue-soft);
   color: var(--app-blue-strong);
 }
 
-.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"] .n-button__border),
-.drive-disc-action-toolbar :deep([data-testid="open-drive-disc-analysis"] .n-button__state-border) {
+.drive-disc-action-toolbar :deep(.drive-disc-analysis-btn.n-button--disabled) {
+  border: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+  color: var(--app-muted);
+}
+
+.drive-disc-action-toolbar :deep(.drive-disc-analysis-btn .n-button__border),
+.drive-disc-action-toolbar :deep(.drive-disc-analysis-btn .n-button__state-border) {
   display: none;
 }
 
@@ -3882,10 +4330,10 @@ function formatPercentValue(value: any) {
   display: inline-flex;
   align-items: center;
   margin-left: auto;
-  min-height: 28px;
-  padding: 2px 10px;
+  min-height: calc(32px + 0.1875 * var(--wb-breath));
+  padding: 0 11px;
   border: 1px solid var(--app-border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--app-panel-muted);
 }
 
@@ -3896,7 +4344,8 @@ function formatPercentValue(value: any) {
 }
 
 .drive-disc-inline-score {
-  margin-left: auto;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* 模式控制槽（自选 / 已有套装 / 优化结果同高，随视口高度在 38~44px 间定高） */
@@ -3954,7 +4403,7 @@ function formatPercentValue(value: any) {
 
 .mode-loadout-wrap {
   display: grid;
-  grid-template-columns: minmax(190px, 0.95fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(220px, 1.15fr) minmax(0, 0.85fr);
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -4009,8 +4458,8 @@ function formatPercentValue(value: any) {
 
 .actual-4pc-pill img {
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   object-fit: contain;
 }
@@ -4173,23 +4622,25 @@ function formatPercentValue(value: any) {
   width: 100%;
   min-height: 108px;
   padding: 9px 11px;
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-radio-card-border);
   border-radius: 11px;
-  background: var(--app-disc-bg, var(--app-panel));
+  background: var(--app-radio-card-bg);
   color: inherit;
+  box-shadow: var(--app-radio-card-shadow);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .manual-disc-option:hover {
-  border-color: var(--app-blue-line);
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
 }
 
 .manual-disc-option.active {
   border-color: var(--app-blue);
-  background: color-mix(in srgb, var(--app-blue-soft) 62%, var(--app-panel));
-  box-shadow: inset 3px 0 0 var(--app-blue);
+  background: var(--app-radio-card-active-bg);
+  box-shadow: var(--app-radio-card-active-shadow);
 }
 
 .manual-disc-option:focus-visible {
@@ -4215,15 +4666,17 @@ function formatPercentValue(value: any) {
 .manual-disc-slot-badge {
   display: inline-grid;
   place-items: center;
-  flex: 0 0 20px;
-  width: 20px;
+  flex: 0 0 22px;
+  width: 22px;
   height: 20px;
+  border: 1px solid var(--app-slot-border, transparent);
   border-radius: 5px;
   background: var(--app-slot-bg);
   color: var(--app-slot-ink);
   font-family: var(--app-font-num);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
+  line-height: 1;
 }
 
 .manual-disc-set-title {
@@ -4251,13 +4704,14 @@ function formatPercentValue(value: any) {
 }
 
 .manual-disc-vinyl-main img {
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
   object-fit: contain;
-  border: 1px solid var(--app-border);
-  border-radius: 7px;
-  background: var(--app-panel-muted);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.16));
 }
 
 .manual-disc-main-copy {
@@ -4359,7 +4813,17 @@ function formatPercentValue(value: any) {
 }
 
 .save-loadout-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-top: 10px;
+}
+
+.save-loadout-summary-text {
+  color: var(--app-muted);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .save-loadout-error {
@@ -4479,20 +4943,21 @@ function formatPercentValue(value: any) {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  height: 21px;
-  gap: 4px;
-  padding: 0 7px 0 4px;
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  background: var(--app-panel);
+  height: 22px;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--app-text);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .selected-set-chip img {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
   object-fit: contain;
   border-radius: 50%;
 }
@@ -4503,8 +4968,9 @@ function formatPercentValue(value: any) {
 
 .selected-set-remove {
   display: inline-grid;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
+  margin-left: 1px;
   padding: 0;
   place-items: center;
   border: 0;
@@ -4512,11 +4978,12 @@ function formatPercentValue(value: any) {
   background: transparent;
   color: var(--app-muted);
   cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .selected-set-remove:hover {
-  background: var(--app-blue-soft);
-  color: var(--app-text);
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4573,6 +5040,10 @@ function formatPercentValue(value: any) {
     grid-template-columns: 1fr;
   }
 
+  .opt-cta-cell .optimizer-action-button {
+    height: 44px;
+  }
+
   .drive-disc-source-bar {
     flex-direction: column;
     align-items: stretch;
@@ -4586,6 +5057,8 @@ function formatPercentValue(value: any) {
   .drive-disc-analysis-strip,
   .drive-disc-inline-score {
     margin-left: 0;
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .drive-disc-action-toolbar {

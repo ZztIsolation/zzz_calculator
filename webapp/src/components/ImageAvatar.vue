@@ -7,11 +7,13 @@ const props = withDefaults(defineProps<{
   name?: string
   size?: number
   round?: boolean
+  bare?: boolean
 }>(), {
   src: "",
   name: "",
   size: 42,
   round: false,
+  bare: false,
 })
 
 const currentSrc = ref(props.src || fallbackIcon)
@@ -28,7 +30,7 @@ function handleError() {
 <template>
   <span
     class="avatar"
-    :class="{ round }"
+    :class="{ round, bare }"
     :style="{ '--avatar-size': `${size}px` }"
   >
     <img :src="currentSrc" :alt="name || '图标'" loading="lazy" decoding="async" @error="handleError">

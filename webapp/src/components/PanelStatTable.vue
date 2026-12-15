@@ -8,14 +8,31 @@ const props = withDefaults(defineProps<{
   inCombatPanel?: Record<string, number> | null
   meta?: any
   includeSheerForce?: boolean
+  /** 当前角色伤害结算元素（如 fire/ice/ether/physical/electric/wind），用于将末尾增伤行补齐为“本属性+通用增伤” */
+  damageElement?: string | null
   importantStats?: string[] | null
   /** 仅展示配置的重要属性（用于工作台“只看重点”筛选） */
   focusImportantOnly?: boolean
 }>(), {
   inCombatPanel: undefined,
   includeSheerForce: false,
+  damageElement: null,
   importantStats: () => [],
   focusImportantOnly: false,
+})
+
+const ELEMENT_DMG_META: Record<string, { key: string, label: string }> = {
+  physical: { key: "physicalDmg", label: "物理/通用增伤" },
+  fire: { key: "fireDmg", label: "火伤/通用增伤" },
+  ice: { key: "iceDmg", label: "冰伤/通用增伤" },
+  electric: { key: "electricDmg", label: "电伤/通用增伤" },
+  ether: { key: "etherDmg", label: "以太/通用增伤" },
+  wind: { key: "windDmg", label: "风伤/通用增伤" },
+}
+
+const activeElementDmg = computed(() => {
+  const el = String(props.damageElement ?? "").trim()
+  return ELEMENT_DMG_META[el] ?? null
 })
 
 const percentStats = new Set([
@@ -69,6 +86,20 @@ const visibleKeys = computed(() => {
   return keys.value
 })
 
+function rowLabel(key: string): string {
+  if (key === "dmgBonus" && activeElementDmg.value) {
+    return activeElementDmg.value.label
+  }
+  return statLabel(key, props.meta)
+}
+
+function rawPanelValue(values: Record<string, number>, key: string): number {
+  if (key === "dmgBonus" && activeElementDmg.value) {
+    return Number(values.dmgBonus ?? 0) + Number(values[activeElementDmg.value.key] ?? 0)
+  }
+  return Number(values[key] ?? 0)
+}
+
 function formatPanelValue(key: string, value: number): string {
   if (key === "anomalyMastery") {
     return formatNumber(Math.trunc(value), 0)
@@ -79,15 +110,21 @@ function formatPanelValue(key: string, value: number): string {
   return percentStats.has(key) ? formatPercent(value) : formatNumber(value, key === "atk" ? 0 : 1)
 }
 
-// 按展示精度比较，避免浮点尾差被当成增益
+// 按展示精度比较，避免浮点尾差被当成变化
 function cellValue(values: Record<string, number> | null | undefined, key: string): string {
   if (!values) return "—"
-  return formatPanelValue(key, values[key] ?? 0)
+  return formatPanelValue(key, rawPanelValue(values, key))
 }
+
+function isInCombatChanged(key: string): boolean {
+  if (!props.panel || !props.inCombatPanel) return false
+  return cellValue(props.panel, key) !== cellValue(props.inCombatPanel, key)
+}
+const isElevenRowFullPanel = computed(() => !props.focusImportantOnly && visibleKeys.value.length === 11)
 </script>
 
 <template>
-  <table class="data-table">
+  <table class="data-table" :class="{ 'is-eleven-rows': isElevenRowFullPanel }">
     <thead>
       <tr>
         <th scope="col" class="panel-stat-head panel-stat-head--label">属性</th>
@@ -97,9 +134,15 @@ function cellValue(values: Record<string, number> | null | undefined, key: strin
     </thead>
     <tbody>
       <tr v-for="key in visibleKeys" :key="key">
-        <th :class="{ 'panel-stat-important': importantStatKeys.has(key) }">{{ statLabel(key, meta) }}</th>
+        <th :class="{ 'panel-stat-important': importantStatKeys.has(key) }">{{ rowLabel(key) }}</th>
         <td class="num panel-stat-out">{{ cellValue(panel, key) }}</td>
-        <td class="num panel-stat-in">{{ cellValue(inCombatPanel, key) }}</td>
+        <td
+          class="num panel-stat-in"
+          :class="{
+            'is-changed': isInCombatChanged(key),
+            'is-solo': !panel && Boolean(inCombatPanel),
+          }"
+        >{{ cellValue(inCombatPanel, key) }}</td>
       </tr>
     </tbody>
   </table>
@@ -123,6 +166,13 @@ function cellValue(values: Record<string, number> | null | undefined, key: strin
   padding: calc(1.5px + 0.09375 * var(--wb-breath, 0px)) 8px;
   border-bottom: 1px solid var(--app-border);
   line-height: calc(16px + 0.0625 * var(--wb-breath, 0px));
+}
+
+/* 11 行常规面板微调行距与 12 行（贯穿/锋御）齐平，切角色时下方伤害白盒顶边 0 跳动 */
+.data-table.is-eleven-rows tbody th,
+.data-table.is-eleven-rows tbody td {
+  padding-top: calc(2.4px + 0.105 * var(--wb-breath, 0px));
+  padding-bottom: calc(2.4px + 0.105 * var(--wb-breath, 0px));
 }
 
 @media (min-height: 860px) {
@@ -178,7 +228,17 @@ function cellValue(values: Record<string, number> | null | undefined, key: strin
 }
 
 .panel-stat-in {
+  color: var(--app-text-secondary);
+  font-weight: 500;
+}
+
+.panel-stat-in.is-solo {
   color: var(--app-text);
-  font-weight: 700;
+  font-weight: 600;
+}
+
+.panel-stat-in.is-changed {
+  color: var(--app-text);
+  font-weight: 750;
 }
 </style>

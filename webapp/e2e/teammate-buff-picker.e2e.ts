@@ -1,82 +1,45 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
-
-// Headless Chromium hides native scrollbars by default. These tests must render
-// the real gutter/thumb used in the desktop browser, not just inspect CSS values.
-test.use({ launchOptions: {
-  executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH?.trim() || undefined,
-  ignoreDefaultArgs: ["--hide-scrollbars"],
-} })
 
 async function openTeammates(page: Page) {
   await page.getByTestId("open-buff-picker").click()
   await expect(page.getByTestId("team-master-rail")).toBeVisible()
-  await expect(page.getByTestId("teammate-slot-0")).toBeVisible()
   await expect(page.locator(".calculation-modal")).toHaveCSS("transform", "none")
 }
 
 async function selectTeamSlotTab(page: Page, slot: number) {
-  await page.getByTestId(`team-nav-slot-${slot}`).click()
-  await expect(page.getByTestId(`teammate-slot-${slot}`)).toBeVisible()
+  const nav = page.getByTestId(`team-nav-slot-${slot}`)
+  if (await nav.isVisible()) {
+    await nav.click()
+  }
 }
 
-async function openSupportMenu(page: Page, mobile = false, slot = 0) {
-  await selectTeamSlotTab(page, slot)
-  const control = page.getByTestId(`teammate-slot-${slot}`)
-  await control.click()
-  const menu = page.locator(".teammate-select-menu")
-  await expect(menu).toHaveCSS("transform", "none")
-  if (mobile) await menu.getByText("支援", { exact: true }).tap()
-  else await menu.getByText("支援", { exact: true }).hover()
-  await expect(menu.locator(".teammate-select-option").filter({ hasText: "卢西娅" })).toBeAttached()
-  return menu
+async function expectSlotContainsName(page: Page, slot: number, expectedName: string) {
+  const colSlot = page.getByTestId(`teammate-slot-${slot}`)
+  if (await colSlot.isVisible()) {
+    await expect(colSlot).toContainText(expectedName)
+  } else {
+    await expect(page.getByTestId(`team-nav-slot-${slot}`)).toContainText(expectedName)
+  }
 }
 
-async function expectMenuLayout(page: Page, menu: Locator) {
-  await expect.poll(() => menu.evaluate(root => {
-    const issues: string[] = []
-    const rect = root.getBoundingClientRect()
-    if (rect.left < -1 || rect.right > innerWidth + 1 || rect.top < -1 || rect.bottom > innerHeight + 1) issues.push("menu leaves viewport")
-    if (document.documentElement.scrollWidth > innerWidth + 1) issues.push("page overflows horizontally")
-    const columns = root.querySelectorAll<HTMLElement>(".n-cascader-submenu")
-    columns.forEach((column, index) => {
-      const container = column.querySelector<HTMLElement>(".n-scrollbar-container")!
-      if (container.scrollWidth > container.clientWidth + 1) issues.push(`column ${index} overflows horizontally`)
-      if (container.offsetHeight > container.clientHeight) issues.push(`column ${index} has a horizontal scrollbar`)
-      if (index !== 0) return
-      if (Math.abs(column.getBoundingClientRect().width - 100) > 1) issues.push("category width differs from 100px")
-      if (container.offsetWidth !== container.clientWidth || container.scrollHeight > container.clientHeight) issues.push("categories scroll or are clipped")
-      const bounds = container.getBoundingClientRect()
-      for (const label of container.querySelectorAll<HTMLElement>(".n-cascader-option__label")) {
-        const r = label.getBoundingClientRect()
-        if (label.scrollWidth > label.clientWidth || r.bottom > bounds.bottom + 1 || r.top < bounds.top - 1) issues.push(`category clipped: ${label.textContent}`)
-        const hit = document.elementFromPoint(r.left + 5, r.top + r.height / 2)
-        if (!label.contains(hit)) issues.push(`category covered: ${label.textContent}`)
-      }
-    })
-    return issues
-  })).toEqual([])
-}
-
-async function expectReachable(option: Locator, container: Locator) {
-  const bounds = await container.boundingBox()
-  expect(bounds).not.toBeNull()
-  await expect.poll(() => option.evaluate((element, r) => {
-    const box = element.getBoundingClientRect()
-    const hit = document.elementFromPoint(box.left + 5, box.top + box.height / 2)
-    return box.top >= r!.y - 1 && box.bottom <= r!.y + r!.height + 1 && element.contains(hit)
-  }, bounds)).toBe(true)
-}
-
-async function chooseTeammate(page: Page, slot: number, name: string) {
-  await selectTeamSlotTab(page, slot)
-  const control = page.getByTestId(`teammate-slot-${slot}`)
-  await control.click()
-  await control.locator("input").fill(name)
-  // Select the searched teammate entirely with the keyboard.
-  await control.locator("input").press("ArrowDown")
-  await control.locator("input").press("Enter")
-  await expect(control).toContainText(name)
+async function chooseTeammate(page: Page, slot: number, queryOrName: string, expectedName = queryOrName) {
+  const nav = page.getByTestId(`team-nav-slot-${slot}`)
+  const picker = page.getByTestId("teammate-inline-picker")
+  if (await nav.isVisible()) {
+    await nav.click()
+  }
+  if (!(await picker.isVisible())) {
+    const emptyPick = page.getByTestId(`team-empty-pick-${slot}`)
+    const switchBtn = page.getByTestId(`team-switch-slot-${slot}`)
+    if (await emptyPick.isVisible()) await emptyPick.click()
+    else if (await switchBtn.isVisible()) await switchBtn.click()
+    await expect(picker).toBeVisible()
+  }
+  const input = page.locator('[data-testid="teammate-picker-search"] input')
+  await input.fill(queryOrName)
+  await input.press("Enter")
+  await expectSlotContainsName(page, slot, expectedName)
 }
 
 async function savedSelection(page: Page) {
@@ -87,237 +50,347 @@ async function savedSelection(page: Page) {
   })
 }
 
-test("keeps categories static and scrolls only overflowing characters", async ({ page }, testInfo) => {
+test("inline visual teammate picker supports pinyin search, specialty filter, single-teammate direct editing, picker cancel and permanent shared gear entries", async ({ page }) => {
   await page.goto("/")
   await openTeammates(page)
-  const control = page.getByTestId("teammate-slot-0")
-  const mobile = Boolean(testInfo.project.use.isMobile)
-  const menu = await openSupportMenu(page, mobile)
-  const last = menu.locator(".teammate-select-option").filter({ hasText: "卢西娅" })
-  const container = menu.locator(".n-cascader-submenu").last().locator(".n-scrollbar-container")
-  await expectMenuLayout(page, menu)
-  expect(await menu.evaluate(element => Boolean(element.closest(".calculation-modal")))).toBe(false)
-  await expectReachable(last, container)
-  // Measure the native gutter: absence of Naive UI's custom thumb proves nothing.
-  expect(await container.evaluate(element => element.offsetWidth - element.clientWidth)).toBe(0)
 
-  await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 })
-  if (mobile) await menu.getByText("支援", { exact: true }).tap()
-  else await menu.getByText("支援", { exact: true }).hover()
-  await expectMenuLayout(page, menu)
-  await expect.poll(() => container.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
-  await page.mouse.move(1, 1)
-  expect(await container.evaluate(element => element.offsetWidth - element.clientWidth)).toBe(10)
-  await expect(menu.locator(".n-scrollbar-rail:visible")).toHaveCount(0)
-  const rect = (await container.boundingBox())!
-  await page.mouse.move(rect.x + 50, rect.y + rect.height / 2)
-  await page.mouse.wheel(0, 500)
-  await expect.poll(() => container.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-  await expectReachable(last, container)
+  // 空队默认直接选第一位，且可切换槽位目标
+  const picker = page.getByTestId("teammate-inline-picker")
+  await expect(picker).toBeVisible()
+  await page.getByTestId("team-nav-slot-1").click()
+  await expect(picker).toContainText("选择队友 2")
+  await page.getByTestId("team-nav-slot-0").click()
+  await expect(picker).toContainText("选择队友 1")
 
-  await page.mouse.wheel(0, -500)
-  await expect.poll(() => container.evaluate(element => element.scrollTop)).toBe(0)
-  const thumbCenter = await container.evaluate(element => element.clientHeight * element.clientHeight / element.scrollHeight / 2)
-  await page.mouse.move(rect.x + rect.width - 5, rect.y + thumbCenter)
-  await page.mouse.down()
-  await page.mouse.move(rect.x + rect.width - 5, rect.y + rect.height - 2, { steps: 10 })
-  await page.mouse.up()
-  await expectReachable(last, container)
-  await page.mouse.move(1, 1)
-  await page.screenshot({ path: testInfo.outputPath("teammate-short.png") })
-  await last.click()
-  await expect(control).toContainText("卢西娅")
-  await expect(menu).toBeHidden()
+  // 桌面端第三栏常驻展示两类独立标题、添加按钮与可点击空槽，无队友也可直接选装备
+  if (page.viewportSize()!.width >= 900) {
+    await expect(page.getByTestId("team-right-pane")).toBeVisible()
+    await expect(page.getByTestId("team-wengine-header")).toBeVisible()
+    await expect(page.getByTestId("team-disc4-header")).toBeVisible()
+    await expect(page.getByTestId("team-wengine-empty-slot")).toBeVisible()
+    await expect(page.getByTestId("team-disc4-empty-slot")).toBeVisible()
+    await expect(page.getByTestId("team-disc4-dropdown-panel")).toHaveCount(0)
 
-  await page.setViewportSize(testInfo.project.use.viewport!)
-  await control.click()
+    await page.getByTestId("team-wengine-empty-slot").click()
+    await expect(page.getByTestId("team-wengine-dropdown-panel")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("team-wengine-dropdown-panel")).toHaveCount(0)
+  }
+
+  // 按特性筛选并点选卢西娅：只选一人时直接展示该队友增益列表，且选第二槽或换人均可取消回退
+  await picker.locator('[data-picker-spec="support"]').click()
+  await expect(picker.locator(".ta-agent-card").filter({ hasText: "卢西娅" })).toBeVisible()
+  await picker.locator(".ta-agent-card").filter({ hasText: "卢西娅" }).click()
+  await expectSlotContainsName(page, 0, "卢西娅")
+  await expect(picker).toHaveCount(0)
+
+  // 点击切换队友一，按 Esc 取消换人并保留卢西娅与弹窗开启
+  await page.getByTestId("team-switch-slot-0").click()
+  await expect(picker).toBeVisible()
+  await expect(page.getByTestId("teammate-picker-back")).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(menu).toBeHidden()
-  await control.click()
-  await page.locator(".calculation-modal .n-card-header").click()
-  await expect(menu).toBeHidden()
-  await expect(page.getByRole("button", { name: "应用选择", exact: true })).toBeVisible()
+  await expect(picker).toHaveCount(0)
+  await expectSlotContainsName(page, 0, "卢西娅")
+
   await page.getByRole("button", { name: "取消", exact: true }).click()
   await openTeammates(page)
-  await expect(control).not.toContainText("卢西娅")
-  await chooseTeammate(page, 0, "卢西娅")
-  await expect(control).toContainText("卢西娅")
+  await expect(page.getByTestId("team-nav-slot-0")).not.toContainText("卢西娅")
+
+  // 拼音首字母直选（lxy -> 卢西娅）
+  await chooseTeammate(page, 0, "lxy", "卢西娅")
+  await expectSlotContainsName(page, 0, "卢西娅")
+  await page.getByRole("button", { name: "取消", exact: true }).click()
 })
 
-test("category text and native scrollbars adapt across narrow, short and large viewports", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-1920", "Additional sizes use one desktop context; standard projects cover scale and touch")
-  test.setTimeout(120_000)
-  page.setDefaultTimeout(10_000)
-  const sizes = [
-    [2560, 1440], [1920, 1080], [1440, 900], [1366, 768], [1280, 720],
-    [1024, 576], [768, 1024], [844, 360], [640, 320],
-    [390, 844], [360, 640], [320, 568], [320, 400],
-  ]
+test("Team Plan A / B / Mobile layout stays overflow-free across 3-column desktop, medium 2-column, short laptop, 125% zoom, 390px and 320px with bidirectional resize state preservation", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-1920", "Multi-viewport matrix runs once under desktop-1920")
   await page.goto("/")
   await openTeammates(page)
+  await chooseTeammate(page, 0, "洛克茜")
+  await chooseTeammate(page, 1, "月城柳")
+
+  // 选入一套共享四件套，验证双向缩放窗口不丢任何草稿状态
+  await page.getByTestId("team-disc4-dropdown-trigger").click()
+  await page.getByTestId("team-disc-tile-swing_jazz").click()
+  await page.keyboard.press("Escape")
+
+  const sizes = [
+    [1920, 950],
+    [1440, 900],
+    [1375, 967],
+    [1366, 768],
+    [1280, 720],
+    [1092, 614], // 1366x768 @ 125% 缩放（中等宽度方案 B）
+    [960, 768],  // 中等宽度方案 B
+    [390, 844],  // 手机竖屏
+    [320, 844],  // 极窄屏无横向溢出
+    [1366, 768], // 反向拉回桌面三栏
+  ] as const
+
   for (const [width, height] of sizes) {
     await test.step(`${width}x${height}`, async () => {
-      await page.setViewportSize({ width: width!, height: height! })
-      // Alternate slots so narrow layouts also exercise the lower selector.
-      const menu = await openSupportMenu(page, false, width! < 768 ? 1 : 0)
-      await expectMenuLayout(page, menu)
-      const column = menu.locator(".n-cascader-submenu").last()
-      const container = column.locator(".n-scrollbar-container")
-      const rect = (await container.boundingBox())!
-      const overflow = await container.evaluate(e => e.scrollHeight > e.clientHeight)
-      expect(await container.evaluate(e => e.offsetWidth - e.clientWidth)).toBe(overflow ? 10 : 0)
-      await page.mouse.move(rect.x + 50, rect.y + rect.height / 2)
-      await page.mouse.wheel(0, 1000)
-      await expectReachable(menu.locator(".teammate-select-option").filter({ hasText: "卢西娅" }), container)
-      await menu.getByText("强攻", { exact: true }).hover()
-      await expect(column.locator(".teammate-select-option")).toHaveCount(3)
-      await expectMenuLayout(page, menu)
-      const smallOverflow = await container.evaluate(e => e.scrollHeight > e.clientHeight)
-      expect(await container.evaluate(e => e.offsetWidth - e.clientWidth)).toBe(smallOverflow ? 10 : 0)
-      await page.mouse.move(1, 1)
-      await page.screenshot({ path: testInfo.outputPath(`teammate-${width}x${height}.png`) })
-      await menu.getByText("击破", { exact: true }).hover()
-      await expect(column.locator(".teammate-select-option")).toHaveCount(10)
-      await expectMenuLayout(page, menu)
-      expect(await container.evaluate(e => e.offsetWidth - e.clientWidth)).toBe(10)
-      const longRect = (await container.boundingBox())!
-      await page.mouse.move(longRect.x + 50, longRect.y + longRect.height / 2)
-      await page.mouse.wheel(0, 1000)
-      await expectReachable(column.locator(".teammate-select-option").last(), container)
-      await page.keyboard.press("Escape")
-      await expect(menu).toBeHidden()
+      await page.setViewportSize({ width, height })
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      expect(overflow).toBeLessThanOrEqual(2)
+
+      if (width >= 1280) {
+        // 宽屏方案 A：取消跨两栏的队友页签，按队友一 / 队友二 / 全队装备三列同时并排展示
+        await expect(page.getByTestId("team-nav-slot-0")).toBeHidden()
+        const slot0Box = await page.getByTestId("team-slot-pane-0").boundingBox()
+        const slot1Box = await page.getByTestId("team-slot-pane-1").boundingBox()
+        const rightBox = await page.getByTestId("team-right-pane").boundingBox()
+        expect(slot0Box).not.toBeNull()
+        expect(slot1Box).not.toBeNull()
+        expect(rightBox).not.toBeNull()
+        expect(Math.abs(slot0Box!.y - slot1Box!.y)).toBeLessThan(4)
+        expect(Math.abs(slot1Box!.y - rightBox!.y)).toBeLessThan(4)
+        expect(slot1Box!.x).toBeGreaterThanOrEqual(slot0Box!.x + slot0Box!.width - 2)
+        expect(rightBox!.x).toBeGreaterThanOrEqual(slot1Box!.x + slot1Box!.width - 2)
+        await expect(page.getByTestId("teammate-slot-0")).toContainText("洛克茜")
+        await expect(page.getByTestId("teammate-slot-1")).toContainText("月城柳")
+      } else if (width >= 820) {
+        // 中等宽度方案 B：双队友切换严格在左栏内，不跨到右栏全队装备上方
+        await expect(page.getByTestId("team-nav-slot-0")).toBeVisible()
+        await expect(page.getByTestId("team-nav-slot-1")).toBeVisible()
+        const rosterBox = await page.locator(".ta-top-roster").boundingBox()
+        const rightBox = await page.getByTestId("team-right-pane").boundingBox()
+        expect(rosterBox).not.toBeNull()
+        expect(rightBox).not.toBeNull()
+        expect(rosterBox!.x + rosterBox!.width).toBeLessThanOrEqual(rightBox!.x + 2)
+        expect(Math.abs(rightBox!.y - rosterBox!.y)).toBeLessThan(4)
+      } else {
+        // 窄屏：队友一、队友二、全队装备三导航常驻，装备页内两类快捷入口常驻可达
+        await expect(page.getByTestId("team-nav-gear")).toBeVisible()
+        await expect(page.getByTestId("team-nav-gear-counts")).toContainText("音擎 0")
+        await expect(page.getByTestId("team-nav-gear-counts")).toContainText("四件套 1")
+        await page.getByTestId("team-nav-gear").click()
+        await expect(page.getByTestId("team-mobile-gear-shortcuts")).toBeVisible()
+        await expect(page.getByTestId("team-mobile-jump-wengine")).toBeVisible()
+        await expect(page.getByTestId("team-mobile-jump-disc4")).toBeVisible()
+        await page.getByTestId("team-nav-slot-0").click()
+      }
     })
   }
+
+  await expect(page.getByTestId("team-disc4-params")).toContainText("摇摆爵士")
+  await page.getByRole("button", { name: "取消", exact: true }).click()
 })
 
-test("teammates remain in master-detail layout and preserve manual cinema choices after reload", async ({ page }, testInfo) => {
+test("all teammate cinemas are directly selectable (1-cinema Yanagi + C4, 2-cinema Qianxia - C1 + C4) with percentage coverage roundtrip, on-demand gear lore and outer pills", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByTestId("open-buff-picker")).toBeVisible()
   await openTeammates(page)
-  await expect(page.locator(".teammate-buff-column")).toHaveCount(1)
-  await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
-  await expect(page.getByTestId("teammate-attribute-filter")).toHaveCount(0)
-  await expect(page.getByTestId("teammate-specialty-filter")).toHaveCount(0)
-  await page.getByTestId("teammate-slot-0").click()
-  const menu = page.locator(".teammate-select-menu")
-  await expect(menu).toHaveCSS("transform", "none")
-  const supportCategory = menu.getByText("支援", { exact: true })
-  const qianxiaOption = menu.locator(".teammate-select-option").filter({ hasText: "千夏" })
-  if (testInfo.project.use.isMobile) {
-    await supportCategory.tap()
-  } else {
-    await supportCategory.hover()
-    await expect(qianxiaOption).toBeVisible()
-    await menu.getByText("击破", { exact: true }).hover()
-    await expect(menu.locator(".teammate-select-option").filter({ hasText: "琉音" })).toBeVisible()
-    await expect(qianxiaOption).not.toBeVisible()
-    await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
-    await supportCategory.hover()
-  }
-  // A specialty expands the leaf menu without choosing a teammate.
-  await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
-  await expect(qianxiaOption.locator("img")).toBeVisible()
-  if (testInfo.project.use.isMobile) await qianxiaOption.tap()
-  else await qianxiaOption.click()
-  await expect(page.getByTestId("teammate-slot-0").locator("img")).toBeVisible()
-  await expect(page.getByTestId("team-nav-slot-0")).toContainText("千夏")
-  await chooseTeammate(page, 1, "琉音")
-  await expect(page.getByTestId("team-nav-slot-1")).toContainText("琉音")
+
+  await chooseTeammate(page, 0, "千夏")
+  await chooseTeammate(page, 1, "月城柳")
   await selectTeamSlotTab(page, 0)
 
-  const railBox = await page.getByTestId("team-master-rail").boundingBox()
-  const mainBox = await page.locator(".buff-team-main").boundingBox()
-  expect(railBox).not.toBeNull()
-  expect(mainBox).not.toBeNull()
-  if (page.viewportSize()!.width >= 1000) {
-    expect(mainBox!.x).toBeGreaterThanOrEqual(railBox!.x + railBox!.width - 2)
-    expect(Math.abs(mainBox!.y - railBox!.y)).toBeLessThan(4)
-  } else {
-    expect(mainBox!.y).toBeGreaterThanOrEqual(railBox!.y + railBox!.height - 2)
-    expect(Math.abs(mainBox!.x - railBox!.x)).toBeLessThan(4)
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2)
-  const columns = page.locator(".teammate-buff-column")
-  await expect(columns.locator(".buff-row .avatar")).toHaveCount(0)
-  await expect(columns.locator(".buff-row .chip-row")).toHaveCount(0)
-  const applyButton = page.getByRole("button", { name: "应用选择", exact: true })
-  const applyBox = await applyButton.boundingBox()
-  expect(applyBox!.y + applyBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
-  if (page.viewportSize()!.width >= 1000) {
-    const simpleCard = await page.locator('[data-buff-id="buff_23620b7000"]').boundingBox()
-    const sourceCard = await page.locator('[data-buff-id="buff_j8kf2r9m4q"]').boundingBox()
-    expect(simpleCard!.height).toBeLessThanOrEqual(130)
-    expect(sourceCard!.height).toBeLessThanOrEqual(180)
-    const lastCard = await columns.nth(0).locator(".buff-row").last().boundingBox()
-    await testInfo.attach("teammate-layout", {
-      body: JSON.stringify({
-        viewport: page.viewportSize(),
-        simpleCardHeight: simpleCard!.height,
-        sourceCardHeight: sourceCard!.height,
-        lastCardBottom: lastCard!.y + lastCard!.height,
-        footerButtonTop: applyBox!.y,
-      }, null, 2),
-      contentType: "application/json",
-    })
-    if (page.viewportSize()!.height >= 1080) {
-      const scroller = columns.nth(0).locator(".buff-list-scrollbar .n-scrollbar-container").first()
-      await scroller.evaluate(element => { element.scrollTop = element.scrollHeight })
-      const scrolledLastCard = await columns.nth(0).locator(".buff-row").last().boundingBox()
-      expect(scrolledLastCard!.y + scrolledLastCard!.height).toBeLessThanOrEqual(applyBox!.y)
-      await scroller.evaluate(element => { element.scrollTop = 0 })
-    }
-  } else {
-    const scrollContainers = await page.locator('[data-layout-surface="buff-picker"]').evaluate(root =>
-      [root as HTMLElement, ...root.querySelectorAll<HTMLElement>("*")].filter(element => {
-        const style = getComputedStyle(element)
-        return /auto|scroll/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 2
-      }).map(element => ({ className: element.className, clientHeight: element.clientHeight, scrollHeight: element.scrollHeight })))
-    expect(scrollContainers, JSON.stringify(scrollContainers)).toHaveLength(1)
-  }
+  // 无更高影画折叠按钮；0 影下千夏全部可见影画直接按等级列出，勾选不挪行
+  await expect(page.getByTestId("team-higher-cinema-toggle")).toHaveCount(0)
+  const qianxiaC1 = page.locator('[data-buff-id="qianxia.cinema_1.cat_gaze_def_reduction"]')
+  const qianxiaC2 = page.locator('[data-buff-id="qianxia.cinema_2.aether_curtain_atk_pct"]')
+  const qianxiaC4 = page.locator('[data-buff-id="qianxia.cinema_4.ultimate_team_dmg_bonus"]')
+  await expect(qianxiaC1).toBeVisible()
+  await expect(qianxiaC2).toBeVisible()
+  await expect(qianxiaC4).toBeVisible()
 
-  const cinemaOne = page.locator('[data-buff-id="qianxia.cinema_1.cat_gaze_def_reduction"]')
-  const cinemaTwo = page.locator('[data-buff-id="qianxia.cinema_2.aether_curtain_atk_pct"]')
-  const cinemaFour = page.locator('[data-buff-id="qianxia.cinema_4.ultimate_team_dmg_bonus"]')
-  await expect(cinemaOne).not.toHaveClass(/is-selected/)
-  await expect(cinemaFour).toBeAttached()
+  // 提升千夏至 2 影：自动批量勾选 1/2 影，允许单独取消 1 影并另选 4 影，档位保持 2 影
   await page.getByTestId("teammate-cinema-0").click()
-  await page.locator(".n-base-select-option").filter({ hasText: /^2 影$/ }).click()
-  await expect(cinemaOne).toHaveClass(/is-selected/)
-  await expect(cinemaTwo).toHaveClass(/is-selected/)
-  await expect(cinemaFour).not.toHaveClass(/is-selected/)
-  await cinemaOne.locator(".buff-row-toggle").focus()
-  await cinemaOne.locator(".buff-row-toggle").press("Space")
-  await expect(cinemaOne).not.toHaveClass(/is-selected/)
+  await page.locator(".n-base-select-option:visible").filter({ hasText: /^2 影$/ }).click()
+  await expect(qianxiaC1).toHaveClass(/is-selected/)
+  await expect(qianxiaC2).toHaveClass(/is-selected/)
+  await expect(qianxiaC4).not.toHaveClass(/is-selected/)
+
+  await qianxiaC1.locator(".buff-row-toggle").focus()
+  await qianxiaC1.locator(".buff-row-toggle").press("Space")
+  await expect(qianxiaC1).not.toHaveClass(/is-selected/)
+  await qianxiaC4.locator(".buff-row-toggle").click()
+  await expect(qianxiaC4).toHaveClass(/is-selected/)
+  await expect(page.getByTestId("teammate-cinema-0")).toContainText("2 影")
+  await expect(qianxiaC2.getByTestId("teammate-buff-lore")).toBeVisible()
+
+  // 第二栏（或切至队友二）独立编辑 1 影月城柳并单独勾选影画四，档位仍为 1 影，且不冲掉千夏手动选择
+  await selectTeamSlotTab(page, 1)
+  await page.getByTestId("teammate-cinema-1").click()
+  await page.locator(".n-base-select-option:visible").filter({ hasText: /^1 影$/ }).click()
+  const yanagiC4 = page.locator('[data-buff-id="yanagi.cinema_4.insight_pen_ratio"]')
+  await expect(yanagiC4).toBeVisible()
+  await expect(yanagiC4).not.toHaveClass(/is-selected/)
+  await yanagiC4.locator(".buff-row-toggle").click()
+  await expect(yanagiC4).toHaveClass(/is-selected/)
+  await expect(page.getByTestId("teammate-cinema-1")).toContainText("1 影")
+
+  // 在全队装备区选入四件套与音擎，验证百分比覆盖率（70% -> 0.7）、按需展开原文及 Esc 分层关闭
+  const mobileGearTab = page.getByTestId("team-nav-gear")
+  if (await mobileGearTab.isVisible()) await mobileGearTab.click()
+  await page.getByTestId("team-disc4-dropdown-trigger").click()
+  await expect(page.getByTestId("team-disc4-dropdown-panel")).toBeVisible()
+  expect(await page.locator('[data-testid="team-disc4-dropdown-panel"] .ta-disc-tile').count()).toBeGreaterThanOrEqual(7)
+  await page.getByTestId("team-disc-tile-swing_jazz").click()
+  await expect(page.getByTestId("team-disc4-params")).toContainText("摇摆爵士")
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("team-disc4-dropdown-panel")).toHaveCount(0)
+  await expect(page.getByTestId("team-master-rail")).toBeVisible()
+
+  // 摇摆爵士覆盖率默认显示 100%，改为 70%
+  const swingCard = page.locator('[data-buff-id="teammateDriveDisc4pc:swing_jazz"]')
+  const swingCovInput = swingCard.locator(".ta-pct-coverage input")
+  await expect(swingCovInput).toHaveValue("100")
+  await swingCovInput.fill("70")
+  await swingCovInput.press("Tab")
+  await expect(swingCovInput).toHaveValue("70")
+
+  // 音擎搜索键入过滤并选入半糖雪兔；原文默认收起，按需展开与收起
+  await page.getByTestId("team-wengine-dropdown-trigger").click()
+  const wePanel = page.getByTestId("team-wengine-dropdown-panel")
+  await expect(wePanel).toBeVisible()
+  const weSearchInput = wePanel.locator('[data-testid="team-wengine-search"] input')
+  await weSearchInput.click()
+  await expect(weSearchInput).toBeFocused()
+  await page.keyboard.type("半糖")
+  await expect(weSearchInput).toHaveValue("半糖")
+  expect(await wePanel.locator(".ta-we-option").count()).toBeLessThan(5)
+  await wePanel.locator(".ta-we-option").filter({ hasText: "半糖雪兔" }).locator(".ta-we-picker-btn").click()
+  await page.keyboard.press("Escape")
+  await expect(wePanel).toHaveCount(0)
+  const rabbitCard = page.locator('[data-buff-id="wEngine:zzz_wiki_1753.team"]')
+  await expect(rabbitCard).toContainText("半糖雪兔")
+  await expect(rabbitCard.getByTestId("team-gear-lore")).toHaveCount(0)
+  await rabbitCard.getByTestId("team-gear-lore-toggle").click()
+  await expect(rabbitCard.getByTestId("team-gear-lore")).toBeVisible()
+  // 多效果音擎半糖雪兔保留 3 条独立百分比覆盖率输入
+  await expect(rabbitCard.locator(".ta-pct-coverage input")).toHaveCount(3)
 
   await page.getByRole("button", { name: "应用选择", exact: true }).click()
   await expect.poll(async () => (await savedSelection(page))?.buffPickerState).toMatchObject({
-    teammateSlots: [{ teammateId: "qianxia", cinemaLevel: 2 }, { teammateId: "liuyin", cinemaLevel: 0 }],
+    teammateSlots: [
+      { teammateId: "qianxia", cinemaLevel: 2 },
+      { teammateId: "tsukishiro_yanagi", cinemaLevel: 1 },
+    ],
   })
   const saved = await savedSelection(page)
-  expect(saved.buffPickerState.origin).toBe("adminDefault")
-  expect(saved.buffPickerState.manualKeys).toEqual(expect.arrayContaining([
-    "slot:0:teammateId",
-    "slot:1:teammateId",
-    "cinema:qianxia",
-    "enabled:qianxia.cinema_1.cat_gaze_def_reduction",
-  ]))
-  expect(saved.buffPickerState.manualKeys).not.toContain("enabled:buff_j8kf2r9m4q")
-  expect(saved.buffPickerState.manualKeys).not.toContain("enabled:qianxia.cinema_2.aether_curtain_atk_pct")
-  expect(saved.buffPickerState.manualKeys).not.toContain("enabled:qianxia.cinema_4.ultimate_team_dmg_bonus")
   expect(saved.combat.activeBuffIds).toContain("qianxia.cinema_2.aether_curtain_atk_pct")
+  expect(saved.combat.activeBuffIds).toContain("qianxia.cinema_4.ultimate_team_dmg_bonus")
   expect(saved.combat.activeBuffIds).not.toContain("qianxia.cinema_1.cat_gaze_def_reduction")
-  expect(saved.combat.buffPickerState).toBeUndefined()
+  expect(saved.combat.activeBuffIds).toContain("yanagi.cinema_4.insight_pen_ratio")
+  expect(saved.combat.activeBuffIds).toContain("teammateDriveDisc4pc:swing_jazz")
+  expect(saved.combat.activeBuffIds).toContain("wEngine:zzz_wiki_1753.team")
+  expect(saved.combat.runtimeInputs["teammateDriveDisc4pc:swing_jazz"].effects.effect_m2v6q9tb.coverage).toBe(0.7)
+
+  // 工作台外侧第 2 步卡片右上角显示可点击装备胶囊（音擎 1 / 四件套 1）
+  await expect(page.getByTestId("workbench-team-wengine-pill")).toContainText("音擎 1")
+  await expect(page.getByTestId("workbench-team-disc-pill")).toContainText("四件套 1")
 
   await page.reload()
-  await openTeammates(page)
-  await expect(page.getByTestId("teammate-slot-0")).toContainText("千夏")
-  await expect(page.getByTestId("teammate-cinema-0")).toContainText("2 影")
-  await expect(cinemaOne).not.toHaveClass(/is-selected/)
-  await expect(cinemaTwo).toHaveClass(/is-selected/)
-  await expect(cinemaFour).toBeAttached()
-  await selectTeamSlotTab(page, 1)
-  await expect(page.getByTestId("teammate-slot-1")).toContainText("琉音")
+  await page.getByTestId("workbench-team-wengine-pill").click()
+  await expect(page.getByTestId("team-wengine-dropdown-panel")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("team-wengine-dropdown-panel")).toHaveCount(0)
 
+  if (await mobileGearTab.isVisible()) await mobileGearTab.click()
+  await expect(page.locator('[data-buff-id="teammateDriveDisc4pc:swing_jazz"] .ta-pct-coverage input')).toHaveValue("70")
+
+  await selectTeamSlotTab(page, 0)
+  await expectSlotContainsName(page, 0, "千夏")
+  await expect(page.getByTestId("teammate-cinema-0")).toContainText("2 影")
+  await expect(qianxiaC1).not.toHaveClass(/is-selected/)
+  await expect(qianxiaC2).toHaveClass(/is-selected/)
+  await expect(qianxiaC4).toHaveClass(/is-selected/)
+
+  await selectTeamSlotTab(page, 1)
+  await expectSlotContainsName(page, 1, "月城柳")
+  await expect(page.getByTestId("teammate-cinema-1")).toContainText("1 影")
+  await expect(yanagiC4).toHaveClass(/is-selected/)
+  await page.getByRole("button", { name: "取消", exact: true }).click()
+})
+
+test("dual W-Engines (昨夜来电 + 琳琅鎏心) and dual 4pc sets (山大王 + 摇摆爵士) keep all parameter controls operable on first screen without scrolling at 1366x768 and 1375x967", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-1920", "Desktop pixel-geometry verification runs under desktop-1920")
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto("/")
+  await openTeammates(page)
+
+  // 手动选满两名队友（洛克茜 + 月城柳），验证空装备类别出现一次性短暂主题色提示
+  await chooseTeammate(page, 0, "洛克茜")
+  await chooseTeammate(page, 1, "月城柳")
+  await expect(page.getByTestId("team-wengine-section")).toHaveClass(/is-cue-highlight/)
+  await expect(page.getByTestId("team-disc4-section")).toHaveClass(/is-cue-highlight/)
+
+  // 选入昨夜来电 + 琳琅鎏心 + 山大王 + 摇摆爵士
+  await page.getByTestId("team-wengine-empty-slot").click()
+  const wePanel = page.getByTestId("team-wengine-dropdown-panel")
+  await expect(wePanel).toBeVisible()
+  for (const name of ["昨夜来电", "琳琅鎏心"]) {
+    const search = wePanel.locator('[data-testid="team-wengine-search"] input')
+    await search.fill(name)
+    await wePanel.locator(".ta-we-option").filter({ hasText: name }).locator(".ta-we-picker-btn").click()
+  }
+  await page.keyboard.press("Escape")
+
+  await page.getByTestId("team-disc4-empty-slot").click()
+  await page.getByTestId("team-disc-tile-king_of_the_summit").click()
+  await page.getByTestId("team-disc-tile-swing_jazz").click()
+  await page.keyboard.press("Escape")
+
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1375, height: 967 }, { width: 1280, height: 720 }]) {
+    await test.step(`zero-scroll control geometry at ${viewport.width}x${viewport.height}`, async () => {
+      await page.setViewportSize(viewport)
+      const checkResult = await page.evaluate(() => {
+        const weBody = document.querySelector<HTMLElement>('[data-testid="team-wengine-section"] .ta-gear-cat-body')!
+        const discBody = document.querySelector<HTMLElement>('[data-testid="team-disc4-section"] .ta-gear-cat-body')!
+        const controls: Array<{ label: string, el: HTMLElement | null, container: HTMLElement }> = [
+          { label: "昨夜来电精修", el: document.querySelector('[data-testid="team-wengine-refine-wEngine:zzz_wiki_1689.team"]'), container: weBody },
+          { label: "昨夜来电覆盖率", el: document.querySelector('[data-buff-id="wEngine:zzz_wiki_1689.team"] .ta-pct-coverage .n-input-number'), container: weBody },
+          { label: "琳琅鎏心精修", el: document.querySelector('[data-testid="team-wengine-refine-wEngine:zzz_wiki_2030.team"]'), container: weBody },
+          { label: "琳琅鎏心覆盖率", el: document.querySelector('[data-buff-id="wEngine:zzz_wiki_2030.team"] .ta-pct-coverage .n-input-number'), container: weBody },
+          { label: "山大王覆盖率", el: document.querySelector('[data-buff-id="teammateDriveDisc4pc:king_of_the_summit"] .ta-pct-coverage .n-input-number'), container: discBody },
+          { label: "山大王层数", el: document.querySelector('[data-buff-id="teammateDriveDisc4pc:king_of_the_summit"] .stack-input'), container: discBody },
+          { label: "摇摆爵士覆盖率", el: document.querySelector('[data-buff-id="teammateDriveDisc4pc:swing_jazz"] .ta-pct-coverage .n-input-number'), container: discBody },
+        ]
+        const issues: string[] = []
+        if (weBody.scrollTop !== 0) issues.push(`weBody scrolled: ${weBody.scrollTop}`)
+        if (discBody.scrollTop !== 0) issues.push(`discBody scrolled: ${discBody.scrollTop}`)
+        for (const item of controls) {
+          if (!item.el) {
+            issues.push(`missing ${item.label}`)
+            continue
+          }
+          const rect = item.el.getBoundingClientRect()
+          const cRect = item.container.getBoundingClientRect()
+          if (rect.top < cRect.top - 1 || rect.bottom > cRect.bottom + 1) {
+            issues.push(`${item.label} clipped by scroll container (${Math.round(rect.top)}..${Math.round(rect.bottom)} vs ${Math.round(cRect.top)}..${Math.round(cRect.bottom)})`)
+          }
+          if (rect.top < 0 || rect.bottom > window.innerHeight) {
+            issues.push(`${item.label} outside viewport (${Math.round(rect.top)}..${Math.round(rect.bottom)} vs ${window.innerHeight})`)
+          }
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+          if (!hit || !item.el.contains(hit)) {
+            issues.push(`${item.label} occluded at center`)
+          }
+        }
+        return issues
+      })
+      expect(checkResult, checkResult.join("\n")).toEqual([])
+    })
+  }
+
+  // 在 1366x768 下展开两把音擎长原文，确认驱动盘四件套区域与卡片仍留在首屏可视区内不被挤出
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const loreToggles = page.getByTestId("team-selected-wengines").getByTestId("team-gear-lore-toggle")
+  await loreToggles.nth(0).click()
+  await loreToggles.nth(1).click()
+  await expect(page.getByTestId("team-selected-wengines").getByTestId("team-gear-lore")).toHaveCount(2)
+
+  const afterLoreExpand = await page.evaluate(() => {
+    const rightRect = document.querySelector<HTMLElement>('[data-testid="team-right-pane"]')!.getBoundingClientRect()
+    const discHead = document.querySelector<HTMLElement>('[data-testid="team-disc4-header"]')!.getBoundingClientRect()
+    const kingCard = document.querySelector<HTMLElement>('[data-buff-id="teammateDriveDisc4pc:king_of_the_summit"]')!.getBoundingClientRect()
+    return {
+      discHeadVisible: discHead.top >= rightRect.top && discHead.bottom <= rightRect.bottom && discHead.bottom <= window.innerHeight,
+      kingCardVisible: kingCard.top >= discHead.bottom - 2 && kingCard.bottom <= rightRect.bottom + 2 && kingCard.bottom <= window.innerHeight,
+    }
+  })
+  expect(afterLoreExpand).toEqual({ discHeadVisible: true, kingCardVisible: true })
   await page.getByRole("button", { name: "取消", exact: true }).click()
 })
 
@@ -391,7 +464,6 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
   const notice = page.getByText("旧配置包含超过两名队友，已保留自身及自身音擎 Buff，其余已重置", { exact: true })
   await expect(notice).toBeVisible()
 
-  // The saved reset is observable before any Apply or Cancel interaction.
   await expect.poll(async () => (await savedSelection(page))?.buffPickerState).toMatchObject({
     origin: "legacyUser",
     teammateSlots: [null, null],
@@ -402,7 +474,8 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
   expect(reset.combat.manuallyUncheckedDefaultBuffIds).toEqual([selfId])
   expect(reset.combat.runtimeInputs).toEqual(ownRuntime)
   expect(reset.combat.addedBuffs).toEqual([])
-  await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
+  await expect(page.getByTestId("teammate-inline-picker")).toBeVisible()
+
   // Subsequent edits remain a cancellable draft even though the reset was immediate.
   await chooseTeammate(page, 0, "千夏")
   await page.getByRole("button", { name: "取消", exact: true }).click()
@@ -412,7 +485,7 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
     teammateSlots: [null, null],
   })
 
-  // Own and own-W-Engine Buffs remain intact in the single-page character scoped modal.
+  // Own and own-W-Engine Buffs remain intact in the character scoped modal.
   await page.getByTestId("open-character-config").click()
   await expect(page.locator(`[data-buff-id="${selfId}"]`)).not.toHaveClass(/is-selected/)
   await expect(page.locator(`[data-buff-id="${selfCinemaId}"]`)).toHaveClass(/is-selected/)
@@ -423,7 +496,7 @@ test("opening a legacy three-teammate configuration saves its reset immediately 
   await page.reload()
   await openTeammates(page)
   await expect(notice).toHaveCount(0)
-  await expect(page.locator(".teammate-buff-column .buff-row")).toHaveCount(0)
+  await expect(page.getByTestId("teammate-inline-picker")).toBeVisible()
   const restored = await savedSelection(page)
   expect(restored.combat).toEqual(reset.combat)
   expect(restored.buffPickerState).toMatchObject({

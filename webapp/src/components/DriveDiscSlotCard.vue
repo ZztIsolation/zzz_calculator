@@ -430,16 +430,17 @@ function toggleExclusion() {
   z-index: 2;
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 18px;
-  border-radius: 4px;
-  background: var(--app-slot-bg, #242b3d);
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--app-slot-border, transparent);
+  border-radius: 5px;
+  background: var(--app-slot-bg, #1e293b);
   color: var(--app-slot-ink, #ffffff);
   font-family: var(--app-font-num);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 .disc-slot-card-manual:hover .disc-slot-card-badge,
@@ -465,7 +466,7 @@ function toggleExclusion() {
   height: 48px;
   place-items: center;
   border: 1px dashed var(--app-border-strong);
-  border-radius: var(--app-radius-sm);
+  border-radius: 50%;
   background: var(--app-panel);
   color: var(--app-muted);
   transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
@@ -502,8 +503,8 @@ function toggleExclusion() {
 
 .disc-slot-card-manual:hover,
 .disc-slot-card-manual:focus-visible {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
   outline: none;
 }
 
@@ -518,8 +519,8 @@ function toggleExclusion() {
   width: 48px;
   height: 48px;
   object-fit: contain;
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel-muted);
+  border-radius: 50%;
+  background: transparent;
 }
 
 .disc-slot-card-actions {
@@ -758,22 +759,24 @@ function toggleExclusion() {
 
 .disc-vinyl-main {
   display: grid;
-  grid-template-columns: calc(36px + 0.375 * var(--wb-breath, 0px)) minmax(0, 1fr);
+  grid-template-columns: calc(44px + 0.25 * var(--wb-breath, 0px)) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  height: calc(44px + 0.5 * var(--wb-breath, 0px));
+  height: calc(46px + 0.5 * var(--wb-breath, 0px));
   min-width: 0;
 }
 
 .disc-slot-card-vertical .disc-vinyl-record {
-  width: calc(36px + 0.375 * var(--wb-breath, 0px));
-  height: calc(36px + 0.375 * var(--wb-breath, 0px));
+  width: calc(44px + 0.25 * var(--wb-breath, 0px));
+  height: calc(44px + 0.25 * var(--wb-breath, 0px));
+  border-radius: 50%;
 }
 
 .disc-slot-card-vertical .disc-vinyl-record img,
 .disc-slot-card-vertical .disc-vinyl-record .disc-slot-card-add {
-  width: calc(36px + 0.375 * var(--wb-breath, 0px));
-  height: calc(36px + 0.375 * var(--wb-breath, 0px));
+  width: calc(44px + 0.25 * var(--wb-breath, 0px));
+  height: calc(44px + 0.25 * var(--wb-breath, 0px));
+  border-radius: 50%;
 }
 
 .disc-vinyl-main-dl {
@@ -1010,17 +1013,23 @@ function toggleExclusion() {
   font-size: 11px;
 }
 
-.disc-slot-card-vertical .disc-vinyl-slot-badge {
+.disc-slot-card-vertical .disc-vinyl-slot-badge,
+.disc-slot-card-vertical .disc-slot-card-copy .disc-vinyl-slot-badge {
   position: relative;
   top: auto;
   left: auto;
   isolation: isolate;
-  width: 20px;
-  height: 18px;
-  border-radius: 4px;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
   background: transparent;
+  color: var(--app-slot-ink, #ffffff);
   box-shadow: none;
-  font-size: 11.5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .disc-slot-card-vertical .disc-vinyl-slot-badge::before {
@@ -1028,23 +1037,30 @@ function toggleExclusion() {
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: 4px;
-  background: var(--app-slot-bg, #242b3d);
-  transform: skewX(-9deg);
+  border: 1px solid var(--app-slot-border, transparent);
+  border-radius: 5px;
+  background: var(--app-slot-bg, #1e293b);
+  transform: skewX(-8deg);
 }
 
 .disc-slot-card-vertical.disc-slot-card-manual:hover .disc-vinyl-slot-badge,
-.disc-slot-card-vertical.disc-slot-card-manual:focus-visible .disc-vinyl-slot-badge {
+.disc-slot-card-vertical.disc-slot-card-manual:focus-visible .disc-vinyl-slot-badge,
+.disc-slot-card-vertical.disc-slot-card-manual:hover .disc-slot-card-copy .disc-vinyl-slot-badge,
+.disc-slot-card-vertical.disc-slot-card-manual:focus-visible .disc-slot-card-copy .disc-vinyl-slot-badge {
   background: transparent;
   color: var(--app-accent-on, #ffffff);
 }
 
 .disc-slot-card-vertical.disc-slot-card-manual:hover .disc-vinyl-slot-badge::before,
 .disc-slot-card-vertical.disc-slot-card-manual:focus-visible .disc-vinyl-slot-badge::before {
+  border-color: transparent;
   background: var(--app-accent, var(--app-blue));
 }
 
 .disc-slot-card-vertical .disc-vinyl-record img {
+  border-radius: 50%;
+  background: transparent;
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.16));
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1066,16 +1082,16 @@ function toggleExclusion() {
   }
 
   .disc-vinyl-main {
-    height: 34px;
-    grid-template-columns: 30px minmax(0, 1fr);
+    height: 36px;
+    grid-template-columns: 34px minmax(0, 1fr);
     gap: 6px;
   }
 
   .disc-slot-card-vertical .disc-vinyl-record,
   .disc-slot-card-vertical .disc-vinyl-record img,
   .disc-slot-card-vertical .disc-vinyl-record .disc-slot-card-add {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
   }
 
   .disc-slot-card-vertical .disc-slot-card-main-stat {

@@ -505,10 +505,10 @@ function save() {
   display: grid;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--app-blue-line);
+  border: 1px solid var(--app-accent-surface-border);
   border-inline-start: 3px solid var(--app-blue);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--app-blue-soft) 42%, var(--app-panel));
+  background: var(--app-accent-surface);
 }
 
 .optimizer-runtime-head,
@@ -644,6 +644,10 @@ function save() {
   }
 }
 
+.optimizer-main-stat-field {
+  background: var(--app-panel-sunken);
+}
+
 .main-stat-choice-list {
   display: flex;
   flex-wrap: wrap;
@@ -655,21 +659,23 @@ function save() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 29px;
+  min-height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--app-border-strong);
+  border: 1px solid var(--app-radio-card-border);
   border-radius: 7px;
-  background: var(--app-panel);
+  background: var(--app-radio-card-bg);
   color: var(--app-text-secondary);
+  box-shadow: var(--app-radio-card-shadow);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
   user-select: none;
-  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .main-stat-choice:hover {
-  border-color: var(--app-blue-line);
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
   color: var(--app-text);
 }
 
@@ -680,8 +686,9 @@ function save() {
 
 .main-stat-choice.active {
   border-color: var(--app-blue);
-  background: var(--app-blue-soft);
+  background: var(--app-radio-card-active-bg);
   color: var(--app-blue-strong);
+  box-shadow: var(--app-radio-card-active-shadow);
   font-weight: 750;
 }
 

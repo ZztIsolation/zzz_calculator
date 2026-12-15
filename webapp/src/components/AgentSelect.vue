@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue"
-import { NButton, NCheckbox, NInput, NModal, NScrollbar } from "naive-ui"
+import { NCheckbox, NInput, NModal, NScrollbar, type ScrollbarInst } from "naive-ui"
 import { ArrowLeftRight, Check, Search } from "lucide-vue-next"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import { thumbnailForAgent } from "@/utils/assets"
@@ -38,7 +38,23 @@ const AGENT_SEARCH_ALIASES: Record<string, string> = {
 }
 
 const SPECIALTY_ORDER = ["attack", "anomaly", "rupture", "armorer", "stun", "support", "defense"]
-const ATTRIBUTE_ORDER = ["fire", "ice", "frost", "electric", "ether", "physical", "wind", "honed_edge", "xuanmo", "lumiflux"]
+const ATTRIBUTE_ORDER = ["fire", "ice", "electric", "ether", "physical", "wind", "lumiflux"]
+
+// 仅用于筛选与搜索，角色卡片和伤害计算仍使用原始属性。
+const ATTRIBUTE_GROUPS = new Map([
+  ["frost", "ice"],
+  ["xuanmo", "ether"],
+  ["honed_edge", "physical"],
+])
+
+function filterAttribute(item: any): string {
+  const value = String(item?.attribute ?? "").trim()
+  return ATTRIBUTE_GROUPS.get(value) ?? value
+}
+
+function shortAttribute(value: string): string {
+  return attributeLabel(value).replace(/属性$/, "")
+}
 
 const ATTRIBUTE_COLORS: Record<string, string> = {
   fire: "#f97316",
@@ -67,6 +83,7 @@ const show = ref(false)
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const searchInputRef = ref<any>(null)
 const gridRef = ref<HTMLElement | null>(null)
+const scrollRef = ref<ScrollbarInst | null>(null)
 const query = ref("")
 const selectedAttribute = ref("")
 const selectedSpecialty = ref("")
@@ -105,7 +122,7 @@ const selectedItem = computed(() => props.items.find(item => item.id === props.v
 const availableAttributes = computed(() => {
   const present = new Set<string>()
   for (const item of props.items) {
-    const attr = String(item?.attribute ?? "").trim()
+    const attr = filterAttribute(item)
     if (attr) present.add(attr)
   }
   const ordered = [
@@ -114,8 +131,8 @@ const availableAttributes = computed(() => {
   ]
   return ordered.map(value => ({
     value,
-    label: attributeLabel(value),
-    color: ATTRIBUTE_COLORS[value] ?? "var(--app-muted)",
+    label: shortAttribute(value),
+    icon: ATTRIBUTE_ORDER.includes(value) ? `/assets/agent-filters/${value}.png` : "",
   }))
 })
 
@@ -134,14 +151,17 @@ const availableSpecialties = computed(() => {
   const list = ordered.map(value => ({
     value,
     label: specialtyLabel(value),
+    icon: SPECIALTY_ORDER.includes(value) ? `/assets/agent-filters/${value}.png` : "",
   }))
-  if (hasEmpty) list.push({ value: "__other__", label: "其他" })
+  if (hasEmpty) list.push({ value: "__other__", label: "其他", icon: "" })
   return list
 })
 
 function searchHaystack(item: any): string {
   const alias = AGENT_SEARCH_ALIASES[String(item?.id ?? "")] ?? ""
-  return `${entitySearchText(item)} ${alias}`.toLocaleLowerCase()
+  const group = filterAttribute(item)
+  const groupAlias = group && group !== item?.attribute ? `${group} ${attributeLabel(group)}` : ""
+  return `${entitySearchText(item)} ${alias} ${groupAlias}`.toLocaleLowerCase()
 }
 
 const hasActiveFilters = computed(() => Boolean(
@@ -153,7 +173,7 @@ const filteredItems = computed(() => {
   const tokens = needle ? needle.split(/\s+/u).filter(Boolean) : []
   return props.items.filter(item => {
     if (importedOnly.value && !importedIdSet.value.has(String(item.id))) return false
-    if (selectedAttribute.value && String(item?.attribute ?? "").trim() !== selectedAttribute.value) return false
+    if (selectedAttribute.value && filterAttribute(item) !== selectedAttribute.value) return false
     if (selectedSpecialty.value) {
       const spec = String(item?.specialty ?? "").trim()
       if (selectedSpecialty.value === "__other__") {
@@ -194,7 +214,7 @@ function triggerMetaParts(item: any): string[] {
 
 function cardMetaText(item: any): string {
   const parts = [
-    item?.attribute ? attributeLabel(item.attribute) : "",
+    item?.attribute ? shortAttribute(item.attribute) : "",
     item?.specialty ? specialtyLabel(item.specialty) : "",
   ].filter(Boolean)
   return parts.join(" · ") || entityMetaText(item)
@@ -264,12 +284,14 @@ function scrollActiveCardIntoView() {
 }
 
 function handlePickerKeydown(event: KeyboardEvent) {
-  if (!show.value) return
+  if (!show.value || event.isComposing) return
   if (event.key === "Escape") {
     event.preventDefault()
     closePicker(true)
     return
   }
+  const target = event.target as HTMLElement | null
+  if (target?.closest(".agent-picker-filters, .agent-picker-recent, .agent-picker-imported-toggle")) return
   const total = filteredItems.value.length
   if (!total) return
 
@@ -288,9 +310,6 @@ function handlePickerKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key === "Enter") {
-    const target = event.target as HTMLElement | null
-    const isInFilterButton = Boolean(target?.closest(".agent-picker-filters, .agent-picker-recent, .agent-picker-empty"))
-    if (isInFilterButton) return
     const pickIndex = activeIndex.value >= 0
       ? activeIndex.value
       : (query.value.trim() ? 0 : -1)
@@ -309,16 +328,9 @@ watch(show, opened => {
 })
 
 watch(filteredItems, list => {
-  if (!list.length) {
-    activeIndex.value = -1
-    return
-  }
-  if (query.value.trim()) {
-    activeIndex.value = 0
-  } else if (activeIndex.value >= list.length) {
-    activeIndex.value = list.length - 1
-  }
-})
+  activeIndex.value = list.length && query.value.trim() ? 0 : -1
+  scrollRef.value?.scrollTo({ top: 0 })
+}, { flush: "post" })
 </script>
 
 <template>
@@ -364,12 +376,12 @@ watch(filteredItems, list => {
       preset="card"
       title="选择角色"
       class="calculation-modal calculation-modal--list agent-picker-modal"
-      style="width: min(860px, calc(100vw - 24px)); max-width: 860px"
       :auto-focus="false"
       @update:show="value => { if (!value) closePicker(true) }"
     >
       <template #header-extra>
-        <span class="agent-picker-header-count">{{ filteredItems.length }} / {{ items.length }} 名角色</span>
+        <button v-if="hasActiveFilters" type="button" class="agent-filter-clear" @click="clearFilters">清空筛选</button>
+        <span class="agent-picker-header-count" aria-live="polite">{{ filteredItems.length }} / {{ items.length }} 名角色</span>
       </template>
 
       <div
@@ -385,7 +397,7 @@ watch(filteredItems, list => {
             class="agent-picker-search"
             data-testid="agent-picker-search"
             clearable
-            placeholder="搜索角色名称、拼音、英文名..."
+            placeholder="角色名、拼音、英文"
             aria-label="搜索角色"
           >
             <template #prefix>
@@ -401,8 +413,8 @@ watch(filteredItems, list => {
           </NCheckbox>
         </div>
 
-        <div class="agent-picker-filters" aria-label="角色筛选">
-          <div v-if="availableAttributes.length > 1" class="agent-picker-filter-row" role="group" aria-label="按属性筛选">
+        <div v-if="availableAttributes.length > 1 || availableSpecialties.length > 1" class="agent-picker-filters" aria-label="角色筛选">
+          <div v-if="availableAttributes.length > 1" class="agent-picker-filter-row agent-picker-attributes" role="group" aria-label="按属性筛选">
             <span class="agent-picker-filter-label">属性</span>
             <div class="agent-picker-filter-pills">
               <button
@@ -424,7 +436,7 @@ watch(filteredItems, list => {
                 :data-agent-attribute="attr.value"
                 @click="selectedAttribute = selectedAttribute === attr.value ? '' : attr.value"
               >
-                <span class="agent-attr-dot" :style="{ backgroundColor: attr.color }" aria-hidden="true" />
+                <img v-if="attr.icon" class="agent-filter-icon" :src="attr.icon" alt="">
                 <span>{{ attr.label }}</span>
               </button>
             </div>
@@ -452,13 +464,14 @@ watch(filteredItems, list => {
                 :data-agent-category="spec.value"
                 @click="selectedSpecialty = selectedSpecialty === spec.value ? '' : spec.value"
               >
-                {{ spec.label }}
+                <img v-if="spec.icon" class="agent-filter-icon" :src="spec.icon" alt="">
+                <span>{{ spec.label }}</span>
               </button>
             </div>
           </div>
         </div>
 
-        <NScrollbar class="agent-picker-scroll">
+        <NScrollbar ref="scrollRef" class="agent-picker-scroll" trigger="none">
           <div class="agent-picker-scroll-inner">
             <section v-if="recentItems.length" class="agent-picker-recent" data-testid="agent-picker-recent" aria-label="最近使用">
               <div class="agent-picker-section-title">最近使用</div>
@@ -506,7 +519,6 @@ watch(filteredItems, list => {
                 <div class="agent-picker-card-copy">
                   <strong class="agent-select-name" :title="labelOf(item)">{{ labelOf(item) }}</strong>
                   <span class="agent-select-meta" :title="cardMetaText(item)">
-                    <span class="agent-attr-dot" :style="{ backgroundColor: attributeDotColor(item) }" aria-hidden="true" />
                     <span class="agent-picker-card-meta-text">{{ cardMetaText(item) }}</span>
                   </span>
                 </div>
@@ -515,7 +527,6 @@ watch(filteredItems, list => {
 
             <div v-else class="agent-picker-empty" data-testid="agent-picker-empty">
               <p>{{ importedOnly && importedVisibleCount === 0 ? "当前账号尚未导入任何角色配置" : "没有符合条件的角色" }}</p>
-              <NButton v-if="hasActiveFilters" size="small" @click="clearFilters">清除筛选</NButton>
             </div>
           </div>
         </NScrollbar>
@@ -534,7 +545,7 @@ watch(filteredItems, list => {
   display: block;
   width: 100%;
   min-width: 0;
-  padding: calc(6px + 0.125 * var(--wb-breath, 0px)) 9px;
+  padding: calc(4px + 0.0625 * var(--wb-breath, 0px)) 8px;
   border: 1px solid var(--app-border-strong);
   border-radius: 10px;
   background: var(--app-panel);
@@ -576,12 +587,12 @@ watch(filteredItems, list => {
 .agent-select-avatar-frame {
   position: relative;
   flex: 0 0 auto;
-  width: calc(46px + 0.375 * var(--wb-breath, 0px));
-  height: calc(46px + 0.375 * var(--wb-breath, 0px));
+  width: calc(36px + 0.25 * var(--wb-breath, 0px));
+  height: calc(36px + 0.25 * var(--wb-breath, 0px));
   overflow: hidden;
   border: 1px solid var(--app-border-strong);
-  border-radius: 9px;
-  background: var(--app-hero-frame);
+  border-radius: 8px;
+  background: #202020;
 }
 
 .agent-select-avatar-frame::after {
@@ -599,7 +610,7 @@ watch(filteredItems, list => {
   height: 100% !important;
   border-radius: 0 !important;
   object-fit: cover;
-  object-position: center 14%;
+  object-position: center;
 }
 
 .agent-select-copy {
@@ -675,6 +686,23 @@ watch(filteredItems, list => {
   font-variant-numeric: tabular-nums;
 }
 
+.agent-filter-clear {
+  margin-right: 12px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--app-blue-strong);
+  font: inherit;
+  font-size: 13px;
+  line-height: 24px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.agent-filter-clear:hover {
+  text-decoration: underline;
+}
+
 .agent-picker-body {
   display: flex;
   flex-direction: column;
@@ -692,7 +720,7 @@ watch(filteredItems, list => {
 }
 
 .agent-picker-search {
-  flex: 1 1 240px;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -709,11 +737,11 @@ watch(filteredItems, list => {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--app-border);
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--app-accent) 10%, var(--app-border));
   border-radius: 10px;
-  background: var(--app-panel-muted);
+  background: color-mix(in srgb, var(--app-accent) 4%, var(--app-panel-muted));
 }
 
 .agent-picker-filter-row {
@@ -725,9 +753,9 @@ watch(filteredItems, list => {
 
 .agent-picker-filter-label {
   flex: 0 0 auto;
-  width: 32px;
-  color: var(--app-muted);
-  font-size: 11.5px;
+  width: 40px;
+  color: var(--app-text);
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -735,31 +763,47 @@ watch(filteredItems, list => {
   display: flex;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 8px;
   min-width: 0;
 }
 
 .agent-filter-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 25px;
-  padding: 0 9px;
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
+  justify-content: center;
+  gap: 6px;
+  /* 两行共用属性行的列宽，给「全部」和七处间距留出空间。 */
+  width: min(86px, calc((100% - 64px - 7 * 8px) / 7));
+  min-height: 35px;
+  padding: 0 3px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 7px;
   background: var(--app-panel);
-  color: var(--app-text-secondary);
+  color: var(--app-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
 }
 
+.agent-filter-pill:first-child {
+  width: 64px;
+}
+
+.agent-filter-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 50%;
+  background: #202335;
+}
+
 .agent-filter-pill:hover {
-  border-color: var(--app-border-strong);
-  color: var(--app-text);
+  border-color: var(--app-accent);
+  color: var(--app-blue-strong);
 }
 
 .agent-filter-pill.is-active {
@@ -768,10 +812,13 @@ watch(filteredItems, list => {
   color: var(--app-accent-on);
 }
 
-.agent-filter-pill.is-active .agent-attr-dot {
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
+.agent-filter-pill:first-child.is-active {
+  border-color: var(--app-blue-line);
+  background: color-mix(in srgb, var(--app-accent) 12%, var(--app-panel));
+  color: var(--app-blue-strong);
 }
 
+.agent-filter-clear:focus-visible,
 .agent-filter-pill:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: 2px;
@@ -791,110 +838,111 @@ watch(filteredItems, list => {
 .agent-picker-scroll-inner {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-right: 4px;
-  padding-bottom: 4px;
+  gap: 10px;
+  padding: 4px 8px 4px 2px;
 }
 
 .agent-picker-recent {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-bottom: 10px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 4px 4px 0;
   border-bottom: 1px solid var(--app-border);
 }
 
 .agent-picker-section-title {
+  flex: none;
   color: var(--app-muted);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .agent-picker-recent-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 
 .agent-recent-chip {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 3px 10px 3px 5px;
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  background: var(--app-panel-muted);
+  min-height: 32px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--app-text);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .agent-recent-chip:hover {
-  border-color: var(--app-accent);
-  background: var(--app-blue-soft);
+  background: var(--app-radio-card-hover-bg);
 }
 
 .agent-recent-chip.is-selected {
-  border-color: var(--app-accent);
-  background: var(--app-blue-soft);
   color: var(--app-blue-strong);
 }
 
 .agent-recent-chip:focus-visible {
   outline: var(--app-focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .agent-picker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 9px 10px;
 }
 
 .agent-picker-card {
   display: flex;
   flex-direction: column;
+  align-items: center;
   min-width: 0;
   padding: 0;
-  overflow: hidden;
-  border: 1.5px solid var(--app-border);
+  border: 0;
   border-radius: 10px;
-  background: var(--app-panel);
+  background: transparent;
   color: var(--app-text);
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
-  transition: border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
 }
 
-.agent-picker-card:hover,
-.agent-picker-card.is-active {
-  border-color: var(--app-accent);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+.agent-picker-card:is(:hover, .is-active) .agent-picker-card-media {
+  box-shadow: 0 0 0 2px var(--app-blue-line), var(--app-shadow-sm);
 }
 
-.agent-picker-card.is-selected {
-  border-color: var(--app-accent);
-  background: color-mix(in srgb, var(--app-accent) 7%, var(--app-panel));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-accent) 45%, transparent);
+.agent-picker-card.is-selected .agent-picker-card-media {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.agent-picker-card:is(:hover, .is-active, .is-selected) .agent-select-name {
+  color: var(--app-blue-strong);
 }
 
 .agent-picker-card:focus-visible {
   outline: var(--app-focus-ring);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
 .agent-picker-card-media {
   position: relative;
-  width: 100%;
-  aspect-ratio: 1 / 0.86;
+  width: min(104px, calc(100% - 8px));
+  aspect-ratio: 1 / 1;
   overflow: hidden;
-  background: var(--app-hero-frame);
+  border-radius: 10px;
+  background: #202020;
+  transition: box-shadow 0.14s ease;
 }
 
 .agent-picker-card-media img {
@@ -902,7 +950,7 @@ watch(filteredItems, list => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 14%;
+  object-position: center;
 }
 
 .agent-picker-card-badge {
@@ -936,18 +984,21 @@ watch(filteredItems, list => {
 .agent-picker-card-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  width: 100%;
   min-width: 0;
-  padding: 6px 8px 7px;
+  padding-top: 5px;
 }
 
 .agent-picker-card-copy .agent-select-name {
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 19px;
   font-weight: 750;
 }
 
 .agent-picker-card-copy .agent-select-meta {
-  font-size: 11px;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 17px;
 }
 
 .agent-picker-card-meta-text {
@@ -975,31 +1026,148 @@ watch(filteredItems, list => {
   margin: 0;
 }
 
-@container ui-layout (max-width: 560px) {
-  .agent-picker-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@container ui-layout (max-width: 660px) {
+  .agent-picker-filters {
+    padding: 7px 6px;
     gap: 6px;
   }
 
-  .agent-picker-filter-row {
-    align-items: flex-start;
+  .agent-picker-filter-label {
+    display: none;
   }
 
-  .agent-picker-filter-label {
-    padding-top: 4px;
+  .agent-picker-filter-pills {
+    gap: 4px;
+  }
+
+  .agent-filter-pill,
+  .agent-filter-pill:first-child {
+    flex: 1 1 34px;
+    min-height: 39px;
+    width: auto;
+    padding: 1px 0;
+    gap: 3px;
+    font-size: 12px;
+  }
+
+  .agent-filter-icon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .agent-picker-attributes .agent-filter-pill,
+  .agent-picker-filter-pills:has(> :nth-child(7)) .agent-filter-pill {
+    flex-basis: 28px;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 48px;
   }
 }
 
-@container ui-layout (max-width: 360px) {
+@container ui-layout (max-width: 500px) {
+  .agent-picker-search-row,
+  .agent-picker-recent {
+    gap: 8px;
+  }
+
+  .agent-picker-search,
+  .agent-picker-imported-toggle,
+  .agent-picker-section-title,
+  .agent-recent-chip {
+    font-size: 12px;
+  }
+
+  .agent-picker-recent-row,
+  .agent-recent-chip {
+    gap: 4px;
+  }
+
+  .agent-picker-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 5px;
+  }
+
+  .agent-picker-card-copy {
+    padding-top: 4px;
+  }
+
+  .agent-picker-card-copy .agent-select-name {
+    font-size: clamp(12px, 3.6cqi, 13px);
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .agent-picker-card-copy .agent-select-meta {
+    font-size: 11px;
+  }
+}
+
+@container ui-layout (max-width: 338px) {
+  .agent-picker-search :deep(.n-input-wrapper) {
+    padding-inline: 6px;
+  }
+
+  .agent-picker-imported-toggle :deep(.n-checkbox__label) {
+    padding-inline: 5px 0;
+  }
+
+  .agent-filter-pill {
+    flex-direction: column;
+    gap: 1px;
+  }
+}
+
+@container ui-layout (max-width: 300px) {
   .agent-picker-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 480px) {
+  .agent-picker-body {
+    gap: 6px;
+  }
+
+  .agent-picker-filters {
+    gap: 4px;
+    padding-block: 4px;
+  }
+
+  .agent-picker-card-media {
+    max-width: 78px;
+  }
+
+  .agent-picker-scroll-inner {
+    gap: 6px;
   }
 }
 </style>
 
 <style>
 .calculation-modal.agent-picker-modal.n-card {
-  height: min(680px, calc(100vh - 32px));
-  height: min(680px, calc(100dvh - 32px));
+  width: min(860px, calc(100vw - 24px));
+  height: min(740px, calc(100vh - 32px));
+  height: min(740px, calc(100dvh - 32px));
+}
+
+@media (max-width: 600px) {
+  .calculation-modal.agent-picker-modal.n-card {
+    width: 100vw;
+  }
+
+  .calculation-modal.agent-picker-modal.n-card > .n-card-header,
+  .calculation-modal.agent-picker-modal.n-card > .n-card-content,
+  .calculation-modal.agent-picker-modal.n-card > .n-card__content {
+    padding-inline: 12px;
+  }
+}
+
+@media (max-height: 480px) {
+  .calculation-modal.agent-picker-modal.n-card > .n-card-header,
+  .calculation-modal.agent-picker-modal.n-card > .n-card-content,
+  .calculation-modal.agent-picker-modal.n-card > .n-card__content {
+    padding-block: 6px;
+  }
 }
 </style>

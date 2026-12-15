@@ -340,9 +340,10 @@ test("event management keeps disorder labels and controls visible", async ({ pag
   await openApp(page)
   await expectProminentConfigButton(page, "open-calculation-config", "配置技能循环与目标", "compact")
   await page.getByTestId("open-calculation-config").click()
-  await chooseNaiveOption(page, "计算方式", "自定义")
-  await page.getByRole("button", { name: "添加异常事件", exact: true }).click()
-  await page.getByTestId("anomaly-settlement-selector").getByText("紊乱结算", { exact: true }).click()
+  await page.getByTestId("calc-mode-custom").click()
+  await page.getByTestId("custom-add-anomaly-btn").click()
+  await page.getByTestId("custom-add-anomaly-disorder").click()
+  await page.locator(".calc-row-edit-trigger").last().click()
 
   const elapsedField = page.locator('[data-layout-field="elapsed-seconds"]')
   await expect(elapsedField).toBeVisible()
@@ -446,7 +447,7 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
   await openApp(page)
   await expect(page.getByTestId("workbench-guide-bar")).toHaveCount(0)
   await expectProminentConfigButton(page, "open-optimizer-config", "计算配置", "compact")
-  await expectProminentConfigButton(page, "open-buff-picker", "配置队友与队友增益", "compact")
+  await expectProminentConfigButton(page, "open-buff-picker", "配置队友与装备增益", "compact")
 
   const buffButton = page.getByTestId("open-buff-picker")
   const calcButton = page.getByTestId("open-calculation-config")
@@ -465,10 +466,10 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
       fontWeight: Number(style.fontWeight),
     }
   })
-  expect(startAppearance.width).toBeGreaterThanOrEqual(116)
-  expect(startAppearance.height).toBeGreaterThanOrEqual(34)
-  expect(startAppearance.borderWidth).toBeGreaterThanOrEqual(2)
-  expect(startAppearance.fontWeight).toBeGreaterThanOrEqual(800)
+  expect(startAppearance.width).toBeGreaterThanOrEqual(136)
+  expect(startAppearance.height).toBeGreaterThanOrEqual(40)
+  expect(startAppearance.borderWidth).toBeGreaterThanOrEqual(1)
+  expect(startAppearance.fontWeight).toBeGreaterThanOrEqual(600)
 
   await optimizerStart.focus()
   await expect(optimizerStart).toBeFocused()
@@ -483,21 +484,17 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
     return {
       transitionDuration: style.transitionDuration,
       transform: style.transform,
-      sweepOpacity: sweepStyle.opacity,
-      sweepTransform: sweepStyle.transform,
-      sweepTransitionDuration: sweepStyle.transitionDuration,
+      sweepContent: sweepStyle.content,
     }
   })
   expect(reducedMotionAppearance.transitionDuration.split(",").every(value => value.trim() === "0s")).toBe(true)
   expect(reducedMotionAppearance.transform).toBe("none")
-  expect(reducedMotionAppearance.sweepOpacity).toBe("0")
-  expect(reducedMotionAppearance.sweepTransform).toBe("none")
-  expect(reducedMotionAppearance.sweepTransitionDuration.split(",").every(value => value.trim() === "0s")).toBe(true)
+  expect(reducedMotionAppearance.sweepContent).toBe("none")
   await page.emulateMedia({ reducedMotion: "no-preference" })
 
   await expectNoBorderOverlay(page, optimizerStart, "开始优化")
   await expectNoBorderOverlay(page, page.getByTestId("open-optimizer-config"), "计算配置")
-  await expectNoBorderOverlay(page, buffButton, "配置队友与队友增益")
+  await expectNoBorderOverlay(page, buffButton, "配置队友与装备增益")
   await expectNoBorderOverlay(page, calcButton, "配置技能循环与目标")
 
   await expectStableLayout(page, "workbench")
@@ -542,12 +539,15 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
   await page.getByRole("button", { name: "取消", exact: true }).click()
 
   await page.getByTestId("open-buff-picker").click()
-  for (const navId of ["team-nav-slot-0", "team-nav-slot-1", "team-nav-wengine", "team-nav-disc4"]) {
-    await page.getByTestId(navId).click()
-    const collapsed = page.locator('.buff-expand-toggle[aria-expanded="false"]')
-    for (let index = await collapsed.count(); index > 0; index -= 1) await collapsed.first().click()
-    if (await page.locator('[data-layout-surface="buff-runtime"]').count()) break
-  }
+  const mobileGearTab = page.getByTestId("team-nav-gear")
+  if (await mobileGearTab.isVisible()) await mobileGearTab.click()
+  // 通过四件套多选下拉勾选带层数控件的团队四件套（山大王），验证右侧全宽参数区与 buff-runtime 稳定无溢出
+  await page.getByTestId("team-disc4-dropdown-trigger").click()
+  await expect(page.getByTestId("team-disc4-dropdown-panel")).toBeVisible()
+  const stackedTile = page.getByTestId("team-disc-tile-king_of_the_summit")
+  await stackedTile.click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("team-disc4-dropdown-panel")).toHaveCount(0)
   expect(await page.locator('[data-layout-surface="buff-runtime"]').count()).toBeGreaterThan(0)
   await expect(page.locator('[data-layout-surface="buff-runtime"]').first()).toBeVisible()
   await expectStableLayout(page, "buff-picker")
@@ -897,11 +897,11 @@ test("character modal uses generous dual-pane scrolling and chains cleanly acros
   await expect(step3Relay).toHaveText("去技能循环 →")
   await step3Relay.click()
 
-  // Step 4: 技能循环与目标，原位展开「调整目标 ▾」并共享草稿保存
+  // Step 4: 技能循环与目标，敌方目标默认常驻展开并共享草稿保存
   const calcSurface = page.locator('[data-layout-surface="calculation-config"]')
   await expect(calcSurface).toBeVisible()
   await expect(calcSurface.getByTestId("calculation-inline-target")).toBeVisible()
-  await calcSurface.getByTestId("calculation-target-toggle").click()
+  await expect(calcSurface.getByTestId("calculation-target-toggle")).toHaveCount(0)
   await expect(calcSurface.getByTestId("calculation-target-editor")).toBeVisible()
   await expectStableLayout(page, "calculation-config")
   await page.getByRole("button", { name: "保存配置", exact: true }).click()

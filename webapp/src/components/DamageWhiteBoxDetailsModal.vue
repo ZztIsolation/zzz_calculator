@@ -602,7 +602,7 @@ function handleListKeydown(event: KeyboardEvent) {
 .damage-detail-row--result {
   margin-top: 4px;
   border-top-color: var(--app-border);
-  background: color-mix(in srgb, var(--app-blue-soft) 55%, var(--app-panel));
+  background: var(--app-accent-surface);
 }
 
 .damage-detail-row--neutral:not(.is-active) {

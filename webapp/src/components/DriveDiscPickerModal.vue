@@ -246,7 +246,7 @@ function renderSetLabel(option: any) {
   const set = option?.set ?? props.driveDiscSets.find(item => item.id === option?.value)
   const name = labelOf(set) || String(option?.label ?? option?.value ?? "未知套装")
   return h("span", { class: "manual-disc-set-select-label" }, [
-    h(ImageAvatar, { src: thumbnailForDriveDiscSet(set), name, size: 20 }),
+    h(ImageAvatar, { src: thumbnailForDriveDiscSet(set), name, size: 22, round: true, bare: true }),
     h("span", { class: "manual-disc-set-select-name", title: name }, name),
   ])
 }
@@ -493,23 +493,25 @@ function clearSlot() {
   width: 100%;
   min-height: 108px;
   padding: 9px 11px;
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-radio-card-border);
   border-radius: 11px;
-  background: var(--app-disc-bg, var(--app-panel));
+  background: var(--app-radio-card-bg);
   color: inherit;
+  box-shadow: var(--app-radio-card-shadow);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .manual-disc-option:hover {
-  border-color: var(--app-blue-line);
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
 }
 
 .manual-disc-option.active {
   border-color: var(--app-blue);
-  background: color-mix(in srgb, var(--app-blue-soft) 62%, var(--app-panel));
-  box-shadow: inset 3px 0 0 var(--app-blue);
+  background: var(--app-radio-card-active-bg);
+  box-shadow: var(--app-radio-card-active-shadow);
 }
 
 .manual-disc-option.conflict {
@@ -539,15 +541,17 @@ function clearSlot() {
 .manual-disc-slot-badge {
   display: inline-grid;
   place-items: center;
-  flex: 0 0 20px;
-  width: 20px;
+  flex: 0 0 22px;
+  width: 22px;
   height: 20px;
+  border: 1px solid var(--app-slot-border, transparent);
   border-radius: 5px;
   background: var(--app-slot-bg);
   color: var(--app-slot-ink);
   font-family: var(--app-font-num);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
+  line-height: 1;
 }
 
 .manual-disc-set-title {
@@ -575,13 +579,14 @@ function clearSlot() {
 }
 
 .manual-disc-vinyl-main img {
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
   object-fit: contain;
-  border: 1px solid var(--app-border);
-  border-radius: 7px;
-  background: var(--app-panel-muted);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.16));
 }
 
 .manual-disc-main-copy {

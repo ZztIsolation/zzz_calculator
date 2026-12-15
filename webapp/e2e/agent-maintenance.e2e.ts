@@ -163,9 +163,9 @@ test("a new Velina build uses the maintained Wind Corrosion default", async ({ p
 
 test("an existing Velina calculation survives reload without a recovery prompt", async ({ page }) => {
   await seedFallback(page)
-  await expect(page.locator(".workbench-calculation-section")).toContainText("最大化单个技能伤害")
+  await expect(page.locator(".workbench-calculation-section")).toContainText("单个技能伤害")
   await expect(page.locator(".velina-default-restore")).toHaveCount(0)
   await page.reload()
-  await expect(page.locator(".workbench-calculation-section")).toContainText("最大化单个技能伤害")
+  await expect(page.locator(".workbench-calculation-section")).toContainText("单个技能伤害")
   await expect(page.locator(".velina-default-restore")).toHaveCount(0)
 })

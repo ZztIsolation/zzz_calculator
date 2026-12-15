@@ -31,10 +31,41 @@ export function driveDiscAdditionalRollText(stat: unknown, value: unknown, meta?
   return additionalRolls && additionalRolls > 0 ? `+${additionalRolls}` : ""
 }
 
+export interface EffectiveSubstatBreakdownItem {
+  stat: string
+  label: string
+  rolls: number
+}
+
 export interface EffectiveDriveDiscSubstatCounts {
   total: number
   withoutPenFlat: number
   includesPenFlat: boolean
+  breakdown?: EffectiveSubstatBreakdownItem[]
+}
+
+const COMPACT_SUBSTAT_LABELS: Record<string, string> = {
+  critRate: "暴率",
+  critDmg: "暴伤",
+  atkPct: "攻击%",
+  atkFlat: "固定攻",
+  defPct: "防御%",
+  defFlat: "固定防",
+  hpPct: "生命%",
+  hpFlat: "固定生",
+  anomalyProficiency: "精通",
+  penFlat: "穿透",
+}
+
+function compactSubstatLabel(stat: string, meta?: any): string {
+  if (COMPACT_SUBSTAT_LABELS[stat]) return COMPACT_SUBSTAT_LABELS[stat]
+  const fromMeta = meta?.statLabels?.[stat]
+  if (typeof fromMeta === "string" && fromMeta.trim()) return fromMeta.trim()
+  if (fromMeta && typeof fromMeta === "object") {
+    const localized = String(fromMeta.zhCN ?? fromMeta.en ?? "").trim()
+    if (localized) return localized
+  }
+  return stat
 }
 
 function effectiveSubstatRollCount(subStat: any, meta?: any, rarity: unknown = "S"): number {
@@ -58,20 +89,22 @@ export function countEffectiveDriveDiscSubstats(
   importantSubStats: unknown[] = [],
   meta?: any,
 ): EffectiveDriveDiscSubstatCounts {
-  const important = new Set(
-    (Array.isArray(importantSubStats) ? importantSubStats : [])
-      .map(stat => String(stat ?? "").trim())
-      .filter(Boolean),
-  )
+  const importantOrder = (Array.isArray(importantSubStats) ? importantSubStats : [])
+    .map(stat => String(stat ?? "").trim())
+    .filter(Boolean)
+  const important = new Set(importantOrder)
   const includesPenFlat = important.has("penFlat")
   let withoutPenFlat = 0
   let penFlat = 0
+  const rollsByStat = new Map<string, number>()
 
   for (const disc of Array.isArray(driveDiscs) ? driveDiscs : []) {
     for (const subStat of Array.isArray(disc?.subStats) ? disc.subStats : []) {
       const stat = String(subStat?.stat ?? "").trim()
       if (!important.has(stat)) continue
       const rolls = effectiveSubstatRollCount(subStat, meta, disc?.rarity)
+      if (rolls <= 0) continue
+      rollsByStat.set(stat, (rollsByStat.get(stat) ?? 0) + rolls)
       if (stat === "penFlat") {
         penFlat += rolls
       } else {
@@ -80,10 +113,29 @@ export function countEffectiveDriveDiscSubstats(
     }
   }
 
+  const orderedStats = [
+    ...importantOrder.filter(stat => stat !== "penFlat"),
+    ...(includesPenFlat ? ["penFlat"] : []),
+  ]
+  const seen = new Set<string>()
+  const breakdown: EffectiveSubstatBreakdownItem[] = []
+  for (const stat of orderedStats) {
+    if (seen.has(stat)) continue
+    seen.add(stat)
+    const rolls = rollsByStat.get(stat) ?? 0
+    if (rolls <= 0) continue
+    breakdown.push({
+      stat,
+      label: compactSubstatLabel(stat, meta),
+      rolls,
+    })
+  }
+
   return {
     total: withoutPenFlat + penFlat,
     withoutPenFlat,
     includesPenFlat,
+    breakdown,
   }
 }
 

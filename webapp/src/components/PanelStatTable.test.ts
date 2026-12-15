@@ -137,4 +137,28 @@ describe("PanelStatTable", () => {
     })
     expect(fallback.findAll("tbody tr").length).toBeGreaterThan(3)
   })
+
+  it("includes the character's elemental damage bonus in the bottom damage row and only emphasizes changed in-combat values", () => {
+    const wrapper = mount(PanelStatTable, {
+      props: {
+        panel: { ...panel, fireDmg: 0.3, dmgBonus: 0 },
+        inCombatPanel: { ...panel, atk: 2749, fireDmg: 0.3, dmgBonus: 1.278 },
+        damageElement: "fire",
+      },
+    })
+
+    const rows = wrapper.findAll("tbody tr")
+    const dmgRow = rows.find(item => item.find("th").text() === "火伤/通用增伤")
+    expect(dmgRow).toBeTruthy()
+    expect(dmgRow!.findAll("td").map(cell => cell.text())).toEqual(["30%", "157.8%"])
+    expect(dmgRow!.find(".panel-stat-in").classes()).toContain("is-changed")
+
+    // 未变化的局内数值（如生命值、暴击率）不加 is-changed，避免无差别加粗稀释有效 Buff
+    const hpRow = rows.find(item => item.find("th").text() === "生命值")!
+    expect(hpRow.find(".panel-stat-in").classes()).not.toContain("is-changed")
+    const atkRow = rows.find(item => item.find("th").text() === "攻击力")!
+    expect(atkRow.find(".panel-stat-in").classes()).toContain("is-changed")
+    // 11 行常规全量面板启用行距对齐类，与 12 行（贯穿/锋御）面板齐平
+    expect(wrapper.get("table").classes()).toContain("is-eleven-rows")
+  })
 })

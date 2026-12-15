@@ -46,9 +46,10 @@ describe("DamageSummaryBar", () => {
     expect(wrapper.text()).not.toContain("即时刷新")
   })
 
-  it("does not render a blocked Luminescence score as zero", () => {
+  it("does not render a blocked Luminescence score as zero and avoids duplicating the status label", async () => {
     const wrapper = mount(DamageSummaryBar, {
       props: {
+        canConfigureBlocked: true,
         result: {
           damage: {
             objectiveKind: "luminescenceTeamScore",
@@ -64,6 +65,9 @@ describe("DamageSummaryBar", () => {
 
     expect(wrapper.text()).toContain("参数待确认")
     expect(wrapper.text()).not.toContain("0.00")
+    expect(wrapper.find(".summary-chip-row").exists()).toBe(false)
+    await wrapper.get("[data-testid='summary-configure-luminescence']").trigger("click")
+    expect(wrapper.emitted("configureBlocked")).toHaveLength(1)
   })
 
   it("shows a placeholder instead of zero before the first result", () => {

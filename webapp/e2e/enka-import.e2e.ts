@@ -471,7 +471,7 @@ test("five-agent import requires preview, persists both configs, and can undo", 
 
   await page.goto("/")
   await page.locator(".drive-disc-source-options").getByRole("radio", { name: "已有套装", exact: true }).click()
-  const loadoutSelect = page.locator(".drive-disc-mode-control .n-select")
+  const loadoutSelect = page.locator('[data-testid="disc-mode-control-slot"] .n-select')
   await loadoutSelect.click()
   const openLoadoutOptions = page.locator(".n-base-select-option")
   await expect(openLoadoutOptions.filter({ hasText: showcaseLoadoutName })).toBeVisible()

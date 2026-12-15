@@ -53,7 +53,7 @@ for(const mastery of [154,155,155.5,200,254.9,255,256]) {
 }
 const normal=critAt(200),out=normal.outOfCombat.panel,panel=normal.inCombat.panel
 // Independent damage oracle: fixed skill multiplier; do NOT multiply the burn unit .5 again.
-const expected=panel.atk*4.45*(794/(794+953))*1.5*(panel.anomalyProficiency/100)*2*(1+.615*.8)
+const expected=panel.atk*4.45*(794/(794+952.8))*1.5*(panel.anomalyProficiency/100)*2*(1+.615*.8)
 approx(normal.damage.finalDamage,expected,'independent Abloom damage')
 const combatOnly=critAt(200,'F',{combatBuffs:{manualStats:[{stat:'anomalyMasteryFlat',value:100}]}})
 approx(combatOnly.damage.multipliers.anomalyCritRate,.615,'combat mastery excluded')

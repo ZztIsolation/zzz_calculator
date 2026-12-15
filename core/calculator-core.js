@@ -471,7 +471,7 @@ const DAMAGE_TARGET_PRESETS = [
             zhCN: "低防怪如太初梦魇",
             en: "Low DEF Enemy such as Taichu Nightmare",
         },
-        defense: 476,
+        defense: 476.4,
     },
     {
         id: "normal-boss",
@@ -479,7 +479,7 @@ const DAMAGE_TARGET_PRESETS = [
             zhCN: "正常boss",
             en: "Normal Boss",
         },
-        defense: 953,
+        defense: 952.8,
     },
 ]
 
@@ -3317,14 +3317,14 @@ function resolveDamageSkillRef(catalog, agent, skillRef = null, options = {}) {
 function normalizeDamageTarget(input = {}, damageElement) {
     const targetInput = input.target ?? {}
     const preset = damageTargetPreset(targetInput.presetId ?? DEFAULT_DAMAGE_TARGET_PRESET_ID)
-    const defense = Number(targetInput.defense ?? preset?.defense ?? 953)
+    const defense = Number(targetInput.defense ?? preset?.defense ?? 952.8)
     const levelCoefficient = DEFAULT_DAMAGE_LEVEL_COEFFICIENT
     const stunMultiplierPercent = normalizeStunMultiplierPercent(targetInput)
     const stunMultiplier = stunMultiplierPercent / 100
 
     return {
         presetId: targetInput.presetId ?? preset?.id ?? DEFAULT_DAMAGE_TARGET_PRESET_ID,
-        defense: Number.isFinite(defense) ? Math.max(0, defense) : Number(preset?.defense ?? 953),
+        defense: Number.isFinite(defense) ? Math.max(0, defense) : Number(preset?.defense ?? 952.8),
         levelCoefficient,
         resistanceByElement: normalizeResistanceByElement(targetInput, damageElement),
         stunMultiplier,

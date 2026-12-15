@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import { Layers, ListFilter } from "lucide-vue-next"
+import { damageElementForAgent } from "@core/shared-combat.js"
 import DamageSummaryBar from "@/components/DamageSummaryBar.vue"
 import DamageWhiteBox from "@/components/DamageWhiteBox.vue"
 import PanelStatTable from "@/components/PanelStatTable.vue"
@@ -15,16 +16,29 @@ const props = defineProps<{
   selectedSkillCatalog: any
 }>()
 
+const emit = defineEmits<{
+  openLuminescence: []
+}>()
+
 const buildStore = useBuildStore()
 const catalogStore = useCatalogStore()
 const focusImportantStats = ref(false)
 const hasImportantStats = computed(() =>
   Array.isArray(props.selectedAgent?.importantPanelStats) && props.selectedAgent.importantPanelStats.length > 0,
 )
+const activeDamageElement = computed(() => (
+  props.selectedAgent ? damageElementForAgent(props.selectedAgent) : null
+))
 </script>
 
 <template>
-  <aside class="workbench-right">
+  <aside
+    class="workbench-right"
+    :class="{
+      'is-panel-focused': focusImportantStats,
+      'is-luminescence': isLuminescenceScore,
+    }"
+  >
     <div class="workbench-right-sticky workbench-column">
       <div class="workbench-card workbench-result-top-card">
         <DamageSummaryBar
@@ -33,6 +47,8 @@ const hasImportantStats = computed(() =>
           :error="buildStore.error"
           :loading="catalogStore.loading"
           :context-key="summaryContextKey"
+          :can-configure-blocked="isLuminescenceScore"
+          @configure-blocked="emit('openLuminescence')"
         />
         <section class="workbench-section damage-panel-card">
           <div class="damage-panel-bar">
@@ -55,6 +71,7 @@ const hasImportantStats = computed(() =>
               :in-combat-panel="buildStore.result?.inCombat?.panel"
               :meta="catalogStore.meta"
               :include-sheer-force="selectedAgent?.specialty === 'rupture'"
+              :damage-element="activeDamageElement"
               :important-stats="selectedAgent?.importantPanelStats"
               :focus-important-only="focusImportantStats"
             />
@@ -89,9 +106,24 @@ const hasImportantStats = computed(() =>
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* 桌面常态贴齐中栏高度，避免不同角色因面板行数或白盒对照有无产生高达 110px 的高低落差 */
+  align-self: stretch;
+}
+
+/* 蕾米埃尔·丹左栏多一行队伍参数（高度超出中栏约 60px），右栏锚齐中栏高度而非硬拉到左栏高度 */
+.workbench-right.is-luminescence:not(.is-panel-focused) {
+  align-self: start;
+  min-height: calc(701px + 6.55 * var(--wb-breath, 0px));
+}
+
+/* 开启“只看重点”后面板大幅收窄，自动退出拉伸以防白盒下出现大片空白 */
+.workbench-right.is-panel-focused {
+  align-self: start;
+  min-height: 0;
 }
 
 .workbench-right-sticky {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: calc(10px + 0.25 * var(--wb-breath, 0px));
@@ -103,10 +135,13 @@ const hasImportantStats = computed(() =>
 }
 
 .workbench-whitebox-section {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .workbench-whitebox-body {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
 }
@@ -167,14 +202,14 @@ const hasImportantStats = computed(() =>
 }
 
 .panel-focus-toggle:hover {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
   color: var(--app-blue-strong);
 }
 
 .panel-focus-toggle[aria-pressed="true"] {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
   color: var(--app-blue-strong);
 }
 
@@ -205,7 +240,7 @@ const hasImportantStats = computed(() =>
 }
 
 .workbench-whitebox-body {
-  padding: 2px 12px 10px;
+  padding: 2px 12px 8px;
 }
 
 .workbench-right :deep(.summary-bar) {
@@ -216,6 +251,12 @@ const hasImportantStats = computed(() =>
 }
 
 @media (max-width: 1280px) {
+  .workbench-right,
+  .workbench-right.is-luminescence:not(.is-panel-focused) {
+    align-self: auto;
+    min-height: 0;
+  }
+
   .workbench-right-sticky {
     position: static;
   }
