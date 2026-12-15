@@ -166,17 +166,17 @@ const isExtendedFullPanel = computed(() => !props.focusImportantOnly && visibleK
 
 .data-table tbody th,
 .data-table tbody td {
-  padding: calc(1.5px + 0.09375 * var(--wb-breath, 0px)) 8px;
+  padding: calc(1.5px + 0.055 * var(--wb-breath, 0px)) 8px;
   border-bottom: 1px solid var(--app-border);
-  line-height: calc(16px + 0.0625 * var(--wb-breath, 0px));
+  line-height: calc(16px + 0.045 * var(--wb-breath, 0px));
 }
 
 /* 13 行（贯穿/锋御）全量面板微收行距，与常规 12 行全量面板齐平，保持矮屏紧凑预算且切角色时白盒顶边 0 跳动 */
 .data-table.is-extended-rows tbody th,
 .data-table.is-extended-rows tbody td {
-  padding-top: calc(1px + 0.08 * var(--wb-breath, 0px));
-  padding-bottom: calc(1px + 0.08 * var(--wb-breath, 0px));
-  line-height: calc(15.5px + 0.0625 * var(--wb-breath, 0px));
+  padding-top: calc(1px + 0.045 * var(--wb-breath, 0px));
+  padding-bottom: calc(1px + 0.045 * var(--wb-breath, 0px));
+  line-height: calc(15.5px + 0.04 * var(--wb-breath, 0px));
 }
 
 @media (min-height: 860px) {

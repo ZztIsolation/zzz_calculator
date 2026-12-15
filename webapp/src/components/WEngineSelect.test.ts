@@ -1,6 +1,5 @@
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from "@vue/test-utils"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { nextTick } from "vue"
 import WEngineSelect from "@/components/WEngineSelect.vue"
 
 function engine(id: string, rarity: string, specialty?: string, relatedAgentId?: string) {
@@ -24,10 +23,12 @@ let wrapper: VueWrapper | undefined
 beforeAll(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value() {} })
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value() {} })
 })
 afterAll(() => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(HTMLElement.prototype, "scrollTo")
+  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView")
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -43,20 +44,21 @@ function mountSelect(value = "recommended", available = items) {
   return wrapper
 }
 async function openMenu() {
-  await wrapper!.get(".n-base-selection").trigger("click")
+  await wrapper!.get('[data-testid="w-engine-select-trigger"]').trigger("click")
   await flushPromises()
   return new DOMWrapper(document.body).get(".w-engine-select-menu")
 }
 const leafIds = (menu: DOMWrapper<Element>) => menu.findAll("[data-engine-id]").map(leaf => leaf.attributes("data-engine-id"))
 
 describe("WEngineSelect", () => {
-  it("opens the selected category, sorts recommended A before S, and preserves ties without duplicates", async () => {
+  it("opens the selected category with official specialty icons, sorts recommended A before S, and preserves ties without duplicates", async () => {
     const selected = mountSelect()
     expect(selected.get(".w-engine-select-display img").attributes("src")).toBe("/recommended.png")
     expect(selected.get(".w-engine-select-display").text()).toContain("异常 / A级")
     const menu = await openMenu()
     expect(menu.findAll("[data-engine-category]").map(category => category.text()))
       .toEqual(["异常", "强攻", "击破", "锋御", "future", "其他"])
+    expect(menu.get('[data-engine-category="anomaly"] img').attributes("src")).toBe("/assets/agent-filters/anomaly.png")
     expect(leafIds(menu)).toEqual(["recommended", "s1", "s2", "a", "b", "unknown"])
     expect(menu.findAll(".w-engine-select-recommended")).toHaveLength(1)
     expect(selected.emitted("update:value")).toBeUndefined()
@@ -69,20 +71,20 @@ describe("WEngineSelect", () => {
     expect(selected.emitted("update:value")).toBeUndefined()
   })
 
-  it("supports hover and touch-style category clicks without changing equipment, and selects only leaves", async () => {
+  it("switches categories via click without changing equipment, supports viewing all, and selects only leaves", async () => {
     const selected = mountSelect()
     const menu = await openMenu()
     const categories = menu.findAll("[data-engine-category]")
-    await categories.find(category => category.text() === "强攻")!.trigger("mouseenter")
-    // mouseenter does not bubble: dispatch on the native category row.
-    await new DOMWrapper(categories.find(category => category.text() === "强攻")!.element.closest(".n-cascader-option")!).trigger("mouseenter")
+    await categories.find(category => category.text() === "强攻")!.trigger("click")
     expect(leafIds(menu)).toEqual(["attack-b"])
     await categories.find(category => category.text() === "击破")!.trigger("click")
     expect(leafIds(menu)).toEqual(["stun"])
+    await menu.get('[data-testid="w-engine-category-all"]').trigger("click")
+    expect(leafIds(menu)).toContain("recommended")
+    expect(leafIds(menu)).toContain("attack-b")
     expect(selected.emitted("update:value")).toBeUndefined()
     await menu.get('[data-engine-id="stun"]').trigger("click")
     expect(selected.emitted("update:value")).toEqual([["stun"]])
-    expect(selected.find(".n-base-clear__clear").exists()).toBe(false)
   })
 
   it("keeps a saved cross-specialty engine visible and reopens its category", async () => {
@@ -107,16 +109,10 @@ describe("WEngineSelect", () => {
 
   it("searches all categories in sorted order with existing metadata fields and selects with the keyboard", async () => {
     const selected = mountSelect()
-    await openMenu()
-    const input = selected.get("input")
+    const menu = await openMenu()
+    const input = menu.get('[data-testid="w-engine-picker-search"]')
     await input.setValue("音擎")
     await flushPromises()
-    const list = selected.findComponent({ name: "VirtualList" })
-    ;(list.vm as unknown as { handleListResize: (entry: unknown) => void }).handleListResize({
-      target: list.element, contentRect: { width: 360, height: 600 },
-    })
-    await nextTick()
-    const menu = new DOMWrapper(document.body).get(".w-engine-select-search-menu")
     const names = menu.findAll(".n-base-select-option__content").map(option => option.text())
     expect(names[0]).toContain("音擎recommended")
     expect(names[1]).toContain("音擎s1")
@@ -132,8 +128,8 @@ describe("WEngineSelect", () => {
 
   it("closes with Escape, handles no matches, and never selects a category with Enter", async () => {
     const selected = mountSelect("")
-    await openMenu()
-    const input = selected.get("input")
+    const menu = await openMenu()
+    const input = menu.get('[data-testid="w-engine-picker-search"]')
     await input.trigger("keydown", { key: "Enter", code: "Enter" })
     expect(selected.emitted("update:value")).toBeUndefined()
     await input.setValue("does-not-exist")

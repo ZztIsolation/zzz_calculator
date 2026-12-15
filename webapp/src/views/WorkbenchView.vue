@@ -3026,6 +3026,7 @@ function formatPercentValue(value: any) {
     :sets="optimizerSetChoices"
     :initial-ids="fourPieceSetModalInitialIds"
     :committed-ids="optimizerStore.fourPieceSetIds"
+    :describe="twoPieceSetEffectText"
     require-selection
     empty-summary="至少选择一套 4 件套"
     :selected-summary="count => `已选择 ${count} 套`"

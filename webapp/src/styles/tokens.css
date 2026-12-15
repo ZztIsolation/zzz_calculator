@@ -646,7 +646,7 @@ textarea {
 /* 仅工作台放宽至 1580px（左 360 / 中 780 / 右 416），其他单列/列表页保持 1480px */
 .app-main.app-main--workbench {
   width: min(1580px, calc(100% - 32px));
-  padding: 10px 0 14px;
+  padding: 10px 0 10px;
 }
 
 @media (max-width: 1380px) {

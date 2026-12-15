@@ -3,7 +3,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NButton, NCheckbox, NInput, NScrollbar } from "naive-ui"
 import { Search } from "lucide-vue-next"
 import ImageAvatar from "@/components/ImageAvatar.vue"
-import { attributeLabel, specialtyLabel } from "@/utils/format"
+import {
+  agentSearchHaystack,
+  attributeDotColor,
+  buildAttributeFilterOptions,
+  buildSpecialtyFilterOptions,
+  canonicalFilterAttribute,
+  TEAMMATE_SPECIALTY_ORDER,
+} from "@/utils/agentTaxonomy"
+import { specialtyLabel } from "@/utils/format"
 
 export type TeammatePickerOption = {
   value: string
@@ -13,58 +21,6 @@ export type TeammatePickerOption = {
   avatar?: string
   importStatus?: "imported" | "missing" | "partial"
   aliases?: string[]
-}
-
-const TEAMMATE_SEARCH_ALIASES: Record<string, string> = {
-  roxy: "luokexi lkx 洛克茜",
-  qianxia: "qianxia qx 千夏",
-  liuyin: "liuyin ly 琉音",
-  zhao: "zhao z 照",
-  nangongyu: "nangongyu ngy 南宫羽",
-  youye: "fuboyouye youye fbyy yy 浮波柚叶 柚叶",
-  yaojiayin: "yaojiayin yjy astra 耀嘉音 嘉音",
-  rina: "lina ln 丽娜",
-  koleda: "keleida kld 珂蕾妲",
-  lucy: "luxi lx 露西",
-  nicole: "nike nk 妮可",
-  soukaku: "cangjiao cj 苍角",
-  tsukishiro_yanagi: "yuechengliu ycl liu 月城柳 柳",
-  burnice_white: "bonisi bns 柏妮思",
-  lighter: "laite lt 莱特",
-  lycaon: "fenglaikaen laikaen lke 莱卡恩 狼哥",
-  qingyi: "qingyi qy 青衣",
-  trigger: "banji bj 扳机",
-  juhufu: "jufufu jff 橘福福",
-  caesar_king: "kaisa ks 凯撒",
-  xixifu: "xixifu xxf 希希芙",
-  orphie_magusa: "aofeisi guihuo afs gh 奥菲丝 鬼火",
-  seed: "xide xd 席德",
-  lucia_elowen: "luxiya lxy 卢西娅",
-  pan_yinhu: "panyinhu pyh 潘引壶",
-  jane_doe: "jiandu jd jian 简 简杜",
-  norma_hollowell: "nuomu nm 诺姆",
-  remielle_dan: "leimierdan lmed dan 蕾米埃尔",
-  velina: "weilinna wln 维琳娜",
-  fioni: "feiouni fon 菲欧妮",
-  vivian: "weiweian wwa 薇薇安",
-  claret: "kelalei kll 克拉蕾",
-  sunbringer: "wanzhou wz 挽昼",
-  robin: "zhigengniao zgn 知更鸟",
-  promeia: "puluomiya plmy 普罗米娅",
-}
-
-const SPECIALTY_ORDER = ["support", "stun", "defense", "anomaly", "attack", "rupture", "armorer"]
-const ATTRIBUTE_COLORS: Record<string, string> = {
-  fire: "#f97316",
-  ice: "#38bdf8",
-  frost: "#60a5fa",
-  electric: "#eab308",
-  ether: "#c084fc",
-  physical: "#94a3b8",
-  wind: "#34d399",
-  honed_edge: "#fb7185",
-  xuanmo: "#a78bfa",
-  lumiflux: "#facc15",
 }
 
 const props = withDefaults(defineProps<{
@@ -87,6 +43,7 @@ const emit = defineEmits<{
 }>()
 
 const query = ref("")
+const selectedAttribute = ref("all")
 const selectedSpecialty = ref("all")
 const importedOnly = ref(false)
 const activeIndex = ref(-1)
@@ -97,47 +54,41 @@ const hasAnyImported = computed(() =>
   props.hasImportHistory || props.options.some(option => option.importStatus === "imported"),
 )
 
-const specialtyOptions = computed(() => {
-  const present = new Set<string>()
-  for (const option of props.options) {
-    const spec = String(option.specialty ?? "").trim()
-    if (spec) present.add(spec)
-  }
-  const ordered = [
-    ...SPECIALTY_ORDER.filter(spec => present.has(spec)),
-    ...[...present].filter(spec => !SPECIALTY_ORDER.includes(spec)),
-  ]
-  return ordered.map(value => ({ value, label: specialtyLabel(value) || value }))
-})
+const attributeOptions = computed(() =>
+  buildAttributeFilterOptions(props.options.map(option => option.attribute)),
+)
 
-function searchHaystack(option: TeammatePickerOption): string {
-  const alias = TEAMMATE_SEARCH_ALIASES[option.value] ?? ""
-  const extra = (option.aliases ?? []).join(" ")
-  const spec = option.specialty ? specialtyLabel(option.specialty) : ""
-  const attr = option.attribute ? attributeLabel(option.attribute) : ""
-  return `${option.label} ${option.value} ${spec} ${attr} ${alias} ${extra}`.toLocaleLowerCase()
-}
+const specialtyOptions = computed(() =>
+  buildSpecialtyFilterOptions(props.options.map(option => option.specialty), TEAMMATE_SPECIALTY_ORDER),
+)
+
+const hasActiveFilters = computed(() =>
+  Boolean(query.value.trim())
+  || selectedAttribute.value !== "all"
+  || selectedSpecialty.value !== "all"
+  || importedOnly.value,
+)
 
 const filteredOptions = computed(() => {
   const needle = query.value.trim().toLocaleLowerCase()
   const tokens = needle ? needle.split(/\s+/u).filter(Boolean) : []
   return props.options.filter(option => {
     if (importedOnly.value && option.importStatus !== "imported") return false
+    if (selectedAttribute.value !== "all" && canonicalFilterAttribute(option.attribute) !== selectedAttribute.value) {
+      return false
+    }
     if (selectedSpecialty.value !== "all" && String(option.specialty ?? "").trim() !== selectedSpecialty.value) {
       return false
     }
     if (!tokens.length) return true
-    const haystack = searchHaystack(option)
+    const haystack = agentSearchHaystack(option)
     return tokens.every(token => haystack.includes(token))
   })
 })
 
-function dotColor(option: TeammatePickerOption): string {
-  return ATTRIBUTE_COLORS[String(option.attribute ?? "").trim()] ?? "var(--app-muted)"
-}
-
 function clearFilters() {
   query.value = ""
+  selectedAttribute.value = "all"
   selectedSpecialty.value = "all"
   importedOnly.value = false
 }
@@ -213,10 +164,19 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 watch(() => props.slotIndex, () => {
-  query.value = ""
-  selectedSpecialty.value = "all"
-  importedOnly.value = false
+  clearFilters()
   activeIndex.value = -1
+})
+
+watch([selectedAttribute, selectedSpecialty, importedOnly], () => {
+  if (attributeOptions.value.length && selectedAttribute.value !== "all"
+    && !attributeOptions.value.some(item => item.value === selectedAttribute.value)) {
+    selectedAttribute.value = "all"
+  }
+  if (specialtyOptions.value.length && selectedSpecialty.value !== "all"
+    && !specialtyOptions.value.some(item => item.value === selectedSpecialty.value)) {
+    selectedSpecialty.value = "all"
+  }
 })
 
 watch(filteredOptions, list => {
@@ -242,14 +202,23 @@ defineExpose({ focusSearch })
         <h3 class="ta-pane-title">
           {{ currentTeammateId ? `更换队友 ${slotIndex + 1} · 当前 ${currentTeammateName || currentTeammateId}` : `选择队友 ${slotIndex + 1}` }}
         </h3>
-        <span class="ta-pill">可选 {{ filteredOptions.length }} 名</span>
+        <span class="ta-pill num">可选 {{ filteredOptions.length }} 名</span>
       </div>
-      <NButton
-        v-if="currentTeammateId || canCancel"
-        size="tiny"
-        data-testid="teammate-picker-back"
-        @click="emit('cancel')"
-      >{{ currentTeammateId ? '返回增益' : '暂不选择' }}</NButton>
+      <div class="ta-pane-actions">
+        <NButton
+          v-if="hasActiveFilters"
+          size="tiny"
+          quaternary
+          data-testid="teammate-picker-reset"
+          @click="clearFilters"
+        >清空筛选</NButton>
+        <NButton
+          v-if="currentTeammateId || canCancel"
+          size="tiny"
+          data-testid="teammate-picker-back"
+          @click="emit('cancel')"
+        >{{ currentTeammateId ? '返回增益' : '暂不选择' }}</NButton>
+      </div>
     </header>
 
     <div class="ta-picker-toolbar">
@@ -273,6 +242,30 @@ defineExpose({ focusSearch })
           data-testid="teammate-picker-imported-only"
         >仅已导入</NCheckbox>
       </div>
+
+      <div v-if="attributeOptions.length > 1" class="ta-chip-row" role="group" aria-label="按属性筛选队友">
+        <button
+          type="button"
+          class="ta-chip"
+          :class="{ 'is-active': selectedAttribute === 'all' }"
+          :aria-pressed="selectedAttribute === 'all'"
+          @click="selectedAttribute = 'all'"
+        >全部属性</button>
+        <button
+          v-for="attr in attributeOptions"
+          :key="attr.value"
+          type="button"
+          class="ta-chip"
+          :class="{ 'is-active': selectedAttribute === attr.value }"
+          :aria-pressed="selectedAttribute === attr.value"
+          :data-picker-attr="attr.value"
+          @click="selectedAttribute = attr.value"
+        >
+          <img v-if="attr.icon" :src="attr.icon" alt="" class="ta-chip-icon" loading="lazy" decoding="async">
+          <span>{{ attr.label }}</span>
+        </button>
+      </div>
+
       <div v-if="specialtyOptions.length > 1" class="ta-chip-row" role="group" aria-label="按特性筛选队友">
         <button
           type="button"
@@ -280,7 +273,7 @@ defineExpose({ focusSearch })
           :class="{ 'is-active': selectedSpecialty === 'all' }"
           :aria-pressed="selectedSpecialty === 'all'"
           @click="selectedSpecialty = 'all'"
-        >全部</button>
+        >全部特性</button>
         <button
           v-for="spec in specialtyOptions"
           :key="spec.value"
@@ -290,7 +283,10 @@ defineExpose({ focusSearch })
           :aria-pressed="selectedSpecialty === spec.value"
           :data-picker-spec="spec.value"
           @click="selectedSpecialty = spec.value"
-        >{{ spec.label }}</button>
+        >
+          <img v-if="spec.icon" :src="spec.icon" alt="" class="ta-chip-icon" loading="lazy" decoding="async">
+          <span>{{ spec.label }}</span>
+        </button>
       </div>
     </div>
 
@@ -316,7 +312,7 @@ defineExpose({ focusSearch })
           <ImageAvatar :src="option.avatar" :name="option.label" :size="48" round />
           <span class="ta-agent-card-name" :title="option.label">{{ option.label }}</span>
           <span class="ta-agent-card-meta">
-            <span class="ta-attr-dot" :style="{ backgroundColor: dotColor(option) }" aria-hidden="true" />
+            <span class="ta-attr-dot" :style="{ backgroundColor: attributeDotColor(option) }" aria-hidden="true" />
             <span>{{ option.specialty ? specialtyLabel(option.specialty) : "其他" }}</span>
           </span>
         </button>
@@ -352,7 +348,8 @@ defineExpose({ focusSearch })
   background: var(--app-panel);
 }
 
-.ta-pane-title-group {
+.ta-pane-title-group,
+.ta-pane-actions {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -383,8 +380,8 @@ defineExpose({ focusSearch })
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 9px 12px;
+  gap: 6px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--app-border);
   background: var(--app-panel);
 }
@@ -415,7 +412,10 @@ defineExpose({ focusSearch })
 }
 
 .ta-chip {
-  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
   padding: 0 9px;
   border: 1px solid var(--app-border);
   border-radius: 999px;
@@ -426,6 +426,13 @@ defineExpose({ focusSearch })
   font-weight: 650;
   cursor: pointer;
   transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.ta-chip-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex: 0 0 auto;
 }
 
 .ta-chip:hover {

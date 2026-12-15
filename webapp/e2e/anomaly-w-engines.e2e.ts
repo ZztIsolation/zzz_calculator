@@ -19,9 +19,10 @@ test("four anomaly engines expose exact ranks, shared stacks and persisted runti
     ["zzz_wiki_154", "雨林饕客", 10],
   ] as const) {
     const selector = page.locator(".workbench-w-engine-section .w-engine-select")
-    await selector.locator(".n-base-selection").click()
-    await selector.locator("input").fill(name)
-    await page.getByText(new RegExp(`异常 / ${name} /`)).click()
+    await selector.getByTestId("w-engine-select-trigger").click()
+    const engineSearch = page.getByTestId("w-engine-picker-search")
+    await engineSearch.fill(name)
+    await page.locator(`.w-engine-select-menu [data-engine-id="${id}"]`).click()
     await expect(selector).toContainText(name)
     await expect(selector.locator("img")).toBeVisible()
     await expect.poll(() => selector.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue"
-import { NModal, NSelect } from "naive-ui"
+import { NButton, NModal, NSelect } from "naive-ui"
 import { ChevronLeft, ChevronRight } from "lucide-vue-next"
 import { formatNumber } from "@/utils/format"
 
@@ -257,8 +257,8 @@ function handleListKeydown(event: KeyboardEvent) {
     :show="show"
     preset="card"
     title="伤害详情"
-    class="damage-details-modal"
-    style="width: min(980px, calc(100vw - 24px)); max-width: 980px; max-height: calc(100dvh - 36px)"
+    class="calculation-modal damage-details-modal"
+    style="width: min(980px, calc(100vw - 24px)); max-width: 980px"
     @update:show="emit('update:show', $event)"
   >
     <div class="damage-details-surface ui-layout-scope" data-layout-surface="damage-details">
@@ -414,6 +414,13 @@ function handleListKeydown(event: KeyboardEvent) {
         </section>
       </div>
     </div>
+
+    <template #footer>
+      <div class="damage-details-footer calculation-modal-footer">
+        <span class="muted">可用键盘 ↑ / ↓ 切换左侧乘区</span>
+        <NButton @click="emit('update:show', false)">关闭</NButton>
+      </div>
+    </template>
   </NModal>
 </template>
 
@@ -436,8 +443,20 @@ function handleListKeydown(event: KeyboardEvent) {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  height: min(620px, calc(100dvh - 132px));
+  height: min(588px, calc(100dvh - 176px));
   gap: 10px;
+}
+
+.damage-details-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.damage-details-footer > .muted {
+  color: var(--app-muted);
+  font-size: 12px;
 }
 
 /* 顶部单行事件与总伤栏 */

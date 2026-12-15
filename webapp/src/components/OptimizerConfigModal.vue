@@ -331,6 +331,7 @@ function save() {
         <div
           v-if="optimizerDraft.fourPieceBuffMode === 'manual'"
           class="optimizer-runtime-list optimizer-config-field-wide ui-field--full"
+          :class="{ 'is-multi': (props.fourPieceRuntimeBuffs?.length ?? 0) > 1 }"
         >
           <article
             v-for="buff in props.fourPieceRuntimeBuffs ?? []"
@@ -340,9 +341,9 @@ function save() {
             <div class="optimizer-runtime-head">
               <div class="optimizer-runtime-copy">
                 <strong>{{ buffDisplayName(buff) }}</strong>
-                <p v-if="optimizerBuffDescription(buff)">{{ optimizerBuffDescription(buff) }}</p>
+                <p v-if="optimizerBuffDescription(buff)" :title="optimizerBuffDescription(buff)">{{ optimizerBuffDescription(buff) }}</p>
               </div>
-              <NTag round>{{ fourPieceRuntimePartLabel(buff) }}</NTag>
+              <NTag size="small" round>{{ fourPieceRuntimePartLabel(buff) }}</NTag>
             </div>
             <div class="optimizer-effect-list">
               <div v-for="row in optimizerEffectRows(buff)" :key="row.id" class="optimizer-effect-row" :class="{ 'is-disabled': !row.enabled }">
@@ -517,6 +518,13 @@ function save() {
 .optimizer-runtime-list {
   display: grid;
   gap: 8px;
+  align-items: start;
+}
+
+@container ui-layout (min-width: 680px) {
+  .optimizer-runtime-list.is-multi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .optimizer-runtime-card {
@@ -556,11 +564,15 @@ function save() {
 }
 
 .optimizer-runtime-copy p {
+  display: -webkit-box;
   margin: 0;
   color: var(--app-muted);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .optimizer-effect-list {

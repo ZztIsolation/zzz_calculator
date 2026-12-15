@@ -875,10 +875,9 @@ test("character modal uses generous dual-pane scrolling and chains cleanly acros
   await page.getByTestId("open-character-config").click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByTestId("character-master-rail")).toBeVisible()
-  const buffScrollHeight = await dialog.locator(".buff-list-scrollbar .n-scrollbar-container").first().evaluate(
+  await expect.poll(() => dialog.locator(".buff-list-scrollbar .n-scrollbar-container").first().evaluate(
     el => Math.round(el.getBoundingClientRect().height),
-  )
-  expect(buffScrollHeight).toBeGreaterThanOrEqual(480)
+  )).toBeGreaterThanOrEqual(480)
 
   // 无改动时接力按钮显示「去配队 →」，直接串联进入第 2 步
   const step1Relay = dialog.getByTestId("buff-picker-advance-next")

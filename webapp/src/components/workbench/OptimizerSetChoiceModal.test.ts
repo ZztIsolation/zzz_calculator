@@ -112,4 +112,37 @@ describe("OptimizerSetChoiceModal", () => {
     await applyButton(wrapper).trigger("click")
     expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual([])
   })
+
+  it("filters sets by effect category pills and 4-piece effect text while preserving off-filter draft selections", async () => {
+    const richSets = [
+      {
+        id: "woodpecker",
+        name: { zhCN: "啄木鸟电音" },
+        twoPiece: { effects: [{ stat: "critRate", value: 8 }] },
+        fourPiece: { effectText: { zhCN: "普通攻击暴击时攻击力提升" } },
+      },
+      {
+        id: "chaos_jazz",
+        name: { zhCN: "混沌爵士" },
+        twoPiece: { effects: [{ stat: "anomalyProficiency", value: 30 }] },
+        fourPiece: { effectText: { zhCN: "火属性与电属性伤害提升，强化特殊技伤害提升" } },
+      },
+    ]
+    const wrapper = mountModal({
+      sets: richSets,
+      initialIds: ["woodpecker"],
+      committedIds: ["woodpecker"],
+      requireSelection: false,
+    })
+
+    expect(wrapper.findAll("[data-set-category]").map(btn => btn.text())).toEqual(["全部", "暴击·直伤", "异常"])
+    await wrapper.get('[data-set-category="anomaly"]').trigger("click")
+    expect(wrapper.findAll(".set-choice").map(el => el.text())).toEqual(["混沌爵士✓"])
+    expect(wrapper.get("[data-testid='set-choice-selected-chips']").text()).toContain("啄木鸟电音")
+
+    await wrapper.get('[data-set-category="all"]').trigger("click")
+    await wrapper.get("input[type='search']").setValue("强化特殊技")
+    expect(wrapper.findAll(".set-choice")).toHaveLength(1)
+    expect(wrapper.find(".set-choice").text()).toContain("混沌爵士")
+  })
 })
