@@ -48,8 +48,8 @@
           }
         },
         "description": {
-          "zhCN": "电属性伤害提升15%/17.5%/20%/22%/24%；闪避反击或支援攻击命中敌人时，能量自动回复提升18%/20.5%/23%/25%/27.5%。",
-          "en": "Electric DMG increases by 15%. When a Dodge Counter or Assist Attack hits an enemy, Energy Regen increases by 18%."
+          "zhCN": "电属性伤害提升15%/17.5%/20%/22%/24%；[闪避反击]或[支援攻击]命中敌人时，装备者的能量获得效率提升18%/20.5%/23%/25%/27.5%，持续8秒。",
+          "en": "Increases Electric DMG by 15%/17.5%/20%/22%/24%. When the equipper hits an enemy with a Dodge Counter or Assist Attack, their Energy Generation Rate increases by 18%/20.5%/23%/25%/27.5% for 8s."
         },
         "selfBuff": {
           "scope": "inCombat",
@@ -78,31 +78,6 @@
                 "max": 1,
                 "step": 0.1
               }
-            },
-            {
-              "id": "effect_l7p3x9za",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "energyRegen",
-              "mode": "flat",
-              "value": 18,
-              "modificationValues": {
-                "value": [
-                  18,
-                  20.5,
-                  23,
-                  25,
-                  27.5
-                ]
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              }
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -116,7 +91,7 @@
       "verification": {
         "level60Stats": "source-checked",
         "effect": "source-checked",
-        "effectBuff": "source-checked"
+        "effectBuff": "partially-modeled; Energy Generation Rate remains text-only"
       }
     },
     {
@@ -8898,39 +8873,9 @@
           }
         },
         "description": {
-          "zhCN": "受到的伤害降低7.5%/8.5%/9.5%/10.5%/12%；受到敌方攻击时，装备者的能量获得效率提升10%/11.5%/13%/14.5%/16%，持续12秒；装备者换回后场时，该增益效果将转递给当前操作中的角色，并刷新持续时间，同名被动效果之间不可叠加。"
+          "zhCN": "受到的伤害降低7.5%/8.5%/9.5%/10.5%/12%；受到敌方攻击时，装备者的能量获得效率提升10%/11.5%/13%/14.5%/16%，持续12秒；装备者换回后场时，该增益效果将传递给当前操作中的角色，并刷新持续时间，同名被动效果之间不可叠加。"
         },
-        "selfBuff": {
-          "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_wiki_142_self_energy",
-              "type": "fixed",
-              "stat": "energyRegen",
-              "mode": "flat",
-              "value": 10,
-              "modificationValues": {
-                "value": [
-                  10,
-                  11.5,
-                  13,
-                  14.5,
-                  16
-                ]
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              }
-            }
-          ],
-          "appliesToOutOfCombatPanel": false,
-          "buffModifiers": [],
-          "condition": "hitByEnemy",
-          "durationSeconds": 12
-        },
+        "selfBuff": null,
         "teamBuff": null
       },
       "sources": [
@@ -8939,7 +8884,7 @@
       "verification": {
         "level60Stats": "source-checked",
         "effect": "source-checked",
-        "effectBuff": "source-checked"
+        "effectBuff": "not-modeled; DMG reduction and Energy Generation Rate remain text-only"
       }
     },
     {

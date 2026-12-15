@@ -47,7 +47,6 @@ const percentStats = new Set([
   "electricDmg",
   "etherDmg",
   "windDmg",
-  "energyRegen",
 ])
 
 const baseKeys = [
@@ -59,6 +58,7 @@ const baseKeys = [
   "impact",
   "anomalyProficiency",
   "anomalyMastery",
+  "energyRegen",
   "penFlat",
   "penRatio",
   "dmgBonus",
@@ -104,6 +104,9 @@ function formatPanelValue(key: string, value: number): string {
   if (key === "anomalyMastery") {
     return formatNumber(Math.trunc(value), 0)
   }
+  if (key === "energyRegen") {
+    return formatNumber(value, 2)
+  }
   if (key === "lacerationDmg") {
     return formatPercent(value)
   }
@@ -120,11 +123,11 @@ function isInCombatChanged(key: string): boolean {
   if (!props.panel || !props.inCombatPanel) return false
   return cellValue(props.panel, key) !== cellValue(props.inCombatPanel, key)
 }
-const isElevenRowFullPanel = computed(() => !props.focusImportantOnly && visibleKeys.value.length === 11)
+const isExtendedFullPanel = computed(() => !props.focusImportantOnly && visibleKeys.value.length > baseKeys.length)
 </script>
 
 <template>
-  <table class="data-table" :class="{ 'is-eleven-rows': isElevenRowFullPanel }">
+  <table class="data-table" :class="{ 'is-extended-rows': isExtendedFullPanel }">
     <thead>
       <tr>
         <th scope="col" class="panel-stat-head panel-stat-head--label">属性</th>
@@ -168,11 +171,12 @@ const isElevenRowFullPanel = computed(() => !props.focusImportantOnly && visible
   line-height: calc(16px + 0.0625 * var(--wb-breath, 0px));
 }
 
-/* 11 行常规面板微调行距与 12 行（贯穿/锋御）齐平，切角色时下方伤害白盒顶边 0 跳动 */
-.data-table.is-eleven-rows tbody th,
-.data-table.is-eleven-rows tbody td {
-  padding-top: calc(2.4px + 0.105 * var(--wb-breath, 0px));
-  padding-bottom: calc(2.4px + 0.105 * var(--wb-breath, 0px));
+/* 13 行（贯穿/锋御）全量面板微收行距，与常规 12 行全量面板齐平，保持矮屏紧凑预算且切角色时白盒顶边 0 跳动 */
+.data-table.is-extended-rows tbody th,
+.data-table.is-extended-rows tbody td {
+  padding-top: calc(1px + 0.08 * var(--wb-breath, 0px));
+  padding-bottom: calc(1px + 0.08 * var(--wb-breath, 0px));
+  line-height: calc(15.5px + 0.0625 * var(--wb-breath, 0px));
 }
 
 @media (min-height: 860px) {

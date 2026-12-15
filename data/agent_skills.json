@@ -16831,7 +16831,7 @@
                 "zhCN": "普通攻击：猫猫爪刺"
               },
               "description": {
-                "zhCN": "原版：点按 [Icon_Normal] 发动：\n向前方进行至多五段的斩击，造成物理伤害；\n发动最后一段斩击时，有33.33%的概率重复攻击三次。\n\n潜能1后：点按 [Icon_Normal] 发动：\n向前方进行至多五段的斩击，造成物理伤害；\n发动最后一段斩击时，若命中处于失衡状态下的敌人，则会重复攻击三次。"
+                "zhCN": "原版：点按普通攻击发动：\n向前方进行至多五段的斩击，造成物理伤害；\n发动最后一段斩击时，有33.33%的概率重复攻击三次。\n\n潜能1后：点按普通攻击发动：\n向前方进行至多五段的斩击，造成物理伤害；\n发动最后一段斩击时，若命中处于失衡状态下的敌人，则会重复攻击三次。"
               },
               "damageElement": "physical",
               "skillType": "basic",
@@ -17095,7 +17095,7 @@
                 "zhCN": "普通攻击：赤色之刃"
               },
               "description": {
-                "zhCN": "原版：在[普通攻击]前三段中，长按 [Icon_Normal] 发动：\n向前方进行斩击，可穿过前方敌人，并对其造成物理伤害；\n招式发动时，有33.33%的概率重复攻击三次。\n\n潜能1后：在[普通攻击]前三段中，长按 [Icon_Normal] 发动：\n向前方进行斩击，可穿过前方敌人，并对其造成物理伤害；\n招式发动时，若命中处于失衡状态下的敌人，则会重复攻击三次。"
+                "zhCN": "原版：在[普通攻击]前三段中，长按普通攻击发动：\n向前方进行斩击，可穿过前方敌人，并对其造成物理伤害；\n招式发动时，有33.33%的概率重复攻击三次。\n\n潜能1后：在[普通攻击]前三段中，长按普通攻击发动：\n向前方进行斩击，可穿过前方敌人，并对其造成物理伤害；\n招式发动时，若命中处于失衡状态下的敌人，则会重复攻击三次。"
               },
               "damageElement": "physical",
               "skillType": "basic",
@@ -17172,7 +17172,7 @@
                 "zhCN": "冲刺攻击：你在看哪边？"
               },
               "description": {
-                "zhCN": "闪避时，点按 [Icon_Normal] 发动：\n向前方进行斩击，造成物理伤害。"
+                "zhCN": "闪避时，点按普通攻击发动：\n向前方进行斩击，造成物理伤害。"
               },
               "damageElement": "physical",
               "skillType": "dodge",
@@ -17238,7 +17238,7 @@
                 "zhCN": "闪避反击：虚影双刺"
               },
               "description": {
-                "zhCN": "触发[极限闪避]后，点按 [Icon_Normal] 发动：\n对前方敌人发动斩击，造成物理伤害；\n招式发动期间拥有无敌效果。"
+                "zhCN": "触发[极限闪避]后，点按普通攻击发动：\n对前方敌人发动斩击，造成物理伤害；\n招式发动期间拥有无敌效果。"
               },
               "damageElement": "physical",
               "skillType": "dodge",
@@ -17304,7 +17304,7 @@
                 "zhCN": "闪避反击：绒爪穿刺"
               },
               "description": {
-                "zhCN": "潜能1后：发动[闪避：尾巴失踪术]后点按 [Icon_Normal] 或拥有大于等于40点[状态]时长按 [Icon_Normal] 发动：\n对前方大范围敌人发动强力斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
+                "zhCN": "潜能1后：发动[闪避：尾巴失踪术]后点按普通攻击，或拥有大于等于40点[呼噜能量]时长按普通攻击发动：\n对前方大范围敌人发动强力斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
               },
               "damageElement": "physical",
               "skillType": "dodge",
@@ -17383,7 +17383,7 @@
                 "zhCN": "特殊技：奇袭"
               },
               "description": {
-                "zhCN": "原版：点按 [Icon_Special] 发动：\n向前方进行下落打击，造成物理伤害；\n招式发动期间抗打断等级提升。\n\n潜能1后：点按 [Icon_Special] 发动：\n向前方进行下落打击，造成物理伤害；\n招式发动期间抗打断等级提升；\n招式的追击效果增强。"
+                "zhCN": "原版：点按特殊技发动：\n向前方进行下落打击，造成物理伤害；\n招式发动期间抗打断等级提升。\n\n潜能1后：点按特殊技发动：\n向前方进行下落打击，造成物理伤害；\n招式发动期间抗打断等级提升；\n招式的追击效果增强。"
               },
               "damageElement": "physical",
               "skillType": "special",
@@ -17447,7 +17447,7 @@
                 "zhCN": "强化特殊技：超~凶奇袭！"
               },
               "description": {
-                "zhCN": "原版：能量足够时，点按 [Icon_SpecialReady] 发动：\n向前方进行强力下落斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果。\n\n潜能1后：能量足够时，点按 [Icon_SpecialReady] 发动：\n向前方进行强力下落斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果；\n招式的追击效果增强。"
+                "zhCN": "原版：能量足够时，点按特殊技发动：\n向前方进行强力下落斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果。\n\n潜能1后：能量足够时，点按特殊技发动：\n向前方进行强力下落斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果；\n招式的追击效果增强。"
               },
               "damageElement": "physical",
               "skillType": "special",
@@ -17615,7 +17615,7 @@
                 "zhCN": "终结技：刃爪强袭"
               },
               "description": {
-                "zhCN": "喧响等级达到[极]时，点按 [Icon_UltimateReady] 发动：\n对前方大范围敌人发动强力斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
+                "zhCN": "喧响等级达到[极]时，点按终结技发动：\n对前方大范围敌人发动强力斩击，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
               },
               "damageElement": "physical",
               "skillType": "ultimate",
@@ -17692,7 +17692,7 @@
                 "zhCN": "快速支援：借用猫爪"
               },
               "description": {
-                "zhCN": "当前操作中的角色被击飞时，点按 [Icon_Switch] 发动：\n对前方敌人发动斩击，造成物理伤害；\n招式发动期间拥有无敌效果。"
+                "zhCN": "当前操作中的角色被击飞时，点按切换角色发动：\n对前方敌人发动斩击，造成物理伤害；\n招式发动期间拥有无敌效果。"
               },
               "damageElement": "physical",
               "skillType": "assist",
@@ -17758,7 +17758,7 @@
                 "zhCN": "招架支援：应激防御"
               },
               "description": {
-                "zhCN": "前场角色即将被攻击时，点按 [Icon_Switch] 发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。"
+                "zhCN": "前场角色即将被攻击时，点按切换角色发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。"
               },
               "damageElement": "physical",
               "skillType": "assist",
@@ -17847,7 +17847,7 @@
                 "zhCN": "支援突击：迅影"
               },
               "description": {
-                "zhCN": "发动[招架支援]后，点按 [Icon_Normal] 发动：\n对前方敌人发动突进斩击，造成物理伤害；\n招式发动期间拥有无敌效果。"
+                "zhCN": "发动[招架支援]后，点按普通攻击发动：\n对前方敌人发动突进斩击，造成物理伤害；\n招式发动期间拥有无敌效果。"
               },
               "damageElement": "physical",
               "skillType": "assist",
@@ -17934,7 +17934,7 @@
                 "zhCN": "超凶爪印"
               },
               "description": {
-                "zhCN": "潜能1后，肉球突袭状态下攻击命中触发一次30%攻击力的物理伤害，每1秒最多一次。次数由用户维护，不按招式数自动推导；默认10次来自已确认的10秒有效攻击窗口。来源未明确其为游戏正式的[追加攻击]标签，暂按核心技直伤建模。"
+                "zhCN": "潜能1后，肉球突袭状态下攻击命中触发一次30%攻击力的物理伤害，每1秒最多一次。次数由用户维护，不按招式数自动推导；默认10次来自10秒有效攻击参考窗口。官方百科词条378与Nanoka 3.4均确认其不含正式的[追加攻击]标签，按核心技直伤建模。"
               },
               "damageElement": "physical",
               "skillType": "core_skill",
@@ -17962,15 +17962,18 @@
         }
       ],
       "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/378/detail?mhy_presentation_style=fullscreen",
         "https://zzz.nanoka.cc/character/1021",
-        "https://static.nanoka.cc/zzz/3.3.12+19520738/zh/character/1021.json"
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1021.json"
       ],
       "verification": {
-        "dataVersion": "3.3.12+19520738",
-        "acquiredAt": "2026-10-13",
-        "multipliers": "Published main + growth * (final level - 1), divided by 100; levels 1-16 use the explicit growth values.",
-        "coreDamage": "Claw Mark is a fixed 30% ATK core damage event. Its official follow-up tag is unconfirmed and is not invented.",
-        "missingResourceRows": "No scalar resource simulation; source resource cost expressions are retained in the raw snapshot."
+        "officialEntryPageId": "378",
+        "officialEntryVersion": "1785926798",
+        "dataVersion": "3.4",
+        "acquiredAt": "2026-12-13",
+        "multipliers": "Published main + growth * (final level - 1), divided by 100; levels 1-16 cross-checked against official wiki 378 and Nanoka 3.4.",
+        "coreDamage": "Claw Mark is a fixed 30% ATK core damage event; official wiki 378 and Nanoka 3.4 confirm it has no formal Aftershock/followUp tag.",
+        "missingResourceRows": "No scalar resource simulation; source resource cost expressions are retained in the raw snapshots."
       }
     },
     {

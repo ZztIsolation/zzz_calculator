@@ -61,7 +61,6 @@ function rule(engineId, part, ruleId) {
 
 const expectedModificationValues = {
     "demara_battery_mark_ii:selfBuff:effect_q4n8v2k1:value": [15, 17.5, 20, 22, 24],
-    "demara_battery_mark_ii:selfBuff:effect_l7p3x9za:value": [18, 20.5, 23, 25, 27.5],
     "cloudcleave_radiance:selfBuff:effect_r6m2c8tw:value": [20, 22, 24, 26, 28],
     "cloudcleave_radiance:selfBuff:effect_v9k5n1qp:value": [25, 28.7, 32.5, 36.2, 40],
     "cloudcleave_radiance:selfBuff:effect_b3x7d4la:value": [25, 28.7, 32.5, 36.2, 40],
@@ -689,6 +688,23 @@ approx(roaringRideMastery.inCombat.panel.anomalyMastery, 142, "Roaring Ride shou
 assert.equal(wEngine("zzz_wiki_915").effect.selfBuff.effects.some(e => e.stat === "anomalyMastery"), false, "Timeweaver buildup efficiency should not be modeled as Anomaly Mastery")
 assert.equal(wEngine("zzz_wiki_1826").effect.selfBuff, null, "Singing Rhapsody flat energy/s should not be modeled as percent energyRegen")
 assert.equal(wEngine("zzz_wiki_1611").effect.selfBuff, null, "Dreamlit Hearth flat energy/s should not be modeled as percent energyRegen")
+assert.deepEqual(
+    wEngine("demara_battery_mark_ii").effect.selfBuff?.effects.map(e => e.stat),
+    ["electricDmg"],
+    "Demara Battery Mark II Energy Generation Rate should not be modeled as energyRegen",
+)
+assert.equal(wEngine("zzz_wiki_142").effect.selfBuff, null, "Spring Embrace Energy Generation Rate should not be modeled as energyRegen")
+const demaraEnergyCheck = createInCombatPanelCalculator(catalog, {
+    agentId: "anby_demara",
+    coreSkillLevel: "F",
+    wEngineId: "demara_battery_mark_ii",
+    wEngineModificationLevel: 5,
+    combatBuffs: {
+        activeBuffIds: ["wEngine:demara_battery_mark_ii.self"],
+    },
+}).calculate([], { round: false })
+approx(demaraEnergyCheck.inCombat.buffTotals.electricDmg, 0.24, "Demara Battery Mark II R5 should still grant +24% Electric DMG")
+approx(demaraEnergyCheck.inCombat.panel.energyRegen, demaraEnergyCheck.outOfCombat.panel.energyRegen, "Demara Battery Mark II Energy Generation Rate should not alter panel energyRegen")
 assert.equal(wEngine("zzz_wiki_146").effect.selfBuff.effects.find(e => e.stat === "hpPct")?.basis, "outOfCombatHp")
 assert.equal(wEngine("zzz_wiki_139").effect.selfBuff.effects.find(e => e.stat === "hpPct")?.basis, "outOfCombatHp")
 assert.deepEqual(

@@ -184,6 +184,23 @@ describe("App filing information", () => {
   })
 })
 
+describe("App GitHub star link", () => {
+  it("renders a compact GitHub star link to the left of the theme button", () => {
+    const wrapper = mountApp()
+    const actions = wrapper.get(".topbar-actions")
+    const link = actions.get('[data-testid="github-star-link"]')
+
+    expect(link.attributes("href")).toBe("https://github.com/ZztIsolation/zzz_calculator")
+    expect(link.attributes("target")).toBe("_blank")
+    expect(link.attributes("rel")).toBe("noopener noreferrer")
+    expect(link.attributes("aria-label")).toBe("开源仓库 · 觉得好用欢迎点颗 Star 支持")
+    expect(link.attributes("title")).toBe("开源仓库 · 觉得好用欢迎点颗 Star 支持")
+    expect(link.text()).toContain("Star")
+    expect(actions.element.children[0]).toBe(link.element)
+    expect(actions.element.children[1]).toBe(actions.get('[data-testid="theme-toggle"]').element)
+  })
+})
+
 it("cycles the visible theme button and announces current and next modes", async () => {
   const wrapper = mountApp()
   const button = wrapper.get('[data-testid="theme-toggle"]')
