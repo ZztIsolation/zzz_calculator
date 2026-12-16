@@ -50,6 +50,7 @@ const TRANSIENT_APP_STORAGE_KEYS = new Set([
     CURRENT_ACCOUNT_SWITCHING_KEY,
     "zzz-calculator.webapp.packet-capture.active-owner.v1",
     "zzz-calculator.packetCapture.activeOwner.v1",
+    "zzz-calculator.scanner.last-storage-root.v1",
 ])
 
 let switchAccountActiveLocally = false

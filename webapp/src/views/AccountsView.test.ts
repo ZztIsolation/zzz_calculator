@@ -1,21 +1,15 @@
 import { defineComponent } from "vue"
-import { createPinia, setActivePinia } from "pinia"
+import { createPinia } from "pinia"
 import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { useCatalogStore } from "@/stores/catalog"
 
 const mocks = vi.hoisted(() => ({
   accountStore: null as any,
   routerPush: vi.fn(),
-  exportCurrentAccountSnapshot: vi.fn(),
 }))
 
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: mocks.routerPush }),
-}))
-
-vi.mock("@runtime/account-snapshot-import-transaction", () => ({
-  exportCurrentAccountSnapshot: mocks.exportCurrentAccountSnapshot,
 }))
 
 vi.mock("@/stores/account", async () => {
@@ -109,13 +103,6 @@ function mountAccountsView(pinia?: ReturnType<typeof createPinia>) {
 describe("AccountsView", () => {
   beforeEach(() => {
     mocks.routerPush.mockReset()
-    mocks.exportCurrentAccountSnapshot.mockReset()
-    mocks.exportCurrentAccountSnapshot.mockResolvedValue({
-      payload: { driveDiscs: [1, 2], agents: [1] },
-      fileName: "zzz-account-snapshot-second-20261216.json",
-      text: "{}\n",
-      mimeType: "application/json;charset=utf-8",
-    })
     mocks.accountStore.loadState = "ready"
     mocks.accountStore.error = ""
     mocks.accountStore.operation = ""
@@ -169,11 +156,12 @@ describe("AccountsView", () => {
     expect(wrapper.text()).not.toContain("Enka UID")
   })
 
-  it("routes current account with discs to /import and 0-disc current account to /discs", async () => {
+  it("omits showcase/export shortcuts on cards and only routes 0-disc current accounts to /discs", async () => {
     const wrapper = mountAccountsView()
     const currentCard = wrapper.get('[data-testid="account-card-default"]')
-    await currentCard.get('[data-testid="account-action-import"]').trigger("click")
-    expect(mocks.routerPush).toHaveBeenCalledWith("/import")
+    expect(currentCard.find('[data-testid="account-action-import"]').exists()).toBe(false)
+    expect(currentCard.find('[data-testid="account-action-discs"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="account-action-export"]').exists()).toBe(false)
 
     mocks.routerPush.mockClear()
     mocks.accountStore.currentOwnerId = "second"
@@ -194,45 +182,6 @@ describe("AccountsView", () => {
     await input.trigger("keyup.enter")
 
     expect(mocks.accountStore.rename).toHaveBeenCalledWith("default", "我的主号")
-  })
-
-  it("exports a non-current account snapshot directly without switching accounts", async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const catalogStore = useCatalogStore(pinia)
-    const mockCatalog = { agents: [], wEngines: [], driveDiscSets: [] }
-    catalogStore.$patch({ catalog: mockCatalog as any })
-    const createObjectURL = vi.fn(() => "blob:mock-url")
-    const revokeObjectURL = vi.fn()
-    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL })
-    try {
-      const wrapper = mountAccountsView(pinia)
-      const secondCard = wrapper.get('[data-testid="account-card-second"]')
-      await secondCard.get('[data-testid="account-action-export"]').trigger("click")
-
-      await vi.waitFor(() => expect(mocks.exportCurrentAccountSnapshot).toHaveBeenCalledWith({
-        catalog: mockCatalog,
-        ownerId: "second",
-      }))
-      expect(mocks.accountStore.switchTo).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it("aborts direct account export with a clear error when catalog fails to load", async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const catalogStore = useCatalogStore(pinia)
-    catalogStore.$patch({ catalog: null, error: "目录接口超时" })
-    vi.spyOn(catalogStore, "load").mockResolvedValue(null as any)
-
-    const wrapper = mountAccountsView(pinia)
-    const secondCard = wrapper.get('[data-testid="account-card-second"]')
-    await secondCard.get('[data-testid="account-action-export"]').trigger("click")
-
-    await vi.waitFor(() => expect(wrapper.text()).toContain("目录接口超时"))
-    expect(mocks.exportCurrentAccountSnapshot).not.toHaveBeenCalled()
   })
 
   it("binds switch loading state only to the card being switched", async () => {

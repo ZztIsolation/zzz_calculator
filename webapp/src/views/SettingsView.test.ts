@@ -3,6 +3,7 @@ import { reactive } from "vue"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import SettingsView from "@/views/SettingsView.vue"
 import { useTheme } from "@/runtime/theme"
+import { DEFAULT_SCANNER_STORAGE_ROOT, SCANNER_STORAGE_ROOT_CACHE_KEY } from "@runtime/scanner-storage-cache"
 
 const syncBroadcastMock = vi.hoisted(() => vi.fn())
 vi.mock("@runtime/cross-tab-sync", async (importOriginal) => {
@@ -130,8 +131,10 @@ describe("SettingsView", () => {
     ;(scanner as any).scanning = false
     ;(scanner as any).packetCaptureActive = false
     useTheme().setPreference("system")
+    localStorage.removeItem(SCANNER_STORAGE_ROOT_CACHE_KEY)
     vi.stubGlobal("navigator", {
       storage: { estimate: vi.fn(async () => ({ usage: 5 * 1024 * 1024 })) },
+      clipboard: { writeText: vi.fn(async () => {}) },
     })
   })
 
@@ -306,5 +309,43 @@ describe("SettingsView", () => {
       Object.defineProperty(routeState, "hash", { value: "", writable: true, configurable: true })
       wrapper.unmount()
     }
+  })
+
+  it("shows the default scanner storage path before Helper connects, remembers the live root, and copies the path", async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal("navigator", {
+      storage: { estimate: vi.fn(async () => ({ usage: 5 * 1024 * 1024 })) },
+      clipboard: { writeText },
+    })
+    scanner.connect.mockRejectedValueOnce(new Error("Failed to fetch"))
+
+    const firstWrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(firstWrapper.text()).toContain("未检测到正在运行的 Helper"))
+    expect(firstWrapper.get('[data-testid="scanner-storage-path-row"]').text()).toContain("默认目录")
+    expect(firstWrapper.get('[data-testid="scanner-storage-path"]').text()).toBe(DEFAULT_SCANNER_STORAGE_ROOT)
+
+    await firstWrapper.get('[data-testid="copy-scanner-storage-path"]').trigger("click")
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(DEFAULT_SCANNER_STORAGE_ROOT))
+    expect(success).toHaveBeenCalledWith(expect.stringContaining("已复制目录路径"))
+    firstWrapper.unmount()
+
+    // Connect once -> caches the real Windows root path from Helper
+    const connectedWrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(connectedWrapper.text()).toContain("Helper 1.3.1"))
+    expect(connectedWrapper.get('[data-testid="scanner-storage-path"]').text()).toBe("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext")
+    expect(localStorage.getItem(SCANNER_STORAGE_ROOT_CACHE_KEY)).toBe("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext")
+    connectedWrapper.unmount()
+
+    // Disconnected again -> displays remembered path instead of hiding it
+    scanner.connect.mockRejectedValueOnce(new Error("Failed to fetch"))
+    const offlineAgain = mount(SettingsView)
+    await vi.waitFor(() => expect(offlineAgain.text()).toContain("未检测到正在运行的 Helper"))
+    expect(offlineAgain.get('[data-testid="scanner-storage-path-row"]').text()).toContain("上次记录目录")
+    expect(offlineAgain.get('[data-testid="scanner-storage-path"]').text()).toBe("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext")
+
+    writeText.mockClear()
+    await offlineAgain.get('[data-testid="copy-scanner-storage-path"]').trigger("click")
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext"))
+    offlineAgain.unmount()
   })
 })

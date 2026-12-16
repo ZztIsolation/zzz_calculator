@@ -2,19 +2,16 @@
 import { computed, nextTick, onMounted, ref } from "vue"
 import { getActivePinia } from "pinia"
 import { NAlert, NButton, NInput, NModal } from "naive-ui"
-import { ArrowRight, Check, Database, Download, FileDown, Pencil, Plus, Trash2 } from "lucide-vue-next"
+import { Check, Database, ArrowRight, Pencil, Plus, Trash2 } from "lucide-vue-next"
 import { useRouter } from "vue-router"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import { useAccountStore } from "@/stores/account"
-import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
-import { exportCurrentAccountSnapshot } from "@runtime/account-snapshot-import-transaction"
 
 const accountStore = useAccountStore()
 const router = useRouter()
 
-const catalogStore = computed(() => (getActivePinia() ? useCatalogStore() : null))
 const inventoryStore = computed(() => (getActivePinia() ? useInventoryStore() : null))
 const packetCaptureStore = computed(() => (getActivePinia() ? usePacketCaptureStore() : null))
 
@@ -27,9 +24,6 @@ const deleteId = ref("")
 const deleteSnapshot = ref<any>(null)
 const preparingDeleteId = ref("")
 const switchingOwnerId = ref("")
-const exportingOwnerId = ref("")
-const pageFeedback = ref("")
-const pageError = ref("")
 
 const deleteTarget = computed(() => (
   deleteSnapshot.value
@@ -94,8 +88,6 @@ async function retryAccountLoad() {
 
 function createAccount() {
   accountStore.operationError = ""
-  pageError.value = ""
-  pageFeedback.value = ""
   editingId.value = ""
   labelDraft.value = "新账号"
   showEditor.value = true
@@ -105,8 +97,6 @@ function createAccount() {
 function renameAccount(owner: any) {
   if (accountUnavailable.value) return
   accountStore.operationError = ""
-  pageError.value = ""
-  pageFeedback.value = ""
   editingId.value = owner.id
   labelDraft.value = owner.label || owner.name || "账号"
   showEditor.value = true
@@ -129,8 +119,6 @@ async function saveEditor() {
 async function requestDelete(id: string) {
   if (accountStore.operation || preparingDeleteId.value) return
   accountStore.operationError = ""
-  pageError.value = ""
-  pageFeedback.value = ""
   preparingDeleteId.value = id
   try {
     let latestOwner: any = null
@@ -167,8 +155,6 @@ async function confirmDelete() {
 
 async function switchAccount(id: string) {
   if (accountStore.operation || switchLockedByTask.value) return
-  pageError.value = ""
-  pageFeedback.value = ""
   switchingOwnerId.value = id
   try {
     await accountStore.switchTo(id)
@@ -179,52 +165,8 @@ async function switchAccount(id: string) {
   }
 }
 
-async function exportAccount(owner: any) {
-  if (accountUnavailable.value || exportingOwnerId.value) return
-  pageError.value = ""
-  pageFeedback.value = ""
-  exportingOwnerId.value = owner.id
-  let objectUrl = ""
-  try {
-    const activeCatalogStore = catalogStore.value
-    if (activeCatalogStore && !activeCatalogStore.catalog && typeof activeCatalogStore.load === "function") {
-      await activeCatalogStore.load()
-    }
-    const catalog = activeCatalogStore?.catalog ?? null
-    if (!catalog) {
-      pageError.value = activeCatalogStore?.error || "目录数据加载失败，请刷新页面后重试导出。"
-      return
-    }
-    const exported = await exportCurrentAccountSnapshot({
-      catalog,
-      ownerId: owner.id,
-    })
-    const blob = new Blob([exported.text], { type: exported.mimeType })
-    objectUrl = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = objectUrl
-    anchor.download = exported.fileName
-    anchor.style.display = "none"
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    const discCount = exported.payload?.driveDiscs?.length ?? owner.driveDiscCount ?? 0
-    const agentCount = exported.payload?.agents?.length ?? owner.syncedAgentCount ?? 0
-    pageFeedback.value = `已导出「${owner.label}」的账号文件（${discCount} 张驱动盘，${agentCount} 个角色）。`
-  } catch (error) {
-    pageError.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    if (objectUrl) URL.revokeObjectURL(objectUrl)
-    exportingOwnerId.value = ""
-  }
-}
-
 function goDiscs() {
   void router?.push?.("/discs")
-}
-
-function goImport() {
-  void router?.push?.("/import")
 }
 
 function deleteConfirmMessage() {
@@ -257,8 +199,6 @@ onMounted(() => {
     </header>
 
     <NAlert v-if="accountStore.operationError" type="error" title="账号操作失败">{{ accountStore.operationError }}</NAlert>
-    <NAlert v-if="pageError" type="error" title="导出失败">{{ pageError }}</NAlert>
-    <NAlert v-if="pageFeedback" type="success" :show-icon="false">{{ pageFeedback }}</NAlert>
     <NAlert v-if="switchLockedByTask" type="warning" :show-icon="false">
       扫描或抓包进行中，当前暂不可切换账号。
     </NAlert>
@@ -330,53 +270,32 @@ onMounted(() => {
         </dl>
 
         <div class="account-card-footer">
-          <div class="account-card-primary-actions">
-            <template v-if="owner.id === accountStore.currentOwnerId">
-              <NButton
-                v-if="(owner.driveDiscCount ?? 0) === 0"
-                type="primary"
-                secondary
-                data-testid="account-action-discs"
-                @click="goDiscs"
-              >
-                <template #icon><Database :size="15" /></template>
-                前往驱动盘仓库
-                <ArrowRight :size="14" aria-hidden="true" style="margin-left: 4px" />
-              </NButton>
-              <NButton
-                v-else
-                type="primary"
-                secondary
-                data-testid="account-action-import"
-                @click="goImport"
-              >
-                <template #icon><Download :size="15" /></template>
-                前往展柜同步
-                <ArrowRight :size="14" aria-hidden="true" style="margin-left: 4px" />
-              </NButton>
-            </template>
-            <template v-else>
-              <NButton
-                type="primary"
-                secondary
-                :loading="switchingOwnerId === owner.id"
-                :disabled="accountUnavailable || switchLockedByTask"
-                data-testid="account-action-switch"
-                @click="switchAccount(owner.id)"
-              >
-                <template #icon><Check :size="15" /></template>
-                切换
-              </NButton>
-            </template>
-
+          <div
+            v-if="owner.id !== accountStore.currentOwnerId || (owner.driveDiscCount ?? 0) === 0"
+            class="account-card-primary-actions"
+          >
             <NButton
-              :loading="exportingOwnerId === owner.id"
-              :disabled="accountUnavailable || Boolean(exportingOwnerId)"
-              data-testid="account-action-export"
-              @click="exportAccount(owner)"
+              v-if="owner.id === accountStore.currentOwnerId && (owner.driveDiscCount ?? 0) === 0"
+              type="primary"
+              secondary
+              data-testid="account-action-discs"
+              @click="goDiscs"
             >
-              <template #icon><FileDown :size="15" /></template>
-              导出账号文件
+              <template #icon><Database :size="15" /></template>
+              前往驱动盘仓库
+              <ArrowRight :size="14" aria-hidden="true" style="margin-left: 4px" />
+            </NButton>
+            <NButton
+              v-else-if="owner.id !== accountStore.currentOwnerId"
+              type="primary"
+              secondary
+              :loading="switchingOwnerId === owner.id"
+              :disabled="accountUnavailable || switchLockedByTask"
+              data-testid="account-action-switch"
+              @click="switchAccount(owner.id)"
+            >
+              <template #icon><Check :size="15" /></template>
+              切换
             </NButton>
           </div>
 
@@ -623,6 +542,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px 12px;
+  min-height: 46px;
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--app-border);

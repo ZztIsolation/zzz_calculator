@@ -65,18 +65,20 @@ test("topbar account switcher handles long names across viewports, switches acco
     expect(overflow, `viewport ${width}px overflow`).toBeLessThanOrEqual(2)
   }
 
-  // 3. Accounts page: 0-disc current account routes to /discs, non-current account can be switched
+  // 3. Accounts page: 0-disc current account routes to /discs, showcase/export shortcuts are omitted, and non-current account can be switched
   await page.setViewportSize({ width: 1280, height: 900 })
   await trigger.click()
   await page.getByTestId("topbar-account-manage").click()
   await expect(page).toHaveURL(/\/accounts$/)
   await expect(page.getByTestId("account-action-discs")).toBeVisible()
+  await expect(page.getByTestId("account-action-import")).toHaveCount(0)
+  await expect(page.getByTestId("account-action-export")).toHaveCount(0)
 
   // Switch back to default account
   await page.getByRole("button", { name: "切换", exact: true }).first().click()
   await expect(trigger).toContainText("账号 /")
 
-  // 4. Settings page: theme segmented control + wrong-entry JSON redirection to /import#account-snapshot
+  // 4. Settings page: theme segmented control, offline scanner default path + copy action, and wrong-entry JSON redirection to /import#account-snapshot
   await page.goto("/settings", { waitUntil: "networkidle" })
   const themeBand = page.getByTestId("settings-theme-band")
   await expect(themeBand).toBeVisible()
@@ -84,6 +86,8 @@ test("topbar account switcher handles long names across viewports, switches acco
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark")
   await themeBand.getByRole("radio", { name: "浅色", exact: true }).click()
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light")
+  await expect(page.getByTestId("scanner-storage-path")).toContainText("%LOCALAPPDATA%\\ZZZScannerNext")
+  await expect(page.getByTestId("copy-scanner-storage-path")).toBeVisible()
 
   // Mis-selecting an account-snapshot JSON in PersonalBackupPanel guides user to /import#account-snapshot
   await page.getByLabel("选择完整备份恢复").setInputFiles({

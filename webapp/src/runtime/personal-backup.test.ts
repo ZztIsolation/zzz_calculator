@@ -159,24 +159,29 @@ describe("complete personal backup", () => {
     }
   })
 
-  it("excludes transient switching/capture lease keys from backups and removes them on restore", async () => {
+  it("excludes transient switching/capture lease keys and machine-local scanner path from backups", async () => {
     const captureKey = "zzz-calculator.webapp.packet-capture.active-owner.v1"
     const legacyCaptureKey = "zzz-calculator.packetCapture.activeOwner.v1"
+    const scannerStorageKey = "zzz-calculator.scanner.last-storage-root.v1"
     expect(isAppStorageKey(CURRENT_ACCOUNT_SWITCHING_KEY)).toBe(false)
     expect(isAppStorageKey(captureKey)).toBe(false)
     expect(isAppStorageKey(legacyCaptureKey)).toBe(false)
+    expect(isAppStorageKey(scannerStorageKey)).toBe(false)
 
     localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() }))
     localStorage.setItem(captureKey, JSON.stringify({ taskId: "t1", tabId: "tab1", updatedAt: Date.now() }))
     localStorage.setItem(legacyCaptureKey, "legacy-owner")
+    localStorage.setItem(scannerStorageKey, "C:\\Users\\Alice\\AppData\\Local\\ZZZScannerNext")
 
     const backup = await createPersonalBackup()
     const keys = backup.data.localStorage.map(record => record.key)
     expect(keys).not.toContain(CURRENT_ACCOUNT_SWITCHING_KEY)
     expect(keys).not.toContain(captureKey)
     expect(keys).not.toContain(legacyCaptureKey)
+    expect(keys).not.toContain(scannerStorageKey)
 
-    // Even if an older backup file contains transient keys, restore strips them and clears localStorage.
+    // Even if an older backup file contains transient keys, restore strips them and clears localStorage,
+    // while leaving this machine's cached scanner path untouched.
     const legacyBackup = JSON.parse(JSON.stringify(backup))
     legacyBackup.data.localStorage.push(
       { key: CURRENT_ACCOUNT_SWITCHING_KEY, value: "alt" },
@@ -186,13 +191,15 @@ describe("complete personal backup", () => {
     expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
     expect(localStorage.getItem(captureKey)).toBeNull()
     expect(localStorage.getItem(legacyCaptureKey)).toBeNull()
+    expect(localStorage.getItem(scannerStorageKey)).toBe("C:\\Users\\Alice\\AppData\\Local\\ZZZScannerNext")
 
-    // clearAllBrowserData still removes transient keys as well.
+    // clearAllBrowserData still removes transient and machine-local keys as well.
     localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() }))
     localStorage.setItem(captureKey, '{"taskId":"t2"}')
     await clearAllBrowserData()
     expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
     expect(localStorage.getItem(captureKey)).toBeNull()
+    expect(localStorage.getItem(scannerStorageKey)).toBeNull()
   })
 
   it("enforces 15s TTL and cleans up malformed or stale account switch markers on startup read", async () => {

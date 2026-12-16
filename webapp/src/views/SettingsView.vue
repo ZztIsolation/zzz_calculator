@@ -3,12 +3,17 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { getActivePinia } from "pinia"
 import * as vueRouter from "vue-router"
 import { NAlert, NButton, NProgress, NSwitch, NTag, useMessage } from "naive-ui"
-import { Download, HardDrive, Play, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-vue-next"
+import { Copy, Download, HardDrive, Play, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import WorkbenchSegmentedControl, { type WorkbenchSegmentedOption } from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import * as localStore from "@runtime/local-store.js"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
+import {
+  DEFAULT_SCANNER_STORAGE_ROOT,
+  readCachedScannerStorageRoot,
+  rememberScannerStorageRoot,
+} from "@runtime/scanner-storage-cache"
 import { loadAppConfig } from "@/runtime/app-config"
 import { useTheme, type ThemePreference } from "@/runtime/theme"
 import {
@@ -63,6 +68,7 @@ const helperVersion = ref("")
 const helperProtocolVersion = ref(0)
 const helperError = ref("")
 const helperStorage = ref<any>(null)
+const cachedStorageRoot = ref(readCachedScannerStorageRoot())
 const helperBusy = ref(false)
 const helperProgress = ref<any>(null)
 const showBrowserClear = ref(false)
@@ -78,6 +84,9 @@ let updateRefreshTimer: ReturnType<typeof setTimeout> | null = null
 const bridge = computed(() => inventoryStore.ensureScannerBridge())
 const helperSupportsStorage = computed(() => helperConnected.value && helperProtocolVersion.value >= 3)
 const helperOutdated = computed(() => helperConnected.value && Boolean(helperVersion.value) && !helperVersionAtLeast(helperVersion.value))
+const liveStorageRoot = computed(() => String(helperStorage.value?.root ?? "").trim())
+const displayedStorageRoot = computed(() => liveStorageRoot.value || cachedStorageRoot.value || DEFAULT_SCANNER_STORAGE_ROOT)
+const storagePathLabel = computed(() => (liveStorageRoot.value ? "存储目录" : cachedStorageRoot.value ? "上次记录目录" : "默认目录"))
 const browserUsageLabel = computed(() => (browserBytes.value !== null ? formatBytes(browserBytes.value) : "暂不可用"))
 
 function handleThemePreferenceChange(value: string) {
@@ -148,10 +157,17 @@ async function refreshHelper() {
     helperConnected.value = bridge.value.mode === "helper"
     helperVersion.value = String(hello?.version ?? bridge.value.helperVersion ?? "")
     helperProtocolVersion.value = Number(hello?.protocolVersion ?? bridge.value.protocolVersion ?? 0)
+    const helloRoot = (hello as any)?.storage?.root ?? (hello as any)?.storageRoot
+    if (helloRoot) {
+      const remembered = rememberScannerStorageRoot(helloRoot)
+      if (remembered) cachedStorageRoot.value = remembered
+    }
     if (helperSupportsStorage.value) {
       const response = await bridge.value.getStorageInfo()
       if (unmounted) return
       helperStorage.value = response?.storage ?? null
+      const remembered = rememberScannerStorageRoot(response?.storage?.root)
+      if (remembered) cachedStorageRoot.value = remembered
     } else {
       helperStorage.value = null
     }
@@ -239,6 +255,32 @@ function downloadHelper() {
   window.open(inventoryStore.scanHelperDownloadUrl, "_blank", "noopener")
 }
 
+async function copyStoragePath() {
+  const path = displayedStorageRoot.value
+  if (!path) return
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(path)
+    } else if (typeof document !== "undefined") {
+      const input = document.createElement("textarea")
+      input.value = path
+      input.setAttribute("readonly", "")
+      input.style.position = "fixed"
+      input.style.opacity = "0"
+      document.body.appendChild(input)
+      input.select()
+      const copied = document.execCommand("copy")
+      input.remove()
+      if (!copied) throw new Error("copy failed")
+    } else {
+      throw new Error("clipboard unavailable")
+    }
+    message.success("已复制目录路径，粘贴到资源管理器地址栏或按 Win+R 即可打开")
+  } catch {
+    message.error("复制失败，请手动选中路径复制")
+  }
+}
+
 async function clearBrowserData() {
   showBrowserClear.value = false
   try {
@@ -264,6 +306,8 @@ async function cleanupScannerStorage() {
     if (unmounted) return
     const result = response?.result
     helperStorage.value = result?.after ?? helperStorage.value
+    const remembered = rememberScannerStorageRoot(result?.after?.root)
+    if (remembered) cachedStorageRoot.value = remembered
     const reclaimed = formatBytes(result?.reclaimedBytes ?? 0)
     if (result?.errors?.length) {
       message.warning(`已释放 ${reclaimed}，部分占用文件将在下次启动继续清理。`)
@@ -424,8 +468,22 @@ onBeforeUnmount(() => {
               {{ helperConnected ? `Helper ${helperVersion}` : "未连接" }}
             </NTag>
           </div>
-          <p v-if="helperStorage" class="storage-path">{{ helperStorage.root }}</p>
-          <p v-else>{{ helperError || "启动 Helper 后可查看扫描器占用" }}</p>
+          <div class="storage-path-row" data-testid="scanner-storage-path-row">
+            <span class="storage-path-label">{{ storagePathLabel }}</span>
+            <code class="storage-path" data-testid="scanner-storage-path">{{ displayedStorageRoot }}</code>
+            <NButton
+              size="tiny"
+              quaternary
+              class="storage-path-copy-btn"
+              data-testid="copy-scanner-storage-path"
+              title="复制路径，粘贴到文件资源管理器地址栏或按 Win+R 即可打开"
+              @click="copyStoragePath"
+            >
+              <template #icon><Copy :size="13" /></template>
+              复制路径
+            </NButton>
+          </div>
+          <p v-if="!helperStorage">{{ helperError || "启动 Helper 后可查看扫描器占用" }}</p>
         </div>
         <strong class="num">{{ helperStorage ? formatBytes(helperStorage.totalBytes) : "--" }}</strong>
       </div>
@@ -657,10 +715,37 @@ onBeforeUnmount(() => {
   line-height: 1.55;
 }
 
+.storage-path-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.storage-path-label {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
 .storage-path {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.storage-path-copy-btn {
+  flex: 0 0 auto;
 }
 
 .settings-heading strong {
