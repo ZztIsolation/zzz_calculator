@@ -162,6 +162,7 @@ test("Jane anomaly outcomes persist while Core CRIT and Frenzy stay independent"
   await expect(page.getByTestId("whitebox-current-mode")).toHaveText("期望")
   for (const label of ["暴击", "非暴击"]) {
     await page.getByTestId("open-calculation-config").click()
+    await page.getByTestId("custom-event-edit-0").click()
     await page.getByLabel("暴击模式", { exact: true }).click()
     await page.locator(".n-base-select-option:visible").filter({ hasText: new RegExp(`^${label}$`) }).click()
     await page.getByRole("button", { name: "保存配置", exact: true }).click()
@@ -178,6 +179,7 @@ test("Jane anomaly outcomes persist while Core CRIT and Frenzy stay independent"
   await expect(page.locator(".damage-whitebox-current")).toBeVisible()
   await expect(page.locator(".damage-selected-variants")).toHaveCount(0)
   await page.getByTestId("open-calculation-config").click()
+  await page.getByTestId("custom-event-edit-0").click()
   await expect(page.getByLabel("暴击模式", { exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "取消", exact: true }).click()
   await page.getByTestId("open-character-config").click()

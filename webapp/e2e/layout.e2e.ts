@@ -539,6 +539,7 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
   await page.getByRole("button", { name: "取消", exact: true }).click()
 
   await page.getByTestId("open-buff-picker").click()
+  await expect(page.getByTestId("team-master-rail")).toBeVisible()
   const mobileGearTab = page.getByTestId("team-nav-gear")
   if (await mobileGearTab.isVisible()) await mobileGearTab.click()
   // 通过四件套多选下拉勾选带层数控件的团队四件套（山大王），验证右侧全宽参数区与 buff-runtime 稳定无溢出

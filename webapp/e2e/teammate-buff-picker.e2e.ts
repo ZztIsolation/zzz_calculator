@@ -197,6 +197,7 @@ test("all teammate cinemas are directly selectable (1-cinema Yanagi + C4, 2-cine
   // 提升千夏至 2 影：自动批量勾选 1/2 影，允许单独取消 1 影并另选 4 影，档位保持 2 影
   await page.getByTestId("teammate-cinema-0").click()
   await page.locator(".n-base-select-option:visible").filter({ hasText: /^2 影$/ }).click()
+  await expect(page.locator(".n-base-select-option:visible")).toHaveCount(0)
   await expect(qianxiaC1).toHaveClass(/is-selected/)
   await expect(qianxiaC2).toHaveClass(/is-selected/)
   await expect(qianxiaC4).not.toHaveClass(/is-selected/)

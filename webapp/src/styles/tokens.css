@@ -661,8 +661,8 @@ textarea {
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 8px calc(16px + env(safe-area-inset-right, 0px))
-    calc(10px + env(safe-area-inset-bottom, 0px))
+  padding: 6px calc(16px + env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px))
     calc(16px + env(safe-area-inset-left, 0px));
   color: var(--app-muted);
   text-align: center;
