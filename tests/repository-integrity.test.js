@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -104,7 +104,7 @@ for (const baselineRef of ["refs/remotes/origin/deploy", "refs/heads/deploy", "r
 assert.equal(existsSync(path.join(rootDir, "frontend")), false, "legacy frontend directory must not exist")
 assert.equal(existsSync(path.join(rootDir, "小光简易伤害计算器v01.html")), false, "retired standalone calculator must not exist")
 
-for (const prefix of ["frontend/", "dist/", "output/", "downloads/", ".claude/"]) {
+for (const prefix of ["frontend/", "dist/", "output/", "downloads/", ".claude/", ".artideck/"]) {
     assert.equal(trackedFiles.some(fileName => fileName.startsWith(prefix)), false, `${prefix} must not be tracked`)
 }
 
@@ -290,5 +290,88 @@ for (const teammate of combatBuffsCatalog.teammates ?? []) {
         `Visible teammate "${id}" (${teammate?.name?.zhCN ?? id}) is missing a numeric game ID in data/enka_zzz_mapping.json or core/enka-import/teammate-identities.js`,
     )
 }
+
+// Guard 1: Every visible playable agent and visible teammate must have non-empty
+// pinyin / Latin search aliases in webapp/src/utils/agentTaxonomy.ts (or catalog aliases).
+const agentsCatalog = JSON.parse(await readFile(path.join(rootDir, "data", "agents.json"), "utf8"))
+const agentTaxonomySource = await readFile(path.join(rootDir, "webapp", "src", "utils", "agentTaxonomy.ts"), "utf8")
+const aliasBlockMatch = agentTaxonomySource.match(/export const AGENT_SEARCH_ALIASES:\s*Record<string,\s*string>\s*=\s*\{([\s\S]*?)\n\}/)
+assert.ok(aliasBlockMatch, "AGENT_SEARCH_ALIASES block must exist in webapp/src/utils/agentTaxonomy.ts")
+const taxonomyAliases = new Map()
+for (const entryMatch of aliasBlockMatch[1].matchAll(/^\s*([a-zA-Z0-9_]+)\s*:\s*["']([^"']+)["']/gm)) {
+    taxonomyAliases.set(entryMatch[1], entryMatch[2].trim())
+}
+const hasLatinAlias = (entity, id) => {
+    const fromTaxonomy = taxonomyAliases.get(id) ?? ""
+    if (/[a-z0-9]/i.test(fromTaxonomy)) return true
+    const catalogAliases = Array.isArray(entity?.aliases) ? entity.aliases.join(" ") : ""
+    return /[a-z0-9]/i.test(catalogAliases)
+}
+const visibleAgentsList = Array.isArray(agentsCatalog) ? agentsCatalog : (agentsCatalog.agents ?? [])
+for (const agent of visibleAgentsList) {
+    if (!agent || agent.hidden === true) continue
+    const id = String(agent.id ?? "").trim()
+    if (!id) continue
+    assert.ok(
+        hasLatinAlias(agent, id),
+        `Visible agent "${id}" (${agent?.name?.zhCN ?? id}) is missing pinyin/search aliases in webapp/src/utils/agentTaxonomy.ts AGENT_SEARCH_ALIASES`,
+    )
+}
+for (const teammate of combatBuffsCatalog.teammates ?? []) {
+    if (!teammate || teammate.hidden === true) continue
+    const id = String(teammate.id ?? "").trim()
+    if (!id) continue
+    assert.ok(
+        hasLatinAlias(teammate, id),
+        `Visible teammate "${id}" (${teammate?.name?.zhCN ?? id}) is missing pinyin/search aliases in webapp/src/utils/agentTaxonomy.ts AGENT_SEARCH_ALIASES`,
+    )
+}
+
+// Guard 2: Every Vue component under webapp/src/components/ must be referenced
+// by at least one other non-test production source file under webapp/src/.
+function walkFiles(dir, predicate, results = []) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+            if (entry.name === "generated") continue
+            walkFiles(fullPath, predicate, results)
+        } else if (predicate(fullPath, entry.name)) {
+            results.push(fullPath)
+        }
+    }
+    return results
+}
+const webappSrcDir = path.join(rootDir, "webapp", "src")
+const prodSourceFiles = walkFiles(
+    webappSrcDir,
+    (_full, name) => (name.endsWith(".vue") || name.endsWith(".ts")) && !name.endsWith(".test.ts") && !name.endsWith(".d.ts"),
+)
+const prodContentsByPath = new Map(
+    await Promise.all(prodSourceFiles.map(async filePath => [filePath, await readFile(filePath, "utf8")])),
+)
+const componentVueFiles = walkFiles(
+    path.join(webappSrcDir, "components"),
+    (_full, name) => name.endsWith(".vue"),
+)
+const unreferencedComponents = []
+for (const compPath of componentVueFiles) {
+    const compName = path.basename(compPath, ".vue")
+    let referenced = false
+    for (const [otherPath, content] of prodContentsByPath.entries()) {
+        if (otherPath === compPath) continue
+        if (content.includes(compName)) {
+            referenced = true
+            break
+        }
+    }
+    if (!referenced) {
+        unreferencedComponents.push(path.relative(rootDir, compPath).replace(/\\/g, "/"))
+    }
+}
+assert.deepEqual(
+    unreferencedComponents,
+    [],
+    `Dead unreferenced Vue components found under webapp/src/components/: ${unreferencedComponents.join(", ")}`,
+)
 
 console.log(`repository integrity: ok (${referencedAssets.size} catalog assets verified)`)
