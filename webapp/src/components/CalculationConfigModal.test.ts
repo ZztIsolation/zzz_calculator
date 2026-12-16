@@ -2747,4 +2747,131 @@ describe("方案 X+ 自定义循环交互与约束", () => {
     expect(saved.events).toHaveLength(1)
     expect(saved.events[0].settlementType).toBe("luminescence")
   })
+
+  it("enforces strict layered Esc order: floating menu -> edit pane -> catalog pane -> modal close", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+    })
+    await openModal(wrapper)
+
+    // 先打开右侧目录，再打开编辑态，再打开行操作浮层菜单
+    ;(document.body.querySelector('[data-testid="custom-add-skill-btn"]') as HTMLButtonElement).click()
+    await nextTick()
+    await openCustomEventEditor(0)
+    ;(document.body.querySelector('[data-testid="custom-event-more-0"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-row-more-menu"]')).toBeTruthy()
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+    // 第 1 次 Esc：仅关闭浮层菜单，保留编辑面板
+    const esc1 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc1)
+    await nextTick()
+    expect(esc1.defaultPrevented).toBe(true)
+    expect(document.body.querySelector('[data-testid="custom-row-more-menu"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+    // 第 2 次 Esc：关闭编辑面板并恢复回先前的招式目录面板
+    const esc2 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc2)
+    await nextTick()
+    expect(esc2.defaultPrevented).toBe(true)
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="custom-catalog-pane"]')).toBeTruthy()
+
+    // 第 3 次 Esc：非空循环下收起招式目录恢复全宽循环表
+    const esc3 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc3)
+    await nextTick()
+    expect(esc3.defaultPrevented).toBe(true)
+    expect(document.body.querySelector('[data-testid="custom-right-pane"]')).toBeNull()
+
+    // 第 4 次 Esc：浮层与侧栏均已关闭，不再拦截 Esc，交由外层弹窗关闭
+    const esc4 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc4)
+    await nextTick()
+    expect(esc4.defaultPrevented).toBe(false)
+  })
+
+  it("retains drafts across all 4 calculation modes within one session and handles cancel/resume branches of all 3 confirmation banners", async () => {
+    const wrapper = mountModal({
+      agent: dan,
+      damageConfig: { ...clone(dan.defaultCalculationConfig), mode: "adminDefault" },
+      targetConfig: {
+        presetId: "taichu-nightmare",
+        defense: 476.4,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
+      },
+      linkedBoss: {
+        id: "boss.replica_v3_3",
+        name: "复写体·猎血清道夫",
+        period: "危局强袭战 · 3.3版本第2期",
+        icon: "",
+        defense: 476.4,
+        resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
+      },
+    })
+    await openModal(wrapper)
+
+    // 切到单技能模式修改次数为 4
+    ;(document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement).click()
+    await nextTick()
+    const singleCountInput = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "事件次数")!
+    await singleCountInput.vm.$emit("update:value", 4)
+    await nextTick()
+
+    // 切到异常模式修改触发次数为 3
+    ;(document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement).click()
+    await nextTick()
+    const procInput = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "异常触发次数")!
+    await procInput.vm.$emit("update:value", 3)
+    await nextTick()
+
+    // 切回单技能模式，先前草稿次数 4 应完整保留
+    ;(document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement).click()
+    await nextTick()
+    const restoredSingleCount = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "事件次数")!
+    expect(restoredSingleCount.props("value")).toBe(4)
+
+    // 横幅 1（changeBoss）：点击更换 Boss 触发确认，点「留在此处」关闭横幅且不发出 change-boss
+    ;(document.body.querySelector("[data-testid='target-change-boss']") as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector("[data-testid='calc-confirm-change-boss']")).toBeTruthy()
+    const stayBtn = Array.from(document.body.querySelectorAll("[data-testid='calc-confirm-change-boss'] button"))
+      .find(btn => btn.textContent?.trim() === "留在此处") as HTMLButtonElement
+    stayBtn.click()
+    await nextTick()
+    expect(document.body.querySelector("[data-testid='calc-confirm-change-boss']")).toBeNull()
+    expect(wrapper.emitted("change-boss")).toBeUndefined()
+
+    // 切到自定义循环并添加 2 个事件，触发 switchLuminescence 确认条后点「取消」保留多事件
+    ;(document.body.querySelector('[data-testid="calc-mode-custom"]') as HTMLButtonElement).click()
+    await nextTick()
+    await clickHeaderAnomalyOption("attribute")
+    await openCustomEventEditor(1)
+    const lumBtn = wrapper.findAllComponents({ name: "RadioButton" })
+      .find(button => button.props("value") === "luminescence")!
+    await lumBtn.vm.$emit("click")
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="calc-confirm-switch-luminescence"]')).toBeTruthy()
+    const cancelLumBtn = Array.from(document.body.querySelectorAll('[data-testid="calc-confirm-switch-luminescence"] button'))
+      .find(btn => btn.textContent?.trim() === "取消") as HTMLButtonElement
+    cancelLumBtn.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="calc-confirm-switch-luminescence"]')).toBeNull()
+    expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(2)
+
+    // 切回异常模式再确认先前触发次数 3 仍保留
+    ;(document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement).click()
+    await nextTick()
+    const restoredProc = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "异常触发次数")!
+    expect(restoredProc.props("value")).toBe(3)
+  })
 })

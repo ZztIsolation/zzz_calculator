@@ -1,7 +1,17 @@
-import type { SkillCatalogPickPayload } from "@/components/SkillCatalogPanel.vue"
 import { formatPercent, labelOf, skillRowLabel } from "@/utils/format"
 import { damageSkillRowsWithGeneratedTotals } from "@core/skillMultiplierCandidates.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
+
+export { ARIA_RELEASE_CORE_DESCRIPTION } from "./releaseUiDescriptors"
+
+export interface ReleaseContext {
+  inCombatPanel?: any
+  outOfCombatPanel?: any
+  outOfCombatBaseAtk?: number
+  coreSkillLevel?: string | number
+  luminescenceDamageMultiplier?: number
+  teamAnomalyDamageMultiplier?: number
+}
 
 export const critModeOptions = [
   { label: "期望", value: "expected" },
@@ -44,8 +54,6 @@ export const DISORDER_EFFECT_BY_ELEMENT: Record<string, string> = {
   electric: "shock",
   ether: "corruption",
 }
-
-export const ARIA_RELEASE_CORE_DESCRIPTION = "爱芮的第三段[普通攻击：绝对音准]重击命中处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态的目标时，触发一次[异放]：额外结算一次属性异常伤害，相对于原属性异常伤害的比例为每10点初始异常掌控27.5%/14.3%/35.7%/2.5%/3.6%，当目标处于失衡状态下时，该伤害比例额外提升50%。"
 
 export function explicitNonNegativeMultiplier(raw: unknown) {
   if (raw !== undefined && raw !== null && raw !== "") {
@@ -258,139 +266,4 @@ export function computePopoverPosition(triggerEl: HTMLElement | null, panelWidth
     top = Math.max(12, rect.top - estimatedHeight - 6)
   }
   return { top: Math.round(top), left: Math.round(left), width: Math.round(clampedWidth) }
-}
-
-export interface CalculationConfigPanelContext {
-  skillCatalog: any
-  skillLevels: Record<string, any>
-  meta: any
-  agent?: any
-  cinemaLevel?: number
-  releaseContext?: {
-    inCombatPanel?: any
-    outOfCombatPanel?: any
-    outOfCombatBaseAtk?: number
-    coreSkillLevel?: string | number
-    luminescenceDamageMultiplier?: number
-    teamAnomalyDamageMultiplier?: number
-  }
-  draft: any
-  forkNoticeVisible: boolean
-  customRightPane: "closed" | "catalog" | "edit"
-  customEditReturnPane: "closed" | "catalog"
-  insertAnchorEventId: string | null
-  insertAnchorIndex: number
-  headerMenuOpen: "" | "anomaly" | "preset"
-  headerMenuPos: { top: number, left: number, width: number }
-  expandedPresetIds: string[]
-  rowMenuEventId: string | null
-  rowMenuPos: { top: number, left: number }
-  calcOverlayPortalRef: HTMLElement | null
-  anomalyBtnRef: HTMLElement | null
-  presetBtnRef: HTMLElement | null
-  canSideBySide: boolean
-  isSinglePaneRightActive: boolean
-  customAddSkillLabel: string
-  isAdminDefaultMode: boolean
-  isSingleSkillCatalogMode: boolean
-  primarySkillEventKind: string
-  adminCalculationConfig: any
-  skillGroups: any[]
-  hasSkillGroups: boolean
-  skillGroupOptions: Array<{ label: string, value: string }>
-  releaseProfiles: any[]
-  releaseSourceLocked: boolean
-  releaseSourceReadOnly: boolean
-  releaseProfileOptions: Array<{ label: string, value: string }>
-  isVelinaRelease: boolean
-  velinaReleaseSourceOptions: Array<{ label: string, value: string }>
-  anomalySettlementOptions: SettlementOption[]
-  releaseSourceOptions: Array<{ label: string, value: string }>
-  selectedEvent: any
-  skillCategoryOptions: Array<{ label: string, value: string }>
-  luminescencePreviewMultipliers: { luminescenceDamageMultiplier: number, teamAnomalyDamageMultiplier: number }
-  customAnomalyAddOptions: Array<{ value: string, label: string, desc: string }>
-  selectedDefaultHasExtraDetail: boolean
-  selectedReleaseBreakdown: any
-  polarizedDisorderSkillOptions: Array<{ value: string, label: string, ref: any }>
-  selectedDisorderBreakdown: any
-  selectedTurbulenceBreakdown: any
-  rotationOverview: {
-    totalEvents: number
-    totalHits: number
-    stunnedCount: number
-    nonStunnedCount: number
-    kindBreakdown: string
-  }
-  eventWarnings: string[]
-  setAnomalyBtnRef: (el: any) => void
-  setPresetBtnRef: (el: any) => void
-  setSkillCatalogRef: (el: any) => void
-  closeFloatingMenus: () => void
-  agentLabel: (agentId: string) => string
-  eventTitle: (event: any) => string
-  eventListTitle: (event: any) => string
-  customEventDetailMeta: (event: any) => string
-  nonDefaultCritTag: (event: any) => string
-  eventCategoryCellLabel: (event: any) => string
-  eventCritCellLabel: (event: any) => string
-  updateReleaseProfile: (profileId: string) => void
-  eventMultiplierText: (event: any) => string
-  selectedSkillGroup: (event?: any) => any
-  skillGroupChildEvents: (group?: any) => any[]
-  anomalyCritModeAvailable: (event: any) => boolean
-  skillGroupChildTotalCount: (childEvent: any, groupEvent?: any) => number
-  skillGroupChildTitle: (childEvent: any) => string
-  selectedEventCountLimits: (event?: any) => { min: number, max: number | null, step: number }
-  updateSelectedSkillGroup: (groupId: string) => void
-  selectEvent: (eventId: string) => void
-  isEventActive: (event: any) => boolean
-  disorderElapsedStep: (event: any) => number
-  disorderElapsedPrecision: (event: any) => number
-  selectedSkillGroupLabel: (event: any) => string
-  turbulenceElapsedStep: (event: any) => number
-  turbulenceElapsedPrecision: (event: any) => number
-  turbulencePreviewText: (event: any) => string
-  anomalyOptionsFor: (event: any) => Array<{ label: string, value: string }>
-  disorderOptionsFor: (event: any) => Array<{ label: string, value: string }>
-  turbulenceOptionsFor: (event: any) => Array<{ label: string, value: string }>
-  selectedAnomalyEffectValue: (event: any) => string
-  selectedDisorderEffectValue: (event: any) => string
-  selectedAnomalyEffectLabel: (event: any) => string
-  selectedDisorderEffectLabel: (event: any) => string
-  updateTurbulenceEffect: (anomalyEffect: string) => void
-  selectedTurbulenceEffectValue: (event: any) => string
-  selectedTurbulenceEffectLabel: (event: any) => string
-  setEventCountById: (event: any, value: unknown) => void
-  stepEventCount: (event: any, delta: -1 | 1) => void
-  toggleEventStun: (event: any) => void
-  updateSelectedEvent: (patch: any, options?: { clearLabel?: boolean }) => void
-  updateSelectedEventCount: (value: unknown) => void
-  addSkillFromCatalog: (payload: SkillCatalogPickPayload) => void
-  addAnomalyBySettlement: (settlementType: string) => void
-  addPresetSkillGroup: (groupId: string) => void
-  openAddSkillCatalog: () => void
-  openEditEvent: (eventId: string) => void
-  closeCustomRightPane: () => void
-  setInsertAfterEvent: (eventId: string) => void
-  toggleHeaderMenu: (kind: "anomaly" | "preset", triggerEl: HTMLElement | null) => void
-  togglePresetPreview: (groupId: string) => void
-  toggleRowActionMenu: (eventId: string, mouseEvent: MouseEvent) => void
-  addEvent: (kind: string) => void
-  moveEvent: (eventId: string, delta: -1 | 1) => void
-  setAllEventsStunned: (stunned: boolean) => void
-  forkDefaultToCustom: () => void
-  duplicateEvent: (eventId?: string) => void
-  removeEvent: (eventId?: string) => void
-  warningsForEvent: (event: any) => string[]
-  applySkill: (value: any) => void
-  updateAnomalySettlementType: (value: string) => void
-  updateReleaseSourceAgent: (agentId: string) => void
-  refreshReleaseSourceSnapshot: () => void
-  updateDisorderEffect: (effectId: string) => void
-  updateDisorderType: (value: string) => void
-  updatePolarizedRatioPct: (value: number | null) => void
-  updatePolarizedDisorderSkill: (value: string | null) => void
-  updateAdditionalProficiencyMultiplierPct: (value: number | null) => void
-  updateElapsedSeconds: (value: unknown) => void
 }

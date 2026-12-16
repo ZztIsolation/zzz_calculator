@@ -1,36 +1,101 @@
 <script setup lang="ts">
+import { computed } from "vue"
 import { WIND_TURBULENCE_NOTICE } from "@core/anomalySettlement.js"
-import { NButton, NInputNumber, NRadioButton, NRadioGroup, NScrollbar, NSelect, NSwitch, NTag } from "naive-ui"
-import { Info, Lock, Pencil, RefreshCcw } from "lucide-vue-next"
-import LuminescenceEventEditor from "@/components/LuminescenceEventEditor.vue"
-import { damageEventKindLabel, damageEventSubjectLabel, labelOf } from "@/utils/format"
-import { normalizeElapsedSeconds } from "@core/damageEventMultipliers.js"
-import { isFioniReleaseSourceLocked, isReleaseSettlement } from "@core/anomalyRelease.js"
+import { NButton, NScrollbar, NTag } from "naive-ui"
+import { Lock, Pencil } from "lucide-vue-next"
+import type { SkillCatalogPickPayload } from "@/components/SkillCatalogPanel.vue"
+import { damageEventKindLabel, labelOf } from "@/utils/format"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
 import SingleSkillModePanel from "./SingleSkillModePanel.vue"
+import CalculationEventInspector from "./CalculationEventInspector.vue"
 import {
-  ARIA_RELEASE_CORE_DESCRIPTION,
-  type CalculationConfigPanelContext,
-  anomalyVariantOptions,
-  critOptionsForEvent,
-  disorderTickFormula,
-  disorderTypeOptions,
+  type ReleaseContext,
   eventCount,
   eventStunLabel,
   eventStunValue,
-  formatDisorderMultiplier,
-  formatDisorderSeconds,
-  formatReleaseValue,
   isComplexDefaultEvent,
-  optionLabel,
-  polarizedDisorderSkillValue,
-  releaseSnapshotTime,
   skillGroupEventCount,
 } from "./calculationConfigHelpers"
+import { describeLuminescenceUi } from "./releaseUiDescriptors"
+import { useEventBreakdown } from "./useEventBreakdown"
 
-defineProps<{
-  ctx: CalculationConfigPanelContext
+const props = withDefaults(defineProps<{
+  mode: string
+  events: any[]
+  selectedEvent: any
+  isAdminDefaultMode: boolean
+  isSingleSkillCatalogMode: boolean
+  adminCalculationConfig: any
+  rotationOverview: {
+    totalEvents: number
+    totalHits: number
+    stunnedCount: number
+    nonStunnedCount: number
+    kindBreakdown: string
+  }
+  selectedDefaultHasExtraDetail: boolean
+  agent?: any
+  meta?: any
+  skillCatalog?: any
+  skillLevels?: Record<string, any>
+  cinemaLevel?: number
+  combatEffects?: any[]
+  releaseContext?: ReleaseContext
+  releaseSnapshotError?: string
+}>(), {
+  skillLevels: () => ({}),
+  cinemaLevel: 0,
+  combatEffects: () => [],
+  releaseSnapshotError: "",
+})
+
+const emit = defineEmits<{
+  "fork-default": []
+  "select-event": [eventId: string]
+  "apply-skill": [payload: SkillCatalogPickPayload]
+  "update-event": [patch: Record<string, any>, options?: { clearLabel?: boolean }]
+  "update-count": [value: unknown]
+  "update-settlement-type": [settlementType: string]
+  "update-skill-group": [groupId: string]
+  "update-turbulence-effect": [effectId: string]
+  "update-release-source-agent": [agentId: string]
+  "update-release-profile": [profileId: string]
+  "refresh-release-snapshot": []
+  "update-disorder-effect": [effectId: string]
+  "update-disorder-type": [disorderType: string]
+  "update-polarized-ratio": [value: number | null]
+  "update-polarized-skill": [value: string | null]
+  "update-additional-proficiency": [value: number | null]
+  "update-elapsed-seconds": [value: unknown]
 }>()
+
+const breakdown = useEventBreakdown({
+  agent: () => props.agent,
+  meta: () => props.meta,
+  skillCatalog: () => props.skillCatalog,
+  skillLevels: () => props.skillLevels,
+  cinemaLevel: () => props.cinemaLevel,
+  combatEffects: () => props.combatEffects,
+  releaseContext: () => props.releaseContext,
+  releaseSnapshotError: () => props.releaseSnapshotError,
+  selectedEventId: () => props.selectedEvent?.id ?? null,
+})
+
+const isSelectedLuminescence = computed(() => isLuminescenceSettlement(props.selectedEvent))
+const luminescenceUi = computed(() => describeLuminescenceUi(props.agent, {
+  isAdminDefaultMode: props.isAdminDefaultMode,
+  event: props.selectedEvent,
+}))
+const selectedEventTitle = computed(() => breakdown.eventTitle(props.selectedEvent))
+const selectedEventMultiplierText = computed(() => breakdown.eventMultiplierText(props.selectedEvent))
+const selectedCountLimits = computed(() => breakdown.selectedEventCountLimits(props.selectedEvent))
+const showInspector = computed(() =>
+  !props.isAdminDefaultMode || isSelectedLuminescence.value || props.selectedDefaultHasExtraDetail,
+)
+
+function isEventActive(event: any) {
+  return props.selectedEvent?.id === event?.id
+}
 </script>
 
 <template>
@@ -38,14 +103,14 @@ defineProps<{
     <section class="calc-detail-pane calculation-editor-column">
       <div class="calculation-editor-panel calc-editor-card">
         <!-- 默认循环（非耀变）：以整轴循环为标题，编辑按钮贴近循环标题 -->
-        <div v-if="ctx.isAdminDefaultMode && !isLuminescenceSettlement(ctx.selectedEvent)" class="panel-header calc-editor-head calc-default-head">
+        <div v-if="isAdminDefaultMode && !isSelectedLuminescence" class="panel-header calc-editor-head calc-default-head">
           <div class="calc-default-head-main">
-            <h3 class="panel-title">{{ labelOf(ctx.adminCalculationConfig) }}</h3>
+            <h3 class="panel-title">{{ labelOf(adminCalculationConfig) }}</h3>
             <div class="calc-rotation-overview-pills">
-              <span>{{ ctx.rotationOverview.totalEvents }} 项事件 · 合计 {{ ctx.rotationOverview.totalHits }} 次</span>
-              <span v-if="ctx.rotationOverview.stunnedCount">失衡 {{ ctx.rotationOverview.stunnedCount }}</span>
-              <span v-if="ctx.rotationOverview.nonStunnedCount">非失衡 {{ ctx.rotationOverview.nonStunnedCount }}</span>
-              <span v-if="ctx.rotationOverview.kindBreakdown">{{ ctx.rotationOverview.kindBreakdown }}</span>
+              <span>{{ rotationOverview.totalEvents }} 项事件 · 合计 {{ rotationOverview.totalHits }} 次</span>
+              <span v-if="rotationOverview.stunnedCount">失衡 {{ rotationOverview.stunnedCount }}</span>
+              <span v-if="rotationOverview.nonStunnedCount">非失衡 {{ rotationOverview.nonStunnedCount }}</span>
+              <span v-if="rotationOverview.kindBreakdown">{{ rotationOverview.kindBreakdown }}</span>
             </div>
           </div>
           <div class="calculation-editor-status">
@@ -54,7 +119,7 @@ defineProps<{
               secondary
               type="primary"
               data-testid="calculation-fork-custom"
-              @click="ctx.forkDefaultToCustom"
+              @click="emit('fork-default')"
             >
               <template #icon><Pencil :size="13" /></template>
               复制并编辑
@@ -63,27 +128,38 @@ defineProps<{
         </div>
 
         <!-- 单个技能伤害（复用统一中文分组招式目录） -->
-        <SingleSkillModePanel v-else-if="ctx.isSingleSkillCatalogMode" :ctx="ctx" />
+        <SingleSkillModePanel
+          v-else-if="isSingleSkillCatalogMode"
+          :event="selectedEvent"
+          :skill-catalog="skillCatalog"
+          :skill-levels="skillLevels"
+          :title="selectedEventTitle"
+          :multiplier-text="selectedEventMultiplierText"
+          :count-limits="selectedCountLimits"
+          @update-count="emit('update-count', $event)"
+          @update-event="emit('update-event', $event)"
+          @pick-skill="emit('apply-skill', $event)"
+        />
 
         <!-- 异常伤害 / 丹耀变 / 无目录单技能头部 -->
         <template v-else>
           <div class="panel-header calc-editor-head">
-            <h3 class="panel-title">{{ ctx.eventTitle(ctx.selectedEvent) }}</h3>
+            <h3 class="panel-title">{{ selectedEventTitle }}</h3>
             <div class="calculation-editor-status">
-              <NTag round size="small">{{ damageEventKindLabel(ctx.selectedEvent) }}</NTag>
-              <NTag v-if="ctx.isAdminDefaultMode" type="info" round size="small">
-                <span class="calculation-readonly-tag"><Lock :size="13" />固定评分模型</span>
+              <NTag round size="small">{{ damageEventKindLabel(selectedEvent) }}</NTag>
+              <NTag v-if="luminescenceUi.isFixedScoringModel" type="info" round size="small">
+                <span class="calculation-readonly-tag"><Lock :size="13" />{{ luminescenceUi.fixedModelTagLabel }}</span>
               </NTag>
             </div>
           </div>
         </template>
 
-        <div v-if="!ctx.isSingleSkillCatalogMode" class="calc-editor-scroll">
+        <div v-if="!isSingleSkillCatalogMode" class="calc-editor-scroll">
           <NScrollbar class="calc-pane-scrollbar">
             <div class="calc-editor-body section-band">
               <!-- 默认循环整轴紧凑表 -->
               <section
-                v-if="ctx.isAdminDefaultMode && !isLuminescenceSettlement(ctx.selectedEvent)"
+                v-if="isAdminDefaultMode && !isSelectedLuminescence"
                 class="calc-default-table-wrap"
                 data-testid="calc-rotation-overview"
               >
@@ -97,27 +173,27 @@ defineProps<{
                     <span class="calc-col-center">失衡</span>
                     <span class="calc-col-center">暴击</span>
                   </div>
-                  <template v-for="(event, idx) in ctx.draft.events" :key="`def-${event.id}`">
+                  <template v-for="(event, idx) in events" :key="`def-${event.id}`">
                     <button
                       v-if="isComplexDefaultEvent(event)"
                       type="button"
                       role="listitem"
                       class="calc-default-row calc-default-row--interactive calculation-event-select"
-                      :class="{ active: ctx.isEventActive(event), 'is-active': ctx.isEventActive(event) }"
-                      @click="ctx.selectEvent(event.id)"
+                      :class="{ active: isEventActive(event), 'is-active': isEventActive(event) }"
+                      @click="emit('select-event', event.id)"
                     >
                       <span class="calc-rotation-idx">#{{ idx + 1 }}</span>
                       <span class="calc-default-name-cell">
-                        <strong class="calc-rotation-name">{{ ctx.eventListTitle(event) }}</strong>
+                        <strong class="calc-rotation-name">{{ breakdown.eventListTitle(event) }}</strong>
                         <span class="calc-row-detail-pill">查看推导</span>
                       </span>
-                      <span class="calc-default-cat">{{ ctx.eventCategoryCellLabel(event) }}</span>
-                      <span class="calc-rotation-mult calc-col-num">{{ event.kind === 'skillGroup' ? `${skillGroupEventCount(ctx.selectedSkillGroup(event))} 项` : ctx.eventMultiplierText(event) }}</span>
+                      <span class="calc-default-cat">{{ breakdown.eventCategoryCellLabel(event) }}</span>
+                      <span class="calc-rotation-mult calc-col-num">{{ event.kind === 'skillGroup' ? `${skillGroupEventCount(breakdown.selectedSkillGroup(event))} 项` : breakdown.eventMultiplierText(event) }}</span>
                       <span class="calc-rotation-count calc-col-num">×{{ eventCount(event) }}</span>
                       <span class="calc-col-center">
                         <span class="calc-rotation-stun" :class="{ 'is-stunned': eventStunValue(event) }">{{ eventStunLabel(event) }}</span>
                       </span>
-                      <span class="calc-default-crit calc-col-center">{{ ctx.eventCritCellLabel(event) }}</span>
+                      <span class="calc-default-crit calc-col-center">{{ breakdown.eventCritCellLabel(event) }}</span>
                     </button>
                     <div
                       v-else
@@ -126,418 +202,62 @@ defineProps<{
                     >
                       <span class="calc-rotation-idx">#{{ idx + 1 }}</span>
                       <span class="calc-default-name-cell">
-                        <strong class="calc-rotation-name">{{ ctx.eventListTitle(event) }}</strong>
+                        <strong class="calc-rotation-name">{{ breakdown.eventListTitle(event) }}</strong>
                       </span>
-                      <span class="calc-default-cat">{{ ctx.eventCategoryCellLabel(event) }}</span>
-                      <span class="calc-rotation-mult calc-col-num">{{ ctx.eventMultiplierText(event) }}</span>
+                      <span class="calc-default-cat">{{ breakdown.eventCategoryCellLabel(event) }}</span>
+                      <span class="calc-rotation-mult calc-col-num">{{ breakdown.eventMultiplierText(event) }}</span>
                       <span class="calc-rotation-count calc-col-num">×{{ eventCount(event) }}</span>
                       <span class="calc-col-center">
                         <span class="calc-rotation-stun" :class="{ 'is-stunned': eventStunValue(event) }">{{ eventStunLabel(event) }}</span>
                       </span>
-                      <span class="calc-default-crit calc-col-center">{{ ctx.eventCritCellLabel(event) }}</span>
+                      <span class="calc-default-crit calc-col-center">{{ breakdown.eventCritCellLabel(event) }}</span>
                     </div>
                   </template>
                 </div>
               </section>
 
               <div
-                v-if="ctx.isAdminDefaultMode && ctx.selectedDefaultHasExtraDetail"
+                v-if="isAdminDefaultMode && selectedDefaultHasExtraDetail"
                 class="calc-default-inspector-head"
                 data-testid="calc-default-inspector-head"
               >
-                <strong>{{ ctx.eventTitle(ctx.selectedEvent) }}</strong>
-                <NTag round size="small">{{ damageEventKindLabel(ctx.selectedEvent) }}</NTag>
+                <strong>{{ selectedEventTitle }}</strong>
+                <NTag round size="small">{{ damageEventKindLabel(selectedEvent) }}</NTag>
               </div>
 
-              <div v-if="ctx.isVelinaRelease && ctx.draft.mode === 'anomaly'" class="calculation-turbulence-note" data-testid="velina-turbulence-note">
+              <div v-if="breakdown.releaseUi.value.isVelina && mode === 'anomaly'" class="calculation-turbulence-note" data-testid="velina-turbulence-note">
                 {{ WIND_TURBULENCE_NOTICE }}
               </div>
-              <template v-if="!ctx.isAdminDefaultMode || isLuminescenceSettlement(ctx.selectedEvent) || ctx.selectedDefaultHasExtraDetail">
-                <div
-                  v-if="ctx.selectedEvent?.kind === 'anomaly'"
-                  class="calculation-settlement-selector"
-                  data-testid="anomaly-settlement-selector"
-                >
-                  <strong class="calculation-settlement-label">结算类型</strong>
-                  <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value calculation-settlement-readonly">
-                    {{ optionLabel(ctx.anomalySettlementOptions, ctx.selectedEvent?.settlementType ?? 'attribute') }}
-                  </span>
-                  <NRadioGroup
-                    v-else
-                    class="calculation-settlement-options"
-                    :value="ctx.selectedEvent?.settlementType ?? 'attribute'"
-                    aria-label="结算类型"
-                  >
-                    <NRadioButton
-                      v-for="option in ctx.anomalySettlementOptions"
-                      :key="option.value"
-                      :value="option.value"
-                      :label="option.label"
-                      :disabled="option.disabled"
-                      :title="option.title"
-                      @click="ctx.updateAnomalySettlementType(option.value)"
-                    />
-                  </NRadioGroup>
-                </div>
 
-                <div
-                  v-if="!isLuminescenceSettlement(ctx.selectedEvent)"
-                  class="calculation-editor-grid calc-fields-grid ui-field-grid"
-                  :class="{
-                    'calculation-editor-grid--release': isReleaseSettlement(ctx.selectedEvent),
-                    'calc-fields-grid--readonly': ctx.isAdminDefaultMode,
-                  }"
-                  data-layout-surface="calculation-fields"
-                >
-                  <div
-                    class="calc-field calculation-editor-field calculation-editor-field-short ui-field"
-                    :class="{ 'calculation-skill-group-count-field': ctx.selectedEvent?.kind === 'skillGroup' }"
-                    data-layout-field
-                  >
-                    <span class="metric-title">次数</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ eventCount(ctx.selectedEvent) }}</span>
-                      <NInputNumber
-                        v-else
-                        :value="ctx.selectedEvent?.count ?? 1"
-                        :min="ctx.selectedEventCountLimits().min"
-                        :max="ctx.selectedEventCountLimits().max ?? undefined"
-                        :step="ctx.selectedEventCountLimits().step"
-                        aria-label="事件次数"
-                        @update:value="ctx.updateSelectedEventCount($event)"
-                      />
-                    </div>
-                  </div>
-                  <div class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="event-stunned">
-                    <span class="metric-title">是否失衡</span>
-                    <div class="metric-value calculation-event-stun-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ eventStunValue(ctx.selectedEvent) ? '是' : '否' }}</span>
-                      <NSwitch
-                        v-else
-                        :value="eventStunValue(ctx.selectedEvent)"
-                        data-testid="event-stunned-switch"
-                        aria-label="是否失衡"
-                        @update:value="ctx.updateSelectedEvent({ stunned: Boolean($event) })"
-                      >
-                        <template #checked>是</template>
-                        <template #unchecked>否</template>
-                      </NSwitch>
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind !== 'skillGroup'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="event-multiplier">
-                    <span class="metric-title">当前倍率</span>
-                    <div class="metric-value"><span class="calculation-readonly-value calculation-current-multiplier">{{ ctx.eventMultiplierText(ctx.selectedEvent) }}</span></div>
-                  </div>
-                  <div v-if="['direct', 'sheer', 'sharp'].includes(ctx.selectedEvent?.kind) || ctx.anomalyCritModeAvailable(ctx.selectedEvent)" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field>
-                    <span class="metric-title">暴击模式</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(critOptionsForEvent(ctx.selectedEvent), ctx.selectedEvent?.critMode ?? 'expected') }}</span>
-                      <NSelect
-                        v-else
-                        :value="ctx.selectedEvent?.critMode ?? 'expected'"
-                        :options="critOptionsForEvent(ctx.selectedEvent)"
-                        aria-label="暴击模式"
-                        @update:value="ctx.updateSelectedEvent({ critMode: $event })"
-                      />
-                    </div>
-                  </div>
-                  <div
-                    v-if="ctx.selectedEvent?.kind === 'skillGroup'"
-                    class="calc-field calculation-editor-field calculation-editor-field-wide calculation-skill-group-select-field ui-field ui-field--wide"
-                    data-layout-field
-                  >
-                    <span class="metric-title">预设组合</span>
-                    <div class="metric-value">
-                      <span class="calculation-readonly-value">{{ ctx.selectedSkillGroupLabel(ctx.selectedEvent) }}</span>
-                    </div>
-                  </div>
-                  <div
-                    v-if="ctx.selectedEvent?.kind === 'skillGroup'"
-                    class="calc-field calculation-editor-field calculation-editor-field-medium calculation-skill-group-summary-field ui-field"
-                    data-layout-field
-                  >
-                    <span class="metric-title">组内事件</span>
-                    <div class="metric-value"><span class="calculation-readonly-value">{{ skillGroupEventCount(ctx.selectedSkillGroup()) }} 项</span></div>
-                  </div>
-                  <div v-if="['direct', 'sheer', 'sharp'].includes(ctx.selectedEvent?.kind) && !ctx.skillCategoryOptions.length" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                    <span class="metric-title">技能倍率%</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ Number(ctx.selectedEvent?.skillMultiplier ?? 100) }}%</span>
-                      <NInputNumber v-else :value="ctx.selectedEvent?.skillMultiplier ?? 100" :min="0" :step="0.1" aria-label="技能倍率百分比" @update:value="ctx.updateSelectedEvent({ skillMultiplier: Number($event ?? 0) })" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType !== 'disorder' && ctx.selectedEvent?.settlementType !== 'turbulence' && !isLuminescenceSettlement(ctx.selectedEvent) && !(isReleaseSettlement(ctx.selectedEvent) && ctx.isVelinaRelease)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field>
-                    <span class="metric-title">{{ isReleaseSettlement(ctx.selectedEvent) ? '原异常' : '异常类型' }}</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode || (isReleaseSettlement(ctx.selectedEvent) && ctx.releaseSourceLocked)" class="calculation-readonly-value">{{ ctx.selectedAnomalyEffectLabel(ctx.selectedEvent) }}</span>
-                      <NSelect v-else :value="ctx.selectedAnomalyEffectValue(ctx.selectedEvent)" :options="ctx.anomalyOptionsFor(ctx.selectedEvent)" :aria-label="isReleaseSettlement(ctx.selectedEvent) ? '异放原异常' : '异常类型'" @update:value="ctx.updateSelectedEvent({ anomalyEffect: $event, anomalyVariant: !isReleaseSettlement(ctx.selectedEvent) && $event === 'assault' ? (ctx.selectedEvent?.anomalyVariant ?? 'normal') : undefined }, { clearLabel: true })" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType === 'attribute'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field>
-                    <span class="metric-title">触发次数</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ Number(ctx.selectedEvent?.procCount ?? 1) }}</span>
-                      <NInputNumber v-else :value="ctx.selectedEvent?.procCount ?? 1" :min="0" :step="1" aria-label="异常触发次数" @update:value="ctx.updateSelectedEvent({ procCount: Number($event ?? 1) })" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType === 'attribute'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                    <span class="metric-title">异常形态</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(anomalyVariantOptions, ctx.selectedEvent?.anomalyVariant ?? 'normal') }}</span>
-                      <NSelect v-else :value="ctx.selectedEvent?.anomalyVariant ?? 'normal'" :options="anomalyVariantOptions" aria-label="异常形态" @update:value="ctx.updateSelectedEvent({ anomalyVariant: $event, procCount: ctx.selectedEvent?.procCount ?? 1 })" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType === 'attribute' && Array.isArray(ctx.selectedEvent?.buildupContributors) && ctx.selectedEvent.buildupContributors.length" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="buildup-contributors">
-                    <span class="metric-title">积蓄技能占比</span>
-                    <div class="metric-value">
-                      <span class="calculation-readonly-value">{{ ctx.selectedEvent.buildupContributors.map((item: any) => `${damageEventSubjectLabel({ kind: 'direct', skillRef: item.skillRef }, ctx.meta, ctx.skillCatalog)} ${Math.round(Number(item.share ?? 0) * 1000) / 10}%`).join(' / ') }}</span>
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="turbulence-source">
-                    <span class="metric-title">原异常</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ ctx.selectedTurbulenceEffectLabel(ctx.selectedEvent) }}</span>
-                      <NSelect v-else :value="ctx.selectedTurbulenceEffectValue(ctx.selectedEvent)" :options="ctx.turbulenceOptionsFor(ctx.selectedEvent)" aria-label="乱流原异常" @update:value="ctx.updateTurbulenceEffect(String($event))" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="turbulence-elapsed-seconds">
-                    <span class="metric-title">已流逝时间</span>
-                    <div class="metric-value">
-                      <NInputNumber v-if="!ctx.isAdminDefaultMode" :value="Number(ctx.selectedEvent?.elapsedSeconds ?? 0)" :min="0" :step="ctx.turbulenceElapsedStep(ctx.selectedEvent)" :precision="ctx.turbulenceElapsedPrecision(ctx.selectedEvent)" aria-label="乱流已流逝时间" @update:value="ctx.updateSelectedEvent({ elapsedSeconds: normalizeElapsedSeconds($event, Number.POSITIVE_INFINITY, ctx.turbulenceElapsedStep(ctx.selectedEvent)) })" />
-                      <span v-else class="calculation-readonly-value">{{ Number(ctx.selectedEvent?.elapsedSeconds ?? 0) }} 秒</span>
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'anomaly' && ctx.selectedEvent?.settlementType === 'turbulence'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field="turbulence-multiplier">
-                    <span class="metric-title">当前乱流倍率</span>
-                    <div class="metric-value"><span class="calculation-readonly-value">{{ ctx.turbulencePreviewText(ctx.selectedEvent) }}</span></div>
-                  </div>
-                  <div v-if="isReleaseSettlement(ctx.selectedEvent) && !ctx.isVelinaRelease" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field="release-trigger">
-                    <span class="metric-title">异放触发者</span>
-                    <div class="metric-value"><span class="calculation-readonly-value">{{ labelOf(ctx.agent) }}</span></div>
-                  </div>
-                  <div v-if="isReleaseSettlement(ctx.selectedEvent) && ctx.isVelinaRelease" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="velina-release-source">
-                    <span class="metric-title">异放来源</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(ctx.velinaReleaseSourceOptions, ctx.selectedEvent?.releaseSource ?? 'broad_vortex') }}</span>
-                      <NSelect v-else :value="ctx.selectedEvent?.releaseSource ?? 'broad_vortex'" :options="ctx.velinaReleaseSourceOptions" aria-label="异放来源" @update:value="ctx.updateSelectedEvent({ releaseSource: String($event), anomalyEffect: 'wind_corrosion' }, { clearLabel: true })" />
-                    </div>
-                  </div>
-                  <div v-if="isReleaseSettlement(ctx.selectedEvent) && !ctx.isVelinaRelease && !isFioniReleaseSourceLocked(ctx.agent)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-source">
-                    <span class="metric-title">原异常施加者</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode || ctx.releaseSourceLocked" class="calculation-readonly-value release-source-readonly">
-                        <strong>{{ ctx.agentLabel(ctx.selectedEvent?.anomalySource?.actorRef?.agentId) }}</strong>
-                        <small v-if="ctx.releaseSourceLocked">当前面板实时读取</small>
-                      </span>
-                      <NSelect v-else :value="ctx.selectedEvent?.anomalySource?.actorRef?.agentId" :options="ctx.releaseSourceOptions" filterable aria-label="原异常施加者" @update:value="ctx.updateReleaseSourceAgent(String($event))" />
-                    </div>
-                  </div>
-                  <div v-if="isReleaseSettlement(ctx.selectedEvent) && !ctx.isVelinaRelease && ctx.releaseProfiles.length > 1" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" :data-layout-field="isFioniReleaseSourceLocked(ctx.agent) ? 'fioni-release-profile' : 'release-profile'">
-                    <span class="metric-title">{{ isFioniReleaseSourceLocked(ctx.agent) ? '异放来源' : '倍率方案' }}</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(ctx.releaseProfileOptions, ctx.selectedEvent?.triggerActorRef?.profileId ?? '') }}</span>
-                      <NSelect v-else :value="ctx.selectedEvent?.triggerActorRef?.profileId" :options="ctx.releaseProfileOptions" :aria-label="isFioniReleaseSourceLocked(ctx.agent) ? '菲欧妮异放来源' : '异放倍率方案'" @update:value="ctx.updateReleaseProfile(String($event))" />
-                    </div>
-                  </div>
-                  <div v-if="isReleaseSettlement(ctx.selectedEvent) && !ctx.isVelinaRelease && !ctx.releaseSourceReadOnly" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="release-snapshot">
-                    <span class="metric-title">来源快照</span>
-                    <div class="metric-value release-snapshot-value">
-                      <span class="calculation-readonly-value">{{ releaseSnapshotTime(ctx.selectedEvent?.anomalySource?.snapshot) }}</span>
-                      <NButton v-if="!ctx.isAdminDefaultMode && ctx.selectedEvent?.anomalySource?.snapshot" quaternary circle title="刷新来源快照" aria-label="刷新来源快照" @click="ctx.refreshReleaseSourceSnapshot">
-                        <template #icon><RefreshCcw :size="16" /></template>
-                      </NButton>
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'disorder' || ctx.selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field>
-                    <span class="metric-title">原异常</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ ctx.selectedDisorderEffectLabel(ctx.selectedEvent) }}</span>
-                      <NSelect v-else :value="ctx.selectedDisorderEffectValue(ctx.selectedEvent)" :options="ctx.disorderOptionsFor(ctx.selectedEvent)" aria-label="紊乱原异常" @update:value="ctx.updateDisorderEffect(String($event))" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'disorder' || ctx.selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-medium ui-field" data-layout-field>
-                    <span class="metric-title">紊乱类型</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ optionLabel(disorderTypeOptions, ctx.selectedEvent?.disorderType ?? 'normal') }}</span>
-                      <NSelect v-else :value="ctx.selectedEvent?.disorderType ?? 'normal'" :options="disorderTypeOptions" aria-label="紊乱类型" @update:value="ctx.updateDisorderType(String($event))" />
-                    </div>
-                  </div>
-                  <div v-if="(ctx.selectedEvent?.kind === 'disorder' || ctx.selectedEvent?.settlementType === 'disorder') && ctx.selectedEvent?.disorderType === 'polarized'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ratio">
-                    <span class="metric-title">极性比例 (%)</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ Number(ctx.selectedEvent?.polarizedRatioPct ?? 25) }}%</span>
-                      <NInputNumber v-else :value="ctx.selectedEvent?.polarizedRatioPct ?? null" :min="0.1" :step="5" placeholder="25" clearable aria-label="极性紊乱比例" @update:value="ctx.updatePolarizedRatioPct($event)" />
-                    </div>
-                  </div>
-                  <div v-if="(ctx.selectedEvent?.kind === 'disorder' || ctx.selectedEvent?.settlementType === 'disorder') && ctx.selectedEvent?.disorderType === 'polarized' && (ctx.polarizedDisorderSkillOptions.length > 0 || ctx.selectedEvent?.additionalProficiencySkillRef)" class="calc-field calculation-editor-field calculation-editor-field-wide ui-field ui-field--wide" data-layout-field="polarized-skill">
-                    <span class="metric-title">附加精通来源</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ ctx.selectedDisorderBreakdown?.polarizedAdditionalSourceLabel || '无' }}</span>
-                      <NSelect v-else :value="polarizedDisorderSkillValue(ctx.selectedEvent)" :options="ctx.polarizedDisorderSkillOptions" clearable placeholder="无（可手填）" aria-label="极性紊乱附加精通来源" @update:value="ctx.updatePolarizedDisorderSkill($event)" />
-                    </div>
-                  </div>
-                  <div v-if="(ctx.selectedEvent?.kind === 'disorder' || ctx.selectedEvent?.settlementType === 'disorder') && ctx.selectedEvent?.disorderType === 'polarized' && !ctx.selectedEvent?.additionalProficiencySkillRef && (!ctx.isAdminDefaultMode || Number(ctx.selectedEvent?.additionalProficiencyMultiplierPct ?? 0) > 0)" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="polarized-ap-pct">
-                    <span class="metric-title">附加精通倍率 (%)</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ Number(ctx.selectedEvent?.additionalProficiencyMultiplierPct ?? 0) }}%</span>
-                      <NInputNumber v-else :value="ctx.selectedEvent?.additionalProficiencyMultiplierPct ?? null" :min="0" :step="25" placeholder="0" clearable aria-label="极性紊乱附加精通倍率" @update:value="ctx.updateAdditionalProficiencyMultiplierPct($event)" />
-                    </div>
-                  </div>
-                  <div v-if="ctx.selectedEvent?.kind === 'disorder' || ctx.selectedEvent?.settlementType === 'disorder'" class="calc-field calculation-editor-field calculation-editor-field-short ui-field" data-layout-field="elapsed-seconds">
-                    <span class="metric-title">已流逝秒数</span>
-                    <div class="metric-value">
-                      <span v-if="ctx.isAdminDefaultMode" class="calculation-readonly-value">{{ Number(ctx.selectedEvent?.elapsedSeconds ?? 0) }} 秒</span>
-                      <NInputNumber v-else :key="`elapsed-${ctx.selectedDisorderEffectValue(ctx.selectedEvent)}`" :value="ctx.selectedEvent?.elapsedSeconds ?? 0" :min="0" :step="ctx.disorderElapsedStep(ctx.selectedEvent)" :precision="ctx.disorderElapsedPrecision(ctx.selectedEvent)" aria-label="异常已流逝秒数" @update:value="ctx.updateElapsedSeconds($event)" />
-                    </div>
-                  </div>
-                </div>
-
-                <LuminescenceEventEditor
-                  v-if="isLuminescenceSettlement(ctx.selectedEvent)"
-                  :event="ctx.selectedEvent"
-                  :agent="ctx.agent"
-                  :cinema-level="ctx.cinemaLevel ?? 0"
-                  :core-skill-level="ctx.releaseContext?.coreSkillLevel ?? 'F'"
-                  :in-combat-panel="ctx.releaseContext?.inCombatPanel"
-                  :out-of-combat-panel="ctx.releaseContext?.outOfCombatPanel"
-                  :luminescence-damage-multiplier="ctx.luminescencePreviewMultipliers.luminescenceDamageMultiplier"
-                  :team-anomaly-damage-multiplier="ctx.luminescencePreviewMultipliers.teamAnomalyDamageMultiplier"
-                  @update="ctx.updateSelectedEvent"
-                />
-
-                <div v-if="ctx.eventWarnings.length" class="chip-row">
-                  <NTag v-for="warning in ctx.eventWarnings" :key="warning" type="warning" round>{{ warning }}</NTag>
-                </div>
-
-                <section
-                  v-if="ctx.selectedDisorderBreakdown"
-                  class="disorder-explanation"
-                  aria-labelledby="disorder-explanation-title"
-                >
-                  <div class="disorder-explanation-head">
-                    <Info :size="19" aria-hidden="true" />
-                    <div>
-                      <strong id="disorder-explanation-title">紊乱倍率说明</strong>
-                      <p>“已流逝秒数”指原异常生效后，到另一种异常触发紊乱前经过的时间。已流逝越久，剩余时间越短，可结算段数越少，紊乱倍率越低。</p>
-                      <p>当前原异常按每 {{ formatDisorderSeconds(ctx.selectedDisorderBreakdown.tickIntervalSeconds) }} 秒结算一段；已流逝秒数会按该间隔就近取整。</p>
-                    </div>
-                  </div>
-
-                  <dl class="disorder-explanation-metrics">
-                    <div>
-                      <dt>本次计算时长上限</dt>
-                      <dd>{{ formatDisorderSeconds(ctx.selectedDisorderBreakdown.duration) }} 秒</dd>
-                    </div>
-                    <div>
-                      <dt>已流逝</dt>
-                      <dd>{{ formatDisorderSeconds(ctx.selectedDisorderBreakdown.elapsed) }} 秒</dd>
-                    </div>
-                    <div>
-                      <dt>剩余时间 T</dt>
-                      <dd>
-                        {{ formatDisorderSeconds(ctx.selectedDisorderBreakdown.duration) }} -
-                        {{ formatDisorderSeconds(ctx.selectedDisorderBreakdown.elapsed) }} =
-                        {{ formatDisorderSeconds(ctx.selectedDisorderBreakdown.remaining) }} 秒
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div class="disorder-explanation-formula" aria-label="紊乱倍率推导">
-                    <p>
-                      <span>可结算段数</span>
-                      <strong>{{ disorderTickFormula(ctx.selectedDisorderBreakdown) }}</strong>
-                    </p>
-                    <p>
-                      <span>{{ ctx.selectedDisorderBreakdown.hasBaseMultiplierBonus || ctx.selectedDisorderBreakdown.hasTypeScale || ctx.selectedDisorderBreakdown.hasDamageScale ? "基础紊乱倍率" : "当前倍率" }}</span>
-                      <strong>{{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.fixedMultiplier) }} + {{ ctx.selectedDisorderBreakdown.tickCount }} × {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.tickMultiplier) }} = {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.baseMultiplier) }}</strong>
-                    </p>
-                    <p v-if="ctx.selectedDisorderBreakdown.hasBaseMultiplierBonus">
-                      <span>紊乱倍率加算</span>
-                      <strong>{{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.baseMultiplier) }} + {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.baseMultiplierBonus) }} = {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.effectiveBaseMultiplier) }}</strong>
-                    </p>
-                    <p v-if="ctx.selectedDisorderBreakdown.hasTypeScale">
-                      <span>极性紊乱倍率</span>
-                      <strong>{{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.effectiveBaseMultiplier) }} × {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.typeScale) }} = {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.typeAdjustedMultiplier) }}</strong>
-                    </p>
-                    <p v-if="ctx.selectedDisorderBreakdown.hasPolarizedAdditional">
-                      <span>极性紊乱附加精通倍率</span>
-                      <strong>+ 异常精通 × {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.polarizedAdditionalMultiplier) }}{{ ctx.selectedDisorderBreakdown.polarizedAdditionalSourceLabel ? `（${ctx.selectedDisorderBreakdown.polarizedAdditionalSourceLabel}）` : "" }}</strong>
-                    </p>
-                    <p v-if="ctx.selectedDisorderBreakdown.hasDamageScale">
-                      <span>事件比例折算</span>
-                      <strong>{{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.typeAdjustedMultiplier) }} × {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.damageScale) }} = {{ formatDisorderMultiplier(ctx.selectedDisorderBreakdown.currentMultiplier) }}</strong>
-                    </p>
-                  </div>
-
-                  <div class="disorder-explanation-notes">
-                    <p>结算间隔：灼烧、侵蚀每0.5秒一段；感电、畏缩、霜寒、烈霜霜寒每1秒一段。</p>
-                    <p v-for="note in ctx.selectedDisorderBreakdown.modifierNotes" :key="note">{{ note }}</p>
-                  </div>
-                </section>
-
-                <section
-                  v-if="ctx.selectedTurbulenceBreakdown"
-                  class="disorder-explanation turbulence-explanation"
-                  aria-labelledby="turbulence-explanation-title"
-                >
-                  <div class="disorder-explanation-head">
-                    <Info :size="19" aria-hidden="true" />
-                    <div>
-                      <strong id="turbulence-explanation-title">乱流倍率说明</strong>
-                      <p>乱流结算所选原异常，伤害使用当前非风属性角色的面板；风属性代理人面板不参与该事件的计算。</p>
-                      <p>当前按每 {{ formatDisorderSeconds(ctx.selectedTurbulenceBreakdown.tickIntervalSeconds) }} 秒结算一段，已流逝时间会按该间隔就近取整。</p>
-                    </div>
-                  </div>
-                  <div class="disorder-explanation-formula" aria-label="乱流倍率推导">
-                    <p><span>剩余时间 T</span><strong>{{ formatDisorderSeconds(ctx.selectedTurbulenceBreakdown.duration) }} - {{ formatDisorderSeconds(ctx.selectedTurbulenceBreakdown.elapsed) }} = {{ formatDisorderSeconds(ctx.selectedTurbulenceBreakdown.remaining) }} 秒</strong></p>
-                    <p><span>可结算段数</span><strong>{{ disorderTickFormula(ctx.selectedTurbulenceBreakdown) }}</strong></p>
-                    <p><span>基础乱流倍率</span><strong>{{ formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.fixedMultiplier) }} + {{ ctx.selectedTurbulenceBreakdown.tickCount }} × {{ formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.tickMultiplier) }} = {{ formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.baseMultiplier) }}</strong></p>
-                    <p><span>当前倍率</span><strong>({{ formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.baseMultiplier) }}{{ ctx.selectedTurbulenceBreakdown.baseMultiplierBonus ? ` + ${formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.baseMultiplierBonus)}` : "" }}) × {{ formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.damageScale) }} = {{ formatDisorderMultiplier(ctx.selectedTurbulenceBreakdown.currentMultiplier) }}</strong></p>
-                  </div>
-                  <div class="disorder-explanation-notes"><p>最终伤害使用“异常增伤区 + 乱流增伤区”，并保留异常暴击区与异常爆伤区。</p></div>
-                </section>
-
-                <section
-                  v-if="ctx.selectedReleaseBreakdown"
-                  class="disorder-explanation release-explanation"
-                  aria-labelledby="release-explanation-title"
-                >
-                  <div class="disorder-explanation-head">
-                    <Info :size="19" aria-hidden="true" />
-                    <div>
-                      <strong id="release-explanation-title">异放倍率说明</strong>
-                      <p v-if="ctx.isVelinaRelease">使用维琳娜当前面板结算风属性异放，倍率由所选异放来源决定。</p>
-                      <p v-else-if="isFioniReleaseSourceLocked(ctx.agent)">使用菲欧妮当前面板结算所选属性异放，技能倍率随工作台对应技能等级更新。</p>
-                      <p v-else>{{ ctx.selectedReleaseBreakdown.sourceLabel }}提供原异常单次倍率与伤害快照，{{ ctx.selectedReleaseBreakdown.triggerLabel }}提供角色专属异放倍率。</p>
-                      <p v-if="ctx.releaseSourceLocked">{{ ARIA_RELEASE_CORE_DESCRIPTION }}</p>
-                    </div>
-                  </div>
-                  <dl class="disorder-explanation-metrics release-explanation-metrics">
-                    <div><dt>{{ ctx.selectedReleaseBreakdown.conversionSourceLabel }}</dt><dd>{{ formatReleaseValue(ctx.selectedReleaseBreakdown.conversionSourceValue) }}{{ ctx.selectedReleaseBreakdown.conversionSourceUnit === "percent" ? "%" : "" }}</dd></div>
-                    <div v-if="ctx.selectedReleaseBreakdown.hasProficiencyYieldModifier"><dt>异放精通收益修正</dt><dd>× {{ formatReleaseValue(ctx.selectedReleaseBreakdown.proficiencyYieldFactor) }}</dd></div>
-                    <div v-if="ctx.selectedReleaseBreakdown.hasStunnedRatio"><dt>异放失衡倍率修正</dt><dd>× {{ formatReleaseValue(ctx.selectedReleaseBreakdown.stunnedRatio) }}</dd></div>
-                    <div><dt>异放最终倍率</dt><dd>{{ formatDisorderMultiplier(ctx.selectedReleaseBreakdown.currentMultiplier) }}</dd></div>
-                  </dl>
-                </section>
-
-                <section v-if="ctx.selectedEvent?.kind === 'skillGroup'" class="skill-group-child-preview" aria-label="预设组合内技能只读预览">
-                  <div class="skill-group-child-preview-head">
-                    <strong>组内技能（只读）</strong>
-                    <span>按当前预设组合次数 ×{{ eventCount(ctx.selectedEvent) }} 展示合计次数</span>
-                  </div>
-                  <div v-if="!ctx.selectedSkillGroup()" class="skill-group-child-preview-empty">未找到预设组合</div>
-                  <div v-else-if="!ctx.skillGroupChildEvents().length" class="skill-group-child-preview-empty">组内暂无事件</div>
-                  <ol v-else class="skill-group-child-list">
-                    <li v-for="(childEvent, index) in ctx.skillGroupChildEvents()" :key="childEvent.id ?? index" class="skill-group-child-item">
-                      <span class="skill-group-child-order">#{{ index + 1 }}</span>
-                      <span class="skill-group-child-copy">
-                        <strong>{{ ctx.skillGroupChildTitle(childEvent) }}</strong>
-                        <small>当前倍率 {{ ctx.eventMultiplierText(childEvent) }} · 组内次数 ×{{ eventCount(childEvent) }} · 当前合计 ×{{ ctx.skillGroupChildTotalCount(childEvent) }} · {{ eventStunLabel(ctx.selectedEvent) }}</small>
-                      </span>
-                    </li>
-                  </ol>
-                </section>
-              </template>
+              <CalculationEventInspector
+                v-if="showInspector && selectedEvent"
+                :event="selectedEvent"
+                :readonly="isAdminDefaultMode"
+                :allow-luminescence-edit="true"
+                layout="inline"
+                :agent="agent"
+                :meta="meta"
+                :skill-catalog="skillCatalog"
+                :skill-levels="skillLevels"
+                :cinema-level="cinemaLevel"
+                :combat-effects="combatEffects"
+                :release-context="releaseContext"
+                :release-snapshot-error="releaseSnapshotError"
+                @update-event="(patch, opts) => emit('update-event', patch, opts)"
+                @update-count="emit('update-count', $event)"
+                @update-settlement-type="emit('update-settlement-type', $event)"
+                @update-skill-group="emit('update-skill-group', $event)"
+                @update-turbulence-effect="emit('update-turbulence-effect', $event)"
+                @update-release-source-agent="emit('update-release-source-agent', $event)"
+                @update-release-profile="emit('update-release-profile', $event)"
+                @refresh-release-snapshot="emit('refresh-release-snapshot')"
+                @update-disorder-effect="emit('update-disorder-effect', $event)"
+                @update-disorder-type="emit('update-disorder-type', $event)"
+                @update-polarized-ratio="emit('update-polarized-ratio', $event)"
+                @update-polarized-skill="emit('update-polarized-skill', $event)"
+                @update-additional-proficiency="emit('update-additional-proficiency', $event)"
+                @update-elapsed-seconds="emit('update-elapsed-seconds', $event)"
+              />
             </div>
           </NScrollbar>
         </div>
@@ -545,3 +265,396 @@ defineProps<{
     </section>
   </div>
 </template>
+
+<style scoped>
+.calc-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+.calc-detail-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.calc-editor-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-panel);
+  overflow: hidden;
+}
+
+.calc-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-panel);
+  flex-shrink: 0;
+}
+
+.calc-editor-head .panel-title {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.calc-default-head {
+  gap: 10px 14px;
+}
+
+.calc-default-head-main {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.calc-default-head-main .panel-title {
+  flex: 0 1 auto;
+}
+
+.calc-rotation-overview-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.calc-rotation-overview-pills span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--app-panel-muted);
+  border: 1px solid var(--app-border);
+  color: var(--app-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.calculation-editor-status {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.calculation-readonly-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.calc-editor-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+.calc-editor-scroll .calc-pane-scrollbar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.calc-editor-scroll .calc-pane-scrollbar :deep(> .n-scrollbar-container) {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.calc-editor-body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 16px;
+  min-width: 0;
+}
+
+.calculation-turbulence-note {
+  padding: 10px 12px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.calc-default-table-wrap {
+  display: grid;
+  min-width: 0;
+}
+
+.calc-default-table {
+  display: grid;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--app-panel);
+}
+
+.calc-default-table-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 96px 92px 62px 70px 76px;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+  color: var(--app-muted);
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.calc-default-table .calc-default-row.calculation-event-select {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 96px 92px 62px 70px 76px;
+  gap: 8px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--app-border);
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+
+.calc-default-table .calc-default-row--static.calculation-event-select {
+  cursor: default;
+}
+
+.calc-default-table .calc-default-row--interactive.calculation-event-select {
+  cursor: pointer;
+}
+
+.calc-default-table .calc-default-row.calculation-event-select:last-child {
+  border-bottom: 0;
+}
+
+.calc-default-table .calc-default-row--interactive.calculation-event-select:hover {
+  background: var(--app-panel-muted);
+}
+
+.calc-default-table .calc-default-row--interactive.calculation-event-select.is-active {
+  background: var(--app-accent-surface);
+}
+
+.calc-default-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.calc-default-name-cell .calc-rotation-name {
+  font-weight: 700;
+}
+
+.calc-row-detail-pill {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--app-blue-line);
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.calc-default-cat {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calc-default-crit {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.calc-col-num {
+  text-align: right;
+}
+
+.calc-col-center {
+  text-align: center;
+}
+
+.calc-default-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+}
+
+.calc-default-inspector-head strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--app-text);
+}
+
+.calc-rotation-idx {
+  font-family: var(--app-font-num);
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--app-muted);
+}
+
+.calc-rotation-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-rotation-mult,
+.calc-rotation-count {
+  font-family: var(--app-font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--app-text-secondary);
+  white-space: nowrap;
+}
+
+.calc-rotation-stun {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--app-panel-sunken);
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.calc-rotation-stun.is-stunned {
+  background: var(--app-blue-soft);
+  color: var(--app-blue-strong);
+}
+
+@media (max-width: 860px), (max-height: 620px) {
+  .calc-split {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    overflow: visible;
+    gap: 10px;
+  }
+
+  .calc-detail-pane,
+  .calc-editor-card {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .calc-editor-scroll {
+    flex: none;
+  }
+
+  .calc-editor-scroll .calc-pane-scrollbar {
+    display: block;
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  .calc-editor-scroll .calc-pane-scrollbar :deep(> .n-scrollbar-container) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .calc-editor-scroll .calc-pane-scrollbar :deep(> .n-scrollbar-rail) {
+    display: none;
+  }
+}
+
+@container ui-layout (max-width: 820px) {
+  .calc-split {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    overflow: visible;
+    gap: 10px;
+  }
+
+  .calc-default-table-head {
+    display: none;
+  }
+
+  .calc-default-table .calc-default-row.calculation-event-select {
+    grid-template-columns: 30px minmax(0, 1fr) auto auto;
+    gap: 4px 8px;
+    padding: 8px 10px;
+  }
+
+  .calc-default-cat,
+  .calc-default-crit,
+  .calc-default-table .calc-rotation-stun {
+    display: none;
+  }
+
+  .calc-detail-pane,
+  .calc-editor-card {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .calc-editor-scroll {
+    flex: none;
+  }
+
+  .calc-editor-scroll .calc-pane-scrollbar {
+    display: block;
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  .calc-editor-scroll .calc-pane-scrollbar :deep(> .n-scrollbar-container) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .calc-editor-scroll .calc-pane-scrollbar :deep(> .n-scrollbar-rail) {
+    display: none;
+  }
+}
+</style>
