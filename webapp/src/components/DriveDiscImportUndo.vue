@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { NAlert, NButton, useMessage } from "naive-ui"
 import ConfirmDialog from "./ConfirmDialog.vue"
 import { useInventoryStore } from "@/stores/inventory"
@@ -7,12 +7,16 @@ import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { useBuildStore } from "@/stores/build"
 import { commitDriveDiscImportPlan, previewLastDriveDiscImportUndo } from "@runtime/drive-disc-import-transaction"
-const props = withDefaults(defineProps<{
+
+const props = defineProps<{
   label?: string
   onlyKinds?: string[]
-}>(), {
-  label: "撤销上次导入",
-})
+}>()
+
+const emit = defineEmits<{
+  (e: "undone"): void
+}>()
+
 const inventory = useInventoryStore()
 const accounts = useAccountStore()
 const catalogStore = useCatalogStore()
@@ -21,25 +25,97 @@ const message = useMessage()
 const busy = ref(false)
 const error = ref("")
 const plan = ref<any>(null)
+const previewedOwnerId = ref("")
+const previewedJournalId = ref("")
+
 const committedJournal = computed(() => inventory.store?.driveDiscImportState?.byOwner?.[accounts.currentOwnerId ?? ""]?.undoJournal)
 const available = computed(() => {
   if (committedJournal.value?.status !== "committed") return false
   if (props.onlyKinds?.length) return props.onlyKinds.includes(String(committedJournal.value?.kind ?? ""))
   return true
 })
+
+function journalIdentity(journal: any): string {
+  return String(journal?.transactionId ?? journal?.id ?? "").trim()
+}
+
+const resolvedLabel = computed(() => {
+  const custom = String(props.label ?? "").trim()
+  if (custom) return custom
+  if (!available.value) return "撤销上次导入"
+  const kind = String(committedJournal.value?.kind ?? "").trim()
+  const sourceKind = String(committedJournal.value?.metadata?.source?.kind ?? "").trim()
+  if (kind === "packet-capture" || (kind === "account-snapshot" && sourceKind === "packet-capture")) {
+    return "撤销上次抓包导入"
+  }
+  if (kind === "account-snapshot") {
+    return "撤销上次账号文件导入"
+  }
+  if (kind === "ocr-scan" || kind === "scan" || kind === "scanner") {
+    return "撤销上次扫描导入"
+  }
+  return "撤销上次驱动盘导入"
+})
+
 const undoWarning = computed(() => plan.value?.enkaUndoInvalidation
   ? "本次撤销不会恢复之前被该导入失效的展柜撤销记录。"
   : "")
+
+watch(() => accounts.currentOwnerId, () => {
+  if (!busy.value) {
+    plan.value = null
+    previewedOwnerId.value = ""
+    previewedJournalId.value = ""
+    error.value = ""
+  }
+})
+
 async function preview() {
-  if (busy.value) return
+  if (busy.value || !available.value) return
+  const targetOwnerId = String(accounts.currentOwnerId ?? "").trim()
+  if (!targetOwnerId) return
+  const targetJournalId = journalIdentity(committedJournal.value)
   busy.value = true
   error.value = ""
-  try { plan.value = await previewLastDriveDiscImportUndo(accounts.currentOwnerId!) }
-  catch (failure) { error.value = String((failure as Error).message) }
-  finally { busy.value = false }
+  try {
+    const nextPlan = await previewLastDriveDiscImportUndo(targetOwnerId)
+    if (String(accounts.currentOwnerId ?? "").trim() !== targetOwnerId) {
+      error.value = "当前账号已切换，请重新打开撤销预览。"
+      return
+    }
+    plan.value = nextPlan
+    previewedOwnerId.value = targetOwnerId
+    previewedJournalId.value = targetJournalId
+  } catch (failure) {
+    error.value = String((failure as Error).message)
+  } finally {
+    busy.value = false
+  }
 }
+
 async function confirm() {
   if (busy.value || !plan.value) return
+  const currentOwnerId = String(accounts.currentOwnerId ?? "").trim()
+  const planOwnerId = String(plan.value?.ownerId ?? "").trim()
+  if (!currentOwnerId || (planOwnerId && currentOwnerId !== planOwnerId) || (previewedOwnerId.value && currentOwnerId !== previewedOwnerId.value)) {
+    plan.value = null
+    previewedOwnerId.value = ""
+    previewedJournalId.value = ""
+    error.value = "当前账号已切换，请重新打开撤销预览。"
+    return
+  }
+  const currentJournal = committedJournal.value
+  const currentJournalId = journalIdentity(currentJournal)
+  if (
+    currentJournal?.status !== "committed"
+    || (previewedJournalId.value && currentJournalId && currentJournalId !== previewedJournalId.value)
+  ) {
+    plan.value = null
+    previewedOwnerId.value = ""
+    previewedJournalId.value = ""
+    error.value = "可撤销的导入记录已变化，请重新确认后再撤销。"
+    return
+  }
   busy.value = true
   error.value = ""
   try {
@@ -50,13 +126,19 @@ async function confirm() {
     return
   }
   plan.value = null
+  previewedOwnerId.value = ""
+  previewedJournalId.value = ""
   message.success("已撤销上一次成功导入")
   // 撤销已经落盘；刷新失败只影响本次会话展示，不能反过来误报撤销失败。
   try {
     await Promise.all([inventory.load(), accounts.load()])
     if (catalogStore.catalog && catalogStore.meta) {
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
+        preserveSavedSelection: true,
+        ownerId: accounts.currentOwnerId ?? undefined,
+      })
     }
+    emit("undone")
   } catch {
     // 页面数据由后续显式刷新恢复。
   } finally {
@@ -66,9 +148,9 @@ async function confirm() {
 </script>
 
 <template>
-  <NButton :disabled="!available || busy" :loading="busy" @click="preview">{{ props.label }}</NButton>
+  <NButton :disabled="!available || busy" :loading="busy" @click="preview">{{ resolvedLabel }}</NButton>
   <NAlert v-if="error && !plan" type="error">{{ error }}</NAlert>
   <ConfirmDialog :show="Boolean(plan)" title="撤销上一次成功导入" :busy="busy" :error="error" :warning="undoWarning" danger
     :message="`将恢复本次导入前的 ${plan?.affected?.driveDiscIds?.length ?? 0} 张相关驱动盘、${plan?.affected?.loadoutIds?.length ?? 0} 个相关套装及配置。只可撤销最近一次导入（含抓包、扫描、JSON 或快照）；相关数据变化时会停止。`"
-    confirm-text="确认撤销" @confirm="confirm" @update:show="value => { if (!value && !busy) plan = null }" />
+    confirm-text="确认撤销" @confirm="confirm" @update:show="value => { if (!value && !busy) { plan = null; previewedOwnerId = ''; previewedJournalId = '' } }" />
 </template>

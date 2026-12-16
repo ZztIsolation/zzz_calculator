@@ -1528,4 +1528,25 @@ describe("DiscsView", () => {
     expect(wrapper.find(".test-modal h2").text()).toBe("导入账号数据文件")
     wrapper.unmount()
   })
+
+  it("shows clear personal-backup guidance when a full backup JSON is pasted into drive-disc batch import", async () => {
+    const wrapper = await mountView()
+    await button(wrapper, "批量导入").trigger("click")
+    await flushPromises()
+
+    const backupJson = JSON.stringify({
+      format: "zzz-calculator-personal-backup",
+      version: 1,
+      storage: {},
+    })
+    await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(backupJson)
+    await button(wrapper, "预览").trigger("click")
+    await flushPromises()
+
+    expect(wrapper.find('[data-layout-surface="drive-disc-json-import"]').exists()).toBe(true)
+    const alertText = wrapper.get('[data-layout-surface="drive-disc-json-import"] [role="alert"]').text()
+    expect(alertText).toContain("完整个人备份")
+    expect(alertText).toContain("设置页")
+    wrapper.unmount()
+  })
 })

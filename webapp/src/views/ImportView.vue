@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue"
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue"
+import { routeLocationKey } from "vue-router"
 import {
   NAlert,
   NButton,
@@ -11,16 +12,35 @@ import {
   NTag,
   useMessage,
 } from "naive-ui"
-import { ArrowLeftRight, ChevronRight, Download, Eye, Radio, RefreshCw, RotateCcw, X } from "lucide-vue-next"
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Eye,
+  Radio,
+  RefreshCw,
+  RotateCcw,
+  X,
+} from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
+import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
+import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
+import ImageAvatar from "@/components/ImageAvatar.vue"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
+import {
+  readMergedAccountSyncSummary,
+  type MergedAccountSyncSummary,
+  type SyncedAgentSummaryItem,
+} from "@/utils/accountSyncSummary"
+import { thumbnailForAgent } from "@/utils/assets"
 import {
   applyEnkaImportPlan,
   backfillCurrentEnkaHistory,
@@ -38,6 +58,7 @@ import {
   undoLastEnkaImport,
 } from "@runtime/enka-import-transaction"
 
+const route = inject(routeLocationKey, null)
 const catalogStore = useCatalogStore()
 const appConfigStore = useAppConfigStore()
 const buildStore = useBuildStore()
@@ -45,8 +66,12 @@ const inventoryStore = useInventoryStore()
 const accountStore = useAccountStore()
 const packetCaptureStore = usePacketCaptureStore()
 const message = useMessage()
-const packetCaptureUiEnabled = computed(() => appConfigStore.packetCaptureUiEnabled)
 
+const enkaImportEnabled = computed(() => Boolean(appConfigStore.config?.enkaImportEnabled))
+const packetCaptureUiEnabled = computed(() => Boolean(appConfigStore.packetCaptureUiEnabled))
+const showGameReadCard = computed(() => enkaImportEnabled.value || packetCaptureUiEnabled.value)
+
+const snapshotSectionRef = ref<HTMLElement | null>(null)
 const uid = ref("")
 const ownerId = ref("")
 const binding = ref<any>(null)
@@ -60,6 +85,8 @@ const planning = ref(false)
 const applying = ref(false)
 const undoing = ref(false)
 const canUndo = ref(false)
+const showEnkaUndoConfirm = ref(false)
+const syncedExpanded = ref(false)
 const error = ref("")
 const statusNotice = ref("")
 const staleResultNotice = ref("")
@@ -69,6 +96,12 @@ const mappedAgents = ref<any[]>([])
 const skippedAgents = ref<any[]>([])
 const warnings = ref<string[]>([])
 const importedHistory = ref<any>({ version: 1, backfillVersion: null, byAgent: {} })
+const mergedSyncSummary = ref<MergedAccountSyncSummary>({
+  ownerId: "",
+  agents: [],
+  playableCount: 0,
+  teammateOnlyCount: 0,
+})
 const selectedIds = ref<string[]>([])
 const previewPlan = shallowRef<any>(null)
 const previewInput = shallowRef<any>(null)
@@ -77,12 +110,14 @@ const loadedUid = ref("")
 const loadedOwnerId = ref("")
 const loadedPreviousUid = ref("")
 const loadedIsRebind = ref(false)
+
 let requestController: AbortController | null = null
 let cooldownTimer: ReturnType<typeof setInterval> | null = null
 let cooldownDeadline = 0
 let showcaseRequestGeneration = 0
 let resultContextGeneration = 0
 let planRequestGeneration = 0
+let accountContextGeneration = 0
 
 const busy = computed(() => loading.value || planning.value || applying.value || undoing.value)
 const accountLabel = computed(() => ownerId.value ? accountStore.ownerLabelById(ownerId.value) : null)
@@ -106,18 +141,78 @@ const bindingMismatch = computed(() => binding.value?.uid
   && uid.value.trim()
   && binding.value.uid !== uid.value.trim()
   && !rebindMode.value)
-const importedAgents = computed<any[]>(() => (Object.values(importedHistory.value?.byAgent ?? {}) as any[])
-  .filter((record: any) => record && typeof record === "object")
-  .sort((left: any, right: any) => {
+
+const knownAgentsPool = computed<any[]>(() => {
+  const known = (catalogStore as any).knownAgents
+  if (Array.isArray(known) && known.length) return known
+  return Array.isArray(catalogStore.displayAgents) ? catalogStore.displayAgents : []
+})
+
+function knownAgentFor(agentId: string) {
+  const id = String(agentId ?? "").trim()
+  if (!id) return null
+  return knownAgentsPool.value.find((item: any) => String(item?.id ?? "") === id) ?? null
+}
+
+const displaySyncedAgents = computed<SyncedAgentSummaryItem[]>(() => {
+  const byId = new Map<string, SyncedAgentSummaryItem>()
+  for (const item of mergedSyncSummary.value.agents ?? []) {
+    if (item?.agentId) byId.set(String(item.agentId), item)
+  }
+  const playableIdSet = new Set(
+    (catalogStore.displayAgents ?? []).map((agent: any) => String(agent?.id ?? "").trim()).filter(Boolean),
+  )
+  for (const rawRecord of Object.values(importedHistory.value?.byAgent ?? {}) as any[]) {
+    if (!rawRecord || typeof rawRecord !== "object") continue
+    const id = String(rawRecord.agentId ?? "").trim()
+    if (!id || byId.has(id)) continue
+    const known = knownAgentFor(id)
+    const isPlayable = playableIdSet.size > 0 ? playableIdSet.has(id) : !Boolean(rawRecord.teammateOnly)
+    byId.set(id, {
+      agentId: id,
+      agentName: String(rawRecord.agentName || (known ? labelOf(known) : id)).trim() || id,
+      sourceType: "enka",
+      completeness: rawRecord.completeness === "partial" ? "partial" : "full",
+      teammateOnly: Boolean(rawRecord.teammateOnly) || !isPlayable,
+      lastImportedAt: rawRecord.lastImportedAt ? String(rawRecord.lastImportedAt) : null,
+      uid: rawRecord.uid ? String(rawRecord.uid) : null,
+      snapshot: rawRecord.snapshot && typeof rawRecord.snapshot === "object" ? rawRecord.snapshot : {},
+    })
+  }
+  return [...byId.values()].sort((left, right) => {
     const leftPartial = left.completeness === "partial"
     const rightPartial = right.completeness === "partial"
     if (leftPartial !== rightPartial) return leftPartial ? 1 : -1
+    if (left.teammateOnly !== right.teammateOnly) return left.teammateOnly ? 1 : -1
     const leftTime = Date.parse(String(left.lastImportedAt ?? "")) || 0
     const rightTime = Date.parse(String(right.lastImportedAt ?? "")) || 0
     if (leftTime !== rightTime) return rightTime - leftTime
-    return String(left.agentName ?? "").localeCompare(String(right.agentName ?? ""), "zh-CN")
-  }))
-const importedAgentIds = computed(() => new Set(importedAgents.value.map((record: any) => String(record.agentId))))
+    return left.agentName.localeCompare(right.agentName, "zh-CN")
+  })
+})
+
+const playableSyncedAgents = computed(() => displaySyncedAgents.value.filter(item => !item.teammateOnly))
+const teammateOnlySyncedAgents = computed(() => displaySyncedAgents.value.filter(item => item.teammateOnly))
+const importedAgentIds = computed(() => new Set(displaySyncedAgents.value.map(item => String(item.agentId))))
+
+const genericUndoJournal = computed(() => {
+  const activeOwner = ownerId.value || accountStore.currentOwnerId || ""
+  if (!activeOwner) return null
+  const journal = (inventoryStore as any).store?.driveDiscImportState?.byOwner?.[activeOwner]?.undoJournal
+  return journal?.status === "committed" ? journal : null
+})
+const hasGenericUndo = computed(() => Boolean(genericUndoJournal.value))
+const hasAnyUndoSlot = computed(() => canUndo.value || hasGenericUndo.value)
+const genericUndoSourceText = computed(() => {
+  const kind = String(genericUndoJournal.value?.kind ?? "").trim()
+  const sourceKind = String(genericUndoJournal.value?.metadata?.source?.kind ?? "").trim()
+  if (kind === "packet-capture" || (kind === "account-snapshot" && sourceKind === "packet-capture")) {
+    return "上次 PC 抓包导入"
+  }
+  if (kind === "account-snapshot") return "上次单账号数据文件导入"
+  if (kind === "ocr-scan" || kind === "scan" || kind === "scanner") return "上次驱动盘扫描导入"
+  return "上次驱动盘数据导入"
+})
 
 function hasUnresolvedConflicts(plan: any): boolean {
   return Boolean(plan?.hasUnresolvedConflicts || (Array.isArray(plan?.conflicts) && plan.conflicts.length > 0))
@@ -206,8 +301,32 @@ function invalidateLoadedResult(notice: string) {
   staleResultNotice.value = notice
 }
 
+async function refreshMergedSyncSummary(expectedOwnerId = ownerId.value || accountStore.currentOwnerId) {
+  if (!expectedOwnerId) return
+  try {
+    const summary = await readMergedAccountSyncSummary({
+      ownerId: expectedOwnerId,
+      displayAgents: catalogStore.displayAgents ?? [],
+      knownAgents: knownAgentsPool.value,
+    })
+    if (accountStore.currentOwnerId !== expectedOwnerId) return
+    mergedSyncSummary.value = summary
+  } catch {
+    // Non-fatal: history summary stays best-effort without blocking imports.
+  }
+}
+
 async function refreshBindingAndUndo(expectedOwnerId = ownerId.value || accountStore.currentOwnerId) {
   if (!expectedOwnerId) throw new Error("账号信息尚未加载完成。")
+  if (!enkaImportEnabled.value) {
+    ownerId.value = expectedOwnerId
+    binding.value = null
+    rebindEligibility.value = { allowed: false, code: "ENKA_DISABLED" }
+    importedHistory.value = { version: 1, backfillVersion: null, byAgent: {} }
+    canUndo.value = false
+    await refreshMergedSyncSummary(expectedOwnerId)
+    return
+  }
   const current = await currentEnkaBinding()
   if (current.ownerId !== expectedOwnerId || accountStore.currentOwnerId !== expectedOwnerId) {
     throw new Error("当前账号已切换，请重新加载导入数据。")
@@ -221,13 +340,16 @@ async function refreshBindingAndUndo(expectedOwnerId = ownerId.value || accountS
   rebindEligibility.value = current.rebindEligibility ?? { allowed: false, code: "ENKA_REBIND_BASELINE_INCOMPLETE" }
   importedHistory.value = current.history ?? { version: 1, backfillVersion: null, byAgent: {} }
   canUndo.value = nextCanUndo
+  await refreshMergedSyncSummary(expectedOwnerId)
 }
 
 function handleAccountSnapshotImported() {
   void refreshBindingAndUndo().catch(() => {})
 }
 
-let accountContextGeneration = 0
+function handleGenericUndone() {
+  void refreshBindingAndUndo().catch(() => {})
+}
 
 async function initializeAccountContext(options: { preserveNotice?: boolean } = {}) {
   const generation = ++accountContextGeneration
@@ -243,7 +365,9 @@ async function initializeAccountContext(options: { preserveNotice?: boolean } = 
   rebindEligibility.value = { allowed: false, code: "ENKA_NOT_BOUND" }
   rebindMode.value = false
   importedHistory.value = { version: 1, backfillVersion: null, byAgent: {} }
+  mergedSyncSummary.value = { ownerId: "", agents: [], playableCount: 0, teammateOnlyCount: 0 }
   canUndo.value = false
+  showEnkaUndoConfirm.value = false
   error.value = ""
   statusNotice.value = ""
   if (!options.preserveNotice) staleResultNotice.value = ""
@@ -253,26 +377,38 @@ async function initializeAccountContext(options: { preserveNotice?: boolean } = 
     const expectedOwnerId = accountStore.currentOwnerId
     if (!expectedOwnerId) throw new Error("账号信息尚未加载完成。")
     ownerId.value = expectedOwnerId
-    const recovery = await recoverPendingEnkaImport(expectedOwnerId)
-    if (generation !== accountContextGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
-    if (recovery === "rolled-back") {
-      statusNotice.value = "检测到未完成的展柜数据导入，已自动回滚。"
-      message.warning(statusNotice.value)
+
+    if (enkaImportEnabled.value) {
+      const recovery = await recoverPendingEnkaImport(expectedOwnerId)
+      if (generation !== accountContextGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
+      if (recovery === "rolled-back") {
+        statusNotice.value = "检测到未完成的展柜数据导入，已自动回滚。"
+        message.warning(statusNotice.value)
+      }
+      if (recovery === "committed") {
+        statusNotice.value = "检测到已完成的展柜数据导入，事务状态已恢复。"
+        message.info(statusNotice.value)
+      }
     }
-    if (recovery === "committed") {
-      statusNotice.value = "检测到已完成的展柜数据导入，事务状态已恢复。"
-      message.info(statusNotice.value)
-    }
+
     await Promise.all([inventoryStore.load(), catalogStore.load()])
     if (generation !== accountContextGeneration) return
     if ((inventoryStore as any).error) throw new Error((inventoryStore as any).error)
-    if (!(catalogStore as any).error && (catalogStore.displayAgents ?? []).length) {
-      await backfillCurrentEnkaHistory(expectedOwnerId, catalogStore.displayAgents)
-      if (generation !== accountContextGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
+
+    if (enkaImportEnabled.value) {
+      if (!(catalogStore as any).error && (catalogStore.displayAgents ?? []).length) {
+        await backfillCurrentEnkaHistory(expectedOwnerId, catalogStore.displayAgents)
+        if (generation !== accountContextGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
+      }
+      await refreshBindingAndUndo(expectedOwnerId)
+      if (generation !== accountContextGeneration) return
+      uid.value = binding.value?.uid ?? ""
+    } else {
+      await refreshMergedSyncSummary(expectedOwnerId)
+      if (generation !== accountContextGeneration) return
+      uid.value = ""
     }
-    await refreshBindingAndUndo(expectedOwnerId)
-    if (generation !== accountContextGeneration) return
-    uid.value = binding.value?.uid ?? ""
+
     accountContextReady.value = true
   } catch (caught) {
     if (generation !== accountContextGeneration) return
@@ -298,7 +434,7 @@ async function retryAccountContext() {
 }
 
 function startRebind() {
-  if (!binding.value || busy.value || accountUnavailable.value) return
+  if (!enkaImportEnabled.value || !binding.value || busy.value || accountUnavailable.value) return
   if (!rebindEligibility.value?.allowed) {
     error.value = rebindEligibility.value?.message
       ?? "该账号的旧展柜导入缺少完整回退记录，无法安全更换 UID。"
@@ -319,7 +455,7 @@ function cancelRebind() {
 }
 
 async function loadShowcase() {
-  if (accountUnavailable.value || busy.value || cooldownSeconds.value > 0) return
+  if (!enkaImportEnabled.value || accountUnavailable.value || busy.value || cooldownSeconds.value > 0) return
   const value = uid.value.trim()
   if (!/^\d{8,12}$/.test(value)) {
     error.value = "UID 必须是 8–12 位数字。"
@@ -402,22 +538,34 @@ async function loadShowcase() {
   }
 }
 
-function agentSummary(agent: any): string {
-  const parts = [
+function selectAllShowcaseAgents() {
+  if (controlsLocked.value) return
+  selectedIds.value = mappedAgents.value.map(agent => agent.agentId)
+}
+
+function clearShowcaseAgents() {
+  if (controlsLocked.value) return
+  selectedIds.value = []
+}
+
+function agentBuildChips(agent: any): string[] {
+  const chips = [
     `Lv.${agent.agentLevel ?? "保留"}`,
     `影画 ${agent.cinemaLevel ?? "保留"}`,
-    `核心技 ${agent.coreSkillLevel ?? "保留"}`,
+    `核心 ${agent.coreSkillLevel ?? "保留"}`,
   ]
-  if (agent.wEngine) parts.push(`${agent.wEngine.name} Lv.${agent.wEngine.level ?? "保留"} P${agent.wEngine.modificationLevel ?? "保留"}`)
+  if (agent.wEngine) {
+    chips.push(`${agent.wEngine.name} Lv.${agent.wEngine.level ?? "保留"} P${agent.wEngine.modificationLevel ?? "保留"}`)
+  }
   const discs = agent.driveDiscPreset?.driveDiscs?.length ?? 0
-  parts.push(`驱动盘 ${discs}/${agent.driveDiscSourceCount ?? 0}`)
-  return parts.join(" / ")
+  chips.push(`驱动盘 ${discs}/${agent.driveDiscSourceCount ?? 6}`)
+  return chips
 }
 
 function importedAgentSummary(record: any): string {
   const snapshot = record?.snapshot ?? {}
   if (record?.completeness === "partial") {
-    return `历史记录（详情不完整） / 驱动盘 ${snapshot.driveDiscCount ?? 0}/6`
+    return `历史记录（详情不完整） · 驱动盘 ${snapshot.driveDiscCount ?? 0}/6`
   }
   const parts = []
   if (snapshot.agentLevel != null) parts.push(`Lv.${snapshot.agentLevel}`)
@@ -429,13 +577,15 @@ function importedAgentSummary(record: any): string {
       : coreLevel >= 1 && coreLevel <= 6
         ? String.fromCharCode(64 + coreLevel)
         : snapshot.coreSkillLevel
-    parts.push(`核心技 ${coreLabel}`)
+    parts.push(`核心 ${coreLabel}`)
   }
   if (snapshot.wEngine) {
     parts.push(`${snapshot.wEngine.name} Lv.${snapshot.wEngine.level} P${snapshot.wEngine.modificationLevel}`)
   }
-  parts.push(`驱动盘 ${snapshot.driveDiscCount ?? 0}/${snapshot.driveDiscSourceCount ?? "?"}`)
-  return parts.join(" / ")
+  if (snapshot.driveDiscCount != null || snapshot.driveDiscSourceCount != null) {
+    parts.push(`驱动盘 ${snapshot.driveDiscCount ?? 0}/${snapshot.driveDiscSourceCount ?? 6}`)
+  }
+  return parts.join(" · ") || "已同步角色配置"
 }
 
 function importedAtText(record: any): string {
@@ -443,7 +593,7 @@ function importedAtText(record: any): string {
   const date = new Date(record.lastImportedAt)
   if (!Number.isFinite(date.getTime())) return "导入时间不可确认"
   const pad = (value: number) => String(value).padStart(2, "0")
-  return `最近导入 ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function parseRecord(value: unknown): Record<string, any> | null {
@@ -618,7 +768,10 @@ function closePreview() {
 
 async function refreshAfterImport() {
   await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-  buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
+  buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
+    preserveSavedSelection: true,
+    ownerId: ownerId.value || accountStore.currentOwnerId || undefined,
+  })
 }
 
 async function commitImportPlan(plan: any) {
@@ -691,7 +844,7 @@ async function confirmImportDirect() {
     const conflicts = Array.isArray(plan.conflicts) ? plan.conflicts : []
     if (hasUnresolvedConflicts(plan)) {
       const conflictCount = conflicts.length || 1
-      error.value = `检测到 ${conflictCount} 个导入冲突，请使用“预览更改”处理后再导入。`
+      error.value = `检测到 ${conflictCount} 个导入冲突，请使用“预览并导入所选角色”处理后再导入。`
       message.warning(error.value)
       return
     }
@@ -785,18 +938,27 @@ async function confirmImport() {
   }
 }
 
-async function undoImport() {
+function requestUndoEnkaImport() {
+  if (!canUndo.value || controlsLocked.value) return
+  showEnkaUndoConfirm.value = true
+}
+
+async function confirmUndoEnkaImport() {
   if (undoing.value || accountUnavailable.value) return
   undoing.value = true
   error.value = ""
   statusNotice.value = ""
   try {
     await undoLastEnkaImport(ownerId.value)
+    showEnkaUndoConfirm.value = false
     resetResult()
     canUndo.value = false
     try {
       await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
+        preserveSavedSelection: true,
+        ownerId: ownerId.value || accountStore.currentOwnerId || undefined,
+      })
       rebindMode.value = false
       uid.value = binding.value?.uid ?? ""
     } catch (caught) {
@@ -808,6 +970,7 @@ async function undoImport() {
     statusNotice.value = "最近一次展柜数据导入已撤销。"
     message.success("最近一次展柜数据导入已撤销。")
   } catch (caught) {
+    showEnkaUndoConfirm.value = false
     error.value = caught instanceof Error ? caught.message : String(caught)
     message.error(error.value)
   } finally {
@@ -815,7 +978,34 @@ async function undoImport() {
   }
 }
 
-onMounted(() => void initializeAccountContext())
+function focusSnapshotSectionIfTargeted() {
+  const hash = route?.hash ?? (typeof window !== "undefined" ? window.location.hash : "")
+  if (hash !== "#account-snapshot") return
+  void nextTick(() => {
+    const el = snapshotSectionRef.value
+    if (!el) return
+    if (typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+    const pickBtn = el.querySelector<HTMLElement>('[data-testid="snapshot-pick-file-btn"]')
+    pickBtn?.focus?.()
+  })
+}
+
+onMounted(() => {
+  void initializeAccountContext()
+  focusSnapshotSectionIfTargeted()
+})
+
+watch(() => route?.hash, () => {
+  focusSnapshotSectionIfTargeted()
+})
+
+watch(enkaImportEnabled, (nextEnabled, prevEnabled) => {
+  if (nextEnabled !== prevEnabled) {
+    void initializeAccountContext({ preserveNotice: true })
+  }
+})
 
 watch(() => accountStore.currentOwnerId, (nextOwnerId, previousOwnerId) => {
   if (!nextOwnerId || nextOwnerId === previousOwnerId || accountInitializing.value && !ownerId.value) return
@@ -844,27 +1034,34 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="import-view" aria-labelledby="import-title" aria-describedby="import-description">
-    <header class="page-header">
-      <div class="page-header-main">
-        <div class="page-title-row">
+  <section class="import-view" aria-labelledby="import-title">
+    <!-- ① 页头区 -->
+    <header class="import-page-head">
+      <div class="import-head-left">
+        <div class="import-title-row">
           <h1 id="import-title">展柜数据导入</h1>
           <span v-if="accountStore.loadState === 'error'" class="import-account-pill is-error">当前账号：加载失败</span>
           <span v-else-if="accountLabel" class="import-account-pill">
-            当前账号：{{ accountLabel }}<template v-if="binding"> · 已绑定 UID {{ binding.uid }}</template>
+            当前账号：{{ accountLabel }}<template v-if="enkaImportEnabled && binding"> · 已绑定 UID {{ binding.uid }}</template>
           </span>
           <span v-else class="import-account-pill">当前账号：加载中…</span>
-        </div>
-        <p id="import-description" class="import-description">输入游戏 UID，读取公开展柜中的角色、音擎和驱动盘，支持安全换绑与最近一次导入撤销（展柜更新后请等待1~2分钟再重新读取）。</p>
-        <div class="import-impact-strip">
-          <span class="import-impact-item"><strong>会覆盖：</strong>角色等级、影画、技能、成功映射的音擎、展柜佩戴套装和自选槽位。</span>
-          <span class="import-impact-item"><strong>会保留：</strong>Buff、伤害事件、敌人设置、优化设置及用户自定义套装。</span>
+          <NButton
+            v-if="enkaImportEnabled && binding && !rebindMode"
+            size="tiny"
+            secondary
+            :disabled="controlsLocked || !rebindEligibility?.allowed"
+            title="更换当前账号绑定的游戏 UID"
+            @click="startRebind"
+          >
+            <template #icon><ArrowLeftRight :size="13" /></template>
+            更换 UID
+          </NButton>
         </div>
       </div>
-      <NButton v-if="canUndo" secondary :loading="undoing" :disabled="controlsLocked" @click="undoImport">
-        <template #icon><RotateCcw :size="16" /></template>
-        撤销上次导入
-      </NButton>
+      <div class="import-head-backup-hint">
+        <span>换电脑迁移全部账号与设置？</span>
+        <RouterLink to="/settings#personal-backup" class="import-head-backup-link">前往完整个人备份 →</RouterLink>
+      </div>
     </header>
 
     <NAlert v-if="accountStore.loadState === 'error'" type="error" title="账号信息加载失败">
@@ -875,171 +1072,349 @@ onBeforeUnmount(() => {
       {{ accountContextError }}
       <NButton secondary size="small" :loading="accountInitializing" @click="retryAccountContext">重试</NButton>
     </NAlert>
+    <div v-if="!enkaImportEnabled" class="import-neutral-banner" data-testid="enka-disabled-notice">
+      当前站点未开启在线展柜读取，你仍可使用下方的账号数据文件导入或导出。
+    </div>
     <NAlert v-if="staleResultNotice" type="warning" :title="staleResultNotice" />
     <NAlert v-if="statusNotice" type="info" :title="statusNotice" />
 
-    <div v-if="packetCaptureUiEnabled" class="capture-import-banner" data-testid="import-packet-capture-banner">
-      <div class="capture-import-banner-copy">
-        <div class="capture-import-banner-title">
-          <Radio :size="18" aria-hidden="true" />
-          <strong>PC 端抓包读取全账号</strong>
+    <!-- ② 主卡一：从游戏读取 -->
+    <NCard v-if="showGameReadCard" size="small" class="import-card import-game-card">
+      <template v-if="enkaImportEnabled">
+        <div class="import-card-head">
+          <h2>从游戏读取</h2>
+          <p class="import-card-desc">输入游戏 UID 读取公开展柜中的角色、音擎与驱动盘（展柜更新后请等待 1–2 分钟再读取）。</p>
         </div>
-        <p>无需更新游戏展柜或填 UID，进游戏几秒即可读取全部驱动盘、音擎与角色练度。</p>
-      </div>
-      <NButton
-        type="primary"
-        secondary
-        :disabled="accountUnavailable"
-        data-testid="import-open-packet-capture-btn"
-        @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
-      >
-        <template #icon><Radio :size="16" /></template>
-        {{ packetCaptureStore.backgroundBadgeText ? `抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "开始抓包读取" }}
-      </NButton>
-    </div>
 
-    <NCard size="small" class="import-tool">
-      <label class="field-label" for="enka-uid">游戏 UID</label>
-      <div class="uid-row">
-        <NInput
-          v-model:value="uid"
-          :input-props="{ id: 'enka-uid', 'aria-label': '游戏 UID', inputmode: 'numeric' }"
-          placeholder="8–12 位数字"
-          :disabled="controlsLocked || Boolean(binding && !rebindMode)"
-          style="max-width: 280px"
-          @keyup.enter="loadShowcase"
+        <label class="field-label" for="enka-uid">游戏 UID</label>
+        <div class="uid-row">
+          <NInput
+            v-model:value="uid"
+            :input-props="{ id: 'enka-uid', 'aria-label': '游戏 UID', inputmode: 'numeric' }"
+            placeholder="输入绝区零游戏 UID"
+            :disabled="controlsLocked || Boolean(binding && !rebindMode)"
+            style="max-width: 280px"
+            @keyup.enter="loadShowcase"
+          />
+          <NButton
+            type="primary"
+            :loading="loading"
+            :disabled="controlsLocked || cooldownSeconds > 0 || !uid.trim() || bindingMismatch"
+            @click="loadShowcase"
+          >
+            <template #icon><RefreshCw :size="16" /></template>
+            {{ cooldownSeconds > 0
+              ? `${rebindMode ? '读取新展柜' : '读取展柜'} (${cooldownSeconds}s)`
+              : (rebindMode ? '读取新展柜' : '读取展柜') }}
+          </NButton>
+          <NButton v-if="rebindMode" secondary :disabled="controlsLocked" @click="cancelRebind">
+            <template #icon><X :size="16" /></template>
+            取消换绑
+          </NButton>
+        </div>
+
+        <div class="import-scope-strip" aria-label="导入影响范围">
+          <span class="scope-pill scope-pill--update">
+            <strong>会更新：</strong>角色等级 / 影画 / 技能 / 音擎 / 展柜驱动盘
+          </span>
+          <span class="scope-pill scope-pill--keep">
+            <strong>会保留：</strong>自选方案 / Buff / 技能循环 / 非展柜盘
+          </span>
+        </div>
+
+        <NAlert v-if="rebindMode && binding" type="warning" class="block">
+          正在准备将 UID {{ binding.uid }} 更换为新 UID。读取和选择角色不会修改本地数据，确认前将显示完整清理预览。
+        </NAlert>
+        <NAlert
+          v-else-if="binding && !rebindEligibility?.allowed"
+          type="warning"
+          class="block"
+          title="当前账号暂不能安全换绑"
+        >
+          {{ rebindEligibility?.message ?? '旧展柜导入缺少完整回退记录，无法安全更换 UID。' }}
+          请新建 Calculator 账号，或删除旧账号后重新创建。
+        </NAlert>
+        <NAlert v-if="bindingMismatch" type="error" class="block">
+          当前账号已绑定 UID {{ binding.uid }}。请前往<RouterLink to="/accounts">账号页</RouterLink>切换或新建账号。
+        </NAlert>
+        <NAlert
+          v-if="cooldownSeconds > 0"
+          type="warning"
+          class="block"
+          :title="`Enka 服务暂时不可用，请在 ${cooldownSeconds} 秒后重试。`"
         />
-        <NButton
-          type="primary"
-          :loading="loading"
-          :disabled="controlsLocked || cooldownSeconds > 0 || !uid.trim() || bindingMismatch"
-          @click="loadShowcase"
+        <NAlert v-if="error" type="error" :title="error" class="block" />
+        <NAlert
+          v-for="(item, index) in blockingErrors"
+          :key="`blocking-${index}-${blockingErrorText(item)}`"
+          type="error"
+          class="block"
+          title="无法安全导入"
         >
-          <template #icon><RefreshCw :size="16" /></template>
-          {{ rebindMode ? '读取新展柜' : '读取展柜' }}
-        </NButton>
-        <NButton
-          v-if="binding && !rebindMode"
-          secondary
-          :disabled="controlsLocked || !rebindEligibility?.allowed"
-          title="更换当前账号绑定的游戏 UID"
-          @click="startRebind"
-        >
-          <template #icon><ArrowLeftRight :size="16" /></template>
-          更换 UID
-        </NButton>
-        <NButton v-if="rebindMode" secondary :disabled="controlsLocked" @click="cancelRebind">
-          <template #icon><X :size="16" /></template>
-          取消换绑
-        </NButton>
-      </div>
-      <NAlert v-if="rebindMode && binding" type="warning" class="block">
-        正在准备将 UID {{ binding.uid }} 更换为新 UID。读取和选择角色不会修改本地数据，确认前将显示完整清理预览。
-      </NAlert>
-      <NAlert
-        v-else-if="binding && !rebindEligibility?.allowed"
-        type="warning"
-        class="block"
-        title="当前账号暂不能安全换绑"
-      >
-        {{ rebindEligibility?.message ?? '旧展柜导入缺少完整回退记录，无法安全更换 UID。' }}
-        请新建 Calculator 账号，或删除旧账号后重新创建。
-      </NAlert>
-      <NAlert v-if="bindingMismatch" type="error" class="block">
-        当前账号已绑定 UID {{ binding.uid }}。请前往<RouterLink to="/accounts">账号页</RouterLink>切换或新建账号。
-      </NAlert>
-      <NAlert
-        v-if="cooldownSeconds > 0"
-        type="warning"
-        class="block"
-        :title="`Enka 服务暂时不可用，请在 ${cooldownSeconds} 秒后重试。`"
-      />
-      <NAlert v-if="error" type="error" :title="error" class="block" />
-      <NAlert
-        v-for="(item, index) in blockingErrors"
-        :key="`blocking-${index}-${blockingErrorText(item)}`"
-        type="error"
-        class="block"
-        title="无法安全导入"
-      >
-        {{ blockingErrorText(item) }}
-      </NAlert>
-      <NAlert v-for="(warning, index) in warnings" :key="`${index}-${warning}`" type="warning" :title="warning" class="block" />
+          {{ blockingErrorText(item) }}
+        </NAlert>
+        <NAlert v-for="(warning, index) in warnings" :key="`${index}-${warning}`" type="warning" :title="warning" class="block" />
+
+        <div v-if="packetCaptureUiEnabled" class="import-card-footer-bar" data-testid="import-packet-capture-banner">
+          <span class="import-card-footer-copy">
+            <Radio :size="15" aria-hidden="true" />
+            拥有 Windows 客户端？使用 PC 抓包几秒读取完整背包与全部角色
+          </span>
+          <NButton
+            size="small"
+            secondary
+            type="primary"
+            :disabled="accountUnavailable"
+            data-testid="import-open-packet-capture-btn"
+            @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
+          >
+            <template #icon><Radio :size="14" /></template>
+            {{ packetCaptureStore.backgroundBadgeText ? `PC 抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "打开 PC 抓包读取" }}
+          </NButton>
+        </div>
+        <div v-else class="import-card-footer-bar import-card-footer-bar--subtle">
+          <span class="import-card-footer-copy">仅需屏幕扫描全部背包驱动盘？</span>
+          <RouterLink to="/discs" class="import-card-link">前往驱动盘仓库 →</RouterLink>
+        </div>
+      </template>
+
+      <template v-else-if="packetCaptureUiEnabled">
+        <div class="capture-only-entry" data-testid="import-packet-capture-banner">
+          <div class="capture-only-copy">
+            <div class="capture-only-title">
+              <Radio :size="17" aria-hidden="true" />
+              <h2>PC 抓包读取全账号</h2>
+            </div>
+            <p>拥有 Windows 客户端？进游戏几秒即可读取完整背包驱动盘、音擎与全部角色练度。</p>
+          </div>
+          <NButton
+            type="primary"
+            :disabled="accountUnavailable"
+            data-testid="import-open-packet-capture-btn"
+            @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
+          >
+            <template #icon><Radio :size="16" /></template>
+            {{ packetCaptureStore.backgroundBadgeText ? `PC 抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "打开 PC 抓包读取" }}
+          </NButton>
+        </div>
+      </template>
     </NCard>
 
-    <section class="results" aria-labelledby="imported-agents-title">
+    <!-- ③ 本次读取角色区（紧贴「从游戏读取」正下方） -->
+    <NCard v-if="hasReadResult" size="small" class="import-card import-results-card" aria-labelledby="showcase-title">
       <div class="list-header">
-        <h2 id="imported-agents-title">已导入角色（{{ importedAgents.length }}）</h2>
-      </div>
-      <div v-if="importedAgents.length" class="agent-list imported-agent-list">
-        <div v-for="record in importedAgents" :key="record.agentId" class="agent-row imported-agent-row">
-          <span class="agent-info">
-            <strong>{{ record.agentName }}</strong>
-            <span class="meta">{{ importedAgentSummary(record) }}</span>
-            <span class="meta imported-time">{{ importedAtText(record) }}</span>
-          </span>
-          <NTag size="small" type="success">已导入</NTag>
+        <div class="list-header-left">
+          <h2 id="showcase-title">本次读取角色（已选 {{ selectedIds.length }} / {{ mappedAgents.length }}）</h2>
+          <div v-if="mappedAgents.length" class="list-quick-select">
+            <NButton size="tiny" quaternary :disabled="controlsLocked" @click="selectAllShowcaseAgents">全选</NButton>
+            <NButton size="tiny" quaternary :disabled="controlsLocked" @click="clearShowcaseAgents">清空</NButton>
+          </div>
         </div>
-      </div>
-      <p v-else class="empty-state">当前账号还没有成功导入的展柜角色。</p>
-    </section>
-
-    <section v-if="hasReadResult" class="results" aria-labelledby="showcase-title">
-      <div class="list-header">
-        <h2 id="showcase-title">本次读取角色（{{ mappedAgents.length }}）</h2>
         <div v-if="mappedAgents.length" class="list-actions">
           <NButton
             v-if="loadedIsRebind"
             type="primary"
             :loading="planning || applying"
             :disabled="controlsLocked || blockingErrors.length > 0 || !selectedIds.length"
+            data-testid="showcase-rebind-preview-btn"
             @click="openPreview"
           >
             <template #icon><ArrowLeftRight :size="16" /></template>
             预览并更换 UID
           </NButton>
-          <NButton
-            v-else
-            type="primary"
-            :loading="planning || applying"
-            :disabled="controlsLocked || blockingErrors.length > 0 || !selectedIds.length"
-            @click="confirmImportDirect"
-          >
-            <template #icon><Download :size="16" /></template>
-            确认导入
-          </NButton>
-          <NButton v-if="!loadedIsRebind" secondary :loading="planning" :disabled="controlsLocked || !selectedIds.length" @click="openPreview">
-            <template #icon><Eye :size="16" /></template>
-            预览更改（{{ selectedIds.length }} 个角色）
-          </NButton>
+          <template v-else>
+            <NButton
+              secondary
+              :loading="planning || applying"
+              :disabled="controlsLocked || blockingErrors.length > 0 || !selectedIds.length"
+              data-testid="showcase-direct-import-btn"
+              @click="confirmImportDirect"
+            >
+              <template #icon><Download :size="15" /></template>
+              直接导入
+            </NButton>
+            <NButton
+              type="primary"
+              :loading="planning"
+              :disabled="controlsLocked || !selectedIds.length"
+              data-testid="showcase-preview-import-btn"
+              @click="openPreview"
+            >
+              <template #icon><Eye :size="15" /></template>
+              预览并导入所选角色
+            </NButton>
+          </template>
         </div>
       </div>
+
       <NAlert
         v-if="skippedAgents.length"
         type="warning"
+        class="block"
         :title="`有 ${skippedAgents.length} 个角色暂未收录，已跳过。`"
       />
-      <div class="agent-list">
-        <label v-for="agent in mappedAgents" :key="agent.agentId" class="agent-row">
-          <NCheckbox
-            :checked="selectedIds.includes(agent.agentId)"
-            :disabled="controlsLocked"
-            :aria-label="`选择导入 ${agent.agentName}`"
-            :aria-disabled="controlsLocked"
-            @update:checked="(checked:boolean) => {
-              selectedIds = checked ? [...selectedIds, agent.agentId] : selectedIds.filter(id => id !== agent.agentId)
-            }"
+
+      <div v-if="mappedAgents.length" class="agent-list showcase-agent-grid">
+        <label
+          v-for="agent in mappedAgents"
+          :key="agent.agentId"
+          class="agent-row showcase-agent-card"
+          :class="{ 'is-selected': selectedIds.includes(agent.agentId) }"
+        >
+          <ImageAvatar
+            :src="thumbnailForAgent(knownAgentFor(agent.agentId))"
+            :name="agent.agentName"
+            :size="40"
+            round
           />
-          <span class="agent-info">
-            <strong>{{ agent.agentName }}</strong>
-            <span v-if="agent.teammateOnly" class="meta">队友资料：用于 Buff 自动配置</span>
-            <span class="meta">{{ agentSummary(agent) }}</span>
-          </span>
-          <NTag v-if="importedAgentIds.has(String(agent.agentId))" size="small" type="success">已导入</NTag>
+          <div class="showcase-agent-content">
+            <div class="showcase-agent-line1">
+              <div class="showcase-agent-identity">
+                <strong>{{ agent.agentName }}</strong>
+                <NTag v-if="agent.teammateOnly" size="small" type="info" round>队友资料</NTag>
+                <NTag v-else-if="importedAgentIds.has(String(agent.agentId))" size="small" type="success" round>已同步</NTag>
+                <NTag v-else size="small" round>首次同步</NTag>
+              </div>
+              <NCheckbox
+                :checked="selectedIds.includes(agent.agentId)"
+                :disabled="controlsLocked"
+                :aria-label="`选择导入 ${agent.agentName}`"
+                :aria-disabled="controlsLocked"
+                @update:checked="(checked:boolean) => {
+                  selectedIds = checked ? [...selectedIds, agent.agentId] : selectedIds.filter(id => id !== agent.agentId)
+                }"
+              />
+            </div>
+            <div class="showcase-agent-chips">
+              <span v-for="(chip, idx) in agentBuildChips(agent)" :key="`${agent.agentId}-chip-${idx}`" class="build-chip">
+                {{ chip }}
+              </span>
+            </div>
+          </div>
         </label>
+      </div>
+    </NCard>
+
+    <!-- ④ 主卡二：单账号数据文件（JSON） -->
+    <div id="account-snapshot" ref="snapshotSectionRef">
+      <AccountSnapshotImportPanel :show-undo="false" @imported="handleAccountSnapshotImported" />
+    </div>
+
+    <!-- ⑤ 条件展示的底部双区：最近可撤销导入条 + 已同步角色折叠摘要卡 -->
+    <div v-if="hasAnyUndoSlot" class="undo-slots-bar" data-testid="import-undo-bar">
+      <div v-if="canUndo" class="undo-slot-row" data-testid="enka-undo-slot">
+        <span class="undo-slot-copy">
+          <RotateCcw :size="15" aria-hidden="true" />
+          <span>上次公开展柜导入</span>
+        </span>
+        <NButton
+          size="small"
+          secondary
+          :loading="undoing"
+          :disabled="controlsLocked"
+          data-testid="enka-undo-btn"
+          @click="requestUndoEnkaImport"
+        >
+          <template #icon><RotateCcw :size="14" /></template>
+          撤销展柜导入
+        </NButton>
+      </div>
+      <div v-if="hasGenericUndo" class="undo-slot-row" data-testid="generic-undo-slot">
+        <span class="undo-slot-copy">
+          <RotateCcw :size="15" aria-hidden="true" />
+          <span>{{ genericUndoSourceText }}</span>
+        </span>
+        <DriveDiscImportUndo @undone="handleGenericUndone" />
+      </div>
+    </div>
+
+    <section
+      v-if="displaySyncedAgents.length"
+      class="synced-summary-card"
+      data-testid="synced-agents-card"
+      aria-labelledby="synced-agents-title"
+    >
+      <button
+        type="button"
+        class="synced-summary-toggle"
+        :aria-expanded="syncedExpanded"
+        data-testid="synced-agents-toggle"
+        @click="syncedExpanded = !syncedExpanded"
+      >
+        <div class="synced-summary-left">
+          <div class="synced-avatar-stack" aria-hidden="true">
+            <ImageAvatar
+              v-for="record in displaySyncedAgents.slice(0, 6)"
+              :key="`stack-${record.agentId}`"
+              :src="thumbnailForAgent(knownAgentFor(record.agentId))"
+              :name="record.agentName"
+              :size="26"
+              round
+              class="synced-stack-avatar"
+            />
+          </div>
+          <h2 id="synced-agents-title" class="synced-summary-title">
+            已同步 {{ displaySyncedAgents.length }} 名角色<template v-if="teammateOnlySyncedAgents.length">（含 {{ teammateOnlySyncedAgents.length }} 名队友联动资料）</template>
+          </h2>
+        </div>
+        <span class="synced-summary-action">
+          {{ syncedExpanded ? "收起" : "展开查看" }}
+          <ChevronDown :size="15" class="synced-summary-chevron" :class="{ 'is-open': syncedExpanded }" aria-hidden="true" />
+        </span>
+      </button>
+
+      <div v-if="syncedExpanded" class="synced-summary-body" data-testid="synced-agents-list">
+        <div v-if="playableSyncedAgents.length" class="synced-group">
+          <h3 class="synced-group-title">可计算角色（{{ playableSyncedAgents.length }}）</h3>
+          <div class="synced-agent-grid">
+            <div v-for="record in playableSyncedAgents" :key="record.agentId" class="synced-agent-item">
+              <ImageAvatar
+                :src="thumbnailForAgent(knownAgentFor(record.agentId))"
+                :name="record.agentName"
+                :size="36"
+                round
+              />
+              <div class="synced-agent-copy">
+                <div class="synced-agent-head">
+                  <strong>{{ record.agentName }}</strong>
+                  <span class="synced-source-badge">
+                    {{ record.sourceType === "account-snapshot" ? "账号文件" : "展柜" }}
+                  </span>
+                  <span class="synced-agent-time">{{ importedAtText(record) }}</span>
+                </div>
+                <div class="synced-agent-meta">{{ importedAgentSummary(record) }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="teammateOnlySyncedAgents.length" class="synced-group">
+          <h3 class="synced-group-title">仅队友联动资料（{{ teammateOnlySyncedAgents.length }}）</h3>
+          <div class="synced-agent-grid">
+            <div v-for="record in teammateOnlySyncedAgents" :key="record.agentId" class="synced-agent-item">
+              <ImageAvatar
+                :src="thumbnailForAgent(knownAgentFor(record.agentId))"
+                :name="record.agentName"
+                :size="36"
+                round
+              />
+              <div class="synced-agent-copy">
+                <div class="synced-agent-head">
+                  <strong>{{ record.agentName }}</strong>
+                  <span class="synced-source-badge">
+                    {{ record.sourceType === "account-snapshot" ? "账号文件" : "展柜" }}
+                  </span>
+                  <span class="synced-agent-time">{{ importedAtText(record) }}</span>
+                </div>
+                <div class="synced-agent-meta">{{ importedAgentSummary(record) }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
+    <!-- 预览确认弹窗 -->
     <NModal
       :show="Boolean(previewPlan)"
       :mask-closable="!applying && !planning"
@@ -1103,12 +1478,18 @@ onBeforeUnmount(() => {
               <summary>
                 <span class="preview-agent-title">
                   <ChevronRight class="preview-agent-chevron" :size="16" aria-hidden="true" />
+                  <ImageAvatar
+                    :src="thumbnailForAgent(knownAgentFor(agent.agentId))"
+                    :name="agent.agentName"
+                    :size="28"
+                    round
+                  />
                   <strong>{{ agent.agentName }}</strong>
                 </span>
                 <span class="preview-agent-tags">
-                  <NTag v-if="agent.changes.length" size="small" type="warning">覆盖 {{ agent.changes.length }} 项</NTag>
-                  <NTag v-else size="small">无配置变化</NTag>
-                  <NTag v-if="agent.drive?.skipped" size="small" type="warning">需要注意</NTag>
+                  <NTag v-if="agent.changes.length" size="small" type="warning" round>覆盖 {{ agent.changes.length }} 项</NTag>
+                  <NTag v-else size="small" round>无配置变化</NTag>
+                  <NTag v-if="agent.drive?.skipped" size="small" type="warning" round>需要注意</NTag>
                 </span>
               </summary>
               <div class="preview-agent-body">
@@ -1116,9 +1497,9 @@ onBeforeUnmount(() => {
                   <div v-for="change in orderedChanges(agent)" :key="`${agent.agentId}-${change.field}`">
                     <dt>{{ change.label }}</dt>
                     <dd>
-                      <span>{{ changeValue(change, change.before, 'before', agent) }}</span>
-                      <strong>→</strong>
-                      <span>{{ changeValue(change, change.after, 'after', agent) }}</span>
+                      <span class="preview-val-before">{{ changeValue(change, change.before, 'before', agent) }}</span>
+                      <strong class="preview-val-arrow">→</strong>
+                      <span class="preview-val-after">{{ changeValue(change, change.after, 'after', agent) }}</span>
                     </dd>
                   </div>
                 </dl>
@@ -1151,133 +1532,765 @@ onBeforeUnmount(() => {
       </NCard>
     </NModal>
 
-    <AccountSnapshotImportPanel @imported="handleAccountSnapshotImported" />
+    <!-- 展柜撤销二次确认弹窗 -->
+    <ConfirmDialog
+      :show="showEnkaUndoConfirm"
+      title="撤销上次展柜导入"
+      message="将回退上一次公开展柜导入写入的驱动盘、展柜套装与角色配置。确认后执行回滚，不会影响你的自选 Buff 与自定义套装。"
+      confirm-text="确认撤销"
+      danger
+      :busy="undoing"
+      @update:show="value => { if (!undoing) showEnkaUndoConfirm = value }"
+      @confirm="confirmUndoEnkaImport"
+    />
   </section>
 </template>
 
 <style scoped>
-.import-view { display: flex; flex-direction: column; gap: 16px; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.list-header, .modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.page-header-main { display: grid; gap: 6px; min-width: 0; }
-.page-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.page-header h1, .list-header h2, .preview-agent h3 { margin: 0; }
-.page-header h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.import-view {
+  width: 100%;
+  max-width: 1020px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.import-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 2px;
+}
+
+.import-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.import-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.import-page-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--app-text);
+}
+
 .import-account-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border: 1px solid var(--app-border);
   border-radius: 999px;
-  background: var(--app-panel-muted);
+  background: var(--app-panel);
   color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
+
 .import-account-pill.is-error {
   border-color: var(--app-red-line);
   background: var(--app-red-soft);
   color: var(--app-red-strong);
 }
-.page-header .import-description { margin: 0; max-width: 820px; color: var(--app-muted); font-size: 13px; line-height: 1.5; }
-.import-impact-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 2px;
-}
-.import-impact-item {
+
+.import-head-backup-hint {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
+.import-head-backup-link,
+.import-card-link {
+  color: var(--app-blue-strong);
+  font-weight: 600;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.import-head-backup-link:hover,
+.import-card-link:hover {
+  text-decoration: underline;
+}
+
+.import-head-backup-link:focus-visible,
+.import-card-link:focus-visible {
+  outline: var(--app-focus-ring);
+  border-radius: 4px;
+}
+
+.import-neutral-banner {
+  padding: 10px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.import-card {
+  min-width: 0;
+}
+
+.import-card-head {
+  margin-bottom: 12px;
+}
+
+.import-card-head h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--app-text);
+}
+
+.import-card-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.uid-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.import-scope-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.scope-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 2px;
   padding: 4px 10px;
   border: 1px solid var(--app-border);
-  border-radius: 8px;
-  background: var(--app-panel);
-  color: var(--app-text-secondary);
+  border-radius: 999px;
   font-size: 12px;
   line-height: 1.45;
+  color: var(--app-text-secondary);
 }
-.import-impact-item strong { color: var(--app-text); font-weight: 700; }
-.field-label { display: block; margin-bottom: 6px; color: var(--app-text-secondary); font-size: 13px; font-weight: 600; }
-.uid-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.block { margin-top: 12px; }
-.capture-import-banner {
+
+.scope-pill--update {
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+}
+
+.scope-pill--keep {
+  background: var(--app-panel-muted);
+}
+
+.scope-pill strong {
+  color: var(--app-text);
+  font-weight: 650;
+}
+
+.block {
+  margin-top: 12px;
+}
+
+.import-card-footer-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--app-accent-surface-border);
-  border-radius: var(--app-radius);
-  background: var(--app-accent-surface);
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+  font-size: 13px;
+}
+
+.import-card-footer-bar--subtle {
+  justify-content: flex-start;
+  gap: 6px 10px;
+}
+
+.import-card-footer-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--app-muted);
   min-width: 0;
 }
-.capture-import-banner-copy {
-  flex: 1 1 260px;
+
+.capture-only-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.capture-only-copy {
+  flex: 1 1 280px;
   min-width: 0;
 }
-.capture-import-banner-title {
+
+.capture-only-title {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--app-blue-strong);
-  font-size: 15px;
+  color: var(--app-text);
 }
-.capture-import-banner-copy p {
+
+.capture-only-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.capture-only-copy p {
   margin: 4px 0 0;
-  color: var(--app-text-secondary);
+  color: var(--app-muted);
   font-size: 13px;
   line-height: 1.5;
+}
+
+.list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.list-header-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.list-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.list-quick-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.list-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.showcase-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.showcase-agent-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  min-width: 0;
+}
+
+.showcase-agent-card:hover {
+  border-color: var(--app-border-strong);
+}
+
+.showcase-agent-card.is-selected {
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+}
+
+.showcase-agent-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.showcase-agent-line1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.showcase-agent-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.showcase-agent-identity strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--app-text);
+}
+
+.showcase-agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.build-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.undo-slots-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+}
+
+.undo-slot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.undo-slot-row + .undo-slot-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--app-border);
+}
+
+.undo-slot-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.synced-summary-card {
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  overflow: hidden;
+}
+
+.synced-summary-toggle {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.synced-summary-toggle:hover {
+  background: var(--app-panel-muted);
+}
+
+.synced-summary-toggle:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: -2px;
+}
+
+.synced-summary-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.synced-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.synced-stack-avatar {
+  border: 2px solid var(--app-panel);
+}
+
+.synced-stack-avatar + .synced-stack-avatar {
+  margin-left: -8px;
+}
+
+.synced-summary-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.synced-summary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--app-muted);
+}
+
+.synced-summary-chevron {
+  transition: transform 0.16s ease;
+}
+
+.synced-summary-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.synced-summary-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--app-border);
+}
+
+.synced-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.synced-group-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--app-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.synced-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.synced-agent-item {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+  min-width: 0;
+}
+
+.synced-agent-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.synced-agent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.synced-agent-head strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--app-text);
+}
+
+.synced-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.synced-agent-time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.synced-agent-meta {
+  font-size: 12px;
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  color: var(--app-muted);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
-.results { display: flex; flex-direction: column; gap: 10px; }
-.list-header h2 { font-size: 18px; }
-.list-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.agent-list { border-top: 1px solid var(--app-border); }
-.agent-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 4px; border-bottom: 1px solid var(--app-border); }
-.agent-info { min-width: 0; flex: 1; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.meta { color: var(--app-muted); font-size: 12px; overflow-wrap: anywhere; }
-.imported-agent-row { min-height: 58px; }
-.imported-time { margin-left: auto; }
-.empty-state { margin: 0; padding: 14px 4px; border-top: 1px solid var(--app-border); color: var(--app-muted); font-size: 13px; }
+
 .preview-modal {
   box-sizing: border-box;
   min-width: 0;
-  width: 760px;
-  max-width: calc(100vw - 24px);
+  width: min(760px, calc(100vw - 24px));
+  max-width: 760px;
   max-height: min(760px, calc(100vh - 24px));
   max-height: min(760px, calc(100dvh - 24px));
 }
-.preview-content { display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 220px); max-height: calc(100dvh - 220px); overflow: auto; }
-.rebind-summary { padding: 12px; border: 1px solid var(--app-amber-line); background: var(--app-amber-soft); color: var(--app-text-secondary); }
-.rebind-summary ul { margin: 8px 0 0; padding-left: 20px; }
-.rebind-summary li + li { margin-top: 4px; }
-.preview-agent { border-top: 1px solid var(--app-border); }
-.preview-agent summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; cursor: pointer; list-style: none; }
-.preview-agent summary::-webkit-details-marker { display: none; }
-.preview-agent summary:focus-visible { outline: 2px solid var(--app-blue); outline-offset: 2px; }
-.preview-agent-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.preview-agent-chevron { flex: 0 0 auto; transition: transform 150ms ease; }
-.preview-agent[open] .preview-agent-chevron { transform: rotate(90deg); }
-.preview-agent-tags { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.preview-agent-body { padding: 0 2px 12px; }
-.preview-agent dl { margin: 8px 0 0; }
-.preview-agent dl div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; padding: 5px 0; }
-.preview-agent dt { color: var(--app-text-secondary); }
-.preview-agent dd { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
-.drive-operations { margin: 8px 0 0; padding-left: 20px; color: var(--app-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
-.drive-operations li + li { margin-top: 4px; }
-.drive-operations li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.modal-actions { justify-content: flex-end; }
+
+.preview-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 220px);
+  max-height: calc(100dvh - 220px);
+  overflow: auto;
+}
+
+.rebind-summary {
+  padding: 12px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-amber-soft);
+  color: var(--app-text-secondary);
+}
+
+.rebind-summary ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.rebind-summary li + li {
+  margin-top: 4px;
+}
+
+.preview-agent {
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel);
+}
+
+.preview-agent summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.preview-agent summary::-webkit-details-marker {
+  display: none;
+}
+
+.preview-agent summary:focus-visible {
+  outline: 2px solid var(--app-blue);
+  outline-offset: -2px;
+}
+
+.preview-agent-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.preview-agent-chevron {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  transition: transform 150ms ease;
+}
+
+.preview-agent[open] .preview-agent-chevron {
+  transform: rotate(90deg);
+}
+
+.preview-agent-tags {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.preview-agent-body {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+}
+
+.preview-agent dl {
+  margin: 0;
+}
+
+.preview-agent dl div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.preview-agent dt {
+  color: var(--app-muted);
+}
+
+.preview-agent dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-val-before {
+  color: var(--app-muted);
+}
+
+.preview-val-arrow {
+  color: var(--app-faint);
+}
+
+.preview-val-after {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.drive-operations {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.drive-operations li + li {
+  margin-top: 4px;
+}
+
+.drive-operations li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .showcase-agent-grid,
+  .synced-agent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 480px) {
-  .page-header, .list-header { align-items: flex-start; flex-direction: column; }
-  .list-actions { width: 100%; justify-content: flex-start; }
-  .uid-row > * { width: 100%; max-width: none !important; }
-  .imported-time { width: 100%; margin-left: 0; }
-  .preview-agent summary { align-items: flex-start; flex-direction: column; }
-  .preview-agent-tags { justify-content: flex-start; }
-  .preview-agent dl div { grid-template-columns: 1fr; }
+  .import-page-head,
+  .list-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .list-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .uid-row > * {
+    width: 100%;
+    max-width: none !important;
+  }
+
+  .synced-agent-time {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .preview-agent summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .preview-agent-tags {
+    justify-content: flex-start;
+  }
+
+  .preview-agent dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 </style>

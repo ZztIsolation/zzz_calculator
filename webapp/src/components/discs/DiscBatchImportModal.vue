@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue"
-import { NButton, NCheckbox, NInput, NModal, NTag } from "naive-ui"
+import { computed, ref } from "vue"
+import { NAlert, NButton, NCheckbox, NInput, NModal, NTag } from "naive-ui"
+import { Upload } from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
@@ -33,6 +34,8 @@ const emit = defineEmits<{
   requestConfirm: []
   accountSnapshotImported: []
 }>()
+
+const fileInputRef = ref<HTMLInputElement | null>(null)
 
 const controlsLocked = computed(() =>
   Boolean(props.importPlan) || props.importApplying || props.importResolving,
@@ -88,18 +91,24 @@ function handleUpdateShow(visible: boolean) {
       </div>
       <div class="toolbar">
         <input
+          ref="fileInputRef"
+          class="visually-hidden-file"
           type="file"
           accept=".json,application/json"
           :disabled="controlsLocked"
           aria-label="选择驱动盘 JSON 文件"
           @change="emit('previewFile', $event)"
         >
+        <NButton :disabled="controlsLocked" @click="fileInputRef?.click()">
+          <template #icon><Upload :size="15" /></template>
+          选择 JSON 文件
+        </NButton>
         <NCheckbox
           :checked="removeMissing"
           :disabled="controlsLocked"
           @update:checked="emit('update:removeMissing', $event)"
         >
-          {{ nativeImportPreview ? "按此 Calculator 备份同步库存" : "同步移除本次扫描缺失项" }}
+          {{ nativeImportPreview ? "按此驱动盘导出文件同步库存（移除缺失盘）" : "同步移除本次扫描缺失项" }}
         </NCheckbox>
       </div>
       <div class="toolbar">
@@ -156,7 +165,7 @@ function handleUpdateShow(visible: boolean) {
           </tbody>
         </table>
       </div>
-      <NTag v-if="importError" type="error" role="alert">{{ importError }}</NTag>
+      <NAlert v-if="importError" type="error" :show-icon="false" role="alert">{{ importError }}</NAlert>
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
@@ -193,6 +202,18 @@ function handleUpdateShow(visible: boolean) {
 </template>
 
 <style scoped>
+.visually-hidden-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .import-preview-panel,
 .import-preview-table {
   width: 100%;

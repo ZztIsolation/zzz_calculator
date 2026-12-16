@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue"
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue"
+import { routerKey } from "vue-router"
 import { NButton, NInputNumber, NPopover, NSelect, NTooltip, useMessage } from "naive-ui"
 import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
@@ -86,8 +87,27 @@ const inventoryStore = useInventoryStore()
 const buildStore = useBuildStore()
 const optimizerStore = useOptimizerStore()
 const message = useMessage()
+const router = inject(routerKey, null)
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
 const exclusionUiEnabled = computed(() => reservationUiEnabled.value && appConfigStore.driveDiscExclusionsUiEnabled)
+const inventoryLoadError = computed(() => String((inventoryStore as any).error ?? "").trim())
+const hasNoDriveDiscsInWarehouse = computed(() =>
+  !inventoryStore.loading
+  && !inventoryLoadError.value
+  && Boolean(inventoryStore.store)
+  && inventoryStore.driveDiscs.length === 0,
+)
+const optimizerMissingDiscsError = computed(() =>
+  String(optimizerStore.error ?? "").includes("没有可用于优化的驱动盘"),
+)
+
+function goToDiscsWarehouse() {
+  if (router) {
+    void router.push("/discs")
+  } else if (typeof window !== "undefined") {
+    window.location.href = "/discs"
+  }
+}
 
 type BuffPickerScope = "character" | "team" | "environment"
 const showBuffPicker = ref(false)
@@ -231,7 +251,7 @@ async function loadWorkbench(initial = false) {
     await inventoryStore.load()
     if (disposed || sequence !== loadSequence || ownerId !== accountStore.currentOwnerId) return
     if (!catalogStore.catalog || !catalogStore.meta) throw new Error('目录加载失败，请重试。')
-    buildStore.initialize(catalogStore.catalog, catalogStore.meta)
+    buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: ownerId ?? undefined })
     if (initial) optimizerStore.initialize(catalogStore.catalog, catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId))
     else {
       optimizerStore.reset()
@@ -266,6 +286,7 @@ const catalogFingerprint = computed(() => catalogStore.meta
 function restoreOptimizerResults() {
   if (!catalogStore.catalog || !inventoryStore.store || optimizerStore.isBusy) return
   const ownerId = String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
+  optimizerStore.ensureResultContext(ownerId, buildStore.agentId, catalogFingerprint.value)
   const restored = optimizerStore.restoreSavedResults(
     ownerId, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value,
   )
@@ -2361,7 +2382,19 @@ function formatPercentValue(value: any) {
                 <AlertCircle :size="14" aria-hidden="true" />
                 <span>{{ optimizerStore.error }}</span>
               </span>
-              <NButton size="tiny" text type="error" @click="showOptimizerErrorDetail = true">查看详情</NButton>
+              <span class="opt-error-actions">
+                <NButton
+                  v-if="optimizerMissingDiscsError"
+                  size="tiny"
+                  text
+                  type="primary"
+                  data-testid="workbench-opt-error-goto-discs-btn"
+                  @click="goToDiscsWarehouse"
+                >
+                  前往驱动盘仓库
+                </NButton>
+                <NButton size="tiny" text type="error" @click="showOptimizerErrorDetail = true">查看详情</NButton>
+              </span>
             </template>
 
             <template v-else-if="optimizerStore.resultsAreProvisional">
@@ -2513,7 +2546,20 @@ function formatPercentValue(value: any) {
                 <strong>已装备 {{ selectedDriveDiscs.length }}/6 盘</strong>
                 <span>{{ equippedSetCompositionText }}</span>
               </span>
-              <span class="mode-manual-tip">点击下方槽位可更换</span>
+              <span v-if="inventoryLoadError" class="mode-manual-status mode-manual-status--error" role="alert">
+                <span>驱动盘加载失败</span>
+                <NButton size="tiny" secondary type="error" @click="inventoryStore.load()">重试加载</NButton>
+              </span>
+              <button
+                v-else-if="hasNoDriveDiscsInWarehouse"
+                type="button"
+                class="mode-manual-goto-discs"
+                data-testid="workbench-goto-discs-btn"
+                @click="goToDiscsWarehouse"
+              >
+                仓库暂无驱动盘 · 前往驱动盘仓库 →
+              </button>
+              <span v-else class="mode-manual-tip">点击下方槽位可更换</span>
             </div>
 
             <div v-else-if="buildStore.discMode === 'loadout'" class="mode-loadout-wrap">
@@ -2840,5 +2886,46 @@ function formatPercentValue(value: any) {
   border-color: var(--app-red-line);
   background: var(--app-red-soft);
   color: var(--app-red-strong);
+}
+
+.opt-error-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.mode-manual-goto-discs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--app-accent-surface-border);
+  border-radius: 999px;
+  background: var(--app-accent-surface);
+  color: var(--app-blue-strong);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.mode-manual-goto-discs:hover {
+  border-color: var(--app-blue);
+}
+
+.mode-manual-goto-discs:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.mode-manual-status--error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--app-red-strong);
+  font-size: 12px;
+  font-weight: 600;
 }
 </style>

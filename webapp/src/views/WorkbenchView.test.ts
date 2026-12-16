@@ -687,3 +687,16 @@ describe("WorkbenchView default drive disc picker", () => {
     expect(pickerSource).toContain('surface: "manual-drive-disc-picker"')
   })
 })
+
+describe("WorkbenchView 0-disc warehouse guidance and cross-account guards", () => {
+  it("routes 0-disc guidance directly to /discs and binds explicit ownerId and optimizer context", () => {
+    expect(source).toContain('buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: ownerId ?? undefined })')
+    expect(source).toContain('optimizerStore.ensureResultContext(ownerId, buildStore.agentId, catalogFingerprint.value)')
+    expect(source).toContain('data-testid="workbench-goto-discs-btn"')
+    expect(source).toContain("仓库暂无驱动盘 · 前往驱动盘仓库 →")
+    expect(source).toContain('data-testid="workbench-opt-error-goto-discs-btn"')
+    expect(source).toContain('router.push("/discs")')
+    expect(source).not.toContain('router.push("/import")')
+    expect(source).not.toContain('to="/import"')
+  })
+})
