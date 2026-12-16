@@ -1,11 +1,11 @@
-import type { BuffEffectGroup } from "@/utils/buffEffectGroups"
 import {
   coverageMaxPercent,
   coverageMinPercent,
   coverageStepPercent,
 } from "@/utils/coveragePercent"
 import type { BuffCategory } from "@/utils/combatBuffs"
-import type { TeammateSources, TeammateSyncSummary } from "@/utils/enkaTeammates"
+import type { TeammateSources } from "@/utils/enkaTeammates"
+import type { BuffPickerState } from "@/utils/teammateBuffPicker"
 import { attributeLabel, buffDisplayName, buffSubtitle, specialtyLabel } from "@/utils/format"
 import { teammateOwnerId } from "@/utils/teammateBuffPicker"
 import { damageSkillRowsWithGeneratedTotals } from "@core/skillMultiplierCandidates.js"
@@ -19,6 +19,104 @@ import {
   runtimeStackGroups,
   storedBuffModifierTexts,
 } from "@core/shared-combat.js"
+
+export type BuffPickerScope = "character" | "team" | "environment"
+
+export interface SkillLevelControl {
+  id: string
+  label: string
+  value: number
+  options: Array<{ label: string, value: number }>
+}
+
+export interface BuffPickerAgentSummary {
+  name: string
+  meta?: string
+  src?: string
+  level?: number
+  cinema?: number
+  potential?: number | null
+  core?: string
+  wEngineName?: string
+  wEngineLevel?: number
+  refine?: number
+}
+
+export interface BuffPickerApplyPayload {
+  selectedBuffIds: string[]
+  addedBuffs: any[]
+  runtimeInputs: Record<string, any>
+  buffPickerState: BuffPickerState | null
+  skillLevels?: Record<string, number>
+  targetConfig?: any
+}
+
+export interface BuffPickerModalProps {
+  show: boolean
+  buffs: any[]
+  selectedIds: string[]
+  defaultIds?: string[]
+  addedBuffs?: any[]
+  runtimeInputs?: Record<string, any>
+  buffPickerState?: BuffPickerState | null
+  resetNotice?: string
+  meta?: any
+  driveDiscSets?: any[]
+  agentId?: string
+  coreSkillLevel?: string
+  cinemaLevel?: number
+  potentialLevel?: number
+  wEngineId?: string
+  wEngineModificationLevel?: number
+  inCombatPanel?: Record<string, number> | null
+  teammateSources?: TeammateSources
+  save?: (payload: BuffPickerApplyPayload) => Promise<void>
+  outOfCombatPanel?: Record<string, number> | null
+  modalTitle?: string
+  allowedCategories?: BuffCategory[]
+  initialTab?: BuffCategory | "skills"
+  includeSkillsTab?: boolean
+  skillLevelControls?: SkillLevelControl[]
+  scope?: BuffPickerScope
+  initialTeamTarget?: "slot0" | "slot1" | "wengine" | "disc4"
+  agentSummary?: BuffPickerAgentSummary | null
+  targetConfig?: any
+  damageElement?: string
+  nextStepLabel?: string
+  advanceNext?: () => void | Promise<void>
+}
+
+export function resolveBuffPickerScope(
+  scope: BuffPickerScope | undefined,
+  allowedCategories?: BuffCategory[],
+  initialTab?: BuffCategory | "skills",
+): BuffPickerScope {
+  if (scope === "character" || scope === "team" || scope === "environment") {
+    return scope
+  }
+  const cats = allowedCategories ?? []
+  const hasTeammate = cats.some(cat =>
+    cat === "teammate" || cat === "teammateWEngine" || cat === "teammateDriveDisc",
+  )
+  const hasSelf = cats.includes("self") || cats.includes("selfWEngine")
+  if (hasTeammate && !hasSelf) return "team"
+  if (cats.length > 0 && cats.every(cat => cat === "field" || cat === "boss" || cat === "custom" || (cat as string) === "other")) {
+    return "environment"
+  }
+  if (initialTab === "teammate" || initialTab === "teammateWEngine" || initialTab === "teammateDriveDisc") {
+    return "team"
+  }
+  if (initialTab === "field" || initialTab === "boss" || initialTab === "custom" || (initialTab as string) === "other") {
+    return "environment"
+  }
+  return "character"
+}
+
+export const SCOPE_DEFAULT_CATEGORIES: Record<BuffPickerScope, BuffCategory[]> = {
+  character: ["self", "selfWEngine"],
+  team: ["teammate", "teammateWEngine", "teammateDriveDisc"],
+  environment: ["field", "boss", "custom"],
+}
 
 export const customTargetKindOptions = [
   { label: "常规属性 / 全局效果", value: "default" },
@@ -164,15 +262,15 @@ export function envBossIntelText(buff: any): string {
   return localizedText(buff.enemyIntel).trim() || buffSubtitle(buff).trim()
 }
 
-export function teamCoverageMinPercent(coverage: any): number {
+export function ruleCoverageMinPercent(coverage: any): number {
   return coverageMinPercent(coverage)
 }
 
-export function teamCoverageMaxPercent(coverage: any): number {
+export function ruleCoverageMaxPercent(coverage: any): number {
   return coverageMaxPercent(coverage)
 }
 
-export function teamCoverageStepPercent(coverage: any): number {
+export function ruleCoverageStepPercent(coverage: any): number {
   return coverageStepPercent(coverage)
 }
 
@@ -269,165 +367,4 @@ export function modifierLinesFor(buff: any) {
 
 export function isTeammateOwnedBuff(buff: any): boolean {
   return Boolean(buff?.isTeammateWEngine || buff?.sourceType === "teammate" || teammateOwnerId(buff))
-}
-
-export interface BuffPickerPanelContext {
-  resetNotice?: string
-  agentSummary?: {
-    name: string
-    meta?: string
-    src?: string
-    level?: number
-    cinema?: number
-    potential?: number | null
-    core?: string
-    wEngineName?: string
-    wEngineLevel?: number
-    refine?: number
-  } | null
-  includeSkillsTab?: boolean
-  skillLevelControls?: Array<{ id: string, label: string, value: number, options: Array<{ label: string, value: number }> }>
-  teammateSources?: TeammateSources
-  saving: boolean
-  saveError: string
-  resyncNotice: string
-  isCharacterScoped: boolean
-  isTeamScoped: boolean
-  isEnvScoped: boolean
-  activeTab: BuffCategory | "skills"
-  categoryTabs: Array<{ name: BuffCategory | "skills", label: string }>
-  draftSkillLevels: Record<string, number>
-  characterToolsOpen: boolean
-  query: string
-  draft: Set<string>
-  groupedBuffs: Record<string, any[]>
-  selectedCount: number
-  canBulkAddVisible: boolean
-  buffSections: Array<any>
-  expandedSkillTargets: Set<string>
-  teamNavTarget: "slot0" | "slot1" | "gear"
-  teamActiveSlot: 0 | 1
-  teamPickingSlot: 0 | 1 | null
-  teamActiveGearDropdown: null | "wengine" | "disc4"
-  teamMoreOpenSlot: 0 | 1 | null
-  teamGearEmptyCue: { wengine: boolean, disc4: boolean }
-  teamSyncSummary: TeammateSyncSummary
-  teamSyncNotesOpen: boolean
-  teamWEngineQuery: string
-  teamWEngineSpecialty: string
-  teamOverlayPortalRef: HTMLElement | null
-  teamRailSlots: Array<any>
-  pickingTeamSlotIndex: 0 | 1
-  pickingTeamSlotEntry: any
-  activeTeammateCount: number
-  canResyncTeammates: boolean
-  resyncTeammateTooltip: string
-  currentTeamSpecialties: string[]
-  selectedTeamWEngineBuffs: any[]
-  selectedTeamDriveDiscBuffs: any[]
-  selectedTeamWEngineChips: any[]
-  selectedTeamDriveDiscChips: any[]
-  mobileGearPreviewIcons: Array<{ id: string, src: string, name: string, round: boolean }>
-  teamWEngineSpecialtyChips: Array<{ value: string, label: string }>
-  filteredTeamWEnginePickerBuffs: any[]
-  envCategoryCards: Array<any>
-  fieldVersion: string
-  fieldPeriod: string
-  fieldName: string
-  fieldVersionOptions: Array<{ label: string, value: string }>
-  fieldPeriodOptions: Array<{ label: string, value: string }>
-  fieldNameOptions: Array<{ label: string, value: string }>
-  bossVersion: string
-  bossPeriod: string
-  bossName: string
-  bossVersionOptions: Array<{ label: string, value: string }>
-  bossPeriodOptions: Array<{ label: string, value: string }>
-  bossNameOptions: Array<{ label: string, value: string }>
-  visibleBuffs: any[]
-  activePinnedEnvBuff: any
-  activePinnedEnvHidden: boolean
-  editingCustomBuffId: string | null
-  customName: string
-  customRow: any
-  customQuickPresets: Array<{ label: string, optionIndex: number }>
-  customStatOptions: Array<{ label: string, value: number }>
-  customSkillTargetFields: any
-  envCustomBuffCount: number
-  customBuffs: any[]
-  effectFilter: BuffEffectGroup | "all"
-  specialtyFilter: string
-  effectFilterOptions: Array<{ id: BuffEffectGroup, label: string }>
-  specialtyFilterOptions: Array<{ value: string, label: string }>
-  setWengineRegionRef: (el: any) => void
-  setTeamWEngineSearchRef: (el: any) => void
-  setDisc4RegionRef: (el: any) => void
-  draftSkillPresetActive: (preset: 12 | "max") => boolean
-  applyDraftSkillPreset: (preset: 12 | "max") => void
-  categorySelectedCount: (name: BuffCategory) => number
-  categoryTabLabel: (tab: { name: BuffCategory | "skills", label: string }) => string
-  addVisibleBuffs: () => void
-  removeVisibleBuffs: () => void
-  startsUnpinned: (buffs: any[], index: number) => boolean
-  isBuffExpanded: (buff: any) => boolean
-  toggleBuffExpanded: (buff: any) => void
-  toggle: (id: string, checked: boolean, recordManual?: boolean) => void
-  summaryFor: (buff: any) => string
-  runtimeFor: (buff: any) => any
-  runtimeParameterValue: (buff: any, definition: any) => any
-  setRuntimeParameterValue: (buff: any, definition: any, value: unknown) => void
-  effectRowsFor: (buff: any) => any[]
-  toggleSkillTargets: (key: string) => void
-  teamCoveragePercent: (rule: any, buff: any) => number
-  setTeamRuleCoveragePercent: (buff: any, row: { rule: any, coverage: any }, rawPercent: number | null) => void
-  isLoreExpanded: (buff: any) => boolean
-  toggleBuffLore: (buff: any) => void
-  setSourceValue: (buff: any, group: any, value: number | null) => void
-  setStacks: (buff: any, group: any, value: number | null) => void
-  setRuleCoverage: (buff: any, rule: any, value: number | null) => void
-  setRuleEnabled: (buff: any, rule: any, enabled: boolean) => void
-  selectTeamNav: (target: "slot0" | "slot1" | "gear") => void
-  openTeamSlotPicker: (index: 0 | 1) => void
-  cancelTeamSlotPicker: () => void
-  pickTeammateFromInline: (teammateId: string) => void
-  clearTeamSlot: (index: 0 | 1) => void
-  teammateOptionsFor: (index: number) => any[]
-  setTeammateSlot: (index: number, value: string | null) => void
-  setTeammateCinema: (index: number, value: number) => void
-  teammateCinemaSource: (index: number) => string
-  teammateSourceLabel: (buff: any) => string
-  setTeammateLoadout: (index: number, value: string | null) => void
-  showTeamSlotMoreMenu: (index: 0 | 1) => boolean
-  showTeamSlotLoadout: (index: 0 | 1) => boolean
-  teamSlotIssues: (index: 0 | 1) => any[]
-  teamSlotLoadoutOptions: (index: 0 | 1) => any[]
-  setTeamSlotMoreOpen: (slotIndex: 0 | 1, open: boolean) => void
-  resyncTeammatesFromImport: () => void
-  teamSlotBuffGroups: (index: 0 | 1) => { regular: any[], cinema: any[], all: any[] }
-  teamEffectRowsFor: (buff: any) => any[]
-  teamBuffApplicabilityFor: (buff: any) => any
-  jumpOrOpenMobileGear: (kind: "wengine" | "disc4") => void
-  setTeamGearDropdown: (kind: "wengine" | "disc4", open: boolean) => void
-  selectedTeamWEngineLevel: (buff: any) => number
-  setTeamWEngineModificationLevel: (buff: any, value: unknown) => void
-  isTeamGearLoreExpanded: (id: string) => boolean
-  toggleTeamGearLore: (id: string) => void
-  teamGearRuleText: (buff: any, row: { rule: any, text: string, coverage: any }) => string
-  teamGearCoverageAriaLabel: (buff: any, row: { rule: any, text: string, coverage: any }) => string
-  driveDiscTileShortStat: (buff: any) => string
-  envBuffApplicabilityFor: (buff: any) => any
-  envEffectRowsFor: (buff: any) => any[]
-  activePinnedEnvMeta: (buff: any) => string
-  locatePinnedEnvBuff: () => void
-  clearPinnedEnvBuff: () => void
-  startEditCustomBuff: (buff: any) => void
-  cancelEditCustomBuff: () => void
-  setCustomTargetKind: (value: string) => void
-  setCustomOptionIndex: (value: number | string) => void
-  updateCustomSkillAgent: (agentSkillId: string) => void
-  updateCustomSkillType: (skillType: string) => void
-  updateCustomGeneralSkillTypes: (values: Array<string | number>) => void
-  updateCustomSkillMove: (moveId: string) => void
-  updateCustomSkillRow: (rowId: string) => void
-  addCustomBuff: () => void
-  removeCustomBuff: (id: string) => void
 }

@@ -1,5 +1,5 @@
 import { mount, flushPromises } from "@vue/test-utils"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { nextTick } from "vue"
 import BuffPickerModal from "@/components/BuffPickerModal.vue"
 import agentsData from "../../../data/agents.json"
@@ -33,9 +33,9 @@ vi.mock("naive-ui", async () => {
       template: "<input type=\"number\" :value=\"value\" :disabled=\"disabled\" @input=\"$emit('update:value', Number($event.target.value))\">",
     },
     NModal: {
-      props: ["show"],
+      props: ["show", "closeOnEsc"],
       emits: ["update:show"],
-      template: "<div v-if=\"show\" role=\"dialog\"><slot name=\"header-extra\" /><slot /><slot name=\"footer\" /></div>",
+      template: "<div v-if=\"show\" role=\"dialog\" :data-close-on-esc=\"String(closeOnEsc ?? true)\"><slot name=\"header-extra\" /><slot /><slot name=\"footer\" /></div>",
     },
     NScrollbar: {
       template: "<div><slot /></div>",
@@ -718,8 +718,15 @@ const meta = {
   },
 }
 
+const mountedWrappers: Array<{ unmount: () => void }> = []
+afterEach(() => {
+  while (mountedWrappers.length) {
+    mountedWrappers.pop()!.unmount()
+  }
+})
+
 function mountModal(propOverrides: Record<string, any> = {}) {
-  return mount(BuffPickerModal, {
+  const wrapper = mount(BuffPickerModal, {
     props: {
       show: false,
       buffs: [...fieldBuffs, ...bossBuffs],
@@ -747,6 +754,8 @@ function mountModal(propOverrides: Record<string, any> = {}) {
       },
     },
   })
+  mountedWrappers.push(wrapper)
+  return wrapper
 }
 
 async function openModal(wrapper: ReturnType<typeof mountModal>) {
@@ -756,47 +765,97 @@ async function openModal(wrapper: ReturnType<typeof mountModal>) {
 
 async function openCustomTab(wrapper: ReturnType<typeof mountModal>) {
   await openModal(wrapper)
-  const customTab = wrapper.findAll(".n-tabs-tab")
-    .find(tab => tab.text().includes("自定义 Buff"))
-  expect(customTab).toBeTruthy()
-  await customTab!.trigger("click")
+  const customTab = wrapper.find('[data-testid="env-tab-custom"]')
+  expect(customTab.exists()).toBe(true)
+  await customTab.trigger("click")
   await nextTick()
 }
 
 async function openFieldTab(wrapper: ReturnType<typeof mountModal>) {
   await openModal(wrapper)
-  const fieldTab = wrapper.findAll(".n-tabs-tab")
-    .find(tab => tab.text().includes("场地 Buff"))
-  expect(fieldTab).toBeTruthy()
-  await fieldTab!.trigger("click")
+  const fieldTab = wrapper.find('[data-testid="env-tab-field"]')
+  expect(fieldTab.exists()).toBe(true)
+  await fieldTab.trigger("click")
   await nextTick()
 }
 
 async function openBossTab(wrapper: ReturnType<typeof mountModal>) {
   await openModal(wrapper)
-  const bossTab = wrapper.findAll(".n-tabs-tab")
-    .find(tab => tab.text().includes("Boss Buff"))
-  expect(bossTab).toBeTruthy()
-  await bossTab!.trigger("click")
+  const bossTab = wrapper.find('[data-testid="env-tab-boss"]')
+  expect(bossTab.exists()).toBe(true)
+  await bossTab.trigger("click")
   await nextTick()
 }
 
 async function openTeammateTab(wrapper: ReturnType<typeof mountModal>) {
   await openModal(wrapper)
-  const tab = wrapper.findAll(".n-tabs-tab")
-    .find(item => item.text().includes("队友 Buff"))
-  expect(tab).toBeTruthy()
-  await tab!.trigger("click")
-  await nextTick()
+  expect(wrapper.find('[data-testid="team-master-rail"]').exists()).toBe(true)
 }
 
 async function openTeammateWEngineTab(wrapper: ReturnType<typeof mountModal>) {
   await openModal(wrapper)
-  const tab = wrapper.findAll(".n-tabs-tab")
-    .find(item => item.text().includes("队友音擎 Buff"))
-  expect(tab).toBeTruthy()
-  await tab!.trigger("click")
+  expect(wrapper.find('[data-testid="team-wengine-section"]').exists()).toBe(true)
+  if (!wrapper.find('[data-testid="team-wengine-dropdown-panel"]').exists()) {
+    await wrapper.get('[data-testid="team-wengine-dropdown-trigger"]').trigger("click")
+    await nextTick()
+  }
+}
+
+async function pickTeammateInSlot(
+  wrapper: ReturnType<typeof mountModal>,
+  index: 0 | 1,
+  teammateId: string | null,
+) {
+  if (!teammateId) {
+    const clearBtn = wrapper.find(`[data-testid="team-clear-slot-${index}"]`)
+    if (clearBtn.exists()) {
+      await clearBtn.trigger("click")
+      await nextTick()
+      return
+    }
+    const navClearBtn = wrapper.find(`[data-testid="team-nav-clear-${index}"]`)
+    expect(navClearBtn.exists()).toBe(true)
+    await navClearBtn.trigger("click")
+    await nextTick()
+    return
+  }
+  const picker = () => wrapper.find('[data-testid="teammate-inline-picker"]')
+  const navSlot = wrapper.find(`[data-testid="team-nav-slot-${index}"]`)
+  const alreadyPickingTarget = picker().exists() && navSlot.classes().includes("is-active")
+  if (!alreadyPickingTarget) {
+    const switchBtn = wrapper.find(`[data-testid="team-switch-slot-${index}"]`)
+    const emptyPickBtn = wrapper.find(`[data-testid="team-empty-pick-${index}"]`)
+    if (switchBtn.exists()) {
+      await switchBtn.trigger("click")
+    } else if (emptyPickBtn.exists()) {
+      await emptyPickBtn.trigger("click")
+    } else {
+      await navSlot.trigger("click")
+    }
+    await nextTick()
+  }
+  const option = wrapper.find(`[data-testid="teammate-option-${teammateId}"]`)
+  expect(option.exists()).toBe(true)
+  await option.trigger("click")
   await nextTick()
+}
+
+async function openTeamSlotMore(wrapper: ReturnType<typeof mountModal>, index: 0 | 1) {
+  if (!wrapper.find('[data-testid="team-more-menu"]').exists()) {
+    await wrapper.get(`[data-testid="team-more-trigger-${index}"]`).trigger("click")
+    await nextTick()
+  }
+}
+
+function envOptionByText(wrapper: ReturnType<typeof mountModal>, text: string) {
+  const option = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card')
+    .find(item => item.text().includes(text))
+  expect(option).toBeTruthy()
+  return option!
+}
+
+function envFilterSelects(wrapper: ReturnType<typeof mountModal>) {
+  return wrapper.findAll(".env-filter-bar select")
 }
 
 function buffRowByText(wrapper: ReturnType<typeof mountModal>, text: string) {
@@ -906,8 +965,7 @@ function teammateSlotState(first: string, second: string | null = null, cinemaLe
 }
 
 function teammateSlot(wrapper: ReturnType<typeof mountModal>, index: number) {
-  const control = wrapper.find(`[data-testid="teammate-slot-${index}"]`)
-  return control.element.tagName === "SELECT" ? control : control.find("select")
+  return wrapper.get(`[data-testid="teammate-slot-${index}"]`)
 }
 
 function teammateCinema(wrapper: ReturnType<typeof mountModal>, index: number) {
@@ -1123,6 +1181,7 @@ describe("BuffPickerModal", () => {
       }],
     }
     const wrapper = mountModal({
+      scope: "character",
       meta: velinaMeta,
       agentId: "velina",
       selectedIds: ["agent:velina.additionalAbility"],
@@ -1178,6 +1237,7 @@ describe("BuffPickerModal", () => {
     const coreId = "agent:sigrid.corePassive"
     const temperingId = "agent:sigrid.skill.tempering"
     const wrapper = mountModal({
+      scope: "character",
       meta: skillBuffMeta,
       agentId: "sigrid",
       selectedIds: [coreId, temperingId],
@@ -1232,7 +1292,7 @@ describe("BuffPickerModal", () => {
         },
       }],
     }
-    const wrapper = mountModal({ meta: dynamicMeta, agentId: "aria", coreSkillLevel: "F" })
+    const wrapper = mountModal({ scope: "character", meta: dynamicMeta, agentId: "aria", coreSkillLevel: "F" })
     await openModal(wrapper)
     await expandAllRows(wrapper)
     expect(wrapper.find(".buff-effect-lines").text()).toContain("异常精通 +90")
@@ -1279,7 +1339,7 @@ describe("BuffPickerModal", () => {
         },
       }],
     }
-    const wrapper = mountModal({ meta: ariaMeta, agentId: "aria", cinemaLevel: 1 })
+    const wrapper = mountModal({ scope: "character", meta: ariaMeta, agentId: "aria", cinemaLevel: 1 })
 
     await openModal(wrapper)
     await expandAllRows(wrapper)
@@ -1312,6 +1372,7 @@ describe("BuffPickerModal", () => {
       }],
     }
     const wrapper = mountModal({
+      scope: "character",
       meta: vivianMeta,
       agentId: "vivian",
       wEngineId: "",
@@ -1358,7 +1419,7 @@ describe("BuffPickerModal", () => {
         },
       }],
     }
-    const wrapper = mountModal({ meta: vivianMeta, agentId: "vivian", cinemaLevel: 2 })
+    const wrapper = mountModal({ scope: "character", meta: vivianMeta, agentId: "vivian", cinemaLevel: 2 })
 
     await openModal(wrapper)
     await expandAllRows(wrapper)
@@ -1386,7 +1447,7 @@ describe("BuffPickerModal", () => {
         },
       }],
     }
-    const wrapper = mountModal({ meta: foldMeta })
+    const wrapper = mountModal({ scope: "character", meta: foldMeta })
     await openModal(wrapper)
 
     await wrapper.find(".standard-buff-row .buff-expand-toggle").trigger("click")
@@ -1408,24 +1469,68 @@ describe("BuffPickerModal", () => {
     expect(wrapper.text()).toMatch(/暴击率[^（]*（技能：[^；）]+；[^；）]+）/)
   })
 
-  it("renders the buff category tabs as a dedicated control strip", async () => {
-    const wrapper = mountModal()
+  it("renders scoped navigation structures across character, team, and environment modals without legacy tab bar", async () => {
+    const charWrapper = mountModal({ scope: "character" })
+    await openModal(charWrapper)
+    expect(charWrapper.find(".buff-category-tabs").exists()).toBe(false)
+    expect(charWrapper.find('[data-testid="character-master-rail"]').exists()).toBe(true)
+    expect(charWrapper.text()).toContain("角色自身增益")
+    expect(charWrapper.text()).toContain("装备音擎增益")
+    charWrapper.unmount()
 
-    await openModal(wrapper)
+    const teamWrapper = mountModal({ scope: "team" })
+    await openModal(teamWrapper)
+    expect(teamWrapper.find(".buff-category-tabs").exists()).toBe(false)
+    expect(teamWrapper.find('[data-testid="team-nav-slot-0"]').exists()).toBe(true)
+    expect(teamWrapper.find('[data-testid="team-nav-slot-1"]').exists()).toBe(true)
+    expect(teamWrapper.find('[data-testid="team-nav-gear"]').exists()).toBe(true)
+    teamWrapper.unmount()
 
-    const tabs = wrapper.find(".buff-category-tabs")
-    expect(tabs.exists()).toBe(true)
-    expect(tabs.text()).toContain("自身 Buff")
-    expect(tabs.text()).toContain("队友 Buff")
-    expect(tabs.text()).toContain("场地 Buff")
-    expect(tabs.text()).toContain("Boss Buff")
-    expect(tabs.text()).toContain("自定义 Buff")
+    const envWrapper = mountModal({ scope: "environment" })
+    await openModal(envWrapper)
+    expect(envWrapper.find(".buff-category-tabs").exists()).toBe(false)
+    expect(envWrapper.get('[data-testid="env-tab-field"]').text()).toContain("场地 Buff")
+    expect(envWrapper.get('[data-testid="env-tab-boss"]').text()).toContain("Boss Buff")
+    expect(envWrapper.get('[data-testid="env-tab-custom"]').text()).toContain("自定义 Buff")
+    envWrapper.unmount()
   })
 
+  function multiSelfBuffMeta() {
+    return {
+      ...meta,
+      agents: [{
+        ...meta.agents[0],
+        combatBuffs: {
+          corePassive: {
+            scope: "inCombat",
+            name: { zhCN: "摧心" },
+            source: { zhCN: "摧心" },
+            effects: [{ id: "self-crit", type: "fixed", stat: "critDmg", value: 30 }],
+          },
+          additionalAbility: {
+            scope: "inCombat",
+            name: { zhCN: "勠力" },
+            source: { zhCN: "勠力" },
+            effects: [{ id: "self-atk", type: "fixed", stat: "atkFlat", value: 300 }],
+          },
+          skillBuffs: [{
+            id: "guixi",
+            name: { zhCN: "诡袭" },
+            scope: "inCombat",
+            effects: [{ id: "self-dmg", type: "fixed", stat: "dmgBonus", value: 20 }],
+          }],
+        },
+      }],
+    }
+  }
+
   it("keeps unselected rows collapsed, expands selected rows, and exposes an accessible arrow", async () => {
-    const buffs = fieldBuffs.filter(buff => buff.period.modeId === "critical_assault" && buff.period.gameVersion === "3.1" && buff.period.phaseNo === 1)
-    const wrapper = mountModal({ selectedIds: ["field.critical_assault.v3_1.p1.cuixin"], buffs })
-    await openFieldTab(wrapper)
+    const wrapper = mountModal({
+      scope: "character",
+      meta: multiSelfBuffMeta(),
+      selectedIds: ["agent:agent_a.corePassive"],
+    })
+    await openModal(wrapper)
 
     const selected = buffRowByText(wrapper, "摧心")
     expect(selected.classes()).toContain("is-selected")
@@ -1442,29 +1547,36 @@ describe("BuffPickerModal", () => {
   })
 
   it("pins Buffs selected at open time first and keeps the order while ticking more", async () => {
-    const buffs = fieldBuffs.filter(buff => buff.period.modeId === "critical_assault" && buff.period.gameVersion === "3.1" && buff.period.phaseNo === 1)
-    expect(buffs.length).toBeGreaterThan(2)
-    const last = buffs.at(-1)!
-    const wrapper = mountModal({ selectedIds: [last.id], buffs })
-    await openFieldTab(wrapper)
+    const lastId = "agent:agent_a.skill.guixi"
+    const wrapper = mountModal({
+      scope: "character",
+      meta: multiSelfBuffMeta(),
+      selectedIds: [lastId],
+    })
+    await openModal(wrapper)
 
     const rows = () => wrapper.findAll(".buff-row")
+    expect(rows()).toHaveLength(3)
     expect(rows()[0]!.classes()).toContain("is-selected")
-    expect(rows()[0]!.attributes("data-buff-id") ?? rows()[0]!.html()).toContain(last.id)
+    expect(rows()[0]!.attributes("data-buff-id") ?? rows()[0]!.html()).toContain(lastId)
     expect(wrapper.find(".buff-list-divider").text()).toBe("未选")
 
     // 勾选另一条时不立刻跳到顶部，避免列表在手下移动
-    const orderBefore = rows().map(row => row.text())
+    const orderBefore = rows().map(row => row.attributes("data-buff-id"))
     await rows()[2]!.find('input[type="checkbox"]').setValue(true)
-    expect(rows().map(row => row.text().replace(/\s+/g, ""))).toHaveLength(orderBefore.length)
+    expect(rows().map(row => row.attributes("data-buff-id"))).toEqual(orderBefore)
     expect(rows()[2]!.classes()).toContain("is-selected")
     expect(rows()[1]!.classes()).not.toContain("is-selected")
   })
 
-  it("filters the current tab by effect chips and resets them when switching tabs", async () => {
-    const buffs = fieldBuffs.filter(buff => buff.period.modeId === "critical_assault" && buff.period.gameVersion === "3.1" && buff.period.phaseNo === 1)
-    const wrapper = mountModal({ buffs })
-    await openFieldTab(wrapper)
+  it("filters character buffs by effect chips and resets them when reopening", async () => {
+    const wrapper = mountModal({
+      scope: "character",
+      meta: multiSelfBuffMeta(),
+    })
+    await openModal(wrapper)
+    await wrapper.get('[data-testid="character-buff-more-toggle"]').trigger("click")
+    await nextTick()
 
     const chips = wrapper.findAll("[data-effect-group]")
     expect(chips.length).toBeGreaterThan(1)
@@ -1473,52 +1585,79 @@ describe("BuffPickerModal", () => {
     expect(chips[0]!.attributes("aria-pressed")).toBe("true")
     const filtered = wrapper.findAll(".buff-row").length
     expect(filtered).toBeGreaterThan(0)
-    expect(filtered).toBeLessThanOrEqual(total)
+    expect(filtered).toBeLessThan(total)
 
-    const otherTab = wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("自身 Buff"))!
-    await otherTab.trigger("click")
-    await nextTick()
-    const fieldTab = wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("场地 Buff"))!
-    await fieldTab.trigger("click")
+    await wrapper.setProps({ show: false })
+    await openModal(wrapper)
+    await wrapper.get('[data-testid="character-buff-more-toggle"]').trigger("click")
     await nextTick()
     expect(wrapper.findAll(".buff-row")).toHaveLength(total)
     expect(wrapper.find('.buff-filter-chip[aria-pressed="true"]').text()).toBe("全部")
   })
 
-  it("clears an unavailable effect filter after searching another category", async () => {
-    const buffs = fieldBuffs.filter(buff => buff.period.modeId === "critical_assault" && buff.period.gameVersion === "3.1" && buff.period.phaseNo === 1)
-    const wrapper = mountModal({ buffs })
-    await openFieldTab(wrapper)
+  it("clears an unavailable effect filter after searching another buff", async () => {
+    const wrapper = mountModal({
+      scope: "character",
+      meta: multiSelfBuffMeta(),
+    })
+    await openModal(wrapper)
+    await wrapper.get('[data-testid="character-buff-more-toggle"]').trigger("click")
+    await nextTick()
     await wrapper.get('[data-effect-group="atk"]').trigger("click")
-    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("摧心")
+    await wrapper.get('input[placeholder="搜索自身或音擎增益..."]').setValue("摧心")
     expect(wrapper.findAll(".buff-row")).toHaveLength(1)
     expect(wrapper.get(".buff-row").text()).toContain("摧心")
-    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("")
+    await wrapper.get('input[placeholder="搜索自身或音擎增益..."]').setValue("")
     expect(wrapper.findAll(".buff-row")).toHaveLength(3)
   })
 
-  it("clears an unavailable specialty filter after searching another engine", async () => {
-    const wrapper = mountModal({ meta: { ...meta, wEngines: teammateWEngines.map((engine, index) => ({ ...engine, specialty: index ? "support" : "attack" })) } })
+  it("filters teammate w-engines by specialty chip and search query in the team gear dropdown", async () => {
+    const wrapper = mountModal({
+      scope: "team",
+      meta: { ...meta, wEngines: teammateWEngines.map((engine, index) => ({ ...engine, specialty: index ? "support" : "attack" })) },
+    })
     await openTeammateWEngineTab(wrapper)
-    await wrapper.get('[aria-label="按特性筛选"]').findAll("button").find(button => button.text() === "强攻")!.trigger("click")
-    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("队友音擎乙")
-    expect(wrapper.findAll(".buff-row")).toHaveLength(1)
-    expect(wrapper.get(".buff-row").text()).toContain("队友音擎乙")
-    await wrapper.get('input[placeholder="搜索来源、名称、效果"]').setValue("")
-    expect(wrapper.findAll(".buff-row")).toHaveLength(2)
+    await wrapper.get('[aria-label="按音擎特性筛选"]').findAll("button").find(button => button.text() === "强攻")!.trigger("click")
+    await nextTick()
+    expect(wrapper.findAll(".ta-we-option")).toHaveLength(1)
+    expect(wrapper.get(".ta-we-option").text()).toContain("队友音擎甲")
+
+    await wrapper.get('[aria-label="按音擎特性筛选"]').findAll("button").find(button => button.text() === "全部")!.trigger("click")
+    await wrapper.get('[data-testid="team-wengine-search"]').setValue("队友音擎乙")
+    await nextTick()
+    expect(wrapper.findAll(".ta-we-option")).toHaveLength(1)
+    expect(wrapper.get(".ta-we-option").text()).toContain("队友音擎乙")
+
+    await wrapper.get('[data-testid="team-wengine-search"]').setValue("")
+    await nextTick()
+    expect(wrapper.findAll(".ta-we-option")).toHaveLength(2)
   })
 
-  it("shows selected counts beside category tabs without changing the total", async () => {
-    const wrapper = mountModal({ selectedIds: [fieldBuffs[0]!.id] })
-    await openModal(wrapper)
-    expect(wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("场地 Buff"))?.text()).toBe("场地 Buff (1)")
-    expect(wrapper.text()).toContain("已选 1 项")
+  it("shows selected counts and status badges in scoped navigation cards and character counts", async () => {
+    const envWrapper = mountModal({ scope: "environment", selectedIds: [fieldBuffs[0]!.id] })
+    await openModal(envWrapper)
+    expect(envWrapper.get('[data-testid="env-tab-field"]').text()).toContain("已启用")
+    expect(envWrapper.get('[data-testid="env-tab-field"]').text()).toContain("极境彻风")
+    expect(envWrapper.get('[data-testid="env-tab-boss"]').text()).toContain("未选择")
+    envWrapper.unmount()
+
+    const charWrapper = mountModal({
+      scope: "character",
+      meta: multiSelfBuffMeta(),
+      selectedIds: ["agent:agent_a.corePassive"],
+    })
+    await openModal(charWrapper)
+    expect(charWrapper.text()).toContain("已选 1 项")
+    expect(charWrapper.text()).toContain("自身 1/3")
+    charWrapper.unmount()
   })
 
   it("keeps apply and cancel semantics while the row disclosure is open", async () => {
-    const buffs = fieldBuffs.filter(buff => buff.period.modeId === "critical_assault" && buff.period.gameVersion === "3.1" && buff.period.phaseNo === 1)
-    const wrapper = mountModal({ buffs })
-    await openFieldTab(wrapper)
+    const wrapper = mountModal({
+      scope: "character",
+      meta: multiSelfBuffMeta(),
+    })
+    await openModal(wrapper)
     const row = buffRowByText(wrapper, "摧心")
     await row.find(".buff-expand-toggle").trigger("click")
     expect(row.find(".buff-effect-lines").exists()).toBe(true)
@@ -1526,38 +1665,36 @@ describe("BuffPickerModal", () => {
     expect(wrapper.emitted("apply")).toBeUndefined()
 
     await wrapper.setProps({ show: false })
-    await openFieldTab(wrapper)
+    await openModal(wrapper)
     const reopened = buffRowByText(wrapper, "摧心")
     expect(reopened.find(".buff-effect-lines").exists()).toBe(false)
     await reopened.find(".buff-row-toggle").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
-    expect((wrapper.emitted("apply")?.[0]?.[0] as any).selectedBuffIds).toContain("field.critical_assault.v3_1.p1.cuixin")
+    expect((wrapper.emitted("apply")?.[0]?.[0] as any).selectedBuffIds).toContain("agent:agent_a.corePassive")
   })
 
-  it("starts with empty slots and groups teammate candidates by specialty without extra filters", async () => {
-    const wrapper = mountModal()
+  it("starts with empty slots, picks teammates with deduplication in inline picker, and applies team selection", async () => {
+    const wrapper = mountModal({ scope: "team" })
     await openTeammateTab(wrapper)
-    expect(wrapper.findAll(".teammate-buff-column")).toHaveLength(2)
+    expect(wrapper.find('[data-testid="teammate-inline-picker"]').exists()).toBe(true)
     expect(wrapper.findAll(".buff-row")).toHaveLength(0)
-    expect(teammateCinema(wrapper, 0).attributes("disabled")).toBeDefined()
-    expect(wrapper.find("[data-testid='teammate-attribute-filter']").exists()).toBe(false)
-    expect(wrapper.find("[data-testid='teammate-specialty-filter']").exists()).toBe(false)
-    const groups = teammateSlot(wrapper, 0).findAll("optgroup")
-    expect(groups.map(group => group.attributes("label"))).toEqual(expect.arrayContaining(["强攻", "击破", "支援"]))
-    expect(groups.find(group => group.attributes("label") === "支援")!.findAll("option").map(option => option.attributes("value")))
-      .toEqual(["physical_support", "fire_support"])
-    expect(teammateSlot(wrapper, 0).find("option[value='legacy_unknown']").exists()).toBe(true)
-    await teammateSlot(wrapper, 0).setValue("fire_support")
-    expect(selectedRow(wrapper, "火系团队增益")).toBe(true)
-    const duplicateOption = teammateSlot(wrapper, 1).find("option[value='fire_support']")
-    expect(!duplicateOption.exists() || duplicateOption.attributes("disabled") !== undefined).toBe(true)
-    await teammateSlot(wrapper, 1).setValue("physical_support")
+    expect(wrapper.find('[data-testid="teammate-option-physical_support"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="teammate-option-fire_support"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="teammate-option-legacy_unknown"]').exists()).toBe(true)
 
-    await wrapper.find("input[placeholder='搜索来源、名称、效果']").setValue("火系")
-    expect(wrapper.findAll(".buff-row")).toHaveLength(1)
-    await buttonByText(wrapper, "移除当前列表").trigger("click")
+    await pickTeammateInSlot(wrapper, 0, "fire_support")
+    expect(selectedRow(wrapper, "火系团队增益")).toBe(true)
+
+    // 选第二位队友时第一位已选队友自动去重
+    await wrapper.get('[data-testid="team-empty-pick-1"]').trigger("click")
+    await nextTick()
+    expect(wrapper.find('[data-testid="teammate-option-fire_support"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="teammate-option-physical_support"]').trigger("click")
+    await nextTick()
+
+    await buffRowByText(wrapper, "火系团队增益").find(".buff-row-toggle").trigger("click")
     expect(selectedRow(wrapper, "火系团队增益")).toBe(false)
-    await buttonByText(wrapper, "添加当前列表").trigger("click")
+    await buffRowByText(wrapper, "火系团队增益").find(".buff-row-toggle").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
     expect(new Set(payload.selectedBuffIds)).toEqual(new Set(["teammate.fire_support", "teammate.physical_support"]))
@@ -1568,9 +1705,7 @@ describe("BuffPickerModal", () => {
     const customMeta = cinemaTeammateMeta()
     const longDescription = "这是完整的队友技能说明，需要保留触发条件、持续时间以及各项增益的完整描述。".repeat(5)
     customMeta.teammateCombatBuffGroups[0].buffs[0].description = { zhCN: longDescription }
-    const wrapper = mountModal({ meta: customMeta, buffPickerState: teammateSlotState("slot_a") })
-    await openModal(wrapper)
-    expect(wrapper.find(".buff-row .avatar").exists()).toBe(true)
+    const wrapper = mountModal({ scope: "team", meta: customMeta, buffPickerState: teammateSlotState("slot_a") })
     await openTeammateTab(wrapper)
     const row = buffRowByText(wrapper, "队友甲 | 核心被动")
     expect(row.find(".avatar").exists()).toBe(false)
@@ -1608,7 +1743,7 @@ describe("BuffPickerModal", () => {
         }],
       }],
     }
-    const wrapper = mountModal({ meta: customMeta, selectedIds: ["stack_owner.core", "stack_owner.cinema_1"] })
+    const wrapper = mountModal({ scope: "team", meta: customMeta, selectedIds: ["stack_owner.core", "stack_owner.cinema_1"] })
     await openTeammateTab(wrapper)
     const row = buffRowByText(wrapper, "层数队友 | 核心被动")
     expect(row.find("input[type='range']").exists()).toBe(false)
@@ -1636,7 +1771,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("persists independent teammate Buff parameters and selectable Special Skill level", async () => {
-    const wrapper = mountModal({ meta: remielleRuntimeMeta(), buffPickerState: teammateSlotState("remielle_dan") })
+    const wrapper = mountModal({ scope: "team", meta: remielleRuntimeMeta(), buffPickerState: teammateSlotState("remielle_dan") })
     await openTeammateTab(wrapper)
 
     expect(wrapper.findAll(".teammate-runtime-header")).toHaveLength(0)
@@ -1703,7 +1838,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("renders Rina potential awakening as one Buff with PEN and potential-level controls", async () => {
-    const wrapper = mountModal({ meta: rinaPotentialMeta(), buffPickerState: teammateSlotState("rina") })
+    const wrapper = mountModal({ scope: "team", meta: rinaPotentialMeta(), buffPickerState: teammateSlotState("rina") })
     await openTeammateTab(wrapper)
     await expandBuffRow(wrapper, "丽娜 | 潜能觉醒")
 
@@ -1736,7 +1871,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("shows Koleda potential awakening as one card with one level selector", async () => {
-    const wrapper = mountModal({ meta: koledaPotentialMeta(), buffPickerState: teammateSlotState("koleda") })
+    const wrapper = mountModal({ scope: "team", meta: koledaPotentialMeta(), buffPickerState: teammateSlotState("koleda") })
     await openTeammateTab(wrapper)
 
     const row = buffRowByText(wrapper, "锋御与非锋御角色增益")
@@ -1799,7 +1934,7 @@ describe("BuffPickerModal", () => {
         }],
       }],
     }
-    const wrapper = mountModal({ meta: juhufuMeta, buffPickerState: teammateSlotState("juhufu") })
+    const wrapper = mountModal({ scope: "team", meta: juhufuMeta, buffPickerState: teammateSlotState("juhufu") })
     await openTeammateTab(wrapper)
 
     const row = await expandBuffRow(wrapper, "虎啸")
@@ -1830,7 +1965,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("discards un-applied per-Buff counts and Special Skill runtime changes", async () => {
-    const wrapper = mountModal({ meta: remielleRuntimeMeta(), buffPickerState: teammateSlotState("remielle_dan") })
+    const wrapper = mountModal({ scope: "team", meta: remielleRuntimeMeta(), buffPickerState: teammateSlotState("remielle_dan") })
     await openTeammateTab(wrapper)
     await expandBuffRow(wrapper, "异化系数")
     await expandBuffRow(wrapper, "按异常特性代理人人数提升攻击力")
@@ -1857,6 +1992,7 @@ describe("BuffPickerModal", () => {
 
   it("migrates the legacy teammate count into each selected Buff", async () => {
     const wrapper = mountModal({
+      scope: "team",
       meta: remielleRuntimeMeta(),
       selectedIds: ["remielle.core", "remielle.additional"],
       runtimeInputs: {
@@ -1895,7 +2031,7 @@ describe("BuffPickerModal", () => {
         },
       ],
     }
-    const wrapper = mountModal({ meta: orderedMeta, buffPickerState: teammateSlotState("ordered_a", "ordered_b") })
+    const wrapper = mountModal({ scope: "team", meta: orderedMeta, buffPickerState: teammateSlotState("ordered_a", "ordered_b") })
     const labels = () => wrapper.findAll(".buff-row .buff-row-toggle").map(item => item.attributes("aria-label"))
 
     await openTeammateTab(wrapper)
@@ -1905,7 +2041,8 @@ describe("BuffPickerModal", () => {
       "顺序角色乙 | 影画一",
     ])
 
-    await wrapper.find("input[placeholder='搜索来源、名称、效果']").setValue("顺序测试")
+    // 勾选和展开不打乱各列目录维护顺序
+    await buffRowByText(wrapper, "顺序角色甲 | 核心被动").find(".buff-row-toggle").trigger("click")
     await nextTick()
     expect(labels()).toEqual([
       "顺序角色甲 | 额外能力",
@@ -1916,12 +2053,13 @@ describe("BuffPickerModal", () => {
 
   it("infers legacy slots in catalog order without automatically selecting other Buffs", async () => {
     const wrapper = mountModal({
+      scope: "team",
       meta: cinemaTeammateMeta(),
       selectedIds: ["slot_b.core", "nonstandard_beta"],
     })
     await openTeammateTab(wrapper)
-    expect((teammateSlot(wrapper, 0).element as HTMLSelectElement).value).toBe("slot_a")
-    expect((teammateSlot(wrapper, 1).element as HTMLSelectElement).value).toBe("slot_b")
+    expect(teammateSlot(wrapper, 0).text()).toContain("队友甲")
+    expect(teammateSlot(wrapper, 1).text()).toContain("队友乙")
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("2")
     expect(selectedRow(wrapper, "队友甲 | 核心被动")).toBe(false)
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(false)
@@ -1934,9 +2072,9 @@ describe("BuffPickerModal", () => {
   })
 
   it("auto-selects ordinary and potential Buffs (without source tags when unimported) and cumulatively changes cinema", async () => {
-    const wrapper = mountModal({ meta: cinemaTeammateMeta(), buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] } })
+    const wrapper = mountModal({ scope: "team", meta: cinemaTeammateMeta(), buffPickerState: { origin: "adminDefault", teammateSlots: [null, null] } })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue("slot_a")
+    await pickTeammateInSlot(wrapper, 0, "slot_a")
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("0")
     expect(selectedRow(wrapper, "队友甲 | 核心被动")).toBe(true)
     expect(selectedRow(wrapper, "队友甲 | 额外能力")).toBe(true)
@@ -1985,9 +2123,9 @@ describe("BuffPickerModal", () => {
       ownerId: 'default', uid: 'current-uid', configs: {}, loadouts: [], discs: [],
       history: { slot_a: { completeness: 'full', uid: 'current-uid', snapshot: { coreSkillLevel: 6, cinemaLevel: 0 } } },
     }
-    const wrapper = mountModal({ meta: cinemaTeammateMeta(), teammateSources: sources })
+    const wrapper = mountModal({ scope: 'team', meta: cinemaTeammateMeta(), teammateSources: sources })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue('slot_a')
+    await pickTeammateInSlot(wrapper, 0, 'slot_a')
     expect(selectedRow(wrapper, '队友甲 | 核心被动')).toBe(true)
     // Returning to the automatic value is still a deliberate choice.
     await buffRowByText(wrapper, '队友甲 | 额外能力').find('.buff-row-toggle').trigger('click')
@@ -2011,21 +2149,28 @@ describe("BuffPickerModal", () => {
     wrapper.unmount()
   })
 
-  it('records explicit bulk add and remove as manual choices before Enka adoption', async () => {
-    const wrapper = mountModal({ meta: cinemaTeammateMeta() })
+  it('records explicit manual toggle choices before Enka adoption and preserves them on subsequent import', async () => {
+    const wrapper = mountModal({ scope: 'team', meta: cinemaTeammateMeta() })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue('slot_a')
-    await buttonByText(wrapper, '添加当前列表').trigger('click')
+    await pickTeammateInSlot(wrapper, 0, 'slot_a')
+    // 显式取消核心被动并勾选最终增益
+    await buffRowByText(wrapper, '队友甲 | 核心被动').find('.buff-row-toggle').trigger('click')
+    await buffRowByText(wrapper, '最终增益').find('.buff-row-toggle').trigger('click')
     await buttonByText(wrapper, '应用选择').trigger('click')
-    const added = wrapper.emitted('apply')![0]![0] as any
-    expect(added.buffPickerState.manualKeys).toContain('enabled:slot_a.core')
-    await wrapper.setProps({ show: false, selectedIds: added.selectedBuffIds, buffPickerState: added.buffPickerState })
+    const first = wrapper.emitted('apply')![0]![0] as any
+    expect(first.buffPickerState.manualKeys).toContain('enabled:slot_a.core')
+    expect(first.buffPickerState.manualKeys).toContain('enabled:slot_a.cinema.6')
+
+    await wrapper.setProps({ show: false, selectedIds: first.selectedBuffIds, buffPickerState: first.buffPickerState })
     await openTeammateTab(wrapper)
-    await buttonByText(wrapper, '移除当前列表').trigger('click')
+    await buffRowByText(wrapper, '最终增益').find('.buff-row-toggle').trigger('click')
     await buttonByText(wrapper, '应用选择').trigger('click')
     const removed = wrapper.emitted('apply')![1]![0] as any
-    expect(removed.selectedBuffIds).toEqual([])
+    expect(removed.selectedBuffIds).not.toContain('slot_a.core')
+    expect(removed.selectedBuffIds).not.toContain('slot_a.cinema.6')
     expect(removed.buffPickerState.manualKeys).toContain('enabled:slot_a.core')
+    expect(removed.buffPickerState.manualKeys).toContain('enabled:slot_a.cinema.6')
+
     await wrapper.setProps({ show: false, selectedIds: removed.selectedBuffIds, buffPickerState: removed.buffPickerState,
       teammateSources: { ownerId: 'default', uid: 'current-uid', configs: {}, loadouts: [], discs: [],
         history: { slot_a: { completeness: 'full', uid: 'current-uid', snapshot: { coreSkillLevel: 6, cinemaLevel: 6 } } } } })
@@ -2036,12 +2181,12 @@ describe("BuffPickerModal", () => {
   })
 
   it('allows manual cinema changes when a complete record belongs to a different UID', async () => {
-    const wrapper = mountModal({ meta: cinemaTeammateMeta(), teammateSources: {
+    const wrapper = mountModal({ scope: 'team', meta: cinemaTeammateMeta(), teammateSources: {
       ownerId: 'default', uid: 'current-uid', configs: {}, loadouts: [], discs: [],
       history: { slot_a: { completeness: 'full', uid: 'old-uid', snapshot: { cinemaLevel: 0 } } },
     } })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue('slot_a')
+    await pickTeammateInSlot(wrapper, 0, 'slot_a')
     await teammateCinema(wrapper, 0).setValue('1')
     expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
     await buttonByText(wrapper, '应用选择').trigger('click')
@@ -2051,7 +2196,7 @@ describe("BuffPickerModal", () => {
     wrapper.unmount()
   })
 
-  it('supports packet-capture teammate sync without an Enka UID and labels imported source as 抓包导入', async () => {
+  it('supports packet-capture teammate sync without an Enka UID and handles resync inside More menu', async () => {
     const captureSources = {
       ownerId: 'default',
       uid: '',
@@ -2071,41 +2216,39 @@ describe("BuffPickerModal", () => {
         },
       },
     }
-    const wrapper = mountModal({ meta: cinemaTeammateMeta(), teammateSources: captureSources })
+    const wrapper = mountModal({ scope: 'team', meta: cinemaTeammateMeta(), teammateSources: captureSources })
     await openTeammateTab(wrapper)
 
-    const resyncButton = () => buttonByText(wrapper, '重置为导入配置')
-    expect(resyncButton().attributes('disabled')).toBeDefined()
-    expect(wrapper.find('.n-tooltip-content').text()).toContain('当前未选择已导入资料的队友')
-
-    await teammateSlot(wrapper, 0).setValue('slot_a')
+    await pickTeammateInSlot(wrapper, 0, 'slot_a')
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe('2')
-    expect(wrapper.text()).toContain('抓包导入')
     expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
     expect(selectedRow(wrapper, '影画二：进阶增益')).toBe(true)
-    expect(resyncButton().attributes('disabled')).toBeDefined()
-    expect(wrapper.find('.n-tooltip-content').text()).toContain('已与导入数据一致')
 
-    // Non-imported runtime edits (e.g. coverage) stay labeled as 抓包导入 and keep reset disabled
+    await openTeamSlotMore(wrapper, 0)
+    const resyncButton = () => wrapper.get('[data-testid="team-resync-import"]')
+    expect(resyncButton().attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.ta-more-hint').text()).toContain('已与导入数据一致')
+
+    // Non-imported runtime edits (e.g. percentage coverage) keep reset disabled
     const coreRow = buffRowByText(wrapper, '队友甲 | 核心被动')
-    await coreRow.find('input[type="number"]').setValue('0.6')
-    expect(coreRow.find('.buff-source-tag').text()).toBe('抓包导入')
+    await coreRow.find('input[type="number"]').setValue('60')
     expect(wrapper.findAll('button').some(btn => btn.text().trim() === '恢复导入')).toBe(false)
     expect(resyncButton().attributes('disabled')).toBeDefined()
 
     // User manual cinema override enables 重置为导入配置, and clicking resets cleanly with inline feedback
     await teammateCinema(wrapper, 0).setValue('0')
-    expect(wrapper.text()).toContain('用户修改')
     expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(false)
     expect(wrapper.findAll('button').some(btn => btn.text().trim() === '恢复导入')).toBe(false)
     expect(resyncButton().attributes('disabled')).toBeUndefined()
-    expect(wrapper.find('.n-tooltip-content').text()).toContain('保留手填面板与覆盖率')
+    expect(wrapper.get('.ta-more-hint').text()).toContain('保留手填面板与覆盖率')
     await resyncButton().trigger('click')
+    await nextTick()
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe('2')
     expect(selectedRow(wrapper, '影画一：初阶增益')).toBe(true)
     expect(selectedRow(wrapper, '影画二：进阶增益')).toBe(true)
-    expect((coreRow.find('input[type="number"]').element as HTMLInputElement).value).toBe('0.6')
+    expect((coreRow.find('input[type="number"]').element as HTMLInputElement).value).toBe('60')
     expect(wrapper.get('[data-testid="buff-picker-resync-notice"]').text()).toContain('已重置为导入配置')
+    await openTeamSlotMore(wrapper, 0)
     expect(resyncButton().attributes('disabled')).toBeDefined()
 
     // Subsequent edit clears the resync feedback notice and re-enables reset
@@ -2115,18 +2258,19 @@ describe("BuffPickerModal", () => {
     wrapper.unmount()
   })
 
-  it("restores explicit slot order and manual overrides without replaying auto-selection on reopen or search", async () => {
+  it("restores explicit slot order and manual overrides without replaying auto-selection on reopen", async () => {
     const state = { teammateSlots: [{ teammateId: "slot_b", cinemaLevel: 0 }, { teammateId: "slot_a", cinemaLevel: 2 }] }
-    const wrapper = mountModal({ meta: cinemaTeammateMeta(), selectedIds: ["nonstandard_beta"], buffPickerState: state })
+    const wrapper = mountModal({ scope: "team", meta: cinemaTeammateMeta(), selectedIds: ["nonstandard_beta"], buffPickerState: state })
     await openTeammateTab(wrapper)
-    expect((teammateSlot(wrapper, 0).element as HTMLSelectElement).value).toBe("slot_b")
-    expect((teammateSlot(wrapper, 1).element as HTMLSelectElement).value).toBe("slot_a")
+    expect(teammateSlot(wrapper, 0).text()).toContain("队友乙")
+    expect(teammateSlot(wrapper, 1).text()).toContain("队友甲")
     expect(selectedRow(wrapper, "影画一：初阶增益")).toBe(false)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(true)
     expect(selectedRow(wrapper, "队友甲 | 核心被动")).toBe(false)
-    await wrapper.find("input[placeholder='搜索来源、名称、效果']").setValue("影画")
-    await wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("自身 Buff"))!.trigger("click")
-    await wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("队友 Buff"))!.trigger("click")
+    await wrapper.get('[data-testid="team-nav-slot-1"]').trigger("click")
+    await nextTick()
+    await wrapper.get('[data-testid="team-nav-slot-0"]').trigger("click")
+    await nextTick()
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
     expect(payload.selectedBuffIds).toEqual(["nonstandard_beta"])
@@ -2146,15 +2290,18 @@ describe("BuffPickerModal", () => {
       "slot_b.core": { effects: { "slot_b.core.effect": { coverage: 0.8 } } },
     }
     const wrapper = mountModal({
+      scope: "team",
       meta: cinemaTeammateMeta(),
       selectedIds: ["slot_a.core", "slot_a.potential", "slot_b.core", "field.keep"],
       runtimeInputs,
       buffPickerState: teammateSlotState("slot_a", "slot_b", 2),
     })
     await openTeammateTab(wrapper)
-    const duplicateOption = teammateSlot(wrapper, 0).find("option[value='slot_b']")
-    expect(!duplicateOption.exists() || duplicateOption.attributes("disabled") !== undefined).toBe(true)
-    await teammateSlot(wrapper, 0).setValue("slot_c")
+    await wrapper.get('[data-testid="team-switch-slot-0"]').trigger("click")
+    await nextTick()
+    expect(wrapper.find('[data-testid="teammate-option-slot_b"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="teammate-option-slot_c"]').trigger("click")
+    await nextTick()
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("0")
     expect(selectedRow(wrapper, "队友丙 | 核心被动")).toBe(true)
     await buttonByText(wrapper, "应用选择").trigger("click")
@@ -2169,12 +2316,13 @@ describe("BuffPickerModal", () => {
 
   it("clears a teammate only in the draft and restores its state when cancelled", async () => {
     const wrapper = mountModal({
+      scope: "team",
       meta: cinemaTeammateMeta(), selectedIds: ["slot_a.core", "nonstandard_beta"],
       runtimeInputs: { "slot_a.core": { coverage: 0.7 } },
       buffPickerState: teammateSlotState("slot_a", null, 2),
     })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue("")
+    await pickTeammateInSlot(wrapper, 0, null)
     expect(wrapper.findAll(".buff-row")).toHaveLength(0)
     await buttonByText(wrapper, "取消").trigger("click")
     expect(wrapper.emitted("apply")).toBeUndefined()
@@ -2182,7 +2330,7 @@ describe("BuffPickerModal", () => {
     await openTeammateTab(wrapper)
     expect(selectedRow(wrapper, "影画二：进阶增益")).toBe(true)
     expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("2")
-    await teammateSlot(wrapper, 0).setValue("")
+    await pickTeammateInSlot(wrapper, 0, null)
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
     expect(payload.selectedBuffIds).toEqual([])
@@ -2190,12 +2338,12 @@ describe("BuffPickerModal", () => {
     expect(payload.buffPickerState.teammateSlots).toEqual([null, null])
   })
 
-  it("filters Boss Buffs by every appearance, phase, and Boss name", async () => {
-    const wrapper = mountModal()
+  it("filters Boss Buffs by every appearance, phase, and cross-period search", async () => {
+    const wrapper = mountModal({ scope: "environment" })
 
     await openBossTab(wrapper)
-    const selects = wrapper.findAll(".boss-buff-filter-row select")
-    expect(selects).toHaveLength(3)
+    const selects = envFilterSelects(wrapper)
+    expect(selects).toHaveLength(2)
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.2")
     expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault:3.2:2")
     expect(wrapper.text()).toContain("秽息妖鬼·名可名")
@@ -2211,55 +2359,48 @@ describe("BuffPickerModal", () => {
     expect(wrapper.text()).toContain("Boss 乙")
     expect(wrapper.text()).not.toContain("Boss 丙")
     expect(wrapper.text()).not.toContain("Boss 丁")
-    await expandAllRows(wrapper)
-    expect(wrapper.text()).toContain("仅说明，未计入计算")
-    expect(wrapper.text()).toContain("防御 952")
-    expect(wrapper.find("input[type='range']").exists()).toBe(true)
-    expect(buttonByText(wrapper, "添加当前列表").attributes("disabled")).toBeDefined()
+    await envOptionByText(wrapper, "Boss 甲").trigger("click")
+    await nextTick()
+    const detail = wrapper.get('[data-testid="env-detail-pane"]')
+    expect(detail.text()).toContain("仅说明")
+    expect(detail.text()).toContain("防御 952")
+    expect(detail.find("input[type='range']").exists()).toBe(true)
 
     await selects[0].setValue("3.0")
     await nextTick()
     await selects[1].setValue("critical_assault:3.0:3")
     await nextTick()
 
-    expect(wrapper.text()).toContain("Boss 甲")
-    expect(wrapper.text()).toContain("Boss 丙")
-    expect(wrapper.text()).not.toContain("Boss 乙")
+    const candidateText = wrapper.get('[data-testid="env-candidate-pane"]').text()
+    expect(candidateText).toContain("Boss 甲")
+    expect(candidateText).toContain("Boss 丙")
+    expect(candidateText).not.toContain("Boss 乙")
 
-    await selects[2].setValue("boss.c")
+    await wrapper.get(".env-filter-search").setValue("Boss 丙")
     await nextTick()
-    const rows = wrapper.findAll(".buff-row").map(row => row.text())
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toContain("Boss 丙")
+    const cards = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(card => card.text())
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toContain("Boss 丙")
   })
 
   it("configures Boss Buff effects independently and restores retained coverage", async () => {
     const buffId = "boss.encounter.a"
-    const wrapper = mountModal({ selectedIds: [buffId] })
+    const wrapper = mountModal({ scope: "environment", selectedIds: [buffId] })
 
     await openBossTab(wrapper)
-    await wrapper.findAll(".boss-buff-filter-row select")[0].setValue("3.1")
-    await nextTick()
-    await wrapper.findAll(".boss-buff-filter-row select")[1].setValue("critical_assault:3.1:2")
-    await nextTick()
-    await expandAllRows(wrapper)
-    expect(wrapper.findAll(".rule-enabled-control")).toHaveLength(2)
-    expect(wrapper.findAll(".rule-coverage-control")).toHaveLength(2)
+    const detail = wrapper.get('[data-testid="env-detail-pane"]')
+    expect(detail.findAll(".rule-enabled-control")).toHaveLength(1)
+    expect(detail.findAll(".rule-coverage-control")).toHaveLength(1)
 
-    const unselectedRow = buffRowByText(wrapper, "Boss 乙")
-    expect((unselectedRow.find(".rule-enabled-control input").element as HTMLInputElement).disabled).toBe(true)
-    expect((unselectedRow.find(".rule-coverage-control input").element as HTMLInputElement).disabled).toBe(true)
-
-    const row = buffRowByText(wrapper, "Boss 甲")
-    const enabledInput = row.find(".rule-enabled-control input")
-    const coverageInput = row.find(".rule-coverage-control input")
+    const enabledInput = detail.find(".rule-enabled-control input")
+    const coverageInput = detail.find(".rule-coverage-control input")
     expect((enabledInput.element as HTMLInputElement).checked).toBe(true)
     expect((coverageInput.element as HTMLInputElement).value).toBe("100")
 
     await coverageInput.setValue(40)
     await enabledInput.setValue(false)
     await nextTick()
-    expect(row.find(".buff-effect-row").classes()).toContain("is-disabled")
+    expect(detail.find(".env-rule-row").classes()).toContain("is-disabled")
     expect((coverageInput.element as HTMLInputElement).disabled).toBe(true)
     expect((coverageInput.element as HTMLInputElement).value).toBe("40")
     await buttonByText(wrapper, "应用选择").trigger("click")
@@ -2271,17 +2412,14 @@ describe("BuffPickerModal", () => {
     })
 
     const reopened = mountModal({
+      scope: "environment",
       selectedIds: [buffId],
       runtimeInputs: payload.runtimeInputs,
     })
     await openBossTab(reopened)
-    await reopened.findAll(".boss-buff-filter-row select")[0].setValue("3.1")
-    await nextTick()
-    await reopened.findAll(".boss-buff-filter-row select")[1].setValue("critical_assault:3.1:2")
-    await nextTick()
-    const reopenedRow = buffRowByText(reopened, "Boss 甲")
-    const reopenedEnabled = reopenedRow.find(".rule-enabled-control input")
-    const reopenedCoverage = reopenedRow.find(".rule-coverage-control input")
+    const reopenedDetail = reopened.get('[data-testid="env-detail-pane"]')
+    const reopenedEnabled = reopenedDetail.find(".rule-enabled-control input")
+    const reopenedCoverage = reopenedDetail.find(".rule-coverage-control input")
     expect((reopenedEnabled.element as HTMLInputElement).checked).toBe(false)
     expect((reopenedCoverage.element as HTMLInputElement).disabled).toBe(true)
     expect((reopenedCoverage.element as HTMLInputElement).value).toBe("40")
@@ -2295,6 +2433,7 @@ describe("BuffPickerModal", () => {
   it("selects at most one Boss Buff without clearing a selected field Buff", async () => {
     const fieldId = "field.defense_v5.v3_0.p2.jijing_chefeng"
     const wrapper = mountModal({
+      scope: "environment",
       selectedIds: [fieldId, "boss.encounter.a"],
       runtimeInputs: {
         "boss.encounter.a": { effects: { "a-stack": { stacks: 3 } } },
@@ -2303,11 +2442,12 @@ describe("BuffPickerModal", () => {
     })
 
     await openBossTab(wrapper)
-    await wrapper.findAll(".boss-buff-filter-row select")[0].setValue("3.1")
+    const selects = envFilterSelects(wrapper)
+    await selects[0].setValue("3.1")
     await nextTick()
-    await wrapper.findAll(".boss-buff-filter-row select")[1].setValue("critical_assault:3.1:2")
+    await selects[1].setValue("critical_assault:3.1:2")
     await nextTick()
-    await buffRowByText(wrapper, "Boss 乙").find(".buff-row-toggle").trigger("click")
+    await envOptionByText(wrapper, "Boss 乙").trigger("click")
     await nextTick()
     await buttonByText(wrapper, "应用选择").trigger("click")
 
@@ -2319,9 +2459,10 @@ describe("BuffPickerModal", () => {
     expect(payload.runtimeInputs).not.toHaveProperty("boss.encounter.a")
   })
 
-  it("filters field buffs by version, phase, and name, with one global selection", async () => {
+  it("filters field buffs by version, phase, and cross-period search, with one global selection", async () => {
     const fieldId = "field.defense_v5.v3_0.p2.jijing_chefeng"
     const wrapper = mountModal({
+      scope: "environment",
       runtimeInputs: { [fieldId]: { effects: { "field-atk": { coverage: 0.4 } } } },
     })
 
@@ -2334,30 +2475,24 @@ describe("BuffPickerModal", () => {
     expect(wrapper.text()).not.toContain("灼乱漩涡")
     expect(wrapper.text()).not.toContain("极境彻风")
 
-    const selects = wrapper.findAll(".field-buff-filter-row select")
-    expect(selects).toHaveLength(3)
+    const selects = envFilterSelects(wrapper)
+    expect(selects).toHaveLength(2)
     await selects[0].setValue("3.0")
     await nextTick()
     await selects[1].setValue("defense_v5|3.0|2")
     await nextTick()
-    await selects[2].setValue("field.defense_v5.v3_0.p2.mingse_yinguang")
+    await wrapper.get(".env-filter-search").setValue("暝色引光")
     await nextTick()
-    const filteredRows = wrapper.findAll(".buff-row").map(row => row.text())
-    expect(filteredRows.some(text => text.includes("暝色引光"))).toBe(true)
-    expect(filteredRows.some(text => text.includes("极境彻风"))).toBe(false)
-    await selects[2].setValue("")
+    const filteredCards = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
+    expect(filteredCards.some(text => text.includes("暝色引光"))).toBe(true)
+    expect(filteredCards.some(text => text.includes("极境彻风"))).toBe(false)
+    await wrapper.get(".env-filter-search").setValue("")
     await nextTick()
-    const first = wrapper.findAll(".buff-row-toggle")
-      .find(row => row.text().includes("极境彻风"))
-    expect(first).toBeTruthy()
-    await first!.trigger("click")
+    await envOptionByText(wrapper, "极境彻风").trigger("click")
 
     await selects[1].setValue("defense_v5|3.0|3")
     await nextTick()
-    const second = wrapper.findAll(".buff-row-toggle")
-      .find(row => row.text().includes("链式回路"))
-    expect(second).toBeTruthy()
-    await second!.trigger("click")
+    await envOptionByText(wrapper, "链式回路").trigger("click")
     await nextTick()
     await buttonByText(wrapper, "应用选择").trigger("click")
 
@@ -2372,20 +2507,15 @@ describe("BuffPickerModal", () => {
       buff.period.modeId === "critical_assault"
       && buff.period.gameVersion === "3.1"
       && buff.period.phaseNo === 1)
-    const wrapper = mountModal({ selectedIds: [buffId], buffs: criticalAssault31Buffs })
+    const wrapper = mountModal({ scope: "environment", selectedIds: [buffId], buffs: criticalAssault31Buffs })
 
     await openFieldTab(wrapper)
-    await expandAllRows(wrapper)
-    expect(wrapper.findAll(".rule-enabled-control")).toHaveLength(3)
-    expect(wrapper.findAll(".rule-coverage-control")).toHaveLength(3)
+    const detail = wrapper.get('[data-testid="env-detail-pane"]')
+    expect(detail.findAll(".rule-enabled-control")).toHaveLength(1)
+    expect(detail.findAll(".rule-coverage-control")).toHaveLength(1)
 
-    const unselectedRow = buffRowByText(wrapper, "勠力")
-    expect((unselectedRow.find(".rule-enabled-control input").element as HTMLInputElement).disabled).toBe(true)
-    expect((unselectedRow.find(".rule-coverage-control input").element as HTMLInputElement).disabled).toBe(true)
-
-    const row = buffRowByText(wrapper, "摧心")
-    const enabledInput = row.find(".rule-enabled-control input")
-    const coverageInput = row.find(".rule-coverage-control input")
+    const enabledInput = detail.find(".rule-enabled-control input")
+    const coverageInput = detail.find(".rule-coverage-control input")
     expect((enabledInput.element as HTMLInputElement).disabled).toBe(false)
     expect((enabledInput.element as HTMLInputElement).checked).toBe(true)
     expect((coverageInput.element as HTMLInputElement).value).toBe("100")
@@ -2393,7 +2523,7 @@ describe("BuffPickerModal", () => {
     await coverageInput.setValue(35)
     await enabledInput.setValue(false)
     await nextTick()
-    expect(row.find(".buff-effect-row").classes()).toContain("is-disabled")
+    expect(detail.find(".env-rule-row").classes()).toContain("is-disabled")
     expect((coverageInput.element as HTMLInputElement).disabled).toBe(true)
     expect((coverageInput.element as HTMLInputElement).value).toBe("35")
     await buttonByText(wrapper, "应用选择").trigger("click")
@@ -2405,14 +2535,15 @@ describe("BuffPickerModal", () => {
     })
 
     const reopened = mountModal({
+      scope: "environment",
       selectedIds: [buffId],
       runtimeInputs: payload.runtimeInputs,
       buffs: criticalAssault31Buffs,
     })
     await openFieldTab(reopened)
-    const reopenedRow = buffRowByText(reopened, "摧心")
-    const reopenedEnabled = reopenedRow.find(".rule-enabled-control input")
-    const reopenedCoverage = reopenedRow.find(".rule-coverage-control input")
+    const reopenedDetail = reopened.get('[data-testid="env-detail-pane"]')
+    const reopenedEnabled = reopenedDetail.find(".rule-enabled-control input")
+    const reopenedCoverage = reopenedDetail.find(".rule-coverage-control input")
     expect((reopenedEnabled.element as HTMLInputElement).checked).toBe(false)
     expect((reopenedCoverage.element as HTMLInputElement).disabled).toBe(true)
     expect((reopenedCoverage.element as HTMLInputElement).value).toBe("35")
@@ -2424,16 +2555,16 @@ describe("BuffPickerModal", () => {
   })
 
   it("shows all three Defense Battle 3.0 phase 3 buffs in authored order", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openFieldTab(wrapper)
-    const selects = wrapper.findAll(".field-buff-filter-row select")
+    const selects = envFilterSelects(wrapper)
     await selects[0].setValue("3.0")
     await nextTick()
     await selects[1].setValue("defense_v5|3.0|3")
     await nextTick()
 
-    const rows = wrapper.findAll(".buff-row").map(row => row.text())
+    const rows = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
     expect(rows).toHaveLength(3)
     expect(rows[0]).toContain("终幕协奏")
     expect(rows[1]).toContain("链式回路")
@@ -2442,16 +2573,16 @@ describe("BuffPickerModal", () => {
 
   it("defaults the latest field buffs to the first authored period", async () => {
     const latestFieldBuffs = fieldBuffs.filter(buff => buff.period.gameVersion === "3.0")
-    const wrapper = mountModal({ buffs: latestFieldBuffs })
+    const wrapper = mountModal({ scope: "environment", buffs: latestFieldBuffs })
 
     await openFieldTab(wrapper)
-    const selects = wrapper.findAll(".field-buff-filter-row select")
+    const selects = envFilterSelects(wrapper)
 
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.0")
     const selectedPeriod = selects[1].findAll("option")
       .find(option => (option.element as HTMLOptionElement).selected)
     expect(selectedPeriod?.text()).toBe("防卫战 v5 · 3.0版本 · 第三期")
-    const visibleRows = wrapper.findAll(".buff-row").map(row => row.text())
+    const visibleRows = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
     expect(visibleRows.some(text => text.includes("终幕协奏"))).toBe(true)
     expect(visibleRows.some(text => text.includes("链式回路"))).toBe(true)
     expect(visibleRows.some(text => text.includes("零度行动"))).toBe(true)
@@ -2459,16 +2590,17 @@ describe("BuffPickerModal", () => {
   })
 
   it("defaults the real catalog to Defense Battle 3.4 phase 1 and hides future 3.4 phases", async () => {
-    const wrapper = mountModal({ buffs: combatBuffCatalog.fieldBuffs })
+    const wrapper = mountModal({ scope: "environment", buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
-    const selects = wrapper.findAll(".field-buff-filter-row select")
+    const selects = envFilterSelects(wrapper)
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
     expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.4|1")
     const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
     expect(versionValues[0]).toBe("3.4")
     const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
     expect(periodValues).toEqual(["defense_v5|3.4|1", "critical_assault|3.4|1"])
-    const rows = wrapper.findAll(".buff-row").map(row => row.text())
+    const cardsText = () => wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
+    const rows = cardsText()
     expect(rows).toHaveLength(3)
     for (const [index, name] of ["熔锋焚胄", "燎火连环", "罡风破阵"].entries()) {
       expect(rows[index]).toContain(name)
@@ -2479,7 +2611,7 @@ describe("BuffPickerModal", () => {
     }
     await selects[1].setValue("critical_assault|3.4|1")
     await nextTick()
-    const critical34Rows = wrapper.findAll(".buff-row").map(row => row.text())
+    const critical34Rows = cardsText()
     expect(critical34Rows).toHaveLength(3)
     for (const [index, name] of ["淬火", "环缭", "炽灭"].entries()) {
       expect(critical34Rows[index]).toContain(name)
@@ -2489,29 +2621,29 @@ describe("BuffPickerModal", () => {
     expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.3|3")
     await selects[1].setValue("defense_v5|3.3|2")
     await nextTick()
-    expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("岚火燎天")
+    expect(cardsText().join(" ")).toContain("岚火燎天")
     await selects[1].setValue("defense_v5|3.3|1")
     await nextTick()
-    expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("焚韵燃竭")
+    expect(cardsText().join(" ")).toContain("焚韵燃竭")
     await selects[0].setValue("3.2")
     await nextTick()
     await selects[1].setValue("critical_assault|3.2|2")
     await nextTick()
-    expect(wrapper.findAll(".buff-row").map(row => row.text()).join(" ")).toContain("极锋")
+    expect(cardsText().join(" ")).toContain("极锋")
   })
 
   it("defaults the field tab to Critical Assault 3.2 phase 2", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openFieldTab(wrapper)
-    const selects = wrapper.findAll(".field-buff-filter-row select")
+    const selects = envFilterSelects(wrapper)
 
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.2")
     expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.2|2")
     const selectedPeriod = selects[1].findAll("option")
       .find(option => (option.element as HTMLOptionElement).selected)
     expect(selectedPeriod?.text()).toBe("危局强袭战 · 3.2版本 · 第二期")
-    const visibleRows = wrapper.findAll(".buff-row").map(row => row.text())
+    const visibleRows = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
     expect(visibleRows).toHaveLength(3)
     expect(visibleRows[0]).toContain("极锋")
     expect(visibleRows[1]).toContain("蚀烬")
@@ -2520,16 +2652,16 @@ describe("BuffPickerModal", () => {
   })
 
   it("shows Critical Assault 3.1 phase 1 when requested", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openFieldTab(wrapper)
-    const selects = wrapper.findAll(".field-buff-filter-row select")
+    const selects = envFilterSelects(wrapper)
     await selects[0].setValue("3.1")
     await nextTick()
     await selects[1].setValue("critical_assault|3.1|1")
     await nextTick()
 
-    const visibleRows = wrapper.findAll(".buff-row").map(row => row.text())
+    const visibleRows = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
     expect(visibleRows).toHaveLength(3)
     expect(visibleRows[0]).toContain("摧心")
     expect(visibleRows[1]).toContain("勠力")
@@ -2538,33 +2670,27 @@ describe("BuffPickerModal", () => {
   })
 
   it("shows critical assault phase 3 and keeps one selection when requested", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openFieldTab(wrapper)
-    const selects = wrapper.findAll(".field-buff-filter-row select")
+    const selects = envFilterSelects(wrapper)
     await selects[0].setValue("3.0")
     await nextTick()
     await selects[1].setValue("critical_assault|3.0|3")
     await nextTick()
-    await expandAllRows(wrapper)
 
-    const visibleRows = wrapper.findAll(".buff-row").map(row => row.text())
+    const visibleRows = wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
     expect(visibleRows.some(text => text.includes("湮亡"))).toBe(true)
     expect(visibleRows.some(text => text.includes("凛息"))).toBe(true)
     expect(visibleRows.some(text => text.includes("构析"))).toBe(true)
-    const yanwangText = visibleRows.find(text => text.includes("湮亡")) ?? ""
-    expect(yanwangText).toContain("全属性抗性无视% +30%（技能：连携技；终结技）")
-    expect(yanwangText).not.toContain("物理抗性无视")
 
-    const yanwang = wrapper.findAll(".buff-row-toggle")
-      .find(row => row.text().includes("湮亡"))
-    expect(yanwang).toBeTruthy()
-    await yanwang!.trigger("click")
+    await envOptionByText(wrapper, "湮亡").trigger("click")
+    await nextTick()
+    const detailText = wrapper.get('[data-testid="env-detail-pane"]').text()
+    expect(detailText).toContain("全属性抗性无视% +30%（技能：连携技；终结技）")
+    expect(detailText).not.toContain("物理抗性无视")
 
-    const linxi = wrapper.findAll(".buff-row-toggle")
-      .find(row => row.text().includes("凛息"))
-    expect(linxi).toBeTruthy()
-    await linxi!.trigger("click")
+    await envOptionByText(wrapper, "凛息").trigger("click")
     await nextTick()
     await buttonByText(wrapper, "应用选择").trigger("click")
 
@@ -2573,7 +2699,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("toggles a buff from the main card area and applies the draft selection", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "character" })
 
     await openModal(wrapper)
     await wrapper.find(".buff-row-toggle").trigger("click")
@@ -2593,6 +2719,7 @@ describe("BuffPickerModal", () => {
 
   it("edits only maintenance-enabled child coverage and writes canonical runtime", async () => {
     const wrapper = mountModal({
+      scope: "character",
       runtimeInputs: {
         "agent:agent_a.corePassive": { coverage: 0.4 },
       },
@@ -2619,7 +2746,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("discards the draft selection when cancelled", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "character" })
     await openModal(wrapper)
     await wrapper.find(".buff-row-toggle").trigger("click")
     await nextTick()
@@ -2631,6 +2758,7 @@ describe("BuffPickerModal", () => {
 
   it("keeps unchecked default buffs unselected when reopening the picker", async () => {
     const wrapper = mountModal({
+      scope: "character",
       defaultIds: ["agent:agent_a.corePassive"],
       selectedIds: [],
     })
@@ -2643,7 +2771,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("exposes the simplified Chinese custom buff whitelist for every target kind", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
 
@@ -2711,7 +2839,7 @@ describe("BuffPickerModal", () => {
         ? { ...agent, attribute: "lumiflux", damageElement: "lumiflux" }
         : agent),
     }
-    const wrapper = mountModal({ meta: lumifluxMeta })
+    const wrapper = mountModal({ scope: "environment", meta: lumifluxMeta })
 
     await openCustomTab(wrapper)
     for (const targetLabel of [null, "指定角色招式"] as const) {
@@ -2729,7 +2857,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("adds default custom panel buffs as stats instead of skill effects", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
     await wrapper.find("input[type=\"number\"]").setValue("123")
@@ -2753,7 +2881,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("adds an all-attribute resistance-ignore custom buff as one stat", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
     const statSelect = selectByLabel(wrapper, "增幅类型")
@@ -2778,7 +2906,7 @@ describe("BuffPickerModal", () => {
     ]
 
     for (const [optionLabel, expectedStat, expectedLabel] of cases) {
-      const wrapper = mountModal()
+      const wrapper = mountModal({ scope: "environment" })
       await openCustomTab(wrapper)
       const statSelect = selectByLabel(wrapper, "增幅类型")
       const option = statSelect.findAll("option").find(item => item.text() === optionLabel)
@@ -2803,7 +2931,7 @@ describe("BuffPickerModal", () => {
     ]
 
     for (const [optionLabel, expectedStat, expectedLabel] of cases) {
-      const wrapper = mountModal()
+      const wrapper = mountModal({ scope: "environment" })
       await openCustomTab(wrapper)
       await buttonByText(wrapper, "指定角色招式").trigger("click")
       await nextTick()
@@ -2841,7 +2969,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("adds skill-targeted custom buffs as effects with selected skill targets", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
     await buttonByText(wrapper, "指定角色招式").trigger("click")
@@ -2875,7 +3003,7 @@ describe("BuffPickerModal", () => {
   })
 
   it("adds one custom effect for multiple general skill types", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
     await buttonByText(wrapper, "通用技能大类").trigger("click")
@@ -2897,6 +3025,7 @@ describe("BuffPickerModal", () => {
 
   it("migrates known legacy targets when opening an existing custom buff", async () => {
     const wrapper = mountModal({
+      scope: "environment",
       addedBuffs: [{
         id: "legacy-ultimate",
         sourceCategory: "custom",
@@ -2924,6 +3053,7 @@ describe("BuffPickerModal", () => {
     const hiddenAgent = { id: "hidden_agent", name: { zhCN: "隐藏角色" } }
     const hiddenSkill = { id: "hidden_skill", agentId: "hidden_agent", name: { zhCN: "隐藏角色技能倍率" }, categories: [] }
     const wrapper = mountModal({
+      scope: "environment",
       meta: {
         ...meta,
         agents: [...meta.agents, hiddenAgent],
@@ -2943,30 +3073,29 @@ describe("BuffPickerModal", () => {
   })
 
   it("selects an independent teammate w-engine refinement and refreshes its preview", async () => {
-    const wrapper = mountModal()
+    const wrapper = mountModal({ scope: "team" })
 
     await openTeammateWEngineTab(wrapper)
-    expect(wrapper.find(".w-engine-modification-control").exists()).toBe(false)
+    expect(wrapper.find('[data-testid="team-selected-wengine-card"]').exists()).toBe(false)
 
-    await buffRowByText(wrapper, "队友音擎甲").find(".buff-row-toggle").trigger("click")
+    await wrapper.get('[data-testid="team-wengine-option-wEngine:team_engine_a.team"] .ta-we-picker-btn').trigger("click")
     await nextTick()
 
-    let row = buffRowByText(wrapper, "队友音擎甲")
-    const control = row.find(".w-engine-modification-control")
-    expect(control.exists()).toBe(true)
-    expect(control.findAll("option").map(option => option.text())).toEqual([
+    let card = wrapper.get('[data-testid="team-selected-wengine-card"]')
+    const refineSelect = card.get('[data-testid="team-wengine-refine-wEngine:team_engine_a.team"]')
+    expect(refineSelect.findAll("option").map(option => option.text())).toEqual([
       "精 1",
       "精 2",
       "精 3",
       "精 4",
       "精 5",
     ])
-    expect(row.find(".buff-effect-lines").text()).toContain("10")
+    expect(card.find(".buff-effect-lines").text()).toContain("10")
 
-    await control.find("select").setValue("3")
+    await refineSelect.setValue("3")
     await nextTick()
-    row = buffRowByText(wrapper, "队友音擎甲")
-    expect(row.find(".buff-effect-lines").text()).toContain("30")
+    card = wrapper.get('[data-testid="team-selected-wengine-card"]')
+    expect(card.find(".buff-effect-lines").text()).toContain("30")
 
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -2986,29 +3115,30 @@ describe("BuffPickerModal", () => {
       sourceKind: "wEngineTeam",
       wEngineModificationLevel: 3,
     }]
-    const wrapper = mountModal({ addedBuffs })
+    const wrapper = mountModal({ scope: "team", addedBuffs })
 
-    await openTeammateWEngineTab(wrapper)
-    let row = buffRowByText(wrapper, "队友音擎甲")
-    expect(row.classes()).toContain("is-selected")
-    expect((row.find(".w-engine-modification-control select").element as HTMLSelectElement).value).toBe("3")
-    expect(row.find(".buff-effect-lines").text()).toContain("30")
+    await openTeammateTab(wrapper)
+    let card = wrapper.get('[data-testid="team-selected-wengine-card"]')
+    expect(card.classes()).toContain("is-selected")
+    expect((card.get('[data-testid="team-wengine-refine-wEngine:team_engine_a.team"]').element as HTMLSelectElement).value).toBe("3")
+    expect(card.find(".buff-effect-lines").text()).toContain("30")
 
-    await row.find(".w-engine-modification-control select").setValue("5")
+    await card.get('[data-testid="team-wengine-refine-wEngine:team_engine_a.team"]').setValue("5")
     await buttonByText(wrapper, "取消").trigger("click")
 
     expect(wrapper.emitted("apply")).toBeUndefined()
     expect(addedBuffs[0].wEngineModificationLevel).toBe(3)
 
     await wrapper.setProps({ show: false })
-    await openTeammateWEngineTab(wrapper)
-    row = buffRowByText(wrapper, "队友音擎甲")
-    expect((row.find(".w-engine-modification-control select").element as HTMLSelectElement).value).toBe("3")
+    await openTeammateTab(wrapper)
+    card = wrapper.get('[data-testid="team-selected-wengine-card"]')
+    expect((card.get('[data-testid="team-wengine-refine-wEngine:team_engine_a.team"]').element as HTMLSelectElement).value).toBe("3")
   })
 
   it("removes teammate w-engine refinement and runtime when the item is unchecked", async () => {
     const id = "wEngine:team_engine_a.team"
     const wrapper = mountModal({
+      scope: "team",
       selectedIds: [id],
       addedBuffs: [{
         id,
@@ -3021,8 +3151,8 @@ describe("BuffPickerModal", () => {
       },
     })
 
-    await openTeammateWEngineTab(wrapper)
-    await buffRowByText(wrapper, "队友音擎甲").find(".buff-row-toggle").trigger("click")
+    await openTeammateTab(wrapper)
+    await wrapper.get('[data-testid="team-selected-wengine-card"] .ta-icon-btn').trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3031,14 +3161,15 @@ describe("BuffPickerModal", () => {
     expect(payload.runtimeInputs).not.toHaveProperty(id)
   })
 
-  it("bulk-adds teammate w-engines at refinement 1 and bulk-removes their references", async () => {
-    const wrapper = mountModal()
+  it("adds multiple teammate w-engines at refinement 1 and cleanly removes their references", async () => {
+    const wrapper = mountModal({ scope: "team" })
 
     await openTeammateWEngineTab(wrapper)
-    await buttonByText(wrapper, "添加当前列表").trigger("click")
+    await wrapper.get('[data-testid="team-wengine-option-wEngine:team_engine_a.team"] .ta-we-picker-btn').trigger("click")
+    await wrapper.get('[data-testid="team-wengine-option-wEngine:team_engine_b.team"] .ta-we-picker-btn').trigger("click")
     await nextTick()
-    expect(wrapper.findAll(".w-engine-modification-control")).toHaveLength(2)
-    expect(wrapper.text()).toContain("已选 2 项")
+    expect(wrapper.findAll('[data-testid="team-selected-wengine-card"]')).toHaveLength(2)
+    expect(wrapper.get('[data-testid="team-wengine-count"]').text()).toBe("2")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const addedPayload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3049,6 +3180,7 @@ describe("BuffPickerModal", () => {
 
     const ids = ["wEngine:team_engine_a.team", "wEngine:team_engine_b.team"]
     const removeWrapper = mountModal({
+      scope: "team",
       selectedIds: ids,
       addedBuffs: ids.map(id => ({
         id,
@@ -3059,8 +3191,11 @@ describe("BuffPickerModal", () => {
       runtimeInputs: Object.fromEntries(ids.map(id => [id, { effects: {} }])),
     })
 
-    await openTeammateWEngineTab(removeWrapper)
-    await buttonByText(removeWrapper, "移除当前列表").trigger("click")
+    await openTeammateTab(removeWrapper)
+    for (const removeBtn of removeWrapper.findAll('[data-testid="team-selected-wengine-card"] .ta-icon-btn')) {
+      await removeBtn.trigger("click")
+    }
+    await nextTick()
     await buttonByText(removeWrapper, "应用选择").trigger("click")
 
     const removedPayload = removeWrapper.emitted("apply")?.[0]?.[0] as any
@@ -3071,6 +3206,7 @@ describe("BuffPickerModal", () => {
 
   it("counts and renders only true custom buffs as custom entries", async () => {
     const wrapper = mountModal({
+      scope: "environment",
       addedBuffs: [
         {
           id: "wEngine:team_engine_a.team",
@@ -3089,13 +3225,9 @@ describe("BuffPickerModal", () => {
       ],
     })
 
-    await openModal(wrapper)
-    expect(wrapper.text()).toContain("已选 2 项")
-    const customTab = wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("自定义 Buff"))
-    await customTab!.trigger("click")
-    await nextTick()
-
-    expect(wrapper.findAll(".buff-row")).toHaveLength(1)
+    await openCustomTab(wrapper)
+    expect(wrapper.get('[data-testid="env-tab-custom"]').text()).toContain("1 项")
+    expect(wrapper.findAll(".env-custom-added-card")).toHaveLength(1)
     expect(wrapper.text()).toContain("真正的自定义 Buff")
     expect(wrapper.text()).not.toContain("队友音擎甲")
   })
@@ -3117,7 +3249,7 @@ describe("BuffPickerModal", () => {
         target: { kind: "default" },
       }],
     }
-    const wrapper = mountModal({ addedBuffs: [legacyBuff] })
+    const wrapper = mountModal({ scope: "environment", addedBuffs: [legacyBuff] })
 
     await openCustomTab(wrapper)
     expect(wrapper.text()).toContain("旧火属性爆伤 Buff")
@@ -3137,6 +3269,7 @@ describe("BuffPickerModal", () => {
     const visibleEngine = { id: "visible_engine", name: { zhCN: "可见队友音擎" }, effect: { teamBuff: teamBuff(10) } }
     const hiddenEngine = { id: "hidden_engine", name: { zhCN: "隐藏队友音擎" }, effect: { teamBuff: teamBuff(20) } }
     const wrapper = mountModal({
+      scope: "team",
       meta: {
         ...meta,
         wEngines: [currentEngine, visibleEngine, hiddenEngine],
@@ -3145,14 +3278,10 @@ describe("BuffPickerModal", () => {
       wEngineId: "current_engine",
     })
 
-    await openModal(wrapper)
-    const tab = wrapper.findAll(".n-tabs-tab").find(item => item.text().includes("队友音擎 Buff"))
-    expect(tab).toBeTruthy()
-    await tab!.trigger("click")
-    await nextTick()
+    await openTeammateWEngineTab(wrapper)
 
-    expect(wrapper.text()).toContain("可见队友音擎")
-    expect(wrapper.text()).not.toContain("隐藏队友音擎")
+    expect(wrapper.get('[data-testid="team-wengine-dropdown-panel"]').text()).toContain("可见队友音擎")
+    expect(wrapper.get('[data-testid="team-wengine-dropdown-panel"]').text()).not.toContain("隐藏队友音擎")
   })
 
   it("renders an in-combat formula as one live generic damage rule without a source input", async () => {
@@ -3187,16 +3316,13 @@ describe("BuffPickerModal", () => {
       }],
     }
     const wrapper = mountModal({
+      scope: "character",
       meta: formulaMeta,
       wEngineId: "formula_engine",
       wEngineModificationLevel: 5,
       inCombatPanel: { critRate: 1.188 },
     })
     await openModal(wrapper)
-    const tab = wrapper.findAll(".n-tabs-tab").find(item => item.text().includes("自身音擎 Buff"))
-    expect(tab).toBeTruthy()
-    await tab!.trigger("click")
-    await nextTick()
 
     const row = buffRowByText(wrapper, "启封之刻")
     await row.find(".buff-expand-toggle").trigger("click")
@@ -3222,6 +3348,7 @@ describe("BuffPickerModal", () => {
       wEngines: [evelynEngine],
     }
     const wrapper = mountModal({
+      scope: "character",
       meta: evelynMeta,
       agentId: "evelyn_chevalier",
       wEngineId: "zzz_wiki_1159",
@@ -3256,14 +3383,10 @@ describe("Roxy and general imbuement", () => {
   const roxy = combatBuffCatalog.teammates.find(item => item.id === "roxy")!
   const general = combatBuffCatalog.systemBuffs.find(item => item.id === "system.imbuement")!
   const roxyMeta = { ...meta, teammateCombatBuffGroups: [roxy] }
-  async function tab(wrapper: ReturnType<typeof mountModal>, name: string) {
-    await wrapper.findAll(".n-tabs-tab").find(item => item.text() === name)!.trigger("click")
-    await nextTick()
-  }
   it("removes the general entry while keeping the merged Roxy extra ability visible", async () => {
-    const wrapper = mountModal({ meta: roxyMeta, buffs: [general] })
+    const wrapper = mountModal({ scope: "team", meta: roxyMeta, buffs: [general] })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue("roxy")
+    await pickTeammateInSlot(wrapper, 0, "roxy")
     const enhanced = wrapper.get('[data-buff-id="roxy.additional_ability"]')
     expect(enhanced.classes()).toContain("is-selected")
     expect(wrapper.findAll(".teammate-buff-card")).toHaveLength(4)
@@ -3272,11 +3395,11 @@ describe("Roxy and general imbuement", () => {
     await teammateCinema(wrapper, 0).setValue("2")
     expect(wrapper.get('[data-buff-id="roxy.cinema_1_res_reduction"]').classes()).toContain("is-selected")
     expect(wrapper.get('[data-buff-id="roxy.cinema_2_stun"]').classes()).toContain("is-selected")
-    expect(wrapper.findAll(".n-tabs-tab").map(item => item.text())).not.toContain("通用 Buff")
+    expect(wrapper.findAll('[data-buff-id="system.imbuement"]')).toHaveLength(0)
   })
 
   it("edits one CRIT input for both specialties and restores coverage, cinema and source after reopening", async () => {
-    const wrapper = mountModal({ meta: roxyMeta, buffs: [general],
+    const wrapper = mountModal({ scope: "team", meta: roxyMeta, buffs: [general],
       buffPickerState: teammateSlotState("roxy"), selectedIds: ["roxy.core_crit_damage", "roxy.additional_ability"] })
     await openTeammateTab(wrapper)
     const coreRow = wrapper.get('[data-buff-id="roxy.core_crit_damage"]')
@@ -3306,10 +3429,10 @@ describe("Roxy and general imbuement", () => {
 
   it("does not enable new buffs in existing configurations or expose hidden system fixtures", async () => {
     const hidden = { ...general, id: "hidden-fixture", hidden: true }
-    const wrapper = mountModal({ meta: roxyMeta, buffs: [general, hidden] })
+    const wrapper = mountModal({ scope: "character", meta: roxyMeta, buffs: [general, hidden] })
     await openModal(wrapper)
-    expect(wrapper.findAll(".n-tabs-tab").map(item => item.text())).not.toContain("通用 Buff")
     expect(wrapper.findAll('[data-buff-id="system.imbuement"]')).toHaveLength(0)
+    expect(wrapper.findAll('[data-buff-id="hidden-fixture"]')).toHaveLength(0)
   })
 })
 
@@ -3368,27 +3491,23 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
     },
   }
 
-  it("auto-selects Robin's W-Engine even after prior manual W-Engine toggles or bulk removal", async () => {
+  it("auto-selects Robin's W-Engine even after prior manual W-Engine toggles", async () => {
     const wrapper = mountModal({
+      scope: "team",
       meta: robinMeta,
       driveDiscSets: [teamDiscSet],
       teammateSources: robinSources,
     })
     await openTeammateWEngineTab(wrapper)
 
-    // Toggle Starry Melody on then off, and bulk-remove on the W-Engine tab.
-    await buffRowByText(wrapper, "星韵流彩").find(".buff-row-toggle").trigger("click")
+    // Toggle Starry Melody on then off via team W-Engine dropdown.
+    await wrapper.get('[data-testid="team-wengine-option-wEngine:zzz_wiki_2333.team"] .ta-we-picker-btn').trigger("click")
     await nextTick()
-    await buffRowByText(wrapper, "星韵流彩").find(".buff-row-toggle").trigger("click")
-    await nextTick()
-    await buttonByText(wrapper, "移除当前列表").trigger("click")
+    await wrapper.get('[data-testid="team-wengine-option-wEngine:zzz_wiki_2333.team"] .ta-we-picker-btn').trigger("click")
     await nextTick()
 
-    // Now pick Robin in the teammate tab.
-    await wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("队友 Buff"))!.trigger("click")
-    await nextTick()
-    await teammateSlot(wrapper, 0).setValue("robin")
-    await nextTick()
+    // Now pick Robin in slot 0.
+    await pickTeammateInSlot(wrapper, 0, "robin")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3398,25 +3517,22 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       id: "wEngine:zzz_wiki_2333.team",
       wEngineModificationLevel: 3,
     }))
-    // Bulk removal on teammateWEngine tab must not pollute manualKeys with unchecked engines.
     expect(payload.buffPickerState.manualKeys ?? []).not.toContain("enabled:wEngine:zzz_wiki_1753.team")
     wrapper.unmount()
   })
 
   it("keeps manual W-Engine uncheck while Robin stays active, and re-enables it after removing and re-selecting Robin", async () => {
     const wrapper = mountModal({
+      scope: "team",
       meta: robinMeta,
       driveDiscSets: [teamDiscSet],
       teammateSources: robinSources,
     })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue("robin")
-    await nextTick()
+    await pickTeammateInSlot(wrapper, 0, "robin")
 
-    // Uncheck Starry Melody while Robin is active.
-    await wrapper.findAll(".n-tabs-tab").find(tab => tab.text().includes("队友音擎 Buff"))!.trigger("click")
-    await nextTick()
-    await buffRowByText(wrapper, "星韵流彩").find(".buff-row-toggle").trigger("click")
+    // Uncheck Starry Melody while Robin is active via the selected W-Engine card remove button.
+    await wrapper.get('[data-testid="team-selected-wengine-card"] .ta-icon-btn').trigger("click")
     await nextTick()
     await buttonByText(wrapper, "应用选择").trigger("click")
     const afterUncheck = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3444,10 +3560,8 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       buffPickerState: afterReopen.buffPickerState,
     })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue("")
-    await nextTick()
-    await teammateSlot(wrapper, 0).setValue("robin")
-    await nextTick()
+    await pickTeammateInSlot(wrapper, 0, null)
+    await pickTeammateInSlot(wrapper, 0, "robin")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const afterReselect = wrapper.emitted("apply")?.[2]?.[0] as any
     expect(afterReselect.selectedBuffIds).toContain("wEngine:zzz_wiki_2333.team")
@@ -3469,6 +3583,7 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       effects: [{ id: "e1", type: "fixed", stat: "atkPct", value: 10, mode: "pct" }],
     }
     const wrapper = mountModal({
+      scope: "team",
       meta: robinMeta,
       driveDiscSets: [teamDiscSet],
       teammateSources: robinSources,
@@ -3476,8 +3591,7 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       addedBuffs: [customBuff],
     })
     await openTeammateTab(wrapper)
-    await teammateSlot(wrapper, 0).setValue("robin")
-    await nextTick()
+    await pickTeammateInSlot(wrapper, 0, "robin")
 
     // Simulate a state where the imported team W-Engine precedes a custom buff in addedBuffs.
     await buttonByText(wrapper, "应用选择").trigger("click")
@@ -3495,9 +3609,10 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       buffPickerState: applied.buffPickerState,
     })
     await openTeammateTab(wrapper)
-    const resyncButton = buttonByText(wrapper, "重置为导入配置")
+    await openTeamSlotMore(wrapper, 0)
+    const resyncButton = wrapper.get('[data-testid="team-resync-import"]')
     expect(resyncButton.attributes("disabled")).toBeDefined()
-    expect(wrapper.find(".n-tooltip-content").text()).toContain("音擎")
+    expect(wrapper.get(".ta-more-hint").text()).toContain("音擎")
     wrapper.unmount()
 
     // Non-imported (mismatched Enka UID) history must not strip unrelated manual W-Engine manualKeys on slot removal.
@@ -3513,6 +3628,7 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       },
     }
     const mismatchedWrapper = mountModal({
+      scope: "team",
       meta: robinMeta,
       driveDiscSets: [teamDiscSet],
       teammateSources: mismatchedSources,
@@ -3530,8 +3646,7 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       },
     })
     await openTeammateTab(mismatchedWrapper)
-    await teammateSlot(mismatchedWrapper, 0).setValue("")
-    await nextTick()
+    await pickTeammateInSlot(mismatchedWrapper, 0, null)
     await buttonByText(mismatchedWrapper, "应用选择").trigger("click")
     const removedPayload = mismatchedWrapper.emitted("apply")?.[0]?.[0] as any
     expect(removedPayload.buffPickerState.manualKeys).toContain("enabled:wEngine:zzz_wiki_2333.team")
@@ -4223,5 +4338,327 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
     expect(applied.addedBuffs).toHaveLength(1)
     expect(applied.addedBuffs[0].name.zhCN).toBe("自定义暴伤改")
     wrapper.unmount()
+  })
+})
+
+describe("Scoped isolation, transactional draft, relay and precision", () => {
+  it("isolates character and environment scopes without mounting team DOM or cleaning legacy >2 teammate selections", async () => {
+    const legacySelected = ["slot_a.core", "slot_b.core", "slot_c.core", "agent:agent_a.corePassive"]
+
+    const charWrapper = mountModal({
+      scope: "character",
+      meta: cinemaTeammateMeta(),
+      selectedIds: legacySelected,
+      buffPickerState: null,
+    })
+    await openModal(charWrapper)
+    expect(charWrapper.find('[data-testid="team-master-rail"]').exists()).toBe(false)
+    expect(charWrapper.find('[data-testid="team-slot-pane-0"]').exists()).toBe(false)
+    expect(charWrapper.find('[data-testid="team-right-pane"]').exists()).toBe(false)
+    expect(charWrapper.find('[data-testid="character-master-rail"]').exists()).toBe(true)
+
+    await buttonByText(charWrapper, "应用选择").trigger("click")
+    const charPayload = charWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(charPayload.selectedBuffIds).toEqual(expect.arrayContaining(legacySelected))
+    expect(charPayload.buffPickerState).toBeNull()
+
+    const envWrapper = mountModal({
+      scope: "environment",
+      meta: cinemaTeammateMeta(),
+      selectedIds: legacySelected,
+      buffPickerState: null,
+    })
+    await openModal(envWrapper)
+    expect(envWrapper.find('[data-testid="team-master-rail"]').exists()).toBe(false)
+    expect(envWrapper.find('[data-testid="team-slot-pane-0"]').exists()).toBe(false)
+    expect(envWrapper.find('[data-testid="team-right-pane"]').exists()).toBe(false)
+    expect(envWrapper.find('[data-testid="env-tab-field"]').exists()).toBe(true)
+
+    await buttonByText(envWrapper, "应用选择").trigger("click")
+    const envPayload = envWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(envPayload.selectedBuffIds).toEqual(expect.arrayContaining(legacySelected))
+    expect(envPayload.buffPickerState).toBeNull()
+  })
+
+  it("infers scope automatically from allowedCategories and initialTab when scope prop is omitted", async () => {
+    const teamInferred = mountModal({
+      allowedCategories: ["teammate", "teammateWEngine", "teammateDriveDisc"],
+    })
+    await openModal(teamInferred)
+    expect(teamInferred.find('[data-testid="team-master-rail"]').exists()).toBe(true)
+    expect(teamInferred.find(".buff-category-tabs").exists()).toBe(false)
+
+    const envInferred = mountModal({
+      allowedCategories: ["field", "boss", "custom"],
+      initialTab: "boss",
+    })
+    await openModal(envInferred)
+    expect(envInferred.find('[data-testid="env-tab-boss"]').classes()).toContain("is-active")
+    expect(envInferred.find(".buff-category-tabs").exists()).toBe(false)
+
+    const charInferred = mountModal({
+      allowedCategories: ["self", "selfWEngine"],
+    })
+    await openModal(charInferred)
+    expect(charInferred.find('[data-testid="character-master-rail"]').exists()).toBe(true)
+    expect(charInferred.find(".buff-category-tabs").exists()).toBe(false)
+  })
+
+  it("guarantees transactional cancel with zero side effects and retains full draft on async save failure", async () => {
+    const save = vi.fn()
+      .mockRejectedValueOnce(new Error("网络繁忙，保存失败"))
+      .mockResolvedValueOnce(undefined)
+    const levelOptions = [10, 12].map(v => ({ label: `Lv.${v}`, value: v }))
+    const skillLevelControls = [
+      { id: "basic", label: "普通攻击", value: 10, options: levelOptions },
+      { id: "special", label: "特殊技", value: 10, options: levelOptions },
+    ]
+    const wrapper = mountModal({
+      scope: "character",
+      includeSkillsTab: true,
+      skillLevelControls,
+      selectedIds: [],
+      save,
+    })
+
+    // 1) 修改勾选与技能等级后点击取消：零副作用且重开回到原值
+    await openModal(wrapper)
+    await wrapper.get(".buff-row-toggle").trigger("click")
+    await wrapper.get('[data-testid="skill-level-preset-max"]').trigger("click")
+    await nextTick()
+    expect(wrapper.text()).toContain("有未保存修改")
+    await buttonByText(wrapper, "取消").trigger("click")
+    expect(save).not.toHaveBeenCalled()
+    expect(wrapper.emitted("update:show")?.at(-1)).toEqual([false])
+
+    // 2) 重开后恢复原始状态，再次修改并提交 -> 首次抛错保留草稿与错误横幅 -> 重试成功才关闭
+    await wrapper.setProps({ show: false })
+    await openModal(wrapper)
+    expect(wrapper.get(".buff-row").classes()).not.toContain("is-selected")
+    expect(wrapper.text()).toContain("应用前不会改动当前方案")
+
+    await wrapper.get(".buff-row-toggle").trigger("click")
+    await wrapper.get('[data-testid="skill-level-preset-max"]').trigger("click")
+    await nextTick()
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[role="alert"]').text()).toBe("网络繁忙，保存失败")
+    expect(wrapper.get(".buff-row").classes()).toContain("is-selected")
+    expect(wrapper.emitted("update:show")).toHaveLength(1) // 仍是上次取消时的记录，本次未关闭
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1]![0]).toMatchObject({
+      selectedBuffIds: ["agent:agent_a.corePassive"],
+      skillLevels: { basic: 12, special: 12 },
+    })
+    expect(wrapper.emitted("update:show")?.at(-1)).toEqual([false])
+  })
+
+  it("handles advanceNext relay cleanly for clean draft, failed save, and successful retry", async () => {
+    const save = vi.fn()
+    const advanceNext = vi.fn()
+    const wrapper = mountModal({
+      scope: "environment",
+      nextStepLabel: "去技能循环",
+      advanceNext,
+      save,
+    })
+
+    // 无改动点击接力：直接关闭并调用 advanceNext，不触发多余 save
+    await openFieldTab(wrapper)
+    const relayBtn = () => wrapper.get('[data-testid="buff-picker-advance-next"]')
+    expect(relayBtn().text()).toBe("去技能循环 →")
+    await relayBtn().trigger("click")
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+    expect(advanceNext).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted("update:show")?.at(-1)).toEqual([false])
+
+    // 有改动且保存失败：留在当前步、保留草稿、不调用 advanceNext
+    await wrapper.setProps({ show: false })
+    await openFieldTab(wrapper)
+    await envOptionByText(wrapper, "极锋").trigger("click")
+    await nextTick()
+    expect(relayBtn().text()).toBe("保存并去技能循环 →")
+
+    save.mockRejectedValueOnce(new Error("持久化异常"))
+    await relayBtn().trigger("click")
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(advanceNext).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[role="alert"]').text()).toBe("持久化异常")
+    expect(wrapper.find('[data-testid="env-pinned-selection"]').text()).toContain("极锋")
+
+    // 重试成功后保存关闭并调用 advanceNext
+    save.mockResolvedValueOnce(undefined)
+    await relayBtn().trigger("click")
+    await flushPromises()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(advanceNext).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1]![0].selectedBuffIds).toContain("field.critical_assault.v3_2.p2.jifeng")
+  })
+
+  it("preserves decimal precision for percentage coverage roundtrip (12.5% <-> 0.125 and 0% <-> 0) across scopes", async () => {
+    // 1) 角色作用域 12.5% -> 0.125 -> 重开显示 12.5 -> 改 0% -> 0 -> 重开显示 0
+    const charWrapper = mountModal({
+      scope: "character",
+      selectedIds: ["agent:agent_a.corePassive"],
+      runtimeInputs: {
+        "agent:agent_a.corePassive": { effects: { atk: { coverage: 0.125 } } },
+      },
+    })
+    await openModal(charWrapper)
+    const charCov = () => charWrapper.get(".rule-coverage-control input")
+    expect((charCov().element as HTMLInputElement).value).toBe("12.5")
+    await charCov().setValue("0")
+    await buttonByText(charWrapper, "应用选择").trigger("click")
+    const charZero = charWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(charZero.runtimeInputs["agent:agent_a.corePassive"].effects.atk.coverage).toBe(0)
+
+    await charWrapper.setProps({ show: false, runtimeInputs: charZero.runtimeInputs })
+    await openModal(charWrapper)
+    expect((charCov().element as HTMLInputElement).value).toBe("0")
+    await charCov().setValue("12.5")
+    await buttonByText(charWrapper, "应用选择").trigger("click")
+    const charDecimal = charWrapper.emitted("apply")?.[1]?.[0] as any
+    expect(charDecimal.runtimeInputs["agent:agent_a.corePassive"].effects.atk.coverage).toBe(0.125)
+
+    // 2) 环境作用域 12.5% <-> 0.125 与 0% <-> 0
+    const cuixinId = "field.critical_assault.v3_1.p1.cuixin"
+    const cuixinBuffs = fieldBuffs.filter(buff => buff.id === cuixinId)
+    const envWrapper = mountModal({
+      scope: "environment",
+      buffs: cuixinBuffs,
+      selectedIds: [cuixinId],
+      runtimeInputs: {
+        [cuixinId]: { effects: { "field-critical-cuixin": { enabled: true, coverage: 0.125 } } },
+      },
+    })
+    await openFieldTab(envWrapper)
+    const envCov = envWrapper.get(".rule-coverage-control input")
+    expect((envCov.element as HTMLInputElement).value).toBe("12.5")
+    await envCov.setValue("0")
+    await buttonByText(envWrapper, "应用选择").trigger("click")
+    const envPayload = envWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(envPayload.runtimeInputs[cuixinId].effects["field-critical-cuixin"].coverage).toBe(0)
+  })
+
+  it("syncs Escape close-on-esc priority cleanly with active overlays inside TeamBuffModalPanel", async () => {
+    const wrapper = mountModal({
+      scope: "team",
+      meta: cinemaTeammateMeta(),
+      buffPickerState: teammateSlotState("slot_a"),
+    })
+    await openTeammateTab(wrapper)
+
+    // 常态无浮层：允许 Esc 关闭弹窗
+    expect(wrapper.get('[role="dialog"]').attributes("data-close-on-esc")).toBe("true")
+
+    // 打开音擎下拉：阻塞外层 Esc，交由下拉优先处理
+    await wrapper.get('[data-testid="team-wengine-dropdown-trigger"]').trigger("click")
+    await nextTick()
+    expect(wrapper.get('[role="dialog"]').attributes("data-close-on-esc")).toBe("false")
+
+    // Esc 关闭音擎下拉后恢复外层 Esc
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }))
+    await nextTick()
+    expect(wrapper.find('[data-testid="team-wengine-dropdown-panel"]').exists()).toBe(false)
+    expect(wrapper.get('[role="dialog"]').attributes("data-close-on-esc")).toBe("true")
+
+    // 非空队点击「切换」进入换人态：阻塞外层 Esc，点击「返回增益」取消换人后恢复
+    await wrapper.get('[data-testid="team-switch-slot-0"]').trigger("click")
+    await nextTick()
+    expect(wrapper.get('[role="dialog"]').attributes("data-close-on-esc")).toBe("false")
+    await wrapper.get('[data-testid="teammate-picker-back"]').trigger("click")
+    await nextTick()
+    expect(wrapper.get('[role="dialog"]').attributes("data-close-on-esc")).toBe("true")
+  })
+
+  it("preserves decimal precision for team shared W-Engine and 4pc Drive Disc coverage roundtrips", async () => {
+    const covEngine = {
+      id: "precision_engine",
+      name: { zhCN: "精度音擎" },
+      specialty: "support",
+      modification: { minLevel: 1, maxLevel: 5, defaultLevel: 1 },
+      effect: {
+        teamBuff: {
+          scope: "inCombat",
+          effects: [{ id: "precision-engine-atk", type: "fixed", stat: "atkFlat", value: 120, coverage: { default: 1, min: 0, max: 1, step: 0.05 } }],
+        },
+      },
+    }
+    const teamDiscSet = {
+      id: "precision_disc",
+      name: { zhCN: "精度四件套" },
+      fourPiece: {
+        effectText: { zhCN: "四件套全队增伤" },
+        teamBuff: {
+          scope: "inCombat",
+          effects: [{ id: "precision-disc-dmg", type: "fixed", stat: "dmgBonus", value: 18, coverage: { default: 1, min: 0, max: 1, step: 0.05 } }],
+        },
+      },
+    }
+    const wEngineId = "wEngine:precision_engine.team"
+    const discId = "teammateDriveDisc4pc:precision_disc"
+    const wrapper = mountModal({
+      scope: "team",
+      meta: { ...meta, wEngines: [...meta.wEngines, covEngine] },
+      driveDiscSets: [teamDiscSet],
+      selectedIds: [wEngineId, discId],
+      addedBuffs: [{ id: wEngineId, sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel: 2 }],
+      runtimeInputs: {
+        [wEngineId]: { effects: { "precision-engine-atk": { coverage: 0.125 } } },
+        [discId]: { effects: { "precision-disc-dmg": { coverage: 0 } } },
+      },
+    })
+    await openTeammateTab(wrapper)
+
+    const wengineCov = wrapper.get(`[data-buff-id="${wEngineId}"] .rule-coverage-control input`)
+    const discCov = wrapper.get(`[data-buff-id="${discId}"] .rule-coverage-control input`)
+    expect((wengineCov.element as HTMLInputElement).value).toBe("12.5")
+    expect((discCov.element as HTMLInputElement).value).toBe("0")
+
+    await wengineCov.setValue("0")
+    await discCov.setValue("12.5")
+    await buttonByText(wrapper, "应用选择").trigger("click")
+
+    const payload = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(payload.runtimeInputs[wEngineId].effects["precision-engine-atk"].coverage).toBe(0)
+    expect(payload.runtimeInputs[discId].effects["precision-disc-dmg"].coverage).toBe(0.125)
+  })
+
+  it("blocks duplicate submissions and cancel while an async save is in flight", async () => {
+    let resolveSave!: () => void
+    const save = vi.fn(() => new Promise<void>(resolve => { resolveSave = resolve }))
+    const advanceNext = vi.fn()
+    const wrapper = mountModal({
+      scope: "character",
+      save,
+      nextStepLabel: "去配队",
+      advanceNext,
+    })
+    await openModal(wrapper)
+    await wrapper.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+
+    const applyBtn = buttonByText(wrapper, "应用选择")
+    const cancelBtn = buttonByText(wrapper, "取消")
+    const relayBtn = wrapper.get('[data-testid="buff-picker-advance-next"]')
+
+    await applyBtn.trigger("click")
+    await applyBtn.trigger("click")
+    await cancelBtn.trigger("click")
+    await relayBtn.trigger("click")
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(advanceNext).not.toHaveBeenCalled()
+    expect(wrapper.emitted("update:show")).toBeUndefined()
+
+    resolveSave()
+    await flushPromises()
+    expect(wrapper.emitted("update:show")).toEqual([[false]])
   })
 })
