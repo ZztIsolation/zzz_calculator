@@ -315,7 +315,7 @@ onMounted(() => {
   observeSetChipsWidth()
   void loadWorkbench(true)
 })
-watch(() => [accountStore.currentOwnerId, Number((accountStore as any).externalReloadVersion ?? 0)], () => loadWorkbench())
+watch(() => [accountStore.currentOwnerId, accountStore.externalReloadVersion], () => loadWorkbench())
 
 // 优化结果只在内存里，刷新或切换角色后会丢失；这里从本地恢复该角色上次的结果。
 // 恢复不到却仍停在“优化结果”时，回到“自选”并提示，避免显示一个空方案。
@@ -1355,55 +1355,8 @@ function saveCalculationConfig(config: any) {
 }
 
 async function saveCalculationAndTargetConfig(payload: { damageConfig: any, targetConfig?: any, detachBoss?: boolean }) {
+  await buildStore.applyCalculationAndTargetConfig(payload, selectedAgent.value, catalogStore.meta)
   luminescenceDraftPatch.value = null
-  if (typeof (buildStore as any).applyCalculationAndTargetConfig === "function") {
-    await (buildStore as any).applyCalculationAndTargetConfig(payload, selectedAgent.value, catalogStore.meta)
-    return
-  }
-  const previousState = {
-    damageConfig: JSON.parse(JSON.stringify(buildStore.damageConfig)),
-    targetConfig: JSON.parse(JSON.stringify(buildStore.targetConfig)),
-    selectedBuffIds: [...buildStore.selectedBuffIds],
-    addedBuffs: JSON.parse(JSON.stringify(buildStore.addedBuffs)),
-    runtimeInputs: JSON.parse(JSON.stringify(buildStore.runtimeInputs)),
-    manuallyUncheckedDefaultBuffIds: [...buildStore.manuallyUncheckedDefaultBuffIds],
-    skillLevels: JSON.parse(JSON.stringify(buildStore.skillLevels)),
-  }
-  const hasOwnPersist = Object.prototype.hasOwnProperty.call(buildStore, "persist")
-  const originalPersist = buildStore.persist
-  try {
-    ;(buildStore as any).persist = () => Promise.resolve()
-    try {
-      buildStore.setDamageConfig(payload.damageConfig, selectedAgent.value)
-      if (payload.detachBoss) {
-        buildStore.exitBossTargetToCustom(catalogStore.meta, payload.targetConfig)
-      } else if (payload.targetConfig && typeof payload.targetConfig === "object") {
-        if (activeLinkedBoss.value) {
-          buildStore.setTargetConfig({
-            ...buildStore.targetConfig,
-            stunMultiplierPercent: payload.targetConfig.stunMultiplierPercent,
-          })
-        } else {
-          buildStore.setTargetConfig(payload.targetConfig)
-        }
-      }
-    } finally {
-      if (hasOwnPersist) (buildStore as any).persist = originalPersist
-      else delete (buildStore as any).persist
-    }
-    await buildStore.persist()
-  } catch (error) {
-    buildStore.$patch(state => {
-      state.damageConfig = previousState.damageConfig
-      state.targetConfig = previousState.targetConfig
-      state.selectedBuffIds = previousState.selectedBuffIds
-      state.addedBuffs = previousState.addedBuffs
-      state.runtimeInputs = previousState.runtimeInputs
-      state.manuallyUncheckedDefaultBuffIds = previousState.manuallyUncheckedDefaultBuffIds
-      state.skillLevels = previousState.skillLevels
-    })
-    throw error
-  }
 }
 
 function openBossFromTargetModal() {
@@ -2256,10 +2209,10 @@ function formatPercentValue(value: any) {
             type="button"
             class="battle-row battle-row--clickable"
             :title="damageEventTooltipText"
-            :disabled="optimizerStore.isBusy"
+            :disabled="optimizerStore.isBusy || !selectedAgent"
             @pointerenter="prefetchModal(loadCalculationConfigModal)"
             @focus="prefetchModal(loadCalculationConfigModal)"
-            @click="showCalculationConfig = true"
+            @click="selectedAgent && (showCalculationConfig = true)"
           >
             <span class="battle-row-copy">
               <strong>{{ calculationModeLabel }}</strong>
@@ -2297,8 +2250,9 @@ function formatPercentValue(value: any) {
               size="tiny"
               secondary
               :type="bossCompactSummary.isBossLinked ? 'primary' : 'default'"
+              :disabled="!selectedAgent"
               data-testid="open-enemy-target-modal"
-              @click="showEnemyTargetModal = true"
+              @click="selectedAgent && (showEnemyTargetModal = true)"
             >{{ bossCompactSummary.isBossLinked ? '查看目标' : 'Boss 设置' }}</NButton>
           </div>
 
@@ -2306,10 +2260,10 @@ function formatPercentValue(value: any) {
             class="left-sec-btn workbench-action-button card-battle-cta"
             size="small"
             data-testid="open-calculation-config"
-            :disabled="optimizerStore.isBusy"
+            :disabled="optimizerStore.isBusy || !selectedAgent"
             @pointerenter="prefetchModal(loadCalculationConfigModal)"
             @focus="prefetchModal(loadCalculationConfigModal)"
-            @click="showCalculationConfig = true"
+            @click="selectedAgent && (showCalculationConfig = true)"
           >
             <template #icon><CheckSquare :size="15" /></template>
             <span>配置技能循环与目标</span>

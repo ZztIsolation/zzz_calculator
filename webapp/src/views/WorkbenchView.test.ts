@@ -248,8 +248,8 @@ describe("WorkbenchView optimizer progress", () => {
   it("keeps Step 4 compact without inline expansion and locks calculation inputs while optimizing", () => {
     expect(source).toContain('class="battle-row"')
     expect(source).not.toContain("calculation-event-summary-toggle")
-    expect(source).toMatch(/data-testid="open-calculation-config"[\s\S]*?:disabled="optimizerStore\.isBusy"[\s\S]*?@click="showCalculationConfig = true"/)
-    expect(source).toContain(':disabled="optimizerStore.isBusy"')
+    expect(source).toMatch(/data-testid="open-calculation-config"[\s\S]*?:disabled="optimizerStore\.isBusy \|\| !selectedAgent"[\s\S]*?@click="selectedAgent && \(showCalculationConfig = true\)"/)
+    expect(source).toContain(':disabled="optimizerStore.isBusy')
     expect(source).toContain("&& luminescenceParametersValid.value")
     expect(source).toContain("请先填写有效的队友初始攻击力和耀变伤害占比。")
   })
@@ -940,28 +940,36 @@ describe("WorkbenchView Track B runtime state guards", () => {
     const modal = wrapper.getComponent({ name: "CalculationConfigModal" })
     const saveHandler = modal.props("saveHandler") as (payload: any) => Promise<void>
 
-    // 1) 兜底分支：persist() 抛错时必须彻底回滚内存状态并向上抛错，不污染内存
-    const persistSpy = vi.spyOn(buildStore, "persist").mockRejectedValueOnce(new Error("持久化写入失败"))
+    // 1) 真实原子事务：底层存储写入抛错时必须彻底保持内存状态不被污染并向上抛错
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("持久化写入失败")
+    })
     await expect(saveHandler({
       damageConfig: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 555, count: 2, stunned: false }] },
       targetConfig: { presetId: "taichu-nightmare", defense: 476.4, stunMultiplierPercent: 200, resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 } },
       detachBoss: true,
     })).rejects.toThrow("持久化写入失败")
 
-    expect(persistSpy).toHaveBeenCalledTimes(1)
+    expect(setItemSpy).toHaveBeenCalledTimes(1)
+    setItemSpy.mockRestore()
     expect(buildStore.damageConfig).toEqual(beforeDamage)
     expect(buildStore.targetConfig).toEqual(beforeTarget)
     expect(buildStore.selectedBuffIds).toEqual(beforeSelectedBuffs)
     expect(buildStore.addedBuffs).toEqual(beforeAddedBuffs)
     expect(buildStore.manuallyUncheckedDefaultBuffIds).toEqual(beforeUnchecked)
 
-    // 2) 跨轨契约 ①：若 Track A 提供了 buildStore.applyCalculationAndTargetConfig，直接委托调用
-    const atomicSpy = vi.fn().mockResolvedValue(undefined)
-    ;(buildStore as any).applyCalculationAndTargetConfig = atomicSpy
-    const payload = { damageConfig: beforeDamage, targetConfig: beforeTarget, detachBoss: false }
+    // 2) 存储恢复正常后，委托 buildStore.applyCalculationAndTargetConfig 原子落盘并提交内存
+    const atomicSpy = vi.spyOn(buildStore, "applyCalculationAndTargetConfig")
+    const payload = {
+      damageConfig: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 555, count: 2, stunned: false }] },
+      targetConfig: { presetId: "taichu-nightmare", defense: 476.4, stunMultiplierPercent: 200, resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 } },
+      detachBoss: true,
+    }
     await saveHandler(payload)
     expect(atomicSpy).toHaveBeenCalledTimes(1)
     expect(atomicSpy).toHaveBeenCalledWith(payload, miyabi, catalogStore.meta)
+    expect(buildStore.selectedBuffIds).not.toContain(sampleBoss.id)
+    expect(buildStore.targetConfig.presetId).toBe("taichu-nightmare")
     wrapper.unmount()
   })
 

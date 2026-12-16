@@ -114,6 +114,12 @@ watch(() => props.show, (value, wasVisible) => {
   }
 }, { immediate: true })
 
+watch([() => props.agent?.id, () => props.cinemaLevel, () => props.damageConfig], ([nextId], [prevId]) => {
+  if (props.show && nextId && (nextId !== prevId || !state.hasDraftChanges.value) && !state.hasDraftChanges.value) {
+    state.resetDraftOnOpen()
+  }
+})
+
 onBeforeUnmount(() => {
   teardownLayoutObservers()
 })
