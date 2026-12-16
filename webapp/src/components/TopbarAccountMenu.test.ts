@@ -18,8 +18,7 @@ const accountFixture = vi.hoisted(() => ({
   ] as Array<{ id: string; label: string; driveDiscCount?: number }>,
   load: vi.fn(async () => {}),
   ensureLoaded: vi.fn(async () => {}),
-  switchTo: vi.fn(async (id: string, hooks?: { beforeSwitch?: () => Promise<void> | void; onSwitchFailed?: () => void }) => {
-    await hooks?.beforeSwitch?.()
+  switchTo: vi.fn(async (id: string) => {
     accountFixture.currentOwnerId = id
     const found = accountFixture.owners.find(o => o.id === id)
     accountFixture.currentOwnerLabel = found?.label ?? null
@@ -28,16 +27,6 @@ const accountFixture = vi.hoisted(() => ({
     const id = `created-${accountFixture.owners.length + 1}`
     accountFixture.owners.push({ id, label, driveDiscCount: 0 })
   }),
-}))
-
-const buildFixture = vi.hoisted(() => ({
-  prepareForAccountSwitch: vi.fn(async () => {}),
-  resumeAfterFailedAccountSwitch: vi.fn(),
-}))
-
-const optimizerFixture = vi.hoisted(() => ({
-  isBusy: false,
-  cancel: vi.fn(),
 }))
 
 const inventoryFixture = vi.hoisted(() => ({
@@ -58,14 +47,6 @@ vi.mock("vue-router", () => ({
 
 vi.mock("@/stores/account", () => ({
   useAccountStore: () => accountFixture,
-}))
-
-vi.mock("@/stores/build", () => ({
-  useBuildStore: () => buildFixture,
-}))
-
-vi.mock("@/stores/optimizer", () => ({
-  useOptimizerStore: () => optimizerFixture,
 }))
 
 vi.mock("@/stores/inventory", () => ({
@@ -125,10 +106,6 @@ describe("TopbarAccountMenu", () => {
     accountFixture.ensureLoaded.mockClear()
     accountFixture.switchTo.mockClear()
     accountFixture.create.mockClear()
-    buildFixture.prepareForAccountSwitch.mockClear()
-    buildFixture.resumeAfterFailedAccountSwitch.mockClear()
-    optimizerFixture.isBusy = false
-    optimizerFixture.cancel.mockClear()
     inventoryFixture.scanIsActive = false
     inventoryFixture.scanPreparing = false
     inventoryFixture.scanStatus = "idle"
@@ -137,8 +114,7 @@ describe("TopbarAccountMenu", () => {
     packetCaptureFixture.status = "idle"
   })
 
-  it("renders account list with disc counts, highlights current account, and switches safely", async () => {
-    optimizerFixture.isBusy = true
+  it("renders account list with disc counts, highlights current account, and switches via accountStore", async () => {
     const wrapper = mountMenu()
 
     await wrapper.get('[data-testid="topbar-account-trigger"]').trigger("click")
@@ -151,12 +127,7 @@ describe("TopbarAccountMenu", () => {
 
     await wrapper.get('[data-testid="topbar-account-option-alt"]').trigger("click")
     await vi.waitFor(() => expect(wrapper.find('[data-testid="topbar-account-menu"]').exists()).toBe(false))
-    expect(optimizerFixture.cancel).toHaveBeenCalledOnce()
-    expect(accountFixture.switchTo).toHaveBeenCalledWith("alt", expect.objectContaining({
-      beforeSwitch: expect.any(Function),
-      onSwitchFailed: expect.any(Function),
-    }))
-    expect(buildFixture.prepareForAccountSwitch).toHaveBeenCalledOnce()
+    expect(accountFixture.switchTo).toHaveBeenCalledWith("alt")
     wrapper.unmount()
   })
 
@@ -172,7 +143,7 @@ describe("TopbarAccountMenu", () => {
 
     await vi.waitFor(() => expect(accountFixture.create).toHaveBeenCalledWith("亚服小号"))
     await vi.waitFor(() => expect(wrapper.find('[data-testid="create-account-modal"]').exists()).toBe(false))
-    expect(accountFixture.switchTo).toHaveBeenCalledWith("created-3", expect.any(Object))
+    expect(accountFixture.switchTo).toHaveBeenCalledWith("created-3")
     wrapper.unmount()
   })
 

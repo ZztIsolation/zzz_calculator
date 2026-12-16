@@ -74,6 +74,12 @@ const modalWidthStyle = computed(() => {
   if (isEnvScoped.value) return "width: min(1220px, calc(100vw - 24px)); max-width: 1220px"
   return "width: min(1440px, calc(100vw - 24px)); max-width: 1440px"
 })
+
+function handleModalAfterEnter() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("resize"))
+  }
+}
 </script>
 
 <template>
@@ -92,6 +98,7 @@ const modalWidthStyle = computed(() => {
       'buff-picker-modal--env': isEnvScoped,
     }"
     :style="modalWidthStyle"
+    @after-enter="handleModalAfterEnter"
     @update:show="emit('update:show', $event)"
   >
     <CharacterBuffModalPanel

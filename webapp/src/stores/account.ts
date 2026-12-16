@@ -1,4 +1,4 @@
-import { defineStore } from "pinia"
+import { defineStore, getActivePinia } from "pinia"
 import { deleteAccount as planDeleteInventoryAccount } from "@core/inventory-model.js"
 import { buildDriveDiscImportTransactionPlan } from "@core/drive-disc-import/transaction-plan.js"
 import {
@@ -161,18 +161,21 @@ export const useAccountStore = defineStore("account", {
         broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
-    async switchTo(id: string, hooks?: { beforeSwitch?: () => Promise<void>; onSwitchFailed?: () => void }) {
+    async switchTo(id: string) {
       return mutateAccount(this, "switch", async () => {
+        const pinia = getActivePinia() as any
+        const mountedOptimizer = pinia?._s?.get?.("optimizer") ?? null
+        if (mountedOptimizer?.isBusy) {
+          mountedOptimizer.cancel()
+        }
+        const mountedBuild = pinia?._s?.get?.("build") ?? null
+        const releaseBuildPause = await mountedBuild?.suspendPersistence?.()
         try {
-          if (hooks?.beforeSwitch) {
-            await hooks.beforeSwitch()
-          }
           await recoverPendingEnkaImport(id)
           const next = applyAccountSummary(this, await switchAccount(id))
           broadcastAppDataSync("account-switched", String(next?.currentOwnerId ?? id))
-        } catch (error) {
-          hooks?.onSwitchFailed?.()
-          throw error
+        } finally {
+          releaseBuildPause?.()
         }
       })
     },

@@ -7,8 +7,12 @@ for (const width of [320, 360, 390]) {
   test(`all six navigation entries remain reachable and aligned at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 })
     await page.route("**/api/app-config", async route => {
-      const response = await route.fetch()
-      await route.fulfill({ response, json: { ...await response.json(), maintenanceEnabled: true, enkaImportEnabled: true } })
+      try {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json(), maintenanceEnabled: true, enkaImportEnabled: true } })
+      } catch (error) {
+        if (!/disposed|closed|Target page/i.test(String(error))) throw error
+      }
     })
     await page.goto("/")
     await expectNavigationReachable(page)

@@ -42,6 +42,13 @@ vi.mock("@runtime/local-store.js", () => ({
     currentOwnerId: memory.store.currentOwnerId,
     owners: clone(memory.store.owners),
   })),
+  switchAccount: vi.fn(async (id: string) => {
+    memory.store.currentOwnerId = id
+    return {
+      currentOwnerId: id,
+      owners: clone(memory.store.owners),
+    }
+  }),
   clearUserDriveDiscStore: vi.fn(),
   deleteDriveDiscLoadout: vi.fn(),
   deleteUserDriveDisc: vi.fn(),
@@ -856,13 +863,10 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.previewAccountSwitchedBlocked).toBe(false)
     expect(switchSpy).not.toHaveBeenCalled()
 
-    // Confirming switches active account to "alt" with safe switch hooks and commits the snapshot there
+    // Confirming switches active account to "alt" and commits the snapshot there
     const committed = await captureStore.confirmPreviewImport()
     expect(committed).toBeTruthy()
-    expect(switchSpy).toHaveBeenCalledWith("alt", expect.objectContaining({
-      beforeSwitch: expect.any(Function),
-      onSwitchFailed: expect.any(Function),
-    }))
+    expect(switchSpy).toHaveBeenCalledWith("alt")
     expect(captureStore.status).toBe("done")
     expect(memory.store.currentOwnerId).toBe("alt")
     expect(memory.store.driveDiscs.filter((disc: any) => disc.ownerId === "alt")).toHaveLength(1)
@@ -1345,30 +1349,20 @@ describe("usePacketCaptureStore", () => {
     buildStore.initialize(mockCatalog, mockCatalog, { ownerId: "default" })
 
     const initSpy = vi.spyOn(buildStore, "initialize")
-    const prepareSpy = vi.spyOn(buildStore, "prepareForAccountSwitch")
+    const suspendSpy = vi.spyOn(buildStore, "suspendPersistence")
     const cancelSpy = vi.spyOn(optimizerStore, "cancel")
     optimizerStore.$patch({ status: "running" })
 
-    const switchSpy = vi.spyOn(accountStore, "switchTo").mockImplementation(async (id: string, hooks?: any) => {
-      await hooks?.beforeSwitch?.()
-      memory.store.currentOwnerId = id
-      localStorage.setItem("zzz-calculator.currentAccount.v1", id)
-      accountStore.$patch({
-        summary: { currentOwnerId: id, owners: clone(memory.store.owners) },
-      })
-      // Simulate WorkbenchView waking up right after account switch and attempting buildStore.persist()
-      buildStore.agentLevel = 55
-      await buildStore.persist()
-    })
-
-    // 1. startCapture with ownerId uses safe switch hooks and cancels running optimizer
+    // 1. startCapture with ownerId delegates to accountStore.switchTo, cancelling optimizer & suspending buildStore
     await captureStore.startCapture({ mode: "once", ownerId: "alt" })
-    expect(cancelSpy).toHaveBeenCalled()
-    expect(prepareSpy).toHaveBeenCalled()
-    expect(switchSpy).toHaveBeenCalledWith("alt", expect.objectContaining({
-      beforeSwitch: expect.any(Function),
-      onSwitchFailed: expect.any(Function),
-    }))
+    expect(cancelSpy).toHaveBeenCalledOnce()
+    expect(suspendSpy).toHaveBeenCalledOnce()
+    expect(accountStore.currentOwnerId).toBe("alt")
+
+    // Concurrent old-context autosave before WorkbenchView re-initializes is suppressed without setting conflict
+    buildStore.agentLevel = 55
+    await buildStore.persist()
+    expect(buildStore.externalSyncConflict).toBe("")
 
     // 2. Preview switch-confirm to "default" must suppress concurrent buildStore.persist() until commit succeeds
     await captureStore.handleCaptureSnapshot({

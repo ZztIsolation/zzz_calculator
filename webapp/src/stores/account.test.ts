@@ -209,7 +209,7 @@ describe("account store transactions", () => {
     expect(accountStore.currentOwnerId).toBe("default")
   })
 
-  it("supports readFreshSummaryReadOnly without mutating shared selection keys and invokes switch hooks", async () => {
+  it("supports readFreshSummaryReadOnly without mutating shared selection keys and switches cleanly", async () => {
     const accountStore = useAccountStore()
     await accountStore.ensureLoaded()
     runtimeMocks.setCurrentAccountId.mockClear()
@@ -218,12 +218,7 @@ describe("account store transactions", () => {
     expect(fresh.currentOwnerId).toBe("default")
     expect(runtimeMocks.setCurrentAccountId).not.toHaveBeenCalled()
 
-    const events: string[] = []
-    await accountStore.switchTo("alt", {
-      beforeSwitch: () => { events.push("before") },
-      onSwitchFailed: () => { events.push("failed") },
-    })
-    expect(events).toEqual(["before"])
+    await accountStore.switchTo("alt")
     expect(accountStore.currentOwnerId).toBe("alt")
   })
 })

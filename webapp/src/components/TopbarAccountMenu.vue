@@ -118,35 +118,10 @@ onBeforeUnmount(() => {
 async function retryLoad() {
   menuError.value = ""
   try {
-    if (typeof accountStore.load === "function") {
-      await accountStore.load()
-    } else if (typeof accountStore.ensureLoaded === "function") {
-      await accountStore.ensureLoaded({ force: true })
-    }
+    await (accountStore.load?.() ?? accountStore.ensureLoaded?.({ force: true }))
   } catch {
     // Store error state renders inside the popover.
   }
-}
-
-async function performSafeSwitch(ownerId: string) {
-  let build: any = null
-  if (getActivePinia()) {
-    const [{ useBuildStore }, { useOptimizerStore }] = await Promise.all([
-      import("@/stores/build"),
-      import("@/stores/optimizer"),
-    ])
-    const optimizer = useOptimizerStore()
-    if (optimizer?.isBusy) {
-      optimizer.cancel()
-    }
-    build = useBuildStore()
-  }
-  await accountStore.switchTo(ownerId, {
-    beforeSwitch: async () => {
-      await build?.prepareForAccountSwitch()
-    },
-    onSwitchFailed: () => build?.resumeAfterFailedAccountSwitch(),
-  })
 }
 
 async function handleSwitch(ownerId: string) {
@@ -157,7 +132,7 @@ async function handleSwitch(ownerId: string) {
   if (switchLockedByTask.value || accountStore.operation) return
   menuError.value = ""
   try {
-    await performSafeSwitch(ownerId)
+    await accountStore.switchTo(ownerId)
     closeMenu()
   } catch (error) {
     menuError.value = error instanceof Error ? error.message : String(error)
@@ -206,7 +181,7 @@ async function saveCreateAccount() {
     }
     if (createdId && createdId !== accountStore.currentOwnerId && !switchLockedByTask.value) {
       try {
-        await performSafeSwitch(createdId)
+        await accountStore.switchTo(createdId)
       } catch (error) {
         showCreateModal.value = false
         const detail = error instanceof Error ? error.message : String(error)

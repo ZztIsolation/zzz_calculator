@@ -260,7 +260,7 @@ describe("AccountsView", () => {
     const secondBtn = wrapper.get('[data-testid="account-card-second"] [data-testid="account-action-switch"]')
     const thirdBtn = wrapper.get('[data-testid="account-card-third"] [data-testid="account-action-switch"]')
     await secondBtn.trigger("click")
-    await vi.waitFor(() => expect(mocks.accountStore.switchTo).toHaveBeenCalledWith("second", expect.any(Object)))
+    await vi.waitFor(() => expect(mocks.accountStore.switchTo).toHaveBeenCalledWith("second"))
     await wrapper.vm.$nextTick()
 
     expect(secondBtn.attributes("data-loading")).toBe("true")

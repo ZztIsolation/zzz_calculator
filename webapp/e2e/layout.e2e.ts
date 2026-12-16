@@ -723,16 +723,20 @@ test("inventory filter chips keep long queries inside the page at narrow width",
 
 test("packet-capture dual-mode UI and GameImportModal stay free of overflow across viewports and themes", async ({ page }) => {
   await page.route("**/api/app-config", async route => {
-    const response = await route.fetch()
-    const payload = await response.json()
-    await route.fulfill({
-      response,
-      json: {
-        ...payload,
-        enkaImportEnabled: true,
-        packetCaptureUiEnabled: true,
-      },
-    })
+    try {
+      const response = await route.fetch()
+      const payload = await response.json()
+      await route.fulfill({
+        response,
+        json: {
+          ...payload,
+          enkaImportEnabled: true,
+          packetCaptureUiEnabled: true,
+        },
+      })
+    } catch (error) {
+      if (!/disposed|closed|Target page/i.test(String(error))) throw error
+    }
   })
 
   await page.goto("/discs")

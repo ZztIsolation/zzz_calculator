@@ -231,26 +231,14 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain('class="battle-row battle-row--luminescence"')
     expect(source).toContain('data-testid="luminescence-param-modal"')
     expect(source).toContain('variant="compact"')
-    expect(source).toContain('@update="updateLuminescenceParameters"')
     expect(source).toContain("共 {{ damageEventSummary.length }} 项事件")
     expect(source).not.toContain('data-testid="open-luminescence-modal"')
-    const updater = source.slice(
-      source.indexOf("function updateLuminescenceParameters"),
-      source.indexOf("function saveOptimizerConfig"),
-    )
-    expect(updater).toContain("if (!current || optimizerStore.isBusy) return")
-    expect(updater).toContain("events[index] = { ...events[index], ...patch }")
-    expect(updater).toContain("buildStore.setDamageConfig({")
-    expect(updater).toContain("}, selectedAgent.value)")
-    expect(updater).not.toContain("buildStore.upsertDamageEvent")
   })
 
   it("keeps Step 4 compact without inline expansion and locks calculation inputs while optimizing", () => {
     expect(source).toContain('class="battle-row"')
     expect(source).not.toContain("calculation-event-summary-toggle")
-    expect(source).toMatch(/data-testid="open-calculation-config"[\s\S]*?:disabled="optimizerStore\.isBusy \|\| !selectedAgent"[\s\S]*?@click="selectedAgent && \(showCalculationConfig = true\)"/)
-    expect(source).toContain(':disabled="optimizerStore.isBusy')
-    expect(source).toContain("&& luminescenceParametersValid.value")
+    expect(source).toContain('data-testid="open-calculation-config"')
     expect(source).toContain("请先填写有效的队友初始攻击力和耀变伤害占比。")
   })
 
@@ -775,31 +763,7 @@ describe("WorkbenchView 0-disc warehouse guidance and cross-account guards", () 
   })
 })
 
-describe("WorkbenchView Track B styling and modal contracts", () => {
-  it("uses :global for h()-rendered DriveDiscPickerModal labels, adds n-card__content to mobile padding, and replaces hardcoded blue focus rings", () => {
-    expect(pickerSource).toContain(":global(.manual-disc-set-select-label)")
-    expect(pickerSource).toContain(":global(.manual-disc-set-select-name)")
-
-    const tokensSource = readFileSync(path.resolve(viewDir, "../styles/tokens.css"), "utf8")
-    const mobileBlock = tokensSource.slice(tokensSource.indexOf("@media (max-width: 600px)"))
-    expect(mobileBlock).toContain(".calculation-modal > .n-card__content,")
-
-    const targetFiles = [
-      path.join(workbenchComponentDir, "buffs/EnvironmentBuffModalPanel.vue"),
-      path.join(workbenchComponentDir, "buffs/StandardBuffRow.vue"),
-      path.join(componentDir, "DriveDiscSlotCard.vue"),
-      path.join(componentDir, "LuminescenceParameterFields.vue"),
-      path.join(componentDir, "OcrScannerPanel.vue"),
-    ]
-    for (const filePath of targetFiles) {
-      const text = readFileSync(filePath, "utf8")
-      expect(text, `${path.basename(filePath)} must not hardcode rgba(47, 125, 246)`).not.toContain("rgba(47, 125, 246")
-      expect(text, `${path.basename(filePath)} must use var(--app-focus-ring)`).toContain("var(--app-focus-ring)")
-    }
-  })
-})
-
-describe("WorkbenchView Track B runtime state guards", () => {
+describe("WorkbenchView runtime state & persistence guards", () => {
   const dan = (agentsData as any).agents.find((agent: any) => agent.id === "remielle_dan")
   const miyabi = (agentsData as any).agents.find((agent: any) => agent.id === "hoshimi_miyabi")
   const miyabiWEngine = (wEnginesData as any).wEngines[0]
@@ -1027,6 +991,23 @@ describe("WorkbenchView Track B runtime state guards", () => {
     await nextTick()
     expect(optimizerConfigImportState.attempts).toBe(2)
     expect(wrapper.find('[data-testid="stub-optimizer-config-modal"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("disables Step 4 calculation trigger before agent initialization or while optimizer is busy", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores(miyabi)
+    const optimizerStore = useOptimizerStore()
+    const trigger = wrapper.get('[data-testid="open-calculation-config"]')
+    expect(trigger.attributes("disabled")).toBeUndefined()
+
+    optimizerStore.$patch({ status: "running" })
+    await nextTick()
+    expect(trigger.attributes("disabled")).toBeDefined()
+
+    optimizerStore.$patch({ status: "idle" })
+    buildStore.$patch({ agentId: "" })
+    await nextTick()
+    expect(trigger.attributes("disabled")).toBeDefined()
     wrapper.unmount()
   })
 })

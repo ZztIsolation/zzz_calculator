@@ -7,12 +7,16 @@ test.beforeEach(async ({ page }, testInfo) => {
   const recoveryViewport = testInfo.title.startsWith("startup recovery") && testInfo.project.name === "mobile-390"
   test.skip(testInfo.project.name !== "desktop-1366" && !recoveryViewport, "Loopback simulations run on desktop; startup recovery also covers the mobile drawer.")
   await page.route("**/api/app-config", async route => {
-    const response = await route.fetch()
-    const payload = await response.json()
-    await route.fulfill({
-      response,
-      json: { ...payload, packetCaptureUiEnabled: false },
-    })
+    try {
+      const response = await route.fetch()
+      const payload = await response.json()
+      await route.fulfill({
+        response,
+        json: { ...payload, packetCaptureUiEnabled: false },
+      })
+    } catch (error) {
+      if (!/disposed|closed|Target page/i.test(String(error))) throw error
+    }
   })
 })
 

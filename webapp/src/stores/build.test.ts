@@ -2627,7 +2627,7 @@ describe("build store", () => {
     }
   })
 
-  it("drains already-queued old-account saves during prepareForAccountSwitch and auto-expires pausedForSwitch after 15s", async () => {
+  it("drains already-queued old-account saves during suspendPersistence and suppresses old-account autosaves until re-initialized", async () => {
     const meta = buffPickerMeta()
     localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
     const store = useBuildStore()
@@ -2659,36 +2659,31 @@ describe("build store", () => {
       const queuedSave = store.persist()
       await lockEnteredPromise
 
-      // Start preparing for account switch while queuedSave is still waiting in buildPersistQueue
-      const preparePromise = store.prepareForAccountSwitch()
+      // Acquire persistence pause while queuedSave is still waiting in buildPersistQueue
+      const suspendPromise = store.suspendPersistence()
 
-      // New autosave during drain is suppressed and must not enqueue
+      // New autosave during drain/pause is suppressed and must not enqueue
       store.agentLevel = 40
       await store.persist()
 
       // Release the lock: already-queued save (agentLevel=55) MUST flush cleanly without being killed!
       releaseLock()
       await queuedSave
-      await preparePromise
+      const releasePause = await suspendPromise
 
       expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(55)
       expect(store.externalSyncConflict).toBe("")
 
-      // Immediately after prepareForAccountSwitch, pausedForSwitch blocks new persist calls
+      // While pause lease is held, new persist calls remain suppressed
       store.agentLevel = 42
       await store.persist()
       expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(55)
 
-      // After >15s without initialize/resume, pausedForSwitch auto-expires so persist() is never bricked
-      const realNow = Date.now()
-      const nowSpy = vi.spyOn(Date, "now").mockReturnValue(realNow + 16_000)
-      try {
-        store.agentLevel = 58
-        await store.persist()
-        expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(58)
-      } finally {
-        nowSpy.mockRestore()
-      }
+      // Once the scoped lease is released in finally, normal persistence resumes immediately
+      releasePause()
+      store.agentLevel = 58
+      await store.persist()
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(58)
     } finally {
       if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
       else delete (navigator as any).locks
@@ -2873,14 +2868,18 @@ describe("build store", () => {
     void originalSetItem
   })
 
-  it("calls onSwitchFailed when beforeSwitch rejects and increments externalReloadVersion via notifyExternalReload", async () => {
+  it("releases buildStore persistence pause automatically when accountStore.switchTo fails and increments externalReloadVersion", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const buildStore = useBuildStore()
+    buildStore.initialize({}, meta)
     const accountStore = useAccountStore()
-    const onSwitchFailed = vi.fn()
-    await expect(accountStore.switchTo("alt", {
-      beforeSwitch: async () => { throw new Error("drain-failed") },
-      onSwitchFailed,
-    })).rejects.toThrow("drain-failed")
-    expect(onSwitchFailed).toHaveBeenCalledOnce()
+
+    await expect(accountStore.switchTo("nonexistent-owner")).rejects.toThrow()
+
+    buildStore.agentLevel = 57
+    await buildStore.persist()
+    expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(57)
 
     expect(accountStore.externalReloadVersion).toBe(0)
     accountStore.notifyExternalReload()

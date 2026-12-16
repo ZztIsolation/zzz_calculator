@@ -475,30 +475,6 @@ function clearSavedPreferences() {
   }
 }
 
-async function performSafeAccountSwitch(
-  accountStore: ReturnType<typeof useAccountStore>,
-  ownerId: string,
-) {
-  let build: any = null
-  if (getActivePinia()) {
-    const [{ useBuildStore }, { useOptimizerStore }] = await Promise.all([
-      import("@/stores/build"),
-      import("@/stores/optimizer"),
-    ])
-    const optimizer = useOptimizerStore()
-    if (optimizer?.isBusy) {
-      optimizer.cancel()
-    }
-    build = useBuildStore()
-  }
-  await accountStore.switchTo(ownerId, {
-    beforeSwitch: async () => {
-      await build?.prepareForAccountSwitch()
-    },
-    onSwitchFailed: () => build?.resumeAfterFailedAccountSwitch(),
-  })
-}
-
 export const usePacketCaptureStore = defineStore("packet-capture", {
   state: () => {
     const prefs = loadSavedPreferences()
@@ -1300,7 +1276,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           return false
         }
         try {
-          await performSafeAccountSwitch(accountStore, requestedOwnerId)
+          await accountStore.switchTo(requestedOwnerId)
         } catch (error) {
           this.applyCaptureFailure({
             code: "CURRENT_OWNER_MISMATCH",
@@ -1991,12 +1967,9 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.statusMessage = needsOwnerSwitch ? "正在切换目标账号并保存到本地…" : "正在保存到本地账号…"
       const pinia = getActivePinia() as any
       const mountedBuildStore = pinia?._s?.get?.("build") ?? null
-      let importGuardAcquired = false
+      let releaseBuildPause: (() => void) | undefined
       try {
-        if (mountedBuildStore?.beginImportPersistenceGuard) {
-          await mountedBuildStore.beginImportPersistenceGuard()
-          importGuardAcquired = true
-        }
+        releaseBuildPause = await mountedBuildStore?.suspendPersistence?.()
         if (needsOwnerSwitch) {
           const targetExists = (accountStore.owners ?? []).length === 0
             || accountStore.owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
@@ -2006,7 +1979,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               { code: "TARGET_OWNER_MISSING" },
             )
           }
-          await performSafeAccountSwitch(accountStore, this.targetOwnerId)
+          await accountStore.switchTo(this.targetOwnerId)
           if (this.pendingSnapshot) {
             const catalogStore = useCatalogStore()
             if (!catalogStore.catalog) {
@@ -2070,10 +2043,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.pendingIntegrity = null
         this.targetOwnerManuallySelected = false
 
-        if (importGuardAcquired) {
-          mountedBuildStore?.endImportPersistenceGuard?.()
-          importGuardAcquired = false
-        }
+        releaseBuildPause?.()
+        releaseBuildPause = undefined
         if (!isNoopOrIdempotent) {
           broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
         }
@@ -2094,9 +2065,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         }, { phase: "import", code: "capture_import_failed" })
         return null
       } finally {
-        if (importGuardAcquired) {
-          mountedBuildStore?.endImportPersistenceGuard?.()
-        }
+        releaseBuildPause?.()
       }
     },
     discardPreview() {

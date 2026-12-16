@@ -171,24 +171,7 @@ async function switchAccount(id: string) {
   pageFeedback.value = ""
   switchingOwnerId.value = id
   try {
-    let build: any = null
-    if (getActivePinia()) {
-      const [{ useBuildStore }, { useOptimizerStore }] = await Promise.all([
-        import("@/stores/build"),
-        import("@/stores/optimizer"),
-      ])
-      const optimizer = useOptimizerStore()
-      if (optimizer?.isBusy) {
-        optimizer.cancel()
-      }
-      build = useBuildStore()
-    }
-    await accountStore.switchTo(id, {
-      beforeSwitch: async () => {
-        await build?.prepareForAccountSwitch()
-      },
-      onSwitchFailed: () => build?.resumeAfterFailedAccountSwitch(),
-    })
+    await accountStore.switchTo(id)
   } catch {
     // Render the shared error from accountStore.operationError.
   } finally {

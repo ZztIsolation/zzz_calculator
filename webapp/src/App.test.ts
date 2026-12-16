@@ -282,10 +282,7 @@ describe("App topbar account switcher", () => {
     expect(wrapper.find('[data-testid="topbar-account-menu"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="topbar-account-option-alt-owner-id"]').trigger("click")
-    expect(accountFixture.switchTo).toHaveBeenCalledWith("alt-owner-id", expect.objectContaining({
-      beforeSwitch: expect.any(Function),
-      onSwitchFailed: expect.any(Function),
-    }))
+    expect(accountFixture.switchTo).toHaveBeenCalledWith("alt-owner-id")
     wrapper.unmount()
   })
 })

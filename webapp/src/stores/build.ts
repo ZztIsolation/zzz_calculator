@@ -1,5 +1,5 @@
 import { cleanStoredReactiveEvent } from "@core/anomalySettlement.js"
-import { defineStore } from "pinia"
+import { defineStore, getActivePinia } from "pinia"
 import { ref, watch, type Ref } from "vue"
 import { sharedExternalSyncConflict } from "@runtime/cross-tab-sync"
 import {
@@ -64,18 +64,11 @@ const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
 
-const SWITCH_PAUSE_TIMEOUT_MS = 15_000
-const IMPORT_GUARD_TIMEOUT_MS = 30_000
-
 type BuildPersistenceContext = {
   loadedOwnerId: Ref<string>
   externalSyncConflict: Ref<string>
   blocked: boolean
-  drainingForSwitchCount: number
-  pausedForSwitch: boolean
-  pausedAt: number
-  importGuardCount: number
-  importGuardedAt: number
+  pauseDepth: number
   generation: number
   baselines: Map<string, { build: string; legacy: string }>
 }
@@ -93,11 +86,7 @@ function contextForStore(store: object): BuildPersistenceContext {
       loadedOwnerId: ref(""),
       externalSyncConflict: conflictRef,
       blocked: false,
-      drainingForSwitchCount: 0,
-      pausedForSwitch: false,
-      pausedAt: 0,
-      importGuardCount: 0,
-      importGuardedAt: 0,
+      pauseDepth: 0,
       generation: 0,
       baselines: new Map(),
     }
@@ -106,28 +95,11 @@ function contextForStore(store: object): BuildPersistenceContext {
   return ctx
 }
 
-function isDrainingForSwitch(ctx?: BuildPersistenceContext): boolean {
-  return Boolean(ctx && ctx.drainingForSwitchCount > 0)
-}
-
-function isPausedForSwitchActive(ctx?: BuildPersistenceContext): boolean {
-  if (!ctx?.pausedForSwitch) return false
-  if (ctx.pausedAt > 0 && Date.now() - ctx.pausedAt > SWITCH_PAUSE_TIMEOUT_MS) {
-    ctx.pausedForSwitch = false
-    ctx.pausedAt = 0
-    return false
-  }
-  return true
-}
-
-function isImportGuardActive(ctx?: BuildPersistenceContext): boolean {
-  if (!ctx || ctx.importGuardCount <= 0) return false
-  if (ctx.importGuardedAt > 0 && Date.now() - ctx.importGuardedAt > IMPORT_GUARD_TIMEOUT_MS) {
-    ctx.importGuardCount = 0
-    ctx.importGuardedAt = 0
-    return false
-  }
-  return true
+function isLocalAccountSwitchPendingReinit(ctx?: BuildPersistenceContext): boolean {
+  if (!ctx?.loadedOwnerId.value) return false
+  const piniaAccount = (getActivePinia() as any)?._s?.get?.("account")
+  const localOwnerId = String(piniaAccount?.currentOwnerId ?? "").trim()
+  return Boolean(localOwnerId && localOwnerId !== ctx.loadedOwnerId.value)
 }
 
 function isStaleGeneration(ctx: BuildPersistenceContext | undefined, snapshotGeneration: number | undefined): boolean {
@@ -1075,9 +1047,6 @@ function writeBuildPersistSnapshot(
 }
 
 function assertSnapshotFence(snapshot: any, options: BuildPersistOptions, ctx?: BuildPersistenceContext) {
-  if (isPausedForSwitchActive(ctx)) {
-    throw new Error("正在切换账号，已暂停旧账号配置写入。")
-  }
   if (ctx?.blocked) {
     throw new Error(ctx.externalSyncConflict.value || "配置已被其他页面更新，请刷新后再保存。")
   }
@@ -1113,8 +1082,8 @@ function persistBuildSnapshot(
   activeStore?: any,
 ): Promise<void> {
   const snapshotGeneration = activeCtx?.generation
-  if (isDrainingForSwitch(activeCtx)) {
-    return Promise.reject(new Error("正在切换账号，已暂停旧账号配置写入。"))
+  if (activeCtx && activeCtx.pauseDepth > 0) {
+    return Promise.reject(new Error("正在切换账号或导入数据，已暂停配置写入。"))
   }
   try {
     assertSnapshotFence(snapshot, options, activeCtx)
@@ -1454,8 +1423,6 @@ export const useBuildStore = defineStore("build", {
       ctx.loadedOwnerId.value = ownerId
       ctx.externalSyncConflict.value = ""
       ctx.blocked = false
-      ctx.pausedForSwitch = false
-      ctx.pausedAt = 0
       ctx.generation += 1
       ctx.baselines.clear()
       const savedAgentId = savedCurrentAgentId(ownerId)
@@ -2137,47 +2104,21 @@ export const useBuildStore = defineStore("build", {
         this.error = error instanceof Error ? error.message : String(error)
       }
     },
-    async prepareForAccountSwitch() {
+    async suspendPersistence(): Promise<() => void> {
       const ctx = contextForStore(this)
-      const startGeneration = ctx.generation
-      ctx.drainingForSwitchCount += 1
+      ctx.pauseDepth += 1
+      let released = false
+      const release = () => {
+        if (released) return
+        released = true
+        ctx.pauseDepth = Math.max(0, ctx.pauseDepth - 1)
+      }
       try {
         await buildPersistQueue
       } catch {
-        // Pending queue already settled; caller proceeds with switch.
-      } finally {
-        ctx.drainingForSwitchCount = Math.max(0, ctx.drainingForSwitchCount - 1)
+        // Pending queue already settled; caller holds the pause lease until release().
       }
-      if (ctx.generation === startGeneration) {
-        ctx.pausedForSwitch = true
-        ctx.pausedAt = Date.now()
-      }
-    },
-    resumeAfterFailedAccountSwitch() {
-      const ctx = contextForStore(this)
-      ctx.drainingForSwitchCount = 0
-      ctx.pausedForSwitch = false
-      ctx.pausedAt = 0
-    },
-    async beginImportPersistenceGuard() {
-      const ctx = contextForStore(this)
-      ctx.drainingForSwitchCount += 1
-      try {
-        await buildPersistQueue
-      } catch {
-        // Pending queue already settled; caller proceeds with import transaction.
-      } finally {
-        ctx.drainingForSwitchCount = Math.max(0, ctx.drainingForSwitchCount - 1)
-      }
-      ctx.importGuardCount += 1
-      ctx.importGuardedAt = Date.now()
-    },
-    endImportPersistenceGuard() {
-      const ctx = contextForStore(this)
-      ctx.importGuardCount = Math.max(0, ctx.importGuardCount - 1)
-      if (ctx.importGuardCount === 0) {
-        ctx.importGuardedAt = 0
-      }
+      return release
     },
     refreshMountedBaselines(ownerId?: string) {
       const ctx = contextForStore(this)
@@ -2216,7 +2157,7 @@ export const useBuildStore = defineStore("build", {
         return Promise.resolve()
       }
       const ctx = contextForStore(this)
-      if (isDrainingForSwitch(ctx) || isPausedForSwitchActive(ctx) || isImportGuardActive(ctx)) {
+      if (ctx.pauseDepth > 0 || isLocalAccountSwitchPendingReinit(ctx)) {
         return Promise.resolve()
       }
       const request = persistBuildSnapshot(buildPersistSnapshotFor(this), {}, ctx, this)
