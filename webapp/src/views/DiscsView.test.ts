@@ -12,15 +12,15 @@ const catalogFixture = vi.hoisted(() => ({
     driveDiscSets: [{
       id: "woodpecker_electro",
       name: { zhCN: "啄木鸟电音" },
-      images: { icon: "/assets/drive-discs/woodpecker_electro.webp" },
+      images: { icon: "/assets/drive-discs/woodpecker_electro-1d2002e8.webp" },
     }, {
       id: "swing_jazz",
       name: { zhCN: "摇摆爵士" },
-      images: { icon: "/assets/drive-discs/swing_jazz.webp" },
+      images: { icon: "/assets/drive-discs/swing_jazz-d60e7e81.webp" },
     }, {
       id: "scanner-set-48ee0a14625f",
       name: { zhCN: "折枝剑歌" },
-      images: { icon: "/assets/drive-discs/branch_blade_song.webp" },
+      images: { icon: "/assets/drive-discs/branch_blade_song-75637805.webp" },
     }],
   },
   meta: {
@@ -362,7 +362,7 @@ describe("DiscsView", () => {
     const identity = wrapper.find(".disc-row-identity")
 
     expect(identity.exists()).toBe(true)
-    expect(identity.find("img").attributes("src")).toMatch(/^\/assets\/thumbs\/drive-discs\/woodpecker_electro\.[a-f0-9]{16}\.webp$/)
+    expect(identity.find("img").attributes("src")).toMatch(/^\/assets\/thumbs\/drive-discs\/woodpecker_electro-1d2002e8\.[a-f0-9]{16}\.webp$/)
     expect(identity.text()).toContain("啄木鸟电音")
     expect(identity.text()).toContain("#7")
     expect(identity.text()).toContain("扫描器")

@@ -16,21 +16,21 @@
     }
   },
   "sources": {
-    "/assets/agents/alice_thymefield.png": {
+    "/assets/agents/alice_thymefield-d5dabf8b.png": {
       "sourceHash": "d5dabf8bd05a5584ac15c6596c29c756aa81e338af1c96f0ca5aea1b92acfe7c",
-      "thumbnailUrl": "/assets/thumbs/agents/alice_thymefield.18566583076e0a05.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/alice_thymefield-d5dabf8b.18566583076e0a05.webp"
     },
-    "/assets/agents/anby_demara.webp": {
+    "/assets/agents/anby_demara-41ac8ceb.webp": {
       "sourceHash": "41ac8cebbbd27f94d0377558228a450107d52368cfc12d76bd25f332d6aa694c",
-      "thumbnailUrl": "/assets/thumbs/agents/anby_demara.17edaba8050859bb.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/anby_demara-41ac8ceb.17edaba8050859bb.webp"
     },
     "/assets/agents/aria.png": {
       "sourceHash": "f099d5a28ecd0b6b5e370feb1be815c6fb768641695dcef660b42db4bd0fc385",
       "thumbnailUrl": "/assets/thumbs/agents/aria.4ff781b47ceb99ae.webp"
     },
-    "/assets/agents/asaba_harumasa.webp": {
+    "/assets/agents/asaba_harumasa-81e8f1f5.webp": {
       "sourceHash": "81e8f1f5d98142b7b9fb1efddb2ed4bcccc38a0139f14e9c69ab5840af738667",
-      "thumbnailUrl": "/assets/thumbs/agents/asaba_harumasa.2238b3d282b47841.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/asaba_harumasa-81e8f1f5.2238b3d282b47841.webp"
     },
     "/assets/agents/burnice_white.png": {
       "sourceHash": "aac8c7920c34ae7ce41e8d6ea4fb380b92264f81411baf805db2bf526d17f48e",
@@ -40,25 +40,25 @@
       "sourceHash": "6f3c9cd9a4bed5914c26a18b15658e582cfcddced2222cf8902e8e563fee2aae",
       "thumbnailUrl": "/assets/thumbs/agents/caesar_king.15d6eff13d55ef3e.webp"
     },
-    "/assets/agents/claret.png": {
+    "/assets/agents/claret-07b256f8.png": {
       "sourceHash": "07b256f8e623d6304867a8d92f185bb7e6ecb85885f81177f059e7bad2f47b1b",
-      "thumbnailUrl": "/assets/thumbs/agents/claret.9dac49b3df5b1d35.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/claret-07b256f8.9dac49b3df5b1d35.webp"
     },
-    "/assets/agents/ellen_joe.webp": {
+    "/assets/agents/ellen_joe-7dbdc899.webp": {
       "sourceHash": "7dbdc8994af626a32437b3a242c401a931c9ea63b45a90d7f5b171d2eea6dca2",
-      "thumbnailUrl": "/assets/thumbs/agents/ellen_joe.f3b3710826482ff4.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/ellen_joe-7dbdc899.f3b3710826482ff4.webp"
     },
-    "/assets/agents/evelyn_chevalier.webp": {
+    "/assets/agents/evelyn_chevalier-0b7adf74.webp": {
       "sourceHash": "0b7adf74d0acd70d0ebab4407e9518c8dad9a38716e56e0becb7ac4a9a90ddb2",
-      "thumbnailUrl": "/assets/thumbs/agents/evelyn_chevalier.4be5e060ec77be82.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/evelyn_chevalier-0b7adf74.4be5e060ec77be82.webp"
     },
     "/assets/agents/fioni.png": {
       "sourceHash": "e1f53a152426d78e1cfbf3ae74daa24b3990560ec45ac581930879c43e7ffbb1",
       "thumbnailUrl": "/assets/thumbs/agents/fioni.784239f6833ea1d3.webp"
     },
-    "/assets/agents/hoshimi_miyabi.png": {
+    "/assets/agents/hoshimi_miyabi-82bcc465.png": {
       "sourceHash": "82bcc4655639336c2dbdcd65fffa358b1127c8ddee648bc43f95902c4a64c71b",
-      "thumbnailUrl": "/assets/thumbs/agents/hoshimi_miyabi.854ec4cd49e8836f.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/hoshimi_miyabi-82bcc465.854ec4cd49e8836f.webp"
     },
     "/assets/agents/jane_doe.png": {
       "sourceHash": "be5841522ee56cc4450262237cf9219de89683f1bfda3cac86e3c470dd05c7b9",
@@ -92,13 +92,13 @@
       "sourceHash": "59a7d1a7517d19c5a0ae3f546f22600985ce5a46b0fb0552792236c6fd2f7121",
       "thumbnailUrl": "/assets/thumbs/agents/lycaon.9b98f62a00bf567f.webp"
     },
-    "/assets/agents/nangongyu.png": {
+    "/assets/agents/nangongyu-f6493f1d.png": {
       "sourceHash": "f6493f1dbf94e8f39aa13cf3b5d1e1d44b982c41af269429e968e30b5156ac66",
-      "thumbnailUrl": "/assets/thumbs/agents/nangongyu.841ac552bdf3647d.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/nangongyu-f6493f1d.841ac552bdf3647d.webp"
     },
-    "/assets/agents/nekomata.webp": {
+    "/assets/agents/nekomata-d687a68e.webp": {
       "sourceHash": "d687a68ee9d45718adb94cfe6ed6a4a33e1086491853e9b7023f5d99f40267c5",
-      "thumbnailUrl": "/assets/thumbs/agents/nekomata.ff173164efa5d311.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/nekomata-d687a68e.ff173164efa5d311.webp"
     },
     "/assets/agents/nicole.png": {
       "sourceHash": "f3d2480608b0039d838fb1d378e2b91905492e59bfb0f2e625911901d0944045",
@@ -140,9 +140,9 @@
       "sourceHash": "b76b8b5a842e97aacb3cc166747ca4aa3364f2e0be324a3c76dc2e7a6bcefaa4",
       "thumbnailUrl": "/assets/thumbs/agents/rina.2893f15b7ffee8e6.webp"
     },
-    "/assets/agents/robin.webp": {
+    "/assets/agents/robin-95a2a044.webp": {
       "sourceHash": "95a2a044161a7afd1972da51e99b6323732c2c282d7e35dd70602644149a80ff",
-      "thumbnailUrl": "/assets/thumbs/agents/robin.8896f06a63391946.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/robin-95a2a044.8896f06a63391946.webp"
     },
     "/assets/agents/roxy.png": {
       "sourceHash": "afd08bf2b325a41c3a1b3a22c7c99246e8ffd5207dd5337854bee2cabc446a5e",
@@ -152,9 +152,9 @@
       "sourceHash": "bdab1d77a0fd4ed4b52f877ee528e513d95de8d7b173c76ed4765649b26237ad",
       "thumbnailUrl": "/assets/thumbs/agents/seed.c2d8d03dbb098e82.webp"
     },
-    "/assets/agents/severian_lowell.png": {
+    "/assets/agents/severian_lowell-87bb1414.png": {
       "sourceHash": "87bb14144fe6758a7e1a85bf1d0a21b8edf80402c3234bcc888262daf84bbbd2",
-      "thumbnailUrl": "/assets/thumbs/agents/severian_lowell.5973523bf3304613.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/severian_lowell-87bb1414.5973523bf3304613.webp"
     },
     "/assets/agents/sigrid.png": {
       "sourceHash": "8d3ba3fffe11a5b3ad5aaa70fa55223fbc745ff4af90b5f53138df8442d44123",
@@ -168,9 +168,9 @@
       "sourceHash": "da97c1b4657aa777fc1b5022413f6fc0e975d66a2502c7bb75b9ebf8fef37d40",
       "thumbnailUrl": "/assets/thumbs/agents/soukaku.2d73c46a44d6e1bf.webp"
     },
-    "/assets/agents/sunbringer.webp": {
+    "/assets/agents/sunbringer-9fc1e170.webp": {
       "sourceHash": "9fc1e1708befce840a038ae17d540ff38d35112cde975a45250ebd65857725d4",
-      "thumbnailUrl": "/assets/thumbs/agents/sunbringer.3c7e84e4b8f6e7f1.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/sunbringer-9fc1e170.3c7e84e4b8f6e7f1.webp"
     },
     "/assets/agents/trigger.png": {
       "sourceHash": "faab0d083a325d7e0b83cb2b84dcd49447defb6fa7d6a4ddb922e096e51b786e",
@@ -180,13 +180,13 @@
       "sourceHash": "b5237b08735da95567a8bf354ed872ad241500cf1686893798ca7ad38493b306",
       "thumbnailUrl": "/assets/thumbs/agents/tsukishiro_yanagi.ad55ebe2da8d8278.webp"
     },
-    "/assets/agents/velina.png": {
+    "/assets/agents/velina-47aa0bcc.png": {
       "sourceHash": "47aa0bcc7717170dbb9a694f2d0650947687ef6d82d24d5fd97fbc02b9844897",
-      "thumbnailUrl": "/assets/thumbs/agents/velina.87b5b572408cf103.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/velina-47aa0bcc.87b5b572408cf103.webp"
     },
-    "/assets/agents/vivian.png": {
+    "/assets/agents/vivian-2afb7fdc.png": {
       "sourceHash": "2afb7fdcaad8ec905f85a079fbde7c3fe51fedd624b38931f203dffc077bcb0e",
-      "thumbnailUrl": "/assets/thumbs/agents/vivian.8e0462094f7b49df.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/vivian-2afb7fdc.8e0462094f7b49df.webp"
     },
     "/assets/agents/xixifu.png": {
       "sourceHash": "55e4ba754be6949c2f78b33831817393c1637f85b8295c413596c5e1bf78c9ce",
@@ -196,13 +196,13 @@
       "sourceHash": "450c42b7c84ab7aaedbf24ecf81f6ac4d5d5f949b6cff1bd32d4a22ba2ce8422",
       "thumbnailUrl": "/assets/thumbs/agents/yaojiayin.679b6bcab2f28fea.webp"
     },
-    "/assets/agents/ye_shunguang.webp": {
+    "/assets/agents/ye_shunguang-c983e26a.webp": {
       "sourceHash": "c983e26a8024b08f4f624f42cac5a4ea6a8bd4b3c799e45bbfdc26edaa4d1802",
-      "thumbnailUrl": "/assets/thumbs/agents/ye_shunguang.6d8f63918223a0d1.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/ye_shunguang-c983e26a.6d8f63918223a0d1.webp"
     },
-    "/assets/agents/yixuan.png": {
+    "/assets/agents/yixuan-01f30e4d.png": {
       "sourceHash": "01f30e4d40e65bdfd85913f27066354912304e77f3745a40e800f319b1406b5b",
-      "thumbnailUrl": "/assets/thumbs/agents/yixuan.33c8701f88ae1bd5.webp"
+      "thumbnailUrl": "/assets/thumbs/agents/yixuan-01f30e4d.33c8701f88ae1bd5.webp"
     },
     "/assets/agents/youye.png": {
       "sourceHash": "aafaa173f227dc45b8f9d85b1b6c0201d94137753b14bd3793b6e45b5b98829b",
@@ -640,17 +640,17 @@
       "sourceHash": "6054bd88ec08d5d50894fa53ea840d3636982cd45ef545a3db417b79c9093ecd",
       "thumbnailUrl": "/assets/thumbs/w-engines/zzz_wiki_995.1c85a52d4d6df7d7.webp"
     },
-    "/assets/drive-discs/astral_voice.webp": {
+    "/assets/drive-discs/astral_voice-4059a363.webp": {
       "sourceHash": "4059a363ffb679962455d7884d8c51fdff20d9c5c7340d655453e8c0fd3b89e7",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/astral_voice.c5e09df143b40589.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/astral_voice-4059a363.c5e09df143b40589.webp"
     },
     "/assets/drive-discs/bloodwing_nocturne.webp": {
       "sourceHash": "23a6ae4e43dc82184472017323e0377947de449c131d9ea7af109a3c96944ca1",
       "thumbnailUrl": "/assets/thumbs/drive-discs/bloodwing_nocturne.96fd63bb33a92029.webp"
     },
-    "/assets/drive-discs/branch_blade_song.webp": {
+    "/assets/drive-discs/branch_blade_song-75637805.webp": {
       "sourceHash": "7563780500b0bf137ea38105d7354c58db2330af7458e6c99dbf4ce20440dc7d",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/branch_blade_song.2e6fd9a1f1e82cab.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/branch_blade_song-75637805.2e6fd9a1f1e82cab.webp"
     },
     "/assets/drive-discs/chaos_jazz.webp": {
       "sourceHash": "46aeb61bf27cde9e989d4c083ed0b3b14c967125dfcf85550de2d6639d9c7250",
@@ -672,9 +672,9 @@
       "sourceHash": "803d42048cbaa6783a626c45c035da88a991684735f2bb8f98744ed78f8e70a8",
       "thumbnailUrl": "/assets/thumbs/drive-discs/freedom_blues.37615afdfd78d1fb.webp"
     },
-    "/assets/drive-discs/hormone_punk.webp": {
+    "/assets/drive-discs/hormone_punk-d27d1560.webp": {
       "sourceHash": "d27d156091d0b34b962710feb9dce40c0476bb8896ff4efcfc287d39a42f45a1",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/hormone_punk.1e0e18b1cc75759f.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/hormone_punk-d27d1560.1e0e18b1cc75759f.webp"
     },
     "/assets/drive-discs/howling_salon.webp": {
       "sourceHash": "3e32b6907f22804e820884cfd3a0327e3d31c8b75fd01b879d9c54533152fc96",
@@ -684,21 +684,21 @@
       "sourceHash": "2442e3737730296c03efaddbc473b20bbeddeb35e331218b6bdaab83ad485c19",
       "thumbnailUrl": "/assets/thumbs/drive-discs/inferno_metal.04d4434f0f88aac0.webp"
     },
-    "/assets/drive-discs/king_of_the_summit.webp": {
+    "/assets/drive-discs/king_of_the_summit-252724b8.webp": {
       "sourceHash": "252724b8b12b994f24f1278516c8a8fb5a7efbfcc8265a526dbba8befd4d3aa8",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/king_of_the_summit.a0224038a7f1e41e.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/king_of_the_summit-252724b8.a0224038a7f1e41e.webp"
     },
     "/assets/drive-discs/monument_of_the_star.webp": {
       "sourceHash": "e8a3005e4e712aadb4892ebf8980ab65ee231cbcb9bf5426dac728c4f8a2382e",
       "thumbnailUrl": "/assets/thumbs/drive-discs/monument_of_the_star.b53a813e9a1d5f35.webp"
     },
-    "/assets/drive-discs/moonlight_lullaby.webp": {
+    "/assets/drive-discs/moonlight_lullaby-233a1879.webp": {
       "sourceHash": "233a1879fa1ffe3323d78354cdc792f31cdc6a1ee10014357e4c406a9d3f76aa",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/moonlight_lullaby.93f2cc210b1ca6b6.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/moonlight_lullaby-233a1879.93f2cc210b1ca6b6.webp"
     },
-    "/assets/drive-discs/phaethons_melody.webp": {
+    "/assets/drive-discs/phaethons_melody-614c6978.webp": {
       "sourceHash": "614c6978362bd5c8449353ae9e8f0842abc9d74f83f2b7f2c27504dca8305b57",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/phaethons_melody.7ba6eb4f290b0a5c.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/phaethons_melody-614c6978.7ba6eb4f290b0a5c.webp"
     },
     "/assets/drive-discs/polar_metal.webp": {
       "sourceHash": "0aadd797c43d8d9e94f380eb1d348040a3282ee541136e0b750cdeedc054672d",
@@ -712,9 +712,9 @@
       "sourceHash": "06ae3df9d2a562a10edb11794a3bb76b9ae8a1a37539af0ada3de3645e2275a3",
       "thumbnailUrl": "/assets/thumbs/drive-discs/puffer_electro.8319d35ffb4d2e36.webp"
     },
-    "/assets/drive-discs/shadow_harmony.webp": {
+    "/assets/drive-discs/shadow_harmony-31634953.webp": {
       "sourceHash": "31634953e70812d374d550afe3ced02f33e457697840c4217bba5f64201cd610",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/shadow_harmony.77877df8198ab0f6.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/shadow_harmony-31634953.77877df8198ab0f6.webp"
     },
     "/assets/drive-discs/shockstar_disco.webp": {
       "sourceHash": "ba14a2ede5982ce91fad2f01c4fa9447e24b46aa36af93abb24ce1677380bff4",
@@ -724,25 +724,25 @@
       "sourceHash": "beff63759825803dae281a65af209a8087f6b0e126d0e646b3acb5c10447cf86",
       "thumbnailUrl": "/assets/thumbs/drive-discs/soul_rock.0e0472cf0b993c38.webp"
     },
-    "/assets/drive-discs/swing_jazz.webp": {
+    "/assets/drive-discs/swing_jazz-d60e7e81.webp": {
       "sourceHash": "d60e7e815b46cbb2aa1d39f4442d8b340a7d2d751fba94ee59bc1a8e19a66799",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/swing_jazz.702429ce340f0f05.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/swing_jazz-d60e7e81.702429ce340f0f05.webp"
     },
     "/assets/drive-discs/thunder_metal.webp": {
       "sourceHash": "c5c9dde614e98a40038511d3711dff09518843b6d17167d18e9c591b8b06b564",
       "thumbnailUrl": "/assets/thumbs/drive-discs/thunder_metal.c9e396eeb97f05c1.webp"
     },
-    "/assets/drive-discs/white_water_ballad.webp": {
+    "/assets/drive-discs/white_water_ballad-ee6a98aa.webp": {
       "sourceHash": "ee6a98aa862a92f8b829edec79e824460905d437aa68e44c39605bae704d5487",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/white_water_ballad.6ba7e516a6741a66.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/white_water_ballad-ee6a98aa.6ba7e516a6741a66.webp"
     },
-    "/assets/drive-discs/woodpecker_electro.webp": {
+    "/assets/drive-discs/woodpecker_electro-1d2002e8.webp": {
       "sourceHash": "1d2002e8be9088baa56689f72dd616c2d1f57bfaacc750eaa2967ba3b1ce03b3",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/woodpecker_electro.a293e57159ec2769.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/woodpecker_electro-1d2002e8.a293e57159ec2769.webp"
     },
-    "/assets/drive-discs/yunkui_tales.webp": {
+    "/assets/drive-discs/yunkui_tales-0ee8f37d.webp": {
       "sourceHash": "0ee8f37d01c2b520d556293473fdc170cc40a6b075863a1bee350544966324e9",
-      "thumbnailUrl": "/assets/thumbs/drive-discs/yunkui_tales.b2228e05ceda7a21.webp"
+      "thumbnailUrl": "/assets/thumbs/drive-discs/yunkui_tales-0ee8f37d.b2228e05ceda7a21.webp"
     },
     "/assets/drive-discs/zzz_wiki_1001.webp": {
       "sourceHash": "c38bbd1ceb7f81b52ecf5c7ceef0e3031c5ae4bb59f6a1b5e6b84d51a20df0c7",

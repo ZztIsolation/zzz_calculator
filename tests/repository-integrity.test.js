@@ -61,6 +61,46 @@ for (const assetPath of referencedAssets) {
     assert.ok(existsSync(path.join(assetsDir, relativePath)), `missing catalog asset: ${assetPath}`)
 }
 
+// Public /assets/ files are cached for 7 days and merged across releases by
+// deploy-manager's merge_missing_files() (which aborts on byte conflicts at
+// identical paths). Verify content-versioned filenames match their SHA-256
+// prefix and reject in-place overwrites against main/deploy baselines.
+for (const trackedAsset of trackedFiles.filter(fileName => fileName.startsWith("webapp/public/assets/") && !fileName.startsWith("webapp/public/assets/thumbs/"))) {
+    const fullAssetPath = path.join(rootDir, trackedAsset)
+    if (!existsSync(fullAssetPath)) continue
+    const hashMatch = path.basename(trackedAsset).match(/-([0-9a-f]{8})\.(?:svg|png|jpe?g|webp|avif)$/i)
+    if (hashMatch) {
+        const actualPrefix = createHash("sha256").update(await readFile(fullAssetPath)).digest("hex").slice(0, 8)
+        assert.equal(
+            hashMatch[1].toLowerCase(),
+            actualPrefix,
+            `${trackedAsset} has stale content-hash suffix (expected -${actualPrefix})`,
+        )
+    }
+}
+
+for (const baselineRef of ["refs/remotes/origin/deploy", "refs/heads/deploy", "refs/remotes/origin/main", "refs/heads/main"]) {
+    let mergeBase = ""
+    try {
+        execFileSync("git", ["rev-parse", "--verify", "--quiet", `${baselineRef}^{commit}`], { cwd: rootDir, stdio: "ignore" })
+        mergeBase = execFileSync("git", ["merge-base", baselineRef, "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim()
+    } catch {
+        continue
+    }
+    if (!mergeBase) continue
+    const assetDiff = execFileSync(
+        "git",
+        ["diff", "--no-renames", "--name-status", mergeBase, "--", "webapp/public/assets"],
+        { cwd: rootDir, encoding: "utf8" },
+    ).split(/\r?\n/).filter(Boolean)
+    const inPlaceModified = assetDiff.filter(line => /^[MT]\t/.test(line)).map(line => line.split("\t")[1])
+    assert.deepEqual(
+        inPlaceModified,
+        [],
+        `Public assets must be renamed with a content-hash suffix instead of overwritten in place (conflicts with ${baselineRef} during deploy merge_missing_files): ${inPlaceModified.join(", ")}`,
+    )
+}
+
 assert.equal(existsSync(path.join(rootDir, "frontend")), false, "legacy frontend directory must not exist")
 assert.equal(existsSync(path.join(rootDir, "小光简易伤害计算器v01.html")), false, "retired standalone calculator must not exist")
 

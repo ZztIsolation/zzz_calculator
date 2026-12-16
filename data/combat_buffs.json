@@ -864,7 +864,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/nangongyu.png",
+        "icon": "/assets/agents/nangongyu-f6493f1d.png",
         "source": "https://patchwiki.biligame.com/images/zzz/6/61/m3sghl98vjnpi06nnqfbk7hjqha8n1d.png"
       }
     },
@@ -5456,7 +5456,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/velina.png",
+        "icon": "/assets/agents/velina-47aa0bcc.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/1960/detail?mhy_presentation_style=fullscreen"
       }
     },
@@ -5622,7 +5622,7 @@
       "attribute": "ether",
       "specialty": "anomaly",
       "images": {
-        "icon": "/assets/agents/vivian.png",
+        "icon": "/assets/agents/vivian-2afb7fdc.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/1276/detail?mhy_presentation_style=fullscreen"
       },
       "buffs": [
@@ -5740,7 +5740,7 @@
       "attribute": "electric",
       "specialty": "armorer",
       "images": {
-        "icon": "/assets/agents/claret.png",
+        "icon": "/assets/agents/claret-07b256f8.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/2145/detail?mhy_presentation_style=fullscreen"
       },
       "buffs": [
@@ -5792,7 +5792,7 @@
       "attribute": "fire",
       "specialty": "armorer",
       "images": {
-        "icon": "/assets/agents/sunbringer.webp",
+        "icon": "/assets/agents/sunbringer-9fc1e170.webp",
         "source": "https://static.nanoka.cc/assets/zzz/IconRoleCircle1601.webp"
       },
       "buffs": [
@@ -5847,7 +5847,7 @@
       "attribute": "ether",
       "specialty": "defense",
       "images": {
-        "icon": "/assets/agents/robin.webp",
+        "icon": "/assets/agents/robin-95a2a044.webp",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/11/25/72175806/83ed819e3176204dea7dbf71c54b2517_6386740884853839435.png"
       },
       "buffs": [

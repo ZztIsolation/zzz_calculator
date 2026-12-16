@@ -132,9 +132,9 @@ describe("teammate Buff picker helpers", () => {
 
   it("keeps Velina's teammate avatar wired to the local agent asset", () => {
     const velina = catalog.teammates.find(group => group.id === "velina")
-    expect(velina?.images?.icon).toBe("/assets/agents/velina.png")
+    expect(velina?.images?.icon).toBe("/assets/agents/velina-47aa0bcc.png")
     const velinaBuff = buildCombatBuffGroups({ meta: { teammateCombatBuffGroups: catalog.teammates } }).teammate
       .find(buff => buff.ownerId === "velina")
-    expect(velinaBuff?.ownerImages?.icon).toBe("/assets/agents/velina.png")
+    expect(velinaBuff?.ownerImages?.icon).toBe("/assets/agents/velina-47aa0bcc.png")
   })
 })

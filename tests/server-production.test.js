@@ -260,7 +260,7 @@ try {
     assert.equal(appAsset.status, 200)
     assert.equal(appAsset.headers.get("cache-control"), "public, max-age=31536000, immutable")
     const thumbnails = JSON.parse(await readFile(path.join(rootDir, "webapp/src/generated/thumbnail-manifest.json"), "utf8"))
-    for (const original of ["/assets/agents/ye_shunguang.webp", "/assets/w-engines/zzz_wiki_1751.png", "/assets/drive-discs/white_water_ballad.webp"]) {
+    for (const original of ["/assets/agents/ye_shunguang-c983e26a.webp", "/assets/w-engines/zzz_wiki_1751.png", "/assets/drive-discs/white_water_ballad-ee6a98aa.webp"]) {
         assert.match(thumbnails[original], /^\/assets\/thumbs\//)
         const thumbnail = await fetch(`${baseUrl}${thumbnails[original]}`)
         assert.equal(thumbnail.status, 200)
