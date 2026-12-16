@@ -9,13 +9,13 @@ import {
   updateAccount,
 } from "@runtime/local-store.js"
 import {
+  clearAppliedDefaultAgentForOwner,
   readBuildSelectionDocument,
   readLegacySelectionDocument,
 } from "@runtime/build-storage"
 import { commitDriveDiscImportPlan } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
 import { setCurrentAccountId } from "@runtime/selection-storage.js"
-import { clearAppliedDefaultAgentForOwner } from "@/stores/build"
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error"
 

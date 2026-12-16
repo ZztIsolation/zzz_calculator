@@ -81,7 +81,7 @@
     "test:drive-disc-reservations": "node tests/drive-disc-reservations.test.js",
     "test:drive-disc-exclusions": "node tests/drive-disc-exclusions.test.js",
     "test:drive-disc-reservation-api": "node tests/drive-disc-reservation-api.test.js",
-    "test:scanner-bridge": "node tests/scanner-bridge.test.js",
+    "test:scanner-bridge": "node tests/scanner-bridge.test.js && node tests/build-pages-scanner-cache.test.js",
     "test:accounts": "node tests/accounts.test.js",
     "test:production-deploy-manager": "node tests/production-deploy-manager.test.js && node tests/production-tree-digests.test.js",
     "test:enka-proxy": "node tests/enka-proxy.test.js",

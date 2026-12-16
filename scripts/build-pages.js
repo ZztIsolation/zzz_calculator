@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
+import { once } from "node:events"
 import { createReadStream, createWriteStream, existsSync } from "node:fs"
-import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { Readable } from "node:stream"
-import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 
 import { loadCalculatorContext } from "../backend/calculator.js"
@@ -104,17 +103,145 @@ async function sha256File(filePath) {
     })
 }
 
-async function downloadFile(url, destination) {
-    await mkdir(path.dirname(destination), { recursive: true })
-    const response = await fetch(url, { redirect: "follow" })
-    if (!response.ok || !response.body) {
-        throw new Error(`Failed to download ${url}: ${response.status} ${response.statusText}`)
-    }
-
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(destination))
+function formatMegabytes(bytes) {
+    return `${(Number(bytes) / (1024 * 1024)).toFixed(1)} MB`
 }
 
-async function verifyScannerPackage(filePath, packageInfo) {
+export function resolveScannerPackageUrls(packageInfo) {
+    const urls = []
+    for (const candidate of [packageInfo?.cdnUrl, packageInfo?.githubUrl]) {
+        const normalized = String(candidate ?? "").trim()
+        if (normalized && !urls.includes(normalized)) {
+            urls.push(normalized)
+        }
+    }
+    if (urls.length === 0) {
+        throw new Error(`Scanner package ${packageInfo?.id ?? "unknown"} has no valid remote package URLs.`)
+    }
+    return urls
+}
+
+export async function downloadFileWithProgress(url, destination, options = {}) {
+    const {
+        connectTimeoutMs = 20_000,
+        stallTimeoutMs = 30_000,
+        expectedBytes = 0,
+        label = path.basename(destination),
+        alwaysLogProgress = false,
+        fetchImpl = globalThis.fetch,
+        log = console.log,
+    } = options
+
+    await mkdir(path.dirname(destination), { recursive: true })
+    const tempPath = `${destination}.part-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
+    const controller = new AbortController()
+    let abortReason = null
+    let timer = null
+    const clearTimer = () => {
+        if (timer !== null) {
+            clearTimeout(timer)
+            timer = null
+        }
+    }
+    const armTimer = (timeoutMs, message) => {
+        clearTimer()
+        timer = setTimeout(() => {
+            abortReason = new Error(message)
+            controller.abort(abortReason)
+        }, timeoutMs)
+    }
+
+    let fileStream = null
+    let reader = null
+    const startedAt = Date.now()
+
+    try {
+        armTimer(connectTimeoutMs, `Connect timeout after ${connectTimeoutMs}ms for ${url}`)
+        const response = await fetchImpl(url, { redirect: "follow", signal: controller.signal })
+        clearTimer()
+
+        if (!response.ok || !response.body) {
+            throw new Error(`Failed to download ${url}: ${response.status} ${response.statusText}`)
+        }
+
+        const headerLength = Number(response.headers?.get?.("content-length") ?? 0)
+        const totalBytes = Number(expectedBytes) > 0 ? Number(expectedBytes) : (Number.isFinite(headerLength) && headerLength > 0 ? headerLength : 0)
+        log(`[scanner-package] Downloading ${label} from ${url}${totalBytes > 0 ? ` (${formatMegabytes(totalBytes)})` : ""}...`)
+
+        fileStream = createWriteStream(tempPath)
+        let streamError = null
+        fileStream.on("error", err => {
+            streamError = err
+        })
+
+        reader = response.body.getReader()
+        let receivedBytes = 0
+        let nextMilestone = 25
+        let lastUnknownLogAt = startedAt
+
+        while (true) {
+            armTimer(stallTimeoutMs, `Download stalled after ${stallTimeoutMs}ms from ${url}`)
+            const { done, value } = await reader.read()
+            clearTimer()
+            if (streamError) {
+                throw streamError
+            }
+            if (done) {
+                break
+            }
+            if (!value || value.byteLength === 0) {
+                continue
+            }
+
+            receivedBytes += value.byteLength
+            const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+            if (!fileStream.write(buf)) {
+                await once(fileStream, "drain")
+            }
+            if (streamError) {
+                throw streamError
+            }
+
+            const now = Date.now()
+            if (totalBytes > 0) {
+                const percent = Math.floor((receivedBytes / totalBytes) * 100)
+                if (percent >= nextMilestone && percent < 100) {
+                    while (nextMilestone <= percent) {
+                        nextMilestone += 25
+                    }
+                    if (alwaysLogProgress || now - startedAt >= 1_000) {
+                        log(`[scanner-package]   ${label}: ${percent}% (${formatMegabytes(receivedBytes)} / ${formatMegabytes(totalBytes)})`)
+                    }
+                }
+            } else if (alwaysLogProgress || now - lastUnknownLogAt >= 3_000) {
+                lastUnknownLogAt = now
+                log(`[scanner-package]   ${label}: ${formatMegabytes(receivedBytes)} downloaded`)
+            }
+        }
+
+        await new Promise((resolve, reject) => {
+            fileStream.end(err => (err ? reject(err) : resolve()))
+        })
+        fileStream = null
+
+        await rm(destination, { force: true })
+        await rename(tempPath, destination)
+        const elapsedSec = ((Date.now() - startedAt) / 1_000).toFixed(1)
+        log(`[scanner-package] Downloaded ${label} (${formatMegabytes(receivedBytes)} in ${elapsedSec}s)`)
+    } catch (error) {
+        clearTimer()
+        if (reader) {
+            await reader.cancel().catch(() => {})
+        }
+        if (fileStream) {
+            fileStream.destroy()
+        }
+        await rm(tempPath, { force: true }).catch(() => {})
+        throw abortReason ?? error
+    }
+}
+
+export async function verifyScannerPackage(filePath, packageInfo) {
     const packageStat = await stat(filePath)
     if (packageStat.size !== packageInfo.size) {
         throw new Error(`Scanner package ${packageInfo.id} size mismatch. Expected ${packageInfo.size}, got ${packageStat.size}.`)
@@ -126,19 +253,75 @@ async function verifyScannerPackage(filePath, packageInfo) {
     }
 }
 
+export async function ensureScannerPackage({
+    packageInfo,
+    localPackagePath,
+    pagesPackagePath,
+    connectTimeoutMs = 20_000,
+    stallTimeoutMs = 30_000,
+    alwaysLogProgress = false,
+    fetchImpl = globalThis.fetch,
+    log = console.log,
+    warn = console.warn,
+}) {
+    await mkdir(path.dirname(pagesPackagePath), { recursive: true })
+
+    if (existsSync(localPackagePath)) {
+        try {
+            await verifyScannerPackage(localPackagePath, packageInfo)
+            log(`[scanner-package] Using verified local cache: ${packageInfo.zipName} (${formatMegabytes(packageInfo.size)})`)
+            await copyFile(localPackagePath, pagesPackagePath)
+            await verifyScannerPackage(pagesPackagePath, packageInfo)
+            return { source: "cache", url: null }
+        } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error)
+            warn(`[scanner-package] Local cache invalid for ${packageInfo.zipName} (${reason}); removing and re-downloading.`)
+            await rm(localPackagePath, { force: true })
+        }
+    }
+
+    await mkdir(path.dirname(localPackagePath), { recursive: true })
+    const urls = resolveScannerPackageUrls(packageInfo)
+    const errors = []
+
+    for (let index = 0; index < urls.length; index += 1) {
+        const url = urls[index]
+        try {
+            await downloadFileWithProgress(url, localPackagePath, {
+                connectTimeoutMs,
+                stallTimeoutMs,
+                expectedBytes: packageInfo.size,
+                label: packageInfo.zipName,
+                alwaysLogProgress,
+                fetchImpl,
+                log,
+            })
+            await verifyScannerPackage(localPackagePath, packageInfo)
+            await copyFile(localPackagePath, pagesPackagePath)
+            await verifyScannerPackage(pagesPackagePath, packageInfo)
+            return { source: "download", url }
+        } catch (error) {
+            await rm(localPackagePath, { force: true }).catch(() => {})
+            const reason = error instanceof Error ? error.message : String(error)
+            errors.push(`${url} -> ${reason}`)
+            if (index + 1 < urls.length) {
+                warn(`[scanner-package] Mirror failed for ${packageInfo.zipName} (${reason}); falling back to ${urls[index + 1]}...`)
+            }
+        }
+    }
+
+    throw new Error(`Failed to download scanner package ${packageInfo.id} (${packageInfo.zipName}) from all mirrors: ${errors.join("; ")}`)
+}
+
 async function ensurePagesScannerPackages() {
     for (const packageInfo of scannerPackages) {
         const localPackagePath = path.join(rootDir, "downloads", "zzz-scanner", scannerVersion, packageInfo.zipName)
         const pagesPackagePath = path.join(outDir, "downloads", "zzz-scanner", scannerVersion, packageInfo.zipName)
-        await mkdir(path.dirname(pagesPackagePath), { recursive: true })
-
-        if (existsSync(localPackagePath)) {
-            await copyFile(localPackagePath, pagesPackagePath)
-        } else {
-            await downloadFile(packageInfo.githubUrl, pagesPackagePath)
-        }
-
-        await verifyScannerPackage(pagesPackagePath, packageInfo)
+        await ensureScannerPackage({
+            packageInfo,
+            localPackagePath,
+            pagesPackagePath,
+        })
     }
 }
 
@@ -165,7 +348,12 @@ async function artifactFiles(directory, base = directory) {
     return result
 }
 
-async function verifyPagesArtifact(maintenanceEnabled) {
+async function verifyPagesArtifact({
+    maintenanceEnabled,
+    driveDiscReservationsUiEnabled,
+    driveDiscExclusionsUiEnabled,
+    packetCaptureUiEnabled,
+}) {
     const files = (await artifactFiles(outDir)).sort((left, right) => left.relativePath.localeCompare(right.relativePath))
     const paths = new Set(files.map(file => file.relativePath))
     for (const requiredPath of [
@@ -276,45 +464,57 @@ function envFlag(name) {
     return null
 }
 
-const maintenanceEnabled = envFlag("MAINTENANCE_ENABLED") === true
-const driveDiscReservationsUiEnabled = envFlag("DRIVE_DISC_RESERVATIONS_UI_ENABLED") === true
-const driveDiscExclusionsUiEnabled = envFlag("DRIVE_DISC_EXCLUSIONS_UI_ENABLED") === true
-const packetCaptureUiEnabled = envFlag("PACKET_CAPTURE_UI_ENABLED") === true
-const skipWebappBuild = envFlag("SKIP_WEBAPP_BUILD") === true
-if (!skipWebappBuild) {
-    const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm"
-    await run(npmCommand, ["run", "build"], webappDir, {
-        VITE_INCLUDE_MAINTENANCE: String(maintenanceEnabled),
+async function runBuildPagesCli() {
+    const maintenanceEnabled = envFlag("MAINTENANCE_ENABLED") === true
+    const driveDiscReservationsUiEnabled = envFlag("DRIVE_DISC_RESERVATIONS_UI_ENABLED") === true
+    const driveDiscExclusionsUiEnabled = envFlag("DRIVE_DISC_EXCLUSIONS_UI_ENABLED") === true
+    const packetCaptureUiEnabled = envFlag("PACKET_CAPTURE_UI_ENABLED") === true
+    const skipWebappBuild = envFlag("SKIP_WEBAPP_BUILD") === true
+    if (!skipWebappBuild) {
+        const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm"
+        await run(npmCommand, ["run", "build"], webappDir, {
+            VITE_INCLUDE_MAINTENANCE: String(maintenanceEnabled),
+        })
+    }
+
+    const catalog = await loadCalculatorContext(rootDir)
+    await writeJson(path.join(outDir, "static", "catalog.json"), catalog)
+    await writeJson(path.join(outDir, "static", "app-config.json"), {
+        maintenanceEnabled,
+        scanTelemetryEnabled: false,
+        scanTelemetryRetentionDays: 30,
+        enkaImportEnabled: false,
+        driveDiscReservationsUiEnabled,
+        driveDiscExclusionsUiEnabled,
+        packetCaptureUiEnabled,
     })
+    await ensurePagesScannerPackages()
+
+    await copyFile(scannerManifestPath, path.join(outDir, "downloads", "zzz-scanner", "manifest.json"))
+    await copyFile(helperManifestPath, path.join(outDir, "downloads", "zzz-scanner", "helper-manifest.json"))
+    await copyFile(captureManifestPath, path.join(outDir, "downloads", "zzz-scanner", "capture-manifest.json"))
+
+    await rm(path.join(outDir, "CNAME"), { force: true })
+    await copyFile(path.join(outDir, "index.html"), path.join(outDir, "404.html"))
+    await writeFile(path.join(outDir, "calculate.html"), legacyRedirect("返回计算工作台", "/"), "utf8")
+    await writeFile(path.join(outDir, "drive-discs.html"), legacyRedirect("前往驱动盘仓库", "/discs"), "utf8")
+    await writeFile(path.join(outDir, "accounts.html"), legacyRedirect("前往账号页", "/accounts"), "utf8")
+    await rm(path.join(outDir, "settings.html"), { force: true })
+
+    if (maintenanceEnabled) {
+        await writeFile(path.join(outDir, "maintenance.html"), legacyRedirect("前往维护页", "/maintenance"), "utf8")
+    }
+
+    await verifyPagesArtifact({
+        maintenanceEnabled,
+        driveDiscReservationsUiEnabled,
+        driveDiscExclusionsUiEnabled,
+        packetCaptureUiEnabled,
+    })
+    console.log(`GitHub Pages artifact written to ${outDir}`)
 }
 
-const catalog = await loadCalculatorContext(rootDir)
-await writeJson(path.join(outDir, "static", "catalog.json"), catalog)
-await writeJson(path.join(outDir, "static", "app-config.json"), {
-    maintenanceEnabled,
-    scanTelemetryEnabled: false,
-    scanTelemetryRetentionDays: 30,
-    enkaImportEnabled: false,
-    driveDiscReservationsUiEnabled,
-    driveDiscExclusionsUiEnabled,
-    packetCaptureUiEnabled,
-})
-await ensurePagesScannerPackages()
-
-await copyFile(scannerManifestPath, path.join(outDir, "downloads", "zzz-scanner", "manifest.json"))
-await copyFile(helperManifestPath, path.join(outDir, "downloads", "zzz-scanner", "helper-manifest.json"))
-await copyFile(captureManifestPath, path.join(outDir, "downloads", "zzz-scanner", "capture-manifest.json"))
-
-await rm(path.join(outDir, "CNAME"), { force: true })
-await copyFile(path.join(outDir, "index.html"), path.join(outDir, "404.html"))
-await writeFile(path.join(outDir, "calculate.html"), legacyRedirect("返回计算工作台", "/"), "utf8")
-await writeFile(path.join(outDir, "drive-discs.html"), legacyRedirect("前往驱动盘仓库", "/discs"), "utf8")
-await writeFile(path.join(outDir, "accounts.html"), legacyRedirect("前往账号页", "/accounts"), "utf8")
-await rm(path.join(outDir, "settings.html"), { force: true })
-
-if (maintenanceEnabled) {
-    await writeFile(path.join(outDir, "maintenance.html"), legacyRedirect("前往维护页", "/maintenance"), "utf8")
+const isMainModule = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMainModule) {
+    await runBuildPagesCli()
 }
-
-await verifyPagesArtifact(maintenanceEnabled)
-console.log(`GitHub Pages artifact written to ${outDir}`)

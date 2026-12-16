@@ -103,16 +103,16 @@ watch(calcModalBodyRef, el => {
   }
 }, { flush: "post" })
 
-watch(() => props.show, value => {
+watch(() => props.show, (value, wasVisible) => {
   if (value) {
     sessionNonce.value += 1
     state.resetDraftOnOpen()
     void nextTick(() => setupLayoutObservers())
-  } else {
+  } else if (wasVisible) {
     state.cleanupDraftOnClose()
     teardownLayoutObservers()
   }
-})
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   teardownLayoutObservers()

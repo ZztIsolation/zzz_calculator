@@ -282,7 +282,7 @@ function syncTabForOpen() {
 
 let modalOpenGeneration = 0
 
-watch(() => props.show, async visible => {
+watch(() => props.show, async (visible, wasVisible) => {
   const gen = ++modalOpenGeneration
   if (visible) {
     captureStore.resetCompletedOrFailedState()
@@ -301,7 +301,7 @@ watch(() => props.show, async visible => {
       if (!props.show || gen !== modalOpenGeneration) return
       captureStore.syncFromBridge()
     }
-  } else {
+  } else if (wasVisible) {
     if (captureStore.isListening) {
       message.info("抓包监听仍在后台运行，可点击「扫描 / 读取」随时查看进度")
     } else if (["scanning", "stopping"].includes(inventoryStore.scanStatus)) {
@@ -312,7 +312,7 @@ watch(() => props.show, async visible => {
       captureStore.syncFromBridge()
     }
   }
-})
+}, { immediate: true })
 
 async function selectTab(nextTab: GameImportTab, focusTab = false) {
   activeTab.value = nextTab

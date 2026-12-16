@@ -22,6 +22,10 @@ import {
     upsertDriveDiscLoadout as upsertInventoryLoadout,
 } from "@core/inventory-model.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
+import {
+    commitDriveDiscImportPlan,
+    freezeDriveDiscInventoryImportPlan,
+} from "@runtime/drive-disc-import-transaction"
 
 export { driveDiscContentFingerprint, driveDiscIdentityFingerprint, ownerScopedStore }
 
@@ -654,10 +658,6 @@ export async function importScannerExportToStore(input, options = {}) {
         error.conflicts = plan.reconciliation.conflicts
         throw error
     }
-    const {
-        commitDriveDiscImportPlan,
-        freezeDriveDiscInventoryImportPlan,
-    } = await import("@runtime/drive-disc-import-transaction")
     const frozenPlan = await freezeDriveDiscInventoryImportPlan(plan)
     await commitDriveDiscImportPlan(frozenPlan)
     const saved = await loadUserDriveDiscStoreFresh(options)

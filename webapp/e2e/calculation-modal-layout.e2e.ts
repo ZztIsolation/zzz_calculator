@@ -67,6 +67,7 @@ async function exerciseBuffCategories(page: Page) {
   // 2. 队伍与装备增益（方案 A：宽屏 32/32/36 三列同屏，中屏左内切换 + 右独立装备，窄屏三页签单层滚动）
   await page.getByTestId("open-buff-picker").click()
   const teamModal = page.getByRole("dialog")
+  await expect(teamModal).toBeVisible()
   const teamHeader = teamModal.locator(".n-card-header")
   const mobileGearTabVisible = await teamModal.getByTestId("team-nav-gear").isVisible()
   if (await teamModal.getByTestId("team-nav-slot-0").isVisible()) {

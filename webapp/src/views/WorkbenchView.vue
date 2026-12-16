@@ -1,23 +1,41 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue"
-import { NAlert, NButton, NInput, NInputNumber, NModal, NPopover, NSelect, NTag, NTooltip, useMessage } from "naive-ui"
+import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue"
+import { NButton, NInputNumber, NPopover, NSelect, NTooltip, useMessage } from "naive-ui"
 import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
-import BuffPickerModal from "@/components/BuffPickerModal.vue"
-import CalculationConfigModal from "@/components/CalculationConfigModal.vue"
-import DriveDiscAnalysisModal from "@/components/DriveDiscAnalysisModal.vue"
-import DriveDiscPickerModal from "@/components/DriveDiscPickerModal.vue"
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import AgentSelect from "@/components/AgentSelect.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
-import OptimizerConfigModal from "@/components/OptimizerConfigModal.vue"
 import OptimizerResultSelector from "@/components/OptimizerResultSelector.vue"
-import OptimizerSetChoiceModal from "@/components/workbench/OptimizerSetChoiceModal.vue"
 import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import SaveLoadoutModal from "@/components/workbench/SaveLoadoutModal.vue"
 import SchemeReservationConflictModal from "@/components/workbench/SchemeReservationConflictModal.vue"
 import WorkbenchQuickModals from "@/components/workbench/WorkbenchQuickModals.vue"
 import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
 import WEngineSelect from "@/components/WEngineSelect.vue"
+
+let buffPickerModalPromise: Promise<typeof import("@/components/BuffPickerModal.vue")> | null = null
+const loadBuffPickerModal = () => (buffPickerModalPromise ??= import("@/components/BuffPickerModal.vue"))
+const BuffPickerModal = defineAsyncComponent(loadBuffPickerModal)
+
+let calculationConfigModalPromise: Promise<typeof import("@/components/CalculationConfigModal.vue")> | null = null
+const loadCalculationConfigModal = () => (calculationConfigModalPromise ??= import("@/components/CalculationConfigModal.vue"))
+const CalculationConfigModal = defineAsyncComponent(loadCalculationConfigModal)
+
+let driveDiscAnalysisModalPromise: Promise<typeof import("@/components/DriveDiscAnalysisModal.vue")> | null = null
+const loadDriveDiscAnalysisModal = () => (driveDiscAnalysisModalPromise ??= import("@/components/DriveDiscAnalysisModal.vue"))
+const DriveDiscAnalysisModal = defineAsyncComponent(loadDriveDiscAnalysisModal)
+
+let driveDiscPickerModalPromise: Promise<typeof import("@/components/DriveDiscPickerModal.vue")> | null = null
+const loadDriveDiscPickerModal = () => (driveDiscPickerModalPromise ??= import("@/components/DriveDiscPickerModal.vue"))
+const DriveDiscPickerModal = defineAsyncComponent(loadDriveDiscPickerModal)
+
+let optimizerConfigModalPromise: Promise<typeof import("@/components/OptimizerConfigModal.vue")> | null = null
+const loadOptimizerConfigModal = () => (optimizerConfigModalPromise ??= import("@/components/OptimizerConfigModal.vue"))
+const OptimizerConfigModal = defineAsyncComponent(loadOptimizerConfigModal)
+
+let optimizerSetChoiceModalPromise: Promise<typeof import("@/components/workbench/OptimizerSetChoiceModal.vue")> | null = null
+const loadOptimizerSetChoiceModal = () => (optimizerSetChoiceModalPromise ??= import("@/components/workbench/OptimizerSetChoiceModal.vue"))
+const OptimizerSetChoiceModal = defineAsyncComponent(loadOptimizerSetChoiceModal)
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
 import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
@@ -157,6 +175,22 @@ const showTwoPieceSetModal = ref(false)
 const showManualDiscPicker = ref(false)
 const showSaveLoadoutModal = ref(false)
 const showSchemeReservationConflict = ref(false)
+const mountedModals = reactive({
+  buffPicker: false,
+  calculationConfig: false,
+  driveDiscAnalysis: false,
+  manualDiscPicker: false,
+  fourPieceSet: false,
+  twoPieceSet: false,
+  optimizerConfig: false,
+})
+watch(showBuffPicker, visible => { if (visible) mountedModals.buffPicker = true })
+watch(showCalculationConfig, visible => { if (visible) mountedModals.calculationConfig = true })
+watch(showDriveDiscAnalysis, visible => { if (visible) mountedModals.driveDiscAnalysis = true })
+watch(showManualDiscPicker, visible => { if (visible) mountedModals.manualDiscPicker = true })
+watch(showFourPieceSetModal, visible => { if (visible) mountedModals.fourPieceSet = true })
+watch(showTwoPieceSetModal, visible => { if (visible) mountedModals.twoPieceSet = true })
+watch(showOptimizerConfig, visible => { if (visible) mountedModals.optimizerConfig = true })
 const schemeReservationConflicts = ref<any[]>([])
 const pendingSchemeReservation = ref<any | null>(null)
 const schemeReservationBusy = ref(false)
@@ -1124,6 +1158,7 @@ const buffPickerNextStepLabel = computed(() => {
 
 async function advanceFromBuffPicker() {
   const fromScope = buffPickerScope.value
+  if (fromScope === "environment") void loadCalculationConfigModal()
   await nextTick()
   if (disposed) return
   if (fromScope === "character") {
@@ -1165,6 +1200,7 @@ async function openBuffPicker(
   options?: { confirmedLegacyReset?: boolean },
 ): Promise<boolean> {
   if (openingBuffPicker.value || !buffContextReady.value) return false
+  void loadBuffPickerModal()
   // 仅在队伍视角对旧版 >2 队友存档做只读预检，确认后再清理并写入，默认进入不擅自修改旧数据。
   if (scope === "team" && !options?.confirmedLegacyReset && buildStore.needsLegacyTeammateReset(catalogStore.meta)) {
     pendingTeamOpenTarget.value = { initialTab, teamTarget }
@@ -1700,6 +1736,7 @@ function openManualDiscPicker(slot: number) {
   if (buildStore.discMode !== "manual") {
     return
   }
+  void loadDriveDiscPickerModal()
   activeManualDiscSlot.value = Number(slot)
   showManualDiscPicker.value = true
 }
@@ -1757,6 +1794,7 @@ function twoPieceSetEffectText(set: any) {
 }
 
 function openFourPieceSetModal() {
+  void loadOptimizerSetChoiceModal()
   fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]
   showFourPieceSetModal.value = true
 }
@@ -1767,6 +1805,7 @@ function applyFourPieceSetModalSelection(ids: string[]) {
 }
 
 function openTwoPieceSetModal() {
+  void loadOptimizerSetChoiceModal()
   twoPieceSetModalInitialIds.value = [...optimizerStore.twoPieceSetIds]
   showTwoPieceSetModal.value = true
 }
@@ -1891,6 +1930,8 @@ function formatPercentValue(value: any) {
             class="agent-summary-bar"
             data-testid="open-character-config"
             :disabled="openingBuffPicker || !buffContextReady"
+            @pointerenter="loadBuffPickerModal"
+            @focus="loadBuffPickerModal"
             @click="openBuffPicker('character', 'skills')"
           >
             <span class="agent-summary-text">
@@ -1907,7 +1948,11 @@ function formatPercentValue(value: any) {
       </section>
 
       <!-- 2. 队伍配置 -->
-      <section class="workbench-card workbench-section card-team">
+      <section
+        class="workbench-card workbench-section card-team"
+        @pointerenter="loadBuffPickerModal"
+        @focusin="loadBuffPickerModal"
+      >
         <div class="panel-header workbench-section-header workbench-compact-head">
           <div class="workbench-step-title-group">
             <span class="workbench-step-badge">2</span>
@@ -1993,7 +2038,11 @@ function formatPercentValue(value: any) {
       </section>
 
       <!-- 3. 环境与其他 Buff -->
-      <section class="workbench-card workbench-section card-env">
+      <section
+        class="workbench-card workbench-section card-env"
+        @pointerenter="loadBuffPickerModal"
+        @focusin="loadBuffPickerModal"
+      >
         <div class="panel-header workbench-section-header workbench-compact-head">
           <div class="workbench-step-title-group">
             <span class="workbench-step-badge">3</span>
@@ -2052,6 +2101,8 @@ function formatPercentValue(value: any) {
             class="battle-row battle-row--clickable"
             :title="damageEventTooltipText"
             :disabled="optimizerStore.isBusy"
+            @pointerenter="loadCalculationConfigModal"
+            @focus="loadCalculationConfigModal"
             @click="showCalculationConfig = true"
           >
             <span class="battle-row-copy">
@@ -2107,6 +2158,8 @@ function formatPercentValue(value: any) {
             size="small"
             data-testid="open-calculation-config"
             :disabled="optimizerStore.isBusy"
+            @pointerenter="loadCalculationConfigModal"
+            @focus="loadCalculationConfigModal"
             @click="showCalculationConfig = true"
           >
             <template #icon><CheckSquare :size="15" /></template>
@@ -2130,6 +2183,8 @@ function formatPercentValue(value: any) {
               class="workbench-action-button workbench-action-button--optimizer"
               size="small"
               data-testid="open-optimizer-config"
+              @pointerenter="loadOptimizerConfigModal"
+              @focus="loadOptimizerConfigModal"
               @click="showOptimizerConfig = true"
             >
               <template #icon><SlidersHorizontal :size="14" /></template>
@@ -2139,7 +2194,12 @@ function formatPercentValue(value: any) {
         </div>
 
         <div class="workbench-section-body opt-top-body">
-          <div class="opt-set-grid" data-layout-surface="optimizer-set-fields">
+          <div
+            class="opt-set-grid"
+            data-layout-surface="optimizer-set-fields"
+            @pointerenter="loadOptimizerSetChoiceModal"
+            @focusin="loadOptimizerSetChoiceModal"
+          >
             <div class="opt-set-box" data-layout-field="four-piece-sets">
               <div class="opt-set-head">
                 <span>限定 4 件套</span>
@@ -2391,7 +2451,7 @@ function formatPercentValue(value: any) {
               <template #icon><Save :size="14" /></template>
               存为套装
             </NButton>
-            <NButton class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @click="showDriveDiscAnalysis = true">
+            <NButton class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @pointerenter="loadDriveDiscAnalysisModal" @focus="loadDriveDiscAnalysisModal" @click="showDriveDiscAnalysis = true">
               <template #icon><LineChart :size="15" /></template>
               词条分析
             </NButton>
@@ -2513,7 +2573,11 @@ function formatPercentValue(value: any) {
             </OptimizerResultSelector>
           </div>
 
-          <div class="drive-disc-slot-grid">
+          <div
+            class="drive-disc-slot-grid"
+            @pointerenter="() => { if (buildStore.discMode === 'manual') void loadDriveDiscPickerModal() }"
+            @focusin="() => { if (buildStore.discMode === 'manual') void loadDriveDiscPickerModal() }"
+          >
             <DriveDiscSlotCard
               v-for="row in selectedDriveDiscRows"
               :key="row.slot"
@@ -2597,6 +2661,7 @@ function formatPercentValue(value: any) {
   />
 
   <DriveDiscPickerModal
+    v-if="mountedModals.manualDiscPicker || showManualDiscPicker"
     v-model:show="showManualDiscPicker"
     :slot="activeManualDiscSlot"
     :discs="inventoryStore.driveDiscs"
@@ -2612,6 +2677,7 @@ function formatPercentValue(value: any) {
   />
 
   <OptimizerSetChoiceModal
+    v-if="mountedModals.fourPieceSet || showFourPieceSetModal"
     v-model:show="showFourPieceSetModal"
     title="选择限定 4 件套（可多选）"
     :sets="optimizerSetChoices"
@@ -2625,6 +2691,7 @@ function formatPercentValue(value: any) {
   />
 
   <OptimizerSetChoiceModal
+    v-if="mountedModals.twoPieceSet || showTwoPieceSetModal"
     v-model:show="showTwoPieceSetModal"
     title="选择额外 2 件套"
     :sets="optimizerSetChoices"
@@ -2637,6 +2704,7 @@ function formatPercentValue(value: any) {
   />
 
   <BuffPickerModal
+    v-if="mountedModals.buffPicker || showBuffPicker"
     v-model:show="showBuffPicker"
     :scope="buffPickerScope"
     :initial-team-target="buffPickerInitialTeamTarget"
@@ -2672,6 +2740,7 @@ function formatPercentValue(value: any) {
   />
 
   <CalculationConfigModal
+    v-if="mountedModals.calculationConfig || showCalculationConfig"
     v-model:show="showCalculationConfig"
     :damage-config="buildStore.damageConfig"
     :skill-catalog="selectedSkillCatalog"
@@ -2692,6 +2761,7 @@ function formatPercentValue(value: any) {
   />
 
   <OptimizerConfigModal
+    v-if="mountedModals.optimizerConfig || showOptimizerConfig"
     v-model:show="showOptimizerConfig"
     :optimizer-config="optimizerStore.settings"
     :optimizer-algorithm-options="optimizerAlgorithmOptions"
@@ -2702,6 +2772,7 @@ function formatPercentValue(value: any) {
   />
 
   <DriveDiscAnalysisModal
+    v-if="mountedModals.driveDiscAnalysis || showDriveDiscAnalysis"
     v-model:show="showDriveDiscAnalysis"
     :catalog="catalogStore.catalog"
     :meta="catalogStore.meta"

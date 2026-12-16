@@ -390,4 +390,44 @@ describe("App-hosted GameImportModal persistence", () => {
       configurable: true,
     })
   })
+
+  it("defers mounting GameImportModal until opened even when packetCaptureUiEnabled is true", async () => {
+    const reactiveModal = reactive({ open: false })
+    Object.defineProperty(packetCaptureFixture, "modalOpen", {
+      get: () => reactiveModal.open,
+      set: (v: boolean) => { reactiveModal.open = v },
+      configurable: true,
+    })
+    appConfigFixture.packetCaptureUiEnabled = true
+    let modalMountCount = 0
+    const CountingModalStub = {
+      props: ["show", "initialTab", "initialScope"],
+      mounted() { modalMountCount += 1 },
+      template: '<div data-testid="lazy-game-import-modal" :data-show="String(show)" />',
+    }
+    const wrapper = mountApp({}, {
+      GameImportModal: CountingModalStub,
+    })
+    await wrapper.vm.$nextTick()
+    expect(modalMountCount).toBe(0)
+    expect(wrapper.find('[data-testid="lazy-game-import-modal"]').exists()).toBe(false)
+
+    reactiveModal.open = true
+    await wrapper.vm.$nextTick()
+    expect(modalMountCount).toBe(1)
+    expect(wrapper.get('[data-testid="lazy-game-import-modal"]').attributes("data-show")).toBe("true")
+
+    // Closing keeps the already-loaded modal instance sticky for close transitions
+    reactiveModal.open = false
+    await wrapper.vm.$nextTick()
+    expect(modalMountCount).toBe(1)
+    expect(wrapper.get('[data-testid="lazy-game-import-modal"]').attributes("data-show")).toBe("false")
+
+    wrapper.unmount()
+    Object.defineProperty(packetCaptureFixture, "modalOpen", {
+      value: false,
+      writable: true,
+      configurable: true,
+    })
+  })
 })

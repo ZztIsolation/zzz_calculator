@@ -42,16 +42,20 @@ import {
   loadCurrentOwnerSelection,
 } from "@runtime/selection-storage.js"
 import {
+  APPLIED_DEFAULT_AGENT_STORAGE_KEY,
+  clearAppliedDefaultAgentForOwner,
+  readAppliedDefaultAgents,
   readBuildSelectionDocument,
   readLegacySelectionDocument,
   WEBAPP_BUILD_STORAGE_KEY,
+  writeAppliedDefaultAgents,
   writeSelectionDocuments,
 } from "@runtime/build-storage"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { readSafeJson } from "@runtime/storage-guard.js"
 
+export { APPLIED_DEFAULT_AGENT_STORAGE_KEY, clearAppliedDefaultAgentForOwner }
 export const STORAGE_KEY = WEBAPP_BUILD_STORAGE_KEY
-export const APPLIED_DEFAULT_AGENT_STORAGE_KEY = "zzz-calculator.webapp.defaultAgentApplied.v1"
 const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
@@ -1002,40 +1006,6 @@ export function savedAnomalySourceSnapshotForAgent(agentId: string) {
   return normalizeAnomalySourceSnapshot(savedConfigForAgent(agentId)?.lastAnomalySourceSnapshot)
 }
 
-function readAppliedDefaultAgents(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
-    const byOwner = parsed.byOwner && typeof parsed.byOwner === "object" && !Array.isArray(parsed.byOwner)
-      ? parsed.byOwner
-      : {}
-    return Object.fromEntries(
-      Object.entries(byOwner)
-        .map(([ownerId, agentId]) => [String(ownerId), String(agentId ?? "").trim()])
-        .filter(([ownerId, agentId]) => ownerId && agentId),
-    )
-  } catch {
-    return {}
-  }
-}
-
-function writeAppliedDefaultAgents(byOwner: Record<string, string>) {
-  try {
-    if (!Object.keys(byOwner).length) {
-      localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
-      return
-    }
-    localStorage.setItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY, JSON.stringify({
-      version: 1,
-      byOwner,
-    }))
-  } catch {
-    // Discard best-effort UI preference write errors without interrupting builds.
-  }
-}
-
 function configuredDefaultAgentId(meta: any, catalog: any = null, agents: any[] = displayAgents(meta)) {
   const candidate = String(meta?.defaultAgentId ?? catalog?.defaultAgentId ?? "").trim()
   if (!candidate) return ""
@@ -1059,14 +1029,6 @@ export function markDefaultAgentAppliedForMeta(meta: any, ownerId = activeOwnerI
   if (defaultAgentId) {
     markDefaultAgentApplied(defaultAgentId, ownerId)
   }
-}
-
-export function clearAppliedDefaultAgentForOwner(ownerId: string) {
-  if (!ownerId) return
-  const byOwner = readAppliedDefaultAgents()
-  if (!Object.prototype.hasOwnProperty.call(byOwner, ownerId)) return
-  delete byOwner[ownerId]
-  writeAppliedDefaultAgents(byOwner)
 }
 
 function savedCurrentAgentId() {

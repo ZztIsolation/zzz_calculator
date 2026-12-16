@@ -1,6 +1,5 @@
 import { defineStore } from "pinia"
 import { useAccountStore } from "@/stores/account"
-import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import {
@@ -2100,9 +2099,10 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         const inventoryStore = useInventoryStore()
         const accountStore = useAccountStore()
         const catalogStore = useCatalogStore()
-        const buildStore = useBuildStore()
         await Promise.all([inventoryStore.load(), accountStore.load()])
         if (catalogStore.catalog && catalogStore.meta) {
+          const { useBuildStore } = await import("@/stores/build")
+          const buildStore = useBuildStore()
           buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
         }
       } catch {

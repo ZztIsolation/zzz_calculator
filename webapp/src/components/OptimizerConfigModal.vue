@@ -102,7 +102,7 @@ watch(() => props.show, value => {
   if (value) {
     optimizerDraft.value = normalizeOptimizerDraft(props.optimizerConfig)
   }
-})
+}, { immediate: true })
 
 watch(() => props.optimizerConfig, value => {
   if (props.show) {

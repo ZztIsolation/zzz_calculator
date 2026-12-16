@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NAlert, NButton, NConfigProvider, NMessageProvider } from "naive-ui"
 import { storageIssues, exportUnreadableData } from "@runtime/storage-guard.js"
 import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star } from "lucide-vue-next"
@@ -8,8 +8,12 @@ import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
-import GameImportModal from "@/components/GameImportModal.vue"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
+
+const GameImportModal = Object.assign(
+  defineAsyncComponent(() => import("@/components/GameImportModal.vue")),
+  { name: "GameImportModal" },
+)
 
 const accountStore = useAccountStore()
 const appConfigStore = useAppConfigStore()
@@ -20,6 +24,14 @@ const props = defineProps<{ startupError?: string }>()
 const maintenanceEnabled = computed(() => appConfigStore.config.maintenanceEnabled)
 const enkaImportEnabled = computed(() => appConfigStore.config.enkaImportEnabled)
 const enkaImportDisabledNotice = computed(() => route.query.notice === "enka-import-disabled")
+const gameImportMounted = ref(false)
+watch(
+  () => Boolean(appConfigStore.packetCaptureUiEnabled && packetCaptureStore.modalOpen),
+  shouldMount => {
+    if (shouldMount) gameImportMounted.value = true
+  },
+  { immediate: true },
+)
 
 const currentAccountLabel = computed(() => accountStore.currentOwnerLabel)
 const accountChipText = computed(() => {
@@ -227,7 +239,7 @@ onBeforeUnmount(() => {
         </footer>
       </div>
       <GameImportModal
-        v-if="appConfigStore.packetCaptureUiEnabled"
+        v-if="appConfigStore.packetCaptureUiEnabled && (gameImportMounted || packetCaptureStore.modalOpen)"
         :show="packetCaptureStore.modalOpen"
         :initial-tab="packetCaptureStore.modalInitialTab"
         :initial-scope="packetCaptureStore.modalInitialScope"
