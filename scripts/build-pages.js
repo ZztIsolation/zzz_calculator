@@ -4,6 +4,7 @@ import { once } from "node:events"
 import { createReadStream, createWriteStream, existsSync } from "node:fs"
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { finished } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 
 import { loadCalculatorContext } from "../backend/calculator.js"
@@ -129,59 +130,110 @@ export async function downloadFileWithProgress(url, destination, options = {}) {
         label = path.basename(destination),
         alwaysLogProgress = false,
         fetchImpl = globalThis.fetch,
+        createWriteStreamImpl = createWriteStream,
         log = console.log,
     } = options
+    const totalTimeoutMs = Number(options.totalTimeoutMs ?? 180_000)
 
     await mkdir(path.dirname(destination), { recursive: true })
     const tempPath = `${destination}.part-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
     const controller = new AbortController()
     let abortReason = null
     let timer = null
+    let totalTimer = null
+    const abortWith = message => {
+        if (!abortReason) {
+            abortReason = new Error(message)
+        }
+        if (!controller.signal.aborted) {
+            controller.abort(abortReason)
+        }
+    }
     const clearTimer = () => {
         if (timer !== null) {
             clearTimeout(timer)
             timer = null
         }
     }
+    const clearTotalTimer = () => {
+        if (totalTimer !== null) {
+            clearTimeout(totalTimer)
+            totalTimer = null
+        }
+    }
     const armTimer = (timeoutMs, message) => {
         clearTimer()
         timer = setTimeout(() => {
-            abortReason = new Error(message)
-            controller.abort(abortReason)
+            abortWith(message)
         }, timeoutMs)
     }
+    const abortPromise = new Promise((_, reject) => {
+        const onAbort = () => {
+            reject(abortReason ?? controller.signal.reason ?? new Error(`Download aborted for ${url}`))
+        }
+        if (controller.signal.aborted) {
+            onAbort()
+        } else {
+            controller.signal.addEventListener("abort", onAbort, { once: true })
+        }
+    })
+    abortPromise.catch(() => {})
 
     let fileStream = null
     let reader = null
+    let responseBody = null
+    let responseClaimed = false
+    let settledWithError = false
     const startedAt = Date.now()
 
     try {
+        if (Number.isFinite(totalTimeoutMs) && totalTimeoutMs > 0) {
+            totalTimer = setTimeout(() => {
+                abortWith(`Download timed out after ${totalTimeoutMs}ms for ${url}`)
+            }, totalTimeoutMs)
+        }
+
         armTimer(connectTimeoutMs, `Connect timeout after ${connectTimeoutMs}ms for ${url}`)
-        const response = await fetchImpl(url, { redirect: "follow", signal: controller.signal })
+        const fetchPromise = Promise.resolve().then(() => fetchImpl(url, { redirect: "follow", signal: controller.signal }))
+        fetchPromise.then(lateResponse => {
+            if (settledWithError && !responseClaimed) {
+                lateResponse?.body?.cancel?.().catch(() => {})
+            }
+        }).catch(() => {})
+        const response = await Promise.race([fetchPromise, abortPromise])
+        responseClaimed = true
         clearTimer()
 
         if (!response.ok || !response.body) {
+            await response.body?.cancel?.().catch(() => {})
             throw new Error(`Failed to download ${url}: ${response.status} ${response.statusText}`)
         }
+        responseBody = response.body
 
         const headerLength = Number(response.headers?.get?.("content-length") ?? 0)
         const totalBytes = Number(expectedBytes) > 0 ? Number(expectedBytes) : (Number.isFinite(headerLength) && headerLength > 0 ? headerLength : 0)
         log(`[scanner-package] Downloading ${label} from ${url}${totalBytes > 0 ? ` (${formatMegabytes(totalBytes)})` : ""}...`)
 
-        fileStream = createWriteStream(tempPath)
+        fileStream = createWriteStreamImpl(tempPath)
         let streamError = null
         fileStream.on("error", err => {
             streamError = err
         })
 
         reader = response.body.getReader()
+        responseBody = null
         let receivedBytes = 0
         let nextMilestone = 25
         let lastUnknownLogAt = startedAt
 
         while (true) {
+            if (controller.signal.aborted) {
+                throw abortReason ?? controller.signal.reason
+            }
             armTimer(stallTimeoutMs, `Download stalled after ${stallTimeoutMs}ms from ${url}`)
-            const { done, value } = await reader.read()
+            const readPromise = reader.read()
+            readPromise.catch(() => {})
+            const { done, value } = await Promise.race([readPromise, abortPromise])
             clearTimer()
             if (streamError) {
                 throw streamError
@@ -196,7 +248,9 @@ export async function downloadFileWithProgress(url, destination, options = {}) {
             receivedBytes += value.byteLength
             const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
             if (!fileStream.write(buf)) {
-                await once(fileStream, "drain")
+                const drainPromise = once(fileStream, "drain")
+                drainPromise.catch(() => {})
+                await Promise.race([drainPromise, abortPromise])
             }
             if (streamError) {
                 throw streamError
@@ -219,25 +273,51 @@ export async function downloadFileWithProgress(url, destination, options = {}) {
             }
         }
 
-        await new Promise((resolve, reject) => {
-            fileStream.end(err => (err ? reject(err) : resolve()))
-        })
+        if (streamError) {
+            throw streamError
+        }
+        const streamFinished = finished(fileStream)
+        try {
+            fileStream.end()
+        } catch (endError) {
+            streamFinished.catch(() => {})
+            throw endError
+        }
+        await streamFinished
+        if (streamError) {
+            throw streamError
+        }
         fileStream = null
+        clearTotalTimer()
 
         await rm(destination, { force: true })
         await rename(tempPath, destination)
         const elapsedSec = ((Date.now() - startedAt) / 1_000).toFixed(1)
         log(`[scanner-package] Downloaded ${label} (${formatMegabytes(receivedBytes)} in ${elapsedSec}s)`)
     } catch (error) {
+        settledWithError = true
         clearTimer()
+        clearTotalTimer()
         if (reader) {
             await reader.cancel().catch(() => {})
+        } else if (responseBody) {
+            await responseBody.cancel?.().catch(() => {})
         }
         if (fileStream) {
-            fileStream.destroy()
+            const activeStream = fileStream
+            fileStream = null
+            if (!activeStream.destroyed) {
+                activeStream.destroy()
+            }
+            if (!activeStream.closed) {
+                await finished(activeStream, { cleanup: true }).catch(() => {})
+            }
         }
         await rm(tempPath, { force: true }).catch(() => {})
         throw abortReason ?? error
+    } finally {
+        clearTimer()
+        clearTotalTimer()
     }
 }
 
@@ -259,6 +339,7 @@ export async function ensureScannerPackage({
     pagesPackagePath,
     connectTimeoutMs = 20_000,
     stallTimeoutMs = 30_000,
+    totalTimeoutMs = 180_000,
     alwaysLogProgress = false,
     fetchImpl = globalThis.fetch,
     log = console.log,
@@ -290,6 +371,7 @@ export async function ensureScannerPackage({
             await downloadFileWithProgress(url, localPackagePath, {
                 connectTimeoutMs,
                 stallTimeoutMs,
+                totalTimeoutMs,
                 expectedBytes: packageInfo.size,
                 label: packageInfo.zipName,
                 alwaysLogProgress,

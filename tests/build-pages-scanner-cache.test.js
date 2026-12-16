@@ -1,15 +1,18 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
+import { existsSync, writeFileSync } from "node:fs"
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { Writable } from "node:stream"
 
 import {
+    downloadFileWithProgress,
     ensureScannerPackage,
     resolveScannerPackageUrls,
 } from "../scripts/build-pages.js"
 
-function makeStreamResponse(chunks, status = 200, headers = {}) {
+function makeStreamResponse(chunks, status = 200, headers = {}, hooks = {}) {
     let index = 0
     return {
         ok: status >= 200 && status < 300,
@@ -22,6 +25,9 @@ function makeStreamResponse(chunks, status = 200, headers = {}) {
             },
         },
         body: {
+            async cancel() {
+                hooks.onBodyCancel?.()
+            },
             getReader() {
                 return {
                     async read() {
@@ -36,7 +42,9 @@ function makeStreamResponse(chunks, status = 200, headers = {}) {
                         const buf = Buffer.isBuffer(next) ? next : Buffer.from(next)
                         return { done: false, value: new Uint8Array(buf) }
                     },
-                    async cancel() {},
+                    async cancel() {
+                        hooks.onReaderCancel?.()
+                    },
                 }
             },
         },
@@ -151,6 +159,92 @@ try {
     assert.equal(Buffer.compare(await readFile(pagesPackagePath), payload), 0)
     const cacheDirEntries = await readdir(path.dirname(localPackagePath))
     assert.deepEqual(cacheDirEntries, [packageInfo.zipName], "no temporary .part files should remain")
+
+    // 5. Non-2xx response cancels response body to release the underlying connection
+    let nonOkCancelCount = 0
+    const nonOkTarget = path.join(tempRoot, "non-ok", packageInfo.zipName)
+    await assert.rejects(
+        () => downloadFileWithProgress(packageInfo.cdnUrl, nonOkTarget, {
+            log: () => {},
+            fetchImpl: async () => makeStreamResponse(
+                [Buffer.from("service unavailable")],
+                503,
+                {},
+                { onBodyCancel: () => { nonOkCancelCount += 1 } },
+            ),
+        }),
+        /Failed to download .*503 Error/,
+    )
+    assert.equal(nonOkCancelCount, 1, "non-2xx response body should be cancelled to release the connection")
+    assert.deepEqual(await readdir(path.dirname(nonOkTarget)), [], "non-2xx failure must not leave temporary files")
+
+    // 6. Total download timeout aborts a slow trickle stream even when each chunk beats stallTimeoutMs, and cleans up .part files
+    const trickleDir = path.join(tempRoot, "trickle-timeout")
+    const trickleTarget = path.join(trickleDir, packageInfo.zipName)
+    let trickleReaderCancelled = false
+    const trickleStartedAt = Date.now()
+    await assert.rejects(
+        () => downloadFileWithProgress(packageInfo.cdnUrl, trickleTarget, {
+            connectTimeoutMs: 500,
+            stallTimeoutMs: 500,
+            totalTimeoutMs: 70,
+            log: () => {},
+            fetchImpl: async () => makeStreamResponse(
+                Array.from({ length: 20 }, () => async () => {
+                    await new Promise(resolve => setTimeout(resolve, 25))
+                    return { done: false, value: new Uint8Array(Buffer.alloc(256, 0x55)) }
+                }),
+                200,
+                {},
+                { onReaderCancel: () => { trickleReaderCancelled = true } },
+            ),
+        }),
+        /Download timed out after 70ms/,
+    )
+    assert.ok(Date.now() - trickleStartedAt < 450, "total timeout should abort promptly instead of waiting for all trickle chunks")
+    assert.equal(trickleReaderCancelled, true, "timed-out reader should be cancelled")
+    assert.deepEqual(await readdir(trickleDir), [], "timed-out download must remove temporary .part files")
+
+    // 7. Final flush error (e.g. ENOSPC) rejects without hanging and waits for stream close before removing .part file
+    const flushErrDir = path.join(tempRoot, "flush-error")
+    const flushErrTarget = path.join(flushErrDir, packageInfo.zipName)
+    let observedTempPath = ""
+    let tempExistedUntilClose = false
+    await assert.rejects(
+        () => downloadFileWithProgress(packageInfo.cdnUrl, flushErrTarget, {
+            connectTimeoutMs: 500,
+            stallTimeoutMs: 500,
+            totalTimeoutMs: 2_000,
+            log: () => {},
+            fetchImpl: async () => makeStreamResponse([payload]),
+            createWriteStreamImpl: tempPath => {
+                observedTempPath = tempPath
+                writeFileSync(tempPath, Buffer.alloc(0))
+                return new Writable({
+                    write(_chunk, _enc, cb) {
+                        cb()
+                    },
+                    final(cb) {
+                        setTimeout(() => {
+                            const err = new Error("ENOSPC: no space left on device")
+                            err.code = "ENOSPC"
+                            cb(err)
+                        }, 15)
+                    },
+                    destroy(err, cb) {
+                        setTimeout(() => {
+                            tempExistedUntilClose = existsSync(tempPath)
+                            cb(err)
+                        }, 25)
+                    },
+                })
+            },
+        }),
+        err => err?.code === "ENOSPC",
+    )
+    assert.ok(observedTempPath.includes(".part-"), "flush error test should exercise a .part temporary file")
+    assert.equal(tempExistedUntilClose, true, "cleanup should wait for fileStream close before deleting tempPath")
+    assert.deepEqual(await readdir(flushErrDir), [], "flush error cleanup must not leave temporary .part files")
 } finally {
     await rm(tempRoot, { recursive: true, force: true })
 }
