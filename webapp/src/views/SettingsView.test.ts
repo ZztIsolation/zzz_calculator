@@ -1,14 +1,26 @@
 import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import SettingsView from "@/views/SettingsView.vue"
+import { useTheme } from "@/runtime/theme"
 
 const telemetryMocks = vi.hoisted(() => ({
   setPreference: vi.fn(),
   resetClientId: vi.fn(),
 }))
 
+const appConfigFixture = vi.hoisted(() => ({
+  scanTelemetryEnabled: true,
+  scanTelemetryRetentionDays: 30,
+}))
+
+const routerPush = vi.hoisted(() => vi.fn())
+
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: routerPush }),
+}))
+
 vi.mock("@/runtime/app-config", () => ({
-  loadAppConfig: vi.fn(async () => ({ scanTelemetryEnabled: true, scanTelemetryRetentionDays: 30 })),
+  loadAppConfig: vi.fn(async () => ({ ...appConfigFixture })),
 }))
 
 vi.mock("@runtime/scan-telemetry", () => ({
@@ -67,8 +79,9 @@ vi.mock("@runtime/local-store.js", () => ({ clearAllBrowserData: vi.fn() }))
 
 const success = vi.fn()
 vi.mock("naive-ui", () => ({
-  NAlert: { template: "<div><slot /></div>" },
+  NAlert: { props: ["title"], template: "<div><strong>{{ title }}</strong><slot /></div>" },
   NButton: { template: "<button :disabled='$attrs.disabled' @click='$emit(\"click\")'><slot name='icon' /><slot /></button>" },
+  NCheckbox: { template: "<label><input type='checkbox' /><slot /></label>" },
   NProgress: { template: "<div />" },
   NTag: { template: "<span><slot /></span>" },
   NModal: { template: "<div v-if='$attrs.show'><slot /><slot name='action' /></div>" },
@@ -83,8 +96,11 @@ vi.mock("naive-ui", () => ({
 describe("SettingsView", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    appConfigFixture.scanTelemetryEnabled = true
+    appConfigFixture.scanTelemetryRetentionDays = 30
     scanner.helperVersion = "1.3.1"
     scanner.protocolVersion = 4
+    useTheme().setPreference("system")
     vi.stubGlobal("navigator", {
       storage: { estimate: vi.fn(async () => ({ usage: 5 * 1024 * 1024 })) },
     })
@@ -140,5 +156,62 @@ describe("SettingsView", () => {
 
     expect(telemetryMocks.setPreference).toHaveBeenCalledWith(false)
     expect(success).toHaveBeenCalledWith("匿名扫描诊断已关闭")
+  })
+
+  it("switches appearance theme via the segmented control", async () => {
+    const wrapper = mount(SettingsView)
+    const darkOption = wrapper.findAll('[role="radio"]').find(node => node.text().trim() === "深色")
+    expect(darkOption).toBeTruthy()
+
+    await darkOption!.trigger("click")
+    expect(useTheme().preference.value).toBe("dark")
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark")
+
+    const lightOption = wrapper.findAll('[role="radio"]').find(node => node.text().trim() === "浅色")
+    await lightOption!.trigger("click")
+    expect(useTheme().preference.value).toBe("light")
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light")
+  })
+
+  it("replaces disabled diagnostics controls with a concise privacy note when telemetry is disabled", async () => {
+    appConfigFixture.scanTelemetryEnabled = false
+    const wrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="settings-telemetry-disabled"]').exists()).toBe(true))
+
+    expect(wrapper.find("[role='switch']").exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("重置匿名标识")
+    expect(wrapper.get('[data-testid="settings-telemetry-disabled"]').text()).toContain(
+      "当前站点未启用扫描诊断上报，所有驱动盘与配置仅保存在当前浏览器。",
+    )
+  })
+
+  it("shows friendly guidance and a route button when a single-account snapshot file is chosen in personal backup restore", async () => {
+    const wrapper = mount(SettingsView)
+    const fileInput = wrapper.get('input[type="file"]')
+    const snapshotText = JSON.stringify({
+      format: "zzz-calculator-account-snapshot",
+      version: 1,
+      account: { label: "主号" },
+      driveDiscs: [],
+      agents: [],
+    })
+    const fakeFile = {
+      name: "zzz-account-snapshot.json",
+      text: vi.fn(async () => snapshotText),
+    }
+    Object.defineProperty(fileInput.element, "files", {
+      value: [fakeFile],
+      configurable: true,
+    })
+
+    await fileInput.trigger("change")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="backup-wrong-entry-alert"]').exists()).toBe(true))
+
+    const alert = wrapper.get('[data-testid="backup-wrong-entry-alert"]')
+    expect(alert.text()).toContain("单账号数据文件")
+    expect(wrapper.text()).not.toContain("确认完整恢复范围")
+
+    await wrapper.get('[data-testid="backup-wrong-entry-link"]').trigger("click")
+    expect(routerPush).toHaveBeenCalledWith("/import#account-snapshot")
   })
 })

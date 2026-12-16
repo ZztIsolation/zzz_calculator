@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { getActivePinia } from "pinia"
 import { NAlert, NButton, NConfigProvider, NMessageProvider } from "naive-ui"
 import { storageIssues, exportUnreadableData } from "@runtime/storage-guard.js"
-import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star } from "lucide-vue-next"
+import { subscribeAppDataSync, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
+import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star, RefreshCw } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
+import { useBuildStore } from "@/stores/build"
+import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
+import TopbarAccountMenu from "@/components/TopbarAccountMenu.vue"
 
 const GameImportModal = Object.assign(
   defineAsyncComponent(() => import("@/components/GameImportModal.vue")),
@@ -22,7 +27,6 @@ const route = useRoute()
 const router = useRouter()
 const props = defineProps<{ startupError?: string }>()
 const maintenanceEnabled = computed(() => appConfigStore.config.maintenanceEnabled)
-const enkaImportEnabled = computed(() => appConfigStore.config.enkaImportEnabled)
 const enkaImportDisabledNotice = computed(() => route.query.notice === "enka-import-disabled")
 const gameImportMounted = ref(false)
 watch(
@@ -33,12 +37,11 @@ watch(
   { immediate: true },
 )
 
-const currentAccountLabel = computed(() => accountStore.currentOwnerLabel)
-const accountChipText = computed(() => {
-  if (accountStore.loadState === "error") return "账号加载失败"
-  if (currentAccountLabel.value) return `账号 / ${currentAccountLabel.value}`
-  return "账号加载中"
-})
+const buildStore = computed(() => (getActivePinia() ? useBuildStore() : null))
+const inventoryStore = computed(() => (getActivePinia() ? useInventoryStore() : null))
+const externalSyncNotice = ref("")
+const syncReloading = ref(false)
+const syncBannerMessage = computed(() => buildStore.value?.externalSyncConflict || externalSyncNotice.value)
 
 const GITHUB_REPO_URL = "https://github.com/ZztIsolation/zzz_calculator"
 const githubLinkLabel = "开源仓库 · 觉得好用欢迎点颗 Star 支持"
@@ -64,6 +67,8 @@ const navIndicatorStyle = computed(() => {
 })
 let navResizeObserver: ResizeObserver | null = null
 let navLinkBoxes = new Map<string, { left: number; width: number }>()
+let unsubscribeAppDataSync: (() => void) | null = null
+let syncCheckInFlight = false
 
 function cacheNavLinkBoxes() {
   const links = [...(navRef.value?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? [])]
@@ -104,6 +109,69 @@ function prefersReducedMotion() {
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
+async function refreshAccountStoreSilently() {
+  try {
+    if (typeof accountStore.load === "function") {
+      await accountStore.load()
+    } else if (typeof accountStore.ensureLoaded === "function") {
+      await accountStore.ensureLoaded({ force: true })
+    }
+  } catch {
+    // Store error state is presented by account-aware UI.
+  }
+}
+
+async function checkExternalSync(event?: AppDataSyncEvent) {
+  if (props.startupError || syncCheckInFlight) return
+  if (typeof accountStore.readFreshSummaryReadOnly !== "function") return
+  syncCheckInFlight = true
+  try {
+    const fresh = await accountStore.readFreshSummaryReadOnly()
+    const freshOwnerId = String(fresh?.currentOwnerId ?? "").trim()
+    const currentOwnerId = String(accountStore.currentOwnerId ?? "").trim()
+    const ownerChanged = Boolean(freshOwnerId && freshOwnerId !== currentOwnerId)
+    const majorExternalChange = event?.kind === "personal-restore" || event?.kind === "browser-cleared"
+    if (!ownerChanged && !majorExternalChange) return
+
+    const hasOpenModal = typeof document !== "undefined"
+      && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
+    const hasConflict = Boolean(buildStore.value?.externalSyncConflict)
+    if (!hasOpenModal && !hasConflict) {
+      externalSyncNotice.value = ""
+      await refreshAccountStoreSilently()
+    } else {
+      externalSyncNotice.value = ownerChanged
+        ? "其他标签页已切换当前账号，已暂缓自动刷新以保护当前页面草稿。"
+        : "其他标签页已更新本地数据，请确认后重新加载最新数据。"
+    }
+  } catch {
+    // Best-effort cross-tab check; active views retain their own error handling.
+  } finally {
+    syncCheckInFlight = false
+  }
+}
+
+function handleVisibilityChange() {
+  if (typeof document !== "undefined" && document.visibilityState === "visible") {
+    void checkExternalSync()
+  }
+}
+
+async function reloadLatestData() {
+  if (syncReloading.value) return
+  syncReloading.value = true
+  try {
+    buildStore.value?.clearExternalSyncConflict?.()
+    externalSyncNotice.value = ""
+    await refreshAccountStoreSilently()
+    if (typeof inventoryStore.value?.load === "function") {
+      await inventoryStore.value.load()
+    }
+  } finally {
+    syncReloading.value = false
+  }
+}
+
 // 点击后先让滑块开始滑动，再挂载新页面；后台标签页没有动画帧时，最多等 50ms。
 // 减少动画偏好下没有过渡可播，直接落位，不额外等待切页。
 const removeNavGuard = router.beforeEach(async to => {
@@ -123,7 +191,7 @@ watch(() => route.path, path => {
   packetCaptureStore.closeImportModalIfSafe?.()
 })
 
-watch(() => [maintenanceEnabled.value, enkaImportEnabled.value], () => {
+watch(() => maintenanceEnabled.value, () => {
   void nextTick(() => measureNavIndicator(false))
 })
 
@@ -133,11 +201,25 @@ onMounted(() => {
     navResizeObserver = new ResizeObserver(() => measureNavIndicator(false))
     navResizeObserver.observe(navRef.value)
   }
+  if (!props.startupError && typeof accountStore.ensureLoaded === "function") {
+    void Promise.resolve(accountStore.ensureLoaded()).catch(() => {})
+  }
+  unsubscribeAppDataSync = subscribeAppDataSync(event => {
+    void checkExternalSync(event)
+  })
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+  }
 })
 
 onBeforeUnmount(() => {
   navResizeObserver?.disconnect()
   removeNavGuard()
+  unsubscribeAppDataSync?.()
+  unsubscribeAppDataSync = null
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", handleVisibilityChange)
+  }
 })
 </script>
 
@@ -170,7 +252,7 @@ onBeforeUnmount(() => {
               <UserRound :size="16" />
               <span>账号</span>
             </RouterLink>
-            <RouterLink v-if="enkaImportEnabled" to="/import">
+            <RouterLink to="/import">
               <Download :size="16" />
               <span>展柜</span>
             </RouterLink>
@@ -213,7 +295,7 @@ onBeforeUnmount(() => {
               <Sun v-else-if="preference === 'light'" :size="16" aria-hidden="true" />
               <Moon v-else :size="16" aria-hidden="true" />
             </button>
-            <span class="account-chip" aria-live="polite">{{ accountChipText }}</span>
+            <TopbarAccountMenu />
           </div>
         </header>
         <main class="app-main" :class="{ 'app-main--workbench': route.path === '/' }">
@@ -222,7 +304,25 @@ onBeforeUnmount(() => {
             <NButton @click="exportUnreadableData">导出原始内容</NButton>
           </NAlert>
           <NAlert v-if="props.startupError" type="error" :title="props.startupError" />
-          <PersonalBackupPanel v-if="props.startupError" />
+          <PersonalBackupPanel v-if="props.startupError" rescue-mode />
+          <div
+            v-if="!props.startupError && syncBannerMessage"
+            class="cross-tab-sync-banner"
+            role="status"
+            data-testid="cross-tab-sync-banner"
+          >
+            <span class="cross-tab-sync-banner__text">{{ syncBannerMessage }}</span>
+            <NButton
+              size="small"
+              secondary
+              :loading="syncReloading"
+              data-testid="cross-tab-sync-reload"
+              @click="reloadLatestData"
+            >
+              <template #icon><RefreshCw :size="14" /></template>
+              重新加载最新数据
+            </NButton>
+          </div>
           <NAlert v-if="enkaImportDisabledNotice" type="warning" title="展柜数据导入当前未启用。" />
           <RouterView v-if="!props.startupError" v-slot="{ Component }">
             <KeepAlive include="DiscsView" :max="1">
@@ -248,3 +348,26 @@ onBeforeUnmount(() => {
     </NMessageProvider>
   </NConfigProvider>
 </template>
+
+<style scoped>
+.cross-tab-sync-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: var(--app-radius);
+  background: var(--app-amber-soft);
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cross-tab-sync-banner__text {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+</style>

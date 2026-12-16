@@ -590,7 +590,8 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .github-star-link,
-  .github-star-link__star {
+  .github-star-link__star,
+  .account-chip {
     transition: none;
   }
 
@@ -626,14 +627,51 @@ textarea {
 .account-chip {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   min-width: 0;
-  min-height: 30px;
-  padding: 4px 10px;
-  overflow-wrap: anywhere;
+  height: 30px;
+  max-width: min(210px, 52vw);
+  padding: 0 10px;
   border: 1px solid var(--app-border);
   border-radius: 999px;
-  color: var(--app-muted);
+  color: var(--app-text-secondary);
   background: var(--app-panel);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.account-chip:hover {
+  border-color: var(--app-blue-line);
+  color: var(--app-text);
+}
+
+.account-chip:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.account-chip[aria-expanded="true"] {
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+  color: var(--app-text);
+}
+
+.account-chip.is-error {
+  border-color: var(--app-red-line);
+  background: var(--app-red-soft);
+  color: var(--app-red-strong);
+}
+
+.account-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-main {

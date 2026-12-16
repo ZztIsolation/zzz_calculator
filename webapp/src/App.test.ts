@@ -7,9 +7,14 @@ import { storageIssues } from "@runtime/storage-guard.js"
 
 vi.mock("naive-ui", () => ({
   NAlert: { props: ["title"], template: '<div role="alert"><span>{{ title }}</span><slot /></div>' },
-  NButton: { emits: ["click"], template: '<button @click="$emit(\'click\')"><slot /></button>' },
+  NButton: { emits: ["click"], template: '<button @click="$emit(\'click\')"><slot name="icon" /><slot /></button>' },
   NCheckbox: { template: '<label><input type="checkbox"><slot /></label>' },
   NConfigProvider: { template: "<div><slot /></div>" },
+  NInput: {
+    props: ["value", "disabled", "placeholder"],
+    emits: ["update:value"],
+    template: '<input :value="value" :disabled="disabled" :placeholder="placeholder" @input="$emit(\'update:value\', $event.target.value)" />',
+  },
   NMessageProvider: { template: "<div><slot /></div>" },
   darkTheme: { name: "dark" },
   NModal: { props: ["show"], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
@@ -19,12 +24,24 @@ const routeFixture = vi.hoisted(() => ({ path: "/", name: "workbench", query: {}
 const routerFixture = vi.hoisted(() => ({
   guards: [] as Array<(to: { path: string }) => unknown>,
   beforeEach: vi.fn(),
+  push: vi.fn(),
 }))
 const accountFixture = vi.hoisted(() => ({
   currentOwnerLabel: "myself" as string | null,
   currentOwnerId: "internal-owner-id",
   loadState: "ready" as "idle" | "loading" | "ready" | "error",
   error: "",
+  operation: "",
+  operationError: "",
+  owners: [
+    { id: "internal-owner-id", label: "myself", driveDiscCount: 12 },
+    { id: "alt-owner-id", label: "小号", driveDiscCount: 4 },
+  ] as Array<{ id: string; label: string; driveDiscCount?: number }>,
+  ensureLoaded: vi.fn(async () => null),
+  load: vi.fn(async () => null),
+  readFreshSummaryReadOnly: vi.fn(async () => null),
+  switchTo: vi.fn(async () => {}),
+  create: vi.fn(async () => {}),
 }))
 const packetCaptureFixture = vi.hoisted(() => ({
   modalOpen: false,
@@ -92,6 +109,23 @@ beforeEach(() => {
   accountFixture.currentOwnerId = "internal-owner-id"
   accountFixture.loadState = "ready"
   accountFixture.error = ""
+  accountFixture.operation = ""
+  accountFixture.operationError = ""
+  accountFixture.owners = [
+    { id: "internal-owner-id", label: "myself", driveDiscCount: 12 },
+    { id: "alt-owner-id", label: "小号", driveDiscCount: 4 },
+  ]
+  accountFixture.ensureLoaded.mockReset()
+  accountFixture.ensureLoaded.mockResolvedValue(null)
+  accountFixture.load.mockReset()
+  accountFixture.load.mockResolvedValue(null)
+  accountFixture.readFreshSummaryReadOnly.mockReset()
+  accountFixture.readFreshSummaryReadOnly.mockResolvedValue(null)
+  accountFixture.switchTo.mockReset()
+  accountFixture.switchTo.mockResolvedValue(undefined)
+  accountFixture.create.mockReset()
+  accountFixture.create.mockResolvedValue(undefined)
+  routerFixture.push.mockReset()
   packetCaptureFixture.modalOpen = false
   packetCaptureFixture.modalInitialTab = "capture"
   packetCaptureFixture.modalInitialScope = "discs_only"
@@ -131,8 +165,8 @@ describe("App maintenance navigation", () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain("维护"))
   })
 
-  it("shows the showcase navigation only when the runtime config enables it", async () => {
-    appConfigFixture.config.enkaImportEnabled = true
+  it("keeps the showcase navigation permanently visible even when enkaImportEnabled is false", async () => {
+    appConfigFixture.config.enkaImportEnabled = false
     const wrapper = mountApp()
     await vi.waitFor(() => expect(wrapper.text()).toContain("展柜"))
     expect(wrapper.text()).not.toContain("导入")
@@ -198,6 +232,32 @@ describe("App GitHub star link", () => {
     expect(link.text()).toContain("Star")
     expect(actions.element.children[0]).toBe(link.element)
     expect(actions.element.children[1]).toBe(actions.get('[data-testid="theme-toggle"]').element)
+  })
+})
+
+describe("App topbar account switcher", () => {
+  it("preserves full long account name in title/aria-label and switches account from the dropdown", async () => {
+    accountFixture.currentOwnerLabel = "这是一个非常非常长的绝区零测试账号名称"
+    accountFixture.owners = [
+      { id: "internal-owner-id", label: "这是一个非常非常长的绝区零测试账号名称", driveDiscCount: 18 },
+      { id: "alt-owner-id", label: "小号", driveDiscCount: 5 },
+    ]
+    const wrapper = mountApp()
+    const trigger = wrapper.get('[data-testid="topbar-account-trigger"]')
+
+    expect(trigger.find(".account-chip__label").text()).toBe("账号 / 这是一个非常非常长的绝区零测试账号名称")
+    expect(trigger.attributes("title")).toContain("这是一个非常非常长的绝区零测试账号名称")
+    expect(trigger.attributes("aria-label")).toContain("这是一个非常非常长的绝区零测试账号名称")
+
+    await trigger.trigger("click")
+    expect(wrapper.find('[data-testid="topbar-account-menu"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="topbar-account-option-alt-owner-id"]').trigger("click")
+    expect(accountFixture.switchTo).toHaveBeenCalledWith("alt-owner-id", expect.objectContaining({
+      beforeSwitch: expect.any(Function),
+      onSwitchFailed: expect.any(Function),
+    }))
+    wrapper.unmount()
   })
 })
 
