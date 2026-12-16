@@ -15,9 +15,10 @@ const panel = useCharacterBuffPanel(props.session)
 <template>
   <div
     :inert="session.saving.value || undefined"
-    class="section-band buff-picker-layout is-character-layout calculation-modal-body ui-layout-scope"
+    class="buff-char-scope calculation-modal-body ui-layout-scope"
     data-layout-surface="buff-picker"
   >
+    <div class="section-band buff-picker-layout is-character-layout">
     <p v-if="session.saveError.value" class="buff-picker-error-notice" role="alert">{{ session.saveError.value }}</p>
     <p v-if="session.props.resetNotice" class="buff-picker-reset-notice" role="status" data-testid="buff-picker-reset-notice">{{ session.props.resetNotice }}</p>
     <p v-if="session.resyncNotice.value" class="buff-picker-resync-notice" role="status" data-testid="buff-picker-resync-notice">{{ session.resyncNotice.value }}</p>
@@ -161,10 +162,20 @@ const panel = useCharacterBuffPanel(props.session)
         </div>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.buff-char-scope {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .buff-picker-layout {
   display: flex;
   flex-direction: column;

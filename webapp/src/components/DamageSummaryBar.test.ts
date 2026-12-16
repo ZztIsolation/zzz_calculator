@@ -169,4 +169,21 @@ describe("DamageSummaryBar", () => {
     expect(errorWrapper.find(".summary-chip-row").text()).toContain("计算失败")
     expect(errorWrapper.find("[data-testid='summary-pending-review']").exists()).toBe(false)
   })
+
+  it("maps raw luminescence field validation errors to concise Chinese guidance without exposing English field names", () => {
+    for (const rawError of [
+      "teammateAttack must be a finite non-negative number.",
+      "luminescenceDamageSharePct must be between 0 and 100.",
+    ]) {
+      const wrapper = mount(DamageSummaryBar, {
+        props: {
+          result: { damage: { objectiveKind: "luminescenceTeamScore", finalDamage: 100, events: [{}] } },
+          error: rawError,
+        },
+      })
+      expect(wrapper.find(".summary-chip-row").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+      expect(wrapper.text()).not.toContain("teammateAttack")
+      expect(wrapper.text()).not.toContain("luminescenceDamageSharePct")
+    }
+  })
 })

@@ -512,8 +512,18 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     }
   }
 
+  function customBuffRuleCount(buff: any): number {
+    const statCount = Array.isArray(buff?.stats) ? buff.stats.length : 0
+    const effectCount = Array.isArray(buff?.effects) ? buff.effects.length : 0
+    return statCount + effectCount
+  }
+
+  function canInlineEditCustomBuff(buff: any): boolean {
+    return customBuffRuleCount(buff) === 1
+  }
+
   function startEditCustomBuff(buff: any) {
-    if (!buff) return
+    if (!buff || !canInlineEditCustomBuff(buff)) return
     const firstStat = Array.isArray(buff.stats) && buff.stats.length ? buff.stats[0] : null
     const firstEffect = Array.isArray(buff.effects) && buff.effects.length ? buff.effects[0] : null
     const entry = firstStat ?? firstEffect
@@ -570,21 +580,37 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
       || (customRow.value.targetKind !== "default" && !customRow.value.skillTargets?.length)) {
       return
     }
+    const editingId = editingCustomBuffId.value
+    const existing = editingId
+      ? session.draftAddedBuffs.value.find(item => item.id === editingId) ?? null
+      : null
+    const existingRule = (existing?.stats?.[0] ?? existing?.effects?.[0]) ?? null
+    const preservedRuleCoverage = existingRule?.coverage !== undefined
+      ? JSON.parse(JSON.stringify(existingRule.coverage))
+      : undefined
+    const preservedBuffCoverage = existing?.coverage !== undefined
+      ? JSON.parse(JSON.stringify(existing.coverage))
+      : undefined
+    const preservedRuntime = existing?.runtime !== undefined
+      ? JSON.parse(JSON.stringify(existing.runtime))
+      : undefined
     const [optionStat, label, mode, basis] = option
     const stat = resolveCustomBuffStatOption(optionStat)
     const stats = mode !== "eventModifier" && customRow.value.targetKind === "default"
       ? [normalizeCustomBuffStat({
-          id: "stat-1",
+          id: existingRule?.id ?? "stat-1",
           label: resolveCustomBuffStatLabel(optionStat, label),
           stat,
           value,
           mode,
           basis,
-        }, session.props.meta)].filter(Boolean)
+        }, session.props.meta)]
+          .filter(Boolean)
+          .map((item: any) => (preservedRuleCoverage !== undefined ? { ...item, coverage: preservedRuleCoverage } : item))
       : []
     const effects = mode === "eventModifier" || customRow.value.targetKind !== "default"
       ? [normalizeCustomBuffEffect({
-          id: "effect-1",
+          id: existingRule?.id ?? "effect-1",
           type: "fixed",
           stat,
           label: resolveCustomBuffStatLabel(optionStat, label),
@@ -595,15 +621,18 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
             : customRow.value.targetKind === "skillType"
               ? { kind: "skill", skillTargets: customRow.value.skillTargets }
               : { kind: "default" },
-        })].filter(Boolean)
+        })]
+          .filter(Boolean)
+          .map((item: any) => (preservedRuleCoverage !== undefined ? { ...item, coverage: preservedRuleCoverage } : item))
       : []
     if (!stats.length && !effects.length) return
-    const editingId = editingCustomBuffId.value
     const entry = {
       id: editingId || `custom-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
       sourceCategory: "custom",
       sourceKind: "custom",
       name: { zhCN: customName.value.trim() || "自定义 Buff" },
+      ...(preservedBuffCoverage !== undefined ? { coverage: preservedBuffCoverage } : {}),
+      ...(preservedRuntime !== undefined ? { runtime: preservedRuntime } : {}),
       stats,
       effects,
     }
@@ -682,6 +711,7 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     customSkillTargetFields,
     envCustomBuffCount,
     customBuffs,
+    canInlineEditCustomBuff,
     startEditCustomBuff,
     cancelEditCustomBuff,
     setCustomTargetKind,

@@ -18,6 +18,18 @@ const emit = defineEmits<{
   configureBlocked: []
 }>()
 
+const LUMINESCENCE_PARAM_INVALID_MESSAGE = "请先填写有效的队友初始攻击力与耀变伤害占比"
+
+function formatDisplayError(rawError?: string): string {
+  const text = String(rawError ?? "").trim()
+  if (!text) return ""
+  if (/\b(?:teammateAttack|teammateAtk|luminescenceDamageSharePct)\b/i.test(text)) {
+    return LUMINESCENCE_PARAM_INVALID_MESSAGE
+  }
+  return text
+}
+
+const displayError = computed(() => formatDisplayError(props.error))
 const damage = computed(() => props.result?.damage ?? {})
 const objectiveKind = computed(() => damage.value?.objectiveKind ?? props.result?.objectiveKind)
 const isLuminescenceScore = computed(() => ["luminescenceTeamScore", "luminescenceScore"].includes(String(objectiveKind.value ?? "")) || damage.value?.normalizedObjective === true)
@@ -26,16 +38,16 @@ const displayedDamage = computed(() => isLuminescenceScore.value
   : damage.value?.totalFinalDamage ?? damage.value?.finalDamage ?? 0)
 const scalarBlocked = computed(() => props.result?.damage?.scalarReady === false)
 // 还没有任何结果时显示占位条，不把“未计算”显示成 0
-const pending = computed(() => !props.error && (!props.result || (Boolean(props.loading) && !Number(displayedDamage.value))))
+const pending = computed(() => !displayError.value && (!props.result || (Boolean(props.loading) && !Number(displayedDamage.value))))
 const damageLabel = computed(() => isLuminescenceScore.value ? "当前队伍异常评分" : "当前总伤害")
 const displayedValue = computed(() => {
   const value = formatNumber(displayedDamage.value, isLuminescenceScore.value ? 3 : 0)
   if (!isLuminescenceScore.value) return value
   return `${value} ${String(damage.value?.scoreSuffix ?? props.result?.scoreSuffix ?? "× k")}`
 })
-const statusType = computed(() => props.error ? "error" : "info")
+const statusType = computed(() => displayError.value ? "error" : "info")
 // 耀变阻塞状态直接承载于右侧数值槽（可选直达填写按钮），避免主值与下方状态标签连续重复两遍“参数待确认”
-const statusText = computed(() => props.error || (props.loading || pending.value ? "加载中" : ""))
+const statusText = computed(() => displayError.value || (props.loading || pending.value ? "加载中" : ""))
 
 // 数值变化提示：数值稳定后与上一次稳定值比较，显示涨跌幅，几秒后淡出。
 // 一次操作可能连续重算多次（例如换盘后 4 件套触发参数下一拍才更新），
@@ -78,7 +90,7 @@ function settle(sample: Sample) {
 }
 
 watch(
-  () => [displayedDamage.value, isLuminescenceScore.value, props.contextKey ?? "", pending.value, scalarBlocked.value, Boolean(props.error)] as const,
+  () => [displayedDamage.value, isLuminescenceScore.value, props.contextKey ?? "", pending.value, scalarBlocked.value, Boolean(displayError.value)] as const,
   ([value, kind, context, isPending, blocked, failed]) => {
     const numeric = Number(value)
     if (isPending || blocked || failed || !Number.isFinite(numeric)) return
@@ -127,7 +139,7 @@ onBeforeUnmount(() => {
       <div class="summary-value-row">
         <div v-if="pending" class="summary-value-skeleton" role="status" aria-label="正在计算"></div>
         <button
-          v-else-if="!error && scalarBlocked && canConfigureBlocked"
+          v-else-if="!displayError && scalarBlocked && canConfigureBlocked"
           type="button"
           class="summary-blocked-action"
           data-testid="summary-configure-luminescence"
@@ -136,7 +148,7 @@ onBeforeUnmount(() => {
           <span>参数待确认 · 去填写 →</span>
         </button>
         <div
-          v-else-if="!error && scalarBlocked"
+          v-else-if="!displayError && scalarBlocked"
           class="summary-blocked-text"
           role="status"
         >
@@ -148,7 +160,7 @@ onBeforeUnmount(() => {
           class="summary-value num"
           :class="{ 'summary-value--changed': delta }"
         >
-          {{ error ? "计算异常" : displayedValue }}
+          {{ displayError ? "计算异常" : displayedValue }}
         </div>
       </div>
     </div>

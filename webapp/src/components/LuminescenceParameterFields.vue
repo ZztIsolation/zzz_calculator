@@ -164,11 +164,11 @@ function updateLuminescenceDamageSharePct(value: number | null) {
 .luminescence-parameter-help:focus-visible {
   color: var(--app-blue);
   background: var(--app-panel-muted);
-  outline: none;
 }
 
 .luminescence-parameter-help:focus-visible {
-  box-shadow: 0 0 0 2px rgba(47, 125, 246, 0.24);
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .luminescence-parameter-help-text,

@@ -161,6 +161,12 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value))
 }
 
+const TEST_DAMAGE_TARGET_PRESETS = [
+  { id: "wandering-hunter", name: { zhCN: "彷徨猎手", en: "Wandering Hunter" }, defense: 1588 },
+  { id: "taichu-nightmare", name: { zhCN: "低防怪如太初梦魇", en: "Low DEF Enemy such as Taichu Nightmare" }, defense: 476.4 },
+  { id: "normal-boss", name: { zhCN: "正常boss", en: "Normal Boss" }, defense: 952.8 },
+]
+
 function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, skillCatalog?: any, cinemaLevel?: number, potentialLevel?: number, combatEffects?: any[], releaseContext?: any, sourceSnapshotProvider?: (agentId: string) => any, targetConfig?: any, linkedBoss?: any, damageElement?: string, saveHandler?: (payload: { damageConfig: any, targetConfig?: any, detachBoss?: boolean }) => Promise<void> | void } = {}) {
   const agent = overrides.agent ?? miyabi
   const skillCatalog = overrides.skillCatalog
@@ -179,6 +185,7 @@ function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, sk
         anomalyEffects,
         turbulenceEffects,
         disorderEffects,
+        damageTargetPresets: TEST_DAMAGE_TARGET_PRESETS,
         agents: (agentsData as any).agents,
         agentSkills: [skillCatalog],
         ...(overrides.meta ?? {}),
@@ -2461,7 +2468,7 @@ it("handles 4A linked Boss target inside Step 4 with change-boss navigation and 
   const saveHandler = vi.fn().mockResolvedValue(undefined)
   const wrapper = mountModal({
     targetConfig: {
-      presetId: "taichu-nightmare",
+      presetId: "boss",
       defense: 476.4,
       stunMultiplierPercent: 150,
       resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
@@ -2504,19 +2511,87 @@ it("handles 4A linked Boss target inside Step 4 with change-boss navigation and 
   await nextTick()
   expect(wrapper.emitted("change-boss")).toHaveLength(2)
 
-  // 点击改为自定义后草稿解除 Boss 联动，展示可编辑自定义控件，并在保存时携带 detachBoss: true
+  // 点击改为自定义后草稿解除 Boss 联动，准确归位预设且绝不出现裸字符串 "boss" 或多余自定义防御输入框
   ;(document.body.querySelector("[data-testid='target-detach-boss']") as HTMLButtonElement).click()
   await nextTick()
   expect(document.body.querySelector("[data-testid='enemy-target-boss-linked']")).toBeNull()
   expect(inlineTarget.textContent).not.toContain("跟随 Boss")
+  const presetSelectEl = document.body.querySelector("[data-testid='target-preset-select']") as HTMLElement
+  expect(presetSelectEl).toBeTruthy()
+  expect(presetSelectEl.textContent).toContain("476.4")
+  expect(presetSelectEl.textContent?.trim()).not.toBe("boss")
+  const presetSelectComp = wrapper.findAllComponents({ name: "Select" })
+    .find(select => select.attributes("data-testid") === "target-preset-select")!
+  expect(presetSelectComp.props("value")).toBe("taichu-nightmare")
+  expect(document.body.querySelector("[data-testid='target-defense-input']")).toBeNull()
 
   const saveBtn = [...document.body.querySelectorAll("button")].find(btn => btn.textContent?.trim() === "保存配置") as HTMLButtonElement
   saveBtn.click()
   await flushPromises()
   expect(saveHandler).toHaveBeenCalledTimes(1)
   expect(saveHandler.mock.calls[0][0].detachBoss).toBe(true)
+  expect(saveHandler.mock.calls[0][0].targetConfig.presetId).toBe("taichu-nightmare")
   expect(saveHandler.mock.calls[0][0].targetConfig.defense).toBe(476.4)
   wrapper.unmount()
+})
+
+it("maps 952.8 Boss to normal-boss preset and non-preset Boss defense to custom without exposing raw 'boss'", async () => {
+  const normalWrapper = mountModal({
+    targetConfig: {
+      presetId: "boss",
+      defense: 952.8,
+      stunMultiplierPercent: 150,
+      resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 },
+    },
+    linkedBoss: {
+      id: "boss.normal_v3",
+      name: "常规危局 Boss",
+      defense: 952.8,
+      resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 },
+    },
+    damageElement: "ice",
+  })
+  await openModal(normalWrapper)
+  ;(document.body.querySelector("[data-testid='target-detach-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  const normalSelectEl = document.body.querySelector("[data-testid='target-preset-select']") as HTMLElement
+  expect(normalSelectEl.textContent).toContain("952.8")
+  expect(normalSelectEl.textContent?.trim()).not.toBe("boss")
+  const normalSelectComp = normalWrapper.findAllComponents({ name: "Select" })
+    .find(select => select.attributes("data-testid") === "target-preset-select")!
+  expect(normalSelectComp.props("value")).toBe("normal-boss")
+  expect(document.body.querySelector("[data-testid='target-defense-input']")).toBeNull()
+  normalWrapper.unmount()
+
+  const customDefWrapper = mountModal({
+    targetConfig: {
+      presetId: "boss",
+      defense: 720,
+      stunMultiplierPercent: 150,
+      resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    },
+    linkedBoss: {
+      id: "boss.special_720",
+      name: "特殊防御 Boss",
+      defense: 720,
+      resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    },
+    damageElement: "fire",
+  })
+  await openModal(customDefWrapper)
+  ;(document.body.querySelector("[data-testid='target-detach-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  const customSelectEl = document.body.querySelector("[data-testid='target-preset-select']") as HTMLElement
+  expect(customSelectEl.textContent).toContain("自定义")
+  expect(customSelectEl.textContent?.trim()).not.toBe("boss")
+  const customSelectComp = customDefWrapper.findAllComponents({ name: "Select" })
+    .find(select => select.attributes("data-testid") === "target-preset-select")!
+  expect(customSelectComp.props("value")).toBe("custom")
+  const defInputWrap = document.body.querySelector("[data-testid='target-defense-input']") as HTMLElement
+  expect(defInputWrap).toBeTruthy()
+  const defNativeInput = (defInputWrap.tagName === "INPUT" ? defInputWrap : defInputWrap.querySelector("input")) as HTMLInputElement
+  expect(Number(defNativeInput.value)).toBe(720)
+  customDefWrapper.unmount()
 })
 
 it("supports arrow-key navigation across calculation target cards and dynamic anomaly subtitles", async () => {
@@ -2873,5 +2948,104 @@ describe("方案 X+ 自定义循环交互与约束", () => {
     const restoredProc = wrapper.findAllComponents(NInputNumber)
       .find(input => input.attributes("aria-label") === "异常触发次数")!
     expect(restoredProc.props("value")).toBe(3)
+  })
+
+  it("yields capture-phase Escape to an open Naive UI dropdown before closing the edit pane", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+    })
+    await openModal(wrapper)
+    await openCustomEventEditor(0)
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+    const fakeSelectMenu = document.createElement("div")
+    fakeSelectMenu.className = "n-base-select-menu n-select-menu"
+    document.body.appendChild(fakeSelectMenu)
+    try {
+      // 第一次按 Esc：内层 NSelect 下拉打开时直接放行，不关闭编辑面板
+      const firstEsc = new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true })
+      document.dispatchEvent(firstEsc)
+      await nextTick()
+      expect(firstEsc.defaultPrevented).toBe(false)
+      expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+      // 内层下拉进入退场态（leave-active）或隐藏后，第二次按 Esc 正常关闭编辑面板
+      fakeSelectMenu.classList.add("fade-in-scale-up-transition-leave-active")
+      const secondEsc = new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true })
+      document.dispatchEvent(secondEsc)
+      await nextTick()
+      expect(secondEsc.defaultPrevented).toBe(true)
+      expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeNull()
+    } finally {
+      fakeSelectMenu.remove()
+    }
+  })
+
+  it("repositions open custom floating menus on scroll/resize, auto-closes when anchor scrolls away, and removes listeners", async () => {
+    const addSpy = vi.spyOn(window, "addEventListener")
+    const removeSpy = vi.spyOn(window, "removeEventListener")
+    try {
+      const wrapper = mountModal({
+        agent: sunbringer,
+        skillCatalog: sunbringerSkills,
+        damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+      })
+      await openModal(wrapper)
+
+      let anomalyRect = { top: 100, bottom: 130, left: 200, right: 280, width: 80, height: 30, x: 200, y: 100, toJSON: () => ({}) }
+      const anomalyBtn = document.body.querySelector('[data-testid="custom-add-anomaly-btn"]') as HTMLElement
+      vi.spyOn(anomalyBtn, "getBoundingClientRect").mockImplementation(() => anomalyRect as DOMRect)
+
+      anomalyBtn.click()
+      await nextTick()
+      const menu = document.body.querySelector('[data-testid="custom-anomaly-menu"]') as HTMLElement
+      expect(menu).toBeTruthy()
+      expect(menu.style.top).toBe("136px")
+      expect(addSpy.mock.calls.some(([type, , capture]) => type === "scroll" && capture === true)).toBe(true)
+      expect(addSpy.mock.calls.some(([type]) => type === "resize")).toBe(true)
+
+      // 锚点位移后触发 resize / scroll，菜单坐标实时同步
+      anomalyRect = { ...anomalyRect, top: 180, bottom: 210, left: 260, right: 340, x: 260, y: 180 }
+      window.dispatchEvent(new Event("resize"))
+      await nextTick()
+      expect(menu.style.top).toBe("216px")
+      expect(menu.style.left).toBe("260px")
+
+      // 菜单内部滚动不会误关菜单
+      menu.dispatchEvent(new Event("scroll", { bubbles: false }))
+      await nextTick()
+      expect(document.body.querySelector('[data-testid="custom-anomaly-menu"]')).toBeTruthy()
+
+      // 锚点滚出可视区后触发捕获期 scroll，自动关闭菜单并移除监听
+      anomalyRect = { ...anomalyRect, top: -50, bottom: -20, y: -50 }
+      window.dispatchEvent(new Event("scroll"))
+      await nextTick()
+      expect(document.body.querySelector('[data-testid="custom-anomaly-menu"]')).toBeNull()
+      expect(removeSpy.mock.calls.some(([type, , capture]) => type === "scroll" && capture === true)).toBe(true)
+      expect(removeSpy.mock.calls.some(([type]) => type === "resize")).toBe(true)
+
+      // 行操作 ⋯ 菜单同样支持锚点滚出自动关闭与卸载清理
+      const rowMoreBtn = document.body.querySelector('[data-testid="custom-event-more-0"]') as HTMLElement
+      let rowRect = { top: 220, bottom: 244, left: 500, right: 524, width: 24, height: 24, x: 500, y: 220, toJSON: () => ({}) }
+      vi.spyOn(rowMoreBtn, "getBoundingClientRect").mockImplementation(() => rowRect as DOMRect)
+      rowMoreBtn.click()
+      await nextTick()
+      const rowMenu = document.body.querySelector('[data-testid="custom-row-more-menu"]') as HTMLElement
+      expect(rowMenu).toBeTruthy()
+      expect(rowMenu.style.top).toBe("250px")
+
+      rowRect = { ...rowRect, top: 260, bottom: 284, y: 260 }
+      window.dispatchEvent(new Event("scroll"))
+      await nextTick()
+      expect(rowMenu.style.top).toBe("290px")
+
+      wrapper.unmount()
+      expect(removeSpy.mock.calls.filter(([type, , capture]) => type === "scroll" && capture === true).length).toBeGreaterThanOrEqual(2)
+    } finally {
+      addSpy.mockRestore()
+      removeSpy.mockRestore()
+    }
   })
 })

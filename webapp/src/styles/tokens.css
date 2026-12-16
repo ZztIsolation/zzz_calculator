@@ -1180,6 +1180,7 @@ textarea {
 @media (max-width: 600px) {
   .calculation-modal > .n-card-header,
   .calculation-modal > .n-card-content,
+  .calculation-modal > .n-card__content,
   .calculation-modal > .n-card__footer {
     padding-left: 12px;
     padding-right: 12px;

@@ -31,9 +31,12 @@ const emit = defineEmits<{
     :show="show"
     preset="card"
     :title="mode.title"
+    :closable="!busy"
+    :mask-closable="!busy"
+    :close-on-esc="!busy"
     class="calculation-modal"
     style="width: min(680px, calc(100vw - 24px)); max-width: 680px"
-    @update:show="emit('update:show', $event)"
+    @update:show="value => { if (!busy) emit('update:show', value) }"
   >
     <div class="section-band ui-layout-scope" data-layout-surface="reservation-conflict">
       <NAlert type="warning" :show-icon="false">

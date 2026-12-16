@@ -417,7 +417,8 @@ const scannerErrorSecondaryLabel = computed(() => {
 .scan-phase-indicator li.active .scan-phase-dot {
   background: var(--app-blue);
   border-color: var(--app-blue);
-  box-shadow: 0 0 0 4px rgba(47, 125, 246, 0.15);
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .scan-phase-indicator li.done .scan-phase-dot {

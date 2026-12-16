@@ -103,6 +103,10 @@ const rowMenuPos = ref({ top: 0, left: 0 })
 const anomalyBtnRef = ref<HTMLElement | null>(null)
 const presetBtnRef = ref<HTMLElement | null>(null)
 const skillCatalogRef = ref<any>(null)
+let rowMenuAnchorEl: HTMLElement | null = null
+let floatingMenuViewportListening = false
+
+const hasFloatingMenuOpen = computed(() => Boolean(headerMenuOpen.value || rowMenuEventId.value))
 
 const isSinglePaneRightActive = computed(() =>
   customRightPane.value !== "closed" && !props.canSideBySide,
@@ -118,6 +122,7 @@ const hasLuminescenceEvent = computed(() => props.events.some(isLuminescenceSett
 function closeFloatingMenus() {
   headerMenuOpen.value = ""
   rowMenuEventId.value = null
+  rowMenuAnchorEl = null
 }
 
 function resetLocalWorkbenchState() {
@@ -206,6 +211,7 @@ function setInsertAfterEvent(eventId: string) {
 
 function toggleHeaderMenu(kind: "anomaly" | "preset", triggerEl: HTMLElement | null) {
   rowMenuEventId.value = null
+  rowMenuAnchorEl = null
   if (headerMenuOpen.value === kind) {
     headerMenuOpen.value = ""
     return
@@ -228,9 +234,12 @@ function toggleRowActionMenu(eventId: string, mouseEvent: MouseEvent) {
   headerMenuOpen.value = ""
   if (rowMenuEventId.value === eventId) {
     rowMenuEventId.value = null
+    rowMenuAnchorEl = null
     return
   }
-  const pos = computePopoverPosition(mouseEvent.currentTarget as HTMLElement | null, 152, 210)
+  const triggerEl = mouseEvent.currentTarget as HTMLElement | null
+  rowMenuAnchorEl = triggerEl
+  const pos = computePopoverPosition(triggerEl, 152, 210)
   rowMenuPos.value = { top: pos.top, left: pos.left }
   rowMenuEventId.value = eventId
 }
@@ -274,6 +283,122 @@ function handleRemoveEvent(eventId: string) {
   }
 }
 
+function isVisibleNaiveOverlay(el: Element): boolean {
+  let current: Element | null = el
+  while (current && current !== document.body && current !== document.documentElement) {
+    if (current instanceof HTMLElement) {
+      if (current.hidden || current.style.display === "none" || current.style.visibility === "hidden") {
+        return false
+      }
+    }
+    const className = typeof current.className === "string" ? current.className : ""
+    if (/(?:^|\s)\S*-leave-(?:active|to)(?:\s|$)/.test(className)) {
+      return false
+    }
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+      const style = window.getComputedStyle(current)
+      if (style.display === "none" || style.visibility === "hidden") {
+        return false
+      }
+    }
+    current = current.parentElement
+  }
+  return true
+}
+
+function hasOpenNaiveDropdown(): boolean {
+  if (typeof document === "undefined") return false
+  const activeEl = document.activeElement
+  if (activeEl instanceof Element && activeEl.closest(".n-base-selection--active")) {
+    return true
+  }
+  const overlays = document.body.querySelectorAll(".n-select-menu, .n-base-select-menu, .n-popover:not(.n-tooltip)")
+  for (const overlay of overlays) {
+    if (isVisibleNaiveOverlay(overlay)) {
+      return true
+    }
+  }
+  return false
+}
+
+function isAnchorVisible(anchor: HTMLElement | null): anchor is HTMLElement {
+  if (!anchor || !anchor.isConnected || typeof window === "undefined") return false
+  const rect = anchor.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return false
+  if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
+    return false
+  }
+  let parent = anchor.parentElement
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const style = typeof window.getComputedStyle === "function" ? window.getComputedStyle(parent) : null
+    const clips = parent.classList.contains("n-scrollbar-container")
+      || (style ? ["auto", "scroll", "hidden", "clip"].includes(style.overflowY) || ["auto", "scroll", "hidden", "clip"].includes(style.overflowX) : false)
+    if (clips) {
+      const parentRect = parent.getBoundingClientRect()
+      if (parentRect.width > 0 && parentRect.height > 0) {
+        if (rect.bottom <= parentRect.top || rect.top >= parentRect.bottom || rect.right <= parentRect.left || rect.left >= parentRect.right) {
+          return false
+        }
+      }
+    }
+    parent = parent.parentElement
+  }
+  return true
+}
+
+function syncFloatingMenuPosition(event?: Event) {
+  if (!hasFloatingMenuOpen.value) return
+  if (event?.target instanceof Element && event.target.closest(".calc-popover-menu")) return
+  if (headerMenuOpen.value === "anomaly") {
+    if (!isAnchorVisible(anomalyBtnRef.value)) {
+      closeFloatingMenus()
+      return
+    }
+    headerMenuPos.value = computePopoverPosition(anomalyBtnRef.value, 256, 220)
+    return
+  }
+  if (headerMenuOpen.value === "preset") {
+    if (!isAnchorVisible(presetBtnRef.value)) {
+      closeFloatingMenus()
+      return
+    }
+    headerMenuPos.value = computePopoverPosition(presetBtnRef.value, 360, 320)
+    return
+  }
+  if (rowMenuEventId.value) {
+    const anchor = rowMenuAnchorEl?.isConnected
+      ? rowMenuAnchorEl
+      : (typeof document !== "undefined"
+          ? document.querySelector(`[data-event-id="${rowMenuEventId.value}"] [data-calc-menu-trigger]`) as HTMLElement | null
+          : null)
+    if (!isAnchorVisible(anchor)) {
+      closeFloatingMenus()
+      return
+    }
+    const pos = computePopoverPosition(anchor, 152, 210)
+    rowMenuPos.value = { top: pos.top, left: pos.left }
+  }
+}
+
+function attachFloatingMenuViewportListeners() {
+  if (floatingMenuViewportListening || typeof window === "undefined") return
+  window.addEventListener("resize", syncFloatingMenuPosition, { passive: true })
+  window.addEventListener("scroll", syncFloatingMenuPosition, true)
+  floatingMenuViewportListening = true
+}
+
+function detachFloatingMenuViewportListeners() {
+  if (!floatingMenuViewportListening || typeof window === "undefined") return
+  window.removeEventListener("resize", syncFloatingMenuPosition)
+  window.removeEventListener("scroll", syncFloatingMenuPosition, true)
+  floatingMenuViewportListening = false
+}
+
+watch(hasFloatingMenuOpen, open => {
+  if (open) attachFloatingMenuViewportListeners()
+  else detachFloatingMenuViewportListeners()
+}, { immediate: true, flush: "sync" })
+
 function handleGlobalPointerDown(event: PointerEvent) {
   if (!headerMenuOpen.value && !rowMenuEventId.value) return
   const target = event.target as HTMLElement | null
@@ -284,6 +409,7 @@ function handleGlobalPointerDown(event: PointerEvent) {
 
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.key !== "Escape") return
+  if (hasOpenNaiveDropdown()) return
   if (headerMenuOpen.value || rowMenuEventId.value) {
     event.preventDefault()
     event.stopPropagation()
@@ -311,6 +437,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  detachFloatingMenuViewportListeners()
+  rowMenuAnchorEl = null
   if (typeof document !== "undefined") {
     document.removeEventListener("pointerdown", handleGlobalPointerDown, true)
     document.removeEventListener("keydown", handleGlobalKeydown, true)

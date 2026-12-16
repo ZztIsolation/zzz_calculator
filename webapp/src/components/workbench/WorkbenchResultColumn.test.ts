@@ -89,4 +89,22 @@ describe("WorkbenchResultColumn", () => {
     expect(wrapper.find(".workbench-whitebox-section").text()).toContain("队伍异常评分白盒")
     wrapper.unmount()
   })
+
+  it("shows concise Chinese guidance in both summary bar and white box when inline luminescence draft is invalid or core error leaks field names", () => {
+    const invalidDraftWrapper = mountColumn({
+      props: { isLuminescenceScore: true, luminescenceParametersValid: false },
+    })
+    expect(invalidDraftWrapper.find(".workbench-summary-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(invalidDraftWrapper.find(".workbench-whitebox-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    invalidDraftWrapper.unmount()
+
+    const rawErrWrapper = mountColumn({
+      props: { isLuminescenceScore: true },
+      build: { error: "luminescenceDamageSharePct must be between 0 and 100." },
+    })
+    expect(rawErrWrapper.find(".workbench-summary-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(rawErrWrapper.find(".workbench-whitebox-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(rawErrWrapper.text()).not.toContain("luminescenceDamageSharePct")
+    rawErrWrapper.unmount()
+  })
 })

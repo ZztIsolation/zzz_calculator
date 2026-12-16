@@ -330,7 +330,7 @@ button.buff-row-toggle:hover {
 }
 
 button.buff-row-toggle:focus-visible {
-  outline: 2px solid rgba(47, 125, 246, 0.38);
+  outline: var(--app-focus-ring);
   outline-offset: 2px;
 }
 
@@ -433,7 +433,7 @@ button.buff-row-toggle:focus-visible {
 }
 
 .skill-target-toggle:focus-visible {
-  outline: 3px solid rgba(47, 125, 246, 0.35);
+  outline: var(--app-focus-ring);
   outline-offset: 1px;
 }
 

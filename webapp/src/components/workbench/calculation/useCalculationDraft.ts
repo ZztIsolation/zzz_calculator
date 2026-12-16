@@ -537,6 +537,24 @@ export function useCalculationDraft(options: CalculationDraftOptions) {
 
   function detachBossInDraft() {
     draftDetachedBoss.value = true
+    if (draftTargetConfig.value && typeof draftTargetConfig.value === "object") {
+      const presets = Array.isArray(meta.value?.damageTargetPresets) ? meta.value.damageTargetPresets : []
+      const currentPresetId = String(draftTargetConfig.value.presetId ?? "")
+      const isValidPreset = currentPresetId === "custom"
+        || presets.some((preset: any) => String(preset?.id ?? "") === currentPresetId)
+      if (currentPresetId === "boss" || !isValidPreset) {
+        const defense = Number(draftTargetConfig.value.defense)
+        const matchedPreset = Number.isFinite(defense)
+          ? presets.find((preset: any) => preset?.id
+              && Number.isFinite(Number(preset.defense))
+              && Math.abs(Number(preset.defense) - defense) < 1e-6)
+          : null
+        draftTargetConfig.value = {
+          ...draftTargetConfig.value,
+          presetId: matchedPreset ? String(matchedPreset.id) : "custom",
+        }
+      }
+    }
     if (pendingConfirmAction.value === "changeBoss") {
       pendingConfirmAction.value = ""
     }

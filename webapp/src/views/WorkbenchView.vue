@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue"
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch, type Component } from "vue"
 import { routerKey } from "vue-router"
 import { NButton, NInputNumber, NPopover, NSelect, NTooltip, useMessage } from "naive-ui"
 import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineChart, LockKeyhole, Plus, Save, SlidersHorizontal, Square, UnlockKeyhole, Users, X } from "lucide-vue-next"
@@ -15,29 +15,29 @@ import WorkbenchQuickModals from "@/components/workbench/WorkbenchQuickModals.vu
 import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
 import WEngineSelect from "@/components/WEngineSelect.vue"
 
-let buffPickerModalPromise: Promise<typeof import("@/components/BuffPickerModal.vue")> | null = null
-const loadBuffPickerModal = () => (buffPickerModalPromise ??= import("@/components/BuffPickerModal.vue"))
-const BuffPickerModal = defineAsyncComponent(loadBuffPickerModal)
+function createRetryableLoader<T>(factory: () => Promise<T>): () => Promise<T> {
+  let cached: Promise<T> | null = null
+  return () => {
+    if (!cached) {
+      cached = factory().catch(error => {
+        cached = null
+        throw error
+      })
+    }
+    return cached
+  }
+}
 
-let calculationConfigModalPromise: Promise<typeof import("@/components/CalculationConfigModal.vue")> | null = null
-const loadCalculationConfigModal = () => (calculationConfigModalPromise ??= import("@/components/CalculationConfigModal.vue"))
-const CalculationConfigModal = defineAsyncComponent(loadCalculationConfigModal)
+function prefetchModal(loader: () => Promise<unknown>) {
+  void loader().catch(() => {})
+}
 
-let driveDiscAnalysisModalPromise: Promise<typeof import("@/components/DriveDiscAnalysisModal.vue")> | null = null
-const loadDriveDiscAnalysisModal = () => (driveDiscAnalysisModalPromise ??= import("@/components/DriveDiscAnalysisModal.vue"))
-const DriveDiscAnalysisModal = defineAsyncComponent(loadDriveDiscAnalysisModal)
-
-let driveDiscPickerModalPromise: Promise<typeof import("@/components/DriveDiscPickerModal.vue")> | null = null
-const loadDriveDiscPickerModal = () => (driveDiscPickerModalPromise ??= import("@/components/DriveDiscPickerModal.vue"))
-const DriveDiscPickerModal = defineAsyncComponent(loadDriveDiscPickerModal)
-
-let optimizerConfigModalPromise: Promise<typeof import("@/components/OptimizerConfigModal.vue")> | null = null
-const loadOptimizerConfigModal = () => (optimizerConfigModalPromise ??= import("@/components/OptimizerConfigModal.vue"))
-const OptimizerConfigModal = defineAsyncComponent(loadOptimizerConfigModal)
-
-let optimizerSetChoiceModalPromise: Promise<typeof import("@/components/workbench/OptimizerSetChoiceModal.vue")> | null = null
-const loadOptimizerSetChoiceModal = () => (optimizerSetChoiceModalPromise ??= import("@/components/workbench/OptimizerSetChoiceModal.vue"))
-const OptimizerSetChoiceModal = defineAsyncComponent(loadOptimizerSetChoiceModal)
+const loadBuffPickerModal = createRetryableLoader(() => import("@/components/BuffPickerModal.vue"))
+const loadCalculationConfigModal = createRetryableLoader(() => import("@/components/CalculationConfigModal.vue"))
+const loadDriveDiscAnalysisModal = createRetryableLoader(() => import("@/components/DriveDiscAnalysisModal.vue"))
+const loadDriveDiscPickerModal = createRetryableLoader(() => import("@/components/DriveDiscPickerModal.vue"))
+const loadOptimizerConfigModal = createRetryableLoader(() => import("@/components/OptimizerConfigModal.vue"))
+const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/components/workbench/OptimizerSetChoiceModal.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
 import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
@@ -212,6 +212,49 @@ watch(showManualDiscPicker, visible => { if (visible) mountedModals.manualDiscPi
 watch(showFourPieceSetModal, visible => { if (visible) mountedModals.fourPieceSet = true })
 watch(showTwoPieceSetModal, visible => { if (visible) mountedModals.twoPieceSet = true })
 watch(showOptimizerConfig, visible => { if (visible) mountedModals.optimizerConfig = true })
+
+function createModalAsyncComponent<T extends Component>(
+  loader: () => Promise<{ default: T } | T>,
+  resetModalState: () => void,
+) {
+  return defineAsyncComponent({
+    loader: loader as () => Promise<T>,
+    onError(_error, _retry, fail) {
+      resetModalState()
+      if (!disposed) {
+        message.error("弹窗加载失败，请重试或刷新页面")
+      }
+      fail()
+    },
+  })
+}
+
+const BuffPickerModal = createModalAsyncComponent(loadBuffPickerModal, () => {
+  showBuffPicker.value = false
+  mountedModals.buffPicker = false
+})
+const CalculationConfigModal = createModalAsyncComponent(loadCalculationConfigModal, () => {
+  showCalculationConfig.value = false
+  mountedModals.calculationConfig = false
+})
+const DriveDiscAnalysisModal = createModalAsyncComponent(loadDriveDiscAnalysisModal, () => {
+  showDriveDiscAnalysis.value = false
+  mountedModals.driveDiscAnalysis = false
+})
+const DriveDiscPickerModal = createModalAsyncComponent(loadDriveDiscPickerModal, () => {
+  showManualDiscPicker.value = false
+  mountedModals.manualDiscPicker = false
+})
+const OptimizerConfigModal = createModalAsyncComponent(loadOptimizerConfigModal, () => {
+  showOptimizerConfig.value = false
+  mountedModals.optimizerConfig = false
+})
+const OptimizerSetChoiceModal = createModalAsyncComponent(loadOptimizerSetChoiceModal, () => {
+  showFourPieceSetModal.value = false
+  mountedModals.fourPieceSet = false
+  showTwoPieceSetModal.value = false
+  mountedModals.twoPieceSet = false
+})
 const schemeReservationConflicts = ref<any[]>([])
 const pendingSchemeReservation = ref<any | null>(null)
 const schemeReservationBusy = ref(false)
@@ -272,7 +315,7 @@ onMounted(() => {
   observeSetChipsWidth()
   void loadWorkbench(true)
 })
-watch(() => accountStore.currentOwnerId, () => loadWorkbench())
+watch(() => [accountStore.currentOwnerId, Number((accountStore as any).externalReloadVersion ?? 0)], () => loadWorkbench())
 
 // 优化结果只在内存里，刷新或切换角色后会丢失；这里从本地恢复该角色上次的结果。
 // 恢复不到却仍停在“优化结果”时，回到“自选”并提示，避免显示一个空方案。
@@ -343,13 +386,32 @@ const selectedWEngine = computed(() => catalogStore.displayWEngines.find((item: 
 const selectedSkillCatalog = computed(() => catalogStore.displayAgentSkills.find((item: any) => item.id === buildStore.agentId || item.agentId === buildStore.agentId))
 const activeLuminescenceEvent = computed(() => (buildStore.damageConfig.events ?? [])
   .find((event: any) => isLuminescenceSettlement(event)) ?? null)
+const luminescenceDraftPatch = ref<Record<string, unknown> | null>(null)
+const activeLuminescenceSourceKey = computed(() => {
+  const event = activeLuminescenceEvent.value
+  if (!event) return ""
+  return `${accountStore.currentOwnerId}|${buildStore.agentId}|${String(event.id ?? "")}|${JSON.stringify(event.teammateAttack)}|${JSON.stringify(event.luminescenceDamageSharePct)}`
+})
+watch(activeLuminescenceSourceKey, () => {
+  luminescenceDraftPatch.value = null
+})
+const displayedLuminescenceEvent = computed(() => {
+  if (!activeLuminescenceEvent.value) return null
+  return luminescenceDraftPatch.value
+    ? { ...activeLuminescenceEvent.value, ...luminescenceDraftPatch.value }
+    : activeLuminescenceEvent.value
+})
 const isPureLuminescenceMode = computed(() => Boolean(
   activeLuminescenceEvent.value
   && (buildStore.damageConfig.events?.length ?? 0) === 1,
 ))
-const resolvedLuminescenceParams = computed(() => activeLuminescenceEvent.value
-  ? resolveLuminescenceParameters(activeLuminescenceEvent.value)
-  : null)
+const resolvedLuminescenceParams = computed(() => {
+  if (!activeLuminescenceEvent.value) return null
+  const committed = resolveLuminescenceParameters(activeLuminescenceEvent.value)
+  return luminescenceDraftPatch.value
+    ? resolveLuminescenceParameters(displayedLuminescenceEvent.value)
+    : committed
+})
 const luminescenceParametersValid = computed(() => resolvedLuminescenceParams.value
   ? resolvedLuminescenceParams.value.valid
   : true)
@@ -1198,7 +1260,7 @@ const buffPickerNextStepLabel = computed(() => {
 
 async function advanceFromBuffPicker() {
   const fromScope = buffPickerScope.value
-  if (fromScope === "environment") void loadCalculationConfigModal()
+  if (fromScope === "environment") prefetchModal(loadCalculationConfigModal)
   await nextTick()
   if (disposed) return
   if (fromScope === "character") {
@@ -1240,7 +1302,7 @@ async function openBuffPicker(
   options?: { confirmedLegacyReset?: boolean },
 ): Promise<boolean> {
   if (openingBuffPicker.value || !buffContextReady.value) return false
-  void loadBuffPickerModal()
+  prefetchModal(loadBuffPickerModal)
   // 仅在队伍视角对旧版 >2 队友存档做只读预检，确认后再清理并写入，默认进入不擅自修改旧数据。
   if (scope === "team" && !options?.confirmedLegacyReset && buildStore.needsLegacyTeammateReset(catalogStore.meta)) {
     pendingTeamOpenTarget.value = { initialTab, teamTarget }
@@ -1288,24 +1350,60 @@ async function applyBuffs(payload: any) {
 }
 
 function saveCalculationConfig(config: any) {
+  luminescenceDraftPatch.value = null
   buildStore.setDamageConfig(config, selectedAgent.value)
 }
 
 async function saveCalculationAndTargetConfig(payload: { damageConfig: any, targetConfig?: any, detachBoss?: boolean }) {
-  buildStore.setDamageConfig(payload.damageConfig, selectedAgent.value)
-  if (payload.detachBoss) {
-    buildStore.exitBossTargetToCustom(catalogStore.meta, payload.targetConfig)
-  } else if (payload.targetConfig && typeof payload.targetConfig === "object") {
-    if (activeLinkedBoss.value) {
-      buildStore.setTargetConfig({
-        ...buildStore.targetConfig,
-        stunMultiplierPercent: payload.targetConfig.stunMultiplierPercent,
-      })
-    } else {
-      buildStore.setTargetConfig(payload.targetConfig)
-    }
+  luminescenceDraftPatch.value = null
+  if (typeof (buildStore as any).applyCalculationAndTargetConfig === "function") {
+    await (buildStore as any).applyCalculationAndTargetConfig(payload, selectedAgent.value, catalogStore.meta)
+    return
   }
-  await buildStore.persist()
+  const previousState = {
+    damageConfig: JSON.parse(JSON.stringify(buildStore.damageConfig)),
+    targetConfig: JSON.parse(JSON.stringify(buildStore.targetConfig)),
+    selectedBuffIds: [...buildStore.selectedBuffIds],
+    addedBuffs: JSON.parse(JSON.stringify(buildStore.addedBuffs)),
+    runtimeInputs: JSON.parse(JSON.stringify(buildStore.runtimeInputs)),
+    manuallyUncheckedDefaultBuffIds: [...buildStore.manuallyUncheckedDefaultBuffIds],
+    skillLevels: JSON.parse(JSON.stringify(buildStore.skillLevels)),
+  }
+  const hasOwnPersist = Object.prototype.hasOwnProperty.call(buildStore, "persist")
+  const originalPersist = buildStore.persist
+  try {
+    ;(buildStore as any).persist = () => Promise.resolve()
+    try {
+      buildStore.setDamageConfig(payload.damageConfig, selectedAgent.value)
+      if (payload.detachBoss) {
+        buildStore.exitBossTargetToCustom(catalogStore.meta, payload.targetConfig)
+      } else if (payload.targetConfig && typeof payload.targetConfig === "object") {
+        if (activeLinkedBoss.value) {
+          buildStore.setTargetConfig({
+            ...buildStore.targetConfig,
+            stunMultiplierPercent: payload.targetConfig.stunMultiplierPercent,
+          })
+        } else {
+          buildStore.setTargetConfig(payload.targetConfig)
+        }
+      }
+    } finally {
+      if (hasOwnPersist) (buildStore as any).persist = originalPersist
+      else delete (buildStore as any).persist
+    }
+    await buildStore.persist()
+  } catch (error) {
+    buildStore.$patch(state => {
+      state.damageConfig = previousState.damageConfig
+      state.targetConfig = previousState.targetConfig
+      state.selectedBuffIds = previousState.selectedBuffIds
+      state.addedBuffs = previousState.addedBuffs
+      state.runtimeInputs = previousState.runtimeInputs
+      state.manuallyUncheckedDefaultBuffIds = previousState.manuallyUncheckedDefaultBuffIds
+      state.skillLevels = previousState.skillLevels
+    })
+    throw error
+  }
 }
 
 function openBossFromTargetModal() {
@@ -1325,10 +1423,27 @@ function openBossFromCalculationModal() {
 function updateLuminescenceParameters(patch: Record<string, unknown>) {
   const current = activeLuminescenceEvent.value
   if (!current || optimizerStore.isBusy) return
+  const nextCandidate = {
+    ...current,
+    ...(luminescenceDraftPatch.value ?? {}),
+    ...patch,
+  }
+  const nextResolved = resolveLuminescenceParameters(nextCandidate)
+  if (!nextResolved.valid) {
+    luminescenceDraftPatch.value = {
+      ...(luminescenceDraftPatch.value ?? {}),
+      ...patch,
+    }
+    return
+  }
   const events = [...(buildStore.damageConfig.events ?? [])]
   const index = events.findIndex((event: any) => event === current
     || (event?.id === current?.id && isLuminescenceSettlement(event)))
   if (index < 0) return
+  if (luminescenceDraftPatch.value) {
+    events[index] = { ...events[index], ...luminescenceDraftPatch.value }
+  }
+  luminescenceDraftPatch.value = null
   events[index] = { ...events[index], ...patch }
   buildStore.setDamageConfig({
     ...buildStore.damageConfig,
@@ -1534,7 +1649,7 @@ const legacyTeammateResetModalState = computed(() => ({
 
 const luminescenceModalState = computed(() => ({
   show: showLuminescenceModal.value,
-  event: activeLuminescenceEvent.value,
+  event: displayedLuminescenceEvent.value,
   valid: luminescenceParametersValid.value,
   disabled: optimizerStore.isBusy,
 }))
@@ -1776,7 +1891,7 @@ function openManualDiscPicker(slot: number) {
   if (buildStore.discMode !== "manual") {
     return
   }
-  void loadDriveDiscPickerModal()
+  prefetchModal(loadDriveDiscPickerModal)
   activeManualDiscSlot.value = Number(slot)
   showManualDiscPicker.value = true
 }
@@ -1834,7 +1949,7 @@ function twoPieceSetEffectText(set: any) {
 }
 
 function openFourPieceSetModal() {
-  void loadOptimizerSetChoiceModal()
+  prefetchModal(loadOptimizerSetChoiceModal)
   fourPieceSetModalInitialIds.value = [...optimizerStore.fourPieceSetIds]
   showFourPieceSetModal.value = true
 }
@@ -1845,7 +1960,7 @@ function applyFourPieceSetModalSelection(ids: string[]) {
 }
 
 function openTwoPieceSetModal() {
-  void loadOptimizerSetChoiceModal()
+  prefetchModal(loadOptimizerSetChoiceModal)
   twoPieceSetModalInitialIds.value = [...optimizerStore.twoPieceSetIds]
   showTwoPieceSetModal.value = true
 }
@@ -1970,8 +2085,8 @@ function formatPercentValue(value: any) {
             class="agent-summary-bar"
             data-testid="open-character-config"
             :disabled="openingBuffPicker || !buffContextReady"
-            @pointerenter="loadBuffPickerModal"
-            @focus="loadBuffPickerModal"
+            @pointerenter="prefetchModal(loadBuffPickerModal)"
+            @focus="prefetchModal(loadBuffPickerModal)"
             @click="openBuffPicker('character', 'skills')"
           >
             <span class="agent-summary-text">
@@ -1990,8 +2105,8 @@ function formatPercentValue(value: any) {
       <!-- 2. 队伍配置 -->
       <section
         class="workbench-card workbench-section card-team"
-        @pointerenter="loadBuffPickerModal"
-        @focusin="loadBuffPickerModal"
+        @pointerenter="prefetchModal(loadBuffPickerModal)"
+        @focusin="prefetchModal(loadBuffPickerModal)"
       >
         <div class="panel-header workbench-section-header workbench-compact-head">
           <div class="workbench-step-title-group">
@@ -2080,8 +2195,8 @@ function formatPercentValue(value: any) {
       <!-- 3. 环境与其他 Buff -->
       <section
         class="workbench-card workbench-section card-env"
-        @pointerenter="loadBuffPickerModal"
-        @focusin="loadBuffPickerModal"
+        @pointerenter="prefetchModal(loadBuffPickerModal)"
+        @focusin="prefetchModal(loadBuffPickerModal)"
       >
         <div class="panel-header workbench-section-header workbench-compact-head">
           <div class="workbench-step-title-group">
@@ -2142,8 +2257,8 @@ function formatPercentValue(value: any) {
             class="battle-row battle-row--clickable"
             :title="damageEventTooltipText"
             :disabled="optimizerStore.isBusy"
-            @pointerenter="loadCalculationConfigModal"
-            @focus="loadCalculationConfigModal"
+            @pointerenter="prefetchModal(loadCalculationConfigModal)"
+            @focus="prefetchModal(loadCalculationConfigModal)"
             @click="showCalculationConfig = true"
           >
             <span class="battle-row-copy">
@@ -2157,13 +2272,13 @@ function formatPercentValue(value: any) {
           </button>
 
           <div
-            v-if="activeLuminescenceEvent"
+            v-if="displayedLuminescenceEvent"
             class="battle-row battle-row--luminescence"
             :class="{ 'is-error': !luminescenceParametersValid }"
             data-testid="luminescence-summary-row"
           >
             <LuminescenceParameterFields
-              :event="activeLuminescenceEvent"
+              :event="displayedLuminescenceEvent"
               :disabled="optimizerStore.isBusy"
               variant="compact"
               @update="updateLuminescenceParameters"
@@ -2192,8 +2307,8 @@ function formatPercentValue(value: any) {
             size="small"
             data-testid="open-calculation-config"
             :disabled="optimizerStore.isBusy"
-            @pointerenter="loadCalculationConfigModal"
-            @focus="loadCalculationConfigModal"
+            @pointerenter="prefetchModal(loadCalculationConfigModal)"
+            @focus="prefetchModal(loadCalculationConfigModal)"
             @click="showCalculationConfig = true"
           >
             <template #icon><CheckSquare :size="15" /></template>
@@ -2217,8 +2332,8 @@ function formatPercentValue(value: any) {
               class="workbench-action-button workbench-action-button--optimizer"
               size="small"
               data-testid="open-optimizer-config"
-              @pointerenter="loadOptimizerConfigModal"
-              @focus="loadOptimizerConfigModal"
+              @pointerenter="prefetchModal(loadOptimizerConfigModal)"
+              @focus="prefetchModal(loadOptimizerConfigModal)"
               @click="showOptimizerConfig = true"
             >
               <template #icon><SlidersHorizontal :size="14" /></template>
@@ -2231,8 +2346,8 @@ function formatPercentValue(value: any) {
           <div
             class="opt-set-grid"
             data-layout-surface="optimizer-set-fields"
-            @pointerenter="loadOptimizerSetChoiceModal"
-            @focusin="loadOptimizerSetChoiceModal"
+            @pointerenter="prefetchModal(loadOptimizerSetChoiceModal)"
+            @focusin="prefetchModal(loadOptimizerSetChoiceModal)"
           >
             <div class="opt-set-box" data-layout-field="four-piece-sets">
               <div class="opt-set-head">
@@ -2497,7 +2612,7 @@ function formatPercentValue(value: any) {
               <template #icon><Save :size="14" /></template>
               存为套装
             </NButton>
-            <NButton class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @pointerenter="loadDriveDiscAnalysisModal" @focus="loadDriveDiscAnalysisModal" @click="showDriveDiscAnalysis = true">
+            <NButton class="drive-disc-analysis-btn" size="small" data-testid="open-drive-disc-analysis" :disabled="!selectedDriveDiscs.length" @pointerenter="prefetchModal(loadDriveDiscAnalysisModal)" @focus="prefetchModal(loadDriveDiscAnalysisModal)" @click="showDriveDiscAnalysis = true">
               <template #icon><LineChart :size="15" /></template>
               词条分析
             </NButton>
@@ -2634,8 +2749,8 @@ function formatPercentValue(value: any) {
 
           <div
             class="drive-disc-slot-grid"
-            @pointerenter="() => { if (buildStore.discMode === 'manual') void loadDriveDiscPickerModal() }"
-            @focusin="() => { if (buildStore.discMode === 'manual') void loadDriveDiscPickerModal() }"
+            @pointerenter="() => { if (buildStore.discMode === 'manual') prefetchModal(loadDriveDiscPickerModal) }"
+            @focusin="() => { if (buildStore.discMode === 'manual') prefetchModal(loadDriveDiscPickerModal) }"
           >
             <DriveDiscSlotCard
               v-for="row in selectedDriveDiscRows"
@@ -2668,6 +2783,7 @@ function formatPercentValue(value: any) {
     <WorkbenchResultColumn
       :summary-context-key="summaryContextKey"
       :is-luminescence-score="isLuminescenceScore"
+      :luminescence-parameters-valid="luminescenceParametersValid"
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
       @open-luminescence="showLuminescenceModal = true"

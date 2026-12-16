@@ -106,6 +106,8 @@ describe("LuminescenceParameterFields", () => {
     expect(source).toContain("@container luminescence-parameters (max-width: 440px)")
     expect(source).toContain("@container luminescence-parameters (max-width: 210px)")
     expect(source).toContain("@media (max-width: 390px)")
+    expect(source).toContain("outline: var(--app-focus-ring);")
+    expect(source).not.toContain("rgba(47, 125, 246")
   })
 
   it("disables both inputs with the shared disabled state", () => {

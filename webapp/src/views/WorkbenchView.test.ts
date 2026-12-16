@@ -1,7 +1,81 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
-import { describe, expect, it } from "vitest"
+import { flushPromises, mount } from "@vue/test-utils"
+import { createPinia, setActivePinia } from "pinia"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { defineComponent, h, nextTick } from "vue"
+import { useAccountStore } from "@/stores/account"
+import { useBuildStore } from "@/stores/build"
+import { useCatalogStore } from "@/stores/catalog"
+import { useInventoryStore } from "@/stores/inventory"
+import { useOptimizerStore } from "@/stores/optimizer"
+import agentsData from "../../../data/agents.json"
+import agentSkillsData from "../../../data/agent_skills.json"
+import wEnginesData from "../../../data/w_engines.json"
+import driveDiscSetsData from "../../../data/drive_disc_sets.json"
+
+const messageMock = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+}))
+
+const optimizerConfigImportState = vi.hoisted(() => ({
+  shouldFailNext: false,
+  attempts: 0,
+}))
+
+vi.mock("naive-ui", async importOriginal => {
+  const actual = await importOriginal<typeof import("naive-ui")>()
+  return {
+    ...actual,
+    useMessage: () => messageMock,
+  }
+})
+
+vi.mock("@runtime/enka-teammate-sources", () => ({
+  readTeammateSources: vi.fn().mockResolvedValue({
+    build: "",
+    legacy: "",
+    sources: { ownerId: "default", history: {}, loadouts: [] },
+  }),
+}))
+
+vi.mock("@/components/CalculationConfigModal.vue", () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: "CalculationConfigModal",
+    props: ["show", "saveHandler", "targetConfig", "linkedBoss", "damageConfig"],
+    emits: ["update:show", "save", "change-boss"],
+    setup(props) {
+      return () => (props.show ? h("div", { "data-testid": "stub-calculation-config-modal" }) : null)
+    },
+  }),
+}))
+
+vi.mock("@/components/OptimizerConfigModal.vue", () => {
+  optimizerConfigImportState.attempts += 1
+  if (optimizerConfigImportState.shouldFailNext) {
+    optimizerConfigImportState.shouldFailNext = false
+    throw new Error("Chunk load failed")
+  }
+  return {
+    __esModule: true,
+    default: defineComponent({
+      name: "OptimizerConfigModal",
+      props: ["show"],
+      emits: ["update:show", "save"],
+      setup(props) {
+        return () => (props.show ? h("div", { "data-testid": "stub-optimizer-config-modal" }) : null)
+      },
+    }),
+  }
+})
+
+import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"
+import WorkbenchView from "@/views/WorkbenchView.vue"
 
 const viewPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "WorkbenchView.vue")
 const viewDir = path.dirname(fileURLToPath(import.meta.url))
@@ -698,5 +772,253 @@ describe("WorkbenchView 0-disc warehouse guidance and cross-account guards", () 
     expect(source).toContain('router.push("/discs")')
     expect(source).not.toContain('router.push("/import")')
     expect(source).not.toContain('to="/import"')
+  })
+})
+
+describe("WorkbenchView Track B styling and modal contracts", () => {
+  it("uses :global for h()-rendered DriveDiscPickerModal labels, adds n-card__content to mobile padding, and replaces hardcoded blue focus rings", () => {
+    expect(pickerSource).toContain(":global(.manual-disc-set-select-label)")
+    expect(pickerSource).toContain(":global(.manual-disc-set-select-name)")
+
+    const tokensSource = readFileSync(path.resolve(viewDir, "../styles/tokens.css"), "utf8")
+    const mobileBlock = tokensSource.slice(tokensSource.indexOf("@media (max-width: 600px)"))
+    expect(mobileBlock).toContain(".calculation-modal > .n-card__content,")
+
+    const targetFiles = [
+      path.join(workbenchComponentDir, "buffs/EnvironmentBuffModalPanel.vue"),
+      path.join(workbenchComponentDir, "buffs/StandardBuffRow.vue"),
+      path.join(componentDir, "DriveDiscSlotCard.vue"),
+      path.join(componentDir, "LuminescenceParameterFields.vue"),
+      path.join(componentDir, "OcrScannerPanel.vue"),
+    ]
+    for (const filePath of targetFiles) {
+      const text = readFileSync(filePath, "utf8")
+      expect(text, `${path.basename(filePath)} must not hardcode rgba(47, 125, 246)`).not.toContain("rgba(47, 125, 246")
+      expect(text, `${path.basename(filePath)} must use var(--app-focus-ring)`).toContain("var(--app-focus-ring)")
+    }
+  })
+})
+
+describe("WorkbenchView Track B runtime state guards", () => {
+  const dan = (agentsData as any).agents.find((agent: any) => agent.id === "remielle_dan")
+  const miyabi = (agentsData as any).agents.find((agent: any) => agent.id === "hoshimi_miyabi")
+  const miyabiWEngine = (wEnginesData as any).wEngines[0]
+  const firstSet = (driveDiscSetsData as any).sets[0]
+  const sampleBoss = {
+    id: "boss.test_guard",
+    sourceType: "boss",
+    bossName: { zhCN: "测试守卫 Boss" },
+    name: { zhCN: "测试守卫 Boss" },
+    target: { defense: 952.8, weaknessElements: ["ice"], resistanceElements: ["fire"] },
+    effects: [],
+  }
+
+  async function mountWorkbenchWithStores(agent = miyabi) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const catalogStore = useCatalogStore()
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const buildStore = useBuildStore()
+    const optimizerStore = useOptimizerStore()
+
+    const meta = {
+      agents: [miyabi, dan],
+      displayAgents: [miyabi, dan],
+      wEngines: [miyabiWEngine],
+      displayWEngines: [miyabiWEngine],
+      driveDiscSets: [firstSet],
+      displayDriveDiscSets: [firstSet],
+      agentSkills: (agentSkillsData as any).agentSkills,
+      displayAgentSkills: (agentSkillsData as any).agentSkills,
+      combatBuffs: [sampleBoss],
+      bossCombatBuffs: [sampleBoss],
+      damageTargetPresets: [
+        { id: "normal-boss", name: { zhCN: "正常boss" }, defense: 952.8 },
+        { id: "taichu-nightmare", name: { zhCN: "太初梦魇" }, defense: 476.4 },
+      ],
+    }
+    catalogStore.$patch({
+      loaded: true,
+      loading: false,
+      catalog: {
+        agents: [miyabi, dan],
+        wEngines: [miyabiWEngine],
+        driveDiscSets: [firstSet],
+        agentSkills: (agentSkillsData as any).agentSkills,
+        combatBuffs: [sampleBoss],
+        defaultAgentId: agent.id,
+      },
+      meta,
+      combatBuffs: [sampleBoss],
+    })
+    vi.spyOn(catalogStore, "load").mockResolvedValue(undefined as any)
+    inventoryStore.$patch({
+      loading: false,
+      store: { currentOwnerId: "default", owners: [{ id: "default", label: "默认账号" }], driveDiscs: [], loadouts: [] } as any,
+      driveDiscs: [],
+      loadouts: [],
+    })
+    vi.spyOn(inventoryStore, "load").mockResolvedValue(undefined as any)
+    accountStore.$patch({
+      currentOwnerId: "default",
+      owners: [{ id: "default", label: "默认账号" }] as any,
+    })
+    vi.spyOn(buildStore, "initialize").mockImplementation(() => {
+      buildStore.applyAgentConfig(agent.id, meta, {})
+    })
+    vi.spyOn(buildStore, "calculate").mockImplementation(() => {
+      buildStore.result = {
+        damage: agent.id === "remielle_dan"
+          ? { objectiveKind: "luminescenceTeamScore", scoreSuffix: "× k", score: 1234.5, finalDamage: 1234.5, totalFinalDamage: 1234.5, events: [{}] }
+          : { totalFinalDamage: 50000, finalDamage: 50000, events: [{}] },
+        inCombat: { panel: { atk: 3000 }, activeEffects: [] },
+        outOfCombat: { panel: { atk: 2500 }, base: { atk: 1500 } },
+      }
+      buildStore.outOfCombat = { panel: { atk: 2500 } }
+      buildStore.error = ""
+    })
+    vi.spyOn(optimizerStore, "initialize").mockImplementation(() => {})
+    vi.spyOn(optimizerStore, "loadAgentSettings").mockImplementation(() => {})
+    vi.spyOn(optimizerStore, "reset").mockImplementation(() => {})
+    vi.spyOn(optimizerStore, "restoreSavedResults").mockReturnValue(false)
+    vi.spyOn(optimizerStore, "ensureResultContext").mockImplementation(() => {})
+
+    const wrapper = mount(WorkbenchView, {
+      global: {
+        plugins: [pinia],
+        stubs: {
+          AgentSelect: true,
+          WEngineSelect: true,
+          DriveDiscSlotCard: true,
+          OptimizerResultSelector: true,
+          SaveLoadoutModal: true,
+          SchemeReservationConflictModal: true,
+          WorkbenchQuickModals: true,
+          DamageWhiteBox: true,
+          PanelStatTable: true,
+        },
+      },
+    })
+    await flushPromises()
+    await nextTick()
+    return { wrapper, buildStore, accountStore, catalogStore, inventoryStore }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    messageMock.error.mockReset()
+    messageMock.success.mockReset()
+    messageMock.warning.mockReset()
+    messageMock.info.mockReset()
+    optimizerConfigImportState.shouldFailNext = false
+    localStorage.clear()
+  })
+
+  it("rolls back buildStore memory state cleanly when Step 4 saveCalculationAndTargetConfig persist() rejects, and delegates to applyCalculationAndTargetConfig when present", async () => {
+    const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores(miyabi)
+    buildStore.$patch({
+      selectedBuffIds: [sampleBoss.id],
+      addedBuffs: [{ id: "custom-1", sourceKind: "custom", stats: [] }],
+      manuallyUncheckedDefaultBuffIds: ["agent:hoshimi_miyabi.corePassive"],
+      targetConfig: {
+        presetId: "normal-boss",
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+      },
+    })
+    const beforeDamage = JSON.parse(JSON.stringify(buildStore.damageConfig))
+    const beforeTarget = JSON.parse(JSON.stringify(buildStore.targetConfig))
+    const beforeSelectedBuffs = [...buildStore.selectedBuffIds]
+    const beforeAddedBuffs = JSON.parse(JSON.stringify(buildStore.addedBuffs))
+    const beforeUnchecked = [...buildStore.manuallyUncheckedDefaultBuffIds]
+
+    await wrapper.get('[data-testid="open-calculation-config"]').trigger("click")
+    await flushPromises()
+    const modal = wrapper.getComponent({ name: "CalculationConfigModal" })
+    const saveHandler = modal.props("saveHandler") as (payload: any) => Promise<void>
+
+    // 1) 兜底分支：persist() 抛错时必须彻底回滚内存状态并向上抛错，不污染内存
+    const persistSpy = vi.spyOn(buildStore, "persist").mockRejectedValueOnce(new Error("持久化写入失败"))
+    await expect(saveHandler({
+      damageConfig: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 555, count: 2, stunned: false }] },
+      targetConfig: { presetId: "taichu-nightmare", defense: 476.4, stunMultiplierPercent: 200, resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 } },
+      detachBoss: true,
+    })).rejects.toThrow("持久化写入失败")
+
+    expect(persistSpy).toHaveBeenCalledTimes(1)
+    expect(buildStore.damageConfig).toEqual(beforeDamage)
+    expect(buildStore.targetConfig).toEqual(beforeTarget)
+    expect(buildStore.selectedBuffIds).toEqual(beforeSelectedBuffs)
+    expect(buildStore.addedBuffs).toEqual(beforeAddedBuffs)
+    expect(buildStore.manuallyUncheckedDefaultBuffIds).toEqual(beforeUnchecked)
+
+    // 2) 跨轨契约 ①：若 Track A 提供了 buildStore.applyCalculationAndTargetConfig，直接委托调用
+    const atomicSpy = vi.fn().mockResolvedValue(undefined)
+    ;(buildStore as any).applyCalculationAndTargetConfig = atomicSpy
+    const payload = { damageConfig: beforeDamage, targetConfig: beforeTarget, detachBoss: false }
+    await saveHandler(payload)
+    expect(atomicSpy).toHaveBeenCalledTimes(1)
+    expect(atomicSpy).toHaveBeenCalledWith(payload, miyabi, catalogStore.meta)
+    wrapper.unmount()
+  })
+
+  it("reloads workbench when accountStore.externalReloadVersion increments under the same currentOwnerId", async () => {
+    const { wrapper, accountStore, inventoryStore } = await mountWorkbenchWithStores(miyabi)
+    const initialLoads = (inventoryStore.load as any).mock.calls.length
+    ;(accountStore as any).externalReloadVersion = 1
+    await flushPromises()
+    await nextTick()
+    expect((inventoryStore.load as any).mock.calls.length).toBe(initialLoads + 1)
+    wrapper.unmount()
+  })
+
+  it("keeps persisted valid Luminescence config intact when inline input is cleared and displays Chinese guidance without leaking English field names", async () => {
+    const { wrapper, buildStore } = await mountWorkbenchWithStores(dan)
+    const setDamageSpy = vi.spyOn(buildStore, "setDamageConfig")
+    const lumFields = wrapper.getComponent(LuminescenceParameterFields)
+
+    // 清空队友初始攻击力（输入 null）：不写回 buildStore.setDamageConfig，不覆盖合法落盘配置
+    await lumFields.vm.$emit("update", { teammateAttack: null })
+    await nextTick()
+    expect(setDamageSpy).not.toHaveBeenCalled()
+    expect(buildStore.damageConfig.events[0].teammateAttack).toBe(2800)
+    expect(wrapper.get('[data-testid="luminescence-summary-row"]').classes()).toContain("is-error")
+    expect(wrapper.get(".workbench-summary-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(wrapper.get(".workbench-whitebox-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(wrapper.text()).not.toContain("teammateAttack")
+    expect(wrapper.text()).not.toContain("luminescenceDamageSharePct")
+
+    // 重新输入合法数值后正常写回落盘并消除提示
+    await lumFields.vm.$emit("update", { teammateAttack: 3200 })
+    await nextTick()
+    expect(setDamageSpy).toHaveBeenCalledTimes(1)
+    expect(buildStore.damageConfig.events[0].teammateAttack).toBe(3200)
+    expect(wrapper.get('[data-testid="luminescence-summary-row"]').classes()).not.toContain("is-error")
+    wrapper.unmount()
+  })
+
+  it("clears failed lazy modal Promise cache on error, resets visibility, shows Chinese toast, and allows retry", async () => {
+    const { wrapper } = await mountWorkbenchWithStores(miyabi)
+    optimizerConfigImportState.attempts = 0
+    optimizerConfigImportState.shouldFailNext = true
+
+    // 首次点击加载失败：清除失败 Promise 缓存、复位弹窗可见态并给出中文轻提示
+    await wrapper.get('[data-testid="open-optimizer-config"]').trigger("click")
+    await flushPromises()
+    await nextTick()
+    expect(optimizerConfigImportState.attempts).toBe(1)
+    expect(messageMock.error).toHaveBeenCalledWith("弹窗加载失败，请重试或刷新页面")
+    expect(wrapper.find('[data-testid="stub-optimizer-config-modal"]').exists()).toBe(false)
+
+    // 再次点击可重新触发加载并成功打开弹窗
+    await wrapper.get('[data-testid="open-optimizer-config"]').trigger("click")
+    await flushPromises()
+    await nextTick()
+    expect(optimizerConfigImportState.attempts).toBe(2)
+    expect(wrapper.find('[data-testid="stub-optimizer-config-modal"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 })

@@ -38,19 +38,37 @@ const emit = defineEmits<{
   remove: [id: string]
 }>()
 
-const isTestEnv = Boolean((import.meta as any).env?.VITEST)
+function isVitestEnv() {
+  return Boolean((import.meta as any).env?.VITEST)
+}
+
+const isTestEnv = computed(() => isVitestEnv())
 const triggerRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
+
+const TRACK_WINDOW_MS = 360
+let trackingRafId: number | null = null
+let trackingStartTime = 0
+let lastTriggerRect: { top: number, left: number, width: number, height: number } | null = null
+let triggerResizeObserver: ResizeObserver | null = null
+let transitionTargetEl: HTMLElement | null = null
+let unmounted = false
 
 const visibleChips = computed(() => props.selectedItems.slice(0, props.maxVisibleChips))
 const overflowCount = computed(() => Math.max(0, props.selectedItems.length - props.maxVisibleChips))
 
 function updatePanelPosition() {
-  if (isTestEnv || !props.open) return
+  if (isVitestEnv() || !props.open) return
   const trigger = triggerRef.value
   if (!trigger) return
   const rect = trigger.getBoundingClientRect()
+  lastTriggerRect = {
+    top: rect.top,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+  }
   const viewportW = window.innerWidth
   const viewportH = window.innerHeight
   const margin = 12
@@ -88,6 +106,78 @@ function updatePanelPosition() {
         maxHeight: `${maxHeight}px`,
         zIndex: "4000",
       }
+}
+
+function hasRectMoved(next: DOMRect, prev: { top: number, left: number, width: number, height: number } | null) {
+  if (!prev) return true
+  return Math.abs(next.top - prev.top) > 0.25
+    || Math.abs(next.left - prev.left) > 0.25
+    || Math.abs(next.width - prev.width) > 0.25
+    || Math.abs(next.height - prev.height) > 0.25
+}
+
+function handleTransitionEnd(event: Event) {
+  if (!props.open || isVitestEnv()) return
+  if (event.target instanceof Node && panelRef.value?.contains(event.target)) return
+  updatePanelPosition()
+}
+
+function stopPositionTracking() {
+  if (trackingRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(trackingRafId)
+  }
+  trackingRafId = null
+  lastTriggerRect = null
+  if (triggerResizeObserver) {
+    triggerResizeObserver.disconnect()
+    triggerResizeObserver = null
+  }
+  if (transitionTargetEl) {
+    transitionTargetEl.removeEventListener("transitionend", handleTransitionEnd)
+    transitionTargetEl.removeEventListener("animationend", handleTransitionEnd)
+    transitionTargetEl = null
+  }
+}
+
+function startPositionTracking() {
+  stopPositionTracking()
+  if (isVitestEnv() || !props.open) return
+  const trigger = triggerRef.value
+  if (!trigger) return
+
+  updatePanelPosition()
+
+  transitionTargetEl = (trigger.closest(".n-modal") as HTMLElement | null)
+    ?? (trigger.closest(".n-modal-container, .n-modal-body-wrapper, .n-drawer") as HTMLElement | null)
+    ?? trigger.parentElement
+  if (transitionTargetEl) {
+    transitionTargetEl.addEventListener("transitionend", handleTransitionEnd)
+    transitionTargetEl.addEventListener("animationend", handleTransitionEnd)
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    triggerResizeObserver = new ResizeObserver(() => {
+      if (props.open && !unmounted) updatePanelPosition()
+    })
+    triggerResizeObserver.observe(trigger)
+  }
+
+  if (typeof requestAnimationFrame === "function") {
+    const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now())
+    trackingStartTime = nowMs()
+    const trackStep = () => {
+      trackingRafId = null
+      if (unmounted || !props.open || !triggerRef.value) return
+      const rect = triggerRef.value.getBoundingClientRect()
+      if (hasRectMoved(rect, lastTriggerRect)) {
+        updatePanelPosition()
+      }
+      if (nowMs() - trackingStartTime < TRACK_WINDOW_MS) {
+        trackingRafId = requestAnimationFrame(trackStep)
+      }
+    }
+    trackingRafId = requestAnimationFrame(trackStep)
+  }
 }
 
 function toggleOpen() {
@@ -142,8 +232,10 @@ watch(() => props.open, async isOpen => {
   if (isOpen) {
     attachListeners()
     await nextTick()
-    updatePanelPosition()
+    if (unmounted || !props.open) return
+    startPositionTracking()
   } else {
+    stopPositionTracking()
     detachListeners()
   }
 }, { immediate: true })
@@ -151,11 +243,13 @@ watch(() => props.open, async isOpen => {
 watch(() => props.selectedItems.length, async () => {
   if (props.open) {
     await nextTick()
-    updatePanelPosition()
+    if (!unmounted && props.open) updatePanelPosition()
   }
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
+  stopPositionTracking()
   detachListeners()
 })
 </script>

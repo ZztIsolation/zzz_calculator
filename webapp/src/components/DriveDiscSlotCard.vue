@@ -648,11 +648,11 @@ function toggleExclusion() {
 .disc-slot-card-diff-indicator:focus-visible {
   color: var(--app-accent, var(--app-blue));
   background: var(--app-panel-muted);
-  outline: none;
 }
 
 .disc-slot-card-diff-indicator:focus-visible {
-  box-shadow: 0 0 0 2px rgba(47, 125, 246, 0.24);
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
 }
 
 .disc-slot-card-copy span,

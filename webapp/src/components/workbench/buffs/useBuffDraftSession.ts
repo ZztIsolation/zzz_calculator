@@ -22,6 +22,7 @@ import {
   runtimeCoverageForEffectRule,
   runtimeEffectRules,
   runtimeParameterDefinitions,
+  runtimeStackGroups,
   storedEffectRuleText,
 } from "@core/shared-combat.js"
 import {
@@ -306,7 +307,7 @@ export function useBuffDraftSession(
 
   function effectRowsFor(buff: any): BuffEffectRow[] {
     const runtime = runtimeFor(buff)
-    return runtimeEffectRules(buff, runtime).map((rule: any) => {
+    const rawRows = runtimeEffectRules(buff, runtime).map((rule: any) => {
       const id = effectRuleId(rule)
       const coverage = effectRuleCoverage(rule, buff)
       const rawText = storedEffectRuleText(rule, runtime, buff, props.meta, {
@@ -316,11 +317,24 @@ export function useBuffDraftSession(
       return {
         id,
         rule,
-        text: stripTrailingCoverageText(rawText, { hasCoverage: Boolean(coverage) }),
+        rawText,
         coverage,
         enabled: runtime.effects?.[id]?.enabled !== false,
       }
-    }).filter((row: BuffEffectRow) => row.text)
+    }).filter((row: { rawText: string }) => row.rawText)
+    const hasStacks = runtimeStackGroups(buff).length > 0
+    const allRulesStacked = rawRows.length > 0 && rawRows.every((row: { rule: any }) => row.rule?.type === "stacked")
+    return rawRows.map((row: { id: string, rule: any, rawText: string, coverage: any, enabled: boolean }) => ({
+      id: row.id,
+      rule: row.rule,
+      text: stripTrailingCoverageText(row.rawText, {
+        hasCoverage: Boolean(row.coverage),
+        hasStacks,
+        allRulesStacked,
+      }),
+      coverage: row.coverage,
+      enabled: row.enabled,
+    })).filter((row: BuffEffectRow) => row.text)
   }
 
   function effectSummaryFor(buff: any): string {

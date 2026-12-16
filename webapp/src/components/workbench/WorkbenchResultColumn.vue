@@ -8,13 +8,27 @@ import PanelStatTable from "@/components/PanelStatTable.vue"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
 
+const LUMINESCENCE_PARAM_INVALID_MESSAGE = "请先填写有效的队友初始攻击力与耀变伤害占比"
+
+function formatDisplayError(rawError?: string): string {
+  const text = String(rawError ?? "").trim()
+  if (!text) return ""
+  if (/\b(?:teammateAttack|teammateAtk|luminescenceDamageSharePct)\b/i.test(text)) {
+    return LUMINESCENCE_PARAM_INVALID_MESSAGE
+  }
+  return text
+}
+
 /** 计算页右栏：独立分卡「总伤害 + 紧致面板」→ 独立分卡「伤害白盒」 */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   summaryContextKey: string
   isLuminescenceScore: boolean
+  luminescenceParametersValid?: boolean
   selectedAgent: any
   selectedSkillCatalog: any
-}>()
+}>(), {
+  luminescenceParametersValid: true,
+})
 
 const emit = defineEmits<{
   openLuminescence: []
@@ -29,6 +43,12 @@ const hasImportantStats = computed(() =>
 const activeDamageElement = computed(() => (
   props.selectedAgent ? damageElementForAgent(props.selectedAgent) : null
 ))
+const displayError = computed(() => {
+  if (!props.luminescenceParametersValid) {
+    return LUMINESCENCE_PARAM_INVALID_MESSAGE
+  }
+  return formatDisplayError(buildStore.error)
+})
 </script>
 
 <template>
@@ -44,7 +64,7 @@ const activeDamageElement = computed(() => (
         <DamageSummaryBar
           class="workbench-summary-section"
           :result="buildStore.result"
-          :error="buildStore.error"
+          :error="displayError"
           :loading="catalogStore.loading"
           :context-key="summaryContextKey"
           :can-configure-blocked="isLuminescenceScore"
@@ -87,7 +107,7 @@ const activeDamageElement = computed(() => (
           </div>
         </div>
         <div class="workbench-section-body workbench-whitebox-body">
-          <div v-if="buildStore.error" class="empty-state">{{ buildStore.error }}</div>
+          <div v-if="displayError" class="empty-state">{{ displayError }}</div>
           <DamageWhiteBox
             v-else
             :damage="buildStore.result?.damage"

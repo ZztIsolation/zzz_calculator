@@ -488,7 +488,7 @@ const env = useEnvironmentBuffPanel(props.session)
                     <small>{{ env.summaryFor(buff) }}</small>
                   </div>
                   <div class="env-custom-added-actions">
-                    <NButton size="tiny" secondary @click="env.startEditCustomBuff(buff)">编辑</NButton>
+                    <NButton v-if="env.canInlineEditCustomBuff(buff)" size="tiny" secondary @click="env.startEditCustomBuff(buff)">编辑</NButton>
                     <NButton size="tiny" quaternary type="error" @click="env.removeCustomBuff(buff.id)">移除</NButton>
                   </div>
                 </div>
@@ -1121,7 +1121,7 @@ const env = useEnvironmentBuffPanel(props.session)
 }
 
 .skill-target-toggle:focus-visible {
-  outline: 3px solid rgba(47, 125, 246, 0.35);
+  outline: var(--app-focus-ring);
   outline-offset: 1px;
 }
 

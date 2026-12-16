@@ -4,9 +4,10 @@ import SchemeReservationConflictModal from "@/components/workbench/SchemeReserva
 
 vi.mock("naive-ui", () => ({
   NModal: {
-    props: ["show", "title"],
+    name: "NModal",
+    props: ["show", "title", "closable", "maskClosable", "closeOnEsc"],
     emits: ["update:show"],
-    template: '<section v-if="show" v-bind="$attrs"><h2>{{ title }}</h2><slot /><slot name="footer" /></section>',
+    template: '<section v-if="show" v-bind="$attrs" :data-closable="String(closable ?? true)" :data-mask-closable="String(maskClosable ?? true)" :data-close-on-esc="String(closeOnEsc ?? true)"><h2>{{ title }}</h2><slot /><slot name="footer" /></section>',
   },
   NAlert: {
     template: '<aside role="alert"><slot /></aside>',
@@ -76,10 +77,23 @@ describe("SchemeReservationConflictModal", () => {
     expect(wrapper.emitted("confirm")).toHaveLength(1)
   })
 
-  it("disables cancel and marks confirm loading while busy", () => {
+  it("disables cancel, locks modal dismissal props, and blocks update:show while busy", async () => {
+    const idleWrapper = mountConflictModal({ busy: false })
+    const idleModal = idleWrapper.get("section")
+    expect(idleModal.attributes("data-closable")).toBe("true")
+    expect(idleModal.attributes("data-mask-closable")).toBe("true")
+    expect(idleModal.attributes("data-close-on-esc")).toBe("true")
+
     const wrapper = mountConflictModal({ busy: true })
+    const modal = wrapper.get("section")
+    expect(modal.attributes("data-closable")).toBe("false")
+    expect(modal.attributes("data-mask-closable")).toBe("false")
+    expect(modal.attributes("data-close-on-esc")).toBe("false")
     const buttons = wrapper.findAll("button")
     expect(buttons[0]!.attributes("disabled")).toBeDefined()
     expect(buttons[1]!.attributes("data-loading")).toBe("true")
+
+    await wrapper.getComponent({ name: "NModal" }).vm.$emit("update:show", false)
+    expect(wrapper.emitted("update:show")).toBeUndefined()
   })
 })

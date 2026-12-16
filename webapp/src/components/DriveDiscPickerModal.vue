@@ -443,7 +443,7 @@ function clearSlot() {
   gap: 8px;
 }
 
-.manual-disc-set-select-label {
+:global(.manual-disc-set-select-label) {
   display: inline-flex;
   align-items: center;
   max-width: 100%;
@@ -452,15 +452,15 @@ function clearSlot() {
   vertical-align: middle;
 }
 
-.manual-disc-set-select-label :deep(.avatar) {
+:global(.manual-disc-set-select-label .avatar) {
   flex: 0 0 auto;
 }
 
-.manual-disc-set-select-label :deep(.avatar img) {
+:global(.manual-disc-set-select-label .avatar img) {
   object-fit: contain;
 }
 
-.manual-disc-set-select-name {
+:global(.manual-disc-set-select-name) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

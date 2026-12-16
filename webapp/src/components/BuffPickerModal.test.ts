@@ -4661,4 +4661,192 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     await flushPromises()
     expect(wrapper.emitted("update:show")).toEqual([[false]])
   })
+
+  it("strips raw decimal coverage suffixes on stacked+coverage rules across character and environment/Boss buffs", async () => {
+    const stackedAllBuff = {
+      id: "agent:test_char.skill.stacked_cov",
+      name: { zhCN: "叠层增伤测试" },
+      sourceCategory: "agent",
+      sourceType: "self",
+      sourceKind: "self",
+      scope: "inCombat",
+      effects: [
+        {
+          id: "stack-dmg",
+          type: "stacked",
+          stat: "dmgBonus",
+          valuePerStack: 10,
+          maxStacks: 2,
+          defaultStacks: 2,
+          coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+        },
+      ],
+    }
+    const stackedMixedBuff = {
+      id: "agent:test_char.skill.mixed_cov",
+      name: { zhCN: "混合叠层测试" },
+      sourceCategory: "agent",
+      sourceType: "self",
+      sourceKind: "self",
+      scope: "inCombat",
+      effects: [
+        {
+          id: "fixed-atk",
+          type: "fixed",
+          stat: "atkPct",
+          value: 12,
+          coverage: { default: 0.8, min: 0, max: 1, step: 0.1 },
+        },
+        {
+          id: "stack-crit",
+          type: "stacked",
+          stat: "critDmg",
+          valuePerStack: 6,
+          maxStacks: 2,
+          defaultStacks: 2,
+          coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+        },
+      ],
+    }
+    const fieldStackedBuff = {
+      id: "field.stacked_cov_test",
+      name: { zhCN: "叠层场地测试" },
+      sourceCategory: "field",
+      sourceType: "field",
+      sourceKind: "field",
+      scope: "inCombat",
+      gameVersion: "3.4",
+      modeId: "critical_assault",
+      phaseNo: 1,
+      effects: [
+        {
+          id: "field-stack-dmg",
+          type: "stacked",
+          stat: "dmgBonus",
+          valuePerStack: 15,
+          maxStacks: 2,
+          defaultStacks: 2,
+          coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+        },
+      ],
+    }
+
+    const charWrapper = mountModal({
+      scope: "character",
+      allowedCategories: ["self", "selfWEngine"],
+      buffs: [stackedAllBuff, stackedMixedBuff],
+      selectedIds: [stackedAllBuff.id, stackedMixedBuff.id],
+    })
+    await openModal(charWrapper)
+    const allRowText = charWrapper.get(`[data-buff-id="${stackedAllBuff.id}"] .buff-effect-lines`).text()
+    expect(allRowText).not.toContain("覆盖率 0.5")
+    expect(allRowText).not.toContain("2/2 层")
+
+    const mixedRowText = charWrapper.get(`[data-buff-id="${stackedMixedBuff.id}"] .buff-effect-lines`).text()
+    expect(mixedRowText).toContain("（2/2 层）")
+    expect(mixedRowText).not.toContain("覆盖率 0.5")
+    expect(mixedRowText).not.toContain("覆盖率 0.8")
+    charWrapper.unmount()
+
+    const envWrapper = mountModal({
+      scope: "environment",
+      allowedCategories: ["field", "boss", "custom"],
+      initialTab: "field",
+      buffs: [fieldStackedBuff],
+      selectedIds: [fieldStackedBuff.id],
+    })
+    await openModal(envWrapper)
+    const envDetailText = envWrapper.get('[data-testid="env-detail-pane"] .env-rule-list').text()
+    expect(envDetailText).not.toContain("覆盖率 0.5")
+    expect(envDetailText).not.toContain("2/2 层")
+    envWrapper.unmount()
+  })
+
+  it("preserves coverage when inline-editing a single-rule custom buff and hides edit button for multi-rule legacy custom buffs", async () => {
+    const singleCoverageCustom = {
+      id: "custom-single-cov",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "带覆盖率单条自定义" },
+      coverage: { default: 0.6, min: 0, max: 1, step: 0.1 },
+      stats: [],
+      effects: [
+        {
+          id: "legacy-eff-1",
+          type: "fixed",
+          stat: "dmgBonus",
+          label: "通用增伤%",
+          value: 20,
+          mode: "flat",
+          target: { kind: "default" },
+          coverage: { default: 0.6, min: 0, max: 1, step: 0.1 },
+        },
+      ],
+    }
+    const multiRuleCustom = {
+      id: "custom-multi-legacy",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "存量多条自定义" },
+      stats: [
+        { id: "s-1", label: "攻击力%", stat: "atkPct", value: 15, mode: "flat", basis: "outOfCombatAtk" },
+        { id: "s-2", label: "暴击伤害%", stat: "critDmg", value: 30, mode: "flat", basis: null },
+      ],
+      effects: [],
+    }
+    const wrapper = mountModal({
+      scope: "environment",
+      allowedCategories: ["field", "boss", "custom"],
+      initialTab: "custom",
+      addedBuffs: [singleCoverageCustom, multiRuleCustom],
+      runtimeInputs: {
+        [singleCoverageCustom.id]: { effects: { "legacy-eff-1": { coverage: 0.7 } } },
+      },
+    })
+    await openModal(wrapper)
+
+    const multiCard = wrapper.get(`[data-buff-id="${multiRuleCustom.id}"]`)
+    const multiButtons = multiCard.findAll("button").map(btn => btn.text().trim())
+    expect(multiButtons).not.toContain("编辑")
+    expect(multiButtons).toContain("移除")
+
+    const singleCard = wrapper.get(`[data-buff-id="${singleCoverageCustom.id}"]`)
+    const editBtn = singleCard.findAll("button").find(btn => btn.text().trim() === "编辑")!
+    expect(editBtn).toBeTruthy()
+    await editBtn.trigger("click")
+    await nextTick()
+
+    await wrapper.get("input[placeholder='名称']").setValue("带覆盖率单条自定义改")
+    const numInput = wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']")
+    await numInput.setValue("35")
+    await numInput.trigger("input")
+    await buttonByText(wrapper, "保存修改").trigger("click")
+    await nextTick()
+
+    const updatedSingleCard = wrapper.get(`[data-buff-id="${singleCoverageCustom.id}"]`)
+    expect(updatedSingleCard.find(".rule-coverage-control").exists()).toBe(true)
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    const savedSingle = applied.addedBuffs.find((item: any) => item.id === singleCoverageCustom.id)
+    expect(savedSingle.name.zhCN).toBe("带覆盖率单条自定义改")
+    expect(savedSingle.coverage).toEqual({ default: 0.6, min: 0, max: 1, step: 0.1 })
+    const savedRule = savedSingle.stats[0] ?? savedSingle.effects[0]
+    expect(savedRule.coverage).toEqual({ default: 0.6, min: 0, max: 1, step: 0.1 })
+    expect(savedRule.id).toBe("legacy-eff-1")
+    expect(applied.addedBuffs.find((item: any) => item.id === multiRuleCustom.id)?.stats).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it("wraps CharacterBuffModalPanel inside an outer ui-layout-scope so container query matches .is-character-layout", async () => {
+    const wrapper = mountModal({
+      scope: "character",
+      allowedCategories: ["self", "selfWEngine"],
+    })
+    await openModal(wrapper)
+    const scopeRoot = wrapper.get(".buff-char-scope.ui-layout-scope")
+    const layoutChild = scopeRoot.get(".buff-picker-layout.is-character-layout")
+    expect(layoutChild.classes()).not.toContain("ui-layout-scope")
+    wrapper.unmount()
+  })
 })
