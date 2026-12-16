@@ -130,7 +130,7 @@ watch(showScan, visible => {
           </NButton>
           <DriveDiscImportUndo v-if="pageActive" />
           <NButton @click="inv.showImport.value = true">
-            <template #icon><Download :size="16" /></template>
+            <template #icon><Upload :size="16" /></template>
             批量导入
           </NButton>
           <NButton
@@ -138,7 +138,7 @@ watch(showScan, visible => {
             :title="inventoryStore.hasDriveDiscs ? '导出当前账号的全部驱动盘' : '当前账号没有可导出的驱动盘'"
             @click="inv.exportDriveDiscs"
           >
-            <template #icon><Upload :size="16" /></template>
+            <template #icon><Download :size="16" /></template>
             批量导出
           </NButton>
           <NButton

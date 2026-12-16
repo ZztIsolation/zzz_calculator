@@ -122,7 +122,7 @@ describe("AccountSnapshotImportPanel", () => {
     })
 
     const { wrapper } = mountPanel()
-    expect(wrapper.text()).toContain("账号文件导入与导出")
+    expect(wrapper.text()).toContain("单账号数据文件（JSON）")
     expect(wrapper.text()).not.toContain("zzz-calculator-account-snapshot")
     expect(wrapper.text()).not.toContain("游戏数字 ID")
     expect(wrapper.find('textarea[aria-label="账号快照 JSON 内容"]').exists()).toBe(false)
@@ -198,6 +198,164 @@ describe("AccountSnapshotImportPanel", () => {
       expect.objectContaining({ ownerId: "alt" }),
       { requireCurrentOwner: true },
     )
+    wrapper.unmount()
+  })
+
+  it("restores all changed agents via 仅选有变更 even after clicking 全不选", async () => {
+    const allMappedAgents = [
+      { agentId: "soldier_11", agentGameId: 1041, agentName: "11号", teammateOnly: false },
+      { agentId: "yaojiayin", agentGameId: 1311, agentName: "耀嘉音", teammateOnly: true },
+    ]
+    const changedSoldier = {
+      agentId: "soldier_11",
+      agentName: "11号",
+      teammateOnly: false,
+      hasChanges: true,
+      changes: [{ field: "wEngineId", label: "音擎", before: "未设置", after: "hailfall_star_palace" }],
+    }
+    const unchangedYao = {
+      agentId: "yaojiayin",
+      agentName: "耀嘉音",
+      teammateOnly: true,
+      hasChanges: false,
+      changes: [],
+    }
+    transactionMock.planAccountSnapshotImport.mockImplementation(async ({ selectedAgentIds }: any) => {
+      const selected = selectedAgentIds == null
+        ? ["soldier_11", "yaojiayin"]
+        : selectedAgentIds
+      const agents = [changedSoldier, unchangedYao].filter(item => selected.includes(item.agentId))
+      const hasChanges = agents.some(item => item.hasChanges)
+      return {
+        ownerId: "default",
+        hasChanges,
+        preview: {
+          includeDriveDiscs: false,
+          driveDiscs: { currentCount: 0, nextCount: 0, summary: { added: 0, updated: 0, skipped: 0, removed: 0 } },
+          allMappedAgents,
+          agents,
+          skippedAgents: [],
+          warnings: [],
+          hasChanges,
+        },
+      }
+    })
+
+    const { wrapper } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, agents: [] }),
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="snapshot-preview"]').text()).toContain("已选 2 / 2 个")
+
+    const clearBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "全不选")!
+    await clearBtn.trigger("click")
+    await flushPromises()
+    expect(wrapper.get('[data-testid="snapshot-preview"]').text()).toContain("已选 0 / 2 个")
+    expect(wrapper.get('[data-testid="snapshot-confirm-import-btn"]').attributes("disabled")).toBeDefined()
+
+    const changedOnlyBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "仅选有变更")!
+    await changedOnlyBtn.trigger("click")
+    await flushPromises()
+    expect(wrapper.get('[data-testid="snapshot-preview"]').text()).toContain("已选 1 / 2 个")
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenLastCalledWith(expect.objectContaining({
+      selectedAgentIds: ["soldier_11"],
+    }))
+    expect(wrapper.get('[data-testid="snapshot-confirm-import-btn"]').attributes("disabled")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("invalidates stale plans on text edit or async option replans and resets removeMissing on new file", async () => {
+    const planWith = (ownerId: string, removed: number) => ({
+      ownerId,
+      hasChanges: true,
+      preview: {
+        includeDriveDiscs: true,
+        driveDiscs: { currentCount: 2, nextCount: 2 - removed, summary: { added: 0, updated: 1, skipped: 1, removed } },
+        allMappedAgents: [],
+        agents: [],
+        skippedAgents: [],
+        warnings: [],
+        hasChanges: true,
+      },
+    })
+    let resolveSlowReplan!: (value: any) => void
+    transactionMock.planAccountSnapshotImport
+      .mockResolvedValueOnce(planWith("default", 0))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveSlowReplan = resolve }))
+      .mockResolvedValueOnce(planWith("alt", 0))
+      .mockResolvedValueOnce(planWith("alt", 0))
+
+    const { wrapper, accountStore } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [], agents: [] }),
+    })
+    await flushPromises()
+
+    // 1. Toggle removeMissing -> immediately invalidates old plan while replanning
+    const checkboxes = wrapper.findAll('input[type="checkbox"]')
+    const removeMissingBox = checkboxes[1]
+    await removeMissingBox.setValue(true)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="snapshot-confirm-import-btn"]').attributes("disabled")).toBeDefined()
+    await wrapper.get('[data-testid="snapshot-confirm-import-btn"]').trigger("click")
+    expect(transactionMock.applyAccountSnapshotImportPlan).not.toHaveBeenCalled()
+
+    // 2. Switching account while slow replan is in-flight starts a newer generation and resets removeMissing
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "alt",
+        owners: [
+          { id: "default", label: "主账号" },
+          { id: "alt", label: "小号" },
+        ],
+      },
+    })
+    await flushPromises()
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenLastCalledWith(expect.objectContaining({
+      ownerId: "alt",
+      removeMissing: false,
+    }))
+
+    // Resolving the stale slow replan out of order must not overwrite the newer plan
+    resolveSlowReplan(planWith("default", 2))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="snapshot-preview"]').text()).not.toContain("移除 2")
+
+    // 3. Editing JSON text immediately clears the current plan so stale preview cannot be submitted
+    const textarea = wrapper.get('textarea[aria-label="账号快照 JSON 内容"]')
+    await textarea.setValue('{"format":"zzz-calculator-account-snapshot","version":1,"driveDiscs":[],"agents":[],"edited":true}')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="snapshot-preview"]').exists()).toBe(false)
+
+    // Re-parsing builds a fresh plan with removeMissing reset to false
+    const previewBtn = wrapper.findAll("button").find(btn => btn.text().includes("解析预览"))!
+    await previewBtn.trigger("click")
+    await flushPromises()
+    expect(wrapper.find('[data-testid="snapshot-preview"]').exists()).toBe(true)
+    expect(transactionMock.planAccountSnapshotImport).toHaveBeenLastCalledWith(expect.objectContaining({
+      ownerId: "alt",
+      removeMissing: false,
+    }))
+    wrapper.unmount()
+  })
+
+  it("shows clear Chinese guidance to settings when a personal-backup JSON is pasted instead of an account snapshot", async () => {
+    const { wrapper } = mountPanel()
+    await wrapper.get('[data-testid="snapshot-toggle-paste"]').trigger("click")
+    const textarea = wrapper.get('textarea[aria-label="账号快照 JSON 内容"]')
+    await textarea.setValue(JSON.stringify({
+      format: "zzz-calculator-personal-backup",
+      version: 1,
+      storage: {},
+    }))
+    const previewBtn = wrapper.findAll("button").find(btn => btn.text().includes("解析预览"))!
+    await previewBtn.trigger("click")
+    await flushPromises()
+
+    expect(transactionMock.planAccountSnapshotImport).not.toHaveBeenCalled()
+    const guidance = wrapper.get('[data-testid="snapshot-wrong-entry-guidance"]')
+    expect(guidance.text()).toContain("完整个人备份")
+    expect(guidance.text()).toContain("设置页")
+    expect(wrapper.get('[data-testid="snapshot-wrong-entry-action"]').text()).toContain("前往完整备份恢复")
     wrapper.unmount()
   })
 })

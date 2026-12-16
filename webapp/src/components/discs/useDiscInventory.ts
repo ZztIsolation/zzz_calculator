@@ -1,5 +1,6 @@
 import { computed, ref, watch, type ComputedRef } from "vue"
 import { useDriveDiscPagination, usePersistedPageSize } from "@/utils/driveDiscPagination"
+import { classifyCalculatorJson, wrongEntryGuidanceFor } from "@/utils/calculatorJsonClassifier"
 import { labelOf, statLabel } from "@/utils/format"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
@@ -534,7 +535,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   })
 
   const removeMissingImportMessage = computed(() => nativeImportPreview.value
-    ? "本次导入会按此 Calculator 完整备份同步当前账号库存，并清理相关套装预设槽位。"
+    ? "本次导入会按此 Calculator 驱动盘导出文件同步当前账号库存，并清理相关套装预设槽位。"
     : "本次导入会删除当前账号中未出现在扫描结果里的驱动盘，并清理相关套装预设槽位。")
 
   function openAccountSnapshot(initialText = "") {
@@ -547,7 +548,24 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     if (!visible) accountSnapshotInitialText.value = ""
   }
 
-  function redirectSnapshotImportIfDetected(rawText: string): boolean {
+  function redirectOrBlockWrongJsonIfDetected(rawText: string): boolean {
+    const classification = classifyCalculatorJson(rawText)
+    if (classification.kind === "account-snapshot") {
+      showImport.value = false
+      importText.value = ""
+      importError.value = ""
+      openAccountSnapshot(rawText)
+      return true
+    }
+    if (classification.kind === "personal-backup" || classification.kind === "recovery-copy" || classification.kind === "unreadable-data") {
+      const guidance = wrongEntryGuidanceFor(classification, "drive-discs")
+      if (guidance.blocked) {
+        importError.value = guidance.title && guidance.message
+          ? `${guidance.title}：${guidance.message}`
+          : (guidance.message || guidance.title || "该文件不支持在驱动盘仓库直接导入。")
+        return true
+      }
+    }
     try {
       const parsed = JSON.parse(rawText)
       if (isAccountSnapshotPayload(parsed)) {
@@ -565,7 +583,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
 
   async function previewImport() {
     importError.value = ""
-    if (redirectSnapshotImportIfDetected(importText.value)) return
+    if (redirectOrBlockWrongJsonIfDetected(importText.value)) return
     try {
       await inventoryStore.previewImportText(importText.value, removeMissing.value)
     } catch (error) {
@@ -579,7 +597,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     importError.value = ""
     try {
       const text = await file.text()
-      if (redirectSnapshotImportIfDetected(text)) return
+      if (redirectOrBlockWrongJsonIfDetected(text)) return
       importText.value = text
       await inventoryStore.previewImportText(importText.value, removeMissing.value)
     } catch (error) {

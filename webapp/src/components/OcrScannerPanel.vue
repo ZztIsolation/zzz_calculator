@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue"
+import { getActivePinia } from "pinia"
 import { NAlert, NButton, NCheckbox, NInputNumber, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import ScannerErrorState from "@/components/ScannerErrorState.vue"
+import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { statLabel } from "@/utils/format"
@@ -20,6 +22,7 @@ const emit = defineEmits<{
   (e: "switch-to-capture"): void
 }>()
 
+const appConfigStore = getActivePinia() ? useAppConfigStore() : null
 const catalogStore = useCatalogStore()
 const inventoryStore = useInventoryStore()
 const message = useMessage()
@@ -114,7 +117,14 @@ const scanControlsDisabled = computed(() => ["scanning", "stopping", "review"].i
   || inventoryStore.scanPreparing
   || inventoryStore.scanStartPending
   || inventoryStore.scanFinalizing)
-const scanTelemetryEnabled = computed(() => scanTelemetryPreferenceEnabled())
+const scanTelemetryRetentionDays = computed(() => {
+  const days = Number(appConfigStore?.config?.scanTelemetryRetentionDays ?? 30)
+  return Number.isFinite(days) && days > 0 ? Math.round(days) : 30
+})
+const scanTelemetryEnabled = computed(() => {
+  const appConfigEnabled = appConfigStore ? Boolean(appConfigStore.config?.scanTelemetryEnabled) : false
+  return Boolean(appConfigEnabled && scanTelemetryPreferenceEnabled())
+})
 const scanProgressPercentage = computed(() => Math.min(100, Math.max(0, Math.round(inventoryStore.scanProgressPercent ?? 0))))
 const scanRuntimeStatus = computed(() => {
   if (!["c", "d"].includes(inventoryStore.scanPhase)) return ""
@@ -232,7 +242,7 @@ const scannerErrorSecondaryLabel = computed(() => {
         </NButton>
       </div>
       <NAlert class="scan-telemetry-alert" type="info" title="匿名扫描诊断" :show-icon="false">
-        {{ scanTelemetryEnabled ? "已开启脱敏扫描摘要，记录保留 30 天。" : "当前已关闭，不会上传扫描摘要。" }}
+        {{ scanTelemetryEnabled ? `已开启脱敏扫描摘要，记录保留 ${scanTelemetryRetentionDays} 天。` : "当前已关闭，不会上传扫描摘要。" }}
         <RouterLink to="/settings">前往设置</RouterLink>
       </NAlert>
       <NAlert class="scan-prerequisite-alert" type="warning" title="扫描前请确认">

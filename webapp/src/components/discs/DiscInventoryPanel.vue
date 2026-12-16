@@ -263,6 +263,9 @@ function restrictionLines(disc: any) {
           粘贴 JSON 导入
         </NButton>
       </div>
+      <div v-if="enkaImportEnabled" class="scan-empty-secondary">
+        <RouterLink to="/import" class="empty-secondary-link">或从公开展柜同步角色与配装 →</RouterLink>
+      </div>
     </div>
     <div v-else class="panel inventory-table-panel">
       <table class="data-table inventory-table">
@@ -539,6 +542,10 @@ function restrictionLines(disc: any) {
   justify-content: center;
   gap: 10px;
   margin-top: 8px;
+}
+
+.scan-empty-secondary {
+  margin-top: 6px;
 }
 
 .game-import-empty-state {
