@@ -2,8 +2,9 @@ import {
   driveDiscDisplayId,
   driveDiscSourceDescriptors,
 } from "@/utils/driveDiscProvenance"
-import { defineStore } from "pinia"
+import { defineStore, getActivePinia } from "pinia"
 import { useCatalogStore } from "@/stores/catalog"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import { labelOf } from "@/utils/format"
 import {
   clearUserDriveDiscStore,
@@ -274,6 +275,7 @@ export function helperVersionAtLeast(actual = "", required = REQUIRED_HELPER_VER
 
 const inventoryViews = new WeakMap<object, { revision: number, store: any }>()
 const inventoryLoads = new WeakMap<object, number>()
+const inventoryLoadedOwners = new WeakMap<object, string>()
 
 export const useInventoryStore = defineStore("inventory", {
   state: () => ({
@@ -584,9 +586,19 @@ export const useInventoryStore = defineStore("inventory", {
       this.cancelScanStartConfirmation()
       this.clearAdminRequest()
     },
+    resetFilters() {
+      this.search = ""
+      this.setFilterIds = []
+      this.mainStatFilter = ""
+      this.slotFilter = 0
+      this.reservationFilter = ""
+      this.restrictionStatusFilter = ""
+      this.restrictionAgentFilter = ""
+    },
     async load() {
       const request = (inventoryLoads.get(this) ?? 0) + 1
       inventoryLoads.set(this, request)
+      const previousOwnerId = String(this.store?.currentOwnerId ?? inventoryLoadedOwners.get(this) ?? "").trim()
       const revision = currentInventoryWriteRevision()
       inventoryViews.delete(this)
       this.loading = true
@@ -594,6 +606,13 @@ export const useInventoryStore = defineStore("inventory", {
       try {
         const store = await loadCurrentUserDriveDiscStoreFresh()
         if (inventoryLoads.get(this) !== request) return
+        const nextOwnerId = String(store?.currentOwnerId ?? "").trim()
+        if (previousOwnerId && nextOwnerId && previousOwnerId !== nextOwnerId) {
+          this.resetFilters()
+        }
+        if (nextOwnerId) {
+          inventoryLoadedOwners.set(this, nextOwnerId)
+        }
         this.store = store
         if (revision === currentInventoryWriteRevision()) {
           inventoryViews.set(this, { revision, store: this.store })
@@ -610,7 +629,13 @@ export const useInventoryStore = defineStore("inventory", {
       if (!this.loading && !this.error && cached?.store === this.store
         && cached?.revision === currentInventoryWriteRevision()
         && this.store?.currentOwnerId === ownerId) return
-      if (this.store?.currentOwnerId !== ownerId) this.store = null
+      const previousOwnerId = String(this.store?.currentOwnerId ?? inventoryLoadedOwners.get(this) ?? "").trim()
+      if (this.store?.currentOwnerId !== ownerId) {
+        this.store = null
+        if (previousOwnerId && ownerId && previousOwnerId !== ownerId) {
+          this.resetFilters()
+        }
+      }
       await this.load()
     },
     // Full (all-owners) store + current owner id, for building an Enka drive-disc plan.
@@ -841,6 +866,11 @@ export const useInventoryStore = defineStore("inventory", {
       await commitDriveDiscImportPlan(plan)
       this.importSummary = clone(plan.summary)
       await this.load()
+      const ownerId = String(plan?.ownerId ?? this.store?.currentOwnerId ?? "").trim()
+      const pinia = getActivePinia() as any
+      const mountedBuildStore = pinia?._s?.get?.("build") ?? null
+      mountedBuildStore?.refreshMountedBaselines?.(ownerId || undefined)
+      broadcastAppDataSync("import-committed", { ownerId: ownerId || undefined })
       return this.importSummary
     },
     async confirmImportPreview() {

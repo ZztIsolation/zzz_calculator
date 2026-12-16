@@ -1,6 +1,8 @@
 import { defineComponent } from "vue"
+import { createPinia, setActivePinia } from "pinia"
 import { mount } from "@vue/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { useCatalogStore } from "@/stores/catalog"
 
 const mocks = vi.hoisted(() => ({
   accountStore: null as any,
@@ -69,7 +71,7 @@ vi.mock("naive-ui", () => ({
   NButton: {
     props: ["disabled", "loading"],
     emits: ["click"],
-    template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot name="icon" /><slot /></button>',
+    template: '<button :disabled="disabled" :data-loading="String(Boolean(loading))" @click="$emit(\'click\')"><slot name="icon" /><slot /></button>',
   },
   NInput: {
     props: ["value", "disabled", "placeholder"],
@@ -93,9 +95,10 @@ const ConfirmDialogStub = defineComponent({
   template: `<div v-if="show" data-testid="confirm-dialog"><h3>{{ title }}</h3><p>{{ message }}</p><button data-testid="confirm-dialog-ok" @click="$emit('confirm')">确认</button></div>`,
 })
 
-function mountAccountsView() {
+function mountAccountsView(pinia?: ReturnType<typeof createPinia>) {
   return mount(AccountsView, {
     global: {
+      ...(pinia ? { plugins: [pinia] } : {}),
       stubs: {
         ConfirmDialog: ConfirmDialogStub,
       },
@@ -194,22 +197,77 @@ describe("AccountsView", () => {
   })
 
   it("exports a non-current account snapshot directly without switching accounts", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const catalogStore = useCatalogStore(pinia)
+    const mockCatalog = { agents: [], wEngines: [], driveDiscSets: [] }
+    catalogStore.$patch({ catalog: mockCatalog as any })
     const createObjectURL = vi.fn(() => "blob:mock-url")
     const revokeObjectURL = vi.fn()
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL })
     try {
-      const wrapper = mountAccountsView()
+      const wrapper = mountAccountsView(pinia)
       const secondCard = wrapper.get('[data-testid="account-card-second"]')
       await secondCard.get('[data-testid="account-action-export"]').trigger("click")
 
       await vi.waitFor(() => expect(mocks.exportCurrentAccountSnapshot).toHaveBeenCalledWith({
-        catalog: null,
+        catalog: mockCatalog,
         ownerId: "second",
       }))
       expect(mocks.accountStore.switchTo).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it("aborts direct account export with a clear error when catalog fails to load", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const catalogStore = useCatalogStore(pinia)
+    catalogStore.$patch({ catalog: null, error: "目录接口超时" })
+    vi.spyOn(catalogStore, "load").mockResolvedValue(null as any)
+
+    const wrapper = mountAccountsView(pinia)
+    const secondCard = wrapper.get('[data-testid="account-card-second"]')
+    await secondCard.get('[data-testid="account-action-export"]').trigger("click")
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain("目录接口超时"))
+    expect(mocks.exportCurrentAccountSnapshot).not.toHaveBeenCalled()
+  })
+
+  it("binds switch loading state only to the card being switched", async () => {
+    mocks.accountStore.owners.push({
+      id: "third",
+      label: "third",
+      driveDiscCount: 1,
+      loadoutCount: 0,
+      importCount: 0,
+      syncedAgentCount: 0,
+      enkaUid: null,
+      gameUid: null,
+      gameUidSource: null,
+      lastSyncedAt: null,
+    })
+    let releaseSwitch!: () => void
+    const switchGate = new Promise<void>(resolve => { releaseSwitch = resolve })
+    mocks.accountStore.switchTo.mockImplementationOnce(async () => {
+      mocks.accountStore.operation = "switch"
+      await switchGate
+      mocks.accountStore.operation = ""
+    })
+
+    const wrapper = mountAccountsView()
+    const secondBtn = wrapper.get('[data-testid="account-card-second"] [data-testid="account-action-switch"]')
+    const thirdBtn = wrapper.get('[data-testid="account-card-third"] [data-testid="account-action-switch"]')
+    await secondBtn.trigger("click")
+    await vi.waitFor(() => expect(mocks.accountStore.switchTo).toHaveBeenCalledWith("second", expect.any(Object)))
+    await wrapper.vm.$nextTick()
+
+    expect(secondBtn.attributes("data-loading")).toBe("true")
+    expect(thirdBtn.attributes("data-loading")).toBe("false")
+
+    releaseSwitch()
+    await vi.waitFor(() => expect(secondBtn.attributes("data-loading")).toBe("false"))
   })
 
   it("explains why current or sole accounts cannot be deleted", async () => {

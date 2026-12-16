@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue"
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { getActivePinia } from "pinia"
+import * as vueRouter from "vue-router"
 import { NAlert, NButton, NProgress, NSwitch, NTag, useMessage } from "naive-ui"
 import { Download, HardDrive, Play, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import WorkbenchSegmentedControl, { type WorkbenchSegmentedOption } from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import * as localStore from "@runtime/local-store.js"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import { loadAppConfig } from "@/runtime/app-config"
 import { useTheme, type ThemePreference } from "@/runtime/theme"
 import {
@@ -14,6 +17,7 @@ import {
   setScanTelemetryPreference,
 } from "@runtime/scan-telemetry"
 import { helperVersionAtLeast, REQUIRED_HELPER_VERSION, useInventoryStore } from "@/stores/inventory"
+import { usePacketCaptureStore } from "@/stores/packet-capture"
 
 interface SiteDataStats {
   accounts: number
@@ -23,6 +27,26 @@ interface SiteDataStats {
 
 const inventoryStore = useInventoryStore()
 const message = useMessage()
+function resolveOptionalRoute() {
+  try {
+    const key = vueRouter.routeLocationKey
+    if (key) {
+      const injected = inject(key, null)
+      if (injected) return injected
+    }
+  } catch {
+    // Partial vue-router mocks in unit tests may omit routeLocationKey.
+  }
+  try {
+    if (typeof vueRouter.useRoute === "function") {
+      return vueRouter.useRoute()
+    }
+  } catch {
+    // Ignore when router is not installed.
+  }
+  return null
+}
+const route = resolveOptionalRoute()
 const { preference: themePreference, setPreference: setThemePreference } = useTheme()
 
 const themeOptions: WorkbenchSegmentedOption[] = [
@@ -159,13 +183,47 @@ function waitLaunchInterval(ms: number) {
   })
 }
 
+function activeScannerSessionWarning(): string {
+  const currentBridge = bridge.value as any
+  const ocrBusy = Boolean(
+    inventoryStore.scanIsActive
+    || inventoryStore.scanPreparing
+    || currentBridge?.scanning,
+  )
+  if (ocrBusy) {
+    return "当前正在进行驱动盘扫描，请先等待扫描完成或停止后再操作 Helper。"
+  }
+  const pinia = getActivePinia() as any
+  const captureStore = pinia?._s?.get?.("packet-capture")
+    ?? (pinia ? usePacketCaptureStore() : null)
+  const captureBusy = Boolean(
+    captureStore?.isActive
+    || captureStore?.helperUpdating
+    || currentBridge?.packetCaptureActive,
+  )
+  if (captureBusy) {
+    return "当前正在进行抓包同步，请先停止抓包任务后再操作 Helper。"
+  }
+  return ""
+}
+
 async function launchHelper() {
+  if (helperBusy.value) return
+  const busyReason = activeScannerSessionWarning()
+  if (busyReason) {
+    message.warning(busyReason)
+    return
+  }
   bridge.value.launchHelper()
   helperBusy.value = true
   for (let attempt = 0; attempt < 12; attempt += 1) {
     if (unmounted) return
     await waitLaunchInterval(1000)
     if (unmounted) return
+    if (activeScannerSessionWarning()) {
+      helperBusy.value = false
+      return
+    }
     try {
       bridge.value.disconnect()
       await refreshHelper()
@@ -185,6 +243,7 @@ async function clearBrowserData() {
   showBrowserClear.value = false
   try {
     await localStore.clearAllBrowserData()
+    broadcastAppDataSync("browser-cleared")
     window.location.replace("/")
   } catch (error) {
     message.error(error instanceof Error ? error.message : String(error))
@@ -193,6 +252,12 @@ async function clearBrowserData() {
 
 async function cleanupScannerStorage() {
   showScannerCleanup.value = false
+  if (helperBusy.value) return
+  const busyReason = activeScannerSessionWarning()
+  if (busyReason) {
+    message.warning(busyReason)
+    return
+  }
   helperBusy.value = true
   try {
     const response = await bridge.value.cleanupStorage()
@@ -213,20 +278,29 @@ async function cleanupScannerStorage() {
 }
 
 async function updateHelper() {
+  if (helperBusy.value) return
+  const busyReason = activeScannerSessionWarning()
+  if (busyReason) {
+    message.warning(busyReason)
+    return
+  }
   helperBusy.value = true
   helperProgress.value = null
-  bridge.value.onHelperUpdateProgress = (progress: any) => {
+  const activeBridge = bridge.value
+  const previousProgressHandler = activeBridge.onHelperUpdateProgress
+  const settingsProgressHandler = (progress: any) => {
     if (!unmounted) helperProgress.value = progress
   }
+  activeBridge.onHelperUpdateProgress = settingsProgressHandler
   try {
-    const response = await bridge.value.updateHelper()
+    const response = await activeBridge.updateHelper()
     if (unmounted) return
     if (response?.restarting) {
       message.success(`Helper ${response.availableVersion} 已下载，正在重启。`)
       if (updateRefreshTimer) clearTimeout(updateRefreshTimer)
       updateRefreshTimer = setTimeout(() => {
         updateRefreshTimer = null
-        if (!unmounted) void refreshHelper()
+        if (!unmounted && !activeScannerSessionWarning()) void refreshHelper()
       }, 2500)
     } else if (helperOutdated.value) {
       throw new Error(`更新清单未提供 ${REQUIRED_HELPER_VERSION} 或更高版本，请手动下载最新版。`)
@@ -236,6 +310,9 @@ async function updateHelper() {
   } catch (error) {
     if (!unmounted) message.error(error instanceof Error ? error.message : String(error))
   } finally {
+    if (activeBridge.onHelperUpdateProgress === settingsProgressHandler) {
+      activeBridge.onHelperUpdateProgress = previousProgressHandler
+    }
     if (!unmounted) helperBusy.value = false
   }
 }
@@ -252,7 +329,8 @@ function resetTelemetryIdentity() {
 }
 
 function focusBackupAnchorIfNeeded() {
-  if (typeof window === "undefined" || window.location.hash !== "#personal-backup") return
+  const hash = route?.hash ?? (typeof window !== "undefined" ? window.location.hash : "")
+  if (hash !== "#personal-backup") return
   void nextTick(() => {
     if (unmounted) return
     backupBandRef.value?.scrollIntoView?.({ behavior: "smooth", block: "start" })
@@ -260,6 +338,10 @@ function focusBackupAnchorIfNeeded() {
     chooseBtn?.focus?.()
   })
 }
+
+watch(() => route?.hash, () => {
+  focusBackupAnchorIfNeeded()
+})
 
 onMounted(() => {
   refreshAll()
@@ -521,6 +603,10 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 
+#personal-backup {
+  scroll-margin-top: calc(var(--app-topbar-height, 56px) + 18px);
+}
+
 .settings-band {
   padding: 18px 20px;
   border: 1px solid var(--app-border);
@@ -729,7 +815,11 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 680px) {
-  .settings-band {
+  #personal-backup {
+  scroll-margin-top: calc(var(--app-topbar-height, 56px) + 18px);
+}
+
+.settings-band {
     padding: 16px;
   }
 

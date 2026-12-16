@@ -24,8 +24,15 @@ const LOCAL_TAB_ID = typeof crypto !== "undefined" && typeof crypto.randomUUID =
   ? crypto.randomUUID()
   : `tab-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
 
-export function broadcastAppDataSync(kind: AppDataSyncEventKind, ownerId?: string) {
+export function broadcastAppDataSync(
+  kind: AppDataSyncEventKind,
+  ownerOrOptions?: string | { ownerId?: string | null },
+) {
   if (typeof BroadcastChannel === "undefined") return
+  const rawOwnerId = typeof ownerOrOptions === "string"
+    ? ownerOrOptions
+    : ownerOrOptions?.ownerId
+  const ownerId = String(rawOwnerId ?? "").trim()
   try {
     const channel = new BroadcastChannel(SYNC_CHANNEL_NAME)
     const payload: AppDataSyncEvent = {

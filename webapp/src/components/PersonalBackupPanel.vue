@@ -4,6 +4,7 @@ import { NAlert, NButton, NCheckbox, NModal } from "naive-ui"
 import { ArrowRight, Check, Download, Upload } from "lucide-vue-next"
 import { useRouter } from "vue-router"
 import { createPersonalBackup, downloadData, previewPersonalRestore, restorePersonalBackup } from "@runtime/personal-backup"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import {
   classifyCalculatorJson,
   wrongEntryGuidanceFor,
@@ -106,6 +107,7 @@ async function restore() {
   error.value = ""
   try {
     await restorePersonalBackup(plan.value)
+    broadcastAppDataSync("personal-restore")
     window.location.reload()
   } catch (failure) {
     error.value = (failure as Error).message

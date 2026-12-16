@@ -1,4 +1,4 @@
-import { defineStore } from "pinia"
+import { defineStore, getActivePinia } from "pinia"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
@@ -8,6 +8,7 @@ import {
   planAccountSnapshotImport,
   type PacketCaptureReceiptInput,
 } from "@runtime/account-snapshot-import-transaction"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import { setPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
 import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
 import { normalizeScannerFailure, type ScannerFailure } from "@runtime/scanner-errors"
@@ -474,6 +475,30 @@ function clearSavedPreferences() {
   }
 }
 
+async function performSafeAccountSwitch(
+  accountStore: ReturnType<typeof useAccountStore>,
+  ownerId: string,
+) {
+  let build: any = null
+  if (getActivePinia()) {
+    const [{ useBuildStore }, { useOptimizerStore }] = await Promise.all([
+      import("@/stores/build"),
+      import("@/stores/optimizer"),
+    ])
+    const optimizer = useOptimizerStore()
+    if (optimizer?.isBusy) {
+      optimizer.cancel()
+    }
+    build = useBuildStore()
+  }
+  await accountStore.switchTo(ownerId, {
+    beforeSwitch: async () => {
+      await build?.prepareForAccountSwitch()
+    },
+    onSwitchFailed: () => build?.resumeAfterFailedAccountSwitch(),
+  })
+}
+
 export const usePacketCaptureStore = defineStore("packet-capture", {
   state: () => {
     const prefs = loadSavedPreferences()
@@ -729,14 +754,28 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     },
     async loadCaptureManifest(force = false) {
       if (this.manifestLoaded && !force) return
+      const applyUnavailableFallback = () => {
+        if (this.manifestStatus === "unknown") {
+          this.manifestStatus = "disabled"
+          if (!this.manifestStatusMessage) {
+            this.manifestStatusMessage = "暂无法获取抓包组件清单，请先使用屏幕扫描（OCR）。"
+          }
+        }
+        this.manifestLoaded = true
+      }
       try {
         const response = await fetch(CAPTURE_MANIFEST_URL, { cache: "no-store" })
         if (!response.ok) {
-          this.manifestLoaded = true
+          applyUnavailableFallback()
           return
         }
         const manifest = await response.json()
-        this.manifestStatus = normalizeManifestStatus(manifest?.status)
+        const normalizedStatus = normalizeManifestStatus(manifest?.status)
+        if (normalizedStatus === "unknown") {
+          applyUnavailableFallback()
+          return
+        }
+        this.manifestStatus = normalizedStatus
         this.manifestStatusMessage = String(manifest?.statusMessage ?? "").trim()
         const minVersion = String(manifest?.launcherMinVersion ?? manifest?.helperMinVersion ?? "").trim()
         if (minVersion) {
@@ -748,7 +787,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         }
         this.manifestLoaded = true
       } catch {
-        this.manifestLoaded = true
+        applyUnavailableFallback()
       }
     },
     async connectForCapture(options: { launchIfMissing?: boolean; syncExistingStatus?: boolean } = {}) {
@@ -1261,7 +1300,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           return false
         }
         try {
-          await accountStore.switchTo(requestedOwnerId)
+          await performSafeAccountSwitch(accountStore, requestedOwnerId)
         } catch (error) {
           this.applyCaptureFailure({
             code: "CURRENT_OWNER_MISMATCH",
@@ -1950,7 +1989,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.previewError = null
       this.setStatus("importing")
       this.statusMessage = needsOwnerSwitch ? "正在切换目标账号并保存到本地…" : "正在保存到本地账号…"
+      const pinia = getActivePinia() as any
+      const mountedBuildStore = pinia?._s?.get?.("build") ?? null
+      let importGuardAcquired = false
       try {
+        if (mountedBuildStore?.beginImportPersistenceGuard) {
+          await mountedBuildStore.beginImportPersistenceGuard()
+          importGuardAcquired = true
+        }
         if (needsOwnerSwitch) {
           const targetExists = (accountStore.owners ?? []).length === 0
             || accountStore.owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
@@ -1960,7 +2006,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               { code: "TARGET_OWNER_MISSING" },
             )
           }
-          await accountStore.switchTo(this.targetOwnerId)
+          await performSafeAccountSwitch(accountStore, this.targetOwnerId)
           if (this.pendingSnapshot) {
             const catalogStore = useCatalogStore()
             if (!catalogStore.catalog) {
@@ -1998,6 +2044,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           requireCurrentOwner: true,
           captureReceipt: receipt,
         })
+        const committedOwnerId = String(plan?.ownerId || this.targetOwnerId || accountStore.currentOwnerId || "").trim()
         const discSummary = plan.preview?.driveDiscs?.summary ?? { added: 0, updated: 0, skipped: 0, removed: 0 }
         const agentPreviews = Array.isArray(plan.preview?.agents) ? plan.preview.agents : []
         const changedAgentCount = agentPreviews.filter((item: any) => item.hasChanges).length
@@ -2023,7 +2070,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.pendingIntegrity = null
         this.targetOwnerManuallySelected = false
 
-        await this.refreshStoresAfterCommit()
+        if (importGuardAcquired) {
+          mountedBuildStore?.endImportPersistenceGuard?.()
+          importGuardAcquired = false
+        }
+        if (!isNoopOrIdempotent) {
+          broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
+        }
+        await this.refreshStoresAfterCommit(committedOwnerId)
         this.statusMessage = committed?.idempotent
           ? "该结果已导入过，未重复写入。"
           : committed?.isNoop
@@ -2039,6 +2093,10 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           message: error instanceof Error ? error.message : String(error),
         }, { phase: "import", code: "capture_import_failed" })
         return null
+      } finally {
+        if (importGuardAcquired) {
+          mountedBuildStore?.endImportPersistenceGuard?.()
+        }
       }
     },
     discardPreview() {
@@ -2119,23 +2177,31 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           importedAt: entry.receivedAt,
         }
         if (!committed?.isNoop) {
-          await this.refreshStoresAfterCommit()
+          if (!committed?.idempotent) {
+            broadcastAppDataSync("import-committed", { ownerId: this.targetOwnerId || undefined })
+          }
+          await this.refreshStoresAfterCommit(this.targetOwnerId)
         }
       } catch (error) {
         this.liveLastError = error instanceof Error ? error.message : String(error)
       }
     },
-    async refreshStoresAfterCommit() {
+    async refreshStoresAfterCommit(explicitOwnerId?: string) {
       try {
         const inventoryStore = useInventoryStore()
         const accountStore = useAccountStore()
         const catalogStore = useCatalogStore()
         await Promise.all([inventoryStore.load(), accountStore.load()])
+        const targetOwnerId = String(explicitOwnerId || this.targetOwnerId || accountStore.currentOwnerId || "").trim() || undefined
         if (catalogStore.catalog && catalogStore.meta) {
           const { useBuildStore } = await import("@/stores/build")
           const buildStore = useBuildStore()
-          buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
+          buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
+            preserveSavedSelection: true,
+            ownerId: targetOwnerId,
+          })
         }
+        accountStore.notifyExternalReload?.()
       } catch {
         // Data is already persisted atomically; UI refresh error must not report import failure.
       }

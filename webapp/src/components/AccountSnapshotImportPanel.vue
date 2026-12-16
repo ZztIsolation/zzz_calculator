@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from "vue"
+import { computed, getCurrentInstance, inject, ref, watch } from "vue"
 import { routerKey } from "vue-router"
 import { NAlert, NButton, NCard, NCheckbox, NInput, NTag, useMessage } from "naive-ui"
 import { ChevronRight, Download, Eye, Upload } from "lucide-vue-next"
@@ -22,6 +22,7 @@ import {
   exportCurrentAccountSnapshot,
   planAccountSnapshotImport,
 } from "@runtime/account-snapshot-import-transaction"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 
 const props = withDefaults(defineProps<{
   initialText?: string
@@ -35,8 +36,11 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: "imported", result: any): void
+  (e: "navigateGuidance", targetRoute: string): void
+  (e: "busyChange", busy: boolean): void
 }>()
 
+const instance = getCurrentInstance()
 const message = useMessage()
 const router = inject(routerKey, null)
 const accountStore = useAccountStore()
@@ -74,8 +78,28 @@ const agentPreviewById = computed(() => new Map(agentPreviews.value.map(item => 
 const changedAgentCount = computed(() => agentPreviews.value.filter(item => item.hasChanges).length)
 const skippedAgents = computed<any[]>(() => preview.value?.skippedAgents ?? [])
 const warnings = computed<string[]>(() => preview.value?.warnings ?? [])
-const hasDriveDiscsInSnapshot = computed(() => Boolean(parsedInput.value?.driveDiscs))
+const hasDriveDiscsInSnapshot = computed(() => Array.isArray(parsedInput.value?.driveDiscs))
+const snapshotDriveDiscCount = computed(() => (
+  Array.isArray(parsedInput.value?.driveDiscs) ? parsedInput.value.driveDiscs.length : 0
+))
+const isEmptyDriveDiscSnapshot = computed(() => (
+  hasDriveDiscsInSnapshot.value && snapshotDriveDiscCount.value === 0
+))
+const showOptionsBar = computed(() => Boolean(
+  parsedInput.value
+  && hasDriveDiscsInSnapshot.value
+  && !wrongEntryGuidance.value
+  && (preview.value || error.value),
+))
 const canConfirmImport = computed(() => !controlsLocked.value && Boolean(plan.value) && Boolean(plan.value?.preview?.hasChanges))
+
+watch(controlsLocked, locked => {
+  emit("busyChange", locked)
+}, { immediate: true })
+
+watch(isEmptyDriveDiscSnapshot, empty => {
+  if (empty) removeMissing.value = false
+})
 
 const SKILL_LABELS: Record<string, string> = {
   basic: "普攻",
@@ -162,6 +186,8 @@ function handleJsonTextUpdate(value: string) {
 
 function navigateToGuidance(targetRoute?: string) {
   if (!targetRoute) return
+  emit("navigateGuidance", targetRoute)
+  if (instance?.vnode.props?.onNavigateGuidance) return
   if (router) {
     void router.push(targetRoute)
   } else if (typeof window !== "undefined") {
@@ -195,7 +221,7 @@ async function rebuildPlan(preserveSelection = false) {
       ownerId: expectedOwnerId ?? undefined,
       selectedAgentIds: preserveSelection ? selectedAgentIds.value : null,
       includeDriveDiscs: includeDriveDiscs.value,
-      removeMissing: includeDriveDiscs.value && removeMissing.value,
+      removeMissing: includeDriveDiscs.value && !isEmptyDriveDiscSnapshot.value && removeMissing.value,
       requireCurrentOwner: true,
     })
     if (generation !== planGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
@@ -249,7 +275,7 @@ async function previewTextInput() {
   } else {
     parsedInput.value = classification.parsed
   }
-  includeDriveDiscs.value = Boolean(parsedInput.value?.driveDiscs)
+  includeDriveDiscs.value = Array.isArray(parsedInput.value?.driveDiscs)
   removeMissing.value = false
   await rebuildPlan(false)
 }
@@ -334,6 +360,10 @@ function handleIncludeDriveDiscsChange(checked: boolean) {
 }
 
 function handleRemoveMissingChange(checked: boolean) {
+  if (isEmptyDriveDiscSnapshot.value) {
+    removeMissing.value = false
+    return
+  }
   removeMissing.value = checked
   if (parsedInput.value) void rebuildPlan(true)
 }
@@ -369,6 +399,8 @@ async function confirmImport() {
       message.info(statusNotice.value)
       return
     }
+    const committedOwnerId = String(frozenPlan?.ownerId ?? accountStore.currentOwnerId ?? "").trim()
+    broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
     const discSummary = frozenPlan.preview?.driveDiscs?.summary
     const updatedCount = (frozenPlan.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
     planGeneration += 1
@@ -581,6 +613,32 @@ watch(() => props.initialText, value => {
         <NAlert v-if="error" type="error" :title="error" />
         <NAlert v-if="statusNotice" type="success" :title="statusNotice" />
 
+        <div v-if="showOptionsBar" class="snapshot-options" data-testid="snapshot-options-bar">
+          <NCheckbox
+            :checked="includeDriveDiscs"
+            :disabled="controlsLocked"
+            @update:checked="handleIncludeDriveDiscsChange"
+          >
+            导入驱动盘
+          </NCheckbox>
+          <NCheckbox
+            v-if="includeDriveDiscs"
+            :checked="removeMissing"
+            :disabled="controlsLocked || isEmptyDriveDiscSnapshot"
+            data-testid="snapshot-remove-missing-checkbox"
+            @update:checked="handleRemoveMissingChange"
+          >
+            同步移除本次文件中未出现的旧驱动盘
+          </NCheckbox>
+          <span
+            v-if="includeDriveDiscs && isEmptyDriveDiscSnapshot"
+            class="snapshot-option-hint"
+            data-testid="snapshot-empty-discs-hint"
+          >
+            文件含 0 张驱动盘，已禁用覆盖移除以防清空本地库存
+          </span>
+        </div>
+
         <div v-if="preview" class="snapshot-preview" data-testid="snapshot-preview">
           <div class="snapshot-summary-grid">
             <div class="snapshot-metric-card" data-layout-field>
@@ -606,24 +664,6 @@ watch(() => props.initialText, value => {
                 <NTag v-if="skippedAgents.length" type="warning" size="small" round>未收录跳过 {{ skippedAgents.length }} 个</NTag>
               </div>
             </div>
-          </div>
-
-          <div v-if="hasDriveDiscsInSnapshot" class="snapshot-options">
-            <NCheckbox
-              :checked="includeDriveDiscs"
-              :disabled="controlsLocked"
-              @update:checked="handleIncludeDriveDiscsChange"
-            >
-              导入驱动盘
-            </NCheckbox>
-            <NCheckbox
-              v-if="includeDriveDiscs"
-              :checked="removeMissing"
-              :disabled="controlsLocked"
-              @update:checked="handleRemoveMissingChange"
-            >
-              同步移除本次文件中未出现的旧驱动盘
-            </NCheckbox>
           </div>
 
           <NAlert
@@ -903,6 +943,12 @@ watch(() => props.initialText, value => {
   gap: 8px 12px;
   align-items: center;
   font-variant-numeric: tabular-nums;
+}
+
+.snapshot-option-hint {
+  font-size: 12px;
+  color: var(--app-muted);
+  line-height: 1.4;
 }
 
 .snapshot-agents-section {

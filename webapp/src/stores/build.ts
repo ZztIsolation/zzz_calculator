@@ -64,11 +64,18 @@ const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
 
+const SWITCH_PAUSE_TIMEOUT_MS = 15_000
+const IMPORT_GUARD_TIMEOUT_MS = 30_000
+
 type BuildPersistenceContext = {
   loadedOwnerId: Ref<string>
   externalSyncConflict: Ref<string>
   blocked: boolean
+  drainingForSwitchCount: number
   pausedForSwitch: boolean
+  pausedAt: number
+  importGuardCount: number
+  importGuardedAt: number
   generation: number
   baselines: Map<string, { build: string; legacy: string }>
 }
@@ -86,13 +93,45 @@ function contextForStore(store: object): BuildPersistenceContext {
       loadedOwnerId: ref(""),
       externalSyncConflict: conflictRef,
       blocked: false,
+      drainingForSwitchCount: 0,
       pausedForSwitch: false,
+      pausedAt: 0,
+      importGuardCount: 0,
+      importGuardedAt: 0,
       generation: 0,
       baselines: new Map(),
     }
     buildContexts.set(store, ctx)
   }
   return ctx
+}
+
+function isDrainingForSwitch(ctx?: BuildPersistenceContext): boolean {
+  return Boolean(ctx && ctx.drainingForSwitchCount > 0)
+}
+
+function isPausedForSwitchActive(ctx?: BuildPersistenceContext): boolean {
+  if (!ctx?.pausedForSwitch) return false
+  if (ctx.pausedAt > 0 && Date.now() - ctx.pausedAt > SWITCH_PAUSE_TIMEOUT_MS) {
+    ctx.pausedForSwitch = false
+    ctx.pausedAt = 0
+    return false
+  }
+  return true
+}
+
+function isImportGuardActive(ctx?: BuildPersistenceContext): boolean {
+  if (!ctx || ctx.importGuardCount <= 0) return false
+  if (ctx.importGuardedAt > 0 && Date.now() - ctx.importGuardedAt > IMPORT_GUARD_TIMEOUT_MS) {
+    ctx.importGuardCount = 0
+    ctx.importGuardedAt = 0
+    return false
+  }
+  return true
+}
+
+function isStaleGeneration(ctx: BuildPersistenceContext | undefined, snapshotGeneration: number | undefined): boolean {
+  return Boolean(ctx && snapshotGeneration !== undefined && ctx.generation !== snapshotGeneration)
 }
 
 export const ELEMENTS = ["physical", "fire", "ice", "electric", "ether", "wind"]
@@ -288,7 +327,9 @@ export function resolveBossTargetConfig(bossBuff: any, baseTargetConfig: any = {
     : {}
   const resistanceByElement: Record<string, number> = {}
   for (const element of ELEMENTS) {
-    const override = Number(overrides[element])
+    const raw = overrides[element]
+    const hasOverride = raw !== undefined && raw !== null && (typeof raw !== "string" || raw.trim() !== "")
+    const override = hasOverride ? Number(raw) : Number.NaN
     if (Number.isFinite(override)) {
       resistanceByElement[element] = Math.round(Math.min(100, Math.max(-100, override)))
     } else if (weakness.includes(element)) {
@@ -1014,11 +1055,6 @@ function writeBuildPersistSnapshot(
       legacy: JSON.stringify(legacyByAgent[agentId]),
     })
   }
-  if (!options.rollbackOnFailure) {
-    writeSelectionDocuments(nextBuildSelection, nextLegacySelection)
-    advanceBaseline()
-    return
-  }
   const previousDocuments = [STORAGE_KEY, OLD_HOME_SELECTION_KEY]
     .map(key => [key, localStorage.getItem(key)] as const)
   try {
@@ -1039,7 +1075,7 @@ function writeBuildPersistSnapshot(
 }
 
 function assertSnapshotFence(snapshot: any, options: BuildPersistOptions, ctx?: BuildPersistenceContext) {
-  if (ctx?.pausedForSwitch) {
+  if (isPausedForSwitchActive(ctx)) {
     throw new Error("正在切换账号，已暂停旧账号配置写入。")
   }
   if (ctx?.blocked) {
@@ -1076,6 +1112,10 @@ function persistBuildSnapshot(
   activeCtx?: BuildPersistenceContext,
   activeStore?: any,
 ): Promise<void> {
+  const snapshotGeneration = activeCtx?.generation
+  if (isDrainingForSwitch(activeCtx)) {
+    return Promise.reject(new Error("正在切换账号，已暂停旧账号配置写入。"))
+  }
   try {
     assertSnapshotFence(snapshot, options, activeCtx)
   } catch (error) {
@@ -1093,11 +1133,14 @@ function persistBuildSnapshot(
   }
 
   const operation = buildPersistQueue.then(async () => {
+    if (isStaleGeneration(activeCtx, snapshotGeneration)) return
     assertSnapshotFence(snapshot, options, activeCtx)
     const expectedBuild = selectionDocumentFingerprint(options.validate ? options.expectedBuild : readBuildSelectionDocument())
     const expectedLegacy = selectionDocumentFingerprint(options.validate ? options.expectedLegacy : readLegacySelectionDocument())
     const write = async () => {
+      if (isStaleGeneration(activeCtx, snapshotGeneration)) return
       await options.validate?.()
+      if (isStaleGeneration(activeCtx, snapshotGeneration)) return
       assertSnapshotFence(snapshot, options, activeCtx)
       const currentBuild = selectionDocumentFingerprint(readBuildSelectionDocument())
       const currentLegacy = selectionDocumentFingerprint(readLegacySelectionDocument())
@@ -1412,6 +1455,7 @@ export const useBuildStore = defineStore("build", {
       ctx.externalSyncConflict.value = ""
       ctx.blocked = false
       ctx.pausedForSwitch = false
+      ctx.pausedAt = 0
       ctx.generation += 1
       ctx.baselines.clear()
       const savedAgentId = savedCurrentAgentId(ownerId)
@@ -1697,6 +1741,98 @@ export const useBuildStore = defineStore("build", {
       }
       this.persist()
     },
+    async applyCalculationAndTargetConfig(
+      payload: { damageConfig: any; targetConfig?: any; detachBoss?: boolean },
+      agent: any = null,
+      meta: any = null,
+    ): Promise<void> {
+      const nextDamageConfig = normalizeDamageConfig(
+        payload?.damageConfig,
+        agent,
+        this.cinemaLevel,
+        this.potentialLevel,
+      )
+      const nextSkillLevels = nextDamageConfig.mode === "adminDefault"
+        && Object.keys(nextDamageConfig.skillLevelsByCategory ?? {}).length > 0
+        ? {
+            ...this.skillLevels,
+            ...nextDamageConfig.skillLevelsByCategory,
+          }
+        : clone(this.skillLevels)
+      const boss = meta ? this.activeBossBuff(meta) : null
+      let nextTargetConfig = clone(this.targetConfig)
+      let nextSelectedBuffIds = clone(this.selectedBuffIds) as string[]
+      let nextAddedBuffs = clone(this.addedBuffs)
+      let nextRuntimeInputs = clone(this.runtimeInputs) as Record<string, any>
+      let nextManuallyUncheckedDefaultBuffIds = clone(this.manuallyUncheckedDefaultBuffIds) as string[]
+
+      if (payload?.detachBoss) {
+        const seed = payload.targetConfig
+          ?? (boss?.target ? resolveBossTargetConfig(boss, this.targetConfig) : this.targetConfig)
+        const matchingPresetId = Object.entries(TARGET_PRESET_DEFENSES)
+          .find(([, defense]) => Math.abs(defense - roundTargetDefense(seed?.defense, 952.8)) < 1e-9)?.[0]
+        nextTargetConfig = normalizeTargetConfig({
+          ...seed,
+          presetId: seed?.presetId && seed.presetId !== "boss" ? seed.presetId : (matchingPresetId ?? "custom"),
+        })
+        if (boss) {
+          const bossId = String(boss.id)
+          nextSelectedBuffIds = nextSelectedBuffIds.filter(id => id !== bossId)
+          nextAddedBuffs = nextAddedBuffs.filter((item: any) => String(item?.id ?? "") !== bossId)
+          nextManuallyUncheckedDefaultBuffIds = nextManuallyUncheckedDefaultBuffIds.filter(id => id !== bossId)
+          if (nextRuntimeInputs && Object.prototype.hasOwnProperty.call(nextRuntimeInputs, bossId)) {
+            delete nextRuntimeInputs[bossId]
+          }
+        }
+      } else if (payload?.targetConfig) {
+        if (boss?.target && typeof boss.target === "object") {
+          nextTargetConfig = normalizeTargetConfig({
+            ...this.targetConfig,
+            stunMultiplierPercent: payload.targetConfig.stunMultiplierPercent ?? this.targetConfig.stunMultiplierPercent,
+          })
+        } else {
+          nextTargetConfig = normalizeTargetConfig(payload.targetConfig)
+        }
+      }
+
+      const patch: Record<string, any> = {
+        damageConfig: nextDamageConfig,
+        skillLevels: nextSkillLevels,
+        targetConfig: nextTargetConfig,
+        ...(payload?.detachBoss ? {
+          selectedBuffIds: nextSelectedBuffIds,
+          addedBuffs: nextAddedBuffs,
+          runtimeInputs: nextRuntimeInputs,
+          manuallyUncheckedDefaultBuffIds: nextManuallyUncheckedDefaultBuffIds,
+        } : {}),
+      }
+      const ctx = contextForStore(this)
+      const startGeneration = ctx.generation
+      const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
+      if (this.agentId) {
+        await persistBuildSnapshot(snapshot, { rollbackOnFailure: true }, ctx, this)
+      }
+      if (
+        ctx.generation === startGeneration
+        && (!this.agentId || (
+          ctx.loadedOwnerId.value === snapshot.ownerId
+          && activeOwnerId() === snapshot.ownerId
+          && this.agentId === snapshot.agentId
+        ))
+      ) {
+        this.$patch(state => {
+          state.damageConfig = nextDamageConfig
+          state.skillLevels = nextSkillLevels
+          state.targetConfig = nextTargetConfig
+          if (payload?.detachBoss) {
+            state.selectedBuffIds = nextSelectedBuffIds
+            state.addedBuffs = nextAddedBuffs
+            state.runtimeInputs = nextRuntimeInputs
+            state.manuallyUncheckedDefaultBuffIds = nextManuallyUncheckedDefaultBuffIds
+          }
+        })
+      }
+    },
     setRuntimeInputs(runtimeInputs: Record<string, any>) {
       this.runtimeInputs = runtimeInputs && typeof runtimeInputs === "object" ? runtimeInputs : {}
       this.persist()
@@ -1790,8 +1926,9 @@ export const useBuildStore = defineStore("build", {
       }
       const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
       const ctx = contextForStore(this)
+      const startGeneration = ctx.generation
       await persistBuildSnapshot(snapshot, { ...options, rollbackOnFailure: true }, ctx, this)
-      if (ctx.loadedOwnerId.value === snapshot.ownerId && activeOwnerId() === snapshot.ownerId && this.agentId === snapshot.agentId) {
+      if (ctx.generation === startGeneration && ctx.loadedOwnerId.value === snapshot.ownerId && activeOwnerId() === snapshot.ownerId && this.agentId === snapshot.agentId) {
         // Replace nested Buff documents: a deep merge would retain overrides
         // and runtime fields that an explicit resync has just removed.
         this.$patch(state => { Object.assign(state, patch) })
@@ -1851,8 +1988,9 @@ export const useBuildStore = defineStore("build", {
       // Persist the reset before changing the visible build. Failed saves leave
       // the previous selection intact so opening the picker can be retried.
       const ctx = contextForStore(this)
+      const startGeneration = ctx.generation
       await persistBuildSnapshot(snapshot, { rollbackOnFailure: true }, ctx, this)
-      if (ctx.loadedOwnerId.value !== snapshot.ownerId || activeOwnerId() !== snapshot.ownerId || this.agentId !== snapshot.agentId) return false
+      if (ctx.generation !== startGeneration || ctx.loadedOwnerId.value !== snapshot.ownerId || activeOwnerId() !== snapshot.ownerId || this.agentId !== snapshot.agentId) return false
       this.$patch(state => {
         state.selectedBuffIds = snapshot.selectedBuffIds
         state.addedBuffs = snapshot.addedBuffs
@@ -2001,16 +2139,72 @@ export const useBuildStore = defineStore("build", {
     },
     async prepareForAccountSwitch() {
       const ctx = contextForStore(this)
-      ctx.pausedForSwitch = true
+      const startGeneration = ctx.generation
+      ctx.drainingForSwitchCount += 1
       try {
         await buildPersistQueue
       } catch {
         // Pending queue already settled; caller proceeds with switch.
+      } finally {
+        ctx.drainingForSwitchCount = Math.max(0, ctx.drainingForSwitchCount - 1)
+      }
+      if (ctx.generation === startGeneration) {
+        ctx.pausedForSwitch = true
+        ctx.pausedAt = Date.now()
       }
     },
     resumeAfterFailedAccountSwitch() {
       const ctx = contextForStore(this)
+      ctx.drainingForSwitchCount = 0
       ctx.pausedForSwitch = false
+      ctx.pausedAt = 0
+    },
+    async beginImportPersistenceGuard() {
+      const ctx = contextForStore(this)
+      ctx.drainingForSwitchCount += 1
+      try {
+        await buildPersistQueue
+      } catch {
+        // Pending queue already settled; caller proceeds with import transaction.
+      } finally {
+        ctx.drainingForSwitchCount = Math.max(0, ctx.drainingForSwitchCount - 1)
+      }
+      ctx.importGuardCount += 1
+      ctx.importGuardedAt = Date.now()
+    },
+    endImportPersistenceGuard() {
+      const ctx = contextForStore(this)
+      ctx.importGuardCount = Math.max(0, ctx.importGuardCount - 1)
+      if (ctx.importGuardCount === 0) {
+        ctx.importGuardedAt = 0
+      }
+    },
+    refreshMountedBaselines(ownerId?: string) {
+      const ctx = contextForStore(this)
+      const loadedOwner = ctx.loadedOwnerId.value
+      if (!loadedOwner) return
+      if (ownerId && ownerId !== loadedOwner) return
+      try {
+        const buildDoc = readBuildSelectionDocument()
+        const legacyDoc = readLegacySelectionDocument()
+        const agentIds = new Set<string>()
+        if (this.agentId) agentIds.add(this.agentId)
+        const prefix = `${loadedOwner}::`
+        for (const key of ctx.baselines.keys()) {
+          if (key.startsWith(prefix)) {
+            agentIds.add(key.slice(prefix.length))
+          }
+        }
+        for (const agentId of agentIds) {
+          if (!agentId) continue
+          ctx.baselines.set(`${loadedOwner}::${agentId}`, {
+            build: agentBaselineFingerprint(buildDoc, loadedOwner, agentId),
+            legacy: agentBaselineFingerprint(legacyDoc, loadedOwner, agentId),
+          })
+        }
+      } catch {
+        // Broken JSON documents remain surfaced by storage-guard during read/write.
+      }
     },
     clearExternalSyncConflict() {
       const ctx = contextForStore(this)
@@ -2022,7 +2216,7 @@ export const useBuildStore = defineStore("build", {
         return Promise.resolve()
       }
       const ctx = contextForStore(this)
-      if (ctx.pausedForSwitch) {
+      if (isDrainingForSwitch(ctx) || isPausedForSwitchActive(ctx) || isImportGuardActive(ctx)) {
         return Promise.resolve()
       }
       const request = persistBuildSnapshot(buildPersistSnapshotFor(this), {}, ctx, this)

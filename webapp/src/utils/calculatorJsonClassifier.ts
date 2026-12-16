@@ -66,8 +66,11 @@ export function classifyCalculatorJson(rawText: string): CalculatorJsonClassific
 
     if (
       Array.isArray(parsed.driveDiscs)
+      || Array.isArray(parsed.drive_discs)
       || Array.isArray(parsed.discs)
       || Array.isArray(parsed.items)
+      || Array.isArray(parsed.data)
+      || Array.isArray(parsed.export)
       || ("序号" in parsed && "名称" in parsed)
     ) {
       return { kind: "scanner-or-disc-raw", parsed }

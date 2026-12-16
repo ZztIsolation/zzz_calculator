@@ -856,10 +856,13 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.previewAccountSwitchedBlocked).toBe(false)
     expect(switchSpy).not.toHaveBeenCalled()
 
-    // Confirming switches active account to "alt" and commits the snapshot there
+    // Confirming switches active account to "alt" with safe switch hooks and commits the snapshot there
     const committed = await captureStore.confirmPreviewImport()
     expect(committed).toBeTruthy()
-    expect(switchSpy).toHaveBeenCalledWith("alt")
+    expect(switchSpy).toHaveBeenCalledWith("alt", expect.objectContaining({
+      beforeSwitch: expect.any(Function),
+      onSwitchFailed: expect.any(Function),
+    }))
     expect(captureStore.status).toBe("done")
     expect(memory.store.currentOwnerId).toBe("alt")
     expect(memory.store.driveDiscs.filter((disc: any) => disc.ownerId === "alt")).toHaveLength(1)
@@ -1294,5 +1297,96 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.status).toBe("preview")
     expect(captureStore.statusMessage).toContain("目标账号数据刚发生变化")
     expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.removed).toBe(1)
+  })
+
+  it("degrades loadCaptureManifest to disabled with Chinese guidance on 404 or network failure while preserving cached ready state", async () => {
+    const captureStore = usePacketCaptureStore()
+
+    // 404 from unknown -> disabled with clear OCR guidance
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })))
+    await captureStore.loadCaptureManifest(true)
+    expect(captureStore.manifestLoaded).toBe(true)
+    expect(captureStore.manifestStatus).toBe("disabled")
+    expect(captureStore.captureRecommended).toBe(false)
+    expect(captureStore.manifestStatusMessage).toContain("屏幕扫描")
+    expect(captureStore.captureNotRecommendedReason).toContain("屏幕扫描")
+
+    // Network error from unknown -> disabled
+    captureStore.manifestStatus = "unknown"
+    captureStore.manifestStatusMessage = ""
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down") }))
+    await captureStore.loadCaptureManifest(true)
+    expect(captureStore.manifestStatus).toBe("disabled")
+    expect(captureStore.captureRecommended).toBe(false)
+
+    // Cached ready manifest is NOT downgraded on transient network failure
+    captureStore.manifestStatus = "ready"
+    captureStore.manifestStatusMessage = ""
+    await captureStore.loadCaptureManifest(true)
+    expect(captureStore.manifestStatus).toBe("ready")
+    expect(captureStore.captureRecommended).toBe(true)
+  })
+
+  it("passes safe switch hooks in startCapture, guards against concurrent build autosave during preview switch-confirm, and initializes buildStore with explicit targetOwnerId", async () => {
+    const { useBuildStore } = await import("@/stores/build")
+    const { useOptimizerStore } = await import("@/stores/optimizer")
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const captureStore = usePacketCaptureStore()
+    const buildStore = useBuildStore()
+    const optimizerStore = useOptimizerStore()
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    buildStore.initialize(mockCatalog, mockCatalog, { ownerId: "default" })
+
+    const initSpy = vi.spyOn(buildStore, "initialize")
+    const prepareSpy = vi.spyOn(buildStore, "prepareForAccountSwitch")
+    const cancelSpy = vi.spyOn(optimizerStore, "cancel")
+    optimizerStore.$patch({ status: "running" })
+
+    const switchSpy = vi.spyOn(accountStore, "switchTo").mockImplementation(async (id: string, hooks?: any) => {
+      await hooks?.beforeSwitch?.()
+      memory.store.currentOwnerId = id
+      localStorage.setItem("zzz-calculator.currentAccount.v1", id)
+      accountStore.$patch({
+        summary: { currentOwnerId: id, owners: clone(memory.store.owners) },
+      })
+      // Simulate WorkbenchView waking up right after account switch and attempting buildStore.persist()
+      buildStore.agentLevel = 55
+      await buildStore.persist()
+    })
+
+    // 1. startCapture with ownerId uses safe switch hooks and cancels running optimizer
+    await captureStore.startCapture({ mode: "once", ownerId: "alt" })
+    expect(cancelSpy).toHaveBeenCalled()
+    expect(prepareSpy).toHaveBeenCalled()
+    expect(switchSpy).toHaveBeenCalledWith("alt", expect.objectContaining({
+      beforeSwitch: expect.any(Function),
+      onSwitchFailed: expect.any(Function),
+    }))
+
+    // 2. Preview switch-confirm to "default" must suppress concurrent buildStore.persist() until commit succeeds
+    await captureStore.handleCaptureSnapshot({
+      taskId: "task-v5",
+      snapshotSeq: 1,
+      snapshotSha256: "7777777777777777777777777777777777777777777777777777777777777777",
+      snapshot: sampleSnapshot,
+    })
+    await captureStore.updatePreviewTargetOwner("default")
+    initSpy.mockClear()
+
+    const committed = await captureStore.confirmPreviewImport()
+    expect(committed).toBeTruthy()
+    expect(captureStore.status).toBe("done")
+    expect(initSpy).toHaveBeenCalledWith(
+      mockCatalog,
+      mockCatalog,
+      expect.objectContaining({ preserveSavedSelection: true, ownerId: "default" }),
+    )
   })
 })

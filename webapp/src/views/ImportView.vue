@@ -56,6 +56,7 @@ import {
   recoverPendingEnkaImport,
   undoLastEnkaImport,
 } from "@runtime/enka-import-transaction"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 
 const route = inject(routeLocationKey, null)
 const catalogStore = useCatalogStore()
@@ -786,6 +787,8 @@ async function commitImportPlan(plan: any) {
       message.info(statusNotice.value)
       return
     }
+    const committedOwnerId = String(plan?.ownerId ?? ownerId.value ?? accountStore.currentOwnerId ?? "").trim()
+    broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
     try {
       await refreshAfterImport()
       if (isRebind) {
@@ -946,7 +949,9 @@ async function confirmUndoEnkaImport() {
   error.value = ""
   statusNotice.value = ""
   try {
+    const undoneOwnerId = String(ownerId.value ?? accountStore.currentOwnerId ?? "").trim()
     await undoLastEnkaImport(ownerId.value)
+    broadcastAppDataSync("import-committed", { ownerId: undoneOwnerId || undefined })
     showEnkaUndoConfirm.value = false
     resetResult()
     canUndo.value = false
@@ -1600,6 +1605,10 @@ onBeforeUnmount(() => {
   color: var(--app-text-secondary);
   font-size: 13px;
   line-height: 1.5;
+}
+
+#account-snapshot {
+  scroll-margin-top: calc(var(--app-topbar-height, 56px) + 18px);
 }
 
 .import-card {

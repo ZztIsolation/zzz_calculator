@@ -13,6 +13,9 @@ describe("calculatorJsonClassifier", () => {
     expect(classifyCalculatorJson(JSON.stringify({ format: "zzz-calculator-drive-disc-export", version: 1 })).kind).toBe("drive-disc-export")
     expect(classifyCalculatorJson(JSON.stringify({ format: "other-tool-custom", version: 1 })).kind).toBe("unknown-format")
     expect(classifyCalculatorJson(JSON.stringify([{ 序号: 1, 名称: "啄木鸟电音" }])).kind).toBe("scanner-or-disc-raw")
+    expect(classifyCalculatorJson(JSON.stringify({ drive_discs: [] })).kind).toBe("scanner-or-disc-raw")
+    expect(classifyCalculatorJson(JSON.stringify({ data: [] })).kind).toBe("scanner-or-disc-raw")
+    expect(classifyCalculatorJson(JSON.stringify({ export: [] })).kind).toBe("scanner-or-disc-raw")
   })
 
   it("returns actionable cross-page guidance when selecting a file in the wrong surface", () => {

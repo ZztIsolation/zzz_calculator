@@ -170,7 +170,7 @@ describe("AccountSnapshotImportPanel", () => {
     transactionMock.applyAccountSnapshotImportPlan.mockResolvedValue({ isNoop: false })
 
     const { wrapper, accountStore } = mountPanel({
-      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [], agents: [] }),
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [{ id: "d1" }], agents: [] }),
     })
     await flushPromises()
     expect(transactionMock.planAccountSnapshotImport).toHaveBeenCalledTimes(1)
@@ -286,7 +286,7 @@ describe("AccountSnapshotImportPanel", () => {
       .mockResolvedValueOnce(planWith("alt", 0))
 
     const { wrapper, accountStore } = mountPanel({
-      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [], agents: [] }),
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [{ id: "d1" }], agents: [] }),
     })
     await flushPromises()
 
@@ -356,6 +356,77 @@ describe("AccountSnapshotImportPanel", () => {
     expect(guidance.text()).toContain("完整个人备份")
     expect(guidance.text()).toContain("设置页")
     expect(wrapper.get('[data-testid="snapshot-wrong-entry-action"]').text()).toContain("前往完整备份恢复")
+    wrapper.unmount()
+  })
+
+  it("disables removeMissing for 0-disc snapshots and keeps the options bar visible after replan errors so users can recover", async () => {
+    transactionMock.planAccountSnapshotImport
+      .mockResolvedValueOnce({
+        ownerId: "default",
+        hasChanges: true,
+        preview: {
+          includeDriveDiscs: true,
+          driveDiscs: { currentCount: 5, nextCount: 5, summary: { added: 0, updated: 0, skipped: 0, removed: 0 } },
+          allMappedAgents: [],
+          agents: [],
+          skippedAgents: [],
+          warnings: [],
+          hasChanges: true,
+        },
+      })
+      .mockRejectedValueOnce(Object.assign(
+        new Error("快照不含任何驱动盘，已阻止覆盖移除现有库存。"),
+        { code: "ACCOUNT_SNAPSHOT_EMPTY_OVERWRITE_REJECTED" },
+      ))
+      .mockResolvedValueOnce({
+        ownerId: "default",
+        hasChanges: true,
+        preview: {
+          includeDriveDiscs: false,
+          driveDiscs: { currentCount: 5, nextCount: 5, summary: { added: 0, updated: 0, skipped: 0, removed: 0 } },
+          allMappedAgents: [],
+          agents: [],
+          skippedAgents: [],
+          warnings: [],
+          hasChanges: true,
+        },
+      })
+
+    const { wrapper } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [], agents: [] }),
+    })
+    await flushPromises()
+
+    // 0-disc snapshot disables removeMissing checkbox and displays concise Chinese reason
+    const checkboxes = wrapper.findAll('input[type="checkbox"]')
+    expect(checkboxes).toHaveLength(2)
+    expect(checkboxes[1]!.attributes("disabled")).toBeDefined()
+    expect(wrapper.get('[data-testid="snapshot-empty-discs-hint"]').text()).toContain("0 张驱动盘")
+
+    // Triggering a replan that throws still keeps snapshot-options-bar visible so user can toggle options to recover
+    await checkboxes[0]!.setValue(false)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="snapshot-preview"]').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').text()).toContain("阻止覆盖移除")
+    expect(wrapper.find('[data-testid="snapshot-options-bar"]').exists()).toBe(true)
+
+    await wrapper.findAll('input[type="checkbox"]')[0]!.setValue(true)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="snapshot-preview"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("emits navigateGuidance instead of calling router.push when parent handles guidance", async () => {
+    const onNavigateGuidance = vi.fn()
+    const { wrapper } = mountPanel({ onNavigateGuidance })
+    await wrapper.get('[data-testid="snapshot-toggle-paste"]').trigger("click")
+    await wrapper.get('textarea[aria-label="账号快照 JSON 内容"]').setValue(JSON.stringify({ drive_discs: [] }))
+    const previewBtn = wrapper.findAll("button").find(btn => btn.text().includes("解析预览"))!
+    await previewBtn.trigger("click")
+    await flushPromises()
+
+    await wrapper.get('[data-testid="snapshot-wrong-entry-action"]').trigger("click")
+    expect(onNavigateGuidance).toHaveBeenCalledWith("/discs")
     wrapper.unmount()
   })
 })

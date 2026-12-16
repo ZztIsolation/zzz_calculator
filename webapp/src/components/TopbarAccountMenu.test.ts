@@ -238,4 +238,32 @@ describe("TopbarAccountMenu", () => {
     expect(wrapper.find('[data-testid="topbar-account-menu"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it("changes create button label to 创建账号 when switchLockedByTask is active and skips auto-switch", async () => {
+    inventoryFixture.scanIsActive = true
+    const wrapper = mountMenu()
+    await wrapper.get('[data-testid="topbar-account-trigger"]').trigger("click")
+    await wrapper.get('[data-testid="topbar-account-create"]').trigger("click")
+
+    const confirmBtn = wrapper.get('[data-testid="topbar-create-confirm-btn"]')
+    expect(confirmBtn.text()).toBe("创建账号")
+    await confirmBtn.trigger("click")
+    await vi.waitFor(() => expect(accountFixture.create).toHaveBeenCalledOnce())
+    expect(accountFixture.switchTo).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="create-account-modal"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("closes create modal before surfacing error when create succeeds but auto-switch fails", async () => {
+    accountFixture.switchTo.mockRejectedValueOnce(new Error("切号锁超时"))
+    const wrapper = mountMenu()
+    await wrapper.get('[data-testid="topbar-account-trigger"]').trigger("click")
+    await wrapper.get('[data-testid="topbar-account-create"]').trigger("click")
+
+    await wrapper.get('[data-testid="topbar-create-confirm-btn"]').trigger("click")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="create-account-modal"]').exists()).toBe(false))
+    expect(accountFixture.create).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="topbar-account-menu"]').text()).toContain("账号已创建，但切换失败：切号锁超时")
+    wrapper.unmount()
+  })
 })

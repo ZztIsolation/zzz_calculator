@@ -675,6 +675,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     showDiscExclusions.value = false
     showImport.value = false
     confirmRemoveMissingImport.value = false
+    updateShowAccountSnapshot(false)
   }
 
   return {

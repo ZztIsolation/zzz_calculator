@@ -1,12 +1,15 @@
-import { reactive } from "vue"
+import { defineComponent, h, KeepAlive, reactive, ref } from "vue"
 import { routeLocationKey, routerKey } from "vue-router"
 import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import DiscsView from "@/views/DiscsView.vue"
+import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
+import { sharedExternalSyncConflict } from "@runtime/cross-tab-sync"
+import { CURRENT_ACCOUNT_STORAGE_KEY } from "@runtime/selection-storage.js"
 import { normalizeInventoryStore } from "@core/inventory-model.js"
 
 const catalogFixture = vi.hoisted(() => ({
@@ -1600,6 +1603,181 @@ describe("DiscsView", () => {
       hash: "",
     })
     expect(captureStore.status).toBe("idle")
+    wrapper.unmount()
+  })
+
+  it("guards visibilitychange reload against open overlays, external sync conflicts, and cross-tab account switches", async () => {
+    seedInventory([driveDisc(1)])
+    localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, "default")
+    const wrapper = await mountView()
+    const inventory = useInventoryStore()
+    const accountStore = useAccountStore()
+    accountStore.$patch({
+      loadState: "ready",
+      summary: {
+        currentOwnerId: "default",
+        owners: [{ id: "default", label: "默认账号" }, { id: "alt", label: "小号" }],
+      },
+    })
+    const load = vi.spyOn(inventory, "load")
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
+    try {
+      // 1. Open modal blocks visibilitychange reload
+      await button(wrapper, "批量导入").trigger("click")
+      await flushPromises()
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(load).not.toHaveBeenCalled()
+
+      // Close modal
+      await button(wrapper, "取消").trigger("click")
+      await flushPromises()
+
+      // 2. Active external sync conflict blocks visibilitychange reload
+      sharedExternalSyncConflict.value = "其他页面已切换当前账号"
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(load).not.toHaveBeenCalled()
+      sharedExternalSyncConflict.value = ""
+
+      // 3. Cross-tab account switch mismatch blocks visibilitychange reload
+      localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, "alt")
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(load).not.toHaveBeenCalled()
+
+      // 4. When aligned and idle, visibilitychange reloads cleanly
+      localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, "default")
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      sharedExternalSyncConflict.value = ""
+      delete (document as any).visibilityState
+      wrapper.unmount()
+    }
+  })
+
+  it("closes embedded AccountSnapshot modal on KeepAlive deactivation and consumes ?open=import only once on initial KeepAlive mount", async () => {
+    seedInventory([driveDisc(1)])
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAppConfigStore(pinia).$patch({
+      loaded: true,
+      config: {
+        maintenanceEnabled: false,
+        scanTelemetryEnabled: false,
+        scanTelemetryRetentionDays: 30,
+        enkaImportEnabled: true,
+        driveDiscReservationsUiEnabled: true,
+        driveDiscExclusionsUiEnabled: true,
+        packetCaptureUiEnabled: true,
+      },
+    })
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ schemaVersion: 1, status: "ready", packages: [] }),
+    })))
+    const captureStore = usePacketCaptureStore(pinia)
+    const openModalSpy = vi.spyOn(captureStore, "openImportModal")
+    const replaceSpy = vi.fn(async (next: any) => {
+      await Promise.resolve()
+      mockRoute.query = next.query ?? {}
+    })
+    const mockRoute = reactive({
+      path: "/discs",
+      name: "discs",
+      hash: "",
+      query: { open: "import" } as Record<string, string>,
+    })
+    const showDiscs = ref(true)
+    const Host = defineComponent({
+      setup() {
+        return () => h(KeepAlive, { include: "DiscsView", max: 1 }, () => (
+          showDiscs.value ? h(DiscsView, { key: "discs:default" }) : h("div", { "data-testid": "other-view" })
+        ))
+      },
+    })
+
+    const wrapper = mount(Host, {
+      global: {
+        plugins: [pinia],
+        provide: {
+          [routeLocationKey as symbol]: mockRoute,
+          [routerKey as symbol]: { replace: replaceSpy, push: vi.fn() },
+        },
+        stubs: {
+          ConfirmDialog: { template: "<div></div>" },
+          RouterLink: { props: ["to"], template: `<a :href="to"><slot /></a>` },
+        },
+      },
+    })
+    await flushPromises()
+    // Must only consume ?open=import ONCE across onMounted + initial onActivated
+    expect(openModalSpy).toHaveBeenCalledTimes(1)
+
+    // Open embedded account snapshot modal via wrong-file paste in batch import
+    await button(wrapper, "批量导入").trigger("click")
+    await flushPromises()
+    await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(JSON.stringify({
+      format: "zzz-calculator-account-snapshot",
+      version: 1,
+      agents: [],
+      driveDiscs: [],
+    }))
+    await button(wrapper, "预览").trigger("click")
+    await flushPromises()
+    expect(wrapper.find(".test-modal h2").text()).toBe("导入账号数据文件")
+
+    // Deactivate DiscsView inside KeepAlive, then reactivate -> account snapshot modal must NOT ghost-reopen!
+    showDiscs.value = false
+    await flushPromises()
+    const inventory = useInventoryStore(pinia)
+    const loadSpy = vi.spyOn(inventory, "load")
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
+    try {
+      // Visibility change while deactivated must NOT reload inventory
+      document.dispatchEvent(new Event("visibilitychange"))
+      await flushPromises()
+      expect(loadSpy).not.toHaveBeenCalled()
+
+      showDiscs.value = true
+      await flushPromises()
+      expect(wrapper.findAll(".test-modal h2").map(node => node.text())).not.toContain("导入账号数据文件")
+    } finally {
+      delete (document as any).visibilityState
+      vi.unstubAllGlobals()
+      wrapper.unmount()
+    }
+  })
+
+  it("switches directly from embedded AccountSnapshot modal to drive-disc batch import modal when guided to /discs", async () => {
+    const wrapper = await mountView()
+    await button(wrapper, "批量导入").trigger("click")
+    await flushPromises()
+
+    // Trigger embedded AccountSnapshot modal
+    await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(JSON.stringify({
+      format: "zzz-calculator-account-snapshot",
+      version: 1,
+      agents: [],
+      driveDiscs: [],
+    }))
+    await button(wrapper, "预览").trigger("click")
+    await flushPromises()
+    expect(wrapper.find(".test-modal h2").text()).toBe("导入账号数据文件")
+
+    // Paste a pure drive-disc JSON inside the embedded AccountSnapshot panel
+    await wrapper.get('[aria-label="账号快照 JSON 内容"]').setValue(JSON.stringify({ drive_discs: [] }))
+    const parseBtn = wrapper.findAll("button").find(btn => btn.text().includes("解析预览"))!
+    await parseBtn.trigger("click")
+    await flushPromises()
+
+    // Clicking guidance action switches directly back to the drive-disc batch import modal
+    await wrapper.get('[data-testid="snapshot-wrong-entry-action"]').trigger("click")
+    await flushPromises()
+    expect(wrapper.find('[data-layout-surface="drive-disc-json-import"]').exists()).toBe(true)
+    expect(wrapper.findAll(".test-modal h2").map(node => node.text())).not.toContain("导入账号数据文件")
     wrapper.unmount()
   })
 })

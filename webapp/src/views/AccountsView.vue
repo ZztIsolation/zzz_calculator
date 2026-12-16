@@ -203,11 +203,17 @@ async function exportAccount(owner: any) {
   exportingOwnerId.value = owner.id
   let objectUrl = ""
   try {
-    if (catalogStore.value && !catalogStore.value.catalog && typeof catalogStore.value.load === "function") {
-      await catalogStore.value.load()
+    const activeCatalogStore = catalogStore.value
+    if (activeCatalogStore && !activeCatalogStore.catalog && typeof activeCatalogStore.load === "function") {
+      await activeCatalogStore.load()
+    }
+    const catalog = activeCatalogStore?.catalog ?? null
+    if (!catalog) {
+      pageError.value = activeCatalogStore?.error || "目录数据加载失败，请刷新页面后重试导出。"
+      return
     }
     const exported = await exportCurrentAccountSnapshot({
-      catalog: catalogStore.value?.catalog ?? null,
+      catalog,
       ownerId: owner.id,
     })
     const blob = new Blob([exported.text], { type: exported.mimeType })
@@ -370,7 +376,7 @@ onMounted(() => {
               <NButton
                 type="primary"
                 secondary
-                :loading="switchingOwnerId === owner.id || accountStore.operation === 'switch'"
+                :loading="switchingOwnerId === owner.id"
                 :disabled="accountUnavailable || switchLockedByTask"
                 data-testid="account-action-switch"
                 @click="switchAccount(owner.id)"

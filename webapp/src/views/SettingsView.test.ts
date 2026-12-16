@@ -1,7 +1,17 @@
 import { mount } from "@vue/test-utils"
+import { reactive } from "vue"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import SettingsView from "@/views/SettingsView.vue"
 import { useTheme } from "@/runtime/theme"
+
+const syncBroadcastMock = vi.hoisted(() => vi.fn())
+vi.mock("@runtime/cross-tab-sync", async (importOriginal) => {
+  const actual = await importOriginal<any>()
+  return {
+    ...actual,
+    broadcastAppDataSync: syncBroadcastMock,
+  }
+})
 
 const telemetryMocks = vi.hoisted(() => ({
   setPreference: vi.fn(),
@@ -14,9 +24,15 @@ const appConfigFixture = vi.hoisted(() => ({
 }))
 
 const routerPush = vi.hoisted(() => vi.fn())
+const routeState = vi.hoisted(() => ({ hash: "" }))
+const inventoryMockState = vi.hoisted(() => ({
+  scanIsActive: false,
+  scanPreparing: false,
+}))
 
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: routerPush }),
+  useRoute: () => routeState,
 }))
 
 vi.mock("@/runtime/app-config", () => ({
@@ -71,6 +87,8 @@ vi.mock("@/stores/inventory", () => ({
   },
   useInventoryStore: () => ({
     scanHelperDownloadUrl: "https://example.com/helper.exe",
+    get scanIsActive() { return inventoryMockState.scanIsActive },
+    get scanPreparing() { return inventoryMockState.scanPreparing },
     ensureScannerBridge: () => scanner,
   }),
 }))
@@ -78,9 +96,14 @@ vi.mock("@/stores/inventory", () => ({
 vi.mock("@runtime/local-store.js", () => ({ clearAllBrowserData: vi.fn() }))
 
 const success = vi.fn()
+const warning = vi.fn()
+const errorMsg = vi.fn()
 vi.mock("naive-ui", () => ({
   NAlert: { props: ["title"], template: "<div><strong>{{ title }}</strong><slot /></div>" },
-  NButton: { template: "<button :disabled='$attrs.disabled' @click='$emit(\"click\")'><slot name='icon' /><slot /></button>" },
+  NButton: {
+    emits: ["click"],
+    template: "<button :disabled='$attrs.disabled' @click='$emit(\"click\")'><slot name='icon' /><slot /></button>",
+  },
   NCheckbox: { template: "<label><input type='checkbox' /><slot /></label>" },
   NProgress: { template: "<div />" },
   NTag: { template: "<span><slot /></span>" },
@@ -90,7 +113,7 @@ vi.mock("naive-ui", () => ({
     emits: ["update:value"],
     template: "<button role='switch' :aria-checked='value' :disabled='disabled' @click='$emit(\"update:value\", !value)'>toggle</button>",
   },
-  useMessage: () => ({ success, warning: vi.fn(), error: vi.fn() }),
+  useMessage: () => ({ success, warning, error: errorMsg }),
 }))
 
 describe("SettingsView", () => {
@@ -98,8 +121,14 @@ describe("SettingsView", () => {
     vi.clearAllMocks()
     appConfigFixture.scanTelemetryEnabled = true
     appConfigFixture.scanTelemetryRetentionDays = 30
+    inventoryMockState.scanIsActive = false
+    inventoryMockState.scanPreparing = false
+    routeState.hash = ""
     scanner.helperVersion = "1.3.1"
     scanner.protocolVersion = 4
+    scanner.onHelperUpdateProgress = null
+    ;(scanner as any).scanning = false
+    ;(scanner as any).packetCaptureActive = false
     useTheme().setPreference("system")
     vi.stubGlobal("navigator", {
       storage: { estimate: vi.fn(async () => ({ usage: 5 * 1024 * 1024 })) },
@@ -213,5 +242,69 @@ describe("SettingsView", () => {
 
     await wrapper.get('[data-testid="backup-wrong-entry-link"]').trigger("click")
     expect(routerPush).toHaveBeenCalledWith("/import#account-snapshot")
+  })
+
+  it("blocks Helper update/cleanup while OCR scan or capture is busy and restores previous onHelperUpdateProgress handler", async () => {
+    const previousHandler = vi.fn()
+    scanner.onHelperUpdateProgress = previousHandler
+    const wrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(wrapper.text()).toContain("Helper 1.3.1"))
+
+    // 1. Busy OCR scan blocks Helper update with warning without touching onHelperUpdateProgress or updateHelper
+    inventoryMockState.scanIsActive = true
+    const updateBtn = wrapper.findAll("button").find(btn => btn.text().includes("检查 Helper 更新"))!
+    await updateBtn.trigger("click")
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("正在进行驱动盘扫描"))
+    expect(scanner.updateHelper).not.toHaveBeenCalled()
+    expect(scanner.onHelperUpdateProgress).toBe(previousHandler)
+
+    // 2. Busy packet capture also blocks Helper update
+    inventoryMockState.scanIsActive = false
+    ;(scanner as any).packetCaptureActive = true
+    await updateBtn.trigger("click")
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("正在进行抓包同步"))
+    expect(scanner.updateHelper).not.toHaveBeenCalled()
+
+    // 3. When idle, updateHelper runs and restores previous onHelperUpdateProgress in finally (even on error)
+    ;(scanner as any).packetCaptureActive = false
+    scanner.updateHelper.mockRejectedValueOnce(new Error("manifest error"))
+    await updateBtn.trigger("click")
+    await vi.waitFor(() => expect(errorMsg).toHaveBeenCalledWith("manifest error"))
+    expect(scanner.onHelperUpdateProgress).toBe(previousHandler)
+    wrapper.unmount()
+  })
+
+  it("watches route.hash changes to scroll and focus #personal-backup and broadcasts browser-cleared on wipe", async () => {
+    const reactiveRoute = reactive({ hash: "" })
+    Object.defineProperty(routeState, "hash", {
+      get: () => reactiveRoute.hash,
+      set: (value: string) => { reactiveRoute.hash = value },
+      configurable: true,
+    })
+    const scrollIntoView = vi.fn()
+    const wrapper = mount(SettingsView, { attachTo: document.body })
+    const backupBand = wrapper.get('[data-testid="settings-backup-band"]')
+    backupBand.element.scrollIntoView = scrollIntoView
+
+    reactiveRoute.hash = "#personal-backup"
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" })
+
+    // Clear browser data broadcasts browser-cleared before redirect
+    const replaceSpy = vi.fn()
+    vi.stubGlobal("location", { ...window.location, replace: replaceSpy })
+    try {
+      const clearBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "清除网页数据")!
+      await clearBtn.trigger("click")
+      await wrapper.vm.$nextTick()
+      const confirmClear = wrapper.findAll("button").find(btn => btn.text().trim() === "永久清除")!
+      await confirmClear.trigger("click")
+      await vi.waitFor(() => expect(syncBroadcastMock).toHaveBeenCalledWith("browser-cleared"))
+    } finally {
+      vi.unstubAllGlobals()
+      Object.defineProperty(routeState, "hash", { value: "", writable: true, configurable: true })
+      wrapper.unmount()
+    }
   })
 })

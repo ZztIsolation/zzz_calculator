@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, inject, ref, watch } from "vue"
+import { routerKey } from "vue-router"
 import { NAlert, NButton, NCheckbox, NInput, NModal, NTag } from "naive-ui"
 import { Upload } from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
@@ -35,11 +36,18 @@ const emit = defineEmits<{
   accountSnapshotImported: []
 }>()
 
+const router = inject(routerKey, null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const accountSnapshotBusy = ref(false)
+
+watch(() => props.showAccountSnapshot, visible => {
+  if (!visible) accountSnapshotBusy.value = false
+})
 
 const controlsLocked = computed(() =>
   Boolean(props.importPlan) || props.importApplying || props.importResolving,
 )
+const modalLocked = computed(() => props.importApplying || props.importResolving)
 
 const previewSections = computed<ImportPreviewSection[]>(() => {
   const preview = props.importPreview
@@ -59,8 +67,29 @@ function mainStatText(disc: any) {
 }
 
 function handleUpdateShow(visible: boolean) {
-  if (!props.importApplying) {
+  if (!modalLocked.value) {
     emit("update:show", visible)
+  }
+}
+
+function handleUpdateShowAccountSnapshot(visible: boolean) {
+  if (!accountSnapshotBusy.value) {
+    emit("update:showAccountSnapshot", visible)
+  }
+}
+
+function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
+  if (accountSnapshotBusy.value) return
+  if (targetRoute === "/discs" || targetRoute.startsWith("/discs?")) {
+    emit("update:showAccountSnapshot", false)
+    emit("update:show", true)
+    return
+  }
+  emit("update:showAccountSnapshot", false)
+  if (router) {
+    void router.push(targetRoute)
+  } else if (typeof window !== "undefined") {
+    window.location.assign(targetRoute)
   }
 }
 </script>
@@ -72,9 +101,9 @@ function handleUpdateShow(visible: boolean) {
     title="导入驱动盘 JSON"
     class="calculation-modal"
     style="width: min(760px, calc(100vw - 16px)); max-width: 760px"
-    :mask-closable="!importApplying"
-    :close-on-esc="!importApplying"
-    :closable="!importApplying"
+    :mask-closable="!modalLocked"
+    :close-on-esc="!modalLocked"
+    :closable="!modalLocked"
     @update:show="handleUpdateShow"
   >
     <div class="section-band calculation-modal-body" data-layout-surface="drive-disc-json-import">
@@ -188,7 +217,10 @@ function handleUpdateShow(visible: boolean) {
     class="calculation-modal"
     title="导入账号数据文件"
     style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
-    @update:show="emit('update:showAccountSnapshot', $event)"
+    :mask-closable="!accountSnapshotBusy"
+    :close-on-esc="!accountSnapshotBusy"
+    :closable="!accountSnapshotBusy"
+    @update:show="handleUpdateShowAccountSnapshot"
   >
     <div class="calculation-modal-body">
       <AccountSnapshotImportPanel
@@ -196,6 +228,8 @@ function handleUpdateShow(visible: boolean) {
         :show-undo="false"
         compact
         @imported="emit('accountSnapshotImported')"
+        @navigate-guidance="handleAccountSnapshotNavigateGuidance"
+        @busy-change="accountSnapshotBusy = $event"
       />
     </div>
   </NModal>

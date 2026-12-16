@@ -7,6 +7,7 @@ import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { useBuildStore } from "@/stores/build"
 import { commitDriveDiscImportPlan, previewLastDriveDiscImportUndo } from "@runtime/drive-disc-import-transaction"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 
 const props = withDefaults(defineProps<{
   label?: string
@@ -121,6 +122,7 @@ async function confirm() {
   }
   busy.value = true
   error.value = ""
+  const undoneOwnerId = String(plan.value?.ownerId ?? currentOwnerId).trim()
   try {
     await commitDriveDiscImportPlan(plan.value)
   } catch (failure) {
@@ -128,6 +130,7 @@ async function confirm() {
     busy.value = false
     return
   }
+  broadcastAppDataSync("import-committed", { ownerId: undoneOwnerId || undefined })
   plan.value = null
   previewedOwnerId.value = ""
   previewedJournalId.value = ""

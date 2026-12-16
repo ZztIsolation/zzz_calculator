@@ -1,6 +1,12 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import { createPersonalBackup, previewPersonalRestore, restorePersonalBackup, recoverPersonalRestore, validatePersonalBackup } from "./personal-backup"
-import { loadUserDriveDiscStoreFresh, clearAllBrowserData, saveUserDriveDiscStore, saveUserDriveDiscStoreUnlocked } from "./local-store.js"
+import { isAppStorageKey, loadUserDriveDiscStoreFresh, clearAllBrowserData, saveUserDriveDiscStore, saveUserDriveDiscStoreUnlocked } from "./local-store.js"
+import {
+  CURRENT_ACCOUNT_SWITCHING_KEY,
+  clearAccountSwitchInFlight,
+  isAccountSwitchInFlight,
+  markAccountSwitchInFlight,
+} from "./selection-storage.js"
 
 const KEY = "zzz-calculator.webapp.build.v1"
 const FALLBACK = "zzz-calculator.userStore.v1"
@@ -150,6 +156,100 @@ describe("complete personal backup", () => {
       expect(plan.id).toMatch(/^personal-restore-/)
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it("excludes transient switching/capture lease keys from backups and removes them on restore", async () => {
+    const captureKey = "zzz-calculator.webapp.packet-capture.active-owner.v1"
+    const legacyCaptureKey = "zzz-calculator.packetCapture.activeOwner.v1"
+    expect(isAppStorageKey(CURRENT_ACCOUNT_SWITCHING_KEY)).toBe(false)
+    expect(isAppStorageKey(captureKey)).toBe(false)
+    expect(isAppStorageKey(legacyCaptureKey)).toBe(false)
+
+    localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() }))
+    localStorage.setItem(captureKey, JSON.stringify({ taskId: "t1", tabId: "tab1", updatedAt: Date.now() }))
+    localStorage.setItem(legacyCaptureKey, "legacy-owner")
+
+    const backup = await createPersonalBackup()
+    const keys = backup.data.localStorage.map(record => record.key)
+    expect(keys).not.toContain(CURRENT_ACCOUNT_SWITCHING_KEY)
+    expect(keys).not.toContain(captureKey)
+    expect(keys).not.toContain(legacyCaptureKey)
+
+    // Even if an older backup file contains transient keys, restore strips them and clears localStorage.
+    const legacyBackup = JSON.parse(JSON.stringify(backup))
+    legacyBackup.data.localStorage.push(
+      { key: CURRENT_ACCOUNT_SWITCHING_KEY, value: "alt" },
+      { key: captureKey, value: '{"taskId":"old"}' },
+    )
+    await restorePersonalBackup(await previewPersonalRestore(legacyBackup))
+    expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+    expect(localStorage.getItem(captureKey)).toBeNull()
+    expect(localStorage.getItem(legacyCaptureKey)).toBeNull()
+
+    // clearAllBrowserData still removes transient keys as well.
+    localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() }))
+    localStorage.setItem(captureKey, '{"taskId":"t2"}')
+    await clearAllBrowserData()
+    expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+    expect(localStorage.getItem(captureKey)).toBeNull()
+  })
+
+  it("enforces 15s TTL and cleans up malformed or stale account switch markers on startup read", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-16T00:00:00.000Z"))
+      clearAccountSwitchInFlight()
+
+      // Legacy plain-string marker is pruned immediately.
+      localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, "alt")
+      expect(isAccountSwitchInFlight()).toBe(false)
+      expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+
+      // Malformed JSON or missing timestamp is pruned immediately.
+      localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, "{broken")
+      expect(isAccountSwitchInFlight()).toBe(false)
+      expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+
+      localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt" }))
+      expect(isAccountSwitchInFlight()).toBe(false)
+      expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+
+      // Valid timestamp stays active within 15s and expires after >15s.
+      markAccountSwitchInFlight("alt")
+      const stored = JSON.parse(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)!)
+      expect(stored).toMatchObject({ targetOwnerId: "alt", at: Date.now() })
+      expect(isAccountSwitchInFlight()).toBe(true)
+
+      vi.advanceTimersByTime(15_001)
+      expect(isAccountSwitchInFlight()).toBe(false)
+      expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+
+      // Startup inventory load clears a stale marker from localStorage.
+      localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() - 20_000 }))
+      await loadUserDriveDiscStoreFresh()
+      expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+
+      // When Web Locks are available and unlocked, startup read also cleans a crashed-tab marker even within TTL.
+      const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: vi.fn(async (_name: string, _opts: any, cb: (lock: any) => any) => cb({ name: _name })),
+        },
+      })
+      try {
+        localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() }))
+        await loadUserDriveDiscStoreFresh()
+        await Promise.resolve()
+        expect(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)).toBeNull()
+      } finally {
+        if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+        else delete (navigator as any).locks
+      }
+    } finally {
+      clearAccountSwitchInFlight()
+      vi.useRealTimers()
     }
   })
 })

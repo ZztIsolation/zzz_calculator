@@ -1735,4 +1735,69 @@ describe("inventory store", () => {
     expect(store.scanSession.imported).toBe(true)
     expect(store.driveDiscs).toHaveLength(1)
   })
+
+  it("resets inventory filters when loaded currentOwnerId switches while preserving filters on same-owner reload", async () => {
+    const { createAccount, switchAccount } = await import("@runtime/local-store.js")
+    const store = useInventoryStore()
+    await store.load()
+
+    store.search = "啄木鸟"
+    store.setFilterIds = ["woodpecker_electro"]
+    store.mainStatFilter = "critRate"
+    store.slotFilter = 4
+    store.reservationFilter = "reserved"
+    store.restrictionStatusFilter = "excluded"
+    store.restrictionAgentFilter = "miyabi"
+
+    // Same-owner reload preserves filters
+    await store.load()
+    expect(store.search).toBe("啄木鸟")
+    expect(store.setFilterIds).toEqual(["woodpecker_electro"])
+    expect(store.slotFilter).toBe(4)
+
+    // Switching account and reloading resets all filters cleanly
+    const created = await createAccount({ label: "小号" })
+    const altOwner = created.owners.find((o: any) => o.id !== "default")
+    await switchAccount(altOwner.id)
+    await store.ensureLoaded(altOwner.id)
+
+    expect(store.search).toBe("")
+    expect(store.setFilterIds).toEqual([])
+    expect(store.mainStatFilter).toBe("")
+    expect(store.slotFilter).toBe(0)
+    expect(store.reservationFilter).toBe("")
+    expect(store.restrictionStatusFilter).toBe("")
+    expect(store.restrictionAgentFilter).toBe("")
+  })
+
+  it("refreshes mounted buildStore baselines and broadcasts import-committed after commitFrozenImport", async () => {
+    const { useBuildStore } = await import("@/stores/build")
+    const crossTab = await import("@runtime/cross-tab-sync")
+    const broadcastMessages: any[] = []
+    class FakeBroadcastChannel {
+      name: string
+      constructor(name: string) { this.name = name }
+      postMessage(payload: any) { broadcastMessages.push(payload) }
+      close() {}
+    }
+    vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel)
+    try {
+      const store = useInventoryStore()
+      await store.load()
+      const buildStore = useBuildStore()
+      const refreshSpy = vi.spyOn(buildStore, "refreshMountedBaselines")
+
+      await store.previewImportPayload([scannerDisc(1)], false, "webapp-paste")
+      await store.confirmImportPreview()
+
+      expect(refreshSpy).toHaveBeenCalledWith("default")
+      expect(broadcastMessages).toContainEqual(expect.objectContaining({
+        kind: "import-committed",
+        ownerId: "default",
+      }))
+      void crossTab
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

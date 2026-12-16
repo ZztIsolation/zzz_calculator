@@ -74,7 +74,10 @@ function conflictDisc(conflict: any) {
     class="calculation-modal"
     title="管理排除角色"
     style="width: min(600px, calc(100vw - 16px)); max-width: 600px"
-    @update:show="emit('update:showExclusions', $event)"
+    :closable="!saving"
+    :mask-closable="!saving"
+    :close-on-esc="!saving"
+    @update:show="value => { if (!saving) emit('update:showExclusions', value) }"
   >
     <div v-if="exclusionDisc" class="section-band calculation-modal-body">
       <div class="disc-row-identity">
@@ -111,16 +114,17 @@ function conflictDisc(conflict: any) {
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
-        <NButton @click="emit('update:showExclusions', false)">取消</NButton>
+        <NButton :disabled="saving" @click="emit('update:showExclusions', false)">取消</NButton>
         <NButton
           v-if="exclusionDisc?.reservedForAgentId"
           type="error"
           :loading="saving"
+          :disabled="saving"
           @click="emit('convertLockedToExclusion')"
         >
           解除锁定并排除
         </NButton>
-        <NButton v-else type="primary" :loading="saving" @click="emit('applyExclusions')">保存排除设置</NButton>
+        <NButton v-else type="primary" :loading="saving" :disabled="saving" @click="emit('applyExclusions')">保存排除设置</NButton>
       </div>
     </template>
   </NModal>
@@ -132,7 +136,10 @@ function conflictDisc(conflict: any) {
     class="calculation-modal"
     title="设置专属角色"
     style="width: min(520px, calc(100vw - 16px)); max-width: 520px"
-    @update:show="emit('update:showReservation', $event)"
+    :closable="!saving"
+    :mask-closable="!saving"
+    :close-on-esc="!saving"
+    @update:show="value => { if (!saving) emit('update:showReservation', value) }"
   >
     <div v-if="reservationDisc" class="section-band calculation-modal-body">
       <div class="disc-row-identity">
@@ -160,8 +167,8 @@ function conflictDisc(conflict: any) {
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
-        <NButton @click="emit('update:showReservation', false)">取消</NButton>
-        <NButton type="primary" :loading="saving" @click="emit('applyReservation')">
+        <NButton :disabled="saving" @click="emit('update:showReservation', false)">取消</NButton>
+        <NButton type="primary" :loading="saving" :disabled="saving" @click="emit('applyReservation')">
           {{ reservationAgentId ? "应用专属" : "解除专属" }}
         </NButton>
       </div>
@@ -175,7 +182,10 @@ function conflictDisc(conflict: any) {
     class="calculation-modal"
     :title="conflictMode.title"
     style="width: min(720px, calc(100vw - 16px)); max-width: 720px"
-    @update:show="emit('update:showConflict', $event)"
+    :closable="!saving"
+    :mask-closable="!saving"
+    :close-on-esc="!saving"
+    @update:show="value => { if (!saving) emit('update:showConflict', value) }"
   >
     <div class="section-band calculation-modal-body ui-layout-scope" data-layout-surface="reservation-conflict">
       <NAlert type="warning" :show-icon="false">
@@ -193,8 +203,8 @@ function conflictDisc(conflict: any) {
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
-        <NButton @click="emit('update:showConflict', false)">取消</NButton>
-        <NButton type="primary" :loading="saving" @click="emit('confirmConflict')">{{ conflictMode.action }}</NButton>
+        <NButton :disabled="saving" @click="emit('update:showConflict', false)">取消</NButton>
+        <NButton type="primary" :loading="saving" :disabled="saving" @click="emit('confirmConflict')">{{ conflictMode.action }}</NButton>
       </div>
     </template>
   </NModal>

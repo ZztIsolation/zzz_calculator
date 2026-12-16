@@ -119,6 +119,31 @@ async function refreshAccountStoreSilently() {
   }
 }
 
+async function syncBuildAndCatalogAfterExternalChange(options: {
+  ownerId?: string
+  preserveSavedSelection?: boolean
+  reinitializeIfMounted?: boolean
+} = {}) {
+  const pinia = getActivePinia() as any
+  if (!pinia) return
+  const mountedBuild = pinia._s?.get?.("build") ?? null
+  if (!mountedBuild) return
+  const mountedCatalog = pinia._s?.get?.("catalog") ?? null
+  if (
+    options.reinitializeIfMounted !== false
+    && mountedCatalog?.catalog
+    && mountedCatalog?.meta
+    && typeof mountedBuild.initialize === "function"
+  ) {
+    mountedBuild.initialize(mountedCatalog.catalog, mountedCatalog.meta, {
+      ...(options.preserveSavedSelection ? { preserveSavedSelection: true } : {}),
+      ownerId: options.ownerId,
+    })
+  } else {
+    mountedBuild.refreshMountedBaselines?.(options.ownerId)
+  }
+}
+
 async function checkExternalSync(event?: AppDataSyncEvent) {
   if (props.startupError || syncCheckInFlight) return
   if (typeof accountStore.readFreshSummaryReadOnly !== "function") return
@@ -129,7 +154,10 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     const currentOwnerId = String(accountStore.currentOwnerId ?? "").trim()
     const ownerChanged = Boolean(freshOwnerId && freshOwnerId !== currentOwnerId)
     const majorExternalChange = event?.kind === "personal-restore" || event?.kind === "browser-cleared"
-    if (!ownerChanged && !majorExternalChange) return
+    const eventOwnerId = String(event?.ownerId ?? "").trim()
+    const sameAccountImportCommitted = event?.kind === "import-committed"
+      && (!eventOwnerId || !currentOwnerId || eventOwnerId === currentOwnerId)
+    if (!ownerChanged && !majorExternalChange && !sameAccountImportCommitted) return
 
     const hasOpenModal = typeof document !== "undefined"
       && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
@@ -137,6 +165,15 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     if (!hasOpenModal && !hasConflict) {
       externalSyncNotice.value = ""
       await refreshAccountStoreSilently()
+      if (typeof inventoryStore.value?.load === "function") {
+        await inventoryStore.value.load()
+      }
+      const nextOwnerId = String(accountStore.currentOwnerId ?? freshOwnerId ?? "").trim() || undefined
+      await syncBuildAndCatalogAfterExternalChange({
+        ownerId: nextOwnerId,
+        preserveSavedSelection: sameAccountImportCommitted && !ownerChanged,
+      })
+      accountStore.notifyExternalReload?.()
     } else {
       externalSyncNotice.value = ownerChanged
         ? "其他标签页已切换当前账号，已暂缓自动刷新以保护当前页面草稿。"
@@ -160,7 +197,11 @@ async function reloadLatestData() {
   syncReloading.value = true
   try {
     sharedExternalSyncConflict.value = ""
-    if (getActivePinia()) {
+    const pinia = getActivePinia() as any
+    const mountedBuild = pinia?._s?.get?.("build") ?? null
+    if (mountedBuild) {
+      mountedBuild.clearExternalSyncConflict?.()
+    } else if (pinia) {
       const { useBuildStore } = await import("@/stores/build")
       useBuildStore().clearExternalSyncConflict?.()
     }
@@ -169,6 +210,16 @@ async function reloadLatestData() {
     if (typeof inventoryStore.value?.load === "function") {
       await inventoryStore.value.load()
     }
+    if (pinia) {
+      const targetBuild = pinia._s?.get?.("build") ?? null
+      const targetCatalog = pinia._s?.get?.("catalog") ?? null
+      if (targetBuild && targetCatalog?.catalog && targetCatalog?.meta && typeof targetBuild.initialize === "function") {
+        targetBuild.initialize(targetCatalog.catalog, targetCatalog.meta, {
+          ownerId: accountStore.currentOwnerId ?? undefined,
+        })
+      }
+    }
+    accountStore.notifyExternalReload?.()
   } finally {
     syncReloading.value = false
   }

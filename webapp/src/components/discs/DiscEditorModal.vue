@@ -67,7 +67,10 @@ function formatRowValue(item: any) {
     class="calculation-modal"
     :title="isEditing ? '编辑驱动盘' : '新增驱动盘'"
     style="width: min(920px, calc(100vw - 16px)); max-width: 920px"
-    @update:show="emit('update:show', $event)"
+    :closable="!saving"
+    :mask-closable="!saving"
+    :close-on-esc="!saving"
+    @update:show="value => { if (!saving) emit('update:show', value) }"
   >
     <div class="section-band calculation-modal-body ui-layout-scope" data-layout-surface="drive-disc-editor">
       <div class="metric-grid ui-field-grid">
@@ -168,8 +171,8 @@ function formatRowValue(item: any) {
     </div>
     <template #footer>
       <div class="drawer-footer calculation-modal-footer">
-        <NButton @click="emit('update:show', false)">取消</NButton>
-        <NButton v-if="isEditing" type="error" @click="emit('requestDelete')">删除</NButton>
+        <NButton :disabled="saving" @click="emit('update:show', false)">取消</NButton>
+        <NButton v-if="isEditing" type="error" :disabled="saving" @click="emit('requestDelete')">删除</NButton>
         <NButton
           type="primary"
           :loading="saving"

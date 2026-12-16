@@ -22,6 +22,8 @@ import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
+import { sharedExternalSyncConflict } from "@runtime/cross-tab-sync"
+import { isAccountSwitchInFlight, readExplicitCurrentAccountId } from "@runtime/selection-storage.js"
 
 defineOptions({ name: "DiscsView" })
 
@@ -86,16 +88,72 @@ async function loadWarehouse() {
   }
 }
 
+let visibilityListenerBound = false
+
+function hasOpenOverlay(): boolean {
+  if (
+    showScan.value
+    || packetCaptureStore.modalOpen
+    || inv.showDiscEditor.value
+    || inv.confirmDelete.value
+    || inv.showDiscReservation.value
+    || inv.showReservationConflict.value
+    || inv.showDiscExclusions.value
+    || inv.showImport.value
+    || inv.confirmRemoveMissingImport.value
+    || inv.showAccountSnapshot.value
+    || presets.showLoadoutEditor.value
+    || presets.showLoadoutDiscPicker.value
+    || Boolean(presets.deleteLoadoutId.value)
+  ) {
+    return true
+  }
+  return typeof document !== "undefined"
+    && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
+}
+
+// 其他标签页可能已改写库存；切回本标签页时重新读取，替代原来的“刷新库存”按钮。
+function reloadInventoryWhenVisible() {
+  if (document.visibilityState !== "visible") return
+  if (!pageActive.value) return
+  if (hasOpenOverlay()) return
+  if (sharedExternalSyncConflict.value || isAccountSwitchInFlight()) return
+  const explicitOwner = readExplicitCurrentAccountId()
+  const currentOwner = String(accountStore.currentOwnerId ?? "").trim()
+  const crossTabOwnerMismatch = Boolean(
+    (explicitOwner && currentOwner && explicitOwner !== currentOwner)
+    || (!explicitOwner && currentOwner && currentOwner !== "default"),
+  )
+  if (crossTabOwnerMismatch) return
+  void inventoryStore.load()
+}
+
+function bindVisibilityListener() {
+  if (visibilityListenerBound || typeof document === "undefined") return
+  document.addEventListener("visibilitychange", reloadInventoryWhenVisible)
+  visibilityListenerBound = true
+}
+
+function unbindVisibilityListener() {
+  if (!visibilityListenerBound || typeof document === "undefined") return
+  document.removeEventListener("visibilitychange", reloadInventoryWhenVisible)
+  visibilityListenerBound = false
+}
+
 onMounted(() => {
+  bindVisibilityListener()
   void loadWarehouse()
   consumeOpenImportQuery()
 })
 let activatedOnce = false
 onActivated(() => {
   pageActive.value = true
-  if (activatedOnce) void loadWarehouse()
+  bindVisibilityListener()
+  if (activatedOnce) {
+    void loadWarehouse()
+    consumeOpenImportQuery()
+  }
   activatedOnce = true
-  consumeOpenImportQuery()
 })
 watch(() => route?.query?.open, openVal => {
   if (openVal === "import" && pageActive.value) {
@@ -107,17 +165,14 @@ watch(() => route?.name, name => {
 }, { flush: "sync" })
 onDeactivated(() => {
   pageActive.value = false
+  unbindVisibilityListener()
   inv.closeAllInventoryOverlays()
   presets.closeAllPresetOverlays()
   showScan.value = false
 })
-
-// 其他标签页可能已改写库存；切回本标签页时重新读取，替代原来的“刷新库存”按钮。
-function reloadInventoryWhenVisible() {
-  if (document.visibilityState === "visible") void inventoryStore.load()
-}
-onMounted(() => document.addEventListener("visibilitychange", reloadInventoryWhenVisible))
-onBeforeUnmount(() => document.removeEventListener("visibilitychange", reloadInventoryWhenVisible))
+onBeforeUnmount(() => {
+  unbindVisibilityListener()
+})
 
 watch(showScan, visible => {
   if (visible) {
@@ -438,7 +493,7 @@ watch(showScan, visible => {
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.4;

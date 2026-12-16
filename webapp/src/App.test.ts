@@ -1,9 +1,30 @@
 import { mount } from "@vue/test-utils"
+import { createPinia, setActivePinia } from "pinia"
 import { defineComponent, h, reactive } from "vue"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import App from "@/App.vue"
 import { useTheme } from "@/runtime/theme"
 import { storageIssues } from "@runtime/storage-guard.js"
+import { sharedExternalSyncConflict, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
+import { useBuildStore } from "@/stores/build"
+import { useCatalogStore } from "@/stores/catalog"
+import { useInventoryStore } from "@/stores/inventory"
+
+const syncSubscribers = vi.hoisted(() => [] as Array<(event: AppDataSyncEvent) => void>)
+
+vi.mock("@runtime/cross-tab-sync", async (importOriginal) => {
+  const actual = await importOriginal<any>()
+  return {
+    ...actual,
+    subscribeAppDataSync: vi.fn((cb: (event: AppDataSyncEvent) => void) => {
+      syncSubscribers.push(cb)
+      return () => {
+        const index = syncSubscribers.indexOf(cb)
+        if (index >= 0) syncSubscribers.splice(index, 1)
+      }
+    }),
+  }
+})
 
 vi.mock("naive-ui", () => ({
   NAlert: { props: ["title"], template: '<div role="alert"><span>{{ title }}</span><slot /></div>' },
@@ -42,6 +63,10 @@ const accountFixture = vi.hoisted(() => ({
   readFreshSummaryReadOnly: vi.fn(async () => null),
   switchTo: vi.fn(async () => {}),
   create: vi.fn(async () => {}),
+  externalReloadVersion: 0,
+  notifyExternalReload: vi.fn(() => {
+    accountFixture.externalReloadVersion += 1
+  }),
 }))
 const packetCaptureFixture = vi.hoisted(() => ({
   modalOpen: false,
@@ -125,6 +150,10 @@ beforeEach(() => {
   accountFixture.switchTo.mockResolvedValue(undefined)
   accountFixture.create.mockReset()
   accountFixture.create.mockResolvedValue(undefined)
+  accountFixture.externalReloadVersion = 0
+  accountFixture.notifyExternalReload.mockClear()
+  sharedExternalSyncConflict.value = ""
+  syncSubscribers.length = 0
   routerFixture.push.mockReset()
   packetCaptureFixture.modalOpen = false
   packetCaptureFixture.modalInitialTab = "capture"
@@ -489,5 +518,128 @@ describe("App-hosted GameImportModal persistence", () => {
       writable: true,
       configurable: true,
     })
+  })
+})
+
+describe("App cross-tab sync and same-account reload loop", () => {
+  it("reinitializes mounted buildStore and increments externalReloadVersion when clicking 重新加载最新数据 on same-account conflict", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const catalogStore = useCatalogStore(pinia)
+    const mockMeta = {
+      agents: [{ id: "agent_a", name: { zhCN: "角色 A" } }],
+      wEngines: [{ id: "engine_a", name: { zhCN: "音擎 A" } }],
+      combatBuffs: [],
+    }
+    catalogStore.$patch({ catalog: { agents: mockMeta.agents } as any, meta: mockMeta as any })
+    const buildStore = useBuildStore(pinia)
+    buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: "internal-owner-id" })
+    const initSpy = vi.spyOn(buildStore, "initialize")
+    const clearSpy = vi.spyOn(buildStore, "clearExternalSyncConflict")
+    const inventoryStore = useInventoryStore(pinia)
+    const invLoadSpy = vi.spyOn(inventoryStore, "load").mockResolvedValue(undefined)
+
+    sharedExternalSyncConflict.value = "当前角色配置已被其他页面或导入更新，未保存修改已保留，请刷新后再试。"
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+        stubs: {
+          RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+          RouterView: { template: '<div data-testid="router-view" />' },
+          GameImportModal: { template: "<div />" },
+        },
+      },
+    })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="cross-tab-sync-reload"]').trigger("click")
+    await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
+
+    expect(clearSpy).toHaveBeenCalledOnce()
+    expect(accountFixture.load).toHaveBeenCalledOnce()
+    expect(invLoadSpy).toHaveBeenCalledOnce()
+    expect(initSpy).toHaveBeenCalledWith(catalogStore.catalog, catalogStore.meta, { ownerId: "internal-owner-id" })
+    expect(sharedExternalSyncConflict.value).toBe("")
+    expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("silently refreshes same-account import-committed broadcasts when idle and shows banner when modal is open", async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const catalogStore = useCatalogStore(pinia)
+    const mockMeta = {
+      agents: [{ id: "agent_a", name: { zhCN: "角色 A" } }],
+      wEngines: [{ id: "engine_a", name: { zhCN: "音擎 A" } }],
+      combatBuffs: [],
+    }
+    catalogStore.$patch({ catalog: { agents: mockMeta.agents } as any, meta: mockMeta as any })
+    const buildStore = useBuildStore(pinia)
+    buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: "internal-owner-id" })
+    const initSpy = vi.spyOn(buildStore, "initialize")
+    const inventoryStore = useInventoryStore(pinia)
+    const invLoadSpy = vi.spyOn(inventoryStore, "load").mockResolvedValue(undefined)
+    accountFixture.readFreshSummaryReadOnly.mockResolvedValue({
+      currentOwnerId: "internal-owner-id",
+      owners: accountFixture.owners,
+    })
+
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+        stubs: {
+          RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+          RouterView: { template: '<div data-testid="router-view" />' },
+          GameImportModal: { template: "<div />" },
+        },
+      },
+    })
+    await wrapper.vm.$nextTick()
+    expect(syncSubscribers.length).toBeGreaterThan(0)
+
+    // Broadcast for a different account is ignored
+    syncSubscribers[0]!({
+      kind: "import-committed",
+      ownerId: "alt-owner-id",
+      sourceTabId: "other-tab",
+      timestamp: Date.now(),
+    })
+    await vi.waitFor(() => expect(accountFixture.readFreshSummaryReadOnly).toHaveBeenCalledTimes(1))
+    expect(accountFixture.notifyExternalReload).not.toHaveBeenCalled()
+
+    // Broadcast for matching account silently refreshes account, inventory, buildStore, and notifies reload
+    syncSubscribers[0]!({
+      kind: "import-committed",
+      ownerId: "internal-owner-id",
+      sourceTabId: "other-tab",
+      timestamp: Date.now(),
+    })
+    await vi.waitFor(() => expect(accountFixture.notifyExternalReload).toHaveBeenCalledOnce())
+    expect(invLoadSpy).toHaveBeenCalledOnce()
+    expect(initSpy).toHaveBeenCalledWith(
+      catalogStore.catalog,
+      catalogStore.meta,
+      expect.objectContaining({ preserveSavedSelection: true, ownerId: "internal-owner-id" }),
+    )
+
+    // When a modal is open, shows banner instead of silently clobbering drafts
+    const modalEl = document.createElement("div")
+    modalEl.className = "n-modal-body-wrapper"
+    document.body.appendChild(modalEl)
+    try {
+      accountFixture.notifyExternalReload.mockClear()
+      syncSubscribers[0]!({
+        kind: "import-committed",
+        ownerId: "internal-owner-id",
+        sourceTabId: "other-tab",
+        timestamp: Date.now(),
+      })
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="cross-tab-sync-banner"]').exists()).toBe(true))
+      expect(accountFixture.notifyExternalReload).not.toHaveBeenCalled()
+    } finally {
+      modalEl.remove()
+      wrapper.unmount()
+    }
   })
 })

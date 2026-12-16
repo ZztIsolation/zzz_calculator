@@ -104,6 +104,15 @@ vi.mock("@/utils/accountSyncSummary", () => ({
   readMergedAccountSyncSummary: mocks.readMergedAccountSyncSummary,
 }))
 
+const syncBroadcastMock = vi.hoisted(() => vi.fn())
+vi.mock("@runtime/cross-tab-sync", async (importOriginal) => {
+  const actual = await importOriginal<any>()
+  return {
+    ...actual,
+    broadcastAppDataSync: syncBroadcastMock,
+  }
+})
+
 import ImportView from "@/views/ImportView.vue"
 
 const ButtonStub = defineComponent({
@@ -1240,9 +1249,11 @@ describe("ImportView", () => {
 
     await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
     await flushPromises()
+    syncBroadcastMock.mockClear()
     await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
     await flushPromises()
     expect(mocks.undoLastEnkaImport).toHaveBeenCalledOnce()
+    expect(syncBroadcastMock).toHaveBeenCalledWith("import-committed", { ownerId: "default" })
   })
 
   it("renders a collapsed merged sync summary grouping playable agents and teammate-only records from Enka and snapshots", async () => {

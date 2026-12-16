@@ -20,6 +20,7 @@ const menuError = ref("")
 const showCreateModal = ref(false)
 const labelDraft = ref("")
 const createError = ref("")
+const creatingAccount = ref(false)
 
 const inventoryStore = computed(() => (getActivePinia() ? useInventoryStore() : null))
 const packetCaptureStore = computed(() => {
@@ -185,21 +186,38 @@ function openCreateModal() {
 }
 
 async function saveCreateAccount() {
-  if (accountStore.operation) return
+  if (creatingAccount.value || accountStore.operation) return
   const label = labelDraft.value.trim() || "新账号"
   createError.value = ""
+  menuError.value = ""
   const previousIds = new Set((accountStore.owners ?? []).map((owner: any) => owner.id))
+  creatingAccount.value = true
+  let createdId = ""
   try {
-    await accountStore.create(label)
-    const owners = accountStore.owners ?? []
-    const created = owners.find((owner: any) => !previousIds.has(owner.id))
-      ?? (owners.length > previousIds.size ? owners[owners.length - 1] : null)
-    if (created?.id && created.id !== accountStore.currentOwnerId && !switchLockedByTask.value) {
-      await performSafeSwitch(created.id)
+    try {
+      await accountStore.create(label)
+      const owners = accountStore.owners ?? []
+      const created = owners.find((owner: any) => !previousIds.has(owner.id))
+        ?? (owners.length > previousIds.size ? owners[owners.length - 1] : null)
+      createdId = String(created?.id ?? "")
+    } catch (error) {
+      createError.value = error instanceof Error ? error.message : String(error)
+      return
+    }
+    if (createdId && createdId !== accountStore.currentOwnerId && !switchLockedByTask.value) {
+      try {
+        await performSafeSwitch(createdId)
+      } catch (error) {
+        showCreateModal.value = false
+        const detail = error instanceof Error ? error.message : String(error)
+        menuError.value = `账号已创建，但切换失败：${detail}`
+        menuOpen.value = true
+        return
+      }
     }
     showCreateModal.value = false
-  } catch (error) {
-    createError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    creatingAccount.value = false
   }
 }
 
@@ -341,9 +359,9 @@ function goManageAccounts() {
       preset="card"
       class="calculation-modal"
       style="width: min(440px, calc(100vw - 24px)); max-width: 440px"
-      :closable="!accountStore.operation"
-      :mask-closable="!accountStore.operation"
-      :close-on-esc="!accountStore.operation"
+      :closable="!creatingAccount && !accountStore.operation"
+      :mask-closable="!creatingAccount && !accountStore.operation"
+      :close-on-esc="!creatingAccount && !accountStore.operation"
       title="新建账号"
     >
       <div class="section-band calculation-modal-body">
@@ -351,15 +369,23 @@ function goManageAccounts() {
         <NInput
           ref="createInputRef"
           v-model:value="labelDraft"
-          :disabled="Boolean(accountStore.operation)"
+          :disabled="creatingAccount || Boolean(accountStore.operation)"
           placeholder="账号名称"
           @keyup.enter="saveCreateAccount"
         />
       </div>
       <template #footer>
         <div class="drawer-footer calculation-modal-footer">
-          <NButton :disabled="Boolean(accountStore.operation)" @click="showCreateModal = false">取消</NButton>
-          <NButton type="primary" :loading="Boolean(accountStore.operation)" @click="saveCreateAccount">保存并切换</NButton>
+          <NButton :disabled="creatingAccount || Boolean(accountStore.operation)" @click="showCreateModal = false">取消</NButton>
+          <NButton
+            type="primary"
+            :loading="creatingAccount || Boolean(accountStore.operation)"
+            :disabled="creatingAccount || Boolean(accountStore.operation)"
+            data-testid="topbar-create-confirm-btn"
+            @click="saveCreateAccount"
+          >
+            {{ switchLockedByTask ? "创建账号" : "保存并切换" }}
+          </NButton>
         </div>
       </template>
     </NModal>

@@ -28,7 +28,9 @@ import {
 } from "@runtime/drive-disc-import-transaction"
 import {
     CURRENT_ACCOUNT_STORAGE_KEY,
+    CURRENT_ACCOUNT_SWITCHING_KEY,
     clearAccountSwitchInFlight,
+    isAccountSwitchInFlight,
     markAccountSwitchInFlight,
 } from "@runtime/selection-storage.js"
 
@@ -42,12 +44,44 @@ const DB_VERSION = 1
 const STATE_STORE = "state"
 const STORE_KEY = "userDriveDiscStore"
 const FALLBACK_STORAGE_KEY = "zzz-calculator.userStore.v1"
+const GLOBAL_STORE_LOCK_NAME = "zzz-drive-disc-import:store"
 const APP_STORAGE_PREFIXES = ["zzz-calculator.", "zzz_maintenance_vue_draft_", "zzz_maintenance_agent_draft_"]
+const TRANSIENT_APP_STORAGE_KEYS = new Set([
+    CURRENT_ACCOUNT_SWITCHING_KEY,
+    "zzz-calculator.webapp.packet-capture.active-owner.v1",
+    "zzz-calculator.packetCapture.activeOwner.v1",
+])
+
+let switchAccountActiveLocally = false
 
 // Single source of truth for which localStorage keys belong to the calculator.
-// Backup and "clear browser data" must keep the same scope.
+// Transient runtime lock/lease keys are excluded from backups; clearAllBrowserData
+// explicitly clears both persistent and transient calculator keys.
 export function isAppStorageKey(key) {
-    return typeof key === "string" && APP_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))
+    return typeof key === "string"
+        && !TRANSIENT_APP_STORAGE_KEYS.has(key)
+        && APP_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))
+}
+
+function cleanupStaleAccountSwitchMarker(options = {}) {
+    if (switchAccountActiveLocally) return
+    const inFlight = isAccountSwitchInFlight()
+    if (!inFlight) return
+    const hasWebLocks = typeof navigator !== "undefined" && typeof navigator.locks?.request === "function"
+    if (options.holdingGlobalLock) {
+        if (hasWebLocks) clearAccountSwitchInFlight()
+        return
+    }
+    if (!hasWebLocks) return
+    try {
+        void navigator.locks.request(GLOBAL_STORE_LOCK_NAME, { ifAvailable: true }, lock => {
+            if (lock && !switchAccountActiveLocally) {
+                clearAccountSwitchInFlight()
+            }
+        }).catch(() => {})
+    } catch {
+        // Ignore probe failures in restricted Web Locks environments.
+    }
 }
 
 // In-tab invalidation only. Other tabs are refreshed explicitly by the user.
@@ -427,6 +461,7 @@ function readAndMigrateFallbackStore() {
 }
 
 async function readAndMigratePersistedStore(options = {}) {
+    cleanupStaleAccountSwitchMarker({ holdingGlobalLock: Boolean(options._insideGlobalLock) })
     const timeoutMs = storageTimeout(options)
     const pendingDb = openDb({
         ...options,
@@ -530,7 +565,7 @@ export async function clearAllBrowserData() {
             const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
                 .filter(Boolean)
             for (const key of keys) {
-                if (isAppStorageKey(key)) {
+                if (isAppStorageKey(key) || TRANSIENT_APP_STORAGE_KEYS.has(key)) {
                     localStorage.removeItem(key)
                 }
             }
@@ -598,14 +633,18 @@ export async function saveUserDriveDiscStore(store, options = {}) {
     const ownerId = String(store?.currentOwnerId ?? "store")
     return withDriveDiscImportOwnerLock(
         ownerId,
-        () => saveUserDriveDiscStoreUnlocked(store, options),
+        () => {
+            cleanupStaleAccountSwitchMarker({ holdingGlobalLock: true })
+            return saveUserDriveDiscStoreUnlocked(store, options)
+        },
         lockOptions(options),
     )
 }
 
 function mutateUserDriveDiscStore(ownerId, task, options = {}) {
     return withDriveDiscImportOwnerLock(String(ownerId ?? "store"), async () => {
-        const store = await loadUserDriveDiscStoreFresh(options)
+        cleanupStaleAccountSwitchMarker({ holdingGlobalLock: true })
+        const store = await loadUserDriveDiscStoreFresh({ ...options, _insideGlobalLock: true })
         return task(store, options)
     }, lockOptions(options))
 }
@@ -636,6 +675,7 @@ export async function updateAccount(id, patch = {}, options = {}) {
 
 export async function switchAccount(id, options = {}) {
     return mutateUserDriveDiscStore(id, async (store, options) => {
+        switchAccountActiveLocally = true
         markAccountSwitchInFlight(id)
         try {
             const result = switchInventoryAccount(store, id)
@@ -647,6 +687,7 @@ export async function switchAccount(id, options = {}) {
             }
             return summarizeAccounts(saved)
         } finally {
+            switchAccountActiveLocally = false
             clearAccountSwitchInFlight()
         }
     }, options)

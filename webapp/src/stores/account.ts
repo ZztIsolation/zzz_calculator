@@ -88,6 +88,7 @@ export const useAccountStore = defineStore("account", {
     error: "",
     operation: "",
     operationError: "",
+    externalReloadVersion: 0,
   }),
   getters: {
     owners: state => state.summary?.owners ?? [],
@@ -145,6 +146,9 @@ export const useAccountStore = defineStore("account", {
     async readFreshSummaryReadOnly() {
       return await accountSummaryFresh()
     },
+    notifyExternalReload() {
+      this.externalReloadVersion += 1
+    },
     async create(label: string) {
       return mutateAccount(this, "create", async () => {
         const next = applyAccountSummary(this, await createAccount({ label }))
@@ -159,10 +163,10 @@ export const useAccountStore = defineStore("account", {
     },
     async switchTo(id: string, hooks?: { beforeSwitch?: () => Promise<void>; onSwitchFailed?: () => void }) {
       return mutateAccount(this, "switch", async () => {
-        if (hooks?.beforeSwitch) {
-          await hooks.beforeSwitch()
-        }
         try {
+          if (hooks?.beforeSwitch) {
+            await hooks.beforeSwitch()
+          }
           await recoverPendingEnkaImport(id)
           const next = applyAccountSummary(this, await switchAccount(id))
           broadcastAppDataSync("account-switched", String(next?.currentOwnerId ?? id))
