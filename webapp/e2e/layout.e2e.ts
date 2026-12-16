@@ -769,7 +769,11 @@ test("packet-capture dual-mode UI and GameImportModal stay free of overflow acro
   await expect.poll(() => modalSurface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 
   await page.goto("/import")
-  await expect(page.getByTestId("import-packet-capture-banner")).toBeVisible()
+  await expect(page.getByTestId("enka-limitation-notice")).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await page.getByTestId("import-goto-discs-import").click()
+  await expect(page).toHaveURL(/\/discs$/)
+  await expect(modalSurface).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 

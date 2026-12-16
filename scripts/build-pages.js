@@ -468,7 +468,7 @@ async function runBuildPagesCli() {
     const maintenanceEnabled = envFlag("MAINTENANCE_ENABLED") === true
     const driveDiscReservationsUiEnabled = envFlag("DRIVE_DISC_RESERVATIONS_UI_ENABLED") === true
     const driveDiscExclusionsUiEnabled = envFlag("DRIVE_DISC_EXCLUSIONS_UI_ENABLED") === true
-    const packetCaptureUiEnabled = envFlag("PACKET_CAPTURE_UI_ENABLED") === true
+    const packetCaptureUiEnabled = envFlag("PACKET_CAPTURE_UI_ENABLED") ?? true
     const skipWebappBuild = envFlag("SKIP_WEBAPP_BUILD") === true
     if (!skipWebappBuild) {
         const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm"

@@ -12,9 +12,9 @@
 
 ## 账号与优化任务隔离
 
-账号的新建、改名、切换、删除共用执行中状态。执行期间禁用重复操作；失败时显示具体原因，保留名称草稿或删除确认，账号列表的旧加载结果也不能覆盖后发操作。
+账号的新建、改名、切换、删除共用执行中状态。执行期间禁用重复操作；失败时显示具体原因，保留名称草稿或删除确认，账号列表的旧加载结果也不能覆盖后发操作。`switchAccount` 在同一把全局存储锁内同步更新库存 `currentOwnerId` 与共享选择键 `CURRENT_ACCOUNT_STORAGE_KEY`（进行中置入切号栅栏，普通只读摘要刷新 `readFreshSummaryReadOnly` 不回写共享选择键），并通过 `BroadcastChannel("zzz-calculator.sync.v1")` 与 `storage` 事件向同浏览器其他标签页广播状态变化（无打开弹窗且无未保存冲突时静默刷新，否则展示非侵入式重载提示）。`buildStore` 保存队列绑定已加载的 `loadedOwnerId`、角色与单角色配置基线（不逐次重读大库存）：本页主动切号先排空待保存队列，外部标签页先行切号或导入改写同角色配置时拒绝迟到的旧写入并保留草稿提示核对；仅同账号切角色时允许已排队旧角色写入完成但不回拨当前角色指针。
 
-工作台开始优化前记录当前账号、角色和请求代号。切换账号或角色时终止旧 Worker 并结算等待中的请求；离开工作台时只在仍有进行中任务时终止并结算，已完成结果保留到本次会话内返回。已经排队的成功、错误、预估和进度消息都必须检查任务身份，只有当前任务的完整结果可自动选中方案。
+工作台开始优化前记录当前账号、角色和请求代号，已完成结果同时绑定 `completedOwnerId` 与 `completedAgentId`（离页切号后同角色返回工作台不会复用旧账号内存方案）。切换账号或角色时终止旧 Worker 并结算等待中的请求；离开工作台时只在仍有进行中任务时终止并结算，已完成结果保留到同账号会话内返回。已经排队的成功、错误、预估和进度消息都必须检查任务身份，只有当前任务的完整结果可自动选中方案。
 
 搜索进度携带当前 Top 10 快照，临时结果只能查看，不能保存方案或锁定驱动盘；完整结果到达后才恢复这些操作。取消、错误、重置和 Worker 终止都会清理任务池、结算等待中的 Promise、丢弃临时结果并丢弃旧任务的回调。优化 Worker 的目录数据同时带内容指纹，目录对象复用但内容变化时必须重新发送。
 
@@ -49,7 +49,7 @@
 
 ## 账号快照开放导入导出
 
-除原有驱动盘导出（`zzz-calculator-drive-disc-export` v1，保留全部字段并附加可选 `gameSetId`）和在线 Enka 展柜导入外，`/import` 提供基于游戏官方数字 ID 的 `zzz-calculator-account-snapshot` v1「账号文件导入与导出」面板（`/discs` 不再重复常驻，仅保留误选账号快照文件时的弹窗跳转兜底；字段规范见[账号快照开放导入导出格式](import-format.md)）。导入通过既有账号级写入锁、跨存储两阶段事务与撤销日志落盘，更新主 C 练度（含潜能）、音擎与穿戴配装，同时将已收录的队友角色（含仅作队友的 `teammateOnly` 角色）写入按账号隔离的 `accountSnapshotImportState.byOwner[ownerId].history.byAgent` 与 `snapshot-loadout:<ownerId>:<agentId>`，不污染 `buildSelection.byAgent` 并保留用户自定义 Buff、伤害事件、敌人配置及 Enka UID 绑定；删号与一键撤销同步清理或回滚该账号的 `accountSnapshotImportState`。驱动盘同时支持游戏实例 `uid` 原位更新与内容指纹去重，未收录数字套装以 `game-set-<id>` 暂存并在目录更新后自动对齐；导出覆盖当前账号全部驱动盘、已配置主 C 与合并后完整的目录可见队友（A 类队友），跳过不完整或未收录角色。抓包入口、双模式互斥、幂等收据与水位线防倒灌见[抓包导入](packet-capture.md)。
+除原有驱动盘导出（`zzz-calculator-drive-disc-export` v1，保留全部字段并附加可选 `gameSetId`）和在线 Enka 展柜导入外，`/import` 常驻提供基于游戏官方数字 ID 的 `zzz-calculator-account-snapshot` v1「单账号数据文件（JSON）」面板（不受 `enkaImportEnabled` 开关封锁；`/accounts` 卡片亦支持显式指定 `ownerId` 直接导出对应账号文件而不切换当前账号；`/discs` 保留误选账号快照文件时的内嵌弹窗兜底；全站三处 JSON 文件入口共用 `classifyCalculatorJson` 识别误选文件类型及恢复副本并提供一键路由引导；字段规范见[账号快照开放导入导出格式](import-format.md)）。普通单账号文件与抓包快照一样，当 `driveDiscs` 为空且勾选 `removeMissing: true` 时拒绝清空库存（`ACCOUNT_SNAPSHOT_EMPTY_OVERWRITE_REJECTED`）；面板与抓包预览在修改文本、切换文件、勾选范围或切号时通过世代计数器立即锁定旧计划，重算完成前禁用确认提交。导入通过既有账号级写入锁、跨存储两阶段事务与撤销日志落盘，更新主 C 练度（含潜能）、音擎与穿戴配装，同时将已收录的队友角色（含仅作队友的 `teammateOnly` 角色）写入按账号隔离的 `accountSnapshotImportState.byOwner[ownerId].history.byAgent` 与 `snapshot-loadout:<ownerId>:<agentId>`，不污染 `buildSelection.byAgent` 并保留用户自定义 Buff、伤害事件、敌人配置及 Enka UID 绑定；删号与一键撤销同步清理或回滚该账号的 `accountSnapshotImportState`。驱动盘同时支持游戏实例 `uid` 原位更新与内容指纹去重，未收录数字套装以 `game-set-<id>` 暂存并在目录更新后自动对齐；导出覆盖当前账号全部驱动盘、已配置主 C 与合并后完整的目录可见队友（A 类队友），跳过不完整或未收录角色。抓包入口、双模式互斥、幂等收据与水位线防倒灌见[抓包导入](packet-capture.md)。
 
 ## 撤销普通导入
 

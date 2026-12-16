@@ -161,7 +161,7 @@ async function importEnka(page: Page, expectedDriveOperation?: string, expectedO
   else await expect(uidInput).toHaveValue(uid)
   await page.getByRole("button", { name: "读取展柜", exact: true }).click()
   await expect(page.getByLabel(`选择导入 ${agentName}`)).toBeVisible()
-  await page.getByRole("button", { name: "预览更改（1 个角色）", exact: true }).click()
+  await page.getByRole("button", { name: "预览并导入所选角色", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toBeVisible()
   if (expectedDriveOperation) await expect(dialog).toContainText(expectedDriveOperation)
@@ -209,7 +209,8 @@ test("Enka then Scanner JSON merges provenance and remains idempotent", async ({
   expect(inventory.enkaImportState.byOwner.default.undoJournal.status).toBe("invalidated")
 
   await page.goto("/import")
-  await expect(page.getByRole("button", { name: "撤销上次导入", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "撤销展柜导入", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "撤销上次扫描导入", exact: true })).toBeVisible()
   await page.goto("/discs")
 
   await confirmJsonImport(page, "未变 1")
@@ -323,5 +324,5 @@ test("Scanner JSON invalidates Enka undo when it only modifies the pre-import ma
     .toContain(previousManualDiscId)
 
   await page.goto("/import")
-  await expect(page.getByRole("button", { name: "撤销上次导入", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "撤销展柜导入", exact: true })).toHaveCount(0)
 })

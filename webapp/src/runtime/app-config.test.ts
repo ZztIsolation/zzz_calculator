@@ -34,10 +34,10 @@ describe("loadAppConfig", () => {
     ])
   })
 
-  it("defaults local development restriction controls on while keeping packet capture off by default", async () => {
+  it("defaults local development restriction controls and packet capture on", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new Error("offline")
     }))
-    await expect(loadAppConfig()).resolves.toEqual({ maintenanceEnabled: false, scanTelemetryEnabled: false, scanTelemetryRetentionDays: 30, enkaImportEnabled: true, driveDiscReservationsUiEnabled: true, driveDiscExclusionsUiEnabled: true, packetCaptureUiEnabled: false })
+    await expect(loadAppConfig()).resolves.toEqual({ maintenanceEnabled: false, scanTelemetryEnabled: false, scanTelemetryRetentionDays: 30, enkaImportEnabled: true, driveDiscReservationsUiEnabled: true, driveDiscExclusionsUiEnabled: true, packetCaptureUiEnabled: true })
   })
 })

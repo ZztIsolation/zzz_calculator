@@ -39,7 +39,7 @@
 
 ## 顶栏导航
 
-- 顶栏导航是单一胶囊容器；当前页用滑块标示，滑块与链接同处容器，窄屏局部滚动时随内容一起滚动。首帧或测量完成前，由链接自身的静态选中底色兜底，避免闪烁。
+- 顶栏导航是单一胶囊容器（常驻「计算 / 驱动盘 / 账号 / 展柜 / 设置」五项，开启维护时附加「维护」；`/import` 始终可达，`enkaImportEnabled` 仅门控页内在线展柜读取卡片）；右侧提供原位限宽 `30px` 单行省略截断的快捷账号按钮（`TopbarAccountMenu.vue`，完整名称保留于 `title`/`aria-label`，下拉支持安全切号、扫描/抓包忙时柔和锁定、新建账号与跳转 `/accounts`，`Esc` 关闭并归还焦点）。当前页用滑块标示，滑块与链接同处容器，窄屏局部滚动时随内容一起滚动。首帧或测量完成前，由链接自身的静态选中底色兜底，避免闪烁。
 - 切页时只用 `transform` 播放滑块（平移 + 横向缩放）；链接坐标在导航尺寸变化、导航项增删（功能开关）和最终路由变化时重新测量，切页过程不读取布局。
 - `prefers-reduced-motion: reduce` 下关闭滑块与链接过渡，并跳过切页前的动画等待。
 - ≤900px 时导航条是独立的横向滚动容器；链接宽度由文字内容决定，不得被压扁或裁切，页面不得因此产生横向溢出；局部滚动沿用“响应式与滚动”规则。
@@ -64,8 +64,8 @@
 - 生效中的筛选条件以“已筛选”标签展示，可单独清除或全部清除；标签宽度受容器限制并允许换行，长搜索词或 ID 不得造成页面横向溢出。
 - 驱动盘页（`/discs`，代码按 `webapp/src/components/discs/` 拆分为 `DiscInventoryPanel.vue`、`DiscLoadoutPresetsPanel.vue`、`useDiscInventory.ts`、`useDiscLoadoutPresets.ts` 及 `DiscEditorModal.vue`、`DiscRestrictionModals.vue`、`LoadoutPresetEditorModal.vue`、`DiscBatchImportModal.vue` 四个独立业务弹窗）顶栏左侧使用 `WorkbenchSegmentedControl` 在「驱动盘库存（N）」与「套装预设（M）」之间一键切换（支持 `?tab=presets` 直达），取消库存表的 `620px` 内层限高双滚动；库存筛选栏支持多选「套装筛选」（带圆形盘面缩略图）、主词条与专属/限制角色筛选，当前生效筛选统一展示在可逐项移除与一键清空的芯片栏；驱动盘新增/编辑弹窗不向普通用户展示内部原始 JSON 预览，套装预设编辑弹窗在开启可视六槽卡时隐藏下方重复的 6 个文本槽位下拉，新建预设默认按角色自动递增命名（`角色 · 预设 n`），页内全部卡片弹窗统一使用 `.calculation-modal` 外壳。
 - 驱动盘页「套装预设」区使用 `data-layout-surface="loadout-preset-filters"` 与 `data-layout-surface="loadout-presets"`：属性筛选与工作台统一归并七属性（烈霜→冰、玄墨→以太、凛刃→物理），代理人下拉带圆形头像；多套预设在「全部角色」下默认折叠为紧凑摘要行（角色头像、职业/属性、套装构成徽标、完整度/专属/评分与编辑按钮），展开后按 `@container` 宽度响应为 3 列 / 2 列 / 单列六槽驱动盘网格；选中单个角色或筛出仅 1 套时自动展开。
-- 展柜导入页（`/import`）顶栏将账号绑定胶囊、单行说明与结构化「会覆盖 / 会保留」双徽标紧凑排布；当顶部展示 PC 抓包横幅时，横幅按钮采用轻强调次钮（`secondary`），保持下方 UID 卡片「读取展柜」为首屏唯一实心主按钮，预览弹窗统一采用 `.calculation-modal` 外壳。「账号文件导入与导出」面板（`AccountSnapshotImportPanel.vue`）只常驻在 `/import` 页，使用与展柜区一致的 `NCard` 与 `tokens.css` 双主题变量；主操作为文件选择按钮、拖拽上传与导出按钮，「直接粘贴 JSON 文本」默认收起在 `ExpandToggle` 内；预览区按折叠行展示带头像的角色明细，技能与音擎变更以可读中文呈现。`/discs` 页面底部不再重复挂出该面板（仅保留误选账号文件时的弹窗兜底）。
-- 账号页（`/accounts`）当前激活账号卡片采用 `--app-accent-surface` 轻染色高亮，新建/重命名弹窗统一采用 `.calculation-modal` 外壳；设置页（`/settings`）各分组统一使用完整圆角描边卡片，完整恢复确认弹窗以双卡并排对比「当前 / 恢复后」范围，不可撤销的操作集中放在页面末尾的“危险操作”区，并说明执行前先导出完整备份；其他区域不再放置“清除网页数据”。
+- 展柜数据导入页（`/import`，`max-width: 1020px` 居中单层结构）页头将当前账号/绑定 UID 胶囊、换绑入口与跨设备完整个人备份分流链接（`/settings#personal-backup`）紧凑排布；首卡承载游戏 UID 读取与结构化「会更新 / 会保留」双胶囊（无重复同名副标题），并在卡头显式提示公开展柜仅能读取主页展示角色及所穿驱动盘、引导通过 `/discs?open=import` 前往驱动盘页面自动打开「扫描 / 读取」双模式弹窗录入完整仓库与非展柜角色；「本次读取角色」紧贴首卡正下方采用双列圆形头像卡与练度芯片，同时提供「直接导入」与主按钮「预览并导入所选角色」，预览弹窗统一采用 `.calculation-modal` 外壳。「单账号数据文件（JSON）」面板（`AccountSnapshotImportPanel.vue`）常驻在 `/import#account-snapshot`，主操作为文件选择按钮（`Upload`）、拖拽上传与导出按钮（`Download`），「直接粘贴 JSON 文本」默认收起在 `ExpandToggle` 内；底部按需条件渲染双独立撤销条（展柜撤销经 `ConfirmDialog` 二次确认，通用导入撤销按来源具名）与合并 Enka/快照历史的默认折叠「已同步 N 名角色」头像摘要卡（展开区分可计算角色与仅队友联动资料）。全站 0 驱动盘引导（工作台驱动盘条、选盘空态与账号页 0 盘当前账号卡）统一指向 `/discs`（不指向 `/import`）。
+- 账号页（`/accounts`，`max-width: 1020px` 居中无外层 `.panel` 套娃）采用桌面双列单层账号卡：当前激活卡片采用 `--app-accent-surface` 轻染色高亮，标题旁提供内联铅笔重命名，展示驱动盘、套装预设、已同步角色与游戏 UID（附 `展柜`/`文件` 来源微标）四项 `tabular-nums` 指标；当前卡按盘数分流至 `/discs`（0 盘）或 `/import`，非当前卡支持安全切换与不切号直接导出该账号文件，删除前只读刷新最新影响计数并对当前/唯一账号给出可聚焦原因说明。设置页（`/settings`，`max-width: 960px` 居中）收口为 4 张单层 `.settings-band` 卡片：①「外观主题」（`WorkbenchSegmentedControl`）；②「网页数据 + 完整个人备份」（`#personal-backup`，全站账号/盘/预设统计、估算占用未知显示「暂不可用」及内嵌无套框备份恢复）；③「扫描器存储与诊断」（服务端关闭遥测时隐藏禁用开关改为简洁本地隐私说明）；④ 页面末尾「危险操作」（唯一按钮「清除网页数据」）。
 - 验收入口：`webapp/src/views/DiscsView.test.ts`（工具栏、筛选标签、套装预设折叠/筛选/队友识别、切回标签页重载、路由 `?tab=presets` 与账号文件分流）、`webapp/src/components/discs/discsHelpers.test.ts`、`webapp/src/components/discs/DiscEditorModal.test.ts`、`webapp/src/components/GameImportModal.test.ts`、`webapp/src/components/AccountSnapshotImportPanel.test.ts`、`webapp/src/views/SettingsView.test.ts`（危险区位置）、`webapp/e2e/layout.e2e.ts`（320px 长查询与双模式弹窗无横向溢出）、`webapp/e2e/account-snapshot-import.e2e.ts`、`webapp/e2e/drive-disc-reservations.e2e.ts`。
 
 ## 工作台

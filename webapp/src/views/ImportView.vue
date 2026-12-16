@@ -18,7 +18,6 @@ import {
   ChevronRight,
   Download,
   Eye,
-  Radio,
   RefreshCw,
   RotateCcw,
   X,
@@ -68,8 +67,6 @@ const packetCaptureStore = usePacketCaptureStore()
 const message = useMessage()
 
 const enkaImportEnabled = computed(() => Boolean(appConfigStore.config?.enkaImportEnabled))
-const packetCaptureUiEnabled = computed(() => Boolean(appConfigStore.packetCaptureUiEnabled))
-const showGameReadCard = computed(() => enkaImportEnabled.value || packetCaptureUiEnabled.value)
 
 const snapshotSectionRef = ref<HTMLElement | null>(null)
 const uid = ref("")
@@ -1073,131 +1070,91 @@ onBeforeUnmount(() => {
       <NButton secondary size="small" :loading="accountInitializing" @click="retryAccountContext">重试</NButton>
     </NAlert>
     <div v-if="!enkaImportEnabled" class="import-neutral-banner" data-testid="enka-disabled-notice">
-      当前站点未开启在线展柜读取，你仍可使用下方的账号数据文件导入或导出。
+      <span>当前站点未开启在线展柜读取；如需录入仓库全部驱动盘与非展柜角色信息，请</span>
+      <RouterLink to="/discs?open=import" class="import-card-link" data-testid="import-goto-discs-import">前往驱动盘页面导入 →</RouterLink>
+      <span>，也可使用下方的单账号数据文件导入或导出。</span>
     </div>
     <NAlert v-if="staleResultNotice" type="warning" :title="staleResultNotice" />
     <NAlert v-if="statusNotice" type="info" :title="statusNotice" />
 
-    <!-- ② 主卡一：从游戏读取 -->
-    <NCard v-if="showGameReadCard" size="small" class="import-card import-game-card">
-      <template v-if="enkaImportEnabled">
-        <div class="import-card-head">
-          <h2>从游戏读取</h2>
-          <p class="import-card-desc">输入游戏 UID 读取公开展柜中的角色、音擎与驱动盘（展柜更新后请等待 1–2 分钟再读取）。</p>
+    <!-- ② 主卡一：展柜数据导入（UID） -->
+    <NCard v-if="enkaImportEnabled" size="small" class="import-card import-game-card">
+      <div class="import-card-head">
+        <p class="import-card-desc">输入游戏 UID 读取公开展柜中的角色、音擎与驱动盘（展柜更新后请等待 1–2 分钟再读取）。</p>
+        <div class="import-limitation-box" data-testid="enka-limitation-notice">
+          <span>公开展柜仅能读取游戏个人主页展示的角色及所穿驱动盘；如需录入仓库全部驱动盘与非展柜角色信息，请</span>
+          <RouterLink to="/discs?open=import" class="import-card-link" data-testid="import-goto-discs-import">前往驱动盘页面导入 →</RouterLink>
         </div>
+      </div>
 
-        <label class="field-label" for="enka-uid">游戏 UID</label>
-        <div class="uid-row">
-          <NInput
-            v-model:value="uid"
-            :input-props="{ id: 'enka-uid', 'aria-label': '游戏 UID', inputmode: 'numeric' }"
-            placeholder="输入绝区零游戏 UID"
-            :disabled="controlsLocked || Boolean(binding && !rebindMode)"
-            style="max-width: 280px"
-            @keyup.enter="loadShowcase"
-          />
-          <NButton
-            type="primary"
-            :loading="loading"
-            :disabled="controlsLocked || cooldownSeconds > 0 || !uid.trim() || bindingMismatch"
-            @click="loadShowcase"
-          >
-            <template #icon><RefreshCw :size="16" /></template>
-            {{ cooldownSeconds > 0
-              ? `${rebindMode ? '读取新展柜' : '读取展柜'} (${cooldownSeconds}s)`
-              : (rebindMode ? '读取新展柜' : '读取展柜') }}
-          </NButton>
-          <NButton v-if="rebindMode" secondary :disabled="controlsLocked" @click="cancelRebind">
-            <template #icon><X :size="16" /></template>
-            取消换绑
-          </NButton>
-        </div>
-
-        <div class="import-scope-strip" aria-label="导入影响范围">
-          <span class="scope-pill scope-pill--update">
-            <strong>会更新：</strong>角色等级 / 影画 / 技能 / 音擎 / 展柜驱动盘
-          </span>
-          <span class="scope-pill scope-pill--keep">
-            <strong>会保留：</strong>自选方案 / Buff / 技能循环 / 非展柜盘
-          </span>
-        </div>
-
-        <NAlert v-if="rebindMode && binding" type="warning" class="block">
-          正在准备将 UID {{ binding.uid }} 更换为新 UID。读取和选择角色不会修改本地数据，确认前将显示完整清理预览。
-        </NAlert>
-        <NAlert
-          v-else-if="binding && !rebindEligibility?.allowed"
-          type="warning"
-          class="block"
-          title="当前账号暂不能安全换绑"
-        >
-          {{ rebindEligibility?.message ?? '旧展柜导入缺少完整回退记录，无法安全更换 UID。' }}
-          请新建 Calculator 账号，或删除旧账号后重新创建。
-        </NAlert>
-        <NAlert v-if="bindingMismatch" type="error" class="block">
-          当前账号已绑定 UID {{ binding.uid }}。请前往<RouterLink to="/accounts">账号页</RouterLink>切换或新建账号。
-        </NAlert>
-        <NAlert
-          v-if="cooldownSeconds > 0"
-          type="warning"
-          class="block"
-          :title="`Enka 服务暂时不可用，请在 ${cooldownSeconds} 秒后重试。`"
+      <label class="field-label" for="enka-uid">游戏 UID</label>
+      <div class="uid-row">
+        <NInput
+          v-model:value="uid"
+          :input-props="{ id: 'enka-uid', 'aria-label': '游戏 UID', inputmode: 'numeric' }"
+          placeholder="输入绝区零游戏 UID"
+          :disabled="controlsLocked || Boolean(binding && !rebindMode)"
+          style="max-width: 280px"
+          @keyup.enter="loadShowcase"
         />
-        <NAlert v-if="error" type="error" :title="error" class="block" />
-        <NAlert
-          v-for="(item, index) in blockingErrors"
-          :key="`blocking-${index}-${blockingErrorText(item)}`"
-          type="error"
-          class="block"
-          title="无法安全导入"
+        <NButton
+          type="primary"
+          :loading="loading"
+          :disabled="controlsLocked || cooldownSeconds > 0 || !uid.trim() || bindingMismatch"
+          @click="loadShowcase"
         >
-          {{ blockingErrorText(item) }}
-        </NAlert>
-        <NAlert v-for="(warning, index) in warnings" :key="`${index}-${warning}`" type="warning" :title="warning" class="block" />
+          <template #icon><RefreshCw :size="16" /></template>
+          {{ cooldownSeconds > 0
+            ? `${rebindMode ? '读取新展柜' : '读取展柜'} (${cooldownSeconds}s)`
+            : (rebindMode ? '读取新展柜' : '读取展柜') }}
+        </NButton>
+        <NButton v-if="rebindMode" secondary :disabled="controlsLocked" @click="cancelRebind">
+          <template #icon><X :size="16" /></template>
+          取消换绑
+        </NButton>
+      </div>
 
-        <div v-if="packetCaptureUiEnabled" class="import-card-footer-bar" data-testid="import-packet-capture-banner">
-          <span class="import-card-footer-copy">
-            <Radio :size="15" aria-hidden="true" />
-            拥有 Windows 客户端？使用 PC 抓包几秒读取完整背包与全部角色
-          </span>
-          <NButton
-            size="small"
-            secondary
-            type="primary"
-            :disabled="accountUnavailable"
-            data-testid="import-open-packet-capture-btn"
-            @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
-          >
-            <template #icon><Radio :size="14" /></template>
-            {{ packetCaptureStore.backgroundBadgeText ? `PC 抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "打开 PC 抓包读取" }}
-          </NButton>
-        </div>
-        <div v-else class="import-card-footer-bar import-card-footer-bar--subtle">
-          <span class="import-card-footer-copy">仅需屏幕扫描全部背包驱动盘？</span>
-          <RouterLink to="/discs" class="import-card-link">前往驱动盘仓库 →</RouterLink>
-        </div>
-      </template>
+      <div class="import-scope-strip" aria-label="导入影响范围">
+        <span class="scope-pill scope-pill--update">
+          <strong>会更新：</strong>角色等级 / 影画 / 技能 / 音擎 / 展柜驱动盘
+        </span>
+        <span class="scope-pill scope-pill--keep">
+          <strong>会保留：</strong>自选方案 / Buff / 技能循环 / 非展柜盘
+        </span>
+      </div>
 
-      <template v-else-if="packetCaptureUiEnabled">
-        <div class="capture-only-entry" data-testid="import-packet-capture-banner">
-          <div class="capture-only-copy">
-            <div class="capture-only-title">
-              <Radio :size="17" aria-hidden="true" />
-              <h2>PC 抓包读取全账号</h2>
-            </div>
-            <p>拥有 Windows 客户端？进游戏几秒即可读取完整背包驱动盘、音擎与全部角色练度。</p>
-          </div>
-          <NButton
-            type="primary"
-            :disabled="accountUnavailable"
-            data-testid="import-open-packet-capture-btn"
-            @click="packetCaptureStore.openImportModal({ tab: 'capture', scope: 'full_account' })"
-          >
-            <template #icon><Radio :size="16" /></template>
-            {{ packetCaptureStore.backgroundBadgeText ? `PC 抓包读取（${packetCaptureStore.backgroundBadgeText}）` : "打开 PC 抓包读取" }}
-          </NButton>
-        </div>
-      </template>
+      <NAlert v-if="rebindMode && binding" type="warning" class="block">
+        正在准备将 UID {{ binding.uid }} 更换为新 UID。读取和选择角色不会修改本地数据，确认前将显示完整清理预览。
+      </NAlert>
+      <NAlert
+        v-else-if="binding && !rebindEligibility?.allowed"
+        type="warning"
+        class="block"
+        title="当前账号暂不能安全换绑"
+      >
+        {{ rebindEligibility?.message ?? '旧展柜导入缺少完整回退记录，无法安全更换 UID。' }}
+        请新建 Calculator 账号，或删除旧账号后重新创建。
+      </NAlert>
+      <NAlert v-if="bindingMismatch" type="error" class="block">
+        当前账号已绑定 UID {{ binding.uid }}。请前往<RouterLink to="/accounts">账号页</RouterLink>切换或新建账号。
+      </NAlert>
+      <NAlert
+        v-if="cooldownSeconds > 0"
+        type="warning"
+        class="block"
+        :title="`Enka 服务暂时不可用，请在 ${cooldownSeconds} 秒后重试。`"
+      />
+      <NAlert v-if="error" type="error" :title="error" class="block" />
+      <NAlert
+        v-for="(item, index) in blockingErrors"
+        :key="`blocking-${index}-${blockingErrorText(item)}`"
+        type="error"
+        class="block"
+        title="无法安全导入"
+      >
+        {{ blockingErrorText(item) }}
+      </NAlert>
+      <NAlert v-for="(warning, index) in warnings" :key="`${index}-${warning}`" type="warning" :title="warning" class="block" />
     </NCard>
 
     <!-- ③ 本次读取角色区（紧贴「从游戏读取」正下方） -->
@@ -1324,7 +1281,7 @@ onBeforeUnmount(() => {
           <RotateCcw :size="15" aria-hidden="true" />
           <span>{{ genericUndoSourceText }}</span>
         </span>
-        <DriveDiscImportUndo @undone="handleGenericUndone" />
+        <DriveDiscImportUndo describe-source @undone="handleGenericUndone" />
       </div>
     </div>
 
@@ -1650,21 +1607,31 @@ onBeforeUnmount(() => {
 }
 
 .import-card-head {
-  margin-bottom: 12px;
-}
-
-.import-card-head h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 650;
-  color: var(--app-text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 .import-card-desc {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--app-muted);
+  color: var(--app-text-secondary);
+}
+
+.import-limitation-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .field-label {

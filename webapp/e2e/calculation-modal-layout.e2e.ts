@@ -264,6 +264,7 @@ test("Buff scrolling preserves the draft until apply and restores it on cancel",
   await expect(page.getByTestId("open-buff-picker")).toBeVisible()
   const openList = async () => {
     await page.getByTestId("open-buff-picker").click()
+    await expect(page.getByTestId("team-master-rail")).toBeVisible()
     const mobileNav = page.getByTestId("team-nav-gear")
     if (await mobileNav.isVisible()) await mobileNav.click()
     await page.getByTestId("team-wengine-dropdown-trigger").click()

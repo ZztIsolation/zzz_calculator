@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
-import { routeLocationKey } from "vue-router"
+import { routeLocationKey, routerKey } from "vue-router"
 import { NButton, NDrawer, NDrawerContent, useMessage } from "naive-ui"
 import { Download, Plus, Radar, Upload } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
@@ -31,6 +31,7 @@ const inventoryStore = useInventoryStore()
 const accountStore = useAccountStore()
 const packetCaptureStore = usePacketCaptureStore()
 const route = inject(routeLocationKey, null)
+const router = inject(routerKey, null)
 const message = useMessage()
 
 const pageActive = ref(true)
@@ -65,6 +66,19 @@ function openGameImportModal(tab?: GameImportTab) {
   packetCaptureStore.openImportModal({ tab })
 }
 
+function consumeOpenImportQuery() {
+  if (route?.query?.open !== "import") return
+  activeSection.value = "inventory"
+  const nextQuery: Record<string, any> = { ...route.query }
+  delete nextQuery.open
+  void router?.replace?.({ path: route.path, query: nextQuery, hash: route.hash })
+  if (packetCaptureUiEnabled.value) {
+    openGameImportModal()
+  } else {
+    showScan.value = true
+  }
+}
+
 async function loadWarehouse() {
   await Promise.all([catalogStore.load(), inventoryStore.ensureLoaded(accountStore.currentOwnerId)])
   if (packetCaptureUiEnabled.value) {
@@ -72,12 +86,21 @@ async function loadWarehouse() {
   }
 }
 
-onMounted(loadWarehouse)
+onMounted(() => {
+  void loadWarehouse()
+  consumeOpenImportQuery()
+})
 let activatedOnce = false
 onActivated(() => {
   pageActive.value = true
   if (activatedOnce) void loadWarehouse()
   activatedOnce = true
+  consumeOpenImportQuery()
+})
+watch(() => route?.query?.open, openVal => {
+  if (openVal === "import" && pageActive.value) {
+    consumeOpenImportQuery()
+  }
 })
 watch(() => route?.name, name => {
   if (name && name !== "discs") pageActive.value = false

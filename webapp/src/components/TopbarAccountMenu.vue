@@ -5,9 +5,7 @@ import { NAlert, NButton, NInput, NModal } from "naive-ui"
 import { Check, ChevronDown, Lock, Plus, RefreshCw, Users } from "lucide-vue-next"
 import { useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
-import { useBuildStore } from "@/stores/build"
 import { useInventoryStore } from "@/stores/inventory"
-import { useOptimizerStore } from "@/stores/optimizer"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 
 const accountStore = useAccountStore()
@@ -23,8 +21,6 @@ const showCreateModal = ref(false)
 const labelDraft = ref("")
 const createError = ref("")
 
-const buildStore = computed(() => (getActivePinia() ? useBuildStore() : null))
-const optimizerStore = computed(() => (getActivePinia() ? useOptimizerStore() : null))
 const inventoryStore = computed(() => (getActivePinia() ? useInventoryStore() : null))
 const packetCaptureStore = computed(() => {
   try {
@@ -132,14 +128,23 @@ async function retryLoad() {
 }
 
 async function performSafeSwitch(ownerId: string) {
-  if (optimizerStore.value?.isBusy) {
-    optimizerStore.value.cancel()
+  let build: any = null
+  if (getActivePinia()) {
+    const [{ useBuildStore }, { useOptimizerStore }] = await Promise.all([
+      import("@/stores/build"),
+      import("@/stores/optimizer"),
+    ])
+    const optimizer = useOptimizerStore()
+    if (optimizer?.isBusy) {
+      optimizer.cancel()
+    }
+    build = useBuildStore()
   }
   await accountStore.switchTo(ownerId, {
     beforeSwitch: async () => {
-      await buildStore.value?.prepareForAccountSwitch()
+      await build?.prepareForAccountSwitch()
     },
-    onSwitchFailed: () => buildStore.value?.resumeAfterFailedAccountSwitch(),
+    onSwitchFailed: () => build?.resumeAfterFailedAccountSwitch(),
   })
 }
 

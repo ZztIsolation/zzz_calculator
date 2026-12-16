@@ -1,6 +1,7 @@
 import { cleanStoredReactiveEvent } from "@core/anomalySettlement.js"
 import { defineStore } from "pinia"
-import { ref, type Ref } from "vue"
+import { ref, watch, type Ref } from "vue"
+import { sharedExternalSyncConflict } from "@runtime/cross-tab-sync"
 import {
   calculateInCombatPanel,
   calculateOutOfCombatPanel,
@@ -77,9 +78,13 @@ const buildContexts = new WeakMap<object, BuildPersistenceContext>()
 function contextForStore(store: object): BuildPersistenceContext {
   let ctx = buildContexts.get(store)
   if (!ctx) {
+    const conflictRef = ref("")
+    watch(conflictRef, value => {
+      sharedExternalSyncConflict.value = value
+    })
     ctx = {
       loadedOwnerId: ref(""),
-      externalSyncConflict: ref(""),
+      externalSyncConflict: conflictRef,
       blocked: false,
       pausedForSwitch: false,
       generation: 0,

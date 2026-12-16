@@ -1,5 +1,5 @@
 import { reactive } from "vue"
-import { routeLocationKey } from "vue-router"
+import { routeLocationKey, routerKey } from "vue-router"
 import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -1547,6 +1547,59 @@ describe("DiscsView", () => {
     const alertText = wrapper.get('[data-layout-surface="drive-disc-json-import"] [role="alert"]').text()
     expect(alertText).toContain("完整个人备份")
     expect(alertText).toContain("设置页")
+    wrapper.unmount()
+  })
+
+  it("consumes ?open=import once to pop open the dual-mode GameImportModal without auto-starting scan or capture", async () => {
+    seedInventory([driveDisc(1)])
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAppConfigStore(pinia).$patch({
+      loaded: true,
+      config: {
+        maintenanceEnabled: false,
+        scanTelemetryEnabled: false,
+        scanTelemetryRetentionDays: 30,
+        enkaImportEnabled: true,
+        driveDiscReservationsUiEnabled: true,
+        driveDiscExclusionsUiEnabled: true,
+        packetCaptureUiEnabled: true,
+      },
+    })
+    const captureStore = usePacketCaptureStore(pinia)
+    const openModalSpy = vi.spyOn(captureStore, "openImportModal")
+    const replaceSpy = vi.fn(async (next: any) => {
+      mockRoute.query = next.query ?? {}
+    })
+    const mockRoute = reactive({
+      path: "/discs",
+      name: "discs",
+      hash: "",
+      query: { tab: "presets", open: "import" } as Record<string, string>,
+    })
+
+    const wrapper = mount(DiscsView, {
+      global: {
+        plugins: [pinia],
+        provide: {
+          [routeLocationKey as symbol]: mockRoute,
+          [routerKey as symbol]: { replace: replaceSpy },
+        },
+        stubs: {
+          ConfirmDialog: { template: "<div></div>" },
+          RouterLink: { props: ["to"], template: `<a :href="to"><slot /></a>` },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(openModalSpy).toHaveBeenCalledOnce()
+    expect(replaceSpy).toHaveBeenCalledWith({
+      path: "/discs",
+      query: { tab: "presets" },
+      hash: "",
+    })
+    expect(captureStore.status).toBe("idle")
     wrapper.unmount()
   })
 })

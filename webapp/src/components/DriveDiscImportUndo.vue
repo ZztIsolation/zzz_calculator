@@ -8,10 +8,13 @@ import { useCatalogStore } from "@/stores/catalog"
 import { useBuildStore } from "@/stores/build"
 import { commitDriveDiscImportPlan, previewLastDriveDiscImportUndo } from "@runtime/drive-disc-import-transaction"
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   label?: string
   onlyKinds?: string[]
-}>()
+  describeSource?: boolean
+}>(), {
+  describeSource: false,
+})
 
 const emit = defineEmits<{
   (e: "undone"): void
@@ -42,7 +45,7 @@ function journalIdentity(journal: any): string {
 const resolvedLabel = computed(() => {
   const custom = String(props.label ?? "").trim()
   if (custom) return custom
-  if (!available.value) return "撤销上次导入"
+  if (!props.describeSource || !available.value) return "撤销上次导入"
   const kind = String(committedJournal.value?.kind ?? "").trim()
   const sourceKind = String(committedJournal.value?.metadata?.source?.kind ?? "").trim()
   if (kind === "packet-capture" || (kind === "account-snapshot" && sourceKind === "packet-capture")) {

@@ -1,5 +1,8 @@
+import { ref } from "vue"
 import { WEBAPP_BUILD_STORAGE_KEY } from "@runtime/build-storage"
 import { CURRENT_ACCOUNT_STORAGE_KEY, HOME_SELECTION_STORAGE_KEY } from "@runtime/selection-storage.js"
+
+export const sharedExternalSyncConflict = ref("")
 
 export type AppDataSyncEventKind =
   | "account-switched"

@@ -3,12 +3,11 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { getActivePinia } from "pinia"
 import { NAlert, NButton, NConfigProvider, NMessageProvider } from "naive-ui"
 import { storageIssues, exportUnreadableData } from "@runtime/storage-guard.js"
-import { subscribeAppDataSync, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
+import { sharedExternalSyncConflict, subscribeAppDataSync, type AppDataSyncEvent } from "@runtime/cross-tab-sync"
 import { Calculator, Database, Download, HardDrive, Settings2, UserRound, Monitor, Sun, Moon, Star, RefreshCw } from "lucide-vue-next"
 import { useRoute, useRouter } from "vue-router"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
-import { useBuildStore } from "@/stores/build"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
@@ -37,11 +36,10 @@ watch(
   { immediate: true },
 )
 
-const buildStore = computed(() => (getActivePinia() ? useBuildStore() : null))
 const inventoryStore = computed(() => (getActivePinia() ? useInventoryStore() : null))
 const externalSyncNotice = ref("")
 const syncReloading = ref(false)
-const syncBannerMessage = computed(() => buildStore.value?.externalSyncConflict || externalSyncNotice.value)
+const syncBannerMessage = computed(() => sharedExternalSyncConflict.value || externalSyncNotice.value)
 
 const GITHUB_REPO_URL = "https://github.com/ZztIsolation/zzz_calculator"
 const githubLinkLabel = "开源仓库 · 觉得好用欢迎点颗 Star 支持"
@@ -135,7 +133,7 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
 
     const hasOpenModal = typeof document !== "undefined"
       && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
-    const hasConflict = Boolean(buildStore.value?.externalSyncConflict)
+    const hasConflict = Boolean(sharedExternalSyncConflict.value)
     if (!hasOpenModal && !hasConflict) {
       externalSyncNotice.value = ""
       await refreshAccountStoreSilently()
@@ -161,7 +159,11 @@ async function reloadLatestData() {
   if (syncReloading.value) return
   syncReloading.value = true
   try {
-    buildStore.value?.clearExternalSyncConflict?.()
+    sharedExternalSyncConflict.value = ""
+    if (getActivePinia()) {
+      const { useBuildStore } = await import("@/stores/build")
+      useBuildStore().clearExternalSyncConflict?.()
+    }
     externalSyncNotice.value = ""
     await refreshAccountStoreSilently()
     if (typeof inventoryStore.value?.load === "function") {

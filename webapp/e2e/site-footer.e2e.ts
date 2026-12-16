@@ -44,7 +44,7 @@ async function seedAccounts(page: Page, ownerCount: number) {
 
 async function openAccounts(page: Page, ownerCount: number) {
   await page.goto("/accounts")
-  await expect(page.getByRole("heading", { name: "账号", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^账号/ })).toBeVisible()
   await expect(page.locator(".entity-grid > article")).toHaveCount(ownerCount)
   await expect(page.getByRole("contentinfo")).toBeVisible()
 }

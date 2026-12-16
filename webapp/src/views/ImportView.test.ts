@@ -173,7 +173,7 @@ function mountView() {
         Spin: PassStub,
         NTag: PassStub,
         Tag: PassStub,
-        RouterLink: { template: `<a><slot/></a>` },
+        RouterLink: { props: ["to"], template: `<a :href="to"><slot/></a>` },
       },
     },
   })
@@ -1188,31 +1188,24 @@ describe("ImportView", () => {
     expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(false)
   })
 
-  it("hides packet-capture banner when packetCaptureUiEnabled is false, delegates to global modal when true, and refreshes binding after capture import", async () => {
-    mocks.packetCaptureUiEnabled = false
-    const disabledWrapper = mountView()
-    await flushPromises()
-    expect(disabledWrapper.find('[data-testid="import-packet-capture-banner"]').exists()).toBe(false)
-    disabledWrapper.unmount()
-
-    mocks.packetCaptureUiEnabled = true
+  it("explains Enka showcase limitations, links full-inventory reading to /discs?open=import, and refreshes binding after background capture import", async () => {
     mocks.packetCaptureOpenImportModal.mockClear()
-    const enabledWrapper = mountView()
+    const wrapper = mountView()
     await flushPromises()
-    expect(enabledWrapper.find('[data-testid="import-packet-capture-banner"]').text()).toContain("PC 抓包")
-    await enabledWrapper.get('[data-testid="import-open-packet-capture-btn"]').trigger("click")
-    await flushPromises()
-    expect(mocks.packetCaptureOpenImportModal).toHaveBeenCalledWith({
-      tab: "capture",
-      scope: "full_account",
-    })
 
-    // Global capture import completion triggers binding & undo refresh
+    const limitation = wrapper.get('[data-testid="enka-limitation-notice"]')
+    expect(limitation.text()).toContain("公开展柜仅能读取游戏个人主页展示的角色及所穿驱动盘")
+    expect(limitation.text()).toContain("仓库全部驱动盘与非展柜角色信息")
+    expect(wrapper.get('[data-testid="import-goto-discs-import"]').attributes("href")).toBe("/discs?open=import")
+    expect(wrapper.find('[data-testid="import-open-packet-capture-btn"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("从游戏读取")
+
+    // Global capture import completion still triggers binding & undo refresh
     mocks.currentEnkaBinding.mockClear()
     mocks.packetCaptureStore.lastImportCompletedSeq += 1
     await flushPromises()
     expect(mocks.currentEnkaBinding).toHaveBeenCalledOnce()
-    enabledWrapper.unmount()
+    wrapper.unmount()
   })
 
   it("initializes cleanly and keeps single-account JSON panel usable when enkaImportEnabled is false", async () => {
