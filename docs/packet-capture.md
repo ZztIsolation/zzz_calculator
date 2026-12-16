@@ -1,6 +1,6 @@
 # 抓包导入与双模式协同
 
-状态：现行专题规范。核对日期：2026-12-11；基准提交：`e69df00dd133c7d569908336ff40b036c32771b0`。本次核对覆盖本仓库与配套抓包/助手仓库源码，不代表生产已公开启用抓包入口。
+状态：现行专题规范。核对日期：2026-12-16；基准提交：`e69df00dd133c7d569908336ff40b036c32771b0`。
 
 本文档是 PC 端原生抓包导入与双模式（抓包 / OCR）协同的主规范，覆盖三仓职责、暗发布与清单契约、本地协议 v5、写入安全边界、Windows 运行时差异及游戏大版本适配流程。数据字段格式见[导入导出格式](import-format.md)；本地存储与撤销机制见[本地数据](local-data.md)；跨模块不变量见[回归契约](regression-contract.md#本地数据与账号)。
 
@@ -16,7 +16,7 @@
 
 ## 暗发布开关、清单与分发契约
 
-- **前端暗发布开关**：[backend/server.js](../backend/server.js) 通过环境变量 `PACKET_CAPTURE_UI_ENABLED=true|1` 向 `/api/app-config` 暴露 `packetCaptureUiEnabled`（缺省为 `false`）；[scripts/build-pages.js](../scripts/build-pages.js) 同步将该标志写入 `static/app-config.json`。关闭时保持既有单模式 OCR 扫描抽屉，不渲染双模式弹窗与抓包横幅。
+- **前端运行开关**：[backend/server.js](../backend/server.js)、[scripts/build-pages.js](../scripts/build-pages.js) 与 [webapp/src/runtime/app-config.ts](../webapp/src/runtime/app-config.ts) 统一通过 `envFlag("PACKET_CAPTURE_UI_ENABLED") ?? true` 默认开启 `packetCaptureUiEnabled: true`；显式设置 `PACKET_CAPTURE_UI_ENABLED=false` 时回退为旧版单模式 OCR 扫描抽屉，隐藏双模式弹窗与抓包卡片。展柜页（`/import`）明确说明公开展柜仅能读取主页展示角色及所穿驱动盘，并通过 `/discs?open=import` 引导前往驱动盘仓库自动唤起同一双模式弹窗（仅打开界面、消费一次 URL 参数，不自动启动扫描或抓包）。
 - **清单格式**：[config/capture-manifest.json](../config/capture-manifest.json) 固定 `schemaVersion: 1`，定义 `launcherMinVersion`（当前要求 `1.4.0`）、`engineVersion`、`supportedGameVersion`、`status`（`ready` / `updating` / `disabled`）、`statusMessage`、`support`（`os: "windows"`、`architectures`、`minWindowsBuild: 19041`）、`package`（含 `packageUrls`、`sha256`、`size`、`expandedSize`、`entry: "zzz-capture-engine.exe"`）、可选协议热更文件 `datamine` 与 `nap`（统一校验 SHA-256 并同步以 `--datamine` / `--nap` 传入引擎，避免仅更新 `datamine.json` 而 `nap.json` XOR 表不同步），以及可选 `ports`（1–8 个合法 UDP 端口列表，默认 `20501`）。
 - **发布顺序与清单强校验门禁**：[validate-capture-manifest.js](../scripts/validate-capture-manifest.js) 统一校验 schemaVersion、launcherMinVersion、status、Windows x64 + minWindowsBuild、1–8 个去重合法 UDP 端口、HTTPS 下载地址（开发态可显式放行 loopback）、64 位 hex SHA-256、正整数体积与 `.exe` 入口，并由 [scripts/build-pages.js](../scripts/build-pages.js)、[vite.config.ts](../webapp/vite.config.ts) 与 [tests/repository-integrity.test.js](../tests/repository-integrity.test.js) 共同执行；当 `capture-manifest.json` 处于 `"status": "ready"` 时，强校验 `config/helper-manifest.json` 的 `version >= launcherMinVersion`，防止未发布 Helper 1.4.0 前误开放抓包导致旧版助手陷入升级死循环。
 - **构建校验与静态分发**：[scripts/build-pages.js](../scripts/build-pages.js) 与 [vite.config.ts](../webapp/vite.config.ts) 打包时调用同一校验器并将 `capture-manifest.json` 复制至 `dist/pages/downloads/zzz-scanner/capture-manifest.json`。生产 [zzz-calculator.conf](../deploy/nginx/zzz-calculator.conf) 对 `/downloads/zzz-scanner/capture-manifest.json` 设置 `no-cache, no-store, must-revalidate` 并指向下载源目录 `/srv/zzz-download-origin`，压缩包本体沿用 `/downloads/` 长缓存。

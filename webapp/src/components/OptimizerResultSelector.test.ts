@@ -228,4 +228,77 @@ describe("OptimizerResultSelector", () => {
     expect(wrapper.get(".optimizer-result-effective-total").text()).toBe("9")
     expect(wrapper.text()).not.toContain("90%")
   })
+
+  it("supports 4A substat-first mode with breakdown chips and optimal ratio pill without raw score", () => {
+    const wrapper = mount(OptimizerResultSelector, {
+      props: {
+        modelValue: 0,
+        results: [],
+        currentScore: 964000,
+        referenceScore: 1000000,
+        showRank: false,
+        showControls: false,
+        showScore: false,
+        showPercentage: true,
+        compact: true,
+        effectiveSubstatCounts: {
+          total: 41,
+          withoutPenFlat: 32,
+          includesPenFlat: true,
+          breakdown: [
+            { stat: "critRate", label: "暴率", rolls: 10 },
+            { stat: "critDmg", label: "暴伤", rolls: 12 },
+            { stat: "defPct", label: "防御%", rolls: 10 },
+            { stat: "penFlat", label: "穿透", rolls: 9 },
+          ],
+        },
+      },
+    })
+
+    expect(wrapper.find(".optimizer-result-score").exists()).toBe(false)
+    expect(wrapper.get(".optimizer-result-effective-total").text()).toBe("41")
+    expect(wrapper.findAll(".effective-substat-chip").map(node => node.text())).toEqual([
+      "暴率10",
+      "暴伤12",
+      "防御%10",
+      "穿透9",
+    ])
+    expect(wrapper.get(".optimizer-result-optimal-pill-text").text()).toBe("达最优 96.4%")
+  })
+
+  it("shows best badge at 100% and hides optimal pill when no fresh reference exists in 4A mode", () => {
+    const optimal = mount(OptimizerResultSelector, {
+      props: {
+        modelValue: 0,
+        results: [],
+        currentScore: 1000,
+        referenceScore: 1000,
+        showRank: false,
+        showControls: false,
+        showScore: false,
+        showPercentage: true,
+        compact: true,
+        effectiveSubstatCounts: { total: 30, withoutPenFlat: 30, includesPenFlat: false },
+      },
+    })
+    expect(optimal.get(".optimizer-result-optimal-pill-text").text()).toBe("背包最优 100%")
+    expect(optimal.get(".optimizer-result-optimal-pill").classes()).toContain("is-best")
+
+    const noRef = mount(OptimizerResultSelector, {
+      props: {
+        modelValue: 0,
+        results: [],
+        currentScore: null,
+        referenceScore: null,
+        showRank: false,
+        showControls: false,
+        showScore: false,
+        showPercentage: false,
+        compact: true,
+        effectiveSubstatCounts: { total: 24, withoutPenFlat: 24, includesPenFlat: false },
+      },
+    })
+    expect(noRef.get(".optimizer-result-effective-total").text()).toBe("24")
+    expect(noRef.find(".optimizer-result-optimal-pill").exists()).toBe(false)
+  })
 })

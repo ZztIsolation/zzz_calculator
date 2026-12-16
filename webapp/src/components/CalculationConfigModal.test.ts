@@ -1,5 +1,5 @@
-import { DOMWrapper, mount } from "@vue/test-utils"
-import { afterEach, describe, expect, it } from "vitest"
+import { DOMWrapper, flushPromises, mount } from "@vue/test-utils"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { nextTick } from "vue"
 import { NInputNumber } from "naive-ui"
 import CalculationConfigModal from "@/components/CalculationConfigModal.vue"
@@ -106,6 +106,11 @@ const naiveStubs = {
     emits: ["click"],
     template: "<button :disabled=\"disabled\" @click=\"$emit('click', $event)\"><slot /></button>",
   },
+  NInput: {
+    props: ["value", "placeholder"],
+    emits: ["update:value"],
+    template: "<input type=\"text\" :value=\"value\" :placeholder=\"placeholder\" @input=\"$emit('update:value', $event.target.value)\">",
+  },
   NInputNumber: {
     props: ["value", "disabled", "step", "max", "precision"],
     emits: ["update:value"],
@@ -148,9 +153,6 @@ const naiveStubs = {
   NTag: {
     template: "<span><slot /></span>",
   },
-  SkillPickerModal: {
-    template: "<div />",
-  },
 }
 
 let wrappers: Array<ReturnType<typeof mount>> = []
@@ -159,7 +161,13 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value))
 }
 
-function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, skillCatalog?: any, cinemaLevel?: number, potentialLevel?: number, combatEffects?: any[], releaseContext?: any, sourceSnapshotProvider?: (agentId: string) => any } = {}) {
+const TEST_DAMAGE_TARGET_PRESETS = [
+  { id: "wandering-hunter", name: { zhCN: "彷徨猎手", en: "Wandering Hunter" }, defense: 1588 },
+  { id: "taichu-nightmare", name: { zhCN: "低防怪如太初梦魇", en: "Low DEF Enemy such as Taichu Nightmare" }, defense: 476.4 },
+  { id: "normal-boss", name: { zhCN: "正常boss", en: "Normal Boss" }, defense: 952.8 },
+]
+
+function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, skillCatalog?: any, cinemaLevel?: number, potentialLevel?: number, combatEffects?: any[], releaseContext?: any, sourceSnapshotProvider?: (agentId: string) => any, targetConfig?: any, linkedBoss?: any, damageElement?: string, saveHandler?: (payload: { damageConfig: any, targetConfig?: any, detachBoss?: boolean }) => Promise<void> | void } = {}) {
   const agent = overrides.agent ?? miyabi
   const skillCatalog = overrides.skillCatalog
     ?? (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === agent?.id)
@@ -177,6 +185,7 @@ function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, sk
         anomalyEffects,
         turbulenceEffects,
         disorderEffects,
+        damageTargetPresets: TEST_DAMAGE_TARGET_PRESETS,
         agents: (agentsData as any).agents,
         agentSkills: [skillCatalog],
         ...(overrides.meta ?? {}),
@@ -188,6 +197,10 @@ function mountModal(overrides: { agent?: any, damageConfig?: any, meta?: any, sk
       combatEffects: overrides.combatEffects ?? [],
       releaseContext: overrides.releaseContext,
       sourceSnapshotProvider: overrides.sourceSnapshotProvider,
+      targetConfig: overrides.targetConfig,
+      linkedBoss: overrides.linkedBoss,
+      damageElement: overrides.damageElement,
+      saveHandler: overrides.saveHandler,
     },
     global: {
       stubs: naiveStubs,
@@ -230,6 +243,54 @@ function readonlyDetailText() {
     .filter(Boolean)
 }
 
+async function openCustomEventEditor(index = 0) {
+  const trigger = document.body.querySelector(`[data-testid="custom-event-edit-${index}"]`) as HTMLButtonElement | null
+  expect(trigger, `expected custom-event-edit-${index}`).toBeTruthy()
+  trigger!.click()
+  await nextTick()
+}
+
+async function openCustomEventEditorById(eventId: string) {
+  const row = document.body.querySelector(`[data-event-id="${eventId}"]`) as HTMLElement | null
+  const trigger = row?.querySelector(".calc-row-edit-trigger") as HTMLButtonElement | null
+  expect(trigger, `expected edit trigger for ${eventId}`).toBeTruthy()
+  trigger!.click()
+  await nextTick()
+}
+
+async function deleteCustomRow(index = 0) {
+  const moreBtn = document.body.querySelector(`[data-testid="custom-event-more-${index}"]`) as HTMLButtonElement | null
+  expect(moreBtn, `expected custom-event-more-${index}`).toBeTruthy()
+  moreBtn!.click()
+  await nextTick()
+  const deleteItem = document.body.querySelector('[data-testid="custom-row-menu-delete"]') as HTMLButtonElement | null
+  expect(deleteItem, "expected custom-row-menu-delete").toBeTruthy()
+  deleteItem!.click()
+  await nextTick()
+}
+
+async function clickHeaderAnomalyOption(settlementType: string) {
+  const btn = document.body.querySelector('[data-testid="custom-add-anomaly-btn"]') as HTMLButtonElement | null
+  expect(btn, "expected custom-add-anomaly-btn").toBeTruthy()
+  btn!.click()
+  await nextTick()
+  const item = document.body.querySelector(`[data-testid="custom-add-anomaly-${settlementType}"]`) as HTMLButtonElement | null
+  expect(item, `expected custom-add-anomaly-${settlementType}`).toBeTruthy()
+  item!.click()
+  await nextTick()
+}
+
+async function clickHeaderPresetAdd(groupId: string) {
+  const btn = document.body.querySelector('[data-testid="custom-add-preset-btn"]') as HTMLButtonElement | null
+  expect(btn, "expected custom-add-preset-btn").toBeTruthy()
+  btn!.click()
+  await nextTick()
+  const item = document.body.querySelector(`[data-testid="custom-preset-add-${groupId}"]`) as HTMLButtonElement | null
+  expect(item, `expected custom-preset-add-${groupId}`).toBeTruthy()
+  item!.click()
+  await nextTick()
+}
+
 afterEach(() => {
   for (const wrapper of wrappers) {
     wrapper.unmount()
@@ -251,6 +312,7 @@ describe("CalculationConfigModal", () => {
     const wrapper = mountModal({ agent: settlementType === "release" ? aria : alice, combatEffects,
       damageConfig: { mode: "custom", selectedEventId: event.id, events: [event] } })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     selectComponentWithOption(wrapper, "crit")!.vm.$emit("update:value", "crit")
     await nextTick()
     await wrapper.setProps({ combatEffects: [] })
@@ -260,6 +322,7 @@ describe("CalculationConfigModal", () => {
     await wrapper.setProps({ show: false, damageConfig: dormant })
     await openModal(wrapper)
     await wrapper.setProps({ combatEffects })
+    await openCustomEventEditor(0)
     expect(selectComponentWithOption(wrapper, "crit")!.props("value")).toBe("crit")
     const copy = modalDom().get('[aria-label="复制目标事件"]')
     await copy.trigger('click')
@@ -278,6 +341,7 @@ describe("CalculationConfigModal", () => {
       ] }],
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     expect(selectComponentWithOption(wrapper, "crit")).toBeUndefined()
   })
 
@@ -298,16 +362,17 @@ describe("CalculationConfigModal", () => {
       events: [{ id: "source", kind: "anomaly", settlementType: "attribute", anomalyEffect: attribute === "frost" ? "shatter" : "assault", anomalyVariant: "normal", count: 1 }],
     } })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     await wrapper.findAllComponents({ name: "RadioButton" }).find(button => button.props("value") === "turbulence")!.vm.$emit("click")
     await nextTick()
     expect(turbulenceSelect(wrapper).props("value")).toBe(expected)
     expect(modalDom().get('[data-layout-field="turbulence-source"]').text()).toContain("原异常")
     expect((turbulenceSelect(wrapper).props("options") as any[]).map(option => option.label)).toEqual(turbulenceCases.map(row => row[2]))
-    expect(modalDom().get(".calculation-editor-panel h3.panel-title").text()).toBe(`乱流 · ${label}`)
+    expect(modalDom().get('[data-testid="custom-edit-pane"] .calc-side-title').text()).toContain(`乱流 · ${label}`)
     const saved = await saveModal(wrapper)
     expect(saved.events[0]).toMatchObject({ settlementType: "turbulence", anomalyEffect: expected, elapsedSeconds: 0 })
     expect(saved.events[0]).not.toHaveProperty("anomalyVariant")
-    await modalDom().findAll("button").find(button => button.text() === "添加乱流事件")!.trigger("click")
+    await clickHeaderAnomalyOption("turbulence")
     expect((await saveModal(wrapper)).events[1]).toMatchObject({ anomalyEffect: expected, elapsedSeconds: 0 })
   })
 
@@ -317,6 +382,7 @@ describe("CalculationConfigModal", () => {
       events: [{ id: "source", kind: "anomaly", settlementType: "turbulence", anomalyEffect: "corruption", elapsedSeconds: 0.5, label: "自定义异常测试", count: 1 }],
     } })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     turbulenceSelect(wrapper).vm.$emit("update:value", "shock")
     await nextTick()
     await wrapper.findAllComponents({ name: "RadioButton" }).find(button => button.props("value") === "turbulence")!.vm.$emit("click")
@@ -327,8 +393,9 @@ describe("CalculationConfigModal", () => {
     for (const event of saved.events) expect(event).toMatchObject({ anomalyEffect: "shock", elapsedSeconds: 1, label: "自定义异常测试" })
     await wrapper.setProps({ show: false, damageConfig: saved })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     expect(turbulenceSelect(wrapper).props("value")).toBe("shock")
-    expect(modalDom().get(".calculation-editor-panel h3.panel-title").text()).toBe("乱流 · 自定义异常测试")
+    expect(modalDom().get('[data-testid="custom-edit-pane"] .calc-side-title').text()).toContain("乱流 · 自定义异常测试")
   })
 
   it.each(["", "not-an-effect"])("repairs an invalid turbulence source (%s) in the draft", async anomalyEffect => {
@@ -441,6 +508,7 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     expect(document.body.querySelector('[data-layout-field="velina-release-source"]')?.textContent).toContain("异放来源")
     expect(document.body.querySelector('[data-layout-field="release-trigger"]')).toBeNull()
@@ -468,11 +536,10 @@ describe("CalculationConfigModal", () => {
     })
     await openModal(wrapper)
     expect(document.body.querySelector('[data-testid="velina-turbulence-note"]')).toBeNull()
-    const modeSelect = selectComponentWithOption(wrapper, "custom")
-    await modeSelect!.vm.$emit("update:value", "custom")
+    ;(document.body.querySelector('[data-testid="calc-mode-custom"]') as HTMLButtonElement).click()
     await nextTick()
     expect(document.body.querySelector('[data-testid="velina-turbulence-note"]')).not.toBeNull()
-    await modeSelect!.vm.$emit("update:value", "anomaly")
+    ;(document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement).click()
     await nextTick()
     expect(document.body.querySelector('[data-testid="velina-turbulence-note"]')).not.toBeNull()
   })
@@ -492,8 +559,7 @@ describe("CalculationConfigModal", () => {
   it("restores the saved configuration after cancelling draft changes", async () => {
     const wrapper = mountModal()
     await openModal(wrapper)
-    const modeSelect = selectComponentWithOption(wrapper, "custom")
-    await modeSelect!.vm.$emit("update:value", "custom")
+    ;(document.body.querySelector('[data-testid="calc-mode-custom"]') as HTMLButtonElement).click()
     await nextTick()
 
     const cancelButton = Array.from(document.body.querySelectorAll("button"))
@@ -518,22 +584,25 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    const modeOptions = selectLabelsWithOption(wrapper, "custom")
-    expect(modeOptions).toContain("最大化单个技能伤害")
-    expect(modeOptions).not.toContain("最大化贯穿伤害")
+    const modeTabsText = document.body.querySelector('[data-testid="calc-mode-bar"]')?.textContent ?? ""
+    expect(modeTabsText).toContain("计算目标")
+    expect(modeTabsText).toContain("单个技能伤害")
+    expect(modeTabsText).toContain("直伤")
+    expect(modeTabsText).not.toContain("贯穿伤害")
     const addButtons = Array.from(document.body.querySelectorAll(".toolbar button"))
       .map(button => button.textContent?.trim())
       .filter(text => ["添加技能", "添加贯穿", "添加异常事件", "添加技能组", "紊乱"].includes(text ?? ""))
     expect(addButtons).toEqual([])
     expect(document.body.querySelector(".calculation-event-inline-actions")).toBeNull()
 
-    const moveSelect = selectComponentWithOption(wrapper, "windflower_frost")
-    expect(moveSelect).toBeTruthy()
-    expect(moveSelect?.props("disabled")).not.toBe(true)
-    const moveOptions = (moveSelect?.props("options") as Array<{ value: string }> | undefined) ?? []
-    const nextMoveId = moveOptions.find(option => option.value !== moveSelect?.props("value"))?.value
-    expect(nextMoveId).toBeTruthy()
-    await moveSelect!.vm.$emit("update:value", nextMoveId)
+    const catalogChoices = Array.from(document.body.querySelectorAll('[data-testid^="skill-pick-"]')) as HTMLButtonElement[]
+    expect(catalogChoices.length).toBeGreaterThan(2)
+    const targetChoice = catalogChoices.find(btn => btn.dataset.moveId === "windflower_frost")
+      ?? catalogChoices.find(btn => !btn.classList.contains("is-active"))
+    expect(targetChoice).toBeTruthy()
+    const pickedMoveId = targetChoice!.dataset.moveId
+    expect(pickedMoveId).toBeTruthy()
+    targetChoice!.click()
     await nextTick()
     expect(document.body.querySelector(".calculation-readonly-tag")).toBeNull()
 
@@ -541,12 +610,11 @@ describe("CalculationConfigModal", () => {
     expect(stunSwitch.exists()).toBe(true)
     await stunSwitch.vm.$emit("update:value", false)
     await nextTick()
-    expect(document.body.textContent).toContain("未失衡")
 
     const saved = await saveModal(wrapper)
     expect(saved.mode).toBe("single")
     expect(saved.events).toHaveLength(1)
-    expect(saved.events[0].skillRef.moveId).toBe(nextMoveId)
+    expect(saved.events[0].skillRef.moveId).toBe(pickedMoveId)
     expect(saved.events[0].stunned).toBe(false)
   })
 
@@ -563,33 +631,33 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    const modeOptions = selectLabelsWithOption(wrapper, "custom")
-    expect(modeOptions).not.toContain("最大化单个技能伤害")
-    expect(modeOptions).toContain("最大化贯穿伤害")
+    const modeTabsText = document.body.querySelector('[data-testid="calc-mode-bar"]')?.textContent ?? ""
+    expect(modeTabsText).toContain("单个技能伤害")
+    expect(modeTabsText).toContain("贯穿伤害")
+    expect(modeTabsText).not.toContain("直伤")
     const addButtons = Array.from(document.body.querySelectorAll(".toolbar button"))
       .map(button => button.textContent?.trim())
       .filter(text => ["添加技能", "添加贯穿", "添加异常事件", "添加技能组", "紊乱"].includes(text ?? ""))
     expect(addButtons).toEqual([])
     expect(document.body.querySelector(".calculation-event-inline-actions")).toBeNull()
 
-    const listTitle = document.body.querySelector(".calculation-event-copy strong")?.textContent ?? ""
-    const detailTitle = document.body.querySelectorAll(".panel-title")[1]?.textContent ?? ""
-    expect(listTitle).not.toContain("贯穿 ·")
+    const detailTitle = document.body.querySelector(".calculation-editor-panel h3.panel-title")?.textContent ?? ""
     expect(detailTitle).toContain("贯穿 ·")
 
-    const moveSelect = selectComponentWithOption(wrapper, "ink_shadow_condensing_cloud")
-    expect(moveSelect).toBeTruthy()
-    expect(moveSelect?.props("disabled")).not.toBe(true)
-    const moveOptions = (moveSelect?.props("options") as Array<{ value: string }> | undefined) ?? []
-    const nextMoveId = moveOptions.find(option => option.value !== moveSelect?.props("value"))?.value
-    expect(nextMoveId).toBeTruthy()
-    await moveSelect!.vm.$emit("update:value", nextMoveId)
+    const catalogChoices = Array.from(document.body.querySelectorAll('[data-testid^="skill-pick-"]')) as HTMLButtonElement[]
+    expect(catalogChoices.length).toBeGreaterThan(2)
+    const targetChoice = catalogChoices.find(btn => btn.dataset.moveId === "ink_shadow_condensing_cloud")
+      ?? catalogChoices.find(btn => !btn.classList.contains("is-active"))
+    expect(targetChoice).toBeTruthy()
+    const pickedMoveId = targetChoice!.dataset.moveId
+    expect(pickedMoveId).toBeTruthy()
+    targetChoice!.click()
     await nextTick()
 
     const saved = await saveModal(wrapper)
     expect(saved.mode).toBe("sheer")
     expect(saved.events).toHaveLength(1)
-    expect(saved.events[0].skillRef.moveId).toBe(nextMoveId)
+    expect(saved.events[0].skillRef.moveId).toBe(pickedMoveId)
   })
 
   it("locks event structure while keeping right-side anomaly selection editable", async () => {
@@ -642,6 +710,7 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const settlementButton = (value: string) => wrapper.findAllComponents({ name: "RadioButton" })
       .find(button => button.props("value") === value)
@@ -711,6 +780,7 @@ describe("CalculationConfigModal", () => {
       sourceSnapshotProvider: agentId => agentId === alice.id ? sourceSnapshot : null,
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const settlementButtons = wrapper.findAllComponents({ name: "RadioButton" })
     expect(settlementButtons.map(button => button.props("label"))).toEqual(["属性异常", "乱流", "紊乱结算", "异放"])
@@ -754,6 +824,7 @@ describe("CalculationConfigModal", () => {
       releaseContext: { coreSkillLevel: "F" },
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     const multiplier = () => document.body.querySelector('[data-layout-field="event-multiplier"]')?.textContent
     expect(multiplier()).toContain("900%")
     const choices = () => selectComponentWithOption(wrapper, "core_tremolo_4")!
@@ -870,6 +941,7 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const settlementButtons = wrapper.findAllComponents({ name: "RadioButton" })
     await settlementButtons.find(button => button.props("value") === "release")!.vm.$emit("click")
@@ -929,6 +1001,7 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     expect(selectComponentWithOption(wrapper, alice.id)).toBeTruthy()
     expect(document.body.querySelector('[data-layout-field="release-snapshot"]')?.textContent).toContain("2026")
@@ -950,6 +1023,7 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const settlementButton = (value: string) => wrapper.findAllComponents({ name: "RadioButton" })
       .find(button => button.props("value") === value)
@@ -977,6 +1051,7 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     expect(selectComponentWithOption(wrapper, "assault")?.props("value")).toBe("assault")
     expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe("713%")
@@ -984,27 +1059,27 @@ describe("CalculationConfigModal", () => {
     expect((await saveModal(wrapper)).events[0].anomalyEffect).toBe("assault")
   })
 
-  it("renders target events as a full selectable list", async () => {
+  it("renders target events as a compact selectable table in adminDefault mode", async () => {
     const wrapper = mountModal()
 
     await openModal(wrapper)
 
-    const items = Array.from(document.body.querySelectorAll(".calculation-event-list-item"))
-    expect(items).toHaveLength(8)
-    expect(document.body.querySelector(".calculation-event-list select")).toBeNull()
-    const listTitle = items[0].querySelector("strong")?.textContent ?? ""
-    expect(listTitle).toBe("强化普攻：霜月 / 三段蓄力斩击伤害倍率")
+    const rows = Array.from(document.body.querySelectorAll(".calc-default-row"))
+    expect(rows).toHaveLength(8)
+    expect(document.body.querySelector(".calc-default-table select")).toBeNull()
+    const rowTitle = rows[0].querySelector(".calc-rotation-name")?.textContent?.trim() ?? ""
+    expect(rowTitle).toBe("强化普攻：霜月 · 三段蓄力斩击")
     const skillRow = miyabiSkillCatalog.categories
       .flatMap((category: any) => category.moves)
       .find((move: any) => move.id === "frost_moon")
       ?.rows.find((row: any) => row.id === "charge_3")
     const expectedMultiplier = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(skillRow.values[11])
-    expect(items[0].querySelector("small")?.textContent).toContain(`当前倍率 ${expectedMultiplier}%`)
-    expect(listTitle).not.toContain("直伤 ·")
-    items[4].querySelector<HTMLButtonElement>(".calculation-event-select")
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    expect(rows[0].textContent).toContain(`${expectedMultiplier}%`)
+    expect(rowTitle).not.toContain("直伤 ·")
+    expect(rowTitle).not.toContain("伤害倍率")
+    rows[4].dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
-    expect(document.body.querySelectorAll(".panel-title")[1].textContent).toContain("紊乱 · 烈霜霜寒紊乱（星见雅）")
+    expect(document.body.querySelector('[data-testid="calc-default-inspector-head"]')?.textContent).toContain("紊乱 · 烈霜霜寒紊乱（星见雅）")
     expect(document.body.textContent).not.toContain("miyabi_frost_moon_charge_3")
     expect(document.body.textContent).not.toMatch(/\bcharge_3\b/)
   })
@@ -1024,14 +1099,14 @@ describe("CalculationConfigModal", () => {
     await openModal(wrapper)
 
     const items = Array.from(document.body.querySelectorAll(".calculation-event-list-item"))
-    expect(items[0].querySelector("small")?.textContent).toContain("当前倍率 17.825% · 次数 ×7")
+    expect(items[0].querySelector(".calc-row-mult")?.textContent?.trim()).toBe("17.825%")
+    expect((items[0].querySelector(".calc-step-input") as HTMLInputElement | null)?.value).toBe("7")
+    await openCustomEventEditor(0)
     expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe("17.825%")
     expect(document.body.textContent).not.toContain("伤害比例")
     expect(document.body.querySelector('[aria-label="事件伤害比例"]')).toBeNull()
 
-    items[1].querySelector(".calculation-event-select")
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
+    await openCustomEventEditor(1)
 
     const elapsedControl = wrapper.findAllComponents({ name: "InputNumber" })
       .find(component => component.props("step") === 0.5)
@@ -1046,7 +1121,8 @@ describe("CalculationConfigModal", () => {
 
     expect(elapsedControl!.props("value")).toBe(0.5)
     expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe("1,400%")
-    expect(items[1].querySelector("small")?.textContent).toContain("当前倍率 1,400% · 次数 ×9")
+    expect(items[1].querySelector(".calc-row-mult")?.textContent?.trim()).toBe("1,400%")
+    expect((items[1].querySelector(".calc-step-input") as HTMLInputElement | null)?.value).toBe("9")
     expect(document.body.querySelector(".disorder-explanation")?.textContent).toContain("10.0 - 0.5 = 9.5 秒")
     expect(document.body.querySelector(".disorder-explanation")?.textContent).toContain("floor(T / 0.5) = floor(9.5 / 0.5) = 19 段")
 
@@ -1078,6 +1154,7 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const explanation = () => document.body.querySelector(".disorder-explanation")?.textContent ?? ""
     const elapsedControl = () => wrapper.findAllComponents({ name: "InputNumber" })
@@ -1135,10 +1212,11 @@ describe("CalculationConfigModal", () => {
       }],
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const explanation = () => document.body.querySelector(".disorder-explanation")?.textContent ?? ""
     expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe("562.5%")
-    expect(document.body.querySelector(".calculation-event-list-item small")?.textContent).toContain("当前倍率 562.5%")
+    expect(document.body.querySelector(".calculation-event-list-item .calc-row-mult")?.textContent?.trim()).toBe("562.5%")
     expect(explanation()).toContain("15.0 秒")
     expect(explanation()).toContain("450% + 15 × 7.5% = 562.5%")
     expect(explanation()).toContain("简｜核心被动（F级）：畏缩持续时间 +5.0 秒（10.0 → 15.0 秒）")
@@ -1169,6 +1247,7 @@ describe("CalculationConfigModal", () => {
       }],
     })
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const explanation = document.body.querySelector(".disorder-explanation")?.textContent ?? ""
     expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe("630%")
@@ -1194,6 +1273,7 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     const disorderSelect = selectComponentWithOption(wrapper, "frost_frozen")
     await disorderSelect!.vm.$emit("update:value", "burn")
     await nextTick()
@@ -1225,6 +1305,7 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const explanation = document.body.querySelector(".disorder-explanation")?.textContent ?? ""
     expect(explanation).toContain("基础紊乱倍率")
@@ -1247,12 +1328,11 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
     expect(document.body.querySelector(".disorder-explanation")).toBeNull()
     expect(document.body.querySelector('[data-testid="anomaly-settlement-selector"]')).toBeNull()
 
-    document.body.querySelectorAll(".calculation-event-select")[1]
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
+    await openCustomEventEditor(1)
     expect(document.body.querySelector(".disorder-explanation")).toBeNull()
     expect(document.body.querySelector('[data-testid="anomaly-settlement-selector"]')).toBeTruthy()
   })
@@ -1269,13 +1349,16 @@ describe("CalculationConfigModal", () => {
     await openModal(wrapper)
 
     const copyButton = document.body.querySelector('button[aria-label="复制目标事件"]') as HTMLButtonElement
-    const deleteButton = document.body.querySelector('button[aria-label="删除目标事件"]') as HTMLButtonElement
+    const moreButton = document.body.querySelector('[data-testid="custom-event-more-0"]') as HTMLButtonElement
     expect(copyButton).toBeTruthy()
     expect(copyButton.title).toBe("复制目标事件")
-    expect(deleteButton).toBeTruthy()
-    expect(deleteButton.title).toBe("删除目标事件")
-    expect(Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
-      .map(button => button.textContent?.trim())).toEqual(["添加技能", "添加异常事件", "添加乱流事件", "添加技能组"])
+    expect(moreButton).toBeTruthy()
+    expect(document.body.querySelector('[data-testid="custom-add-skill-btn"]')?.textContent?.trim()).toBe("招式")
+    expect(document.body.querySelector('[data-testid="custom-add-anomaly-btn"]')?.textContent?.trim()).toBe("异常")
+
+    moreButton.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-row-menu-delete"]')).toBeTruthy()
 
     copyButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
@@ -1286,19 +1369,23 @@ describe("CalculationConfigModal", () => {
     expect(saved.events).toHaveLength(2)
   })
 
-  it("switches the editor when another event is selected", async () => {
+  it("switches the active row when a complex event in adminDefault is selected while keeping simple rows static", async () => {
     const wrapper = mountModal()
 
     await openModal(wrapper)
-    document.body.querySelectorAll(".calculation-event-select")[1]
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
+    const rows = document.body.querySelectorAll(".calculation-event-select")
+    expect(rows[1].tagName).toBe("DIV")
+    expect(rows[1].textContent).toContain("连携技：春临")
+    expect(rows[1].classList.contains("active")).toBe(false)
 
-    expect(document.body.querySelectorAll(".panel-title")[1].textContent).toContain("连携技：春临")
-    expect(document.body.querySelectorAll(".calculation-event-list-item")[1].classList.contains("active")).toBe(true)
+    expect(rows[4].tagName).toBe("BUTTON")
+    rows[4].dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await nextTick()
+    expect(rows[4].textContent).toContain("烈霜霜寒紊乱")
+    expect(rows[4].classList.contains("active")).toBe(true)
   })
 
-  it("renders admin default skill and anomaly events as high-contrast static details", async () => {
+  it("renders admin default skill and anomaly events in a compact read-only table with contextual derivation", async () => {
     const wrapper = mountModal()
 
     await openModal(wrapper)
@@ -1307,29 +1394,28 @@ describe("CalculationConfigModal", () => {
     const addButtons = Array.from(document.body.querySelectorAll(".toolbar button"))
       .filter(button => ["添加技能", "添加贯穿", "添加异常事件", "添加技能组", "紊乱"].includes(button.textContent?.trim() ?? ""))
     expect(addButtons).toHaveLength(0)
-    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("管理员配置 · 只读")
-    document.body.querySelectorAll(".calculation-event-select")[0]
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
-    expect(readonlyDetailText()).toEqual(expect.arrayContaining([
-      "3",
-      "普通攻击",
-      "强化普攻：霜月",
-      "三段蓄力斩击伤害倍率",
-      "期望",
-      "是",
-    ]))
+    expect(document.body.querySelector(".calculation-readonly-tag")).toBeNull()
+
+    const rows = document.body.querySelectorAll(".calculation-event-select")
+    expect(rows[0].tagName).toBe("DIV")
+    expect(rows[4].tagName).toBe("BUTTON")
+    expect(rows[0].textContent).toContain("强化普攻：霜月 · 三段蓄力斩击")
+    expect(rows[0].textContent).toContain("普通攻击")
+    expect(rows[0].textContent).toContain("×3")
+    expect(rows[0].textContent).toContain("失衡")
+    expect(rows[0].textContent).toContain("期望")
     const editor = document.body.querySelector(".calculation-editor-panel") as HTMLElement
     expect(editor.querySelector("input")).toBeNull()
     expect(editor.querySelector("select")).toBeNull()
-    expect(editor.querySelector("button")).toBeNull()
     expect(editor.textContent).not.toContain("选择技能倍率")
-    expect(editor.querySelector(".calculation-readonly-summary")?.textContent)
-      .toContain("普通攻击 / 强化普攻：霜月 / 三段蓄力斩击伤害倍率")
+    expect(editor.querySelector("[data-testid='calculation-fork-custom']")?.textContent).toContain("复制并编辑")
+    expect(editor.querySelector("[data-testid='calc-rotation-overview']")).toBeTruthy()
+    expect(document.body.querySelector('[data-testid="calc-default-inspector-head"]')).toBeNull()
 
-    document.body.querySelectorAll(".calculation-event-select")[4]
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    rows[4].dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
+    // 仅点选默认表里复杂事件查看推导，不应把底栏误标为有未保存修改
+    expect(document.body.querySelector(".calculation-modal-footer")?.textContent).toContain("保存前不会改动当前方案")
     expect(readonlyDetailText()).toEqual(expect.arrayContaining([
       "2",
       "紊乱结算",
@@ -1345,8 +1431,7 @@ describe("CalculationConfigModal", () => {
     expect(document.body.querySelector(".disorder-explanation")?.textContent).toContain("20.0 - 4.0 = 16.0 秒")
     expect(document.body.textContent).not.toContain("frost_frozen")
 
-    document.body.querySelectorAll(".calculation-event-select")[5]
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    rows[5].dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
     expect(readonlyDetailText()).toEqual(expect.arrayContaining(["2", "属性异常", "碎冰", "1"]))
     expect(document.body.querySelector(".disorder-explanation")).toBeNull()
@@ -1360,7 +1445,7 @@ describe("CalculationConfigModal", () => {
     })))
   })
 
-  it("renders admin default sheer events as static details", async () => {
+  it("renders admin default sheer events as compact read-only table rows", async () => {
     const wrapper = mountModal({
       agent: yixuan,
       skillCatalog: yixuanSkillCatalog,
@@ -1372,17 +1457,20 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("管理员配置 · 只读")
-    expect(readonlyDetailText()).toEqual(expect.arrayContaining([
-      "2",
-      "是",
-      "468.6%",
-      "特殊技",
-      "强化特殊技：墨烬影消",
-      "总伤害倍率",
-      "期望",
-    ]))
-    expect(document.body.querySelectorAll(".panel-title")[1].textContent).toContain("贯穿 ·")
+    expect(document.body.querySelector(".calculation-readonly-tag")).toBeNull()
+    const rows = [...document.body.querySelectorAll(".calc-default-row")]
+    expect(rows.every(row => row.tagName === "DIV")).toBe(true)
+    const targetRow = rows.find(row => row.textContent?.includes("强化特殊技：墨烬影消")) as HTMLElement
+    expect(targetRow).toBeTruthy()
+    const activeRowText = targetRow?.textContent ?? ""
+    expect(activeRowText).toContain("强化特殊技：墨烬影消")
+    expect(activeRowText).not.toContain("伤害倍率")
+    expect(activeRowText).toContain("特殊技")
+    expect(activeRowText).toContain("468.6%")
+    expect(activeRowText).toContain("×2")
+    expect(activeRowText).toContain("失衡")
+    expect(activeRowText).toContain("期望")
+    expect(document.body.querySelector(".calc-default-head")?.textContent).toContain("贯穿")
     expect(document.body.querySelector(".calculation-editor-panel input")).toBeNull()
     expect(document.body.querySelector(".calculation-editor-panel select")).toBeNull()
   })
@@ -1400,15 +1488,13 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    const modeSelect = selectComponentWithOption(wrapper, "adminDefault")
-    const adminOption = ((modeSelect?.props("options") as Array<{ label: string, value: string, disabled?: boolean }> | undefined) ?? [])
-      .find(option => option.value === "adminDefault")
-
-    expect(adminOption).toMatchObject({
-      label: "管理员默认循环（未配置）",
-      disabled: true,
-    })
-    expect(modeSelect?.props("value")).toBe("single")
+    const adminTab = document.body.querySelector('[data-testid="calc-mode-adminDefault"]') as HTMLButtonElement
+    const singleTab = document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement
+    expect(adminTab).toBeTruthy()
+    expect(adminTab.disabled).toBe(true)
+    expect(adminTab.textContent).toContain("默认方案")
+    expect(adminTab.textContent).toContain("暂未配置")
+    expect(singleTab.getAttribute("aria-selected")).toBe("true")
   })
 
   it("uses the disorder anomalyEffect as the source effect without leaking raw ids", async () => {
@@ -1421,14 +1507,15 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditorById("miyabi_frozen_disorder")
 
     expect(document.body.textContent).toContain("原异常")
     expect(document.body.textContent).toContain("烈霜霜寒紊乱（星见雅）")
     expect(document.body.textContent).not.toContain("前置异常")
     expect(document.body.textContent).not.toContain("frost_frozen")
     expect(document.body.textContent).not.toContain("紊乱事件需要选择")
-    expect(document.body.querySelectorAll(".panel-title")[1].textContent).toContain("紊乱 · 烈霜霜寒紊乱（星见雅）")
-    expect(document.body.querySelectorAll(".panel-title")[1].textContent).not.toContain("异常紊乱")
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"] .calc-side-title')?.textContent).toContain("紊乱 · 烈霜霜寒紊乱（星见雅）")
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"] .calc-side-title')?.textContent).not.toContain("异常紊乱")
   })
 
   it("uses consistent disorder names for source anomalies with shared ids", async () => {
@@ -1449,6 +1536,7 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const disorderSelect = selectComponentWithOption(wrapper, "burn")
     const labels = (disorderSelect?.props("options") as Array<{ label: string }> | undefined) ?? []
@@ -1460,7 +1548,7 @@ describe("CalculationConfigModal", () => {
       "烈霜霜寒紊乱（星见雅）",
       "畏缩紊乱",
     ])
-    expect(document.body.querySelectorAll(".panel-title")[1].textContent).toContain("紊乱 · 灼烧紊乱")
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"] .calc-side-title')?.textContent).toContain("紊乱 · 灼烧紊乱")
   })
 
   it("keeps optimizer constraints out of the event management modal", async () => {
@@ -1486,13 +1574,10 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    const addSkillGroupButton = Array.from(document.body.querySelectorAll("button"))
-      .find(button => button.textContent?.trim() === "添加技能组")
-    expect(addSkillGroupButton).toBeTruthy()
-    addSkillGroupButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
+    await clickHeaderPresetAdd("loop")
 
-    expect(document.body.textContent).toContain("技能组 · 一变")
+    expect(document.body.textContent).toContain("一变")
+    await openCustomEventEditor(1)
     const countInput = document.body.querySelector(".calculation-editor-grid input") as HTMLInputElement
     countInput.value = "3"
     countInput.dispatchEvent(new Event("input", { bubbles: true }))
@@ -1521,16 +1606,16 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const countField = document.body.querySelector(".calculation-skill-group-count-field") as HTMLElement
     const selectField = document.body.querySelector(".calculation-skill-group-select-field") as HTMLElement
-    const summaryField = document.body.querySelector(".calculation-skill-group-summary-field") as HTMLElement
     const skillGroupSelect = selectComponentWithOption(wrapper, "loop")
     expect(countField.querySelector("input")?.getAttribute("value")).toBe("12")
     expect(skillGroupSelect?.props("value")).toBe("loop")
-    expect(selectField.textContent).toContain("技能组")
+    expect(selectField.textContent).toContain("预设组合")
     expect(selectLabelsWithOption(wrapper, "loop")).toContain("2命叶变身短轴（不含归尘）")
-    expect(summaryField.textContent).toContain("1 项")
+    expect(document.body.querySelector(".calc-row-meta")?.textContent).toContain("1 项")
   })
 
   it("shows skill group child events as a read-only resolved preview", async () => {
@@ -1544,15 +1629,16 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     const preview = document.body.querySelector(".skill-group-child-preview") as HTMLElement
     expect(preview).toBeTruthy()
-    expect(preview.textContent).toContain("组内技能（只读）")
+    expect(preview.textContent).toContain("组内招式明细（只读）")
     expect(preview.textContent).toContain("强化普攻：霜月")
     expect(preview.textContent).toContain("三段蓄力斩击伤害倍率")
-    expect(preview.textContent).toContain("当前倍率")
-    expect(preview.textContent).toContain("组内次数 ×2")
-    expect(preview.textContent).toContain("当前合计 ×20")
+    expect(preview.textContent).toContain("倍率")
+    expect(preview.textContent).toContain("每轮 ×2")
+    expect(preview.textContent).toContain("合计 ×20")
     expect(preview.textContent).not.toContain("手填倍率")
     expect(preview.querySelector("input")).toBeNull()
     expect(preview.querySelector("select")).toBeNull()
@@ -1578,6 +1664,7 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
+    await openCustomEventEditor(0)
 
     expect(document.body.querySelector(".skill-group-child-preview")?.textContent).toContain("三段蓄力斩击伤害倍率")
     const skillGroupSelect = selectComponentWithOption(wrapper, "ultimate")
@@ -1587,7 +1674,7 @@ describe("CalculationConfigModal", () => {
 
     const preview = document.body.querySelector(".skill-group-child-preview") as HTMLElement
     expect(preview.textContent).toContain("终结技")
-    expect(preview.textContent).toContain("当前合计 ×10")
+    expect(preview.textContent).toContain("合计 ×10")
     expect(preview.textContent).not.toContain("三段蓄力斩击伤害倍率")
   })
 
@@ -1603,7 +1690,7 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    expect(document.body.querySelector(".calculation-readonly-tag")?.textContent).toContain("管理员配置 · 只读")
+    expect(document.body.querySelector(".calculation-readonly-tag")).toBeNull()
     expect(readonlyDetailText()).toEqual(expect.arrayContaining(["10", "一变", "1 项"]))
     expect(document.body.querySelector(".calculation-editor-panel input")).toBeNull()
     expect(document.body.querySelector(".calculation-editor-panel select")).toBeNull()
@@ -1627,7 +1714,7 @@ describe("CalculationConfigModal", () => {
 
     await openModal(wrapper)
 
-    expect(document.body.textContent).toContain("技能组 · 一变")
+    expect(document.body.textContent).toContain("预设组合 · 一变")
     expect(document.body.textContent).not.toContain("快剑")
     const saved = await saveModal(wrapper)
     expect(saved.mode).toBe("adminDefault")
@@ -1695,7 +1782,7 @@ describe("CalculationConfigModal", () => {
     await openModal(wrapper)
 
     expect(document.body.textContent).toContain("普通攻击：风花（一至二段）")
-    expect(document.body.textContent).toContain("一段伤害倍率")
+    expect(document.body.textContent).toContain("一段")
     expect(document.body.textContent).not.toContain("手填倍率")
 
     const saved = await saveModal(wrapper)
@@ -1726,9 +1813,10 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
-    const rowSelect = selectComponentWithOption(wrapper, "hit_2")
-    expect(rowSelect).toBeTruthy()
-    await rowSelect!.vm.$emit("update:value", "hit_2")
+    await openCustomEventEditor(0)
+    const rowButton = document.body.querySelector('[data-testid="custom-edit-pane"] [data-testid="skill-pick-basic-windflower_opening-hit_2"]') as HTMLButtonElement | null
+    expect(rowButton).toBeTruthy()
+    rowButton!.click()
     await nextTick()
 
     const expectedRow = miyabiSkillCatalog.categories[0].moves[0].rows.find((row: any) => row.id === "hit_2")
@@ -1767,14 +1855,14 @@ describe("CalculationConfigModal", () => {
     const expectedRow = miyabiSkillCatalog.categories[0].moves[0].rows.find((row: any) => row.id === "hit_1")
 
     await openModal(wrapper)
-    expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe(`${expectedRow.values[11]}%`)
+    expect(document.body.querySelector(".calc-row-mult")?.textContent?.trim()).toBe(`${expectedRow.values[11]}%`)
 
     await wrapper.setProps({
       skillLevels: { basic: 1, dodge: 12, assist: 12, special: 12, chain: 12, core_skill: "F" },
     })
     await nextTick()
 
-    expect(document.body.querySelector(".calculation-current-multiplier")?.textContent).toBe(`${expectedRow.values[0]}%`)
+    expect(document.body.querySelector(".calc-row-mult")?.textContent?.trim()).toBe(`${expectedRow.values[0]}%`)
     const saved = await saveModal(wrapper)
     expect(saved.events[0].skillRef.level).toBe(1)
     expect(saved.events[0].skillMultiplier).toBe(expectedRow.values[0])
@@ -1804,8 +1892,6 @@ describe("CalculationConfigModal", () => {
     expect(editor.text()).toContain("队友初始攻击力")
     expect(editor.text()).toContain("耀变在队伍总伤害中的占比")
     expect(editor.text()).toContain("可以参考危局、防卫战结束时蕾米埃尔的伤害占比，约等于耀变伤害占比。普遍而言，丹的影画越高，耀变伤害占比越高。")
-    expect(document.body.querySelector(".calculation-event-list-item small")?.textContent)
-      .toContain("耀变在队伍总伤害中的占比 50%")
     expect(editor.text()).toContain("队伍异常评分")
     expect(editor.text()).toContain("× k")
     expect(editor.props("teamAnomalyDamageMultiplier")).toBe(1.1)
@@ -2078,9 +2164,9 @@ describe("CalculationConfigModal", () => {
     })
 
     await openModal(wrapper)
-    const countInput = wrapper.findAllComponents(NInputNumber)
-      .find(input => input.props("max") === 6)
-    expect(countInput?.props("value")).toBe(6)
+    const countInput = document.body.querySelector(".calc-step-input") as HTMLInputElement | null
+    expect(countInput?.getAttribute("max")).toBe("6")
+    expect(countInput?.value).toBe("6")
     const saved = await saveModal(wrapper)
     expect(saved.events[0].count).toBe(6)
   })
@@ -2130,14 +2216,11 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(armorerWrapper)
-    const armorerButtons = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
-      .map(button => button.textContent?.trim())
-    expect(armorerButtons).toContain("添加技能（锐化）")
-    expect(armorerButtons).not.toContain("添加技能")
-    expect(armorerButtons).not.toContain("添加技能（贯穿）")
-    const addSharpButton = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
-      .find(button => button.textContent?.trim() === "添加技能（锐化）") as HTMLButtonElement
-    addSharpButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    const addSharpButton = document.body.querySelector('[data-testid="custom-add-skill-btn"]') as HTMLButtonElement
+    expect(addSharpButton.textContent?.trim()).toBe("招式（锐化）")
+    addSharpButton.click()
+    await nextTick()
+    ;(document.body.querySelector('[data-testid^="skill-pick-"]') as HTMLButtonElement).click()
     await nextTick()
     const armorerSaved = await saveModal(armorerWrapper)
     expect(armorerSaved.events).toHaveLength(2)
@@ -2154,14 +2237,11 @@ describe("CalculationConfigModal", () => {
       },
     })
     await openModal(ruptureWrapper)
-    const ruptureButtons = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
-      .map(button => button.textContent?.trim())
-    expect(ruptureButtons).toContain("添加技能（贯穿）")
-    expect(ruptureButtons).not.toContain("添加技能")
-    expect(ruptureButtons).not.toContain("添加技能（锐化）")
-    const addSheerButton = Array.from(document.body.querySelectorAll(".calculation-add-toolbar button"))
-      .find(button => button.textContent?.trim() === "添加技能（贯穿）") as HTMLButtonElement
-    addSheerButton.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    const addSheerButton = document.body.querySelector('[data-testid="custom-add-skill-btn"]') as HTMLButtonElement
+    expect(addSheerButton.textContent?.trim()).toBe("招式（贯穿）")
+    addSheerButton.click()
+    await nextTick()
+    ;(document.body.querySelector('[data-testid^="skill-pick-"]') as HTMLButtonElement).click()
     await nextTick()
     const ruptureSaved = await saveModal(ruptureWrapper)
     expect(ruptureSaved.events).toHaveLength(2)
@@ -2204,6 +2284,7 @@ it("previews and edits Yanagi custom Polarized Disorder ratio and skill-bound AP
     },
   })
   await openModal(wrapper)
+  await openCustomEventEditorById("yanagi_ex_polarized_disorder")
   expect(document.body.textContent).toContain("50%")
   expect(document.body.textContent).toContain("3,200%")
   await wrapper.setProps({ skillLevels: { basic: 12, dodge: 12, assist: 12, special: 16, chain: 12 } })
@@ -2228,6 +2309,7 @@ it("previews and edits Yanagi custom Polarized Disorder ratio and skill-bound AP
 
   // Switching to normal disorder clears polarized-only fields cleanly
   await openModal(wrapper)
+  await openCustomEventEditorById("yanagi_ex_polarized_disorder")
   const disorderTypeSelect = selectComponentWithOption(wrapper, "normal")!
   await disorderTypeSelect.vm.$emit("update:value", "normal")
   await nextTick()
@@ -2238,4 +2320,732 @@ it("previews and edits Yanagi custom Polarized Disorder ratio and skill-bound AP
   expect(savedNormalEvent.additionalProficiencySkillRef).toBeUndefined()
   expect(savedNormalEvent.additionalProficiencyMultiplierPct).toBeUndefined()
   wrapper.unmount()
+})
+
+it("expands inline enemy target parameters sharing Step 4 draft and awaits saveHandler before closing", async () => {
+  const saveHandler = vi.fn().mockRejectedValueOnce(new Error("落盘失败")).mockResolvedValueOnce(undefined)
+  const wrapper = mountModal({
+    targetConfig: {
+      presetId: "normal-boss",
+      defense: 952.8,
+      stunMultiplierPercent: 150,
+      resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    },
+    damageElement: "fire",
+    saveHandler,
+  })
+  await openModal(wrapper)
+
+  // 敌方目标默认常驻展开，无折叠切换按钮
+  const inlineTarget = document.body.querySelector("[data-testid='calculation-inline-target']") as HTMLElement
+  expect(inlineTarget).toBeTruthy()
+  expect(document.body.querySelector("[data-testid='calculation-target-toggle']")).toBeNull()
+  expect(document.body.querySelector("[data-testid='calculation-target-editor']")).toBeTruthy()
+  expect(inlineTarget.textContent).toContain("敌方目标")
+  const targetPanel = wrapper.findComponent({ name: "EnemyTargetConfigPanel" })
+  expect((targetPanel.props("targetConfig") as any).defense).toBe(952.8)
+  targetPanel.vm.$emit("update:targetConfig", {
+    presetId: "custom",
+    defense: 1120,
+    stunMultiplierPercent: 180,
+    resistanceByElement: { physical: 0, fire: 20, ice: 0, electric: 0, ether: 0, wind: 0 },
+  })
+  await nextTick()
+  expect(document.body.querySelector(".calculation-modal-footer")?.textContent).toContain("有未保存修改")
+
+  // 点击保存：首败留在本步展示错误且不关闭，重试成功后携带 damageConfig 与 targetConfig 一并提交
+  const saveBtn = [...document.body.querySelectorAll("button")].find(btn => btn.textContent?.trim() === "保存配置") as HTMLButtonElement
+  saveBtn.click()
+  await flushPromises()
+  expect(saveHandler).toHaveBeenCalledTimes(1)
+  expect(document.body.textContent).toContain("落盘失败")
+  expect(wrapper.emitted("update:show")).toBeUndefined()
+
+  saveBtn.click()
+  await flushPromises()
+  expect(saveHandler).toHaveBeenCalledTimes(2)
+  expect(saveHandler.mock.calls[1][0].targetConfig).toMatchObject({
+    presetId: "custom",
+    defense: 1120,
+    stunMultiplierPercent: 180,
+  })
+  expect(wrapper.emitted("update:show")?.at(-1)).toEqual([false])
+  wrapper.unmount()
+})
+
+it("supports 1-click fork from adminDefault to custom, event reordering, bulk stun toggles, and dirty footer hint", async () => {
+  const wrapper = mountModal()
+  await openModal(wrapper)
+
+  expect(document.body.querySelector(".calculation-modal-footer")?.textContent).toContain("保存前不会改动当前方案")
+  const initialCount = document.body.querySelectorAll(".calc-default-row").length
+  expect(initialCount).toBeGreaterThan(2)
+
+  // 一键复制并编辑：保留全部事件、显示轻提示并切到自定义编辑态
+  ;(document.body.querySelector("[data-testid='calculation-fork-custom']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelector(".calculation-readonly-tag")).toBeNull()
+  expect(document.body.querySelector("[data-testid='calc-fork-notice']")?.textContent).toContain("已复制默认方案")
+  expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(initialCount)
+  expect(document.body.querySelector(".calculation-modal-footer")?.textContent).toContain("有未保存修改")
+
+  // 下移第 1 个事件 -> 原第 1 项与原第 2 项对调
+  const titlesBefore = [...document.body.querySelectorAll(".calc-row-name")].map(el => el.textContent?.trim())
+  const moveDownButtons = [...document.body.querySelectorAll("button[aria-label='下移目标事件']")] as HTMLButtonElement[]
+  expect(moveDownButtons.length).toBe(initialCount)
+  moveDownButtons[0].click()
+  await nextTick()
+  const titlesAfter = [...document.body.querySelectorAll(".calc-row-name")].map(el => el.textContent?.trim())
+  expect(titlesAfter[0]).toBe(titlesBefore[1])
+  expect(titlesAfter[1]).toBe(titlesBefore[0])
+
+  // 一键全非失衡 / 全失衡
+  ;(document.body.querySelector("[data-testid='calc-bulk-stun-off']") as HTMLButtonElement).click()
+  await nextTick()
+  const savedOff = await saveModal(wrapper)
+  expect(savedOff.mode).toBe("custom")
+  expect(savedOff.events.every((e: any) => e.stunned === false)).toBe(true)
+  wrapper.unmount()
+})
+
+it("preserves custom mode drafts across mode switches inside one modal session and hides redundant single-row fields", async () => {
+  const sunbringer = (agentsData as any).agents.find((agent: any) => agent.id === "sunbringer")
+  const sunbringerSkills = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "sunbringer")
+  const wrapper = mountModal({
+    agent: sunbringer,
+    skillCatalog: sunbringerSkills,
+    damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "adminDefault" },
+  })
+  await openModal(wrapper)
+
+  // 1) 默认循环紧凑表隐藏单行招式的「/ 伤害倍率」，多行招式仅留短段名（如 · 毁伤）
+  const tableText = document.body.querySelector("[data-testid='calc-rotation-overview']")?.textContent ?? ""
+  expect(tableText).not.toContain("伤害倍率")
+  expect(tableText).toContain("普通攻击：斩棘 · 毁伤")
+
+  // 2) 进入自定义并删除 1 项事件
+  ;(document.body.querySelector("[data-testid='calculation-fork-custom']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelector('[data-layout-field="skill-row"]')).toBeNull()
+  const beforeCount = document.body.querySelectorAll(".calculation-event-list-item").length
+  await deleteCustomRow(0)
+  expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(beforeCount - 1)
+
+  // 3) 切去「单个技能伤害（锐化伤害）」和「异常伤害」再切回「自定义循环」，保留刚才编辑的自定义草稿
+  const modeBar = document.body.querySelector('[data-testid="calc-mode-bar"]') as HTMLElement
+  expect(modeBar.textContent).toContain("单个技能伤害")
+  expect(modeBar.textContent).toContain("锐化伤害")
+  expect(modeBar.textContent).toContain("属性异常 / 紊乱 / 乱流")
+  ;(document.body.querySelector('[data-testid="calc-mode-sharp"]') as HTMLButtonElement).click()
+  await nextTick()
+  ;(document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement).click()
+  await nextTick()
+  ;(document.body.querySelector('[data-testid="calc-mode-custom"]') as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(beforeCount - 1)
+
+  // 4) 已编辑过自定义草稿后，切回默认方案点「复制并编辑」应弹出防覆盖确认，支持「保留原草稿」或「覆盖并复制」
+  ;(document.body.querySelector('[data-testid="calc-mode-adminDefault"]') as HTMLButtonElement).click()
+  await nextTick()
+  ;(document.body.querySelector("[data-testid='calculation-fork-custom']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelector("[data-testid='calc-confirm-overwrite-custom']")).toBeTruthy()
+  ;(document.body.querySelector("[data-testid='calc-confirm-overwrite-resume']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(beforeCount - 1)
+
+  ;(document.body.querySelector('[data-testid="calc-mode-adminDefault"]') as HTMLButtonElement).click()
+  await nextTick()
+  ;(document.body.querySelector("[data-testid='calculation-fork-custom']") as HTMLButtonElement).click()
+  await nextTick()
+  ;(document.body.querySelector("[data-testid='calc-confirm-overwrite-yes']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(beforeCount)
+  wrapper.unmount()
+})
+
+it("handles 4A linked Boss target inside Step 4 with change-boss navigation and draft detachBoss save", async () => {
+  const saveHandler = vi.fn().mockResolvedValue(undefined)
+  const wrapper = mountModal({
+    targetConfig: {
+      presetId: "boss",
+      defense: 476.4,
+      stunMultiplierPercent: 150,
+      resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
+    },
+    linkedBoss: {
+      id: "boss.replica_v3_3",
+      name: "复写体·猎血清道夫",
+      period: "危局强袭战 · 3.3版本第2期",
+      icon: "",
+      defense: 476.4,
+      resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
+    },
+    damageElement: "fire",
+    saveHandler,
+  })
+  await openModal(wrapper)
+
+  // Boss 联动目标直接常驻展开，无折叠切换按钮
+  const inlineTarget = document.body.querySelector("[data-testid='calculation-inline-target']") as HTMLElement
+  expect(document.body.querySelector("[data-testid='calculation-target-toggle']")).toBeNull()
+  expect(document.body.querySelector("[data-testid='enemy-target-boss-linked']")).toBeTruthy()
+  expect(inlineTarget.textContent).toContain("跟随 Boss")
+  expect(inlineTarget.textContent).toContain("复写体·猎血清道夫")
+  expect(inlineTarget.textContent).toContain("476.4")
+  expect(inlineTarget.textContent).toContain("-20%")
+
+  // 无未保存修改时点击更换 Boss 直接发出 change-boss 事件
+  ;(document.body.querySelector("[data-testid='target-change-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(wrapper.emitted("change-boss")).toHaveLength(1)
+
+  // 有未保存修改时点击更换 Boss 先弹出确认条，避免静默丢草稿
+  ;(document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement).click()
+  await nextTick()
+  ;(document.body.querySelector("[data-testid='target-change-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelector("[data-testid='calc-confirm-change-boss']")).toBeTruthy()
+  expect(wrapper.emitted("change-boss")).toHaveLength(1)
+  ;(document.body.querySelector("[data-testid='calc-confirm-change-boss-yes']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(wrapper.emitted("change-boss")).toHaveLength(2)
+
+  // 点击改为自定义后草稿解除 Boss 联动，准确归位预设且绝不出现裸字符串 "boss" 或多余自定义防御输入框
+  ;(document.body.querySelector("[data-testid='target-detach-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  expect(document.body.querySelector("[data-testid='enemy-target-boss-linked']")).toBeNull()
+  expect(inlineTarget.textContent).not.toContain("跟随 Boss")
+  const presetSelectEl = document.body.querySelector("[data-testid='target-preset-select']") as HTMLElement
+  expect(presetSelectEl).toBeTruthy()
+  expect(presetSelectEl.textContent).toContain("476.4")
+  expect(presetSelectEl.textContent?.trim()).not.toBe("boss")
+  const presetSelectComp = wrapper.findAllComponents({ name: "Select" })
+    .find(select => select.attributes("data-testid") === "target-preset-select")!
+  expect(presetSelectComp.props("value")).toBe("taichu-nightmare")
+  expect(document.body.querySelector("[data-testid='target-defense-input']")).toBeNull()
+
+  const saveBtn = [...document.body.querySelectorAll("button")].find(btn => btn.textContent?.trim() === "保存配置") as HTMLButtonElement
+  saveBtn.click()
+  await flushPromises()
+  expect(saveHandler).toHaveBeenCalledTimes(1)
+  expect(saveHandler.mock.calls[0][0].detachBoss).toBe(true)
+  expect(saveHandler.mock.calls[0][0].targetConfig.presetId).toBe("taichu-nightmare")
+  expect(saveHandler.mock.calls[0][0].targetConfig.defense).toBe(476.4)
+  wrapper.unmount()
+})
+
+it("maps 952.8 Boss to normal-boss preset and non-preset Boss defense to custom without exposing raw 'boss'", async () => {
+  const normalWrapper = mountModal({
+    targetConfig: {
+      presetId: "boss",
+      defense: 952.8,
+      stunMultiplierPercent: 150,
+      resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 },
+    },
+    linkedBoss: {
+      id: "boss.normal_v3",
+      name: "常规危局 Boss",
+      defense: 952.8,
+      resistanceByElement: { physical: 0, fire: 0, ice: -20, electric: 0, ether: 0, wind: 0 },
+    },
+    damageElement: "ice",
+  })
+  await openModal(normalWrapper)
+  ;(document.body.querySelector("[data-testid='target-detach-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  const normalSelectEl = document.body.querySelector("[data-testid='target-preset-select']") as HTMLElement
+  expect(normalSelectEl.textContent).toContain("952.8")
+  expect(normalSelectEl.textContent?.trim()).not.toBe("boss")
+  const normalSelectComp = normalWrapper.findAllComponents({ name: "Select" })
+    .find(select => select.attributes("data-testid") === "target-preset-select")!
+  expect(normalSelectComp.props("value")).toBe("normal-boss")
+  expect(document.body.querySelector("[data-testid='target-defense-input']")).toBeNull()
+  normalWrapper.unmount()
+
+  const customDefWrapper = mountModal({
+    targetConfig: {
+      presetId: "boss",
+      defense: 720,
+      stunMultiplierPercent: 150,
+      resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    },
+    linkedBoss: {
+      id: "boss.special_720",
+      name: "特殊防御 Boss",
+      defense: 720,
+      resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    },
+    damageElement: "fire",
+  })
+  await openModal(customDefWrapper)
+  ;(document.body.querySelector("[data-testid='target-detach-boss']") as HTMLButtonElement).click()
+  await nextTick()
+  const customSelectEl = document.body.querySelector("[data-testid='target-preset-select']") as HTMLElement
+  expect(customSelectEl.textContent).toContain("自定义")
+  expect(customSelectEl.textContent?.trim()).not.toBe("boss")
+  const customSelectComp = customDefWrapper.findAllComponents({ name: "Select" })
+    .find(select => select.attributes("data-testid") === "target-preset-select")!
+  expect(customSelectComp.props("value")).toBe("custom")
+  const defInputWrap = document.body.querySelector("[data-testid='target-defense-input']") as HTMLElement
+  expect(defInputWrap).toBeTruthy()
+  const defNativeInput = (defInputWrap.tagName === "INPUT" ? defInputWrap : defInputWrap.querySelector("input")) as HTMLInputElement
+  expect(Number(defNativeInput.value)).toBe(720)
+  customDefWrapper.unmount()
+})
+
+it("supports arrow-key navigation across calculation target cards and dynamic anomaly subtitles", async () => {
+  const velina = (agentsData as any).agents.find((agent: any) => agent.id === "velina")
+  const velinaSkills = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "velina")
+  const wrapper = mountModal({
+    agent: velina,
+    skillCatalog: velinaSkills,
+    damageConfig: { ...clone(velina.defaultCalculationConfig), mode: "adminDefault" },
+  })
+  await openModal(wrapper)
+
+  const anomalyTab = document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement
+  expect(anomalyTab.textContent).toContain("异常伤害")
+  expect(anomalyTab.textContent).toContain("风化 / 异放")
+
+  const adminTab = document.body.querySelector('[data-testid="calc-mode-adminDefault"]') as HTMLButtonElement
+  adminTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+  await nextTick()
+  const singleTab = document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement
+  expect(singleTab.getAttribute("aria-selected")).toBe("true")
+  expect(singleTab.textContent).toContain("单个技能伤害")
+  wrapper.unmount()
+})
+
+describe("方案 X+ 自定义循环交互与约束", () => {
+  const sunbringer = (agentsData as any).agents.find((agent: any) => agent.id === "sunbringer")
+  const sunbringerSkills = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "sunbringer")
+
+  it("opens non-empty custom rotation full-width, keeps inline edits from stealing the right pane, and restores prior pane on Esc", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+    })
+    await openModal(wrapper)
+
+    // 1) 非空自定义循环默认全宽，不触发误报“有未保存修改”
+    expect(document.body.querySelector('[data-testid="custom-right-pane"]')).toBeNull()
+    expect(document.body.querySelector(".calculation-modal-footer")?.textContent).toContain("保存前不会改动当前方案")
+
+    // 2) 行内增减次数、切失衡不打开右侧面板
+    const plusBtn = document.body.querySelector('[aria-label="增加次数"]') as HTMLButtonElement
+    plusBtn.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-right-pane"]')).toBeNull()
+    expect((document.body.querySelector(".calc-step-input") as HTMLInputElement).value).toBe("2")
+
+    const stunBtn = document.body.querySelector('[data-testid="custom-event-stun-0"]') as HTMLButtonElement
+    expect(stunBtn.textContent?.trim()).toBe("失衡")
+    stunBtn.click()
+    await nextTick()
+    expect(stunBtn.textContent?.trim()).toBe("未失衡")
+    expect(document.body.querySelector('[data-testid="custom-right-pane"]')).toBeNull()
+
+    // 3) 点选事件名打开右侧编辑态，改锐化暴击模式后在行内显示真实非默认短标，按 Esc 返回全宽列表
+    await openCustomEventEditor(0)
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+    const critSelect = selectComponentWithOption(wrapper, "lacerationCrit")
+    expect(critSelect).toBeTruthy()
+    await critSelect!.vm.$emit("update:value", "lacerationCrit")
+    await nextTick()
+    expect(document.body.querySelector(".calc-row-crit-tag")?.textContent?.trim()).toBe("二次锐暴")
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-right-pane"]')).toBeNull()
+    expect(wrapper.emitted("update:show")).toBeUndefined()
+
+    // 4) 先开目录再点事件编辑，返回后恢复回目录态并保留筛选条件
+    ;(document.body.querySelector('[data-testid="custom-add-skill-btn"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-catalog-pane"]')).toBeTruthy()
+    const searchInput = document.body.querySelector('[data-testid="skill-catalog-search"] input') as HTMLInputElement
+    searchInput.value = "毁伤"
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }))
+    await nextTick()
+    await openCustomEventEditor(1)
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+    ;(document.body.querySelector('[data-testid="custom-edit-back-btn"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-catalog-pane"]')).toBeTruthy()
+    expect((document.body.querySelector('[data-testid="skill-catalog-search"] input') as HTMLInputElement).value).toBe("毁伤")
+  })
+
+  it("allows deleting the last event to an empty custom draft, auto-opens catalog, disables save, and adds directly by Chinese search", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "only-one",
+        events: [clone(sunbringer.defaultCalculationConfig.events[0])],
+      },
+    })
+    await openModal(wrapper)
+
+    await deleteCustomRow(0)
+    expect(document.body.querySelector('[data-testid="calc-empty-custom-state"]')).toBeTruthy()
+    expect(document.body.querySelector('[data-testid="custom-catalog-pane"]')).toBeTruthy()
+    const saveButton = Array.from(document.body.querySelectorAll("button"))
+      .find(button => button.textContent?.trim() === "保存配置") as HTMLButtonElement
+    expect(saveButton.disabled).toBe(true)
+
+    // 跨全部分类直接搜中文段名“毁伤”，绝不泄露英文 rowId
+    const searchInput = document.body.querySelector('[data-testid="skill-catalog-search"] input') as HTMLInputElement
+    searchInput.value = "毁伤"
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }))
+    await nextTick()
+    expect(document.body.textContent).not.toContain("maim")
+    expect(document.body.textContent).not.toContain("damage_1")
+
+    const pickBtn = document.body.querySelector('[data-testid^="skill-pick-"]') as HTMLButtonElement
+    expect(pickBtn).toBeTruthy()
+    pickBtn.click()
+    await nextTick()
+
+    expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(1)
+    expect(saveButton.disabled).toBe(false)
+    const saved = await saveModal(wrapper)
+    expect(saved.events).toHaveLength(1)
+    expect(saved.events[0].skillRef.rowId).toBe("maim")
+  })
+
+  it("advances insert-after anchor sequentially on consecutive catalog picks", async () => {
+    const events = clone(sunbringer.defaultCalculationConfig.events.slice(0, 2))
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: { mode: "custom", selectedEventId: events[0].id, events },
+    })
+    await openModal(wrapper)
+
+    ;(document.body.querySelector('[data-testid="custom-event-more-0"]') as HTMLButtonElement).click()
+    await nextTick()
+    ;(document.body.querySelector('[data-testid="custom-row-menu-insert-after"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-insert-anchor"]')?.textContent).toContain("#1")
+
+    const picks = Array.from(document.body.querySelectorAll('[data-testid^="skill-pick-"]')) as HTMLButtonElement[]
+    expect(picks.length).toBeGreaterThanOrEqual(2)
+    picks[0].click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-insert-anchor"]')?.textContent).toContain("#2")
+    picks[1].click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-insert-anchor"]')?.textContent).toContain("#3")
+
+    const saved = await saveModal(wrapper)
+    expect(saved.events).toHaveLength(4)
+    expect(saved.events[0].id).toBe(events[0].id)
+    expect(saved.events[3].id).toBe(events[1].id)
+  })
+
+  it("previews preset skill groups and inherits unanimous non-stunned state for Sunbringer's pre-stun combo", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: sunbringer.defaultCalculationConfig.events[0].id,
+        events: [clone(sunbringer.defaultCalculationConfig.events[0])],
+      },
+    })
+    await openModal(wrapper)
+
+    const presetBtn = document.body.querySelector('[data-testid="custom-add-preset-btn"]') as HTMLButtonElement
+    expect(presetBtn).toBeTruthy()
+    expect(presetBtn.textContent).toContain("预设组合 4")
+    presetBtn.click()
+    await nextTick()
+
+    const presetMenu = document.body.querySelector('[data-testid="custom-preset-menu"]') as HTMLElement
+    expect(presetMenu).toBeTruthy()
+    const preStunCard = Array.from(presetMenu.querySelectorAll(".calc-preset-card"))
+      .find(card => card.textContent?.includes("失衡前常规招式")) as HTMLElement
+    expect(preStunCard).toBeTruthy()
+    expect(preStunCard.textContent).toContain("13 项")
+    expect(preStunCard.textContent).toContain("非失衡")
+
+    // 展开预览子事件
+    const previewToggle = preStunCard.querySelector(".calc-preset-preview-btn") as HTMLButtonElement
+    previewToggle.click()
+    await nextTick()
+    expect(preStunCard.querySelectorAll(".calc-preset-detail-list li").length).toBe(13)
+
+    // 添加该预设组合，应继承组内一致的 stunned: false
+    const addPresetBtn = preStunCard.querySelector('[data-testid^="custom-preset-add-"]') as HTMLButtonElement
+    addPresetBtn.click()
+    await nextTick()
+
+    expect(document.body.querySelector('[data-testid="custom-event-stun-1"]')?.textContent?.trim()).toBe("未失衡")
+    const saved = await saveModal(wrapper)
+    expect(saved.events[1].kind).toBe("skillGroup")
+    expect(saved.events[1].stunned).toBe(false)
+  })
+
+  it("asks confirmation before switching an anomaly inside a multi-event custom rotation to Luminescence", async () => {
+    const wrapper = mountModal({
+      agent: dan,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "e-anom",
+        events: [
+          { id: "e-direct", kind: "direct", skillMultiplier: 100, count: 1, stunned: true },
+          { id: "e-anom", kind: "anomaly", settlementType: "attribute", anomalyEffect: "assault", count: 1, stunned: true },
+        ],
+      },
+    })
+    await openModal(wrapper)
+    await openCustomEventEditor(1)
+
+    const lumBtn = wrapper.findAllComponents({ name: "RadioButton" })
+      .find(button => button.props("value") === "luminescence")
+    expect(lumBtn).toBeTruthy()
+    await lumBtn!.vm.$emit("click")
+    await nextTick()
+
+    // 弹出确认条，未确认前不清空原多事件草稿
+    expect(document.body.querySelector('[data-testid="calc-confirm-switch-luminescence"]')).toBeTruthy()
+    expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(2)
+
+    // 确认后切换为单独耀变评分模型
+    ;(document.body.querySelector('[data-testid="calc-confirm-luminescence-yes"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(wrapper.findComponent(LuminescenceEventEditor).exists()).toBe(true)
+    const saved = await saveModal(wrapper)
+    expect(saved.events).toHaveLength(1)
+    expect(saved.events[0].settlementType).toBe("luminescence")
+  })
+
+  it("enforces strict layered Esc order: floating menu -> edit pane -> catalog pane -> modal close", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+    })
+    await openModal(wrapper)
+
+    // 先打开右侧目录，再打开编辑态，再打开行操作浮层菜单
+    ;(document.body.querySelector('[data-testid="custom-add-skill-btn"]') as HTMLButtonElement).click()
+    await nextTick()
+    await openCustomEventEditor(0)
+    ;(document.body.querySelector('[data-testid="custom-event-more-0"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="custom-row-more-menu"]')).toBeTruthy()
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+    // 第 1 次 Esc：仅关闭浮层菜单，保留编辑面板
+    const esc1 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc1)
+    await nextTick()
+    expect(esc1.defaultPrevented).toBe(true)
+    expect(document.body.querySelector('[data-testid="custom-row-more-menu"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+    // 第 2 次 Esc：关闭编辑面板并恢复回先前的招式目录面板
+    const esc2 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc2)
+    await nextTick()
+    expect(esc2.defaultPrevented).toBe(true)
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="custom-catalog-pane"]')).toBeTruthy()
+
+    // 第 3 次 Esc：非空循环下收起招式目录恢复全宽循环表
+    const esc3 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc3)
+    await nextTick()
+    expect(esc3.defaultPrevented).toBe(true)
+    expect(document.body.querySelector('[data-testid="custom-right-pane"]')).toBeNull()
+
+    // 第 4 次 Esc：浮层与侧栏均已关闭，不再拦截 Esc，交由外层弹窗关闭
+    const esc4 = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    document.dispatchEvent(esc4)
+    await nextTick()
+    expect(esc4.defaultPrevented).toBe(false)
+  })
+
+  it("retains drafts across all 4 calculation modes within one session and handles cancel/resume branches of all 3 confirmation banners", async () => {
+    const wrapper = mountModal({
+      agent: dan,
+      damageConfig: { ...clone(dan.defaultCalculationConfig), mode: "adminDefault" },
+      targetConfig: {
+        presetId: "taichu-nightmare",
+        defense: 476.4,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
+      },
+      linkedBoss: {
+        id: "boss.replica_v3_3",
+        name: "复写体·猎血清道夫",
+        period: "危局强袭战 · 3.3版本第2期",
+        icon: "",
+        defense: 476.4,
+        resistanceByElement: { physical: 20, fire: -20, ice: 0, electric: 0, ether: 0, wind: -20 },
+      },
+    })
+    await openModal(wrapper)
+
+    // 切到单技能模式修改次数为 4
+    ;(document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement).click()
+    await nextTick()
+    const singleCountInput = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "事件次数")!
+    await singleCountInput.vm.$emit("update:value", 4)
+    await nextTick()
+
+    // 切到异常模式修改触发次数为 3
+    ;(document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement).click()
+    await nextTick()
+    const procInput = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "异常触发次数")!
+    await procInput.vm.$emit("update:value", 3)
+    await nextTick()
+
+    // 切回单技能模式，先前草稿次数 4 应完整保留
+    ;(document.body.querySelector('[data-testid="calc-mode-single"]') as HTMLButtonElement).click()
+    await nextTick()
+    const restoredSingleCount = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "事件次数")!
+    expect(restoredSingleCount.props("value")).toBe(4)
+
+    // 横幅 1（changeBoss）：点击更换 Boss 触发确认，点「留在此处」关闭横幅且不发出 change-boss
+    ;(document.body.querySelector("[data-testid='target-change-boss']") as HTMLButtonElement).click()
+    await nextTick()
+    expect(document.body.querySelector("[data-testid='calc-confirm-change-boss']")).toBeTruthy()
+    const stayBtn = Array.from(document.body.querySelectorAll("[data-testid='calc-confirm-change-boss'] button"))
+      .find(btn => btn.textContent?.trim() === "留在此处") as HTMLButtonElement
+    stayBtn.click()
+    await nextTick()
+    expect(document.body.querySelector("[data-testid='calc-confirm-change-boss']")).toBeNull()
+    expect(wrapper.emitted("change-boss")).toBeUndefined()
+
+    // 切到自定义循环并添加 2 个事件，触发 switchLuminescence 确认条后点「取消」保留多事件
+    ;(document.body.querySelector('[data-testid="calc-mode-custom"]') as HTMLButtonElement).click()
+    await nextTick()
+    await clickHeaderAnomalyOption("attribute")
+    await openCustomEventEditor(1)
+    const lumBtn = wrapper.findAllComponents({ name: "RadioButton" })
+      .find(button => button.props("value") === "luminescence")!
+    await lumBtn.vm.$emit("click")
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="calc-confirm-switch-luminescence"]')).toBeTruthy()
+    const cancelLumBtn = Array.from(document.body.querySelectorAll('[data-testid="calc-confirm-switch-luminescence"] button'))
+      .find(btn => btn.textContent?.trim() === "取消") as HTMLButtonElement
+    cancelLumBtn.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="calc-confirm-switch-luminescence"]')).toBeNull()
+    expect(document.body.querySelectorAll(".calculation-event-list-item")).toHaveLength(2)
+
+    // 切回异常模式再确认先前触发次数 3 仍保留
+    ;(document.body.querySelector('[data-testid="calc-mode-anomaly"]') as HTMLButtonElement).click()
+    await nextTick()
+    const restoredProc = wrapper.findAllComponents(NInputNumber)
+      .find(input => input.attributes("aria-label") === "异常触发次数")!
+    expect(restoredProc.props("value")).toBe(3)
+  })
+
+  it("yields capture-phase Escape to an open Naive UI dropdown before closing the edit pane", async () => {
+    const wrapper = mountModal({
+      agent: sunbringer,
+      skillCatalog: sunbringerSkills,
+      damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+    })
+    await openModal(wrapper)
+    await openCustomEventEditor(0)
+    expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+    const fakeSelectMenu = document.createElement("div")
+    fakeSelectMenu.className = "n-base-select-menu n-select-menu"
+    document.body.appendChild(fakeSelectMenu)
+    try {
+      // 第一次按 Esc：内层 NSelect 下拉打开时直接放行，不关闭编辑面板
+      const firstEsc = new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true })
+      document.dispatchEvent(firstEsc)
+      await nextTick()
+      expect(firstEsc.defaultPrevented).toBe(false)
+      expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeTruthy()
+
+      // 内层下拉进入退场态（leave-active）或隐藏后，第二次按 Esc 正常关闭编辑面板
+      fakeSelectMenu.classList.add("fade-in-scale-up-transition-leave-active")
+      const secondEsc = new KeyboardEvent("keydown", { key: "Escape", cancelable: true, bubbles: true })
+      document.dispatchEvent(secondEsc)
+      await nextTick()
+      expect(secondEsc.defaultPrevented).toBe(true)
+      expect(document.body.querySelector('[data-testid="custom-edit-pane"]')).toBeNull()
+    } finally {
+      fakeSelectMenu.remove()
+    }
+  })
+
+  it("repositions open custom floating menus on scroll/resize, auto-closes when anchor scrolls away, and removes listeners", async () => {
+    const addSpy = vi.spyOn(window, "addEventListener")
+    const removeSpy = vi.spyOn(window, "removeEventListener")
+    try {
+      const wrapper = mountModal({
+        agent: sunbringer,
+        skillCatalog: sunbringerSkills,
+        damageConfig: { ...clone(sunbringer.defaultCalculationConfig), mode: "custom" },
+      })
+      await openModal(wrapper)
+
+      let anomalyRect = { top: 100, bottom: 130, left: 200, right: 280, width: 80, height: 30, x: 200, y: 100, toJSON: () => ({}) }
+      const anomalyBtn = document.body.querySelector('[data-testid="custom-add-anomaly-btn"]') as HTMLElement
+      vi.spyOn(anomalyBtn, "getBoundingClientRect").mockImplementation(() => anomalyRect as DOMRect)
+
+      anomalyBtn.click()
+      await nextTick()
+      const menu = document.body.querySelector('[data-testid="custom-anomaly-menu"]') as HTMLElement
+      expect(menu).toBeTruthy()
+      expect(menu.style.top).toBe("136px")
+      expect(addSpy.mock.calls.some(([type, , capture]) => type === "scroll" && capture === true)).toBe(true)
+      expect(addSpy.mock.calls.some(([type]) => type === "resize")).toBe(true)
+
+      // 锚点位移后触发 resize / scroll，菜单坐标实时同步
+      anomalyRect = { ...anomalyRect, top: 180, bottom: 210, left: 260, right: 340, x: 260, y: 180 }
+      window.dispatchEvent(new Event("resize"))
+      await nextTick()
+      expect(menu.style.top).toBe("216px")
+      expect(menu.style.left).toBe("260px")
+
+      // 菜单内部滚动不会误关菜单
+      menu.dispatchEvent(new Event("scroll", { bubbles: false }))
+      await nextTick()
+      expect(document.body.querySelector('[data-testid="custom-anomaly-menu"]')).toBeTruthy()
+
+      // 锚点滚出可视区后触发捕获期 scroll，自动关闭菜单并移除监听
+      anomalyRect = { ...anomalyRect, top: -50, bottom: -20, y: -50 }
+      window.dispatchEvent(new Event("scroll"))
+      await nextTick()
+      expect(document.body.querySelector('[data-testid="custom-anomaly-menu"]')).toBeNull()
+      expect(removeSpy.mock.calls.some(([type, , capture]) => type === "scroll" && capture === true)).toBe(true)
+      expect(removeSpy.mock.calls.some(([type]) => type === "resize")).toBe(true)
+
+      // 行操作 ⋯ 菜单同样支持锚点滚出自动关闭与卸载清理
+      const rowMoreBtn = document.body.querySelector('[data-testid="custom-event-more-0"]') as HTMLElement
+      let rowRect = { top: 220, bottom: 244, left: 500, right: 524, width: 24, height: 24, x: 500, y: 220, toJSON: () => ({}) }
+      vi.spyOn(rowMoreBtn, "getBoundingClientRect").mockImplementation(() => rowRect as DOMRect)
+      rowMoreBtn.click()
+      await nextTick()
+      const rowMenu = document.body.querySelector('[data-testid="custom-row-more-menu"]') as HTMLElement
+      expect(rowMenu).toBeTruthy()
+      expect(rowMenu.style.top).toBe("250px")
+
+      rowRect = { ...rowRect, top: 260, bottom: 284, y: 260 }
+      window.dispatchEvent(new Event("scroll"))
+      await nextTick()
+      expect(rowMenu.style.top).toBe("290px")
+
+      wrapper.unmount()
+      expect(removeSpy.mock.calls.filter(([type, , capture]) => type === "scroll" && capture === true).length).toBeGreaterThanOrEqual(2)
+    } finally {
+      addSpy.mockRestore()
+      removeSpy.mockRestore()
+    }
+  })
 })

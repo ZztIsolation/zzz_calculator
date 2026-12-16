@@ -5,6 +5,49 @@ import {
 import { readSafeJson } from "@runtime/storage-guard.js"
 
 export const WEBAPP_BUILD_STORAGE_KEY = "zzz-calculator.webapp.build.v1"
+export const APPLIED_DEFAULT_AGENT_STORAGE_KEY = "zzz-calculator.webapp.defaultAgentApplied.v1"
+
+export function readAppliedDefaultAgents(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const byOwner = parsed.byOwner && typeof parsed.byOwner === "object" && !Array.isArray(parsed.byOwner)
+      ? parsed.byOwner
+      : {}
+    return Object.fromEntries(
+      Object.entries(byOwner)
+        .map(([ownerId, agentId]) => [String(ownerId), String(agentId ?? "").trim()])
+        .filter(([ownerId, agentId]) => ownerId && agentId),
+    )
+  } catch {
+    return {}
+  }
+}
+
+export function writeAppliedDefaultAgents(byOwner: Record<string, string>): void {
+  try {
+    if (!Object.keys(byOwner).length) {
+      localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      byOwner,
+    }))
+  } catch {
+    // Discard best-effort UI preference write errors without interrupting builds.
+  }
+}
+
+export function clearAppliedDefaultAgentForOwner(ownerId: string): void {
+  if (!ownerId) return
+  const byOwner = readAppliedDefaultAgents()
+  if (!Object.prototype.hasOwnProperty.call(byOwner, ownerId)) return
+  delete byOwner[ownerId]
+  writeAppliedDefaultAgents(byOwner)
+}
 
 function readJson(key: string): any {
   return readSafeJson(key, null)

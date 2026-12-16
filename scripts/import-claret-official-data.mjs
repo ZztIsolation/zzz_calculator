@@ -279,7 +279,7 @@ function claretAgent(page) {
         attackTypes: ["slash", "blunt"],
         faction: "flint_workshop",
         images: {
-            portrait: "/assets/agents/claret.png",
+            portrait: "/assets/agents/claret-07b256f8.png",
             source: pageSourceUrl(page.id),
         },
         level60: {

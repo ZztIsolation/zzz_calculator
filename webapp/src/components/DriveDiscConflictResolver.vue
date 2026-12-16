@@ -408,25 +408,27 @@ function detailsId(conflictIndex: number, candidateIndex: number | "imported" | 
   gap: 9px;
   min-width: 0;
   padding: 10px;
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-radio-card-border);
   border-radius: var(--app-radius-sm);
-  background: var(--app-panel);
+  background: var(--app-radio-card-bg);
+  box-shadow: var(--app-radio-card-shadow);
   cursor: pointer;
-  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease;
 }
 
 .drive-disc-conflict-option:hover {
-  border-color: var(--app-border-strong);
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
 }
 
 .drive-disc-conflict-option:focus-within,
 .drive-disc-conflict-option.selected {
   border-color: var(--app-blue);
-  box-shadow: inset 0 0 0 1px var(--app-blue);
+  box-shadow: var(--app-radio-card-active-shadow);
 }
 
 .drive-disc-conflict-option.selected {
-  background: var(--app-blue-soft);
+  background: var(--app-radio-card-active-bg);
 }
 
 .drive-disc-conflict-option input {
@@ -446,7 +448,6 @@ function detailsId(conflictIndex: number, candidateIndex: number | "imported" | 
 
 .drive-disc-conflict-add {
   align-items: center;
-  background: var(--app-panel-muted);
 }
 
 .drive-disc-conflict-add-copy {

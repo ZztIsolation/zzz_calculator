@@ -171,7 +171,7 @@ const skillEvents = move.rows.filter(row => /^hit_[1-4]$/.test(row.id)).map(row 
 const generatedEvent = { ...skillEvents[0], id: "total", skillRef: { ...skillEvents[0].skillRef, rowId: GENERATED_HIT_TOTAL_ROW_ID } }
 const sigridInput = input("sigrid", [generatedEvent], ["agent:sigrid.cinema.2", ids.imbued])
 approx(total(calculateInCombatPanel(catalog, sigridInput)),
-    total(calculateInCombatPanel(catalog, { ...sigridInput, damage: { events: skillEvents } })), "Generated sum")
+    total(calculateInCombatPanel(catalog, { ...sigridInput, damage: { ...sigridInput.damage, events: skillEvents } })), "Generated sum")
 parity(sigridInput)
 
 // Mixed direct/anomaly optimization: compare every returned result with exhaustive search and full calculation.

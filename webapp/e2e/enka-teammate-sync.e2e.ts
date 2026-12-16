@@ -67,7 +67,6 @@ async function seed(page: Page, origin: 'adminDefault' | 'legacyUser' = 'adminDe
 
 async function openPicker(page: Page) {
   await page.getByTestId('open-buff-picker').click()
-  await page.locator('.n-tabs-tab').filter({ hasText: /^队友 Buff(?: \(\d+\))?$/ }).click()
   await expect(page.locator(`[data-buff-id="${special}"]`)).toBeVisible()
 }
 
@@ -137,9 +136,17 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
   await page.reload()
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
   await openPicker(page)
-  await page.getByRole('button', { name: '重置为导入配置' }).click()
+  const resyncBtn = page.getByRole('button', { name: '重置为导入配置' })
+  if (!(await resyncBtn.isVisible())) {
+    await page.getByTestId('team-more-trigger-0').click()
+  }
+  await resyncBtn.click()
   await expect(page.getByTestId('buff-picker-resync-notice')).toContainText('已重置为导入配置')
-  await expect(page.getByRole('button', { name: '重置为导入配置' })).toBeDisabled()
+  if (!(await resyncBtn.isVisible())) {
+    await page.getByTestId('team-more-trigger-0').click()
+  }
+  await expect(resyncBtn).toBeDisabled()
+  await page.keyboard.press('Escape')
   await expect(page.locator(`[data-buff-id="${core}"]`)).toHaveClass(/is-selected/)
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -148,7 +155,10 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
 
   await openPicker(page)
   await expect(page.locator(`[data-buff-id="${core}"]`)).not.toHaveClass(/is-selected/)
-  await page.getByRole('button', { name: '重置为导入配置' }).click()
+  if (!(await resyncBtn.isVisible())) {
+    await page.getByTestId('team-more-trigger-0').click()
+  }
+  await resyncBtn.click()
   await expect(page.getByTestId('buff-picker-resync-notice')).toContainText('已重置为导入配置')
   await page.getByRole('button', { name: '应用选择', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()

@@ -169,7 +169,7 @@ async function importFiveAgents(page: Page) {
   await page.getByLabel("游戏 UID").fill(uid)
   await page.getByRole("button", { name: "读取展柜" }).click()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(5)
-  await page.getByRole("button", { name: "预览更改（5 个角色）" }).click()
+  await page.getByRole("button", { name: "预览并导入所选角色" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "确认导入" }).click()
   await expect(page.locator(".n-message").filter({ hasText: "已导入 5 个角色，库存与配置已同步。" })).toBeVisible()
 }
@@ -179,20 +179,30 @@ async function directImportFiveAgents(page: Page) {
   await page.getByLabel("游戏 UID").fill(uid)
   await page.getByRole("button", { name: "读取展柜" }).click()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(5)
-  await expect(page.getByText("输入游戏 UID，读取公开展柜中的角色、音擎和驱动盘")).toBeVisible()
-  const directButton = page.getByRole("button", { name: "确认导入", exact: true }).first()
+  await expect(page.getByText("输入游戏 UID 读取公开展柜中的角色、音擎与驱动盘")).toBeVisible()
+  const directButton = page.getByRole("button", { name: "直接导入", exact: true }).first()
   await expect(directButton).toBeVisible()
   await directButton.click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.locator(".n-message").filter({ hasText: "已导入 5 个角色，库存与配置已同步。" })).toBeVisible()
 }
 
-test("disabled import route redirects home with a visible notice", async ({ page }) => {
+async function confirmUndoShowcaseImport(page: Page) {
+  await page.getByRole("button", { name: "撤销展柜导入", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "确认撤销", exact: true }).click()
+}
+
+test("disabled Enka showcase flag keeps /import reachable for offline account file sync", async ({ page }) => {
   await mockAppConfig(page, false)
   await page.goto("/import")
-  await expect(page).toHaveURL(/\/?\?notice=enka-import-disabled$/)
-  await expect(page.getByRole("alert")).toContainText("展柜数据导入当前未启用")
-  await expect(page.getByRole("link", { name: "导入" })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/import$/)
+  await expect(page.locator(".nav").getByRole("link", { name: "展柜", exact: true })).toBeVisible()
+  await expect(page.locator(".nav").getByRole("link", { name: "导入", exact: true })).toHaveCount(0)
+  await expect(page.getByTestId("enka-disabled-notice")).toContainText("当前站点未开启在线展柜读取")
+  await expect(page.getByLabel("游戏 UID")).toHaveCount(0)
+  await expect(page.locator('[data-layout-surface="account-snapshot-import"]')).toBeVisible()
 })
 
 test("direct confirmation imports without preview and remains idempotent", async ({ page }) => {
@@ -201,8 +211,8 @@ test("direct confirmation imports without preview and remains idempotent", async
   await mockShowcase(page)
 
   await directImportFiveAgents(page)
-  await expect(page.getByRole("heading", { name: "已导入角色（5）" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "本次读取角色（5）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /已同步 5 名角色/ })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "本次读取角色（已选 5 / 5）" })).toBeVisible()
   const first = await readInventoryStore(page)
   expect(first.driveDiscs).toHaveLength(1)
   expect(first.driveDiscLoadouts.find((loadout: any) => loadout.id === showcaseLoadoutId)?.name).toBe(showcaseLoadoutName)
@@ -211,14 +221,14 @@ test("direct confirmation imports without preview and remains idempotent", async
 
   await page.getByRole("button", { name: "读取展柜" }).click()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(5)
-  await page.getByRole("button", { name: "确认导入", exact: true }).first().click()
+  await page.getByRole("button", { name: "直接导入", exact: true }).first().click()
   await expect(page.getByRole("alert").filter({ hasText: "当前选择已经是最新数据。" })).toBeVisible()
   const second = await readInventoryStore(page)
   expect(second.driveDiscs).toHaveLength(first.driveDiscs.length)
   expect(second.driveDiscLoadouts).toHaveLength(first.driveDiscLoadouts.length)
   expect(second.enkaImportState.byOwner.default.undoJournal).toEqual(firstUndoJournal)
 
-  await page.getByRole("button", { name: "撤销上次导入" }).click()
+  await confirmUndoShowcaseImport(page)
   await expect(page.getByRole("alert").filter({ hasText: "最近一次展柜数据导入已撤销。" })).toBeVisible()
   const undone = await readInventoryStore(page)
   expect(undone.driveDiscs).toHaveLength(0)
@@ -237,24 +247,25 @@ test("multiple showcase imports accumulate history across reload and undo only t
   await mockAppConfig(page, true)
   await mockShowcase(page)
   await directImportFiveAgents(page)
-  await expect(page.getByRole("heading", { name: "已导入角色（5）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /已同步 5 名角色/ })).toBeVisible()
 
   await page.unroute("**/api/enka/zzz/**")
   await mockShowcaseAgents(page, additionalAgents)
   await page.getByRole("button", { name: "读取展柜" }).click()
-  await expect(page.getByRole("heading", { name: "本次读取角色（4）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "本次读取角色（已选 4 / 4）" })).toBeVisible()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(4)
-  await page.getByRole("button", { name: "确认导入", exact: true }).first().click()
+  await page.getByRole("button", { name: "直接导入", exact: true }).first().click()
   await expect(page.locator(".n-message").filter({ hasText: "已导入 4 个角色，库存与配置已同步。" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "已导入角色（9）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /已同步 9 名角色/ })).toBeVisible()
 
   let inventory = await readInventoryStore(page)
   expect(Object.keys(inventory.enkaImportState.byOwner.default.history.byAgent)).toHaveLength(9)
   await page.reload()
-  await expect(page.getByRole("heading", { name: "已导入角色（9）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /已同步 9 名角色/ })).toBeVisible()
   await expect(page.getByRole("heading", { name: /本次读取角色/ })).toHaveCount(0)
+  await page.getByTestId("synced-agents-toggle").click()
   for (const agent of [...agents, ...additionalAgents]) {
-    await expect(page.locator(".imported-agent-list").getByText(agent.agentName, { exact: true })).toBeVisible()
+    await expect(page.getByTestId("synced-agents-list").getByText(agent.agentName, { exact: true })).toBeVisible()
   }
 
   for (const width of [320, 360, 1440]) {
@@ -263,8 +274,8 @@ test("multiple showcase imports accumulate history across reload and undo only t
     await page.screenshot({ path: `../output/playwright/enka-import-history-${width}.png`, fullPage: true })
   }
 
-  await page.getByRole("button", { name: "撤销上次导入" }).click()
-  await expect(page.getByRole("heading", { name: "已导入角色（5）" })).toBeVisible()
+  await confirmUndoShowcaseImport(page)
+  await expect(page.getByRole("heading", { name: /已同步 5 名角色/ })).toBeVisible()
   inventory = await readInventoryStore(page)
   expect(Object.keys(inventory.enkaImportState.byOwner.default.history.byAgent)).toHaveLength(5)
   for (const agent of additionalAgents) {
@@ -284,8 +295,8 @@ test("changing the UID invalidates the loaded showcase before either import path
 
   await expect(page.getByRole("alert").filter({ hasText: "UID 已变化，请重新读取展柜。" })).toBeVisible()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "确认导入", exact: true })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: /预览更改/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "直接导入", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "预览并导入所选角色" })).toHaveCount(0)
 })
 
 test("five-agent import requires preview, persists both configs, and can undo", async ({ page }) => {
@@ -338,9 +349,9 @@ test("five-agent import requires preview, persists both configs, and can undo", 
   await writeInventoryStore(page, initialStore)
   await page.goto("/import")
   await expect(page.getByRole("heading", { name: "展柜数据导入" })).toBeVisible()
-  await expect(page.locator(".account-chip")).toHaveText("账号 / myself")
-  await expect(page.locator(".page-header").getByText("当前账号：myself", { exact: false })).toBeVisible()
-  await expect(page.locator(".page-header")).not.toContainText("account-")
+  await expect(page.locator(".account-chip")).toContainText("账号 / myself")
+  await expect(page.locator(".import-page-head").getByText("当前账号：myself", { exact: false })).toBeVisible()
+  await expect(page.locator(".import-page-head")).not.toContainText("account-")
   const previousMiyabiConfig = {
     agentLevel: 40,
     discMode: "manual",
@@ -366,10 +377,10 @@ test("five-agent import requires preview, persists both configs, and can undo", 
   await page.getByLabel("游戏 UID").fill(uid)
   await page.getByRole("button", { name: "读取展柜" }).click()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(5)
-  await expect(page.getByRole("heading", { name: "本次读取角色（5）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "本次读取角色（已选 5 / 5）" })).toBeVisible()
   await expect(page.getByRole("alert").filter({ hasText: "有 1 个角色暂未收录，已跳过。" })).toBeVisible()
-  await expect(page.locator('section[aria-labelledby="showcase-title"]')).not.toContainText("未收录角色")
-  await expect(page.getByRole("button", { name: "预览更改（5 个角色）" })).toBeVisible()
+  await expect(page.locator('[aria-labelledby="showcase-title"]')).not.toContainText("未收录角色")
+  await expect(page.getByRole("button", { name: "预览并导入所选角色" })).toBeVisible()
 
   for (const width of [320, 360, 1440]) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 })
@@ -378,7 +389,7 @@ test("five-agent import requires preview, persists both configs, and can undo", 
   }
 
   await page.setViewportSize({ width: 320, height: 844 })
-  await page.getByRole("button", { name: "预览更改（5 个角色）" }).click()
+  await page.getByRole("button", { name: "预览并导入所选角色" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText(`UID ${uid} / 5 个角色`)
   await expect(dialog.locator("details.preview-agent")).toHaveCount(5)
@@ -423,11 +434,12 @@ test("five-agent import requires preview, persists both configs, and can undo", 
   expect(inventory.driveDiscLoadouts.find((loadout: any) => loadout.id === showcaseLoadoutId)?.name).toBe(showcaseLoadoutName)
 
   await page.reload()
-  await expect(page.getByRole("heading", { name: "已导入角色（5）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /已同步 5 名角色/ })).toBeVisible()
   await expect(page.getByRole("heading", { name: /本次读取角色/ })).toHaveCount(0)
-  for (const agent of agents) await expect(page.locator(".imported-agent-list").getByText(agent.agentName, { exact: true })).toBeVisible()
+  await page.getByTestId("synced-agents-toggle").click()
+  for (const agent of agents) await expect(page.getByTestId("synced-agents-list").getByText(agent.agentName, { exact: true })).toBeVisible()
 
-  await page.getByRole("button", { name: "撤销上次导入" }).click()
+  await confirmUndoShowcaseImport(page)
   const undoFeedback = page.locator(".n-message").filter({ hasText: "最近一次展柜数据导入已撤销。" })
   await expect(undoFeedback).toBeVisible()
   await expect(undoFeedback).toContainText("最近一次展柜数据导入已撤销。")
@@ -454,6 +466,7 @@ test("five-agent import requires preview, persists both configs, and can undo", 
   await importFiveAgents(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/discs")
+  await page.getByRole("radio", { name: /套装预设/ }).click()
   await expect(page.getByText(showcaseLoadoutName, { exact: true })).toBeVisible()
   await expect(page.getByText(miyabiHistoryLoadoutName, { exact: true })).toBeVisible()
   await expect(page.getByText(ariaHistoryLoadoutName, { exact: true })).toBeVisible()
@@ -471,7 +484,7 @@ test("five-agent import requires preview, persists both configs, and can undo", 
 
   await page.goto("/")
   await page.locator(".drive-disc-source-options").getByRole("radio", { name: "已有套装", exact: true }).click()
-  const loadoutSelect = page.locator(".drive-disc-mode-control .n-select")
+  const loadoutSelect = page.locator('[data-testid="disc-mode-control-slot"] .n-select')
   await loadoutSelect.click()
   const openLoadoutOptions = page.locator(".n-base-select-option")
   await expect(openLoadoutOptions.filter({ hasText: showcaseLoadoutName })).toBeVisible()
@@ -480,10 +493,10 @@ test("five-agent import requires preview, persists both configs, and can undo", 
 
   await page.keyboard.press("Escape")
   const agentSelect = page.locator(".agent-select")
-  await agentSelect.locator(".n-base-selection").click()
-  await agentSelect.locator("input").fill("爱芮")
-  await agentSelect.locator("input").press("ArrowDown")
-  await agentSelect.locator("input").press("Enter")
+  await agentSelect.getByTestId("agent-select-trigger").click()
+  const searchInput = page.locator('[data-testid="agent-picker-search"] input')
+  await searchInput.fill("爱芮")
+  await searchInput.press("Enter")
   await expect(page.locator(".agent-select-display .agent-select-name")).toHaveText("爱芮")
   await page.locator(".drive-disc-source-options").getByRole("radio", { name: "已有套装", exact: true }).click()
   await expect(page.locator(".loadout-agent-mismatch-alert")).toContainText("当前保存的套装不属于该角色")
@@ -582,7 +595,7 @@ test("safe UID rebind detaches shared sources, removes old-only data, and undoes
   await page.getByLabel("游戏 UID").fill(uid)
   await page.getByRole("button", { name: "读取展柜" }).click()
   await expect(page.getByLabel(/^选择导入 /)).toHaveCount(5)
-  await page.getByRole("button", { name: "确认导入", exact: true }).first().click()
+  await page.getByRole("button", { name: "直接导入", exact: true }).first().click()
   await expect(page.locator(".n-message").filter({ hasText: "已导入 5 个角色" })).toBeVisible()
 
   let inventory = await readInventoryStore(page)
@@ -625,7 +638,7 @@ test("safe UID rebind detaches shared sources, removes old-only data, and undoes
   await page.getByRole("button", { name: "更换 UID" }).click()
   await page.getByLabel("游戏 UID").fill(replacementUid)
   await page.getByRole("button", { name: "读取新展柜" }).click()
-  await expect(page.getByRole("heading", { name: "本次读取角色（1）" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "本次读取角色（已选 1 / 1）" })).toBeVisible()
   const beforeBlockedPreview = await readInventoryStore(page)
   await page.getByRole("button", { name: "预览并更换 UID" }).click()
   let dialog = page.getByRole("dialog")
@@ -702,9 +715,9 @@ test("safe UID rebind detaches shared sources, removes old-only data, and undoes
   expect(inventory.driveDiscLoadouts.some((loadout: any) => loadout.id === showcaseLoadoutId)).toBe(false)
 
   await page.reload()
-  await expect(page.locator(".page-header")).toContainText(`已绑定 UID ${replacementUid}`)
-  await expect(page.getByRole("heading", { name: "已导入角色（1）" })).toBeVisible()
-  await page.getByRole("button", { name: "撤销上次导入" }).click()
+  await expect(page.locator(".import-page-head")).toContainText(`已绑定 UID ${replacementUid}`)
+  await expect(page.getByRole("heading", { name: /已同步 1 名角色/ })).toBeVisible()
+  await confirmUndoShowcaseImport(page)
   await expect(page.locator(".n-message").filter({ hasText: "最近一次展柜数据导入已撤销" })).toBeVisible()
   inventory = await readInventoryStore(page)
   expect(inventory.enkaImportState.byOwner.default.binding.uid).toBe(uid)

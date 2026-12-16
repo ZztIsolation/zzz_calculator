@@ -7,10 +7,10 @@ test("four anomaly engines expose exact ranks, shared stacks and persisted runti
   page.on("pageerror", error => errors.push(error.message))
   await page.goto("/")
   const agent = page.locator(".agent-select")
-  await agent.locator(".n-base-selection").click()
-  await agent.locator("input").fill("爱芮")
-  await agent.locator("input").press("ArrowDown")
-  await agent.locator("input").press("Enter")
+  await agent.getByTestId("agent-select-trigger").click()
+  const searchInput = page.locator('[data-testid="agent-picker-search"] input')
+  await searchInput.fill("爱芮")
+  await searchInput.press("Enter")
 
   for (const [id, name, maxStacks] of [
     ["zzz_wiki_1964", "朔月裁霜", 2],
@@ -19,9 +19,10 @@ test("four anomaly engines expose exact ranks, shared stacks and persisted runti
     ["zzz_wiki_154", "雨林饕客", 10],
   ] as const) {
     const selector = page.locator(".workbench-w-engine-section .w-engine-select")
-    await selector.locator(".n-base-selection").click()
-    await selector.locator("input").fill(name)
-    await page.getByText(new RegExp(`异常 / ${name} /`)).click()
+    await selector.getByTestId("w-engine-select-trigger").click()
+    const engineSearch = page.getByTestId("w-engine-picker-search")
+    await engineSearch.fill(name)
+    await page.locator(`.w-engine-select-menu [data-engine-id="${id}"]`).click()
     await expect(selector).toContainText(name)
     await expect(selector.locator("img")).toBeVisible()
     await expect.poll(() => selector.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
@@ -29,8 +30,7 @@ test("four anomaly engines expose exact ranks, shared stacks and persisted runti
     const rank = page.locator(".workbench-w-engine-section .n-select")
     await rank.click()
     await page.locator(".n-base-select-option").last().click()
-    await page.getByTestId("open-buff-picker").click()
-    await page.locator(".n-tabs-tab").filter({ hasText: "自身音擎 Buff" }).click()
+    await page.getByTestId("open-character-config").click()
     const card = page.locator(`[data-buff-id="wEngine:${id}.self"]`)
     await expect(card).toBeVisible()
     await expect(card.locator('input[type="range"]')).toHaveCount(maxStacks ? 1 : 0)
@@ -63,8 +63,7 @@ test("four anomaly engines expose exact ranks, shared stacks and persisted runti
     }, { id, maxStacks, expectedStacks })).toBe(true)
     await page.reload()
     await expect(selector).toContainText(name)
-    await page.getByTestId("open-buff-picker").click()
-    await page.locator(".n-tabs-tab").filter({ hasText: "自身音擎 Buff" }).click()
+    await page.getByTestId("open-character-config").click()
     if (maxStacks) await expect(card.getByRole("slider")).toHaveValue(String(expectedStacks))
     await page.getByRole("button", { name: "取消", exact: true }).click()
   }

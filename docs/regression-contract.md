@@ -35,7 +35,8 @@
 - 工作台自定义 Buff 只允许新建面向用户的精简白名单：六属性伤害加成必须分别保留；六属性版贯穿增伤、属性暴击伤害、属性无视防御、属性减抗和属性抗性无视不得出现在候选项中；“异常掌控超过 140 时每点转异常精通”和“初始异常掌控超过 100 时每点转异常暴击率”不得向用户开放（后者在维护端也只能用于“异常目标 + 异放”）。维护端必须继续提供全部明确属性字段和阈值类型，计算核心及存量自定义 Buff 不得因用户白名单收窄而丢失兼容。
 - 队友配置优先级为“用户手动修改 > 最新完整导入资料（当前 UID 的 Enka 与当前账号的抓包/账号快照按 `lastImportedAt` 合并，完整记录优先于回填 `partial`） > 管理员默认”：首次从管理员默认接入导入资料时不得把默认未选 Buff 记录成用户覆盖；用户在导入前后修改的队友、影画、Buff、运行时输入和装备关联在普通刷新中必须保留；没有来源标记的旧队伍按用户配置迁移；只有明确重新同步才清除对应用户覆盖。账号快照/抓包记录按 `ownerId` 生效，不要求绑定 Enka UID；Enka 记录仍严格校验当前绑定 UID，切换 UID 必须使旧 Enka 历史失效。来源标签按实际来源区分“抓包导入 / 快照导入 / Enka 导入”。验证见[队友同步](../webapp/src/utils/enkaTeammates.test.ts)与[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
 - 队友音擎 Buff：每个已勾选项独立选择合法范围内的精修等级，新勾选和缺失默认精 1，取消勾选和批量移除同时清理等级引用与 runtime。等级以 `{ id: "wEngine:<engineId>.team", sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel }` 轻量引用保存在 `combat.addedBuffs`，同时保留 active ID 与引用，合法的旧 `addedBuffs`-only 引用恢复为启用；构建输入投影为 `combatBuffs.wEngineTeamModificationLevels[buffId]`；“自定义 N 条”只统计 `sourceKind === "custom"`。
-- 事件管理：目标事件列表完整换行展示可读摘要，列表与详情显示当前倍率并实时更新；角色当前普通技能等级覆盖存量事件的等级快照，核心技等级覆盖核心技事件快照；最大化单技能、贯穿或异常伤害时不得从左侧新增、复制或删除事件。管理员默认事件详情以正常文本色展示中文静态值（含只读“是否失衡”），不得用低对比度禁用控件；非管理员计算方式允许逐事件切换。
+- 配置技能循环与目标：角色当前普通技能等级覆盖存量事件的等级快照，核心技等级覆盖核心技事件快照；单个技能伤害、贯穿伤害或异常伤害模式下不得从事件列表新增、复制或删除事件。默认方案只读行以正常文本色展示中文静态值（含只读失衡状态），不得用低对比度禁用控件伪装只读；自定义循环允许逐事件切换失衡、次数与暴击模式，保存前必须等待本地持久化完成。
+- 怪物防御与 Boss 目标联动：默认目标预设与 Boss 目录 `target.defense` 支持大于等于 `0` 且最多保留 `1` 位小数（常规 Lv70 口径：正常 Boss `952.8`、低防怪 `476.4`、高防怪 `1588`）。工作台启用 Boss 敌情 Buff 时，由 `effectiveTargetConfig` 自动派生采用该 Boss 的防御与六属性抗性而不覆盖底层自定义 `targetConfig`（取消 Boss 选择即恢复原自定义值）；显式切换为自定义目标时，必须复制当前有效防御与六属性抗性并同步移除该 Boss 敌情 Buff 及其运行时参数，防止残留隐藏敌情效果。
 - 角色、音擎和 Buff 来源已有图片时显示真实资源；所有 catalog `/assets/...` 引用必须在构建时验证存在。
 
 ## 目录与维护
@@ -61,7 +62,7 @@
 - 不得显示或新建旧“适用范围”、伤害类型、伤害属性或技能限定筛选；新保存的规则不含 `appliesTo`（技能范围用 `target.kind: "skill"`，异常范围用 `target.kind: "anomaly"`，属性限制用明确的属性类型，多属性效果拆成共享层数的多条规则）。运行时继续计算旧 `appliesTo` 浏览器状态；可无损转换的筛选在保存前迁移，`damageKinds`、`anomalyEffects` 等无法无损转换的筛选保留读取兼容但阻止落盘并提示重选。
 - 驱动盘 2 件套：普通面板型固定按局外面板效果校验，仅 `target.kind: "skill"` 的定向规则按局内事件增幅校验，凑齐后自动注入、不需活动 Buff ID；2 件套的非技能目标不得借伪造 `scope: "inCombat"` 写入事件规则。4 件套的 `selfBuff`/`teamBuff` 固定按局内 Buff 校验，无显式范围时必须允许技能增幅、事件增幅和 Buff 修饰器；清洗后的驱动盘数据省略 `scope` 与 `appliesToOutOfCombatPanel`。
 - 效果规则可独立保存条件、持续时间、冷却时间、覆盖率、层数、`requirement.specialty` 和 `requirement.attribute`；时间字段不得自动推算覆盖率，缺失按 100%；团队效果的 `exclusiveGroup` 保证同组只结算一次，当前装备者的原始朋克效果优先于外部队友副本，忽略明细说明同名去重原因。
-- 覆盖率只能配置在单条 `effects[]` 规则上：维护页逐规则开启并以 0%–100% 维护 `default`，首页和优化器用 0–1 小数，存储 0–1，`min/max/step` 固定 `0/1/0.1`；未开启的规则按 100% 计算并忽略运行时注入；旧父级 catalog/runtime 覆盖率读取兼容并迁移到各子规则，新保存不再写父级字段。
+- 覆盖率只能配置在单条 `effects[]` 规则上：维护页逐规则开启并以 0%–100% 维护 `default`，运行时与持久化存储保持 0–1 小数（`min/max/step` 缺省 `0/1/0.1`），工作台全部 Buff 作用域（角色/音擎、队友/共享装备、场地/Boss）及优化器 4 件套触发规则界面统一按 0%–100% 转换展示；未开启的规则按 100% 计算并忽略运行时注入；旧父级 catalog/runtime 覆盖率读取兼容并迁移到各子规则，新保存不再写父级字段。
 - 定向 `dmgBonus` 的维护文案为“技能目标伤害加成%”，`skillMultiplierBonus` 为“技能倍率加算%”，各界面不得混用。
 - 技能组的 `defaultCount/minCount/step` 由系统固定为 `1/0/1`，技能组不保存也不执行最大次数；`eventCountRange.max` 只用于单条倍率行的真实机制上限，聚合后的次数不得重复套用单组上限（算例见[11号](characters/soldier_11.md)）。共享层数组通过中文显示名选择或新建，复制时重建组标识并保持范围内共享关系。
 - 音擎 `effect.description.zhCN` 是纯展示文案：数值按精炼 1→5 用 `/` 枚举全部五档并与 `modificationValues` 一一对应（百分比逐档带 `%`，点数类整组只写一次单位）；禁止 `25%-35%` 这类区间写法；固定阈值（如“暴击率超过100%”）不属于精炼档位。图片来源与 `sources[]` 分开编辑，多条来源增删和往返不得相互覆盖；音擎与驱动盘效果可维护现有条件、持续时间、分段文案、覆盖率和 Buff 修饰器。
@@ -69,9 +70,9 @@
 
 **队友 Buff**
 
-- 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队友 Buff 页签用两个不可重复的槽位，按特性分组选择并保留搜索，批量添加/移除只作用于当前可见 Buff；新选队友默认勾选普通 Buff 与潜能 Buff（默认最高潜能等级，用户可手动取消或调档），影画选择累积切换对应影画 Buff；无有效导入资料时不显示来源标签。
+- 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队伍配置用两个不可重复的槽位，按特性筛选并保留中英文及拼音搜索；常规增益之后按等级直接列出全部可见影画增益并允许逐条勾选，新选队友默认勾选普通 Buff 与潜能 Buff（默认最高潜能等级，用户可手动取消或调档），切换影画档位累积切换对应影画 Buff；无有效导入资料时不显示来源标签。
 - 程序联动不新增 `enabled:*` 手动键，用户直接编辑槽位、影画、Buff 开关或参数才记录 `manualKeys`，显式批量添加/移除也属手动。旧配置 `legacyUser` 在未接入导入资料时普通刷新保持旧值，管理员默认可采用完整导入且已有手动覆盖优先；已绑定 Enka UID 或已有账号快照/抓包队友历史时均可显式点击「重置为导入配置」（仅在当前队友与导入资料存在差异时可点并带悬浮说明），只更新草稿并提示应用后生效，取消保留原配置和覆盖率等场景输入。
-- 槽位按账号和角色保存，替换队友只清理原队友的选择及运行时输入；旧配置超过两名队友且无槽位状态时，打开前保留自身及自身音擎 Buff 并持久化重置其余；保存失败恢复原配置并允许重试，重置成功后取消弹窗不得撤销已完成的迁移。队友 Buff 支持删除当前 Buff 和确认后删除整个角色组；旧版 `zzz_maintenance_vue_draft_v1` 草稿可迁移到结构化草稿。
+- 槽位按账号和角色保存，替换队友只清理原队友的选择及运行时输入；旧配置超过两名队友且无槽位状态时，打开角色或环境作用域弹窗不得触发清理，进入队伍配置前先通过只读预检提示用户确认（取消返回不改写存档，确认后保留自身及自身音擎 Buff 并持久化重置其余）；保存失败恢复原配置并允许重试，确认整理成功后取消队伍弹窗不得撤销已完成的迁移。队友 Buff 支持删除当前 Buff 和确认后删除整个角色组；旧版 `zzz_maintenance_vue_draft_v1` 草稿可迁移到结构化草稿。
 
 **协议、并发与安全**
 
@@ -90,7 +91,7 @@
 - 完整个人备份覆盖全部账号库存、套装预设、绑定、角色计算配置和应用设置，范围由统一的 `isAppStorageKey` 定义；库存 fallback 原串与无关站点键不得进入备份，恢复也不得删除或改写无关站点键。恢复先预览并核对数据指纹，确认前下载恢复前副本，经 `personalDataRestore` 事务日志写入，失败回滚、启动时恢复中断日志；存在日志时，除恢复事务自身外任何库存写入和“清除浏览器数据”必须被拒绝。坏库存 fallback 只有显式恢复且原始字符串未变时才可替换。细节见[本地数据](local-data.md#完整个人备份)。
 - 普通导入撤销只允许当前账号最近一次成功 JSON/扫描导入；预览和确认都检查导入后状态指纹，相关驱动盘、配置或套装引用变化时拒绝（仅切换当前角色不受影响）；复用导入事务，失败回滚、中断恢复和冲突提示保留，成功后清除撤销记录。细节见[本地数据](local-data.md#撤销普通导入)。
 - 优化结果刷新缓存（`zzz-calculator.webapp.optimizer-results.v1`，按账号+角色，最多 6 组）恢复时必须核对目录指纹与每张盘的内容指纹，变化时不得把旧结果标为可用；缓存损坏或写入失败只能丢弃缓存；没有可恢复缓存且界面仍处于“优化结果”模式时，必须回退到“自选”并提示、持久化该模式。细节见[本地数据](local-data.md#优化结果缓存)。
-- 账号新建、改名、切换和删除必须防重复提交，失败时保留名称草稿或删除确认，旧账号列表加载结果不得覆盖后发操作，陈旧读取返回后必须落定加载状态。工作台优化任务必须绑定账号、角色、请求代号和目录内容指纹：切换上下文、重置、取消、错误或 Worker 终止后，旧任务的成功、错误、进度和预估消息一律丢弃，等待中的 Promise 必须结算，临时结果不得保留或写入缓存；搜索进度可携带当前 Top 10 快照但只能展示，不能保存或锁定，只有完整结果才可自动选中方案；离开工作台时仅在仍有进行中任务时终止并结算。
+- 账号新建、改名、切换和删除必须防重复提交，失败时保留名称草稿或删除确认，旧账号列表加载结果不得覆盖后发操作，陈旧读取返回后必须落定加载状态；`switchAccount` 必须在同一全局锁内同步更新库存 `currentOwnerId` 与 `CURRENT_ACCOUNT_STORAGE_KEY`，`buildStore` 持久化必须核对 `loadedOwnerId` 与单角色配置基线以拦截跨标签页切号后的迟到写入（仅同账号切角色允许已排队写入完成且不得回拨当前角色指针）。工作台优化任务与已完成结果必须绑定账号（`completedOwnerId`）、角色（`completedAgentId`）、请求代号和目录内容指纹：切换上下文、离页切号、重置、取消、错误或 Worker 终止后，旧任务的成功、错误、进度、预估消息与异账号内存结果一律丢弃，等待中的 Promise 必须结算，临时结果不得保留或写入缓存；搜索进度可携带当前 Top 10 快照但只能展示，不能保存或锁定，只有完整结果才可自动选中方案；离开工作台时仅在仍有进行中任务时终止并结算。
 
 **读取、存储与导入**
 
@@ -98,7 +99,7 @@
 - 账号、当前账号、驱动盘、导入记录和套装预设继续使用既有 IndexedDB `zzz-calculator-user-store` 与 localStorage fallback `zzz-calculator.userStore.v1`，不迁移结构或键名；旧构建选择键 `zzz-calculator.homeSelection.v1` 继续用于尽力恢复；`zzz-calculator.webapp.build.v1` 的兼容保存必须透传未知角色字段和自定义事件字段，未来版本写入的异常来源快照、异放触发者及原异常来源引用不得被旧版删除。
 - 驱动盘加载、Scanner 导入、Calculator 原生备份导入、直接 upsert 与保存必须复用同一套装规范化器：精确中文 `setName` 已在别名表中时，空 `setId` 或 `scanner-set-*` fallback 补为正式 ID，正式 ID 缺少 `canonicalSetName` 时补全；未知名称与自定义非 Scanner ID 保持原样。首次加载迁移只允许改变命中盘的 `setId` 和 `canonicalSetName`，不得改变仓库版本、顶层时间戳、盘数量与顺序、盘 ID、指纹、词条、锁定、装备、专属/排除、来源/raw、导入记录、账号、套装预设引用或未知扩展字段；重复加载不得再次写；IndexedDB 在同一 `readwrite` 事务内读取、转换、写回并等待完成，localStorage fallback 在无异步间隙的最新值上转换；持久化失败时当前页面仍使用内存补全结果，原始记录不被破坏；不得要求重新扫描或导入，不得变更 Helper、Scanner、manifest、协议、原生包或 IndexedDB schema。
 - 驱动盘仓库始终按当前账号隔离，手动 1–6 号位、套装预设和优化结果互不复制或串改底层驱动盘。导出包含当前账号全部驱动盘且不受搜索、槽位或主词条筛选影响，不含其他账号或套装预设；原生文件使用带版本号的 `zzz-calculator-drive-disc-export` 格式，移除 `ownerId` 和派生指纹，回导时重算指纹并归入当前账号。原生导出文件与扫描器 JSON 共用导入预览和确认流程：同账号同 ID 记录原位更新，完整重复回导不新增副本，同内容不同 ID 的原生记录可在空账号中完整恢复；未知原生版本和损坏结构明确拒绝，不降级为扫描器数据解析。
-- 游戏官方数字 ID 双向映射以 `data/enka_zzz_mapping.json` 与 `core/enka-import/teammate-identities.js` 为单一事实源，经 `loadCatalog` / `normalizeCatalog` 统一分发给服务端、浏览器与 Pages 静态构建（`gameIdMapping` 精简可序列化，`gameIdIndex` 非可枚举派生），不修改现有内部主键、不侵入维护页存储。开放账号快照格式 `zzz-calculator-account-snapshot` v1（规范见[导入导出格式](import-format.md)）同时支持驱动盘、音擎、主 C 角色与仅收录在队友 Buff 目录的角色（`teammateOnly`）：必须走既有账号锁与两阶段事务/撤销管道，按账号隔离持久化 `accountSnapshotImportState`，`teammateOnly` 角色写入队友历史与驱动盘配装但不得污染 `buildSelection.byAgent`；「仅驱动盘」模式不得清空既有队友历史；删号与撤销必须同步清理或回滚 `accountSnapshotImportState`（并向后兼容旧撤销日志）；导出账号快照同时覆盖已配置主 C 与合并后完整的目录可见队友（A 类队友，主 C 优先占位盘位防冲突），不透传未建模且未入队友目录的 B 类角色；使用独立 `provenance.accountSnapshot`，不得伪造或覆盖 `provenance.enkaZzz` 与 Enka UID 绑定，不得清空用户手工配置的队友、Buff、事件或敌人设置；抓包覆盖模式必须拒绝空盘快照与早于水位线的旧快照，同 `(captureTaskId, snapshotSeq)` 收据必须校验摘要一致并幂等去重（详见[抓包导入](packet-capture.md)）；`zzz_wiki_2121` 主名为「荆棘玫瑰」并保留「棘刺玫瑰」历史别名兼容且不破坏老盘指纹与幂等读。验证入口：[数字 ID 映射](../tests/game-id-mapping.test.js)、[账号快照导入](../tests/account-snapshot-import.test.js)、[快照事务](../webapp/src/runtime/account-snapshot-import-transaction.test.ts)、[快照浏览器回归](../webapp/e2e/account-snapshot-import.e2e.ts)。
+- 游戏官方数字 ID 双向映射以 `data/enka_zzz_mapping.json` 与 `core/enka-import/teammate-identities.js` 为单一事实源，经 `loadCatalog` / `normalizeCatalog` 统一分发给服务端、浏览器与 Pages 静态构建（`gameIdMapping` 精简可序列化，`gameIdIndex` 非可枚举派生），不修改现有内部主键、不侵入维护页存储。开放账号快照格式 `zzz-calculator-account-snapshot` v1（规范见[导入导出格式](import-format.md)）同时支持驱动盘、音擎、主 C 角色与仅收录在队友 Buff 目录的角色（`teammateOnly`）：必须走既有账号锁与两阶段事务/撤销管道，按账号隔离持久化 `accountSnapshotImportState`，`teammateOnly` 角色写入队友历史与驱动盘配装但不得污染 `buildSelection.byAgent`；「仅驱动盘」模式不得清空既有队友历史；删号与撤销必须同步清理或回滚 `accountSnapshotImportState`（并向后兼容旧撤销日志）；导出账号快照同时覆盖已配置主 C 与合并后完整的目录可见队友（A 类队友，主 C 优先占位盘位防冲突），不透传未建模且未入队友目录的 B 类角色；使用独立 `provenance.accountSnapshot`，不得伪造或覆盖 `provenance.enkaZzz` 与 Enka UID 绑定，不得清空用户手工配置的队友、Buff、事件或敌人设置；抓包与普通单账号文件覆盖模式均必须拒绝空盘快照清空库存（`PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED` / `ACCOUNT_SNAPSHOT_EMPTY_OVERWRITE_REJECTED`）及早于水位线的旧抓包快照，抓包与单账号文件预览修改参数期间必须锁定提交直至新预览计划落定，同 `(captureTaskId, snapshotSeq)` 收据必须校验摘要一致并幂等去重（详见[抓包导入](packet-capture.md)）；`zzz_wiki_2121` 主名为「荆棘玫瑰」并保留「棘刺玫瑰」历史别名兼容且不破坏老盘指纹与幂等读。验证入口：[数字 ID 映射](../tests/game-id-mapping.test.js)、[账号快照导入](../tests/account-snapshot-import.test.js)、[快照事务](../webapp/src/runtime/account-snapshot-import-transaction.test.ts)、[快照浏览器回归](../webapp/e2e/account-snapshot-import.e2e.ts)。
 - 扫描器导入先展示差异，“同步删除缺失盘”只能在确认流程中显式启用；删除驱动盘、套装和账号必须展示影响范围，当前账号不可直接删除。扫描器本地/云客户端选择、Helper 连接、包准备进度、取消和导入结果保留；扫描 payload 与 manifest 由自动化测试锁定。
 
 **优化结果一键锁定**

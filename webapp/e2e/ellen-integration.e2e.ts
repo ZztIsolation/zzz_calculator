@@ -5,16 +5,16 @@ import { createEmptyInventoryStore } from "../../core/inventory-model.js"
 async function selectEllen(page: Page) {
   await page.goto("/")
   const control = page.locator(".agent-select")
-  await control.locator(".n-base-selection").click()
-  await control.locator("input").fill("艾莲")
-  await control.locator("input").press("ArrowDown")
-  await control.locator("input").press("Enter")
+  await control.getByTestId("agent-select-trigger").click()
+  const searchInput = page.locator('[data-testid="agent-picker-search"] input')
+  await searchInput.fill("艾莲")
+  await searchInput.press("Enter")
   await expect(control).toContainText("艾莲")
 }
 
 async function openTeammates(page: Page) {
   await page.getByTestId("open-buff-picker").click()
-  await page.locator(".n-tabs-tab").filter({ hasText: /^队友 Buff(?: \(\d+\))?$/ }).click()
+  await expect(page.getByTestId("team-master-rail")).toBeVisible()
 }
 
 async function seedQianxiaEnka(page: Page) {
@@ -61,6 +61,9 @@ test("Ellen defaults, potential changes and cleared team survive refresh", async
   }
   await openTeammates(page)
   await expect(page.getByTestId("teammate-slot-0")).toContainText("琉音")
+  if (await page.getByTestId("team-nav-slot-1").isVisible()) {
+    await page.getByTestId("team-nav-slot-1").click()
+  }
   await expect(page.getByTestId("teammate-slot-1")).toContainText("千夏")
   await expect(page.getByTestId("teammate-cinema-1")).toContainText("2 影")
   await expect(page.locator('[data-buff-id="qianxia.cinema_2.aether_curtain_atk_pct"]')).toHaveClass(/is-selected/)
@@ -71,20 +74,28 @@ test("Ellen defaults, potential changes and cleared team survive refresh", async
   await page.reload()
   await expect(page.getByTestId("open-buff-picker")).toBeEnabled()
   await openTeammates(page)
+  if (await page.getByTestId("team-nav-slot-1").isVisible()) {
+    await page.getByTestId("team-nav-slot-1").click()
+  }
   await expect(page.getByTestId("teammate-cinema-1")).toContainText("0 影")
   await page.getByRole("button", { name: "取消", exact: true }).click()
   await openTeammates(page)
   for (const index of [0, 1]) {
-    const slot = page.getByTestId(`teammate-slot-${index}`)
-    await slot.hover()
-    await slot.locator(".n-base-clear").click()
+    const clearBtn = page.getByTestId(`team-clear-slot-${index}`)
+    if (await clearBtn.isVisible()) {
+      await clearBtn.click()
+    } else {
+      await page.getByTestId(`team-nav-slot-${index}`).click()
+      await page.getByRole("button", { name: `清空队友 ${index + 1}` }).click()
+    }
   }
   await page.getByRole("button", { name: "应用选择", exact: true }).click()
   await page.reload()
   await expect(page.locator(".agent-select")).toContainText("艾莲")
   await openTeammates(page)
-  await expect(page.getByTestId("teammate-slot-0")).not.toContainText("琉音")
-  await expect(page.getByTestId("teammate-slot-1")).not.toContainText("千夏")
+  await expect(page.getByTestId("team-nav-slot-0")).not.toContainText("琉音")
+  await expect(page.getByTestId("team-nav-slot-1")).not.toContainText("千夏")
+  await expect(page.getByTestId("teammate-inline-picker")).toBeVisible()
   await page.getByRole("button", { name: "取消", exact: true }).click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1)
   await page.screenshot({ path: testInfo.outputPath("ellen-workbench.png"), fullPage: true })

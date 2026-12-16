@@ -1,0 +1,85 @@
+import { mount } from "@vue/test-utils"
+import { describe, expect, it } from "vitest"
+import { nextTick } from "vue"
+import SkillCatalogPanel from "@/components/SkillCatalogPanel.vue"
+import agentSkillsData from "../../../data/agent_skills.json"
+
+const sunbringerSkillCatalog = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "sunbringer")
+const miyabiSkillCatalog = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "hoshimi_miyabi")
+
+const stubs = {
+  NInput: {
+    props: ["value", "placeholder"],
+    emits: ["update:value"],
+    template: "<input type=\"text\" :value=\"value\" :placeholder=\"placeholder\" @input=\"$emit('update:value', $event.target.value)\">",
+  },
+  NScrollbar: {
+    template: "<div><slot /></div>",
+  },
+}
+
+describe("SkillCatalogPanel", () => {
+  it("searches across all categories by default using real Chinese row labels without leaking raw rowIds", async () => {
+    const wrapper = mount(SkillCatalogPanel, {
+      props: {
+        skillCatalog: sunbringerSkillCatalog,
+        skillLevels: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 },
+        mode: "add",
+      },
+      global: { stubs },
+    })
+
+    // 默认选中“全部”分类，覆盖全部大类招式且正确展示真实百分比倍率（不放大 100 倍）
+    expect(wrapper.get('[data-testid="skill-cat-all"]').classes()).toContain("is-active")
+    expect(wrapper.text()).toContain("1,961.8%")
+    expect(wrapper.text()).toContain("161.9%")
+    expect(wrapper.text()).not.toContain("196,180%")
+    expect(wrapper.text()).not.toContain("maim")
+    expect(wrapper.text()).not.toContain("damage_1")
+
+    // 搜索中文段名“毁伤”，能跨大类精准搜出并点击发出正确 payload
+    const search = wrapper.get('[data-testid="skill-catalog-search"] input')
+    await search.setValue("毁伤")
+    await nextTick()
+
+    const picks = wrapper.findAll('[data-testid^="skill-pick-"]')
+    expect(picks.length).toBeGreaterThan(0)
+    expect(wrapper.text()).toContain("毁伤")
+    expect(wrapper.text()).toContain("161.9%")
+    expect(wrapper.text()).not.toContain("maim")
+
+    await picks[0].trigger("click")
+    const emitted = wrapper.emitted("pick")?.[0]?.[0] as any
+    expect(emitted).toBeTruthy()
+    expect(emitted.skillRef.rowId).toBe("maim")
+    expect(emitted.skillMultiplier).toBe(161.9)
+  })
+
+  it("groups multi-hit moves under one heading with concise Chinese segment labels and filters by category", async () => {
+    const wrapper = mount(SkillCatalogPanel, {
+      props: {
+        skillCatalog: miyabiSkillCatalog,
+        skillLevels: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 },
+        mode: "replace",
+        activeSkillRef: {
+          agentSkillId: "hoshimi_miyabi",
+          categoryId: "basic",
+          moveId: "windflower_opening",
+          rowId: "hit_1",
+        },
+      },
+      global: { stubs },
+    })
+
+    const activeBtn = wrapper.get('[data-testid="skill-pick-basic-windflower_opening-hit_1"]')
+    expect(activeBtn.classes()).toContain("is-active")
+    expect(activeBtn.text()).toContain("一段")
+    expect(activeBtn.text()).not.toContain("hit_1")
+
+    // 切换大类过滤仅显示特殊技
+    await wrapper.get('[data-testid="skill-cat-special"]').trigger("click")
+    await nextTick()
+    expect(wrapper.find('[data-testid="skill-pick-basic-windflower_opening-hit_1"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid^="skill-pick-special-"]').length).toBeGreaterThan(0)
+  })
+})

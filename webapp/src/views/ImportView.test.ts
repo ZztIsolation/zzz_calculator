@@ -22,9 +22,12 @@ const mocks = vi.hoisted(() => ({
   undoLastEnkaImport: vi.fn(async () => {}),
   hasCommittedEnkaUndo: vi.fn(async () => false),
   packetCaptureUiEnabled: false,
+  enkaImportEnabled: true,
   packetCaptureBadge: "",
   packetCaptureOpenImportModal: vi.fn(),
   packetCaptureStore: null as any,
+  mergedSyncSummary: null as any,
+  readMergedAccountSyncSummary: vi.fn(),
 }))
 
 vi.mock("naive-ui", async importOriginal => ({
@@ -51,7 +54,13 @@ vi.mock("@/stores/inventory", () => ({ useInventoryStore: () => ({ load: mocks.i
 vi.mock("@/stores/app-config", () => ({
   useAppConfigStore: () => ({
     get packetCaptureUiEnabled() { return mocks.packetCaptureUiEnabled },
-    get config() { return { packetCaptureUiEnabled: mocks.packetCaptureUiEnabled } },
+    get enkaImportEnabled() { return mocks.enkaImportEnabled },
+    get config() {
+      return {
+        packetCaptureUiEnabled: mocks.packetCaptureUiEnabled,
+        enkaImportEnabled: mocks.enkaImportEnabled,
+      }
+    },
   }),
 }))
 vi.mock("@/stores/packet-capture", async () => {
@@ -91,6 +100,18 @@ vi.mock("@runtime/enka-import-transaction", () => ({
   undoLastEnkaImport: mocks.undoLastEnkaImport,
   hasCommittedEnkaUndo: mocks.hasCommittedEnkaUndo,
 }))
+vi.mock("@/utils/accountSyncSummary", () => ({
+  readMergedAccountSyncSummary: mocks.readMergedAccountSyncSummary,
+}))
+
+const syncBroadcastMock = vi.hoisted(() => vi.fn())
+vi.mock("@runtime/cross-tab-sync", async (importOriginal) => {
+  const actual = await importOriginal<any>()
+  return {
+    ...actual,
+    broadcastAppDataSync: syncBroadcastMock,
+  }
+})
 
 import ImportView from "@/views/ImportView.vue"
 
@@ -127,9 +148,9 @@ const AlertStub = defineComponent({
 })
 const ModalStub = defineComponent({
   name: "NModal",
-  props: { show: Boolean, maskClosable: Boolean, closeOnEsc: Boolean },
+  props: { show: Boolean, maskClosable: Boolean, closeOnEsc: Boolean, title: String },
   emits: ["update:show"],
-  template: `<div v-if="show" data-modal><slot/></div>`,
+  template: `<div v-if="show" data-modal><h2>{{ title }}</h2><slot/><slot name="action"/></div>`,
 })
 const PassStub = defineComponent({ name: "PassStub", template: `<div><slot/></div>` })
 
@@ -161,7 +182,7 @@ function mountView() {
         Spin: PassStub,
         NTag: PassStub,
         Tag: PassStub,
-        RouterLink: { template: `<a><slot/></a>` },
+        RouterLink: { props: ["to"], template: `<a :href="to"><slot/></a>` },
       },
     },
   })
@@ -313,7 +334,17 @@ beforeEach(() => {
   mocks.recoverPendingEnkaImport.mockResolvedValue("none")
   mocks.hasCommittedEnkaUndo.mockResolvedValue(false)
   mocks.packetCaptureUiEnabled = false
+  mocks.enkaImportEnabled = true
   mocks.packetCaptureBadge = ""
+  mocks.mergedSyncSummary = null
+  mocks.readMergedAccountSyncSummary.mockImplementation(async () => (
+    mocks.mergedSyncSummary ?? {
+      ownerId: mocks.accountStore.currentOwnerId,
+      agents: [],
+      playableCount: 0,
+      teammateOnlyCount: 0,
+    }
+  ))
 })
 
 describe("ImportView", () => {
@@ -337,11 +368,15 @@ describe("ImportView", () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.text()).toContain("已导入角色（2）")
+    expect(wrapper.text()).toContain("已同步 2 名角色")
+    expect(wrapper.find('[data-testid="synced-agents-list"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="synced-agents-toggle"]').trigger("click")
+    await flushPromises()
+
     expect(wrapper.text()).toContain("星见雅")
-    expect(wrapper.text()).toContain("最近导入 2026-08-18")
+    expect(wrapper.text()).toContain("2026-08-18")
     expect(wrapper.text()).toContain("爱芮")
-    expect(wrapper.text()).toContain("历史记录（详情不完整） / 驱动盘 4/6")
+    expect(wrapper.text()).toContain("历史记录（详情不完整） · 驱动盘 4/6")
     expect(wrapper.text()).toContain("导入时间不可确认")
     expect(wrapper.text()).not.toContain("本次读取角色")
     expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(0)
@@ -359,13 +394,13 @@ describe("ImportView", () => {
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
 
-    expect(wrapper.text()).toContain("已导入角色（1）")
-    expect(wrapper.text()).toContain("本次读取角色（2）")
+    expect(wrapper.text()).toContain("已同步 1 名角色")
+    expect(wrapper.text()).toContain("本次读取角色（已选 2 / 2）")
     expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(2)
     const miyabiRow = wrapper.findAll(".agent-row").find(row => row.text().includes("星见雅") && row.find('input[type="checkbox"]').exists())
-    expect(miyabiRow?.text()).toContain("已导入")
+    expect(miyabiRow?.text()).toContain("已同步")
     const ariaRow = wrapper.findAll(".agent-row").find(row => row.text().includes("爱芮") && row.find('input[type="checkbox"]').exists())
-    expect(ariaRow?.text()).not.toContain("已导入")
+    expect(ariaRow?.text()).toContain("首次同步")
   })
 
   it("refreshes imported history after commit while keeping the current read", async () => {
@@ -385,11 +420,11 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
 
-    expect(wrapper.text()).toContain("已导入角色（2）")
-    expect(wrapper.text()).toContain("本次读取角色（2）")
+    expect(wrapper.text()).toContain("已同步 2 名角色")
+    expect(wrapper.text()).toContain("本次读取角色（已选 2 / 2）")
     expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(2)
   })
 
@@ -409,6 +444,8 @@ describe("ImportView", () => {
     }))
     const wrapper = mountView()
     await flushPromises()
+    await wrapper.get('[data-testid="synced-agents-toggle"]').trigger("click")
+    await flushPromises()
     expect(wrapper.text()).toContain("星见雅")
     expect(wrapper.text()).not.toContain("爱芮")
 
@@ -426,17 +463,17 @@ describe("ImportView", () => {
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
 
-    expect(wrapper.text()).toContain("输入游戏 UID，读取公开展柜中的角色、音擎和驱动盘")
-    expect(wrapper.text()).toContain("展柜更新后请等待1~2分钟再重新读取")
+    expect(wrapper.text()).toContain("输入游戏 UID 读取公开展柜中的角色、音擎与驱动盘")
+    expect(wrapper.text()).toContain("展柜更新后请等待 1–2 分钟再读取")
     expect(wrapper.text()).not.toContain("缓存剩余")
-    expect(wrapper.text()).toContain("会覆盖：角色等级、影画、技能、成功映射的音擎、展柜佩戴套装和自选槽位")
-    expect(wrapper.text()).toContain("会保留：Buff、伤害事件、敌人设置、优化设置及用户自定义套装")
+    expect(wrapper.text()).toContain("会更新：角色等级 / 影画 / 技能 / 音擎 / 展柜驱动盘")
+    expect(wrapper.text()).toContain("会保留：自选方案 / Buff / 技能循环 / 非展柜盘")
     const resultButtons = wrapper.get(".list-actions").findAll("button")
     expect(resultButtons).toHaveLength(2)
-    expect(resultButtons[0].text()).toContain("确认导入")
-    expect(resultButtons[1].text()).toContain("预览更改（2 个角色）")
+    expect(wrapper.get('[data-testid="showcase-direct-import-btn"]').text()).toContain("直接导入")
+    expect(wrapper.get('[data-testid="showcase-preview-import-btn"]').text()).toContain("预览并导入所选角色")
 
-    await resultButtons[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
     expect(mocks.planEnkaImport).toHaveBeenCalledWith("1302309616", expect.arrayContaining([
       expect.objectContaining({ agentId: "hoshimi_miyabi", sourceUid: "1302309616" }),
@@ -464,7 +501,7 @@ describe("ImportView", () => {
     expect(wrapper.get('input[aria-label="选择导入 星见雅"]')).toBeTruthy()
     expect(mocks.applyEnkaImportPlan).not.toHaveBeenCalled()
 
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
     await flushPromises()
     expect(wrapper.get("[data-modal]").text()).toContain("确认展柜数据导入")
     expect(mocks.planEnkaImport).toHaveBeenCalledWith("1302309616", expect.arrayContaining([
@@ -491,7 +528,7 @@ describe("ImportView", () => {
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
 
-    const direct = wrapper.get(".list-actions").findAll("button")[0]
+    const direct = wrapper.get('[data-testid="showcase-direct-import-btn"]')
     await direct.trigger("click")
     await flushPromises()
     await direct.trigger("click")
@@ -517,12 +554,12 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
 
     expect(mocks.applyEnkaImportPlan).not.toHaveBeenCalled()
-    expect(mocks.message.warning).toHaveBeenCalledWith(expect.stringContaining("请使用“预览更改”处理"))
-    expect(wrapper.text()).toContain("请使用“预览更改”处理")
+    expect(mocks.message.warning).toHaveBeenCalledWith(expect.stringContaining("预览并导入所选角色"))
+    expect(wrapper.text()).toContain("预览并导入所选角色")
   })
 
   it("invalidates loaded characters as soon as the UID changes", async () => {
@@ -571,7 +608,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
 
     mocks.accountStore.owners = [
       { id: "default", label: "myself" },
@@ -632,13 +669,13 @@ describe("ImportView", () => {
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
 
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
     expect(wrapper.text()).toContain("同一驱动盘身份对应了互相矛盾的角色、槽位或套装")
     expect(wrapper.text()).not.toContain("secret-123")
     expect(mocks.applyEnkaImportPlan).not.toHaveBeenCalled()
 
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
     await flushPromises()
     const modal = wrapper.get("[data-modal]")
     expect(modal.text()).toContain("同一驱动盘身份对应了互相矛盾的角色、槽位或套装")
@@ -666,7 +703,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
     await flushPromises()
 
     const pendingReplan = deferred<any>()
@@ -674,7 +711,7 @@ describe("ImportView", () => {
     wrapper.findComponent({ name: "DriveDiscConflictResolver" }).vm.$emit("resolve", { key: conflict.key, action: "add" })
     await wrapper.vm.$nextTick()
 
-    const modalComponent = wrapper.findComponent({ name: "NModal" })
+    const modalComponent = wrapper.findAllComponents({ name: "NModal" })[0]
     expect(modalComponent.props("maskClosable")).toBe(false)
     expect(modalComponent.props("closeOnEsc")).toBe(false)
     expect(buttonWithin(wrapper.get("[data-modal]"), "取消").attributes("disabled")).toBeDefined()
@@ -711,7 +748,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
 
     expect(mocks.applyEnkaImportPlan).toHaveBeenCalledOnce()
@@ -737,7 +774,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
 
     expect(mocks.applyEnkaImportPlan).toHaveBeenCalledOnce()
@@ -752,7 +789,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
 
     expect(wrapper.text()).toContain("库存写入失败，已回滚")
@@ -765,7 +802,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
     await flushPromises()
     const modal = wrapper.get("[data-modal]")
     await buttonWithin(modal, "确认导入").trigger("click")
@@ -782,7 +819,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[0].trigger("click")
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
     await flushPromises()
 
     expect(mocks.applyEnkaImportPlan).toHaveBeenCalledOnce()
@@ -796,7 +833,10 @@ describe("ImportView", () => {
     mocks.undoLastEnkaImport.mockRejectedValueOnce(new Error("相关数据已被修改，无法自动撤销"))
     const wrapper = mountView()
     await flushPromises()
-    await button(wrapper, "撤销上次导入").trigger("click")
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    expect(mocks.undoLastEnkaImport).not.toHaveBeenCalled()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
     await flushPromises()
 
     expect(wrapper.text()).toContain("相关数据已被修改，无法自动撤销")
@@ -807,7 +847,9 @@ describe("ImportView", () => {
     const wrapper = mountView()
     await flushPromises()
     mocks.inventoryLoad.mockRejectedValueOnce(new Error("inventory reload failed"))
-    await button(wrapper, "撤销上次导入").trigger("click")
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
     await flushPromises()
 
     expect(mocks.undoLastEnkaImport).toHaveBeenCalledOnce()
@@ -865,7 +907,7 @@ describe("ImportView", () => {
     await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
     await flushPromises()
 
     const previewText = wrapper.get("[data-modal]").text()
@@ -983,9 +1025,9 @@ describe("ImportView", () => {
     await button(wrapper, "读取新展柜").trigger("click")
     await flushPromises()
 
-    expect(wrapper.text()).toContain("本次读取角色（1）")
+    expect(wrapper.text()).toContain("本次读取角色（已选 1 / 1）")
     expect(wrapper.text()).toContain("预览并更换 UID")
-    expect(wrapper.text()).not.toContain("确认导入")
+    expect(wrapper.text()).not.toContain("直接导入")
     expect(mocks.applyPlannedEnkaRebind).not.toHaveBeenCalled()
     await button(wrapper, "预览并更换 UID").trigger("click")
     await flushPromises()
@@ -1124,8 +1166,8 @@ describe("ImportView", () => {
     await button(wrapper, "读取展柜").trigger("click")
     await flushPromises()
     expect(wrapper.text()).toContain("有 1 个角色暂未收录，已跳过")
-    expect(wrapper.get('section[aria-labelledby="showcase-title"] .agent-list').text()).not.toContain("未收录角色")
-    await wrapper.get(".list-actions").findAll("button")[1].trigger("click")
+    expect(wrapper.get('.import-results-card .agent-list').text()).not.toContain("未收录角色")
+    await wrapper.get('[data-testid="showcase-preview-import-btn"]').trigger("click")
     await flushPromises()
     expect(wrapper.get("[data-modal]").text()).toContain("未收录角色：目录未映射")
     expect(wrapper.get("[data-modal]").text()).toContain("服务端映射警告")
@@ -1142,7 +1184,7 @@ describe("ImportView", () => {
     mocks.hasCommittedEnkaUndo.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
     const wrapper = mountView()
     await flushPromises()
-    expect(button(wrapper, "撤销上次导入").attributes("disabled")).toBeUndefined()
+    expect(wrapper.get('[data-testid="enka-undo-btn"]').attributes("disabled")).toBeUndefined()
 
     const panel = wrapper.findComponent({ name: "AccountSnapshotImportPanel" })
     expect(panel.exists()).toBe(true)
@@ -1152,33 +1194,113 @@ describe("ImportView", () => {
 
     expect(mocks.currentEnkaBinding).toHaveBeenCalledOnce()
     expect(mocks.hasCommittedEnkaUndo).toHaveBeenLastCalledWith("default")
-    expect(wrapper.text()).not.toContain("撤销上次导入")
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(false)
   })
 
-  it("hides packet-capture banner when packetCaptureUiEnabled is false, delegates to global modal when true, and refreshes binding after capture import", async () => {
-    mocks.packetCaptureUiEnabled = false
-    const disabledWrapper = mountView()
-    await flushPromises()
-    expect(disabledWrapper.find('[data-testid="import-packet-capture-banner"]').exists()).toBe(false)
-    disabledWrapper.unmount()
-
-    mocks.packetCaptureUiEnabled = true
+  it("explains Enka showcase limitations, links full-inventory reading to /discs?open=import, and refreshes binding after background capture import", async () => {
     mocks.packetCaptureOpenImportModal.mockClear()
-    const enabledWrapper = mountView()
+    const wrapper = mountView()
     await flushPromises()
-    expect(enabledWrapper.find('[data-testid="import-packet-capture-banner"]').text()).toContain("PC 端抓包读取全账号")
-    await enabledWrapper.get('[data-testid="import-open-packet-capture-btn"]').trigger("click")
-    await flushPromises()
-    expect(mocks.packetCaptureOpenImportModal).toHaveBeenCalledWith({
-      tab: "capture",
-      scope: "full_account",
-    })
 
-    // Global capture import completion triggers binding & undo refresh
+    const limitation = wrapper.get('[data-testid="enka-limitation-notice"]')
+    expect(limitation.text()).toContain("公开展柜仅能读取游戏个人主页展示的角色及所穿驱动盘")
+    expect(limitation.text()).toContain("仓库全部驱动盘与非展柜角色信息")
+    expect(wrapper.get('[data-testid="import-goto-discs-import"]').attributes("href")).toBe("/discs?open=import")
+    expect(wrapper.find('[data-testid="import-open-packet-capture-btn"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("从游戏读取")
+
+    // Global capture import completion still triggers binding & undo refresh
     mocks.currentEnkaBinding.mockClear()
     mocks.packetCaptureStore.lastImportCompletedSeq += 1
     await flushPromises()
     expect(mocks.currentEnkaBinding).toHaveBeenCalledOnce()
-    enabledWrapper.unmount()
+    wrapper.unmount()
+  })
+
+  it("initializes cleanly and keeps single-account JSON panel usable when enkaImportEnabled is false", async () => {
+    mocks.enkaImportEnabled = false
+    mocks.packetCaptureUiEnabled = false
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(mocks.recoverPendingEnkaImport).not.toHaveBeenCalled()
+    expect(mocks.backfillCurrentEnkaHistory).not.toHaveBeenCalled()
+    expect(mocks.currentEnkaBinding).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="enka-disabled-notice"]').text()).toContain("当前站点未开启在线展柜读取")
+    expect(wrapper.find('input[aria-label="游戏 UID"]').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: "AccountSnapshotImportPanel" }).exists()).toBe(true)
+    expect(wrapper.get('[data-testid="snapshot-pick-file-btn"]').attributes("disabled")).toBeUndefined()
+  })
+
+  it("requires explicit confirmation before undoing the last showcase import", async () => {
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    expect(mocks.undoLastEnkaImport).not.toHaveBeenCalled()
+    expect(wrapper.get("[data-modal]").text()).toContain("撤销上次展柜导入")
+
+    await buttonWithin(wrapper.get("[data-modal]"), "取消").trigger("click")
+    await flushPromises()
+    expect(mocks.undoLastEnkaImport).not.toHaveBeenCalled()
+    expect(wrapper.find("[data-modal]").exists()).toBe(false)
+
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    syncBroadcastMock.mockClear()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    await flushPromises()
+    expect(mocks.undoLastEnkaImport).toHaveBeenCalledOnce()
+    expect(syncBroadcastMock).toHaveBeenCalledWith("import-committed", { ownerId: "default" })
+  })
+
+  it("renders a collapsed merged sync summary grouping playable agents and teammate-only records from Enka and snapshots", async () => {
+    mocks.mergedSyncSummary = {
+      ownerId: "default",
+      playableCount: 1,
+      teammateOnlyCount: 1,
+      agents: [
+        {
+          agentId: "hoshimi_miyabi",
+          agentName: "星见雅",
+          sourceType: "enka",
+          completeness: "full",
+          teammateOnly: false,
+          lastImportedAt: "2026-12-10T08:00:00.000Z",
+          uid: "1302309616",
+          snapshot: { agentLevel: 60, cinemaLevel: 2, coreSkillLevel: 6, driveDiscCount: 6, driveDiscSourceCount: 6 },
+        },
+        {
+          agentId: "yaojiayin",
+          agentName: "耀嘉音",
+          sourceType: "account-snapshot",
+          completeness: "full",
+          teammateOnly: true,
+          lastImportedAt: "2026-12-11T09:30:00.000Z",
+          uid: null,
+          snapshot: { agentLevel: 60, cinemaLevel: 1, coreSkillLevel: 6, driveDiscCount: 4, driveDiscSourceCount: 6 },
+        },
+      ],
+    }
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const card = wrapper.get('[data-testid="synced-agents-card"]')
+    expect(card.text()).toContain("已同步 2 名角色（含 1 名队友联动资料）")
+    expect(wrapper.find('[data-testid="synced-agents-list"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="synced-agents-toggle"]').trigger("click")
+    await flushPromises()
+
+    const listText = wrapper.get('[data-testid="synced-agents-list"]').text()
+    expect(listText).toContain("可计算角色（1）")
+    expect(listText).toContain("仅队友联动资料（1）")
+    expect(listText).toContain("星见雅")
+    expect(listText).toContain("展柜")
+    expect(listText).toContain("耀嘉音")
+    expect(listText).toContain("账号文件")
   })
 })

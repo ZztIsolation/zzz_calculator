@@ -11,8 +11,10 @@ import {
   hasAdminDefaultCalculation,
   markDefaultAgentAppliedForMeta,
   normalizeDamageModeForAgent,
+  resolveBossTargetConfig,
   useBuildStore,
 } from "@/stores/build"
+import { useAccountStore } from "@/stores/account"
 import { readBuildSelectionDocument, readLegacySelectionDocument } from '@runtime/build-storage'
 
 function teammateWEngineMeta() {
@@ -212,6 +214,21 @@ describe("build store", () => {
     expect(store.selectedBuffIds).not.toContain('field.buff')
   })
 
+  it("detects legacy three-owner selections read-only without mutating store or storage", () => {
+    const { store, meta } = legacyBuffPickerBuild()
+    const beforeBuild = localStorage.getItem("zzz-calculator.webapp.build.v1")
+    const beforeLegacy = localStorage.getItem("zzz-calculator.homeSelection.v1")
+    const beforeIds = [...store.selectedBuffIds]
+    const beforeAdded = [...store.addedBuffs]
+
+    expect(store.needsLegacyTeammateReset(meta)).toBe(true)
+    expect(store.selectedBuffIds).toEqual(beforeIds)
+    expect(store.addedBuffs).toEqual(beforeAdded)
+    expect(store.buffPickerState).toBeNull()
+    expect(localStorage.getItem("zzz-calculator.webapp.build.v1")).toBe(beforeBuild)
+    expect(localStorage.getItem("zzz-calculator.homeSelection.v1")).toBe(beforeLegacy)
+  })
+
   it("resets legacy three-owner selections before editing while retaining both own Buff tabs exactly", async () => {
     const { store, meta } = legacyBuffPickerBuild()
     const ownIds = ["agent:agent_a.skill.optional", "agent:agent_a.additionalAbility", "wEngine:engine_a.team"]
@@ -315,7 +332,7 @@ describe("build store", () => {
     }
   })
 
-  it.each(["account", "agent"])("does not overwrite a different %s while the reset save is pending", async context => {
+  it("does not overwrite a different agent while the reset save is pending", async () => {
     const { store, meta } = legacyBuffPickerBuild()
     const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
     let release!: () => void
@@ -330,8 +347,7 @@ describe("build store", () => {
     try {
       const pending = store.prepareBuffPicker(meta)
       expect(store.selectedBuffIds).toContain("teammate_c.cinema1")
-      if (context === "account") localStorage.setItem("zzz-calculator.currentAccount.v1", "other")
-      store.applyAgentConfig(context === "agent" ? "agent_b" : "agent_a", meta, {
+      store.applyAgentConfig("agent_b", meta, {
         selectedBuffIds: ["teammate_b.core"],
         buffPickerState: { teammateSlots: [{ teammateId: "teammate_b", cinemaLevel: 2 }, null] },
       })
@@ -341,11 +357,53 @@ describe("build store", () => {
       expect(store.$state).toEqual(switchedState)
       const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
       expect(saved.byOwner.default.byAgent.agent_a.buffPickerState).toEqual({ teammateSlots: [null, null] })
+      expect(saved.byOwner.default.currentAgentId).toBe("agent_b")
     } finally {
       release()
       if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
       else Reflect.deleteProperty(navigator, "locks")
     }
+  })
+
+  it("rejects a queued reset or stale auto-save when another tab switches accounts or imports new config", async () => {
+    const { store, meta } = legacyBuffPickerBuild()
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
+        await gate
+        return (typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!)()
+      } },
+    })
+    try {
+      const pending = store.prepareBuffPicker(meta)
+      localStorage.setItem("zzz-calculator.currentAccount.v1", "other")
+      const beforeState = JSON.parse(JSON.stringify(store.$state))
+      release()
+      await expect(pending).rejects.toThrow("已切换当前账号")
+      expect(store.$state).toEqual(beforeState)
+      expect(localStorage.getItem("zzz-calculator.webapp.build.v1")).toBeNull()
+      expect(store.externalSyncConflict).toContain("已切换当前账号")
+    } finally {
+      release()
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+      else Reflect.deleteProperty(navigator, "locks")
+    }
+
+    // Same-account external import updates agent_a behind this tab's back -> blocks clobbering
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    setActivePinia(createPinia())
+    const liveTab = useBuildStore()
+    liveTab.initialize({}, meta, { ownerId: "default" })
+    await liveTab.persist()
+    const importedDoc = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
+    importedDoc.byOwner.default.byAgent[liveTab.agentId].cinemaLevel = 6
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(importedDoc))
+
+    await expect(liveTab.persist()).rejects.toThrow("已被其他页面或导入更新")
+    expect(JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!).byOwner.default.byAgent[liveTab.agentId].cinemaLevel).toBe(6)
   })
 
   it("keeps real calculation input and damage unchanged when only picker presentation state changes", async () => {
@@ -1213,10 +1271,109 @@ describe("build store", () => {
     expect(store.runtimeInputs).toHaveProperty("boss.encounter.b")
     expect(store.targetConfig).toEqual({
       presetId: "normal-boss",
-      defense: 953,
+      defense: 952.8,
       levelCoefficient: 794,
       stunMultiplierPercent: 175,
       resistanceByElement: Object.fromEntries(["physical", "fire", "ice", "electric", "ether", "wind"].map(element => [element, 0])),
+    })
+  })
+
+  it("auto-links active Boss defense and 6-element resistances via effectiveTargetConfig and exits cleanly to custom", () => {
+    const store = useBuildStore()
+    const meta = {
+      agents: [{ id: "agent_a", name: { zhCN: "角色 A" }, attribute: "fire" }],
+      wEngines: [{ id: "engine_a", name: { zhCN: "音擎 A" } }],
+      // 模拟真实 catalogMeta：combatBuffs 不含 target，完整 target 在 bossCombatBuffs 中
+      combatBuffs: [
+        {
+          id: "boss.replica_v3_3",
+          sourceType: "boss",
+          bossName: { zhCN: "复写体·猎血清道夫" },
+          effects: [],
+        },
+      ],
+      bossCombatBuffs: [
+        {
+          id: "boss.replica_v3_3",
+          sourceType: "boss",
+          bossName: { zhCN: "复写体·猎血清道夫" },
+          target: {
+            defense: 476.4,
+            weaknessElements: ["fire", "wind"],
+            resistanceElements: ["physical"],
+            resistanceOverrides: { ice: 40 },
+          },
+          effects: [],
+        },
+      ],
+    }
+
+    store.applyAgentConfig("agent_a", meta, {
+      wEngineId: "engine_a",
+      combat: { activeBuffIds: [] },
+      targetConfig: {
+        presetId: "custom",
+        defense: 1200,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 180,
+        resistanceByElement: { physical: 0, fire: 10, ice: 0, electric: 0, ether: 0, wind: 0 },
+      },
+    })
+
+    // 1) 未选 Boss 时使用自定义目标
+    expect(store.activeBossBuff(meta)).toBeNull()
+    expect(store.effectiveTargetConfig(meta)).toMatchObject({
+      presetId: "custom",
+      defense: 1200,
+      stunMultiplierPercent: 180,
+    })
+
+    // 2) 选中 Boss 后，effectiveTargetConfig 自动应用 Boss 防御与 6 属性抗性（含 overrides 优先），保留失衡倍率，且不破坏底层自定义目标
+    store.selectedBuffIds = ["boss.replica_v3_3"]
+    store.runtimeInputs = { "boss.replica_v3_3": { effects: { r1: { stacks: 2 } } } }
+    expect(store.activeBossBuff(meta)?.id).toBe("boss.replica_v3_3")
+    expect(store.effectiveTargetConfig(meta)).toEqual({
+      presetId: "boss",
+      defense: 476.4,
+      levelCoefficient: 794,
+      stunMultiplierPercent: 180,
+      resistanceByElement: {
+        physical: 20,
+        fire: -20,
+        ice: 40,
+        electric: 0,
+        ether: 0,
+        wind: -20,
+      },
+    })
+    expect(store.targetConfig.defense).toBe(1200)
+    expect(store.buildInput(null, meta, []).damage.target.defense).toBe(476.4)
+    expect(store.buildInput(null, meta, []).damage.target.resistanceByElement.fire).toBe(-20)
+
+    // 3) 清除 Boss 后恢复原自定义目标
+    store.selectedBuffIds = []
+    expect(store.effectiveTargetConfig(meta).defense).toBe(1200)
+    expect(store.effectiveTargetConfig(meta).resistanceByElement.fire).toBe(10)
+
+    // 4) 再次选中 Boss 后点击「改为自定义」：复制 Boss 防御/抗性入自定义目标，并一并移除 Boss Buff 与其 runtimeInputs
+    store.selectedBuffIds = ["boss.replica_v3_3"]
+    store.runtimeInputs = { "boss.replica_v3_3": { effects: { r1: { stacks: 2 } } } }
+    store.exitBossTargetToCustom(meta)
+    expect(store.selectedBuffIds).toEqual([])
+    expect(store.runtimeInputs).not.toHaveProperty("boss.replica_v3_3")
+    expect(store.activeBossBuff(meta)).toBeNull()
+    expect(store.targetConfig).toMatchObject({
+      presetId: "taichu-nightmare",
+      defense: 476.4,
+      stunMultiplierPercent: 180,
+    })
+    expect(store.targetConfig.resistanceByElement).toEqual({
+      physical: 20,
+      fire: -20,
+      ice: 40,
+      electric: 0,
+      ether: 0,
+      wind: -20,
     })
   })
 
@@ -2468,5 +2625,264 @@ describe("build store", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("drains already-queued old-account saves during suspendPersistence and suppresses old-account autosaves until re-initialized", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const store = useBuildStore()
+    store.initialize({}, meta)
+
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let releaseLock!: () => void
+    const lockGate = new Promise<void>(resolve => { releaseLock = resolve })
+    let lockEntered!: () => void
+    const lockEnteredPromise = new Promise<void>(resolve => { lockEntered = resolve })
+    let holdFirstLock = true
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
+          const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
+          if (holdFirstLock) {
+            holdFirstLock = false
+            lockEntered()
+            await lockGate
+          }
+          return cb()
+        },
+      },
+    })
+
+    try {
+      store.agentLevel = 55
+      const queuedSave = store.persist()
+      await lockEnteredPromise
+
+      // Acquire persistence pause while queuedSave is still waiting in buildPersistQueue
+      const suspendPromise = store.suspendPersistence()
+
+      // New autosave during drain/pause is suppressed and must not enqueue
+      store.agentLevel = 40
+      await store.persist()
+
+      // Release the lock: already-queued save (agentLevel=55) MUST flush cleanly without being killed!
+      releaseLock()
+      await queuedSave
+      const releasePause = await suspendPromise
+
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(55)
+      expect(store.externalSyncConflict).toBe("")
+
+      // While pause lease is held, new persist calls remain suppressed
+      store.agentLevel = 42
+      await store.persist()
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(55)
+
+      // Once the scoped lease is released in finally, normal persistence resumes immediately
+      releasePause()
+      store.agentLevel = 58
+      await store.persist()
+      expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(58)
+    } finally {
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+      else delete (navigator as any).locks
+    }
+  })
+
+  it("silently discards stale-generation queued writes after initialize without setting externalSyncConflict", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const store = useBuildStore()
+    store.initialize({}, meta)
+
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let releaseLock!: () => void
+    const lockGate = new Promise<void>(resolve => { releaseLock = resolve })
+    let lockEntered!: () => void
+    const lockEnteredPromise = new Promise<void>(resolve => { lockEntered = resolve })
+    let holdFirstLock = true
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
+          const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!
+          if (holdFirstLock) {
+            holdFirstLock = false
+            lockEntered()
+            await lockGate
+          }
+          return cb()
+        },
+      },
+    })
+
+    try {
+      store.agentLevel = 51
+      const staleSave = store.persist()
+      await lockEnteredPromise
+
+      // Re-initialize advances generation before the old queued save runs inside the lock
+      store.initialize({}, meta)
+      releaseLock()
+      await expect(staleSave).resolves.toBeUndefined()
+      expect(store.externalSyncConflict).toBe("")
+      expect(readBuildSelectionDocument()?.byOwner?.default?.byAgent?.agent_a?.agentLevel).not.toBe(51)
+    } finally {
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+      else delete (navigator as any).locks
+    }
+  })
+
+  it("rolls back the first document on ordinary persist() when the second localStorage write fails, then retries cleanly", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const store = useBuildStore()
+    store.initialize({}, meta)
+    store.agentLevel = 50
+    await store.persist()
+
+    const beforeBuild = localStorage.getItem("zzz-calculator.webapp.build.v1")
+    const beforeLegacy = localStorage.getItem("zzz-calculator.homeSelection.v1")
+    const originalSetItem = Storage.prototype.setItem
+    let shouldFail = true
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === "zzz-calculator.homeSelection.v1" && shouldFail) {
+        shouldFail = false
+        throw new Error("quota-full")
+      }
+      return originalSetItem.call(this, key, value)
+    })
+
+    try {
+      store.agentLevel = 59
+      await expect(store.persist()).rejects.toThrow("quota-full")
+      expect(localStorage.getItem("zzz-calculator.webapp.build.v1")).toBe(beforeBuild)
+      expect(localStorage.getItem("zzz-calculator.homeSelection.v1")).toBe(beforeLegacy)
+    } finally {
+      spy.mockRestore()
+    }
+
+    // Retry must succeed without triggering a false baseline conflict
+    await expect(store.persist()).resolves.toBeUndefined()
+    expect(store.externalSyncConflict).toBe("")
+    expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(59)
+  })
+
+  it("refreshes mounted baselines for the matching owner after external in-tab document updates", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const store = useBuildStore()
+    store.initialize({}, meta)
+    await store.persist()
+
+    // Simulate an in-tab drive disc import rewriting buildSelection & legacySelection
+    const buildDoc = readBuildSelectionDocument()
+    const legacyDoc = readLegacySelectionDocument()
+    buildDoc.byOwner.default.byAgent.agent_a.selectedLoadoutId = "imported-loadout"
+    legacyDoc.byOwner.default.byAgent.agent_a.selectedLoadoutId = "imported-loadout"
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(buildDoc))
+    localStorage.setItem("zzz-calculator.homeSelection.v1", JSON.stringify(legacyDoc))
+
+    // Refreshing another owner does not touch current owner's baseline
+    store.refreshMountedBaselines("other-owner")
+    // Refreshing matching owner syncs baselines so the next persist does not falsely conflict
+    store.refreshMountedBaselines("default")
+    store.agentLevel = 57
+    await expect(store.persist()).resolves.toBeUndefined()
+    expect(store.externalSyncConflict).toBe("")
+  })
+
+  it("atomically persists applyCalculationAndTargetConfig before updating Pinia state and handles Boss link/detach", async () => {
+    const bossMeta = {
+      ...buffPickerMeta(),
+      combatBuffs: [
+        {
+          id: "boss.test",
+          sourceType: "boss",
+          target: {
+            defense: 1200,
+            weaknessElements: ["ice"],
+            resistanceElements: ["fire"],
+            resistanceOverrides: { ice: null, fire: "", electric: 0 },
+          },
+          effects: [],
+        },
+      ],
+    }
+
+    // resolveBossTargetConfig ignores null/empty overrides and honors explicit numeric 0
+    const resolved = resolveBossTargetConfig(bossMeta.combatBuffs[0])
+    expect(resolved.resistanceByElement.ice).toBe(-20)
+    expect(resolved.resistanceByElement.fire).toBe(20)
+    expect(resolved.resistanceByElement.electric).toBe(0)
+
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const store = useBuildStore()
+    store.initialize({}, bossMeta)
+    store.selectedBuffIds = ["boss.test"]
+    store.runtimeInputs = { "boss.test": { coverage: 1 } }
+    await store.persist()
+
+    // 1. While Boss is active and detachBoss is false, only stunMultiplierPercent updates in targetConfig
+    await store.applyCalculationAndTargetConfig({
+      damageConfig: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 320, count: 1, stunned: true }] },
+      targetConfig: { presetId: "custom", defense: 500, stunMultiplierPercent: 200 },
+      detachBoss: false,
+    }, bossMeta.agents[0], bossMeta)
+    expect(store.selectedBuffIds).toContain("boss.test")
+    expect(store.targetConfig.stunMultiplierPercent).toBe(200)
+    expect(store.targetConfig.defense).toBe(952.8)
+    expect(store.damageConfig.events[0].skillMultiplier).toBe(320)
+
+    // 2. When persistence fails during detachBoss, Pinia memory remains 100% untouched
+    const originalSetItem = Storage.prototype.setItem
+    const failSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage-write-denied")
+    })
+    try {
+      await expect(store.applyCalculationAndTargetConfig({
+        damageConfig: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 999, count: 1, stunned: true }] },
+        targetConfig: { presetId: "custom", defense: 777, stunMultiplierPercent: 175 },
+        detachBoss: true,
+      }, bossMeta.agents[0], bossMeta)).rejects.toThrow("storage-write-denied")
+      expect(store.selectedBuffIds).toContain("boss.test")
+      expect(store.targetConfig.defense).toBe(952.8)
+      expect(store.damageConfig.events[0].skillMultiplier).toBe(320)
+    } finally {
+      failSpy.mockRestore()
+    }
+
+    // 3. When persistence succeeds with detachBoss=true, Boss buff is detached and custom target applied atomically
+    await store.applyCalculationAndTargetConfig({
+      damageConfig: { mode: "single", selectedEventId: "direct-1", events: [{ id: "direct-1", kind: "direct", skillMultiplier: 450, count: 1, stunned: true }] },
+      targetConfig: { presetId: "custom", defense: 777, stunMultiplierPercent: 175 },
+      detachBoss: true,
+    }, bossMeta.agents[0], bossMeta)
+    expect(store.selectedBuffIds).not.toContain("boss.test")
+    expect(store.runtimeInputs["boss.test"]).toBeUndefined()
+    expect(store.targetConfig.presetId).toBe("custom")
+    expect(store.targetConfig.defense).toBe(777)
+    expect(store.targetConfig.stunMultiplierPercent).toBe(175)
+    expect(store.damageConfig.events[0].skillMultiplier).toBe(450)
+    void originalSetItem
+  })
+
+  it("releases buildStore persistence pause automatically when accountStore.switchTo fails and increments externalReloadVersion", async () => {
+    const meta = buffPickerMeta()
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    const buildStore = useBuildStore()
+    buildStore.initialize({}, meta)
+    const accountStore = useAccountStore()
+
+    await expect(accountStore.switchTo("nonexistent-owner")).rejects.toThrow()
+
+    buildStore.agentLevel = 57
+    await buildStore.persist()
+    expect(readBuildSelectionDocument().byOwner.default.byAgent.agent_a.agentLevel).toBe(57)
+
+    expect(accountStore.externalReloadVersion).toBe(0)
+    accountStore.notifyExternalReload()
+    expect(accountStore.externalReloadVersion).toBe(1)
   })
 })

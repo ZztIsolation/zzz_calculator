@@ -1,22 +1,86 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
-import { NAlert, NButton, NInput, NModal, NTag } from "naive-ui"
-import { Check, Pencil, Plus, Trash2 } from "lucide-vue-next"
+import { computed, nextTick, onMounted, ref } from "vue"
+import { getActivePinia } from "pinia"
+import { NAlert, NButton, NInput, NModal } from "naive-ui"
+import { Check, Database, ArrowRight, Pencil, Plus, Trash2 } from "lucide-vue-next"
+import { useRouter } from "vue-router"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import { useAccountStore } from "@/stores/account"
+import { useInventoryStore } from "@/stores/inventory"
+import { usePacketCaptureStore } from "@/stores/packet-capture"
 
 const accountStore = useAccountStore()
+const router = useRouter()
+
+const inventoryStore = computed(() => (getActivePinia() ? useInventoryStore() : null))
+const packetCaptureStore = computed(() => (getActivePinia() ? usePacketCaptureStore() : null))
+
 const showEditor = ref(false)
 const editingId = ref("")
 const labelDraft = ref("")
-const deleteId = ref("")
+const editorInputRef = ref<any>(null)
 
-const deleteTarget = computed(() => accountStore.owners.find((owner: any) => owner.id === deleteId.value))
+const deleteId = ref("")
+const deleteSnapshot = ref<any>(null)
+const preparingDeleteId = ref("")
+const switchingOwnerId = ref("")
+
+const deleteTarget = computed(() => (
+  deleteSnapshot.value
+  ?? accountStore.owners.find((owner: any) => owner.id === deleteId.value)
+  ?? null
+))
+
 const accountUnavailable = computed(() => accountStore.loadState !== "ready" || Boolean(accountStore.operation))
+
+const switchLockedByTask = computed(() => {
+  const inventory = inventoryStore.value
+  const ocrBusy = Boolean(
+    inventory?.scanIsActive
+    || inventory?.scanPreparing
+    || inventory?.scanStatus === "review"
+    || inventory?.importApplying,
+  )
+  const capture = packetCaptureStore.value
+  const captureStatus = String(capture?.status ?? "")
+  const captureBusy = Boolean(
+    capture?.isActive
+    || ["ensuring", "starting", "waiting_login", "capturing", "live", "preview", "importing"].includes(captureStatus),
+  )
+  return ocrBusy || captureBusy
+})
+
+function formatSyncTime(raw: unknown): string {
+  const text = String(raw ?? "").trim()
+  if (!text) return ""
+  const parsed = new Date(text)
+  if (Number.isNaN(parsed.getTime())) return ""
+  const month = String(parsed.getMonth() + 1).padStart(2, "0")
+  const day = String(parsed.getDate()).padStart(2, "0")
+  const hours = String(parsed.getHours()).padStart(2, "0")
+  const minutes = String(parsed.getMinutes()).padStart(2, "0")
+  return `${month}-${day} ${hours}:${minutes}`
+}
+
+function focusEditorInput() {
+  const target = editorInputRef.value
+  if (!target) return
+  if (typeof target.focus === "function") target.focus()
+  if (typeof target.select === "function") target.select()
+  const input = target.$el?.querySelector?.("input") as HTMLInputElement | null
+  if (input) {
+    input.focus()
+    input.select()
+  }
+}
 
 async function retryAccountLoad() {
   try {
-    await accountStore.ensureLoaded()
+    if (typeof accountStore.load === "function") {
+      await accountStore.load()
+    } else if (typeof accountStore.ensureLoaded === "function") {
+      await accountStore.ensureLoaded({ force: true })
+    }
   } catch {
     // The shared store exposes the error to this view.
   }
@@ -27,13 +91,16 @@ function createAccount() {
   editingId.value = ""
   labelDraft.value = "新账号"
   showEditor.value = true
+  void nextTick(() => focusEditorInput())
 }
 
 function renameAccount(owner: any) {
+  if (accountUnavailable.value) return
   accountStore.operationError = ""
   editingId.value = owner.id
   labelDraft.value = owner.label || owner.name || "账号"
   showEditor.value = true
+  void nextTick(() => focusEditorInput())
 }
 
 async function saveEditor() {
@@ -49,10 +116,32 @@ async function saveEditor() {
   } catch { /* Keep the draft and expose the shared operation error. */ }
 }
 
-function requestDelete(id: string) {
-  if (accountStore.operation) return
+async function requestDelete(id: string) {
+  if (accountStore.operation || preparingDeleteId.value) return
   accountStore.operationError = ""
-  deleteId.value = id
+  preparingDeleteId.value = id
+  try {
+    let latestOwner: any = null
+    if (typeof accountStore.readFreshSummaryReadOnly === "function") {
+      try {
+        const fresh = await accountStore.readFreshSummaryReadOnly()
+        latestOwner = fresh?.owners?.find((owner: any) => owner.id === id) ?? null
+      } catch {
+        latestOwner = null
+      }
+    }
+    deleteSnapshot.value = latestOwner ?? accountStore.owners.find((owner: any) => owner.id === id) ?? null
+    deleteId.value = id
+  } finally {
+    preparingDeleteId.value = ""
+  }
+}
+
+function closeDeleteDialog(visible: boolean) {
+  if (!visible && !accountStore.operation) {
+    deleteId.value = ""
+    deleteSnapshot.value = null
+  }
 }
 
 async function confirmDelete() {
@@ -60,92 +149,210 @@ async function confirmDelete() {
   try {
     await accountStore.remove(deleteId.value)
     deleteId.value = ""
+    deleteSnapshot.value = null
   } catch { /* Keep the confirmation open on failure. */ }
 }
 
 async function switchAccount(id: string) {
-  if (accountStore.operation) return
-  try { await accountStore.switchTo(id) } catch { /* Render the shared error. */ }
+  if (accountStore.operation || switchLockedByTask.value) return
+  switchingOwnerId.value = id
+  try {
+    await accountStore.switchTo(id)
+  } catch {
+    // Render the shared error from accountStore.operationError.
+  } finally {
+    switchingOwnerId.value = ""
+  }
 }
+
+function goDiscs() {
+  void router?.push?.("/discs")
+}
+
+function deleteConfirmMessage() {
+  const target = deleteTarget.value
+  const discs = target?.driveDiscCount ?? 0
+  const loadouts = target?.loadoutCount ?? 0
+  const agents = target?.syncedAgentCount ?? target?.importCount ?? 0
+  return `将删除「${target?.label || ""}」下的 ${discs} 张驱动盘、${loadouts} 个套装预设与 ${agents} 个已同步角色。`
+}
+
+onMounted(() => {
+  const refresh = typeof accountStore.load === "function"
+    ? accountStore.load()
+    : accountStore.ensureLoaded?.()
+  void Promise.resolve(refresh).catch(() => {})
+})
 </script>
 
 <template>
-  <section class="panel">
-    <div class="panel-header">
-      <h1 class="panel-title">账号</h1>
-      <NButton type="primary" :disabled="accountUnavailable" @click="createAccount">
+  <div class="accounts-view">
+    <header class="accounts-header">
+      <div class="accounts-header__copy">
+        <h1 class="accounts-title">账号管理</h1>
+        <p class="accounts-subtitle">所有账号的驱动盘、配装预设与角色配置在本地独立隔离保存</p>
+      </div>
+      <NButton type="primary" :disabled="accountUnavailable" data-testid="create-account-btn" @click="createAccount">
         <template #icon><Plus :size="16" /></template>
         新建账号
       </NButton>
-    </div>
-    <div class="panel-body">
-      <NAlert v-if="accountStore.operationError" type="error" title="账号操作失败">{{ accountStore.operationError }}</NAlert>
-      <NAlert v-if="accountStore.loadState === 'error'" type="error" title="账号信息加载失败">
-        {{ accountStore.error }}
-        <NButton secondary size="small" @click="retryAccountLoad">重试</NButton>
-      </NAlert>
-      <div v-else-if="accountStore.loadState === 'loading' || accountStore.loadState === 'idle'" class="empty-state">
-        正在加载账号…
-      </div>
-      <div v-else-if="accountStore.owners.length" class="entity-grid account-grid">
-        <article
-          v-for="owner in accountStore.owners"
-          :key="owner.id"
-          class="panel account-card"
-          :class="{ 'is-current': owner.id === accountStore.currentOwnerId }"
-        >
-          <div class="panel-header">
-            <h2 class="panel-title">{{ owner.label }}</h2>
-            <NTag v-if="owner.id === accountStore.currentOwnerId" type="success" round>
-              当前
-            </NTag>
-          </div>
-          <div class="panel-body section-band">
-            <dl class="metric-grid account-metrics">
-              <div class="metric">
-                <dt>驱动盘</dt>
-                <dd class="num">{{ owner.driveDiscCount ?? 0 }}</dd>
-              </div>
-              <div class="metric">
-                <dt>套装预设</dt>
-                <dd class="num">{{ owner.loadoutCount ?? 0 }}</dd>
-              </div>
-              <div class="metric">
-                <dt>导入记录</dt>
-                <dd class="num">{{ owner.importCount ?? 0 }}</dd>
-              </div>
-              <div class="metric">
-                <dt>游戏 UID</dt>
-                <dd>{{ owner.enkaUid || "未绑定" }}</dd>
-              </div>
-            </dl>
-            <div class="toolbar">
-              <NButton :loading="accountStore.operation === 'switch'" :disabled="accountUnavailable || owner.id === accountStore.currentOwnerId" @click="switchAccount(owner.id)">
-                <template #icon><Check :size="16" /></template>
-                切换
-              </NButton>
-              <NButton :disabled="accountUnavailable" @click="renameAccount(owner)">
-                <template #icon><Pencil :size="16" /></template>
-                改名
-              </NButton>
-              <NButton type="error" :disabled="accountUnavailable || owner.id === accountStore.currentOwnerId" @click="requestDelete(owner.id)">
-                <template #icon><Trash2 :size="16" /></template>
-                删除
-              </NButton>
-            </div>
-          </div>
-        </article>
-      </div>
-      <div v-else class="empty-state">暂无账号</div>
-    </div>
-  </section>
+    </header>
 
-  <NModal v-model:show="showEditor" :closable="!accountStore.operation" :mask-closable="!accountStore.operation" :close-on-esc="!accountStore.operation" preset="dialog" :title="editingId ? '重命名账号' : '新建账号'">
-    <NAlert v-if="accountStore.operationError" type="error">{{ accountStore.operationError }}</NAlert>
-    <NInput v-model:value="labelDraft" :disabled="Boolean(accountStore.operation)" placeholder="账号名称" />
-    <template #action>
-      <NButton :disabled="Boolean(accountStore.operation)" @click="showEditor = false">取消</NButton>
-      <NButton type="primary" :loading="Boolean(accountStore.operation)" @click="saveEditor">保存</NButton>
+    <NAlert v-if="accountStore.operationError" type="error" title="账号操作失败">{{ accountStore.operationError }}</NAlert>
+    <NAlert v-if="switchLockedByTask" type="warning" :show-icon="false">
+      扫描或抓包进行中，当前暂不可切换账号。
+    </NAlert>
+
+    <NAlert v-if="accountStore.loadState === 'error'" type="error" title="账号信息加载失败">
+      {{ accountStore.error }}
+      <NButton secondary size="small" @click="retryAccountLoad">重试</NButton>
+    </NAlert>
+
+    <div v-else-if="accountStore.loadState === 'loading' || accountStore.loadState === 'idle'" class="empty-state">
+      正在加载账号…
+    </div>
+
+    <div v-else-if="accountStore.owners.length" class="entity-grid account-grid">
+      <article
+        v-for="owner in accountStore.owners"
+        :key="owner.id"
+        class="panel account-card"
+        :class="{ 'is-current': owner.id === accountStore.currentOwnerId }"
+        :data-testid="`account-card-${owner.id}`"
+      >
+        <div class="account-card-head">
+          <div class="account-card-identity">
+            <h2 class="account-card-title" :title="owner.label">{{ owner.label }}</h2>
+            <button
+              type="button"
+              class="account-rename-btn"
+              :aria-label="`重命名账号 ${owner.label}`"
+              title="重命名"
+              :disabled="accountUnavailable"
+              @click="renameAccount(owner)"
+            >
+              <Pencil :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <span v-if="owner.id === accountStore.currentOwnerId" class="account-status-pill is-current">
+            当前使用中
+          </span>
+          <span v-else-if="formatSyncTime(owner.lastSyncedAt)" class="account-sync-time num">
+            最近同步 {{ formatSyncTime(owner.lastSyncedAt) }}
+          </span>
+        </div>
+
+        <dl class="metric-grid account-metrics">
+          <div class="metric">
+            <dt>驱动盘</dt>
+            <dd class="num">{{ owner.driveDiscCount ?? 0 }}</dd>
+          </div>
+          <div class="metric">
+            <dt>套装预设</dt>
+            <dd class="num">{{ owner.loadoutCount ?? 0 }}</dd>
+          </div>
+          <div class="metric">
+            <dt>已同步角色</dt>
+            <dd class="num">{{ owner.syncedAgentCount ?? owner.importCount ?? 0 }}</dd>
+          </div>
+          <div class="metric">
+            <dt>游戏 UID</dt>
+            <dd class="num account-uid-value">
+              <span>{{ owner.gameUid || owner.enkaUid || "未绑定" }}</span>
+              <span
+                v-if="owner.gameUidSource === 'enka' || owner.gameUidSource === 'snapshot'"
+                class="uid-source-pill"
+              >
+                {{ owner.gameUidSource === "enka" ? "展柜" : "文件" }}
+              </span>
+            </dd>
+          </div>
+        </dl>
+
+        <div class="account-card-footer">
+          <div
+            v-if="owner.id !== accountStore.currentOwnerId || (owner.driveDiscCount ?? 0) === 0"
+            class="account-card-primary-actions"
+          >
+            <NButton
+              v-if="owner.id === accountStore.currentOwnerId && (owner.driveDiscCount ?? 0) === 0"
+              type="primary"
+              secondary
+              data-testid="account-action-discs"
+              @click="goDiscs"
+            >
+              <template #icon><Database :size="15" /></template>
+              前往驱动盘仓库
+              <ArrowRight :size="14" aria-hidden="true" style="margin-left: 4px" />
+            </NButton>
+            <NButton
+              v-else-if="owner.id !== accountStore.currentOwnerId"
+              type="primary"
+              secondary
+              :loading="switchingOwnerId === owner.id"
+              :disabled="accountUnavailable || switchLockedByTask"
+              data-testid="account-action-switch"
+              @click="switchAccount(owner.id)"
+            >
+              <template #icon><Check :size="15" /></template>
+              切换
+            </NButton>
+          </div>
+
+          <div class="account-card-danger">
+            <NButton
+              v-if="owner.id !== accountStore.currentOwnerId && accountStore.owners.length > 1"
+              type="error"
+              quaternary
+              :loading="preparingDeleteId === owner.id"
+              :disabled="accountUnavailable || Boolean(preparingDeleteId)"
+              data-testid="account-action-delete"
+              @click="requestDelete(owner.id)"
+            >
+              <template #icon><Trash2 :size="15" /></template>
+              删除
+            </NButton>
+            <span
+              v-else
+              class="account-delete-hint"
+              tabindex="0"
+              data-testid="account-delete-hint"
+            >
+              {{ accountStore.owners.length <= 1 ? "至少保留一个账号" : "当前使用中" }}
+            </span>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div v-else class="empty-state">暂无账号</div>
+  </div>
+
+  <NModal
+    v-model:show="showEditor"
+    preset="card"
+    class="calculation-modal"
+    style="width: min(460px, calc(100vw - 24px)); max-width: 460px"
+    :closable="!accountStore.operation"
+    :mask-closable="!accountStore.operation"
+    :close-on-esc="!accountStore.operation"
+    :title="editingId ? '重命名账号' : '新建账号'"
+  >
+    <div class="section-band calculation-modal-body">
+      <NAlert v-if="accountStore.operationError" type="error">{{ accountStore.operationError }}</NAlert>
+      <NInput
+        ref="editorInputRef"
+        v-model:value="labelDraft"
+        :disabled="Boolean(accountStore.operation)"
+        placeholder="账号名称"
+        @keyup.enter="saveEditor"
+      />
+    </div>
+    <template #footer>
+      <div class="drawer-footer calculation-modal-footer">
+        <NButton :disabled="Boolean(accountStore.operation)" @click="showEditor = false">取消</NButton>
+        <NButton type="primary" :loading="Boolean(accountStore.operation)" @click="saveEditor">保存</NButton>
+      </div>
     </template>
   </NModal>
 
@@ -153,28 +360,236 @@ async function switchAccount(id: string) {
     :show="Boolean(deleteId)"
     danger
     title="删除账号"
-    :message="`将删除「${deleteTarget?.label || ''}」下的 ${deleteTarget?.driveDiscCount ?? 0} 个驱动盘、${deleteTarget?.loadoutCount ?? 0} 个套装预设和 ${deleteTarget?.importCount ?? 0} 条导入记录。`"
+    :message="deleteConfirmMessage()"
     confirm-text="删除账号"
     :busy="accountStore.operation === 'remove'"
     :error="accountStore.operationError"
-    @update:show="value => { if (!value && !accountStore.operation) deleteId = '' }"
+    @update:show="closeDeleteDialog"
     @confirm="confirmDelete"
   />
 </template>
 
 <style scoped>
-/* 账号卡片：每张至少 300px 宽，当前账号用主色描边 */
+.accounts-view {
+  display: grid;
+  gap: 16px;
+  max-width: 1020px;
+  margin: 0 auto;
+}
+
+.accounts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 6px 2px 2px;
+}
+
+.accounts-header__copy {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.accounts-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--app-text);
+}
+
+.accounts-subtitle {
+  margin: 5px 0 0;
+  color: var(--app-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
 .account-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+}
+
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
 }
 
 .account-card.is-current {
-  border-color: var(--app-blue-line);
-  box-shadow: 0 0 0 1px var(--app-blue-line);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.account-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.account-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.account-card-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--app-text);
+}
+
+.account-rename-btn {
+  display: inline-grid;
+  flex: 0 0 26px;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.account-rename-btn:hover:not(:disabled) {
+  border-color: var(--app-border);
+  background: var(--app-panel-muted);
+  color: var(--app-text);
+}
+
+.account-rename-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.account-rename-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.account-status-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--app-accent-surface-border);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-blue-strong);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.account-sync-time {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .account-metrics {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.account-card.is-current .metric {
+  background: var(--app-panel);
+}
+
+.account-uid-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.uid-source-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-panel);
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.account-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  min-height: 46px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+}
+
+.account-card-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-card-danger {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.account-delete-hint {
+  color: var(--app-muted);
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.account-delete-hint:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+  .account-card {
+    padding: 14px;
+  }
+
+  .account-card-footer {
+    align-items: stretch;
+  }
+
+  .account-card-danger {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-rename-btn {
+    transition: none;
+  }
 }
 </style>

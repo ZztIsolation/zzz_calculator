@@ -2168,15 +2168,68 @@ export function deleteDriveDiscLoadout(store, id) {
 
 export function accountSummary(store) {
     const enkaByOwner = store?.enkaImportState?.version === 1 ? store.enkaImportState.byOwner ?? {} : {}
+    const snapshotByOwner = store?.accountSnapshotImportState?.version === 1
+        ? store.accountSnapshotImportState.byOwner ?? {}
+        : {}
     return {
         currentOwnerId: store.currentOwnerId,
-        owners: (store.owners ?? []).map(owner => ({
-            ...owner,
-            driveDiscCount: (store.driveDiscs ?? []).filter(item => (item.ownerId ?? "default") === owner.id).length,
-            loadoutCount: (store.driveDiscLoadouts ?? []).filter(item => (item.ownerId ?? "default") === owner.id).length,
-            importCount: (store.imports ?? []).filter(item => (item.ownerId ?? "default") === owner.id).length,
-            enkaUid: enkaByOwner[owner.id]?.binding?.uid ?? null,
-        })),
+        owners: (store.owners ?? []).map(owner => {
+            const ownerDiscs = (store.driveDiscs ?? []).filter(item => (item.ownerId ?? "default") === owner.id)
+            const ownerLoadouts = (store.driveDiscLoadouts ?? []).filter(item => (item.ownerId ?? "default") === owner.id)
+            const ownerImports = (store.imports ?? []).filter(item => (item.ownerId ?? "default") === owner.id)
+            const enkaOwner = enkaByOwner[owner.id] ?? null
+            const snapshotOwner = snapshotByOwner[owner.id] ?? null
+            const enkaUid = String(enkaOwner?.binding?.uid ?? "").trim() || null
+
+            const syncedAgentIds = new Set()
+            let latestSyncMs = Number.NEGATIVE_INFINITY
+            let lastSyncedAt = null
+            const considerTimestamp = raw => {
+                if (!raw) return
+                const text = String(raw).trim()
+                const ms = Date.parse(text)
+                if (Number.isFinite(ms) && ms >= latestSyncMs) {
+                    latestSyncMs = ms
+                    lastSyncedAt = text
+                }
+            }
+            for (const byAgent of [enkaOwner?.history?.byAgent, snapshotOwner?.history?.byAgent]) {
+                if (!byAgent || typeof byAgent !== "object") continue
+                for (const [agentId, record] of Object.entries(byAgent)) {
+                    const cleanId = String(record?.agentId ?? agentId ?? "").trim()
+                    if (cleanId) syncedAgentIds.add(cleanId)
+                    considerTimestamp(record?.lastImportedAt)
+                }
+            }
+            let snapshotUid = null
+            for (let index = ownerImports.length - 1; index >= 0; index -= 1) {
+                const candidateUid = String(ownerImports[index]?.sourceAccountUid ?? "").trim()
+                if (!snapshotUid && candidateUid) snapshotUid = candidateUid
+                considerTimestamp(ownerImports[index]?.importedAt ?? ownerImports[index]?.exportedAt)
+            }
+            if (!snapshotUid) {
+                const discUids = new Set(
+                    ownerDiscs
+                        .map(disc => String(disc?.provenance?.accountSnapshot?.accountUid ?? "").trim())
+                        .filter(Boolean),
+                )
+                if (discUids.size === 1) snapshotUid = [...discUids][0]
+            }
+            const gameUid = enkaUid || snapshotUid || null
+            const gameUidSource = enkaUid ? "enka" : (snapshotUid ? "snapshot" : null)
+
+            return {
+                ...owner,
+                driveDiscCount: ownerDiscs.length,
+                loadoutCount: ownerLoadouts.length,
+                importCount: ownerImports.length,
+                enkaUid,
+                syncedAgentCount: syncedAgentIds.size,
+                gameUid,
+                gameUidSource,
+                lastSyncedAt,
+            }
+        }),
     }
 }
 

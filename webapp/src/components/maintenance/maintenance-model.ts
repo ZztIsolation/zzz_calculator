@@ -599,7 +599,7 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     item.name ??= { zhCN: "" }
     item.aliases ??= []
     item.images ??= { icon: "", source: "" }
-    item.target ??= { defense: 952, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} }
+    item.target ??= { defense: 952.8, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} }
     item.target.weaknessElements ??= []
     item.target.resistanceElements ??= []
     item.target.resistanceOverrides ??= {}
@@ -737,7 +737,7 @@ export function blankRecord(resource: ResourceValue, catalog: any, options: Crea
         name: localizedName(name),
         aliases: [],
         images: { icon: "", source: "" },
-        target: { defense: 952, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} },
+        target: { defense: 952.8, weaknessElements: [], resistanceElements: [], resistanceOverrides: {} },
         encounters: [],
         hidden: false,
       }

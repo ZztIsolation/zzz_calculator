@@ -1,9 +1,92 @@
 export const HOME_SELECTION_STORAGE_KEY = "zzz-calculator.homeSelection.v1"
 export const CURRENT_ACCOUNT_STORAGE_KEY = "zzz-calculator.currentAccount.v1"
+export const CURRENT_ACCOUNT_SWITCHING_KEY = "zzz-calculator.currentAccountSwitching.v1"
+const ACCOUNT_SWITCH_IN_FLIGHT_TTL_MS = 15_000
 import { readSafeJson } from "@runtime/storage-guard.js"
+
+let accountSwitchInFlightTarget = ""
+let accountSwitchInFlightAt = 0
+
+function removeAccountSwitchingKeyQuietly() {
+    try {
+        localStorage.removeItem(CURRENT_ACCOUNT_SWITCHING_KEY)
+    } catch {
+        // Ignore cleanup failures in restricted storage modes.
+    }
+}
 
 export function readJsonStorage(key, fallback) {
     return readSafeJson(key, fallback)
+}
+
+export function readExplicitCurrentAccountId() {
+    try {
+        const value = localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY)
+        return value !== null && String(value).trim() ? String(value).trim() : null
+    } catch {
+        return null
+    }
+}
+
+export function markAccountSwitchInFlight(targetOwnerId) {
+    const normalizedTarget = String(targetOwnerId || "switching")
+    accountSwitchInFlightTarget = normalizedTarget
+    accountSwitchInFlightAt = Date.now()
+    try {
+        localStorage.setItem(
+            CURRENT_ACCOUNT_SWITCHING_KEY,
+            JSON.stringify({ targetOwnerId: normalizedTarget, at: accountSwitchInFlightAt }),
+        )
+    } catch {
+        // In-memory marker still protects same-tab concurrent queues when storage throws.
+    }
+}
+
+export function clearAccountSwitchInFlight() {
+    accountSwitchInFlightTarget = ""
+    accountSwitchInFlightAt = 0
+    removeAccountSwitchingKeyQuietly()
+}
+
+export function isAccountSwitchInFlight() {
+    const now = Date.now()
+    if (accountSwitchInFlightTarget) {
+        if (Number.isFinite(accountSwitchInFlightAt) && now - accountSwitchInFlightAt <= ACCOUNT_SWITCH_IN_FLIGHT_TTL_MS) {
+            return true
+        }
+        accountSwitchInFlightTarget = ""
+        accountSwitchInFlightAt = 0
+        removeAccountSwitchingKeyQuietly()
+        return false
+    }
+    try {
+        const raw = localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY)
+        if (!raw) return false
+        let parsed
+        try {
+            parsed = JSON.parse(raw)
+        } catch {
+            removeAccountSwitchingKeyQuietly()
+            return false
+        }
+        if (
+            !parsed
+            || typeof parsed !== "object"
+            || Array.isArray(parsed)
+            || typeof parsed.at !== "number"
+            || !Number.isFinite(parsed.at)
+        ) {
+            removeAccountSwitchingKeyQuietly()
+            return false
+        }
+        if (now - parsed.at > ACCOUNT_SWITCH_IN_FLIGHT_TTL_MS) {
+            removeAccountSwitchingKeyQuietly()
+            return false
+        }
+        return true
+    } catch {
+        return false
+    }
 }
 
 export function currentAccountId() {

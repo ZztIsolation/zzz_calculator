@@ -8,7 +8,7 @@ const video = process.env.PLAYWRIGHT_DISABLE_VIDEO === "1"
     : "retain-on-failure"
 const port = Number(process.env.PLAYWRIGHT_PORT || 8787)
 const baseURL = `http://127.0.0.1:${port}`
-const optimizedCiMatrix = Boolean(process.env.CI) && process.env.PLAYWRIGHT_CI_MATRIX !== "full"
+const optimizedCiMatrix = process.env.PLAYWRIGHT_CI_MATRIX !== "full" && process.env.PLAYWRIGHT_MATRIX !== "full"
 const responsiveSpecs = [
   /(?:^|[\\/])layout\.e2e\.ts$/,
   /(?:^|[\\/])calculation-modal-layout\.e2e\.ts$/,

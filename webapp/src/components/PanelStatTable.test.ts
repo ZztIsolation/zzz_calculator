@@ -119,6 +119,57 @@ describe("PanelStatTable", () => {
     expect(wrapper.findAll("th.panel-stat-important")).toHaveLength(0)
   })
 
+  it("filters rows to important stats when focusImportantOnly is enabled and falls back cleanly if none are configured", () => {
+    const filtered = mount(PanelStatTable, {
+      props: {
+        panel,
+        importantStats: ["atk", "critRate", "critDmg"],
+        focusImportantOnly: true,
+      },
+    })
+    expect(filtered.findAll("tbody th").map(item => item.text())).toEqual(["攻击力", "暴击率", "暴击伤害"])
+
+    const fallback = mount(PanelStatTable, {
+      props: {
+        panel,
+        importantStats: [],
+        focusImportantOnly: true,
+      },
+    })
+    expect(fallback.findAll("tbody tr").length).toBeGreaterThan(3)
+  })
+
+  it("includes the character's elemental damage bonus in the bottom damage row and only emphasizes changed in-combat values", () => {
+    const wrapper = mount(PanelStatTable, {
+      props: {
+        panel: { ...panel, fireDmg: 0.3, dmgBonus: 0 },
+        inCombatPanel: { ...panel, atk: 2749, fireDmg: 0.3, dmgBonus: 1.278 },
+        damageElement: "fire",
+      },
+    })
+
+    const rows = wrapper.findAll("tbody tr")
+    const dmgRow = rows.find(item => item.find("th").text() === "火伤/通用增伤")
+    expect(dmgRow).toBeTruthy()
+    expect(dmgRow!.findAll("td").map(cell => cell.text())).toEqual(["30%", "157.8%"])
+    expect(dmgRow!.find(".panel-stat-in").classes()).toContain("is-changed")
+
+    // 未变化的局内数值（如生命值、暴击率）不加 is-changed，避免无差别加粗稀释有效 Buff
+    const hpRow = rows.find(item => item.find("th").text() === "生命值")!
+    expect(hpRow.find(".panel-stat-in").classes()).not.toContain("is-changed")
+    const atkRow = rows.find(item => item.find("th").text() === "攻击力")!
+    expect(atkRow.find(".panel-stat-in").classes()).toContain("is-changed")
+    expect(wrapper.get("table").classes()).not.toContain("is-extended-rows")
+
+    const ruptureWrapper = mount(PanelStatTable, {
+      props: {
+        panel,
+        includeSheerForce: true,
+      },
+    })
+    expect(ruptureWrapper.get("table").classes()).toContain("is-extended-rows")
+  })
+
   it("formats energy regen as points per second instead of percentage and supports highlighting", () => {
     const wrapper = mount(PanelStatTable, {
       props: {

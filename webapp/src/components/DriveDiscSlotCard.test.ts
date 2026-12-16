@@ -16,6 +16,10 @@ vi.mock("naive-ui", () => ({
     props: ["type"],
     template: "<span :data-type=\"type\"><slot /></span>",
   },
+  NTooltip: {
+    props: ["trigger"],
+    template: "<span class=\"mock-tooltip\"><slot name=\"trigger\" /><span class=\"mock-tooltip-content\"><slot /></span></span>",
+  },
 }))
 
 const disc = {
@@ -327,5 +331,50 @@ describe("DriveDiscSlotCard important substat highlight", () => {
     expect(source).toMatch(/\.disc-slot-card-sub-stat-important dt\s*\{[\s\S]*color: var\(--app-highlight\);[\s\S]*font-weight: 700;/)
     expect(source).not.toMatch(/\.disc-slot-card-sub-stat-important dd\s*\{[\s\S]*color: var\(--app-highlight\);/)
     expect(source).toMatch(/\.disc-slot-card-copy \.disc-slot-card-sub-stat-rolls-important\s*\{[\s\S]*color: var\(--app-highlight\);/)
+  })
+})
+
+describe("DriveDiscSlotCard manual difference indicator", () => {
+  it("hides the indicator by default and on empty slots in both layouts", () => {
+    for (const statLayout of ["vertical", "compact"] as const) {
+      const normal = mount(DriveDiscSlotCard, {
+        props: { slot: 1, disc, driveDiscSets, statLayout },
+      })
+      expect(normal.find('[data-testid="disc-manual-diff-indicator"]').exists()).toBe(false)
+      expect(normal.get(".disc-slot-card").attributes("data-differs-from-manual")).toBeUndefined()
+
+      const empty = mount(DriveDiscSlotCard, {
+        props: { slot: 1, disc: null, driveDiscSets, statLayout, differsFromManual: true },
+      })
+      expect(empty.find('[data-testid="disc-manual-diff-indicator"]').exists()).toBe(false)
+      expect(empty.get(".disc-slot-card").attributes("data-differs-from-manual")).toBeUndefined()
+    }
+  })
+
+  it("renders a subtle tooltip icon in the vinyl header and compact heading without triggering card select", async () => {
+    for (const statLayout of ["vertical", "compact"] as const) {
+      const wrapper = mount(DriveDiscSlotCard, {
+        props: {
+          slot: 1,
+          disc,
+          driveDiscSets,
+          statLayout,
+          interactive: true,
+          differsFromManual: true,
+        },
+      })
+
+      const indicator = wrapper.get('[data-testid="disc-manual-diff-indicator"]')
+      expect(wrapper.get(".disc-slot-card").attributes("data-differs-from-manual")).toBe("true")
+      expect(indicator.attributes("aria-label")).toBe("与当前自选不一致")
+      expect(wrapper.get(".mock-tooltip-content").text()).toBe("与当前自选不一致")
+
+      await indicator.trigger("click")
+      expect(wrapper.emitted("select")).toBeUndefined()
+
+      await wrapper.setProps({ manualDifferenceLabel: "当前自选此号位为空" })
+      expect(indicator.attributes("aria-label")).toBe("当前自选此号位为空")
+      expect(wrapper.get(".mock-tooltip-content").text()).toBe("当前自选此号位为空")
+    }
   })
 })

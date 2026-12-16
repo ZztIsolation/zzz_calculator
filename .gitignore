@@ -24,6 +24,7 @@ test-results/
 .claude/
 .playwright-cli/
 .zcode/
+.artideck/
 
 # user-local runtime data
 data/user_drive_discs.json

@@ -82,13 +82,13 @@ describe("DriveDiscPickerModal provenance", () => {
     const order = () => wrapper.findAll('.manual-disc-option .manual-disc-effective').map(item => item.text())
     expect(order()).toEqual(['有效 5', '有效 1', '有效 0'])
 
-    await wrapper.get('select[aria-label="驱动盘排序方式"]').setValue('set')
-    expect(wrapper.findAll('.manual-disc-option strong').filter((_, index) => index % 2 === 0).map(item => item.text()))
+    await wrapper.get('[aria-label="驱动盘排序方式"]').findAll('button').find(button => button.text().includes('按套装'))!.trigger('click')
+    expect(wrapper.findAll('.manual-disc-option .manual-disc-set-title').map(item => item.text()))
       .toEqual(['混沌爵士', '啄木鸟电音', '啄木鸟电音'])
 
     // 角色没有配置重要副词条时不显示排序和有效数量
     await wrapper.setProps({ targetAgentId: "unknown" })
-    expect(wrapper.find('select[aria-label="驱动盘排序方式"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="驱动盘排序方式"]').exists()).toBe(false)
     expect(wrapper.find('.manual-disc-effective').exists()).toBe(false)
   })
 

@@ -97,7 +97,7 @@ function appearanceLabel(item: any) {
         </div>
       </div>
       <div class="maintenance-grid boss-target-grid">
-        <label class="maintenance-field" data-field-key="defense"><span>防御力</span><NInputNumber :value="model.target?.defense" :min="0" :step="1" :disabled="disabled" @update:value="model.target.defense = Number($event ?? 0); changed()" /></label>
+        <label class="maintenance-field" data-field-key="defense"><span>防御力</span><NInputNumber :value="model.target?.defense" :min="0" :step="0.1" :precision="1" :disabled="disabled" @update:value="model.target.defense = Math.round(Number($event ?? 0) * 10) / 10; changed()" /></label>
         <label class="maintenance-field" data-field-key="weaknessElements"><span>弱点属性</span><NSelect multiple :value="model.target?.weaknessElements" :options="DAMAGE_ELEMENT_OPTIONS" :disabled="disabled" @update:value="model.target.weaknessElements = $event; changed()" /></label>
         <label class="maintenance-field" data-field-key="resistanceElements"><span>抗性属性</span><NSelect multiple :value="model.target?.resistanceElements" :options="DAMAGE_ELEMENT_OPTIONS" :disabled="disabled" @update:value="model.target.resistanceElements = $event; changed()" /></label>
       </div>

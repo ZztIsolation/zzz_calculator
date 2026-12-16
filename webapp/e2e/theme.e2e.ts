@@ -7,8 +7,12 @@ for (const width of [320, 360, 390]) {
   test(`all six navigation entries remain reachable and aligned at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 })
     await page.route("**/api/app-config", async route => {
-      const response = await route.fetch()
-      await route.fulfill({ response, json: { ...await response.json(), maintenanceEnabled: true, enkaImportEnabled: true } })
+      try {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json(), maintenanceEnabled: true, enkaImportEnabled: true } })
+      } catch (error) {
+        if (!/disposed|closed|Target page/i.test(String(error))) throw error
+      }
     })
     await page.goto("/")
     await expectNavigationReachable(page)
@@ -84,9 +88,15 @@ for (const width of [1440, 390, 320]) {
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath(`light-${width}.png`) })
     await button.press("Space")
     await expect(button).toHaveAccessibleName("主题：深色（点击切换为跟随系统）")
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(14, 19, 29)")
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 18, 22)")
     await expectReadable(githubLink)
-    for (const selector of [".drive-disc-source-label", ".selected-set-chip", ".optimizer-set-select-button"]) {
+    for (const selector of [
+      ".selected-set-chip",
+      ".optimizer-set-select-button",
+      ".optimizer-action-button--start",
+      ".agent-summary-bar",
+      ".damage-whitebox-sum b",
+    ]) {
       await expectReadable(page.locator(selector).first())
     }
     await expectReadable(page.locator(".drive-disc-analysis-strip span"))
@@ -111,9 +121,9 @@ for (const width of [1440, 390, 320]) {
     await expect(button).toHaveAccessibleName("主题：深色（点击切换为跟随系统）")
     await button.click()
     await expect(page.locator("html")).not.toHaveAttribute("data-theme")
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(238, 241, 246)")
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(237, 240, 246)")
     await page.emulateMedia({ colorScheme: "dark" })
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(14, 19, 29)")
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 18, 22)")
   })
 }
 
@@ -126,19 +136,19 @@ test("open dialogs follow the system without closing or losing their draft", asy
   const checked = await choice.locator("input").isChecked()
   await choice.click()
   await page.emulateMedia({ colorScheme: "dark" })
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(14, 19, 29)")
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 18, 22)")
   await expect(choice).toBeVisible()
   await expect(choice.locator("input")).toBeChecked({ checked: !checked })
   await expectReadable(choice.locator("strong"))
   await page.screenshot({ animations: "disabled", path: test.info().outputPath("dark-set-dialog.png") })
   await page.getByRole("button", { name: "取消", exact: true }).click()
-  await page.getByRole("button", { name: "选择 Buff", exact: true }).click()
-  const tabs = page.locator(".buff-category-tabs")
-  await expect(tabs).toBeVisible()
+  await page.getByTestId("open-buff-picker").click()
+  const teamRail = page.getByTestId("team-master-rail")
+  await expect(teamRail).toBeVisible()
   await page.screenshot({ animations: "disabled", path: test.info().outputPath("dark-buff-dialog.png") })
   await page.emulateMedia({ colorScheme: "light" })
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(238, 241, 246)")
-  await expect(tabs).toBeVisible()
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(237, 240, 246)")
+  await expect(teamRail).toBeVisible()
 })
 
 test("explicit preference overrides system changes on every main route", async ({ page }) => {
@@ -147,13 +157,13 @@ test("explicit preference overrides system changes on every main route", async (
   await page.emulateMedia({ colorScheme: "dark" })
   await page.goto("/")
   await page.getByTestId("theme-toggle").click()
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(238, 241, 246)")
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(237, 240, 246)")
   await page.emulateMedia({ colorScheme: "light" })
   await page.getByTestId("theme-toggle").click()
   for (const path of ["/discs", "/accounts", "/settings", "/import", "/maintenance"]) {
     await page.goto(path)
     await expect(page.getByTestId("theme-toggle")).toHaveAccessibleName("主题：深色（点击切换为跟随系统）")
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(14, 19, 29)")
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 18, 22)")
     await page.waitForLoadState("networkidle")
     await page.screenshot({ animations: "disabled", path: test.info().outputPath(`dark${path.replaceAll("/", "-")}.png`) })
   }
@@ -197,14 +207,14 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
   const rolls = inventoryStats.locator(".disc-roll-count")
   await expect(rolls).toHaveText(["+3", "+3", "+2", "+2"])
   await expect(rolls.first()).toHaveCSS("font-weight", "800")
-  await expect(rolls.first()).toHaveCSS("color", "rgb(230, 234, 242)")
+  await expect(rolls.first()).toHaveCSS("color", "rgb(243, 245, 249)")
   await page.emulateMedia({ colorScheme: "light" })
-  await expect(rolls.first()).toHaveCSS("color", "rgb(15, 23, 42)")
+  await expect(rolls.first()).toHaveCSS("color", "rgb(19, 24, 38)")
   await page.emulateMedia({ colorScheme: "dark" })
   await page.goto("/")
   await page.locator(".disc-slot-card").filter({ hasText: "1号位" }).first().click()
   const option = page.locator(".manual-disc-option").first()
-  await expect(option.locator(".manual-disc-option-stat > span")).toHaveText(subStats)
+  await expect(option.locator(".manual-disc-option-stat > .manual-disc-sub-row")).toHaveText(subStats.split(" / "))
   await expect(option.locator(".disc-roll-count")).toHaveCount(0)
   await expect(option).toBeVisible()
   await expectReadable(option.locator("strong").first())
@@ -214,9 +224,17 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
   await page.emulateMedia({ colorScheme: "light" })
   await expect(importantRoll).toHaveCSS("color", "rgb(249, 115, 22)")
   await page.emulateMedia({ colorScheme: "dark" })
-  await expectReadable(page.locator(".optimizer-result-score-value"))
+  await page.mouse.move(0, 0)
+  const slotBadge = page.locator('.disc-slot-card[data-slot="1"] .disc-vinyl-slot-badge')
+  await expect(slotBadge).toHaveCSS("color", "rgb(255, 255, 255)")
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(slotBadge).toHaveCSS("color", "rgb(255, 255, 255)")
+  await page.emulateMedia({ colorScheme: "dark" })
+  await expect(page.locator(".optimizer-result-score-value")).toHaveCount(0)
+  await expectReadable(page.locator(".optimizer-result-effective-total"))
   await expectReadable(page.locator(".optimizer-result-effective-substats"))
   await expect(page.locator(".optimizer-result-ratio")).toHaveCount(0)
+  await expect(page.locator(".optimizer-result-optimal-pill")).toHaveCount(0)
   await page.getByTestId("open-drive-disc-analysis").click()
   const analysis = page.locator('[data-layout-surface="drive-disc-analysis"]')
   await expect(analysis).toBeVisible()
@@ -232,7 +250,7 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
   await page.screenshot({ animations: "disabled", path: test.info().outputPath("dark-analysis.png") })
   await page.keyboard.press("Escape")
   await expect(analysis).not.toBeVisible()
-  for (const [name, surface] of [["编辑事件", "calculation-config"], ["计算配置", "optimizer-config"]]) {
+  for (const [name, surface] of [["配置技能循环与目标", "calculation-config"], ["计算配置", "optimizer-config"]]) {
     await page.getByRole("button", { name, exact: true }).click()
     const dialog = page.locator(`[data-layout-surface="${surface}"]`)
     await expect(dialog).toBeVisible()
@@ -241,9 +259,9 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
     await expect(dialog).not.toBeVisible()
   }
   await page.reload()
-  await expect(page.locator(".optimizer-result-score-value")).toBeVisible()
+  await expect(page.locator(".optimizer-result-effective-total")).toBeVisible()
   await page.locator(".disc-slot-card").filter({ hasText: "1号位" }).first().click()
   await page.getByRole("button", { name: "卸下此槽位" }).click()
   await expect(page.locator(".drive-disc-analysis-strip")).toHaveText("未选择驱动盘")
-  await expect(page.locator(".optimizer-result-score-value")).toHaveCount(0)
+  await expect(page.locator(".optimizer-result-effective-total")).toHaveCount(0)
 })

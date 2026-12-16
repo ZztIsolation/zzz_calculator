@@ -625,7 +625,7 @@ assert.match(lumifluxResistanceRow?.formula ?? "", /流明直伤不使用抗性.
 const lumifluxDirectAgainstExtremeSixResistance = calculateInCombatPanel(catalog, input({
     damage: lumifluxDirectDamage({
         presetId: "custom",
-        defense: 953,
+        defense: 952.8,
         resistanceByElement: {
             physical: 99,
             fire: -99,

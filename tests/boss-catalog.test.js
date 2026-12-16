@@ -338,7 +338,7 @@ assert.deepEqual(phase32PhaseThreeBossIds, [
     "boss.molten_hunt",
     "boss.scorched_horizon_phaethon.v3_2",
 ].sort())
-assert.equal(source.bosses.find(boss => boss.id === "boss.integrated_girtablullu.v3_2")?.target.defense, 952)
+assert.equal(source.bosses.find(boss => boss.id === "boss.integrated_girtablullu.v3_2")?.target.defense, 952.8)
 assert.deepEqual(source.bosses.find(boss => boss.id === "boss.scorched_horizon_phaethon.v3_2")?.target.weaknessElements, ["ice", "wind"])
 assert.deepEqual(source.bosses.find(boss => boss.id === "boss.molten_hunt")?.target.resistanceElements, ["physical"])
 
@@ -376,7 +376,7 @@ assert.equal(
 
 const phaseOneBosses = source.bosses.filter(boss => boss.encounters.some(encounter =>
     encounter.appearances.some(appearance => appearance.gameVersion === "3.1" && appearance.phaseNo === 1)))
-assert.ok(phaseOneBosses.every(boss => boss.target.defense === 953))
+assert.ok(phaseOneBosses.every(boss => boss.target.defense === 952.8))
 assert.deepEqual(source.bosses.find(boss => boss.id === "boss.girtablullu_stagnant_aberrant")?.target.weaknessElements, [])
 assert.deepEqual(source.bosses.find(boss => boss.id === "boss.unknown_corruption_complex")?.target.weaknessElements, ["electric", "ether"])
 assert.deepEqual(source.bosses.find(boss => boss.id === "boss.integrated_girtablullu")?.target.weaknessElements, [])
@@ -521,15 +521,15 @@ assert.deepEqual(phase33PhaseTwoBossIds, [
 ])
 
 const hollowVengerBoss = source.bosses.find(boss => boss.id === "boss.hollow_venger")
-assert.equal(hollowVengerBoss?.target.defense, 952)
+assert.equal(hollowVengerBoss?.target.defense, 952.8)
 assert.deepEqual(hollowVengerBoss?.target.weaknessElements, ["fire"])
 assert.deepEqual(hollowVengerBoss?.target.resistanceElements, ["ice"])
 const typhonBoss = source.bosses.find(boss => boss.id === "boss.typhon_destroyer")
-assert.equal(typhonBoss?.target.defense, 952)
+assert.equal(typhonBoss?.target.defense, 952.8)
 assert.deepEqual(typhonBoss?.target.weaknessElements, ["electric", "wind"])
 assert.deepEqual(typhonBoss?.target.resistanceElements, ["fire"])
 const replicaV33Boss = source.bosses.find(boss => boss.id === "boss.replica_blood_hunter_janitor.v3_3")
-assert.equal(replicaV33Boss?.target.defense, 476)
+assert.equal(replicaV33Boss?.target.defense, 476.4)
 assert.deepEqual(replicaV33Boss?.target.weaknessElements, ["fire", "wind"])
 assert.deepEqual(replicaV33Boss?.target.resistanceElements, ["physical"])
 const replicaV31Boss = source.bosses.find(boss => boss.id === "boss.replica_blood_hunter_janitor")
@@ -631,7 +631,7 @@ assert.deepEqual(phase33PhaseThreeBossIds, [
 ])
 
 const integratedGirtablulluV33 = source.bosses.find(boss => boss.id === "boss.integrated_girtablullu.v3_3")
-assert.equal(integratedGirtablulluV33?.target.defense, 952)
+assert.equal(integratedGirtablulluV33?.target.defense, 952.8)
 assert.deepEqual(integratedGirtablulluV33?.target.weaknessElements, ["wind", "fire"])
 assert.deepEqual(integratedGirtablulluV33?.target.resistanceElements, [])
 assert.deepEqual(source.bosses.find(boss => boss.id === "boss.integrated_girtablullu")?.target.weaknessElements, [])

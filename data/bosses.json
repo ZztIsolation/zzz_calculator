@@ -16,7 +16,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/::ref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E7%84%A6%E5%A4%A9%E6%AE%8B%E7%81%AB%E3%83%BB%E3%83%91%E3%82%A8%E3%83%88%E3%83%BC%E3%83%B3.webp?rev=d9244c370def8ad79665dec839148dc6&t=20260509190011"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [
           "ice",
           "wind"
@@ -154,7 +154,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/::ref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E8%A6%81%E8%AD%A6%E6%88%92%E3%83%BB%E3%83%9D%E3%83%B3%E3%83%9A%E3%82%A4.webp.webp?rev=54c612c15e5f1ed9d68b76143244bd76&t=20250420141636"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire"
         ],
@@ -250,7 +250,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/::ref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E3%83%9F%E3%82%A2%E3%82%BA%E3%83%9E%E3%83%BB%E3%83%95%E3%82%A3%E3%83%BC%E3%83%B3%E3%83%89%E3%83%BB%E5%90%8D%E3%81%AF%E5%90%8D%E3%81%AA%E3%82%8C%E3%81%A9.webp?rev=b888a8d30372c6e0cc691ce2b4ff0e4a&t=20250716195027"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "physical",
           "ether"
@@ -414,7 +414,7 @@
         "source": "https://www.buhflipexplode.org/assets/zzz/enemies/girtablullu%2B.webp"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [],
         "resistanceElements": [],
         "resistanceOverrides": {}
@@ -725,7 +725,7 @@
         "source": "https://www.buhflipexplode.org/assets/zzz/enemies/dead-end-butcher-not.webp"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [
           "ice",
           "ether"
@@ -816,7 +816,7 @@
         "source": "https://www.buhflipexplode.org/assets/zzz/enemies/unknown-corruption-complex.webp"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [
           "electric",
           "ether"
@@ -914,7 +914,7 @@
         "source": "https://www.buhflipexplode.org/assets/zzz/enemies/girtablullu-r.webp"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [],
         "resistanceElements": [],
         "resistanceOverrides": {}
@@ -1044,7 +1044,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/%3A%3Aref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E6%82%AA%E5%A4%A2%E3%81%AB%E7%B8%9B%E3%82%89%E3%82%8C%E3%81%97%E8%80%85%E3%83%BB%E8%91%89%E9%87%88%E6%B7%B5.webp?rev=06c5904e7c48426a2a1847b124220231&t=20251127211739"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [
           "physical",
           "ice",
@@ -1512,7 +1512,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/%3A%3Aref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E3%83%9F%E3%82%A2%E3%82%BA%E3%83%9E%E3%81%AE%E5%8F%B8%E7%A5%AD.webp?rev=75385386edb0c1b7e09622dfb20aff06&t=20250610090148"
       },
       "target": {
-        "defense": 953,
+        "defense": 952.8,
         "weaknessElements": [
           "ether"
         ],
@@ -1603,7 +1603,7 @@
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/06/17/15559334/67f2a3dfe4791dc4712d44eb2ba2a45f_6227060370066565691.png"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "ice",
           "ether"
@@ -1729,7 +1729,7 @@
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/06/16/428571341/f437497a250d70c8ef67f371e815f5aa_5593432538378266720.png"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "wind"
         ],
@@ -2005,7 +2005,7 @@
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/12/30/428571341/4a8d65e98a9f6226c19a8c3faacb3f75_60980163260949746.png"
       },
       "target": {
-        "defense": 476,
+        "defense": 476.4,
         "weaknessElements": [
           "physical"
         ],
@@ -2128,7 +2128,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/%3A%3Aref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E8%A1%80%E7%8B%A9%E3%82%8A%E3%81%AE%E6%8E%83%E9%99%A4%E5%B1%8B.webp?rev=818a5c0e9a39023a5ae8fcad5f8798aa&t=20260324115552"
       },
       "target": {
-        "defense": 476,
+        "defense": 476.4,
         "weaknessElements": [
           "ice"
         ],
@@ -2339,7 +2339,7 @@
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/09/07/71319299/49a587e84887f7f88dc707fd1fc4768e_4907428822581132922.png"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "electric",
           "fire"
@@ -2846,7 +2846,7 @@
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/09/09/428571341/d300aecbc836a0f336214c68358afc81_4162268330910487836.png"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "electric"
         ],
@@ -3085,7 +3085,7 @@
         "source": "https://www.buhflipexplode.org/assets/zzz/enemies/girtablullu-r.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [],
         "resistanceElements": [],
         "resistanceOverrides": {}
@@ -3235,7 +3235,7 @@
         "source": "https://cdn.wikiwiki.jp/to/w/zenless/%E7%94%BB%E5%83%8F/::ref/%E3%82%A8%E3%83%8D%E3%83%9F%E3%83%BC_%E7%84%A6%E5%A4%A9%E6%AE%8B%E7%81%AB%E3%83%BB%E3%83%91%E3%82%A8%E3%83%88%E3%83%BC%E3%83%B3.webp?rev=d9244c370def8ad79665dec839148dc6&t=20260509190011"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "ice",
           "wind"
@@ -3572,7 +3572,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_SymbioticEtherealSinner.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "ice",
           "wind"
@@ -3885,7 +3885,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_HollowVenger.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire"
         ],
@@ -4092,7 +4092,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_ComplexCorrupted.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "electric",
           "ether"
@@ -4181,7 +4181,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_Vesper.webp"
       },
       "target": {
-        "defense": 476,
+        "defense": 476.4,
         "weaknessElements": [
           "wind",
           "ether"
@@ -4296,7 +4296,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_HoloGirReborn.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire"
         ],
@@ -4440,7 +4440,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_HollowVenger.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire"
         ],
@@ -4528,7 +4528,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_TyphonDestroyer.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "electric",
           "wind"
@@ -4707,7 +4707,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_ClonedBlackWolf.webp"
       },
       "target": {
-        "defense": 476,
+        "defense": 476.4,
         "weaknessElements": [
           "fire",
           "wind"
@@ -4921,7 +4921,7 @@
         "source": "https://www.buhflipexplode.org/assets/zzz/enemies/girtablullu-r.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "wind",
           "fire"
@@ -5090,7 +5090,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_Transgressor.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire"
         ],
@@ -5350,7 +5350,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_Larval_EX.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire"
         ],
@@ -5464,7 +5464,7 @@
         "source": "https://static.nanoka.cc/assets/zzz/Monster_HoloGirReborn.webp"
       },
       "target": {
-        "defense": 952,
+        "defense": 952.8,
         "weaknessElements": [
           "fire",
           "electric"

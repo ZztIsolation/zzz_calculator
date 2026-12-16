@@ -282,7 +282,7 @@ function syncTabForOpen() {
 
 let modalOpenGeneration = 0
 
-watch(() => props.show, async visible => {
+watch(() => props.show, async (visible, wasVisible) => {
   const gen = ++modalOpenGeneration
   if (visible) {
     captureStore.resetCompletedOrFailedState()
@@ -301,7 +301,7 @@ watch(() => props.show, async visible => {
       if (!props.show || gen !== modalOpenGeneration) return
       captureStore.syncFromBridge()
     }
-  } else {
+  } else if (wasVisible) {
     if (captureStore.isListening) {
       message.info("抓包监听仍在后台运行，可点击「扫描 / 读取」随时查看进度")
     } else if (["scanning", "stopping"].includes(inventoryStore.scanStatus)) {
@@ -312,7 +312,7 @@ watch(() => props.show, async visible => {
       captureStore.syncFromBridge()
     }
   }
-})
+}, { immediate: true })
 
 async function selectTab(nextTab: GameImportTab, focusTab = false) {
   activeTab.value = nextTab
@@ -1198,8 +1198,8 @@ async function handleRecaptureFromPreview() {
 }
 
 .helper-status-bar.tone-info {
-  border-color: var(--app-blue-line);
-  background: var(--app-blue-soft);
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
 }
 
 .helper-status-info {
@@ -1248,9 +1248,9 @@ async function handleRecaptureFromPreview() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   padding: 4px;
-  border: 1px solid var(--app-border);
+  border: 1px solid var(--app-seg-track-border);
   border-radius: var(--app-radius);
-  background: var(--app-panel-sunken);
+  background: var(--app-seg-track-bg);
   min-width: 0;
 }
 
@@ -1269,18 +1269,19 @@ async function handleRecaptureFromPreview() {
   color: var(--app-text-secondary);
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .game-import-tab:hover {
+  background: color-mix(in srgb, var(--app-radio-card-bg) 55%, transparent);
   color: var(--app-text);
 }
 
 .game-import-tab.active {
-  border-color: var(--app-blue-line);
-  background: var(--app-panel);
+  border-color: var(--app-blue);
+  background: var(--app-radio-card-active-bg);
   color: var(--app-blue-strong);
-  box-shadow: var(--app-shadow-sm);
+  box-shadow: var(--app-radio-card-active-shadow);
 }
 
 .game-import-tab:focus-visible {
@@ -1541,9 +1542,9 @@ async function handleRecaptureFromPreview() {
   justify-content: center;
   gap: 10px;
   padding: 26px 20px;
-  border: 1px solid var(--app-blue-line);
+  border: 1px solid var(--app-accent-surface-border);
   border-radius: var(--app-radius);
-  background: var(--app-blue-soft);
+  background: var(--app-accent-surface);
   text-align: center;
   min-width: 0;
 }
@@ -1690,13 +1691,37 @@ async function handleRecaptureFromPreview() {
   position: relative;
   display: grid;
   gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--app-border);
+  padding: 10px 12px 10px 36px;
+  border: 1px solid var(--app-radio-card-border);
   border-radius: var(--app-radius-sm);
-  background: var(--app-panel-muted);
+  background: var(--app-radio-card-bg);
+  box-shadow: var(--app-radio-card-shadow);
   cursor: pointer;
   min-width: 0;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.capture-radio-card::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--app-radio-card-radio-border);
+  border-radius: 50%;
+  background: transparent;
+  box-sizing: border-box;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.capture-radio-card:hover:not(.disabled) {
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
+}
+
+.capture-radio-card:hover:not(.disabled)::before {
+  border-color: var(--app-radio-card-hover-border);
 }
 
 .capture-radio-card input[type="radio"] {
@@ -1720,7 +1745,14 @@ async function handleRecaptureFromPreview() {
 
 .capture-radio-card.selected {
   border-color: var(--app-blue);
-  background: var(--app-blue-soft);
+  background: var(--app-radio-card-active-bg);
+  box-shadow: var(--app-radio-card-active-shadow);
+}
+
+.capture-radio-card.selected::before {
+  border-color: var(--app-blue);
+  background: var(--app-blue);
+  box-shadow: inset 0 0 0 3px var(--app-radio-card-active-bg);
 }
 
 .capture-radio-card.selected strong {

@@ -4,8 +4,23 @@ import { driveDiscImportFingerprint, pendingDriveDiscImportOwners } from "@core/
 
 const FORMAT = "zzz-calculator-personal-backup"
 const FALLBACK = "zzz-calculator.userStore.v1"
+const TRANSIENT_RUNTIME_KEYS = new Set([
+  "zzz-calculator.currentAccountSwitching.v1",
+  "zzz-calculator.webapp.packet-capture.active-owner.v1",
+  "zzz-calculator.packetCapture.activeOwner.v1",
+])
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
-const appKey = (key: string) => key !== FALLBACK && isAppStorageKey(key)
+const appKey = (key: string) => key !== FALLBACK && !TRANSIENT_RUNTIME_KEYS.has(key) && isAppStorageKey(key)
+
+function clearTransientRuntimeKeys() {
+  for (const key of TRANSIENT_RUNTIME_KEYS) {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // Ignore storage removal errors in restricted modes.
+    }
+  }
+}
 
 function newRestoreId() {
   const id = globalThis.crypto?.randomUUID?.()
@@ -63,18 +78,26 @@ export function validatePersonalBackup(value: any): Snapshot {
     }
   }
   const keys = new Set<string>()
+  const sanitizedRecords: Snapshot["localStorage"] = []
   for (const record of source.localStorage) {
-    if (typeof record?.key !== "string" || !appKey(record.key) || typeof record.value !== "string" || keys.has(record.key)) throw new Error("备份包含无效或重复的设置记录。")
+    const isTransient = typeof record?.key === "string" && TRANSIENT_RUNTIME_KEYS.has(record.key)
+    if (typeof record?.key !== "string" || (!isTransient && !appKey(record.key)) || typeof record.value !== "string" || keys.has(record.key)) {
+      throw new Error("备份包含无效或重复的设置记录。")
+    }
     keys.add(record.key)
+    if (isTransient) continue
     if (["zzz-calculator.webapp.build.v1", "zzz-calculator.homeSelection.v1", "zzz-calculator.webapp.optimizer.v1"].includes(record.key)) {
       let parsed: any
       try { parsed = JSON.parse(record.value) } catch { throw new Error(`备份中的计算配置无法解析：${record.key}`) }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`备份中的计算配置格式无效：${record.key}`)
     }
     if (record.key === "zzz-calculator.currentAccount.v1" && record.value !== inventory.currentOwnerId) throw new Error("备份的账号选择与库存不一致。")
+    sanitizedRecords.push({ key: record.key, value: record.value })
   }
   assertSettled(inventory)
-  return clone(source)
+  const normalized = clone(source)
+  normalized.localStorage = sanitizedRecords
+  return normalized
 }
 
 export async function createPersonalBackup() {
@@ -110,8 +133,13 @@ export async function previewPersonalRestore(value: any) {
 }
 
 function writeLocalDocuments(records: Snapshot["localStorage"]) {
-  const target = new Map(records.map(record => [record.key, record.value]))
+  const target = new Map(
+    records
+      .filter(record => !TRANSIENT_RUNTIME_KEYS.has(record.key))
+      .map(record => [record.key, record.value]),
+  )
   for (const { key } of readLocalDocuments()) if (!target.has(key)) localStorage.removeItem(key)
+  clearTransientRuntimeKeys()
   for (const [key, value] of target) if (localStorage.getItem(key) !== value) localStorage.setItem(key, value)
 }
 

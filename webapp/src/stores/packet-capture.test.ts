@@ -42,6 +42,13 @@ vi.mock("@runtime/local-store.js", () => ({
     currentOwnerId: memory.store.currentOwnerId,
     owners: clone(memory.store.owners),
   })),
+  switchAccount: vi.fn(async (id: string) => {
+    memory.store.currentOwnerId = id
+    return {
+      currentOwnerId: id,
+      owners: clone(memory.store.owners),
+    }
+  }),
   clearUserDriveDiscStore: vi.fn(),
   deleteDriveDiscLoadout: vi.fn(),
   deleteUserDriveDisc: vi.fn(),
@@ -1229,5 +1236,151 @@ describe("usePacketCaptureStore", () => {
     expect(diag).not.toContain("Listening for login traffic (15 packets)")
     expect(diag).toContain("Listening for login traffic (420 packets)")
     expect(diag).toContain("Decoding traffic for region CN")
+  })
+
+  it("blocks confirmPreviewImport while an option replan is still in flight and pauses commit if target owner changed during switch", async () => {
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const captureStore = usePacketCaptureStore()
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "default",
+        owners: clone(memory.store.owners),
+      },
+    })
+
+    await captureStore.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "merge" })
+    await captureStore.handleCaptureSnapshot({
+      taskId: "task-v5",
+      snapshotSeq: 1,
+      snapshotSha256: "8888888888888888888888888888888888888888888888888888888888888888",
+      snapshot: sampleSnapshot,
+    })
+    expect(captureStore.status).toBe("preview")
+
+    // Simulate replan in flight -> confirmPreviewImport must return null immediately
+    captureStore.previewPlanning = true
+    expect(await captureStore.confirmPreviewImport()).toBeNull()
+    captureStore.previewPlanning = false
+
+    // Switch target owner to "alt" and mutate "alt" concurrently inside switchTo so diff summary changes
+    await captureStore.updatePreviewTargetOwner("alt")
+    captureStore.overwriteMode = "overwrite"
+    await captureStore.buildPreviewPlan()
+    vi.spyOn(accountStore, "switchTo").mockImplementation(async (id: string) => {
+      memory.store.currentOwnerId = id
+      memory.store.driveDiscs.push({
+        id: "disc-alt-concurrent",
+        ownerId: "alt",
+        setId: "woodpecker_electro",
+        partition: 2,
+        rarity: "S",
+        level: 15,
+        mainStat: { stat: "atkFlat", value: 316 },
+        subStats: [{ stat: "critRate", value: 4.8 }],
+        equippedBy: null,
+        locked: false,
+        source: "manual",
+      })
+      accountStore.$patch({
+        summary: {
+          currentOwnerId: id,
+          owners: clone(memory.store.owners),
+        },
+      })
+    })
+
+    const paused = await captureStore.confirmPreviewImport()
+    expect(paused).toBeNull()
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.statusMessage).toContain("目标账号数据刚发生变化")
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.removed).toBe(1)
+  })
+
+  it("degrades loadCaptureManifest to disabled with Chinese guidance on 404 or network failure while preserving cached ready state", async () => {
+    const captureStore = usePacketCaptureStore()
+
+    // 404 from unknown -> disabled with clear OCR guidance
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })))
+    await captureStore.loadCaptureManifest(true)
+    expect(captureStore.manifestLoaded).toBe(true)
+    expect(captureStore.manifestStatus).toBe("disabled")
+    expect(captureStore.captureRecommended).toBe(false)
+    expect(captureStore.manifestStatusMessage).toContain("屏幕扫描")
+    expect(captureStore.captureNotRecommendedReason).toContain("屏幕扫描")
+
+    // Network error from unknown -> disabled
+    captureStore.manifestStatus = "unknown"
+    captureStore.manifestStatusMessage = ""
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down") }))
+    await captureStore.loadCaptureManifest(true)
+    expect(captureStore.manifestStatus).toBe("disabled")
+    expect(captureStore.captureRecommended).toBe(false)
+
+    // Cached ready manifest is NOT downgraded on transient network failure
+    captureStore.manifestStatus = "ready"
+    captureStore.manifestStatusMessage = ""
+    await captureStore.loadCaptureManifest(true)
+    expect(captureStore.manifestStatus).toBe("ready")
+    expect(captureStore.captureRecommended).toBe(true)
+  })
+
+  it("passes safe switch hooks in startCapture, guards against concurrent build autosave during preview switch-confirm, and initializes buildStore with explicit targetOwnerId", async () => {
+    const { useBuildStore } = await import("@/stores/build")
+    const { useOptimizerStore } = await import("@/stores/optimizer")
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const captureStore = usePacketCaptureStore()
+    const buildStore = useBuildStore()
+    const optimizerStore = useOptimizerStore()
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    buildStore.initialize(mockCatalog, mockCatalog, { ownerId: "default" })
+
+    const initSpy = vi.spyOn(buildStore, "initialize")
+    const suspendSpy = vi.spyOn(buildStore, "suspendPersistence")
+    const cancelSpy = vi.spyOn(optimizerStore, "cancel")
+    optimizerStore.$patch({ status: "running" })
+
+    // 1. startCapture with ownerId delegates to accountStore.switchTo, cancelling optimizer & suspending buildStore
+    await captureStore.startCapture({ mode: "once", ownerId: "alt" })
+    expect(cancelSpy).toHaveBeenCalledOnce()
+    expect(suspendSpy).toHaveBeenCalledOnce()
+    expect(accountStore.currentOwnerId).toBe("alt")
+
+    // Concurrent old-context autosave before WorkbenchView re-initializes is suppressed without setting conflict
+    buildStore.agentLevel = 55
+    await buildStore.persist()
+    expect(buildStore.externalSyncConflict).toBe("")
+
+    // 2. Preview switch-confirm to "default" must suppress concurrent buildStore.persist() until commit succeeds
+    await captureStore.handleCaptureSnapshot({
+      taskId: "task-v5",
+      snapshotSeq: 1,
+      snapshotSha256: "7777777777777777777777777777777777777777777777777777777777777777",
+      snapshot: sampleSnapshot,
+    })
+    await captureStore.updatePreviewTargetOwner("default")
+    initSpy.mockClear()
+
+    const committed = await captureStore.confirmPreviewImport()
+    expect(committed).toBeTruthy()
+    expect(captureStore.status).toBe("done")
+    expect(initSpy).toHaveBeenCalledWith(
+      mockCatalog,
+      mockCatalog,
+      expect.objectContaining({ preserveSavedSelection: true, ownerId: "default" }),
+    )
   })
 })

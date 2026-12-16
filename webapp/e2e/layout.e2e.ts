@@ -75,10 +75,10 @@ async function chooseNaiveOption(page: Page, label: string, option: string) {
 
 async function chooseWorkbenchAgent(page: Page, option: string) {
   const select = page.locator(".agent-select")
-  await select.locator(".n-base-selection").click()
-  await select.locator("input").fill(option)
-  await select.locator("input").press("ArrowDown")
-  await select.locator("input").press("Enter")
+  await select.getByTestId("agent-select-trigger").click()
+  const searchInput = page.locator('[data-testid="agent-picker-search"] input')
+  await searchInput.fill(option)
+  await searchInput.press("Enter")
 }
 
 async function expectProminentConfigButton(
@@ -105,14 +105,13 @@ async function expectProminentConfigButton(
     }
   })
 
-  expect(appearance.width).toBeGreaterThanOrEqual(density === "compact" ? 96 : 116)
-  expect(appearance.height).toBeGreaterThanOrEqual(density === "compact" ? 34 : 40)
+  expect(appearance.width).toBeGreaterThanOrEqual(density === "compact" ? 84 : 116)
+  expect(appearance.height).toBeGreaterThanOrEqual(density === "compact" ? 30 : 34)
   expect(
     appearance.backgroundColor !== "rgba(0, 0, 0, 0)" || appearance.backgroundImage !== "none",
   ).toBe(true)
-  expect(appearance.fontWeight).toBeGreaterThanOrEqual(700)
+  expect(appearance.fontWeight).toBeGreaterThanOrEqual(600)
   expect(appearance.borderWidth).toBeGreaterThanOrEqual(density === "compact" ? 1 : 2)
-  expect(appearance.borderColor).not.toBe(appearance.backgroundColor)
 
   await button.focus()
   await expect(button).toBeFocused()
@@ -133,6 +132,7 @@ async function readActionButtonAppearance(page: Page, testId: string) {
   return page.getByTestId(testId).evaluate(element => {
     const style = getComputedStyle(element)
     return {
+      backgroundColor: style.backgroundColor,
       backgroundImage: style.backgroundImage,
       borderColor: style.borderColor,
       borderWidth: Number.parseFloat(style.borderWidth),
@@ -164,43 +164,50 @@ async function expectNoBorderOverlay(page: Page, button: Locator, label: string)
   expect(await readVisibleBorderedDescendants(), `${label} on focus`).toEqual([])
 }
 
-test("right workbench column keeps panel, summary, and white box in order", async ({ page }) => {
+test("workbench columns keep v3 ordering: summary-first right column and optimizer-first center column", async ({ page }) => {
   await openApp(page)
 
   const rightColumn = page.locator(".workbench-right-sticky")
-  const panel = rightColumn.locator(".damage-panel-card")
   const summary = rightColumn.locator(".workbench-summary-section")
+  const panel = rightColumn.locator(".damage-panel-card")
   const whiteBox = rightColumn.locator(".workbench-whitebox-section")
 
-  await expect(panel).toBeVisible()
   await expect(summary).toBeVisible()
+  await expect(panel).toBeVisible()
   await expect(whiteBox).toBeVisible()
 
-  const [columnBox, panelBox, summaryBox, whiteBoxBox] = await Promise.all([
+  const [columnBox, summaryBox, panelBox, whiteBoxBox] = await Promise.all([
     rightColumn.boundingBox(),
-    panel.boundingBox(),
     summary.boundingBox(),
+    panel.boundingBox(),
     whiteBox.boundingBox(),
   ])
 
   expect(columnBox).not.toBeNull()
-  expect(panelBox).not.toBeNull()
   expect(summaryBox).not.toBeNull()
+  expect(panelBox).not.toBeNull()
   expect(whiteBoxBox).not.toBeNull()
-  expect(summaryBox!.y).toBeGreaterThanOrEqual(panelBox!.y + panelBox!.height)
-  expect(whiteBoxBox!.y).toBeGreaterThanOrEqual(summaryBox!.y + summaryBox!.height)
-  await expect(summary).toHaveCSS("border-top-width", "1px")
+  expect(panelBox!.y).toBeGreaterThanOrEqual(summaryBox!.y + summaryBox!.height - 1)
+  expect(whiteBoxBox!.y).toBeGreaterThanOrEqual(panelBox!.y + panelBox!.height - 1)
+  await expect(panel).toHaveCSS("border-top-width", "1px")
   await expect(whiteBox).toHaveCSS("border-top-width", "1px")
 
-  for (const sectionBox of [panelBox!, summaryBox!, whiteBoxBox!]) {
+  for (const sectionBox of [summaryBox!, panelBox!, whiteBoxBox!]) {
     expect(sectionBox.x).toBeGreaterThanOrEqual(columnBox!.x - 1)
     expect(sectionBox.x + sectionBox.width).toBeLessThanOrEqual(columnBox!.x + columnBox!.width + 1)
   }
 
+  // 中栏：优化卡片置顶，6 槽驱动盘方案紧随其下，三栏宽屏保持齐高
+  const optimizerBox = await page.locator(".optimizer-constraint-panel").boundingBox()
+  const driveDiscBox = await page.locator(".drive-disc-workbench-panel").boundingBox()
+  expect(optimizerBox).not.toBeNull()
+  expect(driveDiscBox).not.toBeNull()
+  expect(driveDiscBox!.y).toBeGreaterThanOrEqual(optimizerBox!.y + optimizerBox!.height - 1)
+
   await expectStableLayout(page, "damage-whitebox")
 })
 
-test("damage white box shows row sources on expand and opens flat details modal without overflow", async ({ page }) => {
+test("damage white box opens floating popover without growing height and opens details modal", async ({ page }) => {
   await openApp(page)
 
   const summary = page.locator(".workbench-summary-section")
@@ -209,50 +216,134 @@ test("damage white box shows row sources on expand and opens flat details modal 
   await expect(summary).not.toContainText("即时刷新")
   await expect(whiteBox).not.toContainText("随当前驱动盘方案实时刷新")
   await expect(whiteBox.locator(".panel-header button")).toHaveCount(0)
+  await expect(whiteBox.getByTestId("whitebox-toggle-all")).toHaveCount(0)
 
-  const firstRowHead = whiteBox.locator(".damage-whitebox-row.is-expandable .damage-whitebox-row-head").first()
-  await firstRowHead.click()
-  const inlineSourceTrigger = whiteBox.locator(".damage-whitebox-row.is-expanded [data-testid='damage-source-trigger']").first()
-  await expect(inlineSourceTrigger).toBeVisible()
-  await inlineSourceTrigger.click()
-  const popover = page.locator(".damage-source-popover").first()
-  await expect(popover).toBeVisible()
-  const popoverOverflow = await popover.evaluate(el => el.scrollWidth - el.clientWidth)
-  expect(popoverOverflow).toBeLessThanOrEqual(1)
-  await expectStableLayout(page, "damage-whitebox")
+  const beforeWhiteBox = await whiteBox.boundingBox()
+  expect(beforeWhiteBox).not.toBeNull()
 
-  // Real second click on the trigger must close the popover instead of reopening it.
-  await inlineSourceTrigger.click()
-  await expect(inlineSourceTrigger).toHaveAttribute("aria-expanded", "false")
+  const firstTile = whiteBox.locator("[data-testid='whitebox-multiplier-tile'].is-expandable").first()
+  await expect(firstTile).toBeVisible()
+  await firstTile.click()
+
+  const viewportWidth = page.viewportSize()?.width ?? 1440
+  if (viewportWidth > 1280) {
+    const popover = page.getByTestId("whitebox-floating-popover")
+    await expect(popover).toBeVisible()
+    await expect(popover.getByTestId("whitebox-popover-pinned")).toContainText("已固定")
+    const [afterWhiteBox, popoverBox] = await Promise.all([whiteBox.boundingBox(), popover.boundingBox()])
+    expect(Math.abs(afterWhiteBox!.height - beforeWhiteBox!.height)).toBeLessThanOrEqual(1)
+    expect(popoverBox!.x).toBeGreaterThanOrEqual(0)
+    expect(popoverBox!.x + popoverBox!.width).toBeLessThanOrEqual(viewportWidth + 1)
+    await popover.getByTestId("whitebox-popover-close").click()
+    await expect(popover).toHaveCount(0)
+  } else {
+    // 窄屏点乘区直接进入统一的新版伤害详情弹窗并定位该乘区
+    const detailsSurface = page.locator('[data-layout-surface="damage-details"]')
+    await expect(detailsSurface).toBeVisible()
+    await expect(detailsSurface.getByTestId("damage-details-inspector")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(detailsSurface).toHaveCount(0)
+  }
 
   await whiteBox.getByTestId("whitebox-open-details").click()
   const detailsSurface = page.locator('[data-layout-surface="damage-details"]')
   await expect(detailsSurface).toBeVisible()
   await expect(detailsSurface.locator(".damage-detail-row").first()).toBeVisible()
+  await expect(detailsSurface.getByTestId("damage-details-inspector")).toBeVisible()
   await expectStableLayout(page, "damage-details")
 
-  const modalSourceTrigger = detailsSurface.locator("[data-testid='damage-source-trigger']").first()
-  await expect(modalSourceTrigger).toBeVisible()
-  await modalSourceTrigger.click()
-  const modalPopover = page.locator(".damage-source-popover").last()
-  await expect(modalPopover).toBeVisible()
-  const modalPopoverOverflow = await modalPopover.evaluate(el => el.scrollWidth - el.clientWidth)
-  expect(modalPopoverOverflow).toBeLessThanOrEqual(1)
+  const secondRow = detailsSurface.locator(".damage-detail-row").nth(1)
+  if (await secondRow.count()) {
+    await secondRow.click()
+    await expect(secondRow).toHaveAttribute("aria-selected", "true")
+  }
   await expectStableLayout(page, "damage-details")
 
-  // Escape closes only the source popover while keeping the details modal open.
   await page.keyboard.press("Escape")
-  await expect(modalSourceTrigger).toHaveAttribute("aria-expanded", "false")
-  await expect(detailsSurface).toBeVisible()
+  await expect(detailsSurface).toHaveCount(0)
+
+  // 真实几何回归：校验 10/11/12 项乘区在 368 / 368.5（亚像素边界）/ 369px 容器下的真实行分布与右边界无溢出
+  const geometryReport = await page.evaluate(() => {
+    const wb = document.querySelector(".damage-whitebox")
+    if (!wb) return null
+    const host = document.createElement("div")
+    host.style.position = "fixed"
+    host.style.left = "-9999px"
+    host.style.top = "0"
+    document.body.appendChild(host)
+
+    const cases = [
+      { count: 10, cls: "damage-whitebox-grid damage-whitebox-grid--cols-4 damage-whitebox-grid--n-10" },
+      { count: 11, cls: "damage-whitebox-grid damage-whitebox-grid--cols-4 damage-whitebox-grid--n-11" },
+      { count: 12, cls: "damage-whitebox-grid damage-whitebox-grid--cols-4 damage-whitebox-grid--n-12" },
+    ]
+    const output: Record<string, Record<string, { rows: number[], maxOverflow: number, minWidth: number }>> = {}
+
+    for (const width of [368, 368.5, 369]) {
+      host.style.width = `${width}px`
+      output[String(width)] = {}
+      for (const item of cases) {
+        const clone = wb.cloneNode(true) as HTMLElement
+        const grid = clone.querySelector(".damage-whitebox-grid") as HTMLElement | null
+        if (!grid || !grid.firstElementChild) continue
+        grid.className = item.cls
+        const sample = grid.firstElementChild.cloneNode(true) as HTMLElement
+        grid.innerHTML = ""
+        for (let i = 0; i < item.count; i += 1) {
+          const tile = sample.cloneNode(true) as HTMLElement
+          const name = tile.querySelector(".damage-whitebox-tile-name")
+          if (name) name.textContent = `乘区${i + 1}`
+          grid.appendChild(tile)
+        }
+        host.innerHTML = ""
+        host.appendChild(clone)
+
+        const gridRect = grid.getBoundingClientRect()
+        const byRow = new Map<number, number>()
+        let maxOverflow = 0
+        let minWidth = Number.POSITIVE_INFINITY
+        for (const child of Array.from(grid.children)) {
+          const rect = child.getBoundingClientRect()
+          const rowKey = Math.round(rect.top)
+          byRow.set(rowKey, (byRow.get(rowKey) ?? 0) + 1)
+          maxOverflow = Math.max(maxOverflow, rect.right - gridRect.right)
+          minWidth = Math.min(minWidth, rect.width)
+        }
+        const rows = Array.from(byRow.entries()).sort((a, b) => a[0] - b[0]).map(([, count]) => count)
+        output[String(width)][String(item.count)] = { rows, maxOverflow, minWidth }
+      }
+    }
+    host.remove()
+    return output
+  })
+
+  expect(geometryReport).not.toBeNull()
+  for (const narrowWidth of ["368", "368.5"]) {
+    expect(geometryReport![narrowWidth]["10"].rows).toEqual([3, 3, 2, 2])
+    expect(geometryReport![narrowWidth]["11"].rows).toEqual([3, 3, 3, 2])
+    expect(geometryReport![narrowWidth]["12"].rows).toEqual([3, 3, 3, 3])
+    for (const count of ["10", "11", "12"]) {
+      expect(geometryReport![narrowWidth][count].maxOverflow).toBeLessThanOrEqual(1)
+      expect(geometryReport![narrowWidth][count].minWidth).toBeGreaterThanOrEqual(80)
+    }
+  }
+  expect(geometryReport!["369"]["10"].rows).toEqual([4, 3, 3])
+  expect(geometryReport!["369"]["11"].rows).toEqual([4, 4, 3])
+  expect(geometryReport!["369"]["12"].rows).toEqual([4, 4, 4])
+  for (const count of ["10", "11", "12"]) {
+    expect(geometryReport!["369"][count].maxOverflow).toBeLessThanOrEqual(1)
+    expect(geometryReport!["369"][count].minWidth).toBeGreaterThanOrEqual(75)
+  }
 })
 
 test("event management keeps disorder labels and controls visible", async ({ page }) => {
   await openApp(page)
-  await expectProminentConfigButton(page, "open-calculation-config", "编辑事件", "compact")
+  await expectProminentConfigButton(page, "open-calculation-config", "配置技能循环与目标", "compact")
   await page.getByTestId("open-calculation-config").click()
-  await chooseNaiveOption(page, "计算方式", "自定义")
-  await page.getByRole("button", { name: "添加异常事件", exact: true }).click()
-  await page.getByTestId("anomaly-settlement-selector").getByText("紊乱结算", { exact: true }).click()
+  await page.getByTestId("calc-mode-custom").click()
+  await page.getByTestId("custom-add-anomaly-btn").click()
+  await page.getByTestId("custom-add-anomaly-disorder").click()
+  await page.locator(".calc-row-edit-trigger").last().click()
 
   const elapsedField = page.locator('[data-layout-field="elapsed-seconds"]')
   await expect(elapsedField).toBeVisible()
@@ -266,98 +357,39 @@ test("event management keeps disorder labels and controls visible", async ({ pag
   await expectStableLayout(page, "calculation-config")
 })
 
-test("calculation summary keeps all events collapsed behind an inline toggle", async ({ page }) => {
+test("calculation summary keeps Step 4 compact without inline expansion across agents", async ({ page }) => {
   await openApp(page)
   await chooseWorkbenchAgent(page, "星见雅")
 
   const summary = page.locator('[data-layout-surface="calculation-summary"]')
-  const eventTags = summary.locator(".calculation-event-summary-tags .calculation-event-row")
-  const toggle = page.getByTestId("calculation-event-summary-toggle")
-  const heading = summary.locator(".calculation-event-summary-heading")
-  const modeLabel = summary.locator("dt").first()
-  const eventSummaryLabel = summary.locator(".calculation-event-summary-heading .metric-title")
-  const sectionHeader = summary.locator("xpath=preceding-sibling::*[1]")
-
-  const labelStyle = async (locator: typeof modeLabel) => locator.evaluate(element => {
-    const style = getComputedStyle(element)
-    return {
-      color: style.color,
-      fontFamily: style.fontFamily,
-      fontSize: style.fontSize,
-      fontWeight: style.fontWeight,
-      lineHeight: style.lineHeight,
-    }
-  })
-  // 开关在“事件摘要”这一行、事件列表之前；展开后位置不变，不用滚到底部再收起
-  const expectToggleInHeading = async () => {
-    const [toggleBox, headingBox] = await Promise.all([toggle.boundingBox(), heading.boundingBox()])
-    expect(toggleBox).not.toBeNull()
-    expect(headingBox).not.toBeNull()
-    expect(toggleBox!.y).toBeGreaterThanOrEqual(headingBox!.y - 4)
-    expect(toggleBox!.y + toggleBox!.height).toBeLessThanOrEqual(headingBox!.y + headingBox!.height + 4)
-    if (await eventTags.count()) {
-      const firstEventBox = await eventTags.first().boundingBox()
-      expect(toggleBox!.y + toggleBox!.height).toBeLessThanOrEqual(firstEventBox!.y + 4)
-    }
-    // 返回相对标题行的位置：点击后页面可能滚动，比较绝对坐标没有意义
-    return { x: toggleBox!.x - headingBox!.x, y: toggleBox!.y - headingBox!.y }
-  }
-
-  await expect(summary).toContainText("事件摘要")
-  // 默认全部收起，只显示“N 项”
-  await expect(toggle).toHaveText("展开")
-  await expect(toggle).toHaveAttribute("aria-expanded", "false")
-  await expect(toggle).toHaveCSS("font-size", "14px")
-  await expect(eventTags).toHaveCount(0)
-  await expect(heading).toContainText("8 项")
-  await expect(eventSummaryLabel).toHaveText("事件摘要")
-  expect(await labelStyle(eventSummaryLabel)).toEqual(await labelStyle(modeLabel))
-  const collapsedToggleBox = await expectToggleInHeading()
-
-  const [headerBox, modeLabelBox] = await Promise.all([
-    sectionHeader.boundingBox(),
-    modeLabel.boundingBox(),
-  ])
-  expect(headerBox).not.toBeNull()
-  expect(modeLabelBox).not.toBeNull()
-  const contentStartGap = modeLabelBox!.y - (headerBox!.y + headerBox!.height)
-  expect(contentStartGap).toBeGreaterThanOrEqual(0)
-  expect(contentStartGap).toBeLessThanOrEqual(10)
+  await expect(summary).toContainText("共 8 项事件")
+  await expect(page.getByTestId("calculation-event-summary-toggle")).toHaveCount(0)
   await expectStableLayout(page, "calculation-summary")
 
-  await toggle.click()
-  await expect(toggle).toHaveText("收起")
-  await expect(toggle).toHaveAttribute("aria-expanded", "true")
-  await expect(eventTags).toHaveCount(8)
-  const expandedToggleBox = await expectToggleInHeading()
-  expect(Math.abs(expandedToggleBox.y - collapsedToggleBox.y)).toBeLessThanOrEqual(1)
-  await expectStableLayout(page, "calculation-summary")
-
-  await toggle.click()
-  await expect(toggle).toHaveText("展开")
-  await expect(toggle).toHaveAttribute("aria-expanded", "false")
-  await expect(eventTags).toHaveCount(0)
-
-  // 耀变角色的事件摘要同样默认收起
+  // 耀变角色无输出轴：隐藏默认方案行，原地呈现紧凑两行参数编辑，保持 Step 4 不多出一块
   await chooseWorkbenchAgent(page, "蕾米埃尔·丹")
-  await expect(page.getByTestId("calculation-event-summary-toggle")).toHaveText("展开")
+  await expect(summary).not.toContainText("默认方案")
+  await expect(summary).not.toContainText("共 1 项事件")
+  const lumRow = summary.getByTestId("luminescence-summary-row")
+  await expect(lumRow).toBeVisible()
+  await expect(lumRow.getByTestId("luminescence-teammate-attack")).toBeVisible()
+  await expect(lumRow.getByTestId("luminescence-damage-share")).toBeVisible()
+  await expect(summary.locator(".battle-row")).toHaveCount(2)
   await expectStableLayout(page, "calculation-summary")
 })
 
-test("Dan team score parameters stay synchronized inside and outside calculation settings", async ({ page }) => {
+test("Dan team score parameters stay synchronized inline in Step 4 and in calculation settings", async ({ page }) => {
   test.slow()
   await openApp(page)
   await chooseWorkbenchAgent(page, "蕾米埃尔·丹")
 
   const summary = page.locator('[data-layout-surface="calculation-summary"]')
-  const teammateAttack = summary.getByTestId("luminescence-teammate-attack").locator("input")
-  const damageShare = summary.getByTestId("luminescence-damage-share").locator("input")
+  const lumRow = summary.getByTestId("luminescence-summary-row")
+  const teammateAttack = lumRow.getByTestId("luminescence-teammate-attack").locator("input")
+  const damageShare = lumRow.getByTestId("luminescence-damage-share").locator("input")
   const currentScore = page.locator(".summary-value").first()
 
-  await expect(summary).toContainText("队伍评分参数")
-  await expect(summary).toContainText("事件 1 项")
-  await expect(summary).toContainText("队伍异常评分")
-  await expect(summary.locator("dt")).toHaveText(["模式"])
+  await expect(summary).not.toContainText("默认方案")
   await expect(teammateAttack).toHaveValue("2800")
   await expect(damageShare).toHaveValue("50")
   await expectStableLayout(page, "calculation-summary")
@@ -386,32 +418,36 @@ test("Dan team score parameters stay synchronized inside and outside calculation
   await expect(damageShare).toHaveValue("45")
 
   await chooseWorkbenchAgent(page, "叶瞬光")
-  await expect(page.locator('[data-layout-surface="calculation-summary"]')).not.toContainText("队伍评分参数")
+  await expect(summary.getByTestId("luminescence-summary-row")).toHaveCount(0)
+  await expect(summary).toContainText("默认方案")
   await chooseWorkbenchAgent(page, "蕾米埃尔·丹")
-  await expect(summary.getByTestId("luminescence-teammate-attack").locator("input")).toHaveValue("3200")
-  await expect(summary.getByTestId("luminescence-damage-share").locator("input")).toHaveValue("45")
+  await expect(teammateAttack).toHaveValue("3200")
+  await expect(damageShare).toHaveValue("45")
 
   await page.reload()
-  await expect(summary.getByTestId("luminescence-teammate-attack").locator("input")).toHaveValue("3200")
-  await expect(summary.getByTestId("luminescence-damage-share").locator("input")).toHaveValue("45")
+  await expect(teammateAttack).toHaveValue("3200")
+  await expect(damageShare).toHaveValue("45")
 
-  await summary.getByTestId("luminescence-teammate-attack").locator("input").fill("")
-  await summary.getByTestId("luminescence-teammate-attack").locator("input").press("Tab")
-  await expect(summary).toContainText("参数无效")
-  await expect(page.getByRole("button", { name: "开始优化", exact: true })).toBeDisabled()
+  await teammateAttack.fill("")
+  await teammateAttack.press("Tab")
+  await expect(lumRow).toHaveClass(/is-error/)
   await expectStableLayout(page, "calculation-summary")
+
+  // 缺流明必填参数时，点击“开始优化”优先直接打开参数弹窗
+  await page.getByRole("button", { name: "开始优化", exact: true }).click()
+  const lumModal = page.getByTestId("luminescence-param-modal")
+  await expect(lumModal).toBeVisible()
+  await expect(page.getByTestId("empty-team-confirm-modal")).toHaveCount(0)
 })
 
-test("optimizer and buff configuration use protected field layouts", async ({ page }) => {
+test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use protected field layouts", async ({ page }) => {
   await openApp(page)
-  await expectProminentConfigButton(page, "open-optimizer-config", "计算配置")
-  await expectProminentConfigButton(page, "open-buff-picker", "选择 Buff", "compact")
+  await expect(page.getByTestId("workbench-guide-bar")).toHaveCount(0)
+  await expectProminentConfigButton(page, "open-optimizer-config", "计算配置", "compact")
+  await expectProminentConfigButton(page, "open-buff-picker", "配置队友与装备增益", "compact")
 
-  const buffActionAppearance = await readActionButtonAppearance(page, "open-buff-picker")
-  expect(buffActionAppearance.backgroundImage).toContain("linear-gradient")
-  expect(await readActionButtonAppearance(page, "open-optimizer-config")).toEqual(buffActionAppearance)
-  expect(await readActionButtonAppearance(page, "open-calculation-config")).toEqual(buffActionAppearance)
-
+  const buffButton = page.getByTestId("open-buff-picker")
+  const calcButton = page.getByTestId("open-calculation-config")
   const optimizerStart = page.getByRole("button", { name: "开始优化", exact: true })
   await expect(optimizerStart).toBeVisible()
   await expect(optimizerStart).toHaveClass(/optimizer-action-button--start/)
@@ -421,32 +457,21 @@ test("optimizer and buff configuration use protected field layouts", async ({ pa
     return {
       width: rect.width,
       height: rect.height,
-      backgroundImage: style.backgroundImage,
+      backgroundColor: style.backgroundColor,
       borderColor: style.borderColor,
       borderWidth: Number.parseFloat(style.borderWidth),
       fontWeight: Number(style.fontWeight),
     }
   })
-  expect(startAppearance.width).toBeGreaterThanOrEqual(116)
+  expect(startAppearance.width).toBeGreaterThanOrEqual(136)
   expect(startAppearance.height).toBeGreaterThanOrEqual(40)
-  expect(startAppearance.backgroundImage).toContain("linear-gradient")
-  expect(startAppearance.backgroundImage).toContain("rgb(15, 159, 110)")
-  expect(startAppearance.backgroundImage).toContain("rgb(8, 122, 85)")
-  expect(startAppearance.borderColor).toBe("rgb(6, 104, 71)")
-  expect(startAppearance.borderWidth).toBeGreaterThanOrEqual(2)
-  expect(startAppearance.fontWeight).toBeGreaterThanOrEqual(800)
+  expect(startAppearance.borderWidth).toBeGreaterThanOrEqual(1)
+  expect(startAppearance.fontWeight).toBeGreaterThanOrEqual(600)
 
   await optimizerStart.focus()
   await expect(optimizerStart).toBeFocused()
   await expect(optimizerStart).toHaveCSS("outline-width", "3px")
   await expect(optimizerStart).toHaveCSS("outline-offset", "3px")
-
-  const configurationAppearance = await page.getByTestId("open-optimizer-config").evaluate(element => {
-    const style = getComputedStyle(element)
-    return { backgroundImage: style.backgroundImage, borderColor: style.borderColor }
-  })
-  expect(configurationAppearance.backgroundImage).not.toContain("rgb(15, 159, 110)")
-  expect(configurationAppearance.borderColor).not.toBe(startAppearance.borderColor)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await optimizerStart.hover()
@@ -456,30 +481,40 @@ test("optimizer and buff configuration use protected field layouts", async ({ pa
     return {
       transitionDuration: style.transitionDuration,
       transform: style.transform,
-      sweepOpacity: sweepStyle.opacity,
-      sweepTransform: sweepStyle.transform,
-      sweepTransitionDuration: sweepStyle.transitionDuration,
+      sweepContent: sweepStyle.content,
     }
   })
   expect(reducedMotionAppearance.transitionDuration.split(",").every(value => value.trim() === "0s")).toBe(true)
   expect(reducedMotionAppearance.transform).toBe("none")
-  expect(reducedMotionAppearance.sweepOpacity).toBe("0")
-  expect(reducedMotionAppearance.sweepTransform).toBe("none")
-  expect(reducedMotionAppearance.sweepTransitionDuration.split(",").every(value => value.trim() === "0s")).toBe(true)
+  expect(reducedMotionAppearance.sweepContent).toBe("none")
   await page.emulateMedia({ reducedMotion: "no-preference" })
 
   await expectNoBorderOverlay(page, optimizerStart, "开始优化")
   await expectNoBorderOverlay(page, page.getByTestId("open-optimizer-config"), "计算配置")
-  await expectNoBorderOverlay(page, page.getByTestId("open-buff-picker"), "选择 Buff")
-  await expectNoBorderOverlay(page, page.getByTestId("open-calculation-config"), "编辑事件")
+  await expectNoBorderOverlay(page, buffButton, "配置队友与装备增益")
+  await expectNoBorderOverlay(page, calcButton, "配置技能循环与目标")
 
   await expectStableLayout(page, "workbench")
+
+  // Boss 设置弹窗可正常打开且不溢出
+  await page.getByTestId("open-enemy-target-modal").click()
+  await expectStableLayout(page, "enemy-target")
+  await page.keyboard.press("Escape")
+
+  // 锁/排说明悬停/点击胶囊在开启锁定功能时可正常展示说明且不挤占驱动盘区高度
+  const helpBtn = page.getByTestId("disc-restriction-help")
+  if (await helpBtn.count()) {
+    await expect(helpBtn).toBeVisible()
+    await helpBtn.click()
+    await expect(page.locator(".disc-help-popover-body")).toContainText("锁定：")
+    await page.keyboard.press("Escape")
+  }
 
   const optimizerSection = page.locator(".optimizer-constraint-panel")
   const driveDiscSection = page.locator(".drive-disc-workbench-panel")
   const saveLoadoutActions = page.getByRole("button", { name: "存为套装", exact: true })
 
-  await expect(optimizerSection.locator(".optimizer-progress-card")).toHaveCount(0)
+  await expect(optimizerSection.getByTestId("optimizer-status-slot")).toBeVisible()
   await expect(optimizerSection).not.toContainText(/内核|真实评分|剪枝|上界|自动套装|4\+2 计划|4\+2 组合|六件计划|六件组合/)
   await expect(saveLoadoutActions).toHaveCount(1)
   await expect(driveDiscSection.getByRole("button", { name: "存为套装", exact: true })).toHaveCount(1)
@@ -488,17 +523,29 @@ test("optimizer and buff configuration use protected field layouts", async ({ pa
   await expectStableLayout(page, "optimizer-config")
   await page.getByRole("button", { name: "取消", exact: true }).click()
 
-  await page.getByTestId("open-buff-picker").click()
+  // 验证三个作用域 Buff 弹窗均可正常打开且布局稳定
+  await page.getByTestId("open-character-config").click()
+  await expect(page.getByTestId("character-identity-summary")).toBeVisible()
+  await expect(page.getByTestId("character-skills-pane")).toBeVisible()
+  await expectStableLayout(page, "buff-picker")
+  await page.getByRole("button", { name: "取消", exact: true }).click()
+
+  await page.getByTestId("open-env-buff-picker").click()
   await page.locator(".n-tabs-tab").filter({ hasText: "自定义 Buff" }).click()
   await expectStableLayout(page, "custom-buff-effect")
+  await page.getByRole("button", { name: "取消", exact: true }).click()
 
-  for (const tab of ["自身 Buff", "自身音擎 Buff", "队友 Buff", "队友音擎 Buff", "队友驱动盘 Buff", "场地 Buff", "Boss Buff"]) {
-    await page.locator(".n-tabs-tab").filter({ hasText: tab }).click()
-    // 未选中的 Buff 默认收起，参数区要展开后才渲染
-    const collapsed = page.locator('.buff-expand-toggle[aria-expanded="false"]')
-    for (let index = await collapsed.count(); index > 0; index -= 1) await collapsed.first().click()
-    if (await page.locator('[data-layout-surface="buff-runtime"]').count()) break
-  }
+  await page.getByTestId("open-buff-picker").click()
+  await expect(page.getByTestId("team-master-rail")).toBeVisible()
+  const mobileGearTab = page.getByTestId("team-nav-gear")
+  if (await mobileGearTab.isVisible()) await mobileGearTab.click()
+  // 通过四件套多选下拉勾选带层数控件的团队四件套（山大王），验证右侧全宽参数区与 buff-runtime 稳定无溢出
+  await page.getByTestId("team-disc4-dropdown-trigger").click()
+  await expect(page.getByTestId("team-disc4-dropdown-panel")).toBeVisible()
+  const stackedTile = page.getByTestId("team-disc-tile-king_of_the_summit")
+  await stackedTile.click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("team-disc4-dropdown-panel")).toHaveCount(0)
   expect(await page.locator('[data-layout-surface="buff-runtime"]').count()).toBeGreaterThan(0)
   await expect(page.locator('[data-layout-surface="buff-runtime"]').first()).toBeVisible()
   await expectStableLayout(page, "buff-picker")
@@ -676,16 +723,20 @@ test("inventory filter chips keep long queries inside the page at narrow width",
 
 test("packet-capture dual-mode UI and GameImportModal stay free of overflow across viewports and themes", async ({ page }) => {
   await page.route("**/api/app-config", async route => {
-    const response = await route.fetch()
-    const payload = await response.json()
-    await route.fulfill({
-      response,
-      json: {
-        ...payload,
-        enkaImportEnabled: true,
-        packetCaptureUiEnabled: true,
-      },
-    })
+    try {
+      const response = await route.fetch()
+      const payload = await response.json()
+      await route.fulfill({
+        response,
+        json: {
+          ...payload,
+          enkaImportEnabled: true,
+          packetCaptureUiEnabled: true,
+        },
+      })
+    } catch (error) {
+      if (!/disposed|closed|Target page/i.test(String(error))) throw error
+    }
   })
 
   await page.goto("/discs")
@@ -722,6 +773,266 @@ test("packet-capture dual-mode UI and GameImportModal stay free of overflow acro
   await expect.poll(() => modalSurface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 
   await page.goto("/import")
-  await expect(page.getByTestId("import-packet-capture-banner")).toBeVisible()
+  await expect(page.getByTestId("enka-limitation-notice")).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await page.getByTestId("import-goto-discs-import").click()
+  await expect(page).toHaveURL(/\/discs$/)
+  await expect(modalSurface).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
+test("workbench scales vertical breathing by viewport height and keeps damage delta inline without bouncing", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-1920", "multi-viewport vertical breathing check runs once under desktop-1920")
+
+  // 预先导入 1 个 1 号位测试驱动盘，用于验证换盘瞬态涨跌提示不引发右栏跳动
+  await openApp(page, "/discs")
+  await page.getByRole("button", { name: "批量导入", exact: true }).click()
+  const importDialog = page.getByRole("dialog")
+  await importDialog.locator("textarea").fill(JSON.stringify([
+    {
+      序号: 1,
+      名称: "星之碑",
+      槽位: 1,
+      品质: "S",
+      等级: 15,
+      最大等级: 15,
+      主属性: { 生命值: 2200 },
+      副属性: [{ 暴击率: "4.8%" }, { 暴击伤害: "9.6%" }, { 防御力: "14.4%" }, { 攻击力: "3%" }],
+    },
+  ]))
+  await importDialog.getByRole("button", { name: "预览", exact: true }).click()
+  await importDialog.getByRole("button", { name: "确认导入", exact: true }).click()
+  await expect(importDialog).toHaveCount(0)
+
+  await openApp(page, "/")
+  await expect(page.locator(".workbench-left")).toBeVisible()
+
+  const readMetrics = () => page.evaluate(() => {
+    const h = (sel: string) => Math.round(document.querySelector(sel)?.getBoundingClientRect().height ?? 0)
+    const td = document.querySelector(".workbench-right .data-table tbody tr td")
+    return {
+      leftH: h(".workbench-left"),
+      centerH: h(".workbench-center"),
+      rightH: h(".workbench-right"),
+      discCardH: h(".disc-slot-card"),
+      panelFont: td ? getComputedStyle(td).fontSize : "",
+      docScrollH: document.documentElement.scrollHeight,
+      innerH: window.innerHeight,
+      overflowX: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+
+  // 1366x768 矮屏保持紧凑基线，避免一屏挤出大段滚动
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.waitForTimeout(120)
+  const compact = await readMetrics()
+  expect(compact.panelFont).toBe("12.5px")
+  expect(compact.discCardH).toBeGreaterThanOrEqual(114)
+  expect(compact.discCardH).toBeLessThanOrEqual(120)
+  expect(compact.leftH).toBeLessThanOrEqual(730)
+  expect(compact.centerH).toBeLessThanOrEqual(730)
+  expect(compact.rightH).toBeLessThanOrEqual(730)
+  expect(compact.overflowX).toBeLessThanOrEqual(1)
+
+  // 1440x900 与 1920x950（常见 1080p 浏览器净高）自适应舒展，且一屏零滚动、三栏齐高
+  for (const [width, height, minDiscH] of [[1440, 900, 125], [1920, 950, 131]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(120)
+    const m = await readMetrics()
+    expect(m.panelFont).toBe("13.5px")
+    expect(m.discCardH).toBeGreaterThanOrEqual(minDiscH)
+    expect(m.docScrollH).toBeLessThanOrEqual(m.innerH + 2)
+    expect(m.overflowX).toBeLessThanOrEqual(1)
+    expect(Math.max(m.leftH, m.centerH, m.rightH) - Math.min(m.leftH, m.centerH, m.rightH)).toBeLessThanOrEqual(16)
+  }
+
+  // 装备 1 号位触发瞬态涨跌提示：同行紧贴标题展示，且面板与右栏零纵向跳动
+  const panelTopBefore = await page.locator(".damage-panel-card").evaluate(el => el.getBoundingClientRect().top)
+  await page.locator('.disc-slot-card[data-slot="1"]').first().click()
+  await page.locator(".manual-disc-option").first().click()
+
+  const deltaBadge = page.locator(".summary-title-row .summary-delta")
+  await expect(deltaBadge).toBeVisible()
+  await expect(page.locator(".summary-chip-row")).toHaveCount(0)
+
+  const deltaLayout = await page.evaluate(() => {
+    const labelRect = document.querySelector(".summary-label")!.getBoundingClientRect()
+    const deltaRect = document.querySelector(".summary-title-row .summary-delta")!.getBoundingClientRect()
+    const panelTop = document.querySelector(".damage-panel-card")!.getBoundingClientRect().top
+    return {
+      gapX: deltaRect.left - labelRect.right,
+      deltaCount: document.querySelectorAll(".summary-delta").length,
+      panelTop,
+    }
+  })
+  expect(deltaLayout.deltaCount).toBe(1)
+  expect(deltaLayout.gapX).toBeGreaterThanOrEqual(4)
+  expect(deltaLayout.gapX).toBeLessThanOrEqual(12)
+  expect(Math.abs(deltaLayout.panelTop - panelTopBefore)).toBeLessThanOrEqual(1)
+})
+
+test("character modal uses generous dual-pane scrolling and chains cleanly across all four configuration modals", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-1920", "4-step modal relay check runs once under desktop-1920")
+
+  await openApp(page, "/")
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Step 1: 角色详情双栏布局，右栏 Buff 滚动区充裕（远高于旧版 ~314px）
+  await page.getByTestId("open-character-config").click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByTestId("character-master-rail")).toBeVisible()
+  await expect.poll(() => dialog.locator(".buff-list-scrollbar .n-scrollbar-container").first().evaluate(
+    el => Math.round(el.getBoundingClientRect().height),
+  )).toBeGreaterThanOrEqual(480)
+
+  // 无改动时接力按钮显示「去配队 →」，直接串联进入第 2 步
+  const step1Relay = dialog.getByTestId("buff-picker-advance-next")
+  await expect(step1Relay).toHaveText("去配队 →")
+  await step1Relay.click()
+
+  // Step 2: 队伍配置主从分栏，继续串联至第 3 步
+  await expect(dialog.getByTestId("team-master-rail")).toBeVisible()
+  const step2Relay = dialog.getByTestId("buff-picker-advance-next")
+  await expect(step2Relay).toHaveText("去环境 Buff →")
+  await step2Relay.click()
+
+  // Step 3: 环境 Buff，继续串联至第 4 步
+  await expect(dialog.locator(".env-top-bar")).toBeVisible()
+  const step3Relay = dialog.getByTestId("buff-picker-advance-next")
+  await expect(step3Relay).toHaveText("去技能循环 →")
+  await step3Relay.click()
+
+  // Step 4: 技能循环与目标，敌方目标默认常驻展开并共享草稿保存
+  const calcSurface = page.locator('[data-layout-surface="calculation-config"]')
+  await expect(calcSurface).toBeVisible()
+  await expect(calcSurface.getByTestId("calculation-inline-target")).toBeVisible()
+  await expect(calcSurface.getByTestId("calculation-target-toggle")).toHaveCount(0)
+  await expect(calcSurface.getByTestId("calculation-target-editor")).toBeVisible()
+  await expectStableLayout(page, "calculation-config")
+  await page.getByRole("button", { name: "保存配置", exact: true }).click()
+  await expect(calcSurface).toHaveCount(0)
+})
+
+test("workbench drive disc cards show a subtle tooltip icon only for slots differing from manual selection", async ({ page }) => {
+  const discs = [
+    {
+      id: "diff-disc-1",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "critRate", value: 4.8 }],
+    },
+    {
+      id: "diff-disc-2-manual",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 2,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "atkFlat", value: 316 },
+      subStats: [{ stat: "critDmg", value: 9.6 }],
+    },
+    {
+      id: "diff-disc-2-alt",
+      ownerId: "default",
+      setId: "swing_jazz",
+      setName: "摇摆爵士",
+      partition: 2,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "atkFlat", value: 316 },
+      subStats: [{ stat: "critRate", value: 7.2 }],
+    },
+    {
+      id: "diff-disc-3-alt",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 3,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "defFlat", value: 184 },
+      subStats: [{ stat: "atkPct", value: 6 }],
+    },
+  ]
+  const store = {
+    version: 1,
+    currentOwnerId: "default",
+    owners: [{ id: "default", label: "默认用户" }],
+    imports: [],
+    driveDiscs: discs,
+    driveDiscLoadouts: [{
+      id: "diff-e2e-loadout",
+      ownerId: "default",
+      name: "换盘对比测试套装",
+      agentId: "hoshimi_miyabi",
+      driveDiscIdsBySlot: {
+        1: "diff-disc-1",
+        2: "diff-disc-2-alt",
+        3: "diff-disc-3-alt",
+      },
+    }],
+  }
+  const buildDoc = {
+    version: 2,
+    currentOwnerId: "default",
+    byOwner: {
+      default: {
+        currentAgentId: "hoshimi_miyabi",
+        byAgent: {
+          hoshimi_miyabi: {
+            discMode: "loadout",
+            selectedLoadoutId: "diff-e2e-loadout",
+            manualDriveDiscIdsBySlot: {
+              1: "diff-disc-1",
+              2: "diff-disc-2-manual",
+            },
+          },
+        },
+      },
+    },
+  }
+
+  await page.addInitScript(({ seededStore, seededBuild }) => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify(seededStore))
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(seededBuild))
+  }, { seededStore: store, seededBuild: buildDoc })
+
+  await openApp(page)
+  await chooseWorkbenchAgent(page, "星见雅")
+
+  const slot1 = page.locator('.disc-slot-card[data-slot="1"]')
+  const slot2 = page.locator('.disc-slot-card[data-slot="2"]')
+  const slot3 = page.locator('.disc-slot-card[data-slot="3"]')
+  const slot4 = page.locator('.disc-slot-card[data-slot="4"]')
+
+  await expect(slot1.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
+  await expect(slot4.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
+
+  const slot2Indicator = slot2.getByTestId("disc-manual-diff-indicator")
+  const slot3Indicator = slot3.getByTestId("disc-manual-diff-indicator")
+  await expect(slot2Indicator).toBeVisible()
+  await expect(slot3Indicator).toBeVisible()
+
+  await slot2Indicator.hover()
+  await expect(page.locator(".n-tooltip").filter({ hasText: "与当前自选不一致" })).toBeVisible()
+
+  await slot3Indicator.hover()
+  await expect(page.locator(".n-tooltip").filter({ hasText: "当前自选此号位为空" })).toBeVisible()
+
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+
+  // 切回自选模式时不展示差异图标
+  await page.getByRole("radio", { name: "自选", exact: true }).click()
+  await expect(page.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
 })

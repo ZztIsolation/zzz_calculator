@@ -5,6 +5,12 @@ const includeMaintenance = import.meta.env.VITE_INCLUDE_MAINTENANCE !== "false"
 
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to) {
+    if (to.hash) {
+      return { el: to.hash, behavior: "smooth", top: 72 }
+    }
+    return { top: 0 }
+  },
   routes: [
     { path: "/", name: "workbench", component: () => import("@/views/WorkbenchView.vue") },
     { path: "/discs", name: "discs", component: () => import("@/views/DiscsView.vue") },
@@ -20,10 +26,9 @@ export const router = createRouter({
 })
 
 router.beforeEach(async to => {
-  if (to.name !== "maintenance" && to.name !== "import") {
+  if (to.name !== "maintenance") {
     return true
   }
   const config = await loadAppConfig()
-  if (to.name === "maintenance") return config.maintenanceEnabled ? true : { name: "workbench" }
-  return config.enkaImportEnabled ? true : { name: "workbench", query: { notice: "enka-import-disabled" } }
+  return config.maintenanceEnabled ? true : { name: "workbench" }
 })

@@ -1,21 +1,23 @@
-import { defineStore } from "pinia"
+import { defineStore, getActivePinia } from "pinia"
 import { deleteAccount as planDeleteInventoryAccount } from "@core/inventory-model.js"
 import { buildDriveDiscImportTransactionPlan } from "@core/drive-disc-import/transaction-plan.js"
 import {
   accountSummary,
+  accountSummaryFresh,
   createAccount,
   loadUserDriveDiscStoreFresh,
   switchAccount,
   updateAccount,
 } from "@runtime/local-store.js"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import {
+  clearAppliedDefaultAgentForOwner,
   readBuildSelectionDocument,
   readLegacySelectionDocument,
 } from "@runtime/build-storage"
 import { commitDriveDiscImportPlan } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
 import { setCurrentAccountId } from "@runtime/selection-storage.js"
-import { clearAppliedDefaultAgentForOwner } from "@/stores/build"
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error"
 
@@ -86,6 +88,7 @@ export const useAccountStore = defineStore("account", {
     error: "",
     operation: "",
     operationError: "",
+    externalReloadVersion: 0,
   }),
   getters: {
     owners: state => state.summary?.owners ?? [],
@@ -140,20 +143,40 @@ export const useAccountStore = defineStore("account", {
     load() {
       return this.ensureLoaded({ force: true })
     },
+    async readFreshSummaryReadOnly() {
+      return await accountSummaryFresh()
+    },
+    notifyExternalReload() {
+      this.externalReloadVersion += 1
+    },
     async create(label: string) {
       return mutateAccount(this, "create", async () => {
-        applyAccountSummary(this, await createAccount({ label }))
+        const next = applyAccountSummary(this, await createAccount({ label }))
+        broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
     async rename(id: string, label: string) {
       return mutateAccount(this, "rename", async () => {
-        applyAccountSummary(this, await updateAccount(id, { label }))
+        const next = applyAccountSummary(this, await updateAccount(id, { label }))
+        broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
     async switchTo(id: string) {
       return mutateAccount(this, "switch", async () => {
-        await recoverPendingEnkaImport(id)
-        applyAccountSummary(this, await switchAccount(id))
+        const pinia = getActivePinia() as any
+        const mountedOptimizer = pinia?._s?.get?.("optimizer") ?? null
+        if (mountedOptimizer?.isBusy) {
+          mountedOptimizer.cancel()
+        }
+        const mountedBuild = pinia?._s?.get?.("build") ?? null
+        const releaseBuildPause = await mountedBuild?.suspendPersistence?.()
+        try {
+          await recoverPendingEnkaImport(id)
+          const next = applyAccountSummary(this, await switchAccount(id))
+          broadcastAppDataSync("account-switched", String(next?.currentOwnerId ?? id))
+        } finally {
+          releaseBuildPause?.()
+        }
       })
     },
     async remove(id: string) {
@@ -179,7 +202,8 @@ export const useAccountStore = defineStore("account", {
         })
         await commitDriveDiscImportPlan(plan)
         clearAppliedDefaultAgentForOwner(id)
-        applyAccountSummary(this, await accountSummary())
+        const next = applyAccountSummary(this, await accountSummary())
+        broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
   },

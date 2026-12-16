@@ -531,12 +531,18 @@ export function latestPacketCaptureWatermark(store, ownerId) {
 }
 
 function assertSafePacketCaptureOverwrite({ store, ownerId, mapped, shouldImportDriveDiscs, removeMissing }) {
-  if (mapped?.source?.kind !== "packet-capture" || !removeMissing) return
+  if (!removeMissing) return
   if (shouldImportDriveDiscs && mapped.mappedDriveDiscs.length === 0) {
-    const error = new Error("抓包快照不包含任何驱动盘，已拒绝执行覆盖清空，避免误删当前账号库存。")
-    error.code = "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED"
+    if (mapped?.source?.kind === "packet-capture") {
+      const error = new Error("抓包快照不包含任何驱动盘，已拒绝执行覆盖清空，避免误删当前账号库存。")
+      error.code = "PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED"
+      throw error
+    }
+    const error = new Error("该账号文件不包含任何驱动盘，已拒绝执行同步移除，避免清空当前账号库存。如需清空数据请前往设置页。")
+    error.code = "ACCOUNT_SNAPSHOT_EMPTY_OVERWRITE_REJECTED"
     throw error
   }
+  if (mapped?.source?.kind !== "packet-capture") return
   const watermark = latestPacketCaptureWatermark(store, ownerId)
   if (!watermark) return
   const incomingIso = mapped?.exportedAt ? String(mapped.exportedAt).trim() : ""

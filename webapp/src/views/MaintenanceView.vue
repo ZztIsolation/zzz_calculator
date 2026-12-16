@@ -1084,7 +1084,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
         <NTag v-if="error" type="error">{{ error }}</NTag>
         <div v-else class="record-list">
           <button v-for="item in filteredRecords" :key="recordKey(item)" type="button" class="record-option" :class="{ active: recordKey(item) === selectedKey }" :disabled="busy" @click="selectRecord(item)">
-            <ImageAvatar v-if="recordIcon(item)" :src="recordIcon(item)" :name="displayLabelForRecord(resource, item)" :size="38" />
+            <ImageAvatar v-if="recordIcon(item)" :src="recordIcon(item)" :name="displayLabelForRecord(resource, item)" :size="38" :round="resource === 'drive-disc-sets'" :bare="resource === 'drive-disc-sets'" />
             <span><strong :title="displayLabelForRecord(resource, item)">{{ displayLabelForRecord(resource, item) }}</strong><small :title="displayMetaForRecord(resource, item)">{{ displayMetaForRecord(resource, item) }}</small></span>
           </button>
           <div v-if="!filteredRecords.length" class="record-empty">没有匹配的资料</div>

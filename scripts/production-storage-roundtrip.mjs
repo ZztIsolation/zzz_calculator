@@ -616,15 +616,17 @@ async function assertLuminescenceUi(page, persistRoundTrip = false) {
 }
 
 async function verifyOptimizerCanComposeSet(page) {
-    const fourPieceField = page.locator(".optimizer-set-choice-field").first()
+    const fourPieceField = page.locator('[data-layout-field="four-piece-sets"], .optimizer-set-choice-field').first()
     await fourPieceField.getByRole("button", { name: "选择" }).click()
     const choices = page.locator(".set-choice")
     await choices.filter({ hasText: "谶羽之誓" }).waitFor({ state: "visible" })
     for (const choice of await choices.all()) {
         const checkbox = choice.locator('input[type="checkbox"]')
         const isVow = (await choice.textContent())?.includes("谶羽之誓") === true
-        if (isVow && !await checkbox.isChecked()) await checkbox.check()
-        if (!isVow && await checkbox.isChecked()) await checkbox.uncheck()
+        const checked = await checkbox.isChecked()
+        if ((isVow && !checked) || (!isVow && checked)) {
+            await choice.click()
+        }
     }
     const applyButton = page.getByRole("button", { name: "应用限制" })
     if (await applyButton.isEnabled()) {
@@ -636,8 +638,15 @@ async function verifyOptimizerCanComposeSet(page) {
     const runButton = page.getByRole("button", { name: "开始优化" })
     assert.equal(await runButton.isEnabled(), true, "optimizer cannot start with the migrated set")
     await runButton.click()
-    await page.locator('.optimizer-progress-card[data-status="done"]')
-        .waitFor({ state: "visible", timeout: 60_000 })
+    const doneLocator = page.locator('[data-testid="optimizer-status-slot"][data-status="done"], .optimizer-progress-card[data-status="done"]')
+    const emptyTeamContinue = page.locator('[data-testid="empty-team-continue"]')
+        .or(page.getByRole("button", { name: /^(?:不带队友，继续优化|直接开始单人优化)$/ }))
+        .first()
+    await doneLocator.or(emptyTeamContinue).first().waitFor({ state: "visible", timeout: 60_000 })
+    if (await emptyTeamContinue.isVisible()) {
+        await emptyTeamContinue.click()
+        await doneLocator.waitFor({ state: "visible", timeout: 60_000 })
+    }
     // The workbench exposes the result selector as a radio control. Keep a
     // button fallback for older candidate bundles so this release gate checks
     // the user-visible result state without coupling itself to one control type.
@@ -671,7 +680,7 @@ async function verifyLocalStorageFallback(context, proxy, currentPage, originalF
         failureErrors,
     )
     assert.equal(await failurePage.evaluate(() => localStorage.getItem("zzz-calculator.userStore.v1")), originalFallback)
-    const migratedIcon = failurePage.locator('img[src="/assets/drive-discs/zzz_wiki_2116.png"], img[src^="/assets/thumbs/drive-discs/zzz_wiki_2116."][src$=".webp"]').first()
+    const migratedIcon = failurePage.locator('img[src="/assets/drive-discs/zzz_wiki_2116.webp"], img[src^="/assets/thumbs/drive-discs/zzz_wiki_2116."][src$=".webp"]').first()
     await migratedIcon.waitFor({ state: "visible" })
     await failurePage.close()
 

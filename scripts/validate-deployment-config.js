@@ -412,7 +412,7 @@ requireText(files.storageRoundtrip, "result.health?.ok, true", "Current producti
 requireText(files.storageRoundtrip, 'result.health?.service, "zzz_calculator"', "Current production health must require the Calculator service identity.")
 requireText(
     files.storageRoundtrip,
-    '.optimizer-progress-card[data-status="done"]',
+    '[data-testid="optimizer-status-slot"][data-status="done"], .optimizer-progress-card[data-status="done"]',
     "Storage roundtrip must wait for the optimizer's semantic completion state.",
 )
 assert.doesNotMatch(

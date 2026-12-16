@@ -251,12 +251,12 @@ export function entitySearchText(item: any): string {
 
 export function damageModeLabel(value: unknown): string {
   const labels: Record<string, string> = {
-    single: "最大化单个技能伤害",
-    sheer: "最大化贯穿伤害",
-    sharp: "最大化锐化伤害",
-    anomaly: "最大化异常伤害",
-    adminDefault: "管理员默认循环",
-    custom: "自定义",
+    single: "单个技能伤害",
+    sheer: "单个技能伤害 · 贯穿",
+    sharp: "单个技能伤害 · 锐化",
+    anomaly: "异常伤害",
+    adminDefault: "默认方案",
+    custom: "自定义循环",
   }
   return labels[String(value ?? "")] ?? String(value ?? "-")
 }

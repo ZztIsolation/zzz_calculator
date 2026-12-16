@@ -33,17 +33,34 @@ describe("WorkbenchResultColumn", () => {
     setActivePinia(createPinia())
   })
 
-  it("keeps the right column order as panel, summary, then white box", () => {
+  it("orders the right column as damage summary, panel, then white box", () => {
     const wrapper = mountColumn()
     const right = wrapper.find(".workbench-right")
-    expect(right.find(".damage-panel-card").exists()).toBe(true)
     expect(right.find(".workbench-summary-section").exists()).toBe(true)
+    expect(right.find(".damage-panel-card").exists()).toBe(true)
     expect(right.find(".workbench-whitebox-section").exists()).toBe(true)
     const html = right.html()
-    expect(html.indexOf("damage-panel-card")).toBeLessThan(html.indexOf("workbench-summary-section"))
-    expect(html.indexOf("workbench-summary-section")).toBeLessThan(html.indexOf("workbench-whitebox-section"))
+    expect(html.indexOf("workbench-summary-section")).toBeLessThan(html.indexOf("damage-panel-card"))
+    expect(html.indexOf("damage-panel-card")).toBeLessThan(html.indexOf("workbench-whitebox-section"))
     const headers = wrapper.findAll(".damage-panel-card thead th").map(item => item.text())
     expect(headers).toEqual(["属性", "局外", "局内"])
+    wrapper.unmount()
+  })
+
+  it("toggles between full stats and important stats only when the agent defines importantPanelStats", async () => {
+    const wrapper = mountColumn({
+      props: {
+        selectedAgent: { specialty: "attack", importantPanelStats: ["atk", "critRate"] },
+      },
+    })
+    const fullCount = wrapper.findAll(".damage-panel-card tbody tr").length
+    expect(fullCount).toBeGreaterThan(2)
+
+    const toggle = wrapper.get("[data-testid='panel-focus-important-toggle']")
+    expect(toggle.text()).toContain("只看重点")
+    await toggle.trigger("click")
+    expect(toggle.text()).toContain("显示全部")
+    expect(wrapper.findAll(".damage-panel-card tbody th").map(th => th.text())).toEqual(["攻击力", "暴击率"])
     wrapper.unmount()
   })
 
@@ -71,5 +88,23 @@ describe("WorkbenchResultColumn", () => {
     const wrapper = mountColumn({ props: { isLuminescenceScore: true } })
     expect(wrapper.find(".workbench-whitebox-section").text()).toContain("队伍异常评分白盒")
     wrapper.unmount()
+  })
+
+  it("shows concise Chinese guidance in both summary bar and white box when inline luminescence draft is invalid or core error leaks field names", () => {
+    const invalidDraftWrapper = mountColumn({
+      props: { isLuminescenceScore: true, luminescenceParametersValid: false },
+    })
+    expect(invalidDraftWrapper.find(".workbench-summary-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(invalidDraftWrapper.find(".workbench-whitebox-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    invalidDraftWrapper.unmount()
+
+    const rawErrWrapper = mountColumn({
+      props: { isLuminescenceScore: true },
+      build: { error: "luminescenceDamageSharePct must be between 0 and 100." },
+    })
+    expect(rawErrWrapper.find(".workbench-summary-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(rawErrWrapper.find(".workbench-whitebox-section").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+    expect(rawErrWrapper.text()).not.toContain("luminescenceDamageSharePct")
+    rawErrWrapper.unmount()
   })
 })

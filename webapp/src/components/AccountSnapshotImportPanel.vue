@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, getCurrentInstance, inject, ref, watch } from "vue"
+import { routerKey } from "vue-router"
 import { NAlert, NButton, NCard, NCheckbox, NInput, NTag, useMessage } from "naive-ui"
-import { ChevronRight, Download, Eye, FileDown, Upload } from "lucide-vue-next"
+import { ChevronRight, Download, Eye, Upload } from "lucide-vue-next"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import { thumbnailForAgent } from "@/utils/assets"
+import {
+  classifyCalculatorJson,
+  wrongEntryGuidanceFor,
+  type WrongEntryGuidance,
+} from "@/utils/calculatorJsonClassifier"
 import { labelOf } from "@/utils/format"
 import { useAccountStore } from "@/stores/account"
 import { useBuildStore } from "@/stores/build"
@@ -16,6 +22,7 @@ import {
   exportCurrentAccountSnapshot,
   planAccountSnapshotImport,
 } from "@runtime/account-snapshot-import-transaction"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 
 const props = withDefaults(defineProps<{
   initialText?: string
@@ -29,9 +36,13 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: "imported", result: any): void
+  (e: "navigateGuidance", targetRoute: string): void
+  (e: "busyChange", busy: boolean): void
 }>()
 
+const instance = getCurrentInstance()
 const message = useMessage()
+const router = inject(routerKey, null)
 const accountStore = useAccountStore()
 const buildStore = useBuildStore()
 const catalogStore = useCatalogStore()
@@ -44,6 +55,10 @@ const loadedFileName = ref("")
 const jsonText = ref("")
 const parsedInput = ref<any>(null)
 const plan = ref<any>(null)
+const lastPreview = ref<any>(null)
+const wrongEntryGuidance = ref<WrongEntryGuidance | null>(null)
+const baselineChangedAgentIds = ref<string[]>([])
+const baselineAgentPreviewById = ref<Map<string, any>>(new Map())
 const error = ref("")
 const statusNotice = ref("")
 const planning = ref(false)
@@ -52,9 +67,10 @@ const exporting = ref(false)
 const includeDriveDiscs = ref(true)
 const removeMissing = ref(false)
 const selectedAgentIds = ref<string[]>([])
+let planGeneration = 0
 
 const controlsLocked = computed(() => planning.value || applying.value || exporting.value)
-const preview = computed(() => plan.value?.preview ?? null)
+const preview = computed(() => plan.value?.preview ?? (planning.value && parsedInput.value ? lastPreview.value : null))
 const allMappedAgents = computed<any[]>(() => preview.value?.allMappedAgents ?? [])
 const teammateOnlyMappedCount = computed(() => allMappedAgents.value.filter(item => item.teammateOnly).length)
 const agentPreviews = computed<any[]>(() => preview.value?.agents ?? [])
@@ -62,7 +78,28 @@ const agentPreviewById = computed(() => new Map(agentPreviews.value.map(item => 
 const changedAgentCount = computed(() => agentPreviews.value.filter(item => item.hasChanges).length)
 const skippedAgents = computed<any[]>(() => preview.value?.skippedAgents ?? [])
 const warnings = computed<string[]>(() => preview.value?.warnings ?? [])
-const hasDriveDiscsInSnapshot = computed(() => Boolean(parsedInput.value?.driveDiscs))
+const hasDriveDiscsInSnapshot = computed(() => Array.isArray(parsedInput.value?.driveDiscs))
+const snapshotDriveDiscCount = computed(() => (
+  Array.isArray(parsedInput.value?.driveDiscs) ? parsedInput.value.driveDiscs.length : 0
+))
+const isEmptyDriveDiscSnapshot = computed(() => (
+  hasDriveDiscsInSnapshot.value && snapshotDriveDiscCount.value === 0
+))
+const showOptionsBar = computed(() => Boolean(
+  parsedInput.value
+  && hasDriveDiscsInSnapshot.value
+  && !wrongEntryGuidance.value
+  && (preview.value || error.value),
+))
+const canConfirmImport = computed(() => !controlsLocked.value && Boolean(plan.value) && Boolean(plan.value?.preview?.hasChanges))
+
+watch(controlsLocked, locked => {
+  emit("busyChange", locked)
+}, { immediate: true })
+
+watch(isEmptyDriveDiscSnapshot, empty => {
+  if (empty) removeMissing.value = false
+})
 
 const SKILL_LABELS: Record<string, string> = {
   basic: "普攻",
@@ -80,6 +117,11 @@ const DISC_MODE_LABELS: Record<string, string> = {
 
 function knownAgentFor(agentId: string) {
   return catalogStore.knownAgents.find((item: any) => String(item?.id ?? "") === String(agentId ?? "")) ?? null
+}
+
+function previewForAgent(agentId: string) {
+  const id = String(agentId ?? "")
+  return agentPreviewById.value.get(id) ?? baselineAgentPreviewById.value.get(id) ?? null
 }
 
 function wEngineNameFor(raw: string): string {
@@ -117,9 +159,40 @@ function formatChangeValue(field: string, value: unknown): string {
 }
 
 function resetPreview() {
+  planGeneration += 1
+  planning.value = false
   plan.value = null
+  lastPreview.value = null
+  wrongEntryGuidance.value = null
+  baselineChangedAgentIds.value = []
+  baselineAgentPreviewById.value = new Map()
   error.value = ""
   statusNotice.value = ""
+}
+
+function handleJsonTextUpdate(value: string) {
+  jsonText.value = value ?? ""
+  planGeneration += 1
+  planning.value = false
+  plan.value = null
+  lastPreview.value = null
+  parsedInput.value = null
+  wrongEntryGuidance.value = null
+  baselineChangedAgentIds.value = []
+  baselineAgentPreviewById.value = new Map()
+  error.value = ""
+  statusNotice.value = ""
+}
+
+function navigateToGuidance(targetRoute?: string) {
+  if (!targetRoute) return
+  emit("navigateGuidance", targetRoute)
+  if (instance?.vnode.props?.onNavigateGuidance) return
+  if (router) {
+    void router.push(targetRoute)
+  } else if (typeof window !== "undefined") {
+    window.location.assign(targetRoute)
+  }
 }
 
 async function ensureCatalogReady() {
@@ -133,47 +206,76 @@ async function ensureCatalogReady() {
 
 async function rebuildPlan(preserveSelection = false) {
   if (!parsedInput.value) return
+  const generation = ++planGeneration
+  plan.value = null
   planning.value = true
   error.value = ""
   statusNotice.value = ""
   try {
     await ensureCatalogReady()
+    if (generation !== planGeneration) return
+    const expectedOwnerId = accountStore.currentOwnerId
     const nextPlan = await planAccountSnapshotImport({
       input: parsedInput.value,
       catalog: catalogStore.catalog,
-      ownerId: accountStore.currentOwnerId ?? undefined,
+      ownerId: expectedOwnerId ?? undefined,
       selectedAgentIds: preserveSelection ? selectedAgentIds.value : null,
       includeDriveDiscs: includeDriveDiscs.value,
-      removeMissing: includeDriveDiscs.value && removeMissing.value,
+      removeMissing: includeDriveDiscs.value && !isEmptyDriveDiscSnapshot.value && removeMissing.value,
       requireCurrentOwner: true,
     })
+    if (generation !== planGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
     plan.value = nextPlan
+    lastPreview.value = nextPlan.preview ?? null
     if (!preserveSelection) {
+      const fullAgentPreviews = nextPlan.preview?.agents ?? []
+      baselineChangedAgentIds.value = fullAgentPreviews
+        .filter((item: any) => item?.hasChanges)
+        .map((item: any) => String(item.agentId))
+      baselineAgentPreviewById.value = new Map(
+        fullAgentPreviews.map((item: any) => [String(item.agentId), item]),
+      )
       selectedAgentIds.value = (nextPlan.preview?.allMappedAgents ?? []).map((item: any) => String(item.agentId))
     }
   } catch (failure) {
+    if (generation !== planGeneration) return
     plan.value = null
+    lastPreview.value = null
     error.value = failure instanceof Error ? failure.message : String(failure)
   } finally {
-    planning.value = false
+    if (generation === planGeneration) {
+      planning.value = false
+    }
   }
 }
 
 async function previewTextInput() {
   resetPreview()
+  removeMissing.value = false
   const raw = jsonText.value.trim()
-  if (!raw) {
+  const classification = classifyCalculatorJson(raw)
+  if (classification.kind === "empty") {
+    parsedInput.value = null
     error.value = "请先选择 JSON 文件，或粘贴账号文件内容。"
     return
   }
-  try {
-    parsedInput.value = JSON.parse(raw)
-  } catch (failure) {
+  if (classification.kind === "invalid-json") {
     parsedInput.value = null
-    error.value = `文件不是有效的 JSON 格式：${failure instanceof Error ? failure.message : String(failure)}`
+    error.value = `文件不是有效的 JSON 格式：${classification.message}`
     return
   }
-  includeDriveDiscs.value = Boolean(parsedInput.value?.driveDiscs)
+  if (classification.kind !== "account-snapshot") {
+    const guidance = wrongEntryGuidanceFor(classification, "account-snapshot")
+    if (guidance.blocked) {
+      parsedInput.value = null
+      wrongEntryGuidance.value = guidance
+      return
+    }
+    parsedInput.value = "parsed" in classification ? classification.parsed : null
+  } else {
+    parsedInput.value = classification.parsed
+  }
+  includeDriveDiscs.value = Array.isArray(parsedInput.value?.driveDiscs)
   removeMissing.value = false
   await rebuildPlan(false)
 }
@@ -185,6 +287,11 @@ function triggerFilePicker() {
 
 async function loadJsonFile(file: File | null | undefined) {
   if (!file) return
+  planGeneration += 1
+  plan.value = null
+  lastPreview.value = null
+  wrongEntryGuidance.value = null
+  removeMissing.value = false
   loadedFileName.value = file.name
   try {
     jsonText.value = await file.text()
@@ -237,9 +344,7 @@ function selectAllAgents() {
 }
 
 function selectChangedAgentsOnly() {
-  selectedAgentIds.value = agentPreviews.value
-    .filter(item => item.hasChanges)
-    .map(item => String(item.agentId))
+  selectedAgentIds.value = [...baselineChangedAgentIds.value]
   void rebuildPlan(true)
 }
 
@@ -255,15 +360,25 @@ function handleIncludeDriveDiscsChange(checked: boolean) {
 }
 
 function handleRemoveMissingChange(checked: boolean) {
+  if (isEmptyDriveDiscSnapshot.value) {
+    removeMissing.value = false
+    return
+  }
   removeMissing.value = checked
   if (parsedInput.value) void rebuildPlan(true)
 }
 
 function clearDraft() {
+  planGeneration += 1
+  planning.value = false
   loadedFileName.value = ""
   jsonText.value = ""
   parsedInput.value = null
   plan.value = null
+  lastPreview.value = null
+  wrongEntryGuidance.value = null
+  baselineChangedAgentIds.value = []
+  baselineAgentPreviewById.value = new Map()
   error.value = ""
   statusNotice.value = ""
   selectedAgentIds.value = []
@@ -272,28 +387,40 @@ function clearDraft() {
 }
 
 async function confirmImport() {
-  if (!plan.value || controlsLocked.value) return
+  if (!canConfirmImport.value || !plan.value) return
+  const frozenPlan = plan.value
   applying.value = true
   error.value = ""
   statusNotice.value = ""
   try {
-    const result = await applyAccountSnapshotImportPlan(plan.value, { requireCurrentOwner: true })
+    const result = await applyAccountSnapshotImportPlan(frozenPlan, { requireCurrentOwner: true })
     if (result?.isNoop) {
       statusNotice.value = "当前账号数据已是最新，无需更改。"
       message.info(statusNotice.value)
       return
     }
-    const discSummary = preview.value?.driveDiscs?.summary
-    const updatedCount = agentPreviews.value.filter(item => item.hasChanges).length
+    const committedOwnerId = String(frozenPlan?.ownerId ?? accountStore.currentOwnerId ?? "").trim()
+    broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
+    const discSummary = frozenPlan.preview?.driveDiscs?.summary
+    const updatedCount = (frozenPlan.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
+    planGeneration += 1
     plan.value = null
+    lastPreview.value = null
     parsedInput.value = null
+    wrongEntryGuidance.value = null
+    baselineChangedAgentIds.value = []
+    baselineAgentPreviewById.value = new Map()
     jsonText.value = ""
     loadedFileName.value = ""
+    removeMissing.value = false
     pasteExpanded.value = false
     try {
       await Promise.all([inventoryStore.load(), accountStore.load(), catalogStore.load()])
       if (catalogStore.catalog && catalogStore.meta) {
-        buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true })
+        buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
+          preserveSavedSelection: true,
+          ownerId: accountStore.currentOwnerId ?? undefined,
+        })
       }
     } catch {
       // Data is already persisted; UI refresh failure should not report import failure.
@@ -340,8 +467,14 @@ async function exportSnapshot() {
 
 watch(() => accountStore.currentOwnerId, (nextOwnerId, prevOwnerId) => {
   if (!nextOwnerId || nextOwnerId === prevOwnerId) return
-  if (plan.value && (!plan.value.ownerId || plan.value.ownerId !== nextOwnerId)) {
+  planGeneration += 1
+  planning.value = false
+  removeMissing.value = false
+  baselineChangedAgentIds.value = []
+  baselineAgentPreviewById.value = new Map()
+  if (plan.value || lastPreview.value || parsedInput.value) {
     plan.value = null
+    lastPreview.value = null
     if (parsedInput.value && !applying.value) {
       void rebuildPlan(false)
     } else {
@@ -365,7 +498,8 @@ watch(() => props.initialText, value => {
     class="snapshot-panel ui-layout-scope"
     :class="{ 'snapshot-panel--compact': compact }"
     data-layout-surface="account-snapshot-import"
-    aria-labelledby="account-snapshot-title"
+    :aria-labelledby="compact ? undefined : 'account-snapshot-title'"
+    :aria-label="compact ? '单账号数据文件（JSON）' : undefined"
     @dragover.prevent="handleDragOver"
     @dragleave="handleDragLeave"
     @drop.prevent="handleDrop"
@@ -373,9 +507,9 @@ watch(() => props.initialText, value => {
     <NCard size="small" class="snapshot-card" :class="{ 'is-dragging': isDragging }">
       <div class="snapshot-header">
         <div class="snapshot-heading">
-          <h2 id="account-snapshot-title" class="snapshot-title">账号文件导入与导出</h2>
+          <h2 v-if="!compact" id="account-snapshot-title" class="snapshot-title">单账号数据文件（JSON）</h2>
           <p class="snapshot-subtitle">
-            支持将当前账号的驱动盘与角色练度导出为备份文件以便换设备迁移，或导入第三方工具导出的 JSON 文件；不会改动你配好的 Buff、伤害事件与敌人设置。
+            导入或导出当前账号的驱动盘与角色养成配置（不含其他账号与自定义 Buff 循环）。
           </p>
         </div>
         <div class="snapshot-header-actions">
@@ -396,7 +530,7 @@ watch(() => props.initialText, value => {
             data-testid="snapshot-pick-file-btn"
             @click="triggerFilePicker"
           >
-            <template #icon><FileDown :size="16" /></template>
+            <template #icon><Upload :size="16" /></template>
             选择 JSON 文件
           </NButton>
           <NButton
@@ -405,7 +539,7 @@ watch(() => props.initialText, value => {
             data-testid="snapshot-export-btn"
             @click="exportSnapshot"
           >
-            <template #icon><Upload :size="16" /></template>
+            <template #icon><Download :size="16" /></template>
             导出账号文件
           </NButton>
           <DriveDiscImportUndo v-if="showUndo" label="撤销文件导入" :only-kinds="['account-snapshot']" />
@@ -429,12 +563,13 @@ watch(() => props.initialText, value => {
         <div v-if="pasteExpanded" class="snapshot-paste-box">
           <div class="notranslate" translate="no">
             <NInput
-              v-model:value="jsonText"
+              :value="jsonText"
               type="textarea"
               aria-label="账号快照 JSON 内容"
               placeholder="在此粘贴账号文件 JSON 内容，然后点击下方「解析预览」"
               :autosize="{ minRows: 4, maxRows: 10 }"
               :disabled="controlsLocked"
+              @update:value="handleJsonTextUpdate"
             />
           </div>
           <div class="snapshot-toolbar">
@@ -449,14 +584,60 @@ watch(() => props.initialText, value => {
               <template #icon><Eye :size="15" /></template>
               解析预览
             </NButton>
-            <NButton v-if="jsonText || plan" size="small" quaternary :disabled="controlsLocked" @click="clearDraft">
+            <NButton v-if="jsonText || plan || wrongEntryGuidance" size="small" quaternary :disabled="controlsLocked" @click="clearDraft">
               清空
             </NButton>
           </div>
         </div>
 
+        <NAlert
+          v-if="wrongEntryGuidance"
+          type="warning"
+          :title="wrongEntryGuidance.title || '文件类型不匹配'"
+          data-testid="snapshot-wrong-entry-guidance"
+        >
+          <div class="snapshot-guidance-body">
+            <p v-if="wrongEntryGuidance.message">{{ wrongEntryGuidance.message }}</p>
+            <NButton
+              v-if="wrongEntryGuidance.actionLabel && wrongEntryGuidance.targetRoute"
+              size="small"
+              type="primary"
+              secondary
+              data-testid="snapshot-wrong-entry-action"
+              @click="navigateToGuidance(wrongEntryGuidance.targetRoute)"
+            >
+              {{ wrongEntryGuidance.actionLabel }} →
+            </NButton>
+          </div>
+        </NAlert>
         <NAlert v-if="error" type="error" :title="error" />
         <NAlert v-if="statusNotice" type="success" :title="statusNotice" />
+
+        <div v-if="showOptionsBar" class="snapshot-options" data-testid="snapshot-options-bar">
+          <NCheckbox
+            :checked="includeDriveDiscs"
+            :disabled="controlsLocked"
+            @update:checked="handleIncludeDriveDiscsChange"
+          >
+            导入驱动盘
+          </NCheckbox>
+          <NCheckbox
+            v-if="includeDriveDiscs"
+            :checked="removeMissing"
+            :disabled="controlsLocked || isEmptyDriveDiscSnapshot"
+            data-testid="snapshot-remove-missing-checkbox"
+            @update:checked="handleRemoveMissingChange"
+          >
+            同步移除本次文件中未出现的旧驱动盘
+          </NCheckbox>
+          <span
+            v-if="includeDriveDiscs && isEmptyDriveDiscSnapshot"
+            class="snapshot-option-hint"
+            data-testid="snapshot-empty-discs-hint"
+          >
+            文件含 0 张驱动盘，已禁用覆盖移除以防清空本地库存
+          </span>
+        </div>
 
         <div v-if="preview" class="snapshot-preview" data-testid="snapshot-preview">
           <div class="snapshot-summary-grid">
@@ -469,7 +650,7 @@ watch(() => props.initialText, value => {
                 <NTag type="success" size="small" round>新增 {{ preview.driveDiscs.summary.added }}</NTag>
                 <NTag type="info" size="small" round>更新 {{ preview.driveDiscs.summary.updated }}</NTag>
                 <NTag size="small" round>未变 {{ preview.driveDiscs.summary.skipped }}</NTag>
-                <NTag v-if="preview.driveDiscs.summary.removed" type="error" size="small" round>移除 {{ preview.driveDiscs.summary.removed }}</NTag>
+                <NTag v-if="preview.driveDiscs.summary.removed" type="warning" size="small" round>移除 {{ preview.driveDiscs.summary.removed }}</NTag>
               </div>
             </div>
             <div class="snapshot-metric-card" data-layout-field>
@@ -483,24 +664,6 @@ watch(() => props.initialText, value => {
                 <NTag v-if="skippedAgents.length" type="warning" size="small" round>未收录跳过 {{ skippedAgents.length }} 个</NTag>
               </div>
             </div>
-          </div>
-
-          <div v-if="hasDriveDiscsInSnapshot" class="snapshot-options">
-            <NCheckbox
-              :checked="includeDriveDiscs"
-              :disabled="controlsLocked"
-              @update:checked="handleIncludeDriveDiscsChange"
-            >
-              导入驱动盘
-            </NCheckbox>
-            <NCheckbox
-              v-if="includeDriveDiscs"
-              :checked="removeMissing"
-              :disabled="controlsLocked"
-              @update:checked="handleRemoveMissingChange"
-            >
-              同步移除本次文件中未出现的旧驱动盘
-            </NCheckbox>
           </div>
 
           <NAlert
@@ -536,7 +699,7 @@ watch(() => props.initialText, value => {
                 v-for="agent in allMappedAgents"
                 :key="agent.agentId"
                 class="snapshot-agent-card"
-                :open="allMappedAgents.length <= 3 && Boolean(agentPreviewById.get(agent.agentId)?.hasChanges)"
+                :open="allMappedAgents.length <= 3 && Boolean(previewForAgent(agent.agentId)?.hasChanges)"
               >
                 <summary class="snapshot-agent-head">
                   <div class="snapshot-agent-left">
@@ -549,30 +712,41 @@ watch(() => props.initialText, value => {
                       />
                     </span>
                     <ChevronRight class="snapshot-agent-chevron" :size="15" aria-hidden="true" />
-                    <ImageAvatar :src="thumbnailForAgent(knownAgentFor(agent.agentId))" :name="agent.agentName" :size="24" />
+                    <ImageAvatar :src="thumbnailForAgent(knownAgentFor(agent.agentId))" :name="agent.agentName" :size="24" round />
                     <strong>{{ agent.agentName }}</strong>
                     <NTag v-if="agent.teammateOnly" size="small" type="info" round>队友联动</NTag>
                   </div>
                   <div class="snapshot-agent-tags">
-                    <NTag
-                      v-if="agentPreviewById.get(agent.agentId)?.hasChanges"
-                      size="small"
-                      type="warning"
-                      round
-                    >
-                      变更 {{ agentPreviewById.get(agent.agentId)?.changes.length }} 项
-                    </NTag>
-                    <NTag v-else-if="selectedAgentIds.includes(agent.agentId)" size="small" round>无变更</NTag>
-                    <NTag v-else size="small" round>已跳过</NTag>
+                    <template v-if="selectedAgentIds.includes(agent.agentId)">
+                      <NTag
+                        v-if="previewForAgent(agent.agentId)?.hasChanges"
+                        size="small"
+                        type="warning"
+                        round
+                      >
+                        变更 {{ previewForAgent(agent.agentId)?.changes.length }} 项
+                      </NTag>
+                      <NTag v-else size="small" round>无变更</NTag>
+                    </template>
+                    <template v-else>
+                      <NTag
+                        v-if="previewForAgent(agent.agentId)?.hasChanges"
+                        size="small"
+                        round
+                      >
+                        已跳过 · 有 {{ previewForAgent(agent.agentId)?.changes.length }} 项变更
+                      </NTag>
+                      <NTag v-else size="small" round>已跳过</NTag>
+                    </template>
                   </div>
                 </summary>
                 <div class="snapshot-agent-body">
                   <dl
-                    v-if="agentPreviewById.get(agent.agentId)?.changes?.length"
+                    v-if="previewForAgent(agent.agentId)?.changes?.length"
                     class="snapshot-change-grid"
                   >
                     <div
-                      v-for="(change, cIdx) in agentPreviewById.get(agent.agentId).changes"
+                      v-for="(change, cIdx) in previewForAgent(agent.agentId).changes"
                       :key="`${agent.agentId}-${change.field}-${cIdx}`"
                       class="snapshot-change-row"
                     >
@@ -595,14 +769,14 @@ watch(() => props.initialText, value => {
             <NButton
               type="primary"
               :loading="applying"
-              :disabled="controlsLocked || !preview.hasChanges"
+              :disabled="!canConfirmImport"
               data-testid="snapshot-confirm-import-btn"
               @click="confirmImport"
             >
-              <template #icon><Download :size="16" /></template>
+              <template #icon><Upload :size="16" /></template>
               确认导入
             </NButton>
-            <span v-if="!preview.hasChanges" class="snapshot-meta">当前账号与文件内容完全一致，没有需要更新的数据。</span>
+            <span v-if="!planning && !preview.hasChanges" class="snapshot-meta">当前账号与文件内容完全一致，没有需要更新的数据。</span>
           </div>
         </div>
       </div>
@@ -739,8 +913,26 @@ watch(() => props.initialText, value => {
 
 .snapshot-metric-value {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.snapshot-guidance-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.snapshot-guidance-body p {
+  margin: 0;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .snapshot-options,
@@ -750,6 +942,13 @@ watch(() => props.initialText, value => {
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.snapshot-option-hint {
+  font-size: 12px;
+  color: var(--app-muted);
+  line-height: 1.4;
 }
 
 .snapshot-agents-section {

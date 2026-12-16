@@ -15,7 +15,7 @@ const DEFAULT_CONFIG: AppConfig = {
   enkaImportEnabled: import.meta.env.DEV,
   driveDiscReservationsUiEnabled: import.meta.env.DEV,
   driveDiscExclusionsUiEnabled: import.meta.env.DEV,
-  packetCaptureUiEnabled: false,
+  packetCaptureUiEnabled: true,
 }
 
 async function readConfig(pathname: string): Promise<AppConfig | null> {

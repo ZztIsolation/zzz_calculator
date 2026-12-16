@@ -1,5 +1,7 @@
 import { cleanStoredReactiveEvent } from "@core/anomalySettlement.js"
-import { defineStore } from "pinia"
+import { defineStore, getActivePinia } from "pinia"
+import { ref, watch, type Ref } from "vue"
+import { sharedExternalSyncConflict } from "@runtime/cross-tab-sync"
 import {
   calculateInCombatPanel,
   calculateOutOfCombatPanel,
@@ -39,23 +41,70 @@ import {
 } from "@core/shared-combat.js"
 import {
   currentAccountId,
+  isAccountSwitchInFlight,
   loadCurrentOwnerSelection,
+  readExplicitCurrentAccountId,
 } from "@runtime/selection-storage.js"
 import {
+  APPLIED_DEFAULT_AGENT_STORAGE_KEY,
+  clearAppliedDefaultAgentForOwner,
+  readAppliedDefaultAgents,
   readBuildSelectionDocument,
   readLegacySelectionDocument,
   WEBAPP_BUILD_STORAGE_KEY,
+  writeAppliedDefaultAgents,
   writeSelectionDocuments,
 } from "@runtime/build-storage"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { readSafeJson } from "@runtime/storage-guard.js"
 
+export { APPLIED_DEFAULT_AGENT_STORAGE_KEY, clearAppliedDefaultAgentForOwner }
 export const STORAGE_KEY = WEBAPP_BUILD_STORAGE_KEY
-export const APPLIED_DEFAULT_AGENT_STORAGE_KEY = "zzz-calculator.webapp.defaultAgentApplied.v1"
 const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
-let buildPersistenceBlocked = false
+
+type BuildPersistenceContext = {
+  loadedOwnerId: Ref<string>
+  externalSyncConflict: Ref<string>
+  blocked: boolean
+  pauseDepth: number
+  generation: number
+  baselines: Map<string, { build: string; legacy: string }>
+}
+
+const buildContexts = new WeakMap<object, BuildPersistenceContext>()
+
+function contextForStore(store: object): BuildPersistenceContext {
+  let ctx = buildContexts.get(store)
+  if (!ctx) {
+    const conflictRef = ref("")
+    watch(conflictRef, value => {
+      sharedExternalSyncConflict.value = value
+    })
+    ctx = {
+      loadedOwnerId: ref(""),
+      externalSyncConflict: conflictRef,
+      blocked: false,
+      pauseDepth: 0,
+      generation: 0,
+      baselines: new Map(),
+    }
+    buildContexts.set(store, ctx)
+  }
+  return ctx
+}
+
+function isLocalAccountSwitchPendingReinit(ctx?: BuildPersistenceContext): boolean {
+  if (!ctx?.loadedOwnerId.value) return false
+  const piniaAccount = (getActivePinia() as any)?._s?.get?.("account")
+  const localOwnerId = String(piniaAccount?.currentOwnerId ?? "").trim()
+  return Boolean(localOwnerId && localOwnerId !== ctx.loadedOwnerId.value)
+}
+
+function isStaleGeneration(ctx: BuildPersistenceContext | undefined, snapshotGeneration: number | undefined): boolean {
+  return Boolean(ctx && snapshotGeneration !== undefined && ctx.generation !== snapshotGeneration)
+}
 
 export const ELEMENTS = ["physical", "fire", "ice", "electric", "ether", "wind"]
 export const SKILL_CATEGORIES = ["basic", "dodge", "assist", "special", "chain"]
@@ -64,8 +113,13 @@ type DiscMode = typeof DISC_MODES[number]
 
 const TARGET_PRESET_DEFENSES: Record<string, number> = {
   "wandering-hunter": 1588,
-  "taichu-nightmare": 476,
-  "normal-boss": 953,
+  "taichu-nightmare": 476.4,
+  "normal-boss": 952.8,
+}
+
+function roundTargetDefense(value: unknown, fallback = 952.8): number {
+  const num = Math.max(0, numeric(value, fallback))
+  return Math.round(num * 10) / 10
 }
 
 function readJson(key: string) {
@@ -227,18 +281,52 @@ function normalizeDiscMode(value: unknown): DiscMode {
 export function defaultTargetConfig() {
   return {
     presetId: "normal-boss",
-    defense: 953,
+    defense: 952.8,
     levelCoefficient: 794,
     stunMultiplierPercent: 150,
     resistanceByElement: Object.fromEntries(ELEMENTS.map(element => [element, 0])),
   }
 }
 
+export function resolveBossTargetConfig(bossBuff: any, baseTargetConfig: any = {}) {
+  const base = normalizeTargetConfig(baseTargetConfig)
+  const bossTarget = bossBuff?.target ?? {}
+  const defense = roundTargetDefense(bossTarget.defense, base.defense)
+  const weakness = Array.isArray(bossTarget.weaknessElements) ? bossTarget.weaknessElements : []
+  const resistance = Array.isArray(bossTarget.resistanceElements) ? bossTarget.resistanceElements : []
+  const overrides = bossTarget.resistanceOverrides && typeof bossTarget.resistanceOverrides === "object"
+    ? bossTarget.resistanceOverrides
+    : {}
+  const resistanceByElement: Record<string, number> = {}
+  for (const element of ELEMENTS) {
+    const raw = overrides[element]
+    const hasOverride = raw !== undefined && raw !== null && (typeof raw !== "string" || raw.trim() !== "")
+    const override = hasOverride ? Number(raw) : Number.NaN
+    if (Number.isFinite(override)) {
+      resistanceByElement[element] = Math.round(Math.min(100, Math.max(-100, override)))
+    } else if (weakness.includes(element)) {
+      resistanceByElement[element] = -20
+    } else if (resistance.includes(element)) {
+      resistanceByElement[element] = 20
+    } else {
+      resistanceByElement[element] = 0
+    }
+  }
+  return {
+    presetId: "boss",
+    defense,
+    levelCoefficient: base.levelCoefficient,
+    stunMultiplierPercent: base.stunMultiplierPercent,
+    resistanceByElement,
+  }
+}
+
 function normalizeTargetConfig(value: any = {}) {
   const fallback = defaultTargetConfig()
   const requestedPresetId = String(value?.presetId ?? "")
+  const parsedDefense = roundTargetDefense(value?.defense, fallback.defense)
   const matchingPresetId = Object.entries(TARGET_PRESET_DEFENSES)
-    .find(([, defense]) => defense === Number(value?.defense))?.[0]
+    .find(([, defense]) => Math.abs(defense - parsedDefense) < 1e-9)?.[0]
   const presetId = requestedPresetId === "custom" || TARGET_PRESET_DEFENSES[requestedPresetId] !== undefined
     ? requestedPresetId
     : matchingPresetId ?? fallback.presetId
@@ -249,7 +337,7 @@ function normalizeTargetConfig(value: any = {}) {
   return {
     presetId,
     defense: presetId === "custom"
-      ? Math.max(0, numeric(value?.defense, fallback.defense))
+      ? parsedDefense
       : TARGET_PRESET_DEFENSES[presetId] ?? fallback.defense,
     levelCoefficient: numeric(value?.levelCoefficient, fallback.levelCoefficient),
     stunMultiplierPercent: Math.max(0, numeric(value?.stunMultiplierPercent, fallback.stunMultiplierPercent)),
@@ -257,10 +345,19 @@ function normalizeTargetConfig(value: any = {}) {
   }
 }
 
+function bossBuffList(meta: any) {
+  const byId = new Map<string, any>()
+  for (const buff of meta?.combatBuffs ?? []) {
+    if (buff?.sourceType === "boss" && buff?.id) byId.set(String(buff.id), buff)
+  }
+  for (const buff of meta?.bossCombatBuffs ?? []) {
+    if (buff?.id) byId.set(String(buff.id), buff)
+  }
+  return [...byId.values()]
+}
+
 function bossBuffIdSet(meta: any) {
-  return new Set<string>((meta?.combatBuffs ?? [])
-    .filter((buff: any) => buff?.sourceType === "boss")
-    .map((buff: any) => String(buff.id)))
+  return new Set<string>(bossBuffList(meta).map((buff: any) => String(buff.id)))
 }
 
 function normalizeBossBuffSelection(selectedIds: string[], runtimeInputs: Record<string, any>, meta: any, preferredBossId = "") {
@@ -735,19 +832,20 @@ function activeOwnerId() {
   }
 }
 
-function ownerSelectionFromRaw(value: any) {
+function ownerSelectionFromRaw(value: any, ownerId = activeOwnerId()) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null
   }
   if (value.byOwner && typeof value.byOwner === "object") {
-    const ownerId = activeOwnerId()
     return value.byOwner[ownerId] ?? null
   }
   if (value.byAgent && typeof value.byAgent === "object") {
-    return {
-      currentAgentId: value.currentAgentId ?? null,
-      byAgent: value.byAgent,
-    }
+    return ownerId === "default"
+      ? {
+          currentAgentId: value.currentAgentId ?? null,
+          byAgent: value.byAgent,
+        }
+      : null
   }
   return null
 }
@@ -756,20 +854,20 @@ function isOwnerScopedSelection(value: any) {
   return value?.byOwner && typeof value.byOwner === "object"
 }
 
-function webappOwnerSelection() {
+function webappOwnerSelection(ownerId = activeOwnerId()) {
   const saved = readJson(STORAGE_KEY)
-  return isOwnerScopedSelection(saved) ? ownerSelectionFromRaw(saved) : null
+  return isOwnerScopedSelection(saved) ? ownerSelectionFromRaw(saved, ownerId) : null
 }
 
-function webappFallbackSelection() {
-  return ownerSelectionFromRaw(readJson(STORAGE_KEY))
+function webappFallbackSelection(ownerId = activeOwnerId()) {
+  return ownerSelectionFromRaw(readJson(STORAGE_KEY), ownerId)
 }
 
-function legacyOwnerSelection() {
+function legacyOwnerSelection(ownerId = activeOwnerId()) {
   try {
-    return loadCurrentOwnerSelection()
+    return loadCurrentOwnerSelection(ownerId)
   } catch {
-    return ownerSelectionFromRaw(readJson(OLD_HOME_SELECTION_KEY))
+    return ownerSelectionFromRaw(readJson(OLD_HOME_SELECTION_KEY), ownerId)
   }
 }
 
@@ -787,9 +885,28 @@ function selectionDocumentFingerprint(document: any) {
   return JSON.stringify(document ?? null)
 }
 
+function agentBaselineFingerprint(document: any, ownerId: string, agentId: string): string {
+  const ownerDoc = selectionForOwner(document, ownerId)
+  return JSON.stringify(ownerDoc?.byAgent?.[agentId] ?? null)
+}
+
+function recordLoadedAgentBaseline(ctx: BuildPersistenceContext, ownerId: string, agentId: string) {
+  if (!ownerId || !agentId) return
+  try {
+    ctx.baselines.set(`${ownerId}::${agentId}`, {
+      build: agentBaselineFingerprint(readBuildSelectionDocument(), ownerId, agentId),
+      legacy: agentBaselineFingerprint(readLegacySelectionDocument(), ownerId, agentId),
+    })
+  } catch {
+    // Broken JSON documents are surfaced by storage-guard during read/write.
+  }
+}
+
 function buildPersistSnapshotFor(state: any) {
+  const ctx = state && typeof state === "object" ? buildContexts.get(state) : undefined
+  const boundOwnerId = ctx?.loadedOwnerId.value || activeOwnerId()
   return {
-    ownerId: activeOwnerId(),
+    ownerId: boundOwnerId,
     agentId: state.agentId,
     agentLevel: state.agentLevel,
     coreSkillLevel: state.coreSkillLevel,
@@ -822,7 +939,12 @@ type BuildPersistOptions = {
   validate?: () => Promise<void>
 }
 
-function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions = {}) {
+function writeBuildPersistSnapshot(
+  snapshot: any,
+  options: BuildPersistOptions = {},
+  activeCtx?: BuildPersistenceContext,
+  activeStore?: any,
+) {
   const { ownerId, agentId } = snapshot
   const buildSelection = readBuildSelectionDocument()
   const buildOwner = selectionForOwner(buildSelection, ownerId)
@@ -866,12 +988,16 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
     },
   }
   buildByAgent[agentId] = persistedConfig
+  const explicitOwner = readExplicitCurrentAccountId()
+  const activeAgentForOwner = activeStore && activeCtx?.loadedOwnerId.value === ownerId && activeStore.agentId
+    ? String(activeStore.agentId)
+    : agentId
   const nextBuildSelection = {
     version: 2,
-    currentOwnerId: ownerId,
+    currentOwnerId: explicitOwner || buildSelection?.currentOwnerId || ownerId,
     byOwner: {
       ...(buildSelection?.byOwner ?? {}),
-      [ownerId]: { currentAgentId: agentId, byAgent: buildByAgent },
+      [ownerId]: { currentAgentId: activeAgentForOwner, byAgent: buildByAgent },
     },
   }
 
@@ -888,20 +1014,24 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
   }
   const nextLegacySelection = {
     version: 2,
-    currentOwnerId: ownerId,
+    currentOwnerId: explicitOwner || legacySelection?.currentOwnerId || ownerId,
     byOwner: {
       ...(legacySelection?.byOwner ?? {}),
-      [ownerId]: { currentAgentId: agentId, byAgent: legacyByAgent },
+      [ownerId]: { currentAgentId: activeAgentForOwner, byAgent: legacyByAgent },
     },
   }
-  if (!options.rollbackOnFailure) {
-    writeSelectionDocuments(nextBuildSelection, nextLegacySelection)
-    return
+  const advanceBaseline = () => {
+    if (!activeCtx) return
+    activeCtx.baselines.set(`${ownerId}::${agentId}`, {
+      build: JSON.stringify(persistedConfig),
+      legacy: JSON.stringify(legacyByAgent[agentId]),
+    })
   }
   const previousDocuments = [STORAGE_KEY, OLD_HOME_SELECTION_KEY]
     .map(key => [key, localStorage.getItem(key)] as const)
   try {
     writeSelectionDocuments(nextBuildSelection, nextLegacySelection)
+    advanceBaseline()
   } catch (error) {
     try {
       for (const [key, previous] of previousDocuments) {
@@ -916,28 +1046,81 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
   }
 }
 
-function persistBuildSnapshot(snapshot: any, options: BuildPersistOptions = {}): Promise<void> {
+function assertSnapshotFence(snapshot: any, options: BuildPersistOptions, ctx?: BuildPersistenceContext) {
+  if (ctx?.blocked) {
+    throw new Error(ctx.externalSyncConflict.value || "配置已被其他页面更新，请刷新后再保存。")
+  }
+  const explicitOwner = readExplicitCurrentAccountId()
+  const externalAccountSwitched = isAccountSwitchInFlight()
+    || (explicitOwner !== null && explicitOwner !== snapshot.ownerId)
+    || (explicitOwner === null && snapshot.ownerId !== "default")
+  if (externalAccountSwitched) {
+    if (ctx) {
+      ctx.blocked = true
+      ctx.externalSyncConflict.value = "其他页面已切换当前账号，未保存修改已保留，请刷新或核对账号后再试。"
+    }
+    throw new Error("其他页面已切换当前账号，草稿已保留，请刷新或核对后再保存。")
+  }
+  if (!options.validate && ctx) {
+    const baseline = ctx.baselines.get(`${snapshot.ownerId}::${snapshot.agentId}`)
+    if (baseline) {
+      const liveBuild = agentBaselineFingerprint(readBuildSelectionDocument(), snapshot.ownerId, snapshot.agentId)
+      const liveLegacy = agentBaselineFingerprint(readLegacySelectionDocument(), snapshot.ownerId, snapshot.agentId)
+      if (liveBuild !== baseline.build || liveLegacy !== baseline.legacy) {
+        ctx.blocked = true
+        ctx.externalSyncConflict.value = "当前角色配置已被其他页面或导入更新，未保存修改已保留，请刷新后再试。"
+        throw new Error("当前角色配置已被其他页面或导入更新，请刷新后再保存。")
+      }
+    }
+  }
+}
+
+function persistBuildSnapshot(
+  snapshot: any,
+  options: BuildPersistOptions = {},
+  activeCtx?: BuildPersistenceContext,
+  activeStore?: any,
+): Promise<void> {
+  const snapshotGeneration = activeCtx?.generation
+  if (activeCtx && activeCtx.pauseDepth > 0) {
+    return Promise.reject(new Error("正在切换账号或导入数据，已暂停配置写入。"))
+  }
+  try {
+    assertSnapshotFence(snapshot, options, activeCtx)
+  } catch (error) {
+    return Promise.reject(error)
+  }
+
   const locks = typeof navigator !== "undefined" ? (navigator as any).locks : null
   if (!locks?.request && !options.validate) {
-    writeBuildPersistSnapshot(snapshot, options)
-    return Promise.resolve()
+    try {
+      writeBuildPersistSnapshot(snapshot, options, activeCtx, activeStore)
+      return Promise.resolve()
+    } catch (error) {
+      return Promise.reject(error)
+    }
   }
 
   const operation = buildPersistQueue.then(async () => {
-    if (buildPersistenceBlocked) {
-      throw new Error("配置已被其他页面更新，请刷新后再保存。")
-    }
+    if (isStaleGeneration(activeCtx, snapshotGeneration)) return
+    assertSnapshotFence(snapshot, options, activeCtx)
     const expectedBuild = selectionDocumentFingerprint(options.validate ? options.expectedBuild : readBuildSelectionDocument())
     const expectedLegacy = selectionDocumentFingerprint(options.validate ? options.expectedLegacy : readLegacySelectionDocument())
     const write = async () => {
+      if (isStaleGeneration(activeCtx, snapshotGeneration)) return
       await options.validate?.()
+      if (isStaleGeneration(activeCtx, snapshotGeneration)) return
+      assertSnapshotFence(snapshot, options, activeCtx)
       const currentBuild = selectionDocumentFingerprint(readBuildSelectionDocument())
       const currentLegacy = selectionDocumentFingerprint(readLegacySelectionDocument())
       if (currentBuild !== expectedBuild || currentLegacy !== expectedLegacy) {
-        if (!options.validate) buildPersistenceBlocked = true
+        if (!options.validate && activeCtx) {
+          activeCtx.blocked = true
+          activeCtx.externalSyncConflict.value = "配置在保存期间被导入或其他页面更新，请刷新后重试。"
+        }
         throw new Error("配置在保存期间被导入或其他页面更新，请刷新后重试。")
       }
-      writeBuildPersistSnapshot(snapshot, options)
+      writeBuildPersistSnapshot(snapshot, options, activeCtx, activeStore)
     }
     await withDriveDiscImportOwnerLock(snapshot.ownerId, write)
   })
@@ -945,49 +1128,15 @@ function persistBuildSnapshot(snapshot: any, options: BuildPersistOptions = {}):
   return operation
 }
 
-function savedConfigForAgent(agentId: string) {
-  const saved = webappOwnerSelection()
-  const legacy = legacyOwnerSelection()
-  const fallback = webappFallbackSelection()
+function savedConfigForAgent(agentId: string, ownerId = activeOwnerId()) {
+  const saved = webappOwnerSelection(ownerId)
+  const legacy = legacyOwnerSelection(ownerId)
+  const fallback = webappFallbackSelection(ownerId)
   return saved?.byAgent?.[agentId] ?? legacy?.byAgent?.[agentId] ?? fallback?.byAgent?.[agentId] ?? {}
 }
 
 export function savedAnomalySourceSnapshotForAgent(agentId: string) {
   return normalizeAnomalySourceSnapshot(savedConfigForAgent(agentId)?.lastAnomalySourceSnapshot)
-}
-
-function readAppliedDefaultAgents(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
-    const byOwner = parsed.byOwner && typeof parsed.byOwner === "object" && !Array.isArray(parsed.byOwner)
-      ? parsed.byOwner
-      : {}
-    return Object.fromEntries(
-      Object.entries(byOwner)
-        .map(([ownerId, agentId]) => [String(ownerId), String(agentId ?? "").trim()])
-        .filter(([ownerId, agentId]) => ownerId && agentId),
-    )
-  } catch {
-    return {}
-  }
-}
-
-function writeAppliedDefaultAgents(byOwner: Record<string, string>) {
-  try {
-    if (!Object.keys(byOwner).length) {
-      localStorage.removeItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY)
-      return
-    }
-    localStorage.setItem(APPLIED_DEFAULT_AGENT_STORAGE_KEY, JSON.stringify({
-      version: 1,
-      byOwner,
-    }))
-  } catch {
-    // Discard best-effort UI preference write errors without interrupting builds.
-  }
 }
 
 function configuredDefaultAgentId(meta: any, catalog: any = null, agents: any[] = displayAgents(meta)) {
@@ -1015,18 +1164,10 @@ export function markDefaultAgentAppliedForMeta(meta: any, ownerId = activeOwnerI
   }
 }
 
-export function clearAppliedDefaultAgentForOwner(ownerId: string) {
-  if (!ownerId) return
-  const byOwner = readAppliedDefaultAgents()
-  if (!Object.prototype.hasOwnProperty.call(byOwner, ownerId)) return
-  delete byOwner[ownerId]
-  writeAppliedDefaultAgents(byOwner)
-}
-
-function savedCurrentAgentId() {
-  const saved = webappOwnerSelection()
-  const legacy = legacyOwnerSelection()
-  const fallback = webappFallbackSelection()
+function savedCurrentAgentId(ownerId = activeOwnerId()) {
+  const saved = webappOwnerSelection(ownerId)
+  const legacy = legacyOwnerSelection(ownerId)
+  const fallback = webappFallbackSelection(ownerId)
   return saved?.currentAgentId ?? legacy?.currentAgentId ?? fallback?.currentAgentId ?? ""
 }
 
@@ -1267,12 +1408,24 @@ export const useBuildStore = defineStore("build", {
     title(state) {
       return state.agentId || "未选择角色"
     },
+    loadedOwnerId(): string {
+      return contextForStore(this).loadedOwnerId.value
+    },
+    externalSyncConflict(): string {
+      return contextForStore(this).externalSyncConflict.value
+    },
   },
   actions: {
-    initialize(catalog: any, meta: any, options: { preserveSavedSelection?: boolean } = {}) {
+    initialize(catalog: any, meta: any, options: { preserveSavedSelection?: boolean; ownerId?: string | null } = {}) {
+      const ctx = contextForStore(this)
       const agents = displayAgents(meta)
-      const ownerId = activeOwnerId()
-      const savedAgentId = savedCurrentAgentId()
+      const ownerId = String(options.ownerId || activeOwnerId() || "default")
+      ctx.loadedOwnerId.value = ownerId
+      ctx.externalSyncConflict.value = ""
+      ctx.blocked = false
+      ctx.generation += 1
+      ctx.baselines.clear()
+      const savedAgentId = savedCurrentAgentId(ownerId)
       const defaultAgentId = configuredDefaultAgentId(meta, catalog, agents)
       const shouldApplyFeaturedDefault = Boolean(
         !options.preserveSavedSelection
@@ -1295,17 +1448,22 @@ export const useBuildStore = defineStore("build", {
       if (defaultAgentId) {
         markDefaultAgentApplied(defaultAgentId, ownerId)
       }
-      this.applyAgentConfig(agent.id, meta, savedConfigForAgent(agent.id))
+      this.applyAgentConfig(agent.id, meta, savedConfigForAgent(agent.id, ownerId))
     },
     applyAgentConfig(agentId: string, meta: any, config: any = {}) {
+      const ctx = contextForStore(this)
       const agents = displayAgents(meta)
       const agent = agents.find((item: any) => item.id === agentId)
       if (!agent) {
         return
       }
+      const ownerId = ctx.loadedOwnerId.value || activeOwnerId()
+      if (!ctx.loadedOwnerId.value) {
+        ctx.loadedOwnerId.value = ownerId
+      }
       const defaultAgentId = configuredDefaultAgentId(meta, null, agents)
       if (defaultAgentId) {
-        markDefaultAgentApplied(defaultAgentId, activeOwnerId())
+        markDefaultAgentApplied(defaultAgentId, ownerId)
       }
       const availableWEngines = displayWEngines(meta)
       const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)
@@ -1401,7 +1559,7 @@ export const useBuildStore = defineStore("build", {
       this.targetConfig = normalizeTargetConfig(legacyBossEncounterId ? {
         ...rawTargetConfig,
         presetId: "normal-boss",
-        defense: 953,
+        defense: 952.8,
         resistanceByElement: Object.fromEntries(ELEMENTS.map(element => [element, 0])),
       } : rawTargetConfig)
       this.discMode = normalizeDiscMode(config.discMode ?? config.driveDiscMode ?? config.mode)
@@ -1413,13 +1571,16 @@ export const useBuildStore = defineStore("build", {
       this.selectedLoadoutId = String(config.selectedLoadoutId ?? config.loadoutId ?? "")
       this.selectedOptimizedRank = numeric(config.selectedOptimizedRank, 0)
       this.lastAnomalySourceSnapshot = normalizeAnomalySourceSnapshot(config.lastAnomalySourceSnapshot)
+      recordLoadedAgentBaseline(ctx, ownerId, agent.id)
     },
     wEnginesForAgent(meta: any) {
       const agent = displayAgents(meta).find((item: any) => item.id === this.agentId)
       return sortWEnginesForAgent(displayWEngines(meta), agent)
     },
     selectAgent(agentId: string, meta: any) {
-      this.applyAgentConfig(agentId, meta, savedConfigForAgent(agentId))
+      const ctx = contextForStore(this)
+      const ownerId = ctx.loadedOwnerId.value || activeOwnerId()
+      this.applyAgentConfig(agentId, meta, savedConfigForAgent(agentId, ownerId))
       this.persist()
     },
     setCinemaLevel(level: number, meta: any = null) {
@@ -1515,6 +1676,130 @@ export const useBuildStore = defineStore("build", {
       this.targetConfig = normalizeTargetConfig(target)
       this.persist()
     },
+    activeBossBuff(meta: any) {
+      const bosses = bossBuffList(meta)
+      const byId = new Map(bosses.map((buff: any) => [String(buff.id), buff]))
+      const selectedId = this.selectedBuffIds.find(id => byId.has(String(id)))
+      return selectedId ? (byId.get(String(selectedId)) ?? null) : null
+    },
+    effectiveTargetConfig(meta: any) {
+      const boss = this.activeBossBuff(meta)
+      if (boss?.target && typeof boss.target === "object") {
+        return resolveBossTargetConfig(boss, this.targetConfig)
+      }
+      return clone(this.targetConfig)
+    },
+    exitBossTargetToCustom(meta: any, nextCustomTarget?: any) {
+      const boss = this.activeBossBuff(meta)
+      const seed = nextCustomTarget ?? (boss?.target ? resolveBossTargetConfig(boss, this.targetConfig) : this.targetConfig)
+      const matchingPresetId = Object.entries(TARGET_PRESET_DEFENSES)
+        .find(([, defense]) => Math.abs(defense - roundTargetDefense(seed?.defense, 952.8)) < 1e-9)?.[0]
+      this.targetConfig = normalizeTargetConfig({
+        ...seed,
+        presetId: seed?.presetId && seed.presetId !== "boss" ? seed.presetId : (matchingPresetId ?? "custom"),
+      })
+      if (boss) {
+        this.selectedBuffIds = this.selectedBuffIds.filter(id => id !== boss.id)
+        if (this.runtimeInputs && Object.prototype.hasOwnProperty.call(this.runtimeInputs, boss.id)) {
+          const nextRuntime = { ...this.runtimeInputs }
+          delete nextRuntime[boss.id]
+          this.runtimeInputs = nextRuntime
+        }
+      }
+      this.persist()
+    },
+    async applyCalculationAndTargetConfig(
+      payload: { damageConfig: any; targetConfig?: any; detachBoss?: boolean },
+      agent: any = null,
+      meta: any = null,
+    ): Promise<void> {
+      const nextDamageConfig = normalizeDamageConfig(
+        payload?.damageConfig,
+        agent,
+        this.cinemaLevel,
+        this.potentialLevel,
+      )
+      const nextSkillLevels = nextDamageConfig.mode === "adminDefault"
+        && Object.keys(nextDamageConfig.skillLevelsByCategory ?? {}).length > 0
+        ? {
+            ...this.skillLevels,
+            ...nextDamageConfig.skillLevelsByCategory,
+          }
+        : clone(this.skillLevels)
+      const boss = meta ? this.activeBossBuff(meta) : null
+      let nextTargetConfig = clone(this.targetConfig)
+      let nextSelectedBuffIds = clone(this.selectedBuffIds) as string[]
+      let nextAddedBuffs = clone(this.addedBuffs)
+      let nextRuntimeInputs = clone(this.runtimeInputs) as Record<string, any>
+      let nextManuallyUncheckedDefaultBuffIds = clone(this.manuallyUncheckedDefaultBuffIds) as string[]
+
+      if (payload?.detachBoss) {
+        const seed = payload.targetConfig
+          ?? (boss?.target ? resolveBossTargetConfig(boss, this.targetConfig) : this.targetConfig)
+        const matchingPresetId = Object.entries(TARGET_PRESET_DEFENSES)
+          .find(([, defense]) => Math.abs(defense - roundTargetDefense(seed?.defense, 952.8)) < 1e-9)?.[0]
+        nextTargetConfig = normalizeTargetConfig({
+          ...seed,
+          presetId: seed?.presetId && seed.presetId !== "boss" ? seed.presetId : (matchingPresetId ?? "custom"),
+        })
+        if (boss) {
+          const bossId = String(boss.id)
+          nextSelectedBuffIds = nextSelectedBuffIds.filter(id => id !== bossId)
+          nextAddedBuffs = nextAddedBuffs.filter((item: any) => String(item?.id ?? "") !== bossId)
+          nextManuallyUncheckedDefaultBuffIds = nextManuallyUncheckedDefaultBuffIds.filter(id => id !== bossId)
+          if (nextRuntimeInputs && Object.prototype.hasOwnProperty.call(nextRuntimeInputs, bossId)) {
+            delete nextRuntimeInputs[bossId]
+          }
+        }
+      } else if (payload?.targetConfig) {
+        if (boss?.target && typeof boss.target === "object") {
+          nextTargetConfig = normalizeTargetConfig({
+            ...this.targetConfig,
+            stunMultiplierPercent: payload.targetConfig.stunMultiplierPercent ?? this.targetConfig.stunMultiplierPercent,
+          })
+        } else {
+          nextTargetConfig = normalizeTargetConfig(payload.targetConfig)
+        }
+      }
+
+      const patch: Record<string, any> = {
+        damageConfig: nextDamageConfig,
+        skillLevels: nextSkillLevels,
+        targetConfig: nextTargetConfig,
+        ...(payload?.detachBoss ? {
+          selectedBuffIds: nextSelectedBuffIds,
+          addedBuffs: nextAddedBuffs,
+          runtimeInputs: nextRuntimeInputs,
+          manuallyUncheckedDefaultBuffIds: nextManuallyUncheckedDefaultBuffIds,
+        } : {}),
+      }
+      const ctx = contextForStore(this)
+      const startGeneration = ctx.generation
+      const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
+      if (this.agentId) {
+        await persistBuildSnapshot(snapshot, { rollbackOnFailure: true }, ctx, this)
+      }
+      if (
+        ctx.generation === startGeneration
+        && (!this.agentId || (
+          ctx.loadedOwnerId.value === snapshot.ownerId
+          && activeOwnerId() === snapshot.ownerId
+          && this.agentId === snapshot.agentId
+        ))
+      ) {
+        this.$patch(state => {
+          state.damageConfig = nextDamageConfig
+          state.skillLevels = nextSkillLevels
+          state.targetConfig = nextTargetConfig
+          if (payload?.detachBoss) {
+            state.selectedBuffIds = nextSelectedBuffIds
+            state.addedBuffs = nextAddedBuffs
+            state.runtimeInputs = nextRuntimeInputs
+            state.manuallyUncheckedDefaultBuffIds = nextManuallyUncheckedDefaultBuffIds
+          }
+        })
+      }
+    },
     setRuntimeInputs(runtimeInputs: Record<string, any>) {
       this.runtimeInputs = runtimeInputs && typeof runtimeInputs === "object" ? runtimeInputs : {}
       this.persist()
@@ -1586,22 +1871,37 @@ export const useBuildStore = defineStore("build", {
       const agent = meta?.agents?.find((item: any) => item.id === this.agentId)
       const pyrois = normalizePyroisBuffSelection(agent, selectedIds, payload.runtimeInputs ?? {})
       const boss = normalizeBossBuffSelection(pyrois.selectedIds, pyrois.runtimeInputs, meta)
+      const skillLevelsPatch = payload?.skillLevels && typeof payload.skillLevels === "object"
+        ? {
+            skillLevels: {
+              ...this.skillLevels,
+              ...Object.fromEntries(
+                Object.entries(payload.skillLevels)
+                  .filter(([, level]) => Number.isFinite(Number(level)))
+                  .map(([key, level]) => [key, Number(level)]),
+              ),
+            },
+          }
+        : {}
       const patch = {
         selectedBuffIds: boss.selectedIds.filter(id => !defaults.includes(id)),
         addedBuffs: normalizeAddedBuffs(payload.addedBuffs, meta),
         runtimeInputs: normalizeAgentSkillBuffRuntimeInputs(agent, boss.runtimeInputs),
         manuallyUncheckedDefaultBuffIds: defaults.filter(id => !pyrois.selectedIds.includes(id)),
         buffPickerState: normalizePersistedBuffPickerState(payload.buffPickerState),
+        ...skillLevelsPatch,
       }
       const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
-      await persistBuildSnapshot(snapshot, { ...options, rollbackOnFailure: true })
-      if (activeOwnerId() === snapshot.ownerId && this.agentId === snapshot.agentId) {
+      const ctx = contextForStore(this)
+      const startGeneration = ctx.generation
+      await persistBuildSnapshot(snapshot, { ...options, rollbackOnFailure: true }, ctx, this)
+      if (ctx.generation === startGeneration && ctx.loadedOwnerId.value === snapshot.ownerId && activeOwnerId() === snapshot.ownerId && this.agentId === snapshot.agentId) {
         // Replace nested Buff documents: a deep merge would retain overrides
         // and runtime fields that an explicit resync has just removed.
         this.$patch(state => { Object.assign(state, patch) })
       }
     },
-    async prepareBuffPicker(meta: any): Promise<boolean> {
+    needsLegacyTeammateReset(meta: any): boolean {
       if (!this.agentId || this.buffPickerState) return false
       const groups = buildCombatBuffGroups({
         meta,
@@ -1614,7 +1914,21 @@ export const useBuildStore = defineStore("build", {
         addedBuffs: this.addedBuffs,
       })
       const activeIds = this.activeBuffIds(meta)
-      if (selectedTeammateOwnerIds(groups.teammate, activeIds).size < 3) return false
+      return selectedTeammateOwnerIds(groups.teammate, activeIds).size >= 3
+    },
+    async prepareBuffPicker(meta: any): Promise<boolean> {
+      if (!this.needsLegacyTeammateReset(meta)) return false
+      const groups = buildCombatBuffGroups({
+        meta,
+        agentId: this.agentId,
+        coreSkillLevel: String(this.coreSkillLevel),
+        cinemaLevel: this.cinemaLevel,
+        potentialLevel: this.potentialLevel,
+        wEngineId: this.wEngineId,
+        wEngineModificationLevel: this.wEngineModificationLevel,
+        addedBuffs: this.addedBuffs,
+      })
+      const activeIds = this.activeBuffIds(meta)
 
       const defaultIds = new Set(this.defaultBuffIds(meta))
       const preservedIds = new Set([
@@ -1640,8 +1954,10 @@ export const useBuildStore = defineStore("build", {
 
       // Persist the reset before changing the visible build. Failed saves leave
       // the previous selection intact so opening the picker can be retried.
-      await persistBuildSnapshot(snapshot, { rollbackOnFailure: true })
-      if (activeOwnerId() !== snapshot.ownerId || this.agentId !== snapshot.agentId) return false
+      const ctx = contextForStore(this)
+      const startGeneration = ctx.generation
+      await persistBuildSnapshot(snapshot, { rollbackOnFailure: true }, ctx, this)
+      if (ctx.generation !== startGeneration || ctx.loadedOwnerId.value !== snapshot.ownerId || activeOwnerId() !== snapshot.ownerId || this.agentId !== snapshot.agentId) return false
       this.$patch(state => {
         state.selectedBuffIds = snapshot.selectedBuffIds
         state.addedBuffs = snapshot.addedBuffs
@@ -1750,7 +2066,7 @@ export const useBuildStore = defineStore("build", {
         },
         damage: {
           ...expandedDamage,
-          target: clone(this.targetConfig),
+          target: clone(this.effectiveTargetConfig(meta)),
         },
         label: `${nameOf(agent)} / ${nameOf(wEngine)}`,
       }
@@ -1788,11 +2104,63 @@ export const useBuildStore = defineStore("build", {
         this.error = error instanceof Error ? error.message : String(error)
       }
     },
+    async suspendPersistence(): Promise<() => void> {
+      const ctx = contextForStore(this)
+      ctx.pauseDepth += 1
+      let released = false
+      const release = () => {
+        if (released) return
+        released = true
+        ctx.pauseDepth = Math.max(0, ctx.pauseDepth - 1)
+      }
+      try {
+        await buildPersistQueue
+      } catch {
+        // Pending queue already settled; caller holds the pause lease until release().
+      }
+      return release
+    },
+    refreshMountedBaselines(ownerId?: string) {
+      const ctx = contextForStore(this)
+      const loadedOwner = ctx.loadedOwnerId.value
+      if (!loadedOwner) return
+      if (ownerId && ownerId !== loadedOwner) return
+      try {
+        const buildDoc = readBuildSelectionDocument()
+        const legacyDoc = readLegacySelectionDocument()
+        const agentIds = new Set<string>()
+        if (this.agentId) agentIds.add(this.agentId)
+        const prefix = `${loadedOwner}::`
+        for (const key of ctx.baselines.keys()) {
+          if (key.startsWith(prefix)) {
+            agentIds.add(key.slice(prefix.length))
+          }
+        }
+        for (const agentId of agentIds) {
+          if (!agentId) continue
+          ctx.baselines.set(`${loadedOwner}::${agentId}`, {
+            build: agentBaselineFingerprint(buildDoc, loadedOwner, agentId),
+            legacy: agentBaselineFingerprint(legacyDoc, loadedOwner, agentId),
+          })
+        }
+      } catch {
+        // Broken JSON documents remain surfaced by storage-guard during read/write.
+      }
+    },
+    clearExternalSyncConflict() {
+      const ctx = contextForStore(this)
+      ctx.externalSyncConflict.value = ""
+      ctx.blocked = false
+    },
     persist() {
       if (!this.agentId) {
         return Promise.resolve()
       }
-      const request = persistBuildSnapshot(buildPersistSnapshotFor(this))
+      const ctx = contextForStore(this)
+      if (ctx.pauseDepth > 0 || isLocalAccountSwitchPendingReinit(ctx)) {
+        return Promise.resolve()
+      }
+      const request = persistBuildSnapshot(buildPersistSnapshotFor(this), {}, ctx, this)
       void request.catch(error => {
         this.error = error instanceof Error ? error.message : String(error)
       })

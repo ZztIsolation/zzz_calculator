@@ -190,7 +190,7 @@ try {
     assert.equal(JSON.parse(appConfig.body).enkaImportEnabled, true)
     assert.equal(JSON.parse(appConfig.body).driveDiscReservationsUiEnabled, false)
     assert.equal(JSON.parse(appConfig.body).driveDiscExclusionsUiEnabled, false)
-    assert.equal(JSON.parse(appConfig.body).packetCaptureUiEnabled, false)
+    assert.equal(JSON.parse(appConfig.body).packetCaptureUiEnabled, true)
 
     const malformedUrl = await getRaw("/%")
     assert.equal(malformedUrl.status, 400)
@@ -260,7 +260,7 @@ try {
     assert.equal(appAsset.status, 200)
     assert.equal(appAsset.headers.get("cache-control"), "public, max-age=31536000, immutable")
     const thumbnails = JSON.parse(await readFile(path.join(rootDir, "webapp/src/generated/thumbnail-manifest.json"), "utf8"))
-    for (const original of ["/assets/agents/ye_shunguang.webp", "/assets/w-engines/zzz_wiki_1751.png", "/assets/drive-discs/white_water_ballad.webp"]) {
+    for (const original of ["/assets/agents/ye_shunguang-c983e26a.webp", "/assets/w-engines/zzz_wiki_1751.png", "/assets/drive-discs/white_water_ballad-ee6a98aa.webp"]) {
         assert.match(thumbnails[original], /^\/assets\/thumbs\//)
         const thumbnail = await fetch(`${baseUrl}${thumbnails[original]}`)
         assert.equal(thumbnail.status, 200)
@@ -306,7 +306,7 @@ try {
         MAINTENANCE_ENABLED: "true",
         DRIVE_DISC_RESERVATIONS_UI_ENABLED: "true",
         DRIVE_DISC_EXCLUSIONS_UI_ENABLED: "true",
-        PACKET_CAPTURE_UI_ENABLED: "true",
+        PACKET_CAPTURE_UI_ENABLED: "false",
     })
     await waitForServer()
 
@@ -315,7 +315,7 @@ try {
     assert.equal(JSON.parse(enabledConfig.body).maintenanceEnabled, true)
     assert.equal(JSON.parse(enabledConfig.body).driveDiscReservationsUiEnabled, true)
     assert.equal(JSON.parse(enabledConfig.body).driveDiscExclusionsUiEnabled, true)
-    assert.equal(JSON.parse(enabledConfig.body).packetCaptureUiEnabled, true)
+    assert.equal(JSON.parse(enabledConfig.body).packetCaptureUiEnabled, false)
     const enabledMaintenancePage = await getText("/maintenance")
     assert.equal(enabledMaintenancePage.status, 200)
     assert.match(enabledMaintenancePage.body, /<div id="app"><\/div>/)
@@ -384,7 +384,7 @@ try {
     const localDefaultConfig = JSON.parse((await getText("/api/app-config")).body)
     assert.equal(localDefaultConfig.driveDiscReservationsUiEnabled, true)
     assert.equal(localDefaultConfig.driveDiscExclusionsUiEnabled, true)
-    assert.equal(localDefaultConfig.packetCaptureUiEnabled, false)
+    assert.equal(localDefaultConfig.packetCaptureUiEnabled, true)
 
     const fixedDanInput = fixedDanLuminescenceInput()
     const directDanResult = calculateInCombatPanel(directCatalog, fixedDanInput)

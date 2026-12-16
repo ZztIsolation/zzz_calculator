@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { NTag } from "naive-ui"
+import { Crosshair } from "lucide-vue-next"
 import { formatNumber } from "@/utils/format"
 
 const props = defineProps<{
@@ -9,8 +10,26 @@ const props = defineProps<{
   error?: string
   /** 计算对象标识（如角色 ID）；变化时只重置基准，不显示涨跌 */
   contextKey?: string
+  /** 耀变阻塞时是否允许直接从总伤栏打开队伍评分参数弹窗 */
+  canConfigureBlocked?: boolean
 }>()
 
+const emit = defineEmits<{
+  configureBlocked: []
+}>()
+
+const LUMINESCENCE_PARAM_INVALID_MESSAGE = "请先填写有效的队友初始攻击力与耀变伤害占比"
+
+function formatDisplayError(rawError?: string): string {
+  const text = String(rawError ?? "").trim()
+  if (!text) return ""
+  if (/\b(?:teammateAttack|teammateAtk|luminescenceDamageSharePct)\b/i.test(text)) {
+    return LUMINESCENCE_PARAM_INVALID_MESSAGE
+  }
+  return text
+}
+
+const displayError = computed(() => formatDisplayError(props.error))
 const damage = computed(() => props.result?.damage ?? {})
 const objectiveKind = computed(() => damage.value?.objectiveKind ?? props.result?.objectiveKind)
 const isLuminescenceScore = computed(() => ["luminescenceTeamScore", "luminescenceScore"].includes(String(objectiveKind.value ?? "")) || damage.value?.normalizedObjective === true)
@@ -19,16 +38,16 @@ const displayedDamage = computed(() => isLuminescenceScore.value
   : damage.value?.totalFinalDamage ?? damage.value?.finalDamage ?? 0)
 const scalarBlocked = computed(() => props.result?.damage?.scalarReady === false)
 // 还没有任何结果时显示占位条，不把“未计算”显示成 0
-const pending = computed(() => !props.error && (!props.result || (Boolean(props.loading) && !Number(displayedDamage.value))))
+const pending = computed(() => !displayError.value && (!props.result || (Boolean(props.loading) && !Number(displayedDamage.value))))
 const damageLabel = computed(() => isLuminescenceScore.value ? "当前队伍异常评分" : "当前总伤害")
 const displayedValue = computed(() => {
   const value = formatNumber(displayedDamage.value, isLuminescenceScore.value ? 3 : 0)
   if (!isLuminescenceScore.value) return value
   return `${value} ${String(damage.value?.scoreSuffix ?? props.result?.scoreSuffix ?? "× k")}`
 })
-const statusType = computed(() => props.error ? "error" : scalarBlocked.value ? "warning" : "info")
-const statusText = computed(() => props.error
-  || (props.loading || pending.value ? "加载中" : scalarBlocked.value ? "参数待确认" : ""))
+const statusType = computed(() => displayError.value ? "error" : "info")
+// 耀变阻塞状态直接承载于右侧数值槽（可选直达填写按钮），避免主值与下方状态标签连续重复两遍“参数待确认”
+const statusText = computed(() => displayError.value || (props.loading || pending.value ? "加载中" : ""))
 
 // 数值变化提示：数值稳定后与上一次稳定值比较，显示涨跌幅，几秒后淡出。
 // 一次操作可能连续重算多次（例如换盘后 4 件套触发参数下一拍才更新），
@@ -37,7 +56,6 @@ const DELTA_SETTLE_MS = 300
 const DELTA_VISIBLE_MS = 5000
 type Sample = { value: number, kind: boolean, context: string }
 const delta = ref<{ text: string, direction: number, id: number } | null>(null)
-const deltaLeaving = ref(false)
 let baseline: Sample | null = null
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 let deltaTimer: ReturnType<typeof setTimeout> | undefined
@@ -46,12 +64,10 @@ let deltaId = 0
 function clearDelta() {
   clearTimeout(deltaTimer)
   delta.value = null
-  deltaLeaving.value = false
 }
 
 function expireDelta() {
   if (!delta.value) return
-  deltaLeaving.value = true
   delta.value = null
 }
 
@@ -65,7 +81,6 @@ function settle(sample: Sample) {
   if (Math.abs(percent) < 0.05) return
   clearTimeout(deltaTimer)
   deltaId += 1
-  deltaLeaving.value = false
   delta.value = {
     text: `${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(Math.abs(percent) >= 10 ? 1 : 2)}%`,
     direction: Math.sign(percent),
@@ -75,7 +90,7 @@ function settle(sample: Sample) {
 }
 
 watch(
-  () => [displayedDamage.value, isLuminescenceScore.value, props.contextKey ?? "", pending.value, scalarBlocked.value, Boolean(props.error)] as const,
+  () => [displayedDamage.value, isLuminescenceScore.value, props.contextKey ?? "", pending.value, scalarBlocked.value, Boolean(displayError.value)] as const,
   ([value, kind, context, isPending, blocked, failed]) => {
     const numeric = Number(value)
     if (isPending || blocked || failed || !Number.isFinite(numeric)) return
@@ -103,44 +118,139 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="summary-bar">
-    <div>
-      <div class="muted">{{ damageLabel }}</div>
+    <div class="summary-head-block">
+      <div class="summary-title-row">
+        <div class="summary-label muted">
+          <Crosshair :size="15" class="summary-label-icon" aria-hidden="true" />
+          <span>{{ damageLabel }}</span>
+        </div>
+        <Transition name="summary-delta">
+          <span
+            v-if="delta"
+            class="summary-delta num"
+            :class="delta.direction > 0 ? 'summary-delta--up' : 'summary-delta--down'"
+            role="status"
+            :aria-label="`较上次${delta.direction > 0 ? '提升' : '下降'} ${delta.text}`"
+          >
+            {{ delta.direction > 0 ? "▲" : "▼" }} {{ delta.text }}
+          </span>
+        </Transition>
+      </div>
       <div class="summary-value-row">
         <div v-if="pending" class="summary-value-skeleton" role="status" aria-label="正在计算"></div>
+        <button
+          v-else-if="!displayError && scalarBlocked && canConfigureBlocked"
+          type="button"
+          class="summary-blocked-action"
+          data-testid="summary-configure-luminescence"
+          @click="emit('configureBlocked')"
+        >
+          <span>参数待确认 · 去填写 →</span>
+        </button>
+        <div
+          v-else-if="!displayError && scalarBlocked"
+          class="summary-blocked-text"
+          role="status"
+        >
+          参数待确认
+        </div>
         <div
           v-else
           :key="delta?.id ?? 0"
           class="summary-value num"
           :class="{ 'summary-value--changed': delta }"
         >
-        {{ error ? "计算异常" : scalarBlocked ? "参数待确认" : displayedValue }}
+          {{ displayError ? "计算异常" : displayedValue }}
         </div>
       </div>
     </div>
-    <!-- 状态提示与涨跌标签放在独立行：正常态不显示常驻标签，出现或消失都不改变数字所在行的布局 -->
-    <div v-if="statusText || delta || deltaLeaving" class="chip-row summary-chip-row">
-      <NTag v-if="statusText" :type="statusType" round size="small">
+    <!-- 仅加载/阻塞/报错态展示状态行；瞬态涨跌并入标题行避免推动右栏跳动 -->
+    <div v-if="statusText" class="chip-row summary-chip-row">
+      <NTag :type="statusType" round size="small">
         {{ statusText }}
       </NTag>
-      <Transition name="summary-delta" @after-leave="deltaLeaving = false">
-        <span
-          v-if="delta"
-          :key="delta.id"
-          class="summary-delta num"
-          :class="delta.direction > 0 ? 'summary-delta--up' : 'summary-delta--down'"
-          role="status"
-          :aria-label="`较上次${delta.direction > 0 ? '提升' : '下降'} ${delta.text}`"
-        >
-          {{ delta.direction > 0 ? "▲" : "▼" }} {{ delta.text }}
-        </span>
-      </Transition>
     </div>
   </section>
 </template>
 
 <style scoped>
 .summary-bar {
+  display: grid;
+  gap: 5px;
   grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+.summary-head-block {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.summary-title-row {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.summary-label-icon {
+  flex: 0 0 auto;
+  color: var(--app-blue-strong);
+}
+
+.summary-blocked-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: 7px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, filter 0.15s ease;
+}
+
+.summary-blocked-action:hover {
+  border-color: var(--app-amber-strong);
+}
+
+.summary-blocked-action:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.summary-blocked-text {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: 7px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .summary-bar > *,
@@ -168,13 +278,21 @@ onBeforeUnmount(() => {
 .summary-value-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+  align-items: baseline;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 4px 8px;
   min-width: 0;
 }
 
 .summary-value {
   min-width: 0;
+  color: var(--app-blue-strong);
+  font-family: var(--app-font-num);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.4px;
   overflow-wrap: anywhere;
 }
 
@@ -194,12 +312,13 @@ onBeforeUnmount(() => {
 .summary-delta {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 8px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .summary-delta--up {
@@ -234,6 +353,21 @@ onBeforeUnmount(() => {
 @keyframes summary-skeleton {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }
+}
+
+@container (max-width: 340px) {
+  .summary-label {
+    font-size: 12px;
+  }
+
+  .summary-value {
+    font-size: 24px;
+  }
+
+  .summary-delta {
+    padding: 0 6px;
+    font-size: 11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

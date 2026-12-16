@@ -1,14 +1,43 @@
 import { mount } from "@vue/test-utils"
+import { reactive } from "vue"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import SettingsView from "@/views/SettingsView.vue"
+import { useTheme } from "@/runtime/theme"
+import { DEFAULT_SCANNER_STORAGE_ROOT, SCANNER_STORAGE_ROOT_CACHE_KEY } from "@runtime/scanner-storage-cache"
+
+const syncBroadcastMock = vi.hoisted(() => vi.fn())
+vi.mock("@runtime/cross-tab-sync", async (importOriginal) => {
+  const actual = await importOriginal<any>()
+  return {
+    ...actual,
+    broadcastAppDataSync: syncBroadcastMock,
+  }
+})
 
 const telemetryMocks = vi.hoisted(() => ({
   setPreference: vi.fn(),
   resetClientId: vi.fn(),
 }))
 
+const appConfigFixture = vi.hoisted(() => ({
+  scanTelemetryEnabled: true,
+  scanTelemetryRetentionDays: 30,
+}))
+
+const routerPush = vi.hoisted(() => vi.fn())
+const routeState = vi.hoisted(() => ({ hash: "" }))
+const inventoryMockState = vi.hoisted(() => ({
+  scanIsActive: false,
+  scanPreparing: false,
+}))
+
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: routerPush }),
+  useRoute: () => routeState,
+}))
+
 vi.mock("@/runtime/app-config", () => ({
-  loadAppConfig: vi.fn(async () => ({ scanTelemetryEnabled: true, scanTelemetryRetentionDays: 30 })),
+  loadAppConfig: vi.fn(async () => ({ ...appConfigFixture })),
 }))
 
 vi.mock("@runtime/scan-telemetry", () => ({
@@ -59,6 +88,8 @@ vi.mock("@/stores/inventory", () => ({
   },
   useInventoryStore: () => ({
     scanHelperDownloadUrl: "https://example.com/helper.exe",
+    get scanIsActive() { return inventoryMockState.scanIsActive },
+    get scanPreparing() { return inventoryMockState.scanPreparing },
     ensureScannerBridge: () => scanner,
   }),
 }))
@@ -66,9 +97,15 @@ vi.mock("@/stores/inventory", () => ({
 vi.mock("@runtime/local-store.js", () => ({ clearAllBrowserData: vi.fn() }))
 
 const success = vi.fn()
+const warning = vi.fn()
+const errorMsg = vi.fn()
 vi.mock("naive-ui", () => ({
-  NAlert: { template: "<div><slot /></div>" },
-  NButton: { template: "<button :disabled='$attrs.disabled' @click='$emit(\"click\")'><slot name='icon' /><slot /></button>" },
+  NAlert: { props: ["title"], template: "<div><strong>{{ title }}</strong><slot /></div>" },
+  NButton: {
+    emits: ["click"],
+    template: "<button :disabled='$attrs.disabled' @click='$emit(\"click\")'><slot name='icon' /><slot /></button>",
+  },
+  NCheckbox: { template: "<label><input type='checkbox' /><slot /></label>" },
   NProgress: { template: "<div />" },
   NTag: { template: "<span><slot /></span>" },
   NModal: { template: "<div v-if='$attrs.show'><slot /><slot name='action' /></div>" },
@@ -77,16 +114,27 @@ vi.mock("naive-ui", () => ({
     emits: ["update:value"],
     template: "<button role='switch' :aria-checked='value' :disabled='disabled' @click='$emit(\"update:value\", !value)'>toggle</button>",
   },
-  useMessage: () => ({ success, warning: vi.fn(), error: vi.fn() }),
+  useMessage: () => ({ success, warning, error: errorMsg }),
 }))
 
 describe("SettingsView", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    appConfigFixture.scanTelemetryEnabled = true
+    appConfigFixture.scanTelemetryRetentionDays = 30
+    inventoryMockState.scanIsActive = false
+    inventoryMockState.scanPreparing = false
+    routeState.hash = ""
     scanner.helperVersion = "1.3.1"
     scanner.protocolVersion = 4
+    scanner.onHelperUpdateProgress = null
+    ;(scanner as any).scanning = false
+    ;(scanner as any).packetCaptureActive = false
+    useTheme().setPreference("system")
+    localStorage.removeItem(SCANNER_STORAGE_ROOT_CACHE_KEY)
     vi.stubGlobal("navigator", {
       storage: { estimate: vi.fn(async () => ({ usage: 5 * 1024 * 1024 })) },
+      clipboard: { writeText: vi.fn(async () => {}) },
     })
   })
 
@@ -140,5 +188,164 @@ describe("SettingsView", () => {
 
     expect(telemetryMocks.setPreference).toHaveBeenCalledWith(false)
     expect(success).toHaveBeenCalledWith("匿名扫描诊断已关闭")
+  })
+
+  it("switches appearance theme via the segmented control", async () => {
+    const wrapper = mount(SettingsView)
+    const darkOption = wrapper.findAll('[role="radio"]').find(node => node.text().trim() === "深色")
+    expect(darkOption).toBeTruthy()
+
+    await darkOption!.trigger("click")
+    expect(useTheme().preference.value).toBe("dark")
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark")
+
+    const lightOption = wrapper.findAll('[role="radio"]').find(node => node.text().trim() === "浅色")
+    await lightOption!.trigger("click")
+    expect(useTheme().preference.value).toBe("light")
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light")
+  })
+
+  it("replaces disabled diagnostics controls with a concise privacy note when telemetry is disabled", async () => {
+    appConfigFixture.scanTelemetryEnabled = false
+    const wrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="settings-telemetry-disabled"]').exists()).toBe(true))
+
+    expect(wrapper.find("[role='switch']").exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("重置匿名标识")
+    expect(wrapper.get('[data-testid="settings-telemetry-disabled"]').text()).toContain(
+      "当前站点未启用扫描诊断上报，所有驱动盘与配置仅保存在当前浏览器。",
+    )
+  })
+
+  it("shows friendly guidance and a route button when a single-account snapshot file is chosen in personal backup restore", async () => {
+    const wrapper = mount(SettingsView)
+    const fileInput = wrapper.get('input[type="file"]')
+    const snapshotText = JSON.stringify({
+      format: "zzz-calculator-account-snapshot",
+      version: 1,
+      account: { label: "主号" },
+      driveDiscs: [],
+      agents: [],
+    })
+    const fakeFile = {
+      name: "zzz-account-snapshot.json",
+      text: vi.fn(async () => snapshotText),
+    }
+    Object.defineProperty(fileInput.element, "files", {
+      value: [fakeFile],
+      configurable: true,
+    })
+
+    await fileInput.trigger("change")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="backup-wrong-entry-alert"]').exists()).toBe(true))
+
+    const alert = wrapper.get('[data-testid="backup-wrong-entry-alert"]')
+    expect(alert.text()).toContain("单账号数据文件")
+    expect(wrapper.text()).not.toContain("确认完整恢复范围")
+
+    await wrapper.get('[data-testid="backup-wrong-entry-link"]').trigger("click")
+    expect(routerPush).toHaveBeenCalledWith("/import#account-snapshot")
+  })
+
+  it("blocks Helper update/cleanup while OCR scan or capture is busy and restores previous onHelperUpdateProgress handler", async () => {
+    const previousHandler = vi.fn()
+    scanner.onHelperUpdateProgress = previousHandler
+    const wrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(wrapper.text()).toContain("Helper 1.3.1"))
+
+    // 1. Busy OCR scan blocks Helper update with warning without touching onHelperUpdateProgress or updateHelper
+    inventoryMockState.scanIsActive = true
+    const updateBtn = wrapper.findAll("button").find(btn => btn.text().includes("检查 Helper 更新"))!
+    await updateBtn.trigger("click")
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("正在进行驱动盘扫描"))
+    expect(scanner.updateHelper).not.toHaveBeenCalled()
+    expect(scanner.onHelperUpdateProgress).toBe(previousHandler)
+
+    // 2. Busy packet capture also blocks Helper update
+    inventoryMockState.scanIsActive = false
+    ;(scanner as any).packetCaptureActive = true
+    await updateBtn.trigger("click")
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("正在进行抓包同步"))
+    expect(scanner.updateHelper).not.toHaveBeenCalled()
+
+    // 3. When idle, updateHelper runs and restores previous onHelperUpdateProgress in finally (even on error)
+    ;(scanner as any).packetCaptureActive = false
+    scanner.updateHelper.mockRejectedValueOnce(new Error("manifest error"))
+    await updateBtn.trigger("click")
+    await vi.waitFor(() => expect(errorMsg).toHaveBeenCalledWith("manifest error"))
+    expect(scanner.onHelperUpdateProgress).toBe(previousHandler)
+    wrapper.unmount()
+  })
+
+  it("watches route.hash changes to scroll and focus #personal-backup and broadcasts browser-cleared on wipe", async () => {
+    const reactiveRoute = reactive({ hash: "" })
+    Object.defineProperty(routeState, "hash", {
+      get: () => reactiveRoute.hash,
+      set: (value: string) => { reactiveRoute.hash = value },
+      configurable: true,
+    })
+    const scrollIntoView = vi.fn()
+    const wrapper = mount(SettingsView, { attachTo: document.body })
+    const backupBand = wrapper.get('[data-testid="settings-backup-band"]')
+    backupBand.element.scrollIntoView = scrollIntoView
+
+    reactiveRoute.hash = "#personal-backup"
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" })
+
+    // Clear browser data broadcasts browser-cleared before redirect
+    const replaceSpy = vi.fn()
+    vi.stubGlobal("location", { ...window.location, replace: replaceSpy })
+    try {
+      const clearBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "清除网页数据")!
+      await clearBtn.trigger("click")
+      await wrapper.vm.$nextTick()
+      const confirmClear = wrapper.findAll("button").find(btn => btn.text().trim() === "永久清除")!
+      await confirmClear.trigger("click")
+      await vi.waitFor(() => expect(syncBroadcastMock).toHaveBeenCalledWith("browser-cleared"))
+    } finally {
+      vi.unstubAllGlobals()
+      Object.defineProperty(routeState, "hash", { value: "", writable: true, configurable: true })
+      wrapper.unmount()
+    }
+  })
+
+  it("shows the default scanner storage path before Helper connects, remembers the live root, and copies the path", async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal("navigator", {
+      storage: { estimate: vi.fn(async () => ({ usage: 5 * 1024 * 1024 })) },
+      clipboard: { writeText },
+    })
+    scanner.connect.mockRejectedValueOnce(new Error("Failed to fetch"))
+
+    const firstWrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(firstWrapper.text()).toContain("未检测到正在运行的 Helper"))
+    expect(firstWrapper.get('[data-testid="scanner-storage-path-row"]').text()).toContain("默认目录")
+    expect(firstWrapper.get('[data-testid="scanner-storage-path"]').text()).toBe(DEFAULT_SCANNER_STORAGE_ROOT)
+
+    await firstWrapper.get('[data-testid="copy-scanner-storage-path"]').trigger("click")
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(DEFAULT_SCANNER_STORAGE_ROOT))
+    expect(success).toHaveBeenCalledWith(expect.stringContaining("已复制目录路径"))
+    firstWrapper.unmount()
+
+    // Connect once -> caches the real Windows root path from Helper
+    const connectedWrapper = mount(SettingsView)
+    await vi.waitFor(() => expect(connectedWrapper.text()).toContain("Helper 1.3.1"))
+    expect(connectedWrapper.get('[data-testid="scanner-storage-path"]').text()).toBe("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext")
+    expect(localStorage.getItem(SCANNER_STORAGE_ROOT_CACHE_KEY)).toBe("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext")
+    connectedWrapper.unmount()
+
+    // Disconnected again -> displays remembered path instead of hiding it
+    scanner.connect.mockRejectedValueOnce(new Error("Failed to fetch"))
+    const offlineAgain = mount(SettingsView)
+    await vi.waitFor(() => expect(offlineAgain.text()).toContain("未检测到正在运行的 Helper"))
+    expect(offlineAgain.get('[data-testid="scanner-storage-path-row"]').text()).toContain("上次记录目录")
+    expect(offlineAgain.get('[data-testid="scanner-storage-path"]').text()).toBe("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext")
+
+    writeText.mockClear()
+    await offlineAgain.get('[data-testid="copy-scanner-storage-path"]').trigger("click")
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext"))
+    offlineAgain.unmount()
   })
 })

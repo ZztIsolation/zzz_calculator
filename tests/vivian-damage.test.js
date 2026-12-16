@@ -127,7 +127,7 @@ assert.deepEqual(agent.level60, {
     energyRegen: 120,
     penRatio: 0,
 })
-assert.equal(agent.images.portrait, "/assets/agents/vivian.png")
+assert.equal(agent.images.portrait, "/assets/agents/vivian-2afb7fdc.png")
 assert.equal(agent.defaultCalculationConfig, undefined,
     "Vivian should not define an administrator default rotation")
 assert.equal(agent.skillGroups, undefined,

@@ -46,9 +46,10 @@ describe("DamageSummaryBar", () => {
     expect(wrapper.text()).not.toContain("即时刷新")
   })
 
-  it("does not render a blocked Luminescence score as zero", () => {
+  it("does not render a blocked Luminescence score as zero and avoids duplicating the status label", async () => {
     const wrapper = mount(DamageSummaryBar, {
       props: {
+        canConfigureBlocked: true,
         result: {
           damage: {
             objectiveKind: "luminescenceTeamScore",
@@ -64,6 +65,9 @@ describe("DamageSummaryBar", () => {
 
     expect(wrapper.text()).toContain("参数待确认")
     expect(wrapper.text()).not.toContain("0.00")
+    expect(wrapper.find(".summary-chip-row").exists()).toBe(false)
+    await wrapper.get("[data-testid='summary-configure-luminescence']").trigger("click")
+    expect(wrapper.emitted("configureBlocked")).toHaveLength(1)
   })
 
   it("shows a placeholder instead of zero before the first result", () => {
@@ -132,13 +136,20 @@ describe("DamageSummaryBar", () => {
       expect(wrapper.get(".summary-delta--up").text()).toContain("+10.0%")
     })
 
-    it("keeps the badge on the status row so the value line never reflows", async () => {
+    it("keeps the transient change badge inline beside the title so neither the value line nor the column jumps", async () => {
       const wrapper = mount(DamageSummaryBar, { props: { result: result(1000), contextKey: "a" } })
       await wrapper.setProps({ result: result(1100) })
       await settle(wrapper)
 
       expect(wrapper.find(".summary-value-row .summary-delta").exists()).toBe(false)
-      expect(wrapper.find(".summary-chip-row .summary-delta").exists()).toBe(true)
+      expect(wrapper.find(".summary-title-row .summary-delta").exists()).toBe(true)
+      expect(wrapper.find(".summary-chip-row").exists()).toBe(false)
+
+      // 连续变化原地刷新同一提示节点，避免 Transition 同时残留离开与进入两个徽章把文字顶偏
+      await wrapper.setProps({ result: result(1250) })
+      await settle(wrapper)
+      expect(wrapper.findAll(".summary-delta")).toHaveLength(1)
+      expect(wrapper.get(".summary-delta--up").text()).toContain("+13.6%")
     })
   })
 
@@ -156,5 +167,23 @@ describe("DamageSummaryBar", () => {
       props: { result: { damage: { finalDamage: 100, events: [{}] } }, error: "计算失败" },
     })
     expect(errorWrapper.find(".summary-chip-row").text()).toContain("计算失败")
+    expect(errorWrapper.find("[data-testid='summary-pending-review']").exists()).toBe(false)
+  })
+
+  it("maps raw luminescence field validation errors to concise Chinese guidance without exposing English field names", () => {
+    for (const rawError of [
+      "teammateAttack must be a finite non-negative number.",
+      "luminescenceDamageSharePct must be between 0 and 100.",
+    ]) {
+      const wrapper = mount(DamageSummaryBar, {
+        props: {
+          result: { damage: { objectiveKind: "luminescenceTeamScore", finalDamage: 100, events: [{}] } },
+          error: rawError,
+        },
+      })
+      expect(wrapper.find(".summary-chip-row").text()).toContain("请先填写有效的队友初始攻击力与耀变伤害占比")
+      expect(wrapper.text()).not.toContain("teammateAttack")
+      expect(wrapper.text()).not.toContain("luminescenceDamageSharePct")
+    }
   })
 })
