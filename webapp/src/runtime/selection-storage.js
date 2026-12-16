@@ -1,9 +1,48 @@
 export const HOME_SELECTION_STORAGE_KEY = "zzz-calculator.homeSelection.v1"
 export const CURRENT_ACCOUNT_STORAGE_KEY = "zzz-calculator.currentAccount.v1"
+export const CURRENT_ACCOUNT_SWITCHING_KEY = "zzz-calculator.currentAccountSwitching.v1"
 import { readSafeJson } from "@runtime/storage-guard.js"
+
+let accountSwitchInFlightTarget = ""
 
 export function readJsonStorage(key, fallback) {
     return readSafeJson(key, fallback)
+}
+
+export function readExplicitCurrentAccountId() {
+    try {
+        const value = localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY)
+        return value !== null && String(value).trim() ? String(value).trim() : null
+    } catch {
+        return null
+    }
+}
+
+export function markAccountSwitchInFlight(targetOwnerId) {
+    accountSwitchInFlightTarget = String(targetOwnerId || "switching")
+    try {
+        localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, accountSwitchInFlightTarget)
+    } catch {
+        // In-memory marker still protects same-tab concurrent queues when storage throws.
+    }
+}
+
+export function clearAccountSwitchInFlight() {
+    accountSwitchInFlightTarget = ""
+    try {
+        localStorage.removeItem(CURRENT_ACCOUNT_SWITCHING_KEY)
+    } catch {
+        // Ignore cleanup failures in restricted storage modes.
+    }
+}
+
+export function isAccountSwitchInFlight() {
+    if (accountSwitchInFlightTarget) return true
+    try {
+        return Boolean(localStorage.getItem(CURRENT_ACCOUNT_SWITCHING_KEY))
+    } catch {
+        return false
+    }
 }
 
 export function currentAccountId() {

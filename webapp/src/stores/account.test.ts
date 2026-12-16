@@ -208,4 +208,22 @@ describe("account store transactions", () => {
     expect(readLegacySelectionDocument().byOwner.alt).toBeUndefined()
     expect(accountStore.currentOwnerId).toBe("default")
   })
+
+  it("supports readFreshSummaryReadOnly without mutating shared selection keys and invokes switch hooks", async () => {
+    const accountStore = useAccountStore()
+    await accountStore.ensureLoaded()
+    runtimeMocks.setCurrentAccountId.mockClear()
+
+    const fresh = await accountStore.readFreshSummaryReadOnly()
+    expect(fresh.currentOwnerId).toBe("default")
+    expect(runtimeMocks.setCurrentAccountId).not.toHaveBeenCalled()
+
+    const events: string[] = []
+    await accountStore.switchTo("alt", {
+      beforeSwitch: () => { events.push("before") },
+      onSwitchFailed: () => { events.push("failed") },
+    })
+    expect(events).toEqual(["before"])
+    expect(accountStore.currentOwnerId).toBe("alt")
+  })
 })

@@ -102,4 +102,51 @@ describe("context and persistence safety", () => {
     expect(() => useOptimizerStore().initialize()).toThrow("无法解析")
     expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe("broken")
   })
+
+  it("drops another account's in-memory optimization results when returning to workbench on the same character", async () => {
+    const store = useOptimizerStore()
+    store.setCatalogFingerprint("cat-fp-1")
+    const discA = {
+      id: "disc-owner-a",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
+      subStats: [{ stat: "critRate", mode: "pct", value: 4.8 }],
+    }
+    const discB = {
+      id: "disc-owner-b",
+      ownerId: "alt",
+      setId: "swing_jazz",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
+      subStats: [{ stat: "critDmg", mode: "pct", value: 9.6 }],
+    }
+    const pending = store.run({}, { currentOwnerId: "default", owners: [{ id: "default" }], driveDiscs: [discA] }, {
+      ownerId: "default",
+      agentId: "ellen_joe",
+    })
+    const worker = WorkerStub.instances[0]
+    const runId = worker.messages[0].runId
+    worker.onmessage({
+      data: {
+        type: "complete",
+        runId,
+        result: { results: [{ rank: 1, score: 12345, fourPieceSetId: "woodpecker_electro", driveDiscs: [discA] }] },
+      },
+    })
+    await pending
+    expect(store.completedOwnerId).toBe("default")
+    expect(store.resultSchemes).toHaveLength(1)
+
+    // User leaves workbench, switches to account "alt" (which has no saved results for ellen_joe), and returns
+    const restoredEmptyAlt = store.restoreSavedResults("alt", "ellen_joe", [discB], "cat-fp-1")
+    expect(restoredEmptyAlt).toBe(false)
+    expect(store.resultSchemes).toEqual([])
+    expect(store.completedOwnerId).toBe("")
+  })
 })

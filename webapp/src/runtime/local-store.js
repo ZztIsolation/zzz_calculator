@@ -26,6 +26,11 @@ import {
     commitDriveDiscImportPlan,
     freezeDriveDiscInventoryImportPlan,
 } from "@runtime/drive-disc-import-transaction"
+import {
+    CURRENT_ACCOUNT_STORAGE_KEY,
+    clearAccountSwitchInFlight,
+    markAccountSwitchInFlight,
+} from "@runtime/selection-storage.js"
 
 export { driveDiscContentFingerprint, driveDiscIdentityFingerprint, ownerScopedStore }
 
@@ -609,6 +614,10 @@ export async function accountSummary(options = {}) {
     return summarizeAccounts(await loadUserDriveDiscStore(options))
 }
 
+export async function accountSummaryFresh(options = {}) {
+    return summarizeAccounts(await loadUserDriveDiscStoreFresh(options))
+}
+
 export async function createAccount(account = {}, options = {}) {
     return mutateUserDriveDiscStore("accounts", async (store, options) => {
         const result = createInventoryAccount(store, account)
@@ -627,9 +636,19 @@ export async function updateAccount(id, patch = {}, options = {}) {
 
 export async function switchAccount(id, options = {}) {
     return mutateUserDriveDiscStore(id, async (store, options) => {
-        const result = switchInventoryAccount(store, id)
-        const saved = await saveUserDriveDiscStoreUnlocked(result.nextStore, options)
-        return summarizeAccounts(saved)
+        markAccountSwitchInFlight(id)
+        try {
+            const result = switchInventoryAccount(store, id)
+            const saved = await saveUserDriveDiscStoreUnlocked(result.nextStore, options)
+            try {
+                localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, String(saved.currentOwnerId ?? id))
+            } catch {
+                // accountStore.applyAccountSummary performs authoritative synchronization check.
+            }
+            return summarizeAccounts(saved)
+        } finally {
+            clearAccountSwitchInFlight()
+        }
     }, options)
 }
 

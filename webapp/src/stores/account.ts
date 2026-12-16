@@ -3,11 +3,13 @@ import { deleteAccount as planDeleteInventoryAccount } from "@core/inventory-mod
 import { buildDriveDiscImportTransactionPlan } from "@core/drive-disc-import/transaction-plan.js"
 import {
   accountSummary,
+  accountSummaryFresh,
   createAccount,
   loadUserDriveDiscStoreFresh,
   switchAccount,
   updateAccount,
 } from "@runtime/local-store.js"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import {
   clearAppliedDefaultAgentForOwner,
   readBuildSelectionDocument,
@@ -140,20 +142,34 @@ export const useAccountStore = defineStore("account", {
     load() {
       return this.ensureLoaded({ force: true })
     },
+    async readFreshSummaryReadOnly() {
+      return await accountSummaryFresh()
+    },
     async create(label: string) {
       return mutateAccount(this, "create", async () => {
-        applyAccountSummary(this, await createAccount({ label }))
+        const next = applyAccountSummary(this, await createAccount({ label }))
+        broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
     async rename(id: string, label: string) {
       return mutateAccount(this, "rename", async () => {
-        applyAccountSummary(this, await updateAccount(id, { label }))
+        const next = applyAccountSummary(this, await updateAccount(id, { label }))
+        broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
-    async switchTo(id: string) {
+    async switchTo(id: string, hooks?: { beforeSwitch?: () => Promise<void>; onSwitchFailed?: () => void }) {
       return mutateAccount(this, "switch", async () => {
-        await recoverPendingEnkaImport(id)
-        applyAccountSummary(this, await switchAccount(id))
+        if (hooks?.beforeSwitch) {
+          await hooks.beforeSwitch()
+        }
+        try {
+          await recoverPendingEnkaImport(id)
+          const next = applyAccountSummary(this, await switchAccount(id))
+          broadcastAppDataSync("account-switched", String(next?.currentOwnerId ?? id))
+        } catch (error) {
+          hooks?.onSwitchFailed?.()
+          throw error
+        }
       })
     },
     async remove(id: string) {
@@ -179,7 +195,8 @@ export const useAccountStore = defineStore("account", {
         })
         await commitDriveDiscImportPlan(plan)
         clearAppliedDefaultAgentForOwner(id)
-        applyAccountSummary(this, await accountSummary())
+        const next = applyAccountSummary(this, await accountSummary())
+        broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
   },

@@ -330,7 +330,7 @@ describe("build store", () => {
     }
   })
 
-  it.each(["account", "agent"])("does not overwrite a different %s while the reset save is pending", async context => {
+  it("does not overwrite a different agent while the reset save is pending", async () => {
     const { store, meta } = legacyBuffPickerBuild()
     const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
     let release!: () => void
@@ -345,8 +345,7 @@ describe("build store", () => {
     try {
       const pending = store.prepareBuffPicker(meta)
       expect(store.selectedBuffIds).toContain("teammate_c.cinema1")
-      if (context === "account") localStorage.setItem("zzz-calculator.currentAccount.v1", "other")
-      store.applyAgentConfig(context === "agent" ? "agent_b" : "agent_a", meta, {
+      store.applyAgentConfig("agent_b", meta, {
         selectedBuffIds: ["teammate_b.core"],
         buffPickerState: { teammateSlots: [{ teammateId: "teammate_b", cinemaLevel: 2 }, null] },
       })
@@ -356,11 +355,53 @@ describe("build store", () => {
       expect(store.$state).toEqual(switchedState)
       const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
       expect(saved.byOwner.default.byAgent.agent_a.buffPickerState).toEqual({ teammateSlots: [null, null] })
+      expect(saved.byOwner.default.currentAgentId).toBe("agent_b")
     } finally {
       release()
       if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
       else Reflect.deleteProperty(navigator, "locks")
     }
+  })
+
+  it("rejects a queued reset or stale auto-save when another tab switches accounts or imports new config", async () => {
+    const { store, meta } = legacyBuffPickerBuild()
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (_name: string, optionsOrCallback: any, maybeCallback?: () => unknown) => {
+        await gate
+        return (typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback!)()
+      } },
+    })
+    try {
+      const pending = store.prepareBuffPicker(meta)
+      localStorage.setItem("zzz-calculator.currentAccount.v1", "other")
+      const beforeState = JSON.parse(JSON.stringify(store.$state))
+      release()
+      await expect(pending).rejects.toThrow("已切换当前账号")
+      expect(store.$state).toEqual(beforeState)
+      expect(localStorage.getItem("zzz-calculator.webapp.build.v1")).toBeNull()
+      expect(store.externalSyncConflict).toContain("已切换当前账号")
+    } finally {
+      release()
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+      else Reflect.deleteProperty(navigator, "locks")
+    }
+
+    // Same-account external import updates agent_a behind this tab's back -> blocks clobbering
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    setActivePinia(createPinia())
+    const liveTab = useBuildStore()
+    liveTab.initialize({}, meta, { ownerId: "default" })
+    await liveTab.persist()
+    const importedDoc = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
+    importedDoc.byOwner.default.byAgent[liveTab.agentId].cinemaLevel = 6
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(importedDoc))
+
+    await expect(liveTab.persist()).rejects.toThrow("已被其他页面或导入更新")
+    expect(JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!).byOwner.default.byAgent[liveTab.agentId].cinemaLevel).toBe(6)
   })
 
   it("keeps real calculation input and damage unchanged when only picker presentation state changes", async () => {

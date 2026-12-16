@@ -1,5 +1,6 @@
 import { cleanStoredReactiveEvent } from "@core/anomalySettlement.js"
 import { defineStore } from "pinia"
+import { ref, type Ref } from "vue"
 import {
   calculateInCombatPanel,
   calculateOutOfCombatPanel,
@@ -39,7 +40,9 @@ import {
 } from "@core/shared-combat.js"
 import {
   currentAccountId,
+  isAccountSwitchInFlight,
   loadCurrentOwnerSelection,
+  readExplicitCurrentAccountId,
 } from "@runtime/selection-storage.js"
 import {
   APPLIED_DEFAULT_AGENT_STORAGE_KEY,
@@ -59,7 +62,33 @@ export const STORAGE_KEY = WEBAPP_BUILD_STORAGE_KEY
 const OLD_HOME_SELECTION_KEY = "zzz-calculator.homeSelection.v1"
 
 let buildPersistQueue: Promise<void> = Promise.resolve()
-let buildPersistenceBlocked = false
+
+type BuildPersistenceContext = {
+  loadedOwnerId: Ref<string>
+  externalSyncConflict: Ref<string>
+  blocked: boolean
+  pausedForSwitch: boolean
+  generation: number
+  baselines: Map<string, { build: string; legacy: string }>
+}
+
+const buildContexts = new WeakMap<object, BuildPersistenceContext>()
+
+function contextForStore(store: object): BuildPersistenceContext {
+  let ctx = buildContexts.get(store)
+  if (!ctx) {
+    ctx = {
+      loadedOwnerId: ref(""),
+      externalSyncConflict: ref(""),
+      blocked: false,
+      pausedForSwitch: false,
+      generation: 0,
+      baselines: new Map(),
+    }
+    buildContexts.set(store, ctx)
+  }
+  return ctx
+}
 
 export const ELEMENTS = ["physical", "fire", "ice", "electric", "ether", "wind"]
 export const SKILL_CATEGORIES = ["basic", "dodge", "assist", "special", "chain"]
@@ -785,19 +814,20 @@ function activeOwnerId() {
   }
 }
 
-function ownerSelectionFromRaw(value: any) {
+function ownerSelectionFromRaw(value: any, ownerId = activeOwnerId()) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null
   }
   if (value.byOwner && typeof value.byOwner === "object") {
-    const ownerId = activeOwnerId()
     return value.byOwner[ownerId] ?? null
   }
   if (value.byAgent && typeof value.byAgent === "object") {
-    return {
-      currentAgentId: value.currentAgentId ?? null,
-      byAgent: value.byAgent,
-    }
+    return ownerId === "default"
+      ? {
+          currentAgentId: value.currentAgentId ?? null,
+          byAgent: value.byAgent,
+        }
+      : null
   }
   return null
 }
@@ -806,20 +836,20 @@ function isOwnerScopedSelection(value: any) {
   return value?.byOwner && typeof value.byOwner === "object"
 }
 
-function webappOwnerSelection() {
+function webappOwnerSelection(ownerId = activeOwnerId()) {
   const saved = readJson(STORAGE_KEY)
-  return isOwnerScopedSelection(saved) ? ownerSelectionFromRaw(saved) : null
+  return isOwnerScopedSelection(saved) ? ownerSelectionFromRaw(saved, ownerId) : null
 }
 
-function webappFallbackSelection() {
-  return ownerSelectionFromRaw(readJson(STORAGE_KEY))
+function webappFallbackSelection(ownerId = activeOwnerId()) {
+  return ownerSelectionFromRaw(readJson(STORAGE_KEY), ownerId)
 }
 
-function legacyOwnerSelection() {
+function legacyOwnerSelection(ownerId = activeOwnerId()) {
   try {
-    return loadCurrentOwnerSelection()
+    return loadCurrentOwnerSelection(ownerId)
   } catch {
-    return ownerSelectionFromRaw(readJson(OLD_HOME_SELECTION_KEY))
+    return ownerSelectionFromRaw(readJson(OLD_HOME_SELECTION_KEY), ownerId)
   }
 }
 
@@ -837,9 +867,28 @@ function selectionDocumentFingerprint(document: any) {
   return JSON.stringify(document ?? null)
 }
 
+function agentBaselineFingerprint(document: any, ownerId: string, agentId: string): string {
+  const ownerDoc = selectionForOwner(document, ownerId)
+  return JSON.stringify(ownerDoc?.byAgent?.[agentId] ?? null)
+}
+
+function recordLoadedAgentBaseline(ctx: BuildPersistenceContext, ownerId: string, agentId: string) {
+  if (!ownerId || !agentId) return
+  try {
+    ctx.baselines.set(`${ownerId}::${agentId}`, {
+      build: agentBaselineFingerprint(readBuildSelectionDocument(), ownerId, agentId),
+      legacy: agentBaselineFingerprint(readLegacySelectionDocument(), ownerId, agentId),
+    })
+  } catch {
+    // Broken JSON documents are surfaced by storage-guard during read/write.
+  }
+}
+
 function buildPersistSnapshotFor(state: any) {
+  const ctx = state && typeof state === "object" ? buildContexts.get(state) : undefined
+  const boundOwnerId = ctx?.loadedOwnerId.value || activeOwnerId()
   return {
-    ownerId: activeOwnerId(),
+    ownerId: boundOwnerId,
     agentId: state.agentId,
     agentLevel: state.agentLevel,
     coreSkillLevel: state.coreSkillLevel,
@@ -872,7 +921,12 @@ type BuildPersistOptions = {
   validate?: () => Promise<void>
 }
 
-function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions = {}) {
+function writeBuildPersistSnapshot(
+  snapshot: any,
+  options: BuildPersistOptions = {},
+  activeCtx?: BuildPersistenceContext,
+  activeStore?: any,
+) {
   const { ownerId, agentId } = snapshot
   const buildSelection = readBuildSelectionDocument()
   const buildOwner = selectionForOwner(buildSelection, ownerId)
@@ -916,12 +970,16 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
     },
   }
   buildByAgent[agentId] = persistedConfig
+  const explicitOwner = readExplicitCurrentAccountId()
+  const activeAgentForOwner = activeStore && activeCtx?.loadedOwnerId.value === ownerId && activeStore.agentId
+    ? String(activeStore.agentId)
+    : agentId
   const nextBuildSelection = {
     version: 2,
-    currentOwnerId: ownerId,
+    currentOwnerId: explicitOwner || buildSelection?.currentOwnerId || ownerId,
     byOwner: {
       ...(buildSelection?.byOwner ?? {}),
-      [ownerId]: { currentAgentId: agentId, byAgent: buildByAgent },
+      [ownerId]: { currentAgentId: activeAgentForOwner, byAgent: buildByAgent },
     },
   }
 
@@ -938,20 +996,29 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
   }
   const nextLegacySelection = {
     version: 2,
-    currentOwnerId: ownerId,
+    currentOwnerId: explicitOwner || legacySelection?.currentOwnerId || ownerId,
     byOwner: {
       ...(legacySelection?.byOwner ?? {}),
-      [ownerId]: { currentAgentId: agentId, byAgent: legacyByAgent },
+      [ownerId]: { currentAgentId: activeAgentForOwner, byAgent: legacyByAgent },
     },
+  }
+  const advanceBaseline = () => {
+    if (!activeCtx) return
+    activeCtx.baselines.set(`${ownerId}::${agentId}`, {
+      build: JSON.stringify(persistedConfig),
+      legacy: JSON.stringify(legacyByAgent[agentId]),
+    })
   }
   if (!options.rollbackOnFailure) {
     writeSelectionDocuments(nextBuildSelection, nextLegacySelection)
+    advanceBaseline()
     return
   }
   const previousDocuments = [STORAGE_KEY, OLD_HOME_SELECTION_KEY]
     .map(key => [key, localStorage.getItem(key)] as const)
   try {
     writeSelectionDocuments(nextBuildSelection, nextLegacySelection)
+    advanceBaseline()
   } catch (error) {
     try {
       for (const [key, previous] of previousDocuments) {
@@ -966,28 +1033,77 @@ function writeBuildPersistSnapshot(snapshot: any, options: BuildPersistOptions =
   }
 }
 
-function persistBuildSnapshot(snapshot: any, options: BuildPersistOptions = {}): Promise<void> {
+function assertSnapshotFence(snapshot: any, options: BuildPersistOptions, ctx?: BuildPersistenceContext) {
+  if (ctx?.pausedForSwitch) {
+    throw new Error("正在切换账号，已暂停旧账号配置写入。")
+  }
+  if (ctx?.blocked) {
+    throw new Error(ctx.externalSyncConflict.value || "配置已被其他页面更新，请刷新后再保存。")
+  }
+  const explicitOwner = readExplicitCurrentAccountId()
+  const externalAccountSwitched = isAccountSwitchInFlight()
+    || (explicitOwner !== null && explicitOwner !== snapshot.ownerId)
+    || (explicitOwner === null && snapshot.ownerId !== "default")
+  if (externalAccountSwitched) {
+    if (ctx) {
+      ctx.blocked = true
+      ctx.externalSyncConflict.value = "其他页面已切换当前账号，未保存修改已保留，请刷新或核对账号后再试。"
+    }
+    throw new Error("其他页面已切换当前账号，草稿已保留，请刷新或核对后再保存。")
+  }
+  if (!options.validate && ctx) {
+    const baseline = ctx.baselines.get(`${snapshot.ownerId}::${snapshot.agentId}`)
+    if (baseline) {
+      const liveBuild = agentBaselineFingerprint(readBuildSelectionDocument(), snapshot.ownerId, snapshot.agentId)
+      const liveLegacy = agentBaselineFingerprint(readLegacySelectionDocument(), snapshot.ownerId, snapshot.agentId)
+      if (liveBuild !== baseline.build || liveLegacy !== baseline.legacy) {
+        ctx.blocked = true
+        ctx.externalSyncConflict.value = "当前角色配置已被其他页面或导入更新，未保存修改已保留，请刷新后再试。"
+        throw new Error("当前角色配置已被其他页面或导入更新，请刷新后再保存。")
+      }
+    }
+  }
+}
+
+function persistBuildSnapshot(
+  snapshot: any,
+  options: BuildPersistOptions = {},
+  activeCtx?: BuildPersistenceContext,
+  activeStore?: any,
+): Promise<void> {
+  try {
+    assertSnapshotFence(snapshot, options, activeCtx)
+  } catch (error) {
+    return Promise.reject(error)
+  }
+
   const locks = typeof navigator !== "undefined" ? (navigator as any).locks : null
   if (!locks?.request && !options.validate) {
-    writeBuildPersistSnapshot(snapshot, options)
-    return Promise.resolve()
+    try {
+      writeBuildPersistSnapshot(snapshot, options, activeCtx, activeStore)
+      return Promise.resolve()
+    } catch (error) {
+      return Promise.reject(error)
+    }
   }
 
   const operation = buildPersistQueue.then(async () => {
-    if (buildPersistenceBlocked) {
-      throw new Error("配置已被其他页面更新，请刷新后再保存。")
-    }
+    assertSnapshotFence(snapshot, options, activeCtx)
     const expectedBuild = selectionDocumentFingerprint(options.validate ? options.expectedBuild : readBuildSelectionDocument())
     const expectedLegacy = selectionDocumentFingerprint(options.validate ? options.expectedLegacy : readLegacySelectionDocument())
     const write = async () => {
       await options.validate?.()
+      assertSnapshotFence(snapshot, options, activeCtx)
       const currentBuild = selectionDocumentFingerprint(readBuildSelectionDocument())
       const currentLegacy = selectionDocumentFingerprint(readLegacySelectionDocument())
       if (currentBuild !== expectedBuild || currentLegacy !== expectedLegacy) {
-        if (!options.validate) buildPersistenceBlocked = true
+        if (!options.validate && activeCtx) {
+          activeCtx.blocked = true
+          activeCtx.externalSyncConflict.value = "配置在保存期间被导入或其他页面更新，请刷新后重试。"
+        }
         throw new Error("配置在保存期间被导入或其他页面更新，请刷新后重试。")
       }
-      writeBuildPersistSnapshot(snapshot, options)
+      writeBuildPersistSnapshot(snapshot, options, activeCtx, activeStore)
     }
     await withDriveDiscImportOwnerLock(snapshot.ownerId, write)
   })
@@ -995,10 +1111,10 @@ function persistBuildSnapshot(snapshot: any, options: BuildPersistOptions = {}):
   return operation
 }
 
-function savedConfigForAgent(agentId: string) {
-  const saved = webappOwnerSelection()
-  const legacy = legacyOwnerSelection()
-  const fallback = webappFallbackSelection()
+function savedConfigForAgent(agentId: string, ownerId = activeOwnerId()) {
+  const saved = webappOwnerSelection(ownerId)
+  const legacy = legacyOwnerSelection(ownerId)
+  const fallback = webappFallbackSelection(ownerId)
   return saved?.byAgent?.[agentId] ?? legacy?.byAgent?.[agentId] ?? fallback?.byAgent?.[agentId] ?? {}
 }
 
@@ -1031,10 +1147,10 @@ export function markDefaultAgentAppliedForMeta(meta: any, ownerId = activeOwnerI
   }
 }
 
-function savedCurrentAgentId() {
-  const saved = webappOwnerSelection()
-  const legacy = legacyOwnerSelection()
-  const fallback = webappFallbackSelection()
+function savedCurrentAgentId(ownerId = activeOwnerId()) {
+  const saved = webappOwnerSelection(ownerId)
+  const legacy = legacyOwnerSelection(ownerId)
+  const fallback = webappFallbackSelection(ownerId)
   return saved?.currentAgentId ?? legacy?.currentAgentId ?? fallback?.currentAgentId ?? ""
 }
 
@@ -1275,12 +1391,25 @@ export const useBuildStore = defineStore("build", {
     title(state) {
       return state.agentId || "未选择角色"
     },
+    loadedOwnerId(): string {
+      return contextForStore(this).loadedOwnerId.value
+    },
+    externalSyncConflict(): string {
+      return contextForStore(this).externalSyncConflict.value
+    },
   },
   actions: {
-    initialize(catalog: any, meta: any, options: { preserveSavedSelection?: boolean } = {}) {
+    initialize(catalog: any, meta: any, options: { preserveSavedSelection?: boolean; ownerId?: string | null } = {}) {
+      const ctx = contextForStore(this)
       const agents = displayAgents(meta)
-      const ownerId = activeOwnerId()
-      const savedAgentId = savedCurrentAgentId()
+      const ownerId = String(options.ownerId || activeOwnerId() || "default")
+      ctx.loadedOwnerId.value = ownerId
+      ctx.externalSyncConflict.value = ""
+      ctx.blocked = false
+      ctx.pausedForSwitch = false
+      ctx.generation += 1
+      ctx.baselines.clear()
+      const savedAgentId = savedCurrentAgentId(ownerId)
       const defaultAgentId = configuredDefaultAgentId(meta, catalog, agents)
       const shouldApplyFeaturedDefault = Boolean(
         !options.preserveSavedSelection
@@ -1303,17 +1432,22 @@ export const useBuildStore = defineStore("build", {
       if (defaultAgentId) {
         markDefaultAgentApplied(defaultAgentId, ownerId)
       }
-      this.applyAgentConfig(agent.id, meta, savedConfigForAgent(agent.id))
+      this.applyAgentConfig(agent.id, meta, savedConfigForAgent(agent.id, ownerId))
     },
     applyAgentConfig(agentId: string, meta: any, config: any = {}) {
+      const ctx = contextForStore(this)
       const agents = displayAgents(meta)
       const agent = agents.find((item: any) => item.id === agentId)
       if (!agent) {
         return
       }
+      const ownerId = ctx.loadedOwnerId.value || activeOwnerId()
+      if (!ctx.loadedOwnerId.value) {
+        ctx.loadedOwnerId.value = ownerId
+      }
       const defaultAgentId = configuredDefaultAgentId(meta, null, agents)
       if (defaultAgentId) {
-        markDefaultAgentApplied(defaultAgentId, activeOwnerId())
+        markDefaultAgentApplied(defaultAgentId, ownerId)
       }
       const availableWEngines = displayWEngines(meta)
       const wEngineId = defaultWEngineIdForAgent(availableWEngines, agentId, config.wEngineId)
@@ -1421,13 +1555,16 @@ export const useBuildStore = defineStore("build", {
       this.selectedLoadoutId = String(config.selectedLoadoutId ?? config.loadoutId ?? "")
       this.selectedOptimizedRank = numeric(config.selectedOptimizedRank, 0)
       this.lastAnomalySourceSnapshot = normalizeAnomalySourceSnapshot(config.lastAnomalySourceSnapshot)
+      recordLoadedAgentBaseline(ctx, ownerId, agent.id)
     },
     wEnginesForAgent(meta: any) {
       const agent = displayAgents(meta).find((item: any) => item.id === this.agentId)
       return sortWEnginesForAgent(displayWEngines(meta), agent)
     },
     selectAgent(agentId: string, meta: any) {
-      this.applyAgentConfig(agentId, meta, savedConfigForAgent(agentId))
+      const ctx = contextForStore(this)
+      const ownerId = ctx.loadedOwnerId.value || activeOwnerId()
+      this.applyAgentConfig(agentId, meta, savedConfigForAgent(agentId, ownerId))
       this.persist()
     },
     setCinemaLevel(level: number, meta: any = null) {
@@ -1647,8 +1784,9 @@ export const useBuildStore = defineStore("build", {
         ...skillLevelsPatch,
       }
       const snapshot = { ...buildPersistSnapshotFor(this), ...patch }
-      await persistBuildSnapshot(snapshot, { ...options, rollbackOnFailure: true })
-      if (activeOwnerId() === snapshot.ownerId && this.agentId === snapshot.agentId) {
+      const ctx = contextForStore(this)
+      await persistBuildSnapshot(snapshot, { ...options, rollbackOnFailure: true }, ctx, this)
+      if (ctx.loadedOwnerId.value === snapshot.ownerId && activeOwnerId() === snapshot.ownerId && this.agentId === snapshot.agentId) {
         // Replace nested Buff documents: a deep merge would retain overrides
         // and runtime fields that an explicit resync has just removed.
         this.$patch(state => { Object.assign(state, patch) })
@@ -1707,8 +1845,9 @@ export const useBuildStore = defineStore("build", {
 
       // Persist the reset before changing the visible build. Failed saves leave
       // the previous selection intact so opening the picker can be retried.
-      await persistBuildSnapshot(snapshot, { rollbackOnFailure: true })
-      if (activeOwnerId() !== snapshot.ownerId || this.agentId !== snapshot.agentId) return false
+      const ctx = contextForStore(this)
+      await persistBuildSnapshot(snapshot, { rollbackOnFailure: true }, ctx, this)
+      if (ctx.loadedOwnerId.value !== snapshot.ownerId || activeOwnerId() !== snapshot.ownerId || this.agentId !== snapshot.agentId) return false
       this.$patch(state => {
         state.selectedBuffIds = snapshot.selectedBuffIds
         state.addedBuffs = snapshot.addedBuffs
@@ -1855,11 +1994,33 @@ export const useBuildStore = defineStore("build", {
         this.error = error instanceof Error ? error.message : String(error)
       }
     },
+    async prepareForAccountSwitch() {
+      const ctx = contextForStore(this)
+      ctx.pausedForSwitch = true
+      try {
+        await buildPersistQueue
+      } catch {
+        // Pending queue already settled; caller proceeds with switch.
+      }
+    },
+    resumeAfterFailedAccountSwitch() {
+      const ctx = contextForStore(this)
+      ctx.pausedForSwitch = false
+    },
+    clearExternalSyncConflict() {
+      const ctx = contextForStore(this)
+      ctx.externalSyncConflict.value = ""
+      ctx.blocked = false
+    },
     persist() {
       if (!this.agentId) {
         return Promise.resolve()
       }
-      const request = persistBuildSnapshot(buildPersistSnapshotFor(this))
+      const ctx = contextForStore(this)
+      if (ctx.pausedForSwitch) {
+        return Promise.resolve()
+      }
+      const request = persistBuildSnapshot(buildPersistSnapshotFor(this), {}, ctx, this)
       void request.catch(error => {
         this.error = error instanceof Error ? error.message : String(error)
       })

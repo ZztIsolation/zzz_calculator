@@ -54,6 +54,7 @@ interface ActiveCaptureOwnerClaim {
 
 let cachedTabInstanceId = ""
 let unloadClaimCleanupRegistered = false
+let previewPlanGeneration = 0
 
 function ensureUnloadClaimCleanupRegistered() {
   if (unloadClaimCleanupRegistered || typeof window === "undefined") return
@@ -531,6 +532,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     pendingIntegrity: null as CaptureIntegrityInfo | null,
     lastIntegrity: null as CaptureIntegrityInfo | null,
     previewPlan: null as any,
+    previewPlanning: false,
     previewError: null as ScannerFailure | null,
     lastSnapshotSeq: 0,
     lastConsumedSnapshotKey: "",
@@ -1811,17 +1813,24 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       await this.buildPreviewPlan()
     },
     async buildPreviewPlan() {
-      if (!this.pendingSnapshot) return
+      if (!this.pendingSnapshot) {
+        this.previewPlanning = false
+        return
+      }
+      const generation = ++previewPlanGeneration
+      this.previewPlan = null
+      this.previewPlanning = true
       const catalogStore = useCatalogStore()
       const accountStore = useAccountStore()
-      if (!catalogStore.catalog) {
-        await catalogStore.load()
-      }
-      const targetOwnerId = this.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
-      const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
-      this.failure = null
-      this.previewError = null
       try {
+        if (!catalogStore.catalog) {
+          await catalogStore.load()
+        }
+        if (generation !== previewPlanGeneration || !this.pendingSnapshot) return
+        const targetOwnerId = this.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
+        const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
+        this.failure = null
+        this.previewError = null
         const plan = await planAccountSnapshotImport({
           input: this.pendingSnapshot,
           catalog: catalogStore.catalog,
@@ -1832,6 +1841,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           requireCurrentOwner: false,
           captureReceipt: this.pendingReceipt,
         })
+        if (generation !== previewPlanGeneration || !this.pendingSnapshot) return
         this.previewPlan = plan
         this.previewError = null
         this.statusMessage = plan?.idempotentReplay
@@ -1839,6 +1849,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           : "数据已读取完成，核对下方内容后点击确认导入。"
         this.setStatus("preview")
       } catch (error) {
+        if (generation !== previewPlanGeneration) return
         this.previewPlan = null
         const normalized = normalizeScannerFailure({
           code: (error as any)?.code || "capture_import_failed",
@@ -1852,6 +1863,10 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           this.setStatus("preview")
         } else {
           this.applyCaptureFailure(normalized, { phase: "import", code: "capture_import_failed" })
+        }
+      } finally {
+        if (generation === previewPlanGeneration) {
+          this.previewPlanning = false
         }
       }
     },
@@ -1912,7 +1927,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       }
     },
     async confirmPreviewImport() {
-      if (!this.previewPlan || this.status === "importing") return null
+      if (!this.previewPlan || this.previewPlanning || this.status === "importing") return null
       if (this.previewAccountSwitchedBlocked) {
         this.applyCaptureFailure({
           code: "CURRENT_OWNER_MISMATCH",
@@ -1952,6 +1967,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               await catalogStore.load()
             }
             const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
+            const prevSummary = plan?.preview?.driveDiscs?.summary ?? {}
+            const prevChangedAgents = (plan?.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
             plan = await planAccountSnapshotImport({
               input: this.pendingSnapshot,
               catalog: catalogStore.catalog,
@@ -1963,6 +1980,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               captureReceipt: receipt,
             })
             this.previewPlan = plan
+            const nextSummary = plan?.preview?.driveDiscs?.summary ?? {}
+            const nextChangedAgents = (plan?.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
+            if (
+              Number(prevSummary.added ?? 0) !== Number(nextSummary.added ?? 0)
+              || Number(prevSummary.updated ?? 0) !== Number(nextSummary.updated ?? 0)
+              || Number(prevSummary.removed ?? 0) !== Number(nextSummary.removed ?? 0)
+              || prevChangedAgents !== nextChangedAgents
+            ) {
+              this.statusMessage = "目标账号数据刚发生变化，已刷新差异预览，请再次确认后导入。"
+              this.setStatus("preview")
+              return null
+            }
           }
         }
         const committed = await applyAccountSnapshotImportPlan(plan, {
@@ -2013,6 +2042,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       }
     },
     discardPreview() {
+      previewPlanGeneration += 1
+      this.previewPlanning = false
       this.lastConsumedSnapshotKey = snapshotConsumptionKey(this.pendingReceipt)
       clearActiveOwnerClaim(this.pendingReceipt?.captureTaskId ?? "")
       this.previewPlan = null

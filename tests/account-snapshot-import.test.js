@@ -824,6 +824,26 @@ assert.throws(
   "empty packet-capture snapshot must never wipe discs when removeMissing=true",
 )
 
+assert.throws(
+  () => buildAccountSnapshotImportPlan({
+    store: firstPlan.nextStore,
+    buildSelection: firstPlan.nextBuildSelection,
+    legacySelection: firstPlan.nextLegacySelection,
+    ownerId: "default",
+    input: {
+      format: ACCOUNT_SNAPSHOT_FORMAT,
+      version: ACCOUNT_SNAPSHOT_VERSION,
+      exportedAt: "2026-12-06T12:05:00.000Z",
+      source: { name: "third-party-exporter", kind: "file" },
+      driveDiscs: [],
+    },
+    catalog,
+    removeMissing: true,
+  }),
+  error => error.code === "ACCOUNT_SNAPSHOT_EMPTY_OVERWRITE_REJECTED",
+  "empty ordinary account-snapshot file must also reject removeMissing=true instead of wiping discs",
+)
+
 // Stale packet-capture snapshot strictly earlier than recorded exportedAt (2026-12-06T12:00:00.000Z) must be rejected
 assert.throws(
   () => buildAccountSnapshotImportPlan({

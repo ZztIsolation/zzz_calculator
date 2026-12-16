@@ -414,6 +414,7 @@ declare module "@runtime/local-store.js" {
   export function driveDiscIdentityFingerprint(disc: any): string
   export function ownerScopedStore(store: any, ownerId?: string): any
   export function accountSummary(options?: LocalStoreOperationOptions): Promise<any>
+  export function accountSummaryFresh(options?: LocalStoreOperationOptions): Promise<any>
   export function createAccount(account?: any, options?: LocalStoreOperationOptions): Promise<any>
   export function updateAccount(id: string, patch?: any, options?: LocalStoreOperationOptions): Promise<any>
   export function switchAccount(id: string, options?: LocalStoreOperationOptions): Promise<any>
@@ -524,7 +525,13 @@ declare module "@core/effectRuleTargets.js" {
 
 declare module "@runtime/selection-storage.js" {
   export const HOME_SELECTION_STORAGE_KEY: string
+  export const CURRENT_ACCOUNT_STORAGE_KEY: string
+  export const CURRENT_ACCOUNT_SWITCHING_KEY: string
   export function currentAccountId(): string
+  export function readExplicitCurrentAccountId(): string | null
+  export function markAccountSwitchInFlight(targetOwnerId: string): void
+  export function clearAccountSwitchInFlight(): void
+  export function isAccountSwitchInFlight(): boolean
   export function loadHomeSelection(): any
   export function loadCurrentOwnerSelection(ownerId?: string): any
   export function saveCurrentOwnerSelection(selection: any, ownerId?: string): void

@@ -616,6 +616,8 @@ export const useOptimizerStore = defineStore("optimizer", {
     results: [] as any[],
     resultSchemes: [] as any[],
     resultsAreProvisional: false,
+    completedOwnerId: "",
+    completedAgentId: "",
     completedSettings: null as any,
     completedSettingsFingerprint: "",
     completedInventoryFingerprint: "",
@@ -790,6 +792,8 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.progress = null
       this.results = []
       this.resultSchemes = []
+      this.completedOwnerId = ""
+      this.completedAgentId = ""
       this.completedSettings = null
       this.completedSettingsFingerprint = ""
       this.completedInventoryFingerprint = ""
@@ -815,12 +819,39 @@ export const useOptimizerStore = defineStore("optimizer", {
       }
       writeSavedResults(entries)
     },
+    ensureResultContext(ownerId: string, agentId: string, catalogFingerprint = "") {
+      if (this.isBusy || !this.resultSchemes.length) return
+      const cleanOwner = String(ownerId ?? "")
+      const cleanAgent = String(agentId ?? "")
+      if (
+        (this.completedOwnerId && cleanOwner && this.completedOwnerId !== cleanOwner)
+        || (this.completedAgentId && cleanAgent && this.completedAgentId !== cleanAgent)
+        || (catalogFingerprint && this.catalogFingerprint && this.catalogFingerprint !== catalogFingerprint)
+      ) {
+        this.reset()
+      }
+    },
     /**
      * 恢复该账号、角色上次保存的优化结果。方案中任一驱动盘已删除或词条已变化时丢弃该方案；
-     * 正在优化或已有结果时不覆盖。返回是否恢复到了至少一套方案。
+     * 正在优化或同账号有效内存结果时不覆盖；若内存结果属于其他账号或角色则先释放再恢复。
      */
     restoreSavedResults(ownerId: string, agentId: string, inventoryDiscs: any[] = [], catalogFingerprint = "") {
-      if (this.isBusy || this.resultSchemes.length || !ownerId || !agentId) return false
+      this.ensureResultContext(ownerId, agentId, catalogFingerprint)
+      if (this.isBusy || !ownerId || !agentId) return false
+      if (this.resultSchemes.length) {
+        if (!this.completedOwnerId) return false
+        const liveContent = new Map<string, string>(inventoryDiscs.map((disc: any) => [String(disc?.id ?? ""), discContent(disc)]))
+        const validInMemory = this.resultSchemes.filter((scheme: any) => {
+          const discs = Array.isArray(scheme?.driveDiscs) ? scheme.driveDiscs : []
+          return discs.length > 0 && discs.every((disc: any) => liveContent.get(String(disc?.id ?? "")) === discContent(disc))
+        })
+        if (validInMemory.length === this.resultSchemes.length) return false
+        if (validInMemory.length > 0) {
+          this.resultSchemes = validInMemory
+          return true
+        }
+        this.reset()
+      }
       const entry = readSavedResults()[savedResultsKey(ownerId, agentId)]
       if (!entry || !Array.isArray(entry.resultSchemes)) return false
       // Catalog changes can alter scoring without touching the inventory; a
@@ -835,6 +866,9 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.resultSchemes = schemes
       this.results = []
       this.resultsAreProvisional = false
+      this.completedOwnerId = String(ownerId)
+      this.completedAgentId = String(agentId)
+      if (catalogFingerprint) this.catalogFingerprint = catalogFingerprint
       this.completedSettings = entry.completedSettings ?? null
       this.completedSettingsFingerprint = String(entry.completedSettingsFingerprint ?? "")
       this.completedInventoryFingerprint = String(entry.completedInventoryFingerprint ?? "")
@@ -854,6 +888,8 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.error = message
       this.results = []
       this.resultSchemes = []
+      this.completedOwnerId = ""
+      this.completedAgentId = ""
       this.completedSettings = null
       this.completedSettingsFingerprint = ""
       this.completedInventoryFingerprint = ""
@@ -962,6 +998,8 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.error = ""
       this.results = []
       this.resultSchemes = []
+      this.completedOwnerId = ""
+      this.completedAgentId = ""
       this.completedSettings = null
       this.completedSettingsFingerprint = ""
       this.completedInventoryFingerprint = ""
@@ -1082,6 +1120,8 @@ export const useOptimizerStore = defineStore("optimizer", {
               percent: hasResults ? 100 : this.progress?.percent ?? 0,
             })
             this.results = results
+            this.completedOwnerId = hasResults ? String(workerInput.ownerId ?? "") : ""
+            this.completedAgentId = hasResults ? String(workerInput.agentId ?? "") : ""
             this.completedSettings = hasResults ? cloneWorkerPayload(completedSettings) : null
             this.completedSettingsFingerprint = hasResults ? submittedSettingsFingerprint : ""
             this.completedInventoryFingerprint = hasResults ? inventoryFingerprint : ""

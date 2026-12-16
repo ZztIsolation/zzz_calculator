@@ -1230,4 +1230,69 @@ describe("usePacketCaptureStore", () => {
     expect(diag).toContain("Listening for login traffic (420 packets)")
     expect(diag).toContain("Decoding traffic for region CN")
   })
+
+  it("blocks confirmPreviewImport while an option replan is still in flight and pauses commit if target owner changed during switch", async () => {
+    const inventoryStore = useInventoryStore()
+    const accountStore = useAccountStore()
+    const captureStore = usePacketCaptureStore()
+    attachConnectedBridge(inventoryStore, {
+      version: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+    })
+    captureStore.manifestStatus = "ready"
+    accountStore.$patch({
+      summary: {
+        currentOwnerId: "default",
+        owners: clone(memory.store.owners),
+      },
+    })
+
+    await captureStore.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "merge" })
+    await captureStore.handleCaptureSnapshot({
+      taskId: "task-v5",
+      snapshotSeq: 1,
+      snapshotSha256: "8888888888888888888888888888888888888888888888888888888888888888",
+      snapshot: sampleSnapshot,
+    })
+    expect(captureStore.status).toBe("preview")
+
+    // Simulate replan in flight -> confirmPreviewImport must return null immediately
+    captureStore.previewPlanning = true
+    expect(await captureStore.confirmPreviewImport()).toBeNull()
+    captureStore.previewPlanning = false
+
+    // Switch target owner to "alt" and mutate "alt" concurrently inside switchTo so diff summary changes
+    await captureStore.updatePreviewTargetOwner("alt")
+    captureStore.overwriteMode = "overwrite"
+    await captureStore.buildPreviewPlan()
+    vi.spyOn(accountStore, "switchTo").mockImplementation(async (id: string) => {
+      memory.store.currentOwnerId = id
+      memory.store.driveDiscs.push({
+        id: "disc-alt-concurrent",
+        ownerId: "alt",
+        setId: "woodpecker_electro",
+        partition: 2,
+        rarity: "S",
+        level: 15,
+        mainStat: { stat: "atkFlat", value: 316 },
+        subStats: [{ stat: "critRate", value: 4.8 }],
+        equippedBy: null,
+        locked: false,
+        source: "manual",
+      })
+      accountStore.$patch({
+        summary: {
+          currentOwnerId: id,
+          owners: clone(memory.store.owners),
+        },
+      })
+    })
+
+    const paused = await captureStore.confirmPreviewImport()
+    expect(paused).toBeNull()
+    expect(captureStore.status).toBe("preview")
+    expect(captureStore.statusMessage).toContain("目标账号数据刚发生变化")
+    expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.removed).toBe(1)
+  })
 })
