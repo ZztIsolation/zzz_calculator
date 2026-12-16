@@ -1,3 +1,5 @@
+import { reactive } from "vue"
+import { routeLocationKey } from "vue-router"
 import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -1347,5 +1349,183 @@ describe("DiscsView", () => {
       catalogFixture.meta.agents = prevAgents
       ;(catalogFixture.meta as any).teammateCombatBuffGroups = prevTeammates
     }
+  })
+
+  it("opens directly on presets via ?tab=presets route query and switches sections cleanly", async () => {
+    seedInventory([driveDisc(1)], [{
+      id: "route-loadout-1",
+      ownerId: "default",
+      name: "路由直达预设",
+      agentId: "agent-a",
+      driveDiscIdsBySlot: { 1: "preset-disc-1" },
+    }])
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAppConfigStore(pinia).$patch({
+      loaded: true,
+      config: {
+        maintenanceEnabled: false,
+        scanTelemetryEnabled: false,
+        scanTelemetryRetentionDays: 30,
+        enkaImportEnabled: false,
+        driveDiscReservationsUiEnabled: true,
+        driveDiscExclusionsUiEnabled: false,
+        packetCaptureUiEnabled: false,
+      },
+    })
+    const mockRoute = reactive({ name: "discs", query: { tab: "presets" } as Record<string, string> })
+    const wrapper = mount(DiscsView, {
+      global: {
+        plugins: [pinia],
+        provide: { [routeLocationKey as symbol]: mockRoute },
+        stubs: {
+          ConfirmDialog: { template: "<div></div>" },
+          RouterLink: { props: ["to"], template: `<a :href="to"><slot /></a>` },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-layout-surface="loadout-preset-filters"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="new-loadout-preset-btn"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain("路由直达预设")
+
+    mockRoute.query = { tab: "inventory" }
+    await flushPromises()
+    expect(wrapper.find('[data-layout-surface="loadout-preset-filters"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="open-drive-disc-editor"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("combines multi-select set, main-stat, and reservation filter chips with individual removal and clear-all", async () => {
+    seedInventory([
+      driveDisc(4, { id: "wp-atk-a", setId: "woodpecker_electro", setName: "啄木鸟电音", mainStat: { stat: "atkPct", value: 30 }, reservedForAgentId: "agent-a" }),
+      driveDisc(4, { id: "sj-atk-a", setId: "swing_jazz", setName: "摇摆爵士", mainStat: { stat: "atkPct", value: 30 }, reservedForAgentId: "agent-a" }),
+      driveDisc(4, { id: "sj-crit-a", setId: "swing_jazz", setName: "摇摆爵士", mainStat: { stat: "critRate", value: 24 }, reservedForAgentId: "agent-a" }),
+    ])
+    const wrapper = await mountView(true, false)
+    const inventory = useInventoryStore()
+
+    inventory.setFilterIds = ["woodpecker_electro", "swing_jazz"]
+    inventory.mainStatFilter = "atkPct"
+    inventory.reservationFilter = "agent-a"
+    await flushPromises()
+
+    const chips = () => wrapper.findAll(".active-filter-chip").map(chip => chip.text())
+    expect(chips()).toEqual(["套装：啄木鸟电音", "套装：摇摆爵士", "主词条：攻击力", "角色甲"])
+    expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(2)
+
+    // Remove only woodpecker_electro set chip; swing_jazz + mainStat + reservation remain active
+    await wrapper.get('button[aria-label="清除筛选：套装：啄木鸟电音"]').trigger("click")
+    await flushPromises()
+    expect(inventory.setFilterIds).toEqual(["swing_jazz"])
+    expect(chips()).toEqual(["套装：摇摆爵士", "主词条：攻击力", "角色甲"])
+    expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(1)
+
+    // Clear all resets everything
+    await wrapper.get('[data-testid="clear-drive-disc-filters"]').trigger("click")
+    await flushPromises()
+    expect(inventory.setFilterIds).toEqual([])
+    expect(inventory.mainStatFilter).toBe("")
+    expect(inventory.reservationFilter).toBe("")
+    expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(3)
+    wrapper.unmount()
+  })
+
+  it("transfers preset disc reservation conflicts atomically on confirm and leaves storage untouched on cancel", async () => {
+    const contested = driveDisc(1, { id: "contested-1", reservedForAgentId: "agent-b" })
+    seedInventory([contested], [{
+      id: "preset-a",
+      ownerId: "default",
+      name: "角色甲 · 预设 1",
+      agentId: "agent-a",
+      driveDiscIdsBySlot: { 1: contested.id },
+    }])
+    const wrapper = await mountView(true, true)
+    await openPresetsSection(wrapper)
+
+    // Single preset auto-expands; trigger lock on slot 1 disc currently reserved by agent-b
+    await wrapper.get('.loadout-slot-grid .disc-slot-card[data-slot="1"] .disc-reservation-button').trigger("click")
+    await flushPromises()
+
+    expect(wrapper.find('[data-layout-surface="reservation-conflict"]').exists()).toBe(true)
+    expect(wrapper.get('[data-layout-surface="reservation-conflict"]').text()).toContain("角色乙 → 角色甲")
+
+    // Cancel leaves persisted reservation untouched
+    await button(wrapper, "取消").trigger("click")
+    await flushPromises()
+    let persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    expect(persisted.driveDiscs[0].reservedForAgentId).toBe("agent-b")
+
+    // Re-trigger and confirm transfers atomically
+    await wrapper.get('.loadout-slot-grid .disc-slot-card[data-slot="1"] .disc-reservation-button').trigger("click")
+    await flushPromises()
+    await button(wrapper, "转移并锁定").trigger("click")
+    await flushPromises()
+    persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    expect(persisted.driveDiscs[0].reservedForAgentId).toBe("agent-a")
+    wrapper.unmount()
+  })
+
+  it("auto-increments new preset names per agent and persists disc replacements picked from LoadoutPresetEditorModal", async () => {
+    const disc1 = driveDisc(1, { id: "slot1-wp", setId: "woodpecker_electro", setName: "啄木鸟电音" })
+    const disc1Alt = driveDisc(1, { id: "slot1-sj", setId: "swing_jazz", setName: "摇摆爵士" })
+    seedInventory([disc1, disc1Alt], [{
+      id: "existing-a1",
+      ownerId: "default",
+      name: "角色甲 · 预设 1",
+      agentId: "agent-a",
+      driveDiscIdsBySlot: { 1: disc1.id },
+    }])
+    const wrapper = await mountView(true)
+    await openPresetsSection(wrapper)
+
+    await wrapper.get('[data-testid="new-loadout-preset-btn"]').trigger("click")
+    await flushPromises()
+    const nameInput = () => wrapper.get('[aria-label="套装预设名称"]').element as HTMLInputElement
+    expect(nameInput().value).toBe("角色甲 · 预设 2")
+
+    // Switching agent updates auto-suggested default name
+    await wrapper.get('[aria-label="套装预设角色"]').setValue("agent-b")
+    await flushPromises()
+    expect(nameInput().value).toBe("角色乙 · 预设 1")
+
+    // Pick swing_jazz disc for slot 1 and save
+    await wrapper.get('.loadout-editor-slot-grid .disc-slot-card[data-slot="1"]').trigger("click")
+    await flushPromises()
+    await wrapper.get('[aria-label*="摇摆爵士"]').trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await flushPromises()
+
+    const persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1") || "{}")
+    const saved = persisted.driveDiscLoadouts.find((item: any) => item.name === "角色乙 · 预设 1")
+    expect(saved).toBeTruthy()
+    expect(saved.driveDiscIdsBySlot["1"]).toBe("slot1-sj")
+    wrapper.unmount()
+  })
+
+  it("redirects mis-selected account snapshot JSON from drive-disc batch import to the account snapshot modal", async () => {
+    const wrapper = await mountView()
+    await button(wrapper, "批量导入").trigger("click")
+    await flushPromises()
+
+    expect(wrapper.find('[data-layout-surface="drive-disc-json-import"]').exists()).toBe(true)
+    const snapshotJson = JSON.stringify({
+      format: "zzz-calculator-account-snapshot",
+      version: 1,
+      source: { name: "test-exporter" },
+      agents: [],
+      wEngines: [],
+      driveDiscs: [],
+    })
+    await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(snapshotJson)
+    await button(wrapper, "预览").trigger("click")
+    await flushPromises()
+
+    // Drive-disc JSON modal closes and AccountSnapshotImportPanel fallback modal opens
+    expect(wrapper.find('[data-layout-surface="drive-disc-json-import"]').exists()).toBe(false)
+    expect(wrapper.find(".test-modal h2").text()).toBe("导入账号数据文件")
+    wrapper.unmount()
   })
 })

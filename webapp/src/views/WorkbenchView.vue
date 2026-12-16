@@ -13,7 +13,9 @@ import OptimizerConfigModal from "@/components/OptimizerConfigModal.vue"
 import OptimizerResultSelector from "@/components/OptimizerResultSelector.vue"
 import OptimizerSetChoiceModal from "@/components/workbench/OptimizerSetChoiceModal.vue"
 import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
-import WorkbenchAuxiliaryModals from "@/components/workbench/WorkbenchAuxiliaryModals.vue"
+import SaveLoadoutModal from "@/components/workbench/SaveLoadoutModal.vue"
+import SchemeReservationConflictModal from "@/components/workbench/SchemeReservationConflictModal.vue"
+import WorkbenchQuickModals from "@/components/workbench/WorkbenchQuickModals.vue"
 import WorkbenchResultColumn from "@/components/workbench/WorkbenchResultColumn.vue"
 import WEngineSelect from "@/components/WEngineSelect.vue"
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
@@ -1444,8 +1446,35 @@ function updateSaveLoadoutModalVisibility(visible: boolean) {
   }
   if (!visible) {
     closeSaveLoadoutModal()
+    return
   }
+  showSaveLoadoutModal.value = true
 }
+
+const legacyTeammateResetModalState = computed(() => ({
+  show: showLegacyTeammateResetModal.value,
+  busy: legacyTeammateResetBusy.value,
+}))
+
+const luminescenceModalState = computed(() => ({
+  show: showLuminescenceModal.value,
+  event: activeLuminescenceEvent.value,
+  valid: luminescenceParametersValid.value,
+  disabled: optimizerStore.isBusy,
+}))
+
+const optimizerErrorModalState = computed(() => ({
+  show: showOptimizerErrorDetail.value,
+  message: optimizerStore.error,
+}))
+
+const enemyTargetModalState = computed(() => ({
+  show: showEnemyTargetModal.value,
+  targetConfig: effectiveTargetConfig.value,
+  meta: catalogStore.meta,
+  damageElement: currentDamageElement.value,
+  linkedBoss: activeLinkedBoss.value,
+}))
 
 function saveLoadoutFailureMessage(error: unknown) {
   const code = error && typeof error === "object" && "code" in error
@@ -2521,50 +2550,50 @@ function formatPercentValue(value: any) {
   </section>
   </div>
 
-  <WorkbenchAuxiliaryModals
+  <WorkbenchQuickModals
     v-model:show-empty-team-modal="showEmptyTeamModal"
-    v-model:show-luminescence-modal="showLuminescenceModal"
-    v-model:show-optimizer-error-detail="showOptimizerErrorDetail"
-    v-model:show-enemy-target-modal="showEnemyTargetModal"
-    v-model:show-scheme-reservation-conflict="showSchemeReservationConflict"
-    v-model:loadout-name-draft="loadoutNameDraft"
-    :show-legacy-teammate-reset-modal="showLegacyTeammateResetModal"
-    :legacy-teammate-reset-busy="legacyTeammateResetBusy"
-    :cancel-legacy-teammate-reset="cancelLegacyTeammateReset"
-    :confirm-legacy-teammate-reset="confirmLegacyTeammateReset"
-    :handle-empty-team-continue-run="handleEmptyTeamContinueRun"
-    :handle-empty-team-go-config="handleEmptyTeamGoConfig"
-    :active-luminescence-event="activeLuminescenceEvent"
-    :luminescence-parameters-valid="luminescenceParametersValid"
-    :optimizer-is-busy="optimizerStore.isBusy"
-    :update-luminescence-parameters="updateLuminescenceParameters"
-    :optimizer-error="optimizerStore.error"
-    :effective-target-config="effectiveTargetConfig"
-    :meta="catalogStore.meta"
-    :current-damage-element="currentDamageElement"
-    :active-linked-boss="activeLinkedBoss"
-    :update-target-config="updateTargetConfig"
-    :open-boss-from-target-modal="openBossFromTargetModal"
-    :detach-linked-boss-target="detachLinkedBossTarget"
-    :reservation-ui-enabled="reservationUiEnabled"
-    :scheme-restriction-confirm-mode="schemeRestrictionConfirmMode"
-    :scheme-reservation-conflicts="schemeReservationConflicts"
-    :scheme-reservation-busy="schemeReservationBusy"
-    :scheme-conflict-disc="schemeConflictDisc"
-    :drive-disc-set-name="driveDiscSetName"
-    :drive-disc-stat-text="driveDiscStatText"
-    :agent-name-for-id="agentNameForId"
-    :confirm-scheme-reservation-transfer="confirmSchemeReservationTransfer"
-    :show-save-loadout-modal="showSaveLoadoutModal"
-    :save-loadout-title="saveLoadoutTitle"
-    :save-loadout-busy="saveLoadoutBusy"
-    :save-loadout-summary-text="saveLoadoutSummaryText"
-    :save-loadout-missing-slots="saveLoadoutMissingSlots"
-    :save-loadout-error="saveLoadoutError"
-    :save-loadout-disc-count="saveLoadoutDiscCount"
-    :update-save-loadout-modal-visibility="updateSaveLoadoutModalVisibility"
-    :close-save-loadout-modal="closeSaveLoadoutModal"
-    :save-loadout-from-modal="saveLoadoutFromModal"
+    :legacy-teammate-reset="legacyTeammateResetModalState"
+    :luminescence="luminescenceModalState"
+    :optimizer-error="optimizerErrorModalState"
+    :enemy-target="enemyTargetModalState"
+    @cancel-legacy-teammate-reset="cancelLegacyTeammateReset"
+    @confirm-legacy-teammate-reset="confirmLegacyTeammateReset"
+    @empty-team-continue="handleEmptyTeamContinueRun"
+    @empty-team-go-config="handleEmptyTeamGoConfig"
+    @update:show-luminescence-modal="showLuminescenceModal = $event"
+    @update-luminescence="updateLuminescenceParameters"
+    @update:show-optimizer-error="showOptimizerErrorDetail = $event"
+    @update:show-enemy-target="showEnemyTargetModal = $event"
+    @update-target-config="updateTargetConfig"
+    @change-boss="openBossFromTargetModal"
+    @detach-boss="detachLinkedBossTarget"
+  />
+
+  <SchemeReservationConflictModal
+    v-model:show="showSchemeReservationConflict"
+    :enabled="reservationUiEnabled"
+    :mode="schemeRestrictionConfirmMode"
+    :conflicts="schemeReservationConflicts"
+    :busy="schemeReservationBusy"
+    :resolve-disc="schemeConflictDisc"
+    :format-set-name="driveDiscSetName"
+    :format-main-stat="driveDiscStatText"
+    :format-agent-name="agentNameForId"
+    @confirm="confirmSchemeReservationTransfer"
+  />
+
+  <SaveLoadoutModal
+    :show="showSaveLoadoutModal"
+    v-model:name="loadoutNameDraft"
+    :title="saveLoadoutTitle"
+    :busy="saveLoadoutBusy"
+    :summary-text="saveLoadoutSummaryText"
+    :missing-slots="saveLoadoutMissingSlots"
+    :error="saveLoadoutError"
+    :disc-count="saveLoadoutDiscCount"
+    @update:show="updateSaveLoadoutModalVisibility"
+    @cancel="closeSaveLoadoutModal"
+    @save="saveLoadoutFromModal"
   />
 
   <DriveDiscPickerModal
