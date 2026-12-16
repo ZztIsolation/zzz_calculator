@@ -560,6 +560,12 @@
   background: var(--app-red-soft);
 }
 
+.battle-row--luminescence {
+  display: block;
+  min-height: 0;
+  padding: 6px 9px;
+}
+
 .battle-row.is-error strong,
 .battle-row.is-error small {
   color: var(--app-red-strong);

@@ -145,19 +145,21 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier")
   })
 
-  it("opens Luminescence team parameters directly from Step 4 summary and prioritizes missing params on optimize", () => {
+  it("edits Luminescence team parameters inline inside Step 4 while hiding the redundant default-scheme row and prioritizing missing params on optimize", () => {
     expect(source).toContain('import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"')
     expect(source).toContain('import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"')
     expect(source).toContain("const activeLuminescenceEvent = computed")
+    expect(source).toContain("const isPureLuminescenceMode = computed")
     expect(source).toContain("resolveLuminescenceParameters(activeLuminescenceEvent.value)")
     expect(source).toContain('data-layout-surface="calculation-summary"')
+    expect(source).toContain('v-if="!isPureLuminescenceMode"')
     expect(source).toContain('data-testid="luminescence-summary-row"')
-    expect(source).toContain('data-testid="open-luminescence-modal"')
+    expect(source).toContain('class="battle-row battle-row--luminescence"')
     expect(source).toContain('data-testid="luminescence-param-modal"')
-    expect(source).toContain("队伍评分参数")
     expect(source).toContain('variant="compact"')
     expect(source).toContain('@update="updateLuminescenceParameters"')
     expect(source).toContain("共 {{ damageEventSummary.length }} 项事件")
+    expect(source).not.toContain('data-testid="open-luminescence-modal"')
     const updater = source.slice(
       source.indexOf("function updateLuminescenceParameters"),
       source.indexOf("function saveOptimizerConfig"),
@@ -480,6 +482,10 @@ describe("WorkbenchView optimizer result details", () => {
     expect(source).toContain('stat-layout="vertical"')
     expect(source).toContain(':show-reservation="reservationUiEnabled"')
     expect(source).toContain(':reservation-action="reservationUiEnabled"')
+    expect(source).toContain(':differs-from-manual="row.differsFromManual"')
+    expect(source).toContain(':manual-difference-label="row.manualDifferenceLabel"')
+    expect(source).toContain('const compareManual = buildStore.discMode !== "manual" && resolvedManualIdBySlot.size > 0')
+    expect(source).toContain('manualId ? "与当前自选不一致" : "当前自选此号位为空"')
     expect(source).not.toContain('<template v-if="reservationUiEnabled">')
   })
 

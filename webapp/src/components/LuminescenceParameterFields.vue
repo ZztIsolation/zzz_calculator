@@ -38,6 +38,7 @@ function updateLuminescenceDamageSharePct(value: number | null) {
         <NInputNumber
           data-testid="luminescence-teammate-attack"
           :value="parameters.teammateAttack"
+          :size="variant === 'compact' ? 'small' : undefined"
           :min="0"
           :step="10"
           :disabled="disabled"
@@ -66,6 +67,7 @@ function updateLuminescenceDamageSharePct(value: number | null) {
         <NInputNumber
           data-testid="luminescence-damage-share"
           :value="parameters.luminescenceDamageSharePct"
+          :size="variant === 'compact' ? 'small' : undefined"
           :min="0"
           :max="100"
           :step="1"
@@ -102,7 +104,8 @@ function updateLuminescenceDamageSharePct(value: number | null) {
 }
 
 .luminescence-parameter-fields--compact .luminescence-parameter-grid {
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 
 .luminescence-parameter-field {
@@ -110,6 +113,16 @@ function updateLuminescenceDamageSharePct(value: number | null) {
   align-content: start;
   min-width: 0;
   gap: 6px;
+}
+
+.luminescence-parameter-fields--compact .luminescence-parameter-field {
+  grid-template-columns: minmax(0, 1fr) minmax(108px, 128px);
+  align-items: center;
+  gap: 3px 10px;
+}
+
+.luminescence-parameter-fields--compact .luminescence-parameter-error {
+  grid-column: 1 / -1;
 }
 
 .luminescence-parameter-label {
@@ -174,6 +187,12 @@ function updateLuminescenceDamageSharePct(value: number | null) {
 
 @container luminescence-parameters (max-width: 440px) {
   .luminescence-parameter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container luminescence-parameters (max-width: 210px) {
+  .luminescence-parameter-fields--compact .luminescence-parameter-field {
     grid-template-columns: minmax(0, 1fr);
   }
 }

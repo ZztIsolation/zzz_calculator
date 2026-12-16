@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
-import { NButton, NTag } from "naive-ui"
+import { NButton, NTag, NTooltip } from "naive-ui"
 import { Ban, LockKeyhole, Plus } from "lucide-vue-next"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
   exclusionBusy?: boolean
   currentReservationPrefix?: string
   emptyHint?: string
+  differsFromManual?: boolean
+  manualDifferenceLabel?: string
 }>(), {
   disc: null,
   driveDiscSets: () => [],
@@ -45,6 +47,8 @@ const props = withDefaults(defineProps<{
   exclusionBusy: false,
   currentReservationPrefix: "当前角色",
   emptyHint: "可在自选模式选择已有驱动盘",
+  differsFromManual: false,
+  manualDifferenceLabel: "与当前自选不一致",
 })
 
 const emit = defineEmits<{
@@ -168,6 +172,7 @@ function isMinorSubStat(stat: any) {
 }
 
 const showAddPlaceholder = computed(() => !props.disc && !props.missingReference && props.interactive)
+const manualDifferenceText = computed(() => String(props.manualDifferenceLabel ?? "").trim() || "与当前自选不一致")
 function choose() {
   if (props.interactive) emit("select", props.slot)
 }
@@ -200,6 +205,7 @@ function toggleExclusion() {
     :data-slot="slot"
     :data-reservation-state="showReservation && disc ? reservation.state : undefined"
     :data-usage-state="showExclusion && disc ? usage.state : undefined"
+    :data-differs-from-manual="disc && differsFromManual ? 'true' : undefined"
     :data-stat-layout="statLayout"
     @click="choose"
     @keydown.enter.prevent="choose"
@@ -212,6 +218,24 @@ function toggleExclusion() {
           <div class="disc-vinyl-head">
             <span class="disc-slot-card-badge disc-vinyl-slot-badge">{{ slot }}<span class="sr-only">号位</span></span>
             <span class="disc-vinyl-set-name" :title="title">{{ setName }}</span>
+            <NTooltip v-if="differsFromManual" trigger="hover">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="disc-slot-card-diff-indicator"
+                  data-testid="disc-manual-diff-indicator"
+                  :aria-label="manualDifferenceText"
+                  @click.stop
+                  @keydown.stop
+                >
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5" />
+                    <path d="M8 2 A6 6 0 0 0 8 14 Z" fill="currentColor" />
+                  </svg>
+                </button>
+              </template>
+              {{ manualDifferenceText }}
+            </NTooltip>
             <span class="disc-vinyl-level num">{{ rarityLevel }}</span>
           </div>
 
@@ -329,7 +353,27 @@ function toggleExclusion() {
         <img v-else :src="disc ? thumbnailForDriveDiscSet(driveDiscSet) : fallbackIcon" alt="" loading="lazy" decoding="async">
       </span>
       <div class="disc-slot-card-copy">
-        <strong>{{ title }}</strong>
+        <div class="disc-slot-card-heading">
+          <strong>{{ title }}</strong>
+          <NTooltip v-if="disc && differsFromManual" trigger="hover">
+            <template #trigger>
+              <button
+                type="button"
+                class="disc-slot-card-diff-indicator"
+                data-testid="disc-manual-diff-indicator"
+                :aria-label="manualDifferenceText"
+                @click.stop
+                @keydown.stop
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M8 2 A6 6 0 0 0 8 14 Z" fill="currentColor" />
+                </svg>
+              </button>
+            </template>
+            {{ manualDifferenceText }}
+          </NTooltip>
+        </div>
         <span>{{ detail }}</span>
         <small>{{ secondary }}</small>
         <DriveDiscSourceTags v-if="disc" :disc="disc" :show-scanner-sequence="showSequence" />
@@ -486,7 +530,8 @@ function toggleExclusion() {
 
 @media (prefers-reduced-motion: reduce) {
   .disc-slot-card,
-  .disc-slot-card-add {
+  .disc-slot-card-add,
+  .disc-slot-card-diff-indicator {
     transition: none;
   }
 }
@@ -569,11 +614,45 @@ function toggleExclusion() {
   gap: 3px;
 }
 
+.disc-slot-card-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
 .disc-slot-card-copy strong {
+  min-width: 0;
   color: var(--app-text);
   font-size: 13px;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.disc-slot-card-diff-indicator {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--app-muted);
+  cursor: help;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.disc-slot-card-diff-indicator:hover,
+.disc-slot-card-diff-indicator:focus-visible {
+  color: var(--app-accent, var(--app-blue));
+  background: var(--app-panel-muted);
+  outline: none;
+}
+
+.disc-slot-card-diff-indicator:focus-visible {
+  box-shadow: 0 0 0 2px rgba(47, 125, 246, 0.24);
 }
 
 .disc-slot-card-copy span,

@@ -5,6 +5,7 @@ import { AlertCircle, ArrowRight, Ban, CheckSquare, ChevronRight, Disc3, LineCha
 import DriveDiscSlotCard from "@/components/DriveDiscSlotCard.vue"
 import AgentSelect from "@/components/AgentSelect.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
+import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"
 import OptimizerResultSelector from "@/components/OptimizerResultSelector.vue"
 import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import SaveLoadoutModal from "@/components/workbench/SaveLoadoutModal.vue"
@@ -321,20 +322,16 @@ const selectedWEngine = computed(() => catalogStore.displayWEngines.find((item: 
 const selectedSkillCatalog = computed(() => catalogStore.displayAgentSkills.find((item: any) => item.id === buildStore.agentId || item.agentId === buildStore.agentId))
 const activeLuminescenceEvent = computed(() => (buildStore.damageConfig.events ?? [])
   .find((event: any) => isLuminescenceSettlement(event)) ?? null)
+const isPureLuminescenceMode = computed(() => Boolean(
+  activeLuminescenceEvent.value
+  && (buildStore.damageConfig.events?.length ?? 0) === 1,
+))
 const resolvedLuminescenceParams = computed(() => activeLuminescenceEvent.value
   ? resolveLuminescenceParameters(activeLuminescenceEvent.value)
   : null)
 const luminescenceParametersValid = computed(() => resolvedLuminescenceParams.value
   ? resolvedLuminescenceParams.value.valid
   : true)
-const luminescenceSummaryText = computed(() => {
-  const params = resolvedLuminescenceParams.value
-  if (!params) return ""
-  if (!params.valid) return "参数未完善，点击填写"
-  const atk = formatNumber(params.teammateAttack ?? 0, 0)
-  const share = formatNumber(params.luminescenceDamageSharePct ?? 0, 1)
-  return `队友攻 ${atk} · 耀变占比 ${share}%`
-})
 const canTriggerOptimization = computed(() => Boolean(
   buildStore.agentId
   && buildStore.wEngineId
@@ -525,7 +522,12 @@ const currentScoreSuffix = computed(() => isLuminescenceScore.value
   ? String(buildStore.result?.damage?.scoreSuffix ?? "× k")
   : "")
 
-const selectedDriveDiscRows = computed<Array<{ slot: number, disc: any | null }>>(() => {
+const selectedDriveDiscRows = computed<Array<{
+  slot: number
+  disc: any | null
+  differsFromManual: boolean
+  manualDifferenceLabel: string
+}>>(() => {
   const inventoryById = new Map<string, any>(
     inventoryStore.driveDiscs.map((disc: any) => [String(disc.id), disc] as [string, any]),
   )
@@ -542,10 +544,27 @@ const selectedDriveDiscRows = computed<Array<{ slot: number, disc: any | null }>
       return [Number(disc.partition), displayDisc] as [number, any]
     }),
   )
-  return DRIVE_DISC_DISPLAY_SLOTS.map(slot => ({
-    slot,
-    disc: bySlot.get(slot) ?? null,
-  }))
+  const resolvedManualIdBySlot = new Map<number, string>()
+  for (const slot of DRIVE_DISC_DISPLAY_SLOTS) {
+    const rawId = String(buildStore.manualDriveDiscIdsBySlot?.[String(slot)] ?? "").trim()
+    if (rawId && inventoryById.has(rawId)) {
+      resolvedManualIdBySlot.set(slot, rawId)
+    }
+  }
+  const compareManual = buildStore.discMode !== "manual" && resolvedManualIdBySlot.size > 0
+  return DRIVE_DISC_DISPLAY_SLOTS.map(slot => {
+    const disc = bySlot.get(slot) ?? null
+    const manualId = resolvedManualIdBySlot.get(slot) ?? ""
+    const differsFromManual = Boolean(compareManual && disc?.id && String(disc.id) !== manualId)
+    return {
+      slot,
+      disc,
+      differsFromManual,
+      manualDifferenceLabel: differsFromManual
+        ? (manualId ? "与当前自选不一致" : "当前自选此号位为空")
+        : "",
+    }
+  })
 })
 const selectedSchemeInventoryDiscs = computed(() => {
   const inventoryById = new Map<string, any>(inventoryStore.driveDiscs.map((disc: any) => [String(disc.id), disc]))
@@ -2097,6 +2116,7 @@ function formatPercentValue(value: any) {
         </div>
         <div class="workbench-section-body workbench-compact-body card-battle-body" data-layout-surface="calculation-summary">
           <button
+            v-if="!isPureLuminescenceMode"
             type="button"
             class="battle-row battle-row--clickable"
             :title="damageEventTooltipText"
@@ -2117,23 +2137,16 @@ function formatPercentValue(value: any) {
 
           <div
             v-if="activeLuminescenceEvent"
-            class="battle-row"
+            class="battle-row battle-row--luminescence"
             :class="{ 'is-error': !luminescenceParametersValid }"
             data-testid="luminescence-summary-row"
           >
-            <div class="battle-row-copy">
-              <strong>队伍评分参数</strong>
-              <small>{{ luminescenceSummaryText }}</small>
-            </div>
-            <NButton
-              size="tiny"
-              :type="luminescenceParametersValid ? 'default' : 'error'"
-              data-testid="open-luminescence-modal"
+            <LuminescenceParameterFields
+              :event="activeLuminescenceEvent"
               :disabled="optimizerStore.isBusy"
-              @click="showLuminescenceModal = true"
-            >
-              {{ luminescenceParametersValid ? '参数' : '立即填写' }}
-            </NButton>
+              variant="compact"
+              @update="updateLuminescenceParameters"
+            />
           </div>
 
           <div class="battle-row" :class="{ 'is-boss-linked': bossCompactSummary.isBossLinked }">
@@ -2594,6 +2607,8 @@ function formatPercentValue(value: any) {
               :show-exclusion="exclusionUiEnabled"
               :exclusion-action="exclusionUiEnabled"
               :exclusion-busy="schemeReservationBusy"
+              :differs-from-manual="row.differsFromManual"
+              :manual-difference-label="row.manualDifferenceLabel"
               stat-layout="vertical"
               @select="openManualDiscPicker"
               @toggle-reservation="toggleSchemeDiscReservation"

@@ -95,12 +95,16 @@ describe("LuminescenceParameterFields", () => {
     expect(wrapper.attributes("data-variant")).toBe("compact")
     expect(wrapper.find('[aria-label="耀变伤害占比说明"]').exists()).toBe(true)
     expect(wrapper.find(".luminescence-parameter-help-text").exists()).toBe(false)
+    const inputs = wrapper.findAllComponents(NInputNumber)
+    expect(inputs.map(input => input.props("size"))).toEqual(["small", "small"])
 
     const componentPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "LuminescenceParameterFields.vue")
     const source = readFileSync(componentPath, "utf8")
     expect(source).toContain("grid-template-columns: repeat(2, minmax(0, 1fr));")
+    expect(source).toContain("grid-template-columns: minmax(0, 1fr) minmax(108px, 128px);")
     expect(source).toContain("container: luminescence-parameters / inline-size;")
     expect(source).toContain("@container luminescence-parameters (max-width: 440px)")
+    expect(source).toContain("@container luminescence-parameters (max-width: 210px)")
     expect(source).toContain("@media (max-width: 390px)")
   })
 

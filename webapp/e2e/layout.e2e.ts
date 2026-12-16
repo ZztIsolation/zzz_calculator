@@ -366,35 +366,35 @@ test("calculation summary keeps Step 4 compact without inline expansion across a
   await expect(page.getByTestId("calculation-event-summary-toggle")).toHaveCount(0)
   await expectStableLayout(page, "calculation-summary")
 
+  // 耀变角色无输出轴：隐藏默认方案行，原地呈现紧凑两行参数编辑，保持 Step 4 不多出一块
   await chooseWorkbenchAgent(page, "蕾米埃尔·丹")
-  await expect(summary).toContainText("共 1 项事件")
-  await expect(summary.getByTestId("luminescence-summary-row")).toBeVisible()
+  await expect(summary).not.toContainText("默认方案")
+  await expect(summary).not.toContainText("共 1 项事件")
+  const lumRow = summary.getByTestId("luminescence-summary-row")
+  await expect(lumRow).toBeVisible()
+  await expect(lumRow.getByTestId("luminescence-teammate-attack")).toBeVisible()
+  await expect(lumRow.getByTestId("luminescence-damage-share")).toBeVisible()
+  await expect(summary.locator(".battle-row")).toHaveCount(2)
   await expectStableLayout(page, "calculation-summary")
 })
 
-test("Dan team score parameters stay synchronized between Step 4 modal and calculation settings", async ({ page }) => {
+test("Dan team score parameters stay synchronized inline in Step 4 and in calculation settings", async ({ page }) => {
   test.slow()
   await openApp(page)
   await chooseWorkbenchAgent(page, "蕾米埃尔·丹")
 
   const summary = page.locator('[data-layout-surface="calculation-summary"]')
   const lumRow = summary.getByTestId("luminescence-summary-row")
+  const teammateAttack = lumRow.getByTestId("luminescence-teammate-attack").locator("input")
+  const damageShare = lumRow.getByTestId("luminescence-damage-share").locator("input")
   const currentScore = page.locator(".summary-value").first()
 
-  await expect(lumRow).toContainText("队伍评分参数")
-  await expect(lumRow).toContainText("队友攻 2,800")
-  await expect(lumRow).toContainText("耀变占比 50%")
+  await expect(summary).not.toContainText("默认方案")
+  await expect(teammateAttack).toHaveValue("2800")
+  await expect(damageShare).toHaveValue("50")
   await expectStableLayout(page, "calculation-summary")
 
   const initialScore = await currentScore.innerText()
-  await page.getByTestId("open-luminescence-modal").click()
-  const lumModal = page.getByTestId("luminescence-param-modal")
-  await expect(lumModal).toBeVisible()
-  const teammateAttack = lumModal.getByTestId("luminescence-teammate-attack").locator("input")
-  const damageShare = lumModal.getByTestId("luminescence-damage-share").locator("input")
-  await expect(teammateAttack).toHaveValue("2800")
-  await expect(damageShare).toHaveValue("50")
-
   await teammateAttack.fill("3200")
   await teammateAttack.press("Tab")
   await expect(teammateAttack).toHaveValue("3200")
@@ -403,9 +403,6 @@ test("Dan team score parameters stay synchronized between Step 4 modal and calcu
   await damageShare.fill("62.5")
   await damageShare.press("Tab")
   await expect(damageShare).toHaveValue("62.5")
-  await lumModal.getByRole("button", { name: "完成", exact: true }).click()
-  await expect(lumRow).toContainText("队友攻 3,200")
-  await expect(lumRow).toContainText("耀变占比 62.5%")
 
   await page.getByTestId("open-calculation-config").click()
   const dialog = page.getByRole("dialog")
@@ -413,32 +410,32 @@ test("Dan team score parameters stay synchronized between Step 4 modal and calcu
   await expect(dialog.getByTestId("luminescence-damage-share").locator("input")).toHaveValue("62.5")
   await dialog.getByTestId("luminescence-damage-share").locator("input").fill("45")
   await dialog.getByRole("button", { name: "保存配置", exact: true }).click()
-  await expect(lumRow).toContainText("耀变占比 45%")
+  await expect(damageShare).toHaveValue("45")
 
   await page.getByTestId("open-calculation-config").click()
   await page.getByRole("dialog").getByTestId("luminescence-damage-share").locator("input").fill("70")
   await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click()
-  await expect(lumRow).toContainText("耀变占比 45%")
+  await expect(damageShare).toHaveValue("45")
 
   await chooseWorkbenchAgent(page, "叶瞬光")
-  await expect(page.locator('[data-layout-surface="calculation-summary"]')).not.toContainText("队伍评分参数")
+  await expect(summary.getByTestId("luminescence-summary-row")).toHaveCount(0)
+  await expect(summary).toContainText("默认方案")
   await chooseWorkbenchAgent(page, "蕾米埃尔·丹")
-  await expect(lumRow).toContainText("队友攻 3,200")
-  await expect(lumRow).toContainText("耀变占比 45%")
+  await expect(teammateAttack).toHaveValue("3200")
+  await expect(damageShare).toHaveValue("45")
 
   await page.reload()
-  await expect(lumRow).toContainText("队友攻 3,200")
-  await expect(lumRow).toContainText("耀变占比 45%")
+  await expect(teammateAttack).toHaveValue("3200")
+  await expect(damageShare).toHaveValue("45")
 
-  await page.getByTestId("open-luminescence-modal").click()
-  await lumModal.getByTestId("luminescence-teammate-attack").locator("input").fill("")
-  await lumModal.getByTestId("luminescence-teammate-attack").locator("input").press("Tab")
-  await lumModal.getByRole("button", { name: "完成", exact: true }).click()
+  await teammateAttack.fill("")
+  await teammateAttack.press("Tab")
   await expect(lumRow).toHaveClass(/is-error/)
-  await expect(page.getByTestId("open-luminescence-modal")).toContainText("立即填写")
+  await expectStableLayout(page, "calculation-summary")
 
   // 缺流明必填参数时，点击“开始优化”优先直接打开参数弹窗
   await page.getByRole("button", { name: "开始优化", exact: true }).click()
+  const lumModal = page.getByTestId("luminescence-param-modal")
   await expect(lumModal).toBeVisible()
   await expect(page.getByTestId("empty-team-confirm-modal")).toHaveCount(0)
 })
@@ -906,4 +903,128 @@ test("character modal uses generous dual-pane scrolling and chains cleanly acros
   await expectStableLayout(page, "calculation-config")
   await page.getByRole("button", { name: "保存配置", exact: true }).click()
   await expect(calcSurface).toHaveCount(0)
+})
+
+test("workbench drive disc cards show a subtle tooltip icon only for slots differing from manual selection", async ({ page }) => {
+  const discs = [
+    {
+      id: "diff-disc-1",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "critRate", value: 4.8 }],
+    },
+    {
+      id: "diff-disc-2-manual",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 2,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "atkFlat", value: 316 },
+      subStats: [{ stat: "critDmg", value: 9.6 }],
+    },
+    {
+      id: "diff-disc-2-alt",
+      ownerId: "default",
+      setId: "swing_jazz",
+      setName: "摇摆爵士",
+      partition: 2,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "atkFlat", value: 316 },
+      subStats: [{ stat: "critRate", value: 7.2 }],
+    },
+    {
+      id: "diff-disc-3-alt",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 3,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "defFlat", value: 184 },
+      subStats: [{ stat: "atkPct", value: 6 }],
+    },
+  ]
+  const store = {
+    version: 1,
+    currentOwnerId: "default",
+    owners: [{ id: "default", label: "默认用户" }],
+    imports: [],
+    driveDiscs: discs,
+    driveDiscLoadouts: [{
+      id: "diff-e2e-loadout",
+      ownerId: "default",
+      name: "换盘对比测试套装",
+      agentId: "hoshimi_miyabi",
+      driveDiscIdsBySlot: {
+        1: "diff-disc-1",
+        2: "diff-disc-2-alt",
+        3: "diff-disc-3-alt",
+      },
+    }],
+  }
+  const buildDoc = {
+    version: 2,
+    currentOwnerId: "default",
+    byOwner: {
+      default: {
+        currentAgentId: "hoshimi_miyabi",
+        byAgent: {
+          hoshimi_miyabi: {
+            discMode: "loadout",
+            selectedLoadoutId: "diff-e2e-loadout",
+            manualDriveDiscIdsBySlot: {
+              1: "diff-disc-1",
+              2: "diff-disc-2-manual",
+            },
+          },
+        },
+      },
+    },
+  }
+
+  await page.addInitScript(({ seededStore, seededBuild }) => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify(seededStore))
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(seededBuild))
+  }, { seededStore: store, seededBuild: buildDoc })
+
+  await openApp(page)
+  await chooseWorkbenchAgent(page, "星见雅")
+
+  const slot1 = page.locator('.disc-slot-card[data-slot="1"]')
+  const slot2 = page.locator('.disc-slot-card[data-slot="2"]')
+  const slot3 = page.locator('.disc-slot-card[data-slot="3"]')
+  const slot4 = page.locator('.disc-slot-card[data-slot="4"]')
+
+  await expect(slot1.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
+  await expect(slot4.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
+
+  const slot2Indicator = slot2.getByTestId("disc-manual-diff-indicator")
+  const slot3Indicator = slot3.getByTestId("disc-manual-diff-indicator")
+  await expect(slot2Indicator).toBeVisible()
+  await expect(slot3Indicator).toBeVisible()
+
+  await slot2Indicator.hover()
+  await expect(page.locator(".n-tooltip").filter({ hasText: "与当前自选不一致" })).toBeVisible()
+
+  await slot3Indicator.hover()
+  await expect(page.locator(".n-tooltip").filter({ hasText: "当前自选此号位为空" })).toBeVisible()
+
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+
+  // 切回自选模式时不展示差异图标
+  await page.getByRole("radio", { name: "自选", exact: true }).click()
+  await expect(page.getByTestId("disc-manual-diff-indicator")).toHaveCount(0)
 })
