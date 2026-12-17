@@ -112,6 +112,17 @@ vi.mock("naive-ui", async () => {
         return () => h("div", slots.default?.())
       },
     }),
+    NPopover: defineComponent({
+      name: "NPopover",
+      props: ["show", "trigger", "placement", "delay", "duration", "showArrow"],
+      emits: ["update:show", "clickoutside"],
+      setup(props, { slots }) {
+        return () => h("span", { class: "n-popover-stub" }, [
+          slots.trigger?.(),
+          props.show ? h("div", { class: "n-popover-content" }, slots.default?.()) : null,
+        ])
+      },
+    }),
     NTag: {
       template: "<span><slot /></span>",
     },
@@ -1429,7 +1440,7 @@ describe("BuffPickerModal", () => {
     expect(text).not.toContain("异放：全部原异常")
   })
 
-  it("folds long skill target lists behind a toggle and keeps short ones inline", async () => {
+  it("shows long skill target lists in a hover/click popover and keeps short ones inline", async () => {
     const longTargets = ["basic", "dodge", "special", "chain"].map(skillType => ({ kind: "skillType", skillType }))
     const foldMeta = {
       ...meta,
@@ -1456,14 +1467,25 @@ describe("BuffPickerModal", () => {
     expect(toggles).toHaveLength(1)
     expect(toggles[0]!.text()).toBe("适用 4 个技能")
     expect(toggles[0]!.attributes("aria-expanded")).toBe("false")
-    const list = wrapper.get(".skill-target-list")
-    expect((list.element as HTMLElement).style.display).toBe("none")
-    // 折叠时完整列表仍在页面文本中，搜索不受影响
-    expect(list.text()).toMatch(/^（技能：.+；.+；.+；.+）$/)
+    expect(wrapper.find(".skill-target-popover").exists()).toBe(false)
 
+    // 悬停打开浮层，展示全部 4 个技能条目
+    const popover = wrapper.findComponent({ name: "NPopover" })
+    await popover.vm.$emit("update:show", true)
+    expect(wrapper.get(".skill-target-toggle").attributes("aria-expanded")).toBe("true")
+    expect(wrapper.findAll(".skill-target-popover-item")).toHaveLength(4)
+
+    // 鼠标移出自动关闭
+    await popover.vm.$emit("update:show", false)
+    expect(wrapper.get(".skill-target-toggle").attributes("aria-expanded")).toBe("false")
+    expect(wrapper.find(".skill-target-popover").exists()).toBe(false)
+
+    // 点击可固定展开，再次点击收起
     await toggles[0]!.trigger("click")
     expect(wrapper.get(".skill-target-toggle").attributes("aria-expanded")).toBe("true")
-    expect((wrapper.get(".skill-target-list").element as HTMLElement).style.display).toBe("")
+    expect(wrapper.findAll(".skill-target-popover-item")).toHaveLength(4)
+    await toggles[0]!.trigger("click")
+    expect(wrapper.get(".skill-target-toggle").attributes("aria-expanded")).toBe("false")
 
     // 两个技能的短列表保持原样内联
     expect(wrapper.text()).toMatch(/暴击率[^（]*（技能：[^；）]+；[^；）]+）/)

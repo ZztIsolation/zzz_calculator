@@ -32,6 +32,10 @@
       "sourceHash": "81e8f1f5d98142b7b9fb1efddb2ed4bcccc38a0139f14e9c69ab5840af738667",
       "thumbnailUrl": "/assets/thumbs/agents/asaba_harumasa-81e8f1f5.2238b3d282b47841.webp"
     },
+    "/assets/agents/banyue.png": {
+      "sourceHash": "808860e5086122c1098ec3e86cbe8c9596af77106fad2b81c158ff3f06cc82b3",
+      "thumbnailUrl": "/assets/thumbs/agents/banyue.1d3841cd74ccd5d9.webp"
+    },
     "/assets/agents/burnice_white.png": {
       "sourceHash": "aac8c7920c34ae7ce41e8d6ea4fb380b92264f81411baf805db2bf526d17f48e",
       "thumbnailUrl": "/assets/thumbs/agents/burnice_white.50d58dac8e50ea0f.webp"
@@ -168,6 +172,10 @@
       "sourceHash": "da97c1b4657aa777fc1b5022413f6fc0e975d66a2502c7bb75b9ebf8fef37d40",
       "thumbnailUrl": "/assets/thumbs/agents/soukaku.2d73c46a44d6e1bf.webp"
     },
+    "/assets/agents/starlight_billy.png": {
+      "sourceHash": "ab03a6c2c7a02774449590a604c95233b73f7e6679434b5b17f5a96015aa57a2",
+      "thumbnailUrl": "/assets/thumbs/agents/starlight_billy.431cccbd562cfd18.webp"
+    },
     "/assets/agents/sunbringer-9fc1e170.webp": {
       "sourceHash": "9fc1e1708befce840a038ae17d540ff38d35112cde975a45250ebd65857725d4",
       "thumbnailUrl": "/assets/thumbs/agents/sunbringer-9fc1e170.3c7e84e4b8f6e7f1.webp"
@@ -199,6 +207,10 @@
     "/assets/agents/ye_shunguang-c983e26a.webp": {
       "sourceHash": "c983e26a8024b08f4f624f42cac5a4ea6a8bd4b3c799e45bbfdc26edaa4d1802",
       "thumbnailUrl": "/assets/thumbs/agents/ye_shunguang-c983e26a.6d8f63918223a0d1.webp"
+    },
+    "/assets/agents/yidhari.png": {
+      "sourceHash": "79ecb15e4b3568ce6236c87b01d74362811e6e244a7d03daea2d36ac8ebfb990",
+      "thumbnailUrl": "/assets/thumbs/agents/yidhari.99be4e150fda1d94.webp"
     },
     "/assets/agents/yixuan-01f30e4d.png": {
       "sourceHash": "01f30e4d40e65bdfd85913f27066354912304e77f3745a40e800f319b1406b5b",

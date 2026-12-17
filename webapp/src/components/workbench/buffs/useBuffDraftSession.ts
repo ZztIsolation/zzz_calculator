@@ -73,7 +73,6 @@ export interface BuffDraftSession {
   hasDraftChanges: ComputedRef<boolean>
   pinnedIds: Ref<Set<string>>
   expandedBuffs: Ref<Set<string>>
-  expandedSkillTargets: Ref<Set<string>>
   expandedLoreBuffs: Ref<Set<string>>
   selectedCount: ComputedRef<number>
   categorySelectedCount: (name: BuffCategory) => number
@@ -82,7 +81,6 @@ export interface BuffDraftSession {
   registerScopeHooks: (hooks: BuffDraftScopeHooks | null) => void
   isBuffExpanded: (buff: any) => boolean
   toggleBuffExpanded: (buff: any) => void
-  toggleSkillTargets: (key: string) => void
   isLoreExpanded: (buff: any) => boolean
   toggleBuffLore: (buff: any) => void
   startsUnpinned: (buffs: any[], index: number) => boolean
@@ -127,7 +125,6 @@ export function useBuffDraftSession(
 
   const pinnedIds = ref<Set<string>>(new Set())
   const expandedBuffs = ref<Set<string>>(new Set())
-  const expandedSkillTargets = ref<Set<string>>(new Set())
   const expandedLoreBuffs = ref<Set<string>>(new Set())
 
   let scopeHooks: BuffDraftScopeHooks | null = null
@@ -203,7 +200,6 @@ export function useBuffDraftSession(
     resyncNotice.value = ""
     expandedBuffs.value = new Set()
     expandedLoreBuffs.value = new Set()
-    expandedSkillTargets.value = new Set()
     resetPinnedIds()
     rebaselineSnapshot()
   }
@@ -239,13 +235,6 @@ export function useBuffDraftSession(
     if (next.has(id)) next.delete(id)
     else next.add(id)
     expandedBuffs.value = next
-  }
-
-  function toggleSkillTargets(key: string) {
-    const next = new Set(expandedSkillTargets.value)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    expandedSkillTargets.value = next
   }
 
   function isLoreExpanded(buff: any): boolean {
@@ -535,7 +524,6 @@ export function useBuffDraftSession(
     hasDraftChanges,
     pinnedIds,
     expandedBuffs,
-    expandedSkillTargets,
     expandedLoreBuffs,
     selectedCount,
     categorySelectedCount,
@@ -544,7 +532,6 @@ export function useBuffDraftSession(
     registerScopeHooks,
     isBuffExpanded,
     toggleBuffExpanded,
-    toggleSkillTargets,
     isLoreExpanded,
     toggleBuffLore,
     startsUnpinned,

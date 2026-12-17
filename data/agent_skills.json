@@ -1846,6 +1846,11 @@
               "name": {
                 "zhCN": "普通攻击：霄云劲"
               },
+              "description": {
+                "zhCN": "点按[普通攻击]发动：\n向前方进行至多五段的攻击，造成玄墨伤害，\n招式第三段与第四段期间抗打断等级提升。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -1869,7 +1874,7 @@
                     87.8,
                     92,
                     96.2,
-                    100.4,
+                    100.3,
                     104.6,
                     108.8
                   ]
@@ -1944,7 +1949,7 @@
                     172,
                     181.6,
                     191.2,
-                    200.8,
+                    200.7,
                     210.4,
                     220,
                     229.6,
@@ -1977,15 +1982,144 @@
                     259.3,
                     269.7
                   ]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    28.6,
+                    29.9,
+                    31.2,
+                    32.5,
+                    33.8,
+                    35.1,
+                    36.4,
+                    37.7,
+                    39,
+                    40.3,
+                    41.6,
+                    42.9,
+                    44.2,
+                    45.5,
+                    46.8,
+                    48.1
+                  ]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    68.9,
+                    72.1,
+                    75.3,
+                    78.5,
+                    81.7,
+                    84.9,
+                    88.1,
+                    91.3,
+                    94.5,
+                    97.7,
+                    100.8,
+                    104.1,
+                    107.3,
+                    110.5,
+                    113.7,
+                    116.9
+                  ]
+                },
+                {
+                  "id": "daze_3",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    85.8,
+                    89.7,
+                    93.6,
+                    97.5,
+                    101.4,
+                    105.3,
+                    109.2,
+                    113.1,
+                    117,
+                    120.9,
+                    124.8,
+                    128.7,
+                    132.6,
+                    136.5,
+                    140.4,
+                    144.3
+                  ]
+                },
+                {
+                  "id": "daze_4",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    111.8,
+                    116.9,
+                    122,
+                    127.1,
+                    132.2,
+                    137.3,
+                    142.4,
+                    147.5,
+                    152.6,
+                    157.7,
+                    162.8,
+                    167.9,
+                    173,
+                    178.1,
+                    183.2,
+                    188.3
+                  ]
+                },
+                {
+                  "id": "daze_5",
+                  "label": {
+                    "zhCN": "五段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    105.7,
+                    110.6,
+                    115.5,
+                    120.4,
+                    125.3,
+                    130.2,
+                    135.1,
+                    140,
+                    144.9,
+                    149.8,
+                    154.7,
+                    159.6,
+                    164.5,
+                    169.4,
+                    174.3,
+                    179.2
+                  ]
                 }
-              ],
-              "skillType": "basic"
+              ]
             },
             {
               "id": "ink_shadow_condensing_cloud",
               "name": {
                 "zhCN": "普通攻击：墨影凝云"
               },
+              "description": {
+                "zhCN": "长按[闪避]发动：\n展开大太极阵，造成玄墨伤害；\n招式结束时自动释放[普通攻击：霄云劲]第五段攻击；\n招式发动期间抗打断等级提升，受到的伤害降低40%。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2013,15 +2147,44 @@
                     534.3,
                     555.7
                   ]
+                },
+                {
+                  "id": "total_daze",
+                  "label": {
+                    "zhCN": "墨影凝云总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    293.4,
+                    306.8,
+                    320.2,
+                    333.6,
+                    347,
+                    360.4,
+                    373.8,
+                    387.2,
+                    400.6,
+                    414,
+                    427.4,
+                    440.8,
+                    454.2,
+                    467.6,
+                    481,
+                    494.4
+                  ]
                 }
-              ],
-              "skillType": "basic"
+              ]
             },
             {
               "id": "xuanmo_formation",
               "name": {
                 "zhCN": "普通攻击：玄墨极阵"
               },
+              "description": {
+                "zhCN": "拥有[玄墨值]时在[闪避：清霄同游]招式期间点按[普通攻击]或拥有[玄墨值]时长按[闪避]发动：\n展开阵法，持续造成玄墨伤害；\n招式结束时自动释放[普通攻击：青溟震击]；\n动作持续引导期间，持续回复闪能，每秒回复7点，最多3秒；\n招式发动期间拥有无敌效果且进入极限视域状态。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2049,15 +2212,44 @@
                     694.4,
                     722.2
                   ]
+                },
+                {
+                  "id": "total_daze",
+                  "label": {
+                    "zhCN": "玄墨极阵总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    293.4,
+                    306.8,
+                    320.2,
+                    333.6,
+                    347,
+                    360.4,
+                    373.8,
+                    387.2,
+                    400.6,
+                    414,
+                    427.4,
+                    440.8,
+                    454.2,
+                    467.6,
+                    481,
+                    494.4
+                  ]
                 }
-              ],
-              "skillType": "basic"
+              ]
             },
             {
               "id": "qingming_shock",
               "name": {
                 "zhCN": "普通攻击：青溟震击"
               },
+              "description": {
+                "zhCN": "发动[普通攻击：玄墨极阵]达到最大时长自动释放：\n张开翅膀发动爆炸攻击，造成大量玄墨伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2085,12 +2277,35 @@
                     252,
                     262.1
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    106.3,
+                    111.2,
+                    116.1,
+                    121,
+                    125.9,
+                    130.8,
+                    135.7,
+                    140.6,
+                    145.5,
+                    150.4,
+                    155.3,
+                    160.2,
+                    165.1,
+                    170,
+                    174.9,
+                    179.8
+                  ]
                 }
-              ],
-              "skillType": "basic"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         },
         {
           "id": "dodge",
@@ -2105,12 +2320,16 @@
           "moves": [
             {
               "id": "dash_lingyun_break",
-              "skillTags": [
-                "dashAttack"
-              ],
               "name": {
                 "zhCN": "冲刺攻击：凌云破"
               },
+              "description": {
+                "zhCN": "闪避时，点按[普通攻击]发动：\n向前方进行突进攻击，造成玄墨伤害。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2138,18 +2357,46 @@
                     114.3,
                     118.9
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    31.2,
+                    32.7,
+                    34.2,
+                    35.7,
+                    37.2,
+                    38.7,
+                    40.2,
+                    41.7,
+                    43.2,
+                    44.7,
+                    46.2,
+                    47.7,
+                    49.2,
+                    50.7,
+                    52.2,
+                    53.7
+                  ]
                 }
-              ],
-              "skillType": "dodge"
+              ]
             },
             {
               "id": "dodge_counter_exorcising_strike",
-              "skillTags": [
-                "dodgeCounter"
-              ],
               "name": {
                 "zhCN": "闪避反击：除祟一击"
               },
+              "description": {
+                "zhCN": "触发[极限闪避]后，点按[普通攻击]发动：\n对前方敌人发动连续攻击，造成玄墨伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2177,12 +2424,35 @@
                     499.6,
                     519.6
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    236.5,
+                    247.3,
+                    258.1,
+                    268.9,
+                    279.7,
+                    290.5,
+                    301.3,
+                    312.1,
+                    322.9,
+                    333.7,
+                    344.5,
+                    355.3,
+                    366.1,
+                    376.9,
+                    387.7,
+                    398.5
+                  ]
                 }
-              ],
-              "skillType": "dodge"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         },
         {
           "id": "assist",
@@ -2196,13 +2466,173 @@
           },
           "moves": [
             {
-              "id": "assist_xiaoyun_swift_strike",
+              "id": "assist_flowing_cloud_shadow",
+              "name": {
+                "zhCN": "快速支援：流云影身"
+              },
+              "description": {
+                "zhCN": "当前操作中的角色被击飞时，点按[支援技]发动：\n对前方敌人发动连续攻击，造成玄墨伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
               "skillTags": [
                 "assistAttack"
               ],
+              "damageElement": "ether",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    101.1,
+                    110.4,
+                    119.6,
+                    128.8,
+                    138,
+                    147.2,
+                    156.4,
+                    165.6,
+                    174.8,
+                    184,
+                    193.2,
+                    202.3,
+                    211.6,
+                    220.8,
+                    230,
+                    239.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    63.3,
+                    66.2,
+                    69.1,
+                    72,
+                    74.9,
+                    77.8,
+                    80.7,
+                    83.6,
+                    86.5,
+                    89.4,
+                    92.3,
+                    95.2,
+                    98.1,
+                    101,
+                    103.9,
+                    106.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_clear_sky_force",
+              "name": {
+                "zhCN": "招架支援：清霄劲"
+              },
+              "description": {
+                "zhCN": "前场角色即将被攻击时，点按[支援技]发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "ether",
+              "rows": [
+                {
+                  "id": "daze_light",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    271.3,
+                    283.7,
+                    296.1,
+                    308.5,
+                    320.8,
+                    333.3,
+                    345.7,
+                    358.1,
+                    370.5,
+                    382.9,
+                    395.3,
+                    407.7,
+                    420.1,
+                    432.5,
+                    444.9,
+                    457.3
+                  ]
+                },
+                {
+                  "id": "daze_heavy",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    342.8,
+                    358.4,
+                    374,
+                    389.6,
+                    405.2,
+                    420.8,
+                    436.4,
+                    452,
+                    467.6,
+                    483.2,
+                    498.8,
+                    514.4,
+                    530,
+                    545.6,
+                    561.2,
+                    576.8
+                  ]
+                },
+                {
+                  "id": "daze_chain",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    166.8,
+                    174.4,
+                    182,
+                    189.6,
+                    197.2,
+                    204.8,
+                    212.4,
+                    220,
+                    227.6,
+                    235.2,
+                    242.8,
+                    250.4,
+                    258,
+                    265.6,
+                    273.2,
+                    280.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_xiaoyun_swift_strike",
               "name": {
                 "zhCN": "支援突击：霄云迅击"
               },
+              "description": {
+                "zhCN": "发动[招架支援]后，点按[普通攻击]发动：\n快速突进并发动攻击，造成玄墨伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2230,12 +2660,35 @@
                     675,
                     702
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    322.9,
+                    337.6,
+                    352.3,
+                    367,
+                    381.7,
+                    396.4,
+                    411.1,
+                    425.8,
+                    440.5,
+                    455.2,
+                    469.9,
+                    484.6,
+                    499.3,
+                    514,
+                    528.7,
+                    543.4
+                  ]
                 }
-              ],
-              "skillType": "assist"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         },
         {
           "id": "special",
@@ -2253,6 +2706,11 @@
               "name": {
                 "zhCN": "特殊技：烬影诀"
               },
+              "description": {
+                "zhCN": "点按[特殊技]发动：\n快速后撤后向前方发动攻击，造成玄墨伤害；\n后撤期间可触发极限闪避效果，但不能衔接闪避反击；\n招式发动期间抗打断等级提升。"
+              },
+              "skillType": "special",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2280,18 +2738,46 @@
                     119.3,
                     124.1
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    65.1,
+                    68.1,
+                    71.1,
+                    74.1,
+                    77.1,
+                    80.1,
+                    83.1,
+                    86.1,
+                    89.1,
+                    92.1,
+                    95.1,
+                    98.1,
+                    101.1,
+                    104.1,
+                    107.1,
+                    110.1
+                  ]
                 }
-              ],
-              "skillType": "special"
+              ]
             },
             {
               "id": "ink_trace_transform",
-              "skillTags": [
-                "exSpecial"
-              ],
               "name": {
                 "zhCN": "强化特殊技：墨痕化形"
               },
+              "description": {
+                "zhCN": "闪能足够时，点按或长按[强化特殊技]发动：\n持续蓄力，松开[强化特殊技]时发动翅膀上挑攻击，造成大量玄墨伤害；\n蓄力期间，若受到敌人攻击，则可自动格挡并触发翅膀上挑攻击；\n蓄力开始瞬间受到敌人攻击时，可触发完美格挡效果，免疫该次伤害，提高招式的打断等级至与重招架支援一致，回复10点闪能；\n翅膀上挑攻击命中出现红色闪光或黄色闪光的敌人时，也可触发完美格挡效果，免疫该次伤害，提高招式的打断等级至与重招架支援一致，回复10点闪能；\n完美格挡效果每0.5秒最多触发一次；\n若蓄力至闪光或触发完美格挡效果，则翅膀上挑攻击后可额外追加符箓攻击；\n招式发动后，可点按[特殊技]发动[强化特殊技：霄云迅击-破]；\n发动[强化特殊技：霄云迅击-破]后，若闪能足够，可点按[强化特殊技]额外消耗20点闪能发动[强化特殊技：青溟震击-破]；\n[强化特殊技：青溟震击-破]发动后，若[玄墨值]足够，长按[闪避]可快速衔接[普通攻击：玄墨极阵]；\n翅膀上挑攻击时拥有无敌效果，蓄力期间抗打断等级提升。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2306,7 +2792,7 @@
                     327.6,
                     354.9,
                     382.2,
-                    409.5,
+                    409.4,
                     436.8,
                     464.1,
                     491.4,
@@ -2397,18 +2883,146 @@
                     969.6,
                     1008.4
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    172.9,
+                    180.8,
+                    188.7,
+                    196.6,
+                    204.5,
+                    212.4,
+                    220.3,
+                    228.2,
+                    236.1,
+                    244,
+                    251.9,
+                    259.8,
+                    267.7,
+                    275.6,
+                    283.5,
+                    291.4
+                  ]
+                },
+                {
+                  "id": "charged_follow_up_daze",
+                  "label": {
+                    "zhCN": "蓄力完成追加失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    75.8,
+                    79.3,
+                    82.8,
+                    86.3,
+                    89.8,
+                    93.3,
+                    96.8,
+                    100.3,
+                    103.8,
+                    107.3,
+                    110.8,
+                    114.3,
+                    117.8,
+                    121.3,
+                    124.8,
+                    128.3
+                  ]
+                },
+                {
+                  "id": "xiaoyun_swift_break_daze",
+                  "label": {
+                    "zhCN": "[强化特殊技：霄云迅击-破]总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    294.4,
+                    307.8,
+                    321.2,
+                    334.6,
+                    348,
+                    361.4,
+                    374.8,
+                    388.2,
+                    401.5,
+                    415,
+                    428.4,
+                    441.8,
+                    455.2,
+                    468.6,
+                    482,
+                    495.4
+                  ]
+                },
+                {
+                  "id": "qingming_shock_break_daze",
+                  "label": {
+                    "zhCN": "[强化特殊技：青溟震击-破]总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    285.3,
+                    298.3,
+                    311.3,
+                    324.3,
+                    337.3,
+                    350.3,
+                    363.3,
+                    376.3,
+                    389.3,
+                    402.2,
+                    415.3,
+                    428.3,
+                    441.3,
+                    454.3,
+                    467.3,
+                    480.3
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40
+                  ]
                 }
-              ],
-              "skillType": "special"
+              ]
             },
             {
               "id": "cloud_condensing_art",
-              "skillTags": [
-                "exSpecial"
-              ],
               "name": {
                 "zhCN": "强化特殊技：凝云术"
               },
+              "description": {
+                "zhCN": "闪能足够时，长按[普通攻击]发动：\n持续蓄力，在敌人身边引导能量汇聚，持续造成伤害，最多持续2秒，造成大量玄墨伤害；\n蓄力至最长时间或提前中断后，自动释放[强化特殊技：墨烬影消]；\n招式发动瞬间可触发极限闪避，触发极限闪避后可进入极限视域；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2436,18 +3050,121 @@
                     1527.2,
                     1588.3
                   ]
+                },
+                {
+                  "id": "charged_total_daze",
+                  "label": {
+                    "zhCN": "蓄力期间总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    480,
+                    501.9,
+                    523.8,
+                    545.7,
+                    567.6,
+                    589.5,
+                    611.4,
+                    633.3,
+                    655.2,
+                    677.1,
+                    699,
+                    720.9,
+                    742.8,
+                    764.7,
+                    786.6,
+                    808.5
+                  ]
+                },
+                {
+                  "id": "required_energy",
+                  "label": {
+                    "zhCN": "发动所需闪能"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40
+                  ]
+                },
+                {
+                  "id": "initial_cost",
+                  "label": {
+                    "zhCN": "初始消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20
+                  ]
+                },
+                {
+                  "id": "cost_per_sec",
+                  "label": {
+                    "zhCN": "每秒消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20
+                  ]
                 }
-              ],
-              "skillType": "special"
+              ]
             },
             {
               "id": "ink_ember_shadow_dispel",
-              "skillTags": [
-                "exSpecial"
-              ],
               "name": {
                 "zhCN": "强化特殊技：墨烬影消"
               },
+              "description": {
+                "zhCN": "[强化特殊技：凝云术]过程中自动发动：\n能量球出现与收缩时，均会造成玄墨伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2475,18 +3192,46 @@
                     532.5,
                     553.8
                   ]
+                },
+                {
+                  "id": "orb_total_daze",
+                  "label": {
+                    "zhCN": "能量球出现与收缩时总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    142.1,
+                    148.6,
+                    155.1,
+                    161.6,
+                    168.1,
+                    174.6,
+                    181.1,
+                    187.6,
+                    194.1,
+                    200.6,
+                    207.1,
+                    213.6,
+                    220.1,
+                    226.6,
+                    233.1,
+                    239.6
+                  ]
                 }
-              ],
-              "skillType": "special"
+              ]
             },
             {
               "id": "thousand_talismans_break",
-              "skillTags": [
-                "exSpecial"
-              ],
               "name": {
                 "zhCN": "强化特殊技：符法千重-破"
               },
+              "description": {
+                "zhCN": "影画2[消灾渡厄]专属派生：发动[终结技：符法千重]获得1层[聚墨]，消耗[聚墨]发动[强化特殊技：符法千重-破]，最多造成等同于1200%贯穿力的玄墨伤害。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2515,11 +3260,9 @@
                     1200
                   ]
                 }
-              ],
-              "skillType": "special"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         },
         {
           "id": "chain",
@@ -2537,6 +3280,11 @@
               "name": {
                 "zhCN": "连携技：玄墨迅击"
               },
+              "description": {
+                "zhCN": "触发[连携技]时，选择对应角色发动：\n快速突进向前发动攻击，随后进行展翅爆炸，造成大量玄墨伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "chain",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2564,15 +3312,44 @@
                     1212.1,
                     1260.6
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    227.4,
+                    237.8,
+                    248.2,
+                    258.6,
+                    269,
+                    279.4,
+                    289.8,
+                    300.2,
+                    310.6,
+                    321,
+                    331.4,
+                    341.8,
+                    352.2,
+                    362.6,
+                    373,
+                    383.4
+                  ]
                 }
-              ],
-              "skillType": "chain"
+              ]
             },
             {
               "id": "ultimate_qingming_cloud_shadow",
               "name": {
                 "zhCN": "终结技：青溟云影"
               },
+              "description": {
+                "zhCN": "喧响等级达到[极]时，点按[终结技]发动：\n持续发动羽翼攻击，随后引导万千符箓进行攻击，造成大量玄墨伤害；\n释放招式时，仪玄会平均分配队伍中角色的生命值；\n招式发动后，若[玄墨值]足够，长按[闪避]可快速衔接[普通攻击：玄墨极阵]；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2600,15 +3377,44 @@
                     4212.4,
                     4380.9
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    407.1,
+                    425.7,
+                    444.3,
+                    462.9,
+                    481.5,
+                    500.1,
+                    518.7,
+                    537.3,
+                    555.9,
+                    574.5,
+                    593.1,
+                    611.7,
+                    630.3,
+                    648.9,
+                    667.5,
+                    686.1
+                  ]
                 }
-              ],
-              "skillType": "ultimate"
+              ]
             },
             {
               "id": "ultimate_thousand_talismans",
               "name": {
                 "zhCN": "终结技：符法千重"
               },
+              "description": {
+                "zhCN": "[术法值]足够时，点按[终结技]发动：\n消耗120点[术法值]，张开羽翼，随后引导万千符箓进行攻击，造成大量玄墨伤害；\n[术法值]与[喧响值]同时足够时，优先释放该招式；\n招式发动后，若[玄墨值]足够，长按[闪避]可快速衔接[普通攻击：玄墨极阵]；\n释放招式时，仪玄会平均分配队伍中角色的生命值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2636,12 +3442,35 @@
                     3332.4,
                     3465.7
                   ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    249.4,
+                    260.8,
+                    272.2,
+                    283.6,
+                    295,
+                    306.4,
+                    317.8,
+                    329.2,
+                    340.6,
+                    352,
+                    363.4,
+                    374.8,
+                    386.2,
+                    397.6,
+                    409,
+                    420.4
+                  ]
                 }
-              ],
-              "skillType": "ultimate"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         },
         {
           "id": "additional_ability",
@@ -2659,6 +3488,11 @@
               "name": {
                 "zhCN": "额外能力：玄墨暗涌·落雷"
               },
+              "description": {
+                "zhCN": "仪玄被[极限支援]换下场时自动追加一道落雷，造成等同于仪玄225%贯穿力的玄墨伤害并额外回复5点闪能。"
+              },
+              "skillType": "additional_ability",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2672,11 +3506,9 @@
                     225
                   ]
                 }
-              ],
-              "skillType": "additional_ability"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         },
         {
           "id": "cinema",
@@ -2694,6 +3526,11 @@
               "name": {
                 "zhCN": "影画1：清灵道心·落雷"
               },
+              "description": {
+                "zhCN": "队伍中任意角色命中敌人时，仪玄自动追加一道落雷，造成等同于仪玄50%贯穿力的玄墨伤害并额外回复5点闪能（6秒冷却）。"
+              },
+              "skillType": "cinema",
+              "skillTags": [],
               "damageElement": "ether",
               "rows": [
                 {
@@ -2707,21 +3544,25 @@
                     50
                   ]
                 }
-              ],
-              "skillType": "cinema"
+              ]
             }
-          ],
-          "levelScale": "skill"
+          ]
         }
       ],
       "sources": [
-        "https://baike.mihoyo.com/zzz/wiki/content/1299/detail"
+        "https://baike.mihoyo.com/zzz/wiki/content/1299/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1299&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1371.json"
       ],
       "verification": {
-        "skillMultipliers": "source-checked-biligame-wiki-2026-06-03",
-        "exclusions": "no-damage active skills, daze multipliers, support parry daze rows, energy costs, and state resource costs are intentionally omitted",
-        "damageBasis": "all stored Yixuan damage rows are modeled as sheerForce because Xuanmo damage is sheer damage",
-        "damageElement": "Biligame stores 属性=以太 and 属性名称=玄墨; stored rows settle as ether for damage bonus and resistance buckets"
+        "officialEntryPageId": "1299",
+        "officialEntryVersion": "1793886112",
+        "officialEntrySha256": "6d2c2a4db637fa515aee9eb4a6558a365644d52e2e8618d9f5980ac09230bed7",
+        "nanokaId": 1371,
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "5399848364c5d445941b7fab4cc2c83aee2e5ca1382de6021c6406476264d24e",
+        "acquiredAt": "2026-12-17",
+        "notes": "19 moves / 54 rows: preserves all 17 existing move IDs & damage row IDs (including C2 Thousand Talismans Break 1200%, Additional Falling Thunder 225%, and C1 Falling Thunder 50%), adds Quick/Defensive Assist and daze/cost rows; 3 HoYoWiki typos follow exact Nanoka 3.4 linear values."
       }
     },
     {
@@ -27669,6 +28510,4671 @@
         "nanokaVersion": "3.4",
         "acquiredAt": "2026-12-12",
         "notes": "11 moves / 44 rows / levels 1-16 verified against HoYoWiki 916 (rev 1793886390) and Nanoka 3.4 (1221); 7 single-cell HoYoWiki hand-entry typos follow exact Nanoka 3.4 client linear growth values."
+      }
+    },
+    {
+      "id": "starlight_billy",
+      "agentId": "starlight_billy",
+      "name": {
+        "zhCN": "星徽·比利技能倍率"
+      },
+      "categories": [
+        {
+          "id": "basic",
+          "name": {
+            "zhCN": "普通攻击"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "basic_knight_combat",
+              "name": {
+                "zhCN": "普通攻击：骑士斗技"
+              },
+              "description": {
+                "zhCN": "点按[普通攻击]发动：\n向前方进行至多四段的攻击，造成物理伤害；\n第四段攻击发动时，点按[特殊技]发动[特殊技：动力压制]消耗生命值减少50%；\n招式命中敌人时，少量回复生命值。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    50.3,
+                    54.9,
+                    59.5,
+                    64.1,
+                    68.7,
+                    73.3,
+                    77.9,
+                    82.5,
+                    87.1,
+                    91.7,
+                    96.3,
+                    100.8,
+                    105.5,
+                    110.1,
+                    114.7,
+                    119.3
+                  ]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    68,
+                    74.2,
+                    80.4,
+                    86.6,
+                    92.8,
+                    99,
+                    105.2,
+                    111.4,
+                    117.6,
+                    123.8,
+                    130,
+                    136.2,
+                    142.4,
+                    148.6,
+                    154.8,
+                    161
+                  ]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    54.5,
+                    59.5,
+                    64.5,
+                    69.5,
+                    74.5,
+                    79.5,
+                    84.5,
+                    89.5,
+                    94.5,
+                    99.5,
+                    104.5,
+                    109.6,
+                    114.5,
+                    119.5,
+                    124.5,
+                    129.5
+                  ]
+                },
+                {
+                  "id": "hit_4",
+                  "label": {
+                    "zhCN": "四段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    206,
+                    224.8,
+                    243.6,
+                    262.4,
+                    281.2,
+                    300,
+                    318.8,
+                    337.6,
+                    356.4,
+                    375.2,
+                    394,
+                    412.8,
+                    431.6,
+                    450.4,
+                    469.2,
+                    488
+                  ]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    39.9,
+                    41.8,
+                    43.7,
+                    45.6,
+                    47.5,
+                    49.4,
+                    51.3,
+                    53.2,
+                    55.1,
+                    57,
+                    58.9,
+                    60.8,
+                    62.7,
+                    64.6,
+                    66.5,
+                    68.4
+                  ]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    56.8,
+                    59.4,
+                    62,
+                    64.6,
+                    67.2,
+                    69.8,
+                    72.4,
+                    75,
+                    77.6,
+                    80.2,
+                    82.8,
+                    85.4,
+                    88,
+                    90.6,
+                    93.2,
+                    95.8
+                  ]
+                },
+                {
+                  "id": "daze_3",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    48,
+                    50.1,
+                    52.4,
+                    54.6,
+                    56.8,
+                    59,
+                    61.2,
+                    63.4,
+                    65.6,
+                    67.8,
+                    70,
+                    72.2,
+                    74.4,
+                    76.6,
+                    78.8,
+                    81
+                  ]
+                },
+                {
+                  "id": "daze_4",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    163.5,
+                    171,
+                    178.5,
+                    186,
+                    193.5,
+                    201,
+                    208.5,
+                    216,
+                    223.5,
+                    231,
+                    238.5,
+                    246,
+                    253.6,
+                    261,
+                    268.5,
+                    276
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_max_horsepower_starlight",
+              "name": {
+                "zhCN": "普通攻击：最高马力星光"
+              },
+              "description": {
+                "zhCN": "[决意]足够时，长按[普通攻击]发动：\n对前方发动摩托突击，突击结束后打出激光束，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    1043.2,
+                    1138.1,
+                    1233,
+                    1327.9,
+                    1422.8,
+                    1517.7,
+                    1612.5,
+                    1707.5,
+                    1802.4,
+                    1897.3,
+                    1992.2,
+                    2087.1,
+                    2182,
+                    2276.9,
+                    2371.8,
+                    2466.7
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    341.1,
+                    356.7,
+                    372.3,
+                    387.9,
+                    403.4,
+                    419.1,
+                    434.7,
+                    450.3,
+                    465.9,
+                    481.5,
+                    497.1,
+                    512.7,
+                    528.3,
+                    543.9,
+                    559.5,
+                    575.1
+                  ]
+                },
+                {
+                  "id": "resolve_cost",
+                  "label": {
+                    "zhCN": "[决意]消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100,
+                    100
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dodge",
+          "name": {
+            "zhCN": "闪避"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "dodge_starlight_chastisement",
+              "name": {
+                "zhCN": "冲刺攻击：星-徽-惩-戒"
+              },
+              "description": {
+                "zhCN": "闪避时，点按[普通攻击]发动：\n向前进行快速斩击，造成物理伤害。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    45.1,
+                    49.2,
+                    53.3,
+                    57.4,
+                    61.5,
+                    65.6,
+                    69.7,
+                    73.8,
+                    77.9,
+                    82,
+                    86.1,
+                    90.2,
+                    94.3,
+                    98.4,
+                    102.5,
+                    106.6
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    23.9,
+                    25,
+                    26.1,
+                    27.2,
+                    28.3,
+                    29.4,
+                    30.5,
+                    31.6,
+                    32.7,
+                    33.8,
+                    34.9,
+                    36,
+                    37.1,
+                    38.2,
+                    39.3,
+                    40.4
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dodge_king_of_duels",
+              "name": {
+                "zhCN": "闪避反击：决斗之王"
+              },
+              "description": {
+                "zhCN": "触发[极限闪避]后，点按[普通攻击]发动：\n向前使用手炮轰击，造成物理伤害；\n若通过[极限闪避]发动该招式，则该招式命中敌人时，回复自身10%生命值上限的生命值，并可以衔接第四段[普通攻击：骑士斗技]；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    119.5,
+                    130.4,
+                    141.3,
+                    152.2,
+                    163.1,
+                    174,
+                    184.9,
+                    195.8,
+                    206.7,
+                    217.6,
+                    228.5,
+                    239.4,
+                    250.3,
+                    261.2,
+                    272.1,
+                    283
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    97.3,
+                    101.8,
+                    106.3,
+                    110.8,
+                    115.3,
+                    119.8,
+                    124.3,
+                    128.8,
+                    133.3,
+                    137.8,
+                    142.3,
+                    146.8,
+                    151.3,
+                    155.8,
+                    160.3,
+                    164.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dodge_exhaust_spin",
+              "name": {
+                "zhCN": "闪避反击：尾焰全旋"
+              },
+              "description": {
+                "zhCN": "[闪避：银河横行]期间触发[极限闪避]时自动发动：\n旋转摩托对周围敌人造成物理伤害；\n招式发动后，自动衔接[强化特殊技：孤轮特技]；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    198.7,
+                    216.8,
+                    234.9,
+                    253,
+                    271.1,
+                    289.2,
+                    307.3,
+                    325.4,
+                    343.5,
+                    361.6,
+                    379.7,
+                    397.8,
+                    415.9,
+                    434,
+                    452.1,
+                    470.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    187,
+                    195.5,
+                    204,
+                    212.5,
+                    221,
+                    229.5,
+                    238,
+                    246.5,
+                    255,
+                    263.5,
+                    272,
+                    280.5,
+                    289,
+                    297.5,
+                    306,
+                    314.5
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "assist",
+          "name": {
+            "zhCN": "支援技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "assist_bond_power",
+              "name": {
+                "zhCN": "快速支援：星徽-羁绊之力"
+              },
+              "description": {
+                "zhCN": "当前操作中的角色被击飞时，点按[支援技]发动：\n向前使用手炮轰击，造成物理伤害；\n生命值大于25%时，发动该招式改为发动[特殊技：动力压制]，该效果每5秒至多生效1次；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    92,
+                    100.3,
+                    108.8,
+                    117.2,
+                    125.6,
+                    134,
+                    142.4,
+                    150.8,
+                    159.2,
+                    167.6,
+                    176,
+                    184.4,
+                    192.8,
+                    201.2,
+                    209.6,
+                    218
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    48.7,
+                    51,
+                    53.3,
+                    55.6,
+                    57.9,
+                    60.2,
+                    62.5,
+                    64.8,
+                    67.1,
+                    69.4,
+                    71.7,
+                    74,
+                    76.3,
+                    78.6,
+                    80.9,
+                    83.2
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_hero_debut",
+              "name": {
+                "zhCN": "招架支援：英雄登台"
+              },
+              "description": {
+                "zhCN": "前场角色即将被攻击时，点按[支援技]发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "daze_light",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    271.3,
+                    283.7,
+                    296.1,
+                    308.5,
+                    320.9,
+                    333.3,
+                    345.7,
+                    358.1,
+                    370.5,
+                    382.9,
+                    395.3,
+                    407.7,
+                    420.1,
+                    432.5,
+                    444.9,
+                    457.3
+                  ]
+                },
+                {
+                  "id": "daze_heavy",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    342.8,
+                    358.4,
+                    374,
+                    389.6,
+                    405.2,
+                    420.8,
+                    436.4,
+                    452,
+                    467.6,
+                    483.2,
+                    498.8,
+                    514.4,
+                    530,
+                    545.6,
+                    561.2,
+                    576.8
+                  ]
+                },
+                {
+                  "id": "daze_chain",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    166.8,
+                    174.4,
+                    182,
+                    189.6,
+                    197.2,
+                    204.8,
+                    212.4,
+                    220,
+                    227.6,
+                    235.2,
+                    242.8,
+                    250.4,
+                    258,
+                    265.6,
+                    273.2,
+                    280.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_villain_exit",
+              "name": {
+                "zhCN": "支援突击：反派退场"
+              },
+              "description": {
+                "zhCN": "发动[招架支援]后，点按[普通攻击]发动：\n对目标发动踢车攻击，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    229.6,
+                    250.5,
+                    271.4,
+                    292.3,
+                    313.2,
+                    334.1,
+                    355,
+                    375.9,
+                    396.8,
+                    417.7,
+                    438.6,
+                    459.5,
+                    480.4,
+                    501.3,
+                    522.2,
+                    543.1
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    203.7,
+                    213,
+                    222.3,
+                    231.6,
+                    240.9,
+                    250.2,
+                    259.5,
+                    268.8,
+                    278.1,
+                    287.4,
+                    296.7,
+                    306,
+                    315.3,
+                    324.6,
+                    333.9,
+                    343.2
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "special",
+          "name": {
+            "zhCN": "特殊技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "special_power_suppression",
+              "name": {
+                "zhCN": "特殊技：动力压制"
+              },
+              "description": {
+                "zhCN": "自身生命值大于25%时，点按[特殊技]发动：\n消耗等同于自身16%生命值上限的生命值，召出摩托快速撞向敌人，持续造成物理伤害；\n招式发动短时间内，若为当前操作中的角色时受到敌人攻击，则会触发格挡，免疫该次攻击，并回复5点[决意]；\n触发格挡后，立即衔接[强化特殊技：孤轮特技]；\n招式持续攻击一段时间后会自动衔接[强化特殊技：孤轮特技]；\n招式发动期间抗打断等级提升。"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    52,
+                    56.8,
+                    61.6,
+                    66.4,
+                    71.2,
+                    76,
+                    80.8,
+                    85.6,
+                    90.4,
+                    95.2,
+                    100,
+                    104.8,
+                    109.6,
+                    114.4,
+                    119.2,
+                    124
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    110,
+                    115,
+                    120,
+                    125,
+                    130,
+                    135,
+                    140,
+                    145,
+                    150,
+                    155,
+                    160,
+                    165,
+                    170,
+                    175,
+                    180,
+                    185
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_unbridled",
+              "name": {
+                "zhCN": "特殊技：脱缰"
+              },
+              "description": {
+                "zhCN": "[闪避：银河横行]中断时自动发动：\n将摩托车踢向敌人，造成物理伤害；\n招式发动后，可以衔接[闪避反击：决斗之王]；\n招式发动期间抗打断等级提升。"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    72.1,
+                    78.7,
+                    85.3,
+                    91.9,
+                    98.5,
+                    105.1,
+                    111.7,
+                    118.3,
+                    124.9,
+                    131.5,
+                    138.1,
+                    144.7,
+                    151.3,
+                    157.9,
+                    164.5,
+                    171.1
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    58.7,
+                    61.4,
+                    64.1,
+                    66.8,
+                    69.5,
+                    72.2,
+                    74.9,
+                    77.6,
+                    80.3,
+                    83,
+                    85.7,
+                    88.4,
+                    91.1,
+                    93.8,
+                    96.5,
+                    99.2
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_wheelie_stunt",
+              "name": {
+                "zhCN": "强化特殊技：孤轮特技"
+              },
+              "description": {
+                "zhCN": "[特殊技：动力压制]达到最大攻击时长或触发格挡时自动发动：\n将摩托车抬起攻击敌人，造成物理伤害；\n招式命中敌人后，额外回复8点[决意]；\n招式发动后，若闪能足够，点按或长按[强化特殊技]可以衔接[强化特殊技：摇曳步伐]；\n招式动作结束后，自动衔接[特殊技：脱缰]；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    389.7,
+                    425.2,
+                    460.7,
+                    496.2,
+                    531.7,
+                    567.2,
+                    602.7,
+                    638.2,
+                    673.7,
+                    709.2,
+                    744.7,
+                    780.2,
+                    815.6,
+                    851.2,
+                    886.7,
+                    922.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    139.3,
+                    145.7,
+                    152.1,
+                    158.5,
+                    164.9,
+                    171.3,
+                    177.7,
+                    184.1,
+                    190.5,
+                    196.9,
+                    203.3,
+                    209.7,
+                    216.1,
+                    222.5,
+                    228.9,
+                    235.3
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_grip_hub",
+              "name": {
+                "zhCN": "强化特殊技：抓地轮毂"
+              },
+              "description": {
+                "zhCN": "闪能足够时，长按[强化特殊技]发动：\n使用摩托下砸，造成物理伤害；\n招式发动时，回复自身30%生命值上限的生命值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    929.9,
+                    1014.5,
+                    1099.1,
+                    1183.7,
+                    1268.3,
+                    1352.9,
+                    1437.5,
+                    1522.1,
+                    1606.6,
+                    1691.3,
+                    1775.9,
+                    1860.5,
+                    1945.1,
+                    2029.7,
+                    2114.3,
+                    2198.9
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    795.4,
+                    831.6,
+                    867.8,
+                    904,
+                    940.2,
+                    976.4,
+                    1012.5,
+                    1048.8,
+                    1085,
+                    1121.2,
+                    1157.4,
+                    1193.6,
+                    1229.8,
+                    1266,
+                    1302.2,
+                    1338.4
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_swaying_steps",
+              "name": {
+                "zhCN": "强化特殊技：摇曳步伐"
+              },
+              "description": {
+                "zhCN": "发动[强化特殊技：孤轮特技]后，且闪能足够时，点按或长按[强化特殊技]发动：\n使用摩托和手炮进行混合攻击，造成物理伤害；\n招式发动时，回复自身15%生命值上限的生命值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    959,
+                    1046.2,
+                    1133.4,
+                    1220.6,
+                    1307.8,
+                    1395,
+                    1482.2,
+                    1569.4,
+                    1656.6,
+                    1743.8,
+                    1831,
+                    1918.2,
+                    2005.4,
+                    2092.6,
+                    2179.8,
+                    2267
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    824,
+                    861.5,
+                    899,
+                    936.5,
+                    974,
+                    1011.5,
+                    1049,
+                    1086.5,
+                    1124,
+                    1161.5,
+                    1199,
+                    1236.5,
+                    1274,
+                    1311.5,
+                    1349,
+                    1386.5
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chain",
+          "name": {
+            "zhCN": "连携技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "chain_knight_stride",
+              "name": {
+                "zhCN": "连携技：骑士漫步"
+              },
+              "description": {
+                "zhCN": "触发[连携技]时，选择对应角色发动：\n向前方进行多段攻击，造成大量物理伤害；\n招式发动时，回复15点[决意]；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "chain",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    662.9,
+                    723.2,
+                    783.5,
+                    843.8,
+                    904.1,
+                    964.4,
+                    1024.7,
+                    1085,
+                    1145.3,
+                    1205.6,
+                    1265.9,
+                    1326.2,
+                    1386.5,
+                    1446.8,
+                    1507.1,
+                    1567.4
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    262.2,
+                    274.2,
+                    286.2,
+                    298.2,
+                    310.2,
+                    322.2,
+                    334.2,
+                    346.2,
+                    358.2,
+                    370.2,
+                    382.2,
+                    394.2,
+                    406.1,
+                    418.2,
+                    430.2,
+                    442.2
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ultimate_knight_kick",
+              "name": {
+                "zhCN": "终结技：骑士飞踢"
+              },
+              "description": {
+                "zhCN": "喧响等级达到[极]时，点按[终结技]发动：\n跃至空中朝目标进行飞踢攻击，造成大量物理伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
+              "damageElement": "physical",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    1592.1,
+                    1736.9,
+                    1881.7,
+                    2026.5,
+                    2171.3,
+                    2316.1,
+                    2460.9,
+                    2605.7,
+                    2750.5,
+                    2895.3,
+                    3040.1,
+                    3184.9,
+                    3329.7,
+                    3474.5,
+                    3619.3,
+                    3764.1
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    449.2,
+                    469.7,
+                    490.2,
+                    510.7,
+                    531.2,
+                    551.7,
+                    572.2,
+                    592.7,
+                    613.2,
+                    633.7,
+                    654.2,
+                    674.7,
+                    695.2,
+                    715.7,
+                    736.2,
+                    756.7
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1927/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1927&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1531.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1927",
+        "officialEntryVersion": "1794576032",
+        "officialEntrySha256": "78e8beaa8e469fc77a4cf1d222f739e6afcb55f12dcafedddaf3bf69daa89675",
+        "nanokaId": 1531,
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "d19f311fcd30cff0203f9f0f753534da1e6f7a1db28c820cadbc9d291360c5be",
+        "acquiredAt": "2026-12-17",
+        "notes": "15 moves / 40 rows / levels 1-16 cross-checked against HoYoWiki 1927 (rev 1794576032) and Nanoka 3.4 (1531). Em-dash typo '—段失衡倍率' merged into '一段失衡倍率'; 2 malformed decimals (204.%, 151.3.%) and 2 clear digit typos (Ultimate L13 3229.7->3329.7, Wheelie Stunt daze L16 253.3->235.3) corrected by Nanoka main/growth; 11 0.1% display rounding diffs retain official values."
+      }
+    },
+    {
+      "id": "yidhari",
+      "agentId": "yidhari",
+      "name": {
+        "zhCN": "伊德海莉技能倍率"
+      },
+      "categories": [
+        {
+          "id": "basic",
+          "name": {
+            "zhCN": "普通攻击"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "basic_shattered_grief",
+              "name": {
+                "zhCN": "普通攻击：碎惘沉击"
+              },
+              "description": {
+                "zhCN": "点按[普通攻击]发动：\n向前方进行至多三段的打击，造成冰属性伤害。\n第三段打击命中时，伊德海莉将回复10%生命值。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    60.7,
+                    66.3,
+                    71.9,
+                    77.5,
+                    83.1,
+                    88.7,
+                    94.3,
+                    99.9,
+                    105.5,
+                    111.1,
+                    116.7,
+                    122.3,
+                    127.9,
+                    133.5,
+                    139.1,
+                    144.7
+                  ]
+                },
+                {
+                  "id": "hit_1_derived",
+                  "label": {
+                    "zhCN": "一段伤害倍率（派生）"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    62.4,
+                    68.1,
+                    73.8,
+                    79.5,
+                    85.2,
+                    90.9,
+                    96.6,
+                    102.3,
+                    108,
+                    113.7,
+                    119.4,
+                    125.1,
+                    130.8,
+                    136.5,
+                    142.2,
+                    147.9
+                  ]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    86,
+                    93.9,
+                    101.8,
+                    109.7,
+                    117.6,
+                    125.5,
+                    133.4,
+                    141.3,
+                    149.2,
+                    157.1,
+                    165,
+                    172.9,
+                    180.8,
+                    188.7,
+                    196.6,
+                    204.5
+                  ]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    207.8,
+                    226.7,
+                    245.6,
+                    264.5,
+                    283.4,
+                    302.3,
+                    321.2,
+                    340.1,
+                    359,
+                    377.9,
+                    396.8,
+                    415.7,
+                    434.6,
+                    453.5,
+                    472.4,
+                    491.3
+                  ]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    59.4,
+                    62.1,
+                    64.8,
+                    67.5,
+                    70.2,
+                    72.9,
+                    75.6,
+                    78.3,
+                    81,
+                    83.7,
+                    86.4,
+                    89.1,
+                    91.8,
+                    94.5,
+                    97.2,
+                    99.9
+                  ]
+                },
+                {
+                  "id": "daze_1_derived",
+                  "label": {
+                    "zhCN": "一段失衡倍率（派生）"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    61.1,
+                    63.9,
+                    66.7,
+                    69.5,
+                    72.3,
+                    75.1,
+                    77.9,
+                    80.7,
+                    83.5,
+                    86.3,
+                    89.1,
+                    91.9,
+                    94.7,
+                    97.5,
+                    100.3,
+                    103.1
+                  ]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    87.3,
+                    91.3,
+                    95.3,
+                    99.3,
+                    103.3,
+                    107.3,
+                    111.3,
+                    115.3,
+                    119.3,
+                    123.3,
+                    127.3,
+                    131.3,
+                    135.3,
+                    139.3,
+                    143.3,
+                    147.3
+                  ]
+                },
+                {
+                  "id": "daze_3",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    170.5,
+                    178.3,
+                    186.1,
+                    193.9,
+                    201.7,
+                    209.5,
+                    217.3,
+                    225.1,
+                    232.9,
+                    240.7,
+                    248.5,
+                    256.3,
+                    264.1,
+                    271.9,
+                    279.7,
+                    287.5
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_frost_embrace",
+              "name": {
+                "zhCN": "普通攻击：霜寒拥覆"
+              },
+              "description": {
+                "zhCN": "长按[普通攻击]发动：\n伊德海莉开始蓄力，蓄力会持续消耗生命值，最多可以进行三段蓄力，松开[普通攻击]时，伊德海莉将根据当前蓄力段数，前方发动强力蓄力锤击，造成大量冰属性伤害；\n伊德海莉生命值越多，蓄力消耗生命值的速度越快，最多消耗生命值至最大生命值的25%；\n蓄力段数达到2时，招式发动后，点击[普通攻击]，可以直接衔接第三段[普通攻击：碎惘沉击]，通过这种方式发动的[普通攻击：碎惘沉击]伤害会根据当前的蓄力段数提升，最多提升30%，\n蓄力段数达到3时，蓄力招式发动期间抗打断等级提升，点击[普通攻击]，可以提前衔接至终结下砸。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "charge_1",
+                  "label": {
+                    "zhCN": "一段蓄力伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    161.4,
+                    176.1,
+                    190.8,
+                    205.5,
+                    220.2,
+                    234.9,
+                    249.6,
+                    264.3,
+                    279,
+                    293.7,
+                    308.4,
+                    323.1,
+                    337.8,
+                    352.5,
+                    367.2,
+                    381.9
+                  ]
+                },
+                {
+                  "id": "charge_2",
+                  "label": {
+                    "zhCN": "二段蓄力伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    254.1,
+                    277.2,
+                    300.3,
+                    323.4,
+                    346.5,
+                    369.6,
+                    392.7,
+                    415.8,
+                    438.9,
+                    462,
+                    485.1,
+                    508.2,
+                    531.3,
+                    554.4,
+                    577.5,
+                    600.6
+                  ]
+                },
+                {
+                  "id": "charge_3_slam",
+                  "label": {
+                    "zhCN": "三段蓄力下砸伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    345.9,
+                    377.4,
+                    408.9,
+                    440.4,
+                    471.9,
+                    503.4,
+                    534.9,
+                    566.4,
+                    597.9,
+                    629.4,
+                    660.9,
+                    692.4,
+                    723.9,
+                    755.4,
+                    786.9,
+                    818.4
+                  ]
+                },
+                {
+                  "id": "charge_3_spin",
+                  "label": {
+                    "zhCN": "三段蓄力旋转伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    235.8,
+                    257.3,
+                    278.8,
+                    300.3,
+                    321.8,
+                    343.3,
+                    364.8,
+                    386.3,
+                    407.8,
+                    429.3,
+                    450.8,
+                    472.3,
+                    493.8,
+                    515.3,
+                    536.8,
+                    558.3
+                  ]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段蓄力失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    148.2,
+                    155,
+                    161.8,
+                    168.6,
+                    175.4,
+                    182.2,
+                    189,
+                    195.8,
+                    202.6,
+                    209.4,
+                    216.2,
+                    223,
+                    229.8,
+                    236.6,
+                    243.4,
+                    250.2
+                  ]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段蓄力失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    262.4,
+                    274.4,
+                    286.4,
+                    298.4,
+                    310.4,
+                    322.4,
+                    334.4,
+                    346.4,
+                    358.4,
+                    370.4,
+                    382.4,
+                    394.4,
+                    406.4,
+                    418.4,
+                    430.4,
+                    442.4
+                  ]
+                },
+                {
+                  "id": "daze_3_slam",
+                  "label": {
+                    "zhCN": "三段蓄力下砸失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    284.2,
+                    297.2,
+                    310.2,
+                    323.2,
+                    336.2,
+                    349.2,
+                    362.2,
+                    375.2,
+                    388.2,
+                    401.2,
+                    414.2,
+                    427.2,
+                    440.2,
+                    453.2,
+                    466.2,
+                    479.2
+                  ]
+                },
+                {
+                  "id": "daze_3_spin",
+                  "label": {
+                    "zhCN": "三段蓄力旋转失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    177.8,
+                    185.9,
+                    194,
+                    202.1,
+                    210.2,
+                    218.3,
+                    226.4,
+                    234.5,
+                    242.6,
+                    250.7,
+                    258.8,
+                    266.9,
+                    275,
+                    283.1,
+                    291.2,
+                    299.3
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_frost_poise",
+              "name": {
+                "zhCN": "普通攻击：霜凝千钧"
+              },
+              "description": {
+                "zhCN": "在[普通攻击：霜寒拥覆]的蓄力或旋转横挥期间受到敌方攻击时，可以用触手格挡，使受到的伤害降低25%；\n如果此时正在蓄力或蓄力段数未满，则会用触手借势反击敌人，回到蓄力姿态并立刻提升1段蓄力等级，对前方敌人造成冰属性伤害；\n在霜凝千钧期间点击[普通攻击]，伊德海莉会基于当前蓄力等级立刻发动[普通攻击：霜寒拥覆]的下砸终结攻击。\n在霜凝千钧期间点击[特殊技]、[强化特殊技]，伊德海莉会发动必定触发[溯寒]的[特殊技：溯寒追碾]"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    48.7,
+                    53.2,
+                    57.7,
+                    62.2,
+                    66.7,
+                    71.2,
+                    75.7,
+                    80.2,
+                    84.7,
+                    89.2,
+                    93.7,
+                    98.2,
+                    102.7,
+                    107.2,
+                    111.7,
+                    116.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    36.7,
+                    38.4,
+                    40.1,
+                    41.8,
+                    43.5,
+                    45.2,
+                    46.9,
+                    48.6,
+                    50.3,
+                    52,
+                    53.7,
+                    55.4,
+                    57.1,
+                    58.8,
+                    60.5,
+                    62.2
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dodge",
+          "name": {
+            "zhCN": "闪避"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "dodge_frostbloom_rush",
+              "name": {
+                "zhCN": "冲刺攻击：霜华突撼"
+              },
+              "description": {
+                "zhCN": "闪避时，点按[普通攻击]发动：\n向前方进行打击，造成冰属性伤害。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    70.5,
+                    77,
+                    83.5,
+                    90,
+                    96.5,
+                    103,
+                    109.5,
+                    116,
+                    122.5,
+                    129,
+                    135.5,
+                    142,
+                    148.5,
+                    155,
+                    161.5,
+                    168
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    44.1,
+                    46.2,
+                    48.3,
+                    50.4,
+                    52.5,
+                    54.6,
+                    56.7,
+                    58.8,
+                    60.9,
+                    63,
+                    65.1,
+                    67.2,
+                    69.3,
+                    71.4,
+                    73.5,
+                    75.6
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dodge_glacier_reverb",
+              "name": {
+                "zhCN": "闪避反击：冰曳回震"
+              },
+              "description": {
+                "zhCN": "触发[极限闪避]后，点按[普通攻击]发动：\n对前方敌人发动打击，造成冰属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    185.3,
+                    202.2,
+                    219.1,
+                    236,
+                    252.9,
+                    269.8,
+                    286.7,
+                    303.6,
+                    320.5,
+                    337.4,
+                    354.3,
+                    371.2,
+                    388.1,
+                    405,
+                    421.9,
+                    438.8
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    203.6,
+                    212.9,
+                    222.2,
+                    231.5,
+                    240.8,
+                    250.1,
+                    259.4,
+                    268.7,
+                    278,
+                    287.3,
+                    296.6,
+                    305.9,
+                    315.2,
+                    324.5,
+                    333.8,
+                    343.1
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "assist",
+          "name": {
+            "zhCN": "支援技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "assist_frostquake_aid",
+              "name": {
+                "zhCN": "快速支援：撼霜驰援"
+              },
+              "description": {
+                "zhCN": "当前操作中的角色被击飞时，点按[支援技]发动：\n对前方敌人发动打击，造成冰属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    82.2,
+                    89.7,
+                    97.2,
+                    104.7,
+                    112.2,
+                    119.7,
+                    127.2,
+                    134.7,
+                    142.2,
+                    149.7,
+                    157.2,
+                    164.7,
+                    172.2,
+                    179.7,
+                    187.2,
+                    194.7
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    51.4,
+                    53.8,
+                    56.2,
+                    58.6,
+                    61,
+                    63.4,
+                    65.8,
+                    68.2,
+                    70.6,
+                    73,
+                    75.4,
+                    77.8,
+                    80.2,
+                    82.6,
+                    85,
+                    87.4
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_shimmer_parry",
+              "name": {
+                "zhCN": "招架支援：闪震格拒"
+              },
+              "description": {
+                "zhCN": "前场角色即将被攻击时，点按[支援技]发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "daze_light",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    271.3,
+                    283.7,
+                    296.1,
+                    308.5,
+                    320.9,
+                    333.3,
+                    345.7,
+                    358.1,
+                    370.5,
+                    382.9,
+                    395.3,
+                    407.7,
+                    420.1,
+                    432.5,
+                    444.9,
+                    457.3
+                  ]
+                },
+                {
+                  "id": "daze_heavy",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    342.8,
+                    358.4,
+                    374,
+                    389.6,
+                    405.2,
+                    420.8,
+                    436.4,
+                    452,
+                    467.6,
+                    483.2,
+                    498.8,
+                    514.4,
+                    530,
+                    545.6,
+                    561.2,
+                    576.8
+                  ]
+                },
+                {
+                  "id": "daze_chain",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    166.8,
+                    174.4,
+                    182,
+                    189.6,
+                    197.2,
+                    204.8,
+                    212.4,
+                    220,
+                    227.6,
+                    235.2,
+                    242.8,
+                    250.4,
+                    258,
+                    265.6,
+                    273.2,
+                    280.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_glacial_smite",
+              "name": {
+                "zhCN": "支援突击：冰袭痛击"
+              },
+              "description": {
+                "zhCN": "发动[招架支援]后，点按[普通攻击]发动：\n对前方敌人发动冰片锤击，造成冰属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    313.4,
+                    341.9,
+                    370.4,
+                    398.9,
+                    427.4,
+                    455.9,
+                    484.4,
+                    512.9,
+                    541.4,
+                    569.9,
+                    598.4,
+                    626.9,
+                    655.4,
+                    683.9,
+                    712.4,
+                    740.9
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    341.9,
+                    357.5,
+                    373.1,
+                    388.7,
+                    404.3,
+                    419.9,
+                    435.5,
+                    451.1,
+                    466.7,
+                    482.3,
+                    497.9,
+                    513.5,
+                    529.1,
+                    544.7,
+                    560.3,
+                    575.9
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "special",
+          "name": {
+            "zhCN": "特殊技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "special_severed_thought",
+              "name": {
+                "zhCN": "特殊技：断想"
+              },
+              "description": {
+                "zhCN": "点按[特殊技]发动：\n挑飞前方敌人，造成冰属性伤害；\n招式发动期间抗打断等级提升。"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    39.6,
+                    43.2,
+                    46.8,
+                    50.4,
+                    54,
+                    57.6,
+                    61.2,
+                    64.8,
+                    68.4,
+                    72,
+                    75.6,
+                    79.2,
+                    82.8,
+                    86.4,
+                    90,
+                    93.6
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    49.5,
+                    51.8,
+                    54.1,
+                    56.4,
+                    58.7,
+                    61,
+                    63.3,
+                    65.6,
+                    67.9,
+                    70.2,
+                    72.5,
+                    74.8,
+                    77.1,
+                    79.4,
+                    81.7,
+                    84
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_coiling_frost",
+              "name": {
+                "zhCN": "强化特殊技：缠霜"
+              },
+              "description": {
+                "zhCN": "闪能足够时，点按[强化特殊技]发动：\n连续上挑两次，并挥出冰雾，造成大量冰属性伤害；\n[强化特殊技：缠霜]若成功命中敌人，会在招式发动结束时回复生命值，回复量相当于伊德海莉已损失生命值的33%；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    510.2,
+                    556.6,
+                    603,
+                    649.4,
+                    695.8,
+                    742.2,
+                    788.6,
+                    835,
+                    881.4,
+                    927.8,
+                    974.2,
+                    1020.6,
+                    1067,
+                    1113.4,
+                    1159.8,
+                    1206.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    513.6,
+                    537,
+                    560.4,
+                    583.8,
+                    607.2,
+                    630.6,
+                    654,
+                    677.4,
+                    700.8,
+                    724.2,
+                    747.6,
+                    771,
+                    794.4,
+                    817.8,
+                    841.2,
+                    864.6
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_frost_pursuit",
+              "name": {
+                "zhCN": "特殊技：溯寒追碾"
+              },
+              "description": {
+                "zhCN": "在[普通攻击：霜寒拥覆]的蓄力或旋转横挥期间，点按[特殊技]、[强化特殊技]或在保持按住[普通攻击]的同时点按[闪避]发动：\n挑飞前方敌人，造成冰属性伤害；\n招式的攻击和敌人的攻击发生相撞时，会触发[溯寒]；\n招式攻击命中处于失衡状态下的敌人，且闪能足够时，会触发[追碾]；\n触发[溯寒]或[追碾]时，立刻提升蓄力等级至最大值；\n招式发动期间点击[普通攻击]，伊德海莉会基于当前蓄力等级立刻发动[普通攻击：霜寒拥覆]的下砸终结攻击。\n招式发动期间抗打断等级提升。"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    83.7,
+                    91.4,
+                    99.1,
+                    106.8,
+                    114.5,
+                    122.2,
+                    129.9,
+                    137.6,
+                    145.3,
+                    153,
+                    160.7,
+                    168.4,
+                    176.1,
+                    183.8,
+                    191.5,
+                    199.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    104.6,
+                    109.4,
+                    114.2,
+                    119,
+                    123.8,
+                    128.6,
+                    133.4,
+                    138.2,
+                    143,
+                    147.8,
+                    152.6,
+                    157.4,
+                    162.2,
+                    167,
+                    171.8,
+                    176.6
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_arctic_crush",
+              "name": {
+                "zhCN": "强化特殊技：极寒重碾"
+              },
+              "description": {
+                "zhCN": "触发[溯寒]或[追碾]，且闪能足够时，点按[强化特殊技]或[普通攻击]发动：\n向前方冲刺、快速上挑并腾空跃起，随后发动强力的下砸攻击，造成大量冰属性伤害；\n[强化特殊技：极寒重碾]若成功命中敌人，会在招式发动结束时回复生命值，回复量相当于伊德海莉已损失生命值的33%；\n若在[溯寒]后发动招式，额外回复15闪能，1秒内最多触发1次。\n招式发动后，点击[普通攻击]，会基于当前蓄力等级立刻发动[普通攻击：霜寒拥覆]的下砸终结攻击。\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "强化特殊技：极寒重碾伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    1007.6,
+                    1099.2,
+                    1190.8,
+                    1282.4,
+                    1374,
+                    1465.6,
+                    1557.2,
+                    1648.8,
+                    1740.4,
+                    1832,
+                    1923.6,
+                    2015.2,
+                    2106.8,
+                    2198.4,
+                    2290,
+                    2381.6
+                  ]
+                },
+                {
+                  "id": "tentacle_damage",
+                  "label": {
+                    "zhCN": "额外能力寒冰触手伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    79.2,
+                    86.4,
+                    93.6,
+                    100.8,
+                    108,
+                    115.2,
+                    122.4,
+                    129.6,
+                    136.8,
+                    144,
+                    151.2,
+                    158.4,
+                    165.6,
+                    172.8,
+                    180,
+                    187.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "强化特殊技：极寒重碾失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    701.8,
+                    733.7,
+                    765.6,
+                    797.5,
+                    829.4,
+                    861.3,
+                    893.2,
+                    925.1,
+                    957,
+                    988.9,
+                    1020.8,
+                    1052.7,
+                    1084.6,
+                    1116.5,
+                    1148.4,
+                    1180.3
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60,
+                    60
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chain",
+          "name": {
+            "zhCN": "连携技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "chain_frostbound_oath",
+              "name": {
+                "zhCN": "连携技：踱寒践约"
+              },
+              "description": {
+                "zhCN": "触发[连携技]时，选择对应角色发动：\n对前方小范围敌人发动强力打击，造成大量冰属性伤害；\n处于[以太帷幕·涌泉]中时，会召唤触手进行协同攻击，进一步提升招式的威力；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "chain",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    572.7,
+                    624.8,
+                    676.9,
+                    729,
+                    781.1,
+                    833.2,
+                    885.3,
+                    937.4,
+                    989.5,
+                    1041.6,
+                    1093.7,
+                    1145.8,
+                    1197.9,
+                    1250,
+                    1302.1,
+                    1354.2
+                  ]
+                },
+                {
+                  "id": "ether_veil_damage",
+                  "label": {
+                    "zhCN": "[以太帷幕·涌泉]中伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    629.9,
+                    687.2,
+                    744.5,
+                    801.8,
+                    859.1,
+                    916.4,
+                    973.7,
+                    1031,
+                    1088.3,
+                    1145.6,
+                    1202.9,
+                    1260.2,
+                    1317.5,
+                    1374.8,
+                    1432.1,
+                    1489.4
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    276.9,
+                    289.5,
+                    302.1,
+                    314.7,
+                    327.3,
+                    339.9,
+                    352.5,
+                    365.1,
+                    377.7,
+                    390.3,
+                    402.9,
+                    415.5,
+                    428.1,
+                    440.7,
+                    453.3,
+                    465.9
+                  ]
+                },
+                {
+                  "id": "ether_veil_daze",
+                  "label": {
+                    "zhCN": "[以太帷幕·涌泉]中失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    276.9,
+                    289.5,
+                    302.1,
+                    314.7,
+                    327.3,
+                    339.9,
+                    352.5,
+                    365.1,
+                    377.7,
+                    390.3,
+                    402.9,
+                    415.5,
+                    428.1,
+                    440.7,
+                    453.3,
+                    465.9
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ultimate_oblivion_crossing",
+              "name": {
+                "zhCN": "终结技：终幕·惘事渡却"
+              },
+              "description": {
+                "zhCN": "伊德海莉消耗喧响值开启[以太帷幕·涌泉]后，在30秒内点按[终结技]发动：\n对前方大范围敌人进行强力打击，造成大量冰属性伤害；\n招式发动期间拥有无敌效果；\n伊德海莉每次消耗喧响值开启[以太帷幕·涌泉]，最多发动1次[终结技：终幕·惘事渡却]。"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
+              "damageElement": "ice",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    1522.1,
+                    1660.5,
+                    1798.9,
+                    1937.3,
+                    2075.7,
+                    2214.1,
+                    2352.5,
+                    2490.9,
+                    2629.3,
+                    2767.7,
+                    2906.1,
+                    3044.5,
+                    3182.9,
+                    3321.3,
+                    3459.7,
+                    3598.1
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    194.3,
+                    203.2,
+                    212.1,
+                    221,
+                    229.9,
+                    238.8,
+                    247.7,
+                    256.6,
+                    265.5,
+                    274.4,
+                    283.3,
+                    292.2,
+                    301.1,
+                    310,
+                    318.9,
+                    327.8
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1538/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1538&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1051.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1538",
+        "officialEntryVersion": "1792244616",
+        "officialEntrySha256": "5f561d132a88d3beadadf49d5405213c05b29157a9ae7f6bd9c8959e96870596",
+        "nanokaId": 1051,
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "60b9ecfa969a9a77341dfbbc95113d926e62b4290a78afe30b616ea373bf24a8",
+        "acquiredAt": "2026-12-17",
+        "notes": "14 moves / 46 rows / levels 1-16 verified with 0 numerical discrepancies across all 736 cells between HoYoWiki 1538 (rev 1792244616) and Nanoka 3.4 (1051)."
+      }
+    },
+    {
+      "id": "banyue",
+      "agentId": "banyue",
+      "name": {
+        "zhCN": "般岳技能倍率"
+      },
+      "categories": [
+        {
+          "id": "basic",
+          "name": {
+            "zhCN": "普通攻击"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "basic_lofty_peaks",
+              "name": {
+                "zhCN": "普通攻击：峥嵘"
+              },
+              "description": {
+                "zhCN": "点按[普通攻击]发动：\n向前方进行至多四段的攻击，造成火属性伤害；\n招式发动期间，打断等级提升。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    39.6,
+                    43.2,
+                    46.8,
+                    50.4,
+                    54,
+                    57.6,
+                    61.2,
+                    64.8,
+                    68.4,
+                    72,
+                    75.6,
+                    79.2,
+                    82.8,
+                    86.4,
+                    90,
+                    93.6
+                  ]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    49.8,
+                    54.4,
+                    59,
+                    63.6,
+                    68.2,
+                    72.8,
+                    77.4,
+                    82,
+                    86.6,
+                    91.2,
+                    95.8,
+                    100.3,
+                    105,
+                    109.6,
+                    114.2,
+                    118.8
+                  ]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    101.3,
+                    110.6,
+                    119.9,
+                    129.2,
+                    138.5,
+                    147.8,
+                    157.1,
+                    166.4,
+                    175.7,
+                    185,
+                    194.3,
+                    203.6,
+                    212.9,
+                    222.2,
+                    231.5,
+                    240.8
+                  ]
+                },
+                {
+                  "id": "hit_4",
+                  "label": {
+                    "zhCN": "四段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    116.3,
+                    126.9,
+                    137.5,
+                    148.1,
+                    158.7,
+                    169.3,
+                    179.9,
+                    190.5,
+                    201,
+                    211.7,
+                    222.3,
+                    232.9,
+                    243.5,
+                    254.1,
+                    264.7,
+                    275.3
+                  ]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    37.1,
+                    38.8,
+                    40.5,
+                    42.2,
+                    43.9,
+                    45.6,
+                    47.3,
+                    49,
+                    50.7,
+                    52.4,
+                    54.1,
+                    55.8,
+                    57.5,
+                    59.2,
+                    60.9,
+                    62.6
+                  ]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    45.5,
+                    47.6,
+                    49.7,
+                    51.8,
+                    53.9,
+                    56,
+                    58.1,
+                    60.2,
+                    62.3,
+                    64.4,
+                    66.5,
+                    68.6,
+                    70.7,
+                    72.8,
+                    74.9,
+                    77
+                  ]
+                },
+                {
+                  "id": "daze_3",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    98.6,
+                    103.1,
+                    107.6,
+                    112.1,
+                    116.6,
+                    121.1,
+                    125.6,
+                    130.1,
+                    134.6,
+                    139.1,
+                    143.6,
+                    148.1,
+                    152.6,
+                    157.1,
+                    161.6,
+                    166.1
+                  ]
+                },
+                {
+                  "id": "daze_4",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    114,
+                    119.2,
+                    124.4,
+                    129.6,
+                    134.8,
+                    140,
+                    145.2,
+                    150.4,
+                    155.6,
+                    160.8,
+                    166,
+                    171.2,
+                    176.4,
+                    181.6,
+                    186.8,
+                    192
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_towering_cliff",
+              "name": {
+                "zhCN": "普通攻击：崔巍"
+              },
+              "description": {
+                "zhCN": "点按[特殊技]发动：\n向前方进行至多四段的攻击，造成火属性伤害；\n招式发动期间，抗打断等级提升。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    52.8,
+                    57.6,
+                    62.4,
+                    67.2,
+                    72,
+                    76.8,
+                    81.6,
+                    86.4,
+                    91.2,
+                    96,
+                    100.8,
+                    105.6,
+                    110.4,
+                    115.2,
+                    120,
+                    124.8
+                  ]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    70.4,
+                    76.8,
+                    83.2,
+                    89.6,
+                    96,
+                    102.4,
+                    108.8,
+                    115.2,
+                    121.6,
+                    128,
+                    134.4,
+                    140.8,
+                    147.2,
+                    153.6,
+                    160,
+                    166.4
+                  ]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    135.5,
+                    147.9,
+                    160.3,
+                    172.7,
+                    185.1,
+                    197.5,
+                    209.9,
+                    222.3,
+                    234.7,
+                    247.1,
+                    259.5,
+                    271.9,
+                    284.3,
+                    296.7,
+                    309.1,
+                    321.5
+                  ]
+                },
+                {
+                  "id": "hit_4",
+                  "label": {
+                    "zhCN": "四段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    92.4,
+                    100.8,
+                    109.2,
+                    117.6,
+                    126,
+                    134.4,
+                    142.8,
+                    151.2,
+                    159.6,
+                    168,
+                    176.4,
+                    184.8,
+                    193.2,
+                    201.6,
+                    210,
+                    218.4
+                  ]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    49.5,
+                    51.8,
+                    54.1,
+                    56.4,
+                    58.7,
+                    61,
+                    63.3,
+                    65.6,
+                    67.9,
+                    70.2,
+                    72.5,
+                    74.8,
+                    77.1,
+                    79.4,
+                    81.7,
+                    84
+                  ]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    64.3,
+                    67.3,
+                    70.3,
+                    73.3,
+                    76.3,
+                    79.3,
+                    82.3,
+                    85.3,
+                    88.3,
+                    91.3,
+                    94.3,
+                    97.3,
+                    100.3,
+                    103.3,
+                    106.3,
+                    109.3
+                  ]
+                },
+                {
+                  "id": "daze_3",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    131.9,
+                    137.9,
+                    143.9,
+                    149.9,
+                    155.9,
+                    161.9,
+                    167.9,
+                    173.9,
+                    179.9,
+                    185.9,
+                    191.9,
+                    197.9,
+                    203.9,
+                    209.9,
+                    215.9,
+                    221.9
+                  ]
+                },
+                {
+                  "id": "daze_4",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    91.8,
+                    96,
+                    100.2,
+                    104.4,
+                    108.6,
+                    112.8,
+                    117,
+                    121.2,
+                    125.4,
+                    129.6,
+                    133.8,
+                    138,
+                    142.2,
+                    146.4,
+                    150.6,
+                    154.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_immolation",
+              "name": {
+                "zhCN": "普通攻击：焚身"
+              },
+              "description": {
+                "zhCN": "不处于[怒相]状态且拥有120点[嗔火]时，长按[普通攻击]发动：\n对周身敌人造成火属性伤害，随后进入[怒相]状态。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    110.6,
+                    120.7,
+                    130.8,
+                    140.9,
+                    151,
+                    161.1,
+                    171.2,
+                    181.3,
+                    191.4,
+                    201.5,
+                    211.6,
+                    221.7,
+                    231.8,
+                    241.9,
+                    252,
+                    262.1
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    106.3,
+                    111.2,
+                    116.1,
+                    121,
+                    125.9,
+                    130.8,
+                    135.7,
+                    140.6,
+                    145.5,
+                    150.4,
+                    155.3,
+                    160.2,
+                    165.1,
+                    170,
+                    174.9,
+                    179.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_mountain_collapse",
+              "name": {
+                "zhCN": "普通攻击：倾山"
+              },
+              "description": {
+                "zhCN": "当般岳处于[怒相]状态时，长按[普通攻击]消耗120点[嗔火]发动：\n般岳轰出巨大的山体攻击敌人，造成大量火属性伤害；\n发动该招式后，般岳退出[怒相]状态；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    869.8,
+                    948.9,
+                    1028,
+                    1107.1,
+                    1186.2,
+                    1265.3,
+                    1344.4,
+                    1423.5,
+                    1502.6,
+                    1581.7,
+                    1660.8,
+                    1739.9,
+                    1819,
+                    1898.1,
+                    1977.2,
+                    2056.3
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    201.7,
+                    211,
+                    220.2,
+                    229.4,
+                    238.6,
+                    247.8,
+                    257,
+                    266.2,
+                    275.4,
+                    284.6,
+                    293.8,
+                    303,
+                    312.2,
+                    321.4,
+                    330.6,
+                    339.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "basic_topple_peak",
+              "name": {
+                "zhCN": "普通攻击：摧岳"
+              },
+              "description": {
+                "zhCN": "当般岳处于[怒相]状态时，通过普通攻击派生或者快速键入指令的方式释放两次不同的[强化特殊技]后，长按[普通攻击]发动：\n般岳向前方打出珠子禁锢敌人造成大量火属性伤害；\n随后般岳将自动释放[普通攻击：倾山]；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    378.3,
+                    412.7,
+                    447.1,
+                    481.5,
+                    515.9,
+                    550.3,
+                    584.7,
+                    619.1,
+                    653.5,
+                    687.9,
+                    722.3,
+                    756.7,
+                    791.1,
+                    825.5,
+                    859.9,
+                    894.3
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    152.2,
+                    159.2,
+                    166.2,
+                    173.2,
+                    180.2,
+                    187.2,
+                    194.2,
+                    201.2,
+                    208.2,
+                    215.2,
+                    222.2,
+                    229.2,
+                    236.2,
+                    243.2,
+                    250.2,
+                    257.2
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dodge",
+          "name": {
+            "zhCN": "闪避"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "dodge_immovable_mountain",
+              "name": {
+                "zhCN": "闪避：不动如山"
+              },
+              "description": {
+                "zhCN": "攻击过程中不拖曳摇杆点按[闪避]发动：\n般岳进入防御姿态，期间如果受到敌人攻击，会招架敌人攻击，累积失衡值；\n如果在招式发动的瞬间受到敌人的攻击，则可以触发完美格挡；\n成功招架敌人攻击时拥有无敌效果。"
+              },
+              "skillType": "dodge",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    95.3,
+                    99.7,
+                    104.1,
+                    108.5,
+                    112.9,
+                    117.3,
+                    121.7,
+                    126.1,
+                    130.5,
+                    134.9,
+                    139.3,
+                    143.7,
+                    148.1,
+                    152.5,
+                    156.9,
+                    161.3
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dodge_flying_sand",
+              "name": {
+                "zhCN": "冲刺攻击：飞砂"
+              },
+              "description": {
+                "zhCN": "闪避时，点按[普通攻击]或在[闪避：叫阵]时长按[普通攻击]发动：\n向前方打出珠子，造成火属性伤害；\n招式发动后可直接衔接[普通攻击：峥嵘]的第二段攻击或[普通攻击：崔巍]的第二段攻击。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    39.7,
+                    43.4,
+                    47.1,
+                    50.8,
+                    54.5,
+                    58.2,
+                    61.9,
+                    65.6,
+                    69.3,
+                    73,
+                    76.7,
+                    80.4,
+                    84.1,
+                    87.8,
+                    91.5,
+                    95.2
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    24.8,
+                    26,
+                    27.2,
+                    28.4,
+                    29.6,
+                    30.8,
+                    32,
+                    33.2,
+                    34.4,
+                    35.6,
+                    36.8,
+                    38,
+                    39.2,
+                    40.4,
+                    41.6,
+                    42.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "dodge_gravel_burst",
+              "name": {
+                "zhCN": "闪避反击：扬砾"
+              },
+              "description": {
+                "zhCN": "通过[闪避：越岭]触发[极限闪避]后，点按[普通攻击]或通过[闪避：叫阵]触发[极限闪避]后，长按[普通攻击]发动：\n对前方敌人发动攻击，造成火属性伤害；\n招式发动后可直接衔接[普通攻击：峥嵘]的第三段攻击或[普通攻击：崔巍]的第三段攻击；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    194.9,
+                    212.7,
+                    230.5,
+                    248.3,
+                    266.1,
+                    283.9,
+                    301.7,
+                    319.5,
+                    337.3,
+                    355.1,
+                    372.9,
+                    390.7,
+                    408.5,
+                    426.3,
+                    444.1,
+                    461.9
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    212.8,
+                    222.5,
+                    232.2,
+                    241.9,
+                    251.6,
+                    261.3,
+                    271,
+                    280.7,
+                    290.4,
+                    300.1,
+                    309.8,
+                    319.5,
+                    329.2,
+                    338.9,
+                    348.6,
+                    358.3
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "assist",
+          "name": {
+            "zhCN": "支援技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "assist_bedrock",
+              "name": {
+                "zhCN": "快速支援：磐岩"
+              },
+              "description": {
+                "zhCN": "当前操作中的角色被击飞时，点按[支援技]发动：\n对前方敌人发动连续攻击，造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    73.4,
+                    80.1,
+                    86.8,
+                    93.5,
+                    100.2,
+                    106.9,
+                    113.6,
+                    120.3,
+                    127,
+                    133.7,
+                    140.4,
+                    147.1,
+                    153.8,
+                    160.5,
+                    167.2,
+                    173.9
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    45.9,
+                    48,
+                    50.1,
+                    52.2,
+                    54.3,
+                    56.4,
+                    58.5,
+                    60.6,
+                    62.7,
+                    64.8,
+                    66.9,
+                    69,
+                    71.1,
+                    73.2,
+                    75.3,
+                    77.4
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_iron_wall",
+              "name": {
+                "zhCN": "招架支援：铁壁"
+              },
+              "description": {
+                "zhCN": "前场角色即将被攻击时，点按[支援技]发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "daze_light",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    271.3,
+                    283.7,
+                    296.1,
+                    308.5,
+                    320.9,
+                    333.3,
+                    345.7,
+                    358.1,
+                    370.5,
+                    382.9,
+                    395.3,
+                    407.7,
+                    420.1,
+                    432.5,
+                    444.9,
+                    457.3
+                  ]
+                },
+                {
+                  "id": "daze_heavy",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    342.8,
+                    358.4,
+                    374,
+                    389.6,
+                    405.2,
+                    420.8,
+                    436.4,
+                    452,
+                    467.6,
+                    483.2,
+                    498.8,
+                    514.4,
+                    530,
+                    545.6,
+                    561.2,
+                    576.8
+                  ]
+                },
+                {
+                  "id": "daze_chain",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    166.8,
+                    174.4,
+                    182,
+                    189.6,
+                    197.2,
+                    204.8,
+                    212.4,
+                    220,
+                    227.6,
+                    235.2,
+                    242.8,
+                    250.4,
+                    258,
+                    265.6,
+                    273.2,
+                    280.8
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_soaring_sky",
+              "name": {
+                "zhCN": "支援突击：昂霄"
+              },
+              "description": {
+                "zhCN": "发动[招架支援]后，点按[普通攻击]发动：\n快速突进并发动攻击，造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    241.6,
+                    263.6,
+                    285.6,
+                    307.6,
+                    329.6,
+                    351.6,
+                    373.6,
+                    395.6,
+                    417.6,
+                    439.6,
+                    461.6,
+                    483.6,
+                    505.6,
+                    527.6,
+                    549.6,
+                    571.6
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    258.6,
+                    270.4,
+                    282.2,
+                    294,
+                    305.8,
+                    317.6,
+                    329.4,
+                    341.2,
+                    353,
+                    364.8,
+                    376.6,
+                    388.4,
+                    400.1,
+                    412,
+                    423.8,
+                    435.6
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "assist_piercing_sky",
+              "name": {
+                "zhCN": "支援突击：冲霄"
+              },
+              "description": {
+                "zhCN": "通过[闪避：不动如山]成功招架敌人攻击后，点按[普通攻击]发动：\n快速突进并发动攻击，造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    221.6,
+                    241.8,
+                    262,
+                    282.2,
+                    302.4,
+                    322.6,
+                    342.8,
+                    363,
+                    383.2,
+                    403.4,
+                    423.6,
+                    443.8,
+                    464,
+                    484.2,
+                    504.4,
+                    524.6
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    238.4,
+                    249.3,
+                    260.2,
+                    271.1,
+                    282,
+                    292.9,
+                    303.8,
+                    314.7,
+                    325.6,
+                    336.5,
+                    347.4,
+                    358.3,
+                    369.2,
+                    380.1,
+                    391,
+                    401.9
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "special",
+          "name": {
+            "zhCN": "特殊技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "special_earth_tremor",
+              "name": {
+                "zhCN": "强化特殊技：地动"
+              },
+              "description": {
+                "zhCN": "闪能足够时，可通过以下三种方式发动：\n在第三段或第四段[普通攻击：峥嵘]后点按[强化特殊技]发动；\n在[支援突击]、[闪避反击]、[快速支援]后长按[强化特殊技]发动；\n在发动任意[强化特殊技]、[普通攻击：焚身]、[连携技]、[终结技]、[支援突击]、[闪避反击]、[快速支援]时，快速键入指令[普通攻击][强化特殊技][普通攻击]发动；\n般岳连续重击地面，对敌人造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    254.8,
+                    278,
+                    301.2,
+                    324.4,
+                    347.6,
+                    370.8,
+                    394,
+                    417.2,
+                    440.4,
+                    463.6,
+                    486.8,
+                    510,
+                    533.2,
+                    556.4,
+                    579.6,
+                    602.8
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    247.6,
+                    258.9,
+                    270.2,
+                    281.5,
+                    292.8,
+                    304.1,
+                    315.4,
+                    326.7,
+                    338,
+                    349.3,
+                    360.6,
+                    371.9,
+                    383.2,
+                    394.5,
+                    405.8,
+                    417.1
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_mountain_quiver",
+              "name": {
+                "zhCN": "强化特殊技：山摇"
+              },
+              "description": {
+                "zhCN": "闪能足够时，可通过以下两种方式发动：\n在第一段或第二段[普通攻击：崔巍]后点按[普通攻击]发动；\n在发动任意[强化特殊技]、[普通攻击：焚身]、[连携技]、[终结技]、[支援突击]、[闪避反击]、[快速支援]时，快速键入指令[强化特殊技][强化特殊技][普通攻击]发动；\n般岳掀出山体，对敌人造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    171.3,
+                    186.9,
+                    202.5,
+                    218.1,
+                    233.7,
+                    249.3,
+                    264.9,
+                    280.5,
+                    296.1,
+                    311.7,
+                    327.3,
+                    342.9,
+                    358.5,
+                    374.1,
+                    389.7,
+                    405.3
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    157.1,
+                    164.3,
+                    171.5,
+                    178.7,
+                    185.9,
+                    193.1,
+                    200.3,
+                    207.5,
+                    214.7,
+                    221.9,
+                    229.1,
+                    236.3,
+                    243.5,
+                    250.7,
+                    257.9,
+                    265.1
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_discourse",
+              "name": {
+                "zhCN": "强化特殊技：论道"
+              },
+              "description": {
+                "zhCN": "闪能足够时，可通过以下三种方式发动：\n在第三段或第四段[普通攻击：崔巍]后点按[普通攻击]发动；\n在[支援突击]、[闪避反击]、[快速支援]后长按[普通攻击]发动；\n在发动任意[强化特殊技]、[普通攻击：焚身]、[连携技]、[终结技]、[支援突击]、[闪避反击]、[快速支援]时，快速键入指令[强化特殊技][普通攻击][强化特殊技]发动；\n般岳扔出珠子对前方敌人造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    162.4,
+                    177.2,
+                    192,
+                    206.8,
+                    221.6,
+                    236.4,
+                    251.2,
+                    266,
+                    280.8,
+                    295.6,
+                    310.4,
+                    325.2,
+                    340,
+                    354.8,
+                    369.6,
+                    384.4
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    147.5,
+                    154.3,
+                    161.1,
+                    167.9,
+                    174.7,
+                    181.5,
+                    188.3,
+                    195.1,
+                    201.9,
+                    208.7,
+                    215.5,
+                    222.3,
+                    229.1,
+                    235.9,
+                    242.7,
+                    249.5
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_lions_roar",
+              "name": {
+                "zhCN": "强化特殊技：狮子吼"
+              },
+              "description": {
+                "zhCN": "闪能足够时，可通过以下两种方式发动：\n在第一段或第二段[普通攻击：峥嵘]后点按[强化特殊技]发动；\n在发动任意[强化特殊技]、[普通攻击：焚身]、[连携技]、[终结技]、[支援突击]、[闪避反击]、[快速支援]时，快速键入指令[普通攻击][普通攻击][强化特殊技]发动；\n般岳向前方发动音波攻击，对敌人造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    153.7,
+                    167.7,
+                    181.7,
+                    195.7,
+                    209.7,
+                    223.7,
+                    237.7,
+                    251.7,
+                    265.7,
+                    279.7,
+                    293.7,
+                    307.7,
+                    321.7,
+                    335.7,
+                    349.7,
+                    363.7
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    138.1,
+                    144.4,
+                    150.7,
+                    157,
+                    163.3,
+                    169.6,
+                    175.9,
+                    182.2,
+                    188.5,
+                    194.8,
+                    201,
+                    207.4,
+                    213.7,
+                    220,
+                    226.3,
+                    232.6
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20,
+                    20
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_mountain_quiver_wrath",
+              "name": {
+                "zhCN": "强化特殊技：山摇·怒"
+              },
+              "description": {
+                "zhCN": "闪能足够时，在发动[强化特殊技：地动]时快速键入指令[强化特殊技][强化特殊技][普通攻击]发动：\n般岳掀出更巨大的山体，对敌人造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    325,
+                    354.6,
+                    384.2,
+                    413.8,
+                    443.4,
+                    473,
+                    502.6,
+                    532.2,
+                    561.8,
+                    591.4,
+                    621,
+                    650.6,
+                    680.2,
+                    709.8,
+                    739.4,
+                    769
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    221.2,
+                    231.3,
+                    241.4,
+                    251.5,
+                    261.6,
+                    271.7,
+                    281.8,
+                    291.9,
+                    302,
+                    312.1,
+                    322.2,
+                    332.3,
+                    342.4,
+                    352.5,
+                    362.6,
+                    372.7
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "special_lions_roar_wrath",
+              "name": {
+                "zhCN": "强化特殊技：狮子吼·怒"
+              },
+              "description": {
+                "zhCN": "闪能足够时，在发动[强化特殊技：论道]时快速键入指令[普通攻击][普通攻击][强化特殊技]发动：\n般岳向前方发动更强力的音波攻击，对敌人造成火属性伤害；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    300.1,
+                    327.4,
+                    354.7,
+                    382,
+                    409.3,
+                    436.6,
+                    463.9,
+                    491.2,
+                    518.5,
+                    545.8,
+                    573.1,
+                    600.4,
+                    627.7,
+                    655,
+                    682.3,
+                    709.6
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    202,
+                    211.3,
+                    220.5,
+                    229.7,
+                    238.9,
+                    248.1,
+                    257.3,
+                    266.5,
+                    275.7,
+                    284.9,
+                    294.1,
+                    303.3,
+                    312.5,
+                    321.7,
+                    330.9,
+                    340.1
+                  ]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "闪能消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40,
+                    40
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chain",
+          "name": {
+            "zhCN": "连携技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "chain_wrathful_flames",
+              "name": {
+                "zhCN": "连携技：怒焰"
+              },
+              "description": {
+                "zhCN": "触发[连携技]时，选择对应角色发动：\n向前方发动大范围攻击，造成大量火属性伤害；\n若般岳的[嗔火]大于120点，攻击结束后般岳会自动进入[怒相]状态；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "chain",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    560.9,
+                    611.9,
+                    662.9,
+                    713.9,
+                    764.9,
+                    815.9,
+                    866.9,
+                    917.9,
+                    968.9,
+                    1019.9,
+                    1070.9,
+                    1121.9,
+                    1172.9,
+                    1223.9,
+                    1274.9,
+                    1325.9
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    262.3,
+                    274.3,
+                    286.3,
+                    298.3,
+                    310.3,
+                    322.3,
+                    334.3,
+                    346.3,
+                    358.3,
+                    370.3,
+                    382.3,
+                    394.3,
+                    406.3,
+                    418.3,
+                    430.3,
+                    442.3
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ultimate_earthshaker",
+              "name": {
+                "zhCN": "终结技：撼天动地"
+              },
+              "description": {
+                "zhCN": "喧响等级达到[极]时，点按[终结技]发动：\n向前方发动大范围攻击，造成大量火属性伤害；\n若般岳的[嗔火]大于120点，攻击结束后般岳会自动进入[怒相]状态；\n招式发动期间拥有无敌效果。"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
+              "damageElement": "fire",
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "damageBasis": "sheerForce",
+                  "values": [
+                    1598.4,
+                    1743.8,
+                    1889.2,
+                    2034.6,
+                    2180,
+                    2325.4,
+                    2470.8,
+                    2616.2,
+                    2761.6,
+                    2907,
+                    3052.4,
+                    3197.8,
+                    3343.2,
+                    3488.6,
+                    3634,
+                    3779.4
+                  ]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [
+                    267.7,
+                    279.9,
+                    292.1,
+                    304.3,
+                    316.5,
+                    328.7,
+                    340.9,
+                    353.1,
+                    365.3,
+                    377.5,
+                    389.7,
+                    401.9,
+                    414.1,
+                    426.3,
+                    438.5,
+                    450.7
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1626/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1626&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1471.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1626",
+        "officialEntryVersion": "1793886009",
+        "officialEntrySha256": "1652fe39fabf4b2066a10351bfe568dd8c450dd1c32d6923e8acc6b9671bc181",
+        "nanokaId": 1471,
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "7e1665acf0f469e34a727a906da69bcd34eeb0a1cb205917bd26833947a78b5c",
+        "acquiredAt": "2026-12-17",
+        "notes": "20 moves / 58 rows / levels 1-16 verified against HoYoWiki 1626 (rev 1793886009) and Nanoka 3.4 (1471); 922 cells exact match, 6 cells retain official 0.1% display rounding."
       }
     }
   ]

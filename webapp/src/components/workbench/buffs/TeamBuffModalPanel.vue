@@ -7,6 +7,7 @@ import TeamGearDropdown from "@/components/TeamGearDropdown.vue"
 import TeamMoreMenu from "@/components/TeamMoreMenu.vue"
 import TeammateBuffCard from "@/components/TeammateBuffCard.vue"
 import TeammateInlinePicker from "@/components/TeammateInlinePicker.vue"
+import SkillTargetText from "./SkillTargetText.vue"
 import { thumbnailForBuff } from "@/utils/assets"
 import { hasImportedTeammateHistory } from "@/utils/enkaTeammates"
 import { buffDisplayName, buffSubtitle, specialtyLabel } from "@/utils/format"
@@ -613,7 +614,7 @@ defineExpose({
                         :class="{ 'is-rule-inapplicable': row.applicability && !row.applicability.appliesToAgent }"
                       >
                         <span class="buff-effect-row-copy">
-                          <span>{{ team.teamGearRuleText(buff, row) }}</span>
+                          <SkillTargetText :text="team.teamGearRuleText(buff, row)" />
                           <span
                             v-if="row.applicability"
                             class="buff-rule-scope-tag"
@@ -809,7 +810,7 @@ defineExpose({
                         :class="{ 'is-rule-inapplicable': row.applicability && !row.applicability.appliesToAgent }"
                       >
                         <span class="buff-effect-row-copy">
-                          <span>{{ team.teamGearRuleText(buff, row) }}</span>
+                          <SkillTargetText :text="team.teamGearRuleText(buff, row)" />
                           <span
                             v-if="row.applicability"
                             class="buff-rule-scope-tag"
