@@ -201,9 +201,17 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
     }],
   })
   await page.emulateMedia({ colorScheme: "dark" })
-  const subStats = "暴击率 +3 9.6% / 暴击伤害 +3 19.2% / 攻击力 +2 9% / 攻击力 +2 57"
+  const subStatRows = ["暴击率 +3 9.6%", "暴击伤害 +3 19.2%", "攻击力 +2 9%", "攻击力 +2 57"]
   await page.goto("/discs")
-  const inventoryStats = page.getByRole("cell", { name: subStats, exact: true })
+  const inventoryStats = page.locator(".inventory-table tbody tr .disc-substats-cell").first()
+  await expect(inventoryStats.locator(".disc-substat-cell")).toHaveCount(4)
+  for (const [index, expected] of subStatRows.entries()) {
+    const [label, roll, value] = expected.split(" ")
+    const cell = inventoryStats.locator(".disc-substat-cell").nth(index)
+    await expect(cell.locator(".disc-substat-label")).toHaveText(label)
+    await expect(cell.locator(".disc-roll-count")).toHaveText(roll)
+    await expect(cell.locator(".disc-substat-value")).toHaveText(value)
+  }
   const rolls = inventoryStats.locator(".disc-roll-count")
   await expect(rolls).toHaveText(["+3", "+3", "+2", "+2"])
   await expect(rolls.first()).toHaveCSS("font-weight", "800")
@@ -214,7 +222,7 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
   await page.goto("/")
   await page.locator(".disc-slot-card").filter({ hasText: "1号位" }).first().click()
   const option = page.locator(".manual-disc-option").first()
-  await expect(option.locator(".manual-disc-option-stat > .manual-disc-sub-row")).toHaveText(subStats.split(" / "))
+  await expect(option.locator(".manual-disc-option-stat > .manual-disc-sub-row")).toHaveText(subStatRows)
   await expect(option.locator(".disc-roll-count")).toHaveCount(0)
   await expect(option).toBeVisible()
   await expectReadable(option.locator("strong").first())
