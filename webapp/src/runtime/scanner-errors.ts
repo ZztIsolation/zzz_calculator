@@ -1,3 +1,5 @@
+import { CAPTURE_MIN_HELPER_VERSION } from "@runtime/helper-manifest"
+
 export type ScannerFailurePhase = "connect" | "helper" | "prepare" | "scan" | "capture" | "import"
 export type ScannerFailureSeverity = "error" | "warning"
 
@@ -187,8 +189,8 @@ export const SCANNER_ERROR_CATALOG: Record<string, FailureCatalogEntry> = {
   lease_expired: failure("capture", "抓包已自动停止", "后台监听已超过有效时间，系统已自动停止并释放监听。", "如需继续读取，请重新点击开始抓包。", retryCapture, { severity: "warning" }),
   capture_busy: failure("capture", "抓包任务正在运行", "当前已有正在进行中的抓包任务。", "请等待当前任务完成，或先点击「取消抓包」后再试。", [{ kind: "open_logs", label: "打开日志" }], { severity: "warning" }),
   scanner_busy: failure("capture", "屏幕扫描（OCR）正在运行", "屏幕扫描进行期间无法同时启动抓包。", "请等待当前扫描完成，或先停止扫描后再启动抓包。", switchToOcr, { severity: "warning" }),
-  capture_unsupported: failure("helper", "当前本机助手版本过低", "当前助手版本暂不支持抓包读取。", "请将助手升级到 1.4.0 或更高版本；升级前可继续使用屏幕扫描（OCR）。", [
-    { kind: "update_helper", label: "升级到助手 1.4.0" },
+  capture_unsupported: failure("helper", "当前本机助手版本过低", "当前助手版本暂不支持抓包读取。", `请将助手升级到 ${CAPTURE_MIN_HELPER_VERSION} 或更高版本；升级前可继续使用屏幕扫描（OCR）。`, [
+    { kind: "update_helper", label: `升级到助手 ${CAPTURE_MIN_HELPER_VERSION}` },
     { kind: "switch_to_ocr", label: "先用屏幕扫描（OCR）" },
   ], { severity: "warning" }),
   capture_not_ready: failure("prepare", "抓包组件尚未准备就绪", "本机助手尚未完成抓包组件校验或初始化。", "请重试抓包以自动检查并准备组件，或切换到屏幕扫描（OCR）。", retryCapture, { severity: "warning" }),

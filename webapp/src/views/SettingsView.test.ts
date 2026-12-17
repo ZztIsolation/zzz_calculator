@@ -72,6 +72,8 @@ const scanner = {
     },
   })),
   updateHelper: vi.fn(async () => ({ updateAvailable: false })),
+  getDiagnostics: vi.fn(async () => ({ helperVersion: scanner.helperVersion, protocolVersion: scanner.protocolVersion })),
+  confirmHelperUpdate: vi.fn(async (transactionId: string) => ({ committed: true, transactionId, previousVersion: "1.3.1" })),
   launchHelper: vi.fn(),
   disconnect: vi.fn(),
 }
@@ -255,7 +257,7 @@ describe("SettingsView", () => {
 
     // 1. Busy OCR scan blocks Helper update with warning without touching onHelperUpdateProgress or updateHelper
     inventoryMockState.scanIsActive = true
-    const updateBtn = wrapper.findAll("button").find(btn => btn.text().includes("检查 Helper 更新"))!
+    const updateBtn = wrapper.findAll("button").find(btn => btn.text().includes("升级到 Helper") || btn.text().includes("检查 Helper 更新"))!
     await updateBtn.trigger("click")
     expect(warning).toHaveBeenCalledWith(expect.stringContaining("正在进行驱动盘扫描"))
     expect(scanner.updateHelper).not.toHaveBeenCalled()
@@ -347,5 +349,44 @@ describe("SettingsView", () => {
     await offlineAgain.get('[data-testid="copy-scanner-storage-path"]').trigger("click")
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("C:\\Users\\test\\AppData\\Local\\ZZZScannerNext"))
     offlineAgain.unmount()
+  })
+
+  it("offers upgrade to latest published Helper version from 1.3.1 and commits pending update transactions on reconnect", async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(SettingsView)
+      await vi.waitFor(() => expect(wrapper.text()).toContain("Helper 1.3.1"))
+      expect(wrapper.get('[data-testid="settings-helper-update-available"]').text()).toContain("1.4.0")
+
+      let restarted = false
+      scanner.updateHelper.mockResolvedValueOnce({ updateAvailable: true, restarting: true, availableVersion: "1.4.0" })
+      scanner.connect.mockImplementation(async () => {
+        if (!restarted) {
+          restarted = true
+          throw new Error("restarting")
+        }
+        scanner.helperVersion = "1.4.0"
+        scanner.protocolVersion = 5
+        return {
+          version: "1.4.0",
+          protocolVersion: 5,
+          helperUpdate: { state: "pending_confirmation", transactionId: "tx-settings-140", previousVersion: "1.3.1" },
+        }
+      })
+
+      const upgradeBtn = wrapper.findAll("button").find(btn => btn.text().includes("升级到 Helper 1.4.0"))!
+      await upgradeBtn.trigger("click")
+
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(scanner.confirmHelperUpdate).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(2500)
+      await vi.waitFor(() => expect(scanner.confirmHelperUpdate).toHaveBeenCalledWith("tx-settings-140"))
+      expect(scanner.getDiagnostics).toHaveBeenCalled()
+      expect(success).toHaveBeenCalledWith("Helper 已升级到 1.4.0。")
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

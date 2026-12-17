@@ -29,7 +29,7 @@ import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
 import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "@core/driveDiscAnalysis-core.js"
 import { ScannerBridge } from "@runtime/scanner-bridge.js"
-import { isPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
+import { isHelperUpdateActiveForBridge, isPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
 import { loadScannerPreferences, saveScannerPreferences, type ScannerPreferences } from "@runtime/scanner-preferences"
 import {
   isScannerStartupRecovery,
@@ -37,6 +37,15 @@ import {
   type ScannerFailure,
   type ScannerFailurePhase,
 } from "@runtime/scanner-errors"
+import {
+  getHelperDownloadUrl,
+  getHelperMirrorDownloadUrl,
+  getLatestHelperVersion,
+  loadHelperManifest,
+  OCR_MIN_HELPER_VERSION,
+  releaseVersionAtLeast,
+} from "@runtime/helper-manifest"
+import { confirmPendingHelperUpdateOnBridge } from "@runtime/helper-update-session"
 import {
   createScanTelemetrySession,
   finishScanTelemetryEvent,
@@ -46,10 +55,9 @@ import {
   type ActiveScanTelemetrySession,
 } from "@runtime/scan-telemetry"
 
-const HELPER_DOWNLOAD_URL = "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.3.1/ZZZ-Scanner-Helper.exe"
 const HELPER_POLL_INTERVAL_MS = 3000
 const HELPER_LAUNCH_TIMEOUT_MS = 60_000
-export const REQUIRED_HELPER_VERSION = "1.3.1"
+export const REQUIRED_HELPER_VERSION = OCR_MIN_HELPER_VERSION
 const SCAN_CLIENTS = {
   local: {
     processName: "ZenlessZoneZero",
@@ -260,17 +268,7 @@ function launcherProgressDisplay(data: any = {}) {
 }
 
 export function helperVersionAtLeast(actual = "", required = REQUIRED_HELPER_VERSION) {
-  const parse = (value: string) => String(value).split(".").map(part => Number(part) || 0)
-  const current = parse(actual)
-  const target = parse(required)
-  for (let index = 0; index < Math.max(current.length, target.length); index += 1) {
-    const left = current[index] ?? 0
-    const right = target[index] ?? 0
-    if (left !== right) {
-      return left > right
-    }
-  }
-  return true
+  return releaseVersionAtLeast(actual, required)
 }
 
 const inventoryViews = new WeakMap<object, { revision: number, store: any }>()
@@ -321,8 +319,6 @@ export const useInventoryStore = defineStore("inventory", {
     scanRequiresElevation: false,
     scanDeleteConfirmation: null as ScanRequestSnapshot | null,
     scanActiveRequest: null as ScanRequestSnapshot | null,
-    scanHelperDownloadUrl: HELPER_DOWNLOAD_URL,
-    scanHelperMirrorDownloadUrl: HELPER_DOWNLOAD_URL,
     scanSession: null as any,
     scanRunNonce: 0,
     scanTerminalHandledNonce: -1,
@@ -453,7 +449,15 @@ export const useInventoryStore = defineStore("inventory", {
       && !state.scanActiveRequest && !state.scanSession?.plan
       && state.scanErrorContext !== "helper-outdated"
     ),
+    scanHelperDownloadUrl: () => getHelperDownloadUrl(),
+    scanHelperMirrorDownloadUrl: () => getHelperMirrorDownloadUrl(),
+    scanLatestHelperVersion: () => getLatestHelperVersion(),
+    scanHelperUpdating: state => ["self-updating", "awaiting-restart", "confirming"].includes(state.scanHelperUpgradeMode),
     scanPreparing: state => ["connecting", "preparing", "downloading"].includes(state.scanStatus),
+    scanOcrPreparing: state => (
+      !["self-updating", "awaiting-restart", "confirming"].includes(state.scanHelperUpgradeMode)
+      && ["connecting", "preparing", "downloading"].includes(state.scanStatus)
+    ),
     scanWaitingForHelper: state => state.scanStatus === "waiting-helper",
     scanIsActive: state => Boolean(
       state.scanStartPending
@@ -585,6 +589,27 @@ export const useInventoryStore = defineStore("inventory", {
       this.scanStartPending = false
       this.cancelScanStartConfirmation()
       this.clearAdminRequest()
+    },
+    abortScannerPreparationForHelperUpgrade() {
+      if (this.scanIsActive || scanner?.scanning) {
+        return false
+      }
+      this.cancelScannerPreparation()
+      this.stopScannerPolling()
+      if (scanner && (scanner.ensuringScanner || this.scanOcrPreparing)) {
+        scanner.disconnect()
+      }
+      this.scanConnected = Boolean(scanner?.connected)
+      if (!["complete", "review"].includes(this.scanStatus)) {
+        this.scanStatus = "idle"
+        this.scanMessage = ""
+        this.scanProgress = null
+        this.scanProgressText = ""
+        this.scanProgressPercent = null
+        this.scanErrorContext = ""
+        this.scanFailure = null
+      }
+      return true
     },
     resetFilters() {
       this.search = ""
@@ -1493,16 +1518,10 @@ export const useInventoryStore = defineStore("inventory", {
       this.scanProgressText = "新版 Helper 已启动，正在确认更新..."
       this.scanMessage = this.scanProgressText
       try {
-        const diagnostics = await activeScanner.getDiagnostics()
-        const diagnosticVersion = String(diagnostics?.helperVersion ?? "")
-        const diagnosticProtocol = Number(diagnostics?.protocolVersion ?? 0)
-        if (!helperVersionAtLeast(diagnosticVersion) || diagnosticProtocol < 4) {
-          throw new Error(`新版 Helper 自检返回异常版本 ${diagnosticVersion || "unknown"} / 协议 ${diagnosticProtocol || "unknown"}。`)
-        }
-        const result = await activeScanner.confirmHelperUpdate(String(helperUpdate.transactionId))
-        if (!result?.committed || result?.transactionId !== helperUpdate.transactionId) {
-          throw new Error("Helper 更新事务未被确认。")
-        }
+        await confirmPendingHelperUpdateOnBridge(activeScanner, hello, {
+          minVersion: REQUIRED_HELPER_VERSION,
+          minProtocolVersion: 4,
+        })
         this.scanProgressText = "Helper 更新已确认，正在准备 OCR 扫描器..."
         this.scanMessage = this.scanProgressText
         return true
@@ -1667,6 +1686,7 @@ export const useInventoryStore = defineStore("inventory", {
     },
     async openScannerPanel() {
       this.loadScanPreferences()
+      void loadHelperManifest()
       if (this.scanStatus === "review" || scanner?.scanning || (this.scanConnected && this.scanStatus === "ready")) {
         return
       }
@@ -1675,14 +1695,15 @@ export const useInventoryStore = defineStore("inventory", {
     closeScannerPanel() {
       this.stopScannerPolling()
       const preserveReview = this.scanStatus === "review"
-      if (scanner && !scanner.scanning && !isPacketCaptureActiveForBridge(scanner)) {
+      const preserveHelperUpgrade = this.scanHelperUpdating || isHelperUpdateActiveForBridge(scanner)
+      if (scanner && !scanner.scanning && !isPacketCaptureActiveForBridge(scanner) && !preserveHelperUpgrade) {
         this.cancelScannerPreparation()
         this.scanRequiresElevation = false
         scanner.disconnect()
         scanner = null
         this.scanConnected = false
       }
-      if (preserveReview) return
+      if (preserveReview || preserveHelperUpgrade) return
       if (this.scanStatus !== "complete" && this.scanStatus !== "scanning") {
         this.scanStatus = "idle"
         this.scanMessage = ""

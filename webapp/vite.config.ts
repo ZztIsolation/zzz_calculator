@@ -9,13 +9,15 @@ import {
   assertBrowserCompatibilityOutputDirectory,
   assertBrowserCompatibilitySources,
 } from "../scripts/browser-compatibility-guard.js"
-import { validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
+import { compareReleaseVersions, validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, "..")
 const coreDir = path.join(rootDir, "core")
+const configDir = path.join(rootDir, "config")
 const runtimeDir = path.join(__dirname, "src", "runtime")
 const pagesDir = path.join(rootDir, "dist", "pages")
+const scannerManifestMeta = JSON.parse(readFileSync(path.join(configDir, "scanner-manifest.json"), "utf8"))
 
 function browserCompatibilityPlugin() {
   return {
@@ -38,20 +40,40 @@ function scannerManifestPlugin() {
     closeBundle() {
       const targetDir = path.join(pagesDir, "downloads", "zzz-scanner")
       mkdirSync(targetDir, { recursive: true })
-      const helperManifest = JSON.parse(readFileSync(path.join(rootDir, "config", "helper-manifest.json"), "utf8"))
-      const captureManifest = JSON.parse(readFileSync(path.join(rootDir, "config", "capture-manifest.json"), "utf8"))
+      const scannerManifest = JSON.parse(readFileSync(path.join(configDir, "scanner-manifest.json"), "utf8"))
+      const helperManifest = JSON.parse(readFileSync(path.join(configDir, "helper-manifest.json"), "utf8"))
+      const captureManifest = JSON.parse(readFileSync(path.join(configDir, "capture-manifest.json"), "utf8"))
+      if (helperManifest.schemaVersion !== 1) {
+        throw new Error("Helper manifest must use schema 1.")
+      }
+      if (compareReleaseVersions(
+        helperManifest.version,
+        scannerManifest.launcherMinVersion,
+        "Helper manifest version",
+        "Scanner launcherMinVersion",
+      ) < 0) {
+        throw new Error(
+          `Helper ${helperManifest.version} does not satisfy Scanner launcherMinVersion ${scannerManifest.launcherMinVersion}.`,
+        )
+      }
       validateCaptureManifest(captureManifest, { helperManifest })
-      copyFileSync(path.join(rootDir, "config", "scanner-manifest.json"), path.join(targetDir, "manifest.json"))
-      copyFileSync(path.join(rootDir, "config", "capture-manifest.json"), path.join(targetDir, "capture-manifest.json"))
+      copyFileSync(path.join(configDir, "scanner-manifest.json"), path.join(targetDir, "manifest.json"))
+      copyFileSync(path.join(configDir, "helper-manifest.json"), path.join(targetDir, "helper-manifest.json"))
+      copyFileSync(path.join(configDir, "capture-manifest.json"), path.join(targetDir, "capture-manifest.json"))
     },
   }
 }
 
 export default defineConfig({
+  define: {
+    __ZZZ_SCANNER_LAUNCHER_MIN_VERSION__: JSON.stringify(String(scannerManifestMeta.launcherMinVersion ?? "")),
+    __ZZZ_SCANNER_VERSION__: JSON.stringify(String(scannerManifestMeta.scannerVersion ?? "")),
+  },
   plugins: [browserCompatibilityPlugin(), vue(), scannerManifestPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
+      "@config": configDir,
       "@core": coreDir,
       "@runtime": runtimeDir,
     },

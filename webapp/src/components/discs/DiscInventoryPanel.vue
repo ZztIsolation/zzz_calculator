@@ -195,25 +195,8 @@ function restrictionLines(disc: any) {
       <p class="scan-empty-subtext">选择一种方式读取游戏数据。</p>
       <div class="empty-dual-cards">
         <article
-          class="empty-mode-card empty-mode-card--recommended"
-          data-testid="empty-card-ocr-scan"
-        >
-          <div class="empty-mode-card-head">
-            <div class="empty-mode-card-title">
-              <Radar :size="20" aria-hidden="true" />
-              <h4>屏幕扫描（OCR）</h4>
-            </div>
-            <NTag type="info" size="small" round>推荐</NTag>
-          </div>
-          <p class="empty-mode-card-desc">打开背包自动翻页识别驱动盘，免重登、云游戏可用，不涉及游戏网络数据。</p>
-          <div class="empty-mode-card-actions">
-            <NButton type="primary" @click="emit('openGameImport', 'ocr')">
-              开始屏幕扫描
-            </NButton>
-          </div>
-        </article>
-        <article
           class="empty-mode-card"
+          :class="{ 'empty-mode-card--recommended': captureRecommended }"
           data-testid="empty-card-packet-capture"
         >
           <div class="empty-mode-card-head">
@@ -221,7 +204,7 @@ function restrictionLines(disc: any) {
               <Radio :size="20" aria-hidden="true" />
               <h4>抓包读取（极速）</h4>
             </div>
-            <NTag v-if="captureRecommended" size="small" round>极速</NTag>
+            <NTag v-if="captureRecommended" type="info" size="small" round>极速</NTag>
             <NTag v-else size="small" round>暂不可用</NTag>
           </div>
           <p class="empty-mode-card-desc">进游戏几秒读完驱动盘、音擎与角色练度；需 Windows 管理员权限，大版本更新后可能短暂适配。</p>
@@ -229,8 +212,26 @@ function restrictionLines(disc: any) {
             {{ captureNotRecommendedReason }}
           </p>
           <div class="empty-mode-card-actions">
-            <NButton @click="emit('openGameImport', 'capture')">
+            <NButton :type="captureRecommended ? 'primary' : 'default'" @click="emit('openGameImport', 'capture')">
               使用抓包读取
+            </NButton>
+          </div>
+        </article>
+        <article
+          class="empty-mode-card"
+          :class="{ 'empty-mode-card--recommended': !captureRecommended }"
+          data-testid="empty-card-ocr-scan"
+        >
+          <div class="empty-mode-card-head">
+            <div class="empty-mode-card-title">
+              <Radar :size="20" aria-hidden="true" />
+              <h4>屏幕扫描（OCR）</h4>
+            </div>
+          </div>
+          <p class="empty-mode-card-desc">打开背包自动翻页识别驱动盘，免重登、云游戏可用，不涉及游戏网络数据。</p>
+          <div class="empty-mode-card-actions">
+            <NButton :type="captureRecommended ? 'default' : 'primary'" @click="emit('openGameImport', 'ocr')">
+              开始屏幕扫描
             </NButton>
           </div>
         </article>

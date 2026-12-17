@@ -1,7 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
+
+const repoRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 
 test.beforeEach(async ({ page }, testInfo) => {
   const recoveryViewport = testInfo.title.startsWith("startup recovery") && testInfo.project.name === "mobile-390"
@@ -575,11 +577,12 @@ test("Helper auto-launch has a coded terminal state after 60 seconds", async ({ 
       return null
     }) as typeof window.open
   })
+  const helperManifest = JSON.parse(await readFile(join(repoRoot, "config", "helper-manifest.json"), "utf8"))
   await page.getByRole("button", { name: "扫描", exact: true }).click()
   await expect(page.getByRole("heading", { name: "未检测到扫描助手", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "下载扫描助手", exact: true }).click()
   await expect.poll(() => page.evaluate(() => (window as any).__openedHelperDownloadUrl)).toBe(
-    "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.3.1/ZZZ-Scanner-Helper.exe",
+    helperManifest.packageUrls[0],
   )
   await expect(page.getByRole("button", { name: "我已运行，重新连接", exact: true })).toBeVisible()
 

@@ -669,6 +669,7 @@ declare module "@runtime/scanner-bridge.js" {
     readonly connected: boolean
     readonly connectionEpoch: number
     readonly scanning: boolean
+    readonly ensuringScanner: boolean
     readonly mode: string
     readonly helperVersion: string
     readonly protocolVersion: number

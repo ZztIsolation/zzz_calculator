@@ -1,8 +1,19 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-16；基准提交：`1f98a4ca4e46635e17601fc629d3428666c6f9b5`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-17；基准提交：`a025ad62de2d38dc3d4e2d58e8719f87defa1406`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-17 — 助手版本单一事实源治理、双模式升级阻塞与误报修复、抓包设为默认首选项
+
+- 问题：前端 [inventory.ts](../webapp/src/stores/inventory.ts) 仍硬编码 `1.3.1` 助手下载地址，与线上已发布的 `helper-manifest.json`（`1.4.0`）脱节导致新老用户手动下载均落回旧版；双模式弹窗此前默认进 OCR 页签，连上 `1.3.1` 后自动触发 `ensure_scanner` 占满 Helper 单线程会话循环，切去抓包点一键升级会卡死在 `10%`，且 `update_helper` 进度转发给 OCR Store 会将 `scanStatus` 置为 `"downloading"` 误报「屏幕扫描（OCR）正在进行中」；设置页升级重启后未调用 `confirmHelperUpdate` 会在 90 秒后触发助手自动回滚，弹窗关闭也未保护升级中连接；`vite.config.ts` 构建漏复制 `helper-manifest.json`，生产发布/回滚工作流校验漏掉 `capture-manifest.json`，仓库完整性测试与 README 也未与清单版本联动。
+- 变化：
+  - **统一版本事实源与升级事务确认（[helper-manifest.ts](../webapp/src/runtime/helper-manifest.ts)、[helper-update-session.ts](../webapp/src/runtime/helper-update-session.ts)、[vite.config.ts](../webapp/vite.config.ts)、[vitest.config.ts](../webapp/vitest.config.ts)）**：前端助手发布版本、下载地址与最低兼容版本统一由 `config/helper-manifest.json`、`config/capture-manifest.json` 与 `config/scanner-manifest.json` 注入构建基线，并在弹窗与设置页打开时动态刷新 `/downloads/zzz-scanner/helper-manifest.json`（拦截非法源与陈旧版本倒退）；`vite.config.ts` 补齐三份清单（`manifest.json`、`helper-manifest.json`、`capture-manifest.json`）共同校验与输出；抽离 `confirmPendingHelperUpdateOnBridge` / `startHelperRestartReconnect` 供抓包、OCR 与设置页共用，补齐重启自检与事务提交，并在设置页识别旧版 `1.3.1` 主动提示升级。
+  - **修复升级阻塞、误报与关窗断链（[scanner-bridge.js](../webapp/src/runtime/scanner-bridge.js)、[game-import-coordination.ts](../webapp/src/runtime/game-import-coordination.ts)、[inventory.ts](../webapp/src/stores/inventory.ts)、[packet-capture.ts](../webapp/src/stores/packet-capture.ts)、[GameImportModal.vue](../webapp/src/components/GameImportModal.vue)、[SettingsView.vue](../webapp/src/views/SettingsView.vue)）**：拆分 OCR 真实扫描（`isOcrScanRunning`）与 OCR 准备态（`isOcrPreparing`），隔离 `upgradeHelperForCapture` 进度回调不再污染 `inventoryStore.scanStatus`；发起抓包升级时若存在在途 `ensure_scanner` 先取消准备并重连干净 WebSocket 会话避免单线程阻塞；将助手升级中状态纳入连接生命周期保护，关闭弹窗不再掐断升级连接。
+  - **抓包设为默认并移除 OCR「推荐」标签（[GameImportModal.vue](../webapp/src/components/GameImportModal.vue)、[DiscInventoryPanel.vue](../webapp/src/components/discs/DiscInventoryPanel.vue)、[packet-capture.ts](../webapp/src/stores/packet-capture.ts)）**：双模式弹窗与空仓库引导卡片将「抓包读取（极速）」调整为左首位及默认打开项，移除「屏幕扫描（OCR）」的「推荐」徽章并在抓包不可用时自动提升 OCR 按钮为主操作；同步更新键盘 `Home`/`End` 导航、文档与 README。
+  - **门禁与测试补齐（[repository-integrity.test.js](../tests/repository-integrity.test.js)、[deploy-production.yml](../.github/workflows/deploy-production.yml)、[rollback-production.yml](../.github/workflows/rollback-production.yml)、[helper-manifest.test.ts](../webapp/src/runtime/helper-manifest.test.ts)、[helper-upgrade.e2e.ts](../webapp/e2e/helper-upgrade.e2e.ts)）**：新增前端禁止硬编码助手下载链接、三清单构建输出、生产/回滚工作流三清单防篡改及 README 助手版本一致性守卫，并补齐清单刷新、升级去阻塞、事务确认与默认抓包升级端到端回归。
+- 关键边界：生产主机侧控制面脚本 [zzz-calculator-deploy](../deploy/production/zzz-calculator-deploy) 需经独立主机 bootstrap 评审升级，本次仅更新 GitHub Actions 公开验证流程而不擅自改动控制面脚本；上游 `ZZZ-Scanner.Next` 仓库已在独立分支 `fix/sync-frozen-helper-1.4.0` 同步 `1.4.0` 冻结发版元数据，尚未推送或合入远端。
+- 验证：本仓分支 `fix/helper-versioning-and-capture-default` 本地通过 `test:repository-integrity`、`scripts/validate-deployment-config.js`、`test:deployment-workflows`、`test:deployment-timeouts`、`test:scanner-bridge`、`test:browser-compatibility`、`test:server-production`、`build:webapp`（核验三份清单均输出）、`test:webapp`（101 文件 / 1,333 用例）与 5 个 Playwright E2E 套件（85 通过 / 30 按视口跳过 / 0 失败）；均为本地分支验证，尚未合入 `main` 或部署生产。
 
 ## 2026-12-16 — 全站 v3.1 界面与交互一致性升级、工作台三栏与四步弹窗重构、怪物 1 位小数防御与巨石组件拆解
 

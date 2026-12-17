@@ -44,6 +44,9 @@ test("Helper 1.1.x is offered a takeover upgrade without receiving scanner comma
 
   await page.goto("/discs")
   await page.getByRole("button", { name: /^扫描(\s*\/\s*读取)?$/ }).click()
+  const ocrTab = page.getByTestId("tab-ocr-scan")
+  await expect(ocrTab).toBeVisible()
+  await ocrTab.click()
 
   await expect(page.getByText("扫描助手版本过低")).toBeVisible()
   await expect(page.getByText("Helper 1.1.0 需要更新到 1.3.1。下载后运行安装器，它会自动接管当前旧 Helper。")).toBeVisible()
@@ -146,6 +149,9 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
 
   await page.goto("/discs")
   await page.getByRole("button", { name: /^扫描(\s*\/\s*读取)?$/ }).click()
+  const ocrTab = page.getByTestId("tab-ocr-scan")
+  await expect(ocrTab).toBeVisible()
+  await ocrTab.click()
 
   await expect(page.getByRole("button", { name: "开始扫描", exact: true })).toBeVisible({ timeout: 15_000 })
   expect(commands.filter(command => command === "update_helper")).toHaveLength(1)
@@ -154,4 +160,109 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
   expect(commands.filter(command => command === "ensure_scanner")).toHaveLength(1)
   expect(commands.indexOf("update_helper")).toBeLessThan(commands.indexOf("ensure_scanner"))
   expect(commands.indexOf("confirm_helper_update")).toBeLessThan(commands.indexOf("ensure_scanner"))
+})
+
+test("Default capture tab upgrades Helper 1.3.1 to 1.4.0 cleanly without false OCR mutex alert", async ({ page }) => {
+  const commands: string[] = []
+  let upgraded = false
+  let confirmed = false
+
+  await page.route("http://127.0.0.1:22355/**", async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname === "/token") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ token: upgraded ? "token-140" : "token-131" }),
+      })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        service: "zzz-scanner-helper",
+        version: upgraded ? "1.4.0" : "1.3.1",
+        protocolVersion: upgraded ? 5 : 4,
+        capabilities: upgraded ? ["ocr-scan", "packet-capture"] : [],
+        scanner: { installed: true, version: "1.0.53" },
+        helperUpdate: upgraded && !confirmed
+          ? { state: "pending_confirmation", transactionId: "tx-e2e-140", previousVersion: "1.3.1" }
+          : null,
+      }),
+    })
+  })
+
+  await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
+    const isUpgradedSession = upgraded
+    socket.onMessage(message => {
+      const envelope = JSON.parse(String(message))
+      const command = String(envelope.cmd ?? envelope.command ?? "")
+      commands.push(command)
+      if (command === "update_helper") {
+        const requestId = String(envelope.data?.requestId ?? "")
+        socket.send(JSON.stringify({
+          cmd: "helper_update_progress",
+          data: { requestId, stage: "download", percent: 50, message: "正在下载扫描助手更新..." },
+        }))
+        upgraded = true
+        socket.send(JSON.stringify({
+          cmd: "helper_update_result",
+          data: { requestId, updateAvailable: true, restarting: true, availableVersion: "1.4.0" },
+        }))
+      } else if (command === "get_diagnostics") {
+        socket.send(JSON.stringify({
+          cmd: "helper_diagnostics",
+          data: { requestId: envelope.data?.requestId, helperVersion: "1.4.0", protocolVersion: 5 },
+        }))
+      } else if (command === "confirm_helper_update") {
+        confirmed = true
+        socket.send(JSON.stringify({
+          cmd: "helper_update_commit_result",
+          data: {
+            requestId: envelope.data?.requestId,
+            transactionId: envelope.data?.transactionId,
+            committed: true,
+            previousVersion: "1.3.1",
+          },
+        }))
+      } else if (command === "get_capture_status") {
+        socket.send(JSON.stringify({
+          cmd: "capture_status_result",
+          data: { requestId: envelope.data?.requestId, capture: { supported: true, manifestStatus: "ready" } },
+        }))
+      }
+    })
+    setTimeout(() => {
+      socket.send(JSON.stringify({
+        cmd: "hello",
+        data: {
+          service: "zzz-scanner-helper",
+          version: isUpgradedSession ? "1.4.0" : "1.3.1",
+          protocolVersion: isUpgradedSession ? 5 : 4,
+          capabilities: isUpgradedSession ? ["ocr-scan", "packet-capture"] : [],
+          helperUpdate: isUpgradedSession && !confirmed
+            ? { state: "pending_confirmation", transactionId: "tx-e2e-140", previousVersion: "1.3.1" }
+            : null,
+        },
+      }))
+    }, 0)
+  })
+
+  await page.goto("/discs")
+  await page.getByTestId("open-game-import-btn").click()
+
+  await expect(page.getByTestId("tab-packet-capture")).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByTestId("tab-ocr-scan")).not.toContainText("推荐")
+  await expect(page.getByTestId("capture-helper-upgrade-card")).toBeVisible()
+  await expect(page.getByTestId("capture-ocr-mutex-alert")).toHaveCount(0)
+
+  await page.getByTestId("capture-upgrade-helper-btn").click()
+
+  await expect(page.getByTestId("capture-ocr-mutex-alert")).toHaveCount(0)
+  await expect(page.getByTestId("capture-start-button")).toBeVisible({ timeout: 15_000 })
+  expect(commands).not.toContain("ensure_scanner")
+  expect(commands).toContain("update_helper")
+  expect(commands).toContain("get_diagnostics")
+  expect(commands).toContain("confirm_helper_update")
 })

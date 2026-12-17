@@ -18,10 +18,10 @@ import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
 import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
 import { useAccountStore } from "@/stores/account"
 import { useInventoryStore } from "@/stores/inventory"
+import { loadHelperManifest } from "@runtime/helper-manifest"
 import {
   CAPTURE_ENGINE_TIMEOUT_MS,
   PACKET_CAPTURE_ACTIVE_OWNER_STORAGE_KEY,
-  PACKET_CAPTURE_REQUIRED_HELPER_VERSION,
   usePacketCaptureStore,
   type PacketCaptureOverwriteMode,
   type PacketCaptureScope,
@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
   initialTab?: GameImportTab
   initialScope?: PacketCaptureScope
 }>(), {
-  initialTab: "ocr",
+  initialTab: "capture",
   initialScope: undefined,
 })
 
@@ -206,11 +206,12 @@ const helperStatusSummary = computed(() => {
     return { tone: "info" as const, text: "正在连接本机助手…" }
   }
   if (captureStore.connected || inventoryStore.scanConnected) {
-    const version = captureStore.helperVersion || inventoryStore.scanHelperVersion || "未知版本"
+    const version = captureStore.helperVersion || inventoryStore.scanHelperVersion
     if (captureStore.supportsPacketCapture) {
       return { tone: "success" as const, text: "助手已连接" }
     }
-    return { tone: "warning" as const, text: `已连接旧版助手 v${version}，升级到 v${PACKET_CAPTURE_REQUIRED_HELPER_VERSION} 即可使用抓包` }
+    const versionLabel = version ? `v${version}` : "旧版"
+    return { tone: "warning" as const, text: `已连接旧版助手 ${versionLabel}，升级到 v${captureStore.targetHelperVersion} 即可使用抓包` }
   }
   return { tone: "muted" as const, text: "未检测到本机助手" }
 })
@@ -288,6 +289,7 @@ watch(() => props.show, async (visible, wasVisible) => {
     captureStore.resetCompletedOrFailedState()
     captureStore.syncExternalTabClaim()
     syncTabForOpen()
+    void loadHelperManifest()
     void captureStore.loadCaptureManifest()
     await accountStore.load().catch(() => {})
     if (!props.show || gen !== modalOpenGeneration) return
@@ -302,12 +304,14 @@ watch(() => props.show, async (visible, wasVisible) => {
       captureStore.syncFromBridge()
     }
   } else if (wasVisible) {
-    if (captureStore.isListening) {
+    if (captureStore.helperUpdating) {
+      message.info("助手正在后台升级，可点击「扫描 / 读取」随时查看进度")
+    } else if (captureStore.isListening) {
       message.info("抓包监听仍在后台运行，可点击「扫描 / 读取」随时查看进度")
     } else if (["scanning", "stopping"].includes(inventoryStore.scanStatus)) {
       message.warning("屏幕扫描仍在后台运行，可点击「扫描 / 读取」回来查看进度")
     }
-    if (!captureStore.isActive) {
+    if (!captureStore.isActive && !captureStore.helperUpdating && !inventoryStore.scanHelperUpdating) {
       inventoryStore.closeScannerPanel()
       captureStore.syncFromBridge()
     }
@@ -334,13 +338,13 @@ async function selectTab(nextTab: GameImportTab, focusTab = false) {
 function handleTabKeydown(event: KeyboardEvent) {
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault()
-    void selectTab(activeTab.value === "ocr" ? "capture" : "ocr", true)
+    void selectTab(activeTab.value === "capture" ? "ocr" : "capture", true)
   } else if (event.key === "Home") {
     event.preventDefault()
-    void selectTab("ocr", true)
+    void selectTab("capture", true)
   } else if (event.key === "End") {
     event.preventDefault()
-    void selectTab("capture", true)
+    void selectTab("ocr", true)
   }
 }
 
@@ -505,7 +509,7 @@ async function handleRecaptureFromPreview() {
               data-testid="helper-inline-upgrade-btn"
               @click="captureStore.upgradeHelperForCapture()"
             >
-              升级到 v{{ PACKET_CAPTURE_REQUIRED_HELPER_VERSION }}
+              升级到 v{{ captureStore.targetHelperVersion }}
             </NButton>
           </template>
           <template v-else-if="!captureStore.connected && !inventoryStore.scanConnected">
@@ -521,26 +525,8 @@ async function handleRecaptureFromPreview() {
         </div>
       </div>
 
-      <!-- 顶部双模式分段切换（默认左 OCR 推荐，右抓包极速） -->
+      <!-- 顶部双模式分段切换（默认左抓包极速，右屏幕扫描 OCR） -->
       <div class="game-import-tabs" role="tablist" aria-label="游戏数据读取模式" @keydown="handleTabKeydown">
-        <button
-          id="game-import-tab-ocr"
-          ref="ocrTabButton"
-          type="button"
-          role="tab"
-          class="game-import-tab"
-          :class="{ active: activeTab === 'ocr' }"
-          :aria-selected="activeTab === 'ocr'"
-          aria-controls="game-import-panel-ocr"
-          :tabindex="activeTab === 'ocr' ? 0 : -1"
-          data-testid="tab-ocr-scan"
-          @click="selectTab('ocr')"
-        >
-          <Radar :size="16" aria-hidden="true" />
-          <span>屏幕扫描 (OCR)</span>
-          <span v-if="inventoryStore.scanIsActive" class="tab-live-badge">扫描中</span>
-          <span v-else class="tab-pill">推荐</span>
-        </button>
         <button
           id="game-import-tab-capture"
           ref="captureTabButton"
@@ -557,7 +543,24 @@ async function handleRecaptureFromPreview() {
           <Radio :size="16" aria-hidden="true" />
           <span>抓包读取</span>
           <span v-if="captureStore.backgroundBadgeText" class="tab-live-badge">{{ captureStore.backgroundBadgeText }}</span>
-          <span v-else-if="captureStore.captureRecommended" class="tab-pill tab-pill--subtle">极速</span>
+          <span v-else-if="captureStore.captureRecommended" class="tab-pill">极速</span>
+        </button>
+        <button
+          id="game-import-tab-ocr"
+          ref="ocrTabButton"
+          type="button"
+          role="tab"
+          class="game-import-tab"
+          :class="{ active: activeTab === 'ocr' }"
+          :aria-selected="activeTab === 'ocr'"
+          aria-controls="game-import-panel-ocr"
+          :tabindex="activeTab === 'ocr' ? 0 : -1"
+          data-testid="tab-ocr-scan"
+          @click="selectTab('ocr')"
+        >
+          <Radar :size="16" aria-hidden="true" />
+          <span>屏幕扫描 (OCR)</span>
+          <span v-if="inventoryStore.scanIsActive" class="tab-live-badge">扫描中</span>
         </button>
       </div>
 
@@ -598,9 +601,9 @@ async function handleRecaptureFromPreview() {
           </div>
         </NAlert>
 
-        <!-- OCR 扫描活跃互斥提示 -->
+        <!-- OCR 扫描活跃互斥提示（助手自升级期间不误报） -->
         <NAlert
-          v-if="captureStore.isOcrScanBusy"
+          v-if="captureStore.isOcrScanRunning"
           type="warning"
           title="屏幕扫描（OCR）正在进行中"
           data-testid="capture-ocr-mutex-alert"
@@ -610,12 +613,23 @@ async function handleRecaptureFromPreview() {
             <NButton size="small" @click="selectTab('ocr', true)">查看扫描进度</NButton>
           </div>
         </NAlert>
+        <NAlert
+          v-else-if="captureStore.isOcrPreparing && !captureStore.helperUpgradeRequired && !captureStore.helperUpdating"
+          type="info"
+          title="OCR 扫描器正在准备中"
+          data-testid="capture-ocr-mutex-alert"
+        >
+          <p class="panel-alert-copy">请等待 OCR 准备完成，或切换到屏幕扫描页查看进度后再启动抓包。</p>
+          <div class="panel-alert-actions">
+            <NButton size="small" @click="selectTab('ocr', true)">查看准备进度</NButton>
+          </div>
+        </NAlert>
 
-        <!-- 1.3.1 老 Helper 内联一键升级 -->
+        <!-- 旧版 Helper 内联一键升级 -->
         <div v-if="captureStore.helperUpgradeRequired" class="capture-card" data-testid="capture-helper-upgrade-card">
-          <h3 class="capture-card-title">升级助手到 v{{ PACKET_CAPTURE_REQUIRED_HELPER_VERSION }} 后即可使用抓包</h3>
+          <h3 class="capture-card-title">升级助手到 v{{ captureStore.targetHelperVersion }} 后即可使用抓包</h3>
           <p class="capture-card-copy">
-            当前助手为 v{{ captureStore.helperVersion || "1.3.1" }}，可以正常使用屏幕扫描；升级后即可解锁极速抓包读取。
+            当前助手为 {{ captureStore.helperVersion ? `v${captureStore.helperVersion}` : "旧版" }}，可以正常使用屏幕扫描；升级后即可解锁极速抓包读取。
           </p>
           <div v-if="captureStore.helperUpdating" class="capture-progress-block">
             <NProgress type="line" :percentage="captureStore.helperUpdatePercent" />
@@ -629,7 +643,7 @@ async function handleRecaptureFromPreview() {
               data-testid="capture-upgrade-helper-btn"
               @click="captureStore.upgradeHelperForCapture()"
             >
-              一键升级到 {{ PACKET_CAPTURE_REQUIRED_HELPER_VERSION }}
+              一键升级到 {{ captureStore.targetHelperVersion }}
             </NButton>
             <NButton secondary @click="openHelperDownload">手动下载安装器</NButton>
             <NButton quaternary data-testid="upgrade-fallback-ocr-btn" @click="selectTab('ocr', true)">

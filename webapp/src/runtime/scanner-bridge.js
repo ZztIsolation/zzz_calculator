@@ -126,6 +126,10 @@ export class ScannerBridge {
         return this._scanning
     }
 
+    get ensuringScanner() {
+        return Boolean(this._ensureResolver || this._ensureQueue.length > 0)
+    }
+
     get mode() {
         return this._mode
     }
@@ -381,7 +385,7 @@ export class ScannerBridge {
 
     _requirePacketCapture() {
         if (!this.supportsPacketCapture) {
-            throw Object.assign(new Error("当前扫描助手不支持抓包读取，请先升级到 1.4.0 或更高版本。"), {
+            throw Object.assign(new Error("当前扫描助手不支持抓包读取，请先升级到支持抓包的最新版扫描助手。"), {
                 code: "capture_unsupported",
                 phase: "helper",
             })
