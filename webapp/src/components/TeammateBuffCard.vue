@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue"
 import { NCheckbox, NInputNumber, NRadioButton, NRadioGroup } from "naive-ui"
 import ExpandToggle from "@/components/ExpandToggle.vue"
+import SkillTargetText from "@/components/workbench/buffs/SkillTargetText.vue"
 import type { BuffApplicabilitySummary, RuleApplicability } from "@/utils/buffApplicability"
 import { buffEffectSummary } from "@/utils/buffEffectSummary"
 import {
@@ -160,7 +161,7 @@ ${description}`">{{ effectSummary }}</span>
         :class="{ 'is-rule-inapplicable': row.applicability && !row.applicability.appliesToAgent }"
       >
         <span class="buff-effect-row-copy">
-          <span>{{ displayRuleText(row) }}</span>
+          <SkillTargetText :text="displayRuleText(row)" />
           <span
             v-if="row.applicability"
             class="buff-rule-scope-tag"

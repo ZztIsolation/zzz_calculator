@@ -1762,17 +1762,21 @@
         "corePassive": {
           "scope": "inCombat",
           "name": {
-            "zhCN": "核心被动"
+            "zhCN": "核心被动：术法宗师"
           },
           "description": {
-            "zhCN": "施展「普通攻击：玄墨极阵」、「普通攻击：青溟震击」、「强化特殊技」、「支援突击」、「连携技」、「终结技」造成的伤害提升60%。"
+            "zhCN": "核心被动：术法宗师\n仪玄会额外根据自身最大生命值提高贯穿力，每1点最大生命值将提高0.1点贯穿力；仪玄发动招式造成的玄墨伤害均为贯穿伤害，无视敌人防御，使用贯穿力作为招式伤害倍率；\n施展[普通攻击：玄墨极阵]、[普通攻击：青溟震击]、[强化特殊技]、[支援突击]、[连携技]、[终结技]造成的伤害提升30%/35%/40%/45%/50%/55%/60%。"
           },
           "effects": [
             {
               "id": "effect-1",
               "type": "fixed",
               "stat": "dmgBonus",
-              "value": 60,
+              "value": 30,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "selectedSkillDmgBonusPct"
+              },
               "mode": "flat",
               "target": {
                 "kind": "skill",
@@ -1795,7 +1799,29 @@
                     "kind": "specific",
                     "agentSkillId": "yixuan",
                     "categoryId": "special",
-                    "skillType": "special"
+                    "skillType": "special",
+                    "moveId": "ink_trace_transform"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "yixuan",
+                    "categoryId": "special",
+                    "skillType": "special",
+                    "moveId": "cloud_condensing_art"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "yixuan",
+                    "categoryId": "special",
+                    "skillType": "special",
+                    "moveId": "ink_ember_shadow_dispel"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "yixuan",
+                    "categoryId": "special",
+                    "skillType": "special",
+                    "moveId": "thousand_talismans_break"
                   },
                   {
                     "kind": "specific",
@@ -1831,7 +1857,7 @@
         "additionalAbility": {
           "scope": "inCombat",
           "name": {
-            "zhCN": "额外能力"
+            "zhCN": "额外能力：玄墨暗涌"
           },
           "description": {
             "zhCN": "队伍中存在「击破」角色或「支援」角色或「防护」角色时触发：队友释放「终结技」时，仪玄持续回复2点「闪能」，持续10秒；仪玄被「极限支援」换下场时，自动追加一道落雷，造成仪玄225%贯穿力的玄墨伤害，并回复5点「闪能」；「强化特殊技：凝云术」与「强化特殊技：墨烬影消」命中失衡状态下的敌人时，造成的伤害提升30%；发动「终结技」后，仪玄进入「凝神」状态，「凝神」状态下，仪玄的暴击伤害提升40%，持续15秒。"
@@ -1883,6 +1909,9 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "eventStunned": true
               }
             }
           ],
@@ -1944,7 +1973,29 @@
                       "kind": "specific",
                       "agentSkillId": "yixuan",
                       "categoryId": "special",
-                      "skillType": "special"
+                      "skillType": "special",
+                      "moveId": "ink_trace_transform"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yixuan",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "cloud_condensing_art"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yixuan",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ink_ember_shadow_dispel"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yixuan",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "thousand_talismans_break"
                     },
                     {
                       "kind": "specific",
@@ -2490,14 +2541,30 @@
         ]
       },
       "sources": [
-        "https://baike.mihoyo.com/zzz/wiki/content/1299/detail"
+        "https://baike.mihoyo.com/zzz/wiki/content/1299/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1299&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1371.json",
+        "https://raw.githubusercontent.com/EnkaNetwork/API-docs/20f2a252183db70a06bcd4efe80e3ec1e4a45492/store/zzz/avatars.json"
       ],
       "verification": {
         "level60HpAtkDef": "source-checked",
         "panelDefaults": "source-checked-biligame-wiki-2026-06-03",
         "attribute": "Biligame stores 属性=以太 and 属性名称=玄墨; shown as xuanmo and settled as ether for damage bonus and resistance buckets",
         "combatBuffs": "source-checked-mihoyo-baike-2026-07-09; additional ability stunned-target extra-special damage is modeled as skill-targeted damage bonus, and falling thunder is available as an optional sheer skill event",
-        "cinemaBuffs": "source-checked-mihoyo-baike-2026-07-09; M2 resistance ignore is skill-targeted to EX special and ultimate events, M4 uses the 2-stack maximum, and M1/M2/M6 resource or extra-action effects remain descriptive"
+        "cinemaBuffs": "source-checked-mihoyo-baike-2026-07-09; M2 resistance ignore is skill-targeted to EX special and ultimate events, M4 uses the 2-stack maximum, and M1/M2/M6 resource or extra-action effects remain descriptive",
+        "officialEntryPageId": "1299",
+        "officialEntryVersion": "1793886112",
+        "officialEntrySha256": "6d2c2a4db637fa515aee9eb4a6558a365644d52e2e8618d9f5980ac09230bed7",
+        "sourceVersion": "3.4",
+        "sourceId": 1371,
+        "level60Stats": "官方百科 1299（修订 1793886112）、Nanoka 3.4（1371）与 Enka 1371 三源一致：60 级未计核心白值 HP 7953 / ATK 872 / DEF 441 / 冲击 93 / 精通 90 / 掌控 92 / 暴击 5% / 暴伤 50%；核心 A/C/E 各 +4.8% 暴击率、B/D/F 各 +140 基础生命，满核心 F 基础生命 8373 / 暴击 19.4%。显示为 xuanmo 并按 ether 结算，闪能自动回复 32001=200（2.0/s）沿用命破兼容正值 energyRegen=120 占位。",
+        "acquiredAt": "2026-12-17",
+        "unsupportedMechanics": [
+          "独立玄墨异常积蓄槽触发回10闪能（10秒冷却）、进战回满闪能、极限闪避回5闪能与队友终结技持续回闪能",
+          "每消耗1闪能积累0.667点[术法值]（上限120点）释放符法千重及获得[玄墨值]释放玄墨极阵的资源循环",
+          "终结技释放时平均分配全队角色生命值百分比",
+          "影画1进战立即获得120术法值、影画2青溟云影延长3秒失衡持续时间及影画6[调息]30秒冷却"
+        ]
       },
       "importantSubStats": [
         "hpPct",
@@ -2505,9 +2572,392 @@
         "critDmg"
       ],
       "importantPanelStats": [
+        "hp",
         "sheerForce",
         "critRate",
         "critDmg"
+      ],
+      "hidden": false,
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "清灵道心"
+          },
+          "description": {
+            "zhCN": "进入战场时，暴击率提升10%，立即获得120点[术法值]，在勘域模式中此效果180秒内最多触发一次；队伍中任意角色命中敌人时，仪玄会自动追加一道落雷，造成等同于仪玄50%贯穿力的伤害并额外回复5点闪能，6秒内最多追加一次落雷。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "消灾渡厄"
+          },
+          "description": {
+            "zhCN": "[终结技]或[强化特殊技]造成伤害时，无视目标15%以太伤害抗性；发动[终结技：青溟云影]时，使所有处于失衡状态的敌人失衡持续时间提升3秒；发动[终结技：符法千重]时获得1层[聚墨]，可消耗[聚墨]发动[强化特殊技：符法千重-破]，最多造成等同于1200%贯穿力的伤害。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "阴阳相生"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "术道归一"
+          },
+          "description": {
+            "zhCN": "发动[终结技]时，获得一层[静心]效果，最多拥有2层；每有一层[静心]效果，下一次[强化特殊技：凝云术]和[强化特殊技：墨烬影消]造成的伤害提升30%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "静观流云"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "动静相宜"
+          },
+          "description": {
+            "zhCN": "发动[终结技：青溟云影]后获得1层[调息]（30秒冷却），可无视[术法值]发动一次[终结技：符法千重]；[凝神]状态下，仪玄的贯穿伤害提高20%。"
+          },
+          "modeled": true
+        }
+      ],
+      "skillGroups": [
+        {
+          "id": "condensing_orb_combo",
+          "name": {
+            "zhCN": "搓球完整一套：凝云术＋墨烬影消"
+          },
+          "description": {
+            "zhCN": "蓄力引导能量汇聚（强化特殊技：凝云术）接二段能量球出现与收缩（强化特殊技：墨烬影消）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_yx_condense",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "cloud_condensing_art",
+                "rowId": "charged_total_damage"
+              }
+            },
+            {
+              "id": "g_yx_orb",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_ember_shadow_dispel",
+                "rowId": "orb_total_damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ink_trace_full_chain",
+          "name": {
+            "zhCN": "墨痕化形完整派生：上挑＋蓄力追加＋霄云迅击-破＋青溟震击-破"
+          },
+          "description": {
+            "zhCN": "强化特殊技：墨痕化形蓄力至闪光或完美格挡后的完整四段派生序列。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_yx_ink1",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_trace_transform",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_yx_ink2",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_trace_transform",
+                "rowId": "charged_follow_up"
+              }
+            },
+            {
+              "id": "g_yx_ink3",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_trace_transform",
+                "rowId": "xiaoyun_swift_break_total"
+              }
+            },
+            {
+              "id": "g_yx_ink4",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_trace_transform",
+                "rowId": "qingming_shock_break_total"
+              }
+            }
+          ]
+        },
+        {
+          "id": "xuanmo_formation_combo",
+          "name": {
+            "zhCN": "聚气回能阵法：玄墨极阵＋青溟震击"
+          },
+          "description": {
+            "zhCN": "消耗玄墨值长按闪避开启玄墨极阵＋青溟震击（持续回复40闪能）；3.4成熟轴置于失衡外循环回能与打失衡，缺闪能妥协轴可按需加入。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yx_fmt_array",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "basic",
+                "moveId": "xuanmo_formation",
+                "rowId": "total_damage"
+              }
+            },
+            {
+              "id": "yx_fmt_shock",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "basic",
+                "moveId": "qingming_shock",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c0_liuyin_triple_ult",
+          "name": {
+            "zhCN": "0影琉音三大失衡内：2青溟云影1符法千重2连携2凝云2墨烬"
+          },
+          "description": {
+            "zhCN": "3.4成熟轴：满闪能入失衡配合术法瞬大与瞬连携，在单轮失衡内打满双连携＋琉音转双喧响大＋1术法大＋双搓球（聚气阵法置于失衡外，不占失衡窗口）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yx_ly0_chain",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "chain",
+                "moveId": "chain_xuanmo_swift_strike",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yx_ly0_cloud_ult",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "chain",
+                "moveId": "ultimate_qingming_cloud_shadow",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yx_ly0_talisman_ult",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "chain",
+                "moveId": "ultimate_thousand_talismans",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yx_ly0_condense",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "cloud_condensing_art",
+                "rowId": "charged_total_damage"
+              }
+            },
+            {
+              "id": "yx_ly0_orb",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_ember_shadow_dispel",
+                "rowId": "orb_total_damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c2_liuyin_triple_ult",
+          "name": {
+            "zhCN": "2影琉音三大失衡内：2青溟云影1符法千重1符法-破2连携2凝云2墨烬"
+          },
+          "description": {
+            "zhCN": "3.4成熟轴：2-5影终结技延长3秒失衡配合瞬大与瞬连携，打满双连携＋三终结技＋1200%符法千重-破＋双搓球（聚气阵法置于失衡外）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yx_ly2_chain",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "chain",
+                "moveId": "chain_xuanmo_swift_strike",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yx_ly2_cloud_ult",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "chain",
+                "moveId": "ultimate_qingming_cloud_shadow",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yx_ly2_talisman_ult",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "chain",
+                "moveId": "ultimate_thousand_talismans",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yx_ly2_talisman_break",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "thousand_talismans_break",
+                "rowId": "row_1783851000658"
+              }
+            },
+            {
+              "id": "yx_ly2_condense",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "cloud_condensing_art",
+                "rowId": "charged_total_damage"
+              }
+            },
+            {
+              "id": "yx_ly2_orb",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yixuan",
+                "categoryId": "special",
+                "moveId": "ink_ember_shadow_dispel",
+                "rowId": "orb_total_damage"
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -19303,6 +19753,3603 @@
         "defaultObjective": "Compact 6-event disorder rotation: 1x normal Shock Disorder (elapsedSeconds=0, conserving Shock ticks + normal Disorder base) + 2x EX Special direct (thrust x2/x6/x10 at C0/C2/C6 + plunge x2) + 1x Ultimate direct + 2x EX Special Polarized Disorder (elapsedSeconds=2, polarizedRatioPct 15%/50%/80% at C0/C2/C6) + 1x Ultimate Polarized Disorder (elapsedSeconds=2, polarizedRatioPct 15%), all stunned=true.",
         "unsupportedMechanics": "Additional Ability +45% Basic Attack electric anomaly buildup efficiency, C1 1s invulnerability, C2 +20% thrust electric anomaly buildup and extra 10 energy per thrust, C6 half energy cost for first 4 extra thrusts, stance-switch timing, and Basic Attack hits 1-2 physical split remain unmodeled/descriptive.",
         "acquiredAt": "2026-12-12"
+      }
+    },
+    {
+      "id": "starlight_billy",
+      "name": {
+        "zhCN": "星徽·比利"
+      },
+      "hidden": false,
+      "rarity": "S",
+      "attribute": "physical",
+      "specialty": "rupture",
+      "attackTypes": [
+        "slash"
+      ],
+      "faction": "狡兔屋",
+      "images": {
+        "portrait": "/assets/agents/starlight_billy.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/05/21/15559334/096a1b3c9321c446263f165b35096697_6834757068364362263.png"
+      },
+      "level60": {
+        "hpBase": 8497,
+        "atkBase": 784,
+        "defBase": 445,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 95,
+        "anomalyProficiency": 89,
+        "anomalyMastery": 90,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "coreSkill": {
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：骑士决心"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "critDmgPct": 45
+            },
+            {
+              "level": 2,
+              "critDmgPct": 53
+            },
+            {
+              "level": 3,
+              "critDmgPct": 60
+            },
+            {
+              "level": 4,
+              "critDmgPct": 68
+            },
+            {
+              "level": 5,
+              "critDmgPct": 75
+            },
+            {
+              "level": 6,
+              "critDmgPct": 83
+            },
+            {
+              "level": 7,
+              "critDmgPct": 90
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1927/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1531.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：骑士决心"
+          },
+          "description": {
+            "zhCN": "核心被动：骑士决心\n星徽·比利会额外根据自身最大生命值提高贯穿力，每1点最大生命值将提高0.1点贯穿力；发动招式造成的物理伤害均为贯穿伤害，无视敌人防御，使用贯穿力作为招式伤害倍率；\n星徽·比利进入战场时即可回复60点闪能，在勘域模式中此效果180秒内最多触发一次；\n生命值大于25%时，可以点按[特殊技]消耗生命值发动[特殊技：动力压制]，且接战状态下，每次发动该招式时，自身暴击伤害提升45%/53%/60%/68%/75%/83%/90%，持续45秒，重复触发刷新持续时间；生命值小于或等于25%时，受到的伤害减少50%；\n星徽·比利攻击命中敌人时，会获得[决意]，回复量根据招式变化，[决意]上限为120点，处于接战状态下，会缓慢回复[决意]；[强化特殊技：孤轮特技]命中时、发动[连携技：骑士漫步]时或触发格挡时，额外回复[决意]；任意方式触发[极限闪避]时，回复3点[决意]，此效果0.5秒内最多触发一次；\n当[决意]大于等于100点时，长按[普通攻击]会消耗100点[决意]发动[普通攻击：最高马力星光]；\n[普通攻击：骑士斗技]命中敌人时，回复少量生命值；通过[极限闪避]发动[闪避反击：决斗之王]命中敌人时，回复生命值；发动[强化特殊技：抓地轮毂]或[强化特殊技：摇曳步伐]时，回复生命值。"
+          },
+          "effects": [
+            {
+              "id": "starlight-billy-core-crit-dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 45,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "critDmgPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "接战状态下发动[特殊技：动力压制]（持续45秒）",
+              "durationSeconds": 45,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：炽热星辉"
+          },
+          "description": {
+            "zhCN": "额外能力：炽热星辉\n队伍中存在[击破]或[防护]或[支援]角色时触发：\n[强化特殊技：孤轮特技]、[普通攻击：骑士斗技]第四段、[连携技]、[终结技]命中敌人时获得一层[星辉]，同一招式至多获得一层，持续45秒，至多叠加2层，每层[星辉]会使[连携技]、[终结技]、[强化特殊技]和[普通攻击：最高马力星光]造成的伤害提升20%。"
+          },
+          "effects": [
+            {
+              "id": "starlight-billy-additional-starlight-dmg",
+              "type": "stacked",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "valuePerStack": 20,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "starlight_billy",
+                    "categoryId": "chain",
+                    "skillType": "chain",
+                    "moveId": "chain_knight_stride"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "starlight_billy",
+                    "categoryId": "chain",
+                    "skillType": "ultimate",
+                    "moveId": "ultimate_knight_kick"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "starlight_billy",
+                    "categoryId": "special",
+                    "skillType": "special",
+                    "moveId": "special_wheelie_stunt"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "starlight_billy",
+                    "categoryId": "special",
+                    "skillType": "special",
+                    "moveId": "special_grip_hub"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "starlight_billy",
+                    "categoryId": "special",
+                    "skillType": "special",
+                    "moveId": "special_swaying_steps"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "starlight_billy",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_max_horsepower_starlight"
+                  }
+                ]
+              },
+              "condition": "命中敌人获得[星辉]（最多2层，持续45秒）",
+              "durationSeconds": 45,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "英雄登场"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[核心被动：骑士决心]进入战场时，额外回复60点闪能；[强化特殊技]命中敌人时，使自身攻击造成的伤害无视目标18%物理伤害抗性，持续45秒，重复触发时刷新持续时间。"
+            },
+            "effects": [
+              {
+                "id": "starlight-billy-c1-physical-res-ignore",
+                "type": "fixed",
+                "stat": "physicalResIgnore",
+                "mode": "flat",
+                "value": 18,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[强化特殊技]命中敌人后（持续45秒）",
+                "durationSeconds": 45,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "荒原机兵"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[普通攻击：最高马力星光]、[强化特殊技：孤轮特技]和[终结技：骑士飞踢]造成的伤害提升50%；发动[强化特殊技：摇曳步伐]、[强化特殊技：抓地轮毂]时或发动[特殊技：动力压制]命中处于失衡状态下的敌人时，获得[涡轮增压]效果：[特殊技：动力压制]会消耗该效果直接衔接[强化特殊技：孤轮特技]，并使该次[强化特殊技：孤轮特技]造成的暴击伤害提升50%，[涡轮增压]效果至多叠加1层。"
+            },
+            "effects": [
+              {
+                "id": "starlight-billy-c2-selected-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 50,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_max_horsepower_starlight"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_wheelie_stunt"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_knight_kick"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "starlight-billy-c2-turbo-wheelie-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 50,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_wheelie_stunt"
+                    }
+                  ]
+                },
+                "condition": "消耗[涡轮增压]衔接[强化特殊技：孤轮特技]时",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "审判底火"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "接战状态下，每次发动[特殊技：动力压制]时，自身暴击伤害提升8%，至多叠加2层，持续45秒，重复触发时刷新持续时间；若生命值低于35%，且自身非当前操作中的角色时，会持续回复生命值至35%。"
+            },
+            "effects": [
+              {
+                "id": "starlight-billy-c4-crit-dmg",
+                "type": "stacked",
+                "stat": "critDmg",
+                "mode": "flat",
+                "valuePerStack": 8,
+                "maxStacks": 2,
+                "defaultStacks": 2,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "接战状态下发动[特殊技：动力压制]（最多2层，持续45秒）",
+                "durationSeconds": 45,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "星徽骑士"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[终结技：骑士飞踢]和[普通攻击：最高马力星光]造成的贯穿伤害提升18%；第四段[普通攻击：骑士斗技]、[强化特殊技：孤轮特技]或[连携技：骑士漫步]命中敌人后，可以获得1层[煊赫星辉]，最多获得6层，同一招式内至多获得1层；发动[终结技：骑士飞踢]或[普通攻击：最高马力星光]时，至多消耗2层[煊赫星辉]，每消耗1层[煊赫星辉]，使该招式的最后一击额外造成100%贯穿力的物理伤害。"
+            },
+            "effects": [
+              {
+                "id": "starlight-billy-c6-sheer-dmg",
+                "type": "fixed",
+                "stat": "sheerDmgBonus",
+                "mode": "flat",
+                "value": 18,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_knight_kick"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_max_horsepower_starlight"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "starlight-billy-c6-ultimate-radiant-starlight",
+                "type": "stacked",
+                "stat": "skillMultiplierBonus",
+                "mode": "flat",
+                "valuePerStack": 100,
+                "maxStacks": 2,
+                "defaultStacks": 2,
+                "stackGroup": "c6_ultimate_radiant_starlight",
+                "stackLabel": {
+                  "zhCN": "骑士飞踢消耗煊赫星辉"
+                },
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_knight_kick",
+                      "rowId": "damage"
+                    }
+                  ]
+                },
+                "condition": "发动[终结技：骑士飞踢]消耗[煊赫星辉]（每次至多2层）"
+              },
+              {
+                "id": "starlight-billy-c6-starlight-radiant-starlight",
+                "type": "stacked",
+                "stat": "skillMultiplierBonus",
+                "mode": "flat",
+                "valuePerStack": 100,
+                "maxStacks": 2,
+                "defaultStacks": 2,
+                "stackGroup": "c6_starlight_radiant_starlight",
+                "stackLabel": {
+                  "zhCN": "最高马力消耗煊赫星辉"
+                },
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "starlight_billy",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_max_horsepower_starlight",
+                      "rowId": "damage"
+                    }
+                  ]
+                },
+                "condition": "发动[普通攻击：最高马力星光]消耗[煊赫星辉]（每次至多2层）"
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "英雄登场"
+          },
+          "description": {
+            "zhCN": "[核心被动：骑士决心]进入战场时，额外回复60点闪能；[强化特殊技]命中敌人时，使自身攻击造成的伤害无视目标18%物理伤害抗性，持续45秒，重复触发时刷新持续时间。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "荒原机兵"
+          },
+          "description": {
+            "zhCN": "[普通攻击：最高马力星光]、[强化特殊技：孤轮特技]和[终结技：骑士飞踢]造成的伤害提升50%；发动[强化特殊技：摇曳步伐]、[强化特殊技：抓地轮毂]时或发动[特殊技：动力压制]命中处于失衡状态下的敌人时，获得[涡轮增压]效果：[特殊技：动力压制]会消耗该效果直接衔接[强化特殊技：孤轮特技]，并使该次[强化特殊技：孤轮特技]造成的暴击伤害提升50%，[涡轮增压]效果至多叠加1层。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "骑士精神"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "审判底火"
+          },
+          "description": {
+            "zhCN": "接战状态下，每次发动[特殊技：动力压制]时，自身暴击伤害提升8%，至多叠加2层，持续45秒，重复触发时刷新持续时间；若生命值低于35%，且自身非当前操作中的角色时，会持续回复生命值至35%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "辉光武装"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "星徽骑士"
+          },
+          "description": {
+            "zhCN": "[终结技：骑士飞踢]和[普通攻击：最高马力星光]造成的贯穿伤害提升18%；第四段[普通攻击：骑士斗技]、[强化特殊技：孤轮特技]或[连携技：骑士漫步]命中敌人后，可以获得1层[煊赫星辉]，最多获得6层，同一招式内至多获得1层；发动[终结技：骑士飞踢]或[普通攻击：最高马力星光]时，至多消耗2层[煊赫星辉]，每消耗1层[煊赫星辉]，使该招式的最后一击额外造成100%贯穿力的物理伤害。"
+          },
+          "modeled": true
+        }
+      ],
+      "skillGroups": [
+        {
+          "id": "power_wheelie_sway",
+          "name": {
+            "zhCN": "0影点按派生：动力压制＋孤轮特技＋摇曳步伐"
+          },
+          "description": {
+            "zhCN": "消耗60点闪能的0–1影点按特殊技完整派生（特殊技：动力压制 → 强化特殊技：孤轮特技 → 强化特殊技：摇曳步伐，耗时约4秒，用于在失衡期回复[决意]）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_power_suppression",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_power_suppression",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_wheelie_stunt",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_wheelie_stunt",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_swaying_steps",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_swaying_steps",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "turbo_wheelie_sway",
+          "name": {
+            "zhCN": "2影涡轮缩轴：孤轮特技＋摇曳步伐"
+          },
+          "description": {
+            "zhCN": "消耗[涡轮增压]与60点闪能的2–6影缩轴派生（强化特殊技：孤轮特技 → 强化特殊技：摇曳步伐，跳过动力压制中后期耗时约3秒）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_turbo_wheelie",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_wheelie_stunt",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_turbo_sway",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_swaying_steps",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "basic_full_combo",
+          "name": {
+            "zhCN": "普攻四段：骑士斗技一至四段"
+          },
+          "description": {
+            "zhCN": "普通攻击：骑士斗技完整一至四段（常用于失衡外站场叠[星辉]/[煊赫星辉]与减半动力压制耗血；失衡外使用时请关闭本组失衡开关）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_hit_1",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "basic",
+                "moveId": "basic_knight_combat",
+                "rowId": "hit_1"
+              }
+            },
+            {
+              "id": "g_hit_2",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "basic",
+                "moveId": "basic_knight_combat",
+                "rowId": "hit_2"
+              }
+            },
+            {
+              "id": "g_hit_3",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "basic",
+                "moveId": "basic_knight_combat",
+                "rowId": "hit_3"
+              }
+            },
+            {
+              "id": "g_hit_4",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "basic",
+                "moveId": "basic_knight_combat",
+                "rowId": "hit_4"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c0_liuyin_double_ult",
+          "name": {
+            "zhCN": "0影琉音双大失衡内：2终结1连携2抓地"
+          },
+          "description": {
+            "zhCN": "带琉音抱拳转大的0–1影满资源失衡内序列（2次终结技：骑士飞踢＋1次连携技：骑士漫步＋2次强化特殊技：抓地轮毂）；失衡前合轴起手的1次最高马力星光可单独添加并关闭失衡。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_c0_ult",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "chain",
+                "moveId": "ultimate_knight_kick",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_c0_chain",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "chain",
+                "moveId": "chain_knight_stride",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_c0_grip",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_grip_hub",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c2_liuyin_double_ult",
+          "name": {
+            "zhCN": "2影琉音双大失衡内：2终结2孤轮2摇曳1马力（省连携）"
+          },
+          "description": {
+            "zhCN": "带琉音抱拳转大的2-6影满资源失衡内缩轴序列：双大与2套涡轮孤轮＋摇曳攒满决意后在失衡内再打1发最高马力星光（失衡前97失衡合轴起手的第1发马力可单独添加并关闭失衡）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "ly2_kick",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "chain",
+                "moveId": "ultimate_knight_kick",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "ly2_wheelie",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_wheelie_stunt",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "ly2_sway",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "special",
+                "moveId": "special_swaying_steps",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "ly2_starlight",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "starlight_billy",
+                "categoryId": "basic",
+                "moveId": "basic_max_horsepower_starlight",
+                "rowId": "damage"
+              }
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡：1失衡前马力1失衡内马力2连携1动力1孤轮1摇曳1终结"
+        },
+        "events": [
+          {
+            "id": "pre_stun_max_horsepower_starlight",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "basic",
+              "moveId": "basic_max_horsepower_starlight",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "max_horsepower_starlight",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "basic",
+              "moveId": "basic_max_horsepower_starlight",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "knight_stride",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "chain",
+              "moveId": "chain_knight_stride",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "power_suppression",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "special",
+              "moveId": "special_power_suppression",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "wheelie_stunt",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "special",
+              "moveId": "special_wheelie_stunt",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "swaying_steps",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "special",
+              "moveId": "special_swaying_steps",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "knight_kick",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "starlight_billy",
+              "categoryId": "chain",
+              "moveId": "ultimate_knight_kick",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "skillLevelsByCategory": {
+          "basic": 12,
+          "dodge": 12,
+          "assist": 12,
+          "special": 12,
+          "chain": 12
+        },
+        "selectedEventId": "max_horsepower_starlight",
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 2,
+            "name": {
+              "zhCN": "2影单次失衡：1失衡前马力1失衡内马力2连携2孤轮2摇曳1终结"
+            },
+            "events": [
+              {
+                "id": "c2_pre_stun_max_horsepower_starlight",
+                "kind": "sheer",
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "starlight_billy",
+                  "categoryId": "basic",
+                  "moveId": "basic_max_horsepower_starlight",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "c2_max_horsepower_starlight",
+                "kind": "sheer",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "starlight_billy",
+                  "categoryId": "basic",
+                  "moveId": "basic_max_horsepower_starlight",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "c2_knight_stride",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "starlight_billy",
+                  "categoryId": "chain",
+                  "moveId": "chain_knight_stride",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "c2_wheelie_stunt",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "starlight_billy",
+                  "categoryId": "special",
+                  "moveId": "special_wheelie_stunt",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "c2_swaying_steps",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "starlight_billy",
+                  "categoryId": "special",
+                  "moveId": "special_swaying_steps",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "c2_knight_kick",
+                "kind": "sheer",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "starlight_billy",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_knight_kick",
+                  "rowId": "damage"
+                }
+              }
+            ],
+            "skillLevelsByCategory": {
+              "basic": 12,
+              "dodge": 12,
+              "assist": 12,
+              "special": 12,
+              "chain": 12
+            },
+            "selectedEventId": "c2_max_horsepower_starlight"
+          }
+        ]
+      },
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "yunkui_tales"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "hpPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "physicalDmg",
+            "hpPct"
+          ],
+          "6": [
+            "hpPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "hpPct",
+        "critRate",
+        "critDmg"
+      ],
+      "importantPanelStats": [
+        "hp",
+        "sheerForce",
+        "critRate",
+        "critDmg"
+      ],
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1927/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1927&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1531.json",
+        "https://raw.githubusercontent.com/EnkaNetwork/API-docs/20f2a252183db70a06bcd4efe80e3ec1e4a45492/store/zzz/avatars.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1927",
+        "officialEntryVersion": "1794576032",
+        "officialEntrySha256": "78e8beaa8e469fc77a4cf1d222f739e6afcb55f12dcafedddaf3bf69daa89675",
+        "sourceVersion": "3.4",
+        "sourceId": 1531,
+        "level60Stats": "官方百科 1927（修订 1794576032）、Nanoka 3.4（1531）与 Enka 1531 三源一致：60 级未计核心白值 HP 8497 / ATK 784 / DEF 445 / 冲击 95 / 精通 89 / 掌控 90 / 暴击 5% / 暴伤 50%；核心 A/C/E 各 +4.8% 暴击率、B/D/F 各 +25 基础攻击，满核心 F 裸面板 ATK 859 / 暴击 19.4%。普通回能 30501=0、闪能自动回复 32001=200（2.0/s），沿用命破兼容正值 energyRegen=120 占位且不参与普通回能百分比缩放。",
+        "defaultObjective": "通用单大双连携单次失衡实战爆发轴（依据喳雀 BV1MeGk6PERW 07:30/12:16 与紫罗兰 BV1ZJGy6nEMe 02:30 决意实测表，预存决意>=100、闪能120、手动连携、1终结+双连携）：0–1影为最高马力星光×2+骑士漫步×2+动力压制×1+孤轮特技×1+摇曳步伐×1+骑士飞踢×1（以1套60闪能派生配合双连携与2.0/s自回攒满第2发最高马力星光）；2–6影为最高马力星光×2+骑士漫步×2+涡轮孤轮特技×2+摇曳步伐×2+骑士飞踢×1；另在 skillGroups 提供0/2影派生连招与琉音双大失衡内序列。",
+        "acquiredAt": "2026-12-17",
+        "unsupportedMechanics": [
+          "进战回复60点闪能（180秒冷却）、影画1进战额外回复60点闪能与闪能自动回复（2.0点/秒）",
+          "[决意]上限120点、攻击命中/接战缓慢回复/极限闪避（3点，0.5秒冷却）/孤轮特技（8点）/骑士漫步（15点）/动力压制格挡（5点）及消耗100点发动最高马力星光的资源循环",
+          "[特殊技：动力压制]消耗16%生命上限（普攻第四段衔接减半）、生命<=25%减伤50%、普攻/决斗之王/抓地轮毂/摇曳步伐命中或发动回血及影画4后台回血至35%",
+          "[特殊技：动力压制]格挡免伤、快速支援大于25%生命每5秒改发动力压制及招式自动衔接时间轴"
+        ]
+      }
+    },
+    {
+      "id": "yidhari",
+      "name": {
+        "zhCN": "伊德海莉"
+      },
+      "hidden": false,
+      "rarity": "S",
+      "attribute": "ice",
+      "specialty": "rupture",
+      "attackTypes": [
+        "strike"
+      ],
+      "faction": "怪啖屋",
+      "images": {
+        "portrait": "/assets/agents/yidhari.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/10/31/76099754/2ea2363f5ac98ef19fdd37a440e36678_3486128815133040340.png"
+      },
+      "level60": {
+        "hpBase": 8497,
+        "atkBase": 784,
+        "defBase": 448,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 95,
+        "anomalyProficiency": 90,
+        "anomalyMastery": 87,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "coreSkill": {
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：拾梦空想"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "maxLowHpDmgBonusPct": 50
+            },
+            {
+              "level": 2,
+              "maxLowHpDmgBonusPct": 58
+            },
+            {
+              "level": 3,
+              "maxLowHpDmgBonusPct": 66
+            },
+            {
+              "level": 4,
+              "maxLowHpDmgBonusPct": 74
+            },
+            {
+              "level": 5,
+              "maxLowHpDmgBonusPct": 82
+            },
+            {
+              "level": 6,
+              "maxLowHpDmgBonusPct": 90
+            },
+            {
+              "level": 7,
+              "maxLowHpDmgBonusPct": 100
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1538/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1051.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：拾梦空想"
+          },
+          "description": {
+            "zhCN": "核心被动：拾梦空想\n伊德海莉会额外根据自身最大生命值提高贯穿力，每1点最大生命值将提高0.1点贯穿力；\n伊德海莉发动招式造成的冰属性伤害均为贯穿伤害，无视敌人防御，使用贯穿力作为招式伤害倍率；伊德海莉进入战场时即可恢复60闪能，在勘域模式中此效果180秒内最多触发一次；\n伊德海莉的当前生命值百分比越低，招式造成的伤害越高；当伊德海莉生命值低于50%时，获得的增益效果达到最大值，攻击造成的伤害最多提升50%/58%/66%/74%/82%/90%/100%，伊德海莉生命值重新回到50%后，最大值增益效果仍会持续5秒；\n伊德海莉通过招式命中获得喧响值降低，伊德海莉生命值降低时，获得喧响值，每降低1%生命值会获得10点喧响值。"
+          },
+          "effects": [
+            {
+              "id": "yidhari-core-low-hp-dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 50,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "maxLowHpDmgBonusPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "生命值低于50%（回到50%后仍持续5秒）",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：完形叙事"
+          },
+          "description": {
+            "zhCN": "额外能力：完形叙事\n队伍中存在[击破]角色或[支援]角色时触发：\n伊德海莉生命值低于50%时，暴击伤害提升30%，受到的伤害降低25%。\n伊德海莉处于[以太帷幕·涌泉]中时，额外获得以下效果：\n伊德海莉的[普通攻击：霜寒拥覆]第三段蓄力攻击、[强化特殊技：极寒重碾]的招式结束后，将召唤寒冰触手进行攻击，造成额外伤害，每12秒最多触发1次；发动上述招式视为发动[强化特殊技]，伤害倍率跟随强化特殊技的技能等级提升。"
+          },
+          "effects": [
+            {
+              "id": "yidhari-additional-low-hp-crit-dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 30,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "生命值低于50%时",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "ether_veil_wellspring",
+            "name": {
+              "zhCN": "以太帷幕·涌泉"
+            },
+            "defaultChecked": true,
+            "scope": "inCombat",
+            "sourceSkillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "chain"
+            },
+            "description": {
+              "zhCN": "喧响等级达到[极]时，[普通攻击：霜寒拥覆]、[强化特殊技：缠霜]、[强化特殊技：极寒重碾]、[连携技：踱寒践约]最后一击命中敌人时消耗3000喧响值开启[以太帷幕·涌泉]：生效期间全队角色最大生命值提升5%，持续30秒，最多延长至300秒。"
+            },
+            "effects": [
+              {
+                "id": "yidhari-skill-ether-veil-hp",
+                "type": "fixed",
+                "stat": "hpPct",
+                "mode": "pct",
+                "value": 5,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[以太帷幕·涌泉]生效期间（持续30秒）",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "id": "frost_embrace_derived_hit3",
+            "name": {
+              "zhCN": "霜寒拥覆：蓄力派生碎惘沉击"
+            },
+            "defaultChecked": true,
+            "scope": "inCombat",
+            "sourceSkillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "basic",
+              "moveId": "basic_frost_embrace"
+            },
+            "description": {
+              "zhCN": "[普通攻击：霜寒拥覆]蓄力段数达到2/3段时，招式发动后点击[普通攻击]可直接衔接第三段[普通攻击：碎惘沉击]，使此次第三段[普通攻击：碎惘沉击]伤害最多提升30%。"
+            },
+            "effects": [
+              {
+                "id": "yidhari-skill-derived-hit3-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 30,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yidhari",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_shattered_grief",
+                      "rowId": "hit_3"
+                    }
+                  ]
+                },
+                "condition": "三段蓄力后衔接第三段[普通攻击：碎惘沉击]",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "过往沉溺于渊下"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "伊德海莉发动[强化特殊技]所需消耗的闪能减少10点；发动[强化特殊技：缠霜]或[强化特殊技：极寒重碾]后，保持长按「普通攻击」或「特殊攻击」按键，可以消耗35闪能，放弃回复生命值并立即衔接1次[强化特殊技：极寒重碾]，并使本次[强化特殊技：极寒重碾]回复的生命值额外提升100%；伊德海莉的[普通攻击]、[强化特殊技]无视目标20%冰属性伤害抗性。"
+            },
+            "effects": [
+              {
+                "id": "yidhari-c1-ice-res-ignore",
+                "type": "fixed",
+                "stat": "iceResIgnore",
+                "mode": "flat",
+                "value": 20,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yidhari",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_shattered_grief"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yidhari",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_frost_embrace"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yidhari",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_frost_poise"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yidhari",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_coiling_frost"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yidhari",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_arctic_crush"
+                    }
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "何人于此遐思"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "伊德海莉的暴击伤害提升40%；成功触发[溯寒]或[追碾]后，持续回复闪能，每秒回复0.5点，最多30秒，重复触发时刷新持续时间。"
+            },
+            "effects": [
+              {
+                "id": "yidhari-c2-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 40,
+                "target": {
+                  "kind": "default"
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "在静默中盛放"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[核心被动：拾梦空想]中，生命值降低时，伊德海莉获得的喧响值增加10%；处于[以太帷幕·涌泉]中时，伊德海莉的最大生命值额外提升5%。"
+            },
+            "effects": [
+              {
+                "id": "yidhari-c4-veil-hp",
+                "type": "fixed",
+                "stat": "hpPct",
+                "mode": "pct",
+                "value": 5,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "处于[以太帷幕·涌泉]中时",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "终逢安宁之梦"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "伊德海莉消耗喧响值开启或延长[以太帷幕·涌泉]后，将获得[启谛]，持续30秒；[启谛]期间，伊德海莉造成的贯穿伤害提高25%，首次受到致命伤害时，生命值最多降低至1，在5秒内不会战败退场并持续回复25%生命值。"
+            },
+            "effects": [
+              {
+                "id": "yidhari-c6-sheer-dmg",
+                "type": "fixed",
+                "stat": "sheerDmgBonus",
+                "mode": "flat",
+                "value": 25,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[启谛]持续期间（30秒）",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "过往沉溺于渊下"
+          },
+          "description": {
+            "zhCN": "伊德海莉发动[强化特殊技]所需消耗的闪能减少10点；发动[强化特殊技：缠霜]或[强化特殊技：极寒重碾]后，保持长按「普通攻击」或「特殊攻击」按键，可以消耗35闪能，放弃回复生命值并立即衔接1次[强化特殊技：极寒重碾]，并使本次[强化特殊技：极寒重碾]回复的生命值额外提升100%；伊德海莉的[普通攻击]、[强化特殊技]无视目标20%冰属性伤害抗性。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "何人于此遐思"
+          },
+          "description": {
+            "zhCN": "伊德海莉的暴击伤害提升40%；成功触发[溯寒]或[追碾]后，持续回复闪能，每秒回复0.5点，最多30秒，重复触发时刷新持续时间。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "无人聆听的故事"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "在静默中盛放"
+          },
+          "description": {
+            "zhCN": "[核心被动：拾梦空想]中，生命值降低时，伊德海莉获得的喧响值增加10%；处于[以太帷幕·涌泉]中时，伊德海莉的最大生命值额外提升5%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "并非虚构的慰藉"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "终逢安宁之梦"
+          },
+          "description": {
+            "zhCN": "伊德海莉消耗喧响值开启或延长[以太帷幕·涌泉]后，将获得[启谛]，持续30秒；[启谛]期间，伊德海莉造成的贯穿伤害提高25%，首次受到致命伤害时，生命值最多降低至1，在5秒内不会战败退场并持续回复25%生命值。"
+          },
+          "modeled": true
+        }
+      ],
+      "skillGroups": [
+        {
+          "id": "pursuit_arctic_crush",
+          "name": {
+            "zhCN": "超级强特完整派生：溯寒追碾＋极寒重碾＋三级蓄力下砸＋三段碎惘沉击"
+          },
+          "description": {
+            "zhCN": "失衡命中溯寒追碾秒升3级蓄力衔接极寒重碾，随后连点普攻跳过旋转直接触发三级蓄力下砸与派生第三段普攻。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yg1_pursuit",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_frost_pursuit",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg1_crush",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg1_slam",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_slam"
+              }
+            },
+            {
+              "id": "yg1_hit3",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_shattered_grief",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c1_double_arctic_crush",
+          "name": {
+            "zhCN": "1影双连重碾派生：溯寒追碾＋2次极寒重碾＋三级蓄力下砸＋三段碎惘沉击"
+          },
+          "description": {
+            "zhCN": "1影50+35=85闪能放弃回血连砸两发极寒重碾后，连点普攻触发三级蓄力终结下砸与派生第三段普攻。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yg2_pursuit",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_frost_pursuit",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg2_crush",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg2_slam",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_slam"
+              }
+            },
+            {
+              "id": "yg2_hit3",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_shattered_grief",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "charge3_full_derived",
+          "name": {
+            "zhCN": "三蓄完整派生：三级蓄力旋转＋三级蓄力下砸＋三段碎惘沉击"
+          },
+          "description": {
+            "zhCN": "长按普攻满三段蓄力旋转横挥＋终结下砸＋派生普攻第三段。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yg3_spin",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_spin"
+              }
+            },
+            {
+              "id": "yg3_slam",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_slam"
+              }
+            },
+            {
+              "id": "yg3_hit3",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_shattered_grief",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c0_pre_stun_limit",
+          "name": {
+            "zhCN": "0影95失衡偷刀上限轴：2帷幕连携2极寒重碾1三蓄旋转3三级下砸2三段普攻1触手1终结"
+          },
+          "description": {
+            "zhCN": "95失衡值提前偷第1套超级强特压进失衡，配合双帷幕连携、1套完整三蓄与末尾第2套超级强特的单大上限序列（起手溯寒追碾在失衡前，已按失衡内结算主段）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yg4_chain",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "chain",
+                "moveId": "chain_frostbound_oath",
+                "rowId": "ether_veil_damage"
+              }
+            },
+            {
+              "id": "yg4_pursuit",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_frost_pursuit",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg4_crush",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg4_tentacle",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "tentacle_damage"
+              }
+            },
+            {
+              "id": "yg4_spin",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_spin"
+              }
+            },
+            {
+              "id": "yg4_slam",
+              "kind": "sheer",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_slam"
+              }
+            },
+            {
+              "id": "yg4_hit3",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_shattered_grief",
+                "rowId": "hit_3"
+              }
+            },
+            {
+              "id": "yg4_ult",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "chain",
+                "moveId": "ultimate_oblivion_crossing",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c1_pre_stun_limit",
+          "name": {
+            "zhCN": "1影94失衡偷刀上限轴：2帷幕连携4极寒重碾3三级下砸2三段普攻1触手1终结"
+          },
+          "description": {
+            "zhCN": "1-6影在94失衡值偷第1发超级强特进失衡，窗口内打满双帷幕连携与4发极寒重碾（全程零蓄力旋转）的单大上限序列。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yg5_chain",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "chain",
+                "moveId": "chain_frostbound_oath",
+                "rowId": "ether_veil_damage"
+              }
+            },
+            {
+              "id": "yg5_pursuit",
+              "kind": "sheer",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_frost_pursuit",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg5_crush",
+              "kind": "sheer",
+              "count": 4,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg5_tentacle",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "tentacle_damage"
+              }
+            },
+            {
+              "id": "yg5_slam",
+              "kind": "sheer",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_slam"
+              }
+            },
+            {
+              "id": "yg5_hit3",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_shattered_grief",
+                "rowId": "hit_3"
+              }
+            },
+            {
+              "id": "yg5_ult",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "chain",
+                "moveId": "ultimate_oblivion_crossing",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c1_liuyin_double_ult",
+          "name": {
+            "zhCN": "1影琉音双大失衡内：2终结1帷幕连携3极寒重碾2三级下砸1三段普攻1触手"
+          },
+          "description": {
+            "zhCN": "1-6影搭配琉音抱拳转大的双终结技＋3发极寒重碾爆发序列（省第2次连携留足双大动画时间）。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "yg6_ult",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "chain",
+                "moveId": "ultimate_oblivion_crossing",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg6_chain",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "chain",
+                "moveId": "chain_frostbound_oath",
+                "rowId": "ether_veil_damage"
+              }
+            },
+            {
+              "id": "yg6_pursuit",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_frost_pursuit",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg6_crush",
+              "kind": "sheer",
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "yg6_tentacle",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "special",
+                "moveId": "special_arctic_crush",
+                "rowId": "tentacle_damage"
+              }
+            },
+            {
+              "id": "yg6_slam",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_frost_embrace",
+                "rowId": "charge_3_slam"
+              }
+            },
+            {
+              "id": "yg6_hit3",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "yidhari",
+                "categoryId": "basic",
+                "moveId": "basic_shattered_grief",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡：2帷幕连携1超级强特2三蓄旋转3三级下砸2三段普攻1触手1终结"
+        },
+        "events": [
+          {
+            "id": "y_c0_chain_veil",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "chain",
+              "moveId": "chain_frostbound_oath",
+              "rowId": "ether_veil_damage"
+            }
+          },
+          {
+            "id": "y_c0_pursuit",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "special",
+              "moveId": "special_frost_pursuit",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "y_c0_arctic_crush",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "special",
+              "moveId": "special_arctic_crush",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "y_c0_tentacle",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "special",
+              "moveId": "special_arctic_crush",
+              "rowId": "tentacle_damage"
+            }
+          },
+          {
+            "id": "y_c0_charge3_spin",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "basic",
+              "moveId": "basic_frost_embrace",
+              "rowId": "charge_3_spin"
+            }
+          },
+          {
+            "id": "y_c0_charge3_slam",
+            "kind": "sheer",
+            "count": 3,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "basic",
+              "moveId": "basic_frost_embrace",
+              "rowId": "charge_3_slam"
+            }
+          },
+          {
+            "id": "y_c0_derived_hit3",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "basic",
+              "moveId": "basic_shattered_grief",
+              "rowId": "hit_3"
+            }
+          },
+          {
+            "id": "y_c0_ult",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yidhari",
+              "categoryId": "chain",
+              "moveId": "ultimate_oblivion_crossing",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "skillLevelsByCategory": {
+          "basic": 12,
+          "dodge": 12,
+          "assist": 12,
+          "special": 12,
+          "chain": 12
+        },
+        "selectedEventId": "y_c0_arctic_crush",
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 1,
+            "name": {
+              "zhCN": "1影单次失衡：2帷幕连携2追碾3极寒重碾2三级下砸2三段普攻1触手1终结"
+            },
+            "events": [
+              {
+                "id": "y_c1_chain_veil",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "chain",
+                  "moveId": "chain_frostbound_oath",
+                  "rowId": "ether_veil_damage"
+                }
+              },
+              {
+                "id": "y_c1_pursuit",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "special",
+                  "moveId": "special_frost_pursuit",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "y_c1_arctic_crush",
+                "kind": "sheer",
+                "count": 3,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "special",
+                  "moveId": "special_arctic_crush",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "y_c1_tentacle",
+                "kind": "sheer",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "special",
+                  "moveId": "special_arctic_crush",
+                  "rowId": "tentacle_damage"
+                }
+              },
+              {
+                "id": "y_c1_charge3_slam",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "basic",
+                  "moveId": "basic_frost_embrace",
+                  "rowId": "charge_3_slam"
+                }
+              },
+              {
+                "id": "y_c1_derived_hit3",
+                "kind": "sheer",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "basic",
+                  "moveId": "basic_shattered_grief",
+                  "rowId": "hit_3"
+                }
+              },
+              {
+                "id": "y_c1_ult",
+                "kind": "sheer",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "yidhari",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_oblivion_crossing",
+                  "rowId": "damage"
+                }
+              }
+            ],
+            "skillLevelsByCategory": {
+              "basic": 12,
+              "dodge": 12,
+              "assist": 12,
+              "special": 12,
+              "chain": 12
+            },
+            "selectedEventId": "y_c1_arctic_crush"
+          }
+        ]
+      },
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "yunkui_tales"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "hpPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "iceDmg",
+            "hpPct"
+          ],
+          "6": [
+            "hpPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "hpPct",
+        "critRate",
+        "critDmg"
+      ],
+      "importantPanelStats": [
+        "hp",
+        "sheerForce",
+        "critRate",
+        "critDmg"
+      ],
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1538/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1538&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1051.json",
+        "https://raw.githubusercontent.com/EnkaNetwork/API-docs/20f2a252183db70a06bcd4efe80e3ec1e4a45492/store/zzz/avatars.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1538",
+        "officialEntryVersion": "1792244616",
+        "officialEntrySha256": "5f561d132a88d3beadadf49d5405213c05b29157a9ae7f6bd9c8959e96870596",
+        "sourceVersion": "3.4",
+        "sourceId": 1051,
+        "level60Stats": "官方百科 1538（修订 1792244616）、Nanoka 3.4（1051）与 Enka 1051 三源一致：60 级未计核心白值 HP 8497 / ATK 784 / DEF 448 / 冲击 95 / 精通 90 / 掌控 87 / 暴击 5% / 暴伤 50%；核心 A/C/E 各 +4.8% 暴击率、B/D/F 各 +25 基础攻击，满核心 F 裸面板 ATK 859 / 暴击 19.4%。闪能自动回复 32001=200（2.0/s），沿用命破兼容正值 energyRegen=120 占位。",
+        "defaultObjective": "通用单喧响周期单次失衡爆发轴（依据喳雀 BV1Jg1nBKEzm 01:55/03:56/05:35 与模七余三 BV1Cd14BfE57 伊狼卢排轴，压血<50%、闪能120、开启[以太帷幕·涌泉]）：0影为帷幕连携×1+溯寒追碾×2+极寒重碾×2+寒冰触手×1+三蓄旋转×1+三蓄下砸×1+蓄力派生三段碎惘沉击×1+终结技×1；1–6影因1影减耗与35闪能双连重碾提升为3次极寒重碾。",
+        "acquiredAt": "2026-12-17",
+        "unsupportedMechanics": [
+          "蓄力持续消耗生命值（最低至25%）、[以太帷幕·涌泉]加快蓄力与耗血速率、强化特殊技回复33%已损失生命值与普攻三段回复10%生命值",
+          "生命值每降低1%获得10点喧响值（影画4增加10%）、命中获得喧响值降低",
+          "进战恢复60闪能、触发[溯寒]后极寒重碾额外回15闪能、影画1减10闪能消耗与35闪能连砸机制、影画2每秒回0.5闪能",
+          "额外能力寒冰触手12秒触发冷却与影画6首次致命伤害锁1血并回复25%生命值"
+        ]
+      }
+    },
+    {
+      "id": "banyue",
+      "name": {
+        "zhCN": "般岳"
+      },
+      "hidden": false,
+      "rarity": "S",
+      "attribute": "fire",
+      "specialty": "rupture",
+      "attackTypes": [
+        "strike"
+      ],
+      "faction": "坎卜斯黑枝",
+      "images": {
+        "portrait": "/assets/agents/banyue.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/11/28/15559334/4b304a386778c3dfc088f292e7104d8b_627540316584296659.png"
+      },
+      "level60": {
+        "hpBase": 8497,
+        "atkBase": 784,
+        "defBase": 445,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 95,
+        "anomalyProficiency": 89,
+        "anomalyMastery": 90,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "coreSkill": {
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "critRate",
+                "value": 4.8,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：群山如我"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "sheerForceFlat": 150,
+              "fireDmgPct": 18,
+              "critDmgPct": 18
+            },
+            {
+              "level": 2,
+              "sheerForceFlat": 175,
+              "fireDmgPct": 21,
+              "critDmgPct": 21
+            },
+            {
+              "level": 3,
+              "sheerForceFlat": 200,
+              "fireDmgPct": 24,
+              "critDmgPct": 24
+            },
+            {
+              "level": 4,
+              "sheerForceFlat": 225,
+              "fireDmgPct": 27,
+              "critDmgPct": 27
+            },
+            {
+              "level": 5,
+              "sheerForceFlat": 250,
+              "fireDmgPct": 30,
+              "critDmgPct": 30
+            },
+            {
+              "level": 6,
+              "sheerForceFlat": 275,
+              "fireDmgPct": 33,
+              "critDmgPct": 33
+            },
+            {
+              "level": 7,
+              "sheerForceFlat": 300,
+              "fireDmgPct": 36,
+              "critDmgPct": 36
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1626/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1471.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：群山如我"
+          },
+          "description": {
+            "zhCN": "核心被动：群山如我\n般岳会额外根据自身最大生命值提高贯穿力，每1点最大生命值将提高0.1点贯穿力；般岳发动招式造成的火属性伤害均为贯穿伤害，无视敌人防御，使用贯穿力作为招式伤害倍率；\n般岳进入战场时即可回复60闪能，在勘域模式中此效果180秒内最多触发一次；\n般岳拥有120点[嗔火]（上限150点）时可通过[普通攻击：焚身]、[连携技]或[终结技]进入[怒相]状态并获得4点[山威]，消耗[山威]发动[强化特殊技]不耗闪能并回复10点闪能，发动[普通攻击：倾山]后退出[怒相]；\n般岳发动[强化特殊技]或[支援突击]时，贯穿力提升150/175/200/225/250/275/300点，造成的火属性伤害提升18%/21%/24%/27%/30%/33%/36%，暴击伤害提升18%/21%/24%/27%/30%/33%/36%，持续30秒，重复触发时刷新持续时间。"
+          },
+          "effects": [
+            {
+              "id": "banyue-core-sheer-force-flat",
+              "type": "fixed",
+              "stat": "sheerForceFlat",
+              "mode": "flat",
+              "value": 150,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "sheerForceFlat"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "发动[强化特殊技]或[支援突击]（持续30秒）",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "banyue-core-fire-dmg",
+              "type": "fixed",
+              "stat": "fireDmg",
+              "mode": "flat",
+              "value": 18,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "fireDmgPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "发动[强化特殊技]或[支援突击]（持续30秒）",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "banyue-core-crit-dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 18,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "critDmgPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "发动[强化特殊技]或[支援突击]（持续30秒）",
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：绝巅"
+          },
+          "description": {
+            "zhCN": "额外能力：绝巅\n队伍中存在[支援]或[击破]角色时触发：\n处于[怒相]状态时，若通过普通攻击派生或者快速键入指令的方式消耗[山威]发动[强化特殊技]时，般岳会获得一层[明王]，每层[明王]会使自身造成的火属性伤害提升5%，最多叠加3层，持续8秒，重复触发时刷新持续时间。"
+          },
+          "effects": [
+            {
+              "id": "banyue-additional-wisdom-king-fire-dmg",
+              "type": "stacked",
+              "stat": "fireDmg",
+              "mode": "flat",
+              "valuePerStack": 5,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "获得[明王]层数（最多3层，持续8秒）",
+              "durationSeconds": 8,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "贪欲如火"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[强化特殊技：论道]和[强化特殊技：地动]命中敌人时，会使敌人陷入[战栗]状态，处于该状态的敌人火属性伤害抗性降低10%，持续30秒；[强化特殊技：狮子吼]、[强化特殊技：狮子吼·怒]、[强化特殊技：山摇]、[强化特殊技：山摇·怒]、[普通攻击：倾山]和[普通攻击：摧岳]命中处于[战栗]状态的敌人时，造成的贯穿伤害提高10%；[普通攻击：摧岳]命中处于失衡状态的敌人时，会使其此次失衡的失衡持续时间提升2秒，敌人在一次失衡期间内只会受到一次该效果，且同类效果不可叠加。"
+            },
+            "effects": [
+              {
+                "id": "banyue-c1-tremor-fire-res-reduction",
+                "type": "fixed",
+                "stat": "enemyFireResReduction",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "敌人处于[战栗]状态（持续30秒）",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "banyue-c1-tremor-selected-sheer-dmg",
+                "type": "fixed",
+                "stat": "sheerDmgBonus",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_lions_roar"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_lions_roar_wrath"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_mountain_quiver"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_mountain_quiver_wrath"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_mountain_collapse"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_topple_peak"
+                    }
+                  ]
+                },
+                "condition": "命中处于[战栗]状态的敌人时",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "嗔恨如刀"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[核心被动]中的暴击伤害增益效果额外提升15%，火属性伤害增益效果额外提升15%；处于[怒相]状态时，般岳消耗[山威]发动[强化特殊技]时，额外回复5点闪能。"
+            },
+            "effects": [
+              {
+                "id": "banyue-c2-core-fire-dmg-extra",
+                "type": "fixed",
+                "stat": "fireDmg",
+                "mode": "flat",
+                "value": 15,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[核心被动]增益生效期间",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "banyue-c2-core-crit-dmg-extra",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 15,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[核心被动]增益生效期间",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "肃灭单元·零型"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[强化特殊技：狮子吼·怒]、[强化特殊技：山摇·怒]、[普通攻击：倾山]和[普通攻击：摧岳]造成的伤害提升30%。"
+            },
+            "effects": [
+              {
+                "id": "banyue-c4-selected-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 30,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_lions_roar_wrath"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_mountain_quiver_wrath"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_mountain_collapse"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_topple_peak"
+                    }
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "降世明王"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "任意时刻，般岳发动[强化特殊技]都可获取[明王]；衔接在[强化特殊技]后释放[闪避：叫阵]也可以获取[明王]；[明王]提供的火属性伤害增益效果额外提升8%，持续时间提升至30秒；发动[普通攻击：摧岳]时，般岳会对周身敌人造成等同于自身600%贯穿力的火属性伤害。"
+            },
+            "effects": [
+              {
+                "id": "banyue-c6-wisdom-king-fire-dmg-extra",
+                "type": "stacked",
+                "stat": "fireDmg",
+                "mode": "flat",
+                "valuePerStack": 8,
+                "maxStacks": 3,
+                "defaultStacks": 3,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[明王]层数额外火伤（最多3层，持续30秒）",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "banyue-c6-topple-peak-multiplier",
+                "type": "fixed",
+                "stat": "skillMultiplierBonus",
+                "mode": "flat",
+                "value": 600,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "banyue",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_topple_peak",
+                      "rowId": "damage"
+                    }
+                  ]
+                },
+                "condition": "发动[普通攻击：摧岳]时额外造成600%贯穿力火伤"
+              }
+            ],
+            "buffModifiers": [],
+            "defaultChecked": false
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "贪欲如火"
+          },
+          "description": {
+            "zhCN": "[强化特殊技：论道]和[强化特殊技：地动]命中敌人时，会使敌人陷入[战栗]状态，处于该状态的敌人火属性伤害抗性降低10%，持续30秒；[强化特殊技：狮子吼]、[强化特殊技：狮子吼·怒]、[强化特殊技：山摇]、[强化特殊技：山摇·怒]、[普通攻击：倾山]和[普通攻击：摧岳]命中处于[战栗]状态的敌人时，造成的贯穿伤害提高10%；[普通攻击：摧岳]命中处于失衡状态的敌人时，会使其此次失衡的失衡持续时间提升2秒，敌人在一次失衡期间内只会受到一次该效果，且同类效果不可叠加。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "嗔恨如刀"
+          },
+          "description": {
+            "zhCN": "[核心被动]中的暴击伤害增益效果额外提升15%，火属性伤害增益效果额外提升15%；处于[怒相]状态时，般岳消耗[山威]发动[强化特殊技]时，额外回复5点闪能。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "痴愚如锁"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "肃灭单元·零型"
+          },
+          "description": {
+            "zhCN": "[强化特殊技：狮子吼·怒]、[强化特殊技：山摇·怒]、[普通攻击：倾山]和[普通攻击：摧岳]造成的伤害提升30%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "学徒"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "降世明王"
+          },
+          "description": {
+            "zhCN": "任意时刻，般岳发动[强化特殊技]都可获取[明王]；衔接在[强化特殊技]后释放[闪避：叫阵]也可以获取[明王]；[明王]提供的火属性伤害增益效果额外提升8%，持续时间提升至30秒；发动[普通攻击：摧岳]时，般岳会对周身敌人造成等同于自身600%贯穿力的火属性伤害。"
+          },
+          "modeled": true
+        }
+      ],
+      "skillGroups": [
+        {
+          "id": "wrath_four_forms_finisher",
+          "name": {
+            "zhCN": "怒相完整爆发：地动＋山摇·怒＋论道＋狮子吼·怒＋摧岳＋倾山"
+          },
+          "description": {
+            "zhCN": "消耗4点[山威]的标准怒相四式搓招（回复40闪能并叠满3层[明王]）衔接消耗120[嗔火]的摧岳与自动倾山。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_w4_earth",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_earth_tremor",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_w4_mtn",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_mountain_quiver_wrath",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_w4_disc",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_discourse",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_w4_roar",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_lions_roar_wrath",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_w4_topple",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "basic",
+                "moveId": "basic_topple_peak",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_w4_collapse",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "basic",
+                "moveId": "basic_mountain_collapse",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "earth_mountain_wrath",
+          "name": {
+            "zhCN": "地动派生：地动＋山摇·怒"
+          },
+          "description": {
+            "zhCN": "消耗20+40=60闪能（或2点[山威]）的强化特殊技：地动完美取消接山摇·怒。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_em_earth",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_earth_tremor",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_em_mtn",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_mountain_quiver_wrath",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "discourse_roar_wrath",
+          "name": {
+            "zhCN": "论道派生：论道＋狮子吼·怒"
+          },
+          "description": {
+            "zhCN": "消耗20+40=60闪能（或2点[山威]）的强化特殊技：论道完美取消接狮子吼·怒。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_dr_disc",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_discourse",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_dr_roar",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_lions_roar_wrath",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "topple_and_collapse",
+          "name": {
+            "zhCN": "嗔火终结：摧岳＋倾山"
+          },
+          "description": {
+            "zhCN": "怒相释放两次不同强特后长按普攻打出普通攻击：摧岳并自动释放普通攻击：倾山。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "g_tc_topple",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "basic",
+                "moveId": "basic_topple_peak",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "g_tc_collapse",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "basic",
+                "moveId": "basic_mountain_collapse",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "liuyin_double_ult_stun",
+          "name": {
+            "zhCN": "琉音双大失衡内：2终结1连携2地动2山摇·怒2论道2狮子吼·怒1摧岳1倾山"
+          },
+          "description": {
+            "zhCN": "带琉音转大的满资源双终结技序列：怒相内消耗4点山威（返40闪能）配合预存闪能打满两套怒相四式后，再长按普攻打出摧岳＋倾山退怒相。"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "bly_ult",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "chain",
+                "moveId": "ultimate_earthshaker",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_chain",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "chain",
+                "moveId": "chain_wrathful_flames",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_earth",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_earth_tremor",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_mountain_wrath",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_mountain_quiver_wrath",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_discourse",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_discourse",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_roar_wrath",
+              "kind": "sheer",
+              "count": 2,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "special",
+                "moveId": "special_lions_roar_wrath",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_topple",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "basic",
+                "moveId": "basic_topple_peak",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "bly_collapse",
+              "kind": "sheer",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "banyue",
+                "categoryId": "basic",
+                "moveId": "basic_mountain_collapse",
+                "rowId": "damage"
+              }
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡：1连携2地动2山摇·怒2论道2狮子吼·怒1摧岳1倾山1终结"
+        },
+        "events": [
+          {
+            "id": "wrath_chain",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "chain",
+              "moveId": "chain_wrathful_flames",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "earth_tremor",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "special",
+              "moveId": "special_earth_tremor",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "mountain_quiver_wrath",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "special",
+              "moveId": "special_mountain_quiver_wrath",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "discourse",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "special",
+              "moveId": "special_discourse",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "lions_roar_wrath",
+            "kind": "sheer",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "special",
+              "moveId": "special_lions_roar_wrath",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "topple_peak",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "basic",
+              "moveId": "basic_topple_peak",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "mountain_collapse",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "basic",
+              "moveId": "basic_mountain_collapse",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "earthshaker_ult",
+            "kind": "sheer",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "banyue",
+              "categoryId": "chain",
+              "moveId": "ultimate_earthshaker",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "skillLevelsByCategory": {
+          "basic": 12,
+          "dodge": 12,
+          "assist": 12,
+          "special": 12,
+          "chain": 12
+        },
+        "selectedEventId": "earthshaker_ult"
+      },
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "yunkui_tales"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "critRate",
+            "critDmg",
+            "hpPct"
+          ],
+          "5": [
+            "fireDmg",
+            "hpPct"
+          ],
+          "6": [
+            "hpPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "hpPct",
+        "critRate",
+        "critDmg"
+      ],
+      "importantPanelStats": [
+        "hp",
+        "sheerForce",
+        "critRate",
+        "critDmg"
+      ],
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1626/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1626&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1471.json",
+        "https://raw.githubusercontent.com/EnkaNetwork/API-docs/20f2a252183db70a06bcd4efe80e3ec1e4a45492/store/zzz/avatars.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1626",
+        "officialEntryVersion": "1793886009",
+        "officialEntrySha256": "1652fe39fabf4b2066a10351bfe568dd8c450dd1c32d6923e8acc6b9671bc181",
+        "sourceVersion": "3.4",
+        "sourceId": 1471,
+        "level60Stats": "官方百科 1626（修订 1793886009）、Nanoka 3.4（1471）与 Enka 1471 三源一致：60 级未计核心白值 HP 8497 / ATK 784 / DEF 445 / 冲击 95 / 精通 89 / 掌控 90 / 暴击 5% / 暴伤 50%；核心 A/C/E 各 +4.8% 暴击率、B/D/F 各 +25 基础攻击，满核心 F 裸面板 ATK 859 / 暴击 19.4%。闪能自动回复 32001=200（2.0/s），沿用命破兼容正值 energyRegen=120 占位。",
+        "defaultObjective": "通用单大单次失衡搓招爆发轴（依据少岚林 BV18VqSB7EAH 04:02–04:56 正常连携输出轴与摔摔889 BV1cgmUBoEXk，预存嗔火>=120、闪能120）：连携怒焰×1进怒相 → 4点山威打出地动+山摇·怒+论道+狮子吼·怒 → 120嗔火打出摧岳+自动倾山 → 终结技×1 → 120闪能追打1套地动+山摇·怒+论道+狮子吼·怒。",
+        "acquiredAt": "2026-12-17",
+        "unsupportedMechanics": [
+          "进战回复60闪能、闪能自动回复（2.0/s）与影画2消耗山威额外回5闪能",
+          "[嗔火]积累（每耗1闪能回0.5点、招架/不动如山/完美格挡/极限闪避回4–6点）、[普通攻击：引火]耗血换嗔火与[山威]动态计数",
+          "[取消]与[完美取消]输入帧窗口、影画1[普通攻击：摧岳]命中失衡敌人延长2秒失衡持续时间"
+        ]
       }
     }
   ]

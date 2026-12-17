@@ -15,6 +15,12 @@ vi.mock("naive-ui", () => ({
     emits: ["update:value"],
     template: "<input type=\"number\" :value=\"value\" :disabled=\"disabled\" :min=\"min\" :max=\"max\" :step=\"step\" @input=\"$emit('update:value', Number($event.target.value))\">",
   },
+  NPopover: {
+    name: "NPopover",
+    props: ["show", "trigger", "placement", "delay", "duration", "showArrow"],
+    emits: ["update:show", "clickoutside"],
+    template: "<span class=\"n-popover-stub\"><slot name=\"trigger\" /><div v-if=\"show\" class=\"n-popover-content\"><slot /></div></span>",
+  },
   NRadioGroup: {
     props: ["value", "size"],
     template: "<div class=\"n-radio-group\"><slot /></div>",
@@ -73,7 +79,6 @@ function mountRow(propOverrides: Record<string, any> = {}) {
       summary: "攻击力 +200",
       runtime: { effects: {}, parameters: {} },
       effectRows: [] as BuffEffectRow[],
-      expandedSkillTargets: new Set<string>(),
       loreExpanded: false,
       ruleCoveragePercent: () => 100,
       runtimeParameterValue: (_buff: any, def: any) => def.defaultValue,
@@ -110,7 +115,7 @@ describe("StandardBuffRow", () => {
     expect(wrapper.emitted("toggle-expand")).toHaveLength(1)
   })
 
-  it("folds skill target lists with more than 3 skills behind a toggle and keeps short ones inline", async () => {
+  it("shows long skill target lists (>3 skills) in a hover/click popover and keeps short ones inline", async () => {
     const longRow: BuffEffectRow = {
       id: "long",
       rule: { id: "long" },
@@ -134,14 +139,26 @@ describe("StandardBuffRow", () => {
     const toggleBtn = wrapper.get(".skill-target-toggle")
     expect(toggleBtn.text()).toBe("适用 4 个技能")
     expect(toggleBtn.attributes("aria-expanded")).toBe("false")
-    expect((wrapper.get(".skill-target-list").element as HTMLElement).style.display).toBe("none")
+    expect(wrapper.find(".skill-target-popover").exists()).toBe(false)
     expect(wrapper.text()).toContain("暴击率% +15%（技能：连携技；终结技）")
 
-    await toggleBtn.trigger("click")
-    expect(wrapper.emitted("toggle-skill-targets")).toEqual([["self.core:long"]])
+    const popover = wrapper.findComponent({ name: "NPopover" })
+    await popover.vm.$emit("update:show", true)
+    expect(toggleBtn.attributes("aria-expanded")).toBe("true")
+    expect(wrapper.findAll(".skill-target-popover-item").map(item => item.text())).toEqual([
+      "普攻一",
+      "普攻二",
+      "特殊技",
+      "终结技",
+    ])
 
-    await wrapper.setProps({ expandedSkillTargets: new Set(["self.core:long"]) })
-    expect((wrapper.get(".skill-target-list").element as HTMLElement).style.display).toBe("")
+    await popover.vm.$emit("update:show", false)
+    expect(toggleBtn.attributes("aria-expanded")).toBe("false")
+    expect(wrapper.find(".skill-target-popover").exists()).toBe(false)
+
+    await toggleBtn.trigger("click")
+    expect(toggleBtn.attributes("aria-expanded")).toBe("true")
+    expect(wrapper.find(".skill-target-popover").exists()).toBe(true)
   })
 
   it("emits decimal-precision percentage coverage updates and respects disabled states", async () => {

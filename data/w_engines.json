@@ -2205,8 +2205,12 @@
       "verification": {
         "level60Stats": "source-checked",
         "effectText": "source-checked",
-        "effectBuff": "source-checked"
-      }
+        "effectBuff": "source-checked",
+        "officialEntryPageId": "2002",
+        "officialEntryVersion": "1795620066",
+        "officialEntrySha256": "6d56a88a09153189e93149f8adbe4e44d26e370bbb9fd28e28c0725d6b3391fa"
+      },
+      "relatedAgentId": "starlight_billy"
     },
     {
       "id": "zzz_wiki_1721",
@@ -2306,8 +2310,12 @@
       "verification": {
         "level60Stats": "source-checked",
         "effectText": "source-checked",
-        "effectBuff": "source-checked"
-      }
+        "effectBuff": "source-checked",
+        "officialEntryPageId": "1721",
+        "officialEntryVersion": "1795614841",
+        "officialEntrySha256": "f2f6645a72f9aa2153ae3588234122576495ad8d6551b4f36a7087ce563ec79c"
+      },
+      "relatedAgentId": "banyue"
     },
     {
       "id": "zzz_wiki_1664",
@@ -2407,8 +2415,12 @@
       "verification": {
         "level60Stats": "source-checked",
         "effectText": "source-checked",
-        "effectBuff": "source-checked"
-      }
+        "effectBuff": "source-checked",
+        "officialEntryPageId": "1664",
+        "officialEntryVersion": "1795614745",
+        "officialEntrySha256": "8a8e60dbcb3df5e643ed4ae6edd6cef0b6654a7987bffbc547a13c05baf73f11"
+      },
+      "relatedAgentId": "yidhari"
     },
     {
       "id": "zzz_wiki_1342",
@@ -2547,7 +2559,10 @@
       "verification": {
         "level60Stats": "source-checked",
         "effectText": "source-checked",
-        "effectBuff": "source-checked"
+        "effectBuff": "source-checked",
+        "officialEntryPageId": "1342",
+        "officialEntryVersion": "1795614266",
+        "officialEntrySha256": "7ff2942973afe5fc6b7eaeddb80aa1f21b0adfbbe4978998bd7014042cd522d4"
       },
       "relatedAgentId": "yixuan"
     },

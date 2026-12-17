@@ -2,6 +2,7 @@
 import { NButton, NCheckbox, NInput, NInputNumber, NRadioButton, NRadioGroup, NScrollbar, NSelect, NTag } from "naive-ui"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
+import SkillTargetText from "./SkillTargetText.vue"
 import { thumbnailForBuff } from "@/utils/assets"
 import { buffDisplayName, buffSubtitle } from "@/utils/format"
 import {
@@ -29,7 +30,6 @@ import {
   ruleCoverageMinPercent,
   ruleCoverageStepPercent,
   runtimeParameterLabel,
-  skillTargetParts,
 } from "./buffPickerHelpers"
 
 const props = defineProps<{
@@ -267,16 +267,7 @@ const env = useEnvironmentBuffPanel(props.session)
                     :class="{ 'is-disabled': !row.enabled }"
                   >
                     <div class="env-rule-copy">
-                      <span v-if="!skillTargetParts(row.text)">{{ row.text }}</span>
-                      <span v-else class="buff-effect-text">
-                        {{ skillTargetParts(row.text)!.head }}<button
-                          type="button"
-                          class="skill-target-toggle"
-                          :aria-expanded="session.expandedSkillTargets.value.has(`${env.activePinnedEnvBuff.value.id}:${row.id}`)"
-                          @click="session.toggleSkillTargets(`${env.activePinnedEnvBuff.value.id}:${row.id}`)"
-                        >适用 {{ skillTargetParts(row.text)!.skills.length }} 个技能</button>{{ skillTargetParts(row.text)!.tail }}
-                        <span v-show="session.expandedSkillTargets.value.has(`${env.activePinnedEnvBuff.value.id}:${row.id}`)" class="skill-target-list">（技能：{{ skillTargetParts(row.text)!.skills.join("；") }}）</span>
-                      </span>
+                      <SkillTargetText :text="row.text" />
                       <span
                         v-if="row.applicability?.scopeLabel"
                         class="ta-rule-scope"
@@ -1105,32 +1096,6 @@ const env = useEnvironmentBuffPanel(props.session)
   font-weight: 650;
   color: var(--app-text);
   overflow-wrap: anywhere;
-}
-
-.skill-target-toggle {
-  margin: 0 2px;
-  padding: 0 6px;
-  border: 1px solid var(--app-blue-line, #bcd4fb);
-  border-radius: 999px;
-  background: var(--app-blue-soft, #edf4ff);
-  color: var(--app-blue-strong, #1d5fd6);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.skill-target-toggle:focus-visible {
-  outline: var(--app-focus-ring);
-  outline-offset: 1px;
-}
-
-.skill-target-list {
-  display: block;
-  margin-top: 4px;
-  color: var(--app-muted);
-  font-weight: 400;
-  line-height: 1.6;
 }
 
 .rule-runtime-controls {

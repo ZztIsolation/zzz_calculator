@@ -29,6 +29,9 @@
 
 | 文件 | 角色 | 来源 | 版本/修订 | 抓取日期 | 元数据 | 角色文档 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `banyue-nanoka-3.4.json` | 般岳 | Nanoka 角色 1471 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
+| `banyue-official-1793886009.json` | 般岳 | 官方百科词条 1626 | 修订 `1793886009` | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
+| `banyue-official-weapon-1795614841.json` | 怒目金刚（般岳专武） | 官方百科词条 1721 | 修订 `1795614841` | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
 | `burnice-official-1793886424.json` | 柏妮思·怀特 | 官方百科词条 840 | 修订 `1793886424` | 2026-11-22 | 无（原始响应） | [burnice_white](../characters/burnice_white.md) |
 | `ellen-nanoka-3.3.4+19304006.json` | 艾莲 | Nanoka 角色 1191 | `3.3.4+19304006` | 2026-10-10 | 无 | [ellen_joe](../characters/ellen_joe.md) |
 | `evelyn-nanoka-3.3.12+19520738.json` | 伊芙琳 | Nanoka 角色 1321 | `3.3.12+19520738` | 2026-10-14 | `source` 字段 | [evelyn_chevalier](../characters/evelyn_chevalier.md) |
@@ -49,8 +52,17 @@
 | `robin-nanoka-3.4.json` | 知更鸟 | Nanoka 角色 1661 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-1796356867.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796356867` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-weapon-1796178526.json` | 星韵流彩（知更鸟专武） | 官方百科词条 2333 | 修订 `1796178526` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `starlight-billy-nanoka-3.4.json` | 星徽·比利 | Nanoka 角色 1531 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [starlight_billy](../characters/starlight_billy.md) |
+| `starlight-billy-official-1794576032.json` | 星徽·比利 | 官方百科词条 1927 | 修订 `1794576032` | 2026-12-17 | 无（原始响应） | [starlight_billy](../characters/starlight_billy.md) |
+| `starlight-billy-official-weapon-1795620066.json` | 辉骑面铠（星徽·比利专武） | 官方百科词条 2002 | 修订 `1795620066` | 2026-12-17 | 无（原始响应） | [starlight_billy](../characters/starlight_billy.md) |
 | `starry-melody-nanoka-3.4.json` | 星韵流彩 | Nanoka 音擎 14166 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `yanagi-official-1793886390.json` | 月城柳 | 官方百科词条 916 | 修订 `1793886390` | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `yanagi-nanoka-3.4.json` | 月城柳 | Nanoka 角色 1221 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
+| `yidhari-nanoka-3.4.json` | 伊德海莉 | Nanoka 角色 1051 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
+| `yidhari-official-1792244616.json` | 伊德海莉 | 官方百科词条 1538 | 修订 `1792244616` | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
+| `yidhari-official-weapon-1795614745.json` | 海妖摇篮（伊德海莉专武） | 官方百科词条 1664 | 修订 `1795614745` | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
+| `yixuan-nanoka-3.4.json` | 仪玄 | Nanoka 角色 1371 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [yixuan](../characters/yixuan.md) |
+| `yixuan-official-1793886112.json` | 仪玄 | 官方百科词条 1299 | 修订 `1793886112` | 2026-12-17 | 无（原始响应） | [yixuan](../characters/yixuan.md) |
+| `yixuan-official-weapon-1795614266.json` | 青溟笼舍（仪玄专武） | 官方百科词条 1342 | 修订 `1795614266` | 2026-12-17 | 无（原始响应） | [yixuan](../characters/yixuan.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。

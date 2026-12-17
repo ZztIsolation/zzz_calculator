@@ -4,7 +4,7 @@
 
 文件名使用 `data/agents.json` 中的角色 ID。新增或修订角色的流程见[角色制作指南](../character-authoring-guide.md)，文件格式见[模板](_template.md)。表中的游戏 ID、可见性以 `data/agents.json` 和 `data/enka_zzz_mapping.json` 为准，核对基线为 `9d51640c23697a849bdd3674b7f645a30c9f76b0`。
 
-## 角色清单（`data/agents.json`，共 25 个）
+## 角色清单（`data/agents.json`，共 28 个）
 
 | 角色 ID | 名称 | 游戏 ID | 首页与优化器 | 专属文档 | 测试入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -12,6 +12,7 @@
 | `anby_demara` | 安比 | 1011 | **隐藏** | 无专属规则，以数据为准 | — |
 | `aria` | 爱芮 | 1501 | 可见 | [aria.md](aria.md) | `test:aria-damage` |
 | `asaba_harumasa` | 浅羽悠真 | 1201 | **隐藏** | [asaba_harumasa.md](asaba_harumasa.md) | `test:pr81-characters` |
+| `banyue` | 般岳 | 1471 | 可见 | [banyue.md](banyue.md) | `test:banyue-damage` |
 | `burnice_white` | 柏妮思·怀特 | 1171 | 可见 | [burnice_white.md](burnice_white.md) | `test:burnice-damage` |
 | `claret` | 克拉蕾·弗林特 | 1611 | 可见 | [claret.md](claret.md)（含锐化伤害域） | `test:sharp-damage`、`test:teammate-team-effects` |
 | `ellen_joe` | 艾莲 | 1191 | 可见 | [ellen_joe.md](ellen_joe.md) | `test:ellen-integration` |
@@ -27,12 +28,14 @@
 | `severian_lowell` | 赛维里安·洛威尔 | 1631 | 可见 | [severian_lowell.md](severian_lowell.md) | `test:severian-damage` |
 | `sigrid` | 希格莉德·德拉叙尔 | 1591 | 可见 | [sigrid.md](sigrid.md) | `test:sigrid-damage` |
 | `soldier_11` | 11号 | 1041 | 可见 | [soldier_11.md](soldier_11.md) | `test:soldier-11-damage` |
+| `starlight_billy` | 星徽·比利 | 1531 | 可见 | [starlight_billy.md](starlight_billy.md) | `test:starlight-billy-damage` |
 | `sunbringer` | 挽昼 | 1601 | 可见 | [sunbringer.md](sunbringer.md) | `test:sunbringer` |
 | `tsukishiro_yanagi` | 月城柳 | 1221 | 可见 | [tsukishiro_yanagi.md](tsukishiro_yanagi.md) | `test:yanagi-damage` |
 | `velina` | 维琳娜·艾嘉德 | 1561 | 可见 | [velina.md](velina.md)（含风属性异常结算） | `test:velina-damage`、`test:velina-c6-damage`、`test:velina-optimizer`、`test:turbulence-damage` |
 | `vivian` | 薇薇安·班希 | 1331 | 可见 | [vivian.md](vivian.md) | `test:vivian-damage`、`test:teammate-team-effects` |
 | `ye_shunguang` | 叶瞬光 | 1431 | 可见 | [ye_shunguang.md](ye_shunguang.md) | 无专属测试 |
-| `yixuan` | 仪玄 | 1371 | 可见 | 无专属规则，以数据为准 | — |
+| `yidhari` | 伊德海莉 | 1051 | 可见 | [yidhari.md](yidhari.md) | `test:yidhari-damage` |
+| `yixuan` | 仪玄 | 1371 | 可见 | [yixuan.md](yixuan.md) | `test:yixuan-damage`、`test:damage-whitebox` |
 
 ## 仅作为队友的角色
 

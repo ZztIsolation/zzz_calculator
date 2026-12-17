@@ -4,6 +4,7 @@ import { NCheckbox, NInputNumber, NRadioButton, NRadioGroup } from "naive-ui"
 import ExpandToggle from "@/components/ExpandToggle.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
+import SkillTargetText from "./SkillTargetText.vue"
 import { thumbnailForBuff } from "@/utils/assets"
 import { buffDisplayName, buffSubtitle } from "@/utils/format"
 import {
@@ -22,7 +23,6 @@ import {
   ruleCoverageMinPercent,
   ruleCoverageStepPercent,
   runtimeParameterLabel,
-  skillTargetParts,
 } from "./buffPickerHelpers"
 
 const props = withDefaults(defineProps<{
@@ -32,7 +32,6 @@ const props = withDefaults(defineProps<{
   summary: string
   runtime: any
   effectRows: BuffEffectRow[]
-  expandedSkillTargets: Set<string>
   loreExpanded: boolean
   selectable?: boolean
   avatarSize?: number
@@ -46,7 +45,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   toggle: [checked: boolean]
   "toggle-expand": []
-  "toggle-skill-targets": [key: string]
   "toggle-lore": []
   "update-parameter": [definition: any, value: unknown]
   "update-rule-enabled": [rule: any, enabled: boolean]
@@ -136,16 +134,7 @@ const independentRules = computed(() => hasIndependentRuleControls(props.buff))
         class="buff-effect-row"
         :class="{ 'is-disabled': independentRules && !row.enabled }"
       >
-        <span v-if="!skillTargetParts(row.text)">{{ row.text }}</span>
-        <span v-else class="buff-effect-text">
-          {{ skillTargetParts(row.text)!.head }}<button
-            type="button"
-            class="skill-target-toggle"
-            :aria-expanded="expandedSkillTargets.has(`${buff.id}:${row.id}`)"
-            @click="emit('toggle-skill-targets', `${buff.id}:${row.id}`)"
-          >适用 {{ skillTargetParts(row.text)!.skills.length }} 个技能</button>{{ skillTargetParts(row.text)!.tail }}
-          <span v-show="expandedSkillTargets.has(`${buff.id}:${row.id}`)" class="skill-target-list">（技能：{{ skillTargetParts(row.text)!.skills.join("；") }}）</span>
-        </span>
+        <SkillTargetText :text="row.text" />
         <div v-if="independentRules" class="rule-runtime-controls">
           <NCheckbox
             class="rule-enabled-control"
@@ -417,32 +406,6 @@ button.buff-row-toggle:focus-visible {
 .buff-effect-row.is-disabled > span {
   color: var(--app-muted);
   font-weight: 650;
-}
-
-.skill-target-toggle {
-  margin: 0 2px;
-  padding: 0 6px;
-  border: 1px solid var(--app-blue-line, #bcd4fb);
-  border-radius: 999px;
-  background: var(--app-blue-soft, #edf4ff);
-  color: var(--app-blue-strong, #1d5fd6);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.skill-target-toggle:focus-visible {
-  outline: var(--app-focus-ring);
-  outline-offset: 1px;
-}
-
-.skill-target-list {
-  display: block;
-  margin-top: 4px;
-  color: var(--app-muted);
-  font-weight: 400;
-  line-height: 1.6;
 }
 
 .rule-runtime-controls {

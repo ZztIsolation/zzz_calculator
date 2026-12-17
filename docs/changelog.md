@@ -1,8 +1,21 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-17；基准提交：`9b7dc17b766625f6381ca9425cc0d7a5798e1b21`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`5fc6353`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-17 — 新增 S 级命破角色「星徽·比利」「伊德海莉」「般岳」全量建模、复核升级「仪玄」与 Buff 技能目标浮窗重构
+
+- 问题：目录此前已收录四把 S 级命破专武（辉骑面铠 `zzz_wiki_2002`、海妖摇篮 `zzz_wiki_1664`、怒目金刚 `zzz_wiki_1721`、青溟笼舍 `zzz_wiki_1342`），但仅录入仪玄（`yixuan`）一名主控角色，尚缺星徽·比利（`1531`）、伊德海莉（`1051`）、般岳（`1471`）三位 S 级命破主 C 的角色条目、技能倍率表、队友增益与 Enka 映射；同时早期录入的仪玄缺少官方百科来源快照、满 6 档影画说明、核心被动动态成长绑定、额外能力搓球失衡条件、预设技能组及角色专题与专属测试；工作台 Buff 弹窗中长技能目标列表原先以行内展开挤占布局，影响阅读。
+- 变化：
+  - **星徽·比利（`starlight_billy`，物理命破，`1531`）**：依据官方百科 `1927`（修订 `1794576032`）、Nanoka `3.4`（`1531`）与 Enka `20f2a25` 录入 15 招式 / 40 行技能表（合并官方破折号笔误 `—段失衡倍率 → 一段失衡倍率`，校准 `204.%`、`151.3.%`、终结技 Lv13 `3329.7%` 与孤轮失衡 Lv16 `235.3%`）、60 级白值（`8497 / 784 / 445`）、核心被动七档暴伤（`45%–90%`）、额外能力「炽热星辉」0–2 层定向增伤、影画 1/2/4/6（2 影拆为三招 `+50%` 增伤与仅涡轮孤轮可调覆盖率 `+50%` 暴伤；6 影 `+18%` 贯穿增伤及终结技/最高马力两套独立 `0–2 × 100%` 技能倍率加算），关联专武 `zzz_wiki_2002`，经原生音视频复核配置 0–1 影 / 2–6 影单大双马力（1 失衡前合轴 + 1 失衡内）默认轴及 5 个常用连招与琉音双大参考 `skillGroups`。
+  - **伊德海莉（`yidhari`，冰命破，`1051`）**：依据官方百科 `1538`（修订 `1792244616`）与 Nanoka `3.4`（`1051`，736 格数值 0 差异）录入 14 招式 / 46 行技能表、60 级白值（`8497 / 784 / 448`）、核心被动压血 `<50%` 七档增伤（`50%–100%`）、`[以太帷幕·涌泉]` 自身与 `combat_buffs.json` 全队 `+5%` 最大生命值队友条目（`yidhari.skill.ether_veil_wellspring`）、蓄力派生三段碎惘沉击 `+30%` 增伤、额外能力 `+30%` 暴伤与 `exSpecial` 寒冰触手倍率行、影画 1/2/4/6（1 影普攻/强特 `20%` 冰抗无视），关联专武 `zzz_wiki_1664`，经原生音视频复核配置 0 影（双帷幕连携 + 2 套三蓄 + 1 套超级强特完整派生）与 1–6 影（双帷幕连携 + 3 发极寒重碾完整派生）默认轴及 6 个 `skillGroups`。
+  - **般岳（`banyue`，火命破，`1471`）**：依据官方百科 `1626`（修订 `1793886009`）与 Nanoka `3.4`（`1471`）录入 20 招式 / 58 行技能表、60 级白值（`8497 / 784 / 445`）、核心被动七档固定贯穿力（`150–300` 点）与火伤/暴伤（各 `18%–36%`）、额外能力 `[明王]` 0–3 层火伤、影画 1/2/4/6（1 影 `[战栗]` `10%` 火抗降低同步建 `banyue.cinema_1.tremor_fire_res_reduction` 队友条目 + 指定六招 `10%` 贯穿增伤；4 影指定四招 `30%` 增伤；6 影 `[明王]` 额外 `+8%/层` 与 `摧岳` `+600%` 技能倍率加算），关联专武 `zzz_wiki_1721`，经原生音视频复核配置 0–6 影怒相双四式+摧岳倾山+终结默认轴及 5 个 `skillGroups`。
+  - **仪玄（`yixuan`，玄墨/以太命破，`1371`）复核升级**：保护既有 17 个招式/行 ID 与 0/2/6 影默认轴，补齐缺失的快速/招架支援及失衡/能耗行（19 招式 / 54 行），为核心被动补绑 `corePassiveScaling`（`30%–60%`）并排除普通特殊技 `烬影诀`、为额外能力 `+30%` 搓球增伤补齐 `eventStunned: true`、为 2 影抗性无视排除 `烬影诀`，补齐满 6 档 `cinemaDescriptions`、对齐 3.4 成熟轴的 5 个搓球/墨痕化形/聚气阵法/双连携琉音三终结技 `skillGroups` 及词条 `1299` / `1342` 校验元数据。
+  - **Buff 技能目标浮窗重构（[SkillTargetText.vue](../webapp/src/components/workbench/buffs/SkillTargetText.vue)、[StandardBuffRow.vue](../webapp/src/components/workbench/buffs/StandardBuffRow.vue)、[EnvironmentBuffModalPanel.vue](../webapp/src/components/workbench/buffs/EnvironmentBuffModalPanel.vue)、[TeammateBuffCard.vue](../webapp/src/components/TeammateBuffCard.vue)）**：将多技能目标展开交互抽离为共用 `SkillTargetText` 浮窗组件（支持悬停/点击固定/键盘焦点与 Esc 关闭），移除跨面板透传的 `expandedSkillTargets` 状态并补齐对应单测。
+  - **资源、映射、测试与文档**：入库官方 `300×300` 标准方头并生成 `191` 张缩略图，在 [agentTaxonomy.ts](../webapp/src/utils/agentTaxonomy.ts) 登记拼音与百科全名别名，经 `scripts/update-enka-metadata.js` 生成 `28` 名可见角色映射；新增 12 份原始来源快照、4 份 `source-values` fixture、4 篇角色专题（[starlight_billy.md](characters/starlight_billy.md)、[yidhari.md](characters/yidhari.md)、[banyue.md](characters/banyue.md)、[yixuan.md](characters/yixuan.md)）及 4 套专项测试并接入 `package.json` 与 `scripts/ci-test-groups.js`。
+- 关键边界：四位命破角色的贯穿力均由计算核心单次 `0.1×HP + 0.3×ATK + sheerForceFlat` 推导，严禁重复加血转模；闪能（`rp_recover = 2.0/s`）、决意、嗔火/山威、术法值/玄墨值及烧血/回血动态时间线仍属未建模范围；站点 `defaultAgentId` 保持 `sunbringer` 不变。
+- 验证：本地在 `feat/rupture-agents` 同步最新 `main` 后复跑 `ci-test-groups --check`、四套命破角色专项测试、共享核心/目录完整性/技能目标/Enka 回归、`npm run test:webapp` 与 `npm run build:webapp`。
 
 ## 2026-12-17 — 驱动盘仓库与「从游戏导入」双模式弹窗体验精简、新老用户引导分流与文案纠偏
 
