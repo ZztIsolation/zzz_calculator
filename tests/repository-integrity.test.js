@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { ENKA_TEAMMATE_IDS } from "../core/enka-import/teammate-identities.js"
-import { validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
+import { compareReleaseVersions, validateCaptureManifest } from "../scripts/validate-capture-manifest.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const assetsDir = path.join(rootDir, "webapp", "public", "assets")
@@ -115,6 +115,9 @@ const helperManifest = JSON.parse(await readFile(path.join(rootDir, "config", "h
 const captureManifest = JSON.parse(await readFile(path.join(rootDir, "config", "capture-manifest.json"), "utf8"))
 const nginxConfig = await readFile(path.join(rootDir, "deploy", "nginx", "zzz-calculator.conf"), "utf8")
 const pagesWorkflow = await readFile(path.join(rootDir, ".github", "workflows", "pages.yml"), "utf8")
+const deployWorkflow = await readFile(path.join(rootDir, ".github", "workflows", "deploy-production.yml"), "utf8")
+const rollbackWorkflow = await readFile(path.join(rootDir, ".github", "workflows", "rollback-production.yml"), "utf8")
+const viteConfigSource = await readFile(path.join(rootDir, "webapp", "vite.config.ts"), "utf8")
 const readmeEn = await readFile(path.join(rootDir, "README.md"), "utf8")
 const readmeZh = await readFile(path.join(rootDir, "README.zh-CN.md"), "utf8")
 const directDependencies = {
@@ -132,11 +135,42 @@ assert.equal(
 )
 assert.equal(helperManifest.schemaVersion, 1)
 assert.equal(helperManifest.version, "1.4.0")
-assert.equal(helperManifest.packageUrls[0], "https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.4.0/ZZZ-Scanner-Helper.exe")
+assert.equal(
+    compareReleaseVersions(helperManifest.version, scannerManifest.launcherMinVersion, "Helper manifest", "Scanner launcherMinVersion") >= 0,
+    true,
+    "helper-manifest.json version must satisfy scanner-manifest.json launcherMinVersion",
+)
+assert.equal(helperManifest.packageUrls[0], `https://download.zzzcaculator.top/downloads/zzz-scanner/helper/${helperManifest.version}/ZZZ-Scanner-Helper.exe`)
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://zzzcaculator.top/downloads/")))
 assert.ok(helperManifest.packageUrls.some(url => url.startsWith("https://github.com/")))
 assert.match(helperManifest.sha256, /^[a-f0-9]{64}$/)
 assert.ok(helperManifest.size > 0)
+
+// Vite build must emit all three scanner/helper/capture manifests into dist/pages/downloads/zzz-scanner/.
+for (const manifestFile of ["manifest.json", "helper-manifest.json", "capture-manifest.json"]) {
+    assert.ok(
+        viteConfigSource.includes(`"${manifestFile}"`),
+        `webapp/vite.config.ts must emit downloads/zzz-scanner/${manifestFile}`,
+    )
+    assert.ok(
+        deployWorkflow.includes(`/downloads/zzz-scanner/${manifestFile}`),
+        `.github/workflows/deploy-production.yml must verify /downloads/zzz-scanner/${manifestFile}`,
+    )
+    assert.ok(
+        rollbackWorkflow.includes(`/downloads/zzz-scanner/${manifestFile}`),
+        `.github/workflows/rollback-production.yml must verify /downloads/zzz-scanner/${manifestFile}`,
+    )
+}
+
+// README scanner integration line must stay synchronized with config/helper-manifest.json.
+assert.ok(
+    readmeEn.includes(`Helper \`${helperManifest.version}\``),
+    `README.md must reference current Helper ${helperManifest.version} from config/helper-manifest.json`,
+)
+assert.ok(
+    readmeZh.includes(`Helper \`${helperManifest.version}\``),
+    `README.zh-CN.md must reference current Helper ${helperManifest.version} from config/helper-manifest.json`,
+)
 
 validateCaptureManifest(captureManifest, { helperManifest })
 
@@ -348,6 +382,19 @@ const prodSourceFiles = walkFiles(
 )
 const prodContentsByPath = new Map(
     await Promise.all(prodSourceFiles.map(async filePath => [filePath, await readFile(filePath, "utf8")])),
+)
+// Guard 3: Production frontend source must derive Helper download URLs from config/helper-manifest.json
+// instead of hardcoding versioned ZZZ-Scanner-Helper.exe download links.
+const hardcodedHelperDownloadFiles = []
+for (const [filePath, content] of prodContentsByPath.entries()) {
+    if (/downloads\/zzz-scanner\/helper\/[^"'`\s]+\/ZZZ-Scanner-Helper\.exe/i.test(content)) {
+        hardcodedHelperDownloadFiles.push(path.relative(rootDir, filePath).replace(/\\/g, "/"))
+    }
+}
+assert.deepEqual(
+    hardcodedHelperDownloadFiles,
+    [],
+    `Frontend production sources must not hardcode versioned Helper download URLs (use @runtime/helper-manifest): ${hardcodedHelperDownloadFiles.join(", ")}`,
 )
 const componentVueFiles = walkFiles(
     path.join(webappSrcDir, "components"),

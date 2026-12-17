@@ -1025,7 +1025,7 @@ describe("inventory store", () => {
     expect(store.scanStatus).toBe("waiting-helper")
     expect(store.scanPolling).toBe(true)
     expect(store.scanErrorVariant).toBe("helper-missing")
-    expect(store.scanHelperDownloadUrl).toBe("https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.3.1/ZZZ-Scanner-Helper.exe")
+    expect(store.scanHelperDownloadUrl).toBe("https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.4.0/ZZZ-Scanner-Helper.exe")
 
     scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
     await vi.advanceTimersByTimeAsync(3000)

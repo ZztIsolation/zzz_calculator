@@ -193,6 +193,8 @@ jobs:
               "$base/downloads/zzz-scanner/manifest.json" > "$RUNNER_TEMP/${prefix}-scanner-manifest.json" || return 1
             curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
               "$base/downloads/zzz-scanner/helper-manifest.json" > "$RUNNER_TEMP/${prefix}-helper-manifest.json" || return 1
+            curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
+              "$base/downloads/zzz-scanner/capture-manifest.json" > "$RUNNER_TEMP/${prefix}-capture-manifest.json" || return 1
             extract_hashed_refs "$RUNNER_TEMP/${prefix}-index.html" "$RUNNER_TEMP/${prefix}-index-chunks.txt" || return 1
           }
 
@@ -200,6 +202,7 @@ jobs:
             fetch_public_snapshot rollback || return 1
             [[ "$(sha256sum "$RUNNER_TEMP/rollback-scanner-manifest.json" | awk '{print $1}')" == "$scanner_manifest_before" ]] || return 1
             [[ "$(sha256sum "$RUNNER_TEMP/rollback-helper-manifest.json" | awk '{print $1}')" == "$helper_manifest_before" ]] || return 1
+            [[ "$(sha256sum "$RUNNER_TEMP/rollback-capture-manifest.json" | awk '{print $1}')" == "$capture_manifest_before" ]] || return 1
             verify_cached_chunks "$RUNNER_TEMP/before-index-chunks.txt" original || return 1
             verify_cached_chunks "$RUNNER_TEMP/rollback-index-chunks.txt" rollback || return 1
           }
@@ -209,6 +212,7 @@ jobs:
             [[ "$(sha256sum "$RUNNER_TEMP/restored-index.html" | awk '{print $1}')" == "$index_before" ]] || return 1
             [[ "$(sha256sum "$RUNNER_TEMP/restored-scanner-manifest.json" | awk '{print $1}')" == "$scanner_manifest_before" ]] || return 1
             [[ "$(sha256sum "$RUNNER_TEMP/restored-helper-manifest.json" | awk '{print $1}')" == "$helper_manifest_before" ]] || return 1
+            [[ "$(sha256sum "$RUNNER_TEMP/restored-capture-manifest.json" | awk '{print $1}')" == "$capture_manifest_before" ]] || return 1
             verify_cached_chunks "$RUNNER_TEMP/before-index-chunks.txt" restored || return 1
           }
 
@@ -216,6 +220,7 @@ jobs:
           index_before="$(sha256sum "$RUNNER_TEMP/before-index.html" | awk '{print $1}')"
           scanner_manifest_before="$(sha256sum "$RUNNER_TEMP/before-scanner-manifest.json" | awk '{print $1}')"
           helper_manifest_before="$(sha256sum "$RUNNER_TEMP/before-helper-manifest.json" | awk '{print $1}')"
+          capture_manifest_before="$(sha256sum "$RUNNER_TEMP/before-capture-manifest.json" | awk '{print $1}')"
 
           key_file="$(mktemp "$RUNNER_TEMP/ssh/rollback_key.XXXXXX")"
           (umask 077; printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$key_file")

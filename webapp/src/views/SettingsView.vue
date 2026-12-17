@@ -17,6 +17,14 @@ import {
 import { loadAppConfig } from "@/runtime/app-config"
 import { useTheme, type ThemePreference } from "@/runtime/theme"
 import {
+  getLatestHelperVersion,
+  loadHelperManifest,
+} from "@runtime/helper-manifest"
+import {
+  confirmPendingHelperUpdateOnBridge,
+  startHelperRestartReconnect,
+} from "@runtime/helper-update-session"
+import {
   resetScanTelemetryClientId,
   scanTelemetryPreferenceEnabled,
   setScanTelemetryPreference,
@@ -79,11 +87,19 @@ const telemetryRetentionDays = ref(30)
 
 let unmounted = false
 let launchSleepTimer: ReturnType<typeof setTimeout> | null = null
-let updateRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let stopHelperUpdateReconnect: (() => void) | null = null
 
 const bridge = computed(() => inventoryStore.ensureScannerBridge())
+const latestHelperVersion = computed(() => getLatestHelperVersion())
 const helperSupportsStorage = computed(() => helperConnected.value && helperProtocolVersion.value >= 3)
 const helperOutdated = computed(() => helperConnected.value && Boolean(helperVersion.value) && !helperVersionAtLeast(helperVersion.value))
+const helperUpdateAvailable = computed(() => (
+  helperConnected.value
+  && !helperOutdated.value
+  && Boolean(helperVersion.value)
+  && Boolean(latestHelperVersion.value)
+  && !helperVersionAtLeast(helperVersion.value, latestHelperVersion.value)
+))
 const liveStorageRoot = computed(() => String(helperStorage.value?.root ?? "").trim())
 const displayedStorageRoot = computed(() => liveStorageRoot.value || cachedStorageRoot.value || DEFAULT_SCANNER_STORAGE_ROOT)
 const storagePathLabel = computed(() => (liveStorageRoot.value ? "存储目录" : cachedStorageRoot.value ? "上次记录目录" : "默认目录"))
@@ -157,6 +173,19 @@ async function refreshHelper() {
     helperConnected.value = bridge.value.mode === "helper"
     helperVersion.value = String(hello?.version ?? bridge.value.helperVersion ?? "")
     helperProtocolVersion.value = Number(hello?.protocolVersion ?? bridge.value.protocolVersion ?? 0)
+    if (hello?.helperUpdate?.state === "pending_confirmation" && hello?.helperUpdate?.transactionId) {
+      try {
+        await confirmPendingHelperUpdateOnBridge(bridge.value, hello, {
+          minVersion: REQUIRED_HELPER_VERSION,
+          minProtocolVersion: 4,
+        })
+      } catch (confirmError) {
+        if (!unmounted) {
+          message.error(confirmError instanceof Error ? confirmError.message : "Helper 更新确认失败，旧版将自动恢复。")
+        }
+      }
+    }
+    if (unmounted) return
     const helloRoot = (hello as any)?.storage?.root ?? (hello as any)?.storageRoot
     if (helloRoot) {
       const remembered = rememberScannerStorageRoot(helloRoot)
@@ -328,8 +357,11 @@ async function updateHelper() {
     message.warning(busyReason)
     return
   }
+  stopHelperUpdateReconnect?.()
+  stopHelperUpdateReconnect = null
   helperBusy.value = true
   helperProgress.value = null
+  let awaitingRestart = false
   const activeBridge = bridge.value
   const previousProgressHandler = activeBridge.onHelperUpdateProgress
   const settingsProgressHandler = (progress: any) => {
@@ -340,12 +372,57 @@ async function updateHelper() {
     const response = await activeBridge.updateHelper()
     if (unmounted) return
     if (response?.restarting) {
-      message.success(`Helper ${response.availableVersion} 已下载，正在重启。`)
-      if (updateRefreshTimer) clearTimeout(updateRefreshTimer)
-      updateRefreshTimer = setTimeout(() => {
-        updateRefreshTimer = null
-        if (!unmounted && !activeScannerSessionWarning()) void refreshHelper()
-      }, 2500)
+      awaitingRestart = true
+      const targetVersion = String(response.availableVersion ?? latestHelperVersion.value ?? "").trim()
+      helperProgress.value = {
+        percent: 100,
+        message: `Helper ${targetVersion || "新版"} 已校验，正在重启并确认更新...`,
+      }
+      message.success(`Helper ${targetVersion || "新版"} 已下载，正在重启并确认更新。`)
+      activeBridge.disconnect()
+      helperConnected.value = false
+      stopHelperUpdateReconnect = startHelperRestartReconnect(activeBridge, {
+        pollIntervalMs: 2500,
+        timeoutMs: 60_000,
+        minVersion: REQUIRED_HELPER_VERSION,
+        minProtocolVersion: 4,
+        shouldContinue: () => !unmounted,
+        onConnected: hello => {
+          if (unmounted) return
+          helperConnected.value = activeBridge.mode === "helper"
+          helperVersion.value = String(hello?.version ?? activeBridge.helperVersion ?? "")
+          helperProtocolVersion.value = Number(hello?.protocolVersion ?? activeBridge.protocolVersion ?? 0)
+        },
+        isReady: hello => {
+          const nextVersion = String(hello?.version ?? activeBridge.helperVersion ?? "")
+          return !targetVersion || helperVersionAtLeast(nextVersion, targetVersion)
+        },
+        onReady: () => {
+          stopHelperUpdateReconnect = null
+          if (unmounted) return
+          helperProgress.value = null
+          helperBusy.value = false
+          message.success(`Helper 已升级到 ${helperVersion.value || targetVersion}。`)
+          if (!activeScannerSessionWarning()) {
+            void refreshHelper()
+          }
+        },
+        onConfirmationError: confirmError => {
+          stopHelperUpdateReconnect = null
+          if (unmounted) return
+          helperProgress.value = null
+          helperBusy.value = false
+          const detail = confirmError instanceof Error ? confirmError.message : String(confirmError)
+          message.error(`Helper 更新确认失败：${detail}`)
+        },
+        onTimeout: () => {
+          stopHelperUpdateReconnect = null
+          if (unmounted) return
+          helperProgress.value = null
+          helperBusy.value = false
+          message.error("等待新版 Helper 重启超时，请手动启动或下载最新版 Helper 后重试。")
+        },
+      })
     } else if (helperOutdated.value) {
       throw new Error(`更新清单未提供 ${REQUIRED_HELPER_VERSION} 或更高版本，请手动下载最新版。`)
     } else {
@@ -357,7 +434,7 @@ async function updateHelper() {
     if (activeBridge.onHelperUpdateProgress === settingsProgressHandler) {
       activeBridge.onHelperUpdateProgress = previousProgressHandler
     }
-    if (!unmounted) helperBusy.value = false
+    if (!unmounted && !awaitingRestart) helperBusy.value = false
   }
 }
 
@@ -388,6 +465,7 @@ watch(() => route?.hash, () => {
 })
 
 onMounted(() => {
+  void loadHelperManifest()
   refreshAll()
   void loadAppConfig().then(config => {
     if (unmounted) return
@@ -403,9 +481,9 @@ onBeforeUnmount(() => {
     clearTimeout(launchSleepTimer)
     launchSleepTimer = null
   }
-  if (updateRefreshTimer) {
-    clearTimeout(updateRefreshTimer)
-    updateRefreshTimer = null
+  if (stopHelperUpdateReconnect) {
+    stopHelperUpdateReconnect()
+    stopHelperUpdateReconnect = null
   }
 })
 </script>
@@ -500,6 +578,9 @@ onBeforeUnmount(() => {
       <NAlert v-if="helperOutdated" type="warning" :show-icon="false">
         当前 Helper {{ helperVersion }} 需要更新到 {{ REQUIRED_HELPER_VERSION }} 或更高版本。
       </NAlert>
+      <NAlert v-else-if="helperUpdateAvailable" type="info" :show-icon="false" data-testid="settings-helper-update-available">
+        当前 Helper {{ helperVersion }} 可升级到 {{ latestHelperVersion }}（支持极速抓包读取与最新修复）。
+      </NAlert>
 
       <div v-if="helperProgress" class="update-progress">
         <span>{{ helperProgress.message }}</span>
@@ -531,7 +612,7 @@ onBeforeUnmount(() => {
         <template v-else>
           <NButton :loading="helperBusy" @click="updateHelper">
             <template #icon><RefreshCw :size="16" /></template>
-            {{ helperOutdated ? "重试自动更新" : "检查 Helper 更新" }}
+            {{ helperOutdated ? "重试自动更新" : helperUpdateAvailable ? `升级到 Helper ${latestHelperVersion}` : "检查 Helper 更新" }}
           </NButton>
           <NButton
             type="primary"

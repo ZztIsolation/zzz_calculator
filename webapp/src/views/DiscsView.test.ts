@@ -1173,16 +1173,22 @@ describe("DiscsView", () => {
       expect(toolbar.text()).toContain("批量导入")
       expect(toolbar.text()).toContain("批量导出")
 
-      // Empty state dual cards: OCR is default recommended (left), capture is secondary fast option (right)
+      // Empty state dual cards: packet capture is default first (left), OCR is second (right) without "推荐" badge
       expect(wrapper.find('[data-testid="packet-capture-empty-state"]').exists()).toBe(true)
+      const emptyCards = wrapper.findAll(".empty-mode-card")
+      expect(emptyCards.map(el => el.attributes("data-testid"))).toEqual([
+        "empty-card-packet-capture",
+        "empty-card-ocr-scan",
+      ])
       const capCard = wrapper.get('[data-testid="empty-card-packet-capture"]')
       const ocrCard = wrapper.get('[data-testid="empty-card-ocr-scan"]')
-      expect(ocrCard.text()).toContain("屏幕扫描（OCR）")
-      expect(ocrCard.classes()).toContain("empty-mode-card--recommended")
       expect(capCard.text()).toContain("抓包读取（极速）")
-      expect(capCard.classes()).not.toContain("empty-mode-card--recommended")
+      expect(capCard.classes()).toContain("empty-mode-card--recommended")
+      expect(ocrCard.text()).toContain("屏幕扫描（OCR）")
+      expect(ocrCard.text()).not.toContain("推荐")
+      expect(ocrCard.classes()).not.toContain("empty-mode-card--recommended")
 
-      // Manifest updating shows soft reason on capture card while keeping OCR recommended
+      // Manifest updating shows soft reason on capture card and elevates OCR card as fallback
       captureStore.manifestStatus = "updating"
       captureStore.manifestStatusMessage = "版本适配中"
       await flushPromises()

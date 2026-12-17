@@ -108,12 +108,13 @@ describe("GameImportModal", () => {
   })
 
   it("supports dual-tab switching by click and keyboard arrows while sharing the helper status bar", async () => {
-    // Default tab is OCR (left) and modal title matches toolbar button
+    // Default tab is Packet Capture (left) and OCR tab (right) has no "推荐" badge
     const defaultMount = mountModal({ initialTab: undefined })
     await flushPromises()
     expect(defaultMount.wrapper.text()).toContain("扫描 / 读取")
-    expect(defaultMount.wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
-    expect(defaultMount.wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("false")
+    expect(defaultMount.wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("true")
+    expect(defaultMount.wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("false")
+    expect(defaultMount.wrapper.get('[data-testid="tab-ocr-scan"]').text()).not.toContain("推荐")
     defaultMount.wrapper.unmount()
 
     const { wrapper, captureStore } = mountModal()
@@ -133,9 +134,9 @@ describe("GameImportModal", () => {
     expect(wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("true")
     expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("false")
 
-    // Tab order: OCR left (index 0), capture right (index 1)
+    // Tab order: capture left (index 0), OCR right (index 1)
     const tabIds = wrapper.findAll('[role="tab"]').map(el => el.attributes("data-testid"))
-    expect(tabIds).toEqual(["tab-ocr-scan", "tab-packet-capture"])
+    expect(tabIds).toEqual(["tab-packet-capture", "tab-ocr-scan"])
 
     // Prepare panel: 3-step cards, full_account on left, merge on left, live hidden, permanent disclaimer bar shown
     expect(wrapper.get('[data-testid="capture-step-cards"]').text()).toContain("点击开始抓包")
@@ -149,14 +150,18 @@ describe("GameImportModal", () => {
     expect((overwriteCards[0].element as HTMLInputElement).checked).toBe(true)
     expect(wrapper.text()).not.toContain("保留局内 Buff")
 
-    await wrapper.get('[role="tablist"]').trigger("keydown", { key: "ArrowLeft" })
+    await wrapper.get('[role="tablist"]').trigger("keydown", { key: "ArrowRight" })
     await flushPromises()
     expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
     expect(wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("false")
 
-    await wrapper.get('[role="tablist"]').trigger("keydown", { key: "End" })
+    await wrapper.get('[role="tablist"]').trigger("keydown", { key: "Home" })
     await flushPromises()
     expect(wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("true")
+
+    await wrapper.get('[role="tablist"]').trigger("keydown", { key: "End" })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
   })
 
   it("shows Helper 1.3.1 inline upgrade card and lets the user switch to OCR immediately", async () => {
@@ -700,5 +705,31 @@ describe("GameImportModal", () => {
     await flushPromises()
 
     expect(connectSpy).not.toHaveBeenCalled()
+  })
+
+  it("does not misreport OCR scanning or close the scanner bridge while Helper 1.3.1 is upgrading", async () => {
+    const { wrapper, captureStore, inventoryStore } = mountModal({ initialTab: "capture" })
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.3.1",
+      protocolVersion: 4,
+      capabilities: [],
+      status: "idle",
+      helperUpdating: true,
+      helperUpdatePercent: 45,
+      helperUpdateMessage: "正在下载扫描助手更新...",
+    })
+    inventoryStore.scanStatus = "preparing"
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="capture-ocr-mutex-alert"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).toContain("45%")
+
+    const closeSpy = vi.spyOn(inventoryStore, "closeScannerPanel")
+    await wrapper.setProps({ show: false })
+    await flushPromises()
+
+    expect(closeSpy).not.toHaveBeenCalled()
+    expect(messageMock.info).toHaveBeenCalledWith(expect.stringContaining("后台升级"))
   })
 })

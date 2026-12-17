@@ -9,7 +9,17 @@ import {
   type PacketCaptureReceiptInput,
 } from "@runtime/account-snapshot-import-transaction"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
-import { setPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
+import { setHelperUpdateActiveForBridge, setPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
+import {
+  CAPTURE_MIN_HELPER_VERSION,
+  compareReleaseVersions,
+  getLatestHelperVersion,
+  loadHelperManifest,
+} from "@runtime/helper-manifest"
+import {
+  confirmPendingHelperUpdateOnBridge,
+  startHelperRestartReconnect,
+} from "@runtime/helper-update-session"
 import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
 import { normalizeScannerFailure, type ScannerFailure } from "@runtime/scanner-errors"
 
@@ -32,7 +42,7 @@ export type PacketCaptureOverwriteMode = "overwrite" | "merge"
 export type PacketCaptureManifestStatus = "unknown" | "ready" | "updating" | "disabled"
 export type PacketCaptureGuidanceKind = "" | "already_in_town" | "slow_or_unadapted"
 
-export const PACKET_CAPTURE_REQUIRED_HELPER_VERSION = "1.4.0"
+export const PACKET_CAPTURE_REQUIRED_HELPER_VERSION = CAPTURE_MIN_HELPER_VERSION
 export const PACKET_CAPTURE_MIN_PROTOCOL_VERSION = 5
 export const IMMEDIATE_TRAFFIC_GUIDANCE_DELAY_MS = 500
 export const NO_TRAFFIC_TIMEOUT_GUIDANCE_DELAY_MS = 15000
@@ -311,8 +321,7 @@ interface PendingCaptureSnapshotEntry {
 
 let guidanceTimer: ReturnType<typeof setTimeout> | null = null
 let fallbackTimeoutTimer: ReturnType<typeof setTimeout> | null = null
-let helperUpgradePollTimer: ReturnType<typeof setInterval> | null = null
-let helperUpgradeDeadlineTimer: ReturnType<typeof setTimeout> | null = null
+let stopHelperUpgradeReconnect: (() => void) | null = null
 let liveQueue: PendingCaptureSnapshotEntry[] = []
 let liveQueueRunning = false
 
@@ -331,13 +340,9 @@ function clearFallbackTimeoutTimer() {
 }
 
 function clearHelperUpgradeTimers() {
-  if (helperUpgradePollTimer) {
-    clearInterval(helperUpgradePollTimer)
-    helperUpgradePollTimer = null
-  }
-  if (helperUpgradeDeadlineTimer) {
-    clearTimeout(helperUpgradeDeadlineTimer)
-    helperUpgradeDeadlineTimer = null
+  if (stopHelperUpgradeReconnect) {
+    stopHelperUpgradeReconnect()
+    stopHelperUpgradeReconnect = null
   }
 }
 
@@ -539,7 +544,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     lastConsumedSnapshotKey: "",
 
     modalOpen: false,
-    modalInitialTab: "ocr" as "capture" | "ocr",
+    modalInitialTab: "capture" as "capture" | "ocr",
     modalInitialScope: undefined as PacketCaptureScope | undefined,
     lastImportCompletedSeq: 0,
 
@@ -625,14 +630,23 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     effectiveOverwriteMode(state): PacketCaptureOverwriteMode {
       return isIntegrityIncomplete(state.pendingIntegrity) ? "merge" : state.overwriteMode
     },
-    isOcrScanBusy(): boolean {
+    targetHelperVersion(state): string {
+      const required = String(state.manifestHelperMinVersion || PACKET_CAPTURE_REQUIRED_HELPER_VERSION).trim()
+      const published = getLatestHelperVersion()
+      return compareReleaseVersions(published, required) >= 0 ? published : required
+    },
+    isOcrScanRunning(): boolean {
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
-      return Boolean(
-        inventoryStore.scanIsActive
-        || inventoryStore.scanPreparing
-        || bridge.scanning,
-      )
+      return Boolean(inventoryStore.scanIsActive || bridge.scanning)
+    },
+    isOcrPreparing(): boolean {
+      if (this.helperUpdating) return false
+      const inventoryStore = useInventoryStore()
+      return Boolean(inventoryStore.scanOcrPreparing)
+    },
+    isOcrScanBusy(): boolean {
+      return this.isOcrScanRunning || this.isOcrPreparing
     },
   },
   actions: {
@@ -648,7 +662,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       } else if (this.isActive || this.status === "preview") {
         this.modalInitialTab = "capture"
       } else {
-        this.modalInitialTab = "ocr"
+        this.modalInitialTab = "capture"
       }
       this.modalInitialScope = options.scope
       this.modalOpen = true
@@ -677,6 +691,11 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
       setPacketCaptureActiveForBridge(bridge, ACTIVE_CAPTURE_STATUSES.has(this.status))
+      setHelperUpdateActiveForBridge(bridge, this.helperUpdating)
+    },
+    setHelperUpdating(active: boolean) {
+      this.helperUpdating = Boolean(active)
+      this.syncBridgeActiveFlag()
     },
     setStatus(next: PacketCaptureStatus) {
       this.status = next
@@ -794,6 +813,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         inventoryStore.scanConnected = true
         inventoryStore.scanHelperVersion = String(hello?.version ?? bridge.helperVersion ?? "")
         inventoryStore.scanHelperProtocolVersion = Number(hello?.protocolVersion ?? bridge.protocolVersion ?? 0)
+        if (hello?.helperUpdate?.state === "pending_confirmation" && hello?.helperUpdate?.transactionId) {
+          try {
+            await confirmPendingHelperUpdateOnBridge(bridge, hello)
+          } catch {
+            // Leave confirmation retryable on next connect or explicit update.
+          }
+        }
         this.syncFromBridge()
         if (this.supportsPacketCapture) {
           if (this.status === "idle" || this.status === "error") {
@@ -804,7 +830,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
             await this.syncExistingCaptureStatusIfNeeded()
           }
         } else {
-          this.statusMessage = `已连接 Helper ${this.helperVersion || "旧版"}，需要升级到 ${PACKET_CAPTURE_REQUIRED_HELPER_VERSION} 才能使用抓包读取`
+          this.statusMessage = `已连接 Helper ${this.helperVersion || "旧版"}，需要升级到 ${this.targetHelperVersion} 才能使用抓包读取`
         }
         return true
       } catch (error) {
@@ -966,21 +992,48 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       }
     },
     async upgradeHelperForCapture() {
+      if (this.helperUpdating) return
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
+      void loadHelperManifest()
+      const targetVersion = this.targetHelperVersion
+      if (this.isOcrScanRunning) {
+        this.helperUpdateError = "屏幕扫描（OCR）正在进行中，请等待当前扫描结束或停止扫描后再升级助手。"
+        return
+      }
       if (!bridge.connected || bridge.protocolVersion < 3) {
         window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
         this.helperUpdateMessage = "请运行下载的新版 Helper 安装器，安装完成后点击重新连接。"
         return
       }
       clearHelperUpgradeTimers()
-      this.helperUpdating = true
+      this.setHelperUpdating(true)
       this.helperUpdatePercent = 10
-      this.helperUpdateMessage = "正在检查并下载 Helper 1.4.0 更新..."
+      this.helperUpdateMessage = `正在检查并下载 Helper ${targetVersion} 更新...`
       this.helperUpdateError = ""
+
+      // Helper processes commands sequentially per WebSocket session; if OCR
+      // preparation (`ensure_scanner`) is still in flight on the shared socket,
+      // cancel it and reconnect a clean session so `update_helper` runs immediately.
+      if (bridge.ensuringScanner || inventoryStore.scanOcrPreparing) {
+        inventoryStore.abortScannerPreparationForHelperUpgrade()
+        try {
+          const reconnectedHello = await bridge.connect()
+          inventoryStore.scanConnected = true
+          inventoryStore.scanHelperVersion = String(reconnectedHello?.version ?? bridge.helperVersion ?? "")
+          inventoryStore.scanHelperProtocolVersion = Number(reconnectedHello?.protocolVersion ?? bridge.protocolVersion ?? 0)
+          this.syncFromBridge()
+        } catch (reconnectError) {
+          this.setHelperUpdating(false)
+          this.helperUpdateError = reconnectError instanceof Error
+            ? reconnectError.message
+            : "重新连接本机助手失败，请稍后重试或手动下载安装器。"
+          return
+        }
+      }
+
       const prevProgressHandler = bridge.onHelperUpdateProgress
-      bridge.onHelperUpdateProgress = (progress: any = {}) => {
-        prevProgressHandler?.(progress)
+      const captureProgressHandler = (progress: any = {}) => {
         const percent = Number(progress?.percent)
         if (Number.isFinite(percent)) {
           this.helperUpdatePercent = Math.min(100, Math.max(0, Math.round(percent)))
@@ -989,55 +1042,67 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           this.helperUpdateMessage = String(progress.message)
         }
       }
+      bridge.onHelperUpdateProgress = captureProgressHandler
       try {
         const result = await bridge.updateHelper()
         if (!result?.restarting) {
-          throw new Error(`当前更新清单暂未发布 Helper ${PACKET_CAPTURE_REQUIRED_HELPER_VERSION}，请稍后再试或手动下载安装器。`)
+          throw new Error(`当前更新清单暂未发布 Helper ${targetVersion}，请稍后再试或手动下载安装器。`)
         }
         this.helperUpdatePercent = 100
-        this.helperUpdateMessage = `Helper ${result.availableVersion ?? PACKET_CAPTURE_REQUIRED_HELPER_VERSION} 已就绪，正在重启并重新连接...`
+        this.helperUpdateMessage = `Helper ${result.availableVersion ?? targetVersion} 已就绪，正在重启并重新连接...`
         bridge.disconnect()
         this.connected = false
+        inventoryStore.scanConnected = false
         this.startHelperUpgradeReconnectPolling()
       } catch (error) {
-        this.helperUpdating = false
+        this.setHelperUpdating(false)
         this.helperUpdateError = error instanceof Error ? error.message : String(error)
+      } finally {
+        if (bridge.onHelperUpdateProgress === captureProgressHandler) {
+          bridge.onHelperUpdateProgress = prevProgressHandler
+        }
       }
     },
     startHelperUpgradeReconnectPolling() {
       clearHelperUpgradeTimers()
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
-      let polling = false
-      helperUpgradePollTimer = setInterval(async () => {
-        if (polling || !this.helperUpdating) return
-        polling = true
-        try {
-          const hello = await bridge.connect()
+      stopHelperUpgradeReconnect = startHelperRestartReconnect(bridge, {
+        pollIntervalMs: HELPER_RECONNECT_POLL_INTERVAL_MS,
+        timeoutMs: HELPER_RECONNECT_TIMEOUT_MS,
+        shouldContinue: () => this.helperUpdating,
+        onConnected: (hello, activeBridge) => {
           inventoryStore.scanConnected = true
-          inventoryStore.scanHelperVersion = String(hello?.version ?? bridge.helperVersion ?? "")
-          inventoryStore.scanHelperProtocolVersion = Number(hello?.protocolVersion ?? bridge.protocolVersion ?? 0)
-          if (hello?.helperUpdate?.state === "pending_confirmation" && hello?.helperUpdate?.transactionId) {
-            await bridge.confirmHelperUpdate(String(hello.helperUpdate.transactionId))
-          }
+          inventoryStore.scanHelperVersion = String(hello?.version ?? activeBridge.helperVersion ?? "")
+          inventoryStore.scanHelperProtocolVersion = Number(hello?.protocolVersion ?? activeBridge.protocolVersion ?? 0)
           this.syncFromBridge()
-          if (this.supportsPacketCapture) {
-            clearHelperUpgradeTimers()
-            this.helperUpdating = false
-            this.helperUpdateMessage = `Helper 已升级到 ${this.helperVersion}，现在可以开始抓包读取。`
-            this.setStatus("ready")
+        },
+        isReady: () => this.supportsPacketCapture,
+        onReady: () => {
+          stopHelperUpgradeReconnect = null
+          this.setHelperUpdating(false)
+          this.helperUpdateError = ""
+          this.helperUpdateMessage = `Helper 已升级到 ${this.helperVersion}，现在可以开始抓包读取。`
+          if (inventoryStore.scanErrorContext === "helper-outdated") {
+            inventoryStore.scanStatus = "idle"
+            inventoryStore.scanErrorContext = ""
+            inventoryStore.scanFailure = null
+            inventoryStore.scanHelperUpgradeMode = ""
           }
-        } catch {
-          // Wait for Helper restart
-        } finally {
-          polling = false
-        }
-      }, HELPER_RECONNECT_POLL_INTERVAL_MS)
-      helperUpgradeDeadlineTimer = setTimeout(() => {
-        clearHelperUpgradeTimers()
-        this.helperUpdating = false
-        this.helperUpdateError = "等待新版 Helper 重启超时，请手动启动或下载最新版 Helper 后重试。"
-      }, HELPER_RECONNECT_TIMEOUT_MS)
+          this.setStatus("ready")
+        },
+        onConfirmationError: error => {
+          stopHelperUpgradeReconnect = null
+          this.setHelperUpdating(false)
+          const detail = error instanceof Error ? error.message : String(error)
+          this.helperUpdateError = `新版 Helper 更新确认失败：${detail}。旧版助手会自动恢复，请稍后重试或手动下载安装器。`
+        },
+        onTimeout: () => {
+          stopHelperUpgradeReconnect = null
+          this.setHelperUpdating(false)
+          this.helperUpdateError = "等待新版 Helper 重启超时，请手动启动或下载最新版 Helper 后重试。"
+        },
+      })
     },
     armGuidanceTimers() {
       clearGuidanceTimer()
@@ -2190,7 +2255,9 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         // Ignore storage errors in test cleanup.
       }
       const inventoryStore = useInventoryStore()
-      setPacketCaptureActiveForBridge(inventoryStore.ensureScannerBridge(), false)
+      const bridge = inventoryStore.ensureScannerBridge()
+      setPacketCaptureActiveForBridge(bridge, false)
+      setHelperUpdateActiveForBridge(bridge, false)
       this.$reset()
       this.isWindowsPlatform = detectWindowsPlatform()
     },

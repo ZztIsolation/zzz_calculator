@@ -1383,4 +1383,89 @@ describe("usePacketCaptureStore", () => {
       expect.objectContaining({ preserveSavedSelection: true, ownerId: "default" }),
     )
   })
+
+  it("defaults openImportModal to capture unless an OCR scan is active or awaiting review", () => {
+    const inventoryStore = useInventoryStore()
+    const captureStore = usePacketCaptureStore()
+
+    captureStore.openImportModal()
+    expect(captureStore.modalInitialTab).toBe("capture")
+
+    inventoryStore.scanStatus = "scanning"
+    captureStore.openImportModal()
+    expect(captureStore.modalInitialTab).toBe("ocr")
+
+    inventoryStore.scanStatus = "idle"
+    captureStore.openImportModal({ tab: "ocr" })
+    expect(captureStore.modalInitialTab).toBe("ocr")
+  })
+
+  it("cancels pending OCR preparation, reconnects a clean session, avoids OCR mutex false positives, and confirms the 1.4.0 update transaction", async () => {
+    vi.useFakeTimers()
+    const inventoryStore = useInventoryStore()
+    const captureStore = usePacketCaptureStore()
+    inventoryStore.bindScannerEvents()
+
+    const bridge = inventoryStore.ensureScannerBridge() as any
+    let upgraded = false
+    let ensured = true
+    bridge._mode = "helper"
+    bridge._ws = { readyState: 1, close: vi.fn(), send: vi.fn() }
+    bridge._helloData = { version: "1.3.1", protocolVersion: 4, capabilities: [] }
+    Object.defineProperty(bridge, "ensuringScanner", {
+      get: () => ensured,
+      configurable: true,
+    })
+    bridge.disconnect = vi.fn(() => {
+      ensured = false
+      bridge._ws = null
+    })
+    bridge.connect = vi.fn(async () => {
+      bridge._ws = { readyState: 1, close: vi.fn(), send: vi.fn() }
+      if (!upgraded) {
+        bridge._helloData = { version: "1.3.1", protocolVersion: 4, capabilities: [] }
+        return bridge._helloData
+      }
+      bridge._helloData = {
+        version: "1.4.0",
+        protocolVersion: 5,
+        capabilities: ["ocr-scan", "packet-capture"],
+        helperUpdate: { state: "pending_confirmation", transactionId: "tx-cap-140", previousVersion: "1.3.1" },
+      }
+      return bridge._helloData
+    })
+    bridge.updateHelper = vi.fn(async () => {
+      bridge.onHelperUpdateProgress?.({ stage: "download", percent: 55, message: "正在下载扫描助手更新..." })
+      upgraded = true
+      return { updateAvailable: true, restarting: true, availableVersion: "1.4.0" }
+    })
+    bridge.getDiagnostics = vi.fn(async () => ({ helperVersion: "1.4.0", protocolVersion: 5 }))
+    bridge.confirmHelperUpdate = vi.fn(async (transactionId: string) => ({
+      committed: true,
+      transactionId,
+      previousVersion: "1.3.1",
+    }))
+
+    // Simulate opening OCR preparation before switching to capture upgrade
+    inventoryStore.scanStatus = "preparing"
+    captureStore.syncFromBridge()
+
+    const upgradePromise = captureStore.upgradeHelperForCapture()
+    await upgradePromise
+
+    // Old OCR preparation was cleared and progress callbacks must NOT set scanStatus = "downloading"
+    expect(inventoryStore.scanStatus).toBe("idle")
+    expect(captureStore.isOcrScanRunning).toBe(false)
+    expect(captureStore.isOcrPreparing).toBe(false)
+    expect(bridge.updateHelper).toHaveBeenCalledTimes(1)
+    expect(captureStore.helperUpdating).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(2500)
+
+    expect(bridge.getDiagnostics).toHaveBeenCalledTimes(1)
+    expect(bridge.confirmHelperUpdate).toHaveBeenCalledWith("tx-cap-140")
+    expect(captureStore.helperUpdating).toBe(false)
+    expect(captureStore.supportsPacketCapture).toBe(true)
+    expect(captureStore.status).toBe("ready")
+  })
 })
