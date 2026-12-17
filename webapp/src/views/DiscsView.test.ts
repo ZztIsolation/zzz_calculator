@@ -131,7 +131,7 @@ vi.mock("naive-ui", () => ({
     template: "<input :value=\"value\" @input=\"$emit('update:value', $event.target.value)\">",
   },
   NInputNumber: {
-    props: ["value"],
+    props: ["value", "size"],
     emits: ["update:value"],
     template: "<input :value=\"value\" @input=\"$emit('update:value', Number($event.target.value))\">",
   },
@@ -281,9 +281,15 @@ describe("DiscsView", () => {
     const wrapper = await mountView()
     const pagination = () => wrapper.get('[aria-label="驱动盘分页"]').text()
     expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(5)
-    expect(pagination()).toContain("匹配 45 件")
+    expect(pagination()).toContain("共 45 张")
     await button(wrapper, "下一页").trigger("click")
     expect(pagination()).toContain("第 2 / 9 页")
+
+    // Direct page jump to page 5 works cleanly
+    const jumpInput = wrapper.get('input[aria-label="跳转页码"]')
+    await jumpInput.setValue("5")
+    await jumpInput.trigger("keydown", { key: "Enter" })
+    expect(pagination()).toContain("第 5 / 9 页")
 
     await wrapper.get('select[aria-label="每页显示数量"]').setValue("50")
     expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(45)
@@ -400,15 +406,27 @@ describe("DiscsView", () => {
     expect(wrapper.text()).not.toContain("词条分析")
   })
 
-  it("keeps scan as the only primary command and exposes bulk export directly", async () => {
+  it("keeps scan as the only primary command when inventory has discs and hides export when empty", async () => {
+    const emptyWrapper = await mountView()
+    const emptyToolbar = emptyWrapper.find('[data-layout-surface="drive-discs-page"] > .panel > .panel-header .toolbar')
+    expect(emptyToolbar.findAll("button").map(item => item.text().trim())).toEqual([
+      "手动添加",
+      "撤销上次导入",
+      "导入文件",
+      "扫描",
+    ])
+    expect(emptyToolbar.findAll("button").filter(item => item.attributes("data-button-type") === "primary")).toHaveLength(0)
+    emptyWrapper.unmount()
+
+    seedInventory([driveDisc(1)])
     const wrapper = await mountView()
     const toolbar = wrapper.find('[data-layout-surface="drive-discs-page"] > .panel > .panel-header .toolbar')
 
     expect(toolbar.findAll("button").map(item => item.text().trim())).toEqual([
-      "新增单个",
+      "手动添加",
       "撤销上次导入",
-      "批量导入",
-      "批量导出",
+      "导入文件",
+      "导出全部",
       "扫描",
     ])
     expect(toolbar.text()).not.toContain("刷新")
@@ -644,7 +662,7 @@ describe("DiscsView", () => {
     await flushPromises()
   })
 
-  it("shows the required game display modes and inventory page before scanning", async () => {
+  it("shows the required game display modes and inventory page before scanning while hiding off-state telemetry", async () => {
     const wrapper = await mountView()
     const inventoryStore = useInventoryStore()
     inventoryStore.scanConnected = true
@@ -655,11 +673,10 @@ describe("DiscsView", () => {
     await button(wrapper, "扫描").trigger("click")
     await flushPromises()
 
-    expect(wrapper.find(".scan-runtime-status").text()).toBe("Helper 1.3.1 · Scanner 1.0.43 · 后台运行")
-    const reminder = wrapper.find(".scan-prerequisite-alert")
-    expect(reminder.exists()).toBe(true)
-    expect(reminder.text()).toContain("扫描前请确认")
-    expect(reminder.text()).toContain("背包中的“驱动盘”界面")
+    expect(wrapper.get('[data-testid="ocr-runtime-pill"]').attributes("title")).toBe("扫描助手 v1.3.1 · 扫描器 v1.0.43")
+    expect(wrapper.find('[data-testid="scan-telemetry-note"]').exists()).toBe(false)
+    const reminder = wrapper.get('[data-testid="scan-prerequisite-box"]')
+    expect(reminder.text()).toContain("请先打开游戏背包中的「驱动盘」界面")
     expect(reminder.text()).toContain("1920 × 1080 全屏")
     expect(reminder.text()).toContain("1600 × 900 窗口")
     expect(reminder.text()).toContain("1280 × 720 窗口")
@@ -678,11 +695,11 @@ describe("DiscsView", () => {
 
     const recovery = wrapper.get(".scanner-startup-recovery")
     expect(recovery.attributes("role")).toBe(code === "uac_cancelled" ? "status" : "alert")
-    expect(wrapper.get(".scan-runtime-status").text()).toBe("Helper 1.3.1 · Scanner 1.0.49")
+    expect(wrapper.get('[data-testid="ocr-runtime-pill"]').attributes("title")).toBe("扫描助手 v1.3.1 · 扫描器 v1.0.49")
     expect(recovery.findAll('[data-button-type="primary"]')).toHaveLength(0)
     expect(wrapper.get('[data-layout-surface="scanner-config"]').findAll('[data-button-type="primary"]')).toHaveLength(1)
     expect(button(wrapper, "开始扫描").attributes("disabled")).toBeUndefined()
-    expect(wrapper.find('details').attributes("open")).toBeUndefined()
+    expect(recovery.find("details").attributes("open")).toBeUndefined()
 
     inventoryStore.updateScanPreferences({ runAsAdmin: false })
     await flushPromises()
@@ -700,9 +717,13 @@ describe("DiscsView", () => {
     wrapper.unmount()
   })
 
-  it("downloads the current account export and disables export for an empty inventory", async () => {
+  it("downloads the current account export and hides export & dead filters for an empty inventory", async () => {
     const emptyWrapper = await mountView()
-    expect(button(emptyWrapper, "批量导出").attributes()).toHaveProperty("disabled")
+    expect(emptyWrapper.findAll("button").some(item => item.text().trim() === "导出全部")).toBe(false)
+    // Empty warehouse hides dead filters, slot tabs, and pagination
+    expect(emptyWrapper.find(".inventory-filter-toolbar").exists()).toBe(false)
+    expect(emptyWrapper.find('[aria-label="驱动盘槽位筛选"]').exists()).toBe(false)
+    expect(emptyWrapper.find('[aria-label="驱动盘分页"]').exists()).toBe(false)
     emptyWrapper.unmount()
 
     seedInventory([{
@@ -724,7 +745,7 @@ describe("DiscsView", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
     const wrapper = await mountView()
 
-    await button(wrapper, "批量导出").trigger("click")
+    await button(wrapper, "导出全部").trigger("click")
     await flushPromises()
 
     expect(createObjectURL).toHaveBeenCalledTimes(1)
@@ -737,14 +758,13 @@ describe("DiscsView", () => {
   it("hides manual identity, equipped agent, and rarity controls", async () => {
     const wrapper = await mountView()
 
-    await button(wrapper, "新增单个").trigger("click")
+    await button(wrapper, "手动添加").trigger("click")
     const modal = wrapper.find(".test-modal")
     expect(modal.find("h2").text()).toBe("新增驱动盘")
     expect(modal.find('[aria-label="驱动盘 ID"]').exists()).toBe(false)
     expect(modal.find('[aria-label="驱动盘装备角色"]').exists()).toBe(false)
     expect(modal.find('[aria-label="驱动盘品质"]').exists()).toBe(false)
-    expect(modal.text()).toContain("品质")
-    expect(modal.text()).toContain("S")
+    expect(modal.text()).toContain("S 级")
     expect(modal.findAll(".substat-editor-row")).toHaveLength(4)
     expect(modal.text()).not.toContain("新增副词条")
     expect(modal.find('[aria-label^="移除副词条"]').exists()).toBe(false)
@@ -752,7 +772,7 @@ describe("DiscsView", () => {
 
   it("offers only legal S-rank substats with clear large and small stat labels", async () => {
     const wrapper = await mountView()
-    await button(wrapper, "新增单个").trigger("click")
+    await button(wrapper, "手动添加").trigger("click")
 
     await wrapper.find('[aria-label="驱动盘位置"]').setValue("5")
     await flushPromises()
@@ -784,7 +804,7 @@ describe("DiscsView", () => {
 
   it("clears a conflicting substat without removing its fixed row", async () => {
     const wrapper = await mountView()
-    await button(wrapper, "新增单个").trigger("click")
+    await button(wrapper, "手动添加").trigger("click")
     await wrapper.find('[aria-label="驱动盘位置"]').setValue("4")
     await flushPromises()
     await setSubStat(wrapper, 0, "critRate", 2)
@@ -799,7 +819,7 @@ describe("DiscsView", () => {
 
   it("converts roll counts into stored values and generates the id on save", async () => {
     const wrapper = await mountView()
-    await button(wrapper, "新增单个").trigger("click")
+    await button(wrapper, "手动添加").trigger("click")
 
     await setSubStat(wrapper, 0, "critRate", 3)
     await setSubStat(wrapper, 1, "critDmg", 6)
@@ -1167,13 +1187,13 @@ describe("DiscsView", () => {
       await flushPromises()
 
       const toolbar = wrapper.find('[data-layout-surface="drive-discs-page"] > .panel > .panel-header .toolbar')
-      const primaries = toolbar.findAll("button").filter(item => item.attributes("data-button-type") === "primary")
-      expect(primaries).toHaveLength(1)
-      expect(primaries[0].text()).toContain("扫描 / 读取")
-      expect(toolbar.text()).toContain("批量导入")
-      expect(toolbar.text()).toContain("批量导出")
+      // On 0-disc empty warehouse, toolbar yields primary focus to empty state card and hides export
+      expect(toolbar.findAll("button").filter(item => item.attributes("data-button-type") === "primary")).toHaveLength(0)
+      expect(toolbar.text()).toContain("从游戏导入")
+      expect(toolbar.text()).toContain("导入文件")
+      expect(toolbar.text()).not.toContain("导出全部")
 
-      // Empty state dual cards: packet capture is default first (left), OCR is second (right) without "推荐" badge
+      // Empty state dual cards: packet capture is default first (left), OCR is second (right) without "推荐" or "极速" badge
       expect(wrapper.find('[data-testid="packet-capture-empty-state"]').exists()).toBe(true)
       const emptyCards = wrapper.findAll(".empty-mode-card")
       expect(emptyCards.map(el => el.attributes("data-testid"))).toEqual([
@@ -1182,9 +1202,10 @@ describe("DiscsView", () => {
       ])
       const capCard = wrapper.get('[data-testid="empty-card-packet-capture"]')
       const ocrCard = wrapper.get('[data-testid="empty-card-ocr-scan"]')
-      expect(capCard.text()).toContain("抓包读取（极速）")
+      expect(capCard.text()).toContain("抓包读取")
+      expect(capCard.text()).not.toContain("极速")
       expect(capCard.classes()).toContain("empty-mode-card--recommended")
-      expect(ocrCard.text()).toContain("屏幕扫描（OCR）")
+      expect(ocrCard.text()).toContain("屏幕扫描 (OCR)")
       expect(ocrCard.text()).not.toContain("推荐")
       expect(ocrCard.classes()).not.toContain("empty-mode-card--recommended")
 
@@ -1516,10 +1537,12 @@ describe("DiscsView", () => {
 
   it("redirects mis-selected account snapshot JSON from drive-disc batch import to the account snapshot modal", async () => {
     const wrapper = await mountView()
-    await button(wrapper, "批量导入").trigger("click")
+    await button(wrapper, "导入文件").trigger("click")
     await flushPromises()
 
     expect(wrapper.find('[data-layout-surface="drive-disc-json-import"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="disc-json-dropzone"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
     const snapshotJson = JSON.stringify({
       format: "zzz-calculator-account-snapshot",
       version: 1,
@@ -1540,7 +1563,7 @@ describe("DiscsView", () => {
 
   it("shows clear personal-backup guidance when a full backup JSON is pasted into drive-disc batch import", async () => {
     const wrapper = await mountView()
-    await button(wrapper, "批量导入").trigger("click")
+    await button(wrapper, "导入文件").trigger("click")
     await flushPromises()
 
     const backupJson = JSON.stringify({
@@ -1548,6 +1571,7 @@ describe("DiscsView", () => {
       version: 1,
       storage: {},
     })
+    await wrapper.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
     await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(backupJson)
     await button(wrapper, "预览").trigger("click")
     await flushPromises()
@@ -1629,7 +1653,7 @@ describe("DiscsView", () => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
     try {
       // 1. Open modal blocks visibilitychange reload
-      await button(wrapper, "批量导入").trigger("click")
+      await button(wrapper, "导入文件").trigger("click")
       await flushPromises()
       document.dispatchEvent(new Event("visibilitychange"))
       await flushPromises()
@@ -1723,8 +1747,9 @@ describe("DiscsView", () => {
     expect(openModalSpy).toHaveBeenCalledTimes(1)
 
     // Open embedded account snapshot modal via wrong-file paste in batch import
-    await button(wrapper, "批量导入").trigger("click")
+    await button(wrapper, "导入文件").trigger("click")
     await flushPromises()
+    await wrapper.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
     await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(JSON.stringify({
       format: "zzz-calculator-account-snapshot",
       version: 1,
@@ -1759,10 +1784,11 @@ describe("DiscsView", () => {
 
   it("switches directly from embedded AccountSnapshot modal to drive-disc batch import modal when guided to /discs", async () => {
     const wrapper = await mountView()
-    await button(wrapper, "批量导入").trigger("click")
+    await button(wrapper, "导入文件").trigger("click")
     await flushPromises()
 
     // Trigger embedded AccountSnapshot modal
+    await wrapper.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
     await wrapper.get('[aria-label="驱动盘 JSON 内容"]').setValue(JSON.stringify({
       format: "zzz-calculator-account-snapshot",
       version: 1,
@@ -1784,6 +1810,128 @@ describe("DiscsView", () => {
     await flushPromises()
     expect(wrapper.find('[data-layout-surface="drive-disc-json-import"]').exists()).toBe(true)
     expect(wrapper.findAll(".test-modal h2").map(node => node.text())).not.toContain("导入账号数据文件")
+
+    // Dropping a valid drive-disc JSON file onto the dropzone previews directly without opening paste textarea
+    const droppedJson = JSON.stringify([{
+      序号: 1,
+      名称: "啄木鸟电音",
+      槽位: 1,
+      品质: "S",
+      等级: 15,
+      最大等级: 15,
+      主属性: { 生命值: 2200 },
+      副属性: [],
+    }])
+    const file = new File([droppedJson], "discs.json", { type: "application/json" })
+    if (typeof file.text !== "function") {
+      Object.defineProperty(file, "text", { value: async () => droppedJson })
+    }
+    await wrapper.get('[data-layout-surface="drive-disc-json-import"]').trigger("drop", {
+      dataTransfer: { files: [file] },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="disc-json-dropzone"]').text()).toContain("discs.json")
+    expect(wrapper.get('[data-layout-surface="drive-disc-json-import"]').text()).toContain("新增 1")
+    wrapper.unmount()
+  })
+
+  it("supports substat combo filtering, sorting, dynamic slot counts, 2x2 substat grid, and preserves current page on edit", async () => {
+    seedInventory([
+      driveDisc(1, {
+        id: "d-crit-high",
+        setId: "woodpecker_electro",
+        setName: "啄木鸟电音",
+        level: 15,
+        subStats: [
+          { stat: "critRate", value: 7.2 }, // +2
+          { stat: "critDmg", value: 14.4 }, // +2
+          { stat: "atkPct", value: 3 },
+          { stat: "hpFlat", value: 112 },
+        ],
+      }),
+      driveDisc(2, {
+        id: "d-crit-low",
+        setId: "woodpecker_electro",
+        setName: "啄木鸟电音",
+        level: 12,
+        subStats: [
+          { stat: "critRate", value: 2.4 }, // +0
+          { stat: "atkPct", value: 6 }, // +1
+          { stat: "defFlat", value: 15 },
+          { stat: "hpFlat", value: 112 },
+        ],
+      }),
+      driveDisc(4, {
+        id: "d-swing-ap",
+        setId: "swing_jazz",
+        setName: "摇摆爵士",
+        level: 15,
+        subStats: [
+          { stat: "anomalyProficiency", value: 27 }, // +2
+          { stat: "atkPct", value: 9 }, // +2
+          { stat: "critRate", value: 2.4 },
+          { stat: "defFlat", value: 15 },
+        ],
+      }),
+      ...Array.from({ length: 6 }, (_, i) => driveDisc(3, {
+        id: `d-pad-${i}`,
+        setId: "swing_jazz",
+        setName: "摇摆爵士",
+        level: 9,
+        subStats: [
+          { stat: "hpFlat", value: 112 },
+          { stat: "defFlat", value: 15 },
+          { stat: "atkFlat", value: 19 },
+          { stat: "hpPct", value: 3 },
+        ],
+      })),
+    ])
+    const wrapper = await mountView()
+    const inventory = useInventoryStore()
+
+    // Grid substat layout and explicit X号位 slot display
+    expect(wrapper.find(".disc-substat-grid").exists()).toBe(true)
+    expect(wrapper.get(".disc-slot-cell").text()).toBe("1号位")
+
+    // Slot counts dynamically track non-slot filters (setFilterIds = woodpecker_electro -> total 2, slot1=1, slot2=1, slot3=0)
+    inventory.setFilterIds = ["woodpecker_electro"]
+    await flushPromises()
+    const slotTexts = wrapper.findAll('[aria-label="驱动盘槽位筛选"] button').map(el => el.text().trim())
+    expect(slotTexts.slice(0, 4)).toEqual(["全部 2", "1号位 1", "2号位 1", "3号位 0"])
+
+    // Substat combo filter: critRate + critDmg ("all" mode) + minRolls 3 -> only d-crit-high
+    inventory.setFilterIds = []
+    inventory.subStatFilterKeys = ["critRate", "critDmg"]
+    inventory.subStatFilterMode = "all"
+    inventory.subStatMinRolls = 3
+    await flushPromises()
+    expect(wrapper.find('[data-testid="substat-filter-bar"]').exists()).toBe(true)
+    expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(1)
+    expect(wrapper.get(".inventory-table tbody").text()).toContain("啄木鸟电音")
+
+    // Clicking toggle button collapses substat-filter-bar cleanly even while substat filters remain active
+    await wrapper.get('[data-testid="toggle-substat-filter-btn"]').trigger("click")
+    await flushPromises()
+    expect(wrapper.find('[data-testid="substat-filter-bar"]').exists()).toBe(false)
+    expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(1)
+
+    // Switch to "any" mode with minRolls 0 -> matches all 3 crit/ap discs
+    inventory.subStatFilterMode = "any"
+    inventory.subStatMinRolls = 0
+    await flushPromises()
+    expect(wrapper.findAll(".inventory-table tbody tr")).toHaveLength(3)
+
+    // Clear all filters resets substat filters & sort; navigate to page 2 and edit a disc -> stays on page 2
+    await wrapper.get('[data-testid="clear-drive-disc-filters"]').trigger("click")
+    await flushPromises()
+    await button(wrapper, "下一页").trigger("click")
+    expect(wrapper.get('[aria-label="驱动盘分页"]').text()).toContain("第 2 / 2 页")
+
+    await wrapper.find(".inventory-table tbody tr").trigger("click")
+    await wrapper.get('[aria-label="驱动盘等级"]').setValue("10")
+    await button(wrapper, "保存").trigger("click")
+    await flushPromises()
+    expect(wrapper.get('[aria-label="驱动盘分页"]').text()).toContain("第 2 / 2 页")
     wrapper.unmount()
   })
 })

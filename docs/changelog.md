@@ -1,8 +1,18 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-17；基准提交：`a025ad62de2d38dc3d4e2d58e8719f87defa1406`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-17；基准提交：`9b7dc17b766625f6381ca9425cc0d7a5798e1b21`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-17 — 驱动盘仓库与「从游戏导入」双模式弹窗体验精简、新老用户引导分流与文案纠偏
+
+- 问题：双模式导入弹窗存在顶部助手状态栏与下方卡片双份按钮/转圈重复、助手升级重启断连瞬间闪回未连接卡、抓包三步教学卡与配置/预览双套选项堆砌、超时点“切换到屏幕扫描”未停抓包导致互斥死循环、账号中途变动重算预览后提示未展示、首次未装助手直接弹黄色报错套娃且主次按钮倒置；OCR 面板堆叠四步圆点进度条/重复标题/常驻版本号/关闭态诊断条，错误卡正文裸露错误代码、诊断编号与 `Helper/Scanner/WebSocket` 等底层术语，且存在 3 条可能误导玩家数据决策的报错/确认文案；驱动盘页在空仓库仍渲染全套无效筛选与分页、出现双主按钮竞争，盘库副词条斜杠难比对、缺少组合筛选与排序、槽位数字不随筛选联动、编辑盘后页码丢失且 JSON 导入弹窗不支持拖拽文件。
+- 变化：
+  - **「从游戏导入」双模式弹窗精简与流程修复（[GameImportModal.vue](../webapp/src/components/GameImportModal.vue)、[packet-capture.ts](../webapp/src/stores/packet-capture.ts)、[scanner-storage-cache.ts](../webapp/src/runtime/scanner-storage-cache.ts)、[local-store.js](../webapp/src/runtime/local-store.js)）**：移除顶部重复状态条与抓包三步卡（保留用户手写的 PktMon 原理说明原文）；助手更新态优先于断连态彻底消除重启闪屏；未连接助手按本机连接历史（`zzz-calculator.helper.ever-connected.v1`，不入跨设备备份）分流——首次用户温和展示「下载扫描助手（主按钮） / 已安装，启动并连接」且点击下载即启动 3 秒后台轮询装完即连，老用户自动唤起协议并轮询，确定性权限/403/连接故障直接走紧凑 `ScannerErrorState`；「旧盘处理」后置到预览页结合真实变化量与可展开完整删除清单决策，选“仅驱动盘”隐藏空音擎角色卡，超时改用 OCR 先停抓包再切页签，预览顶部显式展示重算刷新提示。
+  - **OCR 面板对齐、错误紧凑化与高风险文案纠偏（[OcrScannerPanel.vue](../webapp/src/components/OcrScannerPanel.vue)、[ScannerErrorState.vue](../webapp/src/components/ScannerErrorState.vue)、[scanner-errors.ts](../webapp/src/runtime/scanner-errors.ts)、[scanner-bridge.js](../webapp/src/runtime/scanner-bridge.js)、[inventory.ts](../webapp/src/stores/inventory.ts)、[plan-import.js](../core/account-import/plan-import.js)）**：删除 OCR 四步进度条、常驻版本号、只读品质格与关闭态匿名诊断框，前提提示置顶、分辨率与高级设置按需折叠并补齐底部「取消」按钮；预览取消静默前 8 条截断、统一主词条格式化且部分失败不遮挡已导入汇总；普通错误卡收为紧凑左对齐并将错误代码与诊断编号统一折入「查看诊断详情」；修正存储满引导清理站点数据、抓包覆盖低估手录盘删除范围、OCR 删除确认框绝对化描述与安全软件白名单强引导，并全站统一中文「扫描助手 / 扫描器」术语。
+  - **驱动盘仓库、筛选分页与文件导入升级（[DiscsView.vue](../webapp/src/views/DiscsView.vue)、[DiscInventoryPanel.vue](../webapp/src/components/discs/DiscInventoryPanel.vue)、[DriveDiscSubStatLine.vue](../webapp/src/components/DriveDiscSubStatLine.vue)、[DriveDiscPagination.vue](../webapp/src/components/DriveDiscPagination.vue)、[driveDiscPagination.ts](../webapp/src/utils/driveDiscPagination.ts)、[useDiscInventory.ts](../webapp/src/components/discs/useDiscInventory.ts)、[DiscBatchImportModal.vue](../webapp/src/components/discs/DiscBatchImportModal.vue)、[DiscEditorModal.vue](../webapp/src/components/discs/DiscEditorModal.vue)、[DiscLoadoutPresetsPanel.vue](../webapp/src/components/discs/DiscLoadoutPresetsPanel.vue)）**：空仓库隐藏无效筛选/槽位/分页及置灰导出并将主按钮焦点让给空态引导卡；列表副词条改为 `2×2` 对齐网格、槽位显式 `X号位`、新增可折叠「副词条筛选」（多选+同时/任一+最少强化次数）与排序下拉、槽位数字随筛选动态联动；分页支持首页/末页/页码直跳并在编辑驱动盘后保留当前页码；JSON 导入弹窗升级为文件选择+拖拽区优先、粘贴框按需展开且勾选删除缺失自动刷新预览；精简套装预设折叠摘要并修正「展开本页 / 收起本页」文案。
+- 关键边界：纯网站前端与提示文案迭代，不修改已发布的 Helper/Scanner 二进制与下载清单哈希；穿戴/预设反查与预设一键复制留待后续阶段。
+- 验证：在分支 `feat/discs-and-import-ux-polish` 完成 `npm run test:webapp`、`npm run build:webapp`、`node --test tests/account-snapshot-import.test.js tests/repository-integrity.test.js` 及跨 5 档视口 Playwright E2E 验证，随后走 PR CI 与 `Promote deploy` 正式发布。
 
 ## 2026-12-17 — 助手版本单一事实源治理、双模式升级阻塞与误报修复、抓包设为默认首选项
 

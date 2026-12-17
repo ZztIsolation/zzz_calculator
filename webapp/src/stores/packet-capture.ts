@@ -20,6 +20,7 @@ import {
   confirmPendingHelperUpdateOnBridge,
   startHelperRestartReconnect,
 } from "@runtime/helper-update-session"
+import { hasEverConnectedHelper, markHelperEverConnected } from "@runtime/scanner-storage-cache"
 import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
 import { normalizeScannerFailure, type ScannerFailure } from "@runtime/scanner-errors"
 
@@ -297,19 +298,16 @@ function formatCaptureIntegrityReason(integrity: CaptureIntegrityInfo | null | u
     const names = integrity.missingCategories.map(key => categoryLabels[key] ?? key).join("、")
     reasons.push(`未完整收到${names}列表`)
   }
-  if ((integrity.missedPackets ?? 0) > 0) {
-    reasons.push(`系统抓包缓冲区遗漏 ${integrity.missedPackets} 次数据包`)
-  }
-  if ((integrity.kcpGapsSkipped ?? 0) > 0) {
-    reasons.push(`网络流发生 ${integrity.kcpGapsSkipped} 次分片缺口跳过`)
-  }
-  if ((integrity.kcpBacklogOverflows ?? 0) > 0) {
-    reasons.push(`网络重组队列溢出 ${integrity.kcpBacklogOverflows} 次`)
+  const hasPacketLoss = (integrity.missedPackets ?? 0) > 0
+    || (integrity.kcpGapsSkipped ?? 0) > 0
+    || (integrity.kcpBacklogOverflows ?? 0) > 0
+  if (hasPacketLoss) {
+    reasons.push("传输中丢失了部分数据")
   }
   if (integrity.settledByTimeout && reasons.length === 0) {
-    reasons.push("等待全部背包分类收齐超时，可能仅收到部分数据")
+    reasons.push("等待数据收齐超时，可能仅收到部分内容")
   }
-  return reasons.join("；") || "抓包完整性校验未通过"
+  return reasons.join("；") || "数据校验未通过"
 }
 
 interface PendingCaptureSnapshotEntry {
@@ -322,8 +320,29 @@ interface PendingCaptureSnapshotEntry {
 let guidanceTimer: ReturnType<typeof setTimeout> | null = null
 let fallbackTimeoutTimer: ReturnType<typeof setTimeout> | null = null
 let stopHelperUpgradeReconnect: (() => void) | null = null
+let helperConnectPollTimer: ReturnType<typeof setInterval> | null = null
+let helperLaunchDeadlineTimer: ReturnType<typeof setTimeout> | null = null
 let liveQueue: PendingCaptureSnapshotEntry[] = []
 let liveQueueRunning = false
+
+const HELPER_CONNECT_POLL_INTERVAL_MS = 3000
+const HELPER_CONNECT_LAUNCH_TIMEOUT_MS = 60_000
+const TERMINAL_CAPTURE_CONNECT_CODES = new Set([
+  "loopback_permission_denied",
+  "helper_origin_rejected",
+  "helper_websocket_blocked",
+])
+
+function clearCaptureHelperConnectTimers() {
+  if (helperConnectPollTimer) {
+    clearInterval(helperConnectPollTimer)
+    helperConnectPollTimer = null
+  }
+  if (helperLaunchDeadlineTimer) {
+    clearTimeout(helperLaunchDeadlineTimer)
+    helperLaunchDeadlineTimer = null
+  }
+}
 
 function clearGuidanceTimer() {
   if (guidanceTimer) {
@@ -377,18 +396,18 @@ function defaultListeningStatusMessage(
     return "后台同步运行中，获取或强化驱动盘时将自动更新。"
   }
   if (status === "starting") {
-    return "正在启动抓包，请在弹出的授权窗口中点「是」…"
+    return "正在启动抓包，请在系统授权窗口中点「是」…"
   }
   if (status === "capturing") {
-    return "已识别到游戏登录，正在读取驱动盘与角色数据…"
+    return "已识别到登录，正在读取驱动盘与角色数据…"
   }
   if (immediateTraffic) {
-    return "已检测到游戏内活动，请退回登录页再进一次。"
+    return "检测到你已在游戏内，请退回登录页再进一次。"
   }
   if (packetCount > 0) {
-    return "已检测到新登录连接，正在接收游戏数据…"
+    return "已检测到登录连接，正在接收数据…"
   }
-  return "请打开游戏并点击进入街区；如果已经在街区，稍等片刻系统会自动提示，也可直接按 ESC 退回登录页重进。"
+  return "请进入游戏；如果已在街区，按 ESC 返回登录页重进即可。"
 }
 
 function ensurePacketCaptureSource(snapshot: any) {
@@ -501,6 +520,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     helperUpdatePercent: 0,
     helperUpdateMessage: "",
     helperUpdateError: "",
+    helperEverConnected: hasEverConnectedHelper(),
+    helperWaitMode: "" as "" | "launching" | "downloading" | "launch_timeout",
 
     manifestLoaded: false,
     manifestStatus: "unknown" as PacketCaptureManifestStatus,
@@ -540,6 +561,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     previewPlan: null as any,
     previewPlanning: false,
     previewError: null as ScannerFailure | null,
+    previewRefreshNotice: "",
     lastSnapshotSeq: 0,
     lastConsumedSnapshotKey: "",
 
@@ -785,14 +807,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         applyUnavailableFallback()
       }
     },
-    async connectForCapture(options: { launchIfMissing?: boolean; syncExistingStatus?: boolean } = {}) {
+    async connectForCapture(options: { launchIfMissing?: boolean | "auto"; syncExistingStatus?: boolean; silentPoll?: boolean } = {}) {
       const inventoryStore = useInventoryStore()
       const bridge = inventoryStore.ensureScannerBridge()
       inventoryStore.bindScannerEvents()
       this.bindCaptureEvents()
       this.helperUpdateError = ""
+      this.helperEverConnected = hasEverConnectedHelper()
 
       if (bridge.connected) {
+        this.stopCaptureHelperPolling()
+        markHelperEverConnected()
+        this.helperEverConnected = true
         this.syncFromBridge()
         if (this.supportsPacketCapture) {
           if (this.status === "idle") {
@@ -805,11 +831,17 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         return true
       }
 
-      this.connecting = true
-      this.failure = null
-      this.statusMessage = "正在连接扫描助手..."
+      if (!options.silentPoll) {
+        this.stopCaptureHelperPolling()
+        this.connecting = true
+        this.failure = null
+        this.statusMessage = "正在连接扫描助手..."
+      }
       try {
         const hello = await bridge.connect()
+        this.stopCaptureHelperPolling()
+        markHelperEverConnected()
+        this.helperEverConnected = true
         inventoryStore.scanConnected = true
         inventoryStore.scanHelperVersion = String(hello?.version ?? bridge.helperVersion ?? "")
         inventoryStore.scanHelperProtocolVersion = Number(hello?.protocolVersion ?? bridge.protocolVersion ?? 0)
@@ -824,30 +856,89 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         if (this.supportsPacketCapture) {
           if (this.status === "idle" || this.status === "error") {
             this.setStatus("ready")
-            this.statusMessage = `已连接 Helper ${this.helperVersion}，支持抓包读取`
+            this.statusMessage = `已连接扫描助手 v${this.helperVersion}，支持抓包读取`
           }
           if (options.syncExistingStatus !== false) {
             await this.syncExistingCaptureStatusIfNeeded()
           }
         } else {
-          this.statusMessage = `已连接 Helper ${this.helperVersion || "旧版"}，需要升级到 ${this.targetHelperVersion} 才能使用抓包读取`
+          this.statusMessage = `已连接旧版扫描助手 ${this.helperVersion ? `v${this.helperVersion}` : ""}，需要更新到 v${this.targetHelperVersion} 后使用抓包`
         }
         return true
       } catch (error) {
         this.connected = false
-        if (options.launchIfMissing) {
-          bridge.launchHelper()
-        }
         const normalized = normalizeScannerFailure(error, { phase: "connect", code: "helper_unreachable" })
-        this.failure = normalized
-        this.statusMessage = normalized.message
+        const isTerminal = TERMINAL_CAPTURE_CONNECT_CODES.has(normalized.code)
+        if (isTerminal) {
+          this.stopCaptureHelperPolling()
+          this.failure = normalized
+          this.statusMessage = normalized.message
+        } else if (options.silentPoll) {
+          // Keep current waiting mode calmly while polling for helper startup/installation.
+          return false
+        } else {
+          const shouldLaunch = options.launchIfMissing === true
+            || (options.launchIfMissing === "auto" && this.helperEverConnected)
+          if (shouldLaunch) {
+            bridge.launchHelper()
+            this.failure = null
+            this.statusMessage = "正在启动扫描助手…"
+            this.startCaptureHelperPolling({ mode: "launching", launchDeadline: true })
+          } else {
+            this.helperWaitMode = ""
+            this.failure = null
+            this.statusMessage = ""
+          }
+        }
         if (this.status !== "preview" && this.status !== "done" && this.status !== "importing") {
           this.setStatus("idle")
         }
         return false
       } finally {
-        this.connecting = false
+        if (!options.silentPoll) {
+          this.connecting = false
+        }
       }
+    },
+    startCaptureHelperPolling(options: { mode: "launching" | "downloading"; launchDeadline?: boolean }) {
+      clearCaptureHelperConnectTimers()
+      this.helperWaitMode = options.mode
+      let inFlight = false
+      const timer = setInterval(async () => {
+        if (inFlight || helperConnectPollTimer !== timer) return
+        if (this.connected || this.helperUpdating || this.isActive) {
+          this.stopCaptureHelperPolling()
+          return
+        }
+        inFlight = true
+        try {
+          await this.connectForCapture({ launchIfMissing: false, silentPoll: true })
+        } finally {
+          inFlight = false
+        }
+      }, HELPER_CONNECT_POLL_INTERVAL_MS)
+      helperConnectPollTimer = timer
+      if (options.launchDeadline) {
+        helperLaunchDeadlineTimer = setTimeout(() => {
+          if (helperConnectPollTimer !== timer) return
+          clearCaptureHelperConnectTimers()
+          this.helperWaitMode = "launch_timeout"
+          this.failure = normalizeScannerFailure({ code: "helper_launch_timeout", phase: "connect" }, {
+            phase: "connect",
+            code: "helper_launch_timeout",
+          })
+          this.statusMessage = this.failure.message
+        }, HELPER_CONNECT_LAUNCH_TIMEOUT_MS)
+      }
+    },
+    stopCaptureHelperPolling() {
+      clearCaptureHelperConnectTimers()
+      this.helperWaitMode = ""
+    },
+    beginHelperDownloadWait() {
+      this.failure = null
+      this.statusMessage = "下载后请运行安装器，完成后会自动连接…"
+      this.startCaptureHelperPolling({ mode: "downloading", launchDeadline: false })
     },
     async syncExistingCaptureStatusIfNeeded() {
       const inventoryStore = useInventoryStore()
@@ -998,18 +1089,18 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       void loadHelperManifest()
       const targetVersion = this.targetHelperVersion
       if (this.isOcrScanRunning) {
-        this.helperUpdateError = "屏幕扫描（OCR）正在进行中，请等待当前扫描结束或停止扫描后再升级助手。"
+        this.helperUpdateError = "屏幕扫描正在进行中，请先停止扫描后再更新助手。"
         return
       }
       if (!bridge.connected || bridge.protocolVersion < 3) {
         window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
-        this.helperUpdateMessage = "请运行下载的新版 Helper 安装器，安装完成后点击重新连接。"
+        this.helperUpdateMessage = "请运行下载的新版安装器，安装完成后重新连接。"
         return
       }
       clearHelperUpgradeTimers()
       this.setHelperUpdating(true)
       this.helperUpdatePercent = 10
-      this.helperUpdateMessage = `正在检查并下载 Helper ${targetVersion} 更新...`
+      this.helperUpdateMessage = "正在下载更新…"
       this.helperUpdateError = ""
 
       // Helper processes commands sequentially per WebSocket session; if OCR
@@ -1046,10 +1137,10 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       try {
         const result = await bridge.updateHelper()
         if (!result?.restarting) {
-          throw new Error(`当前更新清单暂未发布 Helper ${targetVersion}，请稍后再试或手动下载安装器。`)
+          throw new Error(`当前更新清单暂未发布 v${targetVersion}，请稍后再试或手动下载。`)
         }
         this.helperUpdatePercent = 100
-        this.helperUpdateMessage = `Helper ${result.availableVersion ?? targetVersion} 已就绪，正在重启并重新连接...`
+        this.helperUpdateMessage = "新版已就绪，正在重启并重新连接…"
         bridge.disconnect()
         this.connected = false
         inventoryStore.scanConnected = false
@@ -1670,6 +1761,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.lastIntegrity = null
         this.previewPlan = null
         this.previewError = null
+        this.previewRefreshNotice = ""
         this.targetOwnerId = ""
         this.targetOwnerLabel = ""
         this.targetOwnerManuallySelected = false
@@ -1696,6 +1788,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.lastIntegrity = null
       this.previewPlan = null
       this.previewError = null
+      this.previewRefreshNotice = ""
       this.targetOwnerId = ""
       this.targetOwnerLabel = ""
       this.targetOwnerManuallySelected = false
@@ -1889,6 +1982,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.pendingReceipt = receipt
       this.pendingIntegrity = integrity
       this.previewError = null
+      this.previewRefreshNotice = ""
       this.taskId = ""
       await this.buildPreviewPlan()
     },
@@ -1911,6 +2005,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
         this.failure = null
         this.previewError = null
+        this.previewRefreshNotice = ""
         const plan = await planAccountSnapshotImport({
           input: this.pendingSnapshot,
           catalog: catalogStore.catalog,
@@ -2028,6 +2123,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       )
       this.failure = null
       this.previewError = null
+      this.previewRefreshNotice = ""
       this.setStatus("importing")
       this.statusMessage = needsOwnerSwitch ? "正在切换目标账号并保存到本地…" : "正在保存到本地账号…"
       const pinia = getActivePinia() as any
@@ -2072,7 +2168,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               || Number(prevSummary.removed ?? 0) !== Number(nextSummary.removed ?? 0)
               || prevChangedAgents !== nextChangedAgents
             ) {
-              this.statusMessage = "目标账号数据刚发生变化，已刷新差异预览，请再次确认后导入。"
+              this.previewRefreshNotice = "仓库数据刚发生变化，已重新计算变更，请再次核对后导入。"
+              this.statusMessage = this.previewRefreshNotice
               this.setStatus("preview")
               return null
             }
@@ -2140,6 +2237,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       clearActiveOwnerClaim(this.pendingReceipt?.captureTaskId ?? "")
       this.previewPlan = null
       this.previewError = null
+      this.previewRefreshNotice = ""
       this.pendingSnapshot = null
       this.pendingReceipt = null
       this.pendingIntegrity = null
@@ -2244,6 +2342,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       clearGuidanceTimer()
       clearFallbackTimeoutTimer()
       clearHelperUpgradeTimers()
+      clearCaptureHelperConnectTimers()
       liveQueue = []
       liveQueueRunning = false
       clearSavedPreferences()

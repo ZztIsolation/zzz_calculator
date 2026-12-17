@@ -1,10 +1,23 @@
 import { computed, isRef, ref, watch, type ComputedRef, type Ref } from "vue"
 
-export function useDriveDiscPagination(items: ComputedRef<any[]>, pageSize: number | Ref<number> = 10) {
+export function useDriveDiscPagination(
+  items: ComputedRef<any[]>,
+  pageSize: number | Ref<number> = 10,
+  resetTrigger?: ComputedRef<unknown> | Ref<unknown>,
+) {
   const page = ref(1)
   const size = isRef(pageSize) ? pageSize : ref(pageSize)
-  // Filtering still runs on the full inventory. Only the rendered slice changes.
-  watch(items, () => { page.value = 1 }, { flush: "sync" })
+  if (resetTrigger) {
+    // 筛选或排序变化时回到第一页；仅原地编辑/锁定盘时保留当前页码（超出总页数则回退末页）
+    watch(resetTrigger, () => { page.value = 1 }, { flush: "sync" })
+    watch(items, nextItems => {
+      const maxPage = Math.max(1, Math.ceil(nextItems.length / size.value))
+      if (page.value > maxPage) page.value = maxPage
+    }, { flush: "sync" })
+  } else {
+    // Filtering still runs on the full inventory. Only the rendered slice changes.
+    watch(items, () => { page.value = 1 }, { flush: "sync" })
+  }
   // 改每页数量后回到第一页，避免停在已不存在的页码
   watch(size, () => { page.value = 1 }, { flush: "sync" })
   const pagedItems = computed(() => items.value.slice((page.value - 1) * size.value, page.value * size.value))

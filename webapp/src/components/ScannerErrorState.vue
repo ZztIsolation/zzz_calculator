@@ -50,9 +50,9 @@ const preset = computed(() => {
         Icon: Download,
         tone: "info" as const,
         title: "未检测到扫描助手",
-        subtext: "浏览器已尝试自动唤起。如果下载后仍没反应，请确认 Helper 已运行，并检查 Windows SmartScreen 或企业安全策略是否拦截了未签名程序。",
+        subtext: "请先运行扫描助手，再点击重新连接。",
         primary: "下载扫描助手",
-        secondary: "我已运行，重新连接",
+        secondary: "重新连接",
       }
     case "helper-outdated":
       return {
@@ -61,8 +61,8 @@ const preset = computed(() => {
         title: props.helperVersion
           ? `扫描助手版本过低（v${props.helperVersion}）`
           : "扫描助手版本过低",
-        subtext: props.message || "请下载并运行新版 Helper。安装器确认一次后会自动接管当前旧版，网页将自动重新连接。",
-        primary: "下载并更新 Helper",
+        subtext: props.message || "请下载并运行新版扫描助手，完成后会自动连接。",
+        primary: "更新扫描助手",
         secondary: "重新检测",
       }
     case "helper-rejected":
@@ -70,25 +70,25 @@ const preset = computed(() => {
         Icon: RefreshCcw,
         tone: "warning" as const,
         title: "扫描助手拒绝了当前网页",
-        subtext: props.message || "当前 Helper 无法授权此网页。请下载并运行最新版 Helper，然后重新检测。",
-        primary: "下载最新版 Helper",
+        subtext: props.message || "扫描助手无法连接此网站，请更新扫描助手或确认访问的是正式网址。",
+        primary: "下载新版扫描助手",
         secondary: "重新检测",
       }
     case "browser-permission":
       return {
         Icon: ShieldAlert,
         tone: "warning" as const,
-        title: "浏览器已阻止连接本机扫描助手",
-        subtext: "请在地址栏左侧的网站设置中，允许本机应用或本地网络访问，然后重新连接。",
-        primary: "我已允许，重新连接",
+        title: "浏览器已阻止连接扫描助手",
+        subtext: "请在地址栏左侧的网站设置中，允许访问本机应用或本地网络，然后重试。",
+        primary: "重新连接",
         secondary: "",
       }
     case "browser-websocket":
       return {
         Icon: Cable,
         tone: "error" as const,
-        title: "浏览器未能建立扫描连接",
-        subtext: props.message || "Helper 已响应，但 WebSocket 连接失败。请检查浏览器扩展、安全软件或企业策略后重试。",
+        title: "无法建立扫描连接",
+        subtext: props.message || "已找到扫描助手，但网页连接失败。请检查拦截插件或安全软件后重试。",
         primary: "重新连接",
         secondary: "",
       }
@@ -96,8 +96,8 @@ const preset = computed(() => {
       return {
         Icon: WifiOff,
         tone: "error" as const,
-        title: "OCR 扫描器准备失败",
-        subtext: props.message || "扫描助手已连接，但准备 OCR 运行时时出错。可以重试，或检查扫描助手日志。",
+        title: "扫描组件准备失败",
+        subtext: props.message || "准备扫描组件时出错，请重试。",
         primary: "重试",
         secondary: "",
       }
@@ -105,8 +105,8 @@ const preset = computed(() => {
       return {
         Icon: AlertCircle,
         tone: "error" as const,
-        title: "扫描失败",
-        subtext: props.message || "扫描过程中出错。可以重试，或检查扫描助手日志。",
+        title: "扫描中断",
+        subtext: props.message || "扫描过程中出错，请重新扫描。",
         primary: "重新扫描",
         secondary: "",
       }
@@ -115,7 +115,7 @@ const preset = computed(() => {
         Icon: Gamepad2,
         tone: "warning" as const,
         title: "未找到绝区零窗口",
-        subtext: props.message || "请确认游戏已启动。云绝区零请在客户端选择器中切换。",
+        subtext: props.message || "请先打开游戏。使用云游戏时，请将客户端切换为「云绝区零」。",
         primary: "重试连接",
         secondary: "",
       }
@@ -123,8 +123,8 @@ const preset = computed(() => {
       return {
         Icon: AlertCircle,
         tone: "error" as const,
-        title: props.failure?.title || "OCR 扫描器发生错误",
-        subtext: props.failure?.message || props.message || "扫描器发生未知错误。",
+        title: props.failure?.title || "扫描出现问题",
+        subtext: props.failure?.message || props.message || "扫描遇到未知问题，请重试。",
         primary: "",
         secondary: "",
       }
@@ -147,6 +147,8 @@ const startupReason = computed(() => {
 const startupNativeText = computed(() => JSON.stringify(startupNativeFailure.value ?? {}, null, 2))
 const detailsElement = ref<HTMLDetailsElement | null>(null)
 const detailsOpen = ref(false)
+
+const hasDiagnosticDetails = computed(() => Boolean(props.failure?.code || props.failure?.diagnosticId))
 
 watch([() => props.failure, () => props.busy], () => {
   detailsOpen.value = false
@@ -210,26 +212,17 @@ function emitAction(kind: string) {
     </details>
   </div>
   <div v-else class="scanner-error-state" :class="`tone-${displayTone}`" role="alert">
-    <div class="scanner-error-icon">
-      <component :is="preset.Icon" :size="40" :stroke-width="1.6" aria-hidden="true" />
+    <div class="scanner-error-heading">
+      <component :is="preset.Icon" :size="20" :stroke-width="1.8" class="scanner-error-icon" aria-hidden="true" />
+      <h3 class="scanner-error-title">{{ displayTitle }}</h3>
     </div>
-    <h3 class="scanner-error-title">{{ displayTitle }}</h3>
-    <p v-if="failure?.code" class="scanner-error-code">错误代码：{{ failure.code }}</p>
-    <p class="scanner-error-subtext">
-      <strong v-if="failure">原因：</strong>{{ displayMessage }}
-    </p>
-    <p v-if="failure?.remedy" class="scanner-error-remedy">
-      <strong>解决方案：</strong>{{ failure.remedy }}
-    </p>
-    <p v-if="failure?.diagnosticId" class="scanner-error-diagnostic">
-      诊断编号：{{ failure.diagnosticId }}
-    </p>
+    <p class="scanner-error-subtext">{{ displayMessage }}</p>
+    <p v-if="failure?.remedy" class="scanner-error-remedy">{{ failure.remedy }}</p>
     <div v-if="failure" class="scanner-error-actions">
       <NButton
         v-for="(action, index) in failure?.actions ?? []"
         :key="action.kind"
         :type="index === 0 ? 'primary' : 'default'"
-        size="large"
         :disabled="busy"
         @click="emitAction(action.kind)"
       >
@@ -237,13 +230,33 @@ function emitAction(kind: string) {
       </NButton>
     </div>
     <div v-else class="scanner-error-actions">
-      <NButton type="primary" size="large" :disabled="busy" @click="!busy && emit('primary')">
+      <NButton type="primary" :disabled="busy" @click="!busy && emit('primary')">
         {{ primaryLabel }}
       </NButton>
-      <NButton v-if="secondaryLabel" size="large" :disabled="busy" @click="!busy && emit('secondary')">
+      <NButton v-if="secondaryLabel" :disabled="busy" @click="!busy && emit('secondary')">
         {{ secondaryLabel }}
       </NButton>
     </div>
+    <details
+      v-if="hasDiagnosticDetails"
+      ref="detailsElement"
+      class="scanner-startup-details"
+      :open="detailsOpen"
+      @toggle="handleDetailsToggle"
+    >
+      <summary
+        :aria-expanded="detailsOpen"
+        :aria-disabled="busy || undefined"
+        :tabindex="busy ? -1 : 0"
+        @click="handleSummaryInteraction"
+        @keydown.enter="handleSummaryInteraction"
+        @keydown.space="handleSummaryInteraction"
+      >查看诊断详情</summary>
+      <div class="scanner-startup-details-content">
+        <p v-if="failure?.code" class="scanner-error-code">错误代码：{{ failure.code }}</p>
+        <p v-if="failure?.diagnosticId" class="scanner-error-diagnostic">诊断编号：{{ failure.diagnosticId }}</p>
+      </div>
+    </details>
   </div>
 </template>
 
@@ -365,27 +378,38 @@ function emitAction(kind: string) {
 }
 
 .scanner-error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 36px 20px 28px;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
   background: var(--app-panel-muted);
-  text-align: center;
+  text-align: left;
+}
+
+.scanner-error-state.tone-info {
+  border-color: var(--app-accent-surface-border);
+  background: var(--app-accent-surface);
+}
+
+.scanner-error-state.tone-warning {
+  border-color: color-mix(in srgb, var(--app-amber) 35%, var(--app-border));
+  background: color-mix(in srgb, var(--app-amber) 7%, var(--app-panel));
+}
+
+.scanner-error-state.tone-error {
+  border-color: color-mix(in srgb, var(--app-red) 30%, var(--app-border));
+  background: color-mix(in srgb, var(--app-red) 5%, var(--app-panel));
+}
+
+.scanner-error-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .scanner-error-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 68px;
-  height: 68px;
-  margin-bottom: 4px;
-  border-radius: 999px;
-  background: var(--app-panel);
-  border: 1px solid var(--app-border);
+  flex-shrink: 0;
 }
 
 .tone-info .scanner-error-icon {
@@ -402,17 +426,17 @@ function emitAction(kind: string) {
 
 .scanner-error-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--app-text);
 }
 
 .scanner-error-subtext {
   margin: 0;
-  max-width: 340px;
-  color: var(--app-muted);
+  color: var(--app-text);
   font-size: 13px;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .scanner-error-code {
@@ -429,10 +453,10 @@ function emitAction(kind: string) {
 
 .scanner-error-remedy {
   margin: 0;
-  max-width: 360px;
-  color: var(--app-text);
+  color: var(--app-text-secondary);
   font-size: 13px;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .scanner-error-diagnostic {
@@ -440,13 +464,13 @@ function emitAction(kind: string) {
   color: var(--app-muted);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .scanner-error-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 8px;
+  margin-top: 4px;
 }
 </style>

@@ -713,10 +713,32 @@ test("administrator default-loop events remain reachable inside the modal", asyn
 
 test("inventory filter chips keep long queries inside the page at narrow width", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 })
+  await page.addInitScript(store => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined })
+    localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify(store))
+  }, {
+    version: 1,
+    currentOwnerId: "default",
+    owners: [{ id: "default", label: "默认用户" }],
+    imports: [],
+    driveDiscLoadouts: [],
+    driveDiscs: [{
+      id: "narrow-filter-disc-1",
+      ownerId: "default",
+      setId: "woodpecker_electro",
+      setName: "啄木鸟电音",
+      partition: 1,
+      rarity: "S",
+      level: 15,
+      maxLevel: 15,
+      mainStat: { stat: "hpFlat", value: 2200 },
+      subStats: [{ stat: "critRate", value: 4.8 }],
+    }],
+  })
   await page.goto("/discs")
   await expect(page.locator("#app")).toBeVisible()
   await page.waitForLoadState("networkidle")
-  await page.getByPlaceholder("搜索套装、主词条或 ID").fill("a".repeat(40))
+  await page.getByPlaceholder("搜索套装、词条或编号").fill("a".repeat(40))
   await expect(page.locator(".active-filter-chip")).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
@@ -786,8 +808,9 @@ test("workbench scales vertical breathing by viewport height and keeps damage de
 
   // 预先导入 1 个 1 号位测试驱动盘，用于验证换盘瞬态涨跌提示不引发右栏跳动
   await openApp(page, "/discs")
-  await page.getByRole("button", { name: "批量导入", exact: true }).click()
+  await page.getByRole("button", { name: "导入文件", exact: true }).click()
   const importDialog = page.getByRole("dialog")
+  await importDialog.getByTestId("disc-import-toggle-paste").click()
   await importDialog.locator("textarea").fill(JSON.stringify([
     {
       序号: 1,

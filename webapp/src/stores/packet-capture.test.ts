@@ -676,7 +676,7 @@ describe("usePacketCaptureStore", () => {
       },
     })
     expect(captureStore.guidanceKind).toBe("")
-    expect(captureStore.statusMessage).toContain("新登录")
+    expect(captureStore.statusMessage).toContain("登录连接")
   })
 
   it("locks overwrite mode to safe merge when capture integrity reports packet loss or timeout", async () => {
@@ -730,8 +730,8 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.isPendingCaptureIncomplete).toBe(true)
     expect(captureStore.effectiveOverwriteMode).toBe("merge")
     expect(captureStore.pendingIntegrityReason).toContain("角色")
-    expect(captureStore.pendingIntegrityReason).toContain("遗漏 4 次")
-    expect(captureStore.pendingIntegrityReason).toContain("1 次")
+    expect(captureStore.pendingIntegrityReason).toContain("丢失了部分数据")
+    expect(captureStore.pendingIntegrityReason).not.toContain("缓冲区")
     // Existing disc must NOT be marked for removal despite user preference "overwrite"
     expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.removed).toBe(0)
     expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.added).toBe(1)
@@ -914,7 +914,7 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.pendingSnapshot).toBeTruthy()
     expect(captureStore.previewPlan).toBeNull()
     expect(captureStore.previewError?.code).toBe("PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED")
-    expect(captureStore.previewError?.title).toContain("空背包")
+    expect(captureStore.previewError?.title).toContain("没有读到驱动盘")
 
     // Switching back to merge recovers previewPlan cleanly
     await captureStore.updateOverwriteMode("merge")
@@ -1299,7 +1299,8 @@ describe("usePacketCaptureStore", () => {
     const paused = await captureStore.confirmPreviewImport()
     expect(paused).toBeNull()
     expect(captureStore.status).toBe("preview")
-    expect(captureStore.statusMessage).toContain("目标账号数据刚发生变化")
+    expect(captureStore.previewRefreshNotice).toContain("仓库数据刚发生变化")
+    expect(captureStore.statusMessage).toContain("仓库数据刚发生变化")
     expect(captureStore.previewPlan?.preview?.driveDiscs?.summary?.removed).toBe(1)
   })
 
@@ -1467,5 +1468,64 @@ describe("usePacketCaptureStore", () => {
     expect(captureStore.helperUpdating).toBe(false)
     expect(captureStore.supportsPacketCapture).toBe(true)
     expect(captureStore.status).toBe("ready")
+  })
+
+  it("skips blind launch for first-time users, auto-launches & polls for returning users, and separates terminal errors", async () => {
+    const inventoryStore = useInventoryStore()
+    inventoryStore.closeScannerPanel()
+    const captureStore = usePacketCaptureStore()
+    const bridge: any = inventoryStore.ensureScannerBridge()
+    bridge._ws = null
+    const launchSpy = vi.spyOn(bridge, "launchHelper").mockImplementation(() => {})
+    const connectSpy = vi.spyOn(bridge, "connect").mockRejectedValue(
+      Object.assign(new Error("connect failed"), { code: "helper_unreachable" }),
+    )
+
+    // 1. First-time user (no localStorage history): does NOT auto-launch and does NOT show a warning failure
+    const firstResult = await captureStore.connectForCapture({ launchIfMissing: "auto" })
+    expect(firstResult).toBe(false)
+    expect(launchSpy).not.toHaveBeenCalled()
+    expect(captureStore.helperWaitMode).toBe("")
+    expect(captureStore.failure).toBeNull()
+
+    // 2. Clicking download starts calm polling and auto-connects once Helper starts
+    captureStore.beginHelperDownloadWait()
+    expect(captureStore.helperWaitMode).toBe("downloading")
+    vi.spyOn(bridge, "getCaptureStatus").mockResolvedValue({ active: false, state: "idle" })
+    connectSpy.mockImplementationOnce(async () => {
+      bridge._mode = "helper"
+      bridge._helloData = { version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"] }
+      bridge._ws = { readyState: WebSocket.OPEN, send: vi.fn(), close: vi.fn() }
+      return bridge._helloData
+    })
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(captureStore.connected).toBe(true)
+    expect(captureStore.helperWaitMode).toBe("")
+    expect(captureStore.helperEverConnected).toBe(true)
+    expect(localStorage.getItem("zzz-calculator.helper.ever-connected.v1")).toBe("1")
+
+    // 3. Returning user (helper disconnected later): auto-launches once & polls, timing out cleanly after 60s
+    bridge._ws = null
+    captureStore.connected = false
+    captureStore.status = "idle"
+    connectSpy.mockRejectedValue(Object.assign(new Error("connect failed"), { code: "helper_unreachable" }))
+
+    await captureStore.connectForCapture({ launchIfMissing: "auto" })
+    expect(launchSpy).toHaveBeenCalledTimes(1)
+    expect(captureStore.helperWaitMode).toBe("launching")
+    expect(captureStore.failure).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(captureStore.helperWaitMode).toBe("launch_timeout")
+    expect(captureStore.failure?.code).toBe("helper_launch_timeout")
+
+    // 4. Terminal error (403 origin rejection) skips launch & polling and exposes structured failure directly
+    launchSpy.mockClear()
+    connectSpy.mockRejectedValueOnce(Object.assign(new Error("rejected"), { code: "helper_origin_rejected" }))
+    await captureStore.connectForCapture({ launchIfMissing: "auto" })
+    expect(launchSpy).not.toHaveBeenCalled()
+    expect(captureStore.helperWaitMode).toBe("")
+    expect(captureStore.failure?.code).toBe("helper_origin_rejected")
   })
 })

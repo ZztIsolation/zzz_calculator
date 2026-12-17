@@ -919,9 +919,9 @@ export function buildAccountSnapshotImportPlan({
       }
     }
     if (deletedManualCount > 0) {
-      warnings.push(`本次「与游戏背包保持一致」将同时移除 ${deletedManualCount} 张手动录入的驱动盘，如需保留请切回「保留旧盘，只补新盘」。`)
+      warnings.push(`本次「与游戏背包保持一致」将同时移除 ${deletedManualCount} 张手动添加的驱动盘，如需保留请切回「保留旧盘」。`)
     } else if (deletedScannerOnlyCount > 0) {
-      warnings.push(`本次「与游戏背包保持一致」将同时清理 ${deletedScannerOnlyCount} 张旧屏幕扫描盘（如已强化升级或分解），确认后仍可一键撤销。`)
+      warnings.push(`本次「与游戏背包保持一致」将同时清理 ${deletedScannerOnlyCount} 张旧屏幕扫描盘，导入后仍可撤销。`)
     }
   }
 

@@ -134,7 +134,7 @@ function loadoutSets(loadout: any) {
           </div>
         </div>
         <div class="preset-toolbar-meta">
-          <span class="preset-count-summary">显示 {{ visibleCount }} / {{ totalLoadoutCount }} 套预设</span>
+          <span v-if="hasActiveFilters" class="preset-count-summary">筛选出 {{ visibleCount }} / {{ totalLoadoutCount }} 套</span>
           <NButton v-if="hasActiveFilters" size="small" quaternary @click="emit('resetFilters')">重置筛选</NButton>
           <NButton
             v-if="reservationUiEnabled && pagedLoadouts.length > 1"
@@ -143,13 +143,13 @@ function loadoutSets(loadout: any) {
             data-testid="toggle-all-loadouts-btn"
             @click="emit('toggleAllExpanded')"
           >
-            {{ allPagedExpanded ? "全部收起" : "全部展开" }}
+            {{ allPagedExpanded ? "收起本页" : "展开本页" }}
           </NButton>
         </div>
       </div>
 
       <div v-if="!visibleCount" class="empty-state">
-        没有符合当前筛选条件的套装预设
+        没找到匹配的套装预设
       </div>
       <div v-else-if="reservationUiEnabled" class="loadout-compact-list ui-layout-scope" data-layout-surface="loadout-presets">
         <article
@@ -179,8 +179,10 @@ function loadoutSets(loadout: any) {
                     <NTag v-if="loadoutAgent(loadout)?.teammateOnly" size="small" type="info" round>队友</NTag>
                   </div>
                   <div class="reservation-agent loadout-agent">
-                    <span>{{ agentName(loadout.agentId) }}</span>
-                    <span v-if="formatAgentMetaText(loadoutAgent(loadout))" class="loadout-agent-meta">· {{ formatAgentMetaText(loadoutAgent(loadout)) }}</span>
+                    <span v-if="!loadoutDisplayName(loadout).startsWith(agentName(loadout.agentId))">{{ agentName(loadout.agentId) }}</span>
+                    <span v-if="formatAgentMetaText(loadoutAgent(loadout))" class="loadout-agent-meta">
+                      {{ !loadoutDisplayName(loadout).startsWith(agentName(loadout.agentId)) ? "· " : "" }}{{ formatAgentMetaText(loadoutAgent(loadout)) }}
+                    </span>
                   </div>
                 </div>
               </button>
@@ -201,8 +203,16 @@ function loadoutSets(loadout: any) {
 
             <div class="loadout-summary-right">
               <div class="chip-row">
-                <NTag size="small" :type="loadoutPresentCount(loadout) === 6 ? 'success' : 'warning'" round>{{ loadoutPresentCount(loadout) }} / 6</NTag>
                 <NTag
+                  v-if="loadoutPresentCount(loadout) < 6"
+                  size="small"
+                  type="warning"
+                  round
+                >
+                  缺盘 {{ loadoutPresentCount(loadout) }} / 6
+                </NTag>
+                <NTag
+                  v-if="loadoutReservationState(loadout).reservedCount > 0 || loadoutReservationState(loadout).conflictingCount > 0"
                   size="small"
                   :type="loadoutReservationState(loadout).reservedCount === 6 ? 'success' : loadoutReservationState(loadout).conflictingCount ? 'error' : 'default'"
                   round
