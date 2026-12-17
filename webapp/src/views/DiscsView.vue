@@ -45,7 +45,7 @@ watch(() => route?.query?.tab, tab => {
 })
 
 const sectionOptions = computed(() => [
-  { label: `驱动盘库存（${inventoryStore.driveDiscs.length}）`, value: "inventory" },
+  { label: `库存（${inventoryStore.driveDiscs.length}）`, value: "inventory" },
   { label: `套装预设（${inventoryStore.loadouts.length}）`, value: "presets" },
 ])
 
@@ -53,8 +53,13 @@ const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservations
 const exclusionUiEnabled = computed(() => reservationUiEnabled.value && appConfigStore.driveDiscExclusionsUiEnabled)
 const packetCaptureUiEnabled = computed(() => appConfigStore.packetCaptureUiEnabled)
 const gameImportBadgeText = computed(() => {
+  if (packetCaptureStore.helperUpdating) return `更新 ${packetCaptureStore.helperUpdatePercent}%`
   if (packetCaptureStore.backgroundBadgeText) return packetCaptureStore.backgroundBadgeText
-  if (inventoryStore.scanIsActive) return "扫描中"
+  if (inventoryStore.scanStatus === "review") return "待确认导入"
+  if (inventoryStore.scanIsActive) {
+    const scanned = Number(inventoryStore.scanProgress?.scanned ?? inventoryStore.scanProgress?.count ?? 0)
+    return scanned > 0 ? `已扫 ${scanned} 张` : "扫描中"
+  }
   return ""
 })
 
@@ -204,32 +209,33 @@ watch(showScan, visible => {
         <div v-if="activeSection === 'inventory'" class="toolbar inventory-toolbar-actions">
           <NButton data-testid="open-drive-disc-editor" @click="inv.openNewDisc">
             <template #icon><Plus :size="16" /></template>
-            新增单个
+            手动添加
           </NButton>
           <DriveDiscImportUndo v-if="pageActive" />
           <NButton @click="inv.showImport.value = true">
             <template #icon><Upload :size="16" /></template>
-            批量导入
+            导入文件
           </NButton>
           <NButton
-            :disabled="inventoryStore.loading || !inventoryStore.hasDriveDiscs"
-            :title="inventoryStore.hasDriveDiscs ? '导出当前账号的全部驱动盘' : '当前账号没有可导出的驱动盘'"
+            v-if="inventoryStore.hasDriveDiscs"
+            :disabled="inventoryStore.loading"
+            title="导出当前账号的全部驱动盘"
             @click="inv.exportDriveDiscs"
           >
             <template #icon><Download :size="16" /></template>
-            批量导出
+            导出全部
           </NButton>
           <NButton
             v-if="packetCaptureUiEnabled"
-            type="primary"
+            :type="inventoryStore.hasDriveDiscs ? 'primary' : 'default'"
             data-testid="open-game-import-btn"
             @click="openGameImportModal()"
           >
             <template #icon><Radar :size="16" /></template>
-            扫描 / 读取
+            从游戏导入
             <span v-if="gameImportBadgeText" class="toolbar-status-badge" data-testid="game-import-status-badge">{{ gameImportBadgeText }}</span>
           </NButton>
-          <NButton v-else type="primary" @click="showScan = true">
+          <NButton v-else :type="inventoryStore.hasDriveDiscs ? 'primary' : 'default'" @click="showScan = true">
             <template #icon><Radar :size="16" /></template>
             扫描
           </NButton>
@@ -246,6 +252,9 @@ watch(showScan, visible => {
         v-if="activeSection === 'inventory'"
         v-model:search="inventoryStore.search"
         v-model:main-stat-filter="inventoryStore.mainStatFilter"
+        v-model:sub-stat-filter-mode="inventoryStore.subStatFilterMode"
+        v-model:sub-stat-min-rolls="inventoryStore.subStatMinRolls"
+        v-model:sort-by="inventoryStore.sortBy"
         v-model:slot-filter="inventoryStore.slotFilter"
         v-model:reservation-filter="inventoryStore.reservationFilter"
         v-model:restriction-status-filter="inventoryStore.restrictionStatusFilter"
@@ -255,6 +264,9 @@ watch(showScan, visible => {
         :set-filter-ids="inventoryStore.setFilterIds"
         :set-filter-options="inv.inventorySetFilterOptions.value"
         :main-stat-filter-options="inv.mainStatFilterOptions.value"
+        :sub-stat-filter-keys="inventoryStore.subStatFilterKeys"
+        :sub-stat-filter-options="inv.subStatFilterOptions.value"
+        :sort-options="inv.sortOptions"
         :slot-tabs="inv.slotTabs.value"
         :reservation-filter-options="inv.reservationFilterOptions.value"
         :restriction-status-options="inv.restrictionStatusOptions"
@@ -276,6 +288,7 @@ watch(showScan, visible => {
         :render-set-option-label="renderSetOptionLabel"
         :render-agent-option-label="renderAgentOptionLabel"
         @update:set-filter-ids="inv.updateInventorySetFilter"
+        @update:sub-stat-filter-keys="inv.updateSubStatFilterKeys"
         @clear-all-filters="inv.clearAllFilters"
         @open-game-import="openGameImportModal"
         @open-scan="showScan = true"
@@ -424,7 +437,7 @@ watch(showScan, visible => {
       @update:show="visible => { if (!inventoryStore.importApplying) showScan = visible }"
     >
       <NDrawerContent title="驱动盘扫描" :closable="!inventoryStore.importApplying">
-        <OcrScannerPanel />
+        <OcrScannerPanel @close-modal="showScan = false" />
       </NDrawerContent>
     </NDrawer>
 
@@ -432,7 +445,7 @@ watch(showScan, visible => {
       v-model:show="inv.confirmDelete.value"
       danger
       title="删除驱动盘"
-      :message="`将删除 ${inv.selectedDisc.value?.setName || inv.selectedDisc.value?.setId || inv.discDraft.value?.setId || ''} ${inv.selectedDisc.value?.partition || inv.discDraft.value?.partition || ''}号位，并清理相关套装预设槽位。`"
+      :message="`删除 ${inv.selectedDisc.value?.setName || inv.selectedDisc.value?.setId || inv.discDraft.value?.setId || ''} ${inv.selectedDisc.value?.partition || inv.discDraft.value?.partition || ''}号位？引用它的套装预设将空出对应槽位。`"
       confirm-text="删除"
       @confirm="inv.deleteSelectedDisc"
     />

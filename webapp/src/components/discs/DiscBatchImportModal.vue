@@ -6,6 +6,7 @@ import { Upload } from "lucide-vue-next"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
 import DriveDiscConflictResolver from "@/components/DriveDiscConflictResolver.vue"
 import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
+import ExpandToggle from "@/components/ExpandToggle.vue"
 import { formatDiscMainStat, type ImportPreviewSection } from "./discsHelpers"
 
 const props = defineProps<{
@@ -30,7 +31,7 @@ const emit = defineEmits<{
   "update:removeMissing": [value: boolean]
   "update:showAccountSnapshot": [value: boolean]
   previewText: []
-  previewFile: [event: Event]
+  previewFile: [payload: Event | File]
   resolveConflict: [resolution: any]
   requestConfirm: []
   accountSnapshotImported: []
@@ -39,10 +40,50 @@ const emit = defineEmits<{
 const router = inject(routerKey, null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const accountSnapshotBusy = ref(false)
+const pasteExpanded = ref(false)
+const isDragging = ref(false)
+const loadedFileName = ref("")
+
+watch(() => props.show, visible => {
+  if (!visible) {
+    pasteExpanded.value = false
+    isDragging.value = false
+    loadedFileName.value = ""
+  }
+})
 
 watch(() => props.showAccountSnapshot, visible => {
   if (!visible) accountSnapshotBusy.value = false
 })
+
+function handleFileInputChange(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (file) {
+    loadedFileName.value = file.name
+  }
+  emit("previewFile", event)
+}
+
+function handleDragOver() {
+  if (controlsLocked.value) return
+  isDragging.value = true
+}
+
+function handleDragLeave(event: DragEvent) {
+  const current = event.currentTarget as HTMLElement | null
+  const related = event.relatedTarget as Node | null
+  if (current && related && current.contains(related)) return
+  isDragging.value = false
+}
+
+function handleDrop(event: DragEvent) {
+  isDragging.value = false
+  if (controlsLocked.value) return
+  const file = event.dataTransfer?.files?.[0]
+  if (!file) return
+  loadedFileName.value = file.name
+  emit("previewFile", file)
+}
 
 const controlsLocked = computed(() =>
   Boolean(props.importPlan) || props.importApplying || props.importResolving,
@@ -53,12 +94,12 @@ const previewSections = computed<ImportPreviewSection[]>(() => {
   const preview = props.importPreview
   if (!preview?.summary) return []
   return [
-    { key: "added", label: "新增", count: preview.summary.added ?? 0, rows: preview.added ?? [] },
+    { key: "removed", label: "将删除", count: preview.summary.removed ?? 0, rows: preview.removed ?? [] },
     { key: "updated", label: "更新", count: preview.summary.updated ?? 0, rows: (preview.updated ?? []).map((item: any) => item.after ?? item.imported ?? item) },
-    { key: "sourceMerged", label: "合并来源", count: preview.summary.sourceMerged ?? 0, rows: (preview.sourceMerged ?? []).map((item: any) => item.after ?? item.imported ?? item) },
-    { key: "sourceDetached", label: "移除来源", count: preview.summary.sourceDetached ?? 0, rows: (preview.sourceDetached ?? []).map((item: any) => item.after ?? item.before ?? item) },
+    { key: "added", label: "新增", count: preview.summary.added ?? 0, rows: preview.added ?? [] },
+    { key: "sourceMerged", label: "补充记录", count: preview.summary.sourceMerged ?? 0, rows: (preview.sourceMerged ?? []).map((item: any) => item.after ?? item.imported ?? item) },
+    { key: "sourceDetached", label: "移除记录", count: preview.summary.sourceDetached ?? 0, rows: (preview.sourceDetached ?? []).map((item: any) => item.after ?? item.before ?? item) },
     { key: "unchanged", label: "未变", count: preview.summary.skipped ?? 0, rows: (preview.unchanged ?? []).map((item: any) => item.after ?? item.imported ?? item) },
-    { key: "removed", label: "删除", count: preview.summary.removed ?? 0, rows: preview.removed ?? [] },
   ].filter(section => section.count > 0)
 })
 
@@ -106,19 +147,14 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
     :closable="!modalLocked"
     @update:show="handleUpdateShow"
   >
-    <div class="section-band calculation-modal-body" data-layout-surface="drive-disc-json-import">
-      <div class="notranslate" translate="no">
-        <NInput
-          :value="importText"
-          type="textarea"
-          placeholder="粘贴扫描器或计算器导出的 JSON"
-          aria-label="驱动盘 JSON 内容"
-          :autosize="{ minRows: 4, maxRows: 8 }"
-          :disabled="controlsLocked"
-          @update:value="emit('update:importText', $event ?? '')"
-        />
-      </div>
-      <div class="toolbar">
+    <div
+      class="section-band calculation-modal-body"
+      data-layout-surface="drive-disc-json-import"
+      @dragover.prevent="handleDragOver"
+      @dragleave="handleDragLeave"
+      @drop.prevent="handleDrop"
+    >
+      <div class="disc-json-dropzone" :class="{ 'is-dragging': isDragging }" data-testid="disc-json-dropzone">
         <input
           ref="fileInputRef"
           class="visually-hidden-file"
@@ -126,35 +162,67 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
           accept=".json,application/json"
           :disabled="controlsLocked"
           aria-label="选择驱动盘 JSON 文件"
-          @change="emit('previewFile', $event)"
+          @change="handleFileInputChange"
         >
-        <NButton :disabled="controlsLocked" @click="fileInputRef?.click()">
-          <template #icon><Upload :size="15" /></template>
-          选择 JSON 文件
-        </NButton>
-        <NCheckbox
-          :checked="removeMissing"
-          :disabled="controlsLocked"
-          @update:checked="emit('update:removeMissing', $event)"
-        >
-          {{ nativeImportPreview ? "按此驱动盘导出文件同步库存（移除缺失盘）" : "同步移除本次扫描缺失项" }}
-        </NCheckbox>
+        <div class="disc-json-dropzone-head">
+          <NButton type="primary" secondary :disabled="controlsLocked" @click="fileInputRef?.click()">
+            <template #icon><Upload :size="15" /></template>
+            选择 JSON 文件
+          </NButton>
+          <span class="disc-json-dropzone-hint">
+            {{ isDragging ? "松开鼠标即可读取文件" : loadedFileName ? `当前文件：${loadedFileName}` : "也可直接把 .json 文件拖到这里（支持驱动盘与账号数据文件）" }}
+          </span>
+        </div>
+        <div class="disc-json-dropzone-meta">
+          <ExpandToggle
+            :expanded="pasteExpanded"
+            label="直接粘贴 JSON 文本"
+            expanded-label="收起粘贴框"
+            data-testid="disc-import-toggle-paste"
+            @toggle="pasteExpanded = !pasteExpanded"
+          />
+          <NCheckbox
+            :checked="removeMissing"
+            :disabled="controlsLocked"
+            @update:checked="emit('update:removeMissing', $event)"
+          >
+            {{ nativeImportPreview ? "删除文件中未包含的旧盘" : "删除本次未扫到的旧盘" }}
+          </NCheckbox>
+        </div>
       </div>
-      <div class="toolbar">
-        <NButton
-          :loading="importApplying"
-          :disabled="controlsLocked || !importText.trim()"
-          @click="emit('previewText')"
-        >
-          预览
-        </NButton>
-        <NTag v-if="importPreview" round>当前 {{ importPreview.currentCount }} → {{ importPreview.nextCount }}</NTag>
-        <NTag v-if="importPreview" type="success" round>新增 {{ importPreview.summary.added }}</NTag>
-        <NTag v-if="importPreview" type="info" round>更新 {{ importPreview.summary.updated }}</NTag>
-        <NTag v-if="importPreview" round>未变 {{ importPreview.summary.skipped }}</NTag>
+      <div v-if="pasteExpanded" class="disc-json-paste-box">
+        <div class="notranslate" translate="no">
+          <NInput
+            :value="importText"
+            type="textarea"
+            placeholder="粘贴扫描器或计算器导出的 JSON"
+            aria-label="驱动盘 JSON 内容"
+            :autosize="{ minRows: 4, maxRows: 8 }"
+            :disabled="controlsLocked"
+            @update:value="emit('update:importText', $event ?? '')"
+          />
+        </div>
+        <div class="toolbar">
+          <NButton
+            size="small"
+            type="primary"
+            secondary
+            :loading="importApplying"
+            :disabled="controlsLocked || !importText.trim()"
+            @click="emit('previewText')"
+          >
+            预览
+          </NButton>
+        </div>
+      </div>
+      <div v-if="importPreview" class="toolbar">
+        <NTag round>仓库 {{ importPreview.currentCount }} → {{ importPreview.nextCount }} 张</NTag>
+        <NTag type="success" round>新增 {{ importPreview.summary.added }}</NTag>
+        <NTag type="info" round>更新 {{ importPreview.summary.updated }}</NTag>
+        <NTag round>未变 {{ importPreview.summary.skipped }}</NTag>
         <NTag v-if="importPreview?.summary?.removed" type="error" round>将删除 {{ importPreview.summary.removed }}</NTag>
-        <NTag v-if="importPreview?.summary?.sourceMerged" type="info" round>合并来源 {{ importPreview.summary.sourceMerged }}</NTag>
-        <NTag v-if="importPreview?.summary?.sourceDetached" type="warning" round>移除来源 {{ importPreview.summary.sourceDetached }}</NTag>
+        <NTag v-if="importPreview?.summary?.sourceMerged" type="info" round>补充记录 {{ importPreview.summary.sourceMerged }}</NTag>
+        <NTag v-if="importPreview?.summary?.sourceDetached" type="warning" round>移除记录 {{ importPreview.summary.sourceDetached }}</NTag>
         <NTag v-if="importPreview?.summary?.conflicts" type="warning" round>待确认 {{ importPreview.summary.conflicts }}</NTag>
       </div>
       <div v-if="importPreview?.warnings?.length" class="section-band" role="status" aria-live="polite">
@@ -246,6 +314,42 @@ function handleAccountSnapshotNavigateGuidance(targetRoute: string) {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.disc-json-dropzone {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.disc-json-dropzone.is-dragging {
+  border-color: var(--app-blue);
+  background: var(--app-accent-surface);
+}
+
+.disc-json-dropzone-head,
+.disc-json-dropzone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.disc-json-dropzone-hint {
+  flex: 1 1 220px;
+  font-size: 12.5px;
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+}
+
+.disc-json-paste-box {
+  display: grid;
+  gap: 8px;
 }
 
 .import-preview-panel,

@@ -110,14 +110,14 @@ describe("discsHelpers", () => {
   })
 
   it("summarizes disc restrictions and loadout slot/set compositions with owner isolation", () => {
-    expect(buildRestrictionSummary({}, KNOWN_AGENTS)).toEqual(["可用"])
+    expect(buildRestrictionSummary({}, KNOWN_AGENTS)).toEqual([])
     expect(buildRestrictionSummary({
       reservedForAgentId: "agent-a",
       excludedForAgentIds: ["agent-b"],
     }, KNOWN_AGENTS, "agent-b")).toEqual([
-      "锁定：角色甲",
-      "解除锁定后恢复：角色乙",
-      "对角色乙：被其他角色锁定而自动排除",
+      "专属：角色甲",
+      "排除：角色乙",
+      "由角色甲占用",
     ])
 
     const driveDiscs = [

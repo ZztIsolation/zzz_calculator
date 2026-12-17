@@ -42,6 +42,14 @@ export const RESTRICTION_STATUS_OPTIONS = [
   { label: "已排除", value: "excluded" },
 ]
 
+export const DRIVE_DISC_SORT_OPTIONS = [
+  { label: "默认排序", value: "default" },
+  { label: "等级从高到低", value: "level_desc" },
+  { label: "等级从低到高", value: "level_asc" },
+  { label: "强化次数从多到少", value: "rolls_desc" },
+  { label: "按套装归类", value: "set" },
+]
+
 export interface FilterChip {
   key: string
   label: string
@@ -156,17 +164,16 @@ export function buildRestrictionSummary(disc: any, knownAgents: any[], filteredA
   const reservedForAgentId = String(disc?.reservedForAgentId ?? "").trim()
   const exclusions = explicitExclusionIds(disc)
   const nameOf = (id: string) => resolveAgentDisplayName(id, knownAgents)
-  if (reservedForAgentId) lines.push(`锁定：${nameOf(reservedForAgentId)}`)
+  if (reservedForAgentId) lines.push(`专属：${nameOf(reservedForAgentId)}`)
   if (exclusions.length) {
-    lines.push(`${reservedForAgentId ? "解除锁定后恢复" : "主动排除"}：${exclusions.map(nameOf).join("、")}`)
+    lines.push(`排除：${exclusions.map(nameOf).join("、")}`)
   }
-  if (!lines.length) lines.push("可用")
   if (filteredAgentId) {
     const usage = driveDiscUsageStateForAgent(disc, filteredAgentId)
     if (usage.state === "excluded-by-reservation") {
-      lines.push(`对${nameOf(filteredAgentId)}：被其他角色锁定而自动排除`)
-    } else if (usage.state === "excluded-explicit") {
-      lines.push(`对${nameOf(filteredAgentId)}：主动排除`)
+      lines.push(`由${nameOf(reservedForAgentId)}占用`)
+    } else if (usage.state === "excluded-explicit" && !exclusions.length) {
+      lines.push(`排除：${nameOf(filteredAgentId)}`)
     }
   }
   return lines

@@ -136,9 +136,10 @@ async function expectUnifiedDisc(page: Page, expectedCanonicalId: string) {
 }
 
 async function openJsonImport(page: Page, payload: any = scannerPayload): Promise<Locator> {
-  await page.getByRole("button", { name: "批量导入", exact: true }).click()
+  await page.getByRole("button", { name: "导入文件", exact: true }).click()
   const modal = page.locator(".n-modal").filter({ hasText: "导入驱动盘 JSON" })
   await expect(modal).toBeVisible()
+  await modal.getByTestId("disc-import-toggle-paste").click()
   await modal.getByLabel("驱动盘 JSON 内容").locator("textarea").fill(JSON.stringify(payload))
   await modal.getByRole("button", { name: "预览", exact: true }).click()
   return modal
@@ -202,7 +203,7 @@ test("Enka then Scanner JSON merges provenance and remains idempotent", async ({
   expect(selections.legacy.byOwner.default.byAgent[agentId].manualDriveDiscIdsBySlot).toEqual({ 1: enkaCanonicalId })
 
   await page.goto("/discs")
-  await confirmJsonImport(page, "合并来源 1")
+  await confirmJsonImport(page, "补充记录 1")
   await expectUnifiedDisc(page, enkaCanonicalId)
   await expect(page.getByLabel("来源：Enka、扫描器")).toBeVisible()
   inventory = await readInventoryStore(page)
@@ -314,7 +315,7 @@ test("Scanner JSON invalidates Enka undo when it only modifies the pre-import ma
     .toEqual({ 1: enkaCanonicalId })
 
   await page.goto("/discs")
-  await confirmJsonImport(page, "合并来源 1", previousManualScannerPayload)
+  await confirmJsonImport(page, "补充记录 1", previousManualScannerPayload)
   inventory = await readInventoryStore(page)
   const previousManualDisc = inventory.driveDiscs.find((disc: any) => disc.id === previousManualDiscId)
   expect(previousManualDisc.provenance?.scanner).toMatchObject({ lastSequence: 2 })

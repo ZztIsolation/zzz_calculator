@@ -30,11 +30,11 @@ describe("ScannerErrorState", () => {
     })
 
     expect(wrapper.text()).toContain("未检测到扫描助手")
-    expect(wrapper.text()).toContain("浏览器已尝试自动唤起")
+    expect(wrapper.text()).toContain("请先运行扫描助手")
     const buttons = wrapper.findAll("button")
     expect(buttons).toHaveLength(2)
     expect(buttons[0]!.text()).toContain("下载扫描助手")
-    expect(buttons[1]!.text()).toContain("我已运行")
+    expect(buttons[1]!.text()).toContain("重新连接")
 
     await buttons[0]!.trigger("click")
     await buttons[1]!.trigger("click")
@@ -49,7 +49,7 @@ describe("ScannerErrorState", () => {
 
     expect(wrapper.text()).toContain("扫描助手版本过低")
     expect(wrapper.text()).toContain("v1.0.1")
-    expect(wrapper.text()).toContain("下载并更新 Helper")
+    expect(wrapper.text()).toContain("更新扫描助手")
     expect(wrapper.text()).toContain("重新检测")
   })
 
@@ -58,22 +58,22 @@ describe("ScannerErrorState", () => {
       props: { variant: "browser-permission" },
     })
 
-    expect(wrapper.text()).toContain("浏览器已阻止连接本机扫描助手")
-    expect(wrapper.text()).toContain("本机应用或本地网络访问")
+    expect(wrapper.text()).toContain("浏览器已阻止连接扫描助手")
+    expect(wrapper.text()).toContain("本机应用或本地网络")
     expect(wrapper.text()).not.toContain("下载扫描助手")
     expect(wrapper.findAll("button")).toHaveLength(1)
-    expect(wrapper.find("button").text()).toContain("我已允许，重新连接")
+    expect(wrapper.find("button").text()).toContain("重新连接")
   })
 
   it("renders separate Helper-origin and WebSocket failures", () => {
     const rejected = mount(ScannerErrorState, { props: { variant: "helper-rejected" } })
     expect(rejected.text()).toContain("扫描助手拒绝了当前网页")
-    expect(rejected.text()).toContain("下载最新版 Helper")
+    expect(rejected.text()).toContain("下载新版扫描助手")
 
     const blocked = mount(ScannerErrorState, {
       props: { variant: "browser-websocket", message: "WebSocket 被浏览器策略阻止" },
     })
-    expect(blocked.text()).toContain("浏览器未能建立扫描连接")
+    expect(blocked.text()).toContain("无法建立扫描连接")
     expect(blocked.text()).toContain("WebSocket 被浏览器策略阻止")
   })
 
@@ -82,7 +82,7 @@ describe("ScannerErrorState", () => {
       props: { variant: "prepare-failed", message: "OCR 校验失败：checksum mismatch" },
     })
 
-    expect(wrapper.text()).toContain("OCR 扫描器准备失败")
+    expect(wrapper.text()).toContain("扫描组件准备失败")
     expect(wrapper.text()).toContain("checksum mismatch")
 
     const buttons = wrapper.findAll("button")
@@ -99,7 +99,7 @@ describe("ScannerErrorState", () => {
       props: { variant: "scan-failed", message: "WebSocket disconnected" },
     })
 
-    expect(wrapper.text()).toContain("扫描失败")
+    expect(wrapper.text()).toContain("扫描中断")
     expect(wrapper.text()).toContain("WebSocket disconnected")
     expect(wrapper.findAll("button")).toHaveLength(1)
     expect(wrapper.findAll("button")[0]!.text()).toContain("重新扫描")
@@ -111,7 +111,7 @@ describe("ScannerErrorState", () => {
     })
 
     expect(wrapper.text()).toContain("未找到绝区零窗口")
-    expect(wrapper.text()).toContain("云绝区零请在客户端选择器中切换")
+    expect(wrapper.text()).toContain("云绝区零")
     const buttons = wrapper.findAll("button")
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.text()).toContain("重试连接")
@@ -151,11 +151,13 @@ describe("ScannerErrorState", () => {
     })
 
     expect(wrapper.text()).toContain("磁盘空间不足")
-    expect(wrapper.text()).toContain("错误代码：disk_insufficient")
-    expect(wrapper.text()).toContain("原因：")
-    expect(wrapper.text()).toContain("解决方案：")
+    expect(wrapper.text()).toContain("至少需要 300 MB")
     expect(wrapper.text()).toContain("请释放系统盘空间")
-    expect(wrapper.text()).toContain("abc123")
+    expect(wrapper.text()).not.toContain("原因：")
+    expect(wrapper.text()).not.toContain("解决方案：")
+    expect(wrapper.find("details").element.open).toBe(false)
+    expect(wrapper.find("details").text()).toContain("错误代码：disk_insufficient")
+    expect(wrapper.find("details").text()).toContain("abc123")
     const buttons = wrapper.findAll("button")
     expect(buttons).toHaveLength(2)
     await buttons[1]!.trigger("click")
@@ -268,7 +270,7 @@ describe("ScannerErrorState", () => {
     wrapper.unmount()
   })
 
-  it("keeps the default presentation for other errors even when compact presentation is requested", () => {
+  it("keeps the default presentation with collapsed diagnostic details for other errors even when compact presentation is requested", () => {
     const wrapper = mount(ScannerErrorState, {
       props: {
         variant: "diagnostic-failure", presentation: "startup-recovery",
@@ -276,7 +278,8 @@ describe("ScannerErrorState", () => {
       },
     })
     expect(wrapper.find(".scanner-error-state").exists()).toBe(true)
-    expect(wrapper.find("details").exists()).toBe(false)
+    expect(wrapper.find("details").element.open).toBe(false)
+    expect(wrapper.find("details summary").text()).toBe("查看诊断详情")
     expect(wrapper.find("button").attributes("data-type")).toBe("primary")
     expect(wrapper.find("button").text()).toBe("重新下载并修复")
   })

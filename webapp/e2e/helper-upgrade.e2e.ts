@@ -43,15 +43,17 @@ test("Helper 1.1.x is offered a takeover upgrade without receiving scanner comma
   })
 
   await page.goto("/discs")
-  await page.getByRole("button", { name: /^扫描(\s*\/\s*读取)?$/ }).click()
+  await page.getByTestId("open-game-import-btn").click()
   const ocrTab = page.getByTestId("tab-ocr-scan")
   await expect(ocrTab).toBeVisible()
   await ocrTab.click()
 
   await expect(page.getByText("扫描助手版本过低")).toBeVisible()
-  await expect(page.getByText("Helper 1.1.0 需要更新到 1.3.1。下载后运行安装器，它会自动接管当前旧 Helper。")).toBeVisible()
+  await expect(page.getByText("当前扫描助手 v1.1.0 需要更新到 v1.3.1。下载后运行安装器，完成后会自动连接。")).toBeVisible()
+  await expect(page.getByText("错误代码：helper_outdated")).toBeHidden()
+  await page.locator(".scanner-error-state details summary").click()
   await expect(page.getByText("错误代码：helper_outdated")).toBeVisible()
-  await expect(page.getByRole("button", { name: "更新 Helper", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "更新扫描助手", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "手动下载", exact: true })).toBeVisible()
   await expect(page.getByText(/Unsupported scanner manifest schema/)).toHaveCount(0)
 
@@ -148,7 +150,7 @@ test("Helper 1.2.0 self-updates, reconnects, and resumes scanner preparation", a
   })
 
   await page.goto("/discs")
-  await page.getByRole("button", { name: /^扫描(\s*\/\s*读取)?$/ }).click()
+  await page.getByTestId("open-game-import-btn").click()
   const ocrTab = page.getByTestId("tab-ocr-scan")
   await expect(ocrTab).toBeVisible()
   await ocrTab.click()

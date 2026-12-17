@@ -132,7 +132,7 @@ export function wrongEntryGuidanceFor(
       return {
         blocked: true,
         title: "你选的是纯「驱动盘列表」文件",
-        message: "该文件仅包含驱动盘词条，不包含角色资料，请前往驱动盘仓库进行批量导入。",
+        message: "该文件仅包含驱动盘词条，不包含角色资料，请前往驱动盘仓库导入文件。",
         actionLabel: "前往驱动盘仓库",
         targetRoute: "/discs",
       }
@@ -153,7 +153,7 @@ export function wrongEntryGuidanceFor(
       return {
         blocked: true,
         title: "你选的是纯「驱动盘列表」文件",
-        message: "该文件仅包含驱动盘词条，请前往驱动盘仓库使用「批量导入」。",
+        message: "该文件仅包含驱动盘词条，请前往驱动盘仓库使用「导入文件」。",
         actionLabel: "前往驱动盘仓库",
         targetRoute: "/discs",
       }

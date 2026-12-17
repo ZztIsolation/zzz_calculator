@@ -225,7 +225,8 @@ test("disc dialogs keep their actions visible with long lists and JSON previews"
   await dialog.getByRole("button", { name: "取消", exact: true }).click()
 
   await page.goto("/discs")
-  await page.getByRole("button", { name: "批量导入", exact: true }).click()
+  await page.getByRole("button", { name: "导入文件", exact: true }).click()
+  await dialog.getByTestId("disc-import-toggle-paste").click()
   const discs = Array.from({ length: 24 }, (_, i) => ({
     序号: i + 1, 名称: ["啄木鸟电音", "摇摆爵士", "自由蓝调", "混沌重金属"][i % 4], 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
     主属性: { 生命值: 2200 },

@@ -2,6 +2,7 @@ import {
   driveDiscDisplayId,
   driveDiscSourceDescriptors,
 } from "@/utils/driveDiscProvenance"
+import { driveDiscAdditionalRolls } from "@/utils/driveDiscSubstats"
 import { defineStore, getActivePinia } from "pinia"
 import { useCatalogStore } from "@/stores/catalog"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
@@ -46,6 +47,7 @@ import {
   releaseVersionAtLeast,
 } from "@runtime/helper-manifest"
 import { confirmPendingHelperUpdateOnBridge } from "@runtime/helper-update-session"
+import { markHelperEverConnected } from "@runtime/scanner-storage-cache"
 import {
   createScanTelemetrySession,
   finishScanTelemetryEvent,
@@ -283,6 +285,10 @@ export const useInventoryStore = defineStore("inventory", {
     slotFilter: 0,
     setFilterIds: [] as string[],
     mainStatFilter: "",
+    subStatFilterKeys: [] as string[],
+    subStatFilterMode: "all" as "all" | "any",
+    subStatMinRolls: 0,
+    sortBy: "default" as "default" | "level_desc" | "level_asc" | "rolls_desc" | "set",
     reservationFilter: "",
     restrictionStatusFilter: "",
     restrictionAgentFilter: "",
@@ -358,13 +364,14 @@ export const useInventoryStore = defineStore("inventory", {
     mainStatOptions(): string[] {
       return [...new Set(this.driveDiscs.map((disc: any) => disc.mainStat?.stat).filter(Boolean) as string[])].sort()
     },
-    filteredDriveDiscs(): any[] {
+    filteredDriveDiscsWithoutSlot(): any[] {
       const needle = this.search.trim().toLowerCase()
       const selectedSetIds = Array.isArray(this.setFilterIds) ? this.setFilterIds.filter(Boolean) : []
       const selectedSetIdSet = new Set(selectedSetIds)
       const selectedSetNames = new Set<string>()
+      const catalogStore = useCatalogStore()
       if (selectedSetIds.length) {
-        const catalogSets = useCatalogStore().driveDiscSets ?? []
+        const catalogSets = catalogStore.driveDiscSets ?? []
         for (const set of catalogSets) {
           if (selectedSetIdSet.has(String(set?.id ?? ""))) {
             const name = labelOf(set)
@@ -374,10 +381,11 @@ export const useInventoryStore = defineStore("inventory", {
           }
         }
       }
+      const selectedSubStats = Array.isArray(this.subStatFilterKeys) ? this.subStatFilterKeys.filter(Boolean) : []
+      const minAdditionalRolls = Math.max(0, Math.floor(Number(this.subStatMinRolls ?? 0) || 0))
+      const meta = catalogStore.meta
+
       return this.driveDiscs.filter((disc: any) => {
-        if (this.slotFilter && Number(disc.partition) !== this.slotFilter) {
-          return false
-        }
         if (selectedSetIds.length) {
           const rawSetId = String(disc?.setId ?? "")
           const displaySetName = resolveDriveDiscDisplaySetName(disc)
@@ -392,6 +400,26 @@ export const useInventoryStore = defineStore("inventory", {
         }
         if (this.mainStatFilter && disc.mainStat?.stat !== this.mainStatFilter) {
           return false
+        }
+        if (selectedSubStats.length || minAdditionalRolls > 0) {
+          const subStats = Array.isArray(disc?.subStats) ? disc.subStats : []
+          const presentKeys = new Set(subStats.map((item: any) => String(item?.stat ?? "")).filter(Boolean))
+          if (selectedSubStats.length) {
+            const matched = this.subStatFilterMode === "any"
+              ? selectedSubStats.some(key => presentKeys.has(key))
+              : selectedSubStats.every(key => presentKeys.has(key))
+            if (!matched) return false
+          }
+          if (minAdditionalRolls > 0) {
+            const targetKeySet = selectedSubStats.length ? new Set(selectedSubStats) : null
+            const hitRolls = subStats.reduce((sum: number, item: any) => {
+              const key = String(item?.stat ?? "")
+              if (targetKeySet && !targetKeySet.has(key)) return sum
+              const extra = driveDiscAdditionalRolls(key, item?.value, meta)
+              return sum + (extra ?? 0)
+            }, 0)
+            if (hitRolls < minAdditionalRolls) return false
+          }
         }
         const restrictionStatus = this.restrictionStatusFilter
         const restrictionAgentId = this.restrictionAgentFilter
@@ -437,6 +465,53 @@ export const useInventoryStore = defineStore("inventory", {
           .join(" ")
           .toLowerCase()
           .includes(needle)
+      })
+    },
+    filteredSlotCounts(): Record<number, number> & { total: number } {
+      const counts: Record<number, number> & { total: number } = { total: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }
+      for (const disc of this.filteredDriveDiscsWithoutSlot) {
+        counts.total += 1
+        const slot = Number(disc.partition)
+        if (slot >= 1 && slot <= 6) {
+          counts[slot] += 1
+        }
+      }
+      return counts
+    },
+    filteredDriveDiscs(): any[] {
+      const base = this.slotFilter
+        ? this.filteredDriveDiscsWithoutSlot.filter((disc: any) => Number(disc.partition) === this.slotFilter)
+        : this.filteredDriveDiscsWithoutSlot
+      if (this.sortBy === "default") return base
+
+      const meta = useCatalogStore().meta
+      const selectedSubStats = Array.isArray(this.subStatFilterKeys) ? this.subStatFilterKeys.filter(Boolean) : []
+      const targetKeySet = selectedSubStats.length ? new Set(selectedSubStats) : null
+      const rollScore = (disc: any) => (Array.isArray(disc?.subStats) ? disc.subStats : []).reduce((sum: number, item: any) => {
+        const key = String(item?.stat ?? "")
+        if (targetKeySet && !targetKeySet.has(key)) return sum
+        return sum + (driveDiscAdditionalRolls(key, item?.value, meta) ?? 0)
+      }, 0)
+
+      return [...base].sort((left: any, right: any) => {
+        if (this.sortBy === "level_desc") {
+          return Number(right?.level ?? 0) - Number(left?.level ?? 0)
+        }
+        if (this.sortBy === "level_asc") {
+          return Number(left?.level ?? 0) - Number(right?.level ?? 0)
+        }
+        if (this.sortBy === "rolls_desc") {
+          const diff = rollScore(right) - rollScore(left)
+          if (diff !== 0) return diff
+          return Number(right?.level ?? 0) - Number(left?.level ?? 0)
+        }
+        if (this.sortBy === "set") {
+          const nameDiff = String(resolveDriveDiscDisplaySetName(left) || left?.setName || left?.setId || "")
+            .localeCompare(String(resolveDriveDiscDisplaySetName(right) || right?.setName || right?.setId || ""), "zh-CN")
+          if (nameDiff !== 0) return nameDiff
+          return Number(left?.partition ?? 0) - Number(right?.partition ?? 0)
+        }
+        return 0
       })
     },
     scanCanStart: state => Boolean(state.scanConnected)
@@ -1397,7 +1472,7 @@ export const useInventoryStore = defineStore("inventory", {
       activeScanner.onStopAck = () => {
         if (scanner !== activeScanner || !this.scanActiveRequest) return
         this.scanStatus = "stopping"
-        this.scanMessage = "Scanner 已收到停止请求，正在安全结束..."
+        this.scanMessage = "扫描器正在停止…"
         this.scanProgressText = this.scanMessage
       }
       activeScanner.onProgress = (progress: any) => {
@@ -1428,7 +1503,7 @@ export const useInventoryStore = defineStore("inventory", {
           this.applyScannerFailure({
             code: "helper_outdated",
             phase: "helper",
-            message: `当前 Helper ${this.scanHelperVersion} 低于所需版本 ${REQUIRED_HELPER_VERSION}。`,
+            message: `当前扫描助手 v${this.scanHelperVersion} 版本过低，请更新到 v${REQUIRED_HELPER_VERSION}。`,
           }, { phase: "helper", context: "helper-outdated" })
           if (!this.scanHelperCanSelfUpdate) {
             this.scanHelperUpgradeMode = "legacy-manual"
@@ -1472,7 +1547,7 @@ export const useInventoryStore = defineStore("inventory", {
         this.applyScannerFailure({
           code: "helper_outdated",
           phase: "helper",
-          message: `Helper ${this.scanHelperVersion || "旧版"} 需要下载新版安装器后完成一次接管升级。`,
+          message: `扫描助手 ${this.scanHelperVersion ? `v${this.scanHelperVersion}` : "旧版"} 需要下载新版安装器完成一次更新。`,
         }, { phase: "helper", context: "helper-outdated" })
         if (!this.scanPolling) this.startScannerPolling()
         return
@@ -1481,7 +1556,7 @@ export const useInventoryStore = defineStore("inventory", {
       this.stopScannerPolling()
       this.scanHelperUpgradeMode = "self-updating"
       this.scanHelperUpdateStartedAt = Date.now()
-      this.applyHelperUpdateProgress({ stage: "manifest", percent: 8, message: "正在检查 Helper 更新..." })
+      this.applyHelperUpdateProgress({ stage: "manifest", percent: 8, message: "正在检查更新…" })
       try {
         const response = await activeScanner.updateHelper()
         if (!response?.restarting) {
@@ -1490,7 +1565,7 @@ export const useInventoryStore = defineStore("inventory", {
         this.scanHelperUpgradeMode = "awaiting-restart"
         this.scanConnected = false
         this.scanProgressPercent = 100
-        this.scanProgressText = `Helper ${response.availableVersion} 已校验，正在重启并重新连接...`
+        this.scanProgressText = `新版（v${response.availableVersion}）已就绪，正在重启并重新连接…`
         this.scanMessage = this.scanProgressText
         activeScanner.disconnect()
         this.startScannerPolling()
@@ -1501,7 +1576,7 @@ export const useInventoryStore = defineStore("inventory", {
           ...(error && typeof error === "object" ? error : {}),
           code: "helper_update_failed",
           phase: "helper",
-          message: `Helper 自动更新失败：${message}`,
+          message: `自动更新失败：${message}`,
         }, { phase: "helper", context: "helper-outdated" })
       }
     },
@@ -1515,14 +1590,14 @@ export const useInventoryStore = defineStore("inventory", {
       this.scanHelperUpgradeMode = "confirming"
       this.scanStatus = "preparing"
       this.scanProgressPercent = 100
-      this.scanProgressText = "新版 Helper 已启动，正在确认更新..."
+      this.scanProgressText = "新版扫描助手已启动，正在确认更新…"
       this.scanMessage = this.scanProgressText
       try {
         await confirmPendingHelperUpdateOnBridge(activeScanner, hello, {
           minVersion: REQUIRED_HELPER_VERSION,
           minProtocolVersion: 4,
         })
-        this.scanProgressText = "Helper 更新已确认，正在准备 OCR 扫描器..."
+        this.scanProgressText = "扫描助手已更新，正在准备扫描组件…"
         this.scanMessage = this.scanProgressText
         return true
       } catch (error) {
@@ -1532,8 +1607,8 @@ export const useInventoryStore = defineStore("inventory", {
           ...(error && typeof error === "object" ? error : {}),
           code: "helper_update_confirmation_failed",
           phase: "helper",
-          message: `Helper 更新确认失败：${message}`,
-          remedy: "旧版 Helper 会自动恢复；请等待片刻后重试自动更新。",
+          message: `更新确认失败：${message}`,
+          remedy: "旧版助手会自动恢复，请稍候重试更新。",
         }, { phase: "helper", context: "helper-outdated" })
         return false
       }
@@ -1542,6 +1617,7 @@ export const useInventoryStore = defineStore("inventory", {
       const activeScanner = this.ensureScannerBridge()
       const actionNonce = this.scanActionNonce
       const connectionEpoch = activeScanner.connectionEpoch
+      markHelperEverConnected()
       this.scanConnected = true
       this.scanStatus = "preparing"
       this.scanErrorContext = ""
@@ -1561,7 +1637,7 @@ export const useInventoryStore = defineStore("inventory", {
           this.applyScannerFailure({
             code: "helper_outdated",
             phase: "helper",
-            message: `Helper ${helperVersion || "旧版"} 需要更新到 ${REQUIRED_HELPER_VERSION}。下载后运行安装器，它会自动接管当前旧 Helper。`,
+            message: `当前扫描助手 ${helperVersion ? `v${helperVersion}` : "旧版"} 需要更新到 v${REQUIRED_HELPER_VERSION}。下载后运行安装器，完成后会自动连接。`,
           }, { phase: "helper", context: "helper-outdated" })
           if (!this.scanPolling) this.startScannerPolling()
           return
@@ -1570,7 +1646,7 @@ export const useInventoryStore = defineStore("inventory", {
           if (Date.now() - this.scanHelperUpdateStartedAt <= 60_000) {
             this.scanStatus = "downloading"
             this.scanProgressPercent = 100
-            this.scanProgressText = "正在等待新版 Helper 启动..."
+            this.scanProgressText = "正在等待新版扫描助手启动…"
             this.scanMessage = this.scanProgressText
             activeScanner.disconnect()
             if (!this.scanPolling) this.startScannerPolling()
@@ -1580,7 +1656,7 @@ export const useInventoryStore = defineStore("inventory", {
           this.applyScannerFailure({
             code: "helper_update_failed",
             phase: "helper",
-            message: "Helper 更新后未能在 60 秒内启动。",
+            message: "新版扫描助手未能在 60 秒内启动。",
           }, { phase: "helper", context: "helper-outdated" })
           return
         }
@@ -1588,7 +1664,7 @@ export const useInventoryStore = defineStore("inventory", {
           this.applyScannerFailure({
             code: "helper_update_failed",
             phase: "helper",
-            message: "Helper 自动更新未完成，旧版 Helper 已恢复或正在恢复。",
+            message: "自动更新未完成，旧版助手已恢复。",
           }, { phase: "helper", context: "helper-outdated" })
           return
         }
@@ -1600,7 +1676,7 @@ export const useInventoryStore = defineStore("inventory", {
         this.applyScannerFailure({
           code: "helper_outdated",
           phase: "helper",
-          message: `Helper ${helperVersion || "旧版"} 需要更新到 ${REQUIRED_HELPER_VERSION}。下载后运行安装器，它会自动接管当前旧 Helper。`,
+          message: `当前扫描助手 ${helperVersion ? `v${helperVersion}` : "旧版"} 需要更新到 v${REQUIRED_HELPER_VERSION}。下载后运行安装器，完成后会自动连接。`,
         }, { phase: "helper", context: "helper-outdated" })
         if (!this.scanPolling) this.startScannerPolling()
         return
@@ -1648,7 +1724,7 @@ export const useInventoryStore = defineStore("inventory", {
       this.applyScannerFailure({
         code: "helper_outdated",
         phase: "helper",
-        message: "新版 Helper 下载后请直接运行；安装器确认一次后会自动接管旧版。",
+        message: "下载后请运行新版安装器，完成后会自动连接。",
       }, { phase: "helper", context: "helper-outdated" })
       if (!this.scanPolling) this.startScannerPolling()
     },
@@ -1933,7 +2009,7 @@ export const useInventoryStore = defineStore("inventory", {
       this.scanStatus = "stopping"
       this.scanErrorContext = ""
       this.scanFailure = null
-      this.scanMessage = "已发送停止请求，正在等待 Scanner 安全结束..."
+      this.scanMessage = "正在停止扫描…"
       this.scanProgressText = this.scanMessage
     },
     async importRetainedScan(partial = false) {

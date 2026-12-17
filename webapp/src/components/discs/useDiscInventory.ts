@@ -9,6 +9,7 @@ import { isAccountSnapshotPayload } from "@core/account-import/index.js"
 import {
   defaultMainStatForSlot,
   defaultMainStatValue,
+  DRIVE_DISC_SORT_OPTIONS,
   emptyEditorSubStat,
   explicitExclusionIds,
   fixedEditorSubStats,
@@ -41,10 +42,24 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   const { reservationUiEnabled, exclusionUiEnabled, message } = options
 
   // 仓库每页数量可选（5 / 10 / 20 / 50），默认 5，并记住上次的选择
+  const filterResetKey = computed(() => JSON.stringify([
+    inventoryStore.search,
+    inventoryStore.setFilterIds,
+    inventoryStore.mainStatFilter,
+    inventoryStore.slotFilter,
+    inventoryStore.subStatFilterKeys,
+    inventoryStore.subStatFilterMode,
+    inventoryStore.subStatMinRolls,
+    inventoryStore.sortBy,
+    inventoryStore.reservationFilter,
+    inventoryStore.restrictionStatusFilter,
+    inventoryStore.restrictionAgentFilter,
+  ]))
   const { pageSize: discPageSizeSetting, pageSizeOptions: discPageSizeOptions } = usePersistedPageSize("zzz-calculator.webapp.discs.pageSize.v2")
   const { page: discPage, pageSize: discPageSize, pagedItems: pagedDiscs } = useDriveDiscPagination(
     computed(() => inventoryStore.filteredDriveDiscs),
     discPageSizeSetting,
+    filterResetKey,
   )
 
   const selectedDisc = ref<any | null>(null)
@@ -68,11 +83,11 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     resolveAgentDisplayName(agentId, catalogStore.knownAgents)
 
   const slotTabs = computed<SlotTab[]>(() => [
-    { name: "全部", value: 0, count: inventoryStore.driveDiscs.length },
+    { name: "全部", value: 0, count: inventoryStore.filteredSlotCounts.total },
     ...[1, 2, 3, 4, 5, 6].map(slot => ({
       name: `${slot}号位`,
       value: slot,
-      count: inventoryStore.slotCounts[slot] ?? 0,
+      count: inventoryStore.filteredSlotCounts[slot] ?? 0,
     })),
   ])
 
@@ -99,6 +114,17 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   function updateInventorySetFilter(value: Array<string | number> | null) {
     inventoryStore.setFilterIds = Array.isArray(value) ? value.map(String).filter(Boolean) : []
   }
+
+  function updateSubStatFilterKeys(value: Array<string | number> | null) {
+    inventoryStore.subStatFilterKeys = Array.isArray(value) ? value.map(String).filter(Boolean) : []
+  }
+
+  const subStatFilterOptions = computed(() =>
+    allowedSubStatKeys.value.map(stat => ({
+      label: statLabel(stat, catalogStore.meta),
+      value: stat,
+    })),
+  )
 
   const mainStatFilterOptions = computed(() =>
     inventoryStore.mainStatOptions.map((stat: string) => ({
@@ -476,6 +502,31 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
         clear: () => { inventoryStore.slotFilter = 0 },
       })
     }
+    if (inventoryStore.subStatFilterKeys.length) {
+      const names = inventoryStore.subStatFilterKeys
+        .map(key => statLabel(key, catalogStore.meta))
+        .join(inventoryStore.subStatFilterMode === "any" ? " / " : " + ")
+      chips.push({
+        key: "subStats",
+        label: `副词条：${names}`,
+        clear: () => { inventoryStore.subStatFilterKeys = [] },
+      })
+    }
+    if (Number(inventoryStore.subStatMinRolls ?? 0) > 0) {
+      chips.push({
+        key: "subStatMinRolls",
+        label: `强化 ≥ +${inventoryStore.subStatMinRolls}`,
+        clear: () => { inventoryStore.subStatMinRolls = 0 },
+      })
+    }
+    if (inventoryStore.sortBy && inventoryStore.sortBy !== "default") {
+      const sortOption = DRIVE_DISC_SORT_OPTIONS.find(item => item.value === inventoryStore.sortBy)
+      chips.push({
+        key: "sortBy",
+        label: `排序：${sortOption?.label ?? inventoryStore.sortBy}`,
+        clear: () => { inventoryStore.sortBy = "default" },
+      })
+    }
     if (reservationUiEnabled.value && !exclusionUiEnabled.value && inventoryStore.reservationFilter) {
       const option = reservationFilterOptions.value.find((item: any) => item.value === inventoryStore.reservationFilter)
       chips.push({
@@ -521,7 +572,15 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     if (visible) importError.value = ""
   })
 
-  watch([importText, removeMissing], () => {
+  watch(importText, () => {
+    inventoryStore.clearImportPreview()
+  })
+
+  watch(removeMissing, () => {
+    if (inventoryStore.importPreview && importText.value.trim()) {
+      void previewImport()
+      return
+    }
     inventoryStore.clearImportPreview()
   })
 
@@ -591,8 +650,10 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     }
   }
 
-  async function previewFileImport(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0]
+  async function previewFileImport(payload: Event | File) {
+    const isFile = typeof File !== "undefined" && payload instanceof File
+    const input = isFile ? null : ((payload as Event).target as HTMLInputElement | null)
+    const file = isFile ? (payload as File) : input?.files?.[0]
     if (!file) return
     importError.value = ""
     try {
@@ -603,7 +664,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     } catch (error) {
       importError.value = error instanceof Error ? error.message : String(error)
     } finally {
-      ;(event.target as HTMLInputElement).value = ""
+      if (input) input.value = ""
     }
   }
 
@@ -687,6 +748,9 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     setOptions,
     inventorySetFilterOptions,
     updateInventorySetFilter,
+    subStatFilterOptions,
+    updateSubStatFilterKeys,
+    sortOptions: DRIVE_DISC_SORT_OPTIONS,
     mainStatFilterOptions,
     agentOptions,
     restrictionStatusOptions: RESTRICTION_STATUS_OPTIONS,

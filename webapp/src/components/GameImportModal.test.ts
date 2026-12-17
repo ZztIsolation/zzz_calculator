@@ -107,13 +107,14 @@ describe("GameImportModal", () => {
     vi.restoreAllMocks()
   })
 
-  it("supports dual-tab switching by click and keyboard arrows while sharing the helper status bar", async () => {
-    // Default tab is Packet Capture (left) and OCR tab (right) has no "推荐" badge
+  it("supports dual-tab switching by click and keyboard arrows while keeping a single inline helper status pill", async () => {
+    // Default tab is Packet Capture (left) and OCR tab (right) has no "推荐" or "极速" badge
     const defaultMount = mountModal({ initialTab: undefined })
     await flushPromises()
-    expect(defaultMount.wrapper.text()).toContain("扫描 / 读取")
+    expect(defaultMount.wrapper.text()).toContain("从游戏导入")
     expect(defaultMount.wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("true")
     expect(defaultMount.wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("false")
+    expect(defaultMount.wrapper.get('[data-testid="tab-packet-capture"]').text()).not.toContain("极速")
     expect(defaultMount.wrapper.get('[data-testid="tab-ocr-scan"]').text()).not.toContain("推荐")
     defaultMount.wrapper.unmount()
 
@@ -130,7 +131,7 @@ describe("GameImportModal", () => {
     expect(wrapper.get('[data-layout-surface="game-import-modal"]').exists()).toBe(true)
     const statusPill = wrapper.get('[data-testid="helper-status-bar"]')
     expect(statusPill.text()).toContain("助手已连接")
-    expect(statusPill.attributes("title")).toContain("Helper v1.4.0")
+    expect(statusPill.attributes("title")).toContain("扫描助手 v1.4.0")
     expect(wrapper.get('[data-testid="tab-packet-capture"]').attributes("aria-selected")).toBe("true")
     expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("false")
 
@@ -138,16 +139,15 @@ describe("GameImportModal", () => {
     const tabIds = wrapper.findAll('[role="tab"]').map(el => el.attributes("data-testid"))
     expect(tabIds).toEqual(["tab-packet-capture", "tab-ocr-scan"])
 
-    // Prepare panel: 3-step cards, full_account on left, merge on left, live hidden, permanent disclaimer bar shown
-    expect(wrapper.get('[data-testid="capture-step-cards"]').text()).toContain("点击开始抓包")
-    expect(wrapper.get('[data-testid="capture-disclaimer-bar"]').text()).toContain("PktMon")
+    // Prepare panel: compact quick hint instead of 3-step cards, scope cards only (overwrite moved to preview), user's PktMon disclaimer kept verbatim
+    expect(wrapper.find('[data-testid="capture-step-cards"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="capture-quick-hint"]').text()).toContain("进入游戏")
+    expect(wrapper.get('[data-testid="capture-disclaimer-bar"]').text()).toContain("Windows 系统自带网络监视器（PktMon）被动读取登录数据包")
     expect(wrapper.find('[data-testid="capture-mode-live"]').exists()).toBe(false)
     const scopeCards = wrapper.findAll('[name="capture-scope"]')
     expect(scopeCards.map(el => (el.element as HTMLInputElement).value)).toEqual(["full_account", "discs_only"])
     expect((scopeCards[0].element as HTMLInputElement).checked).toBe(true)
-    const overwriteCards = wrapper.findAll('[name="capture-overwrite"]')
-    expect(overwriteCards.map(el => (el.element as HTMLInputElement).value)).toEqual(["merge", "overwrite"])
-    expect((overwriteCards[0].element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.findAll('[name="capture-overwrite"]')).toHaveLength(0)
     expect(wrapper.text()).not.toContain("保留局内 Buff")
 
     await wrapper.get('[role="tablist"]').trigger("keydown", { key: "ArrowRight" })
@@ -164,7 +164,7 @@ describe("GameImportModal", () => {
     expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
   })
 
-  it("shows Helper 1.3.1 inline upgrade card and lets the user switch to OCR immediately", async () => {
+  it("shows a single Helper 1.3.1 upgrade card without duplicate top bar and preserves upgrade progress across restart disconnect", async () => {
     const { wrapper, captureStore } = mountModal()
     captureStore.$patch({
       connected: true,
@@ -175,20 +175,41 @@ describe("GameImportModal", () => {
     })
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="helper-status-bar"]').text()).toContain("1.3.1")
-    expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).toContain("1.4.0")
+    // No duplicate top status bar with second upgrade button
+    expect(wrapper.find('[data-testid="helper-inline-upgrade-btn"]').exists()).toBe(false)
+    const upgradeCard = wrapper.get('[data-testid="capture-helper-upgrade-card"]')
+    expect(upgradeCard.text()).toContain("1.3.1")
+    expect(upgradeCard.text()).toContain("1.4.0")
 
     const upgradeSpy = vi.spyOn(captureStore, "upgradeHelperForCapture").mockResolvedValue(undefined)
     await wrapper.get('[data-testid="capture-upgrade-helper-btn"]').trigger("click")
     expect(upgradeSpy).toHaveBeenCalledOnce()
 
+    // During restart disconnect while helperUpdating is true, stay on upgrade card and do NOT flash disconnected card
+    captureStore.$patch({
+      connected: false,
+      helperUpdating: true,
+      helperUpdatePercent: 100,
+      helperUpdateMessage: "新版已就绪，正在重启并重新连接…",
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="capture-disconnected-card"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).toContain("正在更新扫描助手")
+    expect(wrapper.find('[data-testid="capture-disclaimer-bar"]').exists()).toBe(false)
+
+    // Stop updating and verify OCR fallback works
+    captureStore.$patch({ connected: true, helperUpdating: false })
+    await flushPromises()
     await wrapper.get('[data-testid="upgrade-fallback-ocr-btn"]').trigger("click")
     await flushPromises()
     expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
   })
 
-  it("displays precise immediateTraffic=true (3.5s) vs immediateTraffic=false (15s timeout -> OCR switch) guidance", async () => {
+  it("displays precise immediateTraffic=true (3.5s) vs immediateTraffic=false (15s timeout -> stop capture & switch OCR) guidance", async () => {
     const { wrapper, captureStore } = mountModal()
+    const stopSpy = vi.spyOn(captureStore, "stopCapture").mockImplementation(async () => {
+      captureStore.setStatus("ready")
+    })
     captureStore.$patch({
       connected: true,
       helperVersion: "1.4.0",
@@ -207,27 +228,30 @@ describe("GameImportModal", () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="capture-guidance-already-in-town"]').exists()).toBe(false)
 
-    // 15s with immediateTraffic=false and 0 packets -> timeout guidance with one-click OCR button
+    // 15s with immediateTraffic=false and 0 packets -> timeout guidance replaces hero spinner cleanly
     vi.advanceTimersByTime(NO_TRAFFIC_TIMEOUT_GUIDANCE_DELAY_MS)
     await flushPromises()
     const timeoutAlert = wrapper.get('[data-testid="capture-guidance-timeout"]')
-    expect(timeoutAlert.text()).toContain("还未检测到游戏进入街区")
+    expect(timeoutAlert.text()).toContain("还未检测到进入游戏")
+    expect(wrapper.find('[data-testid="capture-listening-hero"]').exists()).toBe(false)
 
-    // Clicking the one-click OCR button switches tab inside the modal
+    // Clicking the timeout OCR button stops capture FIRST, then switches to OCR tab (no mutex dead-loop)
     await wrapper.get('[data-testid="capture-timeout-switch-ocr"]').trigger("click")
     await flushPromises()
+    expect(stopSpy).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
 
-    // Switch back and test immediateTraffic=true -> 3.5s shows keycap hero card
+    // Switch back and test immediateTraffic=true -> 3.5s shows keycap hero card and folds packet count in tech details
     await wrapper.get('[data-testid="tab-packet-capture"]').trigger("click")
+    captureStore.$patch({ status: "waiting_login", taskId: "t-1", immediateTraffic: false, guidanceKind: "" })
     captureStore.handleCaptureStatusEvent({ taskId: "t-1", immediateTraffic: true, packetCount: 18 })
     vi.advanceTimersByTime(IMMEDIATE_TRAFFIC_GUIDANCE_DELAY_MS + 50)
     await flushPromises()
     const inTownCard = wrapper.get('[data-testid="capture-guidance-already-in-town"]')
     expect(inTownCard.text()).toContain("检测到你已在游戏内")
-    expect(inTownCard.text()).toContain("请退回登录页再进一次")
+    expect(inTownCard.text()).toContain("请返回登录页，重新进入游戏")
     expect(inTownCard.text()).toContain("ESC 菜单")
-    expect(wrapper.get('[data-testid="capture-packet-count"]').text()).toContain("18")
+    expect(wrapper.get('[data-testid="capture-tech-details"]').text()).toContain("18")
     expect(wrapper.get('[data-testid="capture-countdown"]').text()).toContain("剩余")
   })
 
@@ -328,7 +352,7 @@ describe("GameImportModal", () => {
     expect(wrapper.find('[data-testid="capture-config-panel"]').exists()).toBe(true)
   })
 
-  it("hides W-engine count in preview when scope is discs_only", async () => {
+  it("hides agents/W-engine metric card completely in preview when scope is discs_only", async () => {
     const { wrapper, captureStore } = mountModal()
     captureStore.$patch({
       connected: true,
@@ -351,9 +375,50 @@ describe("GameImportModal", () => {
     })
     await flushPromises()
 
-    const agentMetric = wrapper.get('[data-testid="preview-agents-metric"]')
-    expect(agentMetric.text()).toContain("本次不导入")
-    expect(agentMetric.text()).not.toContain("音擎 2 件")
+    expect(wrapper.find('[data-testid="preview-agents-metric"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("音擎 2 件")
+  })
+
+  it("renders preview refresh notice and expandable full deletion list with manual-disc tags", async () => {
+    const { wrapper, captureStore } = mountModal()
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture"],
+      scope: "full_account",
+      overwriteMode: "overwrite",
+      status: "preview",
+      previewRefreshNotice: "仓库数据刚发生变化，已重新计算变更，请再次核对后导入。",
+      pendingSnapshot: { wEngines: [], agents: [] },
+      previewPlan: {
+        deletedDriveDiscIds: ["manual-1"],
+        currentStore: {
+          driveDiscs: [{
+            id: "manual-1",
+            setId: "woodpecker_electro",
+            setName: "啄木鸟电音",
+            partition: 4,
+            level: 15,
+            mainStat: { stat: "critRate", value: 24 },
+            provenance: { manual: { createdAt: "2026-12-01" } },
+          }],
+        },
+        preview: {
+          driveDiscs: { currentCount: 1, nextCount: 0, summary: { added: 0, updated: 0, skipped: 0, removed: 1 } },
+          agents: [],
+          warnings: [],
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="preview-refresh-notice"]').text()).toContain("仓库数据刚发生变化")
+    const removedDetails = wrapper.get('[data-testid="capture-removed-details"]')
+    expect(removedDetails.text()).toContain("查看将被删除的 1 张驱动盘")
+    expect(removedDetails.text()).toContain("啄木鸟电音")
+    expect(removedDetails.text()).toContain("4号位")
+    expect(removedDetails.text()).toContain("手动添加")
   })
 
   it("shows prominent UID mismatch warning in preview when captured UID differs from account history", async () => {
@@ -413,8 +478,8 @@ describe("GameImportModal", () => {
     await flushPromises()
 
     const agentMetric = wrapper.get('[data-testid="preview-agents-metric"]')
-    expect(agentMetric.text()).toContain("含队友联动 2 个")
-    expect(agentMetric.text()).toContain("更新角色 3 个")
+    expect(agentMetric.text()).toContain("含队友 2 名")
+    expect(agentMetric.text()).toContain("更新角色 3 名")
   })
 
   it("warns and disables overwrite option when capture integrity is incomplete, and renders multi-account target selector instead of noisy UID alert", async () => {
@@ -459,8 +524,9 @@ describe("GameImportModal", () => {
     await flushPromises()
 
     const integrityAlert = wrapper.get('[data-testid="preview-integrity-warning"]')
-    expect(integrityAlert.text()).toContain("已锁定为安全合并模式")
+    expect(integrityAlert.text()).toContain("已暂停删除旧盘")
     expect(integrityAlert.text()).toContain("音擎")
+    expect(integrityAlert.text()).not.toContain("缓冲区")
 
     const overwriteCard = wrapper.get('[data-testid="preview-overwrite-card"]')
     expect(overwriteCard.classes()).toContain("disabled")
@@ -551,7 +617,7 @@ describe("GameImportModal", () => {
     await flushPromises()
 
     const alert = wrapper.get('[data-testid="capture-external-tab-alert"]')
-    expect(alert.text()).toContain("另一个计算器标签页")
+    expect(alert.text()).toContain("另一个标签页正在抓包")
     const startBtn = wrapper.get('[data-testid="capture-start-button"]')
     expect((startBtn.element as HTMLButtonElement).disabled).toBe(true)
   })
@@ -730,6 +796,59 @@ describe("GameImportModal", () => {
     await flushPromises()
 
     expect(closeSpy).not.toHaveBeenCalled()
-    expect(messageMock.info).toHaveBeenCalledWith(expect.stringContaining("后台升级"))
+    expect(messageMock.info).toHaveBeenCalledWith(expect.stringContaining("后台更新"))
+  })
+
+  it("distinguishes first-time download-first onboarding, download polling wait, returning auto-launch, and terminal connect errors", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null)
+    const { wrapper, captureStore } = mountModal()
+    captureStore.$patch({
+      connected: false,
+      connecting: false,
+      helperEverConnected: false,
+      helperWaitMode: "",
+      failure: null,
+      status: "idle",
+    })
+    await flushPromises()
+
+    // 1. First-time user sees clean onboarding card with primary Download button and NO warning alert
+    const card = wrapper.get('[data-testid="capture-disconnected-card"]')
+    expect(card.text()).toContain("下载并运行扫描助手")
+    expect(card.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="capture-download-helper-btn"]').attributes("data-button-type")).toBe("primary")
+    expect(wrapper.get('[data-testid="capture-launch-connect-btn"]').attributes("data-button-type")).toBeUndefined()
+
+    // 2. Clicking Download opens installer and switches to calm polling wait state
+    await wrapper.get('[data-testid="capture-download-helper-btn"]').trigger("click")
+    await flushPromises()
+    expect(openSpy).toHaveBeenCalledOnce()
+    expect(captureStore.helperWaitMode).toBe("downloading")
+    expect(wrapper.get('[data-testid="capture-downloading-wait-card"]').text()).toContain("等待扫描助手运行")
+
+    // 3. Returning-user auto-launch shows calm launching card
+    captureStore.helperWaitMode = "launching"
+    await flushPromises()
+    expect(wrapper.get('[data-testid="capture-launching-card"]').text()).toContain("正在启动扫描助手")
+
+    // 4. Terminal connection error (e.g. 403 origin rejection or browser permission denial) renders ScannerErrorState directly
+    captureStore.stopCaptureHelperPolling()
+    captureStore.failure = {
+      code: "loopback_permission_denied",
+      phase: "connect",
+      severity: "warning",
+      title: "浏览器已阻止连接扫描助手",
+      message: "当前网站没有访问本机扫描助手的权限。",
+      remedy: "请在地址栏左侧允许访问。",
+      retryable: true,
+      actions: [{ kind: "retry_connect", label: "重新连接" }],
+      diagnosticId: "",
+      details: {},
+    }
+    await flushPromises()
+    const errorState = wrapper.get('[data-testid="capture-connect-error-state"]')
+    expect(errorState.text()).toContain("浏览器已阻止连接扫描助手")
+    expect(wrapper.find('[data-testid="capture-disconnected-card"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 })

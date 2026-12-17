@@ -163,15 +163,18 @@ describe("complete personal backup", () => {
     const captureKey = "zzz-calculator.webapp.packet-capture.active-owner.v1"
     const legacyCaptureKey = "zzz-calculator.packetCapture.activeOwner.v1"
     const scannerStorageKey = "zzz-calculator.scanner.last-storage-root.v1"
+    const helperEverConnectedKey = "zzz-calculator.helper.ever-connected.v1"
     expect(isAppStorageKey(CURRENT_ACCOUNT_SWITCHING_KEY)).toBe(false)
     expect(isAppStorageKey(captureKey)).toBe(false)
     expect(isAppStorageKey(legacyCaptureKey)).toBe(false)
     expect(isAppStorageKey(scannerStorageKey)).toBe(false)
+    expect(isAppStorageKey(helperEverConnectedKey)).toBe(false)
 
     localStorage.setItem(CURRENT_ACCOUNT_SWITCHING_KEY, JSON.stringify({ targetOwnerId: "alt", at: Date.now() }))
     localStorage.setItem(captureKey, JSON.stringify({ taskId: "t1", tabId: "tab1", updatedAt: Date.now() }))
     localStorage.setItem(legacyCaptureKey, "legacy-owner")
     localStorage.setItem(scannerStorageKey, "C:\\Users\\Alice\\AppData\\Local\\ZZZScannerNext")
+    localStorage.setItem(helperEverConnectedKey, "1")
 
     const backup = await createPersonalBackup()
     const keys = backup.data.localStorage.map(record => record.key)
@@ -179,6 +182,7 @@ describe("complete personal backup", () => {
     expect(keys).not.toContain(captureKey)
     expect(keys).not.toContain(legacyCaptureKey)
     expect(keys).not.toContain(scannerStorageKey)
+    expect(keys).not.toContain(helperEverConnectedKey)
 
     // Even if an older backup file contains transient keys, restore strips them and clears localStorage,
     // while leaving this machine's cached scanner path untouched.

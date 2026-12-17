@@ -625,8 +625,8 @@ export class ScannerBridge {
                 code: "scan_stop_timeout",
                 phase: "scan",
                 title: "停止扫描超时",
-                message: "发出停止请求后 15 秒内没有收到 Scanner 的终态回执。",
-                remedy: "请重新连接 Helper；若 Scanner 仍在操作游戏，请关闭 Helper 后重试。",
+                message: "15 秒内未收到扫描器停止回应。",
+                remedy: "请重新连接扫描助手，或在系统托盘中重启助手。",
                 retryable: true,
                 actions: [{ kind: "retry_connect", label: "重新连接" }],
             })
@@ -656,9 +656,9 @@ export class ScannerBridge {
             this._deliverScanTerminal("error", {
                 code: "scanner_heartbeat_lost",
                 phase: "scan",
-                title: "扫描器心跳中断",
-                message: "网页连续 30 秒没有收到 Scanner 心跳。",
-                remedy: "请确认 Helper 和 Scanner 仍在运行，然后重新连接。",
+                title: "扫描器失去响应",
+                message: "连续 30 秒未收到扫描器回应。",
+                remedy: "请确认扫描助手仍在运行，然后重新连接。",
                 retryable: true,
                 actions: [{ kind: "retry_connect", label: "重新连接" }],
             })
@@ -717,7 +717,7 @@ export class ScannerBridge {
                 throw connectionError(
                     "helper_origin_rejected",
                     "token",
-                    "扫描助手拒绝了当前网页来源，请更新 Helper 后重试。",
+                    "当前扫描助手无法连接这个网站，请更新扫描助手后重试。",
                 )
             }
             throw connectionError(
@@ -729,7 +729,7 @@ export class ScannerBridge {
         const tokenData = await tokenResponse.json()
         this._assertConnectionEpoch(epoch)
         if (!tokenData?.token) {
-            throw connectionError("helper_origin_rejected", "token", "扫描助手未返回有效连接令牌，请更新 Helper 后重试。")
+            throw connectionError("helper_origin_rejected", "token", "扫描助手未返回有效连接令牌，请更新扫描助手后重试。")
         }
 
         this._mode = "helper"
@@ -780,7 +780,7 @@ export class ScannerBridge {
                 socket = new WebSocket(url)
                 this._ws = socket
             } catch (cause) {
-                reject(socketError("helper_websocket_blocked", "浏览器无法创建扫描助手 WebSocket。", cause))
+                reject(socketError("helper_websocket_blocked", "已找到扫描助手，但网页连接失败。", cause))
                 return
             }
             const isCurrent = () => this._ws === socket && this._connectionEpoch === epoch
@@ -830,8 +830,8 @@ export class ScannerBridge {
                     code: "helper_disconnected",
                     phase: wasScanning ? "scan" : "helper",
                     title: "扫描助手连接已断开",
-                    message: "网页与 Helper 的连接意外中断。",
-                    remedy: "请确认 Helper 仍在运行，然后重新连接。",
+                    message: "网页与扫描助手的连接意外中断。",
+                    remedy: "请确认扫描助手仍在运行，然后重新连接。",
                     retryable: true,
                     actions: [{ kind: "retry_connect", label: "重新连接" }],
                 })
@@ -845,7 +845,7 @@ export class ScannerBridge {
             socket.onerror = (event) => {
                 if (!isCurrent()) return
                 if (!settled) {
-                    failHandshake(socketError("helper_websocket_blocked", "扫描助手已响应，但浏览器未能建立 WebSocket。", event))
+                    failHandshake(socketError("helper_websocket_blocked", "已找到扫描助手，但网页连接失败。", event))
                     return
                 }
                 connectionClosed()
@@ -853,7 +853,7 @@ export class ScannerBridge {
             socket.onclose = () => {
                 if (!isCurrent()) return
                 if (!settled) {
-                    failHandshake(socketError("helper_websocket_blocked", "扫描助手 WebSocket 在握手完成前关闭。"))
+                    failHandshake(socketError("helper_websocket_blocked", "已找到扫描助手，但网页连接提前断开。"))
                     return
                 }
                 connectionClosed()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { VNodeChild } from "vue"
-import { NButton, NCheckbox, NInputNumber, NModal, NSelect, NTag } from "naive-ui"
+import { NButton, NCheckbox, NInputNumber, NModal, NSelect } from "naive-ui"
 import {
   formattedSubStatValue,
   ROLL_COUNT_OPTIONS,
@@ -97,13 +97,7 @@ function formatRowValue(item: any) {
           </div>
         </div>
         <div class="metric" data-layout-field>
-          <span class="metric-title">品质</span>
-          <div class="metric-value">
-            <NTag :type="draft.rarity === 'S' ? 'success' : 'warning'" round>{{ draft.rarity || 'S' }}</NTag>
-          </div>
-        </div>
-        <div class="metric" data-layout-field>
-          <span class="metric-title">等级</span>
+          <span class="metric-title">等级（{{ draft.rarity || 'S' }} 级）</span>
           <div class="metric-value">
             <NInputNumber v-model:value="draft.level" :min="0" :max="15" aria-label="驱动盘等级" />
           </div>

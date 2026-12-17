@@ -2,21 +2,21 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NAlert, NButton, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
 import {
-  CheckCircle2,
   Clock,
   Copy,
   Download,
-  Gamepad2,
   Info,
-  Play,
   Radar,
   Radio,
-  RefreshCw,
   Square,
 } from "lucide-vue-next"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
+import DriveDiscSourceTags from "@/components/DriveDiscSourceTags.vue"
 import OcrScannerPanel from "@/components/OcrScannerPanel.vue"
+import ScannerErrorState from "@/components/ScannerErrorState.vue"
+import { formatDiscMainStat, resolveDriveDiscName } from "@/components/discs/discsHelpers"
 import { useAccountStore } from "@/stores/account"
+import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { loadHelperManifest } from "@runtime/helper-manifest"
 import {
@@ -45,6 +45,7 @@ const emit = defineEmits<{
 
 const message = useMessage()
 const accountStore = useAccountStore()
+const catalogStore = useCatalogStore()
 const inventoryStore = useInventoryStore()
 const captureStore = usePacketCaptureStore()
 
@@ -52,6 +53,7 @@ const activeTab = ref<GameImportTab>(props.initialTab)
 const captureTabButton = ref<HTMLButtonElement | null>(null)
 const ocrTabButton = ref<HTMLButtonElement | null>(null)
 const selectedCaptureOwnerId = ref("")
+const switchingToOcr = ref(false)
 
 const nowMs = ref(Date.now())
 let countdownInterval: ReturnType<typeof setInterval> | null = null
@@ -103,6 +105,7 @@ onBeforeUnmount(() => {
     clearInterval(countdownInterval)
     countdownInterval = null
   }
+  captureStore.stopCaptureHelperPolling()
 })
 
 const modalBusyLock = computed(() => inventoryStore.importApplying || captureStore.status === "importing")
@@ -196,24 +199,20 @@ const helperHoverDetails = computed(() => {
   const helperVer = captureStore.helperVersion || inventoryStore.scanHelperVersion
   const engineVer = captureStore.captureState?.engineVersion || captureStore.captureState?.installedVersion
   const parts = []
-  if (helperVer) parts.push(`Helper v${helperVer}`)
-  if (engineVer) parts.push(`引擎 v${engineVer}`)
-  return parts.join(" · ") || "本机助手已连接"
+  if (helperVer) parts.push(`扫描助手 v${helperVer}`)
+  if (engineVer) parts.push(`抓包引擎 v${engineVer}`)
+  return parts.join(" · ") || "扫描助手已连接"
 })
 
-const helperStatusSummary = computed(() => {
-  if (captureStore.connecting || inventoryStore.scanStatus === "connecting") {
-    return { tone: "info" as const, text: "正在连接本机助手…" }
-  }
-  if (captureStore.connected || inventoryStore.scanConnected) {
-    const version = captureStore.helperVersion || inventoryStore.scanHelperVersion
-    if (captureStore.supportsPacketCapture) {
-      return { tone: "success" as const, text: "助手已连接" }
-    }
-    const versionLabel = version ? `v${version}` : "旧版"
-    return { tone: "warning" as const, text: `已连接旧版助手 ${versionLabel}，升级到 v${captureStore.targetHelperVersion} 即可使用抓包` }
-  }
-  return { tone: "muted" as const, text: "未检测到本机助手" }
+const captureTabBadgeText = computed(() => {
+  if (captureStore.helperUpdating) return `更新 ${captureStore.helperUpdatePercent}%`
+  return captureStore.backgroundBadgeText
+})
+
+const ocrTabBadgeText = computed(() => {
+  if (inventoryStore.scanIsActive) return "扫描中"
+  if (inventoryStore.scanStatus === "review") return "待确认"
+  return ""
 })
 
 const remainingCountdownText = computed(() => {
@@ -252,6 +251,31 @@ const previewUnknownSets = computed<number[]>(() => (
     : []
 ))
 
+const previewRemovedDiscs = computed<any[]>(() => {
+  const deletedIds = Array.isArray(captureStore.previewPlan?.deletedDriveDiscIds)
+    ? new Set(captureStore.previewPlan.deletedDriveDiscIds.map(String))
+    : null
+  if (!deletedIds || deletedIds.size === 0) return []
+  const currentDiscs = Array.isArray(captureStore.previewPlan?.currentStore?.driveDiscs)
+    ? captureStore.previewPlan.currentStore.driveDiscs
+    : []
+  return currentDiscs.filter((disc: any) => deletedIds.has(String(disc?.id ?? "")))
+})
+
+function removedDiscSetName(disc: any): string {
+  return resolveDriveDiscName(disc, catalogStore.driveDiscSets ?? [])
+}
+
+function removedDiscMainStat(disc: any): string {
+  return formatDiscMainStat(disc, catalogStore.meta)
+}
+
+function isManualOnlyDisc(disc: any): boolean {
+  const hasSnapshot = Boolean(disc?.provenance?.accountSnapshot)
+  const isManual = Boolean(disc?.provenance?.manual) || String(disc?.source?.type ?? "").toLowerCase() === "manual"
+  return isManual && !hasSnapshot
+}
+
 const canStartCapture = computed(() => (
   captureStore.supportsPacketCapture
   && !captureStore.isOcrScanBusy
@@ -261,8 +285,17 @@ const canStartCapture = computed(() => (
   && captureStore.manifestStatus !== "disabled"
 ))
 
+const captureConnectErrorVariant = computed(() => {
+  const code = String(captureStore.failure?.code ?? "")
+  if (code === "loopback_permission_denied") return "browser-permission" as const
+  if (code === "helper_origin_rejected") return "helper-rejected" as const
+  if (code === "helper_websocket_blocked") return "browser-websocket" as const
+  return "diagnostic-failure" as const
+})
+
 const showCaptureDisclaimer = computed(() => (
-  !captureStore.isListening
+  !captureStore.helperUpdating
+  && !captureStore.isListening
   && !["ensuring", "preview", "importing", "done", "error"].includes(captureStore.status)
 ))
 
@@ -297,19 +330,22 @@ watch(() => props.show, async (visible, wasVisible) => {
       selectedCaptureOwnerId.value = String(accountStore.currentOwnerId)
     }
     if (activeTab.value === "capture") {
-      await captureStore.connectForCapture({ launchIfMissing: false })
+      inventoryStore.stopScannerPolling()
+      await captureStore.connectForCapture({ launchIfMissing: "auto" })
     } else {
+      captureStore.stopCaptureHelperPolling()
       await inventoryStore.openScannerPanel()
       if (!props.show || gen !== modalOpenGeneration) return
       captureStore.syncFromBridge()
     }
   } else if (wasVisible) {
+    captureStore.stopCaptureHelperPolling()
     if (captureStore.helperUpdating) {
-      message.info("助手正在后台升级，可点击「扫描 / 读取」随时查看进度")
+      message.info("扫描助手正在后台更新，可点「从游戏导入」查看进度")
     } else if (captureStore.isListening) {
-      message.info("抓包监听仍在后台运行，可点击「扫描 / 读取」随时查看进度")
+      message.info("抓包仍在后台运行，可点「从游戏导入」回来查看")
     } else if (["scanning", "stopping"].includes(inventoryStore.scanStatus)) {
-      message.warning("屏幕扫描仍在后台运行，可点击「扫描 / 读取」回来查看进度")
+      message.warning("屏幕扫描仍在后台运行，可点「从游戏导入」回来查看")
     }
     if (!captureStore.isActive && !captureStore.helperUpdating && !inventoryStore.scanHelperUpdating) {
       inventoryStore.closeScannerPanel()
@@ -326,12 +362,14 @@ async function selectTab(nextTab: GameImportTab, focusTab = false) {
     else captureTabButton.value?.focus()
   }
   if (nextTab === "ocr") {
+    captureStore.stopCaptureHelperPolling()
     await inventoryStore.openScannerPanel()
     captureStore.syncFromBridge()
   } else {
+    inventoryStore.stopScannerPolling()
     captureStore.resetCompletedOrFailedState()
     void captureStore.loadCaptureManifest()
-    await captureStore.connectForCapture({ launchIfMissing: false })
+    await captureStore.connectForCapture({ launchIfMissing: "auto" })
   }
 }
 
@@ -357,8 +395,17 @@ function openHelperDownload() {
   window.open(inventoryStore.scanHelperDownloadUrl, "_blank")
 }
 
+function openHelperDownloadAndWait() {
+  openHelperDownload()
+  captureStore.beginHelperDownloadWait()
+}
+
 async function handleConnectClick() {
   await captureStore.connectForCapture({ launchIfMissing: true })
+}
+
+async function handleManualReconnectClick() {
+  await captureStore.connectForCapture({ launchIfMissing: false })
 }
 
 function handleConfigOwnerChange(nextOwnerId: string | number | null) {
@@ -387,6 +434,23 @@ async function handleStartCapture() {
 async function handleStopCapture() {
   await captureStore.stopCapture()
   message.info("已停止抓包")
+}
+
+async function handleStopAndSwitchToOcr() {
+  if (switchingToOcr.value) return
+  switchingToOcr.value = true
+  try {
+    if (captureStore.isListening || captureStore.isActive) {
+      await captureStore.stopCapture()
+    }
+    if (captureStore.isActive) {
+      message.warning("抓包仍在停止中，请稍候再切换到屏幕扫描")
+      return
+    }
+    await selectTab("ocr", true)
+  } finally {
+    switchingToOcr.value = false
+  }
 }
 
 async function handleConfirmPreview() {
@@ -455,7 +519,7 @@ async function handleFailureAction(kind: string) {
     return
   }
   if (kind === "download_helper") {
-    openHelperDownload()
+    openHelperDownloadAndWait()
   }
 }
 
@@ -478,54 +542,16 @@ async function handleRecaptureFromPreview() {
   <NModal
     :show="props.show"
     preset="card"
-    title="扫描 / 读取"
+    title="从游戏导入"
     class="calculation-modal game-import-modal"
-    style="width: min(820px, calc(100vw - 16px)); max-width: 820px"
+    style="width: min(760px, calc(100vw - 16px)); max-width: 760px"
     :mask-closable="!modalBusyLock"
     :close-on-esc="!modalBusyLock"
     :closable="!modalBusyLock"
     @update:show="visible => { if (!modalBusyLock) emit('update:show', visible) }"
   >
     <div class="game-import-surface ui-layout-scope" data-layout-surface="game-import-modal">
-      <!-- 顶部共享助手连接状态条（正常已连接时收拢到账号栏，仅在未连接/连接中/需升级时展开） -->
-      <div
-        v-if="!helperConnectedAndReady"
-        class="helper-status-bar"
-        :class="`tone-${helperStatusSummary.tone}`"
-        role="status"
-        aria-live="polite"
-        data-testid="helper-status-bar"
-      >
-        <div class="helper-status-info">
-          <span class="helper-status-dot" aria-hidden="true" />
-          <span class="helper-status-text">{{ helperStatusSummary.text }}</span>
-        </div>
-        <div class="helper-status-actions">
-          <template v-if="captureStore.helperUpgradeRequired">
-            <NButton
-              size="small"
-              type="primary"
-              :loading="captureStore.helperUpdating"
-              data-testid="helper-inline-upgrade-btn"
-              @click="captureStore.upgradeHelperForCapture()"
-            >
-              升级到 v{{ captureStore.targetHelperVersion }}
-            </NButton>
-          </template>
-          <template v-else-if="!captureStore.connected && !inventoryStore.scanConnected">
-            <NButton size="small" :loading="captureStore.connecting" @click="handleConnectClick">
-              <template #icon><RefreshCw :size="14" /></template>
-              连接助手
-            </NButton>
-            <NButton size="small" secondary @click="openHelperDownload">
-              <template #icon><Download :size="14" /></template>
-              下载助手
-            </NButton>
-          </template>
-        </div>
-      </div>
-
-      <!-- 顶部双模式分段切换（默认左抓包极速，右屏幕扫描 OCR） -->
+      <!-- 顶部双模式分段切换（默认左抓包，右屏幕扫描 OCR） -->
       <div class="game-import-tabs" role="tablist" aria-label="游戏数据读取模式" @keydown="handleTabKeydown">
         <button
           id="game-import-tab-capture"
@@ -542,8 +568,7 @@ async function handleRecaptureFromPreview() {
         >
           <Radio :size="16" aria-hidden="true" />
           <span>抓包读取</span>
-          <span v-if="captureStore.backgroundBadgeText" class="tab-live-badge">{{ captureStore.backgroundBadgeText }}</span>
-          <span v-else-if="captureStore.captureRecommended" class="tab-pill">极速</span>
+          <span v-if="captureTabBadgeText" class="tab-live-badge">{{ captureTabBadgeText }}</span>
         </button>
         <button
           id="game-import-tab-ocr"
@@ -560,7 +585,7 @@ async function handleRecaptureFromPreview() {
         >
           <Radar :size="16" aria-hidden="true" />
           <span>屏幕扫描 (OCR)</span>
-          <span v-if="inventoryStore.scanIsActive" class="tab-live-badge">扫描中</span>
+          <span v-if="ocrTabBadgeText" class="tab-live-badge">{{ ocrTabBadgeText }}</span>
         </button>
       </div>
 
@@ -576,6 +601,7 @@ async function handleRecaptureFromPreview() {
         <OcrScannerPanel
           :capture-busy="captureStore.isActive"
           @switch-to-capture="selectTab('capture', true)"
+          @close-modal="requestClose"
         />
       </div>
 
@@ -592,12 +618,12 @@ async function handleRecaptureFromPreview() {
         <NAlert
           v-if="!captureStore.captureRecommended"
           type="warning"
-          :title="captureStore.manifestStatus === 'updating' ? '抓包组件维护更新中' : captureStore.manifestStatus === 'disabled' ? '抓包功能暂未开放' : '当前系统暂不支持抓包'"
+          :title="captureStore.manifestStatus === 'updating' ? '抓包暂时维护中' : captureStore.manifestStatus === 'disabled' ? '抓包功能暂未开放' : '当前系统不支持抓包'"
           data-testid="capture-not-recommended-alert"
         >
           <p class="panel-alert-copy">{{ captureStore.captureNotRecommendedReason }}</p>
           <div class="panel-alert-actions">
-            <NButton size="small" type="primary" @click="selectTab('ocr', true)">切换到屏幕扫描（OCR）</NButton>
+            <NButton size="small" type="primary" @click="selectTab('ocr', true)">改用屏幕扫描 (OCR)</NButton>
           </div>
         </NAlert>
 
@@ -605,10 +631,10 @@ async function handleRecaptureFromPreview() {
         <NAlert
           v-if="captureStore.isOcrScanRunning"
           type="warning"
-          title="屏幕扫描（OCR）正在进行中"
+          title="屏幕扫描尚未结束"
           data-testid="capture-ocr-mutex-alert"
         >
-          <p class="panel-alert-copy">为避免冲突，请等待当前 OCR 扫描结束或先停止扫描后再启动抓包。</p>
+          <p class="panel-alert-copy">停止当前屏幕扫描后即可使用抓包。</p>
           <div class="panel-alert-actions">
             <NButton size="small" @click="selectTab('ocr', true)">查看扫描进度</NButton>
           </div>
@@ -616,67 +642,135 @@ async function handleRecaptureFromPreview() {
         <NAlert
           v-else-if="captureStore.isOcrPreparing && !captureStore.helperUpgradeRequired && !captureStore.helperUpdating"
           type="info"
-          title="OCR 扫描器正在准备中"
+          title="正在准备屏幕扫描"
           data-testid="capture-ocr-mutex-alert"
         >
-          <p class="panel-alert-copy">请等待 OCR 准备完成，或切换到屏幕扫描页查看进度后再启动抓包。</p>
+          <p class="panel-alert-copy">请等待准备完成，或切到屏幕扫描页查看进度。</p>
           <div class="panel-alert-actions">
             <NButton size="small" @click="selectTab('ocr', true)">查看准备进度</NButton>
           </div>
         </NAlert>
 
-        <!-- 旧版 Helper 内联一键升级 -->
-        <div v-if="captureStore.helperUpgradeRequired" class="capture-card" data-testid="capture-helper-upgrade-card">
-          <h3 class="capture-card-title">升级助手到 v{{ captureStore.targetHelperVersion }} 后即可使用抓包</h3>
-          <p class="capture-card-copy">
-            当前助手为 {{ captureStore.helperVersion ? `v${captureStore.helperVersion}` : "旧版" }}，可以正常使用屏幕扫描；升级后即可解锁极速抓包读取。
-          </p>
-          <div v-if="captureStore.helperUpdating" class="capture-progress-block">
-            <NProgress type="line" :percentage="captureStore.helperUpdatePercent" />
-            <p class="muted">{{ captureStore.helperUpdateMessage || "正在升级助手…" }}</p>
-          </div>
-          <NAlert v-if="captureStore.helperUpdateError" type="error" :title="captureStore.helperUpdateError" />
-          <div class="capture-action-row">
-            <NButton
-              type="primary"
-              :loading="captureStore.helperUpdating"
-              data-testid="capture-upgrade-helper-btn"
-              @click="captureStore.upgradeHelperForCapture()"
-            >
-              一键升级到 {{ captureStore.targetHelperVersion }}
-            </NButton>
-            <NButton secondary @click="openHelperDownload">手动下载安装器</NButton>
-            <NButton quaternary data-testid="upgrade-fallback-ocr-btn" @click="selectTab('ocr', true)">
-              先用屏幕扫描 (OCR)
-            </NButton>
-          </div>
+        <!-- 助手升级中 / 旧版助手内联升级（优先于断连态，避免重启瞬间闪回未连接卡） -->
+        <div
+          v-if="captureStore.helperUpdating || captureStore.helperUpgradeRequired"
+          class="capture-card capture-card--compact"
+          data-testid="capture-helper-upgrade-card"
+        >
+          <template v-if="captureStore.helperUpdating">
+            <h3 class="capture-card-title">正在更新扫描助手…</h3>
+            <div class="capture-progress-block">
+              <NProgress type="line" :percentage="captureStore.helperUpdatePercent" />
+              <p class="capture-card-copy">{{ captureStore.helperUpdateMessage || "正在下载更新…" }}</p>
+            </div>
+            <NAlert v-if="captureStore.helperUpdateError" type="error" :title="captureStore.helperUpdateError" />
+            <p class="capture-hero-caption">关闭弹窗后会继续在后台更新。</p>
+            <div v-if="captureStore.helperUpdateError" class="capture-action-row">
+              <NButton type="primary" @click="captureStore.upgradeHelperForCapture()">重试更新</NButton>
+              <NButton secondary @click="openHelperDownload">手动下载</NButton>
+            </div>
+          </template>
+          <template v-else>
+            <h3 class="capture-card-title">需要更新扫描助手</h3>
+            <p class="capture-card-copy">
+              当前版本 {{ captureStore.helperVersion ? `v${captureStore.helperVersion}` : "旧版" }} → v{{ captureStore.targetHelperVersion }}，更新前仍可使用屏幕扫描。
+            </p>
+            <NAlert v-if="captureStore.helperUpdateError" type="error" :title="captureStore.helperUpdateError" />
+            <div class="capture-action-row">
+              <NButton
+                type="primary"
+                data-testid="capture-upgrade-helper-btn"
+                @click="captureStore.upgradeHelperForCapture()"
+              >
+                更新助手
+              </NButton>
+              <NButton secondary data-testid="upgrade-fallback-ocr-btn" @click="selectTab('ocr', true)">
+                暂用屏幕扫描 (OCR)
+              </NButton>
+              <NButton quaternary size="small" @click="openHelperDownload">手动下载</NButton>
+            </div>
+          </template>
         </div>
 
-        <!-- 未连接助手 -->
-        <div
+        <!-- 未连接助手：确定性故障走统一错误卡，否则按新老用户温和引导并后台轮询 -->
+        <template
           v-else-if="!captureStore.connected && !captureStore.connecting && !captureStore.isListening && !['preview', 'done', 'importing'].includes(captureStore.status)"
-          class="capture-card"
-          data-testid="capture-disconnected-card"
         >
-          <h3 class="capture-card-title">连接本机助手开始抓包</h3>
-          <p class="capture-card-copy">
-            所有数据都在你的电脑本地解析并直接导入当前浏览器，不会上传任何账号或游戏数据。
-          </p>
-          <NAlert v-if="captureStore.failure" type="warning" :title="captureStore.failure.title">
-            {{ captureStore.failure.message }}
-          </NAlert>
-          <div class="capture-action-row">
-            <NButton type="primary" :loading="captureStore.connecting" @click="handleConnectClick">
-              连接 / 启动助手
-            </NButton>
-            <NButton secondary @click="openHelperDownload">下载助手</NButton>
+          <ScannerErrorState
+            v-if="captureStore.failure && !['launching', 'downloading'].includes(captureStore.helperWaitMode)"
+            :variant="captureConnectErrorVariant"
+            :failure="captureStore.failure"
+            data-testid="capture-connect-error-state"
+            @action="handleFailureAction"
+          />
+          <div
+            v-else-if="captureStore.helperWaitMode === 'launching'"
+            class="capture-card capture-card--onboarding"
+            role="status"
+            aria-live="polite"
+            data-testid="capture-launching-card"
+          >
+            <div class="capture-onboarding-head">
+              <NSpin size="small" />
+              <h3 class="capture-card-title">正在启动扫描助手…</h3>
+            </div>
+            <p class="capture-card-copy">如果浏览器弹出系统提示，请点击允许打开扫描助手；启动后会自动连接。</p>
+            <div class="capture-action-row">
+              <NButton secondary @click="handleManualReconnectClick">立即重连</NButton>
+              <NButton quaternary size="small" @click="openHelperDownloadAndWait">重新下载</NButton>
+            </div>
           </div>
-        </div>
+          <div
+            v-else-if="captureStore.helperWaitMode === 'downloading'"
+            class="capture-card capture-card--onboarding"
+            role="status"
+            aria-live="polite"
+            data-testid="capture-downloading-wait-card"
+          >
+            <div class="capture-onboarding-head">
+              <NSpin size="small" />
+              <h3 class="capture-card-title">等待扫描助手运行…</h3>
+            </div>
+            <p class="capture-card-copy">下载完成后直接运行安装器，网页会自动连接，无需刷新。</p>
+            <div class="capture-action-row">
+              <NButton type="primary" @click="handleManualReconnectClick">我已运行，立即连接</NButton>
+              <NButton secondary @click="openHelperDownloadAndWait">重新下载</NButton>
+            </div>
+          </div>
+          <div
+            v-else
+            class="capture-card capture-card--onboarding"
+            data-testid="capture-disconnected-card"
+          >
+            <h3 class="capture-card-title">下载并运行扫描助手</h3>
+            <p class="capture-card-copy">
+              游戏数据都在本机处理，仅保存在当前浏览器。首次使用请先下载并运行扫描助手，完成后会自动连接。
+            </p>
+            <div class="capture-action-row">
+              <NButton
+                type="primary"
+                data-testid="capture-download-helper-btn"
+                @click="openHelperDownloadAndWait"
+              >
+                <template #icon><Download :size="15" /></template>
+                下载扫描助手
+              </NButton>
+              <NButton
+                secondary
+                :loading="captureStore.connecting"
+                data-testid="capture-launch-connect-btn"
+                @click="handleConnectClick"
+              >
+                已安装，启动并连接
+              </NButton>
+            </div>
+          </div>
+        </template>
 
         <!-- 正在连接 -->
         <div v-else-if="captureStore.connecting" class="capture-status-panel">
           <NSpin size="medium" />
-          <p class="muted">正在连接本机扫描助手…</p>
+          <p class="muted">正在连接扫描助手…</p>
         </div>
 
         <!-- 正在准备抓包组件 -->
@@ -688,28 +782,23 @@ async function handleRecaptureFromPreview() {
         <!-- 监听 / 等待登录 / 捕获中 -->
         <div v-else-if="captureStore.isListening" class="capture-listening-panel" data-testid="capture-listening-panel">
           <div class="capture-listening-head">
-            <NTag type="info" round>导入到：{{ captureStore.targetOwnerLabel || currentAccountLabel }}</NTag>
-            <div class="capture-listening-pills">
-              <span v-if="captureStore.packetCount > 0" class="capture-telemetry-pill" data-testid="capture-packet-count">
-                已收到 {{ captureStore.packetCount }} 个数据包
-              </span>
-              <span v-if="remainingCountdownText" class="capture-telemetry-pill" data-testid="capture-countdown">
-                <Clock :size="12" aria-hidden="true" />
-                {{ remainingCountdownText }}
-              </span>
-            </div>
+            <span class="capture-listening-owner">导入到：<strong>{{ captureStore.targetOwnerLabel || currentAccountLabel }}</strong></span>
+            <span v-if="remainingCountdownText" class="capture-telemetry-pill" data-testid="capture-countdown">
+              <Clock :size="12" aria-hidden="true" />
+              {{ remainingCountdownText }}
+            </span>
           </div>
 
           <NAlert
             v-if="captureStore.accountSwitchedAway"
             type="error"
-            title="账号已切换"
+            title="当前账号已切换"
             data-testid="capture-account-switched-alert"
           >
-            本次抓包的目标账号为「{{ captureStore.targetOwnerLabel || captureStore.targetOwnerId }}」，请切回原账号后再继续导入。
+            本次抓包目标为「{{ captureStore.targetOwnerLabel || captureStore.targetOwnerId }}」，请切回原账号后再确认导入。
           </NAlert>
 
-          <!-- 精准引导 1：仅 immediateTraffic === true 且 3.5s 未见列表（PR #128 风格按键步骤卡） -->
+          <!-- 精准引导 1：检测到已在游戏内 -->
           <div
             v-if="captureStore.guidanceKind === 'already_in_town'"
             class="capture-hero-card capture-hero-card--amber"
@@ -718,7 +807,7 @@ async function handleRecaptureFromPreview() {
             data-testid="capture-guidance-already-in-town"
           >
             <span class="capture-hero-badge">检测到你已在游戏内</span>
-            <h3 class="capture-hero-title">请退回登录页再进一次</h3>
+            <h3 class="capture-hero-title">请返回登录页，重新进入游戏</h3>
             <div class="capture-keycap-flow" aria-label="操作步骤：ESC 菜单，返回登录页，点击进入游戏">
               <kbd class="capture-keycap">ESC 菜单</kbd>
               <span class="capture-keycap-sep" aria-hidden="true">›</span>
@@ -726,9 +815,33 @@ async function handleRecaptureFromPreview() {
               <span class="capture-keycap-sep" aria-hidden="true">›</span>
               <kbd class="capture-keycap">点击进入游戏</kbd>
             </div>
-            <p class="capture-hero-caption">无需取消，重进瞬间自动读取</p>
-            <p class="capture-hero-subcaption">如果重进后仍无响应，可取消并改用「屏幕扫描 (OCR)」</p>
+            <p class="capture-hero-caption">重新进入后会自动读取，无需取消。</p>
           </div>
+
+          <!-- 精准引导 2：超过 15s 未读到数据时直接替换等待卡，避免上下叠加 -->
+          <NAlert
+            v-else-if="captureStore.guidanceKind === 'slow_or_unadapted'"
+            type="warning"
+            :title="captureStore.packetCount > 0 ? '暂时没读到背包数据' : '还未检测到进入游戏'"
+            data-testid="capture-guidance-timeout"
+          >
+            <p class="panel-alert-copy">
+              {{ captureStore.packetCount > 0
+                ? '已收到游戏通信但未能解析出背包，可能是游戏刚更新尚未适配，或被安全软件拦截。'
+                : '请打开游戏并进入街区；如果已在街区，请按 ESC 返回登录页重进。仍无响应时可检查加速器/代理，或停止抓包改用屏幕扫描。' }}
+            </p>
+            <div class="panel-alert-actions">
+              <NButton
+                size="small"
+                type="primary"
+                :loading="switchingToOcr"
+                data-testid="capture-timeout-switch-ocr"
+                @click="handleStopAndSwitchToOcr"
+              >
+                停止抓包，改用屏幕扫描 (OCR)
+              </NButton>
+            </div>
+          </NAlert>
 
           <!-- 默认居中 Hero 等待状态卡片 -->
           <div v-else class="capture-hero-card" role="status" aria-live="polite" data-testid="capture-listening-hero">
@@ -737,36 +850,11 @@ async function handleRecaptureFromPreview() {
             </div>
             <h3 class="capture-hero-title">{{ listeningHeading }}</h3>
             <p class="capture-hero-subtitle">{{ captureStore.statusMessage }}</p>
-            <p class="capture-hero-caption">关闭弹窗不会中断后台监听，随时可点击「扫描 / 读取」回来查看。</p>
           </div>
-
-          <!-- 精准引导 2：immediateTraffic === false 超过 15s 未见列表 -->
-          <NAlert
-            v-if="captureStore.guidanceKind === 'slow_or_unadapted'"
-            type="warning"
-            :title="captureStore.packetCount > 0 ? '长时间未解析出游戏数据' : '还未检测到游戏进入街区'"
-            data-testid="capture-guidance-timeout"
-          >
-            <p class="panel-alert-copy">
-              {{ captureStore.packetCount > 0
-                ? '已收到游戏数据包但未能解析出背包，可能是游戏刚更新尚未适配，或被安全软件拦截。'
-                : '等待超过 15 秒仍未收到游戏数据。请确认已打开游戏并点击进入街区；如果已经在街区，请按 ESC 退回登录页再进一次。若开启了游戏加速器或代理，部分加速模式可能遮蔽抓包流量，可临时关闭或改用屏幕扫描。' }}
-            </p>
-            <div class="panel-alert-actions">
-              <NButton
-                size="small"
-                type="primary"
-                data-testid="capture-timeout-switch-ocr"
-                @click="selectTab('ocr', true)"
-              >
-                切换到屏幕扫描 (OCR)
-              </NButton>
-            </div>
-          </NAlert>
 
           <div v-if="captureStore.status === 'live'" class="capture-live-summary">
             <div class="capture-metric-chips">
-              <NTag type="success" round>已完成同步 {{ captureStore.liveSyncCount }} 次</NTag>
+              <NTag type="success" round>已同步 {{ captureStore.liveSyncCount }} 次</NTag>
               <NTag v-if="captureStore.lastImportSummary" round>
                 最近：新增 {{ captureStore.lastImportSummary.added }} / 更新 {{ captureStore.lastImportSummary.updated }} / 移除 {{ captureStore.lastImportSummary.removed }}
               </NTag>
@@ -775,6 +863,14 @@ async function handleRecaptureFromPreview() {
               {{ captureStore.liveLastError }}
             </NAlert>
           </div>
+
+          <details v-if="captureStore.packetCount > 0" class="capture-tech-details" data-testid="capture-tech-details">
+            <summary>排查信息</summary>
+            <div class="capture-tech-details-body">
+              <span data-testid="capture-packet-count">已接收数据包：{{ captureStore.packetCount }}</span>
+              <span v-if="captureStore.detectedRegion">识别区服：{{ captureStore.detectedRegion }}</span>
+            </div>
+          </details>
 
           <div class="capture-action-row capture-action-row--split">
             <NButton type="error" secondary data-testid="capture-stop-button" @click="handleStopCapture">
@@ -791,8 +887,8 @@ async function handleRecaptureFromPreview() {
         <!-- 差异预览 -->
         <div v-else-if="captureStore.status === 'preview' && (previewData || captureStore.previewError)" class="capture-preview-panel" data-testid="capture-preview-panel">
           <div class="capture-listening-head">
-            <h3>读取完成，请确认导入</h3>
-            <NTag v-if="!hasMultipleAccounts" type="info" round>导入到：{{ previewTargetOwnerLabel }}</NTag>
+            <h3>核对本次导入</h3>
+            <span v-if="!hasMultipleAccounts" class="capture-listening-owner">导入到：<strong>{{ previewTargetOwnerLabel }}</strong></span>
           </div>
 
           <div v-if="hasMultipleAccounts" class="capture-target-bar" data-testid="preview-target-owner-bar">
@@ -814,8 +910,17 @@ async function handleRecaptureFromPreview() {
             class="capture-owner-switch-hint"
             data-testid="preview-owner-switch-hint"
           >
-            确认导入时将自动切换当前账号至「{{ previewTargetOwnerLabel }}」。
+            确认后将切换到账号「{{ previewTargetOwnerLabel }}」。
           </p>
+
+          <NAlert
+            v-if="captureStore.previewRefreshNotice"
+            type="warning"
+            title="变更已刷新"
+            data-testid="preview-refresh-notice"
+          >
+            <p class="panel-alert-copy">{{ captureStore.previewRefreshNotice }}</p>
+          </NAlert>
 
           <NAlert
             v-if="captureStore.previewError"
@@ -830,20 +935,20 @@ async function handleRecaptureFromPreview() {
           <NAlert
             v-if="captureStore.previewAccountSwitchedBlocked"
             type="error"
-            title="账号已切换，已暂停确认导入"
+            title="账号已切换，已暂停导入"
             data-testid="preview-account-switched-alert"
           >
-            本次抓包的目标账号为「{{ captureStore.targetOwnerLabel || captureStore.targetOwnerId }}」，请切回该账号{{ hasMultipleAccounts ? "，或在上方重新选择目标账号" : "" }}后再确认写入。
+            本次目标账号为「{{ captureStore.targetOwnerLabel || captureStore.targetOwnerId }}」，请切回该账号{{ hasMultipleAccounts ? "或在上方重新选择账号" : "" }}后再导入。
           </NAlert>
 
           <NAlert
             v-if="captureStore.isPendingCaptureIncomplete"
             type="warning"
-            title="检测到本次抓包可能不完整，已锁定为安全合并模式"
+            title="本次抓包数据不完整，已暂停删除旧盘"
             data-testid="preview-integrity-warning"
           >
             <p class="panel-alert-copy">
-              {{ captureStore.pendingIntegrityReason }}。为避免误删已有驱动盘，本次已暂停「与游戏背包保持一致」删除选项；建议重新退回登录页抓包，或以「保留旧盘，只补新盘」安全导入。
+              {{ captureStore.pendingIntegrityReason }}。为防止误删，本次已锁定为「保留旧盘」，建议退回登录页重新抓包。
             </p>
             <div class="panel-alert-actions">
               <NButton
@@ -860,67 +965,83 @@ async function handleRecaptureFromPreview() {
           <NAlert
             v-if="previewData?.uidMismatch"
             type="warning"
-            title="检测到游戏 UID 与当前账号历史不一致"
+            title="游戏 UID 与此账号历史不一致"
             data-testid="preview-uid-mismatch-alert"
           >
-            本次读取的游戏 UID 为 <strong>{{ previewData.uidMismatch.incomingUid }}</strong>，但当前账号「{{ previewTargetOwnerLabel }}」此前关联过 UID <strong>{{ previewData.uidMismatch.existingUids.join("、") }}</strong>{{ previewData.uidMismatch.enkaUid ? `（已绑定 Enka UID ${previewData.uidMismatch.enkaUid}）` : "" }}。请确认没有切错计算器账号后再点击确认导入。
+            本次读取 UID <strong>{{ previewData.uidMismatch.incomingUid }}</strong>，当前账号「{{ previewTargetOwnerLabel }}」此前记录 UID 为 <strong>{{ previewData.uidMismatch.existingUids.join("、") }}</strong>{{ previewData.uidMismatch.enkaUid ? `（展柜 UID ${previewData.uidMismatch.enkaUid}）` : "" }}，请核对是否选错账号。
           </NAlert>
 
           <div v-if="previewData" class="capture-preview-metrics">
             <div class="metric" data-layout-field>
               <span class="metric-title">驱动盘</span>
               <div class="metric-value">
-                {{ previewData.driveDiscs.currentCount }} → {{ previewData.driveDiscs.nextCount }} 件
+                {{ previewData.driveDiscs.currentCount }} → {{ previewData.driveDiscs.nextCount }} 张
               </div>
               <div class="capture-metric-chips">
                 <NTag type="success" size="small" round>新增 {{ previewDiscSummary.added }}</NTag>
                 <NTag type="info" size="small" round>更新 {{ previewDiscSummary.updated }}</NTag>
                 <NTag size="small" round>未变 {{ previewDiscSummary.skipped }}</NTag>
-                <NTag v-if="previewDiscSummary.removed" type="error" size="small" round>移除 {{ previewDiscSummary.removed }}</NTag>
+                <NTag v-if="previewDiscSummary.removed" type="error" size="small" round>将删除 {{ previewDiscSummary.removed }}</NTag>
               </div>
             </div>
-            <div class="metric" data-layout-field data-testid="preview-agents-metric">
+            <div
+              v-if="captureStore.scope !== 'discs_only'"
+              class="metric"
+              data-layout-field
+              data-testid="preview-agents-metric"
+            >
               <span class="metric-title">音擎与角色</span>
-              <template v-if="captureStore.scope === 'discs_only'">
-                <div class="metric-value">本次不导入</div>
-                <div class="capture-metric-chips">
-                  <NTag size="small" round>已选仅驱动盘，保留现有音擎与角色配置</NTag>
-                </div>
-              </template>
-              <template v-else>
-                <div class="metric-value">
-                  音擎 {{ captureStore.previewWEngineCount }} 件 · 角色 {{ previewData.agents.length }} 个
-                </div>
-                <div class="capture-metric-chips">
-                  <NTag type="info" size="small" round>更新角色 {{ previewChangedAgentCount }} 个</NTag>
-                  <NTag v-if="previewTeammateOnlyAgentCount" type="success" size="small" round>含队友联动 {{ previewTeammateOnlyAgentCount }} 个</NTag>
-                  <NTag v-if="previewData.skippedAgents?.length" type="warning" size="small" round>未收录跳过 {{ previewData.skippedAgents.length }} 个</NTag>
-                </div>
-              </template>
+              <div class="metric-value">
+                音擎 {{ captureStore.previewWEngineCount }} 件 · 角色 {{ previewData.agents.length }} 名
+              </div>
+              <div class="capture-metric-chips">
+                <NTag type="info" size="small" round>更新角色 {{ previewChangedAgentCount }} 名</NTag>
+                <NTag v-if="previewTeammateOnlyAgentCount" type="success" size="small" round>含队友 {{ previewTeammateOnlyAgentCount }} 名</NTag>
+                <NTag v-if="previewData.skippedAgents?.length" type="warning" size="small" round>{{ previewData.skippedAgents.length }} 名暂未支持</NTag>
+              </div>
             </div>
           </div>
 
-          <!-- 预览中可直接切换导入范围和旧盘处理 -->
+          <!-- 涉及删除时允许完整展开核对每张将被移除的盘 -->
+          <details
+            v-if="previewRemovedDiscs.length > 0"
+            class="capture-removed-details"
+            data-testid="capture-removed-details"
+          >
+            <summary>查看将被删除的 {{ previewRemovedDiscs.length }} 张驱动盘</summary>
+            <div class="capture-removed-list">
+              <div v-for="disc in previewRemovedDiscs" :key="disc.id" class="capture-removed-row">
+                <span class="capture-removed-name">{{ removedDiscSetName(disc) }}</span>
+                <span class="capture-removed-slot">{{ disc.partition }}号位 · +{{ disc.level ?? 0 }}</span>
+                <span class="capture-removed-main">{{ removedDiscMainStat(disc) }}</span>
+                <NTag v-if="isManualOnlyDisc(disc)" type="warning" size="small" round>手动添加</NTag>
+                <DriveDiscSourceTags v-else :disc="disc" />
+              </div>
+            </div>
+          </details>
+
+          <!-- 预览中可直接调整导入范围与旧盘处理 -->
           <div class="capture-options-stack">
             <fieldset class="capture-option-group">
               <legend>导入范围</legend>
               <div class="capture-radio-row">
                 <label class="capture-radio-card" :class="{ selected: captureStore.scope === 'full_account' }">
                   <input type="radio" name="preview-scope" value="full_account" :checked="captureStore.scope === 'full_account'" @change="setScope('full_account')">
-                  <span>驱动盘 + 音擎与角色</span>
+                  <strong>驱动盘 + 音擎与角色</strong>
                 </label>
                 <label class="capture-radio-card" :class="{ selected: captureStore.scope === 'discs_only' }">
                   <input type="radio" name="preview-scope" value="discs_only" :checked="captureStore.scope === 'discs_only'" @change="setScope('discs_only')">
-                  <span>仅驱动盘</span>
+                  <strong>仅驱动盘</strong>
                 </label>
               </div>
             </fieldset>
             <fieldset class="capture-option-group">
               <legend>旧盘处理</legend>
               <div class="capture-radio-row">
-                <label class="capture-radio-card" :class="{ selected: captureStore.effectiveOverwriteMode === 'merge' }">
+                <label class="capture-radio-card" :class="{ selected: captureStore.effectiveOverwriteMode === 'merge' }" data-testid="preview-merge-card">
                   <input type="radio" name="preview-overwrite" value="merge" :checked="captureStore.effectiveOverwriteMode === 'merge'" @change="setOverwriteMode('merge')">
-                  <span>保留旧盘，只补新盘</span>
+                  <strong>保留旧盘</strong>
+                  <span>导入新盘并更新强化结果，不删除已有盘</span>
                 </label>
                 <label
                   class="capture-radio-card"
@@ -938,14 +1059,15 @@ async function handleRecaptureFromPreview() {
                     :disabled="captureStore.isPendingCaptureIncomplete"
                     @change="setOverwriteMode('overwrite')"
                   >
-                  <span>{{ captureStore.isPendingCaptureIncomplete ? "与游戏背包保持一致（不完整抓包已禁用）" : "与游戏背包保持一致" }}</span>
+                  <strong>与游戏背包保持一致</strong>
+                  <span>{{ captureStore.isPendingCaptureIncomplete ? "数据不完整时不可用" : "删除本次未匹配的旧盘（可能含手动添加的盘）" }}</span>
                 </label>
               </div>
             </fieldset>
           </div>
 
-          <NAlert v-if="previewUnknownSets.length" type="warning" title="检测到未收录的新版本驱动盘套装">
-            套装编号 {{ previewUnknownSets.join("、") }} 会先暂存，后续计算器更新目录后自动匹配，无需重抓。
+          <NAlert v-if="previewUnknownSets.length" type="warning" title="检测到未收录的新版本套装">
+            套装编号 {{ previewUnknownSets.join("、") }} 会先暂存，目录更新后自动匹配。
           </NAlert>
 
           <NAlert
@@ -955,7 +1077,7 @@ async function handleRecaptureFromPreview() {
             :title="warning"
           />
 
-          <div class="capture-action-row capture-action-row--end">
+          <div class="capture-action-row capture-action-row--end capture-preview-footer">
             <NButton @click="captureStore.discardPreview()">取消</NButton>
             <NButton
               type="primary"
@@ -980,11 +1102,11 @@ async function handleRecaptureFromPreview() {
           <h3 class="capture-card-title">导入完成</h3>
           <p class="capture-card-copy" data-testid="capture-done-description">{{ doneDescription }}</p>
           <div v-if="captureStore.lastImportSummary" class="capture-metric-chips">
-            <NTag type="success" round>新增 {{ captureStore.lastImportSummary.added }} 件</NTag>
-            <NTag type="info" round>更新 {{ captureStore.lastImportSummary.updated }} 件</NTag>
-            <NTag round>未变 {{ captureStore.lastImportSummary.skipped }} 件</NTag>
-            <NTag v-if="captureStore.lastImportSummary.removed" type="error" round>移除 {{ captureStore.lastImportSummary.removed }} 件</NTag>
-            <NTag v-if="captureStore.lastImportSummary.agentCount" type="info" round>角色 {{ captureStore.lastImportSummary.agentCount }} 个</NTag>
+            <NTag type="success" round>新增 {{ captureStore.lastImportSummary.added }} 张</NTag>
+            <NTag type="info" round>更新 {{ captureStore.lastImportSummary.updated }} 张</NTag>
+            <NTag round>未变 {{ captureStore.lastImportSummary.skipped }} 张</NTag>
+            <NTag v-if="captureStore.lastImportSummary.removed" type="error" round>移除 {{ captureStore.lastImportSummary.removed }} 张</NTag>
+            <NTag v-if="captureStore.lastImportSummary.agentCount" type="info" round>角色 {{ captureStore.lastImportSummary.agentCount }} 名</NTag>
             <NTag v-if="captureStore.lastImportSummary.idempotent" type="warning" round>该结果已导入过</NTag>
           </div>
           <p
@@ -992,7 +1114,7 @@ async function handleRecaptureFromPreview() {
             class="capture-done-undo-hint"
             data-testid="capture-done-undo-hint"
           >
-            如需回退本次写入，可随时在「驱动盘」页面顶栏撤销上次导入。
+            可在「驱动盘」页顶栏撤销最近一次导入。
           </p>
           <div class="capture-action-row capture-action-row--end">
             <NButton secondary data-testid="capture-done-recapture-btn" @click="captureStore.resetForNewCapture()">再次抓包</NButton>
@@ -1003,8 +1125,8 @@ async function handleRecaptureFromPreview() {
         <!-- 错误态 -->
         <div v-else-if="captureStore.status === 'error' && captureStore.failure" class="capture-error-card" role="alert" data-testid="capture-error-panel">
           <h3 class="capture-card-title">{{ captureStore.failure.title }}</h3>
-          <p class="capture-card-copy"><strong>原因：</strong>{{ captureStore.failure.message }}</p>
-          <p v-if="captureStore.failure.remedy" class="capture-card-copy"><strong>建议：</strong>{{ captureStore.failure.remedy }}</p>
+          <p class="capture-card-copy">{{ captureStore.failure.message }}</p>
+          <p v-if="captureStore.failure.remedy" class="capture-card-copy">{{ captureStore.failure.remedy }}</p>
           <div class="capture-action-row">
             <NButton
               v-for="(action, index) in captureStore.failure.actions"
@@ -1034,9 +1156,13 @@ async function handleRecaptureFromPreview() {
               复制诊断信息
             </NButton>
           </div>
-          <p v-if="captureStore.failure.code" class="capture-error-ref">
-            反馈参考：{{ captureStore.failure.code }}
-          </p>
+          <details v-if="captureStore.failure.code || captureStore.failure.diagnosticId" class="capture-tech-details">
+            <summary>查看诊断详情</summary>
+            <div class="capture-tech-details-body">
+              <span v-if="captureStore.failure.code">错误代码：{{ captureStore.failure.code }}</span>
+              <span v-if="captureStore.failure.diagnosticId">诊断编号：{{ captureStore.failure.diagnosticId }}</span>
+            </div>
+          </details>
         </div>
 
         <!-- 配置就绪态 -->
@@ -1044,10 +1170,10 @@ async function handleRecaptureFromPreview() {
           <NAlert
             v-if="captureStore.isExternalTabCapturing"
             type="info"
-            title="另一个计算器标签页正在进行抓包任务"
+            title="另一个标签页正在抓包"
             data-testid="capture-external-tab-alert"
           >
-            为避免重复导入或覆盖数据，请切回发起抓包的标签页查看进度、取消或确认导入。
+            请回到发起抓包的标签页查看进度或确认导入。
           </NAlert>
 
           <div class="capture-target-row">
@@ -1081,36 +1207,8 @@ async function handleRecaptureFromPreview() {
             class="capture-owner-switch-hint"
             data-testid="capture-config-owner-switch-hint"
           >
-            开始抓包时将同步切换当前账号至「{{ configTargetOwnerLabel }}」。
+            开始抓包时将切换到账号「{{ configTargetOwnerLabel }}」。
           </p>
-
-          <!-- 三步大图标流程卡 -->
-          <ol class="capture-step-cards" aria-label="抓包操作步骤" data-testid="capture-step-cards">
-            <li class="capture-step-card">
-              <div class="capture-step-head">
-                <span class="capture-step-badge">1</span>
-                <Play :size="16" class="capture-step-icon" aria-hidden="true" />
-              </div>
-              <strong>点击开始抓包</strong>
-              <span>弹窗点「是」允许</span>
-            </li>
-            <li class="capture-step-card">
-              <div class="capture-step-head">
-                <span class="capture-step-badge">2</span>
-                <Gamepad2 :size="16" class="capture-step-icon" aria-hidden="true" />
-              </div>
-              <strong>进入游戏</strong>
-              <span>已在街区请退回登录页重进</span>
-            </li>
-            <li class="capture-step-card">
-              <div class="capture-step-head">
-                <span class="capture-step-badge">3</span>
-                <CheckCircle2 :size="16" class="capture-step-icon" aria-hidden="true" />
-              </div>
-              <strong>确认导入</strong>
-              <span>核对变更后写入盘库</span>
-            </li>
-          </ol>
 
           <div class="capture-options-stack">
             <fieldset class="capture-option-group">
@@ -1119,34 +1217,23 @@ async function handleRecaptureFromPreview() {
                 <label class="capture-radio-card" :class="{ selected: captureStore.scope === 'full_account' }" data-testid="capture-scope-full">
                   <input type="radio" name="capture-scope" value="full_account" :checked="captureStore.scope === 'full_account'" @change="setScope('full_account')">
                   <strong>驱动盘 + 音擎与角色</strong>
-                  <span>同时同步全部驱动盘、音擎与角色练度</span>
+                  <span>同步全部驱动盘、音擎与角色练度</span>
                 </label>
                 <label class="capture-radio-card" :class="{ selected: captureStore.scope === 'discs_only' }" data-testid="capture-scope-discs">
                   <input type="radio" name="capture-scope" value="discs_only" :checked="captureStore.scope === 'discs_only'" @change="setScope('discs_only')">
                   <strong>仅驱动盘</strong>
-                  <span>只更新驱动盘仓库，不改角色配置</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset class="capture-option-group">
-              <legend>旧盘处理</legend>
-              <div class="capture-radio-row">
-                <label class="capture-radio-card" :class="{ selected: captureStore.overwriteMode === 'merge' }" data-testid="capture-overwrite-merge">
-                  <input type="radio" name="capture-overwrite" value="merge" :checked="captureStore.overwriteMode === 'merge'" @change="setOverwriteMode('merge')">
-                  <strong>保留旧盘，只补新盘</strong>
-                  <span>已分解的盘不会自动删，新增和强化的盘会更新</span>
-                </label>
-                <label class="capture-radio-card" :class="{ selected: captureStore.overwriteMode === 'overwrite' }" data-testid="capture-overwrite-overwrite">
-                  <input type="radio" name="capture-overwrite" value="overwrite" :checked="captureStore.overwriteMode === 'overwrite'" @change="setOverwriteMode('overwrite')">
-                  <strong>与游戏背包保持一致</strong>
-                  <span>同步删掉游戏里已分解的旧盘</span>
+                  <span>只更新驱动盘仓库</span>
                 </label>
               </div>
             </fieldset>
           </div>
 
-          <div class="capture-action-row">
+          <p class="capture-quick-hint" data-testid="capture-quick-hint">
+            开始后请在系统窗口点「是」允许，再进入游戏；已在街区请按 ESC 返回登录页重进。旧盘去留可在读取完成后预览决定。
+          </p>
+
+          <div class="capture-action-row capture-action-row--end">
+            <NButton @click="requestClose">取消</NButton>
             <NButton
               type="primary"
               size="large"
@@ -1160,7 +1247,7 @@ async function handleRecaptureFromPreview() {
           </div>
         </div>
 
-        <!-- 常驻轻量说明条 -->
+        <!-- 常驻轻量说明条（用户手写原文，保持原样） -->
         <p
           v-if="showCaptureDisclaimer"
           class="capture-disclaimer-bar"
@@ -1188,73 +1275,12 @@ async function handleRecaptureFromPreview() {
   padding-right: 2px;
 }
 
-.helper-status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-panel-muted);
-  min-width: 0;
-}
-
-.helper-status-bar.tone-success {
-  border-color: color-mix(in srgb, var(--app-green) 35%, var(--app-border));
-  background: var(--app-green-soft);
-}
-
-.helper-status-bar.tone-warning {
-  border-color: var(--app-amber-line);
-  background: var(--app-amber-soft);
-}
-
-.helper-status-bar.tone-info {
-  border-color: var(--app-accent-surface-border);
-  background: var(--app-accent-surface);
-}
-
-.helper-status-info {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 200px;
-}
-
 .helper-status-dot {
   width: 8px;
   height: 8px;
   border-radius: 999px;
   flex: 0 0 auto;
-  background: var(--app-muted);
-}
-
-.tone-success .helper-status-dot {
   background: var(--app-green);
-}
-
-.tone-warning .helper-status-dot {
-  background: var(--app-amber);
-}
-
-.tone-info .helper-status-dot {
-  background: var(--app-blue);
-}
-
-.helper-status-text {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--app-text);
-  overflow-wrap: anywhere;
-}
-
-.helper-status-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .game-import-tabs {
@@ -1488,64 +1514,116 @@ async function handleRecaptureFromPreview() {
   background: var(--app-green);
 }
 
-/* 三步大图标流程卡 */
-.capture-step-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-width: 0;
+.capture-card--compact,
+.capture-card--onboarding {
+  width: 100%;
 }
 
-.capture-step-card {
-  display: grid;
-  gap: 4px;
-  padding: 10px 12px;
+.capture-card--onboarding .capture-card-copy {
+  max-width: 560px;
+}
+
+.capture-onboarding-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.capture-quick-hint {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel-muted);
+  color: var(--app-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.capture-listening-owner {
+  font-size: 13px;
+  color: var(--app-text-secondary);
+}
+
+.capture-listening-owner strong {
+  color: var(--app-text);
+}
+
+.capture-tech-details,
+.capture-removed-details {
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-sm);
   background: var(--app-panel-muted);
-  min-width: 0;
-}
-
-.capture-step-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-
-.capture-step-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--app-blue-soft);
-  color: var(--app-blue-strong);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.capture-step-icon {
-  color: var(--app-blue);
-  flex: 0 0 auto;
-}
-
-.capture-step-card strong {
-  font-size: 13px;
-  color: var(--app-text);
-  overflow-wrap: anywhere;
-}
-
-.capture-step-card span {
+  padding: 8px 12px;
   font-size: 12px;
-  line-height: 1.4;
+  color: var(--app-text-secondary);
+}
+
+.capture-removed-details {
+  border-color: var(--app-red-line);
+  background: var(--app-red-soft);
+}
+
+.capture-tech-details summary,
+.capture-removed-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--app-text);
+  user-select: none;
+}
+
+.capture-tech-details-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
   color: var(--app-muted);
-  overflow-wrap: anywhere;
+}
+
+.capture-removed-list {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--app-border);
+}
+
+.capture-removed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border-radius: var(--app-radius-sm);
+  background: var(--app-panel);
+  font-size: 12px;
+}
+
+.capture-removed-name {
+  font-weight: 650;
+  color: var(--app-text);
+}
+
+.capture-removed-slot {
+  color: var(--app-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.capture-removed-main {
+  color: var(--app-text-secondary);
+}
+
+.capture-preview-footer {
+  position: sticky;
+  bottom: 0;
+  margin: 4px -16px -16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel-muted);
+  border-radius: 0 0 var(--app-radius) var(--app-radius);
 }
 
 /* 居中 Hero 等待 / 退回登录页卡片 */
@@ -1824,20 +1902,18 @@ async function handleRecaptureFromPreview() {
 }
 
 @container ui-layout (max-width: 560px) {
-  .game-import-tabs {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .capture-step-cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .capture-radio-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .capture-action-row--end {
     justify-content: stretch;
+  }
+}
+
+@container ui-layout (max-width: 300px) {
+  .game-import-tabs {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

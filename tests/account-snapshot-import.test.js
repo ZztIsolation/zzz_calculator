@@ -969,7 +969,7 @@ assert.equal(mismatchPlan.preview.uidMismatch.incomingUid, "1399999999")
 assert.equal(mismatchPlan.preview.uidMismatch.enkaUid, "1302309616")
 assert.ok(mismatchPlan.preview.uidMismatch.existingUids.includes("1302309616"))
 assert.ok(
-  mismatchPlan.preview.warnings.some(w => w.includes("手动录入的驱动盘")),
+  mismatchPlan.preview.warnings.some(w => w.includes("手动添加的驱动盘")),
   "must warn when overwrite mode removes manual discs",
 )
 

@@ -170,9 +170,10 @@ test("imports numeric-ID account snapshot end-to-end, calculates, persists, expo
   expect(storeUndone.driveDiscs).toHaveLength(0)
 
   // Pasting an account snapshot inside the /discs drive-disc JSON modal redirects seamlessly
-  await page.getByRole("button", { name: "批量导入", exact: true }).click()
+  await page.getByRole("button", { name: "导入文件", exact: true }).click()
   const legacyModal = page.locator(".n-modal").filter({ hasText: "导入驱动盘 JSON" })
   await expect(legacyModal).toBeVisible()
+  await legacyModal.getByTestId("disc-import-toggle-paste").click()
   await legacyModal.getByLabel("驱动盘 JSON 内容").locator("textarea").fill(JSON.stringify(snapshotPayload))
   await legacyModal.getByRole("button", { name: "预览", exact: true }).click()
   const snapshotModal = page.locator(".n-modal").filter({ hasText: "导入账号数据文件" })
