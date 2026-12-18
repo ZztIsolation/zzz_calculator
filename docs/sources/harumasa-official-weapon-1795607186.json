@@ -1,0 +1,289 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "page": {
+      "id": "991",
+      "name": "残心青囊",
+      "desc": "残心青囊,残心青囊图鉴,残心青囊数值,残心青囊养成,残心青囊素材,浅羽悠真培养,悠真培养,残心青囊图片,残心青囊介绍,绝区零残心青囊,绝区零五星音擎,绝区零音擎,S级音擎,绝区零强攻音擎,绝区零音擎图鉴,浅羽悠真,悠真,浅羽,电,强攻,绳网情报站,绝区零图鉴,绝区零百科",
+      "icon_url": "https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/160824341/9861761e3b5e1ff05158695f68ce6320_8061199014439521772.png",
+      "header_img_url": "",
+      "modules": [
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "material_base_info",
+              "layout": "",
+              "data": "{\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/160824341/9861761e3b5e1ff05158695f68ce6320_4177029312641709056.png\",\"grade\":\"S\",\"grade_style\":\"color\",\"img_source\":\"custom\",\"desc\":\"\",\"name\":\"残心青囊\"}\n",
+              "style": ""
+            }
+          ],
+          "id": "27",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "map_desc",
+              "layout": "",
+              "data": "{\"list\":[{\"tab_name\":\"音擎展示\",\"image\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/160824341/1b83e961ec885b044552105c690def1d_3728254319675867001.gif\"},{\"tab_name\":\"装备动画\",\"image\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/160824341/afa638162a2f45c421ce3a86fddc6aa4_943081464046509827.gif\"},{\"tab_name\":\"专属特效\",\"image\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/19/73751405/71b5b554268d435fd4ea2c9c6deda21e_2604226358810257534.gif\"}],\"tachieImage\":\"\"}\n",
+              "style": ""
+            }
+          ],
+          "id": "28",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "role_ascension",
+              "layout": "",
+              "data": "{\"list\":[{\"link\":\"\",\"tab_name\":\"10突破\",\"materials\":[{\"amount\":4,\"status\":\"Online\",\"ep_id\":49,\"nickname\":\"强攻组件\",\"updated\":false,\"grade\":\"C\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/5c4ad5b6f1c1fb6e2084a6c4f86d9378_4591862041268052632.png\",\"link\":\"/zzz/wiki/content/49/detail?mhy_presentation_style=fullscreen\"},{\"amount\":40,\"status\":\"Online\",\"ep_id\":125,\"nickname\":\"音擎蓄电池\",\"updated\":false,\"grade\":\"C\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\"},{\"amount\":12000,\"status\":\"Online\",\"ep_id\":16,\"nickname\":\"丁尼\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\"}],\"attr\":[{\"key\":\"突破前基础\",\"value\":\"<p>基础攻击力+123</p>\"},{\"key\":\"突破后基础\",\"value\":\"<p>基础攻击力+166</p>\"},{\"key\":\"突破前高级\",\"value\":\"<p>暴击伤害+19.2%</p>\"},{\"key\":\"突破后高级\",\"value\":\"<p>暴击伤害+25%</p>\"}]},{\"link\":\"\",\"tab_name\":\"20突破\",\"materials\":[{\"amount\":12,\"status\":\"Online\",\"ep_id\":50,\"nickname\":\"增强型强攻组件\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/5241db6304c121feda2141ae326bf70a_8621932386292056530.png\",\"link\":\"/zzz/wiki/content/50/detail?mhy_presentation_style=fullscreen\"},{\"amount\":160,\"status\":\"Online\",\"ep_id\":125,\"nickname\":\"音擎蓄电池\",\"updated\":false,\"grade\":\"C\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\"},{\"amount\":28000,\"status\":\"Online\",\"ep_id\":16,\"nickname\":\"丁尼\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\"}],\"attr\":[{\"key\":\"突破前基础\",\"value\":\"<p>基础攻击力+241</p>\"},{\"key\":\"突破后基础\",\"value\":\"<p>基础攻击力+284</p>\"},{\"key\":\"突破前高级\",\"value\":\"<p>暴击伤害+25%</p>\"},{\"key\":\"突破后高级\",\"value\":\"<p>暴击伤害+30.7%</p>\"}]},{\"link\":\"\",\"tab_name\":\"30突破\",\"materials\":[{\"amount\":20,\"status\":\"Online\",\"ep_id\":50,\"nickname\":\"增强型强攻组件\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/5241db6304c121feda2141ae326bf70a_8621932386292056530.png\",\"link\":\"/zzz/wiki/content/50/detail?mhy_presentation_style=fullscreen\"},{\"amount\":400,\"status\":\"Online\",\"ep_id\":125,\"nickname\":\"音擎蓄电池\",\"updated\":false,\"grade\":\"C\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\"},{\"amount\":60000,\"status\":\"Online\",\"ep_id\":16,\"nickname\":\"丁尼\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\"}],\"attr\":[{\"key\":\"突破前基础\",\"value\":\"<p>基础攻击力+359</p>\"},{\"key\":\"突破后基础\",\"value\":\"<p>基础攻击力+402</p>\"},{\"key\":\"突破前高级\",\"value\":\"<p>暴击伤害+30.7%</p>\"},{\"key\":\"突破后高级\",\"value\":\"<p>暴击伤害+36.5%</p>\"}]},{\"link\":\"\",\"tab_name\":\"40突破\",\"materials\":[{\"amount\":10,\"status\":\"Online\",\"ep_id\":51,\"nickname\":\"特化型强攻组件\",\"updated\":false,\"grade\":\"A\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/e870272323f5403e3e2c927c11c79545_5209923297699128081.png\",\"link\":\"/zzz/wiki/content/51/detail?mhy_presentation_style=fullscreen\"},{\"amount\":900,\"status\":\"Online\",\"ep_id\":125,\"nickname\":\"音擎蓄电池\",\"updated\":false,\"grade\":\"C\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\"},{\"amount\":100000,\"status\":\"Online\",\"ep_id\":16,\"nickname\":\"丁尼\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\"}],\"attr\":[{\"key\":\"突破前基础\",\"value\":\"<p>基础攻击力+477</p>\"},{\"key\":\"突破后基础\",\"value\":\"<p>基础攻击力+520</p>\"},{\"key\":\"突破前高级\",\"value\":\"<p>暴击伤害+36.5%</p>\"},{\"key\":\"突破后高级\",\"value\":\"<p>暴击伤害+42.2%</p>\"}]},{\"link\":\"\",\"tab_name\":\"50突破\",\"materials\":[{\"amount\":20,\"status\":\"Online\",\"ep_id\":51,\"nickname\":\"特化型强攻组件\",\"updated\":false,\"grade\":\"A\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/e870272323f5403e3e2c927c11c79545_5209923297699128081.png\",\"link\":\"/zzz/wiki/content/51/detail?mhy_presentation_style=fullscreen\"},{\"amount\":1500,\"status\":\"Online\",\"ep_id\":125,\"nickname\":\"音擎蓄电池\",\"updated\":false,\"grade\":\"C\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\"},{\"amount\":200000,\"status\":\"Online\",\"ep_id\":16,\"nickname\":\"丁尼\",\"updated\":false,\"grade\":\"B\",\"card_style\":\"\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\"}],\"attr\":[{\"key\":\"突破前基础\",\"value\":\"<p>基础攻击力+595</p>\"},{\"key\":\"突破后基础\",\"value\":\"<p>基础攻击力+638</p>\"},{\"key\":\"突破前高级\",\"value\":\"<p>暴击伤害+42.2%</p>\"},{\"key\":\"突破后高级\",\"value\":\"<p>暴击伤害+48%</p>\"}]}]}\n",
+              "style": ""
+            }
+          ],
+          "id": "30",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "double_col_table",
+              "layout": "",
+              "data": "{\"tables\":[{\"header\":[\"推荐代理人\",\"推荐理由\"],\"row\":[[\"<p><span class=\\\"custom-entry-wrapper\\\" data-entry-id=\\\"997\\\" data-entry-ratio=\\\"big\\\" data-entry-img=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/82500917/7477bdb2d366fd83b30671812c08e2eb_7866771727764017477.jpg?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\" data-entry-name=\\\"浅羽 悠真\\\" data-entry-link=\\\"/zzz/wiki/content/997/detail?mhy_presentation_style=fullscreen\\\" data-entry-grade=\\\"S\\\" data-entry-channel-style=\\\"avatar\\\" data-entry-desc=\\\"\\\"><a href=\\\"/zzz/wiki/content/997/detail?mhy_presentation_style=fullscreen\\\" target=\\\"_blank\\\" class=\\\"wiki-editor-client__entry\\\"><span class=\\\"wiki-editor-client__entry-subscript\\\"><span class=\\\"wiki-editor-client__entry-subscript__image\\\"><img src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/82500917/7477bdb2d366fd83b30671812c08e2eb_7866771727764017477.jpg?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\"><span class=\\\"wiki-editor-client__entry-subscript__rank-S\\\"></span></span><span class=\\\"wiki-editor-client__entry-subscript__name\\\">浅羽 悠真</span></span></a></span><span class=\\\"custom-entry-wrapper\\\" data-entry-id=\\\"147\\\" data-entry-ratio=\\\"big\\\" data-entry-img=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/25/76099754/b323dfb93362d929e64562c004cdd0e1_79025806971412847.png?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\" data-entry-name=\\\"安东·伊万诺夫\\\" data-entry-link=\\\"/zzz/wiki/content/147/detail?mhy_presentation_style=fullscreen\\\" data-entry-grade=\\\"A\\\" data-entry-channel-style=\\\"avatar\\\" data-entry-desc=\\\"\\\"><a href=\\\"/zzz/wiki/content/147/detail?mhy_presentation_style=fullscreen\\\" target=\\\"_blank\\\" class=\\\"wiki-editor-client__entry\\\"><span class=\\\"wiki-editor-client__entry-subscript\\\"><span class=\\\"wiki-editor-client__entry-subscript__image\\\"><img src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/25/76099754/b323dfb93362d929e64562c004cdd0e1_79025806971412847.png?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\"><span class=\\\"wiki-editor-client__entry-subscript__rank-A\\\"></span></span><span class=\\\"wiki-editor-client__entry-subscript__name\\\">安东·伊万诺夫</span></span></a></span></p>\",\"<p>高级属性提供暴击伤害，音擎效果提供暴击率和冲刺攻击的电伤加成，适合需求双暴和冲刺加伤的电属性代理人使用。</p>\"]],\"tab_name\":\"默认标题\"}]}\n",
+              "style": ""
+            }
+          ],
+          "id": "31",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "multi_table",
+              "layout": "",
+              "data": "{\"tables\":[{\"row\":[[\"<p style=\\\"text-align: center\\\">初始面板：基础攻击力+48  暴击伤害+19.2%</p><p style=\\\"text-align: center\\\"> 满级面板：基础攻击力+713  暴击伤害+48%</p>\"],[\"<p>对于<span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/08/160824341/ffe9d67cbc072b7efe43579fda24a5e7_77580653181062099.png\\\" data-image-border=\\\"false\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"20\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 20px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/08/160824341/ffe9d67cbc072b7efe43579fda24a5e7_77580653181062099.png\\\" style=\\\"width: 20px;\\\"></span></span></span><span style=\\\"color: rgb(250, 140, 22)\\\">[强攻]</span>角色，能够触发以下效果</p><p>啖若逆修</p><p>暴击率提升<span style=\\\"color: rgb(82, 196, 26)\\\">10%/11.5%/13%/14.5%/16%</span>；<span style=\\\"color: rgb(255, 255, 255)\\\">[冲刺攻击]</span>造成的<span style=\\\"color: rgb(24, 144, 255)\\\">电属性伤害</span>提升<span style=\\\"color: rgb(82, 196, 26)\\\">40%/46%/52%/58%/64%</span>；队伍中任意角色对敌人施加属性异常效果或造成失衡时，装备者的暴击率额外提升<span style=\\\"color: rgb(82, 196, 26)\\\">10%/11.5%/13%/14.5%/16%</span>，持续15秒。</p>\"],[\"<p style=\\\"text-align: center\\\">获取途径：</p><p style=\\\"text-align: center\\\">限定调频<strong><span style=\\\"color: rgb(233, 233, 233)\\\">「灿烂和声」</span></strong>抽取获得；</p><p style=\\\"text-align: center\\\">限定调频<strong><span style=\\\"color: rgb(233, 233, 233)\\\">「音擎回响」</span></strong>抽取获得。</p>\"]],\"tab_name\":\"默认标题\",\"header\":[\"音擎效果\"]}]}\n",
+              "style": ""
+            }
+          ],
+          "id": "50",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "rich_row_base_info",
+              "layout": "",
+              "data": "{\"rich_text\":\"<p><span style=\\\"color: rgb(255, 255, 255)\\\">药没有慈悲与残酷之分。它们只会愈疗相应的病症，带来与病症相称的副作用。</span></p><p><span style=\\\"color: rgb(255, 255, 255)\\\">战士并不在乎药会带来多少苦涩与刺痛。结局已然既定，为了能将箭矢射往更明亮的远方，他只将它们统统咬碎吞下。</span></p><p>「有一种药很适合用来装病请假，不搭配其他药服用的话它会让你短暂发烧一个小时。可惜它很贵，而且走不了医保…」——悠真，分享着自己的摸鱼心得</p>\"}\n",
+              "style": ""
+            }
+          ],
+          "id": "103",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        }
+      ],
+      "filter_values": {},
+      "menu_id": "0",
+      "menu_name": "",
+      "version": "1795607186",
+      "langs": [],
+      "template_layout": {
+        "tab": [
+          {
+            "tab_id": "9",
+            "tab_name": "页签1",
+            "module_group": [
+              {
+                "module_group_id": "130",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "27",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "基础展示",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "131",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "28",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "50",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "基本信息",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "132",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "30",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "突破材料",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "161",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "103",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "背景介绍",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "133",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "31",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "推荐装备代理人",
+                "repeated": false,
+                "parent_group_id": "0"
+              }
+            ]
+          }
+        ]
+      },
+      "edit_lock_status": "Unlock",
+      "correct_lock_status": "Unlock",
+      "menus": [
+        {
+          "id": "45",
+          "name": "音擎",
+          "has_page": false,
+          "style": "",
+          "sub_menus": [],
+          "icon": "",
+          "mi18n_key": "音擎",
+          "is_hidden": false,
+          "parent_id": "2",
+          "template_id": "",
+          "bg_img": "",
+          "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"smallAvatar\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/01/76099754/3593482e8866f0529e8a247772e02cf4_691015907261342842.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"稀有度\\\",\\\"children\\\":[{\\\"label\\\":\\\"S\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"A\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"B\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"特性\\\",\\\"children\\\":[{\\\"label\\\":\\\"异常\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"强攻\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"防护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"击破\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"支援\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"命破\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"锋御\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/zzz/wiki/channel/map/2/45?mhy_presentation_style=fullscreen\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道底图\",\"attribute_key\":\"channel_bg\",\"value\":\"\"}]",
+          "updated_at": "-62135596800"
+        }
+      ],
+      "template_id": "664c8fcc8577da9694e7e332",
+      "ext": {
+        "fe_ext": "{\"c_45\":{\"filter\":{\"text\":\"[\\\"稀有度/S\\\",\\\"特性/强攻\\\"]\"}}}",
+        "post_ext": {
+          "post_id": "",
+          "post_user_name": "",
+          "post_time": "0",
+          "post_avatar_url": "",
+          "url": ""
+        },
+        "server_ext": "",
+        "personalized_color": "",
+        "scrolling_text": "",
+        "corner_mark": "None"
+      },
+      "alias_name": "残心青囊",
+      "lang": "",
+      "beta": false,
+      "page_type": "Default",
+      "menu_style": "",
+      "status": "Online"
+    }
+  }
+}

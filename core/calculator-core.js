@@ -3262,6 +3262,7 @@ function resolveDamageSkillRef(catalog, agent, skillRef = null, options = {}) {
             moveId,
             rowId: resolvedRow.id,
             skillType,
+            ...(move.requiresStun === true ? { requiresStun: true } : {}),
             skillTags: [
                 ...skillTagsForMove(move),
                 ...(resolvedRow.damageKind === "sharp" || move.damageKind === "sharp" ? ["sharp"] : []),
@@ -3512,6 +3513,12 @@ function directDamageBasisValue(panel = {}, event = {}) {
         : Number(panel.atk ?? 0)
 }
 
+function directDamageScale(event, source) {
+    // Group expansion supplies the actual stun state. Keep the original multiplier
+    // for the breakdown, but suppress the whole hit including additive bonuses.
+    return source?.requiresStun && !normalizeEventStunned(event.stunned) ? 0 : normalizeDamageScale(event)
+}
+
 function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index = 0, options = {}) {
     if (event.normalized === true) {
         const eventCountRange = normalizeSkillEventCountRange(
@@ -3537,7 +3544,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
             skillMultiplier: Math.max(0, Number(event.skillMultiplier ?? 1)),
             skillSource: event.skillSource ?? null,
             damageBasis: normalizeDirectDamageBasis(event.damageBasis ?? event.skillSource?.damageBasis),
-            damageScale: normalizeDamageScale(event),
+            damageScale: directDamageScale(event, event.skillSource),
             label: normalizeDamageEventLabel(event),
             critMode: ["expected", "crit", "nonCrit"].includes(event.critMode)
                 ? event.critMode
@@ -3573,7 +3580,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
         skillSource: skillRefResult?.skillSource ?? null,
         generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? [],
         damageBasis: normalizeDirectDamageBasis(skillRefResult?.skillSource?.damageBasis ?? event.damageBasis),
-        damageScale: normalizeDamageScale(event),
+        damageScale: directDamageScale(event, skillRefResult?.skillSource),
         label: normalizeDamageEventLabel(event),
         critMode,
         damageElement,
@@ -5186,7 +5193,9 @@ function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = 
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
-            formula: `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
+            formula: event.skillSource?.requiresStun && !event.stunned
+                ? "目标未失衡，本次攻击未触发"
+                : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
             value: event.damageScale,
             displayValue: formatDamagePercent(event.damageScale),
         })

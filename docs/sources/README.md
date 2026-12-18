@@ -36,6 +36,10 @@
 | `ellen-nanoka-3.3.4+19304006.json` | 艾莲 | Nanoka 角色 1191 | `3.3.4+19304006` | 2026-10-10 | 无 | [ellen_joe](../characters/ellen_joe.md) |
 | `evelyn-nanoka-3.3.12+19520738.json` | 伊芙琳 | Nanoka 角色 1321 | `3.3.12+19520738` | 2026-10-14 | `source` 字段 | [evelyn_chevalier](../characters/evelyn_chevalier.md) |
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-nanoka-3.4.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-official-1793886315.json` | 浅羽悠真 | 官方百科词条 997 | 修订 `1793886315` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-weapon-nanoka-3.4.json` | 残心青囊 | Nanoka 音擎 14120 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-official-weapon-1795607186.json` | 残心青囊 | 官方百科词条 991 | 修订 `1795607186` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `nangongyu-nanoka-3.3.4+19304006.json` | 南宫羽 | Nanoka 角色 1511 | `3.3.4+19304006` | 2026-10-10 | 无 | [nangongyu](../characters/nangongyu.md) |
 | `nekomata-nanoka-3.3.12+19520738.json` | 猫又 | Nanoka 角色 1021 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [nekomata](../characters/nekomata.md) |
 | `nekomata-official-1785926798.json` | 猫又 | 官方百科词条 378 | 修订 `1785926798` | 2026-12-13 | 无（原始响应） | [nekomata](../characters/nekomata.md) |

@@ -11,7 +11,7 @@
 | `alice_thymefield` | 爱丽丝 | 1401 | 可见 | [alice_thymefield.md](alice_thymefield.md) | `test:alice-damage` |
 | `anby_demara` | 安比 | 1011 | **隐藏** | 无专属规则，以数据为准 | — |
 | `aria` | 爱芮 | 1501 | 可见 | [aria.md](aria.md) | `test:aria-damage` |
-| `asaba_harumasa` | 浅羽悠真 | 1201 | **隐藏** | [asaba_harumasa.md](asaba_harumasa.md) | `test:pr81-characters` |
+| `asaba_harumasa` | 浅羽悠真 | 1201 | 可见 | [asaba_harumasa.md](asaba_harumasa.md) | `test:harumasa-damage`、`test:pr81-characters` |
 | `banyue` | 般岳 | 1471 | **隐藏**（暂隐藏待发版开放） | [banyue.md](banyue.md) | `test:banyue-damage` |
 | `burnice_white` | 柏妮思·怀特 | 1171 | 可见 | [burnice_white.md](burnice_white.md) | `test:burnice-damage` |
 | `claret` | 克拉蕾·弗林特 | 1611 | 可见 | [claret.md](claret.md)（含锐化伤害域） | `test:sharp-damage`、`test:teammate-team-effects` |

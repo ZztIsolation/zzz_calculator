@@ -26,8 +26,7 @@ describe("PR81 character defaults and saved overrides", () => {
       combatBuffs: [],
     }
     it(`${id} initializes defaults, preserves a manual event and disabled buffs after reload`, () => {
-      if (id === "asaba_harumasa") expect(agent.hidden).toBe(true)
-      else expect(agent.hidden).not.toBe(true)
+      expect(agent.hidden).toBe(false)
       const store = useBuildStore()
       store.initialize({}, meta)
       expect(store.agentId).toBe(id)
@@ -38,7 +37,7 @@ describe("PR81 character defaults and saved overrides", () => {
       expect(store.damageConfig.mode).toBe("adminDefault")
       const core = `agent:${id}.corePassive`, extra = `agent:${id}.additionalAbility`
       expect(store.activeBuffIds(meta)).toContain(core)
-      expect(store.activeBuffIds(meta).includes(extra)).toBe(id !== "asaba_harumasa")
+      expect(store.activeBuffIds(meta)).toContain(extra)
       const events = [{ ...store.damageConfig.events[0], count: 3, stunned: false }]
       store.setDamageConfig({ ...store.damageConfig, mode: "custom", events, selectedEventId: events[0].id }, agent)
       store.applyBuffState({ selectedBuffIds: [], runtimeInputs: {} }, meta)
@@ -54,6 +53,16 @@ describe("PR81 character defaults and saved overrides", () => {
       const potentialEvents = JSON.parse(JSON.stringify(store.damageConfig.events))
       store.setPotentialLevel(0, meta)
       expect(store.damageConfig.events.some((e: any) => ["claw_mark", "potential_dodge_counter"].includes(e.skillRef?.moveId) || e.skillGroupId === "ultimate_full")).toBe(false)
+      if (id === "asaba_harumasa") {
+        const moveIds = store.damageConfig.events.map((e: any) => e.skillRef?.moveId)
+        expect(moveIds).toContain("ex_ground_net")
+        expect(moveIds).not.toContain("ex_patrol")
+        expect(moveIds).not.toContain("dodge_thunder_pursuit")
+        expect(potentialEvents).toContainEqual(expect.objectContaining({ skillGroupId: "ultimate_full" }))
+        expect(potentialEvents).toContainEqual(expect.objectContaining({
+          skillRef: expect.objectContaining({ moveId: "dodge_thunder_pursuit" }), count: 10,
+        }))
+      }
       store.setPotentialLevel(6, meta)
       expect(store.damageConfig.events).toEqual(potentialEvents)
     })

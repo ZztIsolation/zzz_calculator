@@ -2605,6 +2605,9 @@ function validateAgentSkill(item, context) {
                 }
                 requireName(errors, move?.name, `${movePath}.name.zhCN`)
                 requireEnum(errors, move?.skillType, SKILL_TYPE_VALUES, `${movePath}.skillType`)
+                if (move?.requiresStun !== undefined && typeof move.requiresStun !== "boolean") {
+                    add(errors, `${movePath}.requiresStun`, "直伤招式的失衡触发条件必须是布尔值。")
+                }
                 if (move?.skillTags !== undefined) {
                     if (!Array.isArray(move.skillTags)) {
                         add(errors, `${movePath}.skillTags`, "必须是数组。")
