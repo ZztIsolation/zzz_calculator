@@ -21,13 +21,38 @@ export const useCatalogStore = defineStore("catalog", {
       const agents = state.meta?.agents ?? []
       const byId = new Set(agents.map((item: any) => String(item?.id ?? "")))
       const teammates = (
-        state.meta?.displayTeammateCombatBuffGroups
+        state.catalog?.teammateCombatBuffGroups
         ?? state.meta?.teammateCombatBuffGroups
+        ?? state.meta?.displayTeammateCombatBuffGroups
         ?? state.catalog?.displayTeammateCombatBuffGroups
-        ?? state.catalog?.teammateCombatBuffGroups
         ?? []
       )
         .filter((item: any) => item?.id && !byId.has(String(item.id)))
+        .map((item: any) => ({
+          ...item,
+          teammateOnly: true,
+        }))
+      return [...agents, ...teammates]
+    },
+    displayKnownAgents: state => {
+      const rawAgents = state.meta?.displayAgents
+        ?? state.catalog?.displayAgents
+        ?? (state.meta?.agents ?? []).filter((item: any) => item?.hidden !== true)
+      const defaultAgentId = String(state.meta?.defaultAgentId ?? state.catalog?.defaultAgentId ?? "").trim()
+      const defaultIndex = defaultAgentId
+        ? rawAgents.findIndex((agent: any) => agent?.id === defaultAgentId)
+        : -1
+      const agents = defaultIndex > 0
+        ? [rawAgents[defaultIndex], ...rawAgents.slice(0, defaultIndex), ...rawAgents.slice(defaultIndex + 1)]
+        : rawAgents
+      const byId = new Set(agents.map((item: any) => String(item?.id ?? "")))
+      const teammates = (
+        state.meta?.displayTeammateCombatBuffGroups
+        ?? state.catalog?.displayTeammateCombatBuffGroups
+        ?? (state.meta?.teammateCombatBuffGroups ?? state.catalog?.teammateCombatBuffGroups ?? [])
+          .filter((item: any) => item?.hidden !== true)
+      )
+        .filter((item: any) => item?.id && item?.hidden !== true && !byId.has(String(item.id)))
         .map((item: any) => ({
           ...item,
           teammateOnly: true,

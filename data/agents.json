@@ -19760,7 +19760,7 @@
       "name": {
         "zhCN": "星徽·比利"
       },
-      "hidden": false,
+      "hidden": true,
       "rarity": "S",
       "attribute": "physical",
       "specialty": "rupture",
@@ -20888,7 +20888,7 @@
       "name": {
         "zhCN": "伊德海莉"
       },
-      "hidden": false,
+      "hidden": true,
       "rarity": "S",
       "attribute": "ice",
       "specialty": "rupture",
@@ -22229,7 +22229,7 @@
       "name": {
         "zhCN": "般岳"
       },
-      "hidden": false,
+      "hidden": true,
       "rarity": "S",
       "attribute": "fire",
       "specialty": "rupture",

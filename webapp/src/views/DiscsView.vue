@@ -12,7 +12,7 @@ import DiscEditorModal from "@/components/discs/DiscEditorModal.vue"
 import DiscInventoryPanel from "@/components/discs/DiscInventoryPanel.vue"
 import DiscLoadoutPresetsPanel from "@/components/discs/DiscLoadoutPresetsPanel.vue"
 import DiscRestrictionModals from "@/components/discs/DiscRestrictionModals.vue"
-import { createRenderAgentOptionLabel, createRenderSetOptionLabel } from "@/components/discs/discsHelpers"
+import { createRenderAgentOptionLabel, createRenderSetOptionLabel, resolveAgentDisplayName } from "@/components/discs/discsHelpers"
 import LoadoutPresetEditorModal from "@/components/discs/LoadoutPresetEditorModal.vue"
 import { useDiscInventory } from "@/components/discs/useDiscInventory"
 import { useDiscLoadoutPresets } from "@/components/discs/useDiscLoadoutPresets"
@@ -68,6 +68,18 @@ const renderAgentOptionLabel = createRenderAgentOptionLabel(() => catalogStore.k
 
 const inv = useDiscInventory({ reservationUiEnabled, exclusionUiEnabled, message })
 const presets = useDiscLoadoutPresets({ message })
+
+const loadoutEditorAgentOptions = computed(() => {
+  const opts = [...inv.agentOptions.value]
+  const current = String(presets.loadoutDraft.value?.agentId ?? "").trim()
+  if (current && !opts.some(option => option.value === current)) {
+    opts.push({
+      label: resolveAgentDisplayName(current, catalogStore.knownAgents),
+      value: current,
+    })
+  }
+  return opts
+})
 
 function openGameImportModal(tab?: GameImportTab) {
   packetCaptureStore.openImportModal({ tab })
@@ -390,7 +402,7 @@ watch(showScan, visible => {
       :active-disc-slot="presets.activeLoadoutDiscSlot.value"
       :reservation-ui-enabled="reservationUiEnabled"
       :exclusion-ui-enabled="exclusionUiEnabled"
-      :agent-options="inv.agentOptions.value"
+      :agent-options="loadoutEditorAgentOptions"
       :drive-discs="inventoryStore.driveDiscs"
       :drive-disc-sets="catalogStore.driveDiscSets"
       :known-agents="catalogStore.knownAgents"

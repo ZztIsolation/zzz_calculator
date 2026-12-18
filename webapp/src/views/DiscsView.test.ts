@@ -1934,4 +1934,57 @@ describe("DiscsView", () => {
     expect(wrapper.get('[aria-label="驱动盘分页"]').text()).toContain("第 2 / 2 页")
     wrapper.unmount()
   })
+
+  it("hides catalog-hidden agents from /discs pickers while preserving labels for existing hidden bindings", async () => {
+    const prevAgents = catalogFixture.meta.agents
+    const prevDisplayAgents = (catalogFixture.meta as any).displayAgents
+    const prevTeammates = (catalogFixture.meta as any).teammateCombatBuffGroups
+    const prevDisplayTeammates = (catalogFixture.meta as any).displayTeammateCombatBuffGroups
+    catalogFixture.meta.agents = [
+      { id: "hidden-agent", name: { zhCN: "隐藏角色" }, hidden: true },
+      { id: "agent-a", name: { zhCN: "角色甲" }, hidden: false },
+    ]
+    ;(catalogFixture.meta as any).displayAgents = [
+      { id: "agent-a", name: { zhCN: "角色甲" }, hidden: false },
+    ]
+    ;(catalogFixture.meta as any).teammateCombatBuffGroups = [
+      { id: "nicole", name: { zhCN: "妮可" }, hidden: false, buffs: [] },
+      { id: "hidden-teammate", name: { zhCN: "隐藏队友" }, hidden: true, buffs: [] },
+    ]
+    ;(catalogFixture.meta as any).displayTeammateCombatBuffGroups = [
+      { id: "nicole", name: { zhCN: "妮可" }, hidden: false, buffs: [] },
+    ]
+    try {
+      seedInventory([driveDisc(1)])
+      const wrapper = await mountView({ reservationUiEnabled: true, exclusionUiEnabled: true })
+      const vm = wrapper.vm as any
+      const optionValues = (vm.inv.agentOptions.value as Array<{ value: string }>).map(item => item.value)
+      expect(optionValues).toEqual(["agent-a", "nicole"])
+      expect(optionValues).not.toContain("hidden-agent")
+      expect(optionValues).not.toContain("hidden-teammate")
+
+      // Opening a new loadout defaults to the first visible agent instead of the hidden first catalog entry
+      vm.presets.openNewLoadout()
+      await flushPromises()
+      expect(vm.presets.loadoutDraft.value.agentId).toBe("agent-a")
+
+      // Editing an existing loadout bound to a hidden agent still preserves its readable label
+      vm.presets.openEditLoadout({
+        id: "legacy-hidden-loadout",
+        ownerId: "default",
+        name: "旧隐藏角色预设",
+        agentId: "hidden-agent",
+        driveDiscIdsBySlot: {},
+      })
+      await flushPromises()
+      const editorOptions = vm.loadoutEditorAgentOptions as Array<{ value: string; label: string }>
+      expect(editorOptions.find(item => item.value === "hidden-agent")?.label).toBe("隐藏角色")
+      wrapper.unmount()
+    } finally {
+      catalogFixture.meta.agents = prevAgents
+      ;(catalogFixture.meta as any).displayAgents = prevDisplayAgents
+      ;(catalogFixture.meta as any).teammateCombatBuffGroups = prevTeammates
+      ;(catalogFixture.meta as any).displayTeammateCombatBuffGroups = prevDisplayTeammates
+    }
+  })
 })

@@ -12,6 +12,7 @@ import {
   DRIVE_DISC_SORT_OPTIONS,
   emptyEditorSubStat,
   explicitExclusionIds,
+  findKnownAgent,
   fixedEditorSubStats,
   resolveAgentDisplayName,
   resolveDriveDiscName,
@@ -133,13 +134,13 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     })),
   )
 
-  const agentOptions = computed(() => catalogStore.knownAgents.map((agent: any) => ({
+  const agentOptions = computed(() => catalogStore.displayKnownAgents.map((agent: any) => ({
     label: agent.teammateOnly ? `${labelOf(agent)}（队友）` : labelOf(agent),
     value: agent.id,
   })))
 
   const restrictionAgentOptions = computed(() => {
-    const ids = new Set<string>(catalogStore.knownAgents.map((agent: any) => String(agent.id)).filter(Boolean))
+    const ids = new Set<string>(catalogStore.displayKnownAgents.map((agent: any) => String(agent.id)).filter(Boolean))
     for (const disc of inventoryStore.driveDiscs) {
       const reservedForAgentId = String(disc.reservedForAgentId ?? "").trim()
       if (reservedForAgentId) ids.add(reservedForAgentId)
@@ -175,7 +176,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     const opts = [...agentOptions.value]
     const current = String(reservationDisc.value?.reservedForAgentId ?? "").trim()
     if (current && !opts.some(option => option.value === current)) {
-      opts.push({ label: `未知角色（${current}）`, value: current })
+      const known = findKnownAgent(current, catalogStore.knownAgents)
+      opts.push({ label: known ? agentName(current) : `未知角色（${current}）`, value: current })
     }
     return opts
   })

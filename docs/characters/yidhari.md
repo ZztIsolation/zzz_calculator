@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 游戏 ID | `1051`（冰属性、命破） |
-| 首页与优化器 | **可见**（`hidden: false`，已完成 3.4 正式服双源核对与 Enka 映射） |
+| 首页与优化器 | **隐藏**（`hidden: true`，已完成 3.4 正式服双源核对与 Enka 映射，主控与队友条目暂隐藏待后续统一开放） |
 | 专武 | 海妖摇篮（`zzz_wiki_1664`，游戏 ID `14105`） |
 | 资料来源 | 官方百科词条 `1538`（全名「伊德海莉·墨菲」，修订 `1792244616`）：[角色官方快照](../sources/yidhari-official-1792244616.json) · 词条 `1664`（修订 `1795614745`）：[专武官方快照](../sources/yidhari-official-weapon-1795614745.json) · Nanoka `3.4` 正式服（`1051`）：[角色快照](../sources/yidhari-nanoka-3.4.json) · Enka API-docs `20f2a252183db70a06bcd4efe80e3ec1e4a45492`；获取日期 `2026-12-17` |
 | 实现核对 | 2026-12-17；分支 `feat/rupture-agents`（基线 `a025ad62de2d38dc3d4e2d58e8719f87defa1406`） |
@@ -60,10 +60,10 @@
 
 ## 交付核对
 
-- 角色条目：完成（`data/agents.json` 的 `yidhari`，`hidden: false`）
+- 角色条目：完成（`data/agents.json` 的 `yidhari`，当前暂设 `hidden: true`）
 - 技能表：完成（`data/agent_skills.json` 的 `yidhari`，14 招式 46 行 × 1–16 级）
 - 专武：完成（`data/w_engines.json` 的 `zzz_wiki_1664` 关联 `relatedAgentId: "yidhari"` 并补齐词条 `1664` / `1795614745` 校验元数据）
-- 队友条目：完成（`data/combat_buffs.json` 新增 `yidhari` 及其全队 `+5%` 生命 Buff `yidhari.skill.ether_veil_wellspring`）
+- 队友条目：完成（`data/combat_buffs.json` 新增 `yidhari` 及其全队 `+5%` 生命 Buff `yidhari.skill.ether_veil_wellspring`，当前同步暂设 `hidden: true`）
 - Enka 映射：完成（固定提交 `20f2a252183db70a06bcd4efe80e3ec1e4a45492` 生成 `1051 -> yidhari`、`14105 -> zzz_wiki_1664`）
 - 头像与缩略图：完成（`webapp/public/assets/agents/yidhari.png` 及缩略图，`agentTaxonomy.ts` 登记别名）
 - 来源快照与 fixture：完成（`docs/sources/yidhari-*` 三份原始快照及 `tests/fixtures/yidhari-source-values.json`）

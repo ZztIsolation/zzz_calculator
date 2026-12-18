@@ -57,4 +57,47 @@ describe("catalog store display collections", () => {
 
     expect(store.displayAgents.map((item: any) => item.id)).toEqual(["ye_shunguang", "claret"])
   })
+
+  it("filters hidden agents and hidden teammates out of displayKnownAgents while preserving knownAgents lookup", () => {
+    const store = useCatalogStore()
+    store.$patch({
+      catalog: {
+        teammateCombatBuffGroups: [
+          { id: "visible_teammate", name: { zhCN: "可见队友" } },
+          { id: "hidden_teammate", name: { zhCN: "隐藏队友" }, hidden: true },
+        ],
+        displayTeammateCombatBuffGroups: [
+          { id: "visible_teammate", name: { zhCN: "可见队友" } },
+        ],
+      },
+      meta: {
+        defaultAgentId: "visible_agent_b",
+        agents: [
+          { id: "hidden_agent", name: { zhCN: "隐藏角色" }, hidden: true },
+          { id: "visible_agent_a", name: { zhCN: "可见角色甲" }, hidden: false },
+          { id: "visible_agent_b", name: { zhCN: "可见角色乙" }, hidden: false },
+        ],
+        displayAgents: [
+          { id: "visible_agent_a", name: { zhCN: "可见角色甲" }, hidden: false },
+          { id: "visible_agent_b", name: { zhCN: "可见角色乙" }, hidden: false },
+        ],
+        teammateCombatBuffGroups: [
+          { id: "visible_teammate", name: { zhCN: "可见队友" } },
+        ],
+      },
+    })
+
+    expect(store.displayKnownAgents.map((item: any) => item.id)).toEqual([
+      "visible_agent_b",
+      "visible_agent_a",
+      "visible_teammate",
+    ])
+    expect(store.knownAgents.map((item: any) => item.id)).toEqual([
+      "hidden_agent",
+      "visible_agent_a",
+      "visible_agent_b",
+      "visible_teammate",
+      "hidden_teammate",
+    ])
+  })
 })

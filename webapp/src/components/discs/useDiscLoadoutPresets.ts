@@ -260,7 +260,7 @@ export function useDiscLoadoutPresets(options: UseDiscLoadoutPresetsOptions) {
 
   function openNewLoadout() {
     const selectedAgentId = presetAgentId.value === ALL_PRESET_AGENTS ? "" : presetAgentId.value
-    const initialAgentId = selectedAgentId || catalogStore.agents[0]?.id || ""
+    const initialAgentId = selectedAgentId || catalogStore.displayAgents[0]?.id || catalogStore.agents[0]?.id || ""
     loadoutIsNew.value = true
     loadoutDraft.value = {
       id: `loadout-${Date.now()}`,
