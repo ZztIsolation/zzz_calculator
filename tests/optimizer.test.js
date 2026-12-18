@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { mock } from "node:test"
 import { mkdtemp } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -768,8 +769,39 @@ assert.deepEqual(
     customDamage.results.map(result => [result.driveDiscs.map(item => item.id).join("|"), result.score]),
     customDamageGenericKernel.results.map(result => [result.driveDiscs.map(item => item.id).join("|"), result.score]),
 )
-assert.ok(customDamage.metrics.objectiveScalarCalls > 0, JSON.stringify(customDamage.metrics))
+// Real timings can legitimately select the map scorer. Any other fallback
+// (including a numerical mismatch) still fails this fixture.
+if (customDamage.metrics.scoreKernel === "map") {
+    assert.equal(customDamage.metrics.scoreKernelFallbackReason, "notFaster")
+    assert.ok(customDamage.metrics.scoreKernelDenseProbeMs > customDamage.metrics.scoreKernelMapProbeMs * 1.15)
+    assert.equal(customDamage.metrics.objectiveScalarCalls, 0)
+} else {
+    assert.equal(customDamage.metrics.scoreKernel, "compiled-dense")
+    assert.ok(customDamage.metrics.objectiveScalarCalls > 0, JSON.stringify(customDamage.metrics))
+}
 assert.equal(customDamageGenericKernel.metrics.objectiveScalarCalls, 0)
+
+// Exercise both dense scorers on every runner, regardless of the real timing
+// above. Only the clock is controlled: probe agreement and scoring still run.
+{
+    let tick = 0
+    const clock = mock.method(performance, "now", () => ++tick)
+    try {
+        for (const enableObjectiveScalarKernel of [true, false]) {
+            const result = optimizeDriveDiscs(catalog, store, {
+                ...customDamageInput,
+                settings: { ...customDamageInput.settings, enableObjectiveScalarKernel },
+            })
+            assert.equal(result.metrics.scoreKernel, "compiled-dense")
+            assert.ok(result.metrics.denseScoreCalls > 0)
+            assert.equal(result.metrics.objectiveScalarCalls > 0, enableObjectiveScalarKernel)
+            assert.deepEqual(resultIds(result), resultIds(customDamage))
+            assert.deepEqual(result.results.map(item => item.score), customDamage.results.map(item => item.score))
+        }
+    } finally {
+        clock.mock.restore()
+    }
+}
 
 const groupedDamageAgent = catalog.agentsMap.get(exampleInput.agentId)
 const originalGroupedDamageSkillGroups = groupedDamageAgent.skillGroups
