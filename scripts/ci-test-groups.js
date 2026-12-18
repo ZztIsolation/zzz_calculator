@@ -44,6 +44,8 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:yidhari-damage",
         "test:banyue-damage",
         "test:yixuan-damage",
+        "test:seed-damage",
+        "test:zhu-yuan-damage",
         "test:turbulence-damage",
         "test:sharp-damage",
         "test:sunbringer",

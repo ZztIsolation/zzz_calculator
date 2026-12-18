@@ -23351,6 +23351,2094 @@
           "[取消]与[完美取消]输入帧窗口、影画1[普通攻击：摧岳]命中失衡敌人延长2秒失衡持续时间"
         ]
       }
+    },
+    {
+      "id": "seed",
+      "name": {
+        "zhCN": "「席德」"
+      },
+      "rarity": "S",
+      "attribute": "electric",
+      "damageElement": "electric",
+      "specialty": "attack",
+      "attackTypes": [
+        "slash",
+        "strike"
+      ],
+      "faction": "奥波勒斯小队",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/seed.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/08/30/439466880/90e7d7b87f30e735ce89c2321035db49_42538056491852002.png"
+      },
+      "level60": {
+        "hpBase": 7673,
+        "atkBase": 854,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 93,
+        "anomalyProficiency": 93,
+        "anomalyMastery": 94,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：花链协议"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "critDmg",
+                "value": 9.6,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "critDmg",
+                "value": 9.6,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "critDmg",
+                "value": 9.6,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：花链协议"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "assaultAtkFlat": 100,
+              "assaultCritDmgPct": 15,
+              "encirclementDmgBonusPct": 12.5
+            },
+            {
+              "level": 2,
+              "assaultAtkFlat": 225,
+              "assaultCritDmgPct": 17.5,
+              "encirclementDmgBonusPct": 14.5
+            },
+            {
+              "level": 3,
+              "assaultAtkFlat": 350,
+              "assaultCritDmgPct": 20,
+              "encirclementDmgBonusPct": 16.5
+            },
+            {
+              "level": 4,
+              "assaultAtkFlat": 475,
+              "assaultCritDmgPct": 22.5,
+              "encirclementDmgBonusPct": 18.5
+            },
+            {
+              "level": 5,
+              "assaultAtkFlat": 600,
+              "assaultCritDmgPct": 25,
+              "encirclementDmgBonusPct": 20.5
+            },
+            {
+              "level": 6,
+              "assaultAtkFlat": 725,
+              "assaultCritDmgPct": 27.5,
+              "encirclementDmgBonusPct": 22.5
+            },
+            {
+              "level": 7,
+              "assaultAtkFlat": 1000,
+              "assaultCritDmgPct": 30,
+              "encirclementDmgBonusPct": 25
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1499/detail?mhy_presentation_style=fullscreen",
+          "https://zzz.nanoka.cc/character/1461"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：花链协议"
+          },
+          "description": {
+            "zhCN": "核心被动：花链协议\n「席德」将初始攻击力最高的[强攻]队友视为[正兵]；\n[正兵]释放[强化特殊技]时，使「席德」获得[强袭]状态，提升「席德」100/225/350/475/600/725/1000点攻击力和15%/17.5%/20%/22.5%/25%/27.5%/30%暴击伤害，「席德」释放[强化特殊技]时，使[正兵]获得[明攻]状态，提升[正兵]100/225/350/475/600/725/1000点攻击力和15%/17.5%/20%/22.5%/25%/27.5%/30%暴击伤害；\n[明攻][强袭]同时存在时，「席德」与[正兵]同时获得[围杀]状态，造成的伤害提升12.5%/14.5%/16.5%/18.5%/20.5%/22.5%/25%；\n[强袭]，[明攻]与[围杀]的增益效果可在角色为当前操作中角色时生效，角色切换为非当前操作角色时，增益效果依然生效，直到角色退场或增益效果维持3秒后，增益效果失效，角色切换为当前操作角色时，重新使增益效果生效；\n进入战场时若存在[正兵]，「席德」立刻获得[强袭]与[围杀]状态，[正兵]立刻获得[明攻]与[围杀]状态；\n[明攻]与[强袭]状态持续40秒，重复获得刷新持续时间；\n[正兵]作为操作中角色消耗能量时或「席德」消耗能量时，每消耗1点能量，可为「席德」回复0.5点[钢能]。"
+          },
+          "effects": [
+            {
+              "id": "seed-core-assault-atk",
+              "type": "fixed",
+              "stat": "atkFlat",
+              "mode": "flat",
+              "value": 100,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "assaultAtkFlat"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "获得[强袭]状态",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "seed-core-assault-crit-dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 15,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "assaultCritDmgPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "获得[强袭]状态",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "seed-core-encirclement-dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 12.5,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "encirclementDmgBonusPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "[明攻]与[强袭]并存进入[围杀]状态",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：奇兵轰临"
+          },
+          "description": {
+            "zhCN": "额外能力：奇兵轰临\n队伍中存在其他[强攻]角色时触发：\n「席德」作为操作中角色造成伤害时，为[正兵]回复2点能量，1秒内最多触发一次；\n「席德」[普通攻击：落华·重戮]，[普通攻击：落华·崩坠]与[终结技：机芯花园·绽放！]造成的伤害提升30%，且无视敌人25%电属性伤害抗性。"
+          },
+          "effects": [
+            {
+              "id": "seed-additional-signature-moves-dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 30,
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_falling_petal_slaughter"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_falling_petal_downfall_first"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_falling_petal_downfall_second"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "chain",
+                    "skillType": "ultimate",
+                    "moveId": "ultimate_clockwork_garden_bloom"
+                  }
+                ]
+              },
+              "condition": "队伍中存在其他强攻角色",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "seed-additional-signature-moves-electric-res-ignore",
+              "type": "fixed",
+              "stat": "electricResIgnore",
+              "mode": "flat",
+              "value": 25,
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_falling_petal_slaughter"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_falling_petal_downfall_first"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_falling_petal_downfall_second"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "seed",
+                    "categoryId": "chain",
+                    "skillType": "ultimate",
+                    "moveId": "ultimate_clockwork_garden_bloom"
+                  }
+                ]
+              },
+              "condition": "队伍中存在其他强攻角色",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "「冻眠期」"
+            },
+            "name": {
+              "zhCN": "影画一：「冻眠期」"
+            },
+            "description": {
+              "zhCN": "影画一：「冻眠期」\n「席德」[钢能]达到100点时，即可发动[普通攻击：落华·崩坠]且总计消耗的[钢能]降低至100点；获得一次快速释放[普通攻击：落华·重戮]机会所需的[钢能]降低至100点；进入战场/发动[终结技]时，额外累积40/20点[钢能]；[普通攻击：落华·崩坠]造成的暴击伤害提升30%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "seed-c1-downfall-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 30,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "seed",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_falling_petal_downfall_first"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "seed",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_falling_petal_downfall_second"
+                    }
+                  ]
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "「汲光法」"
+            },
+            "name": {
+              "zhCN": "影画二：「汲光法」"
+            },
+            "description": {
+              "zhCN": "影画二：「汲光法」\n代理人[围杀]状态的增益效果生效时，该代理人造成的伤害无视20%防御力；发动[强化特殊技：铁萼雨幕]时，在累计消耗60点能量后，可继续消耗能量延长招式，直到松开按键或累计消耗120点能量；[强化特殊技：铁萼雨幕]每消耗5点能量会使本次衔接的[普通攻击：落华·重戮]造成的伤害提升5%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "seed-c2-encirclement-def-ignore",
+                "type": "fixed",
+                "stat": "enemyDefIgnore",
+                "mode": "flat",
+                "value": 20,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[围杀]状态增益生效",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "seed-c2-ex-chained-slaughter-dmg",
+                "type": "stacked",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "valuePerStack": 5,
+                "maxStacks": 24,
+                "defaultStacks": 12,
+                "stackGroup": "seed_c2_rain_energy",
+                "stackLabel": {
+                  "zhCN": "铁萼雨幕耗能档数（每5点1层）"
+                },
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "seed",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_falling_petal_slaughter",
+                      "rowId": "ex_chained_damage"
+                    }
+                  ]
+                },
+                "condition": "由[强化特殊技：铁萼雨幕]衔接发动（默认60点能量=12层，最高120点能量=24层）",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "「芳香调」"
+            },
+            "name": {
+              "zhCN": "影画四：「芳香调」"
+            },
+            "description": {
+              "zhCN": "影画四：「芳香调」\n「席德」[围杀]状态的增益效果生效时，喧响值获取效率提升10%，[终结技]造成的伤害提升20%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "seed-c4-ultimate-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 20,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "skillType",
+                      "skillType": "ultimate"
+                    }
+                  ]
+                },
+                "condition": "[围杀]状态增益生效",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "「有心论」"
+            },
+            "name": {
+              "zhCN": "影画六：「有心论」"
+            },
+            "description": {
+              "zhCN": "影画六：「有心论」\n「席德」的暴击伤害提升50%；\n发动[普通攻击：落华·重戮]时，额外发射3道激光，每道激光造成165%攻击力的伤害，3秒内最多触发一次。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "seed-c6-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 50,
+                "target": {
+                  "kind": "default"
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "「冻眠期」"
+          },
+          "description": {
+            "zhCN": "「席德」[钢能]达到100点时，即可发动[普通攻击：落华·崩坠]且总计消耗的[钢能]降低至100点；获得一次快速释放[普通攻击：落华·重戮]机会所需的[钢能]降低至100点；进入战场/发动[终结技]时，额外累积40/20点[钢能]；[普通攻击：落华·崩坠]造成的暴击伤害提升30%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "「汲光法」"
+          },
+          "description": {
+            "zhCN": "代理人[围杀]状态的增益效果生效时，该代理人造成的伤害无视20%防御力；发动[强化特殊技：铁萼雨幕]时，在累计消耗60点能量后，可继续消耗能量延长招式，直到松开按键或累计消耗120点能量；[强化特殊技：铁萼雨幕]每消耗5点能量会使本次衔接的[普通攻击：落华·重戮]造成的伤害提升5%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "「抽芽说」"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "「芳香调」"
+          },
+          "description": {
+            "zhCN": "「席德」[围杀]状态的增益效果生效时，喧响值获取效率提升10%，[终结技]造成的伤害提升20%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "「绽蕊时」"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "「有心论」"
+          },
+          "description": {
+            "zhCN": "「席德」的暴击伤害提升50%；\n发动[普通攻击：落华·重戮]时，额外发射3道激光，每道激光造成165%攻击力的伤害，3秒内最多触发一次。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "zzz_wiki_1552"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "critRate",
+            "critDmg",
+            "atkPct"
+          ],
+          "5": [
+            "electricDmg",
+            "penRatio",
+            "atkPct"
+          ],
+          "6": [
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "critRate",
+        "critDmg",
+        "atkPct",
+        "penFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "critRate",
+        "critDmg"
+      ],
+      "skillGroups": [
+        {
+          "id": "falling_petal_downfall_combo",
+          "name": {
+            "zhCN": "落华·崩坠一式＋二式"
+          },
+          "events": [
+            {
+              "id": "sg_downfall_first",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_downfall_first",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "sg_downfall_second",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_downfall_second",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "fast_slaughter_downfall_combo",
+          "name": {
+            "zhCN": "快速落华·重戮＋崩坠一式＋二式"
+          },
+          "events": [
+            {
+              "id": "sg_fast_slaughter",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_slaughter",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "sg_fast_downfall_first",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_downfall_first",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "sg_fast_downfall_second",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_downfall_second",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex_rain_chained_slaughter",
+          "name": {
+            "zhCN": "强化特殊技：铁萼雨幕（满60能耗）＋衔接落华·重戮"
+          },
+          "events": [
+            {
+              "id": "sg_ex_rain",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "special",
+                "moveId": "ex_special_iron_calyx_rain",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "sg_ex_chained_slaughter",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_slaughter",
+                "rowId": "ex_chained_damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "basic_wheel_dance_full_slaughter",
+          "name": {
+            "zhCN": "霜蕊轮舞一至四段（物理＋电）＋落华·重戮"
+          },
+          "events": [
+            {
+              "id": "sg_wheel_hit_1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_chrysanthemum_wheel_dance_physical",
+                "rowId": "hit_1"
+              }
+            },
+            {
+              "id": "sg_wheel_hit_2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_chrysanthemum_wheel_dance_physical",
+                "rowId": "hit_2"
+              }
+            },
+            {
+              "id": "sg_wheel_hit_3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_chrysanthemum_wheel_dance_electric",
+                "rowId": "hit_3"
+              }
+            },
+            {
+              "id": "sg_wheel_hit_4",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_chrysanthemum_wheel_dance_electric",
+                "rowId": "hit_4"
+              }
+            },
+            {
+              "id": "sg_wheel_slaughter",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "seed",
+                "categoryId": "basic",
+                "moveId": "basic_falling_petal_slaughter",
+                "rowId": "damage"
+              }
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影双强攻轮切单轮个人输出"
+        },
+        "events": [
+          {
+            "id": "seed_out_basic_wheel_slaughter",
+            "kind": "skillGroup",
+            "skillGroupId": "basic_wheel_dance_full_slaughter",
+            "count": 1,
+            "stunned": false
+          },
+          {
+            "id": "seed_out_ex_rain_slaughter",
+            "kind": "skillGroup",
+            "skillGroupId": "ex_rain_chained_slaughter",
+            "count": 1,
+            "stunned": false
+          },
+          {
+            "id": "seed_stun_chain",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "seed",
+              "categoryId": "chain",
+              "moveId": "chain_hail_storm",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "seed_stun_fast_slaughter_downfall",
+            "kind": "skillGroup",
+            "skillGroupId": "fast_slaughter_downfall_combo",
+            "count": 1,
+            "stunned": true
+          },
+          {
+            "id": "seed_stun_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "seed",
+              "categoryId": "chain",
+              "moveId": "ultimate_clockwork_garden_bloom",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "seed_stun_post_ult_downfall",
+            "kind": "skillGroup",
+            "skillGroupId": "falling_petal_downfall_combo",
+            "count": 1,
+            "stunned": true
+          },
+          {
+            "id": "seed_stun_ex_rain_slaughter",
+            "kind": "skillGroup",
+            "skillGroupId": "ex_rain_chained_slaughter",
+            "count": 1,
+            "stunned": true
+          }
+        ],
+        "selectedEventId": "seed_stun_ultimate",
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 1,
+            "name": {
+              "zhCN": "1影双强攻轮切单轮个人输出"
+            },
+            "events": [
+              {
+                "id": "seed_out_basic_wheel_slaughter",
+                "kind": "skillGroup",
+                "skillGroupId": "basic_wheel_dance_full_slaughter",
+                "count": 1,
+                "stunned": false
+              },
+              {
+                "id": "seed_out_ex_rain_slaughter",
+                "kind": "skillGroup",
+                "skillGroupId": "ex_rain_chained_slaughter",
+                "count": 1,
+                "stunned": false
+              },
+              {
+                "id": "seed_out_downfall",
+                "kind": "skillGroup",
+                "skillGroupId": "falling_petal_downfall_combo",
+                "count": 1,
+                "stunned": false
+              },
+              {
+                "id": "seed_stun_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "seed",
+                  "categoryId": "chain",
+                  "moveId": "chain_hail_storm",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "seed_stun_fast_slaughter_downfall",
+                "kind": "skillGroup",
+                "skillGroupId": "fast_slaughter_downfall_combo",
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "seed_stun_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "seed",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_clockwork_garden_bloom",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "seed_stun_post_ult_downfall",
+                "kind": "skillGroup",
+                "skillGroupId": "falling_petal_downfall_combo",
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "seed_stun_ex_rain_slaughter",
+                "kind": "skillGroup",
+                "skillGroupId": "ex_rain_chained_slaughter",
+                "count": 1,
+                "stunned": true
+              }
+            ],
+            "selectedEventId": "seed_stun_ultimate"
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 6,
+            "name": {
+              "zhCN": "6影双强攻轮切单轮个人输出"
+            },
+            "events": [
+              {
+                "id": "seed_out_basic_wheel_slaughter",
+                "kind": "skillGroup",
+                "skillGroupId": "basic_wheel_dance_full_slaughter",
+                "count": 1,
+                "stunned": false
+              },
+              {
+                "id": "seed_out_ex_rain_slaughter",
+                "kind": "skillGroup",
+                "skillGroupId": "ex_rain_chained_slaughter",
+                "count": 1,
+                "stunned": false
+              },
+              {
+                "id": "seed_out_downfall",
+                "kind": "skillGroup",
+                "skillGroupId": "falling_petal_downfall_combo",
+                "count": 1,
+                "stunned": false
+              },
+              {
+                "id": "seed_out_c6_lasers",
+                "kind": "direct",
+                "count": 6,
+                "stunned": false,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "seed",
+                  "categoryId": "cinema",
+                  "moveId": "cinema_6_heart_theory_laser",
+                  "rowId": "single_laser"
+                }
+              },
+              {
+                "id": "seed_stun_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "seed",
+                  "categoryId": "chain",
+                  "moveId": "chain_hail_storm",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "seed_stun_fast_slaughter_downfall",
+                "kind": "skillGroup",
+                "skillGroupId": "fast_slaughter_downfall_combo",
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "seed_stun_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "seed",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_clockwork_garden_bloom",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "seed_stun_post_ult_downfall",
+                "kind": "skillGroup",
+                "skillGroupId": "falling_petal_downfall_combo",
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "seed_stun_ex_rain_slaughter",
+                "kind": "skillGroup",
+                "skillGroupId": "ex_rain_chained_slaughter",
+                "count": 1,
+                "stunned": true
+              },
+              {
+                "id": "seed_stun_c6_lasers",
+                "kind": "direct",
+                "count": 6,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "seed",
+                  "categoryId": "cinema",
+                  "moveId": "cinema_6_heart_theory_laser",
+                  "rowId": "single_laser"
+                }
+              }
+            ],
+            "selectedEventId": "seed_stun_ultimate"
+          }
+        ]
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1499/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1499&lang=zh-cn&app_sn=zzz_wiki",
+        "https://zzz.nanoka.cc/character/1461"
+      ],
+      "verification": {
+        "officialEntryPageId": 1499,
+        "officialEntryVersion": "1793886074",
+        "officialEntrySha256": "be313e51f074e780cdcc270769e74e5a6b01c430fc4d1974c9bf7d09638fa158",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "0e5bc35cfefaa65f65b531ca5988c00ba9928459b20acc4b4a6ff83d12e996ed",
+        "level60Stats": "Verified against HoYoWiki 1499 and Nanoka 3.4 (1461): HP 7673, ATK 854 (929 at Core F), DEF 612, Impact 93, AP 93, AM 94, CRIT 5%/50% (78.8% CRIT DMG at Core F), ER 120.",
+        "defaultObjective": "User-selected personal damage in one dual-Attack swap cycle (out-of-stun Basic 1-4+Slaughter & 60-energy EX+chained Slaughter [+1 Downfall combo at C1+]; in-stun Chain + 2 Downfall combos + Ultimate + 60-energy EX+chained Slaughter [+6 out-of-stun & 6 in-stun C6 lasers at C6]); excludes second Attack teammate damage and presets no default teammates.",
+        "unsupportedMechanics": "Steel Charge accumulation/consumption timeline, 1:0.5 energy-to-Steel-Charge conversion, Additional Ability +2 energy/s to Vanguard teammate, 3s off-field buff pause window, C2 extended EX barrage extra ticks beyond 60 energy, C4 +10% Decibel gain efficiency, and C6 automatic 3s laser cooldown scheduling.",
+        "acquiredAt": "2026-12-17"
+      }
+    },
+    {
+      "id": "zhu_yuan",
+      "name": {
+        "zhCN": "朱鸢"
+      },
+      "rarity": "S",
+      "attribute": "ether",
+      "damageElement": "ether",
+      "specialty": "attack",
+      "attackTypes": [
+        "pierce"
+      ],
+      "faction": "刑侦特勤组",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/zhu_yuan.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/07/06/15559334/1c64debafd7d934f8361b36026426940_897366969958613262.png"
+      },
+      "level60": {
+        "hpBase": 7482,
+        "atkBase": 844,
+        "defBase": 600,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 90,
+        "anomalyProficiency": 92,
+        "anomalyMastery": 93,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：特种弹药"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "critDmg",
+                "value": 9.6,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "critDmg",
+                "value": 9.6,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "critDmg",
+                "value": 9.6,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：特种弹药"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "enhancedShotshellDmgBonusPct": 20,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 20
+            },
+            {
+              "level": 2,
+              "enhancedShotshellDmgBonusPct": 23.3,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 23.3
+            },
+            {
+              "level": 3,
+              "enhancedShotshellDmgBonusPct": 26.6,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 26.6
+            },
+            {
+              "level": 4,
+              "enhancedShotshellDmgBonusPct": 30,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 30
+            },
+            {
+              "level": 5,
+              "enhancedShotshellDmgBonusPct": 33.3,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 33.3
+            },
+            {
+              "level": 6,
+              "enhancedShotshellDmgBonusPct": 36.6,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 36.6
+            },
+            {
+              "level": 7,
+              "enhancedShotshellDmgBonusPct": 40,
+              "enhancedShotshellStunnedExtraDmgBonusPct": 40
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/634/detail?mhy_presentation_style=fullscreen",
+          "https://zzz.nanoka.cc/character/1241"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：特种弹药"
+          },
+          "description": {
+            "zhCN": "核心被动：特种弹药\n朱鸢在[压制模式]下，消耗[强化霰弹]进行攻击时，招式造成的伤害提升20%/23.3%/26.6%/30%/33.3%/36.6%/40%，攻击处于失衡状态下的敌人时，该增益效果额外提升20%/23.3%/26.6%/30%/33.3%/36.6%/40%；进入战场时，朱鸢立刻获得6枚[强化霰弹]。"
+          },
+          "effects": [
+            {
+              "id": "zhu-yuan-core-enhanced-shotshell-dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 20,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "enhancedShotshellDmgBonusPct"
+              },
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "zhu_yuan",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_please_do_not_resist_enhanced"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "zhu_yuan",
+                    "categoryId": "dodge",
+                    "skillType": "dodge",
+                    "moveId": "dodge_firepower_offensive_enhanced"
+                  }
+                ]
+              },
+              "condition": "[压制模式]下消耗[强化霰弹]攻击"
+            },
+            {
+              "id": "zhu-yuan-core-enhanced-shotshell-stunned-dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 20,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "enhancedShotshellStunnedExtraDmgBonusPct"
+              },
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "zhu_yuan",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_please_do_not_resist_enhanced"
+                  },
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "zhu_yuan",
+                    "categoryId": "dodge",
+                    "skillType": "dodge",
+                    "moveId": "dodge_firepower_offensive_enhanced"
+                  }
+                ]
+              },
+              "requirement": {
+                "eventStunned": true
+              },
+              "condition": "[压制模式]下消耗[强化霰弹]攻击失衡敌人"
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：武装协同"
+          },
+          "description": {
+            "zhCN": "额外能力：武装协同\n队伍中存在[支援]角色或与自身阵营相同的角色时触发：\n朱鸢发动[强化特殊技]、[连携技]或[终结技]时，自身暴击率提升30%，持续10秒。"
+          },
+          "effects": [
+            {
+              "id": "zhu-yuan-additional-armed-coordination-crit-rate",
+              "type": "fixed",
+              "stat": "critRate",
+              "mode": "flat",
+              "value": 30,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "队伍存在支援或同阵营角色，发动强化特殊技、连携技或终结技",
+              "durationSeconds": 10,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "以太余烬"
+            },
+            "name": {
+              "zhCN": "影画二：以太余烬"
+            },
+            "description": {
+              "zhCN": "影画二：以太余烬\n[压制模式]下，朱鸢的抗打断等级提升，受到伤害降低10%；消耗[强化霰弹]攻击命中敌人时，[普通攻击：请勿抵抗]与[冲刺攻击：火力压制]造成的以太伤害提升10%，最多叠加5层，持续5秒，每次开火最多获得一层效果，重复触发时刷新持续时间。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "zhu-yuan-c2-ether-ember-dmg",
+                "type": "stacked",
+                "stat": "etherDmg",
+                "mode": "flat",
+                "valuePerStack": 10,
+                "maxStacks": 5,
+                "defaultStacks": 5,
+                "stackGroup": "zhu_yuan_c2_ether_ember",
+                "stackLabel": {
+                  "zhCN": "以太余烬层数（每次开火叠1层）"
+                },
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "zhu_yuan",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_please_do_not_resist_enhanced"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "zhu_yuan",
+                      "categoryId": "dodge",
+                      "skillType": "dodge",
+                      "moveId": "dodge_firepower_offensive_enhanced"
+                    }
+                  ]
+                },
+                "condition": "消耗[强化霰弹]开火命中敌人",
+                "durationSeconds": 5,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "以太侵彻"
+            },
+            "name": {
+              "zhCN": "影画四：以太侵彻"
+            },
+            "description": {
+              "zhCN": "影画四：以太侵彻\n朱鸢消耗[强化霰弹]攻击命中敌人时，[普通攻击：请勿抵抗]与[冲刺攻击：火力压制]无视目标25%以太伤害抗性。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "zhu-yuan-c4-ether-res-ignore",
+                "type": "fixed",
+                "stat": "etherResIgnore",
+                "mode": "flat",
+                "value": 25,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "zhu_yuan",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_please_do_not_resist_enhanced"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "zhu_yuan",
+                      "categoryId": "dodge",
+                      "skillType": "dodge",
+                      "moveId": "dodge_firepower_offensive_enhanced"
+                    }
+                  ]
+                },
+                "condition": "消耗[强化霰弹]攻击命中敌人",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "快速装填"
+          },
+          "description": {
+            "zhCN": "朱鸢发动[连携技]/[终结技]时，将获得[快速装填]效果；当朱鸢拥有[快速装填]效果时，耗尽所有[强化霰弹]后，将消耗[快速装填]效果，立刻获得6/9枚[强化霰弹]。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "以太余烬"
+          },
+          "description": {
+            "zhCN": "[压制模式]下，朱鸢的抗打断等级提升，受到伤害降低10%；消耗[强化霰弹]攻击命中敌人时，[普通攻击：请勿抵抗]与[冲刺攻击：火力压制]造成的以太伤害提升10%，最多叠加5层，持续5秒，每次开火最多获得一层效果，重复触发时刷新持续时间。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "治安官特训"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "以太侵彻"
+          },
+          "description": {
+            "zhCN": "朱鸢消耗[强化霰弹]攻击命中敌人时，[普通攻击：请勿抵抗]与[冲刺攻击：火力压制]无视目标25%以太伤害抗性。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "特勤经验"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "扩容能源包-叁型"
+          },
+          "description": {
+            "zhCN": "朱鸢累计消耗12枚[强化霰弹]时，将获得[以太余温]效果，并使下次发动的[强化特殊技]能量消耗降低30点；发动[强化特殊技]时，将消耗[以太余温]效果，额外发射总计4枚以太鹿弹，每枚额外发射的以太鹿弹将造成朱鸢220%攻击力的伤害。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "zzz_wiki_2029",
+          "zzz_wiki_1552",
+          "chaotic_metal"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "critDmg",
+            "atkPct",
+            "critRate"
+          ],
+          "5": [
+            "etherDmg",
+            "penRatio",
+            "atkPct"
+          ],
+          "6": [
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "critDmg",
+        "critRate",
+        "atkPct",
+        "penFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "critRate",
+        "critDmg"
+      ],
+      "skillGroups": [
+        {
+          "id": "suppression_enhanced_full_string",
+          "name": {
+            "zhCN": "压制模式：强化霰弹一至三段（耗5弹）"
+          },
+          "events": [
+            {
+              "id": "sg_zy_enh_hit_1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_enhanced",
+                "rowId": "hit_1"
+              }
+            },
+            {
+              "id": "sg_zy_enh_hit_2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_enhanced",
+                "rowId": "hit_2"
+              }
+            },
+            {
+              "id": "sg_zy_enh_hit_3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_enhanced",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "suppression_dash_enhanced_third",
+          "name": {
+            "zhCN": "压制模式：强化冲刺攻击＋强化霰弹三段（耗4弹）"
+          },
+          "events": [
+            {
+              "id": "sg_zy_enh_dash",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "dodge",
+                "moveId": "dodge_firepower_offensive_enhanced",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "sg_zy_enh_dash_hit_3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_enhanced",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "suppression_physical_full_string",
+          "name": {
+            "zhCN": "压制模式：普通弹一至三段（物理无耗弹）"
+          },
+          "events": [
+            {
+              "id": "sg_zy_phys_hit_1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_physical",
+                "rowId": "hit_1"
+              }
+            },
+            {
+              "id": "sg_zy_phys_hit_2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_physical",
+                "rowId": "hit_2"
+              }
+            },
+            {
+              "id": "sg_zy_phys_hit_3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_please_do_not_resist_physical",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        },
+        {
+          "id": "assault_basic_full_string",
+          "name": {
+            "zhCN": "突击模式：不许动一至五段（物理＋以太，获1弹）"
+          },
+          "events": [
+            {
+              "id": "sg_zy_assault_1",
+              "kind": "direct",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_dont_move_physical",
+                "rowId": "hit_1"
+              }
+            },
+            {
+              "id": "sg_zy_assault_2",
+              "kind": "direct",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_dont_move_ether",
+                "rowId": "hit_1"
+              }
+            },
+            {
+              "id": "sg_zy_assault_3",
+              "kind": "direct",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_dont_move_physical",
+                "rowId": "hit_2"
+              }
+            },
+            {
+              "id": "sg_zy_assault_4",
+              "kind": "direct",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_dont_move_ether",
+                "rowId": "hit_2"
+              }
+            },
+            {
+              "id": "sg_zy_assault_5",
+              "kind": "direct",
+              "count": 1,
+              "stunned": false,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "zhu_yuan",
+                "categoryId": "basic",
+                "moveId": "basic_dont_move_ether",
+                "rowId": "hit_3"
+              }
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡满弹爆发"
+        },
+        "events": [
+          {
+            "id": "zhu_yuan_stun_quick_assist",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "zhu_yuan",
+              "categoryId": "assist",
+              "moveId": "assist_quick_covering_shot",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "zhu_yuan_stun_chain",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "zhu_yuan",
+              "categoryId": "chain",
+              "moveId": "chain_eradication_mode",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "zhu_yuan_stun_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "zhu_yuan",
+              "categoryId": "chain",
+              "moveId": "ultimate_eradication_mode_max",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "zhu_yuan_stun_ex_barrage",
+            "kind": "direct",
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "zhu_yuan",
+              "categoryId": "special",
+              "moveId": "ex_special_full_barrage",
+              "rowId": "damage"
+            }
+          },
+          {
+            "id": "zhu_yuan_stun_suppression_string",
+            "kind": "skillGroup",
+            "skillGroupId": "suppression_enhanced_full_string",
+            "count": 2,
+            "stunned": true
+          },
+          {
+            "id": "zhu_yuan_stun_suppression_dash_third",
+            "kind": "skillGroup",
+            "skillGroupId": "suppression_dash_enhanced_third",
+            "count": 2,
+            "stunned": true
+          }
+        ],
+        "selectedEventId": "zhu_yuan_stun_ultimate",
+        "variants": [
+          {
+            "mode": "custom",
+            "cinemaLevel": 1,
+            "name": {
+              "zhCN": "1影单次失衡快速装填爆发"
+            },
+            "events": [
+              {
+                "id": "zhu_yuan_stun_quick_assist",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "assist",
+                  "moveId": "assist_quick_covering_shot",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "chain",
+                  "moveId": "chain_eradication_mode",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_eradication_mode_max",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_ex_barrage",
+                "kind": "direct",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "special",
+                  "moveId": "ex_special_full_barrage",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_suppression_string",
+                "kind": "skillGroup",
+                "skillGroupId": "suppression_enhanced_full_string",
+                "count": 3,
+                "stunned": true
+              },
+              {
+                "id": "zhu_yuan_stun_suppression_dash_third",
+                "kind": "skillGroup",
+                "skillGroupId": "suppression_dash_enhanced_third",
+                "count": 3,
+                "stunned": true
+              }
+            ],
+            "selectedEventId": "zhu_yuan_stun_ultimate"
+          },
+          {
+            "mode": "custom",
+            "cinemaLevel": 6,
+            "name": {
+              "zhCN": "6影单次失衡余温鹿弹爆发"
+            },
+            "events": [
+              {
+                "id": "zhu_yuan_stun_quick_assist",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "assist",
+                  "moveId": "assist_quick_covering_shot",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_chain",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "chain",
+                  "moveId": "chain_eradication_mode",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_ultimate",
+                "kind": "direct",
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_eradication_mode_max",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_ex_barrage",
+                "kind": "direct",
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "special",
+                  "moveId": "ex_special_full_barrage",
+                  "rowId": "damage"
+                }
+              },
+              {
+                "id": "zhu_yuan_stun_suppression_string",
+                "kind": "skillGroup",
+                "skillGroupId": "suppression_enhanced_full_string",
+                "count": 3,
+                "stunned": true
+              },
+              {
+                "id": "zhu_yuan_stun_suppression_dash_third",
+                "kind": "skillGroup",
+                "skillGroupId": "suppression_dash_enhanced_third",
+                "count": 3,
+                "stunned": true
+              },
+              {
+                "id": "zhu_yuan_stun_c6_buckshots",
+                "kind": "direct",
+                "count": 8,
+                "stunned": true,
+                "critMode": "expected",
+                "skillRef": {
+                  "agentSkillId": "zhu_yuan",
+                  "categoryId": "cinema",
+                  "moveId": "cinema_6_ether_afterglow_buckshot",
+                  "rowId": "single_buckshot"
+                }
+              }
+            ],
+            "selectedEventId": "zhu_yuan_stun_ultimate"
+          }
+        ]
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/634/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=634&lang=zh-cn&app_sn=zzz_wiki",
+        "https://zzz.nanoka.cc/character/1241"
+      ],
+      "verification": {
+        "officialEntryPageId": 634,
+        "officialEntryVersion": "1792245766",
+        "officialEntrySha256": "13f0edce49376af60384a7b2377901f6024bdeea896696a6ddcf5d4d7d1b2f23",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "f03ccc54dfd8e14b0d67e771ee6a18b8c5859baff7b475a6798f5506b0fca630",
+        "level60Stats": "Verified against HoYoWiki 634 and Nanoka 3.4 (1241): HP 7482, ATK 844 (919 at Core F), DEF 600, Impact 90, AP 92, AM 93, CRIT 5%/50% (78.8% CRIT DMG at Core F), ER 120.",
+        "defaultObjective": "User-selected single-stun personal burst entering stun with 9 Enhanced Shotshells, 120 Energy, and 3000 Decibels: Quick Assist x1, Chain x1, Ultimate x1, EX Special x2, plus 18 Enhanced Shotshells at C0 (2x 5-shell string + 2x 4-shell dash-3rd), 27 Enhanced Shotshells at C1-C5 via Quick Reload (+9 instant shells), and +8 C6 Ether Afterglow extra buckshots (2 triggers from 27>=24 shells) at C6; presets no default teammates.",
+        "unsupportedMechanics": "Enhanced Shotshell dynamic gain/spend state machine, C1 Quick Reload zero-ammo trigger timing, C2 interruption resistance and 10% damage taken reduction, C6 12-shell counter and -30 EX Special energy cost reduction, Riot Suppressor Mark VI automatic per-shot 8-charge depletion timeline (represented via explicit coverage), and Assist Follow-up unsplit early martial-arts sub-hit.",
+        "acquiredAt": "2026-12-17"
+      }
     }
   ]
 }

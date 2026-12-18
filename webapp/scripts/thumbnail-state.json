@@ -224,6 +224,10 @@
       "sourceHash": "aa208f95ad03edbf0e434a50fc80a2edbb74f7bb4e3e743edeb58ab4817b9d39",
       "thumbnailUrl": "/assets/thumbs/agents/zhao.973db3746b71d2cf.webp"
     },
+    "/assets/agents/zhu_yuan.png": {
+      "sourceHash": "18a90ba1cda28214879a35903d4d0b9aaf0c48965ef73313347eb962a44ad3d3",
+      "thumbnailUrl": "/assets/thumbs/agents/zhu_yuan.93849030a26d82ca.webp"
+    },
     "/assets/w-engines/cloudcleave_radiance.webp": {
       "sourceHash": "1234ed0b4421966d5ad01b6fe296182e719370919bf81c7f599d98457f00997e",
       "thumbnailUrl": "/assets/thumbs/w-engines/cloudcleave_radiance.4be39c944addbda7.webp"
