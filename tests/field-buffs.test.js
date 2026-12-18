@@ -196,7 +196,7 @@ for (const id of Object.values(FIELD_BUFF_IDS)) {
 const allFieldBuffs = catalog.combatBuffs.filter(buff => buff.sourceType === "field")
 assert.equal(allFieldBuffs.length, 78, "Field Buff catalog should keep all maintained entries")
 const visibleFieldBuffs = buildMeta(catalog).fieldCombatBuffs
-assert.equal(visibleFieldBuffs.length, 66, "Visible Field Buffs should expose 3.4 phase 1 Critical Assault & Defense Battle and hide upcoming 3.4 phases")
+assert.equal(visibleFieldBuffs.length, 69, "Visible Field Buffs should expose through 3.4 phase 2 Critical Assault and hide upcoming 3.4 phases")
 assert.deepEqual(
     allFieldBuffs
         .filter(buff => buff.period?.modeId === "defense_v5" && buff.period?.gameVersion === "3.1" && buff.period?.phaseNo === 3)
@@ -2116,10 +2116,12 @@ const DEFENSE_3_4_PHASE_1_IDS = {
     liaohuo: "field.defense_v5.v3_4.p1.liaohuo_lianhuan",
     gangfeng: "field.defense_v5.v3_4.p1.gangfeng_pozhen",
 }
+const CRITICAL_ASSAULT_3_4_PHASE_2_IDS = {
+    gongbian: "field.critical_assault.v3_4.p2.gongbian",
+    xuyan: "field.critical_assault.v3_4.p2.xuyan",
+    niyong: "field.critical_assault.v3_4.p2.niyong",
+}
 const HIDDEN_3_4_FIELD_BUFF_IDS = [
-    "field.critical_assault.v3_4.p2.gongbian",
-    "field.critical_assault.v3_4.p2.xuyan",
-    "field.critical_assault.v3_4.p2.niyong",
     "field.defense_v5.v3_4.p2.jiyan_jinyu",
     "field.defense_v5.v3_4.p2.leiji_bengxu",
     "field.defense_v5.v3_4.p2.jimie_shengxi",
@@ -2131,10 +2133,14 @@ const HIDDEN_3_4_FIELD_BUFF_IDS = [
     "field.defense_v5.v3_4.p3.lingfeng_zhengao",
 ]
 const visibleFieldBuffIdSet = new Set(visibleFieldBuffs.map(buff => buff.id))
-for (const id of [...Object.values(CRITICAL_ASSAULT_3_4_PHASE_1_IDS), ...Object.values(DEFENSE_3_4_PHASE_1_IDS)]) {
+for (const id of [
+    ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_1_IDS),
+    ...Object.values(DEFENSE_3_4_PHASE_1_IDS),
+    ...Object.values(CRITICAL_ASSAULT_3_4_PHASE_2_IDS),
+]) {
     const buff = allFieldBuffs.find(item => item.id === id)
     assert.ok(buff, `${id} should exist in catalog`)
-    assert.notEqual(buff.hidden, true, `${id} should be visible for current 3.4 phase 1`)
+    assert.notEqual(buff.hidden, true, `${id} should be visible for released 3.4 phases`)
     assert.equal(visibleFieldBuffIdSet.has(id), true, `${id} should be exposed in buildMeta`)
     const validation = validateMaintenanceItem("field-buffs", buff, {
         items: catalog.combatBuffs,
@@ -2245,9 +2251,59 @@ const chimieDisorder = calculateAnomaly(CRITICAL_ASSAULT_3_4_PHASE_1_IDS.chimie,
 })
 approx(chimieDisorder.damage.multipliers.disorderDamage, 1, "炽灭 should not boost Disorder DMG")
 
-// 3.4 p2 逆涌 (hidden): 2/3 Anomaly agents -> 10%/20% ATK formula
+// 3.4 p2 攻砭 (visible, updated to 25% Fire / 25% Sharp): Armorer Fire +25%, Sharp +25%; hit Stun DMG Multiplier +15%
+const gongbianArmorer = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "F",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: [CRITICAL_ASSAULT_3_4_PHASE_2_IDS.gongbian], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "gongbian-sharp",
+        events: [{
+            id: "gongbian-sharp",
+            kind: "sharp",
+            damageElement: "fire",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+            count: 1,
+            stunned: true,
+        }],
+        target: { defense: 952.8, levelCoefficient: 794, stunMultiplier: 1.5 },
+    },
+})
+approx(
+    gongbianArmorer.inCombat.panel.fireDmg - gongbianArmorer.outOfCombat.panel.fireDmg,
+    0.25,
+    "攻砭 should grant Armorer agents 25% Fire DMG",
+)
+approx(gongbianArmorer.damage.events[0].multipliers.sharpDmg, 1.25, "攻砭 should grant Armorer agents 25% Sharp DMG")
+approx(gongbianArmorer.damage.events[0].multipliers.stun, 1.65, "攻砭 should grant 15% Stun DMG Multiplier bonus")
+const gongbianNonArmorer = calculateAttackBasic(CRITICAL_ASSAULT_3_4_PHASE_2_IDS.gongbian, {}, "fire")
+approx(
+    gongbianNonArmorer.inCombat.panel.fireDmg - gongbianNonArmorer.outOfCombat.panel.fireDmg,
+    0,
+    "攻砭 Fire DMG should exclude non-Armorer agents",
+)
+approx(gongbianNonArmorer.damage.multipliers.stun, 1.65, "攻砭 Stun DMG Multiplier should apply to the team")
+
+// 3.4 p2 墟湮 (visible): Ultimate DMG +30%, CRIT DMG +40%
+const xuyanAttack = calculateAttackBasic(CRITICAL_ASSAULT_3_4_PHASE_2_IDS.xuyan)
+approx(
+    xuyanAttack.inCombat.panel.dmgBonus - xuyanAttack.outOfCombat.panel.dmgBonus,
+    0.3,
+    "墟湮 should grant 30% DMG bonus",
+)
+approx(
+    xuyanAttack.inCombat.panel.critDmg - xuyanAttack.outOfCombat.panel.critDmg,
+    0.4,
+    "墟湮 should grant 40% CRIT DMG",
+)
+
+// 3.4 p2 逆涌 (visible): 2/3 Anomaly agents -> 10%/20% ATK formula
 for (const [count, expectedPct] of [[1, 0], [2, 0.1], [3, 0.2]]) {
-    const niyongRes = calculateAttackBasic("field.critical_assault.v3_4.p2.niyong", {
+    const niyongRes = calculateAttackBasic(CRITICAL_ASSAULT_3_4_PHASE_2_IDS.niyong, {
         effects: { field_critical_assault_v3_4_p2_niyong_atk_pct: { sourceValue: count } },
     })
     approx(
@@ -2256,6 +2312,35 @@ for (const [count, expectedPct] of [[1, 0], [2, 0.1], [3, 0.2]]) {
         `逆涌 with ${count} Anomaly agents should grant ${expectedPct * 100}% ATK`,
     )
 }
+
+// 3.4 p3 尖峰 (hidden, synced with Nanoka 3.5.2): Defense teammate DEF +15%, Fire RES ignore 10%; Armorer Sharp DMG +15%
+const jianfengArmorer = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "F",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["field.critical_assault.v3_4.p3.jianfeng"], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "jianfeng-sharp",
+        events: [{
+            id: "jianfeng-sharp",
+            kind: "sharp",
+            damageElement: "fire",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+            count: 1,
+        }],
+        target: { defense: 952.8, levelCoefficient: 794, resistanceByElement: { fire: 20 } },
+    },
+})
+approx(
+    jianfengArmorer.inCombat.panel.def - jianfengArmorer.outOfCombat.panel.def,
+    jianfengArmorer.outOfCombat.panel.def * 0.15,
+    "尖峰 should grant 15% out-of-combat DEF",
+)
+approx(jianfengArmorer.damage.events[0].multipliers.sharpDmg, 1.15, "尖峰 should grant Armorer agents 15% Sharp DMG")
+approx(jianfengArmorer.damage.events[0].targetBreakdown.resIgnore, 0.1, "尖峰 should ignore 10% Fire RES")
 
 // 3.4 Defense p1 熔锋焚胄: DEF +15%, Sharp DMG +20%, Armorer Fire RES Ignore 20%
 const rongfengArmorer = calculateInCombatPanel(catalog, {

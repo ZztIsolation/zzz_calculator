@@ -14,7 +14,7 @@ import {
     ScanTelemetryValidationError,
     validateScanTelemetryEvent,
 } from "./scanTelemetry.js"
-import { buildMeta, calculateInCombatPanel, calculateOutOfCombatPanel, isTurbulenceSettlement, loadCatalog } from "./calculator.js"
+import { buildMeta, calculateInCombatPanel, calculateOutOfCombatPanel, isTurbulenceSettlement, loadCatalog, toWireCatalog } from "./calculator.js"
 import { createEnkaProxy, EnkaProxyError } from "./enkaProxy.js"
 import { loadEnkaMappingSnapshot } from "./enkaMapping.js"
 import { parseEnkaShowcase } from "../core/enka-import/parse-enka.js"
@@ -436,7 +436,7 @@ function sendJson(res, statusCode, payload) {
 }
 
 function serializeCatalog(value) {
-    const text = JSON.stringify(value)
+    const text = JSON.stringify(toWireCatalog(value))
     return { text, etag: `"${createHash("sha256").update(text).digest("hex")}"` }
 }
 

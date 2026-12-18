@@ -7,7 +7,7 @@ import path from "node:path"
 import { finished } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
 
-import { loadCalculatorContext } from "../backend/calculator.js"
+import { loadCalculatorContext, toWireCatalog } from "../backend/calculator.js"
 import { compareReleaseVersions, validateCaptureManifest } from "./validate-capture-manifest.js"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -560,7 +560,7 @@ async function runBuildPagesCli() {
     }
 
     const catalog = await loadCalculatorContext(rootDir)
-    await writeJson(path.join(outDir, "static", "catalog.json"), catalog)
+    await writeJson(path.join(outDir, "static", "catalog.json"), toWireCatalog(catalog))
     await writeJson(path.join(outDir, "static", "app-config.json"), {
         maintenanceEnabled,
         scanTelemetryEnabled: false,

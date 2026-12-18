@@ -2613,25 +2613,33 @@ describe("BuffPickerModal", () => {
     expect(visibleRows.some(text => text.includes("湮亡"))).toBe(false)
   })
 
-  it("defaults the real catalog to Defense Battle 3.4 phase 1 and hides future 3.4 phases", async () => {
+  it("defaults the real catalog to Critical Assault 3.4 phase 2 and hides future 3.4 phases", async () => {
     const wrapper = mountModal({ scope: "environment", buffs: combatBuffCatalog.fieldBuffs })
     await openFieldTab(wrapper)
     const selects = envFilterSelects(wrapper)
     expect((selects[0].element as HTMLSelectElement).value).toBe("3.4")
-    expect((selects[1].element as HTMLSelectElement).value).toBe("defense_v5|3.4|1")
+    expect((selects[1].element as HTMLSelectElement).value).toBe("critical_assault|3.4|2")
     const versionValues = selects[0].findAll("option").map(option => (option.element as HTMLOptionElement).value)
     expect(versionValues[0]).toBe("3.4")
     const periodValues = selects[1].findAll("option").map(option => (option.element as HTMLOptionElement).value)
-    expect(periodValues).toEqual(["defense_v5|3.4|1", "critical_assault|3.4|1"])
+    expect(periodValues).toEqual(["critical_assault|3.4|2", "defense_v5|3.4|1", "critical_assault|3.4|1"])
     const cardsText = () => wrapper.findAll('[data-testid="env-candidate-pane"] .env-option-card').map(row => row.text())
     const rows = cardsText()
     expect(rows).toHaveLength(3)
-    for (const [index, name] of ["熔锋焚胄", "燎火连环", "罡风破阵"].entries()) {
+    for (const [index, name] of ["攻砭", "墟湮", "逆涌"].entries()) {
       expect(rows[index]).toContain(name)
     }
+    expect(rows[0]).toContain("25%")
     const allText = rows.join(" ")
-    for (const hiddenName of ["攻砭", "极炎烬狱", "尖峰", "长驱直入"]) {
+    for (const hiddenName of ["极炎烬狱", "尖峰", "长驱直入"]) {
       expect(allText).not.toContain(hiddenName)
+    }
+    await selects[1].setValue("defense_v5|3.4|1")
+    await nextTick()
+    const defense34Rows = cardsText()
+    expect(defense34Rows).toHaveLength(3)
+    for (const [index, name] of ["熔锋焚胄", "燎火连环", "罡风破阵"].entries()) {
+      expect(defense34Rows[index]).toContain(name)
     }
     await selects[1].setValue("critical_assault|3.4|1")
     await nextTick()

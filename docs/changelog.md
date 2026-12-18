@@ -1,6 +1,6 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`55e0cb2`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`dc28a33`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
@@ -30,6 +30,34 @@
   - **测试与文档**：新增 [tests/seed-damage.test.js](../tests/seed-damage.test.js)、[tests/zhu-yuan-damage.test.js](../tests/zhu-yuan-damage.test.js)、两套 16 级来源 fixture 及浏览器端到端回归 [webapp/e2e/seed-zhu-yuan.e2e.ts](../webapp/e2e/seed-zhu-yuan.e2e.ts)，接入 `package.json` 与 `scripts/ci-test-groups.js`，同步更新 `tests/skill-targets.test.js`、`tests/attack-w-engines.test.js`、[docs/characters/seed.md](characters/seed.md)、[docs/characters/zhu_yuan.md](characters/zhu_yuan.md)、角色索引与来源快照索引。
 - 关键边界：席德 `[钢能]` 与能量 `1:0.5` 转化、2 影超 60 能耗延长弹幕段数、6 影 3 秒自动冷却，以及朱鸢 `[强化霰弹]` 动态收支、1 影耗尽触发时序、6 影 12 弹计数与 -30 能耗、「防暴者Ⅵ型」8 次充能自动逐击扣减均不做自动时间线模拟；席德 6 影额外激光的电属性、触发次数及两角色 6 影额外攻击归入 `cinema` 大类、朱鸢 1–6 影 27 弹约 14 秒窗口（需延长失衡队友或手动连携前压）与「防暴者Ⅵ型」对三段连射的充能扣减粒度均在角色专题中明确区分录像事实与快照假设；朱鸢 `支援突击：自卫还击` 因双源无物理/以太子段分拆倍率按单条以太招式录入。
 - 验证：整合至基于最新 `main` 的强攻角色合入分支并适配 PR #159 局外取整规则后复跑回归。
+
+## 2026-12-18 — 正式开放三位 S 级命破代理人（星徽·比利、伊德海莉、般岳）
+
+- 问题：在 3.4 第二期危局强袭战更新中暂设 `hidden: true` 的三位 S 级命破代理人（星徽·比利、伊德海莉、般岳）已完成本地实机验证，确认正式向终端用户开放。
+- 变化：
+  - **开放主控与队友目录（[data/agents.json](../data/agents.json)、[data/combat_buffs.json](../data/combat_buffs.json)）**：将 `starlight_billy`（星徽·比利）、`yidhari`（伊德海莉）、`banyue`（般岳）主控条目的 `hidden` 设为 `false`（可见主控 `23 → 26`，安比与浅羽悠真保持隐藏），并移除 `yidhari` 与 `banyue` 队友分组的 `hidden: true`（可见队友分组 `35 → 37`）；同步保留 `/discs` 隐藏角色下拉过滤逻辑。
+  - **同步测试与文档（[tests/starlight-billy-damage.test.js](../tests/starlight-billy-damage.test.js)、[tests/yidhari-damage.test.js](../tests/yidhari-damage.test.js)、[tests/banyue-damage.test.js](../tests/banyue-damage.test.js)、[tests/formula.test.js](../tests/formula.test.js)、[docs/characters/README.md](characters/README.md)、三篇角色文档、[README.zh-CN.md](../README.zh-CN.md)、[README.md](../README.md)）**：还原可见性与队友属性/特性计数断言，更新角色可见状态与发布摘要。
+- 关键边界：三位角色的技能表、专武关联、头像缩略图、默认计算轴与 Enka 游戏 ID 映射（`1531 / 1051 / 1471`）保持不变，站点默认角色仍为 `sunbringer`；未建模细节仍见各自角色文档。
+- 验证：在独立发布工作树运行完整 `npm test`、`npm run test:webapp`、`npm run build:webapp`、`npm run build:server` 与部署配置校验，再走 PR 合入 `main` 与 `Promote deploy`。
+
+## 2026-12-18 — 瘦身 `/api/catalog` 与静态目录导出，剔除前端可重建的派生副本
+
+- 问题：生产部署候选 `c48e4b2` 在生产主机沙盒校验阶段返回 `execStatus=57`（`EXIT_SERVER_ENDPOINT_FAILURE`），排查确认 [server.js](../backend/server.js) 直接对完整内存上下文调用 `JSON.stringify(catalog)`，将前端 `normalizeCatalog()` 每次加载都会原位重新派生的 9 个 `display*` 重复集合（合计约 1.76 MB）及 10 个空 `*Map` 占位字段一并序列化输出，导致 `/api/catalog` 体积升至 `4,213,085` 字节，超出主机校验器 `4 MiB`（`4,194,304` 字节）单次响应上限（生产服务未切换、保持旧版 `5fc6353` 健康运行）。
+- 变化：
+  - **统一瘦身目录传输载荷（[core/calculator-core.js](../core/calculator-core.js)、[backend/calculator.js](../backend/calculator.js)、[backend/server.js](../backend/server.js)、[scripts/build-pages.js](../scripts/build-pages.js)）**：新增共享 `toWireCatalog(catalog)` 仅剔除 `display*` 派生重复数组与 `Map` 实例，保留 `defaultAgentId` 及全部主数据集合（`agents`、`agentSkills`、`wEngines`、`driveDiscSets`、`combatBuffs`、`teammateCombatBuffGroups`、`bosses`、`statRules`、`examples`、`gameIdMapping` 等）；`/api/catalog` 与 `static/catalog.json` 统一经由 `toWireCatalog()` 序列化，响应体积由 `4,213,085` 字节降至约 `2.45 MB`（-42%）。
+  - **补齐往返等价与体积上限回归（[tests/catalog-api.test.js](../tests/catalog-api.test.js)）**：校验 `/api/catalog` 不含 `display*` / `*Map` 字段、体积严格低于 `4 MiB` 生产校验上限，且经 `normalizeCatalog()` 还原后的全量对象、派生集合、查找 Map 及 `buildMeta()` 结果与内存全量目录完全一致。
+- 关键边界：所有前端与测试均通过 `catalog-loader.js` 的 `normalizeCatalog()` 自动重建 `display*` 集合与查找 Map，无业务行为变化；外部直读 `/api/catalog` 主字段（`agents`、`driveDiscSets`、`combatBuffs`、`bosses` 等）的脚本与生产门禁均保持兼容。
+- 验证：本地运行 `test:catalog-loader`（含 `catalog-api.test.js`）、`test:server-production`、`test:maintenance-api`、`test:repository-integrity`、`npm run test:webapp`、`npm run build:webapp`、`npm run build:server` 与 `validate-deployment-config.js`。
+
+## 2026-12-18 — 解禁并校准 3.4 第二期危局强袭战场地 Buff 与 Boss 敌情（同步第三期「尖峰」预录值）
+
+- 问题：3.4 第二期危局强袭战（第 52 期，`2026-12-18 04:00 ~ 2027-01-01 03:59`）已正式开期，但此前基于 Nanoka `3.5.1+21067791` 预录入的 3 条场地 Buff、4 条 Boss 敌情及火/电双弱点新版「异构·基塔布鲁·滞变畸兽」仍处于 `hidden: true` 隐藏状态；且对照绝区零官方百科词条 `2392`（危局强袭战·第 52 期，修订 `1797561195`，`https://baike.mihoyo.com/zzz/wiki/content/2392/detail?mhy_presentation_style=fullscreen`）与 Nanoka `3.5.2+21242081`（`https://zzz.nanoka.cc/boss/690521`、`690531`）核对发现：① 3.4 危局第二期「攻砭」的 `[锋御]` 火属性伤害与锐化伤害由 `20%/20%` 上调为 `25%/25%`；② 第 52 期「新生之结·无名容盏」彻底移除了 51 期 `[裂核]` 叠层机制，重做为 `[完美反制]` 首领 `[控制技]` 使失衡易伤倍率提升 `35%`、全队锐暴伤害提升 `30%`，且首领失衡期间全队锐暴伤害额外提升 `15%`（异常伤害降低 `40%` 不变）；③ 3.4 危局第三期（`2027-01-01 ~ 2027-01-15`，仍隐藏）「尖峰」的全队防御力与锐化伤害由 `10%/10%` 上调为 `15%/15%`。
+- 变化：
+  - **场地 Buff 更新与解禁（[data/combat_buffs.json](../data/combat_buffs.json)）**：取消 `field.critical_assault.v3_4.p2.gongbian`（攻砭）、`field.critical_assault.v3_4.p2.xuyan`（墟湮）、`field.critical_assault.v3_4.p2.niyong`（逆涌）的 `hidden: true` 标记（总场地 Buff 78，可见 66→69，其余 9 条未开期继续隐藏）；将「攻砭」描述与结构化规则 `fireDmg` / `sharpDmgBonus` 更新为 `25%`；将仍隐藏的 `field.critical_assault.v3_4.p3.jianfeng`（尖峰）描述与 `defPct` / `sharpDmgBonus` 同步为 `15%`。工作台场地 Buff 弹窗按期号优先规则自动默认展示「危局强袭战 · 3.4 版本第二期」。
+  - **Boss 与敌情更新与解禁（[data/bosses.json](../data/bosses.json)）**：将 `boss.integrated_girtablullu_stagnant_aberrant.v3_4` 与 3.4 第二期全部 4 条危局敌情（`newborn_knot_nameless_vessel.v3_4.p2`、`dream_bound_ye_shiyuan.v3_4.p2`、`girtablullu.v3_4.p2`、`integrated_girtablullu_stagnant_aberrant.v3_4.p2`）设为 `hidden: false`（总 Boss 29、可见 28→29；总敌情 50、可见 42→46，3.4 第三期 4 条继续隐藏）；按官方百科 `2392` 重构 `newborn_knot_nameless_vessel.v3_4.p2` 的 `enemyIntel` 与 `playerBuffs`（`newborn_knot_v3_4_p2_perfect_counter` 失衡易伤 `+35%` + 锐暴伤害 `+30%`、`newborn_knot_v3_4_p2_stunned_laceration` 失衡期间 `eventStunned: true` 锐暴伤害 `+15%`，保留 `v3_4.p1` 历史记录不变）；补齐「基塔布鲁」`v3_4.p2` 与「异构·基塔布鲁·滞变畸兽」`v3_4.p2/p3` 的操作得分原文并补充官方百科 `2392` 来源链接（保留正确词条名 `[凋蚀印记]`，不照搬百科中一处 `[调蚀印记]` 笔误）。
+  - **测试与文档同步（[tests/field-buffs.test.js](../tests/field-buffs.test.js)、[tests/boss-catalog.test.js](../tests/boss-catalog.test.js)、[BuffPickerModal.test.ts](../webapp/src/components/BuffPickerModal.test.ts)、[README.zh-CN.md](../README.zh-CN.md)、[README.md](../README.md)）**：更新可见/隐藏基线计数与默认期断言，补齐「攻砭」「墟湮」「逆涌」「尖峰」及「新生之结」第 52 期失衡内外锐暴伤害独立算例验证。
+- 关键边界：击破失衡值、毁伤回喧响、异常回能、异常积蓄抗性、侵蚀壁垒承伤与操作得分等未建模机制继续仅保留在描述中；3.4 第二期防卫战（`2026-12-25` 开期）与第三期危局/防卫战继续保持 `hidden: true`。
+- 验证：本分支整合 `chore/hide-new-rupture-agents`（`9e82762`）后运行目录维护全部聚焦测试、完整 `npm test`、`npm run test:webapp`、`npm run build:webapp`、`npm run build:server`，再走 PR 合入 `main` 与 `Promote deploy`。
 
 ## 2026-12-18 — 暂隐藏新增三位命破角色并收口 `/discs` 隐藏角色下拉过滤
 
