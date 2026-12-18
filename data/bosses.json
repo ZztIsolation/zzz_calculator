@@ -1489,12 +1489,18 @@
           "sources": [
             {
               "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（绝区零官方百科 第52期 2392）"
+              },
+              "url": "https://baike.mihoyo.com/zzz/wiki/content/2392/detail?mhy_presentation_style=fullscreen"
+            },
+            {
+              "label": {
                 "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
               },
               "url": "https://zzz.nanoka.cc/boss/690521"
             }
           ],
-          "hidden": true
+          "hidden": false
         }
       ],
       "hidden": false
@@ -1875,7 +1881,7 @@
             }
           ],
           "enemyIntel": {
-            "zhCN": "代理人每次对首领施加异常状态时，会给首领施加1层[残翳]，每层[残翳]会令首领受到的异常伤害提升7.5%，受到的[乱流]伤害额外提升5%，持续10秒，[残翳]最多累计3层，每层效果单独结算持续时间；[侵蚀壁垒]持续期间，首领被施加[残翳]时还会额外削减[侵蚀壁垒]最大值的20%，并累积15%的失衡值（15秒内不会重复触发）；[侵蚀壁垒]被击破时，首领立刻获得最大层数的[残翳]；首领进入失衡状态时，会移除所有[残翳]，并施加相同层数的[裂伤]，每层[裂伤]会降低首领5%异常积蓄抗性，并增加其10%失衡易伤倍率；首领失衡状态结束时，移除所有[裂伤]。"
+            "zhCN": "代理人每次对首领施加异常状态时，会给首领施加1层[残翳]，每层[残翳]会令首领受到的异常伤害提升7.5%，受到的[乱流]伤害额外提升5%，持续10秒，[残翳]最多累计3层，每层效果单独结算持续时间；[侵蚀壁垒]持续期间，首领被施加[残翳]时还会额外削减[侵蚀壁垒]最大值的20%，并累积15%的失衡值（15秒内不会重复触发）；[侵蚀壁垒]被击破时，首领立刻获得最大层数的[残翳]；首领进入失衡状态时，会移除所有[残翳]，并施加相同层数的[裂伤]，每层[裂伤]会降低首领5%异常积蓄抗性，并增加其10%失衡易伤倍率；首领失衡状态结束时，移除所有[裂伤]。\n每次成功招架基塔布鲁开启[侵蚀壁垒]后的连续下砸，可获得1000操作得分，成功触发[连携招架]应对最后一段下砸，可额外获得1000操作得分；成功击破[侵蚀壁垒]时，可获得1500操作得分。最多获得5000操作得分。"
           },
           "recommendedSpecialties": [
             "anomaly"
@@ -1982,12 +1988,18 @@
           "sources": [
             {
               "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（绝区零官方百科 第52期 2392）"
+              },
+              "url": "https://baike.mihoyo.com/zzz/wiki/content/2392/detail?mhy_presentation_style=fullscreen"
+            },
+            {
+              "label": {
                 "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
               },
               "url": "https://zzz.nanoka.cc/boss/690521"
             }
           ],
-          "hidden": true
+          "hidden": false
         }
       ],
       "hidden": false
@@ -5229,37 +5241,32 @@
             }
           ],
           "enemyIntel": {
-            "zhCN": "发动招架支援破除首领的强化部位或者击破其分裂体可以获得1层[裂核]，每层使首领的失衡易伤倍率提升10%，并使全队代理人获得锐化伤害提升15%，[裂核]最多叠加2层。\n首领受到的异常伤害降低40%。\n成功击破分裂体时，可获得2000操作得分。\n[完美反制]首领的[控制技]时，可获得2000操作得分。\n成功破坏[始主祭剑]时，可获得1500操作得分，最多获得5000操作得分。"
+            "zhCN": "[完美反制]首领的[控制技]时，使首领的失衡易伤倍率提升35%，并使全队代理人锐暴伤害提升30%，首领失衡期间，全队代理人锐暴伤害提升15%。\n首领受到的异常伤害降低40%。\n成功击破分裂体时，可获得2000操作得分。\n[完美反制]首领的[控制技]时，可获得2000操作得分。\n成功破坏[始主祭剑]时，可获得1500操作得分，最多获得5000操作得分。"
           },
           "recommendedSpecialties": [
             "armorer"
           ],
           "playerBuffs": [
             {
-              "id": "newborn_knot_v3_4_p2_split_core",
+              "id": "newborn_knot_v3_4_p2_perfect_counter",
               "name": {
-                "zhCN": "裂核"
+                "zhCN": "完美反制·控制技"
               },
               "description": {
-                "zhCN": "发动招架支援破除首领的强化部位或者击破其分裂体可以获得1层[裂核]，每层使首领的失衡易伤倍率提升10%，并使全队代理人获得锐化伤害提升15%，[裂核]最多叠加2层。"
+                "zhCN": "[完美反制]首领的[控制技]时，使首领的失衡易伤倍率提升35%，并使全队代理人锐暴伤害提升30%。"
               },
               "calculationStatus": "modeled",
               "effects": [
                 {
-                  "id": "newborn_knot_v3_4_p2_split_core_stun_vulnerable",
-                  "type": "stacked",
+                  "id": "newborn_knot_v3_4_p2_counter_stun_vulnerable",
+                  "type": "fixed",
                   "target": {
                     "kind": "default"
                   },
                   "stat": "stunDmgMultiplierBonus",
                   "mode": "flat",
-                  "valuePerStack": 10,
-                  "maxStacks": 2,
-                  "defaultStacks": 2,
-                  "stackGroup": "newborn_knot_v3_4_p2_split_core_stacks",
-                  "stackLabel": {
-                    "zhCN": "裂核层数"
-                  },
+                  "value": 35,
+                  "condition": "[完美反制]首领的[控制技]时",
                   "coverage": {
                     "default": 1,
                     "min": 0,
@@ -5268,19 +5275,47 @@
                   }
                 },
                 {
-                  "id": "newborn_knot_v3_4_p2_split_core_sharp_dmg",
-                  "type": "stacked",
+                  "id": "newborn_knot_v3_4_p2_counter_laceration_dmg",
+                  "type": "fixed",
                   "target": {
                     "kind": "default"
                   },
-                  "stat": "sharpDmgBonus",
+                  "stat": "lacerationDmg",
                   "mode": "flat",
-                  "valuePerStack": 15,
-                  "maxStacks": 2,
-                  "defaultStacks": 2,
-                  "stackGroup": "newborn_knot_v3_4_p2_split_core_stacks",
-                  "stackLabel": {
-                    "zhCN": "裂核层数"
+                  "value": 30,
+                  "condition": "[完美反制]首领的[控制技]时",
+                  "coverage": {
+                    "default": 1,
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.1
+                  }
+                }
+              ],
+              "buffModifiers": []
+            },
+            {
+              "id": "newborn_knot_v3_4_p2_stunned_laceration",
+              "name": {
+                "zhCN": "失衡锐暴增伤"
+              },
+              "description": {
+                "zhCN": "首领失衡期间，全队代理人锐暴伤害提升15%。"
+              },
+              "calculationStatus": "modeled",
+              "effects": [
+                {
+                  "id": "newborn_knot_v3_4_p2_stunned_laceration_dmg",
+                  "type": "fixed",
+                  "target": {
+                    "kind": "default"
+                  },
+                  "stat": "lacerationDmg",
+                  "mode": "flat",
+                  "value": 15,
+                  "condition": "首领失衡期间",
+                  "requirement": {
+                    "eventStunned": true
                   },
                   "coverage": {
                     "default": 1,
@@ -5327,12 +5362,18 @@
           "sources": [
             {
               "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（绝区零官方百科 第52期 2392）"
+              },
+              "url": "https://baike.mihoyo.com/zzz/wiki/content/2392/detail?mhy_presentation_style=fullscreen"
+            },
+            {
+              "label": {
                 "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
               },
               "url": "https://zzz.nanoka.cc/boss/690521"
             }
           ],
-          "hidden": true
+          "hidden": false
         }
       ],
       "hidden": false
@@ -5485,7 +5526,7 @@
             }
           ],
           "enemyIntel": {
-            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。\n敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。\n当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。\n对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。\n成功造成[部位破坏]时，可获得1000操作得分；每次成功应对[控制技]时，可获得500操作得分；阻止敌人的[侵蚀壁垒]充能完成并造成部位破坏时，可获得1500操作得分。最多获得5000操作得分。"
+            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。\n敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。\n当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。\n对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。\n成功造成[部位破坏]时，可获得1000操作得分；每次成功应对[控制技]时，可获得500操作得分；阻止敌人的[侵蚀壁垒]充能完成并造成部位破坏时，可获得1500操作得分。[控制技]期间，通过[反制支援]造成[完美反制]时，会获得该次[控制技]剩余的成功应对得分。最多获得5000操作得分。"
           },
           "recommendedSpecialties": [],
           "playerBuffs": [
@@ -5616,12 +5657,18 @@
           "sources": [
             {
               "label": {
+                "zhCN": "3.4 第二期敌人数据与效果（绝区零官方百科 第52期 2392）"
+              },
+              "url": "https://baike.mihoyo.com/zzz/wiki/content/2392/detail?mhy_presentation_style=fullscreen"
+            },
+            {
+              "label": {
                 "zhCN": "3.4 第二期敌人数据与效果（nanoka.cc 690521）"
               },
               "url": "https://zzz.nanoka.cc/boss/690521"
             }
           ],
-          "hidden": true
+          "hidden": false
         },
         {
           "id": "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p3",
@@ -5635,7 +5682,7 @@
             }
           ],
           "enemyIntel": {
-            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。\n敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。\n当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。\n对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。\n成功造成[部位破坏]时，可获得1000操作得分；每次成功应对[控制技]时，可获得500操作得分；阻止敌人的[侵蚀壁垒]充能完成并造成部位破坏时，可获得1500操作得分。最多获得5000操作得分。"
+            "zhCN": "代理人对敌人施加属性异常状态时，目标敌人获得1层对应属性的[凋蚀印记]，持续10秒；[凋蚀印记]最多叠加3层，同属性的[凋蚀印记]重复触发时刷新持续时间。\n敌人每持有1层[凋蚀印记]，受到的属性异常伤害提升10%，[侵蚀壁垒]受到的伤害提升25%。\n当敌人残痕因[毁伤]结算被移除时，全队造成的锐化伤害提升40%，[侵蚀壁垒]受到的伤害提升25%，最多叠加2层，持续60秒，重复触发时刷新持续时间。\n对敌人造成[部位破坏]或[完美反制]时，全队异常精通提升40点，锐暴伤害提升15%，持续15秒，重复触发时刷新持续时间。\n成功造成[部位破坏]时，可获得1000操作得分；每次成功应对[控制技]时，可获得500操作得分；阻止敌人的[侵蚀壁垒]充能完成并造成部位破坏时，可获得1500操作得分。[控制技]期间，通过[反制支援]造成[完美反制]时，会获得该次[控制技]剩余的成功应对得分。最多获得5000操作得分。"
           },
           "recommendedSpecialties": [],
           "playerBuffs": [
@@ -5774,7 +5821,7 @@
           "hidden": true
         }
       ],
-      "hidden": true
+      "hidden": false
     }
   ]
 }

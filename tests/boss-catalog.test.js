@@ -14,8 +14,8 @@ const source = JSON.parse(await readFile(path.join(rootDir, "data", "bosses.json
 
 assert.equal(source.version, 2)
 assert.equal(source.bosses.length, 29)
-assert.equal(meta.bosses.length, 28)
-assert.equal(meta.bossCombatBuffs.length, 42)
+assert.equal(meta.bosses.length, 29)
+assert.equal(meta.bossCombatBuffs.length, 46)
 
 for (const boss of source.bosses) {
     assert.ok(boss.images.icon.startsWith("/assets/bosses/"))
@@ -48,8 +48,8 @@ const bossEntries = source.bosses.flatMap(boss =>
         ...(encounter.playerDebuffs ?? []),
     ]))
 const bossEffects = bossEntries.flatMap(entry => entry.effects ?? [])
-assert.equal(bossEntries.length, 93)
-assert.equal(bossEffects.length, 112)
+assert.equal(bossEntries.length, 94)
+assert.equal(bossEffects.length, 113)
 for (const effect of bossEffects) {
     assert.deepEqual(
         effect.coverage,
@@ -746,14 +746,14 @@ for (const visibleId of [
     "boss_encounter.integrated_kusariku.v3_4.p1",
     "boss_encounter.scorched_horizon_phaethon.v3_4.p1",
     "boss_encounter.ether_mutant_trivia.v3_4.p1",
-]) {
-    assert.equal(visibleBossEncounterIdSet.has(visibleId), true, `${visibleId} should be visible in meta`)
-}
-for (const hiddenId of [
     "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p2",
     "boss_encounter.newborn_knot_nameless_vessel.v3_4.p2",
     "boss_encounter.dream_bound_ye_shiyuan.v3_4.p2",
     "boss_encounter.girtablullu.v3_4.p2",
+]) {
+    assert.equal(visibleBossEncounterIdSet.has(visibleId), true, `${visibleId} should be visible in meta`)
+}
+for (const hiddenId of [
     "boss_encounter.integrated_girtablullu_stagnant_aberrant.v3_4.p3",
     "boss_encounter.kusariku.v3_4.p3",
     "boss_encounter.typhon_destroyer.v3_4.p3",
@@ -763,8 +763,8 @@ for (const hiddenId of [
 }
 assert.equal(
     meta.bosses.some(boss => boss.id === "boss.integrated_girtablullu_stagnant_aberrant.v3_4"),
-    false,
-    "Upcoming 3.4 boss variant must stay hidden from meta.bosses",
+    true,
+    "Released 3.4 phase 2 boss variant must be visible in meta.bosses",
 )
 
 const newbornKnotP1 = resultFor("boss_encounter.newborn_knot_nameless_vessel.v3_4.p1")
@@ -772,6 +772,59 @@ const newbornKnotP1Mods = newbornKnotP1.inCombat.activeEffects.flatMap(effect =>
 assert.equal(newbornKnotP1.damage.multipliers.stun, 1.7)
 assert.equal(newbornKnotP1Mods.find(effect => effect.stat === "sharpDmgBonus")?.value, 0.3)
 assert.equal(newbornKnotP1Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, -0.4)
+
+// 3.4 p2 新生之结·无名容盏 (official wiki 2392): Perfect Counter +35% Stun DMG Multiplier & +30% Laceration DMG; Stunned +15% Laceration DMG; Anomaly DMG -40%
+const newbornKnotP2Base = calculateInCombatPanel(catalog, {
+    agentId: "sunbringer",
+    wEngineId: "zzz_wiki_2330",
+    wEngineModificationLevel: 1,
+    coreSkillLevel: "F",
+    driveDiscs: [],
+    combatBuffs: { activeBuffIds: ["boss_encounter.newborn_knot_nameless_vessel.v3_4.p2"], runtimeInputs: {} },
+    damage: {
+        selectedEventId: "nk-p2-stunned",
+        events: [
+            {
+                id: "nk-p2-stunned",
+                kind: "sharp",
+                damageElement: "fire",
+                skillMultiplier: 100,
+                critMode: "lacerationCrit",
+                count: 1,
+                stunned: true,
+            },
+            {
+                id: "nk-p2-unstunned",
+                kind: "sharp",
+                damageElement: "fire",
+                skillMultiplier: 100,
+                critMode: "lacerationCrit",
+                count: 1,
+                stunned: false,
+            },
+        ],
+        target: { defense: 952.8, levelCoefficient: 794, stunMultiplier: 1.5 },
+    },
+})
+const newbornKnotP2Mods = newbornKnotP2Base.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])
+assert.ok(Math.abs(newbornKnotP2Base.inCombat.buffTotals.lacerationDmg - 0.3) < 1e-9)
+assert.ok(Math.abs(newbornKnotP2Base.damage.events[0].multipliers.stun - 1.85) < 1e-9)
+assert.ok(
+    Math.abs(
+        newbornKnotP2Base.damage.events[0].multipliers.lacerationDmg
+        - (newbornKnotP2Base.outOfCombat.panel.lacerationDmg + 0.45),
+    ) < 1e-9,
+    "新生之结 3.4 p2 stunned event should receive +30% counter +15% stunned lacerationDmg",
+)
+assert.ok(
+    Math.abs(
+        newbornKnotP2Base.damage.events[1].multipliers.lacerationDmg
+        - (newbornKnotP2Base.outOfCombat.panel.lacerationDmg + 0.3),
+    ) < 1e-9,
+    "新生之结 3.4 p2 unstunned event should receive only +30% counter lacerationDmg",
+)
+assert.equal(newbornKnotP2Mods.find(effect => effect.stat === "anomalyDamageBonus")?.value, -0.4)
+assert.equal(newbornKnotP2Mods.find(effect => effect.stat === "sharpDmgBonus"), undefined)
 
 const integratedKusarikuP1 = resultFor("boss_encounter.integrated_kusariku.v3_4.p1")
 const integratedKusarikuP1Mods = integratedKusarikuP1.inCombat.activeEffects.flatMap(effect => effect.resolvedDamageModifiers ?? [])

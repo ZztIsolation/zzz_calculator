@@ -12103,7 +12103,7 @@
         "zhCN": "3.4版本第二期"
       },
       "description": {
-        "zhCN": "[锋御]特性代理人的火属性伤害提升20%，锐化伤害提升20%；攻击命中敌人后，使其失衡易伤倍率提升15%，持续10秒，重复触发时刷新持续时间，效果不可叠加。\n代理人触发[毁伤]时，自身回复300点喧响值，喧响值回复效果10秒内最多触发一次。"
+        "zhCN": "[锋御]特性代理人的火属性伤害提升25%，锐化伤害提升25%；攻击命中敌人后，使其失衡易伤倍率提升15%，持续10秒，重复触发时刷新持续时间，效果不可叠加。\n代理人触发[毁伤]时，自身回复300点喧响值，喧响值回复效果10秒内最多触发一次。"
       },
       "effects": [
         {
@@ -12114,7 +12114,7 @@
           },
           "stat": "fireDmg",
           "mode": "flat",
-          "value": 20,
+          "value": 25,
           "requirement": {
             "specialty": "armorer"
           },
@@ -12133,7 +12133,7 @@
           },
           "stat": "sharpDmgBonus",
           "mode": "flat",
-          "value": 20,
+          "value": 25,
           "requirement": {
             "specialty": "armorer"
           },
@@ -12163,8 +12163,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.critical_assault.v3_4.p2.xuyan",
@@ -12228,8 +12227,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.critical_assault.v3_4.p2.niyong",
@@ -12286,8 +12284,7 @@
           }
         }
       ],
-      "buffModifiers": [],
-      "hidden": true
+      "buffModifiers": []
     },
     {
       "id": "field.defense_v5.v3_4.p2.jiyan_jinyu",
@@ -12568,7 +12565,7 @@
         "zhCN": "3.4版本第三期"
       },
       "description": {
-        "zhCN": "队伍内存在[防护]特性代理人时，全队防御力提升10%，攻击命中敌人时无视其10%的火属性伤害抗性，效果不可叠加。\n[锋御]特性代理人触发暴击后，自身回复300点喧响值，锐化伤害提升10%，持续15秒，重复触发时刷新持续时间，喧响值回复效果15秒内最多触发一次。"
+        "zhCN": "队伍内存在[防护]特性代理人时，全队防御力提升15%，攻击命中敌人时无视其10%的火属性伤害抗性，效果不可叠加。\n[锋御]特性代理人触发暴击后，自身回复300点喧响值，锐化伤害提升15%，持续15秒，重复触发时刷新持续时间，喧响值回复效果15秒内最多触发一次。"
       },
       "effects": [
         {
@@ -12580,7 +12577,7 @@
           "stat": "defPct",
           "mode": "pct",
           "basis": "outOfCombatDef",
-          "value": 10,
+          "value": 15,
           "condition": "队伍内存在[防护]特性代理人时",
           "coverage": {
             "default": 1,
@@ -12614,7 +12611,7 @@
           },
           "stat": "sharpDmgBonus",
           "mode": "flat",
-          "value": 10,
+          "value": 15,
           "requirement": {
             "specialty": "armorer"
           },
