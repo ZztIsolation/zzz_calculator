@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 游戏 ID | `1471`（火属性、命破） |
-| 首页与优化器 | **可见**（`hidden: false`，已完成 3.4 正式服双源核对与 Enka 映射） |
+| 首页与优化器 | **隐藏**（`hidden: true`，已完成 3.4 正式服双源核对与 Enka 映射，主控与队友条目暂隐藏待后续统一开放） |
 | 专武 | 怒目金刚（`zzz_wiki_1721`，游戏 ID `14147`） |
 | 资料来源 | 官方百科词条 `1626`（修订 `1793886009`）：[角色官方快照](../sources/banyue-official-1793886009.json) · 词条 `1721`（修订 `1795614841`）：[专武官方快照](../sources/banyue-official-weapon-1795614841.json) · Nanoka `3.4` 正式服（`1471`）：[角色快照](../sources/banyue-nanoka-3.4.json) · Enka API-docs `20f2a252183db70a06bcd4efe80e3ec1e4a45492`；获取日期 `2026-12-17` |
 | 实现核对 | 2026-12-17；分支 `feat/rupture-agents`（基线 `a025ad62de2d38dc3d4e2d58e8719f87defa1406`） |
@@ -56,10 +56,10 @@
 
 ## 交付核对
 
-- 角色条目：完成（`data/agents.json` 的 `banyue`，`hidden: false`）
+- 角色条目：完成（`data/agents.json` 的 `banyue`，当前暂设 `hidden: true`）
 - 技能表：完成（`data/agent_skills.json` 的 `banyue`，20 招式 58 行 × 1–16 级）
 - 专武：完成（`data/w_engines.json` 的 `zzz_wiki_1721` 关联 `relatedAgentId: "banyue"` 并补齐词条 `1721` / `1795614841` 校验元数据）
-- 队友条目：完成（`data/combat_buffs.json` 新增 `banyue` 的 1 影 `[战栗]` 敌方减 10% 火抗条目 `banyue.cinema_1.tremor_fire_res_reduction`）
+- 队友条目：完成（`data/combat_buffs.json` 新增 `banyue` 的 1 影 `[战栗]` 敌方减 10% 火抗条目 `banyue.cinema_1.tremor_fire_res_reduction`，当前同步暂设 `hidden: true`）
 - Enka 映射：完成（固定提交 `20f2a252183db70a06bcd4efe80e3ec1e4a45492` 生成 `1471 -> banyue`、`14147 -> zzz_wiki_1721`）
 - 头像与缩略图：完成（`webapp/public/assets/agents/banyue.png` 及缩略图，`agentTaxonomy.ts` 登记别名）
 - 来源快照与 fixture：完成（`docs/sources/banyue-*` 三份原始快照及 `tests/fixtures/banyue-source-values.json`）

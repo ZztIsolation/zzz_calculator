@@ -1,8 +1,18 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`ca926bb`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`55e0cb2`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-18 — 暂隐藏新增三位命破角色并收口 `/discs` 隐藏角色下拉过滤
+
+- 问题：本次准备先将 `main` 上的面板取整/贯穿力/照额外能力拆分、仪玄复核与技能目标浮窗发布至生产，而新增的三位 S 级命破角色（星徽·比利、伊德海莉、般岳）暂缓对外开放；同时此前驱动盘仓库页 `/discs` 的角色下拉直接读取未过滤的 `knownAgents`，会暴露隐藏角色（含既有隐藏的安比与浅羽悠真）并使新建套装预设默认落到隐藏角色。
+- 变化：
+  - **目录暂隐藏（[data/agents.json](../data/agents.json)、[data/combat_buffs.json](../data/combat_buffs.json)）**：将 `starlight_billy`、`yidhari`、`banyue` 主控条目与 `yidhari`、`banyue` 队友分组均标记为 `hidden: true`；保留 Enka 映射、专武关联与完整技能/测试数据，待后续统一开放时切回 `false` 即可。
+  - **收口 `/discs` 下拉过滤（[catalog.ts](../webapp/src/stores/catalog.ts)、[useDiscInventory.ts](../webapp/src/components/discs/useDiscInventory.ts)、[useDiscLoadoutPresets.ts](../webapp/src/components/discs/useDiscLoadoutPresets.ts)、[DiscsView.vue](../webapp/src/views/DiscsView.vue)）**：新增 `displayKnownAgents`（仅含可见主控与可见队友）供 `/discs` 角色下拉与专属/排除筛选选项使用，新建预设默认选中首个可见角色；`knownAgents` 保持全量供历史已绑定驱动盘与套装预设名称解析，编辑已绑定隐藏角色的旧预设/专属盘仍保留原可读名称。
+  - **测试与文档同步**：更新三位命破角色专项测试的 `hidden: true` 断言，补充 `catalog.test.ts` 与 `DiscsView.test.ts` 隐藏角色下拉过滤单测，并同步角色索引与三篇角色文档状态。
+- 关键边界：隐藏角色的数据、Enka 映射与本地维护页编辑能力完整保留；待正式开放时改回 `hidden: false` 并还原三处可见性断言即可。
+- 验证：本地在 `chore/hide-new-rupture-agents` 运行受影响 Node 目录/角色/导入/公式回归、全量 `npm run test:webapp` 与 `npm run build:webapp`（尚未合并 `main` 或执行 `Promote deploy`）。
 
 ## 2026-12-18 — 对齐局外生命/攻击取整、命破局外/局内贯穿力拆分、展示与结算分离、照额外能力独立拆分及基础白值修正
 

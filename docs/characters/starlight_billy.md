@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 游戏 ID | `1531`（物理属性、命破；与 A 级强攻比利·奇德 `1081` 独立） |
-| 首页与优化器 | **可见**（`hidden: false`，已完成 3.4 正式服双源核对与 Enka 映射） |
+| 首页与优化器 | **隐藏**（`hidden: true`，已完成 3.4 正式服双源核对与 Enka 映射，暂隐藏待后续统一开放） |
 | 专武 | 辉骑面铠（`zzz_wiki_2002`，游戏 ID `14153`） |
 | 资料来源 | 官方百科词条 `1927`（全名「星徽·比利·奇德」，修订 `1794576032`）：[角色官方快照](../sources/starlight-billy-official-1794576032.json) · 词条 `2002`（修订 `1795620066`）：[专武官方快照](../sources/starlight-billy-official-weapon-1795620066.json) · Nanoka `3.4` 正式服（`1531`）：[角色快照](../sources/starlight-billy-nanoka-3.4.json) · Enka API-docs `20f2a252183db70a06bcd4efe80e3ec1e4a45492`；获取日期 `2026-12-17` |
 | 实现核对 | 2026-12-17；基准提交 `a025ad62de2d38dc3d4e2d58e8719f87defa1406` |
@@ -66,7 +66,7 @@
 
 ## 交付核对
 
-- 角色条目：完成（`data/agents.json` 的 `starlight_billy`，`hidden: false`，未改动站点 `defaultAgentId`）
+- 角色条目：完成（`data/agents.json` 的 `starlight_billy`，当前暂设 `hidden: true`，未改动站点 `defaultAgentId`）
 - 技能表：完成（`data/agent_skills.json` 的 `starlight_billy`，15 招式 40 行 × 1–16 级，伤害行均声明 `damageBasis: "sheerForce"`）
 - 专武：完成（`data/w_engines.json` 既有 `zzz_wiki_2002` 保持原 ID 与效果不变，关联 `relatedAgentId: "starlight_billy"` 并补齐词条 `2002` / `1795620066` 校验元数据）
 - 队友条目：不适用（角色核心、额外能力与 1–6 影均无全队或队友增益）

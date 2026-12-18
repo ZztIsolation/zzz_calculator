@@ -12,10 +12,11 @@ import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDis
 const root = fileURLToPath(new URL("../", import.meta.url))
 const catalog = await loadCalculatorContext(root)
 const rawAgentsJson = JSON.parse(readFileSync(new URL("../data/agents.json", import.meta.url), "utf8"))
+const rawCombatBuffsJson = JSON.parse(readFileSync(new URL("../data/combat_buffs.json", import.meta.url), "utf8"))
 const agent = catalog.agentsMap.get("yidhari")
 const skills = catalog.agentSkillsMap.get("yidhari")
 const sigWEngine = catalog.wEnginesMap.get("zzz_wiki_1664")
-const teammateGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "yidhari")
+const teammateGroup = rawCombatBuffsJson.teammates.find(group => group.id === "yidhari")
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/yidhari-source-values.json", import.meta.url), "utf8"))
 
 const approx = (a, b, label = "value", relTol = 1e-8) => assert.ok(
@@ -25,7 +26,9 @@ const approx = (a, b, label = "value", relTol = 1e-8) => assert.ok(
 
 // 1. Identity, links, teammate buff validation, and maintenance roundtrip
 assert.ok(agent && skills && sigWEngine && teammateGroup, "Yidhari catalog entries must exist")
-assert.equal(agent.hidden, false)
+assert.equal(agent.hidden, true)
+assert.equal(teammateGroup.hidden, true)
+assert.equal(catalog.teammateCombatBuffGroups.find(group => group.id === "yidhari"), undefined)
 assert.equal(agent.attribute, "ice")
 assert.equal(agent.specialty, "rupture")
 assert.equal(sigWEngine.relatedAgentId, "yidhari")
@@ -36,7 +39,7 @@ for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["wEngin
 for (const buff of teammateGroup.buffs) {
     assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: teammateGroup, buff }, {
         ...catalog,
-        teammates: catalog.teammateCombatBuffGroups,
+        teammates: rawCombatBuffsJson.teammates,
         currentBuffId: buff.id,
     }), { ok: true, errors: [] }, `teammate buff ${buff.id}`)
 }

@@ -16,7 +16,6 @@ const catalog = await loadCalculatorContext(rootDir)
 const input = catalog.examples.yeShunguang.input
 
 const expectedTeammateProfiles = {
-    banyue: ["fire", "rupture"],
     burnice_white: ["fire", "anomaly"],
     caesar_king: ["physical", "defense"],
     claret: ["electric", "armorer"],
@@ -50,7 +49,6 @@ const expectedTeammateProfiles = {
     vivian: ["ether", "anomaly"],
     xixifu: ["electric", "attack"],
     yaojiayin: ["ether", "support"],
-    yidhari: ["ice", "rupture"],
     youye: ["physical", "support"],
     zhao: ["ice", "defense"],
 }
@@ -68,8 +66,8 @@ function countTeammateProfile(index) {
     }, {})
 }
 
-assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 10, ice: 5, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 8, armorer: 2, attack: 3, defense: 4, rupture: 2, stun: 10, support: 8 })
+assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 9, ice: 4, lumiflux: 1, physical: 6, wind: 2 })
+assert.deepEqual(countTeammateProfile(1), { anomaly: 8, armorer: 2, attack: 3, defense: 4, stun: 10, support: 8 })
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
