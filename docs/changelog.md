@@ -1,8 +1,17 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`55e0cb2`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`dc28a33`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-18 — 正式开放三位 S 级命破代理人（星徽·比利、伊德海莉、般岳）
+
+- 问题：在 3.4 第二期危局强袭战更新中暂设 `hidden: true` 的三位 S 级命破代理人（星徽·比利、伊德海莉、般岳）已完成本地实机验证，确认正式向终端用户开放。
+- 变化：
+  - **开放主控与队友目录（[data/agents.json](../data/agents.json)、[data/combat_buffs.json](../data/combat_buffs.json)）**：将 `starlight_billy`（星徽·比利）、`yidhari`（伊德海莉）、`banyue`（般岳）主控条目的 `hidden` 设为 `false`（可见主控 `23 → 26`，安比与浅羽悠真保持隐藏），并移除 `yidhari` 与 `banyue` 队友分组的 `hidden: true`（可见队友分组 `35 → 37`）；同步保留 `/discs` 隐藏角色下拉过滤逻辑。
+  - **同步测试与文档（[tests/starlight-billy-damage.test.js](../tests/starlight-billy-damage.test.js)、[tests/yidhari-damage.test.js](../tests/yidhari-damage.test.js)、[tests/banyue-damage.test.js](../tests/banyue-damage.test.js)、[tests/formula.test.js](../tests/formula.test.js)、[docs/characters/README.md](characters/README.md)、三篇角色文档、[README.zh-CN.md](../README.zh-CN.md)、[README.md](../README.md)）**：还原可见性与队友属性/特性计数断言，更新角色可见状态与发布摘要。
+- 关键边界：三位角色的技能表、专武关联、头像缩略图、默认计算轴与 Enka 游戏 ID 映射（`1531 / 1051 / 1471`）保持不变，站点默认角色仍为 `sunbringer`；未建模细节仍见各自角色文档。
+- 验证：在独立发布工作树运行完整 `npm test`、`npm run test:webapp`、`npm run build:webapp`、`npm run build:server` 与部署配置校验，再走 PR 合入 `main` 与 `Promote deploy`。
 
 ## 2026-12-18 — 瘦身 `/api/catalog` 与静态目录导出，剔除前端可重建的派生副本
 
