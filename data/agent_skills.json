@@ -3229,6 +3229,7 @@
                 "zhCN": "影画2[消灾渡厄]专属派生：发动[终结技：符法千重]获得1层[聚墨]，消耗[聚墨]发动[强化特殊技：符法千重-破]，最多造成等同于1200%贯穿力的玄墨伤害。"
               },
               "skillType": "special",
+              "minimumCinemaLevel": 2,
               "skillTags": [
                 "exSpecial"
               ],
@@ -3530,6 +3531,7 @@
                 "zhCN": "队伍中任意角色命中敌人时，仪玄自动追加一道落雷，造成等同于仪玄50%贯穿力的玄墨伤害并额外回复5点闪能（6秒冷却）。"
               },
               "skillType": "cinema",
+              "minimumCinemaLevel": 1,
               "skillTags": [],
               "damageElement": "ether",
               "rows": [
@@ -4231,6 +4233,7 @@
               "name": {
                 "zhCN": "影画6：决胜状态额外攻击"
               },
+              "minimumCinemaLevel": 6,
               "damageElement": "physical",
               "rows": [
                 {
@@ -20383,6 +20386,7 @@
               },
               "damageElement": "electric",
               "skillType": "cinema",
+              "minimumCinemaLevel": 6,
               "skillTags": [],
               "rows": [
                 {
@@ -22630,6 +22634,7 @@
                 "zhCN": "登场技：清场时刻（1影连携替代）"
               },
               "skillType": "assist",
+              "minimumCinemaLevel": 1,
               "damageElement": "wind",
               "skillTags": [
                 "assistAttack"
@@ -24555,6 +24560,7 @@
                 "zhCN": "影画6：特殊余烬"
               },
               "skillType": "cinema",
+              "minimumCinemaLevel": 6,
               "damageElement": "fire",
               "description": {
                 "zhCN": "六影：强化特殊技：灼热摇荡法·双份命中敌人时额外触发特殊余烬，造成等同于柏妮思60%攻击力的火属性伤害，0.5秒内最多触发1次，无需消耗燃点。本事件次数手动指定。"
@@ -35688,6 +35694,7 @@
                 "zhCN": "影画6：有心论额外激光"
               },
               "skillType": "cinema",
+              "minimumCinemaLevel": 6,
               "skillTags": [],
               "damageElement": "electric",
               "description": {
@@ -37105,6 +37112,7 @@
                 "zhCN": "影画6：以太余温额外鹿弹"
               },
               "skillType": "cinema",
+              "minimumCinemaLevel": 6,
               "skillTags": [],
               "damageElement": "ether",
               "description": {

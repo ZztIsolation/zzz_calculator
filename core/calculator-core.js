@@ -5,9 +5,11 @@ import {
     damageSkillRowsWithGeneratedTotals,
     defaultSkillLevel as defaultLevelForSkill,
     isCoreSkillLevelScale,
+    isSkillMoveUnlockedForCinema,
     isValidSkillLevel,
     skillLevelLabel,
     skillLevelScale,
+    skillMoveMinimumCinemaLevel,
     skillRowValue,
 } from "./skillMultiplierCandidates.js"
 import { isTurbulenceSettlement, isWindAgent, isLegacyTurbulenceEvent } from "./anomalySettlement.js"
@@ -1269,11 +1271,13 @@ function resolveEffectRule(rule, effect, runtimeInput = {}, modifierContext = {}
     const type = rule.type ?? "fixed"
     const runtime = effectRuntimeFor(rule, runtimeInput)
     const coverage = coverageFromRuntime(rule, effect, runtimeInput)
+    const canonicalStat = canonicalBuffStat(rule.stat)
     const common = {
         id: rule.id ?? rule.stat ?? type,
         label: rule.label ?? null,
         type,
-        stat: canonicalBuffStat(rule.stat),
+        stat: canonicalStat,
+        ...(rule.stat && canonicalStat !== rule.stat ? { displayStat: rule.stat } : {}),
         mode: rule.mode ?? "flat",
         basis: rule.basis ?? null,
         target: normalizedRuleTarget(rule),
@@ -3014,12 +3018,15 @@ function resolveDynamicCombatFormula(entry, panel, outOfCombatPanel) {
     if (!evaluated || !Number.isFinite(Number(evaluated.value))) {
         return null
     }
+    const rawStat = rule.stat ?? "dmgBonus"
+    const canonicalStat = canonicalBuffStat(rawStat)
     const resolved = {
         ...evaluated,
         id: rule.id ?? rule.stat ?? "formula",
         label: rule.label ?? null,
         type: "formula",
-        stat: canonicalBuffStat(rule.stat ?? "dmgBonus"),
+        stat: canonicalStat,
+        ...(canonicalStat !== rawStat ? { displayStat: rawStat } : {}),
         mode: rule.mode ?? "flat",
         basis: null,
         target: normalizedRuleTarget(rule),
@@ -3263,6 +3270,7 @@ function resolveDamageSkillRef(catalog, agent, skillRef = null, options = {}) {
             rowId: resolvedRow.id,
             skillType,
             ...(move.requiresStun === true ? { requiresStun: true } : {}),
+            ...(skillMoveMinimumCinemaLevel(move) > 0 ? { minimumCinemaLevel: skillMoveMinimumCinemaLevel(move) } : {}),
             skillTags: [
                 ...skillTagsForMove(move),
                 ...(resolvedRow.damageKind === "sharp" || move.damageKind === "sharp" ? ["sharp"] : []),
@@ -3513,10 +3521,24 @@ function directDamageBasisValue(panel = {}, event = {}) {
         : Number(panel.atk ?? 0)
 }
 
-function directDamageScale(event, source) {
+function lockedByCinemaLevelForSkillSource(source, options = {}) {
+    const minCinema = skillMoveMinimumCinemaLevel(source)
+    if (minCinema <= 0) {
+        return 0
+    }
+    return isSkillMoveUnlockedForCinema(source, options.cinemaLevel ?? 0) ? 0 : minCinema
+}
+
+function skillEventDamageScale(event, source, options = {}) {
     // Group expansion supplies the actual stun state. Keep the original multiplier
     // for the breakdown, but suppress the whole hit including additive bonuses.
-    return source?.requiresStun && !normalizeEventStunned(event.stunned) ? 0 : normalizeDamageScale(event)
+    if (source?.requiresStun && !normalizeEventStunned(event.stunned)) {
+        return 0
+    }
+    if (lockedByCinemaLevelForSkillSource(source, options) > 0) {
+        return 0
+    }
+    return normalizeDamageScale(event)
 }
 
 function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index = 0, options = {}) {
@@ -3536,6 +3558,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
             1,
             event.id ?? `direct-${index + 1}`,
         )
+        const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(event.skillSource, options)
         return {
             ...event,
             id: String(event.id ?? `direct-${index + 1}`),
@@ -3544,7 +3567,8 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
             skillMultiplier: Math.max(0, Number(event.skillMultiplier ?? 1)),
             skillSource: event.skillSource ?? null,
             damageBasis: normalizeDirectDamageBasis(event.damageBasis ?? event.skillSource?.damageBasis),
-            damageScale: directDamageScale(event, event.skillSource),
+            damageScale: skillEventDamageScale(event, event.skillSource, options),
+            lockedByCinemaLevel,
             label: normalizeDamageEventLabel(event),
             critMode: ["expected", "crit", "nonCrit"].includes(event.critMode)
                 ? event.critMode
@@ -3571,6 +3595,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
         1,
         event.id ?? skillRefResult?.skillSource?.label ?? `direct-${index + 1}`,
     )
+    const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(skillRefResult?.skillSource, options)
 
     return {
         id: String(event.id ?? `direct-${index + 1}`),
@@ -3580,7 +3605,8 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
         skillSource: skillRefResult?.skillSource ?? null,
         generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? [],
         damageBasis: normalizeDirectDamageBasis(skillRefResult?.skillSource?.damageBasis ?? event.damageBasis),
-        damageScale: directDamageScale(event, skillRefResult?.skillSource),
+        damageScale: skillEventDamageScale(event, skillRefResult?.skillSource, options),
+        lockedByCinemaLevel,
         label: normalizeDamageEventLabel(event),
         critMode,
         damageElement,
@@ -3639,6 +3665,7 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
             1,
             event.id ?? `sheer-${index + 1}`,
         )
+        const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(event.skillSource, options)
         return {
             ...event,
             id: String(event.id ?? `sheer-${index + 1}`),
@@ -3646,7 +3673,8 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
             normalized: true,
             skillMultiplier: Math.max(0, Number(event.skillMultiplier ?? 1)),
             skillSource: event.skillSource ?? null,
-            damageScale: normalizeDamageScale(event),
+            damageScale: skillEventDamageScale(event, event.skillSource, options),
+            lockedByCinemaLevel,
             label: normalizeDamageEventLabel(event),
             critMode: ["expected", "crit", "nonCrit"].includes(event.critMode)
                 ? event.critMode
@@ -3674,6 +3702,7 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         1,
         event.id ?? skillRefResult?.skillSource?.label ?? `sheer-${index + 1}`,
     )
+    const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(skillRefResult?.skillSource, options)
 
     return {
         id: String(event.id ?? `sheer-${index + 1}`),
@@ -3681,7 +3710,8 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         normalized: true,
         skillMultiplier: Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 1,
         skillSource: skillRefResult?.skillSource ?? null,
-        damageScale: normalizeDamageScale(event),
+        damageScale: skillEventDamageScale(event, skillRefResult?.skillSource, options),
+        lockedByCinemaLevel,
         label: normalizeDamageEventLabel(event),
         critMode,
         damageElement,
@@ -3714,13 +3744,14 @@ function normalizeSharpDamageEventCore(event = {}, agent = {}, catalog = {}, ind
         1,
         event.id ?? skillSource?.label ?? `sharp-${index + 1}`,
     )
+    const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(skillSource, options)
     const normalized = normalizeSharpDamageEvent({
         ...event,
         id: String(event.id ?? `sharp-${index + 1}`),
         skillMultiplier: Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 1,
         skillSource,
         damageElement,
-        damageScale: normalizeDamageScale(event),
+        damageScale: skillEventDamageScale(event, skillSource, options),
         ...countData,
         eventCountRange,
         stunned: normalizeEventStunned(event.stunned),
@@ -3732,6 +3763,7 @@ function normalizeSharpDamageEventCore(event = {}, agent = {}, catalog = {}, ind
     return {
         ...normalized,
         skillSource,
+        lockedByCinemaLevel,
         generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? event.generatedSkillComponents ?? [],
         eventCountRange,
     }
@@ -5193,9 +5225,11 @@ function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = 
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
-            formula: event.skillSource?.requiresStun && !event.stunned
-                ? "目标未失衡，本次攻击未触发"
-                : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
+            formula: event.lockedByCinemaLevel > 0
+                ? `该招式需 ${event.lockedByCinemaLevel} 影及以上解锁，当前影画未触发`
+                : event.skillSource?.requiresStun && !event.stunned
+                    ? "目标未失衡，本次攻击未触发"
+                    : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
             value: event.damageScale,
             displayValue: formatDamagePercent(event.damageScale),
         })
@@ -5326,7 +5360,11 @@ function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, o
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
-            formula: `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
+            formula: event.lockedByCinemaLevel > 0
+                ? `该招式需 ${event.lockedByCinemaLevel} 影及以上解锁，当前影画未触发`
+                : event.skillSource?.requiresStun && !event.stunned
+                    ? "目标未失衡，本次攻击未触发"
+                    : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
             value: event.damageScale,
             displayValue: formatDamagePercent(event.damageScale),
         })
@@ -5635,6 +5673,7 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
         kind: event.kind,
         settlementType: event.settlementType ?? null,
         label: event.skillSource?.label ?? event.label ?? "直伤",
+        ...(event.lockedByCinemaLevel > 0 ? { lockedByCinemaLevel: event.lockedByCinemaLevel } : {}),
         finalDamage,
         singleDamage,
         damageVariants,
@@ -5773,6 +5812,7 @@ function calculateSharpDamageEventCore({ event, panel, outOfCombatPanel = panel,
         kind: "sharp",
         settlementType: event.settlementType ?? null,
         label: event.skillSource?.label ?? event.label ?? "锐化伤害",
+        ...(event.lockedByCinemaLevel > 0 ? { lockedByCinemaLevel: event.lockedByCinemaLevel } : {}),
         finalDamage,
         singleDamage: selectedResult.singleDamage,
         damageVariants,
@@ -6265,6 +6305,7 @@ function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = pan
         kind: event.kind,
         settlementType: event.settlementType ?? null,
         label: event.skillSource?.label ?? event.label ?? "贯穿伤害",
+        ...(event.lockedByCinemaLevel > 0 ? { lockedByCinemaLevel: event.lockedByCinemaLevel } : {}),
         finalDamage,
         singleDamage,
         damageVariants,

@@ -15,6 +15,13 @@ import {
 import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.js"
 import { normalizePotentialLevel } from "@core/potentialVision.js"
 import { normalizeSharpCritMode } from "@core/sharpDamage.js"
+import {
+  damageSkillRowsWithGeneratedTotals,
+  defaultSkillLevel,
+  isSkillMoveUnlockedForCinema,
+  normalizeSkillLevel,
+  skillRowValue,
+} from "@core/skillMultiplierCandidates.js"
 import { normalizeSkillTargetsInValue } from "@core/skillTargets.js"
 import {
   createAnomalySourceSnapshot,
@@ -872,6 +879,129 @@ function damageConfigFields(value: any = {}) {
   return damage
 }
 
+function isSingleSkillDamageMode(mode: unknown) {
+  return mode === "single" || mode === "sheer" || mode === "sharp"
+}
+
+function skillCatalogForAgent(meta: any, agent: any = null, preferredSkillId = "") {
+  const rawSkills = meta?.agentSkills
+  const list = Array.isArray(rawSkills)
+    ? rawSkills
+    : Array.isArray(rawSkills?.agentSkills)
+      ? rawSkills.agentSkills
+      : Array.isArray(meta?.displayAgentSkills)
+        ? meta.displayAgentSkills
+        : []
+  if (!list.length) return null
+  if (preferredSkillId) {
+    const byPreferred = list.find((skill: any) => skill?.id === preferredSkillId)
+    if (byPreferred) return byPreferred
+  }
+  const agentId = String(agent?.id ?? "")
+  if (!agentId) return null
+  return list.find((skill: any) => skill?.agentId === agentId)
+    ?? list.find((skill: any) => skill?.id === agentId)
+    ?? null
+}
+
+function fallbackUnlockedSingleSkillEvent(
+  event: any,
+  agent: any,
+  meta: any,
+  cinemaLevel: number,
+  skillLevels: Record<string, any> = {},
+) {
+  if (!event || !["direct", "sheer", "sharp"].includes(String(event.kind ?? ""))) {
+    return event
+  }
+  const ref = event.skillRef
+  if (!ref?.categoryId || !ref?.moveId) {
+    return event
+  }
+  const catalog = skillCatalogForAgent(meta, agent, String(ref.agentSkillId ?? ""))
+  if (!catalog || !Array.isArray(catalog.categories)) {
+    return event
+  }
+  const currentCategory = catalog.categories.find((item: any) => item?.id === ref.categoryId)
+  const currentMove = (currentCategory?.moves ?? []).find((item: any) => item?.id === ref.moveId)
+  if (!currentMove || isSkillMoveUnlockedForCinema(currentMove, cinemaLevel)) {
+    return event
+  }
+
+  const pickUnlockedFromCategory = (category: any) => {
+    for (const move of category?.moves ?? []) {
+      if (!isSkillMoveUnlockedForCinema(move, cinemaLevel)) continue
+      const rows = damageSkillRowsWithGeneratedTotals(category, move)
+      if (rows.length) {
+        return { category, move, row: rows[0] }
+      }
+    }
+    return null
+  }
+
+  const candidate = pickUnlockedFromCategory(currentCategory)
+    ?? catalog.categories.map(pickUnlockedFromCategory).find(Boolean)
+    ?? null
+  if (!candidate) {
+    return event
+  }
+
+  const { category, move, row } = candidate
+  const level = normalizeSkillLevel(
+    category,
+    move,
+    row,
+    skillLevels?.[category.id] ?? defaultSkillLevel(category, move, row),
+  )
+  const skillMultiplier = skillRowValue(category, move, row, level)
+  if (!Number.isFinite(skillMultiplier)) {
+    return event
+  }
+  const nextEvent: any = {
+    ...event,
+    skillMultiplier,
+    skillRef: {
+      agentSkillId: catalog.id,
+      categoryId: category.id,
+      moveId: move.id,
+      rowId: row.id,
+      level,
+    },
+  }
+  delete nextEvent.label
+  const rawRange = row.eventCountRange
+  if (rawRange && typeof rawRange === "object" && !Array.isArray(rawRange)) {
+    const min = Number.isFinite(Number(rawRange.min)) ? Number(rawRange.min) : 0
+    const max = Number.isFinite(Number(rawRange.max)) ? Math.max(min, Number(rawRange.max)) : null
+    const fallbackDefault = Number.isFinite(Number(rawRange.default)) ? Number(rawRange.default) : min
+    const rangeDefault = Math.max(min, max === null ? fallbackDefault : Math.min(max, fallbackDefault))
+    const currentCount = Number(nextEvent.count ?? 1)
+    if (!Number.isFinite(currentCount) || currentCount < min || (max !== null && currentCount > max)) {
+      nextEvent.count = rangeDefault
+    }
+  }
+  return nextEvent
+}
+
+function ensureSingleSkillEventsUnlocked(
+  damageConfig: any,
+  agent: any,
+  meta: any,
+  cinemaLevel: number,
+  skillLevels: Record<string, any> = {},
+) {
+  if (!damageConfig || !isSingleSkillDamageMode(damageConfig.mode) || !Array.isArray(damageConfig.events)) {
+    return damageConfig
+  }
+  let changed = false
+  const events = damageConfig.events.map((event: any) => {
+    const nextEvent = fallbackUnlockedSingleSkillEvent(event, agent, meta, cinemaLevel, skillLevels)
+    if (nextEvent !== event) changed = true
+    return nextEvent
+  })
+  return changed ? { ...damageConfig, events } : damageConfig
+}
+
 function normalizeDamageConfig(value: any, agent: any = null, cinemaLevel = 0, potentialLevel = 0) {
   const fallback = defaultDamageConfig(agent, cinemaLevel, potentialLevel)
   const rawMode = value?.mode ?? fallback.mode
@@ -1680,11 +1810,17 @@ export const useBuildStore = defineStore("build", {
       this.selectedBuffIds = zhaoSplit.selectedIds
       this.runtimeInputs = zhaoSplit.runtimeInputs
       this.zhaoAdditionalSplitVersion = zhaoSplit.version
-      this.damageConfig = normalizeDamageConfig({
-        ...(rawDamageConfig ?? {}),
-        target: rawDamageConfig?.target ?? rawTargetConfig,
-        ...(legacyDefaultLevels ? { skillLevelsByCategory: authoredLevels } : {}),
-      }, agent, this.cinemaLevel, this.potentialLevel)
+      this.damageConfig = ensureSingleSkillEventsUnlocked(
+        normalizeDamageConfig({
+          ...(rawDamageConfig ?? {}),
+          target: rawDamageConfig?.target ?? rawTargetConfig,
+          ...(legacyDefaultLevels ? { skillLevelsByCategory: authoredLevels } : {}),
+        }, agent, this.cinemaLevel, this.potentialLevel),
+        agent,
+        meta,
+        this.cinemaLevel,
+        this.skillLevels,
+      )
       this.targetConfig = normalizeTargetConfig(legacyBossEncounterId ? {
         ...rawTargetConfig,
         presetId: "normal-boss",
@@ -1735,6 +1871,14 @@ export const useBuildStore = defineStore("build", {
             ...this.damageConfig.skillLevelsByCategory,
           }
         }
+      } else if (isSingleSkillDamageMode(this.damageConfig?.mode)) {
+        this.damageConfig = ensureSingleSkillEventsUnlocked(
+          this.damageConfig,
+          agent,
+          meta,
+          this.cinemaLevel,
+          this.skillLevels,
+        )
       }
       this.persist()
     },

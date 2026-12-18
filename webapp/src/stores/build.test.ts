@@ -3055,4 +3055,100 @@ describe("build store", () => {
       coverage: 0.6,
     })
   })
+
+  it("auto-falls back locked single-skill moves on lowering cinemaLevel or restoring saved state, while preserving custom mode events", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+
+    // 1. Single-skill mode on Zhu Yuan: pick C6 buckshot at C6, then drop to C0 -> falls back to unlocked move
+    const store = useBuildStore()
+    store.applyAgentConfig("zhu_yuan", meta, {
+      cinemaLevel: 6,
+      damage: {
+        mode: "single",
+        selectedEventId: "direct-1",
+        events: [{
+          id: "direct-1",
+          kind: "direct",
+          damageElement: "ether",
+          skillMultiplier: 880,
+          skillRef: {
+            agentSkillId: "zhu_yuan",
+            categoryId: "cinema",
+            moveId: "cinema_6_ether_afterglow_buckshot",
+            rowId: "four_buckshots",
+            level: 1,
+          },
+          critMode: "expected",
+          count: 1,
+          stunned: true,
+        }],
+      },
+    })
+    expect(store.damageConfig.events[0].skillRef.moveId).toBe("cinema_6_ether_afterglow_buckshot")
+
+    store.setCinemaLevel(0, meta)
+    expect(store.damageConfig.mode).toBe("single")
+    expect(store.damageConfig.events[0].skillRef.moveId).not.toBe("cinema_6_ether_afterglow_buckshot")
+    expect(store.damageConfig.events[0].skillRef.categoryId).toBe("basic")
+    expect(store.damageConfig.events[0].skillMultiplier).toBeGreaterThan(0)
+
+    // 2. Restoring a saved single-skill (sheer) config on Yixuan with C2 move at C1 -> auto-falls back immediately
+    const sheerStore = useBuildStore()
+    sheerStore.applyAgentConfig("yixuan", meta, {
+      cinemaLevel: 1,
+      damage: {
+        mode: "sheer",
+        selectedEventId: "sheer-1",
+        events: [{
+          id: "sheer-1",
+          kind: "sheer",
+          damageElement: "ether",
+          skillMultiplier: 1200,
+          skillRef: {
+            agentSkillId: "yixuan",
+            categoryId: "special",
+            moveId: "thousand_talismans_break",
+            rowId: "row_1783851000658",
+            level: 12,
+          },
+          critMode: "expected",
+          count: 1,
+          stunned: true,
+        }],
+      },
+    })
+    expect(sheerStore.damageConfig.mode).toBe("sheer")
+    expect(sheerStore.damageConfig.events[0].skillRef.moveId).not.toBe("thousand_talismans_break")
+    expect(sheerStore.damageConfig.events[0].skillRef.categoryId).toBe("special")
+
+    // 3. Custom mode on Zhu Yuan: dropping cinema 6 -> 0 preserves user's C6 event (core zeroes it & UI warns)
+    const customStore = useBuildStore()
+    customStore.applyAgentConfig("zhu_yuan", meta, {
+      cinemaLevel: 6,
+      damage: {
+        mode: "custom",
+        selectedEventId: "custom-c6",
+        events: [{
+          id: "custom-c6",
+          kind: "direct",
+          damageElement: "ether",
+          skillMultiplier: 880,
+          skillRef: {
+            agentSkillId: "zhu_yuan",
+            categoryId: "cinema",
+            moveId: "cinema_6_ether_afterglow_buckshot",
+            rowId: "four_buckshots",
+            level: 1,
+          },
+          critMode: "expected",
+          count: 1,
+          stunned: true,
+        }],
+      },
+    })
+    customStore.setCinemaLevel(0, meta)
+    expect(customStore.damageConfig.mode).toBe("custom")
+    expect(customStore.damageConfig.events[0].skillRef.moveId).toBe("cinema_6_ether_afterglow_buckshot")
+  })
 })

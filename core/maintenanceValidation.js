@@ -17,7 +17,7 @@ import {
     ELEMENT_SHARP_DMG_STATS,
 } from "./effectRuleTargets.js"
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
-import { damageSkillRowsWithGeneratedTotals } from "./skillMultiplierCandidates.js"
+import { damageSkillRowsWithGeneratedTotals, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
 import {
     isAllowedInCombatFormulaOutput,
     IN_COMBAT_FORMULA_SOURCE_STATS,
@@ -1752,6 +1752,10 @@ function validateCalculationSkillRef(errors, skillRef, path, context = {}, agent
     if ((row.kind ?? "damageMultiplier") !== "damageMultiplier") {
         add(errors, `${path}.rowId`, "只能选择伤害倍率行。")
     }
+    const minCinema = skillMoveMinimumCinemaLevel(move)
+    if (minCinema > 0 && context.cinemaLevel !== undefined && Number(context.cinemaLevel) < minCinema) {
+        add(errors, `${path}.moveId`, `该招式仅在${minCinema}影及以上解锁。`)
+    }
     return { skill, category, move, row }
 }
 
@@ -1926,6 +1930,21 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
             const minCount = Number(group.minCount ?? 0)
             if (Number.isFinite(count) && Number.isFinite(minCount) && count < minCount) {
                 add(errors, `${path}.count`, "次数不能小于技能组最小次数。")
+            }
+            if (context.cinemaLevel !== undefined) {
+                const currentCinema = Number(context.cinemaLevel)
+                for (const childEvent of group.events ?? []) {
+                    const childRef = childEvent?.skillRef
+                    if (!childRef || typeof childRef !== "object" || Array.isArray(childRef)) continue
+                    const childSkill = skillCatalogForRef(context, childRef)
+                    const childCategory = (childSkill?.categories ?? []).find(item => item.id === childRef.categoryId)
+                    const childMove = (childCategory?.moves ?? []).find(item => item.id === childRef.moveId)
+                    const minCinema = skillMoveMinimumCinemaLevel(childMove)
+                    if (minCinema > 0 && currentCinema < minCinema) {
+                        add(errors, `${path}.skillGroupId`, `技能组包含仅在${minCinema}影及以上解锁的招式。`)
+                        break
+                    }
+                }
             }
         }
         return
@@ -2607,6 +2626,20 @@ function validateAgentSkill(item, context) {
                 requireEnum(errors, move?.skillType, SKILL_TYPE_VALUES, `${movePath}.skillType`)
                 if (move?.requiresStun !== undefined && typeof move.requiresStun !== "boolean") {
                     add(errors, `${movePath}.requiresStun`, "直伤招式的失衡触发条件必须是布尔值。")
+                }
+                if (move?.minimumCinemaLevel !== undefined) {
+                    const rawMinCinema = move.minimumCinemaLevel
+                    if (rawMinCinema === null
+                        || typeof rawMinCinema === "boolean"
+                        || typeof rawMinCinema === "object"
+                        || (typeof rawMinCinema === "string" && !rawMinCinema.trim())) {
+                        add(errors, `${movePath}.minimumCinemaLevel`, "招式最低影画必须是 0 到 6 之间的整数。")
+                    } else {
+                        const minCinema = Number(rawMinCinema)
+                        if (!Number.isInteger(minCinema) || minCinema < 0 || minCinema > 6) {
+                            add(errors, `${movePath}.minimumCinemaLevel`, "招式最低影画必须是 0 到 6 之间的整数。")
+                        }
+                    }
                 }
                 if (move?.skillTags !== undefined) {
                     if (!Array.isArray(move.skillTags)) {

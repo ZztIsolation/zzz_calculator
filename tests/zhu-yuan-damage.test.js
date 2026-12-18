@@ -10,6 +10,7 @@ import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDis
 import { cleanMaintenanceItem } from "../backend/server.js"
 import { expandCalculationEvents } from "../core/calculationSkillGroups.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
+import { calculateCustomPanelInCombat } from "../core/customPanel-core.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 import {
@@ -718,4 +719,159 @@ assert.equal(
 const topSig = res => res.results.map(r => ({ ids: Object.values(r.driveDiscIdsBySlot), score: Number(r.score.toFixed(6)) }))
 assert.deepEqual(topSig(dualSuperBound), topSig(dualLegacy), "dual-set Top 10 exact parity")
 
-console.log("Zhu Yuan: 15 moves/45 rows source check, Core A-F stun/unstunned, Assault/Suppression & Physical/Ether & Riot Suppressor 8-charge matrix, C1/C2/C4/C6 & SkillGroup sums, all 8 scoring paths and exhaustive/Node Worker Top 10 passed")
+// 8. Auto 4+2 (unrestricted twoPieceSetIds) exhaustive Top-10 parity
+{
+    const auto2Store = makeZhuYuanInventory({ variants: 2, dualSets: false })
+    const maxMain = catalog.statRules.driveDisc.sRankMaxMainStat
+    // Add competing 2pc set discs on slots 5 and 6 so optimizer chooses between two 2pc bonuses automatically
+    auto2Store.driveDiscs.push(
+        {
+            id: "zy_disc_5_branch_1",
+            ownerId: "default",
+            setId: "scanner-set-48ee0a14625f",
+            partition: 5,
+            rarity: "S",
+            level: 15,
+            maxLevel: 15,
+            mainStat: { stat: "etherDmg", value: maxMain.etherDmg },
+            subStats: [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 14.4 }, { stat: "atkPct", value: 6 }],
+            source: { type: "test", sequence: 901 },
+        },
+        {
+            id: "zy_disc_6_branch_1",
+            ownerId: "default",
+            setId: "scanner-set-48ee0a14625f",
+            partition: 6,
+            rarity: "S",
+            level: 15,
+            maxLevel: 15,
+            mainStat: { stat: "atkPct", value: maxMain.atkPct },
+            subStats: [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 14.4 }, { stat: "atkFlat", value: 38 }],
+            source: { type: "test", sequence: 902 },
+        },
+    )
+    const auto2Req = {
+        ...makeOptimizerRequest(0, ["zzz_wiki_2029"]),
+        settings: {
+            algorithm: "exact-super-bound",
+            enableUpperBoundPruning: true,
+            fourPieceSetIds: ["zzz_wiki_2029"],
+            mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
+            topN: 10,
+        },
+    }
+    const auto2Buckets = Array.from({ length: 6 }, (_, i) => auto2Store.driveDiscs.filter(d => d.partition === i + 1))
+    const auto2Oracle = []
+    function enumAuto2(chosen) {
+        if (chosen.length === 6) {
+            const counts = new Map()
+            for (const d of chosen) counts.set(d.setId, (counts.get(d.setId) ?? 0) + 1)
+            if ((counts.get("zzz_wiki_2029") ?? 0) >= 4) {
+                auto2Oracle.push({
+                    ids: chosen.map(d => d.id),
+                    score: calculateInCombatPanel(catalog, { ...auto2Req, driveDiscs: chosen }).damage.totalFinalDamage,
+                })
+            }
+            return
+        }
+        for (const d of auto2Buckets[chosen.length]) enumAuto2([...chosen, d])
+    }
+    enumAuto2([])
+    auto2Oracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+    const auto2Result = optimizeDriveDiscs(catalog, auto2Store, auto2Req)
+    assert.equal(auto2Result.results.length, 10, "auto 4+2 Top 10 length")
+    auto2Result.results.forEach((entry, idx) => {
+        assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), auto2Oracle[idx].ids, `auto 4+2 rank ${idx + 1} ids`)
+        approx(entry.score, auto2Oracle[idx].score, `auto 4+2 rank ${idx + 1} score`)
+    })
+}
+
+// 9. PR #159 out-of-combat rounding + in-combat atkPct (Dawn Journey 4pc) + crit/expected displayDamage contract
+{
+    const sampleDiscs = [
+        { setId: "zzz_wiki_2029", partition: 1, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [{ stat: "atkPct", value: 9 }, { stat: "critRate", value: 7.2 }] },
+        { setId: "zzz_wiki_2029", partition: 2, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critDmg", value: 14.4 }, { stat: "atkPct", value: 6 }] },
+        { setId: "zzz_wiki_2029", partition: 3, mainStat: { stat: "defFlat", value: 184 }, subStats: [{ stat: "critRate", value: 4.8 }, { stat: "critDmg", value: 9.6 }] },
+        { setId: "zzz_wiki_2029", partition: 4, mainStat: { stat: "critDmg", value: 48 }, subStats: [{ stat: "atkPct", value: 9 }, { stat: "critRate", value: 4.8 }] },
+        { setId: "woodpecker_electro", partition: 5, mainStat: { stat: "etherDmg", value: 30 }, subStats: [{ stat: "atkFlat", value: 38 }, { stat: "critDmg", value: 9.6 }] },
+        { setId: "woodpecker_electro", partition: 6, mainStat: { stat: "atkPct", value: 30 }, subStats: [{ stat: "critRate", value: 7.2 }, { stat: "critDmg", value: 9.6 }] },
+    ]
+    const makeSingleShot = critMode => calculateInCombatPanel(catalog, buildInput({
+        cinemaLevel: 0,
+        driveDiscs: sampleDiscs,
+        combatBuffs: {
+            activeBuffIds: [...defaultActiveBuffIds, "driveDisc4pc:zzz_wiki_2029.self"],
+        },
+        damage: {
+            events: [skillEvent("basic", "basic_please_do_not_resist_enhanced", "hit_3", { critMode, stunned: true })],
+        },
+    }))
+    const critRes = makeSingleShot("crit")
+    const expectedRes = makeSingleShot("expected")
+    assert.ok(Number.isInteger(critRes.outOfCombat.panel.atk), "Out-of-combat ATK must be integer-rounded per PR #159")
+    approx(
+        critRes.inCombat.panel.atk,
+        critRes.outOfCombat.panel.atk * (1 + 0.10),
+        "Dawn Journey 4pc in-combat +10% atkPct must multiply rounded out-of-combat ATK",
+    )
+    assert.equal(
+        critRes.damage.events[0].displaySingleDamage,
+        Math.ceil(critRes.damage.events[0].singleDamage),
+        "Crit mode must attach ceiled displaySingleDamage",
+    )
+    assert.equal(expectedRes.damage.events[0].displayDamage, undefined, "Expected mode must not attach deterministic displayDamage")
+    assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
+}
+
+// 10. Cinema-gated move suppression: C6 buckshot deals 0 across all scoring paths + custom panel below C6 and positive at C6
+{
+    const buckshotEvents = [{
+        id: "zy_c6_buckshot_gate",
+        kind: "direct",
+        damageElement: "ether",
+        skillRef: {
+            agentSkillId: "zhu_yuan",
+            categoryId: "cinema",
+            moveId: "cinema_6_ether_afterglow_buckshot",
+            rowId: "four_buckshots",
+            level: 1,
+        },
+        critMode: "expected",
+        count: 1,
+        stunned: true,
+    }]
+    const c0Payload = buildInput({ cinemaLevel: 0, damage: { events: buckshotEvents } })
+    const c0Prepared = createInCombatPanelCalculator(catalog, c0Payload)
+    const values = [36, 316, 30, 0, 24, 18, 24, 48]
+    const summary = new Map(statIds.map((stat, i) => [stat, values[i]]))
+    const setIds = ["zzz_wiki_2029", "scanner-set-48ee0a14625f"]
+    const setCounts = [4, 2]
+    const sets = new Map([["zzz_wiki_2029", 4], ["scanner-set-48ee0a14625f", 2]])
+    const setIndexById = new Map([["zzz_wiki_2029", 0], ["scanner-set-48ee0a14625f", 1]])
+
+    assert.equal(calculateInCombatPanel(catalog, c0Payload).damage.totalFinalDamage, 0, "Zhu Yuan C6 buckshot at C0 normal === 0")
+    assert.equal(calculateInCombatPanel(catalog, { ...c0Payload, includeWhiteBox: true }).damage.totalFinalDamage, 0, "Zhu Yuan C6 buckshot at C0 whiteBox === 0")
+    assert.equal(c0Prepared.calculate([]).damage.totalFinalDamage, 0, "Zhu Yuan C6 buckshot at C0 prepared === 0")
+    assert.equal(c0Prepared.scoreOnlyFromSummary(summary, sets).finalDamage, 0, "Zhu Yuan C6 buckshot at C0 compiled === 0")
+    assert.equal(c0Prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, 0, "Zhu Yuan C6 buckshot at C0 indexed === 0")
+    const dense = c0Prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    assert.equal(dense.scoreDense(values, setCounts).finalDamage, 0, "Zhu Yuan C6 buckshot at C0 dense === 0")
+    assert.equal(dense.compileForSetCounts(setCounts).scoreScalar(values).finalDamage, 0, "Zhu Yuan C6 buckshot at C0 fixed === 0")
+    assert.equal(
+        calculateCustomPanelInCombat(catalog, {
+            ...c0Payload,
+            customPanelConfig: {
+                panel: { atk: 3000, critRate: 50, critDmg: 150, etherDmg: 30 },
+                fourPieceSetId: "zzz_wiki_2029",
+                twoPieceSetId: "woodpecker_electro",
+            },
+        }).damage.totalFinalDamage,
+        0,
+        "Zhu Yuan C6 buckshot at C0 customPanel === 0",
+    )
+
+    const c6Res = calculateInCombatPanel(catalog, buildInput({ cinemaLevel: 6, damage: { events: buckshotEvents } }))
+    assert.ok(c6Res.damage.totalFinalDamage > 0, "Zhu Yuan C6 buckshot at C6 must deal positive damage")
+}
+
+console.log("Zhu Yuan: 15 moves/45 rows source check, Core A-F stun/unstunned, Assault/Suppression & Physical/Ether & Riot Suppressor 8-charge matrix, C1/C2/C4/C6 & SkillGroup sums, cinema lock gate, auto 4+2, PR #159 rounding, all 8 scoring paths and exhaustive/Node Worker Top 10 passed")

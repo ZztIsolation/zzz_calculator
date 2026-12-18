@@ -1692,9 +1692,25 @@ function cleanAgentSkill(item = {}) {
             return {
                 ...categoryRest,
                 moves: (categoryRest.moves ?? []).map(move => {
-                    const { requiresPotentialLevel: _movePotentialLevel, ...moveRest } = move ?? {}
+                    const { requiresPotentialLevel: _movePotentialLevel, minimumCinemaLevel, ...moveRest } = move ?? {}
+                    let cleanedMinCinema = {}
+                    if (minimumCinemaLevel !== undefined) {
+                        if (typeof minimumCinemaLevel === "number") {
+                            if (minimumCinemaLevel !== 0) {
+                                cleanedMinCinema = { minimumCinemaLevel }
+                            }
+                        } else if (typeof minimumCinemaLevel === "string" && /^\d+$/.test(minimumCinemaLevel.trim())) {
+                            const parsed = Number(minimumCinemaLevel.trim())
+                            if (parsed !== 0) {
+                                cleanedMinCinema = { minimumCinemaLevel: parsed }
+                            }
+                        } else {
+                            cleanedMinCinema = { minimumCinemaLevel }
+                        }
+                    }
                     return {
                         ...moveRest,
+                        ...cleanedMinCinema,
                         rows: (moveRest.rows ?? []).map(row => {
                             const { requiresPotentialLevel: _rowPotentialLevel, ...rowRest } = row ?? {}
                             return rowRest

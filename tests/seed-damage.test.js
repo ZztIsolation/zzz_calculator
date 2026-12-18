@@ -588,7 +588,7 @@ for (const [label, cinemaLevel, extraBuffs] of [
     approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
 }
 
-// 8. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + 10935 dual-set pruning parity
+// 8. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + 1458 dual-set pruning parity
 function makeSeedInventory({ variants = 2, dualSets = false } = {}) {
     const sets4 = dualSets ? ["zzz_wiki_1552", "woodpecker_electro"] : ["zzz_wiki_1552"]
     const set2 = "scanner-set-48ee0a14625f"
@@ -698,7 +698,7 @@ assertMatchesOracle(
     "node worker parallel",
 )
 
-// 10935 dual-set strict pruning vs exact-legacy at Cinema 2
+// 1458 dual-set strict pruning vs exact-legacy at Cinema 2
 const dualStore = makeSeedInventory({ variants: 3, dualSets: true })
 const dualReq = makeOptimizerRequest(2, ["zzz_wiki_1552", "woodpecker_electro"])
 const dualLegacy = optimizeDriveDiscs(catalog, dualStore, {
@@ -717,4 +717,43 @@ assert.equal(
 const topSig = res => res.results.map(r => ({ ids: Object.values(r.driveDiscIdsBySlot), score: Number(r.score.toFixed(6)) }))
 assert.deepEqual(topSig(dualSuperBound), topSig(dualLegacy), "dual-set Top 10 exact parity")
 
-console.log("Seed: 16 moves/40 rows source check, Core A-F, Vanguard anti-double-dip, Physical/Electric & Cordis Germina 0/1/2 stack isolation, C1/C2/C4/C6 & SkillGroup sums, all 8 scoring paths and exhaustive/Node Worker Top 10 passed")
+// 9. Cinema-gated move suppression: C6 laser deals 0 across all scoring paths below C6 and positive damage at C6
+{
+    const laserEvents = [{
+        id: "seed_c6_laser_gate",
+        kind: "direct",
+        damageElement: "electric",
+        skillRef: {
+            agentSkillId: "seed",
+            categoryId: "cinema",
+            moveId: "cinema_6_heart_theory_laser",
+            rowId: "three_lasers",
+            level: 1,
+        },
+        critMode: "expected",
+        count: 1,
+        stunned: true,
+    }]
+    const c0Payload = buildInput({ cinemaLevel: 0, damage: { events: laserEvents } })
+    const c0Prepared = createInCombatPanelCalculator(catalog, c0Payload)
+    const values = [36, 316, 30, 0, 24, 18, 24, 48]
+    const summary = new Map(statIds.map((stat, i) => [stat, values[i]]))
+    const setIds = ["zzz_wiki_1552", "scanner-set-48ee0a14625f"]
+    const setCounts = [4, 2]
+    const sets = new Map([["zzz_wiki_1552", 4], ["scanner-set-48ee0a14625f", 2]])
+    const setIndexById = new Map([["zzz_wiki_1552", 0], ["scanner-set-48ee0a14625f", 1]])
+
+    assert.equal(calculateInCombatPanel(catalog, c0Payload).damage.totalFinalDamage, 0, "Seed C6 laser at C0 normal === 0")
+    assert.equal(calculateInCombatPanel(catalog, { ...c0Payload, includeWhiteBox: true }).damage.totalFinalDamage, 0, "Seed C6 laser at C0 whiteBox === 0")
+    assert.equal(c0Prepared.calculate([]).damage.totalFinalDamage, 0, "Seed C6 laser at C0 prepared === 0")
+    assert.equal(c0Prepared.scoreOnlyFromSummary(summary, sets).finalDamage, 0, "Seed C6 laser at C0 compiled === 0")
+    assert.equal(c0Prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, 0, "Seed C6 laser at C0 indexed === 0")
+    const dense = c0Prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    assert.equal(dense.scoreDense(values, setCounts).finalDamage, 0, "Seed C6 laser at C0 dense === 0")
+    assert.equal(dense.compileForSetCounts(setCounts).scoreScalar(values).finalDamage, 0, "Seed C6 laser at C0 fixed === 0")
+
+    const c6Res = calculateInCombatPanel(catalog, buildInput({ cinemaLevel: 6, damage: { events: laserEvents } }))
+    assert.ok(c6Res.damage.totalFinalDamage > 0, "Seed C6 laser at C6 must deal positive damage")
+}
+
+console.log("Seed: 16 moves/40 rows source check, Core A-F, Vanguard anti-double-dip, Physical/Electric & Cordis Germina 0/1/2 stack isolation, C1/C2/C4/C6 & SkillGroup sums, cinema lock gate, all 8 scoring paths and exhaustive/Node Worker Top 10 passed")

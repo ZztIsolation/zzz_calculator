@@ -944,8 +944,11 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
     const addSource = (source, item, value, key, kind = "buff", extra = {}) => {
         const numeric = Number(value)
         if (!Number.isFinite(numeric) || (numeric === 0 && kind !== "input")) return
-        const sourceKey = String(source?.key ?? item?.sourceKey ?? item?.id ?? key ?? "source")
-        const baseId = `${sourceKey}:${item?.id ?? key ?? kind}:${key}`
+        const resolvedStat = key === "enemyDefReduction" && item?.displayStat === "enemyDefIgnore"
+            ? "enemyDefIgnore"
+            : key
+        const sourceKey = String(source?.key ?? item?.sourceKey ?? item?.id ?? resolvedStat ?? "source")
+        const baseId = `${sourceKey}:${item?.id ?? resolvedStat ?? kind}:${resolvedStat}`
         const id = extra.uniqueSuffix ? `${baseId}#${extra.uniqueSuffix}` : baseId
         if (seen.has(id)) return
         seen.add(id)
@@ -953,7 +956,7 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             ? { ...item, sourceName: item?.sourceName ?? source?.name }
             : item
         const sourceLabel = kind === "panel"
-            ? `${helpers.localizedName(source?.name, "面板来源")}｜${FALLBACK_LABELS[key] ?? WHITE_BOX_PANEL_STAT_LABELS[key] ?? key}`
+            ? `${helpers.localizedName(source?.name, "面板来源")}｜${FALLBACK_LABELS[resolvedStat] ?? WHITE_BOX_PANEL_STAT_LABELS[resolvedStat] ?? resolvedStat}`
             : whiteBoxSourceLabel(sourceKey, itemWithSourceName, sourceByKey, helpers.localizedName)
         const cat = source?.category && source?.categoryLabel
             ? { category: source.category, categoryLabel: source.categoryLabel, order: source.order ?? 60 }
@@ -967,10 +970,10 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             sourceType: source?.sourceType ?? item?.sourceType ?? kind,
             category: cat.category,
             categoryLabel: cat.categoryLabel,
-            stat: key,
+            stat: resolvedStat,
             value: numeric,
-            displayValue: item?.displayValue ?? whiteBoxSourceDisplayValue(numeric, key),
-            statLabel: FALLBACK_LABELS[key] ?? WHITE_BOX_INPUT_STAT_LABELS[key] ?? WHITE_BOX_PANEL_STAT_LABELS[key] ?? key,
+            displayValue: item?.displayValue ?? whiteBoxSourceDisplayValue(numeric, resolvedStat),
+            statLabel: FALLBACK_LABELS[resolvedStat] ?? WHITE_BOX_INPUT_STAT_LABELS[resolvedStat] ?? WHITE_BOX_PANEL_STAT_LABELS[resolvedStat] ?? resolvedStat,
             condition: ruleCondition,
             coverage: Number(item?.coverage ?? source?.coverage ?? 1),
             ...(item?.stacks !== undefined ? { stacks: item.stacks } : {}),
@@ -1056,8 +1059,11 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
                     const contributionItem = contribution?.displayValue
                         ? { ...stat, displayValue: contribution.displayValue }
                         : { ...stat }
+                    const labelStat = contributionStat === "enemyDefReduction" && stat?.displayStat === "enemyDefIgnore"
+                        ? "enemyDefIgnore"
+                        : contributionStat
                     if (!contributionItem.label && String(source.sourceType ?? "") === "manual") {
-                        contributionItem.label = { zhCN: FALLBACK_LABELS[contributionStat] ?? contributionStat }
+                        contributionItem.label = { zhCN: FALLBACK_LABELS[labelStat] ?? labelStat }
                     }
                     const targetKey = panelStats.includes(contributionStat) ? contributionStat : stat.stat
                     const occKey = `${stat?.id ?? targetKey}:${targetKey}`

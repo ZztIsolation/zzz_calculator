@@ -722,6 +722,7 @@ onBeforeUnmount(() => {
             ref="skillCatalogRef"
             :skill-catalog="skillCatalog"
             :skill-levels="skillLevels"
+            :cinema-level="cinemaLevel"
             mode="add"
             @pick="handleAddSkillFromCatalog"
           />
@@ -771,6 +772,15 @@ onBeforeUnmount(() => {
               <strong :title="breakdown.eventListTitle(selectedEvent)">{{ breakdown.eventListTitle(selectedEvent) }}</strong>
               <span class="calc-side-current-mult">{{ breakdown.eventMultiplierText(selectedEvent) }}</span>
             </div>
+            <div v-if="breakdown.warningsForEvent(selectedEvent).length" class="chip-row calc-side-skill-warnings">
+              <NTag
+                v-for="warning in breakdown.warningsForEvent(selectedEvent)"
+                :key="warning"
+                type="warning"
+                size="small"
+                round
+              >{{ warning }}</NTag>
+            </div>
             <div class="calc-side-skill-controls">
               <div class="calc-side-inline-field">
                 <span>暴击模式</span>
@@ -799,6 +809,7 @@ onBeforeUnmount(() => {
             v-if="breakdown.skillCategoryOptions.value.length"
             :skill-catalog="skillCatalog"
             :skill-levels="skillLevels"
+            :cinema-level="cinemaLevel"
             mode="replace"
             :active-skill-ref="selectedEvent?.skillRef"
             @pick="emit('apply-skill', $event)"

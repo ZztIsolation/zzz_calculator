@@ -66,6 +66,9 @@ test("Seed and Zhu Yuan search, signature W-Engines, cinema variant refresh, and
 
   await page.getByTestId("open-calculation-config").click()
   await expect(page.locator(".calculation-modal")).toContainText("0影单次失衡满弹爆发")
+  await page.getByTestId("calc-mode-single").click()
+  await expect(page.getByTestId("skill-cat-cinema")).toHaveCount(0)
+  await expect(page.getByTestId("skill-pick-cinema-cinema_6_ether_afterglow_buckshot-four_buckshots")).toHaveCount(0)
   await page.keyboard.press("Escape")
 
   await selectCinema(page, "1 影")
@@ -80,12 +83,17 @@ test("Seed and Zhu Yuan search, signature W-Engines, cinema variant refresh, and
   await expect(page.locator(".calculation-modal")).toContainText("6影单次失衡余温鹿弹爆发")
 
   // Verify player-selectable single-skill catalog exposes exact generated branch totals (361.9% physical 1+3, 880.7% ether 2+4+5, never 627.8%)
+  // and unlocks C6 buckshot with clean Chinese label ("四枚额外以太鹿弹总伤", never "总总伤")
   await page.getByTestId("calc-mode-single").click()
   const physTotalBtn = page.getByTestId("skill-pick-basic-basic_dont_move_physical-__generated_hit_total")
   const etherTotalBtn = page.getByTestId("skill-pick-basic-basic_dont_move_ether-__generated_hit_total")
   await expect(physTotalBtn).toContainText("361.9%")
   await expect(etherTotalBtn).toContainText("880.7%")
   await expect(etherTotalBtn).not.toContainText("627.8%")
+  await expect(page.getByTestId("skill-cat-cinema")).toBeVisible()
+  const zyC6TotalBtn = page.getByTestId("skill-pick-cinema-cinema_6_ether_afterglow_buckshot-four_buckshots")
+  await expect(zyC6TotalBtn).toContainText("四枚额外以太鹿弹总伤")
+  await expect(zyC6TotalBtn).not.toContainText("总总伤")
   await page.keyboard.press("Escape")
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)

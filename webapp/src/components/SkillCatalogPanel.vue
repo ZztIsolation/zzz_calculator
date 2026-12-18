@@ -6,6 +6,7 @@ import {
   GENERATED_HIT_TOTAL_ROW_ID,
   damageSkillRowsWithGeneratedTotals,
   defaultSkillLevel,
+  isSkillMoveUnlockedForCinema,
   normalizeSkillLevel,
   skillLevelLabel,
   skillRowValue,
@@ -32,6 +33,7 @@ export interface SkillCatalogPickPayload {
 const props = withDefaults(defineProps<{
   skillCatalog: any
   skillLevels: Record<string, any>
+  cinemaLevel?: number | null
   mode?: "add" | "replace" | "select"
   activeSkillRef?: {
     categoryId?: string
@@ -41,6 +43,7 @@ const props = withDefaults(defineProps<{
   layout?: "column" | "grid"
   emptyHint?: string
 }>(), {
+  cinemaLevel: null,
   mode: "add",
   activeSkillRef: null,
   layout: "column",
@@ -58,7 +61,10 @@ const searchInputRef = ref<any>(null)
 const availableCategories = computed(() => {
   const categories = Array.isArray(props.skillCatalog?.categories) ? props.skillCatalog.categories : []
   return categories.filter((category: any) =>
-    (category?.moves ?? []).some((move: any) => damageSkillRowsWithGeneratedTotals(category, move).length > 0),
+    (category?.moves ?? []).some((move: any) =>
+      isSkillMoveUnlockedForCinema(move, props.cinemaLevel)
+      && damageSkillRowsWithGeneratedTotals(category, move).length > 0,
+    ),
   )
 })
 
@@ -91,7 +97,7 @@ function conciseRowName(row: any): string {
   if (!full) return "伤害"
   if (full === "总伤害倍率" || full === "总倍率") return "总倍率"
   if (full === "伤害倍率") return "伤害"
-  if (full.endsWith("总伤害倍率") && full.length > 4) return `${full.slice(0, -4)}总伤`
+  if (full.endsWith("总伤害倍率") && full.length > 5) return `${full.slice(0, -5)}总伤`
   if (full.endsWith("伤害倍率") && full.length > 4) return full.slice(0, -4)
   return full
 }
@@ -152,6 +158,7 @@ const groupedMoves = computed<CatalogMoveGroup[]>(() => {
     const catShort = shortCategoryLabel(category)
 
     for (const move of category.moves ?? []) {
+      if (!isSkillMoveUnlockedForCinema(move, props.cinemaLevel)) continue
       const damageRows = damageSkillRowsWithGeneratedTotals(category, move)
       if (!damageRows.length) continue
       const moveLabel = labelOf(move)

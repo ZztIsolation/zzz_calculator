@@ -28,7 +28,9 @@ import { isLuminescenceSettlement } from "@core/luminescence.js"
 import { damageElementForAgent } from "@core/shared-combat.js"
 import {
   defaultSkillLevel,
+  isSkillMoveUnlockedForCinema,
   normalizeSkillLevel,
+  skillMoveMinimumCinemaLevel,
   skillRowValue,
 } from "@core/skillMultiplierCandidates.js"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
@@ -154,10 +156,23 @@ export function useEventBreakdown(input: EventBreakdownInput) {
   })))
 
   const skillCategories = computed(() => skillCatalog.value?.categories ?? [])
-  const skillCategoryOptions = computed(() => skillCategories.value.map((category: any) => ({
-    label: skillCategoryLabel(category.id, category),
-    value: category.id,
-  })))
+  const skillCategoryOptions = computed(() => skillCategories.value
+    .filter((category: any) => (category?.moves ?? []).some((move: any) => (
+      isSkillMoveUnlockedForCinema(move, cinemaLevel.value) && skillRows(category, move).length > 0
+    )))
+    .map((category: any) => ({
+      label: skillCategoryLabel(category.id, category),
+      value: category.id,
+    })))
+
+  function resolveSkillMoveForRef(ref: any) {
+    if (!ref?.categoryId || !ref?.moveId) return null
+    const catalog = skillCatalog.value && (!ref.agentSkillId || skillCatalog.value.id === ref.agentSkillId)
+      ? skillCatalog.value
+      : (meta.value?.agentSkills ?? []).find((item: any) => item?.id === ref.agentSkillId) ?? skillCatalog.value
+    const category = (catalog?.categories ?? []).find((item: any) => item?.id === ref.categoryId)
+    return (category?.moves ?? []).find((item: any) => item?.id === ref.moveId) ?? null
+  }
 
   const polarizedDisorderSkillOptions = computed(() => {
     const skill = skillCatalog.value
@@ -177,7 +192,9 @@ export function useEventBreakdown(input: EventBreakdownInput) {
 
   function firstCategoryWithDamageRows() {
     return skillCategories.value.find((category: any) => (category?.moves ?? [])
-      .some((move: any) => skillRows(category, move).length))
+      .some((move: any) => isSkillMoveUnlockedForCinema(move, cinemaLevel.value) && skillRows(category, move).length))
+      ?? skillCategories.value.find((category: any) => (category?.moves ?? [])
+        .some((move: any) => skillRows(category, move).length))
   }
 
   function skillSelection(categoryId?: string, moveId?: string, rowId?: string) {
@@ -185,6 +202,7 @@ export function useEventBreakdown(input: EventBreakdownInput) {
       ?? firstCategoryWithDamageRows()
       ?? null
     const move = (category?.moves ?? []).find((item: any) => item.id === moveId && skillRows(category, item).length)
+      ?? (category?.moves ?? []).find((item: any) => isSkillMoveUnlockedForCinema(item, cinemaLevel.value) && skillRows(category, item).length)
       ?? (category?.moves ?? []).find((item: any) => skillRows(category, item).length)
       ?? null
     const row = skillRows(category, move).find((item: any) => item.id === rowId)
@@ -842,12 +860,35 @@ export function useEventBreakdown(input: EventBreakdownInput) {
       warnings.push(`次数范围应为 ${countLimits.min}-${countLimits.max ?? "不限"}`)
     }
     if (event.kind === "skillGroup") {
+      const group = selectedSkillGroup(event)
       if (!event.skillGroupId) {
         warnings.push("预设组合事件需要选择组合")
-      } else if (!selectedSkillGroup(event)) {
+      } else if (!group) {
         warnings.push("预设组合不存在")
+      } else {
+        const lockedLevels = [...new Set<number>(
+          (Array.isArray(group.events) ? group.events : [])
+            .map((child: any) => {
+              const move = resolveSkillMoveForRef(child?.skillRef)
+              return move && !isSkillMoveUnlockedForCinema(move, cinemaLevel.value)
+                ? skillMoveMinimumCinemaLevel(move)
+                : 0
+            })
+            .filter((level: number) => level > 0),
+        )].sort((a, b) => a - b)
+        if (lockedLevels.length === 1) {
+          warnings.push(`该组合包含需 ${lockedLevels[0]} 影及以上解锁的招式，当前影画不计伤害`)
+        } else if (lockedLevels.length > 1) {
+          warnings.push(`该组合包含需 ${lockedLevels.join("、")} 影解锁的招式，当前影画不计伤害`)
+        }
       }
       return warnings
+    }
+    if (isDirectSkillEvent(event) && event.skillRef) {
+      const move = resolveSkillMoveForRef(event.skillRef)
+      if (move && !isSkillMoveUnlockedForCinema(move, cinemaLevel.value)) {
+        warnings.push(`该招式需 ${skillMoveMinimumCinemaLevel(move)} 影及以上解锁，当前影画不计伤害`)
+      }
     }
     if (damageEventNeedsSkillMultiplier(event, meta.value, skillCatalog.value)) {
       warnings.push("技能伤害事件需要技能倍率")

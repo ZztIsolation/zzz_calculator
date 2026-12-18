@@ -11,6 +11,7 @@ defineProps<{
   event: any
   skillCatalog: any
   skillLevels: Record<string, any>
+  cinemaLevel?: number | null
   title: string
   multiplierText: string
   countLimits: { min: number, max: number | null, step: number }
@@ -74,6 +75,7 @@ const emit = defineEmits<{
     <SkillCatalogPanel
       :skill-catalog="skillCatalog"
       :skill-levels="skillLevels"
+      :cinema-level="cinemaLevel"
       mode="select"
       layout="grid"
       :active-skill-ref="event?.skillRef"
