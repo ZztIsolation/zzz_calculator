@@ -28,7 +28,7 @@ const approx = (a, b, label = "value", relTol = 1e-8) => assert.ok(
 assert.equal(rawAgentsJson.defaultAgentId, "sunbringer", "Site defaultAgentId must remain unchanged")
 assert.ok(agent && skills && sigWEngine, "starlight_billy agent, skills, and signature W-Engine must exist")
 assert.equal(agent.name.zhCN, "星徽·比利")
-assert.equal(agent.hidden, true)
+assert.equal(agent.hidden, false)
 assert.equal(agent.rarity, "S")
 assert.equal(agent.attribute, "physical")
 assert.equal(agent.specialty, "rupture")
