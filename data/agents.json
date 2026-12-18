@@ -23039,6 +23039,10 @@
               "valuePerStack": 5,
               "maxStacks": 3,
               "defaultStacks": 3,
+              "stackGroup": "banyue_wisdom_king",
+              "stackLabel": {
+                "zhCN": "明王层数"
+              },
               "target": {
                 "kind": "default"
               },
@@ -23157,45 +23161,37 @@
             "description": {
               "zhCN": "[核心被动]中的暴击伤害增益效果额外提升15%，火属性伤害增益效果额外提升15%；处于[怒相]状态时，般岳消耗[山威]发动[强化特殊技]时，额外回复5点闪能。"
             },
-            "effects": [
+            "effects": [],
+            "buffModifiers": [
               {
                 "id": "banyue-c2-core-fire-dmg-extra",
-                "type": "fixed",
-                "stat": "fireDmg",
-                "mode": "flat",
+                "operation": "addValue",
                 "value": 15,
-                "target": {
-                  "kind": "default"
-                },
-                "condition": "[核心被动]增益生效期间",
-                "durationSeconds": 30,
-                "coverage": {
-                  "default": 1,
-                  "min": 0,
-                  "max": 1,
-                  "step": 0.1
+                "targetBuffIds": [
+                  "agent:banyue.corePassive"
+                ],
+                "targetEffectIds": [
+                  "banyue-core-fire-dmg"
+                ],
+                "label": {
+                  "zhCN": "[核心被动]火属性伤害增益额外提升15%"
                 }
               },
               {
                 "id": "banyue-c2-core-crit-dmg-extra",
-                "type": "fixed",
-                "stat": "critDmg",
-                "mode": "flat",
+                "operation": "addValue",
                 "value": 15,
-                "target": {
-                  "kind": "default"
-                },
-                "condition": "[核心被动]增益生效期间",
-                "durationSeconds": 30,
-                "coverage": {
-                  "default": 1,
-                  "min": 0,
-                  "max": 1,
-                  "step": 0.1
+                "targetBuffIds": [
+                  "agent:banyue.corePassive"
+                ],
+                "targetEffectIds": [
+                  "banyue-core-crit-dmg"
+                ],
+                "label": {
+                  "zhCN": "[核心被动]暴击伤害增益额外提升15%"
                 }
               }
             ],
-            "buffModifiers": [],
             "defaultChecked": false
           },
           {
@@ -23270,6 +23266,10 @@
                 "valuePerStack": 8,
                 "maxStacks": 3,
                 "defaultStacks": 3,
+                "stackGroup": "banyue_wisdom_king",
+                "stackLabel": {
+                  "zhCN": "明王层数"
+                },
                 "target": {
                   "kind": "default"
                 },

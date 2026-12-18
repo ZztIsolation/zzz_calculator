@@ -22,7 +22,8 @@ const props = withDefaults(defineProps<{
   corePassiveScaling?: any
   potentialVisionScaling?: any
   runtimeParameters?: any[]
-}>(), { simple: false, allowCoverage: false, allowModificationValues: false, preferredSkillId: "", corePassiveScaling: null, potentialVisionScaling: null, runtimeParameters: () => [] })
+  sharedStackRules?: any[]
+}>(), { simple: false, allowCoverage: false, allowModificationValues: false, preferredSkillId: "", corePassiveScaling: null, potentialVisionScaling: null, runtimeParameters: () => [], sharedStackRules: () => [] })
 const emit = defineEmits<{ change: [] }>()
 
 function rules() {
@@ -640,11 +641,19 @@ function setActivationStacks(rule: any, value: number | null) {
   emit("change")
 }
 
+function allStackCandidateRules() {
+  const combined = [...rules()]
+  for (const candidate of props.sharedStackRules ?? []) {
+    if (candidate && !combined.includes(candidate)) combined.push(candidate)
+  }
+  return combined
+}
+
 function setStackLabel(rule: any, value: string) {
   rule.stackLabel = value ? { zhCN: value } : undefined
   if (value && !rule.stackGroup) rule.stackGroup = internalId("stack")
   if (rule.stackGroup) {
-    for (const candidate of rules()) {
+    for (const candidate of allStackCandidateRules()) {
       if (candidate !== rule && candidate.stackGroup === rule.stackGroup) candidate.stackLabel = value ? { zhCN: value } : undefined
     }
   }
@@ -749,7 +758,7 @@ function setRuleRuntimeParameterValues(rule: any, values: unknown) {
 
 function stackGroupOptions(rule: any) {
   const rows = new Map<string, string>()
-  for (const candidate of rules()) {
+  for (const candidate of allStackCandidateRules()) {
     if (!candidate.stackGroup) continue
     rows.set(candidate.stackGroup, textOf(candidate.stackLabel) || "现有共享层数组")
   }
@@ -762,7 +771,7 @@ function selectStackGroup(rule: any, value: string) {
     delete rule.stackGroup
     delete rule.stackLabel
   } else {
-    const source = rules().find(candidate => candidate.stackGroup === value)
+    const source = allStackCandidateRules().find(candidate => candidate.stackGroup === value)
     rule.stackGroup = value
     rule.stackLabel = source?.stackLabel ? { ...source.stackLabel } : { zhCN: "共享层数组" }
   }

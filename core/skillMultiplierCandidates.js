@@ -5,6 +5,7 @@ export const CORE_SKILL_LEVEL_SCALE = "coreSkill"
 export const CORE_SKILL_LEVELS = ["0", "A", "B", "C", "D", "E", "F"]
 
 const HIT_ROW_ID_PATTERN = /^hit_(\d+)$/
+const HIT_VARIANT_ROW_ID_PATTERN = /^hit_(\d+)_.+$/
 
 export function skillLevelScale(category = {}) {
     return category.levelScale === CORE_SKILL_LEVEL_SCALE ? CORE_SKILL_LEVEL_SCALE : SKILL_LEVEL_SCALE
@@ -210,6 +211,18 @@ function firstValidHitBlock(category, move, rows) {
             continue
         }
 
+        // Skip mutually-exclusive derived/enhanced variants of the current or
+        // immediately next hit (e.g. hit_1_derived between hit_1 and hit_2, or
+        // hit_5_enhanced after hit_5) without merging them or breaking the main
+        // hit_1..hit_N progression.
+        const variantHitNumber = hitVariantRowNumber(row)
+        if (hitNumber === null
+            && previousHitNumber !== null
+            && variantHitNumber !== null
+            && (variantHitNumber === previousHitNumber || variantHitNumber === previousHitNumber + 1)) {
+            continue
+        }
+
         const valid = validHitBlock(category, move, block)
         if (valid) {
             return valid
@@ -224,6 +237,11 @@ function firstValidHitBlock(category, move, rows) {
 
 function hitRowNumber(row = {}) {
     const match = String(row.id ?? "").match(HIT_ROW_ID_PATTERN)
+    return match ? Number(match[1]) : null
+}
+
+function hitVariantRowNumber(row = {}) {
+    const match = String(row.id ?? "").match(HIT_VARIANT_ROW_ID_PATTERN)
     return match ? Number(match[1]) : null
 }
 

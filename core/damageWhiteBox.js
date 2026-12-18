@@ -721,6 +721,7 @@ function mergeWhiteBoxSources(rawSources = [], context = {}, localizedName) {
             String(source.coverage ?? 1),
             String(source.stacks ?? ""),
             String(source.buffModifierFactor ?? ""),
+        String(source.buffModifierAddition ?? ""),
         ].join("|")
         let bucket = sameSourceBuckets.get(mergeKey)
         if (!bucket) {
@@ -978,6 +979,7 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             coverage: Number(item?.coverage ?? source?.coverage ?? 1),
             ...(item?.stacks !== undefined ? { stacks: item.stacks } : {}),
             ...(item?.buffModifierFactor !== undefined ? { buffModifierFactor: item.buffModifierFactor } : {}),
+            ...(item?.buffModifierAddition !== undefined ? { buffModifierAddition: item.buffModifierAddition } : {}),
             _sortOrder: cat.order,
             _sortSubOrder: extra.sortSubOrder ?? 0,
             _insertIndex: insertCounter++,

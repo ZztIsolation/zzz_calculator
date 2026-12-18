@@ -367,6 +367,42 @@ export function buffCandidates(catalog: any) {
     ? catalog.agentSkills
     : catalog?.agentSkills?.agentSkills ?? catalog?.displayAgentSkills ?? []
   const agents = Array.isArray(catalog?.agents) ? catalog.agents : catalog?.agents?.agents ?? []
+  for (const agent of agents) {
+    const agentId = String(agent?.id ?? "").trim()
+    if (!agentId) continue
+    const agentName = textOf(agent?.name) || agentId
+    const combatBuffs = agent?.combatBuffs ?? {}
+    if (combatBuffs.corePassive) {
+      rows.push({
+        value: `agent:${agentId}.corePassive`,
+        label: `角色｜${agentName}｜${textOf(combatBuffs.corePassive.name) || "核心被动"}`,
+        effects: combatBuffs.corePassive.effects ?? [],
+      })
+    }
+    if (combatBuffs.additionalAbility) {
+      rows.push({
+        value: `agent:${agentId}.additionalAbility`,
+        label: `角色｜${agentName}｜${textOf(combatBuffs.additionalAbility.name) || "额外能力"}`,
+        effects: combatBuffs.additionalAbility.effects ?? [],
+      })
+    }
+    for (const buff of combatBuffs.skillBuffs ?? []) {
+      if (!buff?.id) continue
+      rows.push({
+        value: `agent:${agentId}.skill.${buff.id}`,
+        label: `角色｜${agentName}｜${textOf(buff.name) || buff.id}`,
+        effects: buff.effects ?? [],
+      })
+    }
+    for (const buff of combatBuffs.cinemaBuffs ?? []) {
+      if (!Number.isInteger(Number(buff?.cinemaLevel))) continue
+      rows.push({
+        value: `agent:${agentId}.cinema.${buff.cinemaLevel}`,
+        label: `角色｜${agentName}｜影画${buff.cinemaLevel}${textOf(buff.cinemaName) ? `｜${textOf(buff.cinemaName)}` : ""}`,
+        effects: buff.effects ?? [],
+      })
+    }
+  }
   for (const skill of skills) {
     const agentName = textOf(agents.find((agent: any) => agent?.id === skill?.agentId)?.name)
     for (const category of skill?.categories ?? []) {

@@ -960,6 +960,12 @@ function sourceMeta(source: any): string {
   if (Number.isFinite(coverage) && coverage !== 1) parts.push(`覆盖率 ${formatSourcePercent(coverage)}`)
   const stacks = Number(source?.stacks ?? 1)
   if (Number.isFinite(stacks) && stacks !== 1) parts.push(`层数 ×${formatNumber(stacks, 2)}`)
+  const modifierAddition = Number(source?.buffModifierAddition ?? 0)
+  if (Number.isFinite(modifierAddition) && modifierAddition !== 0) {
+    const sign = modifierAddition > 0 ? "+" : ""
+    const isPercentStat = String(source?.displayValue ?? "").includes("%")
+    parts.push(`修正 ${sign}${formatNumber(modifierAddition, 2)}${isPercentStat ? "%" : ""}`)
+  }
   const modifierFactor = Number(source?.buffModifierFactor ?? 1)
   if (Number.isFinite(modifierFactor) && modifierFactor !== 1) parts.push(`修正 ×${formatNumber(modifierFactor, 4)}`)
   const condition = String(source?.condition ?? "").trim()

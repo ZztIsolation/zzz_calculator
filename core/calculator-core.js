@@ -93,6 +93,7 @@ import {
     normalizedRuntimeParameterValue,
     runtimeParameterDefaults,
     runtimeParameterRequirementMatches,
+    synchronizeSharedStackGroupRuntimeInputs,
 } from "./shared-combat.js"
 import {
     compileInitialEnergyFormula,
@@ -1051,14 +1052,32 @@ function stringArray(value) {
 
 function normalizeBuffModifier(modifier = {}, source = {}) {
     const operation = modifier.operation ?? "multiplyResolvedValue"
-    const factor = Number(modifier.factor ?? 1)
-    if (operation !== "multiplyResolvedValue" || !Number.isFinite(factor) || factor <= 0) {
-        return null
-    }
-
     const targetBuffIds = stringArray(modifier.targetBuffIds)
     const targetEffectIds = stringArray(modifier.targetEffectIds)
     if (!targetBuffIds.length || !targetEffectIds.length) {
+        return null
+    }
+
+    if (operation === "addValue") {
+        const value = Number(modifier.value)
+        if (!Number.isFinite(value) || value === 0) {
+            return null
+        }
+        return {
+            id: modifier.id ?? `${source.key ?? "buff"}.modifier`,
+            label: modifier.label ?? null,
+            operation,
+            value,
+            targetBuffIds,
+            targetEffectIds,
+            sourceKey: source.key ?? null,
+            sourceType: source.sourceType ?? null,
+            sourceName: source.name ?? null,
+        }
+    }
+
+    const factor = Number(modifier.factor ?? 1)
+    if (operation !== "multiplyResolvedValue" || !Number.isFinite(factor) || factor <= 0) {
         return null
     }
 
@@ -1124,11 +1143,24 @@ function applyBuffModifiersToResolvedRule(resolved, rule, modifierContext = {}) 
         return resolved
     }
 
-    const buffModifierFactor = appliedBuffModifiers.reduce((total, modifier) => total * modifier.factor, 1)
+    const addModifiers = appliedBuffModifiers.filter(modifier => modifier.operation === "addValue")
+    const mulModifiers = appliedBuffModifiers.filter(modifier => modifier.operation === "multiplyResolvedValue")
+    const rawAddition = addModifiers.reduce((total, modifier) => total + Number(modifier.value ?? 0), 0)
+    const buffModifierFactor = mulModifiers.reduce((total, modifier) => total * Number(modifier.factor ?? 1), 1)
+    const stackedInactive = (resolved.type ?? rule?.type ?? "fixed") === "stacked"
+        && (
+            Number(resolved.stacks ?? 0) <= 0
+            || (resolved.activationStacks !== null
+                && resolved.activationStacks !== undefined
+                && Number(resolved.stacks ?? 0) < Number(resolved.activationStacks))
+        )
+    const coverage = Number.isFinite(Number(resolved.coverage)) ? Number(resolved.coverage) : 1
+    const effectiveAddition = stackedInactive ? 0 : rawAddition * coverage
     return {
         ...resolved,
-        value: Number(resolved.value ?? 0) * buffModifierFactor,
+        value: (Number(resolved.value ?? 0) + effectiveAddition) * buffModifierFactor,
         buffModifierFactor,
+        ...(rawAddition !== 0 ? { buffModifierAddition: stackedInactive ? 0 : rawAddition } : {}),
         appliedBuffModifiers,
     }
 }
@@ -1637,8 +1669,10 @@ function compileDenseCombatEffectEntry({
             return { unsupported: true }
         }
         const coverage = coverageFromRuntime(rule, effect, normalized.runtime)
-        const modifierFactor = applyBuffModifiersToResolvedRule({ value: 1 }, rule, { sourceKey: key, buffModifiers }).value
-        if (!Number.isFinite(coverage) || coverage < 0 || !Number.isFinite(modifierFactor) || modifierFactor < 0) {
+        const modifierProbe = applyBuffModifiersToResolvedRule({ value: 1, coverage: 1 }, rule, { sourceKey: key, buffModifiers })
+        const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+        const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
+        if (!Number.isFinite(coverage) || coverage < 0 || !Number.isFinite(modifierFactor) || modifierFactor < 0 || modifierAddition !== 0) {
             return { unsupported: true }
         }
         outOfCombatFormulas.push({
@@ -1664,13 +1698,16 @@ function compileDenseCombatEffectEntry({
             const evaluate = compileInitialMasteryAnomalyCritFormula(rule)
             if (evaluate) {
                 const coverage = coverageFromRuntime(rule, effect, runtimeInput)
-                const modifierFactor = applyBuffModifiersToResolvedRule(
-                    { value: 1 },
+                const modifierProbe = applyBuffModifiersToResolvedRule(
+                    { value: 1, coverage: 1 },
                     rule,
                     { sourceKey: key, buffModifiers },
-                ).value
+                )
+                const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+                const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
                 if (Number.isFinite(coverage) && coverage >= 0
-                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0
+                    && modifierAddition === 0) {
                     initialMasteryCrit = { evaluate, coverage, modifierFactor }
                 }
             }
@@ -1685,13 +1722,16 @@ function compileDenseCombatEffectEntry({
             const evaluate = compileInitialMasteryReleaseDamageFormula(rule)
             if (evaluate) {
                 const coverage = coverageFromRuntime(rule, effect, runtimeInput)
-                const modifierFactor = applyBuffModifiersToResolvedRule(
-                    { value: 1 },
+                const modifierProbe = applyBuffModifiersToResolvedRule(
+                    { value: 1, coverage: 1 },
                     rule,
                     { sourceKey: key, buffModifiers },
-                ).value
+                )
+                const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+                const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
                 if (Number.isFinite(coverage) && coverage >= 0
-                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0
+                    && modifierAddition === 0) {
                     initialMasteryReleaseDamage = { evaluate, coverage, modifierFactor }
                 }
             }
@@ -1708,13 +1748,16 @@ function compileDenseCombatEffectEntry({
             const compiled = compileMonotonicInCombatFormula(rule)
             if (compiled) {
                 const coverage = coverageFromRuntime(rule, effect, runtimeInput)
-                const modifierFactor = applyBuffModifiersToResolvedRule(
-                    { value: 1 },
+                const modifierProbe = applyBuffModifiersToResolvedRule(
+                    { value: 1, coverage: 1 },
                     rule,
                     { sourceKey: key, buffModifiers },
-                ).value
+                )
+                const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+                const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
                 if (Number.isFinite(coverage) && coverage >= 0
-                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0
+                    && modifierAddition === 0) {
                     const target = normalizedRuleTarget(rule)
                     const stat = canonicalBuffStat(rule.stat ?? "dmgBonus")
                     const scale = coverage * modifierFactor
@@ -3673,6 +3716,9 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
             normalized: true,
             skillMultiplier: Math.max(0, Number(event.skillMultiplier ?? 1)),
             skillSource: event.skillSource ?? null,
+            generatedSkillComponents: Array.isArray(event.generatedSkillComponents)
+                ? event.generatedSkillComponents
+                : [],
             damageScale: skillEventDamageScale(event, event.skillSource, options),
             lockedByCinemaLevel,
             label: normalizeDamageEventLabel(event),
@@ -3710,6 +3756,7 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         normalized: true,
         skillMultiplier: Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 1,
         skillSource: skillRefResult?.skillSource ?? null,
+        generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? [],
         damageScale: skillEventDamageScale(event, skillRefResult?.skillSource, options),
         lockedByCinemaLevel,
         label: normalizeDamageEventLabel(event),
@@ -3719,6 +3766,39 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         eventCountRange: skillRefResult?.eventCountRange ?? null,
         stunned: normalizeEventStunned(event.stunned),
     }
+}
+
+function generatedSheerDamageComponentEvents(event = {}) {
+    const rawComponents = Array.isArray(event.generatedSkillComponents)
+        ? event.generatedSkillComponents
+        : []
+    const components = rawComponents.filter(component =>
+        component?.skillSource && Number.isFinite(Number(component.skillMultiplier)))
+    if (event.kind !== "sheer"
+        || components.length < 2
+        || components.length !== rawComponents.length) {
+        return [event]
+    }
+
+    const totalMultiplier = components.reduce(
+        (total, component) => total + Math.max(0, Number(component.skillMultiplier ?? 0)),
+        0,
+    )
+    return components.map((component, index) => {
+        const skillMultiplier = Math.max(0, Number(component.skillMultiplier ?? 0))
+        return {
+            ...event,
+            id: `${event.id}::${component.skillSource.rowId ?? index + 1}`,
+            skillMultiplier,
+            skillSource: component.skillSource,
+            generatedSkillComponents: [],
+            generatedParentEventId: event.id,
+            generatedParentSkillSource: event.skillSource,
+            generatedComponentIndex: index,
+            generatedComponentCount: components.length,
+            generatedComponentWeight: totalMultiplier > 0 ? skillMultiplier / totalMultiplier : 1 / components.length,
+        }
+    })
 }
 
 function normalizeSharpDamageEventCore(event = {}, agent = {}, catalog = {}, index = 0, options = {}) {
@@ -6054,6 +6134,9 @@ function generatedWhiteBoxRowVaries(componentResults = [], rowKey) {
     const componentRows = componentResults
         .map(component => (component.whiteBoxRows ?? []).find(row => whiteBoxRowIdentity(row) === rowKey))
         .filter(Boolean)
+    if (componentRows.length > 0 && componentRows.length < componentResults.length) {
+        return true
+    }
     return componentRows.length > 1
         && generatedUniformComponentValue(componentRows, "value", null) === null
 }
@@ -6086,7 +6169,7 @@ function generatedDirectDamageWhiteBoxRows(parentRows = [], componentResults = [
         const componentLinesForRow = componentResults.map((component, index) => {
             const componentRow = (component.whiteBoxRows ?? []).find(item => whiteBoxRowIdentity(item) === rowKey)
             if (!componentRow) {
-                return `${index + 1}. ${component.label ?? "分段"}`
+                return `${index + 1}. ${component.label ?? "分段"}: 1.0000（无额外加成）`
             }
             const lines = Array.isArray(componentRow.formulaLines)
                 ? componentRow.formulaLines
@@ -6243,7 +6326,7 @@ function calculateDirectDamageEvent({ event, panel, outOfCombatPanel = panel, ra
     })
 }
 
-function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
+function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
     const hp = Number(panel.hp ?? 0)
     const atk = Number(panel.atk ?? 0)
     const sheerForceFlat = isRuptureAgent(agent) ? Number(panel.sheerForceFlat ?? 0) : 0
@@ -6387,6 +6470,117 @@ function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = pan
             })
             : [],
     }
+}
+
+function aggregateGeneratedSheerDamageEvent({ event, parentResult, componentResults, target, includeWhiteBox }) {
+    const damageVariants = Object.fromEntries(
+        ["expected", "crit", "nonCrit"].map(mode => [
+            mode,
+            generatedDirectDamageVariant(componentResults, mode, event.count),
+        ]),
+    )
+    const selectedVariant = damageVariants[event.critMode] ?? damageVariants.expected
+    const componentBreakdowns = componentResults.map(component => component.targetBreakdown)
+    const componentMultipliers = componentResults.map(component => component.multipliers)
+    const componentSnapshots = componentResults.map(component => component.panelSnapshot)
+    const aggregateMultipliers = {
+        ...generatedSegmentedNumericFields(
+            parentResult.multipliers,
+            componentMultipliers,
+            new Set(["skill", "baseSkill", "skillMultiplierBonus", "crit", "segmented", "componentMultipliers"]),
+        ),
+        baseSkill: generatedSummedComponentValue(componentMultipliers, "baseSkill", parentResult.multipliers.baseSkill),
+        skillMultiplierBonus: generatedSummedComponentValue(
+            componentMultipliers,
+            "skillMultiplierBonus",
+            parentResult.multipliers.skillMultiplierBonus,
+        ),
+        skill: generatedSummedComponentValue(componentMultipliers, "skill", parentResult.multipliers.skill),
+        crit: selectedVariant.critMultiplier,
+        segmented: true,
+        componentMultipliers,
+    }
+    const aggregatePanelSnapshot = {
+        ...generatedSegmentedNumericFields(
+            parentResult.panelSnapshot,
+            componentSnapshots,
+            new Set(["segmented", "componentSnapshots"]),
+        ),
+        segmented: true,
+        componentSnapshots,
+    }
+    const aggregateTargetBreakdown = {
+        ...generatedSegmentedNumericFields(
+            parentResult.targetBreakdown,
+            componentBreakdowns,
+            new Set(["segmented", "componentBreakdowns"]),
+        ),
+        segmented: true,
+        componentBreakdowns,
+    }
+    const aggregateInput = {
+        ...parentResult.input,
+        ...event,
+        target,
+    }
+    return {
+        ...parentResult,
+        id: event.id,
+        kind: event.kind,
+        settlementType: event.settlementType ?? null,
+        label: event.skillSource?.label ?? event.label ?? parentResult.label,
+        finalDamage: selectedVariant.finalDamage,
+        singleDamage: selectedVariant.singleDamage,
+        damageVariants,
+        count: event.count,
+        input: aggregateInput,
+        panelSnapshot: aggregatePanelSnapshot,
+        multipliers: aggregateMultipliers,
+        targetBreakdown: aggregateTargetBreakdown,
+        components: componentResults,
+        whiteBoxRows: includeWhiteBox
+            ? generatedDirectDamageWhiteBoxRows(parentResult.whiteBoxRows, componentResults, selectedVariant.finalDamage)
+            : [],
+    }
+}
+
+function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
+    const componentEvents = generatedSheerDamageComponentEvents(event)
+    if (componentEvents.length < 2) {
+        return calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel, rawOutOfCombatPanel, bonusTotals, target, includeWhiteBox })
+    }
+
+    const componentResults = componentEvents.map(componentEvent =>
+        calculateSheerDamageEventCore({
+            event: componentEvent,
+            agent,
+            panel,
+            outOfCombatPanel,
+            rawOutOfCombatPanel,
+            bonusTotals,
+            target,
+            includeWhiteBox,
+        }))
+    const parentResult = calculateSheerDamageEventCore({
+        event: {
+            ...event,
+            generatedSkillComponents: [],
+        },
+        agent,
+        panel,
+        outOfCombatPanel,
+        rawOutOfCombatPanel,
+        bonusTotals,
+        target,
+        includeWhiteBox,
+    })
+    return aggregateGeneratedSheerDamageEvent({
+        event,
+        parentResult,
+        componentResults,
+        target,
+        includeWhiteBox,
+    })
 }
 
 function releaseOnlyBonusTotals(bonusTotals = {}) {
@@ -7481,7 +7675,7 @@ function calculateAnomalyDamageFinalValue(event, panel, bonusTotals, target, age
     return calculateAnomalyDamageFinalValueCore(event, panel, bonusTotals, target, agentLevel, outOfCombatPanel)
 }
 
-function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent = {}) {
+function calculateSheerDamageFinalValueCore(event, panel, bonusTotals, target, agent = {}) {
     const eventTotals = eventTargetTotalsForElement(bonusTotals, event)
     const elementDmgKey = `${event.damageElement}Dmg`
     const elementSheerDmgKey = SHEER_DMG_KEY_BY_ELEMENT[event.damageElement]
@@ -7508,6 +7702,18 @@ function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent
         * targetActiveStunMultiplier(target, event.stunned, eventTotals)
         * event.damageScale
         * Number(event.count ?? 1)
+}
+
+function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent = {}) {
+    const componentEvents = generatedSheerDamageComponentEvents(event)
+    if (componentEvents.length < 2) {
+        return calculateSheerDamageFinalValueCore(event, panel, bonusTotals, target, agent)
+    }
+
+    return componentEvents.reduce(
+        (total, componentEvent) => total + calculateSheerDamageFinalValueCore(componentEvent, panel, bonusTotals, target, agent),
+        0,
+    )
 }
 
 function calculateDirectDamageFinalValue(event, panel, bonusTotals, target) {
@@ -7609,9 +7815,11 @@ function compileDamageScoreTarget(damageRequest = {}, agent = {}) {
         events: (damageRequest.events ?? [])
             .flatMap(event => event.kind === "sharp"
                 ? generatedSharpDamageComponentEvents(event)
-                : event.kind === "anomaly" && event.settlementType === "attribute"
-                    ? buildupContributorAnomalyEvents(event)
-                    : generatedDirectDamageComponentEvents(event))
+                : event.kind === "sheer"
+                    ? generatedSheerDamageComponentEvents(event)
+                    : event.kind === "anomaly" && event.settlementType === "attribute"
+                        ? buildupContributorAnomalyEvents(event)
+                        : generatedDirectDamageComponentEvents(event))
             .map(event => compileDamageScoreEvent(event)),
     }
 }
@@ -9681,7 +9889,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         : []
     const manualStats = Array.isArray(combatInput.manualStats) ? combatInput.manualStats : []
     const manualEffects = Array.isArray(combatInput.manualEffects) ? combatInput.manualEffects : []
-    const runtimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
+    const rawRuntimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
     const wEngineTeamModificationLevels = wEngineTeamModificationLevelMap(catalog, combatInput)
     const outOfCombatCalculator = createPreparedOutOfCombatPanelCalculator({
         agent,
@@ -9691,7 +9899,9 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
     })
     const activeCatalogBuffs = (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id))
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
-    const activeAgentBuffs = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
+    const activeAgentBuffs = allAgentBuffEntries
         .filter(entry => activeBuffIds.has(entry.id))
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
@@ -12306,7 +12516,7 @@ export function calculateInCombatPanel(catalog, input) {
         : []
     const manualStats = Array.isArray(combatInput.manualStats) ? combatInput.manualStats : []
     const manualEffects = Array.isArray(combatInput.manualEffects) ? combatInput.manualEffects : []
-    const runtimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
+    const rawRuntimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
     const wEngineTeamModificationLevels = wEngineTeamModificationLevelMap(catalog, combatInput)
 
     const outOfCombat = calculateOutOfCombatPanel(catalog, input)
@@ -12316,7 +12526,9 @@ export function calculateInCombatPanel(catalog, input) {
     const exclusiveGroups = new Set()
     const activeCatalogBuffs = (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id))
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
-    const activeAgentBuffs = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
+    const activeAgentBuffs = allAgentBuffEntries
         .filter(entry => activeBuffIds.has(entry.id))
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))

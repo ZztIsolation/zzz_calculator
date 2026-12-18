@@ -748,10 +748,20 @@ function cleanEffectRule(effect = {}) {
 }
 
 function cleanBuffModifier(modifier = {}) {
+    const operation = modifier.operation ?? "multiplyResolvedValue"
     const next = {
         ...modifier,
         id: modifier.id || randomId("modifier"),
-        operation: modifier.operation ?? "multiplyResolvedValue",
+        operation,
+    }
+
+    if (operation === "addValue") {
+        delete next.factor
+        if (modifier.value !== undefined && modifier.value !== null && modifier.value !== "") {
+            next.value = Number(modifier.value)
+        }
+    } else {
+        delete next.value
     }
 
     if (modifier.label) {

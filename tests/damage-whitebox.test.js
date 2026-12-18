@@ -4877,4 +4877,90 @@ const dupDmgGroup = dupRuleRes.damage.events[0].whiteBoxRows.find(row => row.key
 approx(dupDmgGroup.totalValue, 0.4, "Two unnamed same-stat rules in one buff should both be counted without falling into residual")
 assert.equal(dupDmgGroup.items.some(item => item.category === "panel"), false)
 
+// Generated hit-total candidate rules with interleaved derived/variant rows (never drop hit_1, never merge variants or missing main hits)
+{
+    const mkRow = (id, v) => ({ id, label: { zhCN: id }, kind: "damageMultiplier", values: [v] })
+    const cat = { id: "basic", levelRange: { min: 1, max: 1, default: 1 } }
+    const withInterleavedDerived = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m1",
+        rows: [mkRow("hit_1", 100), mkRow("hit_1_derived", 110), mkRow("hit_2", 200), mkRow("hit_3", 300)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.deepEqual(withInterleavedDerived?.generatedFromRowIds, ["hit_1", "hit_2", "hit_3"])
+    approx(withInterleavedDerived?.values[0], 600, "Interleaved hit_1_derived skipped without dropping hit_1")
+
+    const withPreDerived = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m2",
+        rows: [mkRow("hit_1", 100), mkRow("hit_2_derived", 150), mkRow("hit_2", 200), mkRow("hit_3", 300)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.deepEqual(withPreDerived?.generatedFromRowIds, ["hit_1", "hit_2", "hit_3"])
+    approx(withPreDerived?.values[0], 600, "Pre-positioned hit_2_derived skipped without merging")
+
+    const withMissingMainHit = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m3",
+        rows: [mkRow("hit_1", 100), mkRow("hit_2_derived", 150), mkRow("hit_3", 300)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.equal(withMissingMainHit, undefined, "Missing main hit_2 must not merge hit_1 and hit_3")
+
+    const withAltSequence = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m4",
+        rows: [mkRow("hit_1", 100), mkRow("hit_2", 200), mkRow("hit_1_alt", 120), mkRow("hit_2_alt", 220)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.deepEqual(withAltSequence?.generatedFromRowIds, ["hit_1", "hit_2"])
+
+    // Single-segment finalDmgBonus on generated sheer total must mark parent row as 分段 rather than leaking 1.2x
+    const segFinalDmgCatalog = cloneCatalog(catalog)
+    segFinalDmgCatalog.combatBuffs.push({
+        id: "test.wb.yidhari_hit3_final_dmg",
+        name: { zhCN: "三段最终伤害测试" },
+        scope: "inCombat",
+        effects: [{
+            id: "yidhari-hit3-final-dmg",
+            type: "fixed",
+            stat: "finalDmgBonus",
+            value: 20,
+            mode: "flat",
+            target: {
+                kind: "skill",
+                skillTargets: [{
+                    kind: "specific",
+                    agentSkillId: "yidhari",
+                    categoryId: "basic",
+                    skillType: "basic",
+                    moveId: "basic_shattered_grief",
+                    rowId: "hit_3",
+                }],
+            },
+        }],
+    })
+    const segFinalRes = calculateInCombatPanel(segFinalDmgCatalog, minimalInput({
+        agentId: "yidhari",
+        wEngineId: "zzz_wiki_1664",
+        coreSkillLevel: "F",
+        combatBuffs: { activeBuffIds: ["test.wb.yidhari_hit3_final_dmg"] },
+        damage: {
+            agentLevel: 60,
+            includeWhiteBox: true,
+            selectedEventId: "y-seg-final",
+            events: [{
+                id: "y-seg-final",
+                kind: "sheer",
+                count: 1,
+                stunned: true,
+                critMode: "nonCrit",
+                skillRef: {
+                    agentSkillId: "yidhari",
+                    categoryId: "basic",
+                    moveId: "basic_shattered_grief",
+                    rowId: GENERATED_HIT_TOTAL_ROW_ID,
+                    level: 12,
+                },
+            }],
+            target: zeroResistanceTarget(),
+        },
+    }))
+    const segFinalRow = segFinalRes.damage.events[0].whiteBoxRows.find(row => row.key === "extra.finalDmg")
+    assert.equal(segFinalRow?.displayValue, "分段", "Single-segment finalDmgBonus must render parent row as 分段")
+    assert.equal(segFinalRow?.value, null)
+}
+
 console.log("damage whitebox tests passed")

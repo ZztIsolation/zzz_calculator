@@ -1171,6 +1171,155 @@ export function runtimeStackRuleIdsForGroup(effect, key, fallbackRuleId = "") {
         : fallbackRuleId ? [fallbackRuleId] : []
 }
 
+export function agentSelfBuffEntriesForSharedStacks(agent = {}) {
+    const agentId = String(agent?.id ?? "").trim()
+    const combatBuffs = agent?.combatBuffs ?? {}
+    if (!agentId) {
+        return []
+    }
+    const entries = []
+    if (combatBuffs.corePassive) {
+        entries.push({ id: `agent:${agentId}.corePassive`, buff: combatBuffs.corePassive })
+    }
+    if (combatBuffs.additionalAbility) {
+        entries.push({ id: `agent:${agentId}.additionalAbility`, buff: combatBuffs.additionalAbility })
+    }
+    for (const buff of Array.isArray(combatBuffs.skillBuffs) ? combatBuffs.skillBuffs : []) {
+        if (buff?.id) {
+            entries.push({ id: `agent:${agentId}.skill.${buff.id}`, buff })
+        }
+    }
+    const cinemaBuffs = [...(Array.isArray(combatBuffs.cinemaBuffs) ? combatBuffs.cinemaBuffs : [])]
+        .filter(Boolean)
+        .sort((left, right) => Number(left?.cinemaLevel ?? 0) - Number(right?.cinemaLevel ?? 0))
+    for (const buff of cinemaBuffs) {
+        if (Number.isInteger(Number(buff?.cinemaLevel))) {
+            entries.push({ id: `agent:${agentId}.cinema.${buff.cinemaLevel}`, buff })
+        }
+    }
+    return entries
+}
+
+function explicitRuleStacksFromRuntime(runtimeInput, ruleId, maxStacks) {
+    if (!runtimeInput || typeof runtimeInput !== "object") {
+        return undefined
+    }
+    const raw = runtimeInput.effects?.[ruleId]?.stacks ?? runtimeInput[ruleId]?.stacks
+    if (raw === undefined || raw === null || raw === "") {
+        return undefined
+    }
+    const numeric = Number(raw)
+    if (!Number.isFinite(numeric)) {
+        return undefined
+    }
+    return Math.max(0, Math.min(maxStacks, numeric))
+}
+
+export function synchronizeSharedStackGroupRuntimeInputs(entries = [], runtimeInputs = {}, options = {}) {
+    const base = runtimeInputs && typeof runtimeInputs === "object" ? runtimeInputs : {}
+    const activeSet = options?.activeBuffIds instanceof Set
+        ? options.activeBuffIds
+        : Array.isArray(options?.activeBuffIds)
+            ? new Set(options.activeBuffIds)
+            : null
+
+    const byGroup = new Map()
+    for (const entry of Array.isArray(entries) ? entries : []) {
+        const buffId = String(entry?.id ?? "").trim()
+        const buff = entry?.buff ?? entry
+        if (!buffId || !buff) {
+            continue
+        }
+        const active = activeSet ? activeSet.has(buffId) : true
+        const runtimeInput = base[buffId]
+        for (const rule of effectRules(buff)) {
+            const config = runtimeStackConfigForRule(rule)
+            if (!config?.stackGroup) {
+                continue
+            }
+            const ruleId = effectRuleId(rule)
+            const maxStacks = Math.max(0, Number(config.maxStacks ?? 1))
+            const defaultStacks = Math.max(0, Math.min(maxStacks, Number(config.defaultStacks ?? maxStacks)))
+            if (!byGroup.has(config.stackGroup)) {
+                byGroup.set(config.stackGroup, [])
+            }
+            byGroup.get(config.stackGroup).push({
+                buffId,
+                ruleId,
+                maxStacks,
+                defaultStacks,
+                active,
+                explicitStacks: explicitRuleStacksFromRuntime(runtimeInput, ruleId, maxStacks),
+            })
+        }
+    }
+
+    let next = null
+    for (const members of byGroup.values()) {
+        const distinctBuffIds = new Set(members.map(member => member.buffId))
+        if (distinctBuffIds.size < 2) {
+            continue
+        }
+        const activeExplicit = members.filter(member => member.active && member.explicitStacks !== undefined)
+        const inactiveExplicit = members.filter(member => !member.active && member.explicitStacks !== undefined)
+        let resolvedStacks
+        if (activeExplicit.length > 0) {
+            const activeNonDefault = activeExplicit.find(member => member.explicitStacks !== member.defaultStacks)
+            resolvedStacks = activeNonDefault
+                ? activeNonDefault.explicitStacks
+                : activeExplicit[0].explicitStacks
+        } else if (inactiveExplicit.length > 0) {
+            const inactiveNonDefault = inactiveExplicit.find(member => member.explicitStacks !== member.defaultStacks)
+            resolvedStacks = inactiveNonDefault
+                ? inactiveNonDefault.explicitStacks
+                : inactiveExplicit[0].explicitStacks
+        } else {
+            continue
+        }
+
+        for (const member of members) {
+            const clamped = Math.max(0, Math.min(member.maxStacks, resolvedStacks))
+            const shouldWrite = member.active || Object.prototype.hasOwnProperty.call(base, member.buffId)
+            if (!shouldWrite) {
+                continue
+            }
+            const existingRuntime = (next ?? base)[member.buffId]
+            const currentStacks = existingRuntime?.effects?.[member.ruleId]?.stacks
+            if (currentStacks === clamped) {
+                continue
+            }
+            if (!next) {
+                next = { ...base }
+            }
+            const prevRuntime = existingRuntime && typeof existingRuntime === "object" ? existingRuntime : {}
+            const prevEffects = prevRuntime.effects && typeof prevRuntime.effects === "object" ? prevRuntime.effects : {}
+            const prevRule = prevEffects[member.ruleId] && typeof prevEffects[member.ruleId] === "object"
+                ? prevEffects[member.ruleId]
+                : {}
+            next[member.buffId] = {
+                ...prevRuntime,
+                effects: {
+                    ...prevEffects,
+                    [member.ruleId]: {
+                        ...prevRule,
+                        stacks: clamped,
+                    },
+                },
+            }
+        }
+    }
+
+    return next ?? base
+}
+
+export function synchronizeAgentSharedStackRuntimeInputs(agent = {}, runtimeInputs = {}, activeBuffIds = null) {
+    return synchronizeSharedStackGroupRuntimeInputs(
+        agentSelfBuffEntriesForSharedStacks(agent),
+        runtimeInputs,
+        activeBuffIds ? { activeBuffIds } : {},
+    )
+}
+
 export function defaultRuntimeForBuff(buff = {}) {
     buff = buff ?? {}
     const parameterDefaults = runtimeParameterDefaults(buff)
@@ -1558,6 +1707,18 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
 
 export function storedBuffModifierText(modifier = {}) {
     const operation = modifier.operation ?? "multiplyResolvedValue"
+    if (operation === "addValue") {
+        const value = Number(modifier.value)
+        if (!Number.isFinite(value) || value === 0) {
+            return ""
+        }
+        const label = localizedText(modifier.label)
+        if (label) {
+            return label
+        }
+        const sign = value > 0 ? "+" : ""
+        return `关联 Buff 基础数值 ${sign}${Number(value.toFixed(3))}`
+    }
     const factor = Number(modifier.factor ?? 1)
     if (operation !== "multiplyResolvedValue" || !Number.isFinite(factor)) {
         return ""

@@ -524,6 +524,17 @@ declare module "@core/shared-combat.js" {
   export function runtimeCoverageForEffectRule(rule?: any, effect?: any, runtime?: any): number
   export function runtimeSourceGroups(effect?: any): any[]
   export function runtimeStackGroups(effect?: any): any[]
+  export function agentSelfBuffEntriesForSharedStacks(agent?: any): Array<{ id: string, buff: any }>
+  export function synchronizeSharedStackGroupRuntimeInputs(
+    entries?: Array<{ id?: string, buff?: any }>,
+    runtimeInputs?: Record<string, any>,
+    options?: { activeBuffIds?: Set<string> | string[] | null },
+  ): Record<string, any>
+  export function synchronizeAgentSharedStackRuntimeInputs(
+    agent?: any,
+    runtimeInputs?: Record<string, any>,
+    activeBuffIds?: Set<string> | string[] | null,
+  ): Record<string, any>
   export function storedBuffModifierTexts(effect: any): string[]
   export function storedEffectRuleText(rule: any, runtime?: any, effect?: any, meta?: any, displayContext?: any): string
   export function storedEffectRulesText(effect: any, runtime?: any, meta?: any, displayContext?: any): string

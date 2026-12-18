@@ -59,6 +59,7 @@ import {
   damageElementForAgent,
   defaultWEngineIdForAgent,
   sortWEnginesForAgent,
+  synchronizeAgentSharedStackRuntimeInputs,
 } from "@core/shared-combat.js"
 import {
   currentAccountId,
@@ -2325,6 +2326,11 @@ export const useBuildStore = defineStore("build", {
         potentialLevel: this.potentialLevel,
       })
       const activeBuffIds = this.activeBuffIds(meta, catalog, driveDiscs)
+      const synchronizedRuntimeInputs = synchronizeAgentSharedStackRuntimeInputs(
+        damageAgent ?? agent,
+        normalizedRuntimeInputs,
+        activeBuffIds,
+      )
       return {
         agentId: this.agentId,
         agentLevel: this.agentLevel,
@@ -2340,7 +2346,7 @@ export const useBuildStore = defineStore("build", {
           teammateDriveDiscSetIds: teammateDriveDiscSetIdsFromBuffIds(activeBuffIds),
           manualStats: customManualStats(this.addedBuffs, meta),
           manualEffects: customManualEffects(this.addedBuffs),
-          runtimeInputs: normalizedRuntimeInputs,
+          runtimeInputs: synchronizedRuntimeInputs,
           wEngineTeamModificationLevels: wEngineTeamModificationLevelsFromAddedBuffs(this.addedBuffs, meta),
         },
         damage: {

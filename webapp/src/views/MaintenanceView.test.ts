@@ -1300,4 +1300,56 @@ describe("MaintenanceView structured editor", () => {
     expect(field(rule, "共享层数组").text()).toContain("测试共享层数")
     expect(wrapper.text()).not.toContain("stack_")
   })
+
+  it("edits addValue buff modifiers targeting agent core passive and filters out skill targets with safe roundtrip switching", async () => {
+    const { wrapper, fetchMock } = await mountView()
+    const cinemaSection = wrapper.findAll("section").find(sec => sec.text().includes("影画 Buff"))!
+    expect(cinemaSection).toBeTruthy()
+    const addModButton = cinemaSection.findAll("button").find(btn => btn.text().includes("添加修饰"))!
+    await addModButton.trigger("click")
+    const modCard = cinemaSection.find(".modifier-card")
+
+    // Default multiplyResolvedValue lists both agent Buffs and skill multiplier targets
+    const targetBuffSelect = () => field(modCard, "目标 Buff").find("select")
+    const targetEffectSelect = () => field(modCard, "目标效果").find("select")
+    const opSelect = () => field(modCard, "修饰方式").find("select")
+    expect(targetBuffSelect().text()).toContain("角色｜")
+    expect(targetBuffSelect().text()).toContain("技能｜")
+
+    // Configure an existing skill-multiplier multiplyResolvedValue (like Claret C1: factor 1.45)
+    await targetBuffSelect().setValue("skill:skills_a:basic:move")
+    await targetEffectSelect().setValue("hit")
+    await field(modCard, "倍率").find("input").setValue("1.45")
+    expect(field(modCard, "倍率").find("input").element.value).toBe("1.45")
+
+    // Switch to addValue: other skill options are filtered out, existing skill choice is preserved with explicit warning,
+    // saving is blocked (never silently saves invalid skill addValue), and switching back restores factor 1.45 & skill target!
+    await opSelect().setValue("addValue")
+    expect(field(modCard, "追加数值").find("input").exists()).toBe(true)
+    expect(modCard.find(".modifier-invalid-hint").text()).toContain("加算基础数值仅支持修饰 Buff 效果")
+    expect(targetBuffSelect().element.value).toBe("skill:skills_a:basic:move")
+    expect(targetBuffSelect().text()).toContain("不支持加算")
+    expect(targetBuffSelect().text()).not.toContain("终结技：第一式")
+    expect(targetEffectSelect().attributes("disabled")).toBeDefined()
+
+    const callsBeforeSave = fetchMock.mock.calls.length
+    await button(wrapper, "保存").trigger("click")
+    expect(fetchMock.mock.calls.length).toBe(callsBeforeSave)
+    expect(wrapper.text()).toContain("不支持技能倍率行")
+
+    // Switching back to multiplyResolvedValue restores original factor 1.45 and skill target intact
+    await opSelect().setValue("multiplyResolvedValue")
+    expect(modCard.find(".modifier-invalid-hint").exists()).toBe(false)
+    expect(targetBuffSelect().element.value).toBe("skill:skills_a:basic:move")
+    expect(targetEffectSelect().element.value).toBe("hit")
+    expect(field(modCard, "倍率").find("input").element.value).toBe("1.45")
+
+    // Switching back to addValue and choosing a valid Buff target clears warning and allows editing value
+    await opSelect().setValue("addValue")
+    await targetBuffSelect().setValue("agent:agent_a.corePassive")
+    expect(modCard.find(".modifier-invalid-hint").exists()).toBe(false)
+    await targetEffectSelect().setValue("core_effect")
+    await field(modCard, "追加数值").find("input").setValue("15")
+    expect(field(modCard, "追加数值").find("input").element.value).toBe("15")
+  })
 })

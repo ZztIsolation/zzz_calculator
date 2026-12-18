@@ -3151,4 +3151,73 @@ describe("build store", () => {
     expect(customStore.damageConfig.mode).toBe("custom")
     expect(customStore.damageConfig.events[0].skillRef.moveId).toBe("cinema_6_ether_afterglow_buckshot")
   })
+
+  it("persists Banyue shared Wisdom King stacks across cinema switches, reload, core/additional toggles, and legacy saves", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const baseMeta = buildMeta(catalog)
+    const visibleBanyue = { ...catalog.agentsMap.get("banyue"), hidden: false }
+    const meta = {
+      ...baseMeta,
+      agents: baseMeta.agents.map((item: any) => item.id === "banyue" ? visibleBanyue : item),
+      displayAgents: [...baseMeta.displayAgents.filter((item: any) => item.id !== "banyue"), visibleBanyue],
+    }
+    const { calculateInCombatPanel } = await import("@core/calculator-core.js")
+
+    const store = useBuildStore()
+    store.applyAgentConfig("banyue", meta, {
+      cinemaLevel: 6,
+      coreSkillLevel: "F",
+      wEngineId: "zzz_wiki_1721",
+      combat: {
+        activeBuffIds: [],
+        runtimeInputs: {
+          // Legacy single-side edit: only additionalAbility edited to 1, cinema.6 kept at untouched default 3
+          "agent:banyue.additionalAbility": { effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 1 } } },
+          "agent:banyue.cinema.6": { effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks: 3 } } },
+        },
+      },
+    })
+    await store.persist()
+
+    // Core F (36%) + C2 (15%) + Additional+C6 shared 1 stack (13%) = 64% Fire DMG
+    const c6Input = store.buildInput(catalog, meta, [])
+    expect(c6Input.combatBuffs.runtimeInputs["agent:banyue.additionalAbility"].effects["banyue-additional-wisdom-king-fire-dmg"].stacks).toBe(1)
+    expect(c6Input.combatBuffs.runtimeInputs["agent:banyue.cinema.6"].effects["banyue-c6-wisdom-king-fire-dmg-extra"].stacks).toBe(1)
+    const c6Res = calculateInCombatPanel(catalog, c6Input)
+    expect(c6Res.inCombat.panel.fireDmg).toBeCloseTo(0.36 + 0.15 + 0.13, 8)
+
+    // Switch C6 -> C0 -> C6: non-C6 keeps 1 stack (36% + 5% = 41%), back to C6 restores 1 stack (64%)
+    store.setCinemaLevel(0, meta)
+    const c0Res = calculateInCombatPanel(catalog, store.buildInput(catalog, meta, []))
+    expect(c0Res.inCombat.panel.fireDmg).toBeCloseTo(0.36 + 0.05, 8)
+    store.setCinemaLevel(6, meta)
+    await store.persist()
+
+    // Simulate reload in fresh Pinia instance
+    setActivePinia(createPinia())
+    const reloaded = useBuildStore()
+    reloaded.initialize(catalog, meta)
+    reloaded.selectAgent("banyue", meta)
+    const reloadedRes = calculateInCombatPanel(catalog, reloaded.buildInput(catalog, meta, []))
+    expect(reloadedRes.inCombat.panel.fireDmg).toBeCloseTo(0.36 + 0.15 + 0.13, 8)
+
+    // Turn OFF Core Passive while keeping C2 + Additional + C6: C2's +15% Fire/+15% Crit must vanish
+    reloaded.applyBuffState({
+      selectedBuffIds: [
+        "agent:banyue.additionalAbility",
+        "agent:banyue.cinema.1",
+        "agent:banyue.cinema.2",
+        "agent:banyue.cinema.4",
+        "agent:banyue.cinema.6",
+        "wEngine:zzz_wiki_1721.self",
+      ],
+      runtimeInputs: {
+        "agent:banyue.additionalAbility": { effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 1 } } },
+        "agent:banyue.cinema.6": { effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks: 1 } } },
+      },
+    }, meta)
+    const coreOffRes = calculateInCombatPanel(catalog, reloaded.buildInput(catalog, meta, []))
+    expect(coreOffRes.inCombat.panel.fireDmg).toBeCloseTo(0.13, 8)
+    expect(coreOffRes.inCombat.panel.critDmg).toBeCloseTo(0.5, 8)
+  })
 })

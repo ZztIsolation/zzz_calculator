@@ -3767,4 +3767,70 @@ assertInvalid("driveDiscSets", {
     assert.ok(badGroupRes.errors.some(e => e.includes("技能组包含仅在6影及以上解锁的招式")), badGroupRes.errors.join("; "))
 }
 
+// addValue Buff modifier validation & cross-source agent shared stackGroup consistency
+{
+    const banyue = clone(catalog.agents.find(item => item.id === "banyue"))
+    assert.ok(banyue, "banyue must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", banyue, catalog), { ok: true, errors: [] })
+
+    const zeroAddValue = clone(banyue)
+    zeroAddValue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers[0].value = 0
+    assertInvalid("agents", zeroAddValue, "追加数值不能为 0", catalog)
+
+    const missingAddValue = clone(banyue)
+    delete missingAddValue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers[0].value
+    assertInvalid("agents", missingAddValue, "value", catalog)
+
+    const cleanedAddValue = cleanMaintenanceItem("agents", clone(banyue), catalog)
+    const c2Modifiers = cleanedAddValue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers
+    assert.equal(c2Modifiers[0].operation, "addValue")
+    assert.equal(c2Modifiers[0].value, 15)
+    assert.equal("factor" in c2Modifiers[0], false)
+
+    const mismatchMaxStacks = clone(banyue)
+    mismatchMaxStacks.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).effects[0].maxStacks = 4
+    assertInvalid("agents", mismatchMaxStacks, "跨来源共享层数组的最大层数必须一致", catalog)
+
+    const mismatchDefaultStacks = clone(banyue)
+    mismatchDefaultStacks.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).effects[0].defaultStacks = 2
+    assertInvalid("agents", mismatchDefaultStacks, "跨来源共享层数组的默认层数必须一致", catalog)
+
+    // addValue must reject skill multiplier targets (both single and multi-target containing any skill:* entry)
+    const addValueOnSkill = clone(banyue)
+    addValueOnSkill.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers = [{
+        id: "test-banyue",
+        label: { zhCN: "测试" },
+        operation: "addValue",
+        value: 15,
+        targetBuffIds: ["skill:banyue:basic:basic_topple_peak"],
+        targetEffectIds: ["damage"],
+    }]
+    assertInvalid("agents", addValueOnSkill, "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行", catalog)
+    assertInvalid("agents", cleanMaintenanceItem("agents", clone(addValueOnSkill), catalog), "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行", catalog)
+
+    const addValueMultiWithSkill = clone(banyue)
+    addValueMultiWithSkill.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers = [{
+        id: "test-banyue-multi",
+        label: { zhCN: "多目标含技能" },
+        operation: "addValue",
+        value: 15,
+        targetBuffIds: ["agent:banyue.corePassive", "skill:banyue:basic:basic_topple_peak"],
+        targetEffectIds: ["banyue-core-fire-dmg", "damage"],
+    }]
+    const multiSkillRes = validateMaintenanceItem("agents", addValueMultiWithSkill, catalog)
+    assert.equal(multiSkillRes.ok, false)
+    assert.ok(
+        multiSkillRes.errors.some(e => e.includes("targetBuffIds[1]") && e.includes("不支持技能倍率行")),
+        multiSkillRes.errors.join("; "),
+    )
+
+    // Existing Claret C1 skill-multiplier multiplyResolvedValue remains valid
+    const claret = clone(catalog.agents.find(item => item.id === "claret"))
+    assert.ok(claret, "claret must exist in catalog")
+    const claretC1Mod = claret.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1)?.buffModifiers?.[0]
+    assert.equal(claretC1Mod?.operation, "multiplyResolvedValue")
+    assert.ok(claretC1Mod?.targetBuffIds?.[0]?.startsWith("skill:"))
+    assert.deepEqual(validateMaintenanceItem("agents", claret, catalog), { ok: true, errors: [] })
+}
+
 console.log("maintenance validation tests passed")

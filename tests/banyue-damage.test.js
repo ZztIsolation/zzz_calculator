@@ -198,24 +198,209 @@ function calcBanyue(overrides = {}) {
         approx(c4 / base, expectedRatio, `C4 +30% DMG isolation on ${move}`)
     }
 
-    // C6: +8%*3 = +24% extra Fire DMG (total +39% with Additional 5%*3) + +600% skillMultiplierBonus ONLY on basic_topple_peak (Lv12 756.7% -> 1356.7%)
-    const toppleRowLv12 = skills.categories[0].moves.find(m => m.id === "basic_topple_peak").rows[0].values[11]
-    const collapseRowLv12 = skills.categories[0].moves.find(m => m.id === "basic_mountain_collapse").rows[0].values[11]
-    const c6Check = calcBanyue({
-        cinemaLevel: 6,
-        combatBuffs: {
-            activeBuffIds: ["agent:banyue.additionalAbility", "agent:banyue.cinema.2", "agent:banyue.cinema.6"],
-        },
-        damage: {
-            events: [
-                sheerEvent("basic", "basic_topple_peak", "damage", { critMode: "nonCrit" }),
-                sheerEvent("basic", "basic_mountain_collapse", "damage", { critMode: "nonCrit" }),
-            ],
-        },
-    })
-    approx(c6Check.inCombat.panel.fireDmg, 0.15 + 0.15 + 0.24, "Additional 15% + C2 15% + C6 24% Fire DMG")
-    approx(c6Check.damage.events[0].multipliers.skill, (toppleRowLv12 + 600) / 100, "C6 +600% multiplier on Topple Peak")
-    approx(c6Check.damage.events[1].multipliers.skill, collapseRowLv12 / 100, "C6 +600% must NOT leak to Mountain Collapse")
+    // C2: +15% Fire DMG & +15% CRIT DMG ONLY amplify Core Passive (must be 0 when Core Passive is off, and scale with Core Passive coverage)
+    {
+        const c2CoreOff = calcBanyue({
+            cinemaLevel: 2,
+            combatBuffs: { activeBuffIds: ["agent:banyue.cinema.2"] },
+        })
+        approx(c2CoreOff.inCombat.panel.fireDmg, 0, "C2 must grant 0% Fire DMG when Core Passive is OFF")
+        approx(c2CoreOff.inCombat.panel.critDmg, 0.5, "C2 must grant 0% extra CRIT DMG when Core Passive is OFF")
+
+        for (const [idx, level] of ["none", "A", "B", "C", "D", "E", "F"].entries()) {
+            const corePct = (18 + idx * 3) / 100
+            const c2CoreOn = calcBanyue({
+                coreSkillLevel: level,
+                cinemaLevel: 2,
+                combatBuffs: { activeBuffIds: ["agent:banyue.corePassive", "agent:banyue.cinema.2"] },
+            })
+            approx(c2CoreOn.inCombat.panel.fireDmg, corePct + 0.15, `Core ${level} + C2 Fire DMG`)
+            approx(c2CoreOn.inCombat.panel.critDmg, 0.5 + corePct + 0.15, `Core ${level} + C2 CRIT DMG`)
+        }
+
+        const c2PartialCov = calcBanyue({
+            coreSkillLevel: "F",
+            cinemaLevel: 2,
+            combatBuffs: {
+                activeBuffIds: ["agent:banyue.corePassive", "agent:banyue.cinema.2"],
+                runtimeInputs: {
+                    "agent:banyue.corePassive": {
+                        effects: {
+                            "banyue-core-fire-dmg": { coverage: 0.5 },
+                            "banyue-core-crit-dmg": { coverage: 0.4 },
+                        },
+                    },
+                },
+            },
+        })
+        approx(c2PartialCov.inCombat.panel.fireDmg, (0.36 + 0.15) * 0.5, "C2 Fire DMG scales with Core Passive 50% coverage")
+        approx(c2PartialCov.inCombat.panel.critDmg, 0.5 + (0.36 + 0.15) * 0.4, "C2 CRIT DMG scales with Core Passive 40% coverage")
+
+        const c2ZeroCov = calcBanyue({
+            coreSkillLevel: "F",
+            cinemaLevel: 2,
+            combatBuffs: {
+                activeBuffIds: ["agent:banyue.corePassive", "agent:banyue.cinema.2"],
+                runtimeInputs: {
+                    "agent:banyue.corePassive": {
+                        effects: {
+                            "banyue-core-fire-dmg": { coverage: 0 },
+                            "banyue-core-crit-dmg": { coverage: 0 },
+                        },
+                    },
+                },
+            },
+        })
+        approx(c2ZeroCov.inCombat.panel.fireDmg, 0, "C2 Fire DMG is 0 when Core Passive coverage is 0")
+        approx(c2ZeroCov.inCombat.panel.critDmg, 0.5, "C2 CRIT DMG is 0 when Core Passive coverage is 0")
+
+        // White-box provenance for C2 addValue modifier on Core Passive
+        const c2Wb = calcBanyue({
+            coreSkillLevel: "F",
+            cinemaLevel: 2,
+            combatBuffs: { activeBuffIds: ["agent:banyue.corePassive", "agent:banyue.cinema.2"] },
+            damage: { includeWhiteBox: true, events: [sheerEvent("chain", "ultimate_earthshaker", "damage", { critMode: "expected" })] },
+        })
+        const wbFireSource = c2Wb.damage.events[0].whiteBoxRows
+            .find(row => row.key === "bonus.ordinary")?.sources
+            .find(s => s.sourceKey === "agent:banyue.corePassive")
+        assert.ok(wbFireSource, "White-box must retain Core Passive fireDmg source with C2 addValue modifier")
+        approx(wbFireSource.value, 0.51, "White-box Core F + C2 fireDmg source = 51%")
+        assert.equal(wbFireSource.buffModifierAddition, 15)
+    }
+
+    // Wisdom King shared stacks across Additional Ability (5%/stack) & C6 (8%/stack), C6 independent acquisition, legacy save conflict resolution, and C6 +600% Topple Peak isolation
+    {
+        const toppleRowLv12 = skills.categories[0].moves.find(m => m.id === "basic_topple_peak").rows[0].values[11]
+        const collapseRowLv12 = skills.categories[0].moves.find(m => m.id === "basic_mountain_collapse").rows[0].values[11]
+
+        // Non-C6 (C0): 0/1/2/3 stacks => 0/5/10/15% Fire DMG
+        for (const stacks of [0, 1, 2, 3]) {
+            const res = calcBanyue({
+                cinemaLevel: 0,
+                combatBuffs: {
+                    activeBuffIds: ["agent:banyue.additionalAbility"],
+                    runtimeInputs: {
+                        "agent:banyue.additionalAbility": {
+                            effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks } },
+                        },
+                    },
+                },
+            })
+            approx(res.inCombat.panel.fireDmg, stacks * 0.05, `Non-C6 Wisdom King ${stacks} stacks = ${stacks * 5}%`)
+        }
+
+        // C6 with both Additional Ability & C6 active: adjusting EITHER side syncs 0/1/2/3 => 0/13/26/39% Fire DMG,
+        // and C6 +600% Topple Peak multiplier is NEVER lost even at 0 stacks!
+        for (const stacks of [0, 1, 2, 3]) {
+            const viaAdditional = calcBanyue({
+                cinemaLevel: 6,
+                combatBuffs: {
+                    activeBuffIds: ["agent:banyue.additionalAbility", "agent:banyue.cinema.6"],
+                    runtimeInputs: {
+                        "agent:banyue.additionalAbility": {
+                            effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks } },
+                        },
+                    },
+                },
+                damage: {
+                    events: [
+                        sheerEvent("basic", "basic_topple_peak", "damage", { critMode: "nonCrit" }),
+                        sheerEvent("basic", "basic_mountain_collapse", "damage", { critMode: "nonCrit" }),
+                    ],
+                },
+            })
+            approx(viaAdditional.inCombat.panel.fireDmg, stacks * 0.13, `C6 via additionalAbility ${stacks} stacks = ${stacks * 13}%`)
+            approx(viaAdditional.damage.events[0].multipliers.skill, (toppleRowLv12 + 600) / 100, `C6 Topple Peak +600% preserved at ${stacks} stacks`)
+            approx(viaAdditional.damage.events[1].multipliers.skill, collapseRowLv12 / 100, "C6 +600% must NOT leak to Mountain Collapse")
+
+            const viaC6 = calcBanyue({
+                cinemaLevel: 6,
+                combatBuffs: {
+                    activeBuffIds: ["agent:banyue.additionalAbility", "agent:banyue.cinema.6"],
+                    runtimeInputs: {
+                        "agent:banyue.cinema.6": {
+                            effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks } },
+                        },
+                    },
+                },
+            })
+            approx(viaC6.inCombat.panel.fireDmg, stacks * 0.13, `C6 via cinema.6 ${stacks} stacks = ${stacks * 13}%`)
+        }
+
+        // Default 3-stack total preserved when Core + Additional + C2 + C6 all active: 36% + 15% + 15% + 24% = 90%
+        const c6DefaultAll = calcBanyue({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:banyue.corePassive", "agent:banyue.additionalAbility", "agent:banyue.cinema.2", "agent:banyue.cinema.6"],
+            },
+            damage: {
+                events: [
+                    sheerEvent("basic", "basic_topple_peak", "damage", { critMode: "nonCrit" }),
+                    sheerEvent("basic", "basic_mountain_collapse", "damage", { critMode: "nonCrit" }),
+                ],
+            },
+        })
+        approx(c6DefaultAll.inCombat.panel.fireDmg, 0.36 + 0.15 + 0.15 + 0.24, "Core 36% + C2 15% + Additional 15% + C6 24% Fire DMG")
+        approx(c6DefaultAll.inCombat.panel.critDmg, 0.5 + 0.36 + 0.15, "Base 50% + Core 36% + C2 15% CRIT DMG")
+        approx(c6DefaultAll.damage.events[0].multipliers.skill, (toppleRowLv12 + 600) / 100, "C6 +600% multiplier on Topple Peak")
+        approx(c6DefaultAll.damage.events[1].multipliers.skill, collapseRowLv12 / 100, "C6 +600% must NOT leak to Mountain Collapse")
+
+        // C6 independent Wisdom King acquisition when Additional Ability is OFF (no Support/Stun teammate): 0/8/16/24%, +600% Topple Peak intact
+        for (const stacks of [0, 1, 2, 3]) {
+            const c6Only = calcBanyue({
+                cinemaLevel: 6,
+                combatBuffs: {
+                    activeBuffIds: ["agent:banyue.cinema.6"],
+                    runtimeInputs: {
+                        "agent:banyue.cinema.6": {
+                            effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks } },
+                        },
+                    },
+                },
+                damage: { events: [sheerEvent("basic", "basic_topple_peak", "damage", { critMode: "nonCrit" })] },
+            })
+            approx(c6Only.inCombat.panel.fireDmg, stacks * 0.08, `C6 only (Additional OFF) ${stacks} stacks = ${stacks * 8}%`)
+            approx(c6Only.damage.events[0].multipliers.skill, (toppleRowLv12 + 600) / 100, `C6 only Topple Peak +600% preserved at ${stacks} stacks`)
+        }
+
+        // Legacy save conflict resolution: single-side manual edit beats untouched default 3; dual non-default conflict resolves deterministically to primary owner (additionalAbility)
+        const legacyAdditionalEdited = calcBanyue({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:banyue.additionalAbility", "agent:banyue.cinema.6"],
+                runtimeInputs: {
+                    "agent:banyue.additionalAbility": { effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 1 } } },
+                    "agent:banyue.cinema.6": { effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks: 3 } } },
+                },
+            },
+        })
+        approx(legacyAdditionalEdited.inCombat.panel.fireDmg, 0.13, "Legacy conflict (additional=1, c6=default 3) preserves manual 1 stack => 13%")
+
+        const legacyC6Edited = calcBanyue({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:banyue.additionalAbility", "agent:banyue.cinema.6"],
+                runtimeInputs: {
+                    "agent:banyue.additionalAbility": { effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 3 } } },
+                    "agent:banyue.cinema.6": { effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks: 2 } } },
+                },
+            },
+        })
+        approx(legacyC6Edited.inCombat.panel.fireDmg, 0.26, "Legacy conflict (additional=default 3, c6=2) preserves manual 2 stacks => 26%")
+
+        const legacyDualManualConflict = calcBanyue({
+            cinemaLevel: 6,
+            combatBuffs: {
+                activeBuffIds: ["agent:banyue.additionalAbility", "agent:banyue.cinema.6"],
+                runtimeInputs: {
+                    "agent:banyue.additionalAbility": { effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 1 } } },
+                    "agent:banyue.cinema.6": { effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks: 2 } } },
+                },
+            },
+        })
+        approx(legacyDualManualConflict.inCombat.panel.fireDmg, 0.13, "Legacy dual non-default conflict (1 vs 2) deterministically resolves to primary owner additionalAbility => 13%")
+    }
 
     // Signature W-Engine zzz_wiki_1721 R1-R5
     for (let rank = 1; rank <= 5; rank++) {
@@ -292,6 +477,31 @@ function calcBanyue(overrides = {}) {
     const dense = p.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
     approx(dense.scoreDense(values, setCounts).finalDamage, truth, "dense")
     approx(dense.compileForSetCounts(setCounts).scoreScalar(values).finalDamage, truth, "fixed-set")
+
+    // Verify all 8 scoring paths under single-side runtimeInput (stacks=1) + partial core coverage (0.5)
+    const syncedRuntimePayload = {
+        ...payload,
+        combatBuffs: {
+            activeBuffIds: [...activeAll, "driveDisc4pc:yunkui_tales.self"],
+            runtimeInputs: {
+                "agent:banyue.corePassive": {
+                    effects: { "banyue-core-fire-dmg": { coverage: 0.5 }, "banyue-core-crit-dmg": { coverage: 0.5 } },
+                },
+                "agent:banyue.additionalAbility": {
+                    effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 1 } },
+                },
+            },
+        },
+    }
+    const syncedTruth = calculateInCombatPanel(catalog, { ...syncedRuntimePayload, driveDiscs: discs }).damage.totalFinalDamage
+    const syncedP = createInCombatPanelCalculator(catalog, syncedRuntimePayload)
+    approx(syncedP.calculate(discs).damage.totalFinalDamage, syncedTruth, "synced runtime prepared")
+    approx(syncedP.scoreOnlyFromSummaryLegacy(summary, setCountMap).finalDamage, syncedTruth, "synced runtime legacy")
+    approx(syncedP.scoreOnlyFromSummary(summary, setCountMap).finalDamage, syncedTruth, "synced runtime compiled")
+    approx(syncedP.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, syncedTruth, "synced runtime indexed")
+    const syncedDense = syncedP.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    approx(syncedDense.scoreDense(values, setCounts).finalDamage, syncedTruth, "synced runtime dense")
+    approx(syncedDense.compileForSetCounts(setCounts).scoreScalar(values).finalDamage, syncedTruth, "synced runtime fixed-set")
 
     const mk = (id, slot, setId, main, mv, subs) => ({
         id, ownerId: "default", partition: slot, setId, rarity: "S", level: 15, maxLevel: 15,

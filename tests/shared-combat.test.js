@@ -1310,3 +1310,37 @@ approx(
     0.4,
     "Custom manual stat Buff should still affect in-combat results",
 )
+
+// addValue Buff modifier fallback text must stay player-readable and never leak internal target IDs
+{
+    const labeledAddBuff = {
+        id: "add-labeled",
+        effects: [],
+        buffModifiers: [{
+            id: "m1",
+            operation: "addValue",
+            value: 15,
+            targetBuffIds: ["agent:banyue.corePassive"],
+            targetEffectIds: ["banyue-core-fire-dmg"],
+            label: { zhCN: "[核心被动]火属性伤害增益额外提升15%" },
+        }],
+    }
+    assert.deepEqual(storedBuffModifierTexts(labeledAddBuff), ["[核心被动]火属性伤害增益额外提升15%"])
+
+    const unlabeledAddBuff = {
+        id: "add-unlabeled",
+        effects: [],
+        buffModifiers: [{
+            id: "m2",
+            operation: "addValue",
+            value: 15,
+            targetBuffIds: ["agent:banyue.corePassive"],
+            targetEffectIds: ["banyue-core-fire-dmg"],
+        }],
+    }
+    const fallbackTexts = storedBuffModifierTexts(unlabeledAddBuff)
+    assert.deepEqual(fallbackTexts, ["关联 Buff 基础数值 +15"])
+    assert.equal(fallbackTexts[0].includes("agent:"), false)
+    assert.equal(fallbackTexts[0].includes("corePassive"), false)
+    assert.equal(fallbackTexts[0].includes("banyue-core-fire-dmg"), false)
+}
