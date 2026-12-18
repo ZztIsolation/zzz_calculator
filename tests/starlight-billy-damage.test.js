@@ -186,8 +186,12 @@ function calcBilly(overrides = {}) {
     })
 }
 
-// 3. Lv60 base panel, Core Skill A-F progression, Core Passive 7-tier CRIT DMG, and SINGLE 0.1*HP + 0.3*ATK Sheer Force conversion
+// 3. Lv60 base panel, Core Skill A-F progression, Core Passive 7-tier CRIT DMG, and SINGLE floor(ceil(HP)*0.1) + floor(floor(ATK)*0.3) Sheer Force conversion
 {
+    const sheerFromHpAtk = (hp, atk, flat = 0) =>
+        Math.floor(Math.ceil(hp - 1e-9) * 0.1 + 1e-9)
+        + Math.floor(Math.floor(atk + 1e-9) * 0.3 + 1e-9)
+        + flat
     const coreLevels = ["none", "A", "B", "C", "D", "E", "F"]
     const expectedCoreCritDmg = [45, 53, 60, 68, 75, 83, 90]
     for (const [idx, level] of coreLevels.entries()) {
@@ -195,7 +199,7 @@ function calcBilly(overrides = {}) {
         const expectedTotalAtk = expectedNakedAtk + 713 // +713 from Visor Lv60
         const expectedTotalHp = 8497 * 1.3 // +30% hpPct advancedStat from Visor Lv60
         const expectedCritRate = 0.05 + 0.048 * Math.ceil(idx / 2)
-        const expectedSheerForce = expectedTotalHp * 0.1 + expectedTotalAtk * 0.3
+        const expectedSheerForce = sheerFromHpAtk(expectedTotalHp, expectedTotalAtk)
 
         const offRes = calcBilly({ coreSkillLevel: level, combatBuffs: { activeBuffIds: [] } })
         approx(offRes.outOfCombat.baseBreakdown.agent.hp, 8497, `Core ${level} naked HP`)
@@ -205,7 +209,8 @@ function calcBilly(overrides = {}) {
             `Core ${level} naked + Core ATK`,
         )
         approx(offRes.outOfCombat.baseBreakdown.agent.def, 445, `Core ${level} naked DEF`)
-        approx(offRes.outOfCombat.panel.hp, expectedTotalHp, `Core ${level} HP with Visor`)
+        approx(offRes.outOfCombat.rawPanel.hp, expectedTotalHp, `Core ${level} raw HP with Visor`)
+        approx(offRes.outOfCombat.panel.hp, Math.ceil(expectedTotalHp - 1e-9), `Core ${level} rounded HP with Visor`)
         approx(offRes.outOfCombat.panel.atk, expectedTotalAtk, `Core ${level} ATK with Visor`)
         approx(offRes.outOfCombat.panel.def, 445, `Core ${level} DEF`)
         approx(offRes.outOfCombat.panel.critRate, expectedCritRate, `Core ${level} CRIT Rate (Visor selfBuff OFF)`)
@@ -243,7 +248,8 @@ function calcBilly(overrides = {}) {
     approx(dHigh, dStd, "Sheer damage ignores high vs standard monster DEF")
 
     // Independent hand formula verification at Core F + Visor base (Visor selfBuff OFF), stunned (1.5x), Lv60 Sheer:
-    // SheerForce = 8497*1.3*0.1 + (859+713)*0.3 = 1576.21, Max Horsepower Starlight Lv12 = 2087.1% = 20.871, CritRate = 0.194, CritDmg = 0.5 + 0.9 = 1.4
+    // HP = 8497*1.3 = 11046.1 -> ceil 11047 -> floor(11047*0.1) = 1104; ATK = 859+713 = 1572 -> floor(1572*0.3) = 471
+    // SheerForce = 1104 + 471 = 1575, Max Horsepower Starlight Lv12 = 2087.1% = 20.871, CritRate = 0.194, CritDmg = 0.5 + 0.9 = 1.4
     // CritMultiplier = 1 + 0.194 * 1.4 = 1.2716; Stun = 1.5
     const coreFOn = calcBilly({
         coreSkillLevel: "F",
@@ -251,8 +257,26 @@ function calcBilly(overrides = {}) {
         includeWhiteBox: true,
     })
     const levelMult = coreFOn.damage.events[0].multipliers.level ?? 1
-    const expectedSingle = 1576.21 * 20.871 * (1 + 0.194 * 1.4) * 1.5 * levelMult
+    const expectedSingle = 1575 * 20.871 * (1 + 0.194 * 1.4) * 1.5 * levelMult
     approx(coreFOn.damage.totalFinalDamage, expectedSingle, "Independent hand-calculated Sheer damage at Core F")
+
+    // In-game verified Starlight Billy build (Yunkui 4 + Branch 2): HP=19163.09 (ceil 19164), ATK=2076.64 (floor 2076), Sheer=1916+622=2538
+    const liveVerifiedBuild = calcBilly({
+        coreSkillLevel: "F",
+        driveDiscs: [
+            { partition: 1, setId: "yunkui_tales", mainStat: { stat: "hpFlat", value: 2200, mode: "flat" }, subStats: [{ stat: "penFlat", value: 9, mode: "flat" }, { stat: "critRate", value: 4.8, mode: "pct" }, { stat: "critDmg", value: 14.4, mode: "pct" }, { stat: "defPct", value: 9.6, mode: "pct" }] },
+            { partition: 2, setId: "scanner-set-48ee0a14625f", mainStat: { stat: "atkFlat", value: 316, mode: "flat" }, subStats: [{ stat: "hpPct", value: 12, mode: "pct" }, { stat: "hpFlat", value: 112, mode: "flat" }, { stat: "critDmg", value: 9.6, mode: "pct" }, { stat: "critRate", value: 2.4, mode: "pct" }] },
+            { partition: 3, setId: "scanner-set-48ee0a14625f", mainStat: { stat: "defFlat", value: 184, mode: "flat" }, subStats: [{ stat: "penFlat", value: 9, mode: "flat" }, { stat: "critRate", value: 4.8, mode: "pct" }, { stat: "hpPct", value: 9, mode: "pct" }, { stat: "critDmg", value: 14.4, mode: "pct" }] },
+            { partition: 4, setId: "yunkui_tales", mainStat: { stat: "critRate", value: 24, mode: "pct" }, subStats: [{ stat: "defPct", value: 4.8, mode: "pct" }, { stat: "critDmg", value: 14.4, mode: "pct" }, { stat: "hpPct", value: 6, mode: "pct" }, { stat: "anomalyProficiency", value: 18, mode: "flat" }] },
+            { partition: 5, setId: "yunkui_tales", mainStat: { stat: "physicalDmg", value: 30, mode: "pct" }, subStats: [{ stat: "critDmg", value: 9.6, mode: "pct" }, { stat: "critRate", value: 7.2, mode: "pct" }, { stat: "atkPct", value: 6, mode: "pct" }, { stat: "hpFlat", value: 112, mode: "flat" }] },
+            { partition: 6, setId: "yunkui_tales", mainStat: { stat: "hpPct", value: 30, mode: "pct" }, subStats: [{ stat: "atkPct", value: 6, mode: "pct" }, { stat: "critDmg", value: 9.6, mode: "pct" }, { stat: "penFlat", value: 9, mode: "flat" }, { stat: "defPct", value: 14.4, mode: "pct" }] },
+        ],
+    })
+    approx(liveVerifiedBuild.outOfCombat.rawPanel.hp, 19163.09, "Starlight Billy raw out-of-combat HP")
+    assert.equal(liveVerifiedBuild.outOfCombat.panel.hp, 19164, "Starlight Billy rounded out-of-combat HP")
+    approx(liveVerifiedBuild.outOfCombat.rawPanel.atk, 2076.64, "Starlight Billy raw out-of-combat ATK")
+    assert.equal(liveVerifiedBuild.outOfCombat.panel.atk, 2076, "Starlight Billy rounded out-of-combat ATK")
+    assert.equal(liveVerifiedBuild.outOfCombat.panel.sheerForce, 2538, "In-game Starlight Billy Sheer Force must equal 2538 (1916 + 622)")
 }
 
 // 4. Additional Ability '炽热星辉' (0-2 stacks, +20%/stack) target hits & counterexample isolation
@@ -442,11 +466,12 @@ function calcBilly(overrides = {}) {
     })
 
     // With W-Engine zzz_wiki_2002 (atkBase 713, hpPct 30%):
-    // HP = 8497 * 1.3 = 11046.1; ATK = 859 + 713 = 1572
-    // SheerForce = 11046.1 * 0.1 + 1572 * 0.3 = 1104.61 + 471.6 = 1576.21
-    approx(c6Asymmetric.inCombat.panel.hp, 8497 * 1.3, "Core F + Visor Lv60 HP")
+    // raw HP = 8497 * 1.3 = 11046.1 -> ceil 11047 -> floor(11047*0.1) = 1104; ATK = 859 + 713 = 1572 -> floor(1572*0.3) = 471
+    // SheerForce = 1104 + 471 = 1575
+    approx(c6Asymmetric.outOfCombat.rawPanel.hp, 8497 * 1.3, "Core F + Visor Lv60 raw HP")
+    approx(c6Asymmetric.inCombat.panel.hp, Math.ceil(8497 * 1.3 - 1e-9), "Core F + Visor Lv60 rounded HP")
     approx(c6Asymmetric.inCombat.panel.atk, 1572, "Core F + Visor Lv60 ATK")
-    approx(c6Asymmetric.inCombat.panel.sheerForce, 1576.21, "Core F + Visor Sheer Force")
+    approx(c6Asymmetric.inCombat.panel.sheerForce, 1575, "Core F + Visor Sheer Force")
     approx(c6Asymmetric.inCombat.panel.critRate, 0.194 + 0.2, "Core F + Visor R1 CRIT Rate")
 
     const [evUlt, evStar, evWheelie, evBasic4] = c6Asymmetric.damage.events
@@ -454,25 +479,25 @@ function calcBilly(overrides = {}) {
     // Ultimate: (3184.9% + 200%) * (1 + 40% dmgBonus) * (1 + 20% Visor + 18% C6 sheerDmg) * 1.5 stun
     approx(
         evUlt.finalDamage,
-        1576.21 * ((ultLv12BaseMult + 200) / 100) * 1.4 * 1.38 * 1.5 * lvFactor,
+        1575 * ((ultLv12BaseMult + 200) / 100) * 1.4 * 1.38 * 1.5 * lvFactor,
         "C6 Ultimate with 2 Radiant Starlight stacks (+200% mult, +18% sheerDmg)",
     )
     // Max Horsepower Starlight: (2087.1% + 100%) * 1.4 * 1.38 * 1.5
     approx(
         evStar.finalDamage,
-        1576.21 * ((starLv12BaseMult + 100) / 100) * 1.4 * 1.38 * 1.5 * lvFactor,
+        1575 * ((starLv12BaseMult + 100) / 100) * 1.4 * 1.38 * 1.5 * lvFactor,
         "C6 Max Horsepower Starlight with 1 Radiant Starlight stack (+100% mult, +18% sheerDmg)",
     )
     // Wheelie Stunt: 780.2% * 1.4 (Starlight) * 1.20 (Visor only, NO C6 18% sheerDmg, NO C6 mult bonus!) * 1.5
     approx(
         evWheelie.finalDamage,
-        1576.21 * (780.2 / 100) * 1.4 * 1.2 * 1.5 * lvFactor,
+        1575 * (780.2 / 100) * 1.4 * 1.2 * 1.5 * lvFactor,
         "C6 effects must NOT leak to Wheelie Stunt",
     )
     // Basic Knight Combat hit 4: 412.8% * 1.0 (NO Starlight) * 1.20 (Visor only, NO C6) * 1.5
     approx(
         evBasic4.finalDamage,
-        1576.21 * (412.8 / 100) * 1.0 * 1.2 * 1.5 * lvFactor,
+        1575 * (412.8 / 100) * 1.0 * 1.2 * 1.5 * lvFactor,
         "Neither Starlight nor C6 may leak to Basic Knight Combat hit 4",
     )
 

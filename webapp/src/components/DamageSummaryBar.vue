@@ -41,6 +41,9 @@ const scalarBlocked = computed(() => props.result?.damage?.scalarReady === false
 const pending = computed(() => !displayError.value && (!props.result || (Boolean(props.loading) && !Number(displayedDamage.value))))
 const damageLabel = computed(() => isLuminescenceScore.value ? "当前队伍异常评分" : "当前总伤害")
 const displayedValue = computed(() => {
+  if (!isLuminescenceScore.value && typeof damage.value?.displayTotalDamage === "number" && Number.isFinite(damage.value.displayTotalDamage)) {
+    return formatNumber(damage.value.displayTotalDamage, 0)
+  }
   const value = formatNumber(displayedDamage.value, isLuminescenceScore.value ? 3 : 0)
   if (!isLuminescenceScore.value) return value
   return `${value} ${String(damage.value?.scoreSuffix ?? props.result?.scoreSuffix ?? "× k")}`

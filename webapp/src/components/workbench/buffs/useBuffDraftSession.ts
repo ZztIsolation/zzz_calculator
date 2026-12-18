@@ -17,6 +17,7 @@ import {
   damageElementForAgent,
   effectRuleCoverage,
   effectRuleId,
+  mergeLegacySplitBuffRuntimeInput,
   normalizeRuntimeForBuff,
   normalizedRuntimeParameterValue,
   runtimeCoverageForEffectRule,
@@ -254,7 +255,7 @@ export function useBuffDraftSession(
   }
 
   function runtimeFor(buff: any) {
-    const ownRuntime = draftRuntimeInputs.value[buff.id] ?? {}
+    const ownRuntime = mergeLegacySplitBuffRuntimeInput(buff?.id, draftRuntimeInputs.value)
     const ownerId = teammateOwnerId(buff)
     const legacyRuntime = ownerId ? draftRuntimeInputs.value[`teammate:${ownerId}`] ?? {} : {}
     return normalizeRuntimeForBuff(buff, {

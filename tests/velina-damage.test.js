@@ -61,11 +61,18 @@ for (const [level, atk, anomalyProficiency] of [
     assert.equal(panel.penRatio, 0)
     assert.equal(panel.energyRegen, 1.2)
 }
-const equippedPanel = isolatedPanel("F", [
-    { id: "panel-atk", setId: "fanged_metal", partition: 4, mainStat: { stat: "atkPct", value: 30, mode: "pct" }, subStats: [] },
-    { id: "panel-mastery", setId: "freedom_blues", partition: 6, mainStat: { stat: "anomalyMastery", value: 30, mode: "pct" }, subStats: [] },
-])
-assert.equal(equippedPanel.atk, 1133.6)
+const equippedOut = calculateOutOfCombatPanel(panelCatalog, {
+    agentId: "velina",
+    coreSkillLevel: "F",
+    wEngineId: "velina-panel-test-no-engine",
+    driveDiscs: [
+        { id: "panel-atk", setId: "fanged_metal", partition: 4, mainStat: { stat: "atkPct", value: 30, mode: "pct" }, subStats: [] },
+        { id: "panel-mastery", setId: "freedom_blues", partition: 6, mainStat: { stat: "anomalyMastery", value: 30, mode: "pct" }, subStats: [] },
+    ],
+})
+const equippedPanel = equippedOut.panel
+assert.equal(equippedOut.rawPanel.atk, 1133.6, "Velina raw out-of-combat ATK before floor must retain exact decimal")
+assert.equal(equippedPanel.atk, 1133, "Velina out-of-combat panel ATK must floor 1133.6 to 1133")
 assert.equal(equippedPanel.anomalyMastery, 145.6)
 assert.equal(equippedPanel.anomalyProficiency, 165)
 

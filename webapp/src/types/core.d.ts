@@ -10,6 +10,9 @@ declare module "@core/calculator-core.js" {
   export function normalizeCatalog(catalog: any): any
   export function calculateOutOfCombatPanel(catalog: any, input: any): any
   export function calculateInCombatPanel(catalog: any, input: any): any
+  export function ceilPanelStatInteger(value: unknown): number
+  export function floorPanelStatInteger(value: unknown): number
+  export function ceilDamageDisplayInteger(value: unknown): number | null
   export function damageModifierAppliesTo(modifier?: any, event?: any): boolean
   export function isTeamAnomalyDamageModifier(modifier?: any): boolean
 }
@@ -440,6 +443,11 @@ declare module "@runtime/local-store.js" {
 }
 
 declare module "@core/shared-combat.js" {
+  export const ZHAO_CORE_BUFF_ID: string
+  export const ZHAO_ADDITIONAL_BUFF_ID: string
+  export const ZHAO_ADDITIONAL_EFFECT_ID: string
+  export function extractLegacyZhaoAdditionalEffectRuntime(runtimeInputs?: Record<string, any>): { effect: Record<string, any> | null, wasExplicitlyDisabled: boolean }
+  export function mergeLegacySplitBuffRuntimeInput(buffId: string | undefined, runtimeInputs?: Record<string, any>): Record<string, any>
   export const ANOMALY_EFFECT_LABELS: Record<string, string>
   export const DISORDER_EFFECT_LABELS: Record<string, string>
   export const CUSTOM_BUFF_SKILL_STAT_OPTIONS: Array<[string, string, string, string | null]>

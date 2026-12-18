@@ -186,4 +186,34 @@ describe("DamageSummaryBar", () => {
       expect(wrapper.text()).not.toContain("luminescenceDamageSharePct")
     }
   })
+
+  it("displays deterministic single-hit displayTotalDamage (ceiled) while keeping theoretical precision for expected/multi-event totals", () => {
+    const detWrapper = mount(DamageSummaryBar, {
+      props: {
+        result: {
+          damage: {
+            finalDamage: 132541.1062,
+            totalFinalDamage: 132541.1062,
+            displayTotalDamage: 132542,
+            events: [{ id: "hit-1", count: 1, finalDamage: 132541.1062, displayDamage: 132542 }],
+          },
+        },
+      },
+    })
+    expect(detWrapper.get(".summary-value").text()).toBe("132,542")
+
+    // Expected / multi-event rotation omits displayTotalDamage and never ceils the global total
+    const expWrapper = mount(DamageSummaryBar, {
+      props: {
+        result: {
+          damage: {
+            finalDamage: 132541.1062,
+            totalFinalDamage: 132541.1062,
+            events: [{ id: "hit-1", count: 1, finalDamage: 132541.1062 }],
+          },
+        },
+      },
+    })
+    expect(expWrapper.get(".summary-value").text()).toBe("132,541")
+  })
 })

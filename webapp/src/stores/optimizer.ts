@@ -100,7 +100,8 @@ function readSettings() {
 // 上次优化结果：按“账号 + 角色”保存方案里的驱动盘快照，刷新或切回角色后可直接查看。
 // 只保留最近几组，避免占满本地存储；读取失败时当作没有保存，不影响优化设置。
 const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
-const RESULTS_VERSION = 1
+const RESULTS_VERSION = 2
+const CALCULATION_SEMANTICS_VERSION = 2
 const MAX_SAVED_RESULT_SETS = 6
 
 function savedResultsKey(ownerId: string, agentId: string) {
@@ -250,13 +251,16 @@ function optimizerSettingsFingerprint(settings: any = {}) {
 function optimizerCalculationInputFingerprint(input: any = {}) {
   const rawInput = toRaw(input)
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
-    return JSON.stringify({})
+    return JSON.stringify({ calculationSemanticsVersion: CALCULATION_SEMANTICS_VERSION })
   }
   const calculationInput = Object.fromEntries(
     Object.entries(rawInput)
       .filter(([key]) => !CALCULATION_INPUT_FINGERPRINT_EXCLUDED_KEYS.has(key)),
   )
-  return JSON.stringify(canonicalValue(calculationInput))
+  return JSON.stringify(canonicalValue({
+    ...calculationInput,
+    calculationSemanticsVersion: CALCULATION_SEMANTICS_VERSION,
+  }))
 }
 
 function settingsFromState(state: any) {
@@ -810,6 +814,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       const entries = readSavedResults()
       entries[savedResultsKey(ownerId, agentId)] = {
         savedAt: new Date().toISOString(),
+        calculationSemanticsVersion: CALCULATION_SEMANTICS_VERSION,
         catalogFingerprint: this.catalogFingerprint,
         resultSchemes: cloneWorkerPayload(this.resultSchemes),
         completedSettings: cloneWorkerPayload(this.completedSettings),
@@ -854,6 +859,9 @@ export const useOptimizerStore = defineStore("optimizer", {
       }
       const entry = readSavedResults()[savedResultsKey(ownerId, agentId)]
       if (!entry || !Array.isArray(entry.resultSchemes)) return false
+      // Calculation semantics changes (e.g. out-of-combat rounding / Sheer Force split)
+      // invalidate cached schemes even when catalog and inventory are unchanged.
+      if (entry.calculationSemanticsVersion !== CALCULATION_SEMANTICS_VERSION) return false
       // Catalog changes can alter scoring without touching the inventory; a
       // result saved under another catalog must not be shown as usable.
       if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return false

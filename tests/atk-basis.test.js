@@ -54,9 +54,14 @@ cloudcleave.level60.advancedStat = {
 
 const outWithAtkPercentEngine = calculateOutOfCombatPanel(catalogWithAtkPercentEngine, input)
 approx(
-    outWithAtkPercentEngine.panel.atk - outOfCombat.panel.atk,
+    outWithAtkPercentEngine.rawPanel.atk - outOfCombat.rawPanel.atk,
     outOfCombat.base.atk * 0.1,
-    "W-Engine advanced ATK% should scale from Base ATK",
+    "W-Engine advanced ATK% should scale from Base ATK before out-of-combat floor",
+)
+assert.equal(
+    outWithAtkPercentEngine.panel.atk,
+    Math.floor(outWithAtkPercentEngine.rawPanel.atk + 1e-9),
+    "Out-of-combat panel ATK should floor aggregated decimal total",
 )
 
 const baseAtkBuff = calculateInCombatPanel(catalog, {

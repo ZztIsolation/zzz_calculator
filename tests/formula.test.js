@@ -643,8 +643,33 @@ for (const [potentialLevel, values] of Object.entries(koledaPotentialValues)) {
     }
 
     const zhaoGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "zhao")
+    const zhaoCore = zhaoGroup.buffs.find(buff => buff.id === "buff_7a09645b2f")
+    const zhaoCohesion = zhaoGroup.buffs.find(buff => buff.id === "zhao.additional.cohesion")
     const zhaoC1 = zhaoGroup.buffs.find(buff => buff.id === "zhao.cinema_1.off_field_res_ignore")
+    assert.ok(zhaoCore && zhaoCohesion, "Zhao must keep buff_7a09645b2f core passive and separate zhao.additional.cohesion")
+    assert.deepEqual(
+        zhaoCore.effects.map(effect => effect.id),
+        ["effect_2b727bb5b2", "effect_0400b55f89"],
+        "Zhao core passive buff_7a09645b2f must keep only +5% outOfCombatHp and +1000 atkFlat",
+    )
+    assert.deepEqual(
+        zhaoCohesion.effects.map(effect => effect.id),
+        ["effect_zhao_hp_to_dmg"],
+        "Zhao additional ability Cohesion must hold effect_zhao_hp_to_dmg independently",
+    )
     assert.equal(zhaoC1.effects[0].stat, "allResIgnore", "Zhao C1 should use allResIgnore")
+    for (const [hpVal, expectedDmg] of [[15000, 0.1], [24032, 0.32], [27000, 0.4]]) {
+        const res = calculateInCombatPanel(catalog, {
+            ...input,
+            combatBuffs: {
+                activeBuffIds: ["buff_7a09645b2f", "zhao.additional.cohesion"],
+                runtimeInputs: { "zhao.additional.cohesion": { effects: { effect_zhao_hp_to_dmg: { sourceValue: hpVal, coverage: 1 } } } },
+            },
+        })
+        approx(res.inCombat.buffTotals.dmgBonus, expectedDmg, `Zhao Cohesion at initial HP=${hpVal} should grant ${expectedDmg * 100}% dmgBonus`)
+        approx(res.inCombat.buffTotals.hpPctOutOfCombat, 0.05, "Zhao core passive grants 5% out-of-combat HP")
+        approx(res.inCombat.buffTotals.atkFlat, 1000, "Zhao core passive grants +1000 flat ATK")
+    }
 
     const rinaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "rina")
     const rinaAdd = rinaGroup.buffs.find(buff => buff.id === "rina.additional_electric_damage")

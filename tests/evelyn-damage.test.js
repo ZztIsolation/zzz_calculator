@@ -226,4 +226,98 @@ for (const result of [optimizeDriveDiscs(catalog, store, request),
         approx(row.score, oracle[i].score, "expanded skills exhaustive Top 10")
     })
 }
-console.log("Evelyn damage tests passed: full skill tables, final values, elements, exclusions, totals, maintenance and scoring")
+
+// Sanitized live-verified Evelyn regression (Lv60 C0 Core F Heartstring Nocturne R1, Special Lv11 ex_final 1033.2%+114.6%=1147.8%, both crit, unstunned, DEF 921.04, Fire RES 0)
+{
+    const fullEvelynDiscs = [
+        { partition: 1, setId: "zzz_wiki_1001", mainStat: { stat: "hpFlat", value: 2200, mode: "flat" }, subStats: [{ stat: "hpPct", value: 6, mode: "pct" }, { stat: "atkPct", value: 9, mode: "pct" }, { stat: "critRate", value: 4.8, mode: "pct" }, { stat: "critDmg", value: 9.6, mode: "pct" }] },
+        { partition: 2, setId: "inferno_metal", mainStat: { stat: "atkFlat", value: 316, mode: "flat" }, subStats: [{ stat: "critDmg", value: 14.4, mode: "pct" }, { stat: "critRate", value: 2.4, mode: "pct" }, { stat: "defFlat", value: 45, mode: "flat" }, { stat: "atkPct", value: 6, mode: "pct" }] },
+        { partition: 3, setId: "zzz_wiki_1001", mainStat: { stat: "defFlat", value: 184, mode: "flat" }, subStats: [{ stat: "critDmg", value: 9.6, mode: "pct" }, { stat: "atkFlat", value: 38, mode: "flat" }, { stat: "critRate", value: 4.8, mode: "pct" }, { stat: "atkPct", value: 6, mode: "pct" }] },
+        { partition: 4, setId: "scanner-set-48ee0a14625f", mainStat: { stat: "critDmg", value: 48, mode: "pct" }, subStats: [{ stat: "hpFlat", value: 336, mode: "flat" }, { stat: "atkFlat", value: 57, mode: "flat" }, { stat: "atkPct", value: 3, mode: "pct" }, { stat: "critRate", value: 4.8, mode: "pct" }] },
+        { partition: 5, setId: "inferno_metal", mainStat: { stat: "fireDmg", value: 30, mode: "pct" }, subStats: [{ stat: "critDmg", value: 9.6, mode: "pct" }, { stat: "hpFlat", value: 336, mode: "flat" }, { stat: "critRate", value: 4.8, mode: "pct" }, { stat: "anomalyProficiency", value: 9, mode: "flat" }] },
+        { partition: 6, setId: "scanner-set-48ee0a14625f", mainStat: { stat: "atkPct", value: 30, mode: "pct" }, subStats: [{ stat: "critDmg", value: 4.8, mode: "pct" }, { stat: "critRate", value: 7.2, mode: "pct" }, { stat: "hpFlat", value: 336, mode: "flat" }, { stat: "anomalyProficiency", value: 9, mode: "flat" }] },
+    ]
+    const makeEvelynLiveInput = (driveDiscs, overrides = {}) => ({
+        agentId: agent.id,
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1159",
+        wEngineModificationLevel: 1,
+        driveDiscs,
+        combatBuffs: {
+            activeBuffIds: ["wEngine:zzz_wiki_1159.self"],
+            ...(overrides.combatBuffs ?? {}),
+        },
+        damage: {
+            mode: "custom",
+            agentLevel: 60,
+            skillLevelsByCategory: { basic: 11, dodge: 11, assist: 11, special: 11, chain: 11 },
+            selectedEventId: "evelyn-live-ex",
+            events: [{
+                id: "evelyn-live-ex",
+                kind: "direct",
+                count: 1,
+                stunned: false,
+                critMode: overrides.critMode ?? "crit",
+                skillRef: {
+                    agentSkillId: agent.id,
+                    categoryId: "special",
+                    moveId: "ex_final",
+                    rowId: "__generated_hit_total",
+                },
+            }],
+            target: {
+                defense: 921.04,
+                levelCoefficient: 794,
+                resistanceByElement: { fire: 0 },
+                stunMultiplierPercent: 150,
+            },
+        },
+    })
+
+    const defFactor = 794 / (794 + 921.04)
+    // Case 1: without slot 1 -> raw ATK 2791.90 -> floor 2791; theoretical 62788.79208 -> ceil 62789 (NOT per-sub-hit ceil 62790!)
+    const noDisc1 = calculateInCombatPanel(catalog, makeEvelynLiveInput(fullEvelynDiscs.filter(d => d.partition !== 1)))
+    approx(noDisc1.outOfCombat.rawPanel.atk, 2791.9, "Evelyn without disc 1 raw ATK = 2791.90")
+    assert.equal(noDisc1.outOfCombat.panel.atk, 2791, "Evelyn without disc 1 floored ATK = 2791")
+    approx(noDisc1.outOfCombat.panel.critRate, 0.674, "Evelyn without disc 1 CRIT Rate = 67.4%")
+    approx(noDisc1.outOfCombat.panel.fireDmg, 0.4, "Evelyn without disc 1 Fire DMG = 40%")
+    approx(noDisc1.inCombat.panel.critDmg, 2.024, "Evelyn without disc 1 CRIT DMG = 152.4% + 50%")
+    const expectedNoDisc1 = 2791 * 11.478 * 1.4 * 3.024 * defFactor
+    approx(noDisc1.damage.totalFinalDamage, expectedNoDisc1, "Evelyn without disc 1 theoretical = 62788.79208...")
+    assert.equal(noDisc1.damage.events[0].displaySingleDamage, 62789, "Evelyn without disc 1 live total popup = 62789 (ceiled once on total, not 62790)")
+    assert.equal(noDisc1.damage.displayTotalDamage, 62789, "Evelyn without disc 1 displayTotalDamage = 62789")
+    const noDisc1AtkWb = noDisc1.damage.events[0].whiteBoxRows.find(row => row.key === "basis.atk")
+    assert.ok(noDisc1AtkWb.formula.includes("2791.9 → 2791"), "Direct damage whitebox must show out-of-combat ATK pre/post rounding")
+    approx(
+        noDisc1AtkWb.sources.reduce((sum, s) => sum + s.value, 0),
+        noDisc1.inCombat.panel.atk,
+        "Direct damage whitebox ATK sources (including floor adjustment) sum to panel ATK",
+    )
+
+    // Case 2: without slot 3 -> raw ATK 2803.16 -> floor 2803; theoretical 63058.75464 -> ceil 63059
+    const noDisc3 = calculateInCombatPanel(catalog, makeEvelynLiveInput(fullEvelynDiscs.filter(d => d.partition !== 3)))
+    approx(noDisc3.outOfCombat.rawPanel.atk, 2803.16, "Evelyn without disc 3 raw ATK = 2803.16")
+    assert.equal(noDisc3.outOfCombat.panel.atk, 2803, "Evelyn without disc 3 floored ATK = 2803")
+    approx(noDisc3.outOfCombat.panel.critRate, 0.674, "Evelyn without disc 3 CRIT Rate = 67.4%")
+    const expectedNoDisc3 = 2803 * 11.478 * 1.4 * 3.024 * defFactor
+    approx(noDisc3.damage.totalFinalDamage, expectedNoDisc3, "Evelyn without disc 3 theoretical = 63058.75464...")
+    assert.equal(noDisc3.damage.events[0].displaySingleDamage, 63059, "Evelyn without disc 3 live total popup = 63059")
+    assert.equal(noDisc3.damage.displayTotalDamage, 63059, "Evelyn without disc 3 displayTotalDamage = 63059")
+
+    // Inferred unified rule check (not a live-measured sample): in-combat outOfCombatAtk Buff retains decimals on direct damage
+    const inferredBuffInput = makeEvelynLiveInput(fullEvelynDiscs.filter(d => d.partition !== 1), {
+        combatBuffs: {
+            activeBuffIds: ["wEngine:zzz_wiki_1159.self", "wEngine:zzz_wiki_215.team"],
+            wEngineTeamModificationLevels: { "wEngine:zzz_wiki_215.team": 5 },
+            runtimeInputs: { "wEngine:zzz_wiki_215.team": { effects: { effect_wiki_215_team_atk: { stacks: 2, coverage: 1 } } } },
+        },
+    })
+    const inferredBuffed = calculateInCombatPanel(catalog, inferredBuffInput)
+    approx(inferredBuffed.inCombat.panel.atk, 2791 + 2791 * 0.064, "Inferred unified rule: direct-damage in-combat ATK retains decimals (2791 + 178.624 = 2969.624)")
+    approx(inferredBuffed.damage.totalFinalDamage, (2791 * 1.064) * 11.478 * 1.4 * 3.024 * defFactor, "Inferred unified rule: direct damage uses decimal in-combat ATK")
+    const inferredCalc = createInCombatPanelCalculator(catalog, inferredBuffInput)
+    approx(inferredCalc.calculate(inferredBuffInput.driveDiscs).damage.totalFinalDamage, inferredBuffed.damage.totalFinalDamage, "Evelyn buffed prepared parity")
+}
+
+console.log("Evelyn damage tests passed: full skill tables, final values, elements, exclusions, totals, maintenance, live rounding samples and scoring")

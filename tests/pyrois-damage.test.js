@@ -52,6 +52,7 @@ assert.equal(agent.combatBuffs.additionalAbility.description.zhCN, "队伍中存
 const base = calculate(ultimateIds.map(id => event(id)))
 approx(base.outOfCombat.panel.atk, 924, "core F ATK applied once")
 approx(base.outOfCombat.panel.critRate, .194, "core F CRIT applied once")
+approx(base.outOfCombat.panel.energyRegen, 1, "Pyrois Lv60 base energy regen is 1.0/s (stored 100)")
 base.damage.events.forEach((e, i) => approx(e.multipliers.skill, [17.33, 10.714, 28.468, 42.447][i]))
 const initial = calculate([event(ultimateIds[0])], { coreSkillLevel: "none" })
 approx(initial.outOfCombat.panel.atk, 849)

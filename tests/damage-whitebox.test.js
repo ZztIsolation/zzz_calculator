@@ -2733,10 +2733,11 @@ const sheerBaseInput = {
     },
 }
 const sheerBase = calculateInCombatPanel(catalog, minimalInput(sheerBaseInput))
-const expectedSheerForce = sheerBase.inCombat.panel.hp * 0.1
-    + sheerBase.inCombat.panel.atk * 0.3
-    + sheerBase.inCombat.panel.sheerForceFlat
-approx(sheerBase.inCombat.panel.sheerForce, expectedSheerForce, "Sheer force should derive from in-combat HP, ATK, and flat sheer force")
+const expectedSheerForce = sheerBase.outOfCombat.panel.sheerForce
+    + (sheerBase.inCombat.panel.hp - sheerBase.outOfCombat.panel.hp) * 0.1
+    + (sheerBase.inCombat.panel.atk - sheerBase.outOfCombat.panel.atk) * 0.3
+    + (sheerBase.inCombat.panel.sheerForceFlat - sheerBase.outOfCombat.panel.sheerForceFlat)
+approx(sheerBase.inCombat.panel.sheerForce, expectedSheerForce, "Sheer force should equal out-of-combat segmented-floor Sheer Force plus unrounded in-combat deltas and flat sheer force")
 approx(sheerBase.damage.multipliers.sheerForce, expectedSheerForce, "Sheer event should use derived sheer force")
 approx(sheerBase.damage.multipliers.defense, 1, "Sheer damage should ignore defense")
 approx(
@@ -3083,12 +3084,26 @@ const yixuanUltimate = calculateInCombatPanel(catalog, minimalInput({
     },
 }))
 const expectedYixuanSkill = 3706.9 / 100
-const expectedYixuanSheerForce = yixuanUltimate.inCombat.panel.hp * 0.1
-    + yixuanUltimate.inCombat.panel.atk * 0.3
-    + yixuanUltimate.inCombat.panel.sheerForceFlat
+const expectedYixuanSheerForce = yixuanUltimate.outOfCombat.panel.sheerForce
+    + (yixuanUltimate.inCombat.panel.hp - yixuanUltimate.outOfCombat.panel.hp) * 0.1
+    + (yixuanUltimate.inCombat.panel.atk - yixuanUltimate.outOfCombat.panel.atk) * 0.3
+    + (yixuanUltimate.inCombat.panel.sheerForceFlat - yixuanUltimate.outOfCombat.panel.sheerForceFlat)
 approx(yixuanUltimate.outOfCombat.base.hp, 7953 + 420, "Yixuan F core skill should add base HP")
 approx(yixuanUltimate.damage.input.skillMultiplier, expectedYixuanSkill, "Yixuan ultimate should resolve imported level 12 sheer multiplier")
-approx(yixuanUltimate.damage.multipliers.sheerForce, expectedYixuanSheerForce, "Yixuan sheer damage should derive sheer force from in-combat HP and ATK")
+approx(yixuanUltimate.damage.multipliers.sheerForce, expectedYixuanSheerForce, "Yixuan sheer damage should derive sheer force from out-of-combat segmented floor plus unrounded in-combat deltas")
+const yixuanSheerBreakdownRow = yixuanUltimate.damage.whiteBoxRows.find(row => row.label === "贯穿力换算")
+assert.match(
+    yixuanSheerBreakdownRow?.formula ?? "",
+    /^局外 \d+（⌊\d+ × 10%⌋ \+ ⌊\d+ × 30%⌋）\+ 局内生命增量 1000 × 10% \+ 局内攻击增量 100 × 30% \+ 局内固定 104$/u,
+    "Sheer breakdown whitebox formula should show out-of-combat segmented floor plus in-combat deltas",
+)
+assert.ok(
+    Array.isArray(yixuanSheerBreakdownRow?.formulaLines)
+        && yixuanSheerBreakdownRow.formulaLines.some(line => line.includes("局外取整："))
+        && yixuanSheerBreakdownRow.formulaLines.some(line => line.includes("局外贯穿力 ="))
+        && yixuanSheerBreakdownRow.formulaLines.some(line => line.includes("局内贯穿力 =")),
+    "Sheer breakdown whitebox formulaLines should show pre/post rounding, out-of-combat, and in-combat lines",
+)
 approx(yixuanUltimate.damage.multipliers.defense, 1, "Yixuan sheer damage should ignore defense")
 approx(yixuanUltimate.damage.multipliers.resistance, 0.8, "Yixuan sheer damage should use ether resistance")
 assert.equal(

@@ -25,12 +25,26 @@ import {
   normalizeAnomalySourceSnapshot,
 } from "@core/anomalyRelease.js"
 import { buildCombatBuffGroups, teammateDriveDiscSetIdsFromBuffIds, wEngineIdFromTeamBuffId } from "@/utils/combatBuffs"
-import { isTeammatePotentialBuff, normalizeBuffPickerState, selectedTeammateOwnerIds, teammateCinemaLevel, type BuffPickerState } from "@/utils/teammateBuffPicker"
+import {
+  inferBuffPickerState,
+  isTeammatePotentialBuff,
+  normalizeBuffPickerState,
+  selectedTeammateOwnerIds,
+  shouldAutoSelectTeammateBuff,
+  teammateCinemaLevel,
+  ZHAO_ADDITIONAL_BUFF_ID,
+  ZHAO_ADDITIONAL_EFFECT_ID,
+  ZHAO_CORE_BUFF_ID,
+  zhaoAdditionalAbilityConditionMet,
+  type BuffPickerState,
+} from "@/utils/teammateBuffPicker"
 import {
   clampWEngineModificationLevel,
   coreSkillDefaultLevel,
   defaultRuntimeForBuff,
   effectRules,
+  extractLegacyZhaoAdditionalEffectRuntime,
+  mergeLegacySplitBuffRuntimeInput,
   nameOf,
   normalizeCustomBuffEffect,
   normalizeCustomBuffStat,
@@ -438,6 +452,97 @@ function normalizeJaneFrenzySplit(agent: any, config: any, selectedIds: string[]
     if (!Object.keys(legacy).length) delete normalized[coreId]
   }
   return { runtimeInputs: normalized, uncheckedIds: unchecked, version: 1 }
+}
+
+function hasZhaoBuffReference(
+  selectedIds: string[] = [],
+  runtimeInputs: Record<string, any> = {},
+  buffPickerState: BuffPickerState | null = null,
+): boolean {
+  return selectedIds.includes(ZHAO_CORE_BUFF_ID)
+    || selectedIds.includes(ZHAO_ADDITIONAL_BUFF_ID)
+    || Object.prototype.hasOwnProperty.call(runtimeInputs ?? {}, ZHAO_CORE_BUFF_ID)
+    || Object.prototype.hasOwnProperty.call(runtimeInputs ?? {}, ZHAO_ADDITIONAL_BUFF_ID)
+    || Boolean(buffPickerState?.teammateSlots?.some(slot => slot?.teammateId === "zhao"))
+}
+
+function teamSpecialtiesForZhaoMigration(
+  agent: any,
+  meta: any,
+  selectedIds: string[],
+  buffPickerState: BuffPickerState | null,
+): string[] {
+  const specialties: string[] = []
+  if (agent?.specialty) specialties.push(String(agent.specialty))
+  const groups = Array.isArray(meta?.teammateCombatBuffGroups) ? meta.teammateCombatBuffGroups : []
+  const agents = Array.isArray(meta?.agents) ? meta.agents : []
+  const teammateBuffs = groups.flatMap((group: any) =>
+    (group?.buffs ?? []).map((buff: any) => ({ ...buff, ownerId: group.id, teammateId: group.id })),
+  )
+  const effectiveSlots = buffPickerState?.teammateSlots?.some(Boolean)
+    ? buffPickerState.teammateSlots
+    : inferBuffPickerState(teammateBuffs, selectedIds).teammateSlots
+  for (const slot of effectiveSlots) {
+    if (!slot?.teammateId) continue
+    const group = groups.find((item: any) => item?.id === slot.teammateId)
+    const matchedAgent = agents.find((item: any) => item?.id === slot.teammateId)
+    const specialty = String(group?.specialty ?? matchedAgent?.specialty ?? "").trim()
+    if (specialty) specialties.push(specialty)
+  }
+  return specialties
+}
+
+function normalizeZhaoAdditionalAbilitySplit(
+  agent: any,
+  meta: any,
+  config: any,
+  selectedIds: string[],
+  runtimeInputs: Record<string, any>,
+  buffPickerState: BuffPickerState | null,
+) {
+  const persistedVersion = Number(config?.combat?.zhaoAdditionalSplitVersion ?? 0)
+  const nextSelectedIds = [...selectedIds]
+  const normalizedRuntime = clone(runtimeInputs ?? {}) as Record<string, any>
+  const { effect: legacyEffect, wasExplicitlyDisabled } = extractLegacyZhaoAdditionalEffectRuntime(normalizedRuntime)
+
+  if (legacyEffect) {
+    normalizedRuntime[ZHAO_ADDITIONAL_BUFF_ID] = mergeLegacySplitBuffRuntimeInput(
+      ZHAO_ADDITIONAL_BUFF_ID,
+      normalizedRuntime,
+    )
+  }
+
+  const legacyCoreRuntime = normalizedRuntime[ZHAO_CORE_BUFF_ID]
+  if (legacyCoreRuntime && typeof legacyCoreRuntime === "object" && !Array.isArray(legacyCoreRuntime)) {
+    if (legacyCoreRuntime.effects && typeof legacyCoreRuntime.effects === "object" && !Array.isArray(legacyCoreRuntime.effects)) {
+      delete legacyCoreRuntime.effects[ZHAO_ADDITIONAL_EFFECT_ID]
+      if (!Object.keys(legacyCoreRuntime.effects).length) delete legacyCoreRuntime.effects
+    }
+    delete legacyCoreRuntime[ZHAO_ADDITIONAL_EFFECT_ID]
+    delete legacyCoreRuntime.sourceValue
+    if (!Object.keys(legacyCoreRuntime).length) {
+      delete normalizedRuntime[ZHAO_CORE_BUFF_ID]
+    }
+  }
+
+  const hasZhao = hasZhaoBuffReference(nextSelectedIds, normalizedRuntime, buffPickerState)
+  const hasExplicitAdditionalChoice = nextSelectedIds.includes(ZHAO_ADDITIONAL_BUFF_ID)
+    || Boolean(buffPickerState?.manualKeys?.includes(`enabled:${ZHAO_ADDITIONAL_BUFF_ID}`))
+  if (persistedVersion < 1
+    && nextSelectedIds.includes(ZHAO_CORE_BUFF_ID)
+    && !hasExplicitAdditionalChoice
+    && !wasExplicitlyDisabled) {
+    const teamSpecialties = teamSpecialtiesForZhaoMigration(agent, meta, nextSelectedIds, buffPickerState)
+    if (zhaoAdditionalAbilityConditionMet(teamSpecialties)) {
+      nextSelectedIds.push(ZHAO_ADDITIONAL_BUFF_ID)
+    }
+  }
+
+  return {
+    selectedIds: nextSelectedIds,
+    runtimeInputs: normalizedRuntime,
+    version: persistedVersion >= 1 || hasZhao ? Math.max(1, persistedVersion) : 0,
+  }
 }
 
 function normalizeAgentSkillBuffRuntimeInputs(agent: any, runtimeInputs: Record<string, any>) {
@@ -928,6 +1033,7 @@ function buildPersistSnapshotFor(state: any) {
     runtimeInputs: clone(state.runtimeInputs) as Record<string, any>,
     manuallyUncheckedDefaultBuffIds: clone(state.manuallyUncheckedDefaultBuffIds),
     janeFrenzySplitVersion: state.janeFrenzySplitVersion,
+    zhaoAdditionalSplitVersion: state.zhaoAdditionalSplitVersion,
     buffPickerState: normalizePersistedBuffPickerState(state.buffPickerState),
   }
 }
@@ -985,6 +1091,8 @@ function writeBuildPersistSnapshot(
       manuallyUncheckedDefaultBuffIds: snapshot.manuallyUncheckedDefaultBuffIds,
       ...(agentId === "jane_doe" && snapshot.janeFrenzySplitVersion >= 1
         ? { janeFrenzySplitVersion: snapshot.janeFrenzySplitVersion } : {}),
+      ...(snapshot.zhaoAdditionalSplitVersion >= 1
+        ? { zhaoAdditionalSplitVersion: snapshot.zhaoAdditionalSplitVersion } : {}),
     },
   }
   buildByAgent[agentId] = persistedConfig
@@ -1392,6 +1500,7 @@ export const useBuildStore = defineStore("build", {
     runtimeInputs: {} as Record<string, any>,
     manuallyUncheckedDefaultBuffIds: [] as string[],
     janeFrenzySplitVersion: 0,
+    zhaoAdditionalSplitVersion: 0,
     buffPickerState: null as BuffPickerState | null,
     targetConfig: defaultTargetConfig() as any,
     damageConfig: defaultDamageConfig() as any,
@@ -1475,11 +1584,20 @@ export const useBuildStore = defineStore("build", {
       const defaultTeammateState = useDefaultTeammates && agent.defaultTeammates?.length
         ? normalizeBuffPickerState({ teammateSlots: agent.defaultTeammates ?? [] })
         : null
+      const defaultTeamSpecialties = [
+        agent?.specialty,
+        ...(defaultTeammateState?.teammateSlots ?? []).map(slot => {
+          if (!slot) return ""
+          const group = (meta.teammateCombatBuffGroups ?? []).find((item: any) => item.id === slot.teammateId)
+          return group?.specialty ?? ""
+        }),
+      ]
       const defaultTeammateBuffIds = (defaultTeammateState?.teammateSlots ?? []).flatMap(slot => {
         if (!slot) return []
         const group = (meta.teammateCombatBuffGroups ?? []).find((item: any) => item.id === slot.teammateId)
         return (group?.buffs ?? []).filter((buff: any) => !isTeammatePotentialBuff(buff)
-          && (teammateCinemaLevel(buff) ?? 0) <= slot.cinemaLevel).map((buff: any) => buff.id)
+          && (teammateCinemaLevel(buff) ?? 0) <= slot.cinemaLevel
+          && (teammateCinemaLevel(buff) !== null || shouldAutoSelectTeammateBuff(buff, defaultTeamSpecialties))).map((buff: any) => buff.id)
       })
       if (defaultTeammateState) {
         defaultTeammateState.origin = 'adminDefault'
@@ -1551,6 +1669,17 @@ export const useBuildStore = defineStore("build", {
       this.manuallyUncheckedDefaultBuffIds = frenzy.uncheckedIds
       this.janeFrenzySplitVersion = frenzy.version
       this.buffPickerState = normalizePersistedBuffPickerState(config.buffPickerState) ?? defaultTeammateState
+      const zhaoSplit = normalizeZhaoAdditionalAbilitySplit(
+        agent,
+        meta,
+        config,
+        this.selectedBuffIds,
+        this.runtimeInputs,
+        this.buffPickerState,
+      )
+      this.selectedBuffIds = zhaoSplit.selectedIds
+      this.runtimeInputs = zhaoSplit.runtimeInputs
+      this.zhaoAdditionalSplitVersion = zhaoSplit.version
       this.damageConfig = normalizeDamageConfig({
         ...(rawDamageConfig ?? {}),
         target: rawDamageConfig?.target ?? rawTargetConfig,
@@ -1883,12 +2012,18 @@ export const useBuildStore = defineStore("build", {
             },
           }
         : {}
+      const nextSelectedBuffIds = boss.selectedIds.filter(id => !defaults.includes(id))
+      const nextRuntimeInputs = normalizeAgentSkillBuffRuntimeInputs(agent, boss.runtimeInputs)
+      const nextBuffPickerState = normalizePersistedBuffPickerState(payload.buffPickerState)
       const patch = {
-        selectedBuffIds: boss.selectedIds.filter(id => !defaults.includes(id)),
+        selectedBuffIds: nextSelectedBuffIds,
         addedBuffs: normalizeAddedBuffs(payload.addedBuffs, meta),
-        runtimeInputs: normalizeAgentSkillBuffRuntimeInputs(agent, boss.runtimeInputs),
+        runtimeInputs: nextRuntimeInputs,
         manuallyUncheckedDefaultBuffIds: defaults.filter(id => !pyrois.selectedIds.includes(id)),
-        buffPickerState: normalizePersistedBuffPickerState(payload.buffPickerState),
+        buffPickerState: nextBuffPickerState,
+        zhaoAdditionalSplitVersion: hasZhaoBuffReference(nextSelectedBuffIds, nextRuntimeInputs, nextBuffPickerState)
+          ? Math.max(1, this.zhaoAdditionalSplitVersion)
+          : this.zhaoAdditionalSplitVersion,
         ...skillLevelsPatch,
       }
       const snapshot = { ...buildPersistSnapshotFor(this), ...patch }

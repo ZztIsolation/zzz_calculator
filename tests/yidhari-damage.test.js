@@ -115,12 +115,17 @@ function calcYidhari(overrides = {}) {
 
 // 3. Core A-F progression, Core Passive 50-100% low-HP DMG%, Ether Veil +5% HP (self & teammate), and C4 +5% HP
 {
+    const sheerFromHpAtk = (hp, atk, flat = 0) =>
+        Math.floor(Math.ceil(hp - 1e-9) * 0.1 + 1e-9)
+        + Math.floor(Math.floor(atk + 1e-9) * 0.3 + 1e-9)
+        + flat
     const expectedCoreDmg = [50, 58, 66, 74, 82, 90, 100]
     for (const [idx, level] of ["none", "A", "B", "C", "D", "E", "F"].entries()) {
         const nakedAtk = 784 + 25 * Math.floor(idx / 2)
         const totalAtk = nakedAtk + 713
         const totalHp = 8497 * 1.3
         const cr = 0.05 + 0.048 * Math.ceil(idx / 2)
+        const expectedSheer = sheerFromHpAtk(totalHp, totalAtk)
         const baseRes = calcYidhari({
             coreSkillLevel: level,
             damage: { events: [sheerEvent("special", "special_arctic_crush", "damage", { critMode: "nonCrit" })] },
@@ -129,24 +134,28 @@ function calcYidhari(overrides = {}) {
         approx(baseRes.outOfCombat.baseBreakdown.agent.def, 448)
         approx(baseRes.outOfCombat.panel.atk, totalAtk)
         approx(baseRes.outOfCombat.panel.critRate, cr)
-        approx(baseRes.inCombat.panel.sheerForce, totalHp * 0.1 + totalAtk * 0.3, `Core ${level} single Sheer Force`)
+        approx(baseRes.inCombat.panel.sheerForce, expectedSheer, `Core ${level} single Sheer Force`)
 
         const coreOn = calcYidhari({
             coreSkillLevel: level,
             combatBuffs: { activeBuffIds: ["agent:yidhari.corePassive"] },
             damage: { events: [sheerEvent("special", "special_arctic_crush", "damage", { critMode: "nonCrit" })] },
         })
-        approx(coreOn.inCombat.panel.sheerForce, totalHp * 0.1 + totalAtk * 0.3, "Core Passive must not double-count 0.1*HP")
+        approx(coreOn.inCombat.panel.sheerForce, expectedSheer, "Core Passive must not double-count 0.1*HP")
         approx(coreOn.damage.totalFinalDamage / baseRes.damage.totalFinalDamage, 1 + expectedCoreDmg[idx] / 100, `Core ${level} low-HP DMG%`)
     }
 
-    // Ether Veil (+5% in-combat hpPct) + C4 (+5% in-combat hpPct) -> HP = 8497 * (1 + 0.3 + 0.1) = 11895.8
+    // Out-of-combat raw HP = 8497 * 1.3 = 11046.1 -> ceil 11047; out Sheer = floor(11047*0.1) + floor(1572*0.3) = 1104 + 471 = 1575
+    // Ether Veil (+5% base HP) + C4 (+5% base HP) -> in-combat delta = 8497 * 0.1 = 849.7 (retains decimal!)
+    // In-combat HP = 11047 + 849.7 = 11896.7; in-combat Sheer = 1575 + 849.7 * 0.1 = 1659.97
     const veilAndC4 = calcYidhari({
         cinemaLevel: 4,
         combatBuffs: { activeBuffIds: ["agent:yidhari.skill.ether_veil_wellspring", "agent:yidhari.cinema.4"] },
     })
-    approx(veilAndC4.inCombat.panel.hp, 8497 * 1.4, "Ether Veil + C4 in-combat HP")
-    approx(veilAndC4.inCombat.panel.sheerForce, 8497 * 1.4 * 0.1 + 1572 * 0.3, "Ether Veil + C4 Sheer Force")
+    approx(veilAndC4.outOfCombat.rawPanel.hp, 8497 * 1.3, "Out-of-combat raw HP before ceil")
+    assert.equal(veilAndC4.outOfCombat.panel.hp, 11047, "Out-of-combat rounded HP")
+    approx(veilAndC4.inCombat.panel.hp, 11047 + 8497 * 0.1, "Ether Veil + C4 in-combat HP retains decimal delta")
+    approx(veilAndC4.inCombat.panel.sheerForce, 1575 + (8497 * 0.1) * 0.1, "Ether Veil + C4 Sheer Force adds unrounded in-combat HP delta * 0.1")
 
     // Teammate buff yidhari.skill.ether_veil_wellspring grants +5% HP (not +10%) to external main DPS
     const billyWithoutVeil = calculateInCombatPanel(catalog, {

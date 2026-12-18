@@ -100,9 +100,55 @@ function rawPanelValue(values: Record<string, number>, key: string): number {
   return Number(values[key] ?? 0)
 }
 
-function formatPanelValue(key: string, value: number): string {
-  if (key === "anomalyMastery") {
-    return formatNumber(Math.trunc(value), 0)
+const PANEL_ROUNDING_EPSILON = 1e-9
+
+function ceilPanelDisplayInteger(value: number): number {
+  if (!Number.isFinite(value)) return value
+  const rounded = value > 0
+    ? Math.ceil(value - PANEL_ROUNDING_EPSILON)
+    : Math.floor(value + PANEL_ROUNDING_EPSILON)
+  return rounded === 0 ? 0 : rounded
+}
+
+function floorPanelDisplayInteger(value: number): number {
+  if (!Number.isFinite(value)) return value
+  const rounded = value >= 0
+    ? Math.floor(value + PANEL_ROUNDING_EPSILON)
+    : Math.ceil(value - PANEL_ROUNDING_EPSILON)
+  return rounded === 0 ? 0 : rounded
+}
+
+// 局内展示近似整数：对齐实测样本（20148×1.05=21155.4→21155，20650×1.05=21682.5→21682，18139×1.05=19045.95→19046，
+// +144.576→+145，+44.4672→+44）；半值按偶数舍入匹配 21682.5→21682，仅作展示，不推广至结算。
+function roundInCombatDisplayInteger(value: number): number {
+  if (!Number.isFinite(value)) return value
+  const sign = value < 0 ? -1 : 1
+  const abs = Math.abs(value)
+  const floor = Math.floor(abs)
+  const frac = abs - floor
+  if (Math.abs(frac - 0.5) <= PANEL_ROUNDING_EPSILON) {
+    const even = floor % 2 === 0 ? floor : floor + 1
+    return even === 0 ? 0 : sign * even
+  }
+  const rounded = frac > 0.5 ? floor + 1 : floor
+  return rounded === 0 ? 0 : sign * rounded
+}
+
+function formatPanelValue(key: string, value: number, scope: "outOfCombat" | "inCombat"): string {
+  if (scope === "inCombat") {
+    if (key === "hp" || key === "atk" || key === "sheerForce") {
+      return formatNumber(roundInCombatDisplayInteger(value), 0)
+    }
+    if (key === "def" || key === "anomalyMastery") {
+      return formatNumber(floorPanelDisplayInteger(value), 0)
+    }
+  } else {
+    if (key === "hp") {
+      return formatNumber(ceilPanelDisplayInteger(value), 0)
+    }
+    if (key === "atk" || key === "def" || key === "anomalyMastery") {
+      return formatNumber(floorPanelDisplayInteger(value), 0)
+    }
   }
   if (key === "energyRegen") {
     return formatNumber(value, 2)
@@ -110,18 +156,21 @@ function formatPanelValue(key: string, value: number): string {
   if (key === "lacerationDmg") {
     return formatPercent(value)
   }
-  return percentStats.has(key) ? formatPercent(value) : formatNumber(value, key === "atk" ? 0 : 1)
+  return percentStats.has(key) ? formatPercent(value) : formatNumber(value, 1)
 }
 
 // 按展示精度比较，避免浮点尾差被当成变化
-function cellValue(values: Record<string, number> | null | undefined, key: string): string {
+function cellValue(values: Record<string, number> | null | undefined, key: string, scope: "outOfCombat" | "inCombat"): string {
   if (!values) return "—"
-  return formatPanelValue(key, rawPanelValue(values, key))
+  return formatPanelValue(key, rawPanelValue(values, key), scope)
 }
 
 function isInCombatChanged(key: string): boolean {
   if (!props.panel || !props.inCombatPanel) return false
-  return cellValue(props.panel, key) !== cellValue(props.inCombatPanel, key)
+  const outRaw = rawPanelValue(props.panel, key)
+  const inRaw = rawPanelValue(props.inCombatPanel, key)
+  if (Math.abs(inRaw - outRaw) <= PANEL_ROUNDING_EPSILON) return false
+  return cellValue(props.panel, key, "outOfCombat") !== cellValue(props.inCombatPanel, key, "inCombat")
 }
 const isExtendedFullPanel = computed(() => !props.focusImportantOnly && visibleKeys.value.length > baseKeys.length)
 </script>
@@ -138,14 +187,14 @@ const isExtendedFullPanel = computed(() => !props.focusImportantOnly && visibleK
     <tbody>
       <tr v-for="key in visibleKeys" :key="key">
         <th :class="{ 'panel-stat-important': importantStatKeys.has(key) }">{{ rowLabel(key) }}</th>
-        <td class="num panel-stat-out">{{ cellValue(panel, key) }}</td>
+        <td class="num panel-stat-out">{{ cellValue(panel, key, "outOfCombat") }}</td>
         <td
           class="num panel-stat-in"
           :class="{
             'is-changed': isInCombatChanged(key),
             'is-solo': !panel && Boolean(inCombatPanel),
           }"
-        >{{ cellValue(inCombatPanel, key) }}</td>
+        >{{ cellValue(inCombatPanel, key, "inCombat") }}</td>
       </tr>
     </tbody>
   </table>

@@ -1175,7 +1175,58 @@ describe("optimizer store", () => {
       }
       vi.useRealTimers()
       const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer-results.v1") ?? "{}")
+      expect(saved.version).toBe(2)
       expect(Object.keys(saved.entries).sort()).toEqual(["default::agent_2", "default::agent_3", "default::agent_4", "default::agent_5", "default::agent_6", "default::agent_7"])
+    })
+
+    it("rejects legacy v1 cached results and mismatched calculationSemanticsVersion without discarding optimizer settings", async () => {
+      const store = useOptimizerStore()
+      store.initialize(catalog)
+      store.setFourPieceSets(["set_a"])
+      store.setMinimum("atk", 2500)
+      const persistedSettingsBefore = localStorage.getItem("zzz-calculator.webapp.optimizer.v1")
+
+      // Simulate pre-Plan-C v1 cache envelope
+      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+        version: 1,
+        entries: {
+          "default::agent_a": {
+            savedAt: "2026-12-17T00:00:00.000Z",
+            catalogFingerprint: "",
+            resultSchemes: [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }],
+          },
+        },
+      }))
+      setActivePinia(createPinia())
+      const afterV1 = useOptimizerStore()
+      expect(afterV1.restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(false)
+      expect(afterV1.resultSchemes).toEqual([])
+      expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
+
+      // Simulate v2 envelope missing calculationSemanticsVersion
+      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+        version: 2,
+        entries: {
+          "default::agent_a": {
+            savedAt: "2026-12-17T00:00:00.000Z",
+            calculationSemanticsVersion: 1,
+            catalogFingerprint: "",
+            resultSchemes: [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }],
+          },
+        },
+      }))
+      setActivePinia(createPinia())
+      expect(useOptimizerStore().restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(false)
+
+      // Older calculation input fingerprint without calculationSemanticsVersion must be marked stale
+      setActivePinia(createPinia())
+      const fresh = useOptimizerStore()
+      await completeRun(fresh, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
+      const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
+      expect(parsedInputFp.calculationSemanticsVersion).toBe(2)
+      delete parsedInputFp.calculationSemanticsVersion
+      fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
+      expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)
     })
   })
 })
