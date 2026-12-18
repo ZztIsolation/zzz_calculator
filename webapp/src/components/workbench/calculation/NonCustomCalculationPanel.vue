@@ -133,6 +133,7 @@ function isEventActive(event: any) {
           :event="selectedEvent"
           :skill-catalog="skillCatalog"
           :skill-levels="skillLevels"
+          :cinema-level="cinemaLevel"
           :title="selectedEventTitle"
           :multiplier-text="selectedEventMultiplierText"
           :count-limits="selectedCountLimits"

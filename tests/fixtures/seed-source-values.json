@@ -1,0 +1,1141 @@
+{
+  "agentId": "seed",
+  "gameId": "1461",
+  "officialEntryPageId": "1499",
+  "officialEntryVersion": "1793886074",
+  "officialEntrySha256": "be313e51f074e780cdcc270769e74e5a6b01c430fc4d1974c9bf7d09638fa158",
+  "weaponOfficialEntryPageId": "1553",
+  "weaponOfficialEntryVersion": "1795614223",
+  "weaponOfficialEntrySha256": "ec08193a543d556e42a9ef91bce31fc455f5a194c47ca675db2bd813a509bdf5",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "0e5bc35cfefaa65f65b531ca5988c00ba9928459b20acc4b4a6ff83d12e996ed",
+  "weaponNanokaSha256": "d87fa67acdb7d1bf87e7ad211a2b8f2c371669b696a17ca8593f913de0fc3381",
+  "acquiredAt": "2026-12-17",
+  "level60BaseStats": {
+    "hpBase": 7673,
+    "atkBase": 854,
+    "defBase": 612,
+    "impact": 93,
+    "anomalyProficiency": 93,
+    "anomalyMastery": 94,
+    "critRate": 5,
+    "critDmg": 50,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 929,
+    "critDmg": 78.8
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "assaultAtkFlat": 100,
+      "assaultCritDmgPct": 15,
+      "encirclementDmgBonusPct": 12.5
+    },
+    {
+      "level": 2,
+      "assaultAtkFlat": 225,
+      "assaultCritDmgPct": 17.5,
+      "encirclementDmgBonusPct": 14.5
+    },
+    {
+      "level": 3,
+      "assaultAtkFlat": 350,
+      "assaultCritDmgPct": 20,
+      "encirclementDmgBonusPct": 16.5
+    },
+    {
+      "level": 4,
+      "assaultAtkFlat": 475,
+      "assaultCritDmgPct": 22.5,
+      "encirclementDmgBonusPct": 18.5
+    },
+    {
+      "level": 5,
+      "assaultAtkFlat": 600,
+      "assaultCritDmgPct": 25,
+      "encirclementDmgBonusPct": 20.5
+    },
+    {
+      "level": 6,
+      "assaultAtkFlat": 725,
+      "assaultCritDmgPct": 27.5,
+      "encirclementDmgBonusPct": 22.5
+    },
+    {
+      "level": 7,
+      "assaultAtkFlat": 1000,
+      "assaultCritDmgPct": 30,
+      "encirclementDmgBonusPct": 25
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_chrysanthemum_wheel_dance_electric",
+      "rowId": "hit_4",
+      "level": 11,
+      "hoYoWiki": 684.5,
+      "nanokaClient": 684.6
+    },
+    {
+      "moveId": "basic_chrysanthemum_wheel_dance_electric",
+      "rowId": "hit_4",
+      "level": 15,
+      "hoYoWiki": 814.9,
+      "nanokaClient": 815
+    },
+    {
+      "moveId": "basic_falling_petal_slaughter",
+      "rowId": "damage",
+      "level": 11,
+      "hoYoWiki": 318.8,
+      "nanokaClient": 318.6
+    },
+    {
+      "moveId": "basic_falling_petal_downfall_first",
+      "rowId": "damage",
+      "level": 7,
+      "hoYoWiki": 816.8,
+      "nanokaClient": 816.9
+    },
+    {
+      "moveId": "ex_special_iron_calyx_rain",
+      "rowId": "daze",
+      "level": 9,
+      "hoYoWiki": 800.3,
+      "nanokaClient": 800.4
+    },
+    {
+      "moveId": "chain_hail_storm",
+      "rowId": "damage",
+      "level": 14,
+      "hoYoWiki": 1602.5,
+      "nanokaClient": 1602.6,
+      "note": "HoYoWiki table header also typos 落霰风暴 as 落霞风暴"
+    },
+    {
+      "moveId": "assist_followup_crimson_core_burst",
+      "rowId": "daze",
+      "level": 1,
+      "hoYoWiki": 401.5,
+      "nanokaClient": 401.6
+    },
+    {
+      "moveId": "assist_followup_crimson_core_burst",
+      "rowId": "daze",
+      "level": 13,
+      "hoYoWiki": 61.2,
+      "nanokaClient": 621.2
+    }
+  ],
+  "skills": {
+    "basic_chrysanthemum_wheel_dance_physical": {
+      "name": "普通攻击：霜蕊轮舞（一、二段）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            46.5,
+            50.8,
+            55.1,
+            59.4,
+            63.7,
+            68,
+            72.3,
+            76.6,
+            80.9,
+            85.2,
+            89.5,
+            93.8,
+            98.1,
+            102.4,
+            106.7,
+            111
+          ]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            124.1,
+            135.4,
+            146.7,
+            158,
+            169.3,
+            180.6,
+            191.9,
+            203.2,
+            214.5,
+            225.8,
+            237.1,
+            248.4,
+            259.7,
+            271,
+            282.3,
+            293.6
+          ]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            29.4,
+            30.8,
+            32.2,
+            33.6,
+            35,
+            36.4,
+            37.8,
+            39.2,
+            40.6,
+            42,
+            43.4,
+            44.8,
+            46.2,
+            47.6,
+            49,
+            50.4
+          ]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            82.9,
+            86.7,
+            90.5,
+            94.3,
+            98.1,
+            101.9,
+            105.7,
+            109.5,
+            113.3,
+            117.1,
+            120.9,
+            124.7,
+            128.5,
+            132.3,
+            136.1,
+            139.9
+          ]
+        }
+      }
+    },
+    "basic_chrysanthemum_wheel_dance_electric": {
+      "name": "普通攻击：霜蕊轮舞（三、四段）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "hit_3": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            71.8,
+            78.4,
+            85,
+            91.6,
+            98.2,
+            104.8,
+            111.4,
+            118,
+            124.6,
+            131.2,
+            137.8,
+            144.4,
+            151,
+            157.6,
+            164.2,
+            170.8
+          ]
+        },
+        "hit_4": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            358.6,
+            391.2,
+            423.8,
+            456.4,
+            489,
+            521.6,
+            554.2,
+            586.8,
+            619.4,
+            652,
+            684.6,
+            717.2,
+            749.8,
+            782.4,
+            815,
+            847.6
+          ]
+        },
+        "daze_3": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            44.6,
+            46.7,
+            48.8,
+            50.9,
+            53,
+            55.1,
+            57.2,
+            59.3,
+            61.4,
+            63.5,
+            65.6,
+            67.7,
+            69.8,
+            71.9,
+            74,
+            76.1
+          ]
+        },
+        "daze_4": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            226.5,
+            236.8,
+            247.1,
+            257.4,
+            267.7,
+            278,
+            288.3,
+            298.6,
+            308.9,
+            319.2,
+            329.5,
+            339.8,
+            350.1,
+            360.4,
+            370.7,
+            381
+          ]
+        }
+      }
+    },
+    "basic_falling_petal_slaughter": {
+      "name": "普通攻击：落华·重戮",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            166.6,
+            181.8,
+            197,
+            212.2,
+            227.4,
+            242.6,
+            257.8,
+            273,
+            288.2,
+            303.4,
+            318.6,
+            333.8,
+            349,
+            364.2,
+            379.4,
+            394.6
+          ]
+        },
+        "ex_chained_damage": {
+          "label": "铁萼雨幕衔接伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            166.6,
+            181.8,
+            197,
+            212.2,
+            227.4,
+            242.6,
+            257.8,
+            273,
+            288.2,
+            303.4,
+            318.6,
+            333.8,
+            349,
+            364.2,
+            379.4,
+            394.6
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            144.8,
+            151.4,
+            158,
+            164.6,
+            171.2,
+            177.8,
+            184.4,
+            191,
+            197.6,
+            204.2,
+            210.8,
+            217.4,
+            224,
+            230.6,
+            237.2,
+            243.8
+          ]
+        }
+      }
+    },
+    "basic_falling_petal_downfall_first": {
+      "name": "普通攻击：落华·崩坠一式",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            528.3,
+            576.4,
+            624.5,
+            672.6,
+            720.7,
+            768.8,
+            816.9,
+            865,
+            913.1,
+            961.2,
+            1009.3,
+            1057.4,
+            1105.5,
+            1153.6,
+            1201.7,
+            1249.8
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            67.9,
+            71,
+            74.1,
+            77.2,
+            80.3,
+            83.4,
+            86.5,
+            89.6,
+            92.7,
+            95.8,
+            98.9,
+            102,
+            105.1,
+            108.2,
+            111.3,
+            114.4
+          ]
+        }
+      }
+    },
+    "basic_falling_petal_downfall_second": {
+      "name": "普通攻击：落华·崩坠二式",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            989.4,
+            1079.4,
+            1169.4,
+            1259.4,
+            1349.4,
+            1439.4,
+            1529.4,
+            1619.4,
+            1709.4,
+            1799.4,
+            1889.4,
+            1979.4,
+            2069.4,
+            2159.4,
+            2249.4,
+            2339.4
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            168.8,
+            176.5,
+            184.2,
+            191.9,
+            199.6,
+            207.3,
+            215,
+            222.7,
+            230.4,
+            238.1,
+            245.8,
+            253.5,
+            261.2,
+            268.9,
+            276.6,
+            284.3
+          ]
+        }
+      }
+    },
+    "dodge_magnetic_wheel_dance": {
+      "name": "冲刺攻击：磁陨轮舞",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            64.2,
+            70.1,
+            76,
+            81.9,
+            87.8,
+            93.7,
+            99.6,
+            105.5,
+            111.4,
+            117.3,
+            123.2,
+            129.1,
+            135,
+            140.9,
+            146.8,
+            152.7
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            32.1,
+            33.6,
+            35.1,
+            36.6,
+            38.1,
+            39.6,
+            41.1,
+            42.6,
+            44.1,
+            45.6,
+            47.1,
+            48.6,
+            50.1,
+            51.6,
+            53.1,
+            54.6
+          ]
+        }
+      }
+    },
+    "dodge_counter_petal_burst": {
+      "name": "闪避反击：裂萼纷华",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dodgeCounter"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            320.1,
+            349.2,
+            378.3,
+            407.4,
+            436.5,
+            465.6,
+            494.7,
+            523.8,
+            552.9,
+            582,
+            611.1,
+            640.2,
+            669.3,
+            698.4,
+            727.5,
+            756.6
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            254.9,
+            266.5,
+            278.1,
+            289.7,
+            301.3,
+            312.9,
+            324.5,
+            336.1,
+            347.7,
+            359.3,
+            370.9,
+            382.5,
+            394.1,
+            405.7,
+            417.3,
+            428.9
+          ]
+        }
+      }
+    },
+    "assist_quick_petal_volley": {
+      "name": "快速支援：花雨齐射",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            154,
+            168,
+            182,
+            196,
+            210,
+            224,
+            238,
+            252,
+            266,
+            280,
+            294,
+            308,
+            322,
+            336,
+            350,
+            364
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            77,
+            80.5,
+            84,
+            87.5,
+            91,
+            94.5,
+            98,
+            101.5,
+            105,
+            108.5,
+            112,
+            115.5,
+            119,
+            122.5,
+            126,
+            129.5
+          ]
+        }
+      }
+    },
+    "assist_defensive_bud_barrier": {
+      "name": "招架支援：雏华屏障",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "light_daze": {
+          "label": "轻招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            271.3,
+            283.7,
+            296.1,
+            308.5,
+            320.9,
+            333.3,
+            345.7,
+            358.1,
+            370.5,
+            382.9,
+            395.3,
+            407.7,
+            420.1,
+            432.5,
+            444.9,
+            457.3
+          ]
+        },
+        "heavy_daze": {
+          "label": "重招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            342.8,
+            358.4,
+            374,
+            389.6,
+            405.2,
+            420.8,
+            436.4,
+            452,
+            467.6,
+            483.2,
+            498.8,
+            514.4,
+            530,
+            545.6,
+            561.2,
+            576.8
+          ]
+        },
+        "chain_daze": {
+          "label": "连续招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            166.8,
+            174.4,
+            182,
+            189.6,
+            197.2,
+            204.8,
+            212.4,
+            220,
+            227.6,
+            235.2,
+            242.8,
+            250.4,
+            258,
+            265.6,
+            273.2,
+            280.8
+          ]
+        }
+      }
+    },
+    "assist_followup_crimson_core_burst": {
+      "name": "支援突击：绯芯爆裂",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            456,
+            497.5,
+            539,
+            580.5,
+            622,
+            663.5,
+            705,
+            746.5,
+            788,
+            829.5,
+            871,
+            912.5,
+            954,
+            995.5,
+            1037,
+            1078.5
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            401.6,
+            419.9,
+            438.2,
+            456.5,
+            474.8,
+            493.1,
+            511.4,
+            529.7,
+            548,
+            566.3,
+            584.6,
+            602.9,
+            621.2,
+            639.5,
+            657.8,
+            676.1
+          ]
+        }
+      }
+    },
+    "special_frost_fall": {
+      "name": "特殊技：苍霜零落",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            47.7,
+            52.1,
+            56.5,
+            60.9,
+            65.3,
+            69.7,
+            74.1,
+            78.5,
+            82.9,
+            87.3,
+            91.7,
+            96.1,
+            100.5,
+            104.9,
+            109.3,
+            113.7
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            47.7,
+            49.9,
+            52.1,
+            54.3,
+            56.5,
+            58.7,
+            60.9,
+            63.1,
+            65.3,
+            67.5,
+            69.7,
+            71.9,
+            74.1,
+            76.3,
+            78.5,
+            80.7
+          ]
+        }
+      }
+    },
+    "ex_special_iron_calyx_rain": {
+      "name": "强化特殊技：铁萼雨幕",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            683.4,
+            745.6,
+            807.8,
+            870,
+            932.2,
+            994.4,
+            1056.6,
+            1118.8,
+            1181,
+            1243.2,
+            1305.4,
+            1367.6,
+            1429.8,
+            1492,
+            1554.2,
+            1616.4
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            586.8,
+            613.5,
+            640.2,
+            666.9,
+            693.6,
+            720.3,
+            747,
+            773.7,
+            800.4,
+            827.1,
+            853.8,
+            880.5,
+            907.2,
+            933.9,
+            960.6,
+            987.3
+          ]
+        },
+        "initial_energy_cost": {
+          "label": "初始消耗",
+          "kind": "energyCost",
+          "values": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ]
+        },
+        "barrage_energy_cost": {
+          "label": "发射弹幕消耗",
+          "kind": "energyCost",
+          "values": [
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ]
+        }
+      }
+    },
+    "ex_special_iron_calyx_rain_break": {
+      "name": "强化特殊技：铁萼雨幕·离",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            18.4,
+            20.1,
+            21.8,
+            23.5,
+            25.2,
+            26.9,
+            28.6,
+            30.3,
+            32,
+            33.7,
+            35.4,
+            37.1,
+            38.8,
+            40.5,
+            42.2,
+            43.9
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            9.2,
+            9.7,
+            10.2,
+            10.7,
+            11.2,
+            11.7,
+            12.2,
+            12.7,
+            13.2,
+            13.7,
+            14.2,
+            14.7,
+            15.2,
+            15.7,
+            16.2,
+            16.7
+          ]
+        }
+      }
+    },
+    "chain_hail_storm": {
+      "name": "连携技：落霰风暴",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            734.2,
+            801,
+            867.8,
+            934.6,
+            1001.4,
+            1068.2,
+            1135,
+            1201.8,
+            1268.6,
+            1335.4,
+            1402.2,
+            1469,
+            1535.8,
+            1602.6,
+            1669.4,
+            1736.2
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            295.3,
+            308.8,
+            322.3,
+            335.8,
+            349.3,
+            362.8,
+            376.3,
+            389.8,
+            403.3,
+            416.8,
+            430.3,
+            443.8,
+            457.3,
+            470.8,
+            484.3,
+            497.8
+          ]
+        }
+      }
+    },
+    "ultimate_clockwork_garden_bloom": {
+      "name": "终结技：机芯花园·绽放！",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            3249.7,
+            3545.2,
+            3840.7,
+            4136.2,
+            4431.7,
+            4727.2,
+            5022.7,
+            5318.2,
+            5613.7,
+            5909.2,
+            6204.7,
+            6500.2,
+            6795.7,
+            7091.2,
+            7386.7,
+            7682.2
+          ]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [
+            595.9,
+            623,
+            650.1,
+            677.2,
+            704.3,
+            731.4,
+            758.5,
+            785.6,
+            812.7,
+            839.8,
+            866.9,
+            894,
+            921.1,
+            948.2,
+            975.3,
+            1002.4
+          ]
+        }
+      }
+    },
+    "cinema_6_heart_theory_laser": {
+      "name": "影画6：有心论额外激光",
+      "categoryId": "cinema",
+      "skillType": "cinema",
+      "skillTags": [],
+      "damageElement": "electric",
+      "rows": {
+        "single_laser": {
+          "label": "单道激光伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            165
+          ]
+        },
+        "three_lasers": {
+          "label": "三道激光总伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [
+            495
+          ]
+        }
+      }
+    }
+  }
+}

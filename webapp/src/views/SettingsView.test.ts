@@ -389,4 +389,25 @@ describe("SettingsView", () => {
       vi.useRealTimers()
     }
   })
+
+  it("switches workbench mode inside the first settings band without adding a fifth band or extra switch", async () => {
+    const wrapper = mount(SettingsView)
+    expect(wrapper.findAll(".settings-band")).toHaveLength(4)
+    expect(wrapper.find('[data-testid="settings-workbench-mode-row"]').exists()).toBe(true)
+
+    const customBtn = wrapper
+      .get('[data-testid="settings-workbench-mode-row"]')
+      .findAll("button")
+      .find(btn => btn.text().trim() === "自定义面板")!
+    await customBtn.trigger("click")
+    expect(localStorage.getItem("zzz-calculator.webapp.workbench-mode.v1")).toBe("customPanel")
+
+    const discBtn = wrapper
+      .get('[data-testid="settings-workbench-mode-row"]')
+      .findAll("button")
+      .find(btn => btn.text().trim() === "驱动盘配装")!
+    await discBtn.trigger("click")
+    expect(localStorage.getItem("zzz-calculator.webapp.workbench-mode.v1")).toBe("driveDisc")
+    wrapper.unmount()
+  })
 })

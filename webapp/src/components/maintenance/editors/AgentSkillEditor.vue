@@ -116,6 +116,7 @@ function setEventCountRange(row: any, enabled: boolean) {
             <label class="maintenance-field"><span>招式大类</span><NSelect v-model:value="move.skillType" :options="SKILL_TYPE_OPTIONS" :disabled="disabled" @update:value="changed" /></label>
             <label class="maintenance-field"><span>通用招式标签</span><NSelect multiple clearable v-model:value="move.skillTags" :options="SKILL_TAG_OPTIONS" :disabled="disabled" @update:value="changed" /></label>
             <label class="maintenance-field"><span>伤害属性</span><NSelect v-model:value="move.damageElement" :options="DIRECT_DAMAGE_ELEMENT_OPTIONS" :disabled="disabled" @update:value="changed" /></label>
+            <label class="maintenance-field"><span>最低影画</span><NInputNumber :value="move.minimumCinemaLevel ?? null" :disabled="disabled" :min="0" :max="6" :step="1" :precision="0" clearable placeholder="0（无限制）" @update:value="value => { const n = Number(value); if (Number.isInteger(n) && n > 0) move.minimumCinemaLevel = n; else delete move.minimumCinemaLevel; changed() }" /></label>
           </div>
           <div class="skill-table-wrap">
             <table class="skill-multiplier-table">

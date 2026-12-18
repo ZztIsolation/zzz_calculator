@@ -229,7 +229,7 @@ const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   modeId: options(["defense_v5", "式舆防卫战"], ["critical_assault", "危局强袭战"]),
   gameVersion: options(["3.0", "3.0 版本"], ["3.1", "3.1 版本"], ["3.2", "3.2 版本"], ["3.3", "3.3 版本"]),
   phaseNo: options([1, "第 1 期"], [2, "第 2 期"], [3, "第 3 期"], [4, "第 4 期"]),
-  operation: options(["multiplyResolvedValue", "乘算已解析效果"]),
+  operation: options(["multiplyResolvedValue", "乘算已解析效果"], ["addValue", "加算基础数值"]),
   valueUnit: options(["storedValue", "普通数值"], ["storedPercent", "百分比数值"]),
   attackTypes: options(["slash", "斩击"], ["pierce", "穿刺"], ["strike", "打击"]),
 }

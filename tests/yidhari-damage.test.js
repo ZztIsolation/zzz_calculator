@@ -7,6 +7,11 @@ import { expandCalculationEvents } from "../core/calculationSkillGroups.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+import {
+    damageSkillRowsWithGeneratedTotals,
+    GENERATED_HIT_TOTAL_ROW_ID,
+    skillRowValue,
+} from "../core/skillMultiplierCandidates.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
@@ -172,10 +177,11 @@ function calcYidhari(overrides = {}) {
 
 // 4. Derived hit_3 skillBuff, C1 20% Ice RES Ignore target isolation, C2/C6, and Kraken's Cradle R1-R5
 {
-    // Derived hit_3 (+30% DMG) hits ONLY basic_shattered_grief/hit_3, excluding hit_1, hit_2, and basic_frost_embrace
+    // Derived hit_3 (+30% DMG) hits ONLY basic_shattered_grief/hit_3, excluding hit_1, hit_1_derived, hit_2, and basic_frost_embrace
     for (const [move, row, expectedRatio] of [
         ["basic_shattered_grief", "hit_3", 1.3],
         ["basic_shattered_grief", "hit_1", 1.0],
+        ["basic_shattered_grief", "hit_1_derived", 1.0],
         ["basic_shattered_grief", "hit_2", 1.0],
         ["basic_frost_embrace", "charge_3_slam", 1.0],
     ]) {
@@ -185,6 +191,118 @@ function calcYidhari(overrides = {}) {
             damage: { events: [sheerEvent("basic", move, row, { critMode: "nonCrit" })] },
         }).damage.totalFinalDamage
         approx(on / off, expectedRatio, `Derived hit_3 isolation on ${move}/${row}`)
+    }
+
+    // basic_shattered_grief generated hit total: must include hit_1 + hit_2 + hit_3 (never drop hit_1, never merge hit_1_derived)
+    // and evaluate each segment independently so hit_3 targeted +30% DMG never leaks to hit_1/hit_2
+    {
+        const basicCategory = skills.categories.find(category => category.id === "basic")
+        const shatteredMove = basicCategory.moves.find(move => move.id === "basic_shattered_grief")
+        const candidateRows = damageSkillRowsWithGeneratedTotals(basicCategory, shatteredMove)
+        const totalRow = candidateRows.find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+        assert.ok(totalRow, "basic_shattered_grief must expose __generated_hit_total")
+        assert.deepEqual(totalRow.generatedFromRowIds, ["hit_1", "hit_2", "hit_3"])
+        assert.ok(candidateRows.some(row => row.id === "hit_1_derived"), "hit_1_derived must remain independently selectable")
+        assert.equal(totalRow.generatedFromRowIds.includes("hit_1_derived"), false, "hit_1_derived must never be merged into total")
+
+        const hit1Row = shatteredMove.rows.find(row => row.id === "hit_1")
+        const hit2Row = shatteredMove.rows.find(row => row.id === "hit_2")
+        const hit3Row = shatteredMove.rows.find(row => row.id === "hit_3")
+        for (let lv = 1; lv <= 16; lv++) {
+            const expectedPct = hit1Row.values[lv - 1] + hit2Row.values[lv - 1] + hit3Row.values[lv - 1]
+            approx(skillRowValue(basicCategory, shatteredMove, totalRow, lv), expectedPct, `basic_shattered_grief Lv${lv} generated total %`, 1e-10)
+        }
+        approx(skillRowValue(basicCategory, shatteredMove, totalRow, 12), 710.9, "basic_shattered_grief Lv12 normal 3-hit total = 710.9%")
+
+        // Independent closed-form check at Lv12 stunned, nonCrit, only frost_embrace_derived_hit3 active:
+        // Out Sheer Force = floor(ceil(8497*1.3)*0.1) + floor(1572*0.3) = 1104 + 471 = 1575; Stun = 1.5
+        // hit_1 (1.223 * 1.0) + hit_2 (1.729 * 1.0) + hit_3 (4.157 * 1.3) = 1575 * 1.5 * 8.3561 = 19741.28625
+        const lv12Manual = 1575 * 1.5 * (1.223 * 1.0 + 1.729 * 1.0 + 4.157 * 1.3)
+        const lv12TotalWhiteBox = calcYidhari({
+            combatBuffs: { activeBuffIds: ["agent:yidhari.skill.frost_embrace_derived_hit3"] },
+            damage: {
+                includeWhiteBox: true,
+                events: [sheerEvent("basic", "basic_shattered_grief", GENERATED_HIT_TOTAL_ROW_ID, { critMode: "nonCrit", stunned: true })],
+            },
+        })
+        approx(lv12TotalWhiteBox.damage.totalFinalDamage, lv12Manual, "Lv12 generated total independent hand calculation = 19741.28625")
+        const wbEvent = lv12TotalWhiteBox.damage.events[0]
+        assert.equal(wbEvent.components.length, 3, "White-box segmented sheer total must keep 3 components")
+        assert.deepEqual(wbEvent.components.map(c => c.input.skillSource.rowId), ["hit_1", "hit_2", "hit_3"])
+        approx(wbEvent.components[0].multipliers.dmg, 1.0, "White-box hit_1 dmg multiplier = 1.0")
+        approx(wbEvent.components[1].multipliers.dmg, 1.0, "White-box hit_2 dmg multiplier = 1.0")
+        approx(wbEvent.components[2].multipliers.dmg, 1.3, "White-box hit_3 dmg multiplier = 1.3")
+        const parentDmgRow = wbEvent.whiteBoxRows.find(row => row.key === "bonus.ordinary")
+        assert.equal(parentDmgRow.displayValue, "分段", "Parent white-box damage bonus row must mark as 分段 when hit_3 buff active")
+        assert.equal(parentDmgRow.value, null)
+        assert.deepEqual(parentDmgRow.sources, [])
+        assert.equal(wbEvent.components[0].whiteBoxRows.find(row => row.key === "bonus.ordinary").sources.length, 0)
+        assert.equal(wbEvent.components[1].whiteBoxRows.find(row => row.key === "bonus.ordinary").sources.length, 0)
+        assert.ok(wbEvent.components[2].whiteBoxRows.find(row => row.key === "bonus.ordinary").sources.length >= 1)
+
+        const lv12TotalBuffOff = calcYidhari({
+            combatBuffs: { activeBuffIds: [] },
+            damage: {
+                includeWhiteBox: true,
+                events: [sheerEvent("basic", "basic_shattered_grief", GENERATED_HIT_TOTAL_ROW_ID, { critMode: "nonCrit", stunned: true })],
+            },
+        })
+        const parentDmgOffRow = lv12TotalBuffOff.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.ordinary")
+        approx(parentDmgOffRow.value, 1, "When all hits share identical dmg bonus, parent row retains numeric multiplier 1")
+
+        // Full matrix across Lv1..Lv16 (spot Lv1/12/16 + all 1..16 with buff on) x stunned/unstunned x buff on/off x crit modes
+        for (const lv of [1, 12, 16]) {
+            for (const stunned of [true, false]) {
+                for (const buffs of [
+                    [],
+                    ["agent:yidhari.skill.frost_embrace_derived_hit3"],
+                    ["agent:yidhari.corePassive", "agent:yidhari.additionalAbility", "agent:yidhari.skill.frost_embrace_derived_hit3", "agent:yidhari.cinema.1"],
+                ]) {
+                    for (const critMode of ["expected", "crit", "nonCrit"]) {
+                        const cinemaLevel = buffs.includes("agent:yidhari.cinema.1") ? 1 : 0
+                        const skillLevelsByCategory = { ...DEFAULT_LEVELS, basic: lv }
+                        const totalRes = calcYidhari({
+                            cinemaLevel,
+                            combatBuffs: { activeBuffIds: buffs },
+                            damage: {
+                                skillLevelsByCategory,
+                                events: [sheerEvent("basic", "basic_shattered_grief", GENERATED_HIT_TOTAL_ROW_ID, { stunned, critMode })],
+                            },
+                        })
+                        const atomicRes = calcYidhari({
+                            cinemaLevel,
+                            combatBuffs: { activeBuffIds: buffs },
+                            damage: {
+                                skillLevelsByCategory,
+                                events: ["hit_1", "hit_2", "hit_3"].map(rowId =>
+                                    sheerEvent("basic", "basic_shattered_grief", rowId, { stunned, critMode })),
+                            },
+                        })
+                        approx(
+                            totalRes.damage.totalFinalDamage,
+                            atomicRes.damage.totalFinalDamage,
+                            `Lv${lv} stunned=${stunned} crit=${critMode} buffs=${buffs.length} generated total === sum(hit_1..3)`,
+                        )
+                    }
+                }
+            }
+        }
+        // All 16 levels parity with hit_3 buff enabled
+        for (let lv = 1; lv <= 16; lv++) {
+            const skillLevelsByCategory = { ...DEFAULT_LEVELS, basic: lv }
+            const totalDmg = calcYidhari({
+                combatBuffs: { activeBuffIds: ["agent:yidhari.skill.frost_embrace_derived_hit3"] },
+                damage: { skillLevelsByCategory, events: [sheerEvent("basic", "basic_shattered_grief", GENERATED_HIT_TOTAL_ROW_ID)] },
+            }).damage.totalFinalDamage
+            const atomicDmg = calcYidhari({
+                combatBuffs: { activeBuffIds: ["agent:yidhari.skill.frost_embrace_derived_hit3"] },
+                damage: {
+                    skillLevelsByCategory,
+                    events: ["hit_1", "hit_2", "hit_3"].map(rowId => sheerEvent("basic", "basic_shattered_grief", rowId)),
+                },
+            }).damage.totalFinalDamage
+            approx(totalDmg, atomicDmg, `Lv${lv} generated total === atomic sum(hit_1..3)`)
+        }
     }
 
     // C1 20% iceResIgnore hits Basic & EX Specials (including tentacle_damage), excludes normal Specials (断想/溯寒追碾), Chain & Ultimate
@@ -372,6 +490,73 @@ function calcYidhari(overrides = {}) {
             approx(item.score, top10[idx].score)
         })
     }
+
+    // 6. All 8 scoring paths & exhaustive Top 10 optimizer specifically targeting segmented __generated_hit_total with hit_3 buff
+    const segPayload = {
+        ...payload,
+        damage: {
+            agentLevel: 60,
+            skillLevelsByCategory: DEFAULT_LEVELS,
+            target: STANDARD_TARGET,
+            events: [
+                sheerEvent("basic", "basic_shattered_grief", GENERATED_HIT_TOTAL_ROW_ID, { count: 2, stunned: true }),
+                sheerEvent("basic", "basic_shattered_grief", "hit_1_derived", { count: 1, stunned: false }),
+            ],
+        },
+    }
+    const segAtomicPayload = {
+        ...payload,
+        damage: {
+            agentLevel: 60,
+            skillLevelsByCategory: DEFAULT_LEVELS,
+            target: STANDARD_TARGET,
+            events: [
+                sheerEvent("basic", "basic_shattered_grief", "hit_1", { count: 2, stunned: true }),
+                sheerEvent("basic", "basic_shattered_grief", "hit_2", { count: 2, stunned: true }),
+                sheerEvent("basic", "basic_shattered_grief", "hit_3", { count: 2, stunned: true }),
+                sheerEvent("basic", "basic_shattered_grief", "hit_1_derived", { count: 1, stunned: false }),
+            ],
+        },
+    }
+    const segTruth = calculateInCombatPanel(catalog, { ...segPayload, driveDiscs: discs }).damage.totalFinalDamage
+    const segAtomicTruth = calculateInCombatPanel(catalog, { ...segAtomicPayload, driveDiscs: discs }).damage.totalFinalDamage
+    approx(segTruth, segAtomicTruth, "Segmented sheer __generated_hit_total + hit_1_derived === atomic sum")
+    const segPrep = createInCombatPanelCalculator(catalog, segPayload)
+    approx(segPrep.calculate(discs).damage.totalFinalDamage, segTruth, "segmented sheer prepared")
+    approx(segPrep.scoreOnlyFromSummaryLegacy(summary, setCountMap).finalDamage, segTruth, "segmented sheer legacy")
+    approx(segPrep.scoreOnlyFromSummary(summary, setCountMap).finalDamage, segTruth, "segmented sheer compiled")
+    approx(segPrep.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, segTruth, "segmented sheer indexed")
+    const segDense = segPrep.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    approx(segDense.scoreDense(values, setCounts).finalDamage, segTruth, "segmented sheer dense")
+    approx(segDense.compileForSetCounts(setCounts).scoreScalar(values).finalDamage, segTruth, "segmented sheer fixed-set")
+
+    const segReq = { ...req, damage: segPayload.damage }
+    const segOracle = []
+    const walkSeg = chosen => {
+        if (chosen.length === 6) {
+            const cnt = new Map()
+            for (const d of chosen) cnt.set(d.setId, (cnt.get(d.setId) ?? 0) + 1)
+            if ((cnt.get("yunkui_tales") ?? 0) < 4) return
+            if (![...cnt.entries()].some(([id, c]) => id !== "yunkui_tales" && c >= 2 && allowed2pc.has(id))) return
+            segOracle.push({ ids: chosen.map(d => d.id), score: calculateInCombatPanel(catalog, { ...segAtomicPayload, driveDiscs: chosen }).damage.totalFinalDamage })
+            return
+        }
+        for (const d of buckets[chosen.length]) walkSeg([...chosen, d])
+    }
+    walkSeg([])
+    segOracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+    const segTop10 = segOracle.slice(0, 10)
+    for (const res of [
+        optimizeDriveDiscs(catalog, store, segReq),
+        await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, store, segReq),
+        await optimizeDriveDiscsAsync(catalog, store, { ...segReq, settings: { ...segReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 } }),
+    ]) {
+        assert.equal(res.results.length, 10)
+        res.results.forEach((item, idx) => {
+            assert.deepEqual(Object.values(item.driveDiscIdsBySlot), segTop10[idx].ids)
+            approx(item.score, segTop10[idx].score)
+        })
+    }
 }
 
-console.log("Yidhari: 14 moves/46 rows zero-diff check, Ether Veil self+teammate HP%, Core 50-100%, C1/C2/C4/C6 isolation, Kraken R1-R5, 8 scoring paths, and exhaustive Top 10 passed")
+console.log("Yidhari: 14 moves/46 rows zero-diff check, Ether Veil self+teammate HP%, Core 50-100%, C1/C2/C4/C6 & segmented total isolation, Kraken R1-R5, 8 scoring paths, and exhaustive Top 10 passed")

@@ -10,11 +10,44 @@ declare module "@core/calculator-core.js" {
   export function normalizeCatalog(catalog: any): any
   export function calculateOutOfCombatPanel(catalog: any, input: any): any
   export function calculateInCombatPanel(catalog: any, input: any): any
+  export function createInCombatPanelCalculator(catalog: any, input: any, options?: any): any
+  export function resolvePreparedPanelBaseContext(catalog: any, input: any): any
   export function ceilPanelStatInteger(value: unknown): number
   export function floorPanelStatInteger(value: unknown): number
   export function ceilDamageDisplayInteger(value: unknown): number | null
   export function damageModifierAppliesTo(modifier?: any, event?: any): boolean
   export function isTeamAnomalyDamageModifier(modifier?: any): boolean
+}
+
+declare module "@core/customPanel-core.js" {
+  export const CUSTOM_PANEL_PERCENT_KEYS: Set<string>
+  export const CUSTOM_PANEL_ELEMENT_DMG_KEYS: readonly string[]
+  export const CUSTOM_PANEL_STAT_KEYS: readonly string[]
+  export function customPanelValuesFromOutOfCombatPanel(outPanel?: Record<string, any>): Record<string, number>
+  export function defaultCustomPanelValues(catalog: any, input?: any): Record<string, number>
+  export function normalizeCustomPanelValues(rawValues?: Record<string, any>, fallbackValues?: Record<string, any>): Record<string, number>
+  export function normalizeCustomMainStats(rawMainStats?: Record<string, any>): Record<string, string>
+  export function buildCustomSetCounts(config?: { fourPieceSetId?: string; twoPieceSetId?: string }): Map<string, number>
+  export function activeCustomFourPieceBuffIds(catalog: any, fourPieceSetId?: string): string[]
+  export function buildCustomCombatInput(catalog: any, baseInput?: any, customConfig?: any): any
+  export function validateCustomPanelValues(catalog: any, input?: any, customPanel?: Record<string, any>): {
+    valid: boolean
+    errors: Array<{ stat: string; reason: string }>
+    warnings: Array<{ stat: string; value: number; baseline: number }>
+    baseline: Record<string, number>
+  }
+  export function createCustomPanelCalculator(catalog: any, input?: any): {
+    baseContext: any
+    setCounts: Map<string, number>
+    normalizedValues: Record<string, number>
+    baseOutOfCombat: any
+    preparedInput: any
+    buildOutOfCombat(statDelta?: any, options?: any): any
+    calculate(options?: any): any
+    scoreWithDelta(statDelta?: any, options?: any): any
+  }
+  export function calculateCustomPanelInCombat(catalog: any, input?: any, options?: any): any
+  export function analyzeCustomPanel(catalog: any, input?: any, options?: any): any
 }
 
 declare module "@core/sharpDamage.js" {
@@ -491,6 +524,17 @@ declare module "@core/shared-combat.js" {
   export function runtimeCoverageForEffectRule(rule?: any, effect?: any, runtime?: any): number
   export function runtimeSourceGroups(effect?: any): any[]
   export function runtimeStackGroups(effect?: any): any[]
+  export function agentSelfBuffEntriesForSharedStacks(agent?: any): Array<{ id: string, buff: any }>
+  export function synchronizeSharedStackGroupRuntimeInputs(
+    entries?: Array<{ id?: string, buff?: any }>,
+    runtimeInputs?: Record<string, any>,
+    options?: { activeBuffIds?: Set<string> | string[] | null },
+  ): Record<string, any>
+  export function synchronizeAgentSharedStackRuntimeInputs(
+    agent?: any,
+    runtimeInputs?: Record<string, any>,
+    activeBuffIds?: Set<string> | string[] | null,
+  ): Record<string, any>
   export function storedBuffModifierTexts(effect: any): string[]
   export function storedEffectRuleText(rule: any, runtime?: any, effect?: any, meta?: any, displayContext?: any): string
   export function storedEffectRulesText(effect: any, runtime?: any, meta?: any, displayContext?: any): string

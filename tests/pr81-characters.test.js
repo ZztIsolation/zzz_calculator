@@ -40,13 +40,8 @@ for (const [index, id] of characterIds.entries()) {
     }
     assert.equal(AGENT_ID_OVERRIDES[["1021", "1201", "1321"][index]], id)
     assert.equal(catalog.wEnginesMap.get(input(id).wEngineId).relatedAgentId, id)
-    if (id === "asaba_harumasa") {
-        assert.equal(agent.hidden, true, `${id} stays in the catalog but is hidden from the workbench until review finishes`)
-        assert.equal(catalog.displayAgents.some(item => item.id === id), false)
-    } else {
-        assert.equal(agent.hidden, false, `${id} remains visible on the workbench`)
-        assert.ok(catalog.displayAgents.some(item => item.id === id))
-    }
+    assert.equal(agent.hidden, false, `${id} is visible on the workbench`)
+    assert.ok(catalog.displayAgents.some(item => item.id === id))
 }
 
 assert.equal(catalog.wEnginesMap.get("zzz_wiki_224").hidden, undefined)
@@ -55,16 +50,22 @@ assert.ok(catalog.displayWEngines.some(item => item.id === "zzz_wiki_224"), "Nek
 assert.ok(catalog.displayWEngines.some(item => item.id === "zzz_wiki_991"), "Harumasa signature stays visible")
 
 const mapping = JSON.parse(readFileSync(new URL("../data/enka_zzz_mapping.json", import.meta.url), "utf8"))
-const imported = mapShowcaseToCatalog(parseEnkaShowcase({ PlayerInfo: { ShowcaseDetail: {
+const showcase = parseEnkaShowcase({ PlayerInfo: { ShowcaseDetail: {
     AvatarList: [1021, 1201, 1321].map((Id, i) => ({ Id, Level: 60, TalentLevel: 0, CoreSkillEnhancement: 6,
         SkillLevelList: [0, 1, 2, 3, 6].map(Index => ({ Index, Level: 12 })),
         Weapon: { Id: [14102, 14120, 14132][i], Level: 60, UpgradeLevel: 1 }, EquippedList: [] })),
-} } }), catalog, mapping, { uid: "100000001" })
-assert.deepEqual(imported.skippedAgents.map(item => item.enkaId), ["1201"])
-assert.ok(imported.skippedAgents.every(item => item.reason === "Calculator 当前目录未开放"))
-assert.deepEqual(imported.mappedAgents.map(a => a.agentId), ["nekomata", "evelyn_chevalier"])
-assert.deepEqual(imported.mappedAgents.map(a => a.wEngine.id), ["zzz_wiki_224", "zzz_wiki_1159"])
+} } })
+const imported = mapShowcaseToCatalog(showcase, catalog, mapping, { uid: "100000001" })
+assert.deepEqual(imported.skippedAgents, [])
+assert.deepEqual(imported.mappedAgents.map(a => a.agentId), ["nekomata", "asaba_harumasa", "evelyn_chevalier"])
+assert.deepEqual(imported.mappedAgents.map(a => a.wEngine.id), ["zzz_wiki_224", "zzz_wiki_991", "zzz_wiki_1159"])
 assert.ok(imported.mappedAgents.every(a => a.coreSkillLevel === "F" && a.skillLevels.chain === 12))
+// A maintained hide should still suppress the character without removing the mapping.
+const restricted = mapShowcaseToCatalog(showcase, {
+    ...catalog, displayAgents: catalog.displayAgents.filter(a => a.id !== "asaba_harumasa"),
+}, mapping, { uid: "100000001" })
+assert.deepEqual(restricted.skippedAgents.map(a => a.enkaId), ["1201"])
+assert.equal(restricted.skippedAgents[0].reason, "Calculator 当前目录未开放")
 
 // Explicit default events, integer counts, buff boundaries, and independent
 // arithmetic proofs for Nekomata across P0, P1, P6, and C1/C4/C6.
@@ -158,8 +159,9 @@ approx(dashSet.damage.events[0].multipliers.directDamageBonus - dashBase.damage.
 
 for (const potential of [0, 1, 6]) {
     const result = calculateInCombatPanel(catalog, input("asaba_harumasa", potential))
-    assert.equal(result.damage.events.length, potential ? 2 : 1)
-    approx(result.damage.events.reduce((n, e) => n + e.multipliers.skill, 0), potential ? 43.816 : 39.086, "Harumasa authored ultimate sum")
+    const ultimates = result.damage.events.filter(e => e.input.skillSource.skillType === "ultimate")
+    assert.equal(ultimates.length, potential ? 2 : 1)
+    approx(ultimates.reduce((n, e) => n + e.multipliers.skill * e.count, 0), potential ? 43.816 : 39.086, "Harumasa authored ultimate sum")
 }
 const ult = event("asaba_harumasa", "chain", "ultimate_zanshin")
 const ex = event("asaba_harumasa", "special", "ex_ground_net")

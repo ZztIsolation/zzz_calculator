@@ -38,6 +38,7 @@ const loadDriveDiscAnalysisModal = createRetryableLoader(() => import("@/compone
 const loadDriveDiscPickerModal = createRetryableLoader(() => import("@/components/DriveDiscPickerModal.vue"))
 const loadOptimizerConfigModal = createRetryableLoader(() => import("@/components/OptimizerConfigModal.vue"))
 const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/components/workbench/OptimizerSetChoiceModal.vue"))
+const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
 import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
@@ -63,11 +64,14 @@ import {
   textOf,
 } from "@/utils/format"
 import { SKILL_CATEGORIES, activeDriveDisc4pcRuntimeInputs, isArmorerAgent, savedAnomalySourceSnapshotForAgent, useBuildStore } from "@/stores/build"
+import { savedCustomAnomalySourceSnapshotForAgent, useCustomPanelStore } from "@/stores/custom-panel"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
 import { useOptimizerStore } from "@/stores/optimizer"
+import { useWorkbenchMode } from "@runtime/workbench-mode"
+import { calculateOutOfCombatPanel } from "@core/calculator-core.js"
 import {
   damageSkillRowsWithGeneratedTotals,
   defaultSkillLevel,
@@ -85,7 +89,9 @@ const accountStore = useAccountStore()
 const appConfigStore = useAppConfigStore()
 const inventoryStore = useInventoryStore()
 const buildStore = useBuildStore()
+const customPanelStore = useCustomPanelStore()
 const optimizerStore = useOptimizerStore()
+const { mode: workbenchMode, isCustomPanelMode } = useWorkbenchMode()
 const message = useMessage()
 const router = inject(routerKey, null)
 const reservationUiEnabled = computed(() => appConfigStore.driveDiscReservationsUiEnabled)
@@ -142,6 +148,7 @@ onBeforeUnmount(() => {
   // Leaving the page must settle a running task, but a completed result should
   // stay available when the user navigates back within the same session.
   if (optimizerStore.isBusy) optimizerStore.reset()
+  customPanelStore.cancelPendingWork()
 })
 
 function currentBuffPayload() {
@@ -295,17 +302,23 @@ async function loadWorkbench(initial = false) {
     if (disposed || sequence !== loadSequence || ownerId !== accountStore.currentOwnerId) return
     if (!catalogStore.catalog || !catalogStore.meta) throw new Error('目录加载失败，请重试。')
     buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: ownerId ?? undefined })
-    if (initial) optimizerStore.initialize(catalogStore.catalog, catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId))
-    else {
-      optimizerStore.reset()
-      optimizerStore.loadAgentSettings(catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId), catalogStore.catalog)
+    if (!isCustomPanelMode.value) {
+      if (initial) optimizerStore.initialize(catalogStore.catalog, catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId))
+      else {
+        optimizerStore.reset()
+        optimizerStore.loadAgentSettings(catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId), catalogStore.catalog)
+      }
     }
     recalculate()
-    restoreOptimizerResults()
+    if (!isCustomPanelMode.value) {
+      restoreOptimizerResults()
+    }
     await refreshAutomaticTeammates()
     await nextTick()
     if (disposed || sequence !== loadSequence || ownerId !== accountStore.currentOwnerId) return
-    await buildStore.persist()
+    if (!isCustomPanelMode.value) {
+      await buildStore.persist()
+    }
     if (!disposed && sequence === loadSequence) buffContextReady.value = true
   } catch (error) {
     if (!disposed && sequence === loadSequence) buffContextError.value = error instanceof Error ? error.message : '队友资料加载失败，请重试。'
@@ -327,6 +340,7 @@ const catalogFingerprint = computed(() => catalogStore.meta
   ? driveDiscImportFingerprint(catalogStore.meta)
   : "")
 function restoreOptimizerResults() {
+  if (isCustomPanelMode.value) return
   if (!catalogStore.catalog || !inventoryStore.store || optimizerStore.isBusy) return
   const ownerId = String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default")
   optimizerStore.ensureResultContext(ownerId, buildStore.agentId, catalogFingerprint.value)
@@ -356,7 +370,9 @@ watch(() => buildStore.agentId, (agentId, previousAgentId) => {
     optimizedResultsExpired.value = false
     expiredNoticeDismissed.value = false
   }
-  void nextTick(restoreOptimizerResults)
+  if (!isCustomPanelMode.value) {
+    void nextTick(restoreOptimizerResults)
+  }
 })
 const restoredResultsTimeText = computed(() => {
   const savedAt = optimizerStore.restoredResultsSavedAt
@@ -584,17 +600,27 @@ const mainStatOptionsBySlot = computed(() => {
   }))
 })
 const topOptimizedResultSchemes = computed(() => optimizerStore.resultSchemes.slice(0, OPTIMIZED_RESULT_LIMIT))
+const activeOutOfCombat = computed(() => (isCustomPanelMode.value ? customPanelStore.outOfCombat : buildStore.outOfCombat))
+const activeCalcResult = computed(() => (isCustomPanelMode.value ? customPanelStore.result : buildStore.result))
+const activeCalcError = computed(() => (isCustomPanelMode.value ? customPanelStore.error : buildStore.error))
+const whiteBoxContextKey = computed(() => `${String(accountStore.currentOwnerId ?? "default")}|${workbenchMode.value}|${String(buildStore.agentId ?? "")}`)
+const resultColumnContext = computed(() => ({
+  result: activeCalcResult.value,
+  outOfCombat: activeOutOfCombat.value,
+  error: activeCalcError.value,
+  whiteBoxContextKey: whiteBoxContextKey.value,
+}))
 const isLuminescenceScore = computed(() => ["luminescenceTeamScore", "luminescenceScore"]
-  .includes(String(buildStore.result?.damage?.objectiveKind ?? "")))
+  .includes(String(activeCalcResult.value?.damage?.objectiveKind ?? "")))
 const currentLuminescenceDamageMultiplier = computed(() => {
-  const event = (buildStore.result?.damage?.events ?? [])
+  const event = (activeCalcResult.value?.damage?.events ?? [])
     .find((item: any) => item?.settlementType === "luminescence")
   if (!event) return undefined
   const value = Number(event?.luminescence?.luminescenceDamageMultiplier)
   return Number.isFinite(value) && value >= 0 ? value : undefined
 })
 const currentTeamAnomalyDamageMultiplier = computed(() => {
-  const event = (buildStore.result?.damage?.events ?? [])
+  const event = (activeCalcResult.value?.damage?.events ?? [])
     .find((item: any) => item?.settlementType === "luminescence")
   if (!event) return undefined
   const value = Number(event?.luminescence?.teamAnomalyDamageMultiplier)
@@ -715,6 +741,7 @@ const optimizerConstraintChips = computed(() => [
     : null,
 ].filter(Boolean))
 watch(topOptimizedResultSchemes, schemes => {
+  if (isCustomPanelMode.value) return
   const values = schemes.map(scheme => Number(scheme.rank))
   if (!values.length) {
     // Result-list housekeeping must not switch the user's loadout source or
@@ -994,7 +1021,7 @@ const equippedSetSummary = computed(() => {
 })
 const equippedSetCompositionText = computed(() => equippedSetSummary.value.text)
 const hasActiveEquippedSetEffects = computed(() => equippedSetSummary.value.hasActiveSets)
-const emberSettlementEventCount = computed(() => (buildStore.result?.damage?.events ?? [])
+const emberSettlementEventCount = computed(() => (activeCalcResult.value?.damage?.events ?? [])
   .filter((event: any) => event?.kind === "emberSettlement").length)
 
 const resistanceElementLabels: Record<string, string> = {
@@ -1158,6 +1185,11 @@ const optimizerGuidance = computed(() => {
 })
 
 function anomalySourceSnapshotForAgent(agentId: string) {
+  if (isCustomPanelMode.value) {
+    const ownerId = String(accountStore.currentOwnerId ?? "default")
+    if (agentId === buildStore.agentId) return customPanelStore.lastAnomalySourceSnapshot
+    return savedCustomAnomalySourceSnapshotForAgent(ownerId, agentId)
+  }
   if (agentId === buildStore.agentId) return buildStore.lastAnomalySourceSnapshot
   return savedAnomalySourceSnapshotForAgent(agentId)
 }
@@ -1179,7 +1211,7 @@ const optimizerCalculationStale = computed(() => {
 })
 const optimizerResultsAreStale = computed(() => optimizerStore.resultsAreStale || optimizerCalculationStale.value)
 const currentDriveDiscScore = computed<number | null>(() => {
-  const damage = buildStore.result?.damage ?? {}
+  const damage = activeCalcResult.value?.damage ?? {}
   const value = isLuminescenceScore.value
     ? damage.score ?? damage.finalDamage ?? damage.totalFinalDamage
     : damage.totalFinalDamage ?? damage.finalDamage
@@ -1210,7 +1242,8 @@ const effectiveDriveDiscSubstats = computed(() => countEffectiveDriveDiscSubstat
   catalogStore.meta,
 ))
 
-const buildSignature = computed(() => JSON.stringify({
+const sharedCombatSignature = computed(() => JSON.stringify({
+  ownerId: accountStore.currentOwnerId ?? "default",
   agentId: buildStore.agentId,
   agentLevel: buildStore.agentLevel,
   coreSkillLevel: buildStore.coreSkillLevel,
@@ -1226,6 +1259,12 @@ const buildSignature = computed(() => JSON.stringify({
   uncheckedDefaultBuffs: buildStore.manuallyUncheckedDefaultBuffIds,
   damageConfig: buildStore.damageConfig,
   targetConfig: buildStore.targetConfig,
+  luminescenceValid: luminescenceParametersValid.value,
+  luminescenceDraft: luminescenceDraftPatch.value,
+}))
+
+const buildSignature = computed(() => JSON.stringify({
+  shared: sharedCombatSignature.value,
   discMode: buildStore.discMode,
   manualDriveDiscIdsBySlot: buildStore.manualDriveDiscIdsBySlot,
   loadoutId: buildStore.selectedLoadoutId,
@@ -1234,21 +1273,85 @@ const buildSignature = computed(() => JSON.stringify({
   driveDiscRuntimeInputs: selectedDriveDiscRuntimeInputs.value,
 }))
 
-watch(buildSignature, () => recalculate())
+watch(buildSignature, () => {
+  if (!isCustomPanelMode.value) recalculate()
+})
 
-// 结果条的涨跌只比较同一角色、同一驱动盘方案下的参数调整；
-// 切换角色、方案来源、已有套装、优化结果第几套，或优化过程中结果刷新时只重置基准。
+watch(sharedCombatSignature, () => {
+  if (isCustomPanelMode.value) recalculate()
+})
+
+watch(isCustomPanelMode, customActive => {
+  if (customActive) {
+    optimizationRequest += 1
+    if (optimizerStore.isBusy) {
+      optimizerStore.cancel()
+    }
+    showOptimizerConfig.value = false
+    showDriveDiscAnalysis.value = false
+    showFourPieceSetModal.value = false
+    showTwoPieceSetModal.value = false
+    showManualDiscPicker.value = false
+    showSaveLoadoutModal.value = false
+    showSchemeReservationConflict.value = false
+    recalculate()
+    return
+  }
+  customPanelStore.cancelPendingWork()
+  void nextTick(() => {
+    if (disposed || isCustomPanelMode.value) return
+    observeSetChipsWidth()
+    if (catalogStore.catalog) {
+      optimizerStore.loadAgentSettings(
+        catalogStore.displayAgents.find((item: any) => item.id === buildStore.agentId),
+        catalogStore.catalog,
+      )
+      restoreOptimizerResults()
+    }
+    recalculate()
+  })
+})
+
+// 结果条的涨跌只比较同一账号、角色、模式、同一驱动盘方案下的参数调整；
+// 切换角色、模式、方案来源、已有套装、优化结果第几套，或优化过程中结果刷新时只重置基准。
 // 自选模式下手动换盘属于参数调整，仍显示涨跌。
 const summaryContextKey = computed(() => {
+  const owner = String(accountStore.currentOwnerId ?? "default")
+  if (isCustomPanelMode.value) {
+    return `${owner}|customPanel|${buildStore.agentId}`
+  }
   const mode = buildStore.discMode
   const scheme = mode === "manual"
     ? ""
     : selectedDriveDiscs.value.map((disc: any) => disc.id).join(",")
-  return `${buildStore.agentId}|${mode}|${scheme}`
+  return `${owner}|driveDisc|${buildStore.agentId}|${mode}|${scheme}`
 })
 
 function recalculate() {
+  if (!catalogStore.catalog || !catalogStore.meta || !buildStore.agentId || !buildStore.wEngineId) {
+    return
+  }
+  if (isCustomPanelMode.value) {
+    const ownerId = String(accountStore.currentOwnerId ?? "default")
+    const sharedInput = buildStore.buildInput(catalogStore.catalog, catalogStore.meta, [])
+    void customPanelStore.loadForContext(ownerId, buildStore.agentId, catalogStore.catalog, sharedInput, {
+      luminescenceValid: luminescenceParametersValid.value,
+    })
+    return
+  }
   buildStore.calculate(catalogStore.catalog, catalogStore.meta, selectedDriveDiscs.value, selectedBuildOptions.value)
+}
+
+function handleImportEquippedToCustomPanel() {
+  if (!catalogStore.catalog || !catalogStore.meta || !selectedDriveDiscs.value.length) return
+  try {
+    const input = buildStore.buildInput(catalogStore.catalog, catalogStore.meta, selectedDriveDiscs.value)
+    const out = calculateOutOfCombatPanel(catalogStore.catalog, input)
+    void customPanelStore.importFromEquipped(out?.panel ?? {}, selectedDriveDiscs.value)
+    message.success("已填入当前穿戴面板与套装")
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : "读取当前配装失败")
+  }
 }
 
 
@@ -1413,10 +1516,12 @@ function selectAgent(agentId: string) {
   void refreshAutomaticTeammates().catch(error => {
     if (!disposed) message.error(error instanceof Error ? error.message : '队友资料同步失败，请打开 Buff 配置重试。')
   })
-  optimizerStore.loadAgentSettings(
-    catalogStore.displayAgents.find((item: any) => item.id === agentId),
-    catalogStore.catalog,
-  )
+  if (!isCustomPanelMode.value) {
+    optimizerStore.loadAgentSettings(
+      catalogStore.displayAgents.find((item: any) => item.id === agentId),
+      catalogStore.catalog,
+    )
+  }
 }
 
 function updateTargetConfig(config: any) {
@@ -1438,10 +1543,11 @@ function optimizerInput(ownerId = inventoryStore.store?.currentOwnerId ?? accoun
 }
 
 async function runOptimization() {
+  if (isCustomPanelMode.value) return
   const request = ++optimizationRequest
   const requestedOwnerId = accountStore.currentOwnerId
   const requestedAgentId = buildStore.agentId
-  const isCurrent = () => !disposed && request === optimizationRequest
+  const isCurrent = () => !disposed && !isCustomPanelMode.value && request === optimizationRequest
     && requestedOwnerId === accountStore.currentOwnerId && requestedAgentId === buildStore.agentId
   optimizerStore.setCatalogFingerprint(catalogFingerprint.value)
   try {
@@ -2274,6 +2380,17 @@ function formatPercentValue(value: any) {
     </aside>
 
     <main class="workbench-center workbench-column">
+      <CustomPanelWorkbenchColumn
+        v-if="isCustomPanelMode"
+        :catalog="catalogStore.catalog"
+        :meta="catalogStore.meta"
+        :selected-agent="selectedAgent"
+        :drive-disc-sets="catalogStore.displayDriveDiscSets"
+        :can-import-from-equipped="selectedDriveDiscs.length > 0"
+        :luminescence-parameters-valid="luminescenceParametersValid"
+        @import-equipped="handleImportEquippedToCustomPanel"
+      />
+      <template v-else>
       <!-- 顶部卡片：驱动盘优化（方案 A：卡头独立计算配置，中间行 4 件套 + 2 件套 + 右侧等高独立大执行块，底部通栏状态槽，全状态 0 跳动） -->
       <section class="workbench-card workbench-section optimizer-constraint-panel card-opt-top">
         <div class="panel-header workbench-section-header opt-top-head">
@@ -2732,6 +2849,7 @@ function formatPercentValue(value: any) {
           </div>
         </div>
       </section>
+      </template>
     </main>
 
     <WorkbenchResultColumn
@@ -2740,6 +2858,7 @@ function formatPercentValue(value: any) {
       :luminescence-parameters-valid="luminescenceParametersValid"
       :selected-agent="selectedAgent"
       :selected-skill-catalog="selectedSkillCatalog"
+      :calculation-context="resultColumnContext"
       @open-luminescence="showLuminescenceModal = true"
     />
   </section>
@@ -2860,10 +2979,10 @@ function formatPercentValue(value: any) {
     :potential-level="buildStore.potentialLevel"
     :w-engine-id="buildStore.wEngineId"
     :w-engine-modification-level="buildStore.wEngineModificationLevel"
-    :in-combat-panel="buildStore.result?.inCombat?.panel"
+    :in-combat-panel="activeCalcResult?.inCombat?.panel"
     :teammate-sources="teammateSources"
     :save="applyBuffs"
-    :out-of-combat-panel="buildStore.result?.outOfCombat?.panel"
+    :out-of-combat-panel="activeCalcResult?.outOfCombat?.panel"
     :target-config="buildStore.targetConfig"
     :damage-element="currentDamageElement"
     :next-step-label="buffPickerNextStepLabel"
@@ -2880,8 +2999,8 @@ function formatPercentValue(value: any) {
     :agent="selectedAgent"
     :cinema-level="buildStore.cinemaLevel"
     :potential-level="buildStore.potentialLevel"
-    :combat-effects="buildStore.result?.inCombat?.activeEffects ?? []"
-    :release-context="{ inCombatPanel: buildStore.result?.inCombat?.panel, outOfCombatPanel: buildStore.result?.outOfCombat?.panel, outOfCombatBaseAtk: buildStore.result?.outOfCombat?.base?.atk, coreSkillLevel: buildStore.coreSkillLevel, luminescenceDamageMultiplier: currentLuminescenceDamageMultiplier, teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier }"
+    :combat-effects="activeCalcResult?.inCombat?.activeEffects ?? []"
+    :release-context="{ inCombatPanel: activeCalcResult?.inCombat?.panel, outOfCombatPanel: activeCalcResult?.outOfCombat?.panel, outOfCombatBaseAtk: activeCalcResult?.outOfCombat?.base?.atk, coreSkillLevel: buildStore.coreSkillLevel, luminescenceDamageMultiplier: currentLuminescenceDamageMultiplier, teamAnomalyDamageMultiplier: currentTeamAnomalyDamageMultiplier }"
     :source-snapshot-provider="anomalySourceSnapshotForAgent"
     :target-config="effectiveTargetConfig"
     :linked-boss="activeLinkedBoss"

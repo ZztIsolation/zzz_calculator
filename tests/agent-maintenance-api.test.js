@@ -189,6 +189,50 @@ try {
     )
     assert.equal(Object.hasOwn(sunbringerReread.skillGroups.find(group => group.id === "preparation"), "orderSensitive"), false)
 
+    // Saving Banyue preserves addValue C2 buffModifiers and cross-source shared stackGroup across Additional Ability & C6.
+    const banyue = (await read()).agents.agents.find(item => item.id === "banyue")
+    const banyueSaved = await write(structuredClone(banyue), match(banyue))
+    assert.equal(banyueSaved.status, 200, JSON.stringify(banyueSaved.body))
+    const banyueReread = (await read()).agents.agents.find(item => item.id === "banyue")
+    assert.equal(banyueReread.combatBuffs.additionalAbility.effects[0].stackGroup, "banyue_wisdom_king")
+    assert.equal(banyueReread.combatBuffs.additionalAbility.effects[0].stackLabel?.zhCN, "明王层数")
+    const rereadC2 = banyueReread.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2)
+    assert.deepEqual(rereadC2.effects, [])
+    assert.equal(rereadC2.buffModifiers.length, 2)
+    assert.deepEqual(rereadC2.buffModifiers.map(m => [m.id, m.operation, m.value]), [
+        ["banyue-c2-core-fire-dmg-extra", "addValue", 15],
+        ["banyue-c2-core-crit-dmg-extra", "addValue", 15],
+    ])
+    const rereadC6 = banyueReread.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6)
+    assert.equal(rereadC6.effects[0].stackGroup, "banyue_wisdom_king")
+    assert.equal(rereadC6.effects[0].stackLabel?.zhCN, "明王层数")
+    assert.equal(rereadC6.effects[1].id, "banyue-c6-topple-peak-multiplier")
+    assert.equal(rereadC6.effects[1].value, 600)
+
+    // Maintenance API must reject addValue targeting skill rows (single or multi-target) without mutating disk,
+    // while continuing to accept Claret C1 multiplyResolvedValue on skill rows.
+    const banyueDiskBeforeReject = await fs.readFile(agentFile, "utf8")
+    for (const badTargets of [
+        { targetBuffIds: ["skill:banyue:basic:basic_topple_peak"], targetEffectIds: ["damage"] },
+        { targetBuffIds: ["agent:banyue.corePassive", "skill:banyue:basic:basic_topple_peak"], targetEffectIds: ["banyue-core-fire-dmg", "damage"] },
+    ]) {
+        const badBanyue = structuredClone(banyueReread)
+        badBanyue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers = [{
+            id: "test-banyue-skill-add",
+            label: { zhCN: "非法技能加算" },
+            operation: "addValue",
+            value: 15,
+            ...badTargets,
+        }]
+        const rejected = await write(badBanyue, match(banyueReread))
+        assert.equal(rejected.status, 400, JSON.stringify(rejected.body))
+        assert.ok(JSON.stringify(rejected.body).includes("不支持技能倍率行"), JSON.stringify(rejected.body))
+        assert.equal(await fs.readFile(agentFile, "utf8"), banyueDiskBeforeReject, "Rejected addValue on skill row must not mutate disk")
+    }
+    const claret = (await read()).agents.agents.find(item => item.id === "claret")
+    const claretSaved = await write(structuredClone(claret), match(claret))
+    assert.equal(claretSaved.status, 200, JSON.stringify(claretSaved.body))
+
     console.log("agent maintenance API: conditional writes, disk revisions, concurrent saves, deletion, history failure: ok")
 } finally {
     if (server.exitCode === null) {

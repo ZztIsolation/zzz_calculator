@@ -790,6 +790,12 @@ for (const catalog of expectedValidationCatalogs) {
     includes(manager, catalog)
     includes(validationWorker, catalog)
 }
+// copy_release_for_validation enforces this bound before starting the sandbox.
+for (const file of [...expectedValidationCatalogs, "user_drive_discs.example.json"]) {
+    const bytes = (await readFile(path.join(root, "data", file))).length
+    assert.ok(bytes > 0 && bytes <= 1024 * 1024,
+        `data/${file} is ${bytes} bytes, outside the production validation range of 1 byte to 1 MiB`)
+}
 includes(validationWorker, "trap cleanup EXIT")
 includes(validationWorker, "trap on_signal HUP INT TERM")
 assert.match(validationWorker, /on_signal\(\)[\s\S]*trap '' HUP INT TERM[\s\S]*exit 128/)

@@ -1,0 +1,472 @@
+{
+  "gameId": 1201,
+  "version": "3.4",
+  "snapshots": {
+    "harumasa-official-1793886315.json": "a35e2ced0fb1c8f06bda219f6d968b88350a3861fb9108d9cea927e78428c1ed",
+    "harumasa-nanoka-3.4.json": "5f6e0e3d83694fecc4dcfbbe6348411d42dd32afbc98a7d512e18e34e5a9ec75",
+    "harumasa-official-weapon-1795607186.json": "691821ae70129f95863408ce9ab41f0819e675376fb02f861beb16d3f34281c6",
+    "harumasa-weapon-nanoka-3.4.json": "6f41ea24fd803f66ddc528310013c7e50ae014cce35c343fa33bcacd5f7ff62f"
+  },
+  "skills": {
+    "basic_cloud_physical": {
+      "category": "basic",
+      "source": "普通攻击：穿云",
+      "element": "physical",
+      "skillType": "basic",
+      "skillTags": [],
+      "rows": {
+        "hit_1": {
+          "parameterId": "1201001",
+          "label": "一段伤害倍率",
+          "main": 4240,
+          "growth": 390
+        },
+        "hit_2": {
+          "parameterId": "1201002",
+          "label": "二段伤害倍率",
+          "main": 3980,
+          "growth": 370
+        },
+        "hit_3": {
+          "parameterId": "1201003",
+          "label": "三段伤害倍率",
+          "main": 7090,
+          "growth": 650
+        },
+        "daze_1": {
+          "parameterId": "1201001",
+          "label": "一段失衡倍率",
+          "main": 2650,
+          "growth": 130
+        },
+        "daze_2": {
+          "parameterId": "1201002",
+          "label": "二段失衡倍率",
+          "main": 4430,
+          "growth": 210
+        },
+        "daze_3": {
+          "parameterId": "1201003",
+          "label": "三段失衡倍率",
+          "main": 6610,
+          "growth": 310
+        }
+      }
+    },
+    "basic_cloud_electric": {
+      "category": "basic",
+      "source": "普通攻击：穿云",
+      "element": "electric",
+      "skillType": "basic",
+      "skillTags": [],
+      "rows": {
+        "hit_4": {
+          "parameterId": "1201004",
+          "label": "四段伤害倍率",
+          "main": 9010,
+          "growth": 820
+        },
+        "hit_5": {
+          "parameterId": "1201005",
+          "label": "五段伤害倍率",
+          "main": 13290,
+          "growth": 1210
+        },
+        "daze_4": {
+          "parameterId": "1201004",
+          "label": "四段失衡倍率",
+          "main": 8960,
+          "growth": 410
+        },
+        "daze_5": {
+          "parameterId": "1201005",
+          "label": "五段失衡倍率",
+          "main": 11540,
+          "growth": 530
+        }
+      }
+    },
+    "basic_cloud_shift": {
+      "category": "basic",
+      "source": "普通攻击：穿云·移形",
+      "element": "physical",
+      "skillType": "basic",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201006",
+          "label": "伤害倍率",
+          "main": 6950,
+          "growth": 640
+        },
+        "daze": {
+          "parameterId": "1201006",
+          "label": "失衡倍率",
+          "main": 4870,
+          "growth": 230
+        }
+      }
+    },
+    "basic_falling_feather": {
+      "category": "basic",
+      "source": "普通攻击：落羽",
+      "element": "electric",
+      "skillType": "basic",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201007",
+          "label": "伤害倍率",
+          "main": 10540,
+          "growth": 960
+        },
+        "daze": {
+          "parameterId": "1201007",
+          "label": "失衡倍率",
+          "main": 5270,
+          "growth": 240
+        }
+      }
+    },
+    "basic_ha_oto_arrow": {
+      "category": "basic",
+      "source": "普通攻击：甲乙矢",
+      "element": "electric",
+      "skillType": "basic",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201008",
+          "label": "伤害倍率",
+          "main": 1590,
+          "growth": 150
+        },
+        "daze": {
+          "parameterId": "1201008",
+          "label": "失衡倍率",
+          "main": 0,
+          "growth": 0
+        }
+      }
+    },
+    "dash_flying_string": {
+      "category": "dodge",
+      "source": "冲刺攻击：飞弦",
+      "element": "physical",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "rows": {
+        "damage": {
+          "parameterId": "1201011",
+          "label": "伤害倍率",
+          "main": 8070,
+          "growth": 740
+        },
+        "daze": {
+          "parameterId": "1201011",
+          "label": "失衡倍率",
+          "main": 4040,
+          "growth": 190
+        }
+      }
+    },
+    "dash_flying_string_slash": {
+      "category": "dodge",
+      "source": "冲刺攻击：飞弦·斩",
+      "element": "electric",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "rows": {
+        "hit_1": {
+          "parameterId": "1201020",
+          "label": "一段伤害倍率",
+          "main": 16230,
+          "growth": 1480
+        },
+        "hit_2": {
+          "parameterId": "1201021",
+          "label": "二段伤害倍率",
+          "main": 16660,
+          "growth": 1520
+        },
+        "hit_3": {
+          "parameterId": "1201022",
+          "label": "三段伤害倍率",
+          "main": 18960,
+          "growth": 1730
+        },
+        "daze_1": {
+          "parameterId": "1201020",
+          "label": "一段失衡倍率",
+          "main": 6600,
+          "growth": 300
+        },
+        "daze_2": {
+          "parameterId": "1201021",
+          "label": "二段失衡倍率",
+          "main": 4590,
+          "growth": 210
+        },
+        "daze_3": {
+          "parameterId": "1201022",
+          "label": "三段失衡倍率",
+          "main": 4950,
+          "growth": 230
+        }
+      }
+    },
+    "dodge_thunder_pursuit": {
+      "category": "dodge",
+      "source": "逐雷",
+      "element": "electric",
+      "skillType": "dodge",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201025",
+          "label": "额外伤害倍率",
+          "main": 4120,
+          "growth": 380
+        }
+      }
+    },
+    "dodge_counter": {
+      "category": "dodge",
+      "source": "闪避反击：藏锋",
+      "element": "electric",
+      "skillType": "dodge",
+      "skillTags": [
+        "dodgeCounter"
+      ],
+      "rows": {
+        "damage": {
+          "parameterId": "1201012",
+          "label": "伤害倍率",
+          "main": 21960,
+          "growth": 2000
+        },
+        "daze": {
+          "parameterId": "1201012",
+          "label": "失衡倍率",
+          "main": 19430,
+          "growth": 890
+        }
+      }
+    },
+    "assist_quick": {
+      "category": "assist",
+      "source": "快速支援：穿弦",
+      "element": "electric",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "rows": {
+        "damage": {
+          "parameterId": "1201015",
+          "label": "伤害倍率",
+          "main": 8430,
+          "growth": 770
+        },
+        "daze": {
+          "parameterId": "1201015",
+          "label": "失衡倍率",
+          "main": 8430,
+          "growth": 390
+        }
+      }
+    },
+    "assist_defensive": {
+      "category": "assist",
+      "source": "招架支援：构身",
+      "element": "electric",
+      "skillType": "assist",
+      "skillTags": [],
+      "rows": {
+        "light_daze": {
+          "parameterId": "1201016",
+          "label": "轻招架失衡倍率",
+          "main": 24760,
+          "growth": 1130
+        },
+        "heavy_daze": {
+          "parameterId": "1201017",
+          "label": "重招架失衡倍率",
+          "main": 29520,
+          "growth": 1350
+        },
+        "chain_daze": {
+          "parameterId": "1201018",
+          "label": "连续招架失衡倍率",
+          "main": 11920,
+          "growth": 550
+        }
+      }
+    },
+    "assist_follow_up": {
+      "category": "assist",
+      "source": "支援突击：构身·斩",
+      "element": "electric",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "rows": {
+        "damage": {
+          "parameterId": "1201019",
+          "label": "伤害倍率",
+          "main": 30710,
+          "growth": 2800
+        },
+        "daze": {
+          "parameterId": "1201019",
+          "label": "失衡倍率",
+          "main": 26330,
+          "growth": 1200
+        }
+      }
+    },
+    "special_sky_net": {
+      "category": "special",
+      "source": "特殊技：天罗",
+      "element": "electric",
+      "skillType": "special",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201009",
+          "label": "伤害倍率",
+          "main": 5230,
+          "growth": 480
+        },
+        "daze": {
+          "parameterId": "1201009",
+          "label": "失衡倍率",
+          "main": 5230,
+          "growth": 240
+        }
+      }
+    },
+    "ex_ground_net": {
+      "category": "special",
+      "source": "强化特殊技：地网",
+      "element": "electric",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "rows": {
+        "damage": {
+          "parameterId": "1201010",
+          "label": "伤害倍率",
+          "main": 44930,
+          "growth": 4090
+        },
+        "daze": {
+          "parameterId": "1201010",
+          "label": "失衡倍率",
+          "main": 44900,
+          "growth": 2050
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "constant": 60
+        }
+      }
+    },
+    "ex_patrol": {
+      "category": "special",
+      "source": "强化特殊技：地网·巡弋",
+      "element": "electric",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "rows": {
+        "damage": {
+          "parameterId": "1201023",
+          "label": "伤害倍率",
+          "main": 51310,
+          "growth": 4670
+        },
+        "daze": {
+          "parameterId": "1201023",
+          "label": "失衡倍率",
+          "main": 46570,
+          "growth": 2120
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "constant": 60
+        }
+      }
+    },
+    "chain_hui_li": {
+      "category": "chain",
+      "source": "连携技：会·离",
+      "element": "electric",
+      "skillType": "chain",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201013",
+          "label": "伤害倍率",
+          "main": 51760,
+          "growth": 4710
+        },
+        "daze": {
+          "parameterId": "1201013",
+          "label": "失衡倍率",
+          "main": 18340,
+          "growth": 840
+        }
+      }
+    },
+    "ultimate_zanshin": {
+      "category": "chain",
+      "source": "终结技：残心",
+      "element": "electric",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201014",
+          "label": "伤害倍率",
+          "main": 195390,
+          "growth": 17770
+        },
+        "daze": {
+          "parameterId": "1201014",
+          "label": "失衡倍率",
+          "main": 10690,
+          "growth": 490
+        }
+      }
+    },
+    "ultimate_bloom": {
+      "category": "chain",
+      "source": "残心·散华",
+      "element": "electric",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "rows": {
+        "damage": {
+          "parameterId": "1201024",
+          "label": "伤害倍率",
+          "main": 23650,
+          "growth": 2150
+        },
+        "daze": {
+          "parameterId": "1201024",
+          "label": "失衡倍率",
+          "main": 3210,
+          "growth": 150
+        }
+      }
+    }
+  }
+}

@@ -37,5 +37,13 @@ describe("agentTaxonomy", () => {
 
     const qianxia = { value: "qianxia", label: "千夏", attribute: "ether", specialty: "support" }
     expect(agentSearchHaystack(qianxia)).toContain("qx")
+
+    const seed = { id: "seed", name: { zhCN: "「席德」" }, attribute: "electric", specialty: "attack" }
+    expect(agentSearchHaystack(seed)).toContain("xide")
+    expect(agentSearchHaystack(seed)).toContain("席德")
+
+    const zhuYuan = { id: "zhu_yuan", name: { zhCN: "朱鸢" }, attribute: "ether", specialty: "attack" }
+    expect(agentSearchHaystack(zhuYuan)).toContain("zhuyuan")
+    expect(agentSearchHaystack(zhuYuan)).toContain("zy")
   })
 })

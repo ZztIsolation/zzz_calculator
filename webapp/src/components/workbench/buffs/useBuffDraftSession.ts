@@ -25,6 +25,7 @@ import {
   runtimeParameterDefinitions,
   runtimeStackGroups,
   storedEffectRuleText,
+  synchronizeSharedStackGroupRuntimeInputs,
 } from "@core/shared-combat.js"
 import {
   type BuffPickerApplyPayload,
@@ -254,8 +255,21 @@ export function useBuffDraftSession(
     return index > 0 && !pinnedIds.value.has(buffs[index]?.id) && pinnedIds.value.has(buffs[index - 1]?.id)
   }
 
+  function synchronizedSelfRuntimeInputs(source: Record<string, any> = draftRuntimeInputs.value) {
+    const selfBuffs = groupedBuffs.value.self ?? []
+    if (!selfBuffs.length) return source
+    return synchronizeSharedStackGroupRuntimeInputs(
+      selfBuffs.map((item: any) => ({ id: item.id, buff: item })),
+      source,
+      { activeBuffIds: draft.value },
+    )
+  }
+
   function runtimeFor(buff: any) {
-    const ownRuntime = mergeLegacySplitBuffRuntimeInput(buff?.id, draftRuntimeInputs.value)
+    const runtimeSource = String(buff?.id ?? "").startsWith("agent:")
+      ? synchronizedSelfRuntimeInputs(draftRuntimeInputs.value)
+      : draftRuntimeInputs.value
+    const ownRuntime = mergeLegacySplitBuffRuntimeInput(buff?.id, runtimeSource)
     const ownerId = teammateOwnerId(buff)
     const legacyRuntime = ownerId ? draftRuntimeInputs.value[`teammate:${ownerId}`] ?? {} : {}
     return normalizeRuntimeForBuff(buff, {
@@ -382,15 +396,43 @@ export function useBuffDraftSession(
   }
 
   function setStacks(buff: any, group: any, value: number | null) {
+    const nextStacks = Number(value ?? 0)
     const runtime = runtimeFor(buff)
     const effects = { ...(runtime.effects ?? {}) }
     for (const id of group.ruleIds ?? []) {
       effects[id] = {
         ...(effects[id] ?? {}),
-        stacks: Number(value ?? 0),
+        stacks: nextStacks,
       }
     }
     updateRuntime(buff, { ...runtime, effects })
+    const sharedGroup = String(group?.stackGroup ?? "").trim()
+    if (sharedGroup && String(buff?.id ?? "").startsWith("agent:")) {
+      const nextRuntimeInputs = { ...draftRuntimeInputs.value }
+      let changed = false
+      for (const sibling of groupedBuffs.value.self ?? []) {
+        if (!sibling?.id || sibling.id === buff.id) continue
+        const siblingGroup = runtimeStackGroups(sibling).find((item: any) => item.stackGroup === sharedGroup)
+        if (!siblingGroup) continue
+        const siblingRuntime = normalizeRuntimeForBuff(sibling, nextRuntimeInputs[sibling.id] ?? {})
+        const siblingEffects = { ...(siblingRuntime.effects ?? {}) }
+        const clamped = Math.max(0, Math.min(Number(siblingGroup.maxStacks ?? nextStacks), nextStacks))
+        for (const siblingRuleId of siblingGroup.ruleIds ?? []) {
+          siblingEffects[siblingRuleId] = {
+            ...(siblingEffects[siblingRuleId] ?? {}),
+            stacks: clamped,
+          }
+        }
+        nextRuntimeInputs[sibling.id] = normalizeRuntimeForBuff(sibling, {
+          ...siblingRuntime,
+          effects: siblingEffects,
+        })
+        changed = true
+      }
+      if (changed) {
+        draftRuntimeInputs.value = nextRuntimeInputs
+      }
+    }
   }
 
   function toggle(id: string, checked: boolean, recordManual = true) {
@@ -457,7 +499,7 @@ export function useBuffDraftSession(
     const buffById = new Map<string, any>(
       Object.values(groupedBuffs.value).flat().map((buff: any) => [buff.id, buff]),
     )
-    const runtimeInputDraft = { ...draftRuntimeInputs.value }
+    const runtimeInputDraft = { ...synchronizedSelfRuntimeInputs(draftRuntimeInputs.value) }
     const allowedCategorySet = props.allowedCategories?.length ? new Set(props.allowedCategories) : null
     for (const [cat, list] of Object.entries(groupedBuffs.value)) {
       if (allowedCategorySet && !allowedCategorySet.has(cat as BuffCategory)) continue

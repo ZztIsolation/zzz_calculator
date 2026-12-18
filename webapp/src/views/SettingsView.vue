@@ -16,6 +16,7 @@ import {
 } from "@runtime/scanner-storage-cache"
 import { loadAppConfig } from "@/runtime/app-config"
 import { useTheme, type ThemePreference } from "@/runtime/theme"
+import { useWorkbenchMode, type WorkbenchMode } from "@runtime/workbench-mode"
 import {
   getLatestHelperVersion,
   loadHelperManifest,
@@ -61,11 +62,17 @@ function resolveOptionalRoute() {
 }
 const route = resolveOptionalRoute()
 const { preference: themePreference, setPreference: setThemePreference } = useTheme()
+const { mode: workbenchMode, setMode: setWorkbenchModePreference } = useWorkbenchMode()
 
 const themeOptions: WorkbenchSegmentedOption[] = [
   { label: "跟随系统", value: "system" },
   { label: "浅色", value: "light" },
   { label: "深色", value: "dark" },
+]
+
+const workbenchModeOptions: WorkbenchSegmentedOption[] = [
+  { label: "驱动盘配装", value: "driveDisc" },
+  { label: "自定义面板", value: "customPanel" },
 ]
 
 const backupBandRef = ref<HTMLElement | null>(null)
@@ -108,6 +115,12 @@ const browserUsageLabel = computed(() => (browserBytes.value !== null ? formatBy
 function handleThemePreferenceChange(value: string) {
   if (value === "system" || value === "light" || value === "dark") {
     setThemePreference(value as ThemePreference)
+  }
+}
+
+function handleWorkbenchModeChange(value: string) {
+  if (value === "driveDisc" || value === "customPanel") {
+    setWorkbenchModePreference(value as WorkbenchMode)
   }
 }
 
@@ -512,6 +525,24 @@ onBeforeUnmount(() => {
             :options="themeOptions"
             aria-label="外观主题"
             @update:model-value="handleThemePreferenceChange"
+          />
+        </div>
+      </div>
+
+      <div class="settings-subdivider"></div>
+
+      <div class="settings-heading settings-heading--theme" data-testid="settings-workbench-mode-row">
+        <div class="settings-heading__copy">
+          <h2>工作台模式</h2>
+          <p>自定义面板模式隐藏驱动盘优化，直接输入局外面板并常驻展示词条分析</p>
+        </div>
+        <div class="theme-control-wrap">
+          <WorkbenchSegmentedControl
+            :model-value="workbenchMode"
+            :options="workbenchModeOptions"
+            aria-label="工作台模式"
+            data-testid="workbench-mode-segmented"
+            @update:model-value="handleWorkbenchModeChange"
           />
         </div>
       </div>

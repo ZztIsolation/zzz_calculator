@@ -4525,7 +4525,13 @@
                   70
                 ]
               },
-              "condition": "拥有充能效果"
+              "condition": "拥有充能效果",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
             }
           ],
           "appliesToOutOfCombatPanel": false,
@@ -4535,13 +4541,18 @@
       },
       "sources": [
         "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45",
-        "https://baike.mihoyo.com/zzz/wiki/content/211/detail?mhy_presentation_style=fullscreen"
+        "https://baike.mihoyo.com/zzz/wiki/content/211/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=211&lang=zh-cn&app_sn=zzz_wiki"
       ],
       "verification": {
         "level60Stats": "source-checked",
         "effectText": "source-checked",
-        "effectBuff": "partially-modeled-charge-consumption"
-      }
+        "effectBuff": "partially-modeled-charge-consumption",
+        "officialEntryPageId": 211,
+        "officialEntryVersion": "1795580038",
+        "acquiredAt": "2026-12-17"
+      },
+      "relatedAgentId": "zhu_yuan"
     },
     {
       "id": "zzz_wiki_221",
@@ -5524,12 +5535,19 @@
       },
       "sources": [
         "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45",
-        "https://baike.mihoyo.com/zzz/wiki/content/991/detail?mhy_presentation_style=fullscreen"
+        "https://baike.mihoyo.com/zzz/wiki/content/991/detail?mhy_presentation_style=fullscreen",
+        "https://baike.mihoyo.com/zzz/wiki/content/991/detail",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=991&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14120.json"
       ],
       "verification": {
-        "level60Stats": "source-checked",
+        "level60Stats": "满级基础攻击力713，暴击伤害48%。",
         "effectText": "source-checked",
-        "effectBuff": "source-checked"
+        "effectBuff": "source-checked",
+        "officialEntryPageId": "991",
+        "officialEntryVersion": "1795607186",
+        "acquiredAt": "2026-12-17",
+        "unsupportedMechanics": "触发暴击率按覆盖率计算，不自动推演15秒持续时间。"
       },
       "relatedAgentId": "asaba_harumasa"
     },
@@ -6123,13 +6141,18 @@
       },
       "sources": [
         "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45",
-        "https://baike.mihoyo.com/zzz/wiki/content/1553/detail?mhy_presentation_style=fullscreen"
+        "https://baike.mihoyo.com/zzz/wiki/content/1553/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1553&lang=zh-cn&app_sn=zzz_wiki"
       ],
       "verification": {
         "level60Stats": "source-checked",
         "effectText": "source-checked",
-        "effectBuff": "source-checked"
-      }
+        "effectBuff": "source-checked",
+        "officialEntryPageId": 1553,
+        "officialEntryVersion": "1795614223",
+        "acquiredAt": "2026-12-17"
+      },
+      "relatedAgentId": "seed"
     },
     {
       "id": "zzz_wiki_1586",

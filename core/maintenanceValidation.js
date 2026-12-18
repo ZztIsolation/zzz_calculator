@@ -17,7 +17,7 @@ import {
     ELEMENT_SHARP_DMG_STATS,
 } from "./effectRuleTargets.js"
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
-import { damageSkillRowsWithGeneratedTotals } from "./skillMultiplierCandidates.js"
+import { damageSkillRowsWithGeneratedTotals, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
 import {
     isAllowedInCombatFormulaOutput,
     IN_COMBAT_FORMULA_SOURCE_STATS,
@@ -234,7 +234,7 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
 const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
-const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue"])
+const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue"])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
 const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
@@ -1292,6 +1292,62 @@ function validateStackRuleGroups(errors, rules = [], path) {
     })
 }
 
+function validateCrossBuffAgentStackGroups(errors, combatBuffs = {}) {
+    if (!combatBuffs || typeof combatBuffs !== "object") {
+        return
+    }
+    const entries = [
+        ...(combatBuffs.corePassive ? [{ path: "combatBuffs.corePassive", rules: combatBuffs.corePassive.effects ?? [] }] : []),
+        ...(combatBuffs.additionalAbility ? [{ path: "combatBuffs.additionalAbility", rules: combatBuffs.additionalAbility.effects ?? [] }] : []),
+        ...(Array.isArray(combatBuffs.skillBuffs)
+            ? combatBuffs.skillBuffs.map((buff, index) => ({
+                path: `combatBuffs.skillBuffs[${index}]`,
+                rules: buff?.effects ?? [],
+            }))
+            : []),
+        ...(Array.isArray(combatBuffs.cinemaBuffs)
+            ? combatBuffs.cinemaBuffs.map((buff, index) => ({
+                path: `combatBuffs.cinemaBuffs[${index}]`,
+                rules: buff?.effects ?? [],
+            }))
+            : []),
+    ]
+    const groups = new Map()
+    for (const entry of entries) {
+        for (let index = 0; index < entry.rules.length; index += 1) {
+            const rule = entry.rules[index]
+            if ((rule?.type ?? "fixed") !== "stacked") {
+                continue
+            }
+            const stackGroup = String(rule.stackGroup ?? "").trim()
+            if (!stackGroup) {
+                continue
+            }
+            const maxStacks = Number(rule.maxStacks)
+            const defaultStacks = Number(rule.defaultStacks)
+            const groupPath = `${entry.path}.effects[${index}].stackGroup`
+            const existing = groups.get(stackGroup)
+            if (!existing) {
+                groups.set(stackGroup, { entryPath: entry.path, maxStacks, defaultStacks })
+                continue
+            }
+            if (existing.entryPath === entry.path) {
+                continue
+            }
+            if (Number.isFinite(maxStacks)
+                && Number.isFinite(existing.maxStacks)
+                && Math.abs(maxStacks - existing.maxStacks) > 1e-9) {
+                add(errors, groupPath, "同一角色跨来源共享层数组的最大层数必须一致。")
+            }
+            if (Number.isFinite(defaultStacks)
+                && Number.isFinite(existing.defaultStacks)
+                && Math.abs(defaultStacks - existing.defaultStacks) > 1e-9) {
+                add(errors, groupPath, "同一角色跨来源共享层数组的默认层数必须一致。")
+            }
+        }
+    }
+}
+
 function validateRequiredStringList(errors, value, path, label) {
     if (!Array.isArray(value) || !value.length) {
         add(errors, path, `${label}至少需要填写一个。`)
@@ -1313,12 +1369,30 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
     const operation = modifier.operation ?? "multiplyResolvedValue"
     requireEnum(errors, operation, BUFF_MODIFIER_OPERATION_VALUES, `${path}.operation`)
 
-    const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
-    if (Number.isFinite(factor) && factor <= 0) {
-        add(errors, `${path}.factor`, "倍率必须大于 0。")
+    if (operation === "addValue") {
+        const value = requireFinite(errors, modifier.value, `${path}.value`)
+        if (Number.isFinite(value) && value === 0) {
+            add(errors, `${path}.value`, "追加数值不能为 0。")
+        }
+    } else {
+        const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
+        if (Number.isFinite(factor) && factor <= 0) {
+            add(errors, `${path}.factor`, "倍率必须大于 0。")
+        }
     }
 
     validateRequiredStringList(errors, modifier.targetBuffIds, `${path}.targetBuffIds`, "目标 Buff ID")
+    if (operation === "addValue" && Array.isArray(modifier.targetBuffIds)) {
+        modifier.targetBuffIds.forEach((targetId, index) => {
+            if (String(targetId ?? "").trim().startsWith("skill:")) {
+                add(
+                    errors,
+                    `${path}.targetBuffIds[${index}]`,
+                    "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行；技能倍率加算请改用技能倍率加算规则。",
+                )
+            }
+        })
+    }
     validateRequiredStringList(errors, modifier.targetEffectIds, `${path}.targetEffectIds`, "目标效果 ID")
 
     if (modifier.label && !hasText(modifier.label)) {
@@ -1752,6 +1826,10 @@ function validateCalculationSkillRef(errors, skillRef, path, context = {}, agent
     if ((row.kind ?? "damageMultiplier") !== "damageMultiplier") {
         add(errors, `${path}.rowId`, "只能选择伤害倍率行。")
     }
+    const minCinema = skillMoveMinimumCinemaLevel(move)
+    if (minCinema > 0 && context.cinemaLevel !== undefined && Number(context.cinemaLevel) < minCinema) {
+        add(errors, `${path}.moveId`, `该招式仅在${minCinema}影及以上解锁。`)
+    }
     return { skill, category, move, row }
 }
 
@@ -1926,6 +2004,21 @@ function validateCalculationEvent(errors, event, path, context = {}, agentId = "
             const minCount = Number(group.minCount ?? 0)
             if (Number.isFinite(count) && Number.isFinite(minCount) && count < minCount) {
                 add(errors, `${path}.count`, "次数不能小于技能组最小次数。")
+            }
+            if (context.cinemaLevel !== undefined) {
+                const currentCinema = Number(context.cinemaLevel)
+                for (const childEvent of group.events ?? []) {
+                    const childRef = childEvent?.skillRef
+                    if (!childRef || typeof childRef !== "object" || Array.isArray(childRef)) continue
+                    const childSkill = skillCatalogForRef(context, childRef)
+                    const childCategory = (childSkill?.categories ?? []).find(item => item.id === childRef.categoryId)
+                    const childMove = (childCategory?.moves ?? []).find(item => item.id === childRef.moveId)
+                    const minCinema = skillMoveMinimumCinemaLevel(childMove)
+                    if (minCinema > 0 && currentCinema < minCinema) {
+                        add(errors, `${path}.skillGroupId`, `技能组包含仅在${minCinema}影及以上解锁的招式。`)
+                        break
+                    }
+                }
             }
         }
         return
@@ -2605,6 +2698,23 @@ function validateAgentSkill(item, context) {
                 }
                 requireName(errors, move?.name, `${movePath}.name.zhCN`)
                 requireEnum(errors, move?.skillType, SKILL_TYPE_VALUES, `${movePath}.skillType`)
+                if (move?.requiresStun !== undefined && typeof move.requiresStun !== "boolean") {
+                    add(errors, `${movePath}.requiresStun`, "直伤招式的失衡触发条件必须是布尔值。")
+                }
+                if (move?.minimumCinemaLevel !== undefined) {
+                    const rawMinCinema = move.minimumCinemaLevel
+                    if (rawMinCinema === null
+                        || typeof rawMinCinema === "boolean"
+                        || typeof rawMinCinema === "object"
+                        || (typeof rawMinCinema === "string" && !rawMinCinema.trim())) {
+                        add(errors, `${movePath}.minimumCinemaLevel`, "招式最低影画必须是 0 到 6 之间的整数。")
+                    } else {
+                        const minCinema = Number(rawMinCinema)
+                        if (!Number.isInteger(minCinema) || minCinema < 0 || minCinema > 6) {
+                            add(errors, `${movePath}.minimumCinemaLevel`, "招式最低影画必须是 0 到 6 之间的整数。")
+                        }
+                    }
+                }
                 if (move?.skillTags !== undefined) {
                     if (!Array.isArray(move.skillTags)) {
                         add(errors, `${movePath}.skillTags`, "必须是数组。")
@@ -2977,6 +3087,7 @@ function validateAgent(item, context) {
         ...context, agent: item, allowCorePassiveScalingSource: true,
     }, item?.id)
     validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, context)
+    validateCrossBuffAgentStackGroups(errors, item?.combatBuffs)
     validateAnomalyReleaseProfiles(errors, item?.anomalyReleaseProfiles, context, item?.id)
     validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, context)
     validateImportantSubStats(errors, item?.importantSubStats)

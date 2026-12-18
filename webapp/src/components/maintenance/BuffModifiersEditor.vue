@@ -7,14 +7,84 @@ import { internalId, textOf } from "./maintenance-model"
 const props = defineProps<{ model: any, catalog: any, disabled?: boolean }>()
 const emit = defineEmits<{ change: [] }>()
 
+const OPERATION_OPTIONS = [
+  option("multiplyResolvedValue", "乘算已解析效果"),
+  option("addValue", "加算基础数值"),
+]
+
+const operationMemory = new WeakMap<object, { factor?: number, value?: number }>()
+
 function modifiers() {
   return Array.isArray(props.model.buffModifiers) ? props.model.buffModifiers as any[] : []
 }
 
+function isSkillTargetId(id: unknown): boolean {
+  return String(id ?? "").trim().startsWith("skill:")
+}
+
+function modifierOperation(modifier: any): "multiplyResolvedValue" | "addValue" {
+  return modifier?.operation === "addValue" ? "addValue" : "multiplyResolvedValue"
+}
+
+function hasUnsupportedSkillTarget(modifier: any): boolean {
+  return modifierOperation(modifier) === "addValue"
+    && Array.isArray(modifier?.targetBuffIds)
+    && modifier.targetBuffIds.some((id: unknown) => isSkillTargetId(id))
+}
+
+function setOperation(modifier: any, value: string) {
+  const op = value === "addValue" ? "addValue" : "multiplyResolvedValue"
+  const prevOp = modifierOperation(modifier)
+  if (op === prevOp) return
+
+  const remembered = operationMemory.get(modifier) ?? {}
+  if (prevOp === "multiplyResolvedValue" && Number.isFinite(Number(modifier.factor)) && Number(modifier.factor) > 0) {
+    remembered.factor = Number(modifier.factor)
+  }
+  if (prevOp === "addValue" && Number.isFinite(Number(modifier.value)) && Number(modifier.value) !== 0) {
+    remembered.value = Number(modifier.value)
+  }
+  operationMemory.set(modifier, remembered)
+
+  modifier.operation = op
+  if (op === "addValue") {
+    delete modifier.factor
+    if (Number.isFinite(Number(remembered.value)) && Number(remembered.value) !== 0) {
+      modifier.value = Number(remembered.value)
+    } else if (!Number.isFinite(Number(modifier.value)) || Number(modifier.value) === 0) {
+      modifier.value = 15
+    }
+  } else {
+    delete modifier.value
+    if (Number.isFinite(Number(remembered.factor)) && Number(remembered.factor) > 0) {
+      modifier.factor = Number(remembered.factor)
+    } else if (!Number.isFinite(Number(modifier.factor)) || Number(modifier.factor) <= 0) {
+      modifier.factor = 1.3
+    }
+  }
+  emit("change")
+}
+
 function targetBuffOptions(modifier: any) {
-  const options = buffCandidates(props.catalog).map(item => option(item.value, item.label))
+  const allCandidates = buffCandidates(props.catalog)
+  const isAdd = modifierOperation(modifier) === "addValue"
+  const options = allCandidates
+    .filter(item => !isAdd || !isSkillTargetId(item.value))
+    .map(item => option(item.value, item.label))
   const selected = modifier.targetBuffIds?.[0]
-  if (selected && !options.some(item => item.value === selected)) options.push(option(selected, "历史目标（当前目录中不可用）"))
+  if (selected && !options.some(item => item.value === selected)) {
+    if (isAdd && isSkillTargetId(selected)) {
+      const matched = allCandidates.find(item => item.value === selected)
+      options.push(option(
+        selected,
+        matched
+          ? `不支持加算（${matched.label}，请改选 Buff 或切回乘算）`
+          : "不支持加算的技能目标（请改选 Buff 或切回乘算）",
+      ))
+    } else {
+      options.push(option(selected, "历史目标（当前目录中不可用）"))
+    }
+  }
   return options
 }
 
@@ -46,11 +116,24 @@ function selectBuff(modifier: any, value: string) {
       <header class="maintenance-row-head"><strong>Buff 修饰 {{ index + 1 }}</strong><NButton quaternary type="error" :disabled="disabled" title="删除 Buff 修饰" @click="model.buffModifiers.splice(index, 1); emit('change')"><template #icon><Trash2 :size="16" /></template></NButton></header>
       <div class="modifier-grid">
         <label class="maintenance-field modifier-description"><span>说明</span><NInput :value="textOf(modifier.label)" :disabled="disabled" placeholder="额外能力效果提升至原本的130%" @update:value="modifier.label = { zhCN: String($event) }; emit('change')" /></label>
+        <label class="maintenance-field"><span>修饰方式</span><NSelect :consistent-menu-width="false" :value="modifierOperation(modifier)" :options="OPERATION_OPTIONS" :disabled="disabled" @update:value="setOperation(modifier, String($event ?? 'multiplyResolvedValue'))" /></label>
         <label class="maintenance-field"><span>目标 Buff</span><NSelect filterable clearable :consistent-menu-width="false" :value="modifier.targetBuffIds?.[0] ?? ''" :options="targetBuffOptions(modifier)" :disabled="disabled" @update:value="selectBuff(modifier, String($event ?? ''))" /></label>
-        <label class="maintenance-field"><span>目标效果</span><NSelect filterable clearable :consistent-menu-width="false" :value="modifier.targetEffectIds?.[0] ?? ''" :options="targetEffectOptions(modifier)" :disabled="disabled || !modifier.targetBuffIds?.length" @update:value="modifier.targetEffectIds = $event ? [String($event)] : []; emit('change')" /></label>
-        <label class="maintenance-field modifier-factor"><span>倍率</span><NInputNumber v-model:value="modifier.factor" :disabled="disabled" :min="0" :step="0.01" @update:value="emit('change')" /></label>
+        <label class="maintenance-field"><span>目标效果</span><NSelect filterable clearable :consistent-menu-width="false" :value="modifier.targetEffectIds?.[0] ?? ''" :options="targetEffectOptions(modifier)" :disabled="disabled || !modifier.targetBuffIds?.length || hasUnsupportedSkillTarget(modifier)" @update:value="modifier.targetEffectIds = $event ? [String($event)] : []; emit('change')" /></label>
+        <label v-if="modifierOperation(modifier) === 'addValue'" class="maintenance-field modifier-factor"><span>追加数值</span><NInputNumber v-model:value="modifier.value" :disabled="disabled" :step="0.5" @update:value="emit('change')" /></label>
+        <label v-else class="maintenance-field modifier-factor"><span>倍率</span><NInputNumber v-model:value="modifier.factor" :disabled="disabled" :min="0" :step="0.01" @update:value="emit('change')" /></label>
       </div>
+      <p v-if="hasUnsupportedSkillTarget(modifier)" class="modifier-invalid-hint" role="alert">加算基础数值仅支持修饰 Buff 效果，请改选目标 Buff 或切回“乘算已解析效果”。</p>
     </article>
     <NButton size="small" :disabled="disabled" @click="addModifier"><template #icon><Plus :size="15" /></template>添加修饰</NButton>
   </div>
 </template>
+
+<style scoped>
+.modifier-invalid-hint {
+  margin: 6px 0 0;
+  color: var(--app-red-strong, #c62828);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+</style>

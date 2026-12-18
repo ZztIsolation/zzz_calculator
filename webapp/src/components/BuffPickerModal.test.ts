@@ -760,7 +760,9 @@ function mountModal(propOverrides: Record<string, any> = {}) {
           template: "<span class=\"avatar\">{{ name }}</span>",
         },
         LayerSlider: {
-          template: "<input type=\"range\">",
+          props: ["value", "min", "max", "step", "label"],
+          emits: ["update:value"],
+          template: "<input type=\"range\" :aria-label=\"label\" :min=\"min\" :max=\"max\" :step=\"step\" :value=\"value\" @input=\"$emit('update:value', Number($event.target.value))\">",
         },
       },
     },
@@ -5134,5 +5136,98 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     await pickTeammateInSlot(impOrderB, 0, "pan_yinhu")
     expect(selectedRow(impOrderB, "照 | 额外能力：凝聚力")).toBe(false)
     impOrderB.unmount()
+  })
+
+  it("synchronizes Banyue's cross-source Wisdom King stacks between Additional Ability and C6 and renders C2 addValue modifiers", async () => {
+    const { loadCalculatorContext } = await import("../../../backend/calculator.js")
+    const path = await import("node:path")
+    const { fileURLToPath } = await import("node:url")
+    const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
+    const catalog = await loadCalculatorContext(rootDir)
+    const banyue = { ...catalog.agentsMap.get("banyue"), hidden: false }
+    const vajra = catalog.wEnginesMap.get("zzz_wiki_1721")
+    const banyueMeta = {
+      ...meta,
+      agents: [banyue],
+      displayAgents: [banyue],
+      wEngines: [vajra],
+      displayWEngines: [vajra],
+      agentSkills: [catalog.agentSkillsMap.get("banyue")],
+      displayAgentSkills: [catalog.agentSkillsMap.get("banyue")],
+    }
+    const selectedIds = [
+      "agent:banyue.corePassive",
+      "agent:banyue.additionalAbility",
+      "agent:banyue.cinema.2",
+      "agent:banyue.cinema.6",
+    ]
+
+    // 1. Live two-way sync across Additional Ability and C6 controls
+    const wrapper = mountModal({
+      scope: "character",
+      meta: banyueMeta,
+      agentId: "banyue",
+      wEngineId: "zzz_wiki_1721",
+      coreSkillLevel: "F",
+      cinemaLevel: 6,
+      selectedIds,
+      defaultIds: selectedIds,
+    })
+    await openModal(wrapper)
+
+    const additionalRow = () => wrapper.get('[data-buff-id="agent:banyue.additionalAbility"]')
+    const c2Row = () => wrapper.get('[data-buff-id="agent:banyue.cinema.2"]')
+    const c6Row = () => wrapper.get('[data-buff-id="agent:banyue.cinema.6"]')
+
+    expect(c2Row().text()).toContain("[核心被动]火属性伤害增益额外提升15%")
+    expect(c2Row().text()).toContain("[核心被动]暴击伤害增益额外提升15%")
+    expect((additionalRow().find("input[type='range']").element as HTMLInputElement).value).toBe("3")
+    expect((c6Row().find("input[type='range']").element as HTMLInputElement).value).toBe("3")
+
+    // Adjust Additional Ability slider to 1 -> C6 slider & preview sync to 1 immediately
+    await additionalRow().find("input[type='range']").setValue("1")
+    await nextTick()
+    expect((additionalRow().find("input[type='range']").element as HTMLInputElement).value).toBe("1")
+    expect((c6Row().find("input[type='range']").element as HTMLInputElement).value).toBe("1")
+    expect(additionalRow().text()).toContain("+5%")
+    expect(c6Row().text()).toContain("+8%")
+
+    // Adjust C6 slider to 2 -> Additional Ability slider & preview sync to 2 immediately
+    await c6Row().find("input[type='range']").setValue("2")
+    await nextTick()
+    expect((additionalRow().find("input[type='range']").element as HTMLInputElement).value).toBe("2")
+    expect((c6Row().find("input[type='range']").element as HTMLInputElement).value).toBe("2")
+    expect(additionalRow().text()).toContain("+10%")
+    expect(c6Row().text()).toContain("+16%")
+
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs["agent:banyue.additionalAbility"].effects["banyue-additional-wisdom-king-fire-dmg"].stacks).toBe(2)
+    expect(applied.runtimeInputs["agent:banyue.cinema.6"].effects["banyue-c6-wisdom-king-fire-dmg-extra"].stacks).toBe(2)
+    wrapper.unmount()
+
+    // 2. Legacy conflicting save (additional=1 manual, c6=3 untouched default) reconciles to 1 on open and apply
+    const legacyWrapper = mountModal({
+      scope: "character",
+      meta: banyueMeta,
+      agentId: "banyue",
+      wEngineId: "zzz_wiki_1721",
+      coreSkillLevel: "F",
+      cinemaLevel: 6,
+      selectedIds,
+      defaultIds: selectedIds,
+      runtimeInputs: {
+        "agent:banyue.additionalAbility": { effects: { "banyue-additional-wisdom-king-fire-dmg": { stacks: 1 } } },
+        "agent:banyue.cinema.6": { effects: { "banyue-c6-wisdom-king-fire-dmg-extra": { stacks: 3 } } },
+      },
+    })
+    await openModal(legacyWrapper)
+    expect((legacyWrapper.get('[data-buff-id="agent:banyue.additionalAbility"] input[type="range"]').element as HTMLInputElement).value).toBe("1")
+    expect((legacyWrapper.get('[data-buff-id="agent:banyue.cinema.6"] input[type="range"]').element as HTMLInputElement).value).toBe("1")
+    await buttonByText(legacyWrapper, "应用选择").trigger("click")
+    const legacyApplied = legacyWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(legacyApplied.runtimeInputs["agent:banyue.additionalAbility"].effects["banyue-additional-wisdom-king-fire-dmg"].stacks).toBe(1)
+    expect(legacyApplied.runtimeInputs["agent:banyue.cinema.6"].effects["banyue-c6-wisdom-king-fire-dmg-extra"].stacks).toBe(1)
+    legacyWrapper.unmount()
   })
 })

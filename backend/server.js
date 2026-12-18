@@ -524,11 +524,22 @@ async function readDataFile(fileName) {
     return JSON.parse(await readFile(path.join(dataDir, fileName), "utf8"))
 }
 
+// Keep level values on one line per row so editing a skill does not expand
+// the catalog past the production validation limit of 1 MiB per file.
+function serializeDataFile(fileName, payload) {
+    const json = JSON.stringify(payload, null, 2)
+    if (fileName !== "agent_skills.json") return json + "\n"
+    return json.replace(
+        /^( *)"values": \[([\s\d.,+eE-]+)\]/gm,
+        (_, indent, values) => `${indent}"values": [${values.trim().replace(/,\s+/g, ", ")}]`,
+    ) + "\n"
+}
+
 async function writeDataFile(fileName, payload) {
     const targetPath = path.join(dataDir, fileName)
     const tempPath = path.join(dataDir, `.${fileName}.${process.pid}.${randomUUID()}.tmp`)
     try {
-        await writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8")
+        await writeFile(tempPath, serializeDataFile(fileName, payload), "utf8")
         await rename(tempPath, targetPath)
     } finally {
         await rm(tempPath, { force: true }).catch(() => {})
@@ -748,10 +759,20 @@ function cleanEffectRule(effect = {}) {
 }
 
 function cleanBuffModifier(modifier = {}) {
+    const operation = modifier.operation ?? "multiplyResolvedValue"
     const next = {
         ...modifier,
         id: modifier.id || randomId("modifier"),
-        operation: modifier.operation ?? "multiplyResolvedValue",
+        operation,
+    }
+
+    if (operation === "addValue") {
+        delete next.factor
+        if (modifier.value !== undefined && modifier.value !== null && modifier.value !== "") {
+            next.value = Number(modifier.value)
+        }
+    } else {
+        delete next.value
     }
 
     if (modifier.label) {
@@ -1692,9 +1713,25 @@ function cleanAgentSkill(item = {}) {
             return {
                 ...categoryRest,
                 moves: (categoryRest.moves ?? []).map(move => {
-                    const { requiresPotentialLevel: _movePotentialLevel, ...moveRest } = move ?? {}
+                    const { requiresPotentialLevel: _movePotentialLevel, minimumCinemaLevel, ...moveRest } = move ?? {}
+                    let cleanedMinCinema = {}
+                    if (minimumCinemaLevel !== undefined) {
+                        if (typeof minimumCinemaLevel === "number") {
+                            if (minimumCinemaLevel !== 0) {
+                                cleanedMinCinema = { minimumCinemaLevel }
+                            }
+                        } else if (typeof minimumCinemaLevel === "string" && /^\d+$/.test(minimumCinemaLevel.trim())) {
+                            const parsed = Number(minimumCinemaLevel.trim())
+                            if (parsed !== 0) {
+                                cleanedMinCinema = { minimumCinemaLevel: parsed }
+                            }
+                        } else {
+                            cleanedMinCinema = { minimumCinemaLevel }
+                        }
+                    }
                     return {
                         ...moveRest,
+                        ...cleanedMinCinema,
                         rows: (moveRest.rows ?? []).map(row => {
                             const { requiresPotentialLevel: _rowPotentialLevel, ...rowRest } = row ?? {}
                             return rowRest

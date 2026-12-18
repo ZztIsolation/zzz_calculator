@@ -3678,4 +3678,159 @@ assertInvalid("driveDiscSets", {
     assert.ok(twoDecimals.errors.some(e => e.includes("最多保留 1 位小数")), twoDecimals.errors.join("; "))
 }
 
+// Skill move minimumCinemaLevel validates 0..6 integer range, rejects coercion bypasses, omits 0 when cleaned, and gates default calculation configs.
+{
+    const sampleSkill = clone(catalog.agentSkills.find(item => item.id === "zhu_yuan"))
+    const cinemaMove = sampleSkill.categories.find(cat => cat.id === "cinema").moves[0]
+    assert.equal(cinemaMove.minimumCinemaLevel, 6)
+    assert.deepEqual(validateMaintenanceItem("agent-skills", sampleSkill, catalog), { ok: true, errors: [] })
+
+    const zeroSkill = clone(sampleSkill)
+    zeroSkill.categories.find(cat => cat.id === "cinema").moves[0].minimumCinemaLevel = 0
+    const cleanedZero = cleanMaintenanceItem("agent-skills", zeroSkill)
+    assert.equal("minimumCinemaLevel" in cleanedZero.categories.find(cat => cat.id === "cinema").moves[0], false)
+
+    for (const badValue of [-1, 7, 1.5, "6x", true, false, null, "", "   ", [], [2]]) {
+        const badSkill = clone(sampleSkill)
+        badSkill.categories.find(cat => cat.id === "cinema").moves[0].minimumCinemaLevel = badValue
+        const directResult = validateMaintenanceItem("agent-skills", badSkill, catalog)
+        assert.equal(directResult.ok, false, `Expected direct validation of minimumCinemaLevel=${JSON.stringify(badValue)} to fail`)
+        assert.ok(directResult.errors.some(e => e.includes("招式最低影画必须是 0 到 6 之间的整数")), directResult.errors.join("; "))
+
+        const cleanedBad = cleanMaintenanceItem("agent-skills", badSkill)
+        const cleanedResult = validateMaintenanceItem("agent-skills", cleanedBad, catalog)
+        assert.equal(cleanedResult.ok, false, `Expected cleaned validation of minimumCinemaLevel=${JSON.stringify(badValue)} to fail`)
+        assert.ok(cleanedResult.errors.some(e => e.includes("招式最低影画必须是 0 到 6 之间的整数")), cleanedResult.errors.join("; "))
+    }
+
+    // Default calculation config at C0 must reject C6 moves both directly and via skillGroup
+    const zhuYuanAgent = clone(catalog.agents.find(item => item.id === "zhu_yuan"))
+    assert.deepEqual(validateMaintenanceItem("agents", zhuYuanAgent, catalog), { ok: true, errors: [] })
+
+    const badRootEventAgent = clone(zhuYuanAgent)
+    badRootEventAgent.defaultCalculationConfig.events.push({
+        id: "illegal_c6_in_c0",
+        kind: "direct",
+        damageElement: "ether",
+        skillRef: {
+            agentSkillId: "zhu_yuan",
+            categoryId: "cinema",
+            moveId: "cinema_6_ether_afterglow_buckshot",
+            rowId: "single_buckshot",
+        },
+        critMode: "expected",
+        count: 4,
+        stunned: true,
+    })
+    const badRootRes = validateMaintenanceItem("agents", badRootEventAgent, catalog)
+    assert.equal(badRootRes.ok, false, "C0 root defaultCalculationConfig must reject C6 move")
+    assert.ok(badRootRes.errors.some(e => e.includes("该招式仅在6影及以上解锁")), badRootRes.errors.join("; "))
+
+    const badGroupInC0Agent = clone(zhuYuanAgent)
+    badGroupInC0Agent.skillGroups.push({
+        id: "c6_buckshot_group",
+        name: { zhCN: "6影鹿弹测试组" },
+        events: [{
+            id: "c6_child",
+            kind: "direct",
+            damageElement: "ether",
+            skillRef: {
+                agentSkillId: "zhu_yuan",
+                categoryId: "cinema",
+                moveId: "cinema_6_ether_afterglow_buckshot",
+                rowId: "single_buckshot",
+            },
+            critMode: "expected",
+            count: 4,
+            stunned: true,
+        }],
+    })
+    // Standalone skillGroup used only by C6 variant is legal; referencing it in C0 root must fail.
+    badGroupInC0Agent.defaultCalculationConfig.variants.find(v => v.cinemaLevel === 6).events.push({
+        id: "legal_c6_group_ref",
+        kind: "skillGroup",
+        skillGroupId: "c6_buckshot_group",
+        count: 1,
+        stunned: true,
+    })
+    assert.deepEqual(validateMaintenanceItem("agents", badGroupInC0Agent, catalog), { ok: true, errors: [] })
+
+    badGroupInC0Agent.defaultCalculationConfig.events.push({
+        id: "illegal_c6_group_in_c0",
+        kind: "skillGroup",
+        skillGroupId: "c6_buckshot_group",
+        count: 1,
+        stunned: true,
+    })
+    const badGroupRes = validateMaintenanceItem("agents", badGroupInC0Agent, catalog)
+    assert.equal(badGroupRes.ok, false, "C0 root defaultCalculationConfig must reject skillGroup containing C6 move")
+    assert.ok(badGroupRes.errors.some(e => e.includes("技能组包含仅在6影及以上解锁的招式")), badGroupRes.errors.join("; "))
+}
+
+// addValue Buff modifier validation & cross-source agent shared stackGroup consistency
+{
+    const banyue = clone(catalog.agents.find(item => item.id === "banyue"))
+    assert.ok(banyue, "banyue must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", banyue, catalog), { ok: true, errors: [] })
+
+    const zeroAddValue = clone(banyue)
+    zeroAddValue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers[0].value = 0
+    assertInvalid("agents", zeroAddValue, "追加数值不能为 0", catalog)
+
+    const missingAddValue = clone(banyue)
+    delete missingAddValue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers[0].value
+    assertInvalid("agents", missingAddValue, "value", catalog)
+
+    const cleanedAddValue = cleanMaintenanceItem("agents", clone(banyue), catalog)
+    const c2Modifiers = cleanedAddValue.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers
+    assert.equal(c2Modifiers[0].operation, "addValue")
+    assert.equal(c2Modifiers[0].value, 15)
+    assert.equal("factor" in c2Modifiers[0], false)
+
+    const mismatchMaxStacks = clone(banyue)
+    mismatchMaxStacks.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).effects[0].maxStacks = 4
+    assertInvalid("agents", mismatchMaxStacks, "跨来源共享层数组的最大层数必须一致", catalog)
+
+    const mismatchDefaultStacks = clone(banyue)
+    mismatchDefaultStacks.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 6).effects[0].defaultStacks = 2
+    assertInvalid("agents", mismatchDefaultStacks, "跨来源共享层数组的默认层数必须一致", catalog)
+
+    // addValue must reject skill multiplier targets (both single and multi-target containing any skill:* entry)
+    const addValueOnSkill = clone(banyue)
+    addValueOnSkill.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers = [{
+        id: "test-banyue",
+        label: { zhCN: "测试" },
+        operation: "addValue",
+        value: 15,
+        targetBuffIds: ["skill:banyue:basic:basic_topple_peak"],
+        targetEffectIds: ["damage"],
+    }]
+    assertInvalid("agents", addValueOnSkill, "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行", catalog)
+    assertInvalid("agents", cleanMaintenanceItem("agents", clone(addValueOnSkill), catalog), "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行", catalog)
+
+    const addValueMultiWithSkill = clone(banyue)
+    addValueMultiWithSkill.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 2).buffModifiers = [{
+        id: "test-banyue-multi",
+        label: { zhCN: "多目标含技能" },
+        operation: "addValue",
+        value: 15,
+        targetBuffIds: ["agent:banyue.corePassive", "skill:banyue:basic:basic_topple_peak"],
+        targetEffectIds: ["banyue-core-fire-dmg", "damage"],
+    }]
+    const multiSkillRes = validateMaintenanceItem("agents", addValueMultiWithSkill, catalog)
+    assert.equal(multiSkillRes.ok, false)
+    assert.ok(
+        multiSkillRes.errors.some(e => e.includes("targetBuffIds[1]") && e.includes("不支持技能倍率行")),
+        multiSkillRes.errors.join("; "),
+    )
+
+    // Existing Claret C1 skill-multiplier multiplyResolvedValue remains valid
+    const claret = clone(catalog.agents.find(item => item.id === "claret"))
+    assert.ok(claret, "claret must exist in catalog")
+    const claretC1Mod = claret.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 1)?.buffModifiers?.[0]
+    assert.equal(claretC1Mod?.operation, "multiplyResolvedValue")
+    assert.ok(claretC1Mod?.targetBuffIds?.[0]?.startsWith("skill:"))
+    assert.deepEqual(validateMaintenanceItem("agents", claret, catalog), { ok: true, errors: [] })
+}
+
 console.log("maintenance validation tests passed")

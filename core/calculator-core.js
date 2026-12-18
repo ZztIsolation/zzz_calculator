@@ -5,9 +5,11 @@ import {
     damageSkillRowsWithGeneratedTotals,
     defaultSkillLevel as defaultLevelForSkill,
     isCoreSkillLevelScale,
+    isSkillMoveUnlockedForCinema,
     isValidSkillLevel,
     skillLevelLabel,
     skillLevelScale,
+    skillMoveMinimumCinemaLevel,
     skillRowValue,
 } from "./skillMultiplierCandidates.js"
 import { isTurbulenceSettlement, isWindAgent, isLegacyTurbulenceEvent } from "./anomalySettlement.js"
@@ -91,6 +93,7 @@ import {
     normalizedRuntimeParameterValue,
     runtimeParameterDefaults,
     runtimeParameterRequirementMatches,
+    synchronizeSharedStackGroupRuntimeInputs,
 } from "./shared-combat.js"
 import {
     compileInitialEnergyFormula,
@@ -1049,14 +1052,32 @@ function stringArray(value) {
 
 function normalizeBuffModifier(modifier = {}, source = {}) {
     const operation = modifier.operation ?? "multiplyResolvedValue"
-    const factor = Number(modifier.factor ?? 1)
-    if (operation !== "multiplyResolvedValue" || !Number.isFinite(factor) || factor <= 0) {
-        return null
-    }
-
     const targetBuffIds = stringArray(modifier.targetBuffIds)
     const targetEffectIds = stringArray(modifier.targetEffectIds)
     if (!targetBuffIds.length || !targetEffectIds.length) {
+        return null
+    }
+
+    if (operation === "addValue") {
+        const value = Number(modifier.value)
+        if (!Number.isFinite(value) || value === 0) {
+            return null
+        }
+        return {
+            id: modifier.id ?? `${source.key ?? "buff"}.modifier`,
+            label: modifier.label ?? null,
+            operation,
+            value,
+            targetBuffIds,
+            targetEffectIds,
+            sourceKey: source.key ?? null,
+            sourceType: source.sourceType ?? null,
+            sourceName: source.name ?? null,
+        }
+    }
+
+    const factor = Number(modifier.factor ?? 1)
+    if (operation !== "multiplyResolvedValue" || !Number.isFinite(factor) || factor <= 0) {
         return null
     }
 
@@ -1122,11 +1143,24 @@ function applyBuffModifiersToResolvedRule(resolved, rule, modifierContext = {}) 
         return resolved
     }
 
-    const buffModifierFactor = appliedBuffModifiers.reduce((total, modifier) => total * modifier.factor, 1)
+    const addModifiers = appliedBuffModifiers.filter(modifier => modifier.operation === "addValue")
+    const mulModifiers = appliedBuffModifiers.filter(modifier => modifier.operation === "multiplyResolvedValue")
+    const rawAddition = addModifiers.reduce((total, modifier) => total + Number(modifier.value ?? 0), 0)
+    const buffModifierFactor = mulModifiers.reduce((total, modifier) => total * Number(modifier.factor ?? 1), 1)
+    const stackedInactive = (resolved.type ?? rule?.type ?? "fixed") === "stacked"
+        && (
+            Number(resolved.stacks ?? 0) <= 0
+            || (resolved.activationStacks !== null
+                && resolved.activationStacks !== undefined
+                && Number(resolved.stacks ?? 0) < Number(resolved.activationStacks))
+        )
+    const coverage = Number.isFinite(Number(resolved.coverage)) ? Number(resolved.coverage) : 1
+    const effectiveAddition = stackedInactive ? 0 : rawAddition * coverage
     return {
         ...resolved,
-        value: Number(resolved.value ?? 0) * buffModifierFactor,
+        value: (Number(resolved.value ?? 0) + effectiveAddition) * buffModifierFactor,
         buffModifierFactor,
+        ...(rawAddition !== 0 ? { buffModifierAddition: stackedInactive ? 0 : rawAddition } : {}),
         appliedBuffModifiers,
     }
 }
@@ -1269,11 +1303,13 @@ function resolveEffectRule(rule, effect, runtimeInput = {}, modifierContext = {}
     const type = rule.type ?? "fixed"
     const runtime = effectRuntimeFor(rule, runtimeInput)
     const coverage = coverageFromRuntime(rule, effect, runtimeInput)
+    const canonicalStat = canonicalBuffStat(rule.stat)
     const common = {
         id: rule.id ?? rule.stat ?? type,
         label: rule.label ?? null,
         type,
-        stat: canonicalBuffStat(rule.stat),
+        stat: canonicalStat,
+        ...(rule.stat && canonicalStat !== rule.stat ? { displayStat: rule.stat } : {}),
         mode: rule.mode ?? "flat",
         basis: rule.basis ?? null,
         target: normalizedRuleTarget(rule),
@@ -1633,8 +1669,10 @@ function compileDenseCombatEffectEntry({
             return { unsupported: true }
         }
         const coverage = coverageFromRuntime(rule, effect, normalized.runtime)
-        const modifierFactor = applyBuffModifiersToResolvedRule({ value: 1 }, rule, { sourceKey: key, buffModifiers }).value
-        if (!Number.isFinite(coverage) || coverage < 0 || !Number.isFinite(modifierFactor) || modifierFactor < 0) {
+        const modifierProbe = applyBuffModifiersToResolvedRule({ value: 1, coverage: 1 }, rule, { sourceKey: key, buffModifiers })
+        const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+        const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
+        if (!Number.isFinite(coverage) || coverage < 0 || !Number.isFinite(modifierFactor) || modifierFactor < 0 || modifierAddition !== 0) {
             return { unsupported: true }
         }
         outOfCombatFormulas.push({
@@ -1660,13 +1698,16 @@ function compileDenseCombatEffectEntry({
             const evaluate = compileInitialMasteryAnomalyCritFormula(rule)
             if (evaluate) {
                 const coverage = coverageFromRuntime(rule, effect, runtimeInput)
-                const modifierFactor = applyBuffModifiersToResolvedRule(
-                    { value: 1 },
+                const modifierProbe = applyBuffModifiersToResolvedRule(
+                    { value: 1, coverage: 1 },
                     rule,
                     { sourceKey: key, buffModifiers },
-                ).value
+                )
+                const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+                const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
                 if (Number.isFinite(coverage) && coverage >= 0
-                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0
+                    && modifierAddition === 0) {
                     initialMasteryCrit = { evaluate, coverage, modifierFactor }
                 }
             }
@@ -1681,13 +1722,16 @@ function compileDenseCombatEffectEntry({
             const evaluate = compileInitialMasteryReleaseDamageFormula(rule)
             if (evaluate) {
                 const coverage = coverageFromRuntime(rule, effect, runtimeInput)
-                const modifierFactor = applyBuffModifiersToResolvedRule(
-                    { value: 1 },
+                const modifierProbe = applyBuffModifiersToResolvedRule(
+                    { value: 1, coverage: 1 },
                     rule,
                     { sourceKey: key, buffModifiers },
-                ).value
+                )
+                const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+                const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
                 if (Number.isFinite(coverage) && coverage >= 0
-                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0
+                    && modifierAddition === 0) {
                     initialMasteryReleaseDamage = { evaluate, coverage, modifierFactor }
                 }
             }
@@ -1704,13 +1748,16 @@ function compileDenseCombatEffectEntry({
             const compiled = compileMonotonicInCombatFormula(rule)
             if (compiled) {
                 const coverage = coverageFromRuntime(rule, effect, runtimeInput)
-                const modifierFactor = applyBuffModifiersToResolvedRule(
-                    { value: 1 },
+                const modifierProbe = applyBuffModifiersToResolvedRule(
+                    { value: 1, coverage: 1 },
                     rule,
                     { sourceKey: key, buffModifiers },
-                ).value
+                )
+                const modifierFactor = Number(modifierProbe.buffModifierFactor ?? 1)
+                const modifierAddition = Number(modifierProbe.buffModifierAddition ?? 0)
                 if (Number.isFinite(coverage) && coverage >= 0
-                    && Number.isFinite(modifierFactor) && modifierFactor >= 0) {
+                    && Number.isFinite(modifierFactor) && modifierFactor >= 0
+                    && modifierAddition === 0) {
                     const target = normalizedRuleTarget(rule)
                     const stat = canonicalBuffStat(rule.stat ?? "dmgBonus")
                     const scale = coverage * modifierFactor
@@ -3014,12 +3061,15 @@ function resolveDynamicCombatFormula(entry, panel, outOfCombatPanel) {
     if (!evaluated || !Number.isFinite(Number(evaluated.value))) {
         return null
     }
+    const rawStat = rule.stat ?? "dmgBonus"
+    const canonicalStat = canonicalBuffStat(rawStat)
     const resolved = {
         ...evaluated,
         id: rule.id ?? rule.stat ?? "formula",
         label: rule.label ?? null,
         type: "formula",
-        stat: canonicalBuffStat(rule.stat ?? "dmgBonus"),
+        stat: canonicalStat,
+        ...(canonicalStat !== rawStat ? { displayStat: rawStat } : {}),
         mode: rule.mode ?? "flat",
         basis: null,
         target: normalizedRuleTarget(rule),
@@ -3262,6 +3312,8 @@ function resolveDamageSkillRef(catalog, agent, skillRef = null, options = {}) {
             moveId,
             rowId: resolvedRow.id,
             skillType,
+            ...(move.requiresStun === true ? { requiresStun: true } : {}),
+            ...(skillMoveMinimumCinemaLevel(move) > 0 ? { minimumCinemaLevel: skillMoveMinimumCinemaLevel(move) } : {}),
             skillTags: [
                 ...skillTagsForMove(move),
                 ...(resolvedRow.damageKind === "sharp" || move.damageKind === "sharp" ? ["sharp"] : []),
@@ -3512,6 +3564,26 @@ function directDamageBasisValue(panel = {}, event = {}) {
         : Number(panel.atk ?? 0)
 }
 
+function lockedByCinemaLevelForSkillSource(source, options = {}) {
+    const minCinema = skillMoveMinimumCinemaLevel(source)
+    if (minCinema <= 0) {
+        return 0
+    }
+    return isSkillMoveUnlockedForCinema(source, options.cinemaLevel ?? 0) ? 0 : minCinema
+}
+
+function skillEventDamageScale(event, source, options = {}) {
+    // Group expansion supplies the actual stun state. Keep the original multiplier
+    // for the breakdown, but suppress the whole hit including additive bonuses.
+    if (source?.requiresStun && !normalizeEventStunned(event.stunned)) {
+        return 0
+    }
+    if (lockedByCinemaLevelForSkillSource(source, options) > 0) {
+        return 0
+    }
+    return normalizeDamageScale(event)
+}
+
 function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index = 0, options = {}) {
     if (event.normalized === true) {
         const eventCountRange = normalizeSkillEventCountRange(
@@ -3529,6 +3601,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
             1,
             event.id ?? `direct-${index + 1}`,
         )
+        const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(event.skillSource, options)
         return {
             ...event,
             id: String(event.id ?? `direct-${index + 1}`),
@@ -3537,7 +3610,8 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
             skillMultiplier: Math.max(0, Number(event.skillMultiplier ?? 1)),
             skillSource: event.skillSource ?? null,
             damageBasis: normalizeDirectDamageBasis(event.damageBasis ?? event.skillSource?.damageBasis),
-            damageScale: normalizeDamageScale(event),
+            damageScale: skillEventDamageScale(event, event.skillSource, options),
+            lockedByCinemaLevel,
             label: normalizeDamageEventLabel(event),
             critMode: ["expected", "crit", "nonCrit"].includes(event.critMode)
                 ? event.critMode
@@ -3564,6 +3638,7 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
         1,
         event.id ?? skillRefResult?.skillSource?.label ?? `direct-${index + 1}`,
     )
+    const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(skillRefResult?.skillSource, options)
 
     return {
         id: String(event.id ?? `direct-${index + 1}`),
@@ -3573,7 +3648,8 @@ function normalizeDirectDamageEvent(event = {}, agent = {}, catalog = {}, index 
         skillSource: skillRefResult?.skillSource ?? null,
         generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? [],
         damageBasis: normalizeDirectDamageBasis(skillRefResult?.skillSource?.damageBasis ?? event.damageBasis),
-        damageScale: normalizeDamageScale(event),
+        damageScale: skillEventDamageScale(event, skillRefResult?.skillSource, options),
+        lockedByCinemaLevel,
         label: normalizeDamageEventLabel(event),
         critMode,
         damageElement,
@@ -3632,6 +3708,7 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
             1,
             event.id ?? `sheer-${index + 1}`,
         )
+        const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(event.skillSource, options)
         return {
             ...event,
             id: String(event.id ?? `sheer-${index + 1}`),
@@ -3639,7 +3716,11 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
             normalized: true,
             skillMultiplier: Math.max(0, Number(event.skillMultiplier ?? 1)),
             skillSource: event.skillSource ?? null,
-            damageScale: normalizeDamageScale(event),
+            generatedSkillComponents: Array.isArray(event.generatedSkillComponents)
+                ? event.generatedSkillComponents
+                : [],
+            damageScale: skillEventDamageScale(event, event.skillSource, options),
+            lockedByCinemaLevel,
             label: normalizeDamageEventLabel(event),
             critMode: ["expected", "crit", "nonCrit"].includes(event.critMode)
                 ? event.critMode
@@ -3667,6 +3748,7 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         1,
         event.id ?? skillRefResult?.skillSource?.label ?? `sheer-${index + 1}`,
     )
+    const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(skillRefResult?.skillSource, options)
 
     return {
         id: String(event.id ?? `sheer-${index + 1}`),
@@ -3674,7 +3756,9 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         normalized: true,
         skillMultiplier: Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 1,
         skillSource: skillRefResult?.skillSource ?? null,
-        damageScale: normalizeDamageScale(event),
+        generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? [],
+        damageScale: skillEventDamageScale(event, skillRefResult?.skillSource, options),
+        lockedByCinemaLevel,
         label: normalizeDamageEventLabel(event),
         critMode,
         damageElement,
@@ -3682,6 +3766,39 @@ function normalizeSheerDamageEvent(event = {}, agent = {}, catalog = {}, index =
         eventCountRange: skillRefResult?.eventCountRange ?? null,
         stunned: normalizeEventStunned(event.stunned),
     }
+}
+
+function generatedSheerDamageComponentEvents(event = {}) {
+    const rawComponents = Array.isArray(event.generatedSkillComponents)
+        ? event.generatedSkillComponents
+        : []
+    const components = rawComponents.filter(component =>
+        component?.skillSource && Number.isFinite(Number(component.skillMultiplier)))
+    if (event.kind !== "sheer"
+        || components.length < 2
+        || components.length !== rawComponents.length) {
+        return [event]
+    }
+
+    const totalMultiplier = components.reduce(
+        (total, component) => total + Math.max(0, Number(component.skillMultiplier ?? 0)),
+        0,
+    )
+    return components.map((component, index) => {
+        const skillMultiplier = Math.max(0, Number(component.skillMultiplier ?? 0))
+        return {
+            ...event,
+            id: `${event.id}::${component.skillSource.rowId ?? index + 1}`,
+            skillMultiplier,
+            skillSource: component.skillSource,
+            generatedSkillComponents: [],
+            generatedParentEventId: event.id,
+            generatedParentSkillSource: event.skillSource,
+            generatedComponentIndex: index,
+            generatedComponentCount: components.length,
+            generatedComponentWeight: totalMultiplier > 0 ? skillMultiplier / totalMultiplier : 1 / components.length,
+        }
+    })
 }
 
 function normalizeSharpDamageEventCore(event = {}, agent = {}, catalog = {}, index = 0, options = {}) {
@@ -3707,13 +3824,14 @@ function normalizeSharpDamageEventCore(event = {}, agent = {}, catalog = {}, ind
         1,
         event.id ?? skillSource?.label ?? `sharp-${index + 1}`,
     )
+    const lockedByCinemaLevel = lockedByCinemaLevelForSkillSource(skillSource, options)
     const normalized = normalizeSharpDamageEvent({
         ...event,
         id: String(event.id ?? `sharp-${index + 1}`),
         skillMultiplier: Number.isFinite(skillMultiplier) ? Math.max(0, skillMultiplier) : 1,
         skillSource,
         damageElement,
-        damageScale: normalizeDamageScale(event),
+        damageScale: skillEventDamageScale(event, skillSource, options),
         ...countData,
         eventCountRange,
         stunned: normalizeEventStunned(event.stunned),
@@ -3725,6 +3843,7 @@ function normalizeSharpDamageEventCore(event = {}, agent = {}, catalog = {}, ind
     return {
         ...normalized,
         skillSource,
+        lockedByCinemaLevel,
         generatedSkillComponents: skillRefResult?.generatedSkillComponents ?? event.generatedSkillComponents ?? [],
         eventCountRange,
     }
@@ -5186,7 +5305,11 @@ function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = 
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
-            formula: `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
+            formula: event.lockedByCinemaLevel > 0
+                ? `该招式需 ${event.lockedByCinemaLevel} 影及以上解锁，当前影画未触发`
+                : event.skillSource?.requiresStun && !event.stunned
+                    ? "目标未失衡，本次攻击未触发"
+                    : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
             value: event.damageScale,
             displayValue: formatDamagePercent(event.damageScale),
         })
@@ -5317,7 +5440,11 @@ function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, o
     if (event.damageScale !== 1) {
         rows.push({
             label: "伤害比例",
-            formula: `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
+            formula: event.lockedByCinemaLevel > 0
+                ? `该招式需 ${event.lockedByCinemaLevel} 影及以上解锁，当前影画未触发`
+                : event.skillSource?.requiresStun && !event.stunned
+                    ? "目标未失衡，本次攻击未触发"
+                    : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
             value: event.damageScale,
             displayValue: formatDamagePercent(event.damageScale),
         })
@@ -5626,6 +5753,7 @@ function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel
         kind: event.kind,
         settlementType: event.settlementType ?? null,
         label: event.skillSource?.label ?? event.label ?? "直伤",
+        ...(event.lockedByCinemaLevel > 0 ? { lockedByCinemaLevel: event.lockedByCinemaLevel } : {}),
         finalDamage,
         singleDamage,
         damageVariants,
@@ -5764,6 +5892,7 @@ function calculateSharpDamageEventCore({ event, panel, outOfCombatPanel = panel,
         kind: "sharp",
         settlementType: event.settlementType ?? null,
         label: event.skillSource?.label ?? event.label ?? "锐化伤害",
+        ...(event.lockedByCinemaLevel > 0 ? { lockedByCinemaLevel: event.lockedByCinemaLevel } : {}),
         finalDamage,
         singleDamage: selectedResult.singleDamage,
         damageVariants,
@@ -6005,6 +6134,9 @@ function generatedWhiteBoxRowVaries(componentResults = [], rowKey) {
     const componentRows = componentResults
         .map(component => (component.whiteBoxRows ?? []).find(row => whiteBoxRowIdentity(row) === rowKey))
         .filter(Boolean)
+    if (componentRows.length > 0 && componentRows.length < componentResults.length) {
+        return true
+    }
     return componentRows.length > 1
         && generatedUniformComponentValue(componentRows, "value", null) === null
 }
@@ -6037,7 +6169,7 @@ function generatedDirectDamageWhiteBoxRows(parentRows = [], componentResults = [
         const componentLinesForRow = componentResults.map((component, index) => {
             const componentRow = (component.whiteBoxRows ?? []).find(item => whiteBoxRowIdentity(item) === rowKey)
             if (!componentRow) {
-                return `${index + 1}. ${component.label ?? "分段"}`
+                return `${index + 1}. ${component.label ?? "分段"}: 1.0000（无额外加成）`
             }
             const lines = Array.isArray(componentRow.formulaLines)
                 ? componentRow.formulaLines
@@ -6194,7 +6326,7 @@ function calculateDirectDamageEvent({ event, panel, outOfCombatPanel = panel, ra
     })
 }
 
-function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
+function calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
     const hp = Number(panel.hp ?? 0)
     const atk = Number(panel.atk ?? 0)
     const sheerForceFlat = isRuptureAgent(agent) ? Number(panel.sheerForceFlat ?? 0) : 0
@@ -6256,6 +6388,7 @@ function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = pan
         kind: event.kind,
         settlementType: event.settlementType ?? null,
         label: event.skillSource?.label ?? event.label ?? "贯穿伤害",
+        ...(event.lockedByCinemaLevel > 0 ? { lockedByCinemaLevel: event.lockedByCinemaLevel } : {}),
         finalDamage,
         singleDamage,
         damageVariants,
@@ -6337,6 +6470,117 @@ function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = pan
             })
             : [],
     }
+}
+
+function aggregateGeneratedSheerDamageEvent({ event, parentResult, componentResults, target, includeWhiteBox }) {
+    const damageVariants = Object.fromEntries(
+        ["expected", "crit", "nonCrit"].map(mode => [
+            mode,
+            generatedDirectDamageVariant(componentResults, mode, event.count),
+        ]),
+    )
+    const selectedVariant = damageVariants[event.critMode] ?? damageVariants.expected
+    const componentBreakdowns = componentResults.map(component => component.targetBreakdown)
+    const componentMultipliers = componentResults.map(component => component.multipliers)
+    const componentSnapshots = componentResults.map(component => component.panelSnapshot)
+    const aggregateMultipliers = {
+        ...generatedSegmentedNumericFields(
+            parentResult.multipliers,
+            componentMultipliers,
+            new Set(["skill", "baseSkill", "skillMultiplierBonus", "crit", "segmented", "componentMultipliers"]),
+        ),
+        baseSkill: generatedSummedComponentValue(componentMultipliers, "baseSkill", parentResult.multipliers.baseSkill),
+        skillMultiplierBonus: generatedSummedComponentValue(
+            componentMultipliers,
+            "skillMultiplierBonus",
+            parentResult.multipliers.skillMultiplierBonus,
+        ),
+        skill: generatedSummedComponentValue(componentMultipliers, "skill", parentResult.multipliers.skill),
+        crit: selectedVariant.critMultiplier,
+        segmented: true,
+        componentMultipliers,
+    }
+    const aggregatePanelSnapshot = {
+        ...generatedSegmentedNumericFields(
+            parentResult.panelSnapshot,
+            componentSnapshots,
+            new Set(["segmented", "componentSnapshots"]),
+        ),
+        segmented: true,
+        componentSnapshots,
+    }
+    const aggregateTargetBreakdown = {
+        ...generatedSegmentedNumericFields(
+            parentResult.targetBreakdown,
+            componentBreakdowns,
+            new Set(["segmented", "componentBreakdowns"]),
+        ),
+        segmented: true,
+        componentBreakdowns,
+    }
+    const aggregateInput = {
+        ...parentResult.input,
+        ...event,
+        target,
+    }
+    return {
+        ...parentResult,
+        id: event.id,
+        kind: event.kind,
+        settlementType: event.settlementType ?? null,
+        label: event.skillSource?.label ?? event.label ?? parentResult.label,
+        finalDamage: selectedVariant.finalDamage,
+        singleDamage: selectedVariant.singleDamage,
+        damageVariants,
+        count: event.count,
+        input: aggregateInput,
+        panelSnapshot: aggregatePanelSnapshot,
+        multipliers: aggregateMultipliers,
+        targetBreakdown: aggregateTargetBreakdown,
+        components: componentResults,
+        whiteBoxRows: includeWhiteBox
+            ? generatedDirectDamageWhiteBoxRows(parentResult.whiteBoxRows, componentResults, selectedVariant.finalDamage)
+            : [],
+    }
+}
+
+function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
+    const componentEvents = generatedSheerDamageComponentEvents(event)
+    if (componentEvents.length < 2) {
+        return calculateSheerDamageEventCore({ event, agent, panel, outOfCombatPanel, rawOutOfCombatPanel, bonusTotals, target, includeWhiteBox })
+    }
+
+    const componentResults = componentEvents.map(componentEvent =>
+        calculateSheerDamageEventCore({
+            event: componentEvent,
+            agent,
+            panel,
+            outOfCombatPanel,
+            rawOutOfCombatPanel,
+            bonusTotals,
+            target,
+            includeWhiteBox,
+        }))
+    const parentResult = calculateSheerDamageEventCore({
+        event: {
+            ...event,
+            generatedSkillComponents: [],
+        },
+        agent,
+        panel,
+        outOfCombatPanel,
+        rawOutOfCombatPanel,
+        bonusTotals,
+        target,
+        includeWhiteBox,
+    })
+    return aggregateGeneratedSheerDamageEvent({
+        event,
+        parentResult,
+        componentResults,
+        target,
+        includeWhiteBox,
+    })
 }
 
 function releaseOnlyBonusTotals(bonusTotals = {}) {
@@ -7431,7 +7675,7 @@ function calculateAnomalyDamageFinalValue(event, panel, bonusTotals, target, age
     return calculateAnomalyDamageFinalValueCore(event, panel, bonusTotals, target, agentLevel, outOfCombatPanel)
 }
 
-function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent = {}) {
+function calculateSheerDamageFinalValueCore(event, panel, bonusTotals, target, agent = {}) {
     const eventTotals = eventTargetTotalsForElement(bonusTotals, event)
     const elementDmgKey = `${event.damageElement}Dmg`
     const elementSheerDmgKey = SHEER_DMG_KEY_BY_ELEMENT[event.damageElement]
@@ -7458,6 +7702,18 @@ function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent
         * targetActiveStunMultiplier(target, event.stunned, eventTotals)
         * event.damageScale
         * Number(event.count ?? 1)
+}
+
+function calculateSheerDamageFinalValue(event, panel, bonusTotals, target, agent = {}) {
+    const componentEvents = generatedSheerDamageComponentEvents(event)
+    if (componentEvents.length < 2) {
+        return calculateSheerDamageFinalValueCore(event, panel, bonusTotals, target, agent)
+    }
+
+    return componentEvents.reduce(
+        (total, componentEvent) => total + calculateSheerDamageFinalValueCore(componentEvent, panel, bonusTotals, target, agent),
+        0,
+    )
 }
 
 function calculateDirectDamageFinalValue(event, panel, bonusTotals, target) {
@@ -7559,9 +7815,11 @@ function compileDamageScoreTarget(damageRequest = {}, agent = {}) {
         events: (damageRequest.events ?? [])
             .flatMap(event => event.kind === "sharp"
                 ? generatedSharpDamageComponentEvents(event)
-                : event.kind === "anomaly" && event.settlementType === "attribute"
-                    ? buildupContributorAnomalyEvents(event)
-                    : generatedDirectDamageComponentEvents(event))
+                : event.kind === "sheer"
+                    ? generatedSheerDamageComponentEvents(event)
+                    : event.kind === "anomaly" && event.settlementType === "attribute"
+                        ? buildupContributorAnomalyEvents(event)
+                        : generatedDirectDamageComponentEvents(event))
             .map(event => compileDamageScoreEvent(event)),
     }
 }
@@ -9641,7 +9899,7 @@ export function calculateOutOfCombatPanel(catalog, input) {
     return calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLevel: input.coreSkillLevel })
 }
 
-export function createInCombatPanelCalculator(catalog, input) {
+export function createInCombatPanelCalculator(catalog, input, calculatorOptions = {}) {
     const agent = catalog.agentsMap?.get(input.agentId) ?? catalog.agents.find(item => item.id === input.agentId)
     if (!agent) {
         throw new Error(`Unknown agent: ${input.agentId}`)
@@ -9664,7 +9922,7 @@ export function createInCombatPanelCalculator(catalog, input) {
         : []
     const manualStats = Array.isArray(combatInput.manualStats) ? combatInput.manualStats : []
     const manualEffects = Array.isArray(combatInput.manualEffects) ? combatInput.manualEffects : []
-    const runtimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
+    const rawRuntimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
     const wEngineTeamModificationLevels = wEngineTeamModificationLevelMap(catalog, combatInput)
     const outOfCombatCalculator = createPreparedOutOfCombatPanelCalculator({
         agent,
@@ -9674,7 +9932,9 @@ export function createInCombatPanelCalculator(catalog, input) {
     })
     const activeCatalogBuffs = (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id))
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
-    const activeAgentBuffs = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
+    const activeAgentBuffs = allAgentBuffEntries
         .filter(entry => activeBuffIds.has(entry.id))
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
@@ -9684,6 +9944,9 @@ export function createInCombatPanelCalculator(catalog, input) {
         .map(sourceWEngine => materializedTeamWEngineEntry(sourceWEngine, wEngineTeamModificationLevels))
         .filter(entry => activeBuffIds.has(entry.key) && !appliedCurrentWEngineKeys.has(entry.key))
     const activeDriveDisc4pcIds = [...activeBuffIds].filter(activeId => String(activeId).startsWith("driveDisc4pc:"))
+    const initialSetCounts = calculatorOptions?.initialSetCounts instanceof Map
+        ? calculatorOptions.initialSetCounts
+        : new Map()
     const initialSkillBuffModifiers = collectActiveBuffModifiers({
         activeCatalogBuffs,
         activeAgentBuffs,
@@ -9692,7 +9955,7 @@ export function createInCombatPanelCalculator(catalog, input) {
         activeDriveDisc4pcIds,
         teammateDriveDiscSetIds,
         driveDiscSets,
-        setCounts: new Map(),
+        setCounts: initialSetCounts,
         currentWEngineRequirement,
         agent,
     })
@@ -11922,16 +12185,294 @@ export function createInCombatPanelCalculator(catalog, input) {
         }
     }
 
+    function calculateFromPreparedSummary(outOfCombat, setCounts = new Map(), { driveDiscs = [], round = true } = {}) {
+        const bonusTotals = createCombatBonusTotals()
+        const activeEffects = []
+        const ignoredEffects = []
+        const exclusiveGroups = new Set()
+
+        const activeBuffModifiers = collectActiveBuffModifiers({
+            activeCatalogBuffs,
+            activeAgentBuffs,
+            activeCurrentWEngineEntries,
+            activeTeamWEngineEntries,
+            activeDriveDisc4pcIds,
+            teammateDriveDiscSetIds,
+            driveDiscSets,
+            setCounts,
+            currentWEngineRequirement,
+            agent,
+        })
+
+        for (const buff of activeCatalogBuffs) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: buff,
+                key: buff.id,
+                name: buff.name,
+                sourceType: buff.sourceType ?? "manual",
+                conditionLabel: buff.conditionLabel,
+                outOfCombat,
+                runtimeInput: combatBuffRuntimeInput(buff, runtimeInputs),
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const entry of activeAgentBuffs) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.buff,
+                key: entry.id,
+                name: entry.name,
+                sourceType: "self",
+                conditionLabel: entry.conditionLabel,
+                outOfCombat,
+                runtimeInput: runtimeInputs[entry.id],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const entry of activeCurrentWEngineEntries) {
+            if (entry.requiresCurrentWearer && currentWEngineRequirement && currentWEngineRequirement !== agent.specialty) {
+                ignoredEffects.push({
+                    key: entry.key,
+                    sourceType: entry.sourceType,
+                    reason: "specialtyMismatch",
+                })
+                continue
+            }
+
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.effect,
+                key: entry.key,
+                name: entry.effect.name ?? entry.name,
+                sourceType: entry.sourceType,
+                conditionLabel: entry.conditionLabel,
+                outOfCombat,
+                runtimeInput: runtimeInputs[entry.key],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const entry of activeTeamWEngineEntries) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.teamBuff,
+                key: entry.key,
+                name: entry.teamBuff?.name ?? wEngineEffectData(entry.sourceWEngine)?.name ?? entry.sourceWEngine.name,
+                sourceType: "wEngineTeam",
+                conditionLabel: entry.teamBuff?.condition,
+                outOfCombat,
+                runtimeInput: runtimeInputs[entry.key],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const [setId, set] of driveDiscSets) {
+            if ((setCounts.get(setId) ?? 0) < 2) continue
+            const effect = driveDiscTwoPieceCombatBuff(set)
+            if (!effect) continue
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect,
+                key: driveDisc2pcKey(setId),
+                name: set.name,
+                sourceType: "driveDisc2pc",
+                outOfCombat,
+                runtimeInput: runtimeInputs[driveDisc2pcKey(setId)],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const activeId of activeDriveDisc4pcIds) {
+            const rawKey = String(activeId).slice("driveDisc4pc:".length)
+            const [setId, part = "self"] = rawKey.split(".")
+            const set = driveDiscSets.get(setId)
+            const count = setCounts.get(setId) ?? 0
+            const effect = part === "team"
+                ? driveDiscFourPieceTeamBuff(set)
+                : driveDiscFourPieceSelfBuff(set)
+            const sourceType = part === "team" ? "driveDisc4pcTeam" : "driveDisc4pc"
+
+            if (!set) {
+                ignoredEffects.push({
+                    key: activeId,
+                    sourceType,
+                    reason: "missingSet",
+                })
+                continue
+            }
+
+            if (count < 4) {
+                ignoredEffects.push({
+                    key: activeId,
+                    sourceType,
+                    reason: "notEquipped4pc",
+                })
+                continue
+            }
+
+            if (!driveDiscWearerRequirementMatches(effect, agent)) {
+                ignoredEffects.push({
+                    key: activeId,
+                    sourceType,
+                    reason: "specialtyMismatch",
+                })
+                continue
+            }
+
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect,
+                key: activeId,
+                name: set.name,
+                sourceType,
+                conditionLabel: effect?.condition,
+                outOfCombat,
+                runtimeInput: runtimeInputs[activeId],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+                exclusiveGroups,
+            })
+        }
+
+        teammateDriveDiscSetIds.forEach((setId, index) => {
+            if (!setId) {
+                return
+            }
+
+            const key = `teammateDriveDisc4pc:${index + 1}:${setId}`
+            const set = driveDiscSets.get(setId)
+            if (!set) {
+                ignoredEffects.push({
+                    key,
+                    sourceType: "driveDisc4pcTeam",
+                    reason: "missingSet",
+                })
+                return
+            }
+
+            const teamBuff = driveDiscFourPieceTeamBuff(set)
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: teamBuff,
+                key,
+                name: set.name,
+                sourceType: "driveDisc4pcTeam",
+                conditionLabel: teamBuff?.condition,
+                outOfCombat,
+                runtimeInput: runtimeInputs[key] ?? runtimeInputs[`teammateDriveDisc4pc:${setId}`],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+                exclusiveGroups,
+            })
+        })
+
+        for (const entry of activeManualEntries) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.effect,
+                key: entry.key,
+                name: entry.name,
+                sourceType: "manual",
+                conditionLabel: null,
+                outOfCombat,
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+        for (const entry of activeManualEffectEntries) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.effect,
+                key: entry.key,
+                name: entry.name,
+                sourceType: "manual",
+                conditionLabel: null,
+                outOfCombat,
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        const inCombatPanel = applyDynamicCombatFormulas(agent, outOfCombat, bonusTotals)
+        const effectiveBonusTotals = inCombatPanel.bonusTotals ?? bonusTotals
+        const flatFromPct = combatFlatFromPct(effectiveBonusTotals, outOfCombat)
+        const damage = calculateDamageWhiteBox({
+            catalog,
+            agent,
+            panel: inCombatPanel.panel,
+            outOfCombatPanel: outOfCombat.panel,
+            selectedDmgBonus: inCombatPanel.selectedDmgBonus,
+            bonusTotals: effectiveBonusTotals,
+            input: input.damage,
+            skillOptions: {
+                coreSkillLevel: input.coreSkillLevel,
+                cinemaLevel: input.cinemaLevel,
+                potentialLevel,
+                outOfCombatBaseAtk: outOfCombat.base?.atk,
+                buffModifiers: activeBuffModifiers,
+                emberActiveCinemaLevels,
+            },
+            whiteBoxContext: { activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
+        })
+
+        const result = {
+            outOfCombat,
+            inCombat: {
+                panel: inCombatPanel.panel,
+                selectedDmgBonus: inCombatPanel.selectedDmgBonus,
+                buffTotals: effectiveBonusTotals,
+                dynamicDmgBonus: inCombatPanel.dynamicDmgBonus,
+                dynamicFormulaResults: inCombatPanel.dynamicFormulaResults,
+                activeEffects,
+                ignoredEffects,
+                breakdown: {
+                    flatFromPct,
+                    ...inCombatAtkBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
+                    ...inCombatDefBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
+                    basis: {
+                        base: outOfCombat.base,
+                        outOfCombatPanel: outOfCombat.panel,
+                    },
+                },
+            },
+            damage,
+        }
+
+        return round === false ? result : roundNumbers(result)
+    }
+
     return {
         compiledScoreOnly: true,
         compileDensePanelScoreTarget,
         optimizerStatMetadata,
         calculate(driveDiscs = [], options = {}) {
             const outOfCombat = outOfCombatCalculator.calculate(driveDiscs, { round: false })
-            const bonusTotals = createCombatBonusTotals()
-            const activeEffects = []
-            const ignoredEffects = []
-            const exclusiveGroups = new Set()
             const setCounts = new Map()
             for (const disc of driveDiscs) {
                 if (!disc.setId) {
@@ -11940,281 +12481,22 @@ export function createInCombatPanelCalculator(catalog, input) {
 
                 setCounts.set(disc.setId, (setCounts.get(disc.setId) ?? 0) + 1)
             }
-
-            const activeBuffModifiers = collectActiveBuffModifiers({
-                activeCatalogBuffs,
-                activeAgentBuffs,
-                activeCurrentWEngineEntries,
-                activeTeamWEngineEntries,
-                activeDriveDisc4pcIds,
-                teammateDriveDiscSetIds,
-                driveDiscSets,
+            return calculateFromPreparedSummary(outOfCombat, setCounts, {
+                driveDiscs,
+                round: options.round !== false,
+            })
+        },
+        calculateFromPreparedPanel(outOfCombat, setCounts = new Map(), options = {}) {
+            return calculateFromPreparedSummary(outOfCombat, setCounts, {
+                driveDiscs: [],
+                round: options.round !== false,
+            })
+        },
+        scoreFromPreparedPanel(outOfCombat, setCounts = new Map(), options = {}) {
+            return scoreOnlyFromPreparedSummary(outOfCombat, {
                 setCounts,
-                currentWEngineRequirement,
-                agent,
+                useCompiledDamage: options.useCompiledDamage !== false,
             })
-
-            for (const buff of activeCatalogBuffs) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: buff,
-                    key: buff.id,
-                    name: buff.name,
-                    sourceType: buff.sourceType ?? "manual",
-                    conditionLabel: buff.conditionLabel,
-                    outOfCombat,
-                    runtimeInput: combatBuffRuntimeInput(buff, runtimeInputs),
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const entry of activeAgentBuffs) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.buff,
-                    key: entry.id,
-                    name: entry.name,
-                    sourceType: "self",
-                    conditionLabel: entry.conditionLabel,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[entry.id],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const entry of activeCurrentWEngineEntries) {
-                if (entry.requiresCurrentWearer && currentWEngineRequirement && currentWEngineRequirement !== agent.specialty) {
-                    ignoredEffects.push({
-                        key: entry.key,
-                        sourceType: entry.sourceType,
-                        reason: "specialtyMismatch",
-                    })
-                    continue
-                }
-
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.effect,
-                    key: entry.key,
-                    name: entry.effect.name ?? entry.name,
-                    sourceType: entry.sourceType,
-                    conditionLabel: entry.conditionLabel,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[entry.key],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const entry of activeTeamWEngineEntries) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.teamBuff,
-                    key: entry.key,
-                    name: entry.teamBuff?.name ?? wEngineEffectData(entry.sourceWEngine)?.name ?? entry.sourceWEngine.name,
-                    sourceType: "wEngineTeam",
-                    conditionLabel: entry.teamBuff?.condition,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[entry.key],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const [setId, set] of driveDiscSets) {
-                if ((setCounts.get(setId) ?? 0) < 2) continue
-                const effect = driveDiscTwoPieceCombatBuff(set)
-                if (!effect) continue
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect,
-                    key: driveDisc2pcKey(setId),
-                    name: set.name,
-                    sourceType: "driveDisc2pc",
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[driveDisc2pcKey(setId)],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const activeId of activeDriveDisc4pcIds) {
-                const rawKey = String(activeId).slice("driveDisc4pc:".length)
-                const [setId, part = "self"] = rawKey.split(".")
-                const set = driveDiscSets.get(setId)
-                const count = setCounts.get(setId) ?? 0
-                const effect = part === "team"
-                    ? driveDiscFourPieceTeamBuff(set)
-                    : driveDiscFourPieceSelfBuff(set)
-                const sourceType = part === "team" ? "driveDisc4pcTeam" : "driveDisc4pc"
-
-                if (!set) {
-                    ignoredEffects.push({
-                        key: activeId,
-                        sourceType,
-                        reason: "missingSet",
-                    })
-                    continue
-                }
-
-                if (count < 4) {
-                    ignoredEffects.push({
-                        key: activeId,
-                        sourceType,
-                        reason: "notEquipped4pc",
-                    })
-                    continue
-                }
-
-                if (!driveDiscWearerRequirementMatches(effect, agent)) {
-                    ignoredEffects.push({
-                        key: activeId,
-                        sourceType,
-                        reason: "specialtyMismatch",
-                    })
-                    continue
-                }
-
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect,
-                    key: activeId,
-                    name: set.name,
-                    sourceType,
-                    conditionLabel: effect?.condition,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[activeId],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                    exclusiveGroups,
-                })
-            }
-
-            teammateDriveDiscSetIds.forEach((setId, index) => {
-                if (!setId) {
-                    return
-                }
-
-                const key = `teammateDriveDisc4pc:${index + 1}:${setId}`
-                const set = driveDiscSets.get(setId)
-                if (!set) {
-                    ignoredEffects.push({
-                        key,
-                        sourceType: "driveDisc4pcTeam",
-                        reason: "missingSet",
-                    })
-                    return
-                }
-
-                const teamBuff = driveDiscFourPieceTeamBuff(set)
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: teamBuff,
-                    key,
-                    name: set.name,
-                    sourceType: "driveDisc4pcTeam",
-                    conditionLabel: teamBuff?.condition,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[key] ?? runtimeInputs[`teammateDriveDisc4pc:${setId}`],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                    exclusiveGroups,
-                })
-            })
-
-            for (const entry of activeManualEntries) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.effect,
-                    key: entry.key,
-                    name: entry.name,
-                    sourceType: "manual",
-                    conditionLabel: null,
-                    outOfCombat,
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-            for (const entry of activeManualEffectEntries) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.effect,
-                    key: entry.key,
-                    name: entry.name,
-                    sourceType: "manual",
-                    conditionLabel: null,
-                    outOfCombat,
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            const inCombatPanel = applyDynamicCombatFormulas(agent, outOfCombat, bonusTotals)
-            const effectiveBonusTotals = inCombatPanel.bonusTotals ?? bonusTotals
-            const flatFromPct = combatFlatFromPct(effectiveBonusTotals, outOfCombat)
-            const damage = calculateDamageWhiteBox({
-                catalog,
-                agent,
-                panel: inCombatPanel.panel,
-                outOfCombatPanel: outOfCombat.panel,
-                selectedDmgBonus: inCombatPanel.selectedDmgBonus,
-                bonusTotals: effectiveBonusTotals,
-                input: input.damage,
-                skillOptions: {
-                    coreSkillLevel: input.coreSkillLevel,
-                    cinemaLevel: input.cinemaLevel,
-                    potentialLevel,
-                    outOfCombatBaseAtk: outOfCombat.base?.atk,
-                    buffModifiers: activeBuffModifiers,
-                    emberActiveCinemaLevels,
-                },
-                whiteBoxContext: { activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
-            })
-
-            const result = {
-                outOfCombat,
-                inCombat: {
-                    panel: inCombatPanel.panel,
-                    selectedDmgBonus: inCombatPanel.selectedDmgBonus,
-                    buffTotals: effectiveBonusTotals,
-                    dynamicDmgBonus: inCombatPanel.dynamicDmgBonus,
-                    dynamicFormulaResults: inCombatPanel.dynamicFormulaResults,
-                    activeEffects,
-                    ignoredEffects,
-                    breakdown: {
-                        flatFromPct,
-                        ...inCombatAtkBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
-                        ...inCombatDefBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
-                        basis: {
-                            base: outOfCombat.base,
-                            outOfCombatPanel: outOfCombat.panel,
-                        },
-                    },
-                },
-                damage,
-            }
-
-            return options.round === false ? result : roundNumbers(result)
         },
         scoreOnlyFromSummary(statTotals = new Map(), setCounts = new Map()) {
             const outOfCombat = outOfCombatCalculator.calculateFromSummary(statTotals, setCounts, { round: false, scoreOnly: true })
@@ -12267,7 +12549,7 @@ export function calculateInCombatPanel(catalog, input) {
         : []
     const manualStats = Array.isArray(combatInput.manualStats) ? combatInput.manualStats : []
     const manualEffects = Array.isArray(combatInput.manualEffects) ? combatInput.manualEffects : []
-    const runtimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
+    const rawRuntimeInputs = normalizeWEngineKeyedRecord(catalog, combatInput.runtimeInputs)
     const wEngineTeamModificationLevels = wEngineTeamModificationLevelMap(catalog, combatInput)
 
     const outOfCombat = calculateOutOfCombatPanel(catalog, input)
@@ -12277,7 +12559,9 @@ export function calculateInCombatPanel(catalog, input) {
     const exclusiveGroups = new Set()
     const activeCatalogBuffs = (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id))
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
-    const activeAgentBuffs = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
+    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
+    const activeAgentBuffs = allAgentBuffEntries
         .filter(entry => activeBuffIds.has(entry.id))
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
@@ -12608,4 +12892,79 @@ export function calculateInCombatPanel(catalog, input) {
         },
         damage,
     })
+}
+
+export function resolvePreparedPanelBaseContext(catalog, input) {
+    const agent = catalog.agentsMap?.get(input.agentId) ?? catalog.agents.find(item => item.id === input.agentId)
+    if (!agent) {
+        throw new Error(`Unknown agent: ${input.agentId}`)
+    }
+
+    const rawWEngine = catalog.wEnginesMap?.get(input.wEngineId) ?? catalog.wEngines.find(item => item.id === input.wEngineId)
+    if (!rawWEngine) {
+        throw new Error(`Unknown W-Engine: ${input.wEngineId}`)
+    }
+    const wEngine = materializeWEngineForModificationLevel(rawWEngine, input.wEngineModificationLevel)
+    const driveDiscSets = catalog.driveDiscSetsMap ?? new Map((catalog.driveDiscSets ?? []).map(item => [item.id, item]))
+    const coreSkill = collectCoreSkillBonuses(agent, input.coreSkillLevel)
+    const base = {
+        hp: Number(agent.level60.hpBase ?? 0) + coreSkill.baseAdditions.hp,
+        atk: Number(agent.level60.atkBase ?? 0) + wEngineBaseValue(wEngine, "atk") + coreSkill.baseAdditions.atk,
+        def: Number(agent.level60.defBase ?? 0) + wEngineBaseValue(wEngine, "def") + coreSkill.baseAdditions.def,
+    }
+    const baseBreakdown = {
+        agent: {
+            hp: Number(agent.level60.hpBase ?? 0),
+            atk: Number(agent.level60.atkBase ?? 0),
+            def: Number(agent.level60.defBase ?? 0),
+        },
+        wEngine: {
+            hp: 0,
+            atk: wEngineBaseValue(wEngine, "atk"),
+            def: wEngineBaseValue(wEngine, "def"),
+        },
+        coreSkill: coreSkill.baseAdditions,
+        total: base,
+    }
+    const basePanelStats = {
+        critRate: toBaseCalcValue("critRate", agent.level60.critRate ?? 0),
+        critDmg: toBaseCalcValue("critDmg", agent.level60.critDmg ?? 0),
+        lacerationDmg: baseLacerationDmgForAgent(agent),
+        impact: Number(agent.level60.impact ?? 0),
+        anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
+        anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
+        energyRegen: toBaseCalcValue("energyRegen", agent.level60.energyRegen ?? 100),
+        penFlat: Number(agent.level60.penFlat ?? 0),
+        penRatio: toBaseCalcValue("penRatio", agent.level60.penRatio ?? 0),
+        dmgBonus: toBaseCalcValue("dmgBonus", agent.level60.dmgBonus ?? 0),
+    }
+
+    return {
+        agent,
+        wEngine,
+        coreSkill,
+        driveDiscSets,
+        base,
+        baseBreakdown,
+        basePanelStats,
+        selectedAttributeBonusKey: resolveAttributeBonusKey(agent),
+        damageElements: [...DAMAGE_ELEMENTS],
+        resIgnoreKeys: [...RES_IGNORE_KEYS],
+        isRupture: isRuptureAgent(agent),
+        helpers: {
+            createPanel,
+            createBonusTotals,
+            applyOutOfCombatPanelSheerForce,
+            resolveOutOfCombatEffectStats,
+            toCalcValue,
+            simplePanelScore,
+            roundNumbers,
+            outOfCombatHpBreakdown,
+            outOfCombatAtkBreakdown,
+            outOfCombatDefBreakdown,
+            driveDiscFourPieceSelfBuff,
+            driveDiscFourPieceTeamBuff,
+            driveDiscTwoPieceCombatBuff,
+        },
+    }
 }

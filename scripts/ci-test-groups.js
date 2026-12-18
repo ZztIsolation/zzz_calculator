@@ -29,6 +29,7 @@ export const CI_TEST_GROUPS = Object.freeze({
     calculation: [
         "test:formula",
         "test:damage-whitebox",
+        "test:custom-panel",
         "test:shared-combat",
         "test:w-engine-modification",
         "test:attack-w-engines",
@@ -44,6 +45,8 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:yidhari-damage",
         "test:banyue-damage",
         "test:yixuan-damage",
+        "test:seed-damage",
+        "test:zhu-yuan-damage",
         "test:turbulence-damage",
         "test:sharp-damage",
         "test:sunbringer",
@@ -62,6 +65,7 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:sigrid-damage",
         "test:severian-damage",
         "test:pr81-characters",
+        "test:harumasa-damage",
     ],
     optimizer: [
         "test:compiled-score",

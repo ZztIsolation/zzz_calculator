@@ -3048,4 +3048,51 @@ describe("方案 X+ 自定义循环交互与约束", () => {
       removeSpy.mockRestore()
     }
   })
+
+  it("warns on cinema-locked custom rotation moves at C0 and clears warning at C6", async () => {
+    const zhuYuan = (agentsData as any).agents.find((agent: any) => agent.id === "zhu_yuan")
+    const zhuYuanSkills = (agentSkillsData as any).agentSkills.find((skill: any) => skill.id === "zhu_yuan")
+    const wrapper = mountModal({
+      agent: zhuYuan,
+      skillCatalog: zhuYuanSkills,
+      cinemaLevel: 0,
+      damageConfig: {
+        mode: "custom",
+        selectedEventId: "zy-c6-event",
+        events: [{
+          id: "zy-c6-event",
+          kind: "direct",
+          damageElement: "ether",
+          skillMultiplier: 880,
+          skillRef: {
+            agentSkillId: "zhu_yuan",
+            categoryId: "cinema",
+            moveId: "cinema_6_ether_afterglow_buckshot",
+            rowId: "four_buckshots",
+            level: 1,
+          },
+          critMode: "expected",
+          count: 1,
+          stunned: true,
+        }],
+      },
+    })
+    await openModal(wrapper)
+
+    const warnDot = document.body.querySelector(".calc-row-warn-dot") as HTMLElement
+    expect(warnDot).toBeTruthy()
+    expect(warnDot.getAttribute("title")).toContain("该招式需 6 影及以上解锁，当前影画不计伤害")
+
+    await openCustomEventEditor(0)
+    const editPane = document.body.querySelector('[data-testid="custom-edit-pane"]') as HTMLElement
+    expect(editPane.textContent).toContain("该招式需 6 影及以上解锁，当前影画不计伤害")
+    expect(editPane.querySelector('[data-testid="skill-pick-cinema-cinema_6_ether_afterglow_buckshot-four_buckshots"]')).toBeNull()
+
+    await wrapper.setProps({ cinemaLevel: 6 })
+    await nextTick()
+    expect(document.body.querySelector(".calc-row-warn-dot")).toBeNull()
+    expect(editPane.textContent).not.toContain("该招式需 6 影及以上解锁")
+    expect(editPane.querySelector('[data-testid="skill-pick-cinema-cinema_6_ether_afterglow_buckshot-four_buckshots"]')).toBeTruthy()
+    wrapper.unmount()
+  })
 })

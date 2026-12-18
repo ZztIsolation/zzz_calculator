@@ -36,6 +36,10 @@
 | `ellen-nanoka-3.3.4+19304006.json` | 艾莲 | Nanoka 角色 1191 | `3.3.4+19304006` | 2026-10-10 | 无 | [ellen_joe](../characters/ellen_joe.md) |
 | `evelyn-nanoka-3.3.12+19520738.json` | 伊芙琳 | Nanoka 角色 1321 | `3.3.12+19520738` | 2026-10-14 | `source` 字段 | [evelyn_chevalier](../characters/evelyn_chevalier.md) |
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-nanoka-3.4.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-official-1793886315.json` | 浅羽悠真 | 官方百科词条 997 | 修订 `1793886315` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-weapon-nanoka-3.4.json` | 残心青囊 | Nanoka 音擎 14120 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
+| `harumasa-official-weapon-1795607186.json` | 残心青囊 | 官方百科词条 991 | 修订 `1795607186` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `nangongyu-nanoka-3.3.4+19304006.json` | 南宫羽 | Nanoka 角色 1511 | `3.3.4+19304006` | 2026-10-10 | 无 | [nangongyu](../characters/nangongyu.md) |
 | `nekomata-nanoka-3.3.12+19520738.json` | 猫又 | Nanoka 角色 1021 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [nekomata](../characters/nekomata.md) |
 | `nekomata-official-1785926798.json` | 猫又 | 官方百科词条 378 | 修订 `1785926798` | 2026-12-13 | 无（原始响应） | [nekomata](../characters/nekomata.md) |
@@ -58,11 +62,19 @@
 | `starry-melody-nanoka-3.4.json` | 星韵流彩 | Nanoka 音擎 14166 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `yanagi-official-1793886390.json` | 月城柳 | 官方百科词条 916 | 修订 `1793886390` | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `yanagi-nanoka-3.4.json` | 月城柳 | Nanoka 角色 1221 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
+| `seed-official-1793886074.json` | 「席德」 | 官方百科词条 1499 | 修订 `1793886074` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
+| `seed-official-weapon-1795614223.json` | 机巧心种（「席德」专武） | 官方百科词条 1553 | 修订 `1795614223` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
+| `seed-nanoka-3.4.json` | 「席德」 | Nanoka 角色 1461 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
+| `cordis-germina-nanoka-3.4.json` | 机巧心种 | Nanoka 音擎 14146 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
 | `yidhari-nanoka-3.4.json` | 伊德海莉 | Nanoka 角色 1051 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
 | `yidhari-official-1792244616.json` | 伊德海莉 | 官方百科词条 1538 | 修订 `1792244616` | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
 | `yidhari-official-weapon-1795614745.json` | 海妖摇篮（伊德海莉专武） | 官方百科词条 1664 | 修订 `1795614745` | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
 | `yixuan-nanoka-3.4.json` | 仪玄 | Nanoka 角色 1371 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [yixuan](../characters/yixuan.md) |
 | `yixuan-official-1793886112.json` | 仪玄 | 官方百科词条 1299 | 修订 `1793886112` | 2026-12-17 | 无（原始响应） | [yixuan](../characters/yixuan.md) |
 | `yixuan-official-weapon-1795614266.json` | 青溟笼舍（仪玄专武） | 官方百科词条 1342 | 修订 `1795614266` | 2026-12-17 | 无（原始响应） | [yixuan](../characters/yixuan.md) |
+| `zhu-yuan-official-1792245766.json` | 朱鸢 | 官方百科词条 634 | 修订 `1792245766` | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
+| `zhu-yuan-official-weapon-1795580038.json` | 防暴者Ⅵ型（朱鸢专武） | 官方百科词条 211 | 修订 `1795580038` | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
+| `zhu-yuan-nanoka-3.4.json` | 朱鸢 | Nanoka 角色 1241 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
+| `riot-suppressor-mark-vi-nanoka-3.4.json` | 防暴者Ⅵ型 | Nanoka 音擎 14124 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。

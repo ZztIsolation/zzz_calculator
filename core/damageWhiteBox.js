@@ -395,7 +395,8 @@ function whiteBoxSourceName(source = {}, context = {}, localizedName) {
 
 function whiteBoxSourceContext(activeEffects = [], context = {}, localizedName) {
     const sourceByKey = new Map()
-    for (const source of [...(context.outOfCombat?.appliedEffects ?? []), ...(activeEffects ?? [])]) {
+    const outEffects = context.outOfCombat?.isCustomPanel ? [] : (context.outOfCombat?.appliedEffects ?? [])
+    for (const source of [...outEffects, ...(activeEffects ?? [])]) {
         if (source?.key) {
             sourceByKey.set(String(source.key), {
                 ...source,
@@ -720,6 +721,7 @@ function mergeWhiteBoxSources(rawSources = [], context = {}, localizedName) {
             String(source.coverage ?? 1),
             String(source.stacks ?? ""),
             String(source.buffModifierFactor ?? ""),
+        String(source.buffModifierAddition ?? ""),
         ].join("|")
         let bucket = sameSourceBuckets.get(mergeKey)
         if (!bucket) {
@@ -943,8 +945,11 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
     const addSource = (source, item, value, key, kind = "buff", extra = {}) => {
         const numeric = Number(value)
         if (!Number.isFinite(numeric) || (numeric === 0 && kind !== "input")) return
-        const sourceKey = String(source?.key ?? item?.sourceKey ?? item?.id ?? key ?? "source")
-        const baseId = `${sourceKey}:${item?.id ?? key ?? kind}:${key}`
+        const resolvedStat = key === "enemyDefReduction" && item?.displayStat === "enemyDefIgnore"
+            ? "enemyDefIgnore"
+            : key
+        const sourceKey = String(source?.key ?? item?.sourceKey ?? item?.id ?? resolvedStat ?? "source")
+        const baseId = `${sourceKey}:${item?.id ?? resolvedStat ?? kind}:${resolvedStat}`
         const id = extra.uniqueSuffix ? `${baseId}#${extra.uniqueSuffix}` : baseId
         if (seen.has(id)) return
         seen.add(id)
@@ -952,7 +957,7 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             ? { ...item, sourceName: item?.sourceName ?? source?.name }
             : item
         const sourceLabel = kind === "panel"
-            ? `${helpers.localizedName(source?.name, "面板来源")}｜${FALLBACK_LABELS[key] ?? WHITE_BOX_PANEL_STAT_LABELS[key] ?? key}`
+            ? `${helpers.localizedName(source?.name, "面板来源")}｜${FALLBACK_LABELS[resolvedStat] ?? WHITE_BOX_PANEL_STAT_LABELS[resolvedStat] ?? resolvedStat}`
             : whiteBoxSourceLabel(sourceKey, itemWithSourceName, sourceByKey, helpers.localizedName)
         const cat = source?.category && source?.categoryLabel
             ? { category: source.category, categoryLabel: source.categoryLabel, order: source.order ?? 60 }
@@ -966,14 +971,15 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             sourceType: source?.sourceType ?? item?.sourceType ?? kind,
             category: cat.category,
             categoryLabel: cat.categoryLabel,
-            stat: key,
+            stat: resolvedStat,
             value: numeric,
-            displayValue: item?.displayValue ?? whiteBoxSourceDisplayValue(numeric, key),
-            statLabel: FALLBACK_LABELS[key] ?? WHITE_BOX_INPUT_STAT_LABELS[key] ?? WHITE_BOX_PANEL_STAT_LABELS[key] ?? key,
+            displayValue: item?.displayValue ?? whiteBoxSourceDisplayValue(numeric, resolvedStat),
+            statLabel: FALLBACK_LABELS[resolvedStat] ?? WHITE_BOX_INPUT_STAT_LABELS[resolvedStat] ?? WHITE_BOX_PANEL_STAT_LABELS[resolvedStat] ?? resolvedStat,
             condition: ruleCondition,
             coverage: Number(item?.coverage ?? source?.coverage ?? 1),
             ...(item?.stacks !== undefined ? { stacks: item.stacks } : {}),
             ...(item?.buffModifierFactor !== undefined ? { buffModifierFactor: item.buffModifierFactor } : {}),
+            ...(item?.buffModifierAddition !== undefined ? { buffModifierAddition: item.buffModifierAddition } : {}),
             _sortOrder: cat.order,
             _sortSubOrder: extra.sortSubOrder ?? 0,
             _insertIndex: insertCounter++,
@@ -1003,6 +1009,10 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             }
         }
     }
+    const isCustomPanel = Boolean(sourceContext.outOfCombat?.isCustomPanel)
+    if (isCustomPanel && !sourceContext.modifiersOnly && !isFrozenRelease && rowMeta.key === "basis.danAnomalyProficiency") {
+        panelStats.push("anomalyProficiency")
+    }
     if (sourceContext.modifiersOnly) panelStats.length = 0
     if (rowMeta.key === "target.stun" && !helpers.normalizeEventStunned(event.stunned)
         && !(sourceContext.result?.targetBreakdown?.stunDmgMultiplierBonusCapAlways > 0)) {
@@ -1011,86 +1021,135 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
 
     const collectLocalPanel = !sourceContext.modifiersOnly && !isFrozenRelease
     if (collectLocalPanel) {
-        const panelSources = [
-            ...(sourceContext.outOfCombat?.appliedEffects ?? []),
-            ...(activeEffects ?? []),
-        ]
-        for (const source of panelSources) {
-            const sourceStats = source.resolvedStats ?? source.stats ?? []
-            const ruleOccurrences = new Map()
-            for (const stat of sourceStats) {
-                const contribution = whiteBoxPanelContribution(
-                    stat,
-                    sourceContext,
-                    Array.isArray(source.resolvedStats) || source.scope === "outOfCombat",
-                    helpers,
-                )
-                const contributionStat = contribution?.stat ?? stat?.stat
-                if (!panelStats.includes(contributionStat) && !modifierKinds.has(stat?.stat)) continue
-                const contributionItem = contribution?.displayValue
-                    ? { ...stat, displayValue: contribution.displayValue }
-                    : { ...stat }
-                if (!contributionItem.label && String(source.sourceType ?? "") === "manual") {
-                    contributionItem.label = { zhCN: FALLBACK_LABELS[contributionStat] ?? contributionStat }
-                }
-                const targetKey = panelStats.includes(contributionStat) ? contributionStat : stat.stat
-                const occKey = `${stat?.id ?? targetKey}:${targetKey}`
-                const occ = (ruleOccurrences.get(occKey) ?? 0) + 1
-                ruleOccurrences.set(occKey, occ)
-                addSource(
-                    sourceByKey.get(String(source.key)) ?? source,
-                    contributionItem,
-                    panelStats.includes(contributionStat) ? stat.resolvedValue ?? contribution?.value ?? stat.value : stat.value,
-                    targetKey,
-                    "buff",
-                    {
-                        projected: Boolean(contribution?.projected),
-                        rawStat: contribution?.rawStat ?? "",
-                        rawValue: contribution?.rawValue ?? 0,
-                        uniqueSuffix: occ > 1 ? String(occ) : "",
-                    },
-                )
-            }
-        }
-        for (const contribution of whiteBoxBasePanelSources(sourceContext, panelStats, helpers)) {
-            addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff")
-        }
-        for (const contribution of whiteBoxDriveDiscSources(sourceContext, panelStats, helpers)) {
-            addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff", {
-                sortSubOrder: contribution.sortSubOrder ?? 0,
-            })
-        }
-        const outPanelForRounding = sourceContext.outOfCombatPanel ?? sourceContext.outOfCombat?.panel ?? null
-        const rawOutPanelForRounding = sourceContext.outOfCombat?.rawPanel ?? null
-        if (outPanelForRounding && rawOutPanelForRounding) {
-            for (const [statKey, labelText] of [
-                ["hp", "局外生命值向上取整"],
-                ["atk", "局外攻击力向下取整"],
-            ]) {
-                if (!panelStats.includes(statKey)) continue
-                const rawVal = Number(rawOutPanelForRounding[statKey])
-                const roundedVal = Number(outPanelForRounding[statKey])
-                if (!Number.isFinite(rawVal) || !Number.isFinite(roundedVal)) continue
-                const delta = roundedVal - rawVal
-                if (Math.abs(delta) <= 1e-9) continue
-                const sign = delta >= 0 ? "+" : ""
+        if (isCustomPanel && rowMeta.key === "basis.danOutOfCombatAtk") {
+            const outAtk = Number(sourceContext.outOfCombat?.panel?.atk ?? 0)
+            if (Number.isFinite(outAtk) && Math.abs(outAtk) > 1e-12) {
                 addSource(
                     {
-                        key: `rounding:outOfCombat:${statKey}`,
+                        key: "customPanel:danOutOfCombatAtk",
                         sourceType: "panel",
                         category: "panel",
-                        categoryLabel: "局外取整",
-                        order: 62,
-                        name: { zhCN: labelText },
+                        categoryLabel: "自定义面板",
+                        order: 15,
+                        name: { zhCN: "自定义面板" },
                     },
-                    {
-                        id: `rounding:${statKey}`,
-                        displayValue: `${sign}${formatDamageNumber(delta, 4)}（${formatDamageNumber(rawVal, 4)} → ${formatDamageNumber(roundedVal, 0)}）`,
-                    },
-                    delta,
-                    statKey,
+                    { id: "atk" },
+                    outAtk,
+                    "atk",
                     "buff",
                 )
+            }
+        } else {
+            const panelSources = isCustomPanel
+                ? [...(activeEffects ?? [])]
+                : [
+                    ...(sourceContext.outOfCombat?.appliedEffects ?? []),
+                    ...(activeEffects ?? []),
+                ]
+            for (const source of panelSources) {
+                const sourceStats = source.resolvedStats ?? source.stats ?? []
+                const ruleOccurrences = new Map()
+                for (const stat of sourceStats) {
+                    const contribution = whiteBoxPanelContribution(
+                        stat,
+                        sourceContext,
+                        Array.isArray(source.resolvedStats) || source.scope === "outOfCombat",
+                        helpers,
+                    )
+                    const contributionStat = contribution?.stat ?? stat?.stat
+                    if (!panelStats.includes(contributionStat) && !modifierKinds.has(stat?.stat)) continue
+                    const contributionItem = contribution?.displayValue
+                        ? { ...stat, displayValue: contribution.displayValue }
+                        : { ...stat }
+                    const labelStat = contributionStat === "enemyDefReduction" && stat?.displayStat === "enemyDefIgnore"
+                        ? "enemyDefIgnore"
+                        : contributionStat
+                    if (!contributionItem.label && String(source.sourceType ?? "") === "manual") {
+                        contributionItem.label = { zhCN: FALLBACK_LABELS[labelStat] ?? labelStat }
+                    }
+                    const targetKey = panelStats.includes(contributionStat) ? contributionStat : stat.stat
+                    const occKey = `${stat?.id ?? targetKey}:${targetKey}`
+                    const occ = (ruleOccurrences.get(occKey) ?? 0) + 1
+                    ruleOccurrences.set(occKey, occ)
+                    addSource(
+                        sourceByKey.get(String(source.key)) ?? source,
+                        contributionItem,
+                        panelStats.includes(contributionStat) ? stat.resolvedValue ?? contribution?.value ?? stat.value : stat.value,
+                        targetKey,
+                        "buff",
+                        {
+                            projected: Boolean(contribution?.projected),
+                            rawStat: contribution?.rawStat ?? "",
+                            rawValue: contribution?.rawValue ?? 0,
+                            uniqueSuffix: occ > 1 ? String(occ) : "",
+                        },
+                    )
+                }
+            }
+            if (isCustomPanel) {
+                const outPanelForCustom = sourceContext.outOfCombatPanel ?? sourceContext.outOfCombat?.panel ?? null
+                if (outPanelForCustom) {
+                    for (const stat of panelStats) {
+                        const outVal = Number(outPanelForCustom[stat] ?? 0)
+                        if (!Number.isFinite(outVal) || Math.abs(outVal) <= 1e-12) continue
+                        addSource(
+                            {
+                                key: `customPanel:${stat}`,
+                                sourceType: "panel",
+                                category: "panel",
+                                categoryLabel: "自定义面板",
+                                order: 15,
+                                name: { zhCN: "自定义面板" },
+                            },
+                            { id: stat },
+                            outVal,
+                            stat,
+                            "buff",
+                        )
+                    }
+                }
+            } else {
+                for (const contribution of whiteBoxBasePanelSources(sourceContext, panelStats, helpers)) {
+                    addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff")
+                }
+                for (const contribution of whiteBoxDriveDiscSources(sourceContext, panelStats, helpers)) {
+                    addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff", {
+                        sortSubOrder: contribution.sortSubOrder ?? 0,
+                    })
+                }
+                const outPanelForRounding = sourceContext.outOfCombatPanel ?? sourceContext.outOfCombat?.panel ?? null
+                const rawOutPanelForRounding = sourceContext.outOfCombat?.rawPanel ?? null
+                if (outPanelForRounding && rawOutPanelForRounding) {
+                    for (const [statKey, labelText] of [
+                        ["hp", "局外生命值向上取整"],
+                        ["atk", "局外攻击力向下取整"],
+                    ]) {
+                        if (!panelStats.includes(statKey)) continue
+                        const rawVal = Number(rawOutPanelForRounding[statKey])
+                        const roundedVal = Number(outPanelForRounding[statKey])
+                        if (!Number.isFinite(rawVal) || !Number.isFinite(roundedVal)) continue
+                        const delta = roundedVal - rawVal
+                        if (Math.abs(delta) <= 1e-9) continue
+                        const sign = delta >= 0 ? "+" : ""
+                        addSource(
+                            {
+                                key: `rounding:outOfCombat:${statKey}`,
+                                sourceType: "panel",
+                                category: "panel",
+                                categoryLabel: "局外取整",
+                                order: 62,
+                                name: { zhCN: labelText },
+                            },
+                            {
+                                id: `rounding:${statKey}`,
+                                displayValue: `${sign}${formatDamageNumber(delta, 4)}（${formatDamageNumber(rawVal, 4)} → ${formatDamageNumber(roundedVal, 0)}）`,
+                            },
+                            delta,
+                            statKey,
+                            "buff",
+                        )
+                    }
+                }
             }
         }
     } else if (isFrozenRelease) {

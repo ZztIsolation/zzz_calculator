@@ -5,6 +5,7 @@ export const CORE_SKILL_LEVEL_SCALE = "coreSkill"
 export const CORE_SKILL_LEVELS = ["0", "A", "B", "C", "D", "E", "F"]
 
 const HIT_ROW_ID_PATTERN = /^hit_(\d+)$/
+const HIT_VARIANT_ROW_ID_PATTERN = /^hit_(\d+)_.+$/
 
 export function skillLevelScale(category = {}) {
     return category.levelScale === CORE_SKILL_LEVEL_SCALE ? CORE_SKILL_LEVEL_SCALE : SKILL_LEVEL_SCALE
@@ -101,6 +102,37 @@ export function damageSkillRows(move = {}) {
     return (move.rows ?? []).filter(row => (row.kind ?? "damageMultiplier") === "damageMultiplier")
 }
 
+export function skillMoveMinimumCinemaLevel(move = {}) {
+    const value = move?.minimumCinemaLevel
+    if (typeof value === "boolean" || value === null || value === undefined) {
+        return 0
+    }
+    if (typeof value === "string" && !/^\s*\d+\s*$/.test(value)) {
+        return 0
+    }
+    if (typeof value !== "number" && typeof value !== "string") {
+        return 0
+    }
+    const raw = Number(value)
+    return Number.isInteger(raw) && raw > 0 ? Math.min(6, raw) : 0
+}
+
+/**
+ * @param {any} [move]
+ * @param {number | string | null | undefined} [cinemaLevel]
+ */
+export function isSkillMoveUnlockedForCinema(move = {}, cinemaLevel) {
+    if (cinemaLevel === null || cinemaLevel === undefined || cinemaLevel === "") {
+        return true
+    }
+    const minCinema = skillMoveMinimumCinemaLevel(move)
+    if (minCinema <= 0) {
+        return true
+    }
+    const current = Number(cinemaLevel)
+    return Number.isFinite(current) ? current >= minCinema : true
+}
+
 export function skillRowValue(category = {}, move = {}, row = {}, level = 1) {
     const range = skillLevelRange(category, move, row)
     const index = Array.isArray(range.levels)
@@ -179,6 +211,18 @@ function firstValidHitBlock(category, move, rows) {
             continue
         }
 
+        // Skip mutually-exclusive derived/enhanced variants of the current or
+        // immediately next hit (e.g. hit_1_derived between hit_1 and hit_2, or
+        // hit_5_enhanced after hit_5) without merging them or breaking the main
+        // hit_1..hit_N progression.
+        const variantHitNumber = hitVariantRowNumber(row)
+        if (hitNumber === null
+            && previousHitNumber !== null
+            && variantHitNumber !== null
+            && (variantHitNumber === previousHitNumber || variantHitNumber === previousHitNumber + 1)) {
+            continue
+        }
+
         const valid = validHitBlock(category, move, block)
         if (valid) {
             return valid
@@ -193,6 +237,11 @@ function firstValidHitBlock(category, move, rows) {
 
 function hitRowNumber(row = {}) {
     const match = String(row.id ?? "").match(HIT_ROW_ID_PATTERN)
+    return match ? Number(match[1]) : null
+}
+
+function hitVariantRowNumber(row = {}) {
+    const match = String(row.id ?? "").match(HIT_VARIANT_ROW_ID_PATTERN)
     return match ? Number(match[1]) : null
 }
 

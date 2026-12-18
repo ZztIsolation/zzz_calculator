@@ -407,7 +407,11 @@ export function sharpWhiteBoxRows({
     if (damageScale !== 1) {
         rows.push({
             label: "伤害比例",
-            formula: `本次额外伤害为原伤害的 ${formatDamagePercent(damageScale)}`,
+            formula: event.lockedByCinemaLevel > 0
+                ? `该招式需 ${event.lockedByCinemaLevel} 影及以上解锁，当前影画未触发`
+                : event.skillSource?.requiresStun && !event.stunned
+                    ? "目标未失衡，本次攻击未触发"
+                    : `本次额外伤害为原伤害的 ${formatDamagePercent(damageScale)}`,
             value: damageScale,
             displayValue: formatDamagePercent(damageScale),
         })

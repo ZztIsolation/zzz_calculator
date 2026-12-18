@@ -4294,6 +4294,153 @@ const defIgnoreSources = newMultRows.find(row => row.key === "target.defense")
     .sources.filter(source => source.label.includes("终伤与倍率乘算测试 Buff"))
 assert.equal(defIgnoreSources.length, 1, "Global enemyDefIgnore source should appear once without duplication")
 assert.equal(defIgnoreSources[0].displayValue, "10%")
+assert.equal(defIgnoreSources[0].stat, "enemyDefIgnore", "Global enemyDefIgnore source should retain enemyDefIgnore stat")
+assert.equal(defIgnoreSources[0].statLabel, "无视防御率", "Global enemyDefIgnore source should display 无视防御率 instead of 敌方减防率")
+assert.equal(defIgnoreSources[0].statGroup, "defReduction")
+
+// 席德 2 影（全局无视防御）+ 专武「机巧心种」（技能目标无视防御）+ 妮可（减防）应在防御乘区同组汇总且各自保留正确标签
+const seedDefenseWhiteBoxInput = (weaponStacks = 2) => ({
+    agentId: "seed",
+    agentLevel: 60,
+    cinemaLevel: 2,
+    coreSkillLevel: "F",
+    wEngineId: "zzz_wiki_1553",
+    wEngineLevel: 60,
+    wEngineModificationLevel: 1,
+    driveDiscs: [],
+    combatBuffs: {
+        activeBuffIds: ["agent:seed.cinema.2", "wEngine:zzz_wiki_1553.self", "nicole.core_def_reduction"],
+        runtimeInputs: {
+            "wEngine:zzz_wiki_1553.self": {
+                effects: {
+                    effect_wiki_1553_self_electric_dmg: { stacks: weaponStacks },
+                },
+            },
+        },
+    },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "seed-def-wb",
+        events: [{
+            id: "seed-def-wb",
+            kind: "direct",
+            damageElement: "electric",
+            skillRef: {
+                agentSkillId: "seed",
+                categoryId: "basic",
+                moveId: "basic_falling_petal_downfall_second",
+                rowId: "damage",
+                level: 12,
+            },
+            critMode: "expected",
+        }],
+        target: zeroResistanceTarget(),
+    },
+})
+const seedDefenseWhiteBoxResult = calculateInCombatPanel(catalog, seedDefenseWhiteBoxInput(2))
+const seedDefenseRow = seedDefenseWhiteBoxResult.damage.events[0].whiteBoxRows.find(row => row.key === "target.defense")
+const seedDefGroup = seedDefenseRow.sourceGroups.find(group => group.key === "defReduction")
+assert.ok(seedDefGroup, "Seed defense row should group def reduction and def ignore under defReduction")
+assert.equal(seedDefGroup.totalDisplayValue, "80%")
+const seedC2Source = seedDefGroup.items.find(item => item.sourceKey === "agent:seed.cinema.2")
+const seedWeaponSource = seedDefGroup.items.find(item => item.sourceKey === "wEngine:zzz_wiki_1553.self")
+const nicoleDefSource = seedDefGroup.items.find(item => item.sourceKey === "nicole.core_def_reduction")
+assert.equal(seedC2Source?.stat, "enemyDefIgnore")
+assert.equal(seedC2Source?.statLabel, "无视防御率")
+assert.equal(seedWeaponSource?.stat, "enemyDefIgnore")
+assert.equal(seedWeaponSource?.statLabel, "无视防御率")
+assert.equal(nicoleDefSource?.stat, "enemyDefReduction")
+assert.equal(nicoleDefSource?.statLabel, "敌方减防率")
+
+// 反例：机巧心种仅 1 层时（未满 2 层 activationStacks）不提供 20% 无视防御，汇总应回落至 60% 且不含专武来源
+const seedDefenseOneStackResult = calculateInCombatPanel(catalog, seedDefenseWhiteBoxInput(1))
+const seedDefGroupOneStack = seedDefenseOneStackResult.damage.events[0].whiteBoxRows
+    .find(row => row.key === "target.defense")
+    .sourceGroups.find(group => group.key === "defReduction")
+assert.equal(seedDefGroupOneStack?.totalDisplayValue, "60%", "Cordis Germina at 1 stack must not activate 20% defense ignore")
+assert.equal(
+    seedDefGroupOneStack?.items.some(item => item.sourceKey === "wEngine:zzz_wiki_1553.self"),
+    false,
+    "Cordis Germina at 1 stack must not emit defense ignore source in white-box",
+)
+
+// 手动修正（manualStats & manualEffects）的全局 enemyDefIgnore 白盒标签必须为“无视防御率”，不得误标“敌方减防率”
+const manualDefIgnoreWhiteBox = calculateInCombatPanel(catalog, minimalInput({
+    combatBuffs: {
+        manualStats: [{ id: "m-def-ignore", stat: "enemyDefIgnore", value: 15, mode: "flat" }],
+        manualEffects: [{
+            id: "me-def-ignore",
+            effects: [{ id: "rule-def-ignore", type: "fixed", stat: "enemyDefIgnore", value: 10, mode: "flat" }],
+        }],
+    },
+    damage: {
+        agentLevel: 60,
+        selectedEventId: "manual-def-ignore",
+        events: [{
+            id: "manual-def-ignore",
+            kind: "direct",
+            damageElement: "physical",
+            skillMultiplier: 100,
+            critMode: "nonCrit",
+        }],
+        target: zeroResistanceTarget(),
+    },
+}))
+const manualDefGroup = manualDefIgnoreWhiteBox.damage.events[0].whiteBoxRows
+    .find(row => row.key === "target.defense")
+    .sourceGroups.find(group => group.key === "defReduction")
+assert.equal(manualDefGroup?.totalDisplayValue, "25%")
+const manualStatDefItem = manualDefGroup?.items.find(item => item.sourceKey === "manual:m-def-ignore")
+const manualEffectDefItem = manualDefGroup?.items.find(item => item.sourceKey === "manualEffect:me-def-ignore")
+assert.equal(manualStatDefItem?.stat, "enemyDefIgnore")
+assert.equal(manualStatDefItem?.statLabel, "无视防御率")
+assert.ok(manualStatDefItem?.label.includes("无视防御率") && !manualStatDefItem?.label.includes("敌方减防率"), `Unexpected manualStat label: ${manualStatDefItem?.label}`)
+assert.equal(manualEffectDefItem?.stat, "enemyDefIgnore")
+assert.equal(manualEffectDefItem?.statLabel, "无视防御率")
+assert.ok(manualEffectDefItem?.label.includes("无视防御率") && !manualEffectDefItem?.label.includes("敌方减防率"), `Unexpected manualEffect label: ${manualEffectDefItem?.label}`)
+
+// 影画门禁（minimumCinemaLevel）：低于招式解锁影画时，直伤与贯穿伤害事件均计 0 伤并在白盒中显式说明原因
+for (const [label, agentId, kind, damageElement, skillRef, lockedCinema, unlockedCinema] of [
+    ["Seed C6 laser", "seed", "direct", "electric", { agentSkillId: "seed", categoryId: "cinema", moveId: "cinema_6_heart_theory_laser", rowId: "three_lasers", level: 1 }, 0, 6],
+    ["Zhu Yuan C6 buckshot", "zhu_yuan", "direct", "ether", { agentSkillId: "zhu_yuan", categoryId: "cinema", moveId: "cinema_6_ether_afterglow_buckshot", rowId: "four_buckshots", level: 1 }, 5, 6],
+    ["Yixuan C2 Thousand Talismans Break", "yixuan", "sheer", "ether", { agentSkillId: "yixuan", categoryId: "special", moveId: "thousand_talismans_break", rowId: "row_1783851000658", level: 12 }, 1, 2],
+]) {
+    const lockedRes = calculateInCombatPanel(catalog, minimalInput({
+        agentId,
+        cinemaLevel: lockedCinema,
+        coreSkillLevel: "F",
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "gated-move",
+            events: [{ id: "gated-move", kind, damageElement, skillRef, critMode: "nonCrit" }],
+            target: zeroResistanceTarget(),
+        },
+    }))
+    const lockedEvent = lockedRes.damage.events[0]
+    assert.equal(lockedEvent.finalDamage, 0, `${label} must deal 0 damage at C${lockedCinema}`)
+    assert.equal(lockedEvent.lockedByCinemaLevel, unlockedCinema, `${label} must expose lockedByCinemaLevel=${unlockedCinema}`)
+    const lockRow = lockedEvent.whiteBoxRows.find(row => row.key === "extra.damageScale" && row.label === "伤害比例")
+    assert.ok(lockRow, `${label} must emit extra.damageScale whitebox row when locked`)
+    assert.equal(lockRow.displayValue, "0%")
+    assert.ok(
+        String(lockRow.formula ?? "").includes(`该招式需 ${unlockedCinema} 影及以上解锁，当前影画未触发`),
+        `${label} whitebox formula should explain cinema lock: ${lockRow.formula}`,
+    )
+
+    const unlockedRes = calculateInCombatPanel(catalog, minimalInput({
+        agentId,
+        cinemaLevel: unlockedCinema,
+        coreSkillLevel: "F",
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "gated-move",
+            events: [{ id: "gated-move", kind, damageElement, skillRef, critMode: "nonCrit" }],
+            target: zeroResistanceTarget(),
+        },
+    }))
+    assert.ok(unlockedRes.damage.events[0].finalDamage > 0, `${label} must deal positive damage at C${unlockedCinema}`)
+    assert.equal(unlockedRes.damage.events[0].lockedByCinemaLevel, undefined)
+}
 
 const unmatchedSkillScaleResult = calculateInCombatPanel(overviewNewMultipliersCatalog, minimalInput({
     combatBuffs: { activeBuffIds: ["test.whitebox.final_dmg_and_scale"] },
@@ -4729,5 +4876,91 @@ const dupRuleRes = calculateInCombatPanel(dupRuleCatalog, minimalInput({
 const dupDmgGroup = dupRuleRes.damage.events[0].whiteBoxRows.find(row => row.key === "bonus.damage").sourceGroups[0]
 approx(dupDmgGroup.totalValue, 0.4, "Two unnamed same-stat rules in one buff should both be counted without falling into residual")
 assert.equal(dupDmgGroup.items.some(item => item.category === "panel"), false)
+
+// Generated hit-total candidate rules with interleaved derived/variant rows (never drop hit_1, never merge variants or missing main hits)
+{
+    const mkRow = (id, v) => ({ id, label: { zhCN: id }, kind: "damageMultiplier", values: [v] })
+    const cat = { id: "basic", levelRange: { min: 1, max: 1, default: 1 } }
+    const withInterleavedDerived = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m1",
+        rows: [mkRow("hit_1", 100), mkRow("hit_1_derived", 110), mkRow("hit_2", 200), mkRow("hit_3", 300)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.deepEqual(withInterleavedDerived?.generatedFromRowIds, ["hit_1", "hit_2", "hit_3"])
+    approx(withInterleavedDerived?.values[0], 600, "Interleaved hit_1_derived skipped without dropping hit_1")
+
+    const withPreDerived = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m2",
+        rows: [mkRow("hit_1", 100), mkRow("hit_2_derived", 150), mkRow("hit_2", 200), mkRow("hit_3", 300)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.deepEqual(withPreDerived?.generatedFromRowIds, ["hit_1", "hit_2", "hit_3"])
+    approx(withPreDerived?.values[0], 600, "Pre-positioned hit_2_derived skipped without merging")
+
+    const withMissingMainHit = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m3",
+        rows: [mkRow("hit_1", 100), mkRow("hit_2_derived", 150), mkRow("hit_3", 300)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.equal(withMissingMainHit, undefined, "Missing main hit_2 must not merge hit_1 and hit_3")
+
+    const withAltSequence = damageSkillRowsWithGeneratedTotals(cat, {
+        id: "m4",
+        rows: [mkRow("hit_1", 100), mkRow("hit_2", 200), mkRow("hit_1_alt", 120), mkRow("hit_2_alt", 220)],
+    }).find(row => row.id === GENERATED_HIT_TOTAL_ROW_ID)
+    assert.deepEqual(withAltSequence?.generatedFromRowIds, ["hit_1", "hit_2"])
+
+    // Single-segment finalDmgBonus on generated sheer total must mark parent row as 分段 rather than leaking 1.2x
+    const segFinalDmgCatalog = cloneCatalog(catalog)
+    segFinalDmgCatalog.combatBuffs.push({
+        id: "test.wb.yidhari_hit3_final_dmg",
+        name: { zhCN: "三段最终伤害测试" },
+        scope: "inCombat",
+        effects: [{
+            id: "yidhari-hit3-final-dmg",
+            type: "fixed",
+            stat: "finalDmgBonus",
+            value: 20,
+            mode: "flat",
+            target: {
+                kind: "skill",
+                skillTargets: [{
+                    kind: "specific",
+                    agentSkillId: "yidhari",
+                    categoryId: "basic",
+                    skillType: "basic",
+                    moveId: "basic_shattered_grief",
+                    rowId: "hit_3",
+                }],
+            },
+        }],
+    })
+    const segFinalRes = calculateInCombatPanel(segFinalDmgCatalog, minimalInput({
+        agentId: "yidhari",
+        wEngineId: "zzz_wiki_1664",
+        coreSkillLevel: "F",
+        combatBuffs: { activeBuffIds: ["test.wb.yidhari_hit3_final_dmg"] },
+        damage: {
+            agentLevel: 60,
+            includeWhiteBox: true,
+            selectedEventId: "y-seg-final",
+            events: [{
+                id: "y-seg-final",
+                kind: "sheer",
+                count: 1,
+                stunned: true,
+                critMode: "nonCrit",
+                skillRef: {
+                    agentSkillId: "yidhari",
+                    categoryId: "basic",
+                    moveId: "basic_shattered_grief",
+                    rowId: GENERATED_HIT_TOTAL_ROW_ID,
+                    level: 12,
+                },
+            }],
+            target: zeroResistanceTarget(),
+        },
+    }))
+    const segFinalRow = segFinalRes.damage.events[0].whiteBoxRows.find(row => row.key === "extra.finalDmg")
+    assert.equal(segFinalRow?.displayValue, "分段", "Single-segment finalDmgBonus must render parent row as 分段")
+    assert.equal(segFinalRow?.value, null)
+}
 
 console.log("damage whitebox tests passed")

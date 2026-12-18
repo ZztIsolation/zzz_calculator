@@ -4,6 +4,44 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-18 — 技能目录保存与发布校验
+
+- 完整技能表超过了生产验证副本的单文件 1 MiB 上限。维护页保存时将每条技能的等级数值排在同一行，保留原有字段、顺序和精度。
+- 维护接口测试检查保存回读后内容与格式是否一致，部署管理器测试逐项检查验证目录的文件大小。生产上限和校验流程不变。
+
+## 2026-12-18 — 自定义面板与强攻角色配装分析
+
+- 在设置中切换工作台模式后，可直接输入局外属性、选择套装，查看副词条收益曲线并比较主词条。切回驱动盘模式可恢复原配装。
+- 席德、朱鸢、浅羽悠真与三名已开放的命破角色可同时选择，主控角色共 29 名。自选技能会按影画限制可用招式，已保存的选择保留原引用。
+- 自定义面板单独保存，驱动盘优化仍在驱动盘模式下运行。验证入口见[面板计算](../tests/custom-panel-core.test.js)、[模式切换](../webapp/e2e/custom-panel.e2e.ts)和[角色配置回读](../webapp/e2e/seed-zhu-yuan.e2e.ts)。
+
+## 2026-12-18 — 修正伊德海莉分段合计与命破子段定向隔离、般岳明王共享层数与二影核心依赖
+
+- 问题：① [core/skillMultiplierCandidates.js](../core/skillMultiplierCandidates.js) 在遇到 `hit_N_*` 派生替代行（如伊德海莉 `basic_shattered_grief` 插入的 `hit_1_derived` 125.1%）时会打断连续主段块，导致 `__generated_hit_total` 漏算 `hit_1`（仅合二三段 588.6% 而非普通三段 710.9%）；同时命破（`sheer`）计算路径缺少总倍率逐段展开，仅开启伊德海莉第三段 +30% 增伤时 `hit_1`/`hit_2` 会外溢蹭吃第三段增益（旧版总计较二三段之和高 7.27%）。② 般岳额外能力「绝巅」（5%/层）与六影「降世明王」（8%/层）原为两套独立叠层控件，在六影下只调额外能力至 1 层会得到 29% 而非 13%；二影「嗔恨如刀」原为独立固定规则，关闭核心被动或调整核心覆盖率时仍凭空提供 +15% 火伤与 +15% 暴伤。
+- 变化：
+  - **派生变体跳过与命破分段展开（[skillMultiplierCandidates.js](../core/skillMultiplierCandidates.js)、[calculator-core.js](../core/calculator-core.js)）**：`firstValidHitBlock` 跳过紧邻主段的 `hit_N_*` 互斥/派生变体行（既不并入总计也不打断主段连续块）；为 `sheer` 事件补齐 `generatedSkillComponents` 透传、`generatedSheerDamageComponentEvents` 展开与 `aggregateGeneratedSheerDamageEvent` 聚合，同步贯通普通计算、白盒、快速总伤、compiled、indexed、dense、固定套装评分与严格优化器/Worker 路径，并补齐仅部分子段命中 `finalDmgBonus` 时的父白盒“分段”标识。
+  - **跨来源共享层数组与 `addValue` Buff 修饰器（[shared-combat.js](../core/shared-combat.js)、[calculator-core.js](../core/calculator-core.js)、[damageWhiteBox.js](../core/damageWhiteBox.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[server.js](../backend/server.js)、[useBuffDraftSession.ts](../webapp/src/components/workbench/buffs/useBuffDraftSession.ts)、[build.ts](../webapp/src/stores/build.ts)、[BuffModifiersEditor.vue](../webapp/src/components/maintenance/BuffModifiersEditor.vue)、[EffectRulesEditor.vue](../webapp/src/components/maintenance/EffectRulesEditor.vue)、[AgentEditor.vue](../webapp/src/components/maintenance/editors/AgentEditor.vue)）**：在计算核心、工作台与持久化统一支持同一角色跨自身 Buff 的共享 `stackGroup`（含单边手改优先于未改默认值、双边冲突按权威主来源归并的旧存档兼容策略）及 `buffModifiers` 的 `addValue` 加算操作（仅限修饰 Buff 效果规则、拒绝技能倍率行，随目标规则覆盖率缩放，关闭原 Buff 时贡献为 0，无说明兜底文案不暴露内部 ID）；维护页补齐角色自身 Buff 候选、`addValue` 表单过滤与切换保护及跨 Buff 共享层数组编辑校验。
+  - **般岳目录修订与测试文档同步（[data/agents.json](../data/agents.json)、[tests/yidhari-damage.test.js](../tests/yidhari-damage.test.js)、[tests/banyue-damage.test.js](../tests/banyue-damage.test.js)、[tests/damage-whitebox.test.js](../tests/damage-whitebox.test.js)、[tests/maintenance-validation.test.js](../tests/maintenance-validation.test.js)、[tests/agent-maintenance-api.test.js](../tests/agent-maintenance-api.test.js)、[tests/shared-combat.test.js](../tests/shared-combat.test.js)、[BuffPickerModal.test.ts](../webapp/src/components/BuffPickerModal.test.ts)、[build.test.ts](../webapp/src/stores/build.test.ts)、[MaintenanceView.test.ts](../webapp/src/views/MaintenanceView.test.ts)、[docs/characters/yidhari.md](characters/yidhari.md)、[docs/characters/banyue.md](characters/banyue.md)、[docs/modeling.md](modeling.md)）**：般岳额外能力与六影共用 `stackGroup: "banyue_wisdom_king"`（「明王层数」），二影改为修饰核心被动的两条 `addValue` 修饰器，保留全部旧 ID、默认三层收益与六影独立 `摧岳 +600%`。
+- 关键边界：伊德海莉 `hit_1_derived` 保持独立可选且不混入 `__generated_hit_total`，单独 `hit_3` 默认轴不变；`addValue` Buff 修饰器仅支持 Buff 效果（不支持技能倍率行），般岳旧存档若单独保存过 2 影旧覆盖率读取不报错但实际覆盖率统一跟随核心被动；般岳六影在关闭额外能力时保留独立明王 0–3 层（0/8/16/24%）与 `摧岳 +600%`，无击破/支援队友下六影明王具体数值口径留待实机复核；当前分支不改变默认角色与隐藏开关。
+- 验证：运行两角色专项回归、白盒/维护/API/全量 `npm test`、`npm run build:webapp`、隔离 `origin/main` 预演兼容验证、Playwright 浏览器回归与角色建模 Skill 0.2.0 两项通用检查。
+
+## 2026-12-18 — 开放浅羽悠真，按单次失衡爆发选盘
+
+- 原模型只收录终结技和强化特殊技，按单次大招选盘时无法反映冲刺攻击增伤和潜能电抗无视的收益。潜能「贯注」只乘基础攻击力，漏掉了驱动盘对局外面板的贡献。
+- [浅羽悠真](characters/asaba_harumasa.md)已接入工作台、优化器与 Enka 展柜导入。技能库从 4 招扩展到 19 招，贯注改按局外面板计算。默认按一次失衡内的终结技、连携技、强化特殊技和十刀飞弦·斩评分，觉醒后包含散华与逐雷。保留原单大组，新增失衡三刀和琉音双大组。
+- 默认开启超频，假设队伍满足条件且已叠满锋芒和如影相随，不预选队友。逐雷在目标未失衡时不造成伤害，暂不计冲刺类增伤。电壶、箭矢与影画额外攻击按快照和手动次数处理。
+- 整合至强攻角色合入分支并适配 PR #159 局外面板取整规则后复跑全量角色、目录、优化器与前端回归。
+
+## 2026-12-18 — 新增「席德」（`seed`）与朱鸢（`zhu_yuan`）全量建模、专武关联与实战默认方案
+
+- 问题：目录此前已收录「席德」的队友条目（`seed.core_vanguard_bright_attack`、`seed.cinema_2_encirclement_def_ignore`）及两把 S 级强攻专武「机巧心种」（`zzz_wiki_1553`）与「防暴者Ⅵ型」（`zzz_wiki_211`），但尚未作为可选主控角色录入「席德」（`1461`）与朱鸢（`1241`）；「席德」的队友条目缺少强攻定位约束与排除自身守卫，「防暴者Ⅵ型」的 8 次充能以太普攻/冲刺增伤规则尚未开放显式覆盖率控制。
+- 变化：
+  - **「席德」（`seed`，游戏 ID `1461`）完整交付**：依据官方百科词条 `1499`（修订 `1793886074`）与 Nanoka `3.4`（`1461`）交叉核对并保存原始快照，校准百科 8 格手工笔误（含 `绯芯爆裂` L13 失衡 `61.2% → 621.2%`），在 [data/agent_skills.json](../data/agent_skills.json) 录入 6 大类 16 招式 40 行倍率（按物理/电拆分 `霜蕊轮舞` 1–2 段与 3–4 段，为 `落华·重戮` 拆分常规/快速 `damage` 与 `铁萼雨幕` 衔接 `ex_chained_damage` 两行，独立建模 6 影 `有心论` 165%×3 额外激光）；在 [data/agents.json](../data/agents.json) 录入 60 级白值、核心 A–F 节点与 `花链协议` 七档成长（仅吃自身 `[强袭]` 与 `[围杀]`）、额外能力 `奇兵轰临`、1/2/4/6 影增益（2 影能耗增伤严格锁定 `ex_chained_damage` 不外溢）、4 个常用技能组及按用户决定配置的 0/1/6 影**双强攻轮切单轮个人输出**默认方案（区分失衡前轮切与失衡期爆发，不计第二强攻伤害、不预设默认队友）；在 [data/w_engines.json](../data/w_engines.json) 为 `zzz_wiki_1553` 绑定 `relatedAgentId: "seed"`；在 [data/combat_buffs.json](../data/combat_buffs.json) 保留既有队友 Buff ID 不变并补齐 `requirement: { specialty: "attack", excludedAgentIds: ["seed"] }` 防非强攻误吃与自身双吃。
+  - **朱鸢（`zhu_yuan`，游戏 ID `1241`）完整交付**：依据官方百科词条 `634`（修订 `1792245766`）与 Nanoka `3.4`（`1241`）交叉核对并保存原始快照，校准百科 10 格手工笔误（含 `掩护射击` L8 失衡 `84.3% → 68.2%`）并保留 `终结技：歼灭模式MAX` 失衡倍率 14 格精确两位小数；在 [data/agent_skills.json](../data/agent_skills.json) 录入 6 大类 15 招式 45 行倍率（按客户端积蓄与实机跳字将突击模式 `不许动！` 拆为 1/3 物理段与 2/4/5 以太段且分支内采用连续 `hit_N` 行号，确保玩家可选总倍率分别完整聚合 `361.9%` 与 `880.7%` 而不漏算二段；将压制模式 `请勿抵抗` 与 `火力压制` 拆为互斥的普通弹物理分支与强化霰弹以太分支，独立建模 6 影 `以太余温` 220%×4 额外鹿弹）；在 [data/agents.json](../data/agents.json) 录入 60 级白值、核心 `特种弹药` 失衡内外双规则（核心 F 非失衡 `+40%` / 失衡 `+80%`，仅命中压制强化霰弹）、额外能力 `武装协同` `+30%` 暴击、2/4 影强化霰弹专属增益、3.x 合法推荐盘（`拂晓行纪`、`拂晓生花`、`混沌重金属`）、4 个常用技能组及按用户决定配置的 0/1/6 影**单次失衡爆发**默认方案（18 / 27 枚强化霰弹与 8 枚余温鹿弹，不预设默认队友）；在 [data/w_engines.json](../data/w_engines.json) 为 `zzz_wiki_211` 绑定 `relatedAgentId: "zhu_yuan"` 并为充能增伤补齐 `coverage`；入库 `300×300` 官方标准方头并生成缩略图，在 [agentTaxonomy.ts](../webapp/src/utils/agentTaxonomy.ts) 补齐拼音检索别名，并同步 `1461 -> seed` 与 `1241 -> zhu_yuan` Enka 映射。
+  - **测试与文档**：新增 [tests/seed-damage.test.js](../tests/seed-damage.test.js)、[tests/zhu-yuan-damage.test.js](../tests/zhu-yuan-damage.test.js)、两套 16 级来源 fixture 及浏览器端到端回归 [webapp/e2e/seed-zhu-yuan.e2e.ts](../webapp/e2e/seed-zhu-yuan.e2e.ts)，接入 `package.json` 与 `scripts/ci-test-groups.js`，同步更新 `tests/skill-targets.test.js`、`tests/attack-w-engines.test.js`、[docs/characters/seed.md](characters/seed.md)、[docs/characters/zhu_yuan.md](characters/zhu_yuan.md)、角色索引与来源快照索引。
+- 关键边界：席德 `[钢能]` 与能量 `1:0.5` 转化、2 影超 60 能耗延长弹幕段数、6 影 3 秒自动冷却，以及朱鸢 `[强化霰弹]` 动态收支、1 影耗尽触发时序、6 影 12 弹计数与 -30 能耗、「防暴者Ⅵ型」8 次充能自动逐击扣减均不做自动时间线模拟；席德 6 影额外激光的电属性、触发次数及两角色 6 影额外攻击归入 `cinema` 大类、朱鸢 1–6 影 27 弹约 14 秒窗口（需延长失衡队友或手动连携前压）与「防暴者Ⅵ型」对三段连射的充能扣减粒度均在角色专题中明确区分录像事实与快照假设；朱鸢 `支援突击：自卫还击` 因双源无物理/以太子段分拆倍率按单条以太招式录入。
+- 验证：整合至基于最新 `main` 的强攻角色合入分支并适配 PR #159 局外取整规则后复跑回归。
+
 ## 2026-12-18 — 正式开放三位 S 级命破代理人（星徽·比利、伊德海莉、般岳）
 
 - 问题：在 3.4 第二期危局强袭战更新中暂设 `hidden: true` 的三位 S 级命破代理人（星徽·比利、伊德海莉、般岳）已完成本地实机验证，确认正式向终端用户开放。
