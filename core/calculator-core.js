@@ -9617,7 +9617,7 @@ export function calculateOutOfCombatPanel(catalog, input) {
     return calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLevel: input.coreSkillLevel })
 }
 
-export function createInCombatPanelCalculator(catalog, input) {
+export function createInCombatPanelCalculator(catalog, input, calculatorOptions = {}) {
     const agent = catalog.agentsMap?.get(input.agentId) ?? catalog.agents.find(item => item.id === input.agentId)
     if (!agent) {
         throw new Error(`Unknown agent: ${input.agentId}`)
@@ -9660,6 +9660,9 @@ export function createInCombatPanelCalculator(catalog, input) {
         .map(sourceWEngine => materializedTeamWEngineEntry(sourceWEngine, wEngineTeamModificationLevels))
         .filter(entry => activeBuffIds.has(entry.key) && !appliedCurrentWEngineKeys.has(entry.key))
     const activeDriveDisc4pcIds = [...activeBuffIds].filter(activeId => String(activeId).startsWith("driveDisc4pc:"))
+    const initialSetCounts = calculatorOptions?.initialSetCounts instanceof Map
+        ? calculatorOptions.initialSetCounts
+        : new Map()
     const initialSkillBuffModifiers = collectActiveBuffModifiers({
         activeCatalogBuffs,
         activeAgentBuffs,
@@ -9668,7 +9671,7 @@ export function createInCombatPanelCalculator(catalog, input) {
         activeDriveDisc4pcIds,
         teammateDriveDiscSetIds,
         driveDiscSets,
-        setCounts: new Map(),
+        setCounts: initialSetCounts,
         currentWEngineRequirement,
         agent,
     })
@@ -11898,16 +11901,294 @@ export function createInCombatPanelCalculator(catalog, input) {
         }
     }
 
+    function calculateFromPreparedSummary(outOfCombat, setCounts = new Map(), { driveDiscs = [], round = true } = {}) {
+        const bonusTotals = createCombatBonusTotals()
+        const activeEffects = []
+        const ignoredEffects = []
+        const exclusiveGroups = new Set()
+
+        const activeBuffModifiers = collectActiveBuffModifiers({
+            activeCatalogBuffs,
+            activeAgentBuffs,
+            activeCurrentWEngineEntries,
+            activeTeamWEngineEntries,
+            activeDriveDisc4pcIds,
+            teammateDriveDiscSetIds,
+            driveDiscSets,
+            setCounts,
+            currentWEngineRequirement,
+            agent,
+        })
+
+        for (const buff of activeCatalogBuffs) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: buff,
+                key: buff.id,
+                name: buff.name,
+                sourceType: buff.sourceType ?? "manual",
+                conditionLabel: buff.conditionLabel,
+                outOfCombat,
+                runtimeInput: combatBuffRuntimeInput(buff, runtimeInputs),
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const entry of activeAgentBuffs) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.buff,
+                key: entry.id,
+                name: entry.name,
+                sourceType: "self",
+                conditionLabel: entry.conditionLabel,
+                outOfCombat,
+                runtimeInput: runtimeInputs[entry.id],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const entry of activeCurrentWEngineEntries) {
+            if (entry.requiresCurrentWearer && currentWEngineRequirement && currentWEngineRequirement !== agent.specialty) {
+                ignoredEffects.push({
+                    key: entry.key,
+                    sourceType: entry.sourceType,
+                    reason: "specialtyMismatch",
+                })
+                continue
+            }
+
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.effect,
+                key: entry.key,
+                name: entry.effect.name ?? entry.name,
+                sourceType: entry.sourceType,
+                conditionLabel: entry.conditionLabel,
+                outOfCombat,
+                runtimeInput: runtimeInputs[entry.key],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const entry of activeTeamWEngineEntries) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.teamBuff,
+                key: entry.key,
+                name: entry.teamBuff?.name ?? wEngineEffectData(entry.sourceWEngine)?.name ?? entry.sourceWEngine.name,
+                sourceType: "wEngineTeam",
+                conditionLabel: entry.teamBuff?.condition,
+                outOfCombat,
+                runtimeInput: runtimeInputs[entry.key],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const [setId, set] of driveDiscSets) {
+            if ((setCounts.get(setId) ?? 0) < 2) continue
+            const effect = driveDiscTwoPieceCombatBuff(set)
+            if (!effect) continue
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect,
+                key: driveDisc2pcKey(setId),
+                name: set.name,
+                sourceType: "driveDisc2pc",
+                outOfCombat,
+                runtimeInput: runtimeInputs[driveDisc2pcKey(setId)],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        for (const activeId of activeDriveDisc4pcIds) {
+            const rawKey = String(activeId).slice("driveDisc4pc:".length)
+            const [setId, part = "self"] = rawKey.split(".")
+            const set = driveDiscSets.get(setId)
+            const count = setCounts.get(setId) ?? 0
+            const effect = part === "team"
+                ? driveDiscFourPieceTeamBuff(set)
+                : driveDiscFourPieceSelfBuff(set)
+            const sourceType = part === "team" ? "driveDisc4pcTeam" : "driveDisc4pc"
+
+            if (!set) {
+                ignoredEffects.push({
+                    key: activeId,
+                    sourceType,
+                    reason: "missingSet",
+                })
+                continue
+            }
+
+            if (count < 4) {
+                ignoredEffects.push({
+                    key: activeId,
+                    sourceType,
+                    reason: "notEquipped4pc",
+                })
+                continue
+            }
+
+            if (!driveDiscWearerRequirementMatches(effect, agent)) {
+                ignoredEffects.push({
+                    key: activeId,
+                    sourceType,
+                    reason: "specialtyMismatch",
+                })
+                continue
+            }
+
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect,
+                key: activeId,
+                name: set.name,
+                sourceType,
+                conditionLabel: effect?.condition,
+                outOfCombat,
+                runtimeInput: runtimeInputs[activeId],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+                exclusiveGroups,
+            })
+        }
+
+        teammateDriveDiscSetIds.forEach((setId, index) => {
+            if (!setId) {
+                return
+            }
+
+            const key = `teammateDriveDisc4pc:${index + 1}:${setId}`
+            const set = driveDiscSets.get(setId)
+            if (!set) {
+                ignoredEffects.push({
+                    key,
+                    sourceType: "driveDisc4pcTeam",
+                    reason: "missingSet",
+                })
+                return
+            }
+
+            const teamBuff = driveDiscFourPieceTeamBuff(set)
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: teamBuff,
+                key,
+                name: set.name,
+                sourceType: "driveDisc4pcTeam",
+                conditionLabel: teamBuff?.condition,
+                outOfCombat,
+                runtimeInput: runtimeInputs[key] ?? runtimeInputs[`teammateDriveDisc4pc:${setId}`],
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+                exclusiveGroups,
+            })
+        })
+
+        for (const entry of activeManualEntries) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.effect,
+                key: entry.key,
+                name: entry.name,
+                sourceType: "manual",
+                conditionLabel: null,
+                outOfCombat,
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+        for (const entry of activeManualEffectEntries) {
+            applyCombatEffect({
+                bonusTotals,
+                agent,
+                effect: entry.effect,
+                key: entry.key,
+                name: entry.name,
+                sourceType: "manual",
+                conditionLabel: null,
+                outOfCombat,
+                buffModifiers: activeBuffModifiers,
+                activeEffects,
+                ignoredEffects,
+            })
+        }
+
+        const inCombatPanel = applyDynamicCombatFormulas(agent, outOfCombat, bonusTotals)
+        const effectiveBonusTotals = inCombatPanel.bonusTotals ?? bonusTotals
+        const flatFromPct = combatFlatFromPct(effectiveBonusTotals, outOfCombat)
+        const damage = calculateDamageWhiteBox({
+            catalog,
+            agent,
+            panel: inCombatPanel.panel,
+            outOfCombatPanel: outOfCombat.panel,
+            selectedDmgBonus: inCombatPanel.selectedDmgBonus,
+            bonusTotals: effectiveBonusTotals,
+            input: input.damage,
+            skillOptions: {
+                coreSkillLevel: input.coreSkillLevel,
+                cinemaLevel: input.cinemaLevel,
+                potentialLevel,
+                outOfCombatBaseAtk: outOfCombat.base?.atk,
+                buffModifiers: activeBuffModifiers,
+                emberActiveCinemaLevels,
+            },
+            whiteBoxContext: { activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
+        })
+
+        const result = {
+            outOfCombat,
+            inCombat: {
+                panel: inCombatPanel.panel,
+                selectedDmgBonus: inCombatPanel.selectedDmgBonus,
+                buffTotals: effectiveBonusTotals,
+                dynamicDmgBonus: inCombatPanel.dynamicDmgBonus,
+                dynamicFormulaResults: inCombatPanel.dynamicFormulaResults,
+                activeEffects,
+                ignoredEffects,
+                breakdown: {
+                    flatFromPct,
+                    ...inCombatAtkBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
+                    ...inCombatDefBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
+                    basis: {
+                        base: outOfCombat.base,
+                        outOfCombatPanel: outOfCombat.panel,
+                    },
+                },
+            },
+            damage,
+        }
+
+        return round === false ? result : roundNumbers(result)
+    }
+
     return {
         compiledScoreOnly: true,
         compileDensePanelScoreTarget,
         optimizerStatMetadata,
         calculate(driveDiscs = [], options = {}) {
             const outOfCombat = outOfCombatCalculator.calculate(driveDiscs, { round: false })
-            const bonusTotals = createCombatBonusTotals()
-            const activeEffects = []
-            const ignoredEffects = []
-            const exclusiveGroups = new Set()
             const setCounts = new Map()
             for (const disc of driveDiscs) {
                 if (!disc.setId) {
@@ -11916,281 +12197,22 @@ export function createInCombatPanelCalculator(catalog, input) {
 
                 setCounts.set(disc.setId, (setCounts.get(disc.setId) ?? 0) + 1)
             }
-
-            const activeBuffModifiers = collectActiveBuffModifiers({
-                activeCatalogBuffs,
-                activeAgentBuffs,
-                activeCurrentWEngineEntries,
-                activeTeamWEngineEntries,
-                activeDriveDisc4pcIds,
-                teammateDriveDiscSetIds,
-                driveDiscSets,
+            return calculateFromPreparedSummary(outOfCombat, setCounts, {
+                driveDiscs,
+                round: options.round !== false,
+            })
+        },
+        calculateFromPreparedPanel(outOfCombat, setCounts = new Map(), options = {}) {
+            return calculateFromPreparedSummary(outOfCombat, setCounts, {
+                driveDiscs: [],
+                round: options.round !== false,
+            })
+        },
+        scoreFromPreparedPanel(outOfCombat, setCounts = new Map(), options = {}) {
+            return scoreOnlyFromPreparedSummary(outOfCombat, {
                 setCounts,
-                currentWEngineRequirement,
-                agent,
+                useCompiledDamage: options.useCompiledDamage !== false,
             })
-
-            for (const buff of activeCatalogBuffs) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: buff,
-                    key: buff.id,
-                    name: buff.name,
-                    sourceType: buff.sourceType ?? "manual",
-                    conditionLabel: buff.conditionLabel,
-                    outOfCombat,
-                    runtimeInput: combatBuffRuntimeInput(buff, runtimeInputs),
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const entry of activeAgentBuffs) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.buff,
-                    key: entry.id,
-                    name: entry.name,
-                    sourceType: "self",
-                    conditionLabel: entry.conditionLabel,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[entry.id],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const entry of activeCurrentWEngineEntries) {
-                if (entry.requiresCurrentWearer && currentWEngineRequirement && currentWEngineRequirement !== agent.specialty) {
-                    ignoredEffects.push({
-                        key: entry.key,
-                        sourceType: entry.sourceType,
-                        reason: "specialtyMismatch",
-                    })
-                    continue
-                }
-
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.effect,
-                    key: entry.key,
-                    name: entry.effect.name ?? entry.name,
-                    sourceType: entry.sourceType,
-                    conditionLabel: entry.conditionLabel,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[entry.key],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const entry of activeTeamWEngineEntries) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.teamBuff,
-                    key: entry.key,
-                    name: entry.teamBuff?.name ?? wEngineEffectData(entry.sourceWEngine)?.name ?? entry.sourceWEngine.name,
-                    sourceType: "wEngineTeam",
-                    conditionLabel: entry.teamBuff?.condition,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[entry.key],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const [setId, set] of driveDiscSets) {
-                if ((setCounts.get(setId) ?? 0) < 2) continue
-                const effect = driveDiscTwoPieceCombatBuff(set)
-                if (!effect) continue
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect,
-                    key: driveDisc2pcKey(setId),
-                    name: set.name,
-                    sourceType: "driveDisc2pc",
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[driveDisc2pcKey(setId)],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            for (const activeId of activeDriveDisc4pcIds) {
-                const rawKey = String(activeId).slice("driveDisc4pc:".length)
-                const [setId, part = "self"] = rawKey.split(".")
-                const set = driveDiscSets.get(setId)
-                const count = setCounts.get(setId) ?? 0
-                const effect = part === "team"
-                    ? driveDiscFourPieceTeamBuff(set)
-                    : driveDiscFourPieceSelfBuff(set)
-                const sourceType = part === "team" ? "driveDisc4pcTeam" : "driveDisc4pc"
-
-                if (!set) {
-                    ignoredEffects.push({
-                        key: activeId,
-                        sourceType,
-                        reason: "missingSet",
-                    })
-                    continue
-                }
-
-                if (count < 4) {
-                    ignoredEffects.push({
-                        key: activeId,
-                        sourceType,
-                        reason: "notEquipped4pc",
-                    })
-                    continue
-                }
-
-                if (!driveDiscWearerRequirementMatches(effect, agent)) {
-                    ignoredEffects.push({
-                        key: activeId,
-                        sourceType,
-                        reason: "specialtyMismatch",
-                    })
-                    continue
-                }
-
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect,
-                    key: activeId,
-                    name: set.name,
-                    sourceType,
-                    conditionLabel: effect?.condition,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[activeId],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                    exclusiveGroups,
-                })
-            }
-
-            teammateDriveDiscSetIds.forEach((setId, index) => {
-                if (!setId) {
-                    return
-                }
-
-                const key = `teammateDriveDisc4pc:${index + 1}:${setId}`
-                const set = driveDiscSets.get(setId)
-                if (!set) {
-                    ignoredEffects.push({
-                        key,
-                        sourceType: "driveDisc4pcTeam",
-                        reason: "missingSet",
-                    })
-                    return
-                }
-
-                const teamBuff = driveDiscFourPieceTeamBuff(set)
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: teamBuff,
-                    key,
-                    name: set.name,
-                    sourceType: "driveDisc4pcTeam",
-                    conditionLabel: teamBuff?.condition,
-                    outOfCombat,
-                    runtimeInput: runtimeInputs[key] ?? runtimeInputs[`teammateDriveDisc4pc:${setId}`],
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                    exclusiveGroups,
-                })
-            })
-
-            for (const entry of activeManualEntries) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.effect,
-                    key: entry.key,
-                    name: entry.name,
-                    sourceType: "manual",
-                    conditionLabel: null,
-                    outOfCombat,
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-            for (const entry of activeManualEffectEntries) {
-                applyCombatEffect({
-                    bonusTotals,
-                    agent,
-                    effect: entry.effect,
-                    key: entry.key,
-                    name: entry.name,
-                    sourceType: "manual",
-                    conditionLabel: null,
-                    outOfCombat,
-                    buffModifiers: activeBuffModifiers,
-                    activeEffects,
-                    ignoredEffects,
-                })
-            }
-
-            const inCombatPanel = applyDynamicCombatFormulas(agent, outOfCombat, bonusTotals)
-            const effectiveBonusTotals = inCombatPanel.bonusTotals ?? bonusTotals
-            const flatFromPct = combatFlatFromPct(effectiveBonusTotals, outOfCombat)
-            const damage = calculateDamageWhiteBox({
-                catalog,
-                agent,
-                panel: inCombatPanel.panel,
-                outOfCombatPanel: outOfCombat.panel,
-                selectedDmgBonus: inCombatPanel.selectedDmgBonus,
-                bonusTotals: effectiveBonusTotals,
-                input: input.damage,
-                skillOptions: {
-                    coreSkillLevel: input.coreSkillLevel,
-                    cinemaLevel: input.cinemaLevel,
-                    potentialLevel,
-                    outOfCombatBaseAtk: outOfCombat.base?.atk,
-                    buffModifiers: activeBuffModifiers,
-                    emberActiveCinemaLevels,
-                },
-                whiteBoxContext: { activeEffects, outOfCombat, agent, wEngine, wEngines: catalog.wEnginesMap, driveDiscs, driveDiscSets },
-            })
-
-            const result = {
-                outOfCombat,
-                inCombat: {
-                    panel: inCombatPanel.panel,
-                    selectedDmgBonus: inCombatPanel.selectedDmgBonus,
-                    buffTotals: effectiveBonusTotals,
-                    dynamicDmgBonus: inCombatPanel.dynamicDmgBonus,
-                    dynamicFormulaResults: inCombatPanel.dynamicFormulaResults,
-                    activeEffects,
-                    ignoredEffects,
-                    breakdown: {
-                        flatFromPct,
-                        ...inCombatAtkBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
-                        ...inCombatDefBreakdown(outOfCombat, effectiveBonusTotals, inCombatPanel.panel),
-                        basis: {
-                            base: outOfCombat.base,
-                            outOfCombatPanel: outOfCombat.panel,
-                        },
-                    },
-                },
-                damage,
-            }
-
-            return options.round === false ? result : roundNumbers(result)
         },
         scoreOnlyFromSummary(statTotals = new Map(), setCounts = new Map()) {
             const outOfCombat = outOfCombatCalculator.calculateFromSummary(statTotals, setCounts, { round: false, scoreOnly: true })
@@ -12584,4 +12606,79 @@ export function calculateInCombatPanel(catalog, input) {
         },
         damage,
     })
+}
+
+export function resolvePreparedPanelBaseContext(catalog, input) {
+    const agent = catalog.agentsMap?.get(input.agentId) ?? catalog.agents.find(item => item.id === input.agentId)
+    if (!agent) {
+        throw new Error(`Unknown agent: ${input.agentId}`)
+    }
+
+    const rawWEngine = catalog.wEnginesMap?.get(input.wEngineId) ?? catalog.wEngines.find(item => item.id === input.wEngineId)
+    if (!rawWEngine) {
+        throw new Error(`Unknown W-Engine: ${input.wEngineId}`)
+    }
+    const wEngine = materializeWEngineForModificationLevel(rawWEngine, input.wEngineModificationLevel)
+    const driveDiscSets = catalog.driveDiscSetsMap ?? new Map((catalog.driveDiscSets ?? []).map(item => [item.id, item]))
+    const coreSkill = collectCoreSkillBonuses(agent, input.coreSkillLevel)
+    const base = {
+        hp: Number(agent.level60.hpBase ?? 0) + coreSkill.baseAdditions.hp,
+        atk: Number(agent.level60.atkBase ?? 0) + wEngineBaseValue(wEngine, "atk") + coreSkill.baseAdditions.atk,
+        def: Number(agent.level60.defBase ?? 0) + wEngineBaseValue(wEngine, "def") + coreSkill.baseAdditions.def,
+    }
+    const baseBreakdown = {
+        agent: {
+            hp: Number(agent.level60.hpBase ?? 0),
+            atk: Number(agent.level60.atkBase ?? 0),
+            def: Number(agent.level60.defBase ?? 0),
+        },
+        wEngine: {
+            hp: 0,
+            atk: wEngineBaseValue(wEngine, "atk"),
+            def: wEngineBaseValue(wEngine, "def"),
+        },
+        coreSkill: coreSkill.baseAdditions,
+        total: base,
+    }
+    const basePanelStats = {
+        critRate: toBaseCalcValue("critRate", agent.level60.critRate ?? 0),
+        critDmg: toBaseCalcValue("critDmg", agent.level60.critDmg ?? 0),
+        lacerationDmg: baseLacerationDmgForAgent(agent),
+        impact: Number(agent.level60.impact ?? 0),
+        anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
+        anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
+        energyRegen: toBaseCalcValue("energyRegen", agent.level60.energyRegen ?? 100),
+        penFlat: Number(agent.level60.penFlat ?? 0),
+        penRatio: toBaseCalcValue("penRatio", agent.level60.penRatio ?? 0),
+        dmgBonus: toBaseCalcValue("dmgBonus", agent.level60.dmgBonus ?? 0),
+    }
+
+    return {
+        agent,
+        wEngine,
+        coreSkill,
+        driveDiscSets,
+        base,
+        baseBreakdown,
+        basePanelStats,
+        selectedAttributeBonusKey: resolveAttributeBonusKey(agent),
+        damageElements: [...DAMAGE_ELEMENTS],
+        resIgnoreKeys: [...RES_IGNORE_KEYS],
+        isRupture: isRuptureAgent(agent),
+        helpers: {
+            createPanel,
+            createBonusTotals,
+            applyOutOfCombatPanelSheerForce,
+            resolveOutOfCombatEffectStats,
+            toCalcValue,
+            simplePanelScore,
+            roundNumbers,
+            outOfCombatHpBreakdown,
+            outOfCombatAtkBreakdown,
+            outOfCombatDefBreakdown,
+            driveDiscFourPieceSelfBuff,
+            driveDiscFourPieceTeamBuff,
+            driveDiscTwoPieceCombatBuff,
+        },
+    }
 }

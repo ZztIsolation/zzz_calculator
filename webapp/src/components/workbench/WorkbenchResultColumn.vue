@@ -19,6 +19,13 @@ function formatDisplayError(rawError?: string): string {
   return text
 }
 
+export interface WorkbenchResultCalculationContext {
+  result: any
+  outOfCombat: any
+  error?: string
+  whiteBoxContextKey?: string
+}
+
 /** 计算页右栏：独立分卡「总伤害 + 紧致面板」→ 独立分卡「伤害白盒」 */
 const props = withDefaults(defineProps<{
   summaryContextKey: string
@@ -26,8 +33,11 @@ const props = withDefaults(defineProps<{
   luminescenceParametersValid?: boolean
   selectedAgent: any
   selectedSkillCatalog: any
+  /** 可选计算上下文；传入时严格以此为准（绝不回退到 buildStore，防止自定义模式串出普通旧结果） */
+  calculationContext?: WorkbenchResultCalculationContext | null
 }>(), {
   luminescenceParametersValid: true,
+  calculationContext: undefined,
 })
 
 const emit = defineEmits<{
@@ -37,6 +47,18 @@ const emit = defineEmits<{
 const buildStore = useBuildStore()
 const catalogStore = useCatalogStore()
 const focusImportantStats = ref(false)
+const hasExplicitContext = computed(() => props.calculationContext !== undefined && props.calculationContext !== null)
+const activeResult = computed(() => (hasExplicitContext.value ? props.calculationContext!.result : buildStore.result))
+const activeOutOfCombatPanel = computed(() => (
+  hasExplicitContext.value ? props.calculationContext!.outOfCombat?.panel : buildStore.outOfCombat?.panel
+))
+const activeInCombatPanel = computed(() => activeResult.value?.inCombat?.panel)
+const activeDamage = computed(() => activeResult.value?.damage)
+const activeWhiteBoxContextKey = computed(() => (
+  hasExplicitContext.value
+    ? String(props.calculationContext!.whiteBoxContextKey ?? buildStore.agentId ?? "")
+    : String(buildStore.agentId ?? "")
+))
 const hasImportantStats = computed(() =>
   Array.isArray(props.selectedAgent?.importantPanelStats) && props.selectedAgent.importantPanelStats.length > 0,
 )
@@ -47,7 +69,8 @@ const displayError = computed(() => {
   if (!props.luminescenceParametersValid) {
     return LUMINESCENCE_PARAM_INVALID_MESSAGE
   }
-  return formatDisplayError(buildStore.error)
+  const sourceError = hasExplicitContext.value ? props.calculationContext!.error : buildStore.error
+  return formatDisplayError(sourceError)
 })
 </script>
 
@@ -63,7 +86,7 @@ const displayError = computed(() => {
       <div class="workbench-card workbench-result-top-card">
         <DamageSummaryBar
           class="workbench-summary-section"
-          :result="buildStore.result"
+          :result="activeResult"
           :error="displayError"
           :loading="catalogStore.loading"
           :context-key="summaryContextKey"
@@ -87,8 +110,8 @@ const displayError = computed(() => {
           </div>
           <div class="damage-panel-compare">
             <PanelStatTable
-              :panel="buildStore.outOfCombat?.panel"
-              :in-combat-panel="buildStore.result?.inCombat?.panel"
+              :panel="activeOutOfCombatPanel"
+              :in-combat-panel="activeInCombatPanel"
               :meta="catalogStore.meta"
               :include-sheer-force="selectedAgent?.specialty === 'rupture'"
               :damage-element="activeDamageElement"
@@ -110,10 +133,10 @@ const displayError = computed(() => {
           <div v-if="displayError" class="empty-state">{{ displayError }}</div>
           <DamageWhiteBox
             v-else
-            :damage="buildStore.result?.damage"
+            :damage="activeDamage"
             :meta="catalogStore.meta"
             :skill-catalog="selectedSkillCatalog"
-            :context-key="String(buildStore.agentId ?? '')"
+            :context-key="activeWhiteBoxContextKey"
           />
         </div>
       </section>

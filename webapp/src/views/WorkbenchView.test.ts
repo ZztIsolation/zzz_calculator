@@ -290,7 +290,7 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("PanelStatTable")
     expect(source.match(/<PanelStatTable/g)).toHaveLength(1)
     expect(source.match(/:important-stats="selectedAgent\?\.importantPanelStats"/g)).toHaveLength(1)
-    expect(source).toContain(':in-combat-panel="buildStore.result?.inCombat?.panel"')
+    expect(source).toContain(':in-combat-panel="activeInCombatPanel"')
     expect(source).toContain("damage-panel-compare")
     expect(source).not.toContain("damage-panel-grid")
   })

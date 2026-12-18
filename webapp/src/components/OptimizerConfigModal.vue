@@ -17,12 +17,12 @@ import {
   effectRuleId,
   effectRules,
   localizedText,
-  normalizeRuntimeForBuff,
   runtimeCoverageForEffectRule,
   runtimeSourceGroups,
   runtimeStackGroups,
   storedEffectRuleText,
 } from "@core/shared-combat.js"
+import { normalizeFourPieceRuntimeForBuff } from "@/utils/fourPieceRuntime"
 
 const props = defineProps<{
   show: boolean
@@ -162,17 +162,7 @@ function fourPieceRuntimePartLabel(buff: any) {
 }
 
 function normalizeOptimizerRuntimeForBuff(buff: any, runtime: any) {
-  const input = runtime && typeof runtime === "object" ? runtime : {}
-  const normalized = normalizeRuntimeForBuff(buff, input)
-  for (const rule of effectRules(buff)) {
-    const id = effectRuleId(rule)
-    const configured = input.effects?.[id] ?? input[id]
-    normalized.effects[id] = {
-      ...(normalized.effects?.[id] ?? {}),
-      enabled: configured?.enabled !== false,
-    }
-  }
-  return normalized
+  return normalizeFourPieceRuntimeForBuff(buff, runtime)
 }
 
 function optimizerRuntimeFor(buff: any) {

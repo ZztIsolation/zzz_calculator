@@ -29,6 +29,7 @@ export const CI_TEST_GROUPS = Object.freeze({
     calculation: [
         "test:formula",
         "test:damage-whitebox",
+        "test:custom-panel",
         "test:shared-combat",
         "test:w-engine-modification",
         "test:attack-w-engines",

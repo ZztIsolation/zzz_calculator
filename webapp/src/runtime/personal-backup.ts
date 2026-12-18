@@ -1,6 +1,8 @@
 import { isAppStorageKey, loadUserDriveDiscStoreFresh, saveUserDriveDiscStoreUnlocked, restoreUnreadableInventoryFallback } from "@runtime/local-store.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { driveDiscImportFingerprint, pendingDriveDiscImportOwners } from "@core/drive-disc-import/transaction-plan.js"
+import { CUSTOM_PANELS_STORAGE_KEY, isValidCustomPanelsDocument } from "@runtime/custom-panel-storage"
+import { isValidWorkbenchMode, WORKBENCH_MODE_STORAGE_KEY } from "@runtime/workbench-mode"
 
 const FORMAT = "zzz-calculator-personal-backup"
 const FALLBACK = "zzz-calculator.userStore.v1"
@@ -90,6 +92,14 @@ export function validatePersonalBackup(value: any): Snapshot {
       let parsed: any
       try { parsed = JSON.parse(record.value) } catch { throw new Error(`备份中的计算配置无法解析：${record.key}`) }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`备份中的计算配置格式无效：${record.key}`)
+    }
+    if (record.key === WORKBENCH_MODE_STORAGE_KEY && !isValidWorkbenchMode(record.value.trim())) {
+      throw new Error(`备份中的工作台模式无效：${record.key}`)
+    }
+    if (record.key === CUSTOM_PANELS_STORAGE_KEY) {
+      let parsed: any
+      try { parsed = JSON.parse(record.value) } catch { throw new Error(`备份中的自定义面板无法解析：${record.key}`) }
+      if (!isValidCustomPanelsDocument(parsed)) throw new Error(`备份中的自定义面板格式无效：${record.key}`)
     }
     if (record.key === "zzz-calculator.currentAccount.v1" && record.value !== inventory.currentOwnerId) throw new Error("备份的账号选择与库存不一致。")
     sanitizedRecords.push({ key: record.key, value: record.value })

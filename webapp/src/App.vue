@@ -11,6 +11,7 @@ import { useAppConfigStore } from "@/stores/app-config"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
+import { reloadWorkbenchModeFromStorage } from "@runtime/workbench-mode"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import TopbarAccountMenu from "@/components/TopbarAccountMenu.vue"
 
@@ -144,11 +145,44 @@ async function syncBuildAndCatalogAfterExternalChange(options: {
   }
 }
 
+let pendingExternalSyncEvent: AppDataSyncEvent | null = null
+
 async function checkExternalSync(event?: AppDataSyncEvent) {
-  if (props.startupError || syncCheckInFlight) return
+  if (props.startupError) return
+  if (syncCheckInFlight) {
+    pendingExternalSyncEvent = event ?? pendingExternalSyncEvent ?? {
+      kind: "storage-changed",
+      sourceTabId: "queued",
+      timestamp: Date.now(),
+    }
+    return
+  }
   if (typeof accountStore.readFreshSummaryReadOnly !== "function") return
   syncCheckInFlight = true
   try {
+    const pinia = getActivePinia() as any
+    const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
+    const hasOpenModal = typeof document !== "undefined"
+      && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
+    const hasCustomDraft = Boolean(mountedCustomPanel && (mountedCustomPanel.isEditing || mountedCustomPanel.dirty))
+
+    if (event?.kind === "workbench-mode-changed") {
+      if (!hasOpenModal && !hasCustomDraft && !sharedExternalSyncConflict.value) {
+        externalSyncNotice.value = ""
+        reloadWorkbenchModeFromStorage()
+      } else {
+        externalSyncNotice.value = "其他标签页已切换工作台模式，已暂缓自动切换以保护当前草稿。"
+      }
+      return
+    }
+
+    if (event?.kind === "custom-panel-changed") {
+      if (mountedCustomPanel && typeof mountedCustomPanel.reloadFromExternalChange === "function") {
+        await mountedCustomPanel.reloadFromExternalChange(event.ownerId)
+      }
+      return
+    }
+
     const fresh = await accountStore.readFreshSummaryReadOnly()
     const freshOwnerId = String(fresh?.currentOwnerId ?? "").trim()
     const currentOwnerId = String(accountStore.currentOwnerId ?? "").trim()
@@ -159,11 +193,13 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
       && (!eventOwnerId || !currentOwnerId || eventOwnerId === currentOwnerId)
     if (!ownerChanged && !majorExternalChange && !sameAccountImportCommitted) return
 
-    const hasOpenModal = typeof document !== "undefined"
-      && Boolean(document.querySelector(".n-modal-body-wrapper, .n-drawer-body-content-wrapper"))
     const hasConflict = Boolean(sharedExternalSyncConflict.value)
-    if (!hasOpenModal && !hasConflict) {
+    if (!hasOpenModal && !hasConflict && !hasCustomDraft) {
       externalSyncNotice.value = ""
+      if (majorExternalChange) {
+        reloadWorkbenchModeFromStorage()
+        mountedCustomPanel?.resetMemoryState?.()
+      }
       await refreshAccountStoreSilently()
       if (typeof inventoryStore.value?.load === "function") {
         await inventoryStore.value.load()
@@ -183,6 +219,11 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     // Best-effort cross-tab check; active views retain their own error handling.
   } finally {
     syncCheckInFlight = false
+    const queued = pendingExternalSyncEvent
+    pendingExternalSyncEvent = null
+    if (queued) {
+      void checkExternalSync(queued)
+    }
   }
 }
 
@@ -197,6 +238,7 @@ async function reloadLatestData() {
   syncReloading.value = true
   try {
     sharedExternalSyncConflict.value = ""
+    reloadWorkbenchModeFromStorage()
     const pinia = getActivePinia() as any
     const mountedBuild = pinia?._s?.get?.("build") ?? null
     if (mountedBuild) {
@@ -205,6 +247,8 @@ async function reloadLatestData() {
       const { useBuildStore } = await import("@/stores/build")
       useBuildStore().clearExternalSyncConflict?.()
     }
+    const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
+    mountedCustomPanel?.resetMemoryState?.()
     externalSyncNotice.value = ""
     await refreshAccountStoreSilently()
     if (typeof inventoryStore.value?.load === "function") {

@@ -1,6 +1,9 @@
 import { ref } from "vue"
 import { WEBAPP_BUILD_STORAGE_KEY } from "@runtime/build-storage"
+import { CUSTOM_PANELS_STORAGE_KEY } from "@runtime/custom-panel-storage"
 import { CURRENT_ACCOUNT_STORAGE_KEY, HOME_SELECTION_STORAGE_KEY } from "@runtime/selection-storage.js"
+
+const WORKBENCH_MODE_SYNC_STORAGE_KEY = "zzz-calculator.webapp.workbench-mode.v1"
 
 export const sharedExternalSyncConflict = ref("")
 
@@ -11,6 +14,8 @@ export type AppDataSyncEventKind =
   | "personal-restore"
   | "browser-cleared"
   | "storage-changed"
+  | "workbench-mode-changed"
+  | "custom-panel-changed"
 
 export type AppDataSyncEvent = {
   kind: AppDataSyncEventKind
@@ -67,11 +72,21 @@ export function subscribeAppDataSync(onExternalChange: (event: AppDataSyncEvent)
     CURRENT_ACCOUNT_STORAGE_KEY,
     WEBAPP_BUILD_STORAGE_KEY,
     HOME_SELECTION_STORAGE_KEY,
+    WORKBENCH_MODE_SYNC_STORAGE_KEY,
+    CUSTOM_PANELS_STORAGE_KEY,
   ])
   const handleStorage = (event: StorageEvent) => {
     if (event.key !== null && !watchedStorageKeys.has(event.key)) return
+    let kind: AppDataSyncEventKind = "storage-changed"
+    if (event.key === CURRENT_ACCOUNT_STORAGE_KEY) {
+      kind = "account-switched"
+    } else if (event.key === WORKBENCH_MODE_SYNC_STORAGE_KEY) {
+      kind = "workbench-mode-changed"
+    } else if (event.key === CUSTOM_PANELS_STORAGE_KEY) {
+      kind = "custom-panel-changed"
+    }
     onExternalChange({
-      kind: event.key === CURRENT_ACCOUNT_STORAGE_KEY ? "account-switched" : "storage-changed",
+      kind,
       ...(event.key === CURRENT_ACCOUNT_STORAGE_KEY && event.newValue ? { ownerId: event.newValue } : {}),
       sourceTabId: "storage-event",
       timestamp: Date.now(),

@@ -15,6 +15,7 @@ import {
   readBuildSelectionDocument,
   readLegacySelectionDocument,
 } from "@runtime/build-storage"
+import { clearCustomPanelsForOwnerSafe, pruneOrphanCustomPanelOwnersSafe } from "@runtime/custom-panel-storage"
 import { commitDriveDiscImportPlan } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
 import { setCurrentAccountId } from "@runtime/selection-storage.js"
@@ -202,7 +203,11 @@ export const useAccountStore = defineStore("account", {
         })
         await commitDriveDiscImportPlan(plan)
         clearAppliedDefaultAgentForOwner(id)
+        void clearCustomPanelsForOwnerSafe(id)
         const next = applyAccountSummary(this, await accountSummary())
+        if (Array.isArray(next?.owners) && next.owners.length) {
+          void pruneOrphanCustomPanelOwnersSafe(next.owners.map((owner: any) => String(owner?.id ?? "")))
+        }
         broadcastAppDataSync("account-mutated", String(next?.currentOwnerId ?? ""))
       })
     },
