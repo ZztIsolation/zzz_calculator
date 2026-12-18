@@ -106,11 +106,75 @@ describe("PanelStatTable", () => {
   it("shows an em dash on the side without panel data", () => {
     const outOnly = mount(PanelStatTable, { props: { panel } })
     const outRow = outOnly.findAll("tbody tr")[0]!
-    expect(outRow.findAll("td").map(cell => cell.text())).toEqual(["18,165.2", "—"])
+    expect(outRow.findAll("td").map(cell => cell.text())).toEqual(["18,166", "—"])
 
     const inOnly = mount(PanelStatTable, { props: { panel: null, inCombatPanel: panel } })
     const inRow = inOnly.findAll("tbody tr")[0]!
-    expect(inRow.findAll("td").map(cell => cell.text())).toEqual(["—", "18,165.2"])
+    expect(inRow.findAll("td").map(cell => cell.text())).toEqual(["—", "18,165"])
+  })
+
+  it("separates out-of-combat HP ceil / ATK-DEF-AM floor from in-combat nearest-integer HP/ATK/Sheer display without mutating input", () => {
+    const officialSample = {
+      ...panel,
+      hp: 19163.09,
+      atk: 2076.64,
+      def: 943.504,
+      anomalyMastery: 195.96,
+      sheerForce: 2538,
+    }
+    const inCombatSample = {
+      ...panel,
+      hp: 20148 * 1.05, // 21155.4 -> 21,155 (must NOT ceil in-combat HP to 21,156)
+      atk: 2259 + 144.576, // 2403.576 -> 2,404 (+145)
+      def: 2422.472,
+      anomalyMastery: 163.8,
+      sheerForce: 2708 + 44.4672, // 2752.4672 -> 2,752 (+44)
+    }
+    const wrapper = mount(PanelStatTable, {
+      props: {
+        panel: officialSample,
+        inCombatPanel: inCombatSample,
+        includeSheerForce: true,
+      },
+    })
+    const rowCells = (label: string) =>
+      wrapper.findAll("tbody tr").find(row => row.find("th").text() === label)!.findAll("td").map(cell => cell.text())
+
+    expect(rowCells("生命值")).toEqual(["19,164", "21,155"])
+    expect(rowCells("攻击力")).toEqual(["2,076", "2,404"])
+    expect(rowCells("防御力")).toEqual(["943", "2,422"])
+    expect(rowCells("异常掌控")).toEqual(["195", "163"])
+    expect(rowCells("贯穿力")).toEqual(["2,538", "2,752"])
+    expect(officialSample.hp).toBe(19163.09)
+    expect(officialSample.atk).toBe(2076.64)
+    expect(officialSample.def).toBe(943.504)
+    expect(inCombatSample.hp).toBe(21155.4)
+    expect(inCombatSample.sheerForce).toBeCloseTo(2752.4672, 6)
+
+    // Verified in-game samples around 21,000 HP: 20650*1.05=21682.5 -> 21,682; 18139*1.05=19045.95 -> 19,046
+    const sampleB = mount(PanelStatTable, {
+      props: {
+        panel: { ...panel, hp: 20650, atk: 2259, sheerForce: 2742 },
+        inCombatPanel: { ...panel, hp: 20650 * 1.05, atk: 3259, sheerForce: 3145.25 },
+        includeSheerForce: true,
+      },
+    })
+    const cellsB = (label: string) =>
+      sampleB.findAll("tbody tr").find(row => row.find("th").text() === label)!.findAll("td").map(cell => cell.text())
+    expect(cellsB("生命值")).toEqual(["20,650", "21,682"])
+    expect(cellsB("贯穿力")).toEqual(["2,742", "3,145"])
+
+    const sampleBNo5 = mount(PanelStatTable, {
+      props: {
+        panel: { ...panel, hp: 18139, atk: 2211, sheerForce: 2476 },
+        inCombatPanel: { ...panel, hp: 18139 * 1.05, atk: 3211, sheerForce: 2866.695 },
+        includeSheerForce: true,
+      },
+    })
+    const cellsBNo5 = (label: string) =>
+      sampleBNo5.findAll("tbody tr").find(row => row.find("th").text() === label)!.findAll("td").map(cell => cell.text())
+    expect(cellsBNo5("生命值")).toEqual(["18,139", "19,046"])
+    expect(cellsBNo5("贯穿力")).toEqual(["2,476", "2,867"])
   })
 
   it("keeps every stat name unhighlighted without a configuration", () => {

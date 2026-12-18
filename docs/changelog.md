@@ -1,8 +1,19 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`5fc6353`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`ca926bb`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-18 — 对齐局外生命/攻击取整、命破局外/局内贯穿力拆分、展示与结算分离、照额外能力独立拆分及基础白值修正
+
+- 问题：对照 15 位 60 级代理人官方面板及仪玄/伊芙琳实机跳字核验发现：① 局外面板汇总后的生命值向上取整、攻击力向下取整直接参与局外基准百分比与后续伤害结算，此前仅在前端展示了取整，且错误地把局内总生命/攻击再次取整后换算命破贯穿力；② 工作台局内面板误将局内生命一律向上取整，且未按单次确定性跳字合计上取整展示；③ [data/combat_buffs.json](../data/combat_buffs.json) 中照的核心被动 `buff_7a09645b2f` 捆绑了额外能力「凝聚力」增伤（需队伍存在强攻/异常/支援），导致双人「仪玄+照」白送增伤；④ [data/agents.json](../data/agents.json) 中佩洛伊斯 60 级能量自动回复误录为 `120`（官方实机 `100` / `1.0` 点/秒），隐藏条目安比的异常精通与异常掌控录反（应为 `93 / 94`）。
+- 变化：
+  - **局外取整与命破贯穿力全路径拆分（[core/calculator-core.js](../core/calculator-core.js)、[core/damageWhiteBox.js](../core/damageWhiteBox.js)）**：局外面板汇总后生命值按 `ceil(rawHp - 1e-9)`、攻击力按 `floor(rawAtk + 1e-9)` 参与计算（不单独取整词条，保留 `outOfCombat.rawPanel` 供白盒展示取整前后与来源溯源，不改防御/异常公式与特殊伤害基数）；局内增量与最终结算保留小数。命破贯穿力在普通、白盒、prepared、compiled、indexed、dense、固定套装评分、`scoreObjectiveScalar`、Worker 与严格优化器全路径统一为 `局外贯穿力 = floor(局外整数HP × 0.1) + floor(局外整数ATK × 0.3) + 局外固定贯穿力` 与 `局内贯穿力 = 局外贯穿力 + 局内净生命增量 × 0.1 + 局内净攻击增量 × 0.3 + 局内固定贯穿力`（含适用动态修正、不重算局外、不重加固定项，保持单调非减与 `exact-super-bound` 剪枝安全）；单次确定性伤害（`crit / nonCrit / sharpCrit / lacerationCrit` 且 `count = 1`）生成 `displaySingleDamage / displayDamage / displayTotalDamage`（按一次跳字合计上取整，保留理论浮点、期望与优化评分精度，不逐子段或对全局合计上取整）。
+  - **工作台展示分离与优化结果缓存升级（[PanelStatTable.vue](../webapp/src/components/PanelStatTable.vue)、[DamageSummaryBar.vue](../webapp/src/components/DamageSummaryBar.vue)、[DamageWhiteBox.vue](../webapp/src/components/DamageWhiteBox.vue)、[optimizer.ts](../webapp/src/stores/optimizer.ts)）**：局外面板保持生命向上取整、攻击/防御/异常掌控向下取整与既有精度；局内生命/攻击/贯穿力按近似整数展示（匹配已见样本 `21155.4→21155`、`21682.5→21682`、`19045.95→19046`、`+144.576→+145`、`+44.4672→+44`，不将局内生命一律向上取整）；白盒浮窗与详情保留取整前后、贯穿增量来源与 4–5 位小数精度，确定性单次事件展示上取整跳字；升级优化结果缓存 `zzz-calculator.webapp.optimizer-results.v1` 至版本 `2`（附 `calculationSemanticsVersion: 2`）防旧公式结果冒充，完整保留用户输入与优化配置。
+  - **照额外能力独立拆分与兼容（[data/combat_buffs.json](../data/combat_buffs.json)、[core/shared-combat.js](../core/shared-combat.js)、[build.ts](../webapp/src/stores/build.ts)、[useTeamBuffPanel.ts](../webapp/src/components/workbench/buffs/useTeamBuffPanel.ts)、[useBuffDraftSession.ts](../webapp/src/components/workbench/buffs/useBuffDraftSession.ts)、[teammateBuffPicker.ts](../webapp/src/utils/teammateBuffPicker.ts)、[core.d.ts](../webapp/src/types/core.d.ts)）**：保留 `buff_7a09645b2f`（涌泉 5% 局外生命 + 满核心 +1000 攻击），单独拆出额外能力 `zhao.additional.cohesion`（保留 `effect_zhao_hp_to_dmg` 初始生命公式，标明队伍含强攻/异常/支援且处于任意以太帷幕条件）；队伍配置弹窗调换队友按团队特性顺序无关联动、保留手动不启用意图、双人「仪玄+照」不白送增伤；通过共享 `mergeLegacySplitBuffRuntimeInput` / `extractLegacyZhaoAdditionalEffectRuntime` 在计算核心、存档迁移（`zhaoAdditionalSplitVersion: 1`）与草稿会话中按字段兼容旧 `buff_7a09645b2f` 生命/覆盖率输入（新格式仅改覆盖率时不丢失旧生命输入、不重复计算）。
+  - **目录修正、实机回归与文档同步（[data/agents.json](../data/agents.json)、[tests/yixuan-damage.test.js](../tests/yixuan-damage.test.js)、[tests/evelyn-damage.test.js](../tests/evelyn-damage.test.js)、[docs/modeling.md](modeling.md)、[docs/regression-contract.md](regression-contract.md)、[docs/local-data.md](local-data.md)）**：保留佩洛伊斯 `energyRegen: 100` 与安比 `anomalyProficiency: 93 / anomalyMastery: 94` 修正；补齐脱敏实机仪玄（原配装 / A 裸打 / 妮可精 5 含羞恶面 2–3 层 / 带照 / B 与卸 5 号位）与伊芙琳（卸 1 号位 / 卸 3 号位两段合计）回归测试、白盒与优化器 Top 10 穷举对照，并同步角色文档。
+- 关键边界：局内面板展示的半值取整仅在 `20650 × 1.05 = 21682.5 → 21682` 偶半值样本核实，尚未在奇半值全面实测确认，仅限展示层不推广至结算；仪玄三层含羞恶面样本中的妮可额外以太增伤 `25%` 为根据实机伤害推断；普通直伤局内含攻击 Buff 保留小数为按统一规则推断，未标作实测；冲击力百分比取整方向暂保持现行展示。
+- 验证：本轮在分支 `feat/panel-rounding-and-sheer-force` 运行了聚焦 Node 计算/白盒/目录/优化器与 fuzz 回归、聚焦 Vitest 单测（249 项）与 `npm run build:webapp`（含缩略图校验与 `vue-tsc`）；综合全量 `npm test` 与浏览器端到端验证由独立验收负责。
 
 ## 2026-12-17 — 新增 S 级命破角色「星徽·比利」「伊德海莉」「般岳」全量建模、复核升级「仪玄」与 Buff 技能目标浮窗重构
 

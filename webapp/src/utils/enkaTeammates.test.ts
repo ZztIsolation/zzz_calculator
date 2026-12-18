@@ -621,4 +621,84 @@ describe('Enka synchronization operations and calculation regressions', () => {
     expect(kept.selectedBuffIds).toContain(engineBuffId)
     expect(kept.addedBuffs).toContainEqual(expect.objectContaining({ id: engineBuffId, wEngineModificationLevel: 5 }))
   })
+
+  it('keeps imported Zhao Cohesion order-independent across Yixuan+Zhao/Nicole orders, refresh, removal, and manual opt-out', () => {
+    const importedSources: TeammateSources = {
+      ownerId: 'default',
+      uid: '10001',
+      history: {
+        zhao: {
+          agentId: 'zhao',
+          uid: '10001',
+          completeness: 'full',
+          snapshot: { coreSkillLevel: 6, cinemaLevel: 0 },
+        },
+        nicole: {
+          agentId: 'nicole',
+          uid: '10001',
+          completeness: 'full',
+          snapshot: { coreSkillLevel: 6, cinemaLevel: 0 },
+        },
+      },
+      configs: {},
+      loadouts: [],
+      discs: [],
+    }
+    const zhaoCohesionId = 'zhao.additional.cohesion'
+    const zhaoCoreId = 'buff_7a09645b2f'
+
+    // 1. Yixuan + imported Zhao alone -> Cohesion OFF
+    const soloZhao = syncEnkaTeammates({
+      selectedBuffIds: [zhaoCoreId],
+      addedBuffs: [],
+      runtimeInputs: {},
+      buffPickerState: { origin: 'adminDefault', teammateSlots: [{ teammateId: 'zhao', cinemaLevel: 0 }, null] },
+    }, importedSources, meta, 'yixuan', { kind: 'select', slotIndex: 0 }).payload
+    expect(soloZhao.selectedBuffIds).toContain(zhaoCoreId)
+    expect(soloZhao.selectedBuffIds).not.toContain(zhaoCohesionId)
+
+    // 2. Order A: add Support Nicole after imported Zhao -> Cohesion turns ON and stays ON across refresh
+    const orderA = syncEnkaTeammates({
+      ...copy(soloZhao),
+      buffPickerState: {
+        ...copy(soloZhao.buffPickerState),
+        teammateSlots: [{ teammateId: 'zhao', cinemaLevel: 0 }, { teammateId: 'nicole', cinemaLevel: 0 }],
+      },
+    }, importedSources, meta, 'yixuan', { kind: 'select', slotIndex: 1 }).payload
+    expect(orderA.selectedBuffIds).toContain(zhaoCohesionId)
+    const orderARefreshed = syncEnkaTeammates(copy(orderA), importedSources, meta, 'yixuan', { kind: 'refresh' }).payload
+    expect(orderARefreshed.selectedBuffIds).toContain(zhaoCohesionId)
+
+    // 3. Order B: Nicole first, then imported Zhao -> Cohesion turns ON and stays ON across refresh
+    const orderB = syncEnkaTeammates({
+      selectedBuffIds: ['nicole.core_def_reduction', zhaoCoreId, zhaoCohesionId],
+      addedBuffs: [],
+      runtimeInputs: {},
+      buffPickerState: {
+        origin: 'adminDefault',
+        teammateSlots: [{ teammateId: 'nicole', cinemaLevel: 0 }, { teammateId: 'zhao', cinemaLevel: 0 }],
+      },
+    }, importedSources, meta, 'yixuan', { kind: 'select', slotIndex: 1 }).payload
+    expect(orderB.selectedBuffIds).toContain(zhaoCohesionId)
+    const orderBRefreshed = syncEnkaTeammates(copy(orderB), importedSources, meta, 'yixuan', { kind: 'refresh' }).payload
+    expect(orderBRefreshed.selectedBuffIds).toContain(zhaoCohesionId)
+
+    // 4. Remove Nicole -> Cohesion turns OFF automatically
+    const afterRemoveNicole = syncEnkaTeammates({
+      ...copy(orderBRefreshed),
+      selectedBuffIds: orderBRefreshed.selectedBuffIds.filter((id: string) => id !== 'nicole.core_def_reduction'),
+      buffPickerState: {
+        ...copy(orderBRefreshed.buffPickerState),
+        teammateSlots: [null, { teammateId: 'zhao', cinemaLevel: 0 }],
+      },
+    }, importedSources, meta, 'yixuan', { kind: 'select', slotIndex: 0 }).payload
+    expect(afterRemoveNicole.selectedBuffIds).not.toContain(zhaoCohesionId)
+
+    // 5. Manual opt-out is preserved across refresh while Nicole remains
+    const manualOff = copy(orderARefreshed)
+    recordEnkaTeammateEdit(manualOff.buffPickerState, `enabled:${zhaoCohesionId}`, false)
+    manualOff.selectedBuffIds = manualOff.selectedBuffIds.filter((id: string) => id !== zhaoCohesionId)
+    const manualOffRefreshed = syncEnkaTeammates(manualOff, importedSources, meta, 'yixuan', { kind: 'refresh' }).payload
+    expect(manualOffRefreshed.selectedBuffIds).not.toContain(zhaoCohesionId)
+  })
 })

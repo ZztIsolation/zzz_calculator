@@ -209,7 +209,7 @@ function whiteBoxSourceDisplayValue(value, key = "") {
     if (PERCENT_KEYS.has(key) || key === "directDamageBonus") {
         return formatDamagePercent(number)
     }
-    return formatDamageNumber(number)
+    return formatDamageNumber(number, 4)
 }
 
 function whiteBoxLookupWEngine(engineId, context = {}) {
@@ -417,7 +417,7 @@ function whiteBoxPanelContribution(stat = {}, { panel = {}, outOfCombat = {} } =
         rawValue: value,
         projected: true,
         value: Number(stat.resolvedValue ?? contribution),
-        displayValue: `${whiteBoxSourceDisplayValue(value, key)}（面板 +${formatDamageNumber(stat.resolvedValue ?? contribution)}）`,
+        displayValue: `${whiteBoxSourceDisplayValue(value, key)}（面板 +${formatDamageNumber(stat.resolvedValue ?? contribution, 4)}）`,
     })
     if (key === "atkPct" || key === "atkPctBase") return projected("atk", Number(base.atk ?? 0) * value)
     if (key === "atkPctOutOfCombat") return projected("atk", Number(outPanel.atk ?? 0) * value)
@@ -539,7 +539,7 @@ function whiteBoxMergedSubstatDisplayValue(group = {}) {
     const key = String(group.key ?? "")
     const countSuffix = rolls > 1 ? `，${rolls} 条` : ""
     if (group.projected) {
-        return `${whiteBoxSourceDisplayValue(group.rawValue, key)}（面板 +${formatDamageNumber(group.contributionValue)}${countSuffix}）`
+        return `${whiteBoxSourceDisplayValue(group.rawValue, key)}（面板 +${formatDamageNumber(group.contributionValue, 4)}${countSuffix}）`
     }
     const rawText = whiteBoxSourceDisplayValue(group.contributionValue, key)
     return rolls > 1 ? `${rawText}（${rolls} 条）` : rawText
@@ -758,9 +758,52 @@ function whiteBoxStatGroupInfo(stat, rowMeta, context = {}) {
     const key = String(stat ?? "")
     const rowKey = String(rowMeta?.key ?? "")
     const panel = context.panel ?? {}
-    if (key === "atk") return { key: "atk", label: "局内攻击力", order: 2, isPercent: false, showTotal: true }
+    const outPanel = context.outOfCombatPanel ?? context.outOfCombat?.panel ?? null
+    const rawOutPanel = context.outOfCombat?.rawPanel ?? null
+    if (key === "atk") {
+        let note = ""
+        if (outPanel && Number.isFinite(Number(outPanel.atk))) {
+            const outAtk = Number(outPanel.atk)
+            const rawOutAtk = Number(rawOutPanel?.atk ?? outAtk)
+            const inAtk = Number(panel.atk ?? outAtk)
+            const inAtkDelta = inAtk - outAtk
+            const hasRounding = Math.abs(rawOutAtk - outAtk) > 1e-9
+            const hasDelta = Math.abs(inAtkDelta) > 1e-9
+            if (rowKey === "basis.sheerForceBreakdown") {
+                if (hasDelta) {
+                    const outText = hasRounding ? `${formatDamageNumber(rawOutAtk, 4)}→${formatDamageNumber(outAtk, 0)}` : formatDamageNumber(outAtk, 0)
+                    note = `局外 ${outText}，局内 ${inAtkDelta >= 0 ? "+" : ""}${formatDamageNumber(inAtkDelta, 4)}（贯穿 ${inAtkDelta >= 0 ? "+" : ""}${formatDamageNumber(inAtkDelta * 0.3, 4)}）`
+                } else if (hasRounding) {
+                    note = `局外 ${formatDamageNumber(rawOutAtk, 4)} → ${formatDamageNumber(outAtk, 0)}`
+                }
+            } else if (rowKey === "basis.atk" && (hasRounding || hasDelta)) {
+                const outText = hasRounding ? `${formatDamageNumber(rawOutAtk, 4)}→${formatDamageNumber(outAtk, 0)}` : formatDamageNumber(outAtk, 0)
+                note = hasDelta
+                    ? `局外 ${outText}，局内 ${inAtkDelta >= 0 ? "+" : ""}${formatDamageNumber(inAtkDelta, 4)}`
+                    : `局外 ${formatDamageNumber(rawOutAtk, 4)} → ${formatDamageNumber(outAtk, 0)}`
+            }
+        }
+        return { key: "atk", label: "局内攻击力", order: 2, isPercent: false, showTotal: true, ...(note ? { note } : {}) }
+    }
     if (key === "def") return { key: "def", label: "局内防御力", order: 2, isPercent: false, showTotal: true }
-    if (key === "hp") return { key: "hp", label: "局内生命值", order: 1, isPercent: false, showTotal: true }
+    if (key === "hp") {
+        let note = ""
+        if (outPanel && Number.isFinite(Number(outPanel.hp)) && rowKey === "basis.sheerForceBreakdown") {
+            const outHp = Number(outPanel.hp)
+            const rawOutHp = Number(rawOutPanel?.hp ?? outHp)
+            const inHp = Number(panel.hp ?? outHp)
+            const inHpDelta = inHp - outHp
+            const hasRounding = Math.abs(rawOutHp - outHp) > 1e-9
+            const hasDelta = Math.abs(inHpDelta) > 1e-9
+            if (hasDelta) {
+                const outText = hasRounding ? `${formatDamageNumber(rawOutHp, 4)}→${formatDamageNumber(outHp, 0)}` : formatDamageNumber(outHp, 0)
+                note = `局外 ${outText}，局内 ${inHpDelta >= 0 ? "+" : ""}${formatDamageNumber(inHpDelta, 4)}（贯穿 ${inHpDelta >= 0 ? "+" : ""}${formatDamageNumber(inHpDelta * 0.1, 4)}）`
+            } else if (hasRounding) {
+                note = `局外 ${formatDamageNumber(rawOutHp, 4)} → ${formatDamageNumber(outHp, 0)}`
+            }
+        }
+        return { key: "hp", label: "局内生命值", order: 1, isPercent: false, showTotal: true, ...(note ? { note } : {}) }
+    }
     if (key === "sheerForceFlat") return { key: "sheerForceFlat", label: "固定贯穿力", order: 3, isPercent: false, showTotal: true }
     if (key === "critRate") {
         const cap = rowKey === "crit.sharp" ? 2 : 1
@@ -855,7 +898,7 @@ function buildWhiteBoxSourceGroups(sources = [], rowMeta, context = {}) {
     const cleanedGroups = groups.map(group => {
         const totalValue = group.items.reduce((sum, item) => sum + Number(item.value ?? 0), 0)
         const totalDisplayValue = group.showTotal
-            ? (group.isPercent ? formatDamagePercent(totalValue) : formatDamageNumber(totalValue))
+            ? (group.isPercent ? formatDamagePercent(totalValue) : formatDamageNumber(totalValue, 4))
             : ""
         const note = group.note
             || (Number.isFinite(group.cap) && totalValue > group.cap + 1e-6 ? `有效上限 ${group.capLabel}` : "")
@@ -1016,6 +1059,39 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             addSource(contribution.source, contribution.item, contribution.value, contribution.stat, "buff", {
                 sortSubOrder: contribution.sortSubOrder ?? 0,
             })
+        }
+        const outPanelForRounding = sourceContext.outOfCombatPanel ?? sourceContext.outOfCombat?.panel ?? null
+        const rawOutPanelForRounding = sourceContext.outOfCombat?.rawPanel ?? null
+        if (outPanelForRounding && rawOutPanelForRounding) {
+            for (const [statKey, labelText] of [
+                ["hp", "局外生命值向上取整"],
+                ["atk", "局外攻击力向下取整"],
+            ]) {
+                if (!panelStats.includes(statKey)) continue
+                const rawVal = Number(rawOutPanelForRounding[statKey])
+                const roundedVal = Number(outPanelForRounding[statKey])
+                if (!Number.isFinite(rawVal) || !Number.isFinite(roundedVal)) continue
+                const delta = roundedVal - rawVal
+                if (Math.abs(delta) <= 1e-9) continue
+                const sign = delta >= 0 ? "+" : ""
+                addSource(
+                    {
+                        key: `rounding:outOfCombat:${statKey}`,
+                        sourceType: "panel",
+                        category: "panel",
+                        categoryLabel: "局外取整",
+                        order: 62,
+                        name: { zhCN: labelText },
+                    },
+                    {
+                        id: `rounding:${statKey}`,
+                        displayValue: `${sign}${formatDamageNumber(delta, 4)}（${formatDamageNumber(rawVal, 4)} → ${formatDamageNumber(roundedVal, 0)}）`,
+                    },
+                    delta,
+                    statKey,
+                    "buff",
+                )
+            }
         }
     } else if (isFrozenRelease) {
         // 外部冻结快照的全局减防/减抗/失衡加成来自快照 buffTotals
@@ -1227,6 +1303,19 @@ export function decorateWhiteBoxRows(rows = [], event, context = {}, rawHelpers)
             if (explanationLines.length) {
                 details.push(...explanationLines)
                 compactFormulaLines = formulaLines.filter(line => !explanationLines.includes(line))
+            }
+        }
+        if ((key === "result.finalDamage" || row?.label === "最终伤害")
+            && typeof context.result?.displaySingleDamage === "number"
+            && Number.isFinite(context.result.displaySingleDamage)) {
+            const displaySingle = Number(context.result.displaySingleDamage)
+            const singleTheoretical = Number(context.result.singleDamage ?? row?.value ?? 0)
+            const eventCount = Number(context.result.count ?? event?.count ?? 1)
+            const singleLine = Math.abs(eventCount - 1) <= 1e-9
+                ? `实机单次跳字（向上取整）：${formatDamageNumber(displaySingle, 0)}（理论值 ${formatDamageNumber(singleTheoretical, 5)}）`
+                : `实机单次跳字（向上取整）：${formatDamageNumber(displaySingle, 0)}（单次理论值 ${formatDamageNumber(singleTheoretical, 5)}；多次合计保留理论精度）`
+            if (!details.includes(singleLine)) {
+                details.push(singleLine)
             }
         }
         const isSegmentedParentRow = row?.displayValue === "分段" && row?.value === null

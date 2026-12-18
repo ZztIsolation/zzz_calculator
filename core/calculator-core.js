@@ -87,6 +87,7 @@ import {
     resolveLuminescenceAlpha,
 } from "./luminescence.js"
 import {
+    mergeLegacySplitBuffRuntimeInput,
     normalizedRuntimeParameterValue,
     runtimeParameterDefaults,
     runtimeParameterRequirementMatches,
@@ -1992,7 +1993,7 @@ function damageModifierAppliesToCompiledEvent(modifier, event) {
 }
 
 function combatBuffRuntimeInput(buff = {}, runtimeInputs = {}) {
-    const ownRuntime = runtimeInputs?.[buff.id] ?? {}
+    const ownRuntime = mergeLegacySplitBuffRuntimeInput(buff.id, runtimeInputs)
     const legacyGroupRuntime = buff.teammateId
         ? runtimeInputs?.[`teammate:${buff.teammateId}`] ?? {}
         : {}
@@ -2931,14 +2932,16 @@ function calculateCombatPanelFromTotals(agent, outOfCombat, bonusTotals) {
         ...outOfCombat.panel,
     }
 
-    panel.hp = outOfCombat.panel.hp
-        + bonusTotals.hpFlat
+    const outHp = Number(outOfCombat.panel.hp ?? 0)
+    const outAtk = Number(outOfCombat.panel.atk ?? 0)
+    const inCombatHpDelta = bonusTotals.hpFlat
         + outOfCombat.base.hp * (bonusTotals.hpPct + bonusTotals.hpPctBase)
-        + outOfCombat.panel.hp * bonusTotals.hpPctOutOfCombat
-    panel.atk = outOfCombat.panel.atk
-        + bonusTotals.atkFlat
+        + outHp * bonusTotals.hpPctOutOfCombat
+    const inCombatAtkDelta = bonusTotals.atkFlat
         + outOfCombat.base.atk * (bonusTotals.atkPct + bonusTotals.atkPctBase)
-        + outOfCombat.panel.atk * bonusTotals.atkPctOutOfCombat
+        + outAtk * bonusTotals.atkPctOutOfCombat
+    panel.hp = outHp + inCombatHpDelta
+    panel.atk = outAtk + inCombatAtkDelta
     panel.def = outOfCombat.panel.def
         + bonusTotals.defFlat
         + outOfCombat.base.def * (bonusTotals.defPct + bonusTotals.defPctBase)
@@ -2969,7 +2972,7 @@ function calculateCombatPanelFromTotals(agent, outOfCombat, bonusTotals) {
         const key = `${element}Dmg`
         panel[key] = outOfCombat.panel[key] + bonusTotals[key]
     }
-    applyPanelSheerForce(agent, panel, bonusTotals)
+    applyInCombatPanelSheerForce(agent, panel, outOfCombat.panel, bonusTotals, inCombatHpDelta, inCombatAtkDelta)
 
     const selectedAttributeBonusKey = resolveAttributeBonusKey(agent)
     const selectedDmgBonus = (panel.dmgBonus ?? 0) + (panel[selectedAttributeBonusKey] ?? 0)
@@ -4332,12 +4335,120 @@ function selectedDmgBonusForElement(panel, damageElement) {
     return Number(panel.dmgBonus ?? 0) + Number(panel[elementKey] ?? 0)
 }
 
-function sheerForceFromPanel(panel = {}) {
+const PANEL_STAT_ROUNDING_EPSILON = 1e-9
+
+export function ceilPanelStatInteger(value) {
+    const numeric = Number(value ?? 0)
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+        return 0
+    }
+    return Math.ceil(numeric - PANEL_STAT_ROUNDING_EPSILON)
+}
+
+export function floorPanelStatInteger(value) {
+    const numeric = Number(value ?? 0)
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+        return 0
+    }
+    return Math.floor(numeric + PANEL_STAT_ROUNDING_EPSILON)
+}
+
+function isExplicitFiniteNumber(value) {
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
+}
+
+export function ceilDamageDisplayInteger(value) {
+    if (!isExplicitFiniteNumber(value)) {
+        return null
+    }
+    const numeric = Number(value)
+    if (numeric <= 0) {
+        return 0
+    }
+    return Math.ceil(numeric - PANEL_STAT_ROUNDING_EPSILON)
+}
+
+function isDeterministicCritMode(mode) {
+    return mode === "crit"
+        || mode === "nonCrit"
+        || mode === "sharpCrit"
+        || mode === "lacerationCrit"
+}
+
+function outOfCombatSheerForceFromRoundedValues(outHp, outAtk, outSheerForceFlat = 0) {
+    const hpContribution = Math.floor(outHp * SHEER_FORCE_HP_RATIO + PANEL_STAT_ROUNDING_EPSILON)
+    const atkContribution = Math.floor(outAtk * SHEER_FORCE_ATK_RATIO + PANEL_STAT_ROUNDING_EPSILON)
+    return Math.max(0, hpContribution + atkContribution + Number(outSheerForceFlat ?? 0))
+}
+
+function inCombatSheerForceFromDeltas(outSheerForce, inCombatHpDelta = 0, inCombatAtkDelta = 0, inCombatSheerForceFlat = 0) {
     return Math.max(
         0,
-        Number(panel.hp ?? 0) * SHEER_FORCE_HP_RATIO
-            + Number(panel.atk ?? 0) * SHEER_FORCE_ATK_RATIO
-            + Number(panel.sheerForceFlat ?? 0),
+        Number(outSheerForce ?? 0)
+            + Number(inCombatHpDelta ?? 0) * SHEER_FORCE_HP_RATIO
+            + Number(inCombatAtkDelta ?? 0) * SHEER_FORCE_ATK_RATIO
+            + Number(inCombatSheerForceFlat ?? 0),
+    )
+}
+
+function sheerForceBreakdown({
+    outHp,
+    outAtk,
+    rawOutHp = outHp,
+    rawOutAtk = outAtk,
+    outSheerForceFlat = 0,
+    outSheerForce = null,
+    inHp = outHp,
+    inAtk = outAtk,
+    inSheerForceFlat = outSheerForceFlat,
+} = {}) {
+    const roundedOutHp = ceilPanelStatInteger(outHp)
+    const roundedOutAtk = floorPanelStatInteger(outAtk)
+    const outFlat = Number(outSheerForceFlat ?? 0)
+    const outHpContribution = Math.floor(roundedOutHp * SHEER_FORCE_HP_RATIO + PANEL_STAT_ROUNDING_EPSILON)
+    const outAtkContribution = Math.floor(roundedOutAtk * SHEER_FORCE_ATK_RATIO + PANEL_STAT_ROUNDING_EPSILON)
+    const resolvedOutSheerForce = isExplicitFiniteNumber(outSheerForce)
+        ? Number(outSheerForce)
+        : Math.max(0, outHpContribution + outAtkContribution + outFlat)
+    const resolvedInHp = Number(inHp ?? roundedOutHp)
+    const resolvedInAtk = Number(inAtk ?? roundedOutAtk)
+    const inCombatHpDelta = resolvedInHp - roundedOutHp
+    const inCombatAtkDelta = resolvedInAtk - roundedOutAtk
+    const inCombatSheerForceFlat = Number(inSheerForceFlat ?? outFlat) - outFlat
+    const inCombatHpContribution = inCombatHpDelta * SHEER_FORCE_HP_RATIO
+    const inCombatAtkContribution = inCombatAtkDelta * SHEER_FORCE_ATK_RATIO
+    const total = inCombatSheerForceFromDeltas(
+        resolvedOutSheerForce,
+        inCombatHpDelta,
+        inCombatAtkDelta,
+        inCombatSheerForceFlat,
+    )
+    return {
+        rawOutHp: Number(rawOutHp ?? roundedOutHp),
+        rawOutAtk: Number(rawOutAtk ?? roundedOutAtk),
+        outHp: roundedOutHp,
+        outAtk: roundedOutAtk,
+        outHpContribution,
+        outAtkContribution,
+        outSheerForceFlat: outFlat,
+        outSheerForce: resolvedOutSheerForce,
+        inHp: resolvedInHp,
+        inAtk: resolvedInAtk,
+        inCombatHpDelta,
+        inCombatAtkDelta,
+        inCombatHpContribution,
+        inCombatAtkContribution,
+        inCombatSheerForceFlat,
+        totalSheerForceFlat: Number(inSheerForceFlat ?? outFlat),
+        total,
+    }
+}
+
+function sheerForceFromPanel(panel = {}) {
+    return outOfCombatSheerForceFromRoundedValues(
+        ceilPanelStatInteger(panel.hp),
+        floorPanelStatInteger(panel.atk),
+        panel.sheerForceFlat,
     )
 }
 
@@ -4349,19 +4460,54 @@ function effectiveSheerForceFromPanel(agent = {}, panel = {}) {
     if (!isRuptureAgent(agent)) {
         return 0
     }
-    return Number.isFinite(Number(panel.sheerForce))
+    return isExplicitFiniteNumber(panel.sheerForce)
         ? Number(panel.sheerForce)
         : sheerForceFromPanel(panel)
 }
 
-function applyPanelSheerForce(agent = {}, panel = {}, bonusTotals = {}) {
+function applyOutOfCombatPanelSheerForce(agent = {}, panel = {}, bonusTotals = {}) {
     if (!isRuptureAgent(agent)) {
         panel.sheerForceFlat = 0
         panel.sheerForce = 0
         return
     }
     panel.sheerForceFlat = Number(bonusTotals.sheerForceFlat ?? 0)
-    panel.sheerForce = sheerForceFromPanel(panel)
+    panel.sheerForce = outOfCombatSheerForceFromRoundedValues(panel.hp, panel.atk, panel.sheerForceFlat)
+}
+
+function applyInCombatPanelSheerForce(
+    agent = {},
+    panel = {},
+    outOfCombatPanel = {},
+    bonusTotals = {},
+    inCombatHpDelta = null,
+    inCombatAtkDelta = null,
+) {
+    if (!isRuptureAgent(agent)) {
+        panel.sheerForceFlat = 0
+        panel.sheerForce = 0
+        return
+    }
+    const outHp = Number(outOfCombatPanel.hp ?? panel.hp ?? 0)
+    const outAtk = Number(outOfCombatPanel.atk ?? panel.atk ?? 0)
+    const outSheerForceFlat = Number(outOfCombatPanel.sheerForceFlat ?? 0)
+    const combatSheerForceFlat = Number(bonusTotals.sheerForceFlat ?? 0)
+    const outSheerForce = isExplicitFiniteNumber(outOfCombatPanel.sheerForce)
+        ? Number(outOfCombatPanel.sheerForce)
+        : outOfCombatSheerForceFromRoundedValues(ceilPanelStatInteger(outHp), floorPanelStatInteger(outAtk), outSheerForceFlat)
+    const resolvedHpDelta = inCombatHpDelta !== null
+        ? Number(inCombatHpDelta)
+        : Number(panel.hp ?? outHp) - outHp
+    const resolvedAtkDelta = inCombatAtkDelta !== null
+        ? Number(inCombatAtkDelta)
+        : Number(panel.atk ?? outAtk) - outAtk
+    panel.sheerForceFlat = outSheerForceFlat + combatSheerForceFlat
+    panel.sheerForce = inCombatSheerForceFromDeltas(
+        outSheerForce,
+        resolvedHpDelta,
+        resolvedAtkDelta,
+        combatSheerForceFlat,
+    )
 }
 
 function damageElementLabel(damageElement) {
@@ -4979,7 +5125,7 @@ function critRateBonusWhiteBoxText(skillTargetedCritRateBonus) {
         : ""
 }
 
-function directDamageWhiteBoxRows({ event, damageBasisValue, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
+function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -4988,12 +5134,20 @@ function directDamageWhiteBoxRows({ event, damageBasisValue, critMultiplier, cri
     const damageElementText = damageElementLabel(event.damageElement)
     const critRateBonusText = critRateBonusWhiteBoxText(skillTargetedCritRateBonus)
     const critDmgBonusText = critDmgBonusWhiteBoxText(skillTargetedCritDmgBonus, elementCritDmgBonus)
+    const outAtk = Number(outOfCombatPanel?.atk ?? damageBasisValue)
+    const rawOutAtk = Number(rawOutOfCombatPanel?.atk ?? outAtk)
+    const inCombatAtkDelta = Number(damageBasisValue) - outAtk
+    const hasOutAtkRounding = Math.abs(rawOutAtk - outAtk) > PANEL_STAT_ROUNDING_EPSILON
+    const hasInCombatAtkDelta = Math.abs(inCombatAtkDelta) > PANEL_STAT_ROUNDING_EPSILON
+    const atkFormula = hasOutAtkRounding || hasInCombatAtkDelta
+        ? `局外攻击力 ${hasOutAtkRounding ? `${formatDamageNumber(rawOutAtk, 4)} → ${formatDamageNumber(outAtk, 0)}（向下取整）` : formatDamageNumber(outAtk, 0)}${hasInCombatAtkDelta ? ` ${inCombatAtkDelta >= 0 ? "+" : "-"} 局内增量 ${formatDamageNumber(Math.abs(inCombatAtkDelta), 4)}` : ""}`
+        : "来自局内面板攻击力"
     const rows = [
         {
             label: event.damageBasis === "anomalyProficiency" ? "局内异常精通" : "局内攻击力",
-            formula: event.damageBasis === "anomalyProficiency" ? "本次伤害以局内异常精通为基础值" : "来自局内面板攻击力",
+            formula: event.damageBasis === "anomalyProficiency" ? "本次伤害以局内异常精通为基础值" : atkFormula,
             value: damageBasisValue,
-            displayValue: formatDamageNumber(damageBasisValue),
+            displayValue: formatDamageNumber(damageBasisValue, 4),
         },
         {
             label: "技能倍率",
@@ -5065,7 +5219,7 @@ function sheerDefenseWhiteBoxRow() {
     }
 }
 
-function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, skillDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, effectiveSkillMultiplier, sheerDmgBonus, sheerDmgMultiplier, finalDamage, singleDamage }) {
+function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, skillDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, effectiveSkillMultiplier, sheerDmgBonus, sheerDmgMultiplier, finalDamage, singleDamage }) {
     const critModeLabel = {
         expected: "期望",
         crit: "暴击",
@@ -5074,18 +5228,53 @@ function sheerDamageWhiteBoxRows({ event, hp, atk, sheerForceFlat, sheerForce, c
     const damageElementText = damageElementLabel(event.damageElement)
     const critDmgBonusText = critDmgBonusWhiteBoxText(skillTargetedCritDmgBonus, elementCritDmgBonus)
     const critRateBonusText = critRateBonusWhiteBoxText(skillTargetedCritRateBonus)
+    const outHp = Number(outOfCombatPanel?.hp ?? hp)
+    const outAtk = Number(outOfCombatPanel?.atk ?? atk)
+    const outSheerForceFlat = Number(outOfCombatPanel?.sheerForceFlat ?? 0)
+    const sheerBreakdown = sheerForceBreakdown({
+        outHp,
+        outAtk,
+        rawOutHp: Number(rawOutOfCombatPanel?.hp ?? outHp),
+        rawOutAtk: Number(rawOutOfCombatPanel?.atk ?? outAtk),
+        outSheerForceFlat,
+        outSheerForce: outOfCombatPanel?.sheerForce,
+        inHp: hp,
+        inAtk: atk,
+        inSheerForceFlat: sheerForceFlat,
+    })
+    const hasOutHpRounding = Math.abs(sheerBreakdown.rawOutHp - sheerBreakdown.outHp) > PANEL_STAT_ROUNDING_EPSILON
+    const hasOutAtkRounding = Math.abs(sheerBreakdown.rawOutAtk - sheerBreakdown.outAtk) > PANEL_STAT_ROUNDING_EPSILON
+    const hasInCombatDelta = Math.abs(sheerBreakdown.inCombatHpDelta) > PANEL_STAT_ROUNDING_EPSILON
+        || Math.abs(sheerBreakdown.inCombatAtkDelta) > PANEL_STAT_ROUNDING_EPSILON
+        || Math.abs(sheerBreakdown.inCombatSheerForceFlat) > PANEL_STAT_ROUNDING_EPSILON
+    const outSheerExpr = `⌊${formatDamageNumber(sheerBreakdown.outHp, 0)} × ${formatDamagePercent(SHEER_FORCE_HP_RATIO)}⌋ + ⌊${formatDamageNumber(sheerBreakdown.outAtk, 0)} × ${formatDamagePercent(SHEER_FORCE_ATK_RATIO)}⌋${sheerBreakdown.outSheerForceFlat ? ` + ${formatDamageNumber(sheerBreakdown.outSheerForceFlat, 4)}` : ""}`
+    const breakdownFormula = hasInCombatDelta
+        ? `局外 ${formatDamageNumber(sheerBreakdown.outSheerForce, 4)}（${outSheerExpr}）+ 局内生命增量 ${formatDamageNumber(sheerBreakdown.inCombatHpDelta, 4)} × ${formatDamagePercent(SHEER_FORCE_HP_RATIO)} + 局内攻击增量 ${formatDamageNumber(sheerBreakdown.inCombatAtkDelta, 4)} × ${formatDamagePercent(SHEER_FORCE_ATK_RATIO)} + 局内固定 ${formatDamageNumber(sheerBreakdown.inCombatSheerForceFlat, 4)}`
+        : `${outSheerExpr} + ${formatDamageNumber(sheerBreakdown.inCombatSheerForceFlat, 4)}`
+    const breakdownFormulaLines = [
+        `局外取整：生命 ${hasOutHpRounding ? `${formatDamageNumber(sheerBreakdown.rawOutHp, 4)} → ${formatDamageNumber(sheerBreakdown.outHp, 0)}（向上取整）` : formatDamageNumber(sheerBreakdown.outHp, 0)}，攻击 ${hasOutAtkRounding ? `${formatDamageNumber(sheerBreakdown.rawOutAtk, 4)} → ${formatDamageNumber(sheerBreakdown.outAtk, 0)}（向下取整）` : formatDamageNumber(sheerBreakdown.outAtk, 0)}`,
+        `局外贯穿力 = ⌊${formatDamageNumber(sheerBreakdown.outHp, 0)} × 10%⌋（${formatDamageNumber(sheerBreakdown.outHpContribution, 0)}）+ ⌊${formatDamageNumber(sheerBreakdown.outAtk, 0)} × 30%⌋（${formatDamageNumber(sheerBreakdown.outAtkContribution, 0)}）${sheerBreakdown.outSheerForceFlat ? ` + 局外固定 ${formatDamageNumber(sheerBreakdown.outSheerForceFlat, 4)}` : ""} = ${formatDamageNumber(sheerBreakdown.outSheerForce, 4)}`,
+        ...(hasInCombatDelta
+            ? [
+                `局内贯穿力 = 局外 ${formatDamageNumber(sheerBreakdown.outSheerForce, 4)} + 局内生命增量 ${formatDamageNumber(sheerBreakdown.inCombatHpDelta, 4)} × 10%（${formatDamageNumber(sheerBreakdown.inCombatHpContribution, 4)}）+ 局内攻击增量 ${formatDamageNumber(sheerBreakdown.inCombatAtkDelta, 4)} × 30%（${formatDamageNumber(sheerBreakdown.inCombatAtkContribution, 4)}）+ 局内固定贯穿力 ${formatDamageNumber(sheerBreakdown.inCombatSheerForceFlat, 4)} = ${formatDamageNumber(sheerForce, 4)}`,
+            ]
+            : []),
+    ]
     const rows = [
         {
             label: "局内贯穿力",
-            formula: "来自局内生命值、局内攻击力和固定贯穿力",
+            formula: hasInCombatDelta
+                ? `局外贯穿力 ${formatDamageNumber(sheerBreakdown.outSheerForce, 4)} + 局内增量 ${formatDamageNumber(sheerForce - sheerBreakdown.outSheerForce, 4)}`
+                : "来自局外取整生命值、攻击力和固定贯穿力",
             value: sheerForce,
-            displayValue: formatDamageNumber(sheerForce),
+            displayValue: formatDamageNumber(sheerForce, 4),
         },
         {
             label: "贯穿力换算",
-            formula: `${formatDamageNumber(hp)} × ${formatDamagePercent(SHEER_FORCE_HP_RATIO)} + ${formatDamageNumber(atk)} × ${formatDamagePercent(SHEER_FORCE_ATK_RATIO)} + ${formatDamageNumber(sheerForceFlat)}`,
+            formula: breakdownFormula,
+            formulaLines: breakdownFormulaLines,
             value: sheerForce,
-            displayValue: formatDamageNumber(sheerForce),
+            displayValue: formatDamageNumber(sheerForce, 4),
         },
         {
             label: "贯穿倍率",
@@ -5377,7 +5566,7 @@ function anomalyDamageWhiteBoxRows({ event, atk, anomalyProficiencyValue = 0, ad
     return rows
 }
 
-function calculateDirectDamageEventCore({ event, panel, bonusTotals, target, includeWhiteBox }) {
+function calculateDirectDamageEventCore({ event, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
     const atk = Number(panel.atk ?? 0)
     const damageBasisValue = directDamageBasisValue(panel, event)
     const rawCritRate = Number(panel.critRate ?? 0)
@@ -5494,6 +5683,8 @@ function calculateDirectDamageEventCore({ event, panel, bonusTotals, target, inc
             ? directDamageWhiteBoxRows({
                 event,
                 damageBasisValue,
+                outOfCombatPanel,
+                rawOutOfCombatPanel,
                 critMultiplier,
                 critRateForDamage,
                 critDmg,
@@ -5966,16 +6157,18 @@ function aggregateGeneratedDirectDamageEvent({ event, parentResult, componentRes
     }
 }
 
-function calculateDirectDamageEvent({ event, panel, bonusTotals, target, includeWhiteBox }) {
+function calculateDirectDamageEvent({ event, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
     const componentEvents = generatedDirectDamageComponentEvents(event)
     if (componentEvents.length < 2) {
-        return calculateDirectDamageEventCore({ event, panel, bonusTotals, target, includeWhiteBox })
+        return calculateDirectDamageEventCore({ event, panel, outOfCombatPanel, rawOutOfCombatPanel, bonusTotals, target, includeWhiteBox })
     }
 
     const componentResults = componentEvents.map(componentEvent =>
         calculateDirectDamageEventCore({
             event: componentEvent,
             panel,
+            outOfCombatPanel,
+            rawOutOfCombatPanel,
             bonusTotals,
             target,
             includeWhiteBox,
@@ -5986,6 +6179,8 @@ function calculateDirectDamageEvent({ event, panel, bonusTotals, target, include
             generatedSkillComponents: [],
         },
         panel,
+        outOfCombatPanel,
+        rawOutOfCombatPanel,
         bonusTotals,
         target,
         includeWhiteBox,
@@ -5999,7 +6194,7 @@ function calculateDirectDamageEvent({ event, panel, bonusTotals, target, include
     })
 }
 
-function calculateSheerDamageEvent({ event, agent, panel, bonusTotals, target, includeWhiteBox }) {
+function calculateSheerDamageEvent({ event, agent, panel, outOfCombatPanel = panel, rawOutOfCombatPanel = null, bonusTotals, target, includeWhiteBox }) {
     const hp = Number(panel.hp ?? 0)
     const atk = Number(panel.atk ?? 0)
     const sheerForceFlat = isRuptureAgent(agent) ? Number(panel.sheerForceFlat ?? 0) : 0
@@ -6118,6 +6313,8 @@ function calculateSheerDamageEvent({ event, agent, panel, bonusTotals, target, i
                 atk,
                 sheerForceFlat,
                 sheerForce,
+                outOfCombatPanel,
+                rawOutOfCombatPanel,
                 critMultiplier,
                 critRateForDamage,
                 critDmg,
@@ -6963,13 +7160,61 @@ function whiteBoxDecoratorHelpers() {
     }
 }
 
+function attachDeterministicDamageDisplay(eventResult) {
+    if (!eventResult || typeof eventResult !== "object") return eventResult
+    const kind = eventResult.kind
+    const isOrdinaryCrittable = kind === "direct" || kind === "sheer" || kind === "sharp"
+    const isAnomalyCrittable = kind === "anomaly" && eventResult.critInfo?.available === true
+    if (!isOrdinaryCrittable && !isAnomalyCrittable) {
+        return eventResult
+    }
+    const count = Number(eventResult.count ?? 1)
+    const isSingleOccurrence = Number.isFinite(count) && Math.abs(count - 1) <= PANEL_STAT_ROUNDING_EPSILON
+    let damageVariants = eventResult.damageVariants
+    if (damageVariants && typeof damageVariants === "object") {
+        damageVariants = Object.fromEntries(
+            Object.entries(damageVariants).map(([mode, variant]) => {
+                if (!variant || !isDeterministicCritMode(mode) || !Number.isFinite(Number(variant.singleDamage))) {
+                    return [mode, variant]
+                }
+                const displaySingleDamage = ceilDamageDisplayInteger(variant.singleDamage)
+                return [
+                    mode,
+                    {
+                        ...variant,
+                        displaySingleDamage,
+                        ...(isSingleOccurrence ? { displayDamage: displaySingleDamage } : {}),
+                    },
+                ]
+            }),
+        )
+    }
+    const activeMode = kind === "sharp"
+        ? normalizeSharpCritMode(eventResult.input?.critMode)
+        : isAnomalyCrittable
+            ? String(eventResult.critInfo?.effectiveMode ?? eventResult.input?.critMode ?? "expected")
+            : String(eventResult.input?.critMode ?? "expected")
+    const isDeterministicActive = isDeterministicCritMode(activeMode) && Number.isFinite(Number(eventResult.singleDamage))
+    const displaySingleDamage = isDeterministicActive ? ceilDamageDisplayInteger(eventResult.singleDamage) : null
+    const displayDamage = isDeterministicActive && isSingleOccurrence ? displaySingleDamage : null
+    return {
+        ...eventResult,
+        ...(damageVariants ? { damageVariants } : {}),
+        ...(displaySingleDamage !== null ? { displaySingleDamage } : {}),
+        ...(displayDamage !== null ? { displayDamage } : {}),
+    }
+}
+
 function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel, bonusTotals, input, includeWhiteBox = true, skillOptions = {}, whiteBoxContext = {} }) {
+    const rawOutOfCombatPanel = whiteBoxContext?.outOfCombat?.rawPanel ?? null
     const damageRequest = normalizeDamageRequest(input, agent, catalog, skillOptions)
     const hits = damageRequest.events.map(event => {
         if (event.kind === "direct") {
             return calculateDirectDamageEvent({
                 event,
                 panel,
+                outOfCombatPanel,
+                rawOutOfCombatPanel,
                 bonusTotals,
                 target: damageRequest.target,
                 includeWhiteBox,
@@ -6980,6 +7225,8 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
                 event,
                 agent,
                 panel,
+                outOfCombatPanel,
+                rawOutOfCombatPanel,
                 bonusTotals,
                 target: damageRequest.target,
                 includeWhiteBox,
@@ -7009,7 +7256,8 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
     const emberPlan = planEmberSettlement(damageRequest.events, agent.sharpProfile?.ember, skillOptions.cinemaLevel, {
         activeCinemaLevels: skillOptions.emberActiveCinemaLevels ?? null,
     })
-    const { events, ember } = settleEmberResults(hits, emberPlan)
+    const { events: rawSettledEvents, ember } = settleEmberResults(hits, emberPlan)
+    const events = rawSettledEvents.map(attachDeterministicDamageDisplay)
     const decoratorHelpers = includeWhiteBox ? whiteBoxDecoratorHelpers() : null
     const decoratedEvents = includeWhiteBox
         ? events.map(event => decorateWhiteBoxEvent(event, {
@@ -7023,10 +7271,16 @@ function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel
         : events
     const selectedEvent = decoratedEvents.find(event => event.id === damageRequest.selectedEventId) ?? decoratedEvents[0] ?? null
     const totalFinalDamage = decoratedEvents.reduce((total, event) => total + Number(event.finalDamage ?? 0), 0)
+    const displayTotalDamage = decoratedEvents.length === 1
+        && typeof decoratedEvents[0]?.displayDamage === "number"
+        && Number.isFinite(decoratedEvents[0].displayDamage)
+        ? decoratedEvents[0].displayDamage
+        : null
 
     return {
         finalDamage: Number(selectedEvent?.finalDamage ?? 0),
         totalFinalDamage,
+        ...(displayTotalDamage !== null ? { displayTotalDamage } : {}),
         ...(ember ? { ember } : {}),
         scalarReady: selectedEvent?.scalarReady ?? true,
         scalarBlockReasons: selectedEvent?.scalarBlockReasons ?? [],
@@ -8002,7 +8256,27 @@ function calculateDamageWhiteBox({ catalog, agent, panel, outOfCombatPanel = pan
     })
 }
 
-function outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel) {
+function outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp = panel.hp) {
+    return {
+        baseHp: {
+            agent: baseBreakdown.agent.hp,
+            wEngine: baseBreakdown.wEngine.hp,
+            coreSkill: baseBreakdown.coreSkill.hp,
+            total: baseBreakdown.total.hp,
+        },
+        hpPanel: {
+            baseHp: baseBreakdown.total.hp,
+            hpPct: bonusTotals.hpPct,
+            hpFromPct: baseBreakdown.total.hp * bonusTotals.hpPct,
+            hpFlat: bonusTotals.hpFlat,
+            rawTotal: rawHp,
+            roundingDelta: panel.hp - rawHp,
+            total: panel.hp,
+        },
+    }
+}
+
+function outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk = panel.atk) {
     return {
         baseAtk: {
             agent: baseBreakdown.agent.atk,
@@ -8015,6 +8289,8 @@ function outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel) {
             atkPct: bonusTotals.atkPct,
             atkFromPct: baseBreakdown.total.atk * bonusTotals.atkPct,
             atkFlat: bonusTotals.atkFlat,
+            rawTotal: rawAtk,
+            roundingDelta: panel.atk - rawAtk,
             total: panel.atk,
         },
     }
@@ -8285,8 +8561,10 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
     appliedEffects.unshift(...coreSkill.appliedEffects)
 
     const panel = createPanel()
-    panel.hp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
-    panel.atk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+    const rawHp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
+    const rawAtk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+    panel.hp = ceilPanelStatInteger(rawHp)
+    panel.atk = floorPanelStatInteger(rawAtk)
     panel.def = base.def * (1 + bonusTotals.defPct) + bonusTotals.defFlat
     panel.critRate = basePanelStats.critRate + bonusTotals.critRate
     panel.critDmg = basePanelStats.critDmg + bonusTotals.critDmg
@@ -8316,7 +8594,7 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
         const key = `${element}Dmg`
         panel[key] = bonusTotals[key]
     }
-    applyPanelSheerForce(agent, panel, bonusTotals)
+    applyOutOfCombatPanelSheerForce(agent, panel, bonusTotals)
 
     const selectedAttributeBonusKey = resolveAttributeBonusKey(agent)
     const selectedDmgBonus = (panel.dmgBonus ?? 0) + (panel[selectedAttributeBonusKey] ?? 0)
@@ -8326,8 +8604,13 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
     return roundNumbers({
         base,
         baseBreakdown,
+        rawPanel: {
+            hp: rawHp,
+            atk: rawAtk,
+        },
         breakdown: {
-            ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel),
+            ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
+            ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
             ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
         },
         bonusTotals,
@@ -8485,10 +8768,14 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                 }
             }
 
-            const hp = base.hp * (1 + denseValue(bonusValues, BONUS_KEY_INDEX, "hpPct"))
-                + denseValue(bonusValues, BONUS_KEY_INDEX, "hpFlat")
-            const atk = base.atk * (1 + denseValue(bonusValues, BONUS_KEY_INDEX, "atkPct"))
-                + denseValue(bonusValues, BONUS_KEY_INDEX, "atkFlat")
+            const hp = ceilPanelStatInteger(
+                base.hp * (1 + denseValue(bonusValues, BONUS_KEY_INDEX, "hpPct"))
+                    + denseValue(bonusValues, BONUS_KEY_INDEX, "hpFlat"),
+            )
+            const atk = floorPanelStatInteger(
+                base.atk * (1 + denseValue(bonusValues, BONUS_KEY_INDEX, "atkPct"))
+                    + denseValue(bonusValues, BONUS_KEY_INDEX, "atkFlat"),
+            )
             const def = base.def * (1 + denseValue(bonusValues, BONUS_KEY_INDEX, "defPct"))
                 + denseValue(bonusValues, BONUS_KEY_INDEX, "defFlat")
             panelValues[PANEL_KEY_LOOKUP.hp] = hp
@@ -8529,7 +8816,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                 ? denseValue(bonusValues, BONUS_KEY_INDEX, "sheerForceFlat")
                 : 0
             panelValues[PANEL_KEY_LOOKUP.sheerForce] = isRupture
-                ? Math.max(0, (hp * SHEER_FORCE_HP_RATIO) + (atk * SHEER_FORCE_ATK_RATIO) + panelValues[PANEL_KEY_LOOKUP.sheerForceFlat])
+                ? outOfCombatSheerForceFromRoundedValues(hp, atk, panelValues[PANEL_KEY_LOOKUP.sheerForceFlat])
                 : 0
 
             return {
@@ -8579,10 +8866,14 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                 }
 
                 function rawPanelValue(statValues, key, denseVector = null, indexedVectorA = null, indexedVectorB = null) {
-                    if (key === "hp") return base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
-                        + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB)
-                    if (key === "atk") return base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
-                        + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB)
+                    if (key === "hp") return ceilPanelStatInteger(
+                        base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
+                            + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB),
+                    )
+                    if (key === "atk") return floorPanelStatInteger(
+                        base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
+                            + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB),
+                    )
                     if (key === "def") return base.def * (1 + bonusValue(statValues, "defPct", denseVector, indexedVectorA, indexedVectorB))
                         + bonusValue(statValues, "defFlat", denseVector, indexedVectorA, indexedVectorB)
                     if (key === "critRate") return basePanelStats.critRate
@@ -8614,12 +8905,16 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                         : 0
                     if (key === "sheerForce") {
                         if (!isRupture) return 0
-                        const hp = base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
-                            + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB)
-                        const atk = base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
-                            + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB)
+                        const hp = ceilPanelStatInteger(
+                            base.hp * (1 + bonusValue(statValues, "hpPct", denseVector, indexedVectorA, indexedVectorB))
+                                + bonusValue(statValues, "hpFlat", denseVector, indexedVectorA, indexedVectorB),
+                        )
+                        const atk = floorPanelStatInteger(
+                            base.atk * (1 + bonusValue(statValues, "atkPct", denseVector, indexedVectorA, indexedVectorB))
+                                + bonusValue(statValues, "atkFlat", denseVector, indexedVectorA, indexedVectorB),
+                        )
                         const sfFlat = bonusValue(statValues, "sheerForceFlat", denseVector, indexedVectorA, indexedVectorB)
-                        return Math.max(0, (hp * SHEER_FORCE_HP_RATIO) + (atk * SHEER_FORCE_ATK_RATIO) + sfFlat)
+                        return outOfCombatSheerForceFromRoundedValues(hp, atk, sfFlat)
                     }
                     return bonusValue(statValues, key, denseVector, indexedVectorA, indexedVectorB)
                 }
@@ -8722,8 +9017,10 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             appliedEffects.unshift(...coreSkill.appliedEffects)
 
             const panel = createPanel()
-            panel.hp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
-            panel.atk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+            const rawHp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
+            const rawAtk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+            panel.hp = ceilPanelStatInteger(rawHp)
+            panel.atk = floorPanelStatInteger(rawAtk)
             panel.def = base.def * (1 + bonusTotals.defPct) + bonusTotals.defFlat
             panel.critRate = basePanelStats.critRate + bonusTotals.critRate
             panel.critDmg = basePanelStats.critDmg + bonusTotals.critDmg
@@ -8753,7 +9050,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                 const key = `${element}Dmg`
                 panel[key] = bonusTotals[key]
             }
-            applyPanelSheerForce(agent, panel, bonusTotals)
+            applyOutOfCombatPanelSheerForce(agent, panel, bonusTotals)
 
             const selectedAttributeBonusKey = resolveAttributeBonusKey(agent)
             const selectedDmgBonus = (panel.dmgBonus ?? 0) + (panel[selectedAttributeBonusKey] ?? 0)
@@ -8763,8 +9060,13 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             const result = {
                 base,
                 baseBreakdown,
+                rawPanel: {
+                    hp: rawHp,
+                    atk: rawAtk,
+                },
                 breakdown: {
-                    ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel),
+                    ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
+                    ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
                     ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
                 },
                 bonusTotals,
@@ -8813,8 +9115,10 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             appliedEffects?.unshift(...coreSkill.appliedEffects)
 
             const panel = createPanel()
-            panel.hp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
-            panel.atk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+            const rawHp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
+            const rawAtk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+            panel.hp = ceilPanelStatInteger(rawHp)
+            panel.atk = floorPanelStatInteger(rawAtk)
             panel.def = base.def * (1 + bonusTotals.defPct) + bonusTotals.defFlat
             panel.critRate = basePanelStats.critRate + bonusTotals.critRate
             panel.critDmg = basePanelStats.critDmg + bonusTotals.critDmg
@@ -8844,7 +9148,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                 const key = `${element}Dmg`
                 panel[key] = bonusTotals[key]
             }
-            applyPanelSheerForce(agent, panel, bonusTotals)
+            applyOutOfCombatPanelSheerForce(agent, panel, bonusTotals)
 
             const selectedAttributeBonusKey = resolveAttributeBonusKey(agent)
             const selectedDmgBonus = (panel.dmgBonus ?? 0) + (panel[selectedAttributeBonusKey] ?? 0)
@@ -8857,8 +9161,13 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             } : {
                 base,
                 baseBreakdown,
+                rawPanel: {
+                    hp: rawHp,
+                    atk: rawAtk,
+                },
                 breakdown: {
-                    ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel),
+                    ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
+                    ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
                     ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
                 },
                 bonusTotals,
@@ -8911,8 +9220,10 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             appliedEffects?.unshift(...coreSkill.appliedEffects)
 
             const panel = createPanel()
-            panel.hp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
-            panel.atk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+            const rawHp = base.hp * (1 + bonusTotals.hpPct) + bonusTotals.hpFlat
+            const rawAtk = base.atk * (1 + bonusTotals.atkPct) + bonusTotals.atkFlat
+            panel.hp = ceilPanelStatInteger(rawHp)
+            panel.atk = floorPanelStatInteger(rawAtk)
             panel.def = base.def * (1 + bonusTotals.defPct) + bonusTotals.defFlat
             panel.critRate = basePanelStats.critRate + bonusTotals.critRate
             panel.critDmg = basePanelStats.critDmg + bonusTotals.critDmg
@@ -8942,7 +9253,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                 const key = `${element}Dmg`
                 panel[key] = bonusTotals[key]
             }
-            applyPanelSheerForce(agent, panel, bonusTotals)
+            applyOutOfCombatPanelSheerForce(agent, panel, bonusTotals)
 
             const selectedAttributeBonusKey = resolveAttributeBonusKey(agent)
             const selectedDmgBonus = (panel.dmgBonus ?? 0) + (panel[selectedAttributeBonusKey] ?? 0)
@@ -8955,8 +9266,13 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
             } : {
                 base,
                 baseBreakdown,
+                rawPanel: {
+                    hp: rawHp,
+                    atk: rawAtk,
+                },
                 breakdown: {
-                    ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel),
+                    ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
+                    ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
                     ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
                 },
                 bonusTotals,
@@ -9879,14 +10195,16 @@ export function createInCombatPanelCalculator(catalog, input) {
                         combatValues[formula.statIndex] += formula.evaluate(densePanelValue(outPanelValues, formula.sourceStat))
                     }
                 }
-                const hp = densePanelValue(outPanelValues, "hp")
-                    + denseCombatValue(combatValues, "hpFlat")
+                const outHp = densePanelValue(outPanelValues, "hp")
+                const inCombatHpDelta = denseCombatValue(combatValues, "hpFlat")
                     + Number(outBase.hp ?? 0) * (denseCombatValue(combatValues, "hpPct") + denseCombatValue(combatValues, "hpPctBase"))
-                    + densePanelValue(outPanelValues, "hp") * denseCombatValue(combatValues, "hpPctOutOfCombat")
-                const atk = densePanelValue(outPanelValues, "atk")
-                    + denseCombatValue(combatValues, "atkFlat")
+                    + outHp * denseCombatValue(combatValues, "hpPctOutOfCombat")
+                const hp = outHp + inCombatHpDelta
+                const outAtk = densePanelValue(outPanelValues, "atk")
+                let inCombatAtkDelta = denseCombatValue(combatValues, "atkFlat")
                     + Number(outBase.atk ?? 0) * (denseCombatValue(combatValues, "atkPct") + denseCombatValue(combatValues, "atkPctBase"))
-                    + densePanelValue(outPanelValues, "atk") * denseCombatValue(combatValues, "atkPctOutOfCombat")
+                    + outAtk * denseCombatValue(combatValues, "atkPctOutOfCombat")
+                const atk = outAtk + inCombatAtkDelta
                 const def = densePanelValue(outPanelValues, "def")
                     + denseCombatValue(combatValues, "defFlat")
                     + Number(outBase.def ?? 0) * (denseCombatValue(combatValues, "defPct") + denseCombatValue(combatValues, "defPctBase"))
@@ -9937,7 +10255,9 @@ export function createInCombatPanelCalculator(catalog, input) {
                             const compiled = activeDynamicEntries[i].compiledInCombat
                             if (compiled.stat !== "atkFlat") continue
                             if ((compiled.target?.kind ?? "default") === "default") {
-                                panelValues[PANEL_KEY_LOOKUP.atk] += compiled.evaluate(densePanelValue(panelValues, compiled.sourceStat))
+                                const dynamicAtkFlat = compiled.evaluate(densePanelValue(panelValues, compiled.sourceStat))
+                                inCombatAtkDelta += dynamicAtkFlat
+                                panelValues[PANEL_KEY_LOOKUP.atk] = outAtk + inCombatAtkDelta
                             }
                         }
                         for (let i = 0; i < activeDynamicEntries.length; i += 1) {
@@ -9985,7 +10305,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                         panelValues[PANEL_KEY_LOOKUP.dmgBonus] += dynamicDmgBonus
                         for (const result of dynamicFormulaResults) {
                             if (result.stat === "atkFlat" && (result.target?.kind ?? "default") === "default") {
-                                panelValues[PANEL_KEY_LOOKUP.atk] += result.value
+                                inCombatAtkDelta += result.value
+                                panelValues[PANEL_KEY_LOOKUP.atk] = outAtk + inCombatAtkDelta
                             }
                         }
                         if (dynamicFormulaResults.some(result => (result.target?.kind ?? "default") !== "default")) {
@@ -10017,11 +10338,16 @@ export function createInCombatPanelCalculator(catalog, input) {
                     panelValues[PANEL_KEY_LOOKUP[key]] = densePanelValue(outPanelValues, key)
                         + denseCombatValue(combatValues, key)
                 }
-                panelValues[PANEL_KEY_LOOKUP.sheerForceFlat] = isRupture
-                    ? densePanelValue(outPanelValues, "sheerForceFlat") + denseCombatValue(combatValues, "sheerForceFlat")
-                    : 0
+                const outSheerForceFlat = isRupture ? densePanelValue(outPanelValues, "sheerForceFlat") : 0
+                const combatSheerForceFlat = isRupture ? denseCombatValue(combatValues, "sheerForceFlat") : 0
+                panelValues[PANEL_KEY_LOOKUP.sheerForceFlat] = outSheerForceFlat + combatSheerForceFlat
                 panelValues[PANEL_KEY_LOOKUP.sheerForce] = isRupture
-                    ? Math.max(0, (hp * SHEER_FORCE_HP_RATIO) + (panelValues[PANEL_KEY_LOOKUP.atk] * SHEER_FORCE_ATK_RATIO) + panelValues[PANEL_KEY_LOOKUP.sheerForceFlat])
+                    ? inCombatSheerForceFromDeltas(
+                        densePanelValue(outPanelValues, "sheerForce"),
+                        inCombatHpDelta,
+                        inCombatAtkDelta,
+                        combatSheerForceFlat,
+                    )
                     : 0
 
                 if (includePanel) for (const key of OUTPUT_PANEL_KEYS) {
@@ -10359,20 +10685,22 @@ export function createInCombatPanelCalculator(catalog, input) {
                     const outPanelValues = outOfCombat.panelValues
                     scalarResult.outOfCombatPanelValues = outPanelValues
                     const outBase = outOfCombat.base
-                    const hp = outPanelValues[PANEL_KEY_LOOKUP.hp]
-                        + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.hpFlat]
+                    const outHp = outPanelValues[PANEL_KEY_LOOKUP.hp]
+                    const inCombatHpDelta = fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.hpFlat]
                         + Number(outBase.hp ?? 0) * (
                             fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.hpPct]
                             + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.hpPctBase]
                         )
-                        + outPanelValues[PANEL_KEY_LOOKUP.hp] * fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.hpPctOutOfCombat]
-                    const atk = outPanelValues[PANEL_KEY_LOOKUP.atk]
-                        + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.atkFlat]
+                        + outHp * fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.hpPctOutOfCombat]
+                    const hp = outHp + inCombatHpDelta
+                    const outAtk = outPanelValues[PANEL_KEY_LOOKUP.atk]
+                    const inCombatAtkDelta = fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.atkFlat]
                         + Number(outBase.atk ?? 0) * (
                             fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.atkPct]
                             + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.atkPctBase]
                         )
-                        + outPanelValues[PANEL_KEY_LOOKUP.atk] * fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.atkPctOutOfCombat]
+                        + outAtk * fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.atkPctOutOfCombat]
+                    const atk = outAtk + inCombatAtkDelta
                     const def = outPanelValues[PANEL_KEY_LOOKUP.def]
                         + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.defFlat]
                         + Number(outBase.def ?? 0) * (
@@ -10421,16 +10749,15 @@ export function createInCombatPanelCalculator(catalog, input) {
                         panelValues[PANEL_KEY_LOOKUP[key]] = outPanelValues[PANEL_KEY_LOOKUP[key]]
                             + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP[key]]
                     }
-                    panelValues[PANEL_KEY_LOOKUP.sheerForceFlat] = isRupture
-                        ? outPanelValues[PANEL_KEY_LOOKUP.sheerForceFlat]
-                            + fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.sheerForceFlat]
-                        : 0
+                    const outSheerForceFlat = isRupture ? outPanelValues[PANEL_KEY_LOOKUP.sheerForceFlat] : 0
+                    const combatSheerForceFlat = isRupture ? fixedCombatValues[COMBAT_BONUS_KEY_LOOKUP.sheerForceFlat] : 0
+                    panelValues[PANEL_KEY_LOOKUP.sheerForceFlat] = outSheerForceFlat + combatSheerForceFlat
                     panelValues[PANEL_KEY_LOOKUP.sheerForce] = isRupture
-                        ? Math.max(
-                            0,
-                            (hp * SHEER_FORCE_HP_RATIO)
-                                + (atk * SHEER_FORCE_ATK_RATIO)
-                                + panelValues[PANEL_KEY_LOOKUP.sheerForceFlat],
+                        ? inCombatSheerForceFromDeltas(
+                            outPanelValues[PANEL_KEY_LOOKUP.sheerForce],
+                            inCombatHpDelta,
+                            inCombatAtkDelta,
+                            combatSheerForceFlat,
                         )
                         : 0
 
@@ -10848,9 +11175,8 @@ export function createInCombatPanelCalculator(catalog, input) {
                         )
                     : 0
                 const outAtk = needsAtk ? outPanelValue("atk") : 0
-                let atk = needsAtk
-                    ? outAtk
-                        + denseCombatValue(fixedCombatValues, "atkFlat")
+                let inCombatAtkDelta = needsAtk
+                    ? denseCombatValue(fixedCombatValues, "atkFlat")
                         + (hasCond ? conditionalStatBonus(conditionalStats, "atkFlat", outPanelValue) : 0)
                         + Number(outBase.atk ?? 0) * (
                             denseCombatValue(fixedCombatValues, "atkPct")
@@ -10860,8 +11186,9 @@ export function createInCombatPanelCalculator(catalog, input) {
                     : 0
                 for (let i = 0; i < dynamicPlan.atkFormulas.length; i += 1) {
                     const f = dynamicPlan.atkFormulas[i]
-                    atk += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                    inCombatAtkDelta += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
                 }
+                const atk = needsAtk ? outAtk + inCombatAtkDelta : 0
                 const outDef = needsDef ? outPanelValue("def") : 0
                 const def = needsDef
                     ? outDef
@@ -10897,17 +11224,22 @@ export function createInCombatPanelCalculator(catalog, input) {
                 let sheerForce = 0
                 if (needsSheer && compiledDamageTarget.isRuptureAgent) {
                     const outHp = outPanelValue("hp")
-                    const hp = outHp
-                        + denseCombatValue(fixedCombatValues, "hpFlat")
+                    const inCombatHpDelta = denseCombatValue(fixedCombatValues, "hpFlat")
                         + (hasCond ? conditionalStatBonus(conditionalStats, "hpFlat", outPanelValue) : 0)
                         + Number(outBase.hp ?? 0) * (
                             denseCombatValue(fixedCombatValues, "hpPct")
                             + denseCombatValue(fixedCombatValues, "hpPctBase")
                         )
                         + outHp * denseCombatValue(fixedCombatValues, "hpPctOutOfCombat")
-                    const sheerForceFlat = outPanelValue("sheerForceFlat")
-                        + denseCombatValue(fixedCombatValues, "sheerForceFlat")
-                    sheerForce = Math.max(0, hp * SHEER_FORCE_HP_RATIO + atk * SHEER_FORCE_ATK_RATIO + sheerForceFlat)
+                    const outSheerForceFlat = outPanelValue("sheerForceFlat")
+                    const outSheerForce = outOfCombatSheerForceFromRoundedValues(outHp, outAtk, outSheerForceFlat)
+                    const combatSheerForceFlat = denseCombatValue(fixedCombatValues, "sheerForceFlat")
+                    sheerForce = inCombatSheerForceFromDeltas(
+                        outSheerForce,
+                        inCombatHpDelta,
+                        inCombatAtkDelta,
+                        combatSheerForceFlat,
+                    )
                 }
 
                 if (needsRelease) {

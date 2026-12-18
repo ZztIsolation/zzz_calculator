@@ -1795,6 +1795,67 @@ export function sanitizeAddedCombatBuffs(addedBuffs = [], meta) {
         .filter(Boolean)
 }
 
+export const ZHAO_CORE_BUFF_ID = "buff_7a09645b2f"
+export const ZHAO_ADDITIONAL_BUFF_ID = "zhao.additional.cohesion"
+export const ZHAO_ADDITIONAL_EFFECT_ID = "effect_zhao_hp_to_dmg"
+
+function isPlainRecord(value) {
+    return Boolean(value && typeof value === "object" && !Array.isArray(value))
+}
+
+export function extractLegacyZhaoAdditionalEffectRuntime(runtimeInputs = {}) {
+    const legacy = runtimeInputs?.[ZHAO_CORE_BUFF_ID]
+    if (!isPlainRecord(legacy)) {
+        return { effect: null, wasExplicitlyDisabled: false }
+    }
+    const legacyEffect = legacy.effects?.[ZHAO_ADDITIONAL_EFFECT_ID] ?? legacy[ZHAO_ADDITIONAL_EFFECT_ID]
+    const effect = {}
+    let wasExplicitlyDisabled = false
+    if (isPlainRecord(legacyEffect)) {
+        if (legacyEffect.enabled === false || Number(legacyEffect.coverage) === 0) {
+            wasExplicitlyDisabled = true
+        }
+        if (legacyEffect.sourceValue !== undefined) effect.sourceValue = legacyEffect.sourceValue
+        if (legacyEffect.coverage !== undefined) effect.coverage = legacyEffect.coverage
+    }
+    if (effect.sourceValue === undefined && legacy.sourceValue !== undefined) {
+        effect.sourceValue = legacy.sourceValue
+    }
+    if (effect.coverage === undefined && legacy.coverage !== undefined) {
+        effect.coverage = legacy.coverage
+    }
+    return {
+        effect: Object.keys(effect).length ? effect : null,
+        wasExplicitlyDisabled,
+    }
+}
+
+export function mergeLegacySplitBuffRuntimeInput(buffId, runtimeInputs = {}) {
+    const own = isPlainRecord(runtimeInputs?.[buffId]) ? runtimeInputs[buffId] : {}
+    if (buffId !== ZHAO_ADDITIONAL_BUFF_ID) {
+        return own
+    }
+    const { effect: legacyEffect } = extractLegacyZhaoAdditionalEffectRuntime(runtimeInputs)
+    if (!legacyEffect) {
+        return own
+    }
+    const ownEffect = isPlainRecord(own.effects?.[ZHAO_ADDITIONAL_EFFECT_ID])
+        ? own.effects[ZHAO_ADDITIONAL_EFFECT_ID]
+        : isPlainRecord(own[ZHAO_ADDITIONAL_EFFECT_ID])
+            ? own[ZHAO_ADDITIONAL_EFFECT_ID]
+            : {}
+    return {
+        ...own,
+        effects: {
+            ...(isPlainRecord(own.effects) ? own.effects : {}),
+            [ZHAO_ADDITIONAL_EFFECT_ID]: {
+                ...legacyEffect,
+                ...ownEffect,
+            },
+        },
+    }
+}
+
 export function combatConfigForAgent(agentId, meta) {
     const config = configForAgent(agentId)
     return {

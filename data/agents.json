@@ -31,8 +31,8 @@
         "critRate": 5,
         "critDmg": 50,
         "impact": 118,
-        "anomalyProficiency": 94,
-        "anomalyMastery": 93,
+        "anomalyProficiency": 93,
+        "anomalyMastery": 94,
         "energyRegen": 120,
         "penRatio": 0
       },
@@ -7428,7 +7428,7 @@
         "impact": 94,
         "anomalyProficiency": 93,
         "anomalyMastery": 94,
-        "energyRegen": 120,
+        "energyRegen": 100,
         "penRatio": 0
       },
       "combatBuffs": {

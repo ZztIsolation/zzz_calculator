@@ -2885,4 +2885,174 @@ describe("build store", () => {
     accountStore.notifyExternalReload()
     expect(accountStore.externalReloadVersion).toBe(1)
   })
+
+  it("migrates legacy Zhao core buff split without gifting Cohesion to Yixuan+Zhao alone, while preserving Cohesion for eligible teams and migrating HP input", async () => {
+    const zhaoMeta = {
+      agents: [
+        { id: "yixuan", name: { zhCN: "仪玄" }, specialty: "rupture", combatBuffs: {} },
+        { id: "evelyn_chevalier", name: { zhCN: "伊芙琳" }, specialty: "attack", combatBuffs: {} },
+      ],
+      wEngines: [{ id: "engine_a", name: { zhCN: "音擎" }, effect: {} }],
+      teammateCombatBuffGroups: [
+        {
+          id: "zhao",
+          name: { zhCN: "照" },
+          attribute: "ice",
+          specialty: "defense",
+          buffs: [
+            { id: "buff_7a09645b2f", source: { zhCN: "核心被动" }, scope: "inCombat", effects: [] },
+            { id: "zhao.additional.cohesion", source: { zhCN: "额外能力：凝聚力" }, scope: "inCombat", effects: [] },
+          ],
+        },
+        {
+          id: "nicole",
+          name: { zhCN: "妮可" },
+          attribute: "ether",
+          specialty: "support",
+          buffs: [{ id: "nicole.core_def_reduction", source: { zhCN: "核心被动" }, scope: "inCombat", effects: [] }],
+        },
+      ],
+      combatBuffs: [],
+    }
+    localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2,
+      currentOwnerId: "default",
+      byOwner: {
+        default: {
+          currentAgentId: "yixuan",
+          byAgent: {
+            yixuan: {
+              wEngineId: "engine_a",
+              buffPickerState: { teammateSlots: [{ teammateId: "zhao", cinemaLevel: 0 }, null] },
+              combat: {
+                activeBuffIds: ["buff_7a09645b2f"],
+                runtimeInputs: {
+                  buff_7a09645b2f: {
+                    effects: {
+                      effect_2b727bb5b2: { coverage: 1 },
+                      effect_zhao_hp_to_dmg: { sourceValue: 24032, coverage: 0.8 },
+                    },
+                  },
+                },
+              },
+            },
+            evelyn_chevalier: {
+              wEngineId: "engine_a",
+              buffPickerState: { teammateSlots: [{ teammateId: "zhao", cinemaLevel: 0 }, null] },
+              combat: {
+                activeBuffIds: ["buff_7a09645b2f"],
+                runtimeInputs: {
+                  buff_7a09645b2f: {
+                    effects: {
+                      effect_zhao_hp_to_dmg: { sourceValue: 24032, coverage: 0.9 },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }))
+
+    // 1. Yixuan + Zhao only: must NOT auto-enable Cohesion, MUST migrate saved HP/coverage without losing value
+    const store = useBuildStore()
+    store.initialize({}, zhaoMeta)
+    expect(store.selectedBuffIds).toContain("buff_7a09645b2f")
+    expect(store.selectedBuffIds).not.toContain("zhao.additional.cohesion")
+    expect(store.runtimeInputs["zhao.additional.cohesion"]?.effects?.effect_zhao_hp_to_dmg).toEqual({
+      sourceValue: 24032,
+      coverage: 0.8,
+    })
+    expect(store.runtimeInputs["buff_7a09645b2f"]?.effects?.effect_zhao_hp_to_dmg).toBeUndefined()
+    expect(store.runtimeInputs["buff_7a09645b2f"]?.effects?.effect_2b727bb5b2).toEqual({ coverage: 1 })
+
+    // 2. Evelyn (attack) + Zhao: eligible legacy team migrates Cohesion enabled + HP input
+    store.selectAgent("evelyn_chevalier", zhaoMeta)
+    expect(store.selectedBuffIds).toContain("buff_7a09645b2f")
+    expect(store.selectedBuffIds).toContain("zhao.additional.cohesion")
+    expect(store.runtimeInputs["zhao.additional.cohesion"]?.effects?.effect_zhao_hp_to_dmg).toEqual({
+      sourceValue: 24032,
+      coverage: 0.9,
+    })
+
+    // 3. Yixuan + Zhao + Nicole (3rd support member): eligible legacy 3-member team preserves Cohesion
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2,
+      currentOwnerId: "default",
+      byOwner: {
+        default: {
+          currentAgentId: "yixuan",
+          byAgent: {
+            yixuan: {
+              wEngineId: "engine_a",
+              buffPickerState: {
+                teammateSlots: [
+                  { teammateId: "zhao", cinemaLevel: 0 },
+                  { teammateId: "nicole", cinemaLevel: 0 },
+                ],
+              },
+              combat: {
+                activeBuffIds: ["buff_7a09645b2f", "nicole.core_def_reduction"],
+                runtimeInputs: {
+                  buff_7a09645b2f: { effects: { effect_zhao_hp_to_dmg: { sourceValue: 24032 } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    }))
+    setActivePinia(createPinia())
+    const thirdStore = useBuildStore()
+    thirdStore.initialize({}, zhaoMeta)
+    expect(thirdStore.selectedBuffIds).toContain("buff_7a09645b2f")
+    expect(thirdStore.selectedBuffIds).toContain("zhao.additional.cohesion")
+    expect(thirdStore.runtimeInputs["zhao.additional.cohesion"]?.effects?.effect_zhao_hp_to_dmg?.sourceValue).toBe(24032)
+
+    // 4. Once user explicitly unchecks Cohesion and saves, reload does NOT re-enable it
+    await thirdStore.saveBuffState({
+      selectedBuffIds: ["buff_7a09645b2f", "nicole.core_def_reduction"],
+      addedBuffs: [],
+      runtimeInputs: thirdStore.runtimeInputs,
+      buffPickerState: thirdStore.buffPickerState,
+    }, zhaoMeta, {})
+    setActivePinia(createPinia())
+    const reloaded = useBuildStore()
+    reloaded.initialize({}, zhaoMeta)
+    expect(reloaded.selectedBuffIds).toContain("buff_7a09645b2f")
+    expect(reloaded.selectedBuffIds).not.toContain("zhao.additional.cohesion")
+
+    // 5. Partial new runtime (only coverage on zhao.additional.cohesion) must STILL inherit legacy sourceValue from buff_7a09645b2f
+    localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify({
+      version: 2,
+      currentOwnerId: "default",
+      byOwner: {
+        default: {
+          currentAgentId: "evelyn_chevalier",
+          byAgent: {
+            evelyn_chevalier: {
+              wEngineId: "engine_a",
+              buffPickerState: { teammateSlots: [{ teammateId: "zhao", cinemaLevel: 0 }, null] },
+              combat: {
+                activeBuffIds: ["buff_7a09645b2f", "zhao.additional.cohesion"],
+                runtimeInputs: {
+                  buff_7a09645b2f: { effects: { effect_zhao_hp_to_dmg: { sourceValue: 24032, coverage: 0.9 } } },
+                  "zhao.additional.cohesion": { effects: { effect_zhao_hp_to_dmg: { coverage: 0.6 } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    }))
+    setActivePinia(createPinia())
+    const partialStore = useBuildStore()
+    partialStore.initialize({}, zhaoMeta)
+    expect(partialStore.runtimeInputs["zhao.additional.cohesion"]?.effects?.effect_zhao_hp_to_dmg).toEqual({
+      sourceValue: 24032,
+      coverage: 0.6,
+    })
+  })
 })

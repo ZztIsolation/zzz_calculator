@@ -1,4 +1,11 @@
+import {
+  ZHAO_ADDITIONAL_BUFF_ID,
+  ZHAO_ADDITIONAL_EFFECT_ID,
+  ZHAO_CORE_BUFF_ID,
+} from "@core/shared-combat.js"
 import type { EnkaTeammateState } from './enkaTeammates'
+
+export { ZHAO_ADDITIONAL_BUFF_ID, ZHAO_ADDITIONAL_EFFECT_ID, ZHAO_CORE_BUFF_ID }
 
 export type TeammateSlot = {
   teammateId: string
@@ -54,6 +61,28 @@ export function teammateCinemaLevel(buff: any): number | null {
   }
   const idMatch = String(buff?.id ?? "").match(/(?:^|[.:_-])cinema[._-]?([1-6])(?:[._-]|$)/i)
   return idMatch ? Number(idMatch[1]) : null
+}
+
+const ZHAO_ADDITIONAL_REQUIRED_SPECIALTIES = new Set(["attack", "anomaly", "support"])
+
+export function zhaoAdditionalAbilityConditionMet(specialties: Iterable<unknown>): boolean {
+  for (const specialty of specialties) {
+    if (ZHAO_ADDITIONAL_REQUIRED_SPECIALTIES.has(String(specialty ?? "").trim())) {
+      return true
+    }
+  }
+  return false
+}
+
+export function shouldAutoSelectTeammateBuff(
+  buff: any,
+  teamSpecialties: Iterable<unknown> = [],
+): boolean {
+  if (teammateCinemaLevel(buff) !== null) return false
+  if (buff?.id === ZHAO_ADDITIONAL_BUFF_ID) {
+    return zhaoAdditionalAbilityConditionMet(teamSpecialties)
+  }
+  return true
 }
 
 export function isTeammatePotentialBuff(buff: any): boolean {

@@ -1,6 +1,17 @@
 import { buffModifiers, defaultRuntimeForBuff, effectRules, localizedText, normalizeRuntimeForBuff, runtimeParameterDefinitions, runtimeSourceGroups } from '@core/shared-combat.js'
 import { teammateBuffCandidates, teammateDriveDiscBuffCandidates, teamWEngineBuffCandidates } from './combatBuffs'
-import { clearManualTeammateKeys, hasManualTeammateKey, isTeammatePotentialBuff, markManualTeammateKey, normalizeBuffPickerState, teammateCinemaLevel, teammateOwnerId, type BuffPickerState } from './teammateBuffPicker'
+import {
+  clearManualTeammateKeys,
+  hasManualTeammateKey,
+  isTeammatePotentialBuff,
+  markManualTeammateKey,
+  normalizeBuffPickerState,
+  teammateCinemaLevel,
+  teammateOwnerId,
+  ZHAO_ADDITIONAL_BUFF_ID,
+  zhaoAdditionalAbilityConditionMet,
+  type BuffPickerState,
+} from './teammateBuffPicker'
 
 export type TeammateSources = {
   ownerId: string
@@ -294,6 +305,18 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     put(owner, key, normalizeRuntimeForBuff(buff, mergeFields(runtime, auto.imported)))
     return auto
   }
+  const mainAgentSpecialty = String((meta?.agents ?? []).find((item: any) => item?.id === agentId)?.specialty ?? '').trim()
+  const teamSpecialties = [
+    mainAgentSpecialty,
+    ...picker.teammateSlots.map(slot => {
+      if (!slot?.teammateId) return ''
+      const group = (meta?.teammateCombatBuffGroups ?? []).find((item: any) => item?.id === slot.teammateId)
+      const buff = characterBuffs.find(item => teammateOwnerId(item) === slot.teammateId)
+      const agent = (meta?.agents ?? []).find((item: any) => item?.id === slot.teammateId)
+      return String(group?.specialty ?? buff?.teammateSpecialty ?? agent?.specialty ?? '').trim()
+    }),
+  ]
+  const zhaoCohesionTeamMet = zhaoAdditionalAbilityConditionMet(teamSpecialties)
   for (let slotIndex = 0; slotIndex < picker.teammateSlots.length; slotIndex += 1) {
     const slot = picker.teammateSlots[slotIndex]
     if (!slot) continue
@@ -317,7 +340,9 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     for (const buff of characterBuffs.filter(item => teammateOwnerId(item) === owner)) {
       const level = teammateCinemaLevel(buff)
       const auto = automaticBuff(buff, snapshot)
-      const eligible = (auto.selectable || selected.has(buff.id)) && (level === null || (Number.isInteger(cinema) && level <= cinema))
+      const eligible = buff.id === ZHAO_ADDITIONAL_BUFF_ID
+        ? zhaoCohesionTeamMet
+        : (auto.selectable || selected.has(buff.id)) && (level === null || (Number.isInteger(cinema) && level <= cinema))
       putBuff(owner, buff, snapshot, eligible)
       if (operation.kind === 'cinema' && targetOwner === owner && level !== null) overrides[`enabled:${buff.id}`] = level <= slot.cinemaLevel
       if (level === null || level <= cinema) notices.push(...auto.notices.map(text => `${name} · ${localizedText(buff.source) || buff.id}：${text}`))

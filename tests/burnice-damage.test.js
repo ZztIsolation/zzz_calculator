@@ -84,7 +84,9 @@ for (const [index, level] of ['none', 'A', 'B', 'C', 'D', 'E', 'F'].entries()) {
     const result = calc({ coreSkillLevel: level })
     const coreAtk = 25 * Math.floor(index / 2)
     const coreEnergyPct = 10 * Math.ceil(index / 2)
-    approx(result.outOfCombat.panel.atk, (788 + coreAtk + 713) * 1.3, `${level} ATK`)
+    const rawExpectedAtk = (788 + coreAtk + 713) * 1.3
+    approx(result.outOfCombat.rawPanel.atk, rawExpectedAtk, `${level} raw ATK`)
+    approx(result.outOfCombat.panel.atk, Math.floor(rawExpectedAtk + 1e-9), `${level} rounded ATK`)
     approx(result.outOfCombat.panel.energyRegen, 1.2 * (1 + coreEnergyPct / 100), `${level} Energy Regen`)
     approx(result.outOfCombat.panel.anomalyMastery, 118, `${level} Mastery`)
     approx(result.outOfCombat.panel.anomalyProficiency, 120, `${level} Proficiency`)

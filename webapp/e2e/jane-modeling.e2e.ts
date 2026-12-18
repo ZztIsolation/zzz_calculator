@@ -57,6 +57,10 @@ test("Jane maintenance roundtrip preserves dynamic targets and follows edited Co
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await read()).agents.agents.find((a: any) => a.id === "jane_doe")
+  const expectedCritTarget = { kind: "anomaly", settlementTypes: ["attribute", "turbulence", "release"], anomalyEffects: ["assault"] }
+  const originalCrit = original.combatBuffs.corePassive.effects.find((r: any) => r.formula?.parameterSources)
+  expect(originalCrit.stat).toBe("anomalyCritRate")
+  expect(originalCrit.target).toEqual(expectedCritTarget)
   try {
     await page.goto("/maintenance")
     await page.locator(".record-option").filter({ hasText: "简·杜" }).click()
@@ -89,7 +93,8 @@ test("Jane maintenance roundtrip preserves dynamic targets and follows edited Co
     const current = (await read()).agents.agents.find((a: any) => a.id === "jane_doe")
     const crit = current.combatBuffs.corePassive.effects.find((r: any) => r.formula?.parameterSources)
     expect(crit.stat).toBe("anomalyCritRate")
-    expect(crit.target).toEqual({ kind: "anomaly", settlementType: "attribute", anomalyEffects: ["assault"] })
+    expect(crit.target).toEqual(expectedCritTarget)
+    expect(crit.target).toEqual(originalCrit.target)
     expect(crit.formula.parameters.rate).toBe(.09)
     expect(current.defaultCalculationConfig.name.zhCN).toBe("单次物理异常测试")
     expect(current.potentialVision.defaultLevel).toBe(6)

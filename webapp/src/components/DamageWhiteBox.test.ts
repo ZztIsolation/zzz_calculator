@@ -669,4 +669,74 @@ describe("DamageWhiteBox", () => {
     wrapper.unmount()
     document.body.innerHTML = ""
   })
+
+  it("displays deterministic single-hit displayDamage while preserving full precision in popover and keeping expected uncapped", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1600 })
+    const wrapper = mount(DamageWhiteBox, {
+      attachTo: document.body,
+      props: {
+        damage: {
+          finalDamage: 132541.1062,
+          totalFinalDamage: 132541.1062,
+          displayTotalDamage: 132542,
+          selectedEventId: "sheer-hit",
+          events: [
+            {
+              id: "sheer-hit",
+              kind: "sheer",
+              label: "强化特殊技：墨痕化形",
+              count: 1,
+              singleDamage: 132541.1062,
+              finalDamage: 132541.1062,
+              displaySingleDamage: 132542,
+              displayDamage: 132542,
+              input: { kind: "sheer", critMode: "crit" },
+              panelSnapshot: { critRate: 0.72 },
+              damageVariants: {
+                expected: { singleDamage: 112345.2, finalDamage: 112345.2 },
+                crit: { singleDamage: 132541.1062, finalDamage: 132541.1062, displaySingleDamage: 132542, displayDamage: 132542 },
+                nonCrit: { singleDamage: 47134.106, finalDamage: 47134.106, displaySingleDamage: 47135, displayDamage: 47135 },
+              },
+              whiteBoxRows: [
+                { key: "basis.sheerForce", group: "basis", label: "局内贯穿力", value: 2752.4672, displayValue: "2752.4672", formula: "局外贯穿力 2708 + 局内增量 44.4672" },
+                {
+                  key: "basis.sheerForceBreakdown",
+                  group: "basis",
+                  label: "贯穿力换算",
+                  value: 2752.4672,
+                  displayValue: "2752.4672",
+                  formulaLines: [
+                    "局外取整：生命 20147.57 → 20148（向上取整），攻击 2316.7 → 2316（向下取整）",
+                    "局外贯穿力 = ⌊20148 × 10%⌋（2014）+ ⌊2316 × 30%⌋（694） = 2708",
+                    "局内贯穿力 = 局外 2708 + 局内生命增量 0 × 10%（0）+ 局内攻击增量 148.224 × 30%（44.4672）+ 局内固定贯穿力 0 = 2752.4672",
+                  ],
+                },
+                { key: "result.finalDamage", group: "result", label: "最终伤害", value: 132541.1062, displayValue: "132541.1062", details: ["实机单次跳字（向上取整）：132542（理论值 132541.1062）"] },
+              ],
+            },
+          ],
+        },
+      },
+    })
+
+    // Deterministic single hit displays ceiled popup 132,542
+    expect(wrapper.find(".damage-whitebox-sum").text()).toContain("132,542")
+    // Counterfactual expected stays theoretical (112,345, not ceiled to 112,346), nonCrit displays ceiled 47,135
+    const counterfactuals = wrapper.findAll("[data-testid='whitebox-counterfactual-variant']")
+    expect(counterfactuals.find(el => el.text().includes("期望"))?.text()).toContain("112,345")
+    expect(counterfactuals.find(el => el.text().includes("非暴击"))?.text()).toContain("47,135")
+
+    // Popover shows full 4-decimal precision (2,752.4672) and pre/post rounding lines
+    const tiles = wrapper.findAll("[data-testid='whitebox-multiplier-tile']")
+    await tiles[0]!.trigger("click")
+    await wrapper.vm.$nextTick()
+    const popoverText = document.body.querySelector("[data-testid='whitebox-floating-popover']")?.textContent ?? ""
+    expect(popoverText).toContain("2,752.4672")
+    expect(popoverText).toContain("20147.57 → 20148")
+    expect(popoverText).toContain("2316.7 → 2316")
+    expect(popoverText).toContain("44.4672")
+
+    wrapper.unmount()
+    document.body.innerHTML = ""
+  })
 })

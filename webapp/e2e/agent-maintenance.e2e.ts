@@ -80,7 +80,8 @@ test("Velina preserves old two-piece settings and a manual clear", async ({ page
     if (defaultAppliedDoc) localStorage.setItem(defaultAppliedKey, defaultAppliedDoc)
   }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
-  const field = page.locator(".optimizer-set-choice-field").filter({ hasText: "额外 2 件套" })
+  const field = page.locator('[data-layout-field="two-piece-sets"]')
+  await expect(field).toContainText("额外 2 件套")
   await expect(field).toContainText("激素朋克")
   await expect(field).not.toContainText("摇摆爵士")
   await expect(field).not.toContainText("月光骑士颂")
@@ -150,14 +151,31 @@ test("a new Velina build uses the maintained Wind Corrosion default", async ({ p
   }, { defaultAppliedKey: APPLIED_DEFAULT_AGENT_STORAGE_KEY, defaultAppliedDoc: appliedDefaultAgentDocument() })
   await page.goto("/")
   const section = page.locator(".workbench-calculation-section")
+  const summaryRow = section.locator(".battle-row--clickable")
   await expect(section).toContainText("单次风化")
-  await expect(section).toContainText("属性异常 · 风化 ×1")
+  await expect(section).toContainText("共 1 项事件")
+  await expect(summaryRow).toHaveAttribute("title", "属性异常 · 风化 ×1")
+  await expect(page.getByTestId("whitebox-single-event-title")).toHaveText("风化")
   await expect(page.locator(".velina-default-restore")).toHaveCount(0)
   await page.reload()
   await expect(section).toContainText("单次风化")
+  await expect(section).toContainText("共 1 项事件")
+  await expect(summaryRow).toHaveAttribute("title", "属性异常 · 风化 ×1")
+  await expect(page.getByTestId("whitebox-single-event-title")).toHaveText("风化")
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!).byOwner.default.byAgent.velina.damage)
   expect(saved.mode).toBe("adminDefault")
-  expect(saved.events[0]).toMatchObject({ settlementType: "attribute", anomalyEffect: "wind_corrosion", procCount: 1, count: 1 })
+  expect(saved.selectedEventId).toBe("velina-broad-vortex-release")
+  expect(saved.events).toHaveLength(1)
+  expect(saved.events[0]).toMatchObject({
+    id: "velina-broad-vortex-release",
+    kind: "anomaly",
+    settlementType: "attribute",
+    anomalyEffect: "wind_corrosion",
+    anomalyVariant: "normal",
+    procCount: 1,
+    count: 1,
+    stunned: true,
+  })
   expect(saved.events[0]).not.toHaveProperty("releaseSource")
 })
 

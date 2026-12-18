@@ -19,8 +19,11 @@ import {
   hasManualTeammateKey,
   inferBuffPickerState,
   normalizeBuffPickerState,
+  shouldAutoSelectTeammateBuff,
   teammateCinemaLevel,
   teammateOwnerId,
+  ZHAO_ADDITIONAL_BUFF_ID,
+  zhaoAdditionalAbilityConditionMet,
   type BuffPickerState,
 } from "@/utils/teammateBuffPicker"
 import { teammateBuffCandidates, teamWEngineBuffCandidates } from "@/utils/combatBuffs"
@@ -508,13 +511,58 @@ export function useTeamBuffPanel(
       session.draftRuntimeInputs.value = Object.fromEntries(Object.entries(session.draftRuntimeInputs.value)
         .filter(([id]) => !ids.has(id) && id !== `teammate:${previousId}`))
     }
+    const specialtiesForSlots = (targetSlots: BuffPickerState["teammateSlots"]) => [
+      session.selectedAgent.value?.specialty,
+      ...targetSlots.map(slot => {
+        if (!slot) return ""
+        const owner = teammateOwners.value.find(item => item.value === slot.teammateId)
+        const agent = session.displayAgents.value.find((item: any) => item?.id === slot.teammateId)
+        return owner?.buff?.teammateSpecialty ?? agent?.specialty ?? ""
+      }),
+    ]
+    const previousTeamSpecialties = specialtiesForSlots(slots)
     const nextSlots = [...slots] as BuffPickerState["teammateSlots"]
     nextSlots[index] = teammateId ? { teammateId, cinemaLevel: 0 } : null
     session.draftBuffPickerState.value = { ...session.draftBuffPickerState.value, teammateSlots: nextSlots }
+    const nextTeamSpecialties = specialtiesForSlots(nextSlots)
     if (teammateId) {
       for (const buff of session.groupedBuffs.value.teammate ?? []) {
-        if (teammateOwnerId(buff) === teammateId && teammateCinemaLevel(buff) === null) {
+        if (teammateOwnerId(buff) === teammateId && shouldAutoSelectTeammateBuff(buff, nextTeamSpecialties)) {
           session.toggle(buff.id, true, false)
+        }
+      }
+    }
+    const zhaoInOtherSlot = nextSlots.some((slot, slotIdx) => slotIdx !== index && slot?.teammateId === "zhao")
+    if (zhaoInOtherSlot) {
+      const hasZhaoCohesion = (session.groupedBuffs.value.teammate ?? []).some(
+        buff => buff?.id === ZHAO_ADDITIONAL_BUFF_ID,
+      )
+      if (hasZhaoCohesion) {
+        const manualKey = `enabled:${ZHAO_ADDITIONAL_BUFF_ID}`
+        const isManualChoice = hasManualTeammateKey(session.draftBuffPickerState.value, manualKey)
+          || Object.prototype.hasOwnProperty.call(session.draftBuffPickerState.value.enka?.overrides ?? {}, manualKey)
+        const isImportedZhao = teammateImportStatus(session.props.teammateSources, "zhao") === "imported"
+        const prevConditionMet = zhaoAdditionalAbilityConditionMet(previousTeamSpecialties)
+        const nextConditionMet = zhaoAdditionalAbilityConditionMet(nextTeamSpecialties)
+        if (isImportedZhao) {
+          // Imported Zhao baseline is computed directly inside syncTeammates() below;
+          // only clear a prior manual ON override if the qualifying 3rd teammate was just removed.
+          if (prevConditionMet && !nextConditionMet && session.draft.value.has(ZHAO_ADDITIONAL_BUFF_ID)) {
+            clearManualTeammateKeys(session.draftBuffPickerState.value, key => key === manualKey)
+            if (session.draftBuffPickerState.value.enka?.overrides) {
+              delete session.draftBuffPickerState.value.enka.overrides[manualKey]
+            }
+          }
+        } else if (!nextConditionMet) {
+          const currentlySelected = session.draft.value.has(ZHAO_ADDITIONAL_BUFF_ID)
+          if (!isManualChoice || (prevConditionMet && currentlySelected)) {
+            session.toggle(ZHAO_ADDITIONAL_BUFF_ID, false, false)
+            if (prevConditionMet && isManualChoice && currentlySelected) {
+              clearManualTeammateKeys(session.draftBuffPickerState.value, key => key === manualKey)
+            }
+          }
+        } else if (!isManualChoice) {
+          session.toggle(ZHAO_ADDITIONAL_BUFF_ID, true, false)
         }
       }
     }

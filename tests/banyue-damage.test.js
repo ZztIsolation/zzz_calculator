@@ -112,13 +112,17 @@ function calcBanyue(overrides = {}) {
     })
 }
 
-// 3. Core A-F progression, Core Passive 7-tier sheerForceFlat (150-300) + fireDmg/critDmg (18-36%), and single 0.1*HP conversion
+// 3. Core A-F progression, Core Passive 7-tier sheerForceFlat (150-300) + fireDmg/critDmg (18-36%), and single floor(ceil(HP)*0.1)+floor(floor(ATK)*0.3) conversion
 {
+    const sheerFromHpAtk = (hp, atk, flat = 0) =>
+        Math.floor(Math.ceil(hp - 1e-9) * 0.1 + 1e-9)
+        + Math.floor(Math.floor(atk + 1e-9) * 0.3 + 1e-9)
+        + flat
     for (const [idx, level] of ["none", "A", "B", "C", "D", "E", "F"].entries()) {
         const nakedAtk = 784 + 25 * Math.floor(idx / 2)
         const totalAtk = nakedAtk + 713
         const totalHp = 8497 * 1.3
-        const baseSheer = totalHp * 0.1 + totalAtk * 0.3
+        const baseSheer = sheerFromHpAtk(totalHp, totalAtk)
         const coreSheerFlat = 150 + idx * 25
         const corePct = (18 + idx * 3) / 100
 

@@ -469,6 +469,9 @@ function summaryNumber(value: unknown, event: any = selectedEvent.value): string
 
 function eventValue(value: unknown, event: any = selectedEvent.value): string {
   const luminescence = isLuminescenceScoreKind(event?.objectiveKind ?? props.damage?.objectiveKind)
+  if (!luminescence && typeof event?.displayDamage === "number" && Number.isFinite(event.displayDamage)) {
+    return formatNumber(event.displayDamage, 0)
+  }
   const formatted = summaryNumber(value, event)
   return luminescence ? `${formatted} ${String(event?.scoreSuffix ?? props.damage?.scoreSuffix ?? "× k")}` : formatted
 }
@@ -492,6 +495,23 @@ function rowValue(row: any): string {
     return formatNumber(numeric, Number.isInteger(numeric) ? 0 : 1)
   }
   return damageNumber(row?.value, 4)
+}
+
+function rowPreciseValue(row: any): string {
+  const rawDisplay = row?.displayValue !== null && row?.displayValue !== undefined
+    ? String(row.displayValue).trim()
+    : ""
+  if (rawDisplay) {
+    if (/^-?\d{4,}(\.\d+)?$/u.test(rawDisplay)) {
+      const numeric = Number(rawDisplay)
+      if (Number.isFinite(numeric)) {
+        const frac = rawDisplay.includes(".") ? rawDisplay.split(".")[1] : ""
+        return formatNumber(numeric, Math.min(5, frac.length))
+      }
+    }
+    return rawDisplay
+  }
+  return rowValue(row)
 }
 
 function isNeutralMultiplierRow(row: any): boolean {
@@ -693,13 +713,23 @@ interface CounterfactualVariantItem {
   key: string
   label: string
   value: number
+  displayDamage: number | null
   probText: string
   isZeroProb: boolean
 }
 
+function variantDisplayNumber(item: { value: unknown, displayDamage?: number | null }, event: any = selectedEvent.value): string {
+  if (!isLuminescenceScoreKind(event?.objectiveKind ?? props.damage?.objectiveKind)
+    && typeof item?.displayDamage === "number"
+    && Number.isFinite(item.displayDamage)) {
+    return formatNumber(item.displayDamage, 0)
+  }
+  return summaryNumber(item?.value, event)
+}
+
 function buildCounterfactualVariants(
   event: any,
-  items: Array<{ key: string, label: string, value: any }>,
+  items: Array<{ key: string, label: string, value: any, displayDamage: number | null }>,
   activeKey: string,
 ): CounterfactualVariantItem[] {
   if (!event || !items.length) return []
@@ -728,6 +758,7 @@ function buildCounterfactualVariants(
           key: item.key,
           label: shortLabels[item.key] ?? item.label,
           value: Number(item.value),
+          displayDamage: item.displayDamage,
           probText: prob !== null ? formatProbPercent(prob) : "",
           isZeroProb: prob !== null && prob <= 1e-6,
         }
@@ -741,24 +772,24 @@ function buildCounterfactualVariants(
     nonCrit: critRate !== null ? Math.max(0, 1 - Math.min(1, critRate)) : null,
   }
   const activeItem = items.find(item => item.key === activeKey)
-  const activeRounded = activeItem ? summaryNumber(activeItem.value, event) : ""
+  const activeRounded = activeItem ? variantDisplayNumber(activeItem, event) : ""
   const guaranteedCrit = critRate !== null && critRate >= 1
 
   const filtered: CounterfactualVariantItem[] = []
   for (const item of items) {
     if (item.key === activeKey) continue
     // 满暴且当前为期望：暴击数值与期望完全一致，避免重复展示
-    if (guaranteedCrit && activeKey === "expected" && item.key === "crit" && summaryNumber(item.value, event) === activeRounded) {
+    if (guaranteedCrit && activeKey === "expected" && item.key === "crit" && variantDisplayNumber(item, event) === activeRounded) {
       continue
     }
     // 满暴且当前为暴击：期望数值与暴击完全一致
-    if (guaranteedCrit && activeKey === "crit" && item.key === "expected" && summaryNumber(item.value, event) === activeRounded) {
+    if (guaranteedCrit && activeKey === "crit" && item.key === "expected" && variantDisplayNumber(item, event) === activeRounded) {
       continue
     }
     // 满暴且当前为非暴击：期望与暴击完全一致，合并为“暴击 (100%)”避免同值双写
     if (guaranteedCrit && activeKey === "nonCrit" && item.key === "expected") {
       const critItem = items.find(v => v.key === "crit")
-      if (critItem && summaryNumber(critItem.value, event) === summaryNumber(item.value, event)) {
+      if (critItem && variantDisplayNumber(critItem, event) === variantDisplayNumber(item, event)) {
         continue
       }
     }
@@ -768,6 +799,7 @@ function buildCounterfactualVariants(
       key: item.key,
       label: cleanLabel,
       value: Number(item.value),
+      displayDamage: item.displayDamage,
       probText: prob !== null ? formatProbPercent(prob) : "",
       isZeroProb: prob !== null && prob <= 1e-6,
     })
@@ -779,6 +811,12 @@ function eventVariantItems(event: any) {
   if (!event?.damageVariants || (event.kind === "anomaly" && !event.critInfo?.available)) {
     return []
   }
+  const isSingleCount = Math.abs(Number(event?.count ?? 1) - 1) <= 1e-9
+  const resolveVariantDisplay = (variant: any): number | null => {
+    if (typeof variant?.displayDamage === "number" && Number.isFinite(variant.displayDamage)) return variant.displayDamage
+    if (isSingleCount && typeof variant?.displaySingleDamage === "number" && Number.isFinite(variant.displaySingleDamage)) return variant.displaySingleDamage
+    return null
+  }
   if (event.kind === "sharp") {
     return [
       ["expected", "期望"],
@@ -789,6 +827,7 @@ function eventVariantItems(event: any) {
       key,
       label,
       value: event.damageVariants?.[key]?.finalDamage,
+      displayDamage: resolveVariantDisplay(event.damageVariants?.[key]),
     })).filter(item => Number.isFinite(Number(item.value)))
   }
   return [
@@ -799,6 +838,7 @@ function eventVariantItems(event: any) {
     key,
     label,
     value: event.damageVariants?.[key]?.finalDamage,
+    displayDamage: resolveVariantDisplay(event.damageVariants?.[key]),
   })).filter(item => Number.isFinite(Number(item.value)))
 }
 
@@ -1170,7 +1210,7 @@ function categoryBadgeClass(source: any): string {
             <span class="damage-variant-label">{{ item.label }}</span>
             <em v-if="item.probText" class="damage-variant-prob num">{{ item.probText }}</em>
           </span>
-          <b class="damage-variant-val num">{{ summaryNumber(item.value) }}</b>
+          <b class="damage-variant-val num">{{ variantDisplayNumber(item) }}</b>
         </span>
       </div>
       <div
@@ -1232,7 +1272,7 @@ function categoryBadgeClass(source: any): string {
           <div class="whitebox-pop-title-row">
             <strong>{{ activePopoverEntry.row.label }}</strong>
             <span v-if="isPopoverPinned" class="whitebox-pop-pin" data-testid="whitebox-popover-pinned">已固定</span>
-            <b class="whitebox-pop-val num">{{ rowValue(activePopoverEntry.row) }}</b>
+            <b class="whitebox-pop-val num">{{ rowPreciseValue(activePopoverEntry.row) }}</b>
             <button
               type="button"
               class="whitebox-pop-details-btn"
@@ -1274,7 +1314,7 @@ function categoryBadgeClass(source: any): string {
             <div v-for="(child, cIdx) in activePopoverEntry.mergedChildren" :key="`mc-${cIdx}`" class="whitebox-pop-subitem">
               <div class="whitebox-pop-subitem-head">
                 <span>{{ child.label }}</span>
-                <b class="num">{{ rowValue(child) }}</b>
+                <b class="num">{{ rowPreciseValue(child) }}</b>
               </div>
               <small v-for="(line, fIdx) in formulaLines(child)" :key="`mcf-${fIdx}`">{{ line }}</small>
               <small v-for="(line, dIdx) in detailLines(child)" :key="`mcd-${dIdx}`">{{ line }}</small>
