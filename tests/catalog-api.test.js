@@ -5,7 +5,7 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { loadCatalog } from "../backend/calculator.js"
+import { buildMeta, loadCatalog, normalizeCatalog, toWireCatalog } from "../backend/calculator.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), "zzz-catalog-cache-"))
@@ -47,7 +47,8 @@ try {
             await copyFile(path.join(rootDir, "data", fileName), path.join(dataDir, fileName))
         }
     }
-    const expected = JSON.parse(JSON.stringify(await loadCatalog(dataDir, path.join(rootDir, "examples"))))
+    const loadedCatalog = await loadCatalog(dataDir, path.join(rootDir, "examples"))
+    const expected = JSON.parse(JSON.stringify(toWireCatalog(loadedCatalog)))
     server = spawn(process.execPath, ["backend/server.js"], {
         cwd: rootDir,
         env: {
@@ -77,8 +78,32 @@ try {
     const initial = await readCatalog()
     assert.equal(initial.status, 200)
     assert.match(initial.etag, /^"[a-f0-9]{64}"$/)
-    assert.deepEqual(JSON.parse(initial.text), expected, "compact serialization must retain every existing field")
+    const parsedInitial = JSON.parse(initial.text)
+    assert.deepEqual(parsedInitial, expected, "wire serialization must retain every primary catalog field and omit derived display/map duplicates")
     assert.equal(initial.text, JSON.stringify(expected), "catalog must use compact JSON")
+    assert.equal(
+        Object.keys(parsedInitial).some(key => key.startsWith("display") || key.endsWith("Map")),
+        false,
+        "wire catalog must not include derived display* arrays or empty *Map placeholders",
+    )
+    assert.ok(
+        Buffer.byteLength(initial.text, "utf8") < 4 * 1024 * 1024,
+        `wire /api/catalog (${Buffer.byteLength(initial.text, "utf8")} bytes) must stay below the 4 MiB production validation limit`,
+    )
+    const reconstructed = normalizeCatalog(parsedInitial)
+    assert.deepEqual(
+        JSON.parse(JSON.stringify(reconstructed)),
+        JSON.parse(JSON.stringify(loadedCatalog)),
+        "normalizeCatalog(wire) must reconstruct all derived display collections identically",
+    )
+    assert.deepEqual(
+        buildMeta(reconstructed),
+        buildMeta(loadedCatalog),
+        "buildMeta after wire round-trip must match in-memory catalog",
+    )
+    assert.equal(reconstructed.agentsMap.size, loadedCatalog.agentsMap.size)
+    assert.equal(reconstructed.combatBuffsMap.size, loadedCatalog.combatBuffsMap.size)
+    assert.equal(reconstructed.wEnginesMap.size, loadedCatalog.wEnginesMap.size)
     for (const condition of [initial.etag, `W/${initial.etag}`, `"stale", W/${initial.etag}`, "*"]) {
         const unchanged = await readCatalog(condition)
         assert.equal(unchanged.status, 304, `matching If-None-Match ${condition} must avoid retransmission`)

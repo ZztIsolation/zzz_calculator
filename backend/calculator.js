@@ -16,6 +16,7 @@ export {
     materializeWEngineForModificationLevel,
     normalizeCatalog,
     normalizeCatalogPayload,
+    toWireCatalog,
     isTurbulenceSettlement,
 } from "../core/calculator-core.js"
 

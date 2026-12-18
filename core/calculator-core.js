@@ -9378,6 +9378,39 @@ export function normalizeCatalogPayload({
     })
 }
 
+const DERIVED_CATALOG_WIRE_KEYS = new Set([
+    "displayAgents",
+    "displayWEngines",
+    "displayDriveDiscSets",
+    "displayCombatBuffs",
+    "displayTeammateCombatBuffGroups",
+    "displayTeammateCombatBuffs",
+    "displayFieldCombatBuffs",
+    "displayBossCombatBuffs",
+    "displaySystemCombatBuffs",
+    "agentsMap",
+    "wEnginesMap",
+    "driveDiscSetsMap",
+    "combatBuffsMap",
+    "agentSkillsMap",
+    "agentSkillsByAgentMap",
+    "anomalyEffectsMap",
+    "turbulenceEffectsMap",
+    "disorderEffectsMap",
+    "anomalySettlementEffectsMap",
+])
+
+export function toWireCatalog(catalog = {}) {
+    const wire = {}
+    for (const [key, value] of Object.entries(catalog ?? {})) {
+        if (DERIVED_CATALOG_WIRE_KEYS.has(key) || value instanceof Map) {
+            continue
+        }
+        wire[key] = value
+    }
+    return wire
+}
+
 export function normalizeCatalog(catalog = {}) {
     const migratedWEngines = (catalog.wEngines ?? []).map(migrateLegacyBloodMarrowWEngine)
     catalog = { ...catalog, wEngines: migratedWEngines }
