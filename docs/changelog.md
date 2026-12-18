@@ -4,6 +4,15 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-18 — 瘦身 `/api/catalog` 与静态目录导出，剔除前端可重建的派生副本
+
+- 问题：生产部署候选 `c48e4b2` 在生产主机沙盒校验阶段返回 `execStatus=57`（`EXIT_SERVER_ENDPOINT_FAILURE`），排查确认 [server.js](../backend/server.js) 直接对完整内存上下文调用 `JSON.stringify(catalog)`，将前端 `normalizeCatalog()` 每次加载都会原位重新派生的 9 个 `display*` 重复集合（合计约 1.76 MB）及 10 个空 `*Map` 占位字段一并序列化输出，导致 `/api/catalog` 体积升至 `4,213,085` 字节，超出主机校验器 `4 MiB`（`4,194,304` 字节）单次响应上限（生产服务未切换、保持旧版 `5fc6353` 健康运行）。
+- 变化：
+  - **统一瘦身目录传输载荷（[core/calculator-core.js](../core/calculator-core.js)、[backend/calculator.js](../backend/calculator.js)、[backend/server.js](../backend/server.js)、[scripts/build-pages.js](../scripts/build-pages.js)）**：新增共享 `toWireCatalog(catalog)` 仅剔除 `display*` 派生重复数组与 `Map` 实例，保留 `defaultAgentId` 及全部主数据集合（`agents`、`agentSkills`、`wEngines`、`driveDiscSets`、`combatBuffs`、`teammateCombatBuffGroups`、`bosses`、`statRules`、`examples`、`gameIdMapping` 等）；`/api/catalog` 与 `static/catalog.json` 统一经由 `toWireCatalog()` 序列化，响应体积由 `4,213,085` 字节降至约 `2.45 MB`（-42%）。
+  - **补齐往返等价与体积上限回归（[tests/catalog-api.test.js](../tests/catalog-api.test.js)）**：校验 `/api/catalog` 不含 `display*` / `*Map` 字段、体积严格低于 `4 MiB` 生产校验上限，且经 `normalizeCatalog()` 还原后的全量对象、派生集合、查找 Map 及 `buildMeta()` 结果与内存全量目录完全一致。
+- 关键边界：所有前端与测试均通过 `catalog-loader.js` 的 `normalizeCatalog()` 自动重建 `display*` 集合与查找 Map，无业务行为变化；外部直读 `/api/catalog` 主字段（`agents`、`driveDiscSets`、`combatBuffs`、`bosses` 等）的脚本与生产门禁均保持兼容。
+- 验证：本地运行 `test:catalog-loader`（含 `catalog-api.test.js`）、`test:server-production`、`test:maintenance-api`、`test:repository-integrity`、`npm run test:webapp`、`npm run build:webapp`、`npm run build:server` 与 `validate-deployment-config.js`。
+
 ## 2026-12-18 — 解禁并校准 3.4 第二期危局强袭战场地 Buff 与 Boss 敌情（同步第三期「尖峰」预录值）
 
 - 问题：3.4 第二期危局强袭战（第 52 期，`2026-12-18 04:00 ~ 2027-01-01 03:59`）已正式开期，但此前基于 Nanoka `3.5.1+21067791` 预录入的 3 条场地 Buff、4 条 Boss 敌情及火/电双弱点新版「异构·基塔布鲁·滞变畸兽」仍处于 `hidden: true` 隐藏状态；且对照绝区零官方百科词条 `2392`（危局强袭战·第 52 期，修订 `1797561195`，`https://baike.mihoyo.com/zzz/wiki/content/2392/detail?mhy_presentation_style=fullscreen`）与 Nanoka `3.5.2+21242081`（`https://zzz.nanoka.cc/boss/690521`、`690531`）核对发现：① 3.4 危局第二期「攻砭」的 `[锋御]` 火属性伤害与锐化伤害由 `20%/20%` 上调为 `25%/25%`；② 第 52 期「新生之结·无名容盏」彻底移除了 51 期 `[裂核]` 叠层机制，重做为 `[完美反制]` 首领 `[控制技]` 使失衡易伤倍率提升 `35%`、全队锐暴伤害提升 `30%`，且首领失衡期间全队锐暴伤害额外提升 `15%`（异常伤害降低 `40%` 不变）；③ 3.4 危局第三期（`2027-01-01 ~ 2027-01-15`，仍隐藏）「尖峰」的全队防御力与锐化伤害由 `10%/10%` 上调为 `15%/15%`。
