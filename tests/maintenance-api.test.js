@@ -217,6 +217,12 @@ try {
         assert.notEqual(generatedId, source.id)
         assert.ok(itemsFor(await catalog()).some(item => item.id === generatedId), `${resource} idless save must persist`)
         await remove(`/api/maintenance/${resource}/${encodeURIComponent(generatedId)}`)
+        if (resource === "agent-skills") {
+            const saved = await readFile(path.join(tempDataDir, "agent_skills.json"), "utf8")
+            const original = await readFile(path.join(sourceDataDir, "agent_skills.json"), "utf8")
+            assert.deepEqual(JSON.parse(saved), JSON.parse(original), "Skill edits must preserve all original rows")
+            assert.equal(saved, original.replaceAll("\r\n", "\n"), "Saving skills must preserve the compact catalog format")
+        }
     }
 
     const velina = structuredClone((await catalog()).agents.agents.find(item => item.id === "velina"))
