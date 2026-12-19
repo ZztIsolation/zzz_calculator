@@ -6134,9 +6134,124 @@
             "zhCN": "核心被动：命运悲歌"
           },
           "description": {
-            "zhCN": "[普通攻击：落羽生花]命中处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态或风属性异常状态的目标时，触发一次[异放]：额外结算一次相对于原属性异常伤害的属性异常伤害。F级时，异放比例按每10点异常精通计算：以太6.15%、电3.20%、火8%、物理0.75%、冰1.08%、风0.32%。[普通攻击：裙裾浮游·悬落]或[普通攻击：落羽生花]命中处于任意属性异常状态的目标时，使目标陷入[薇薇安的预言]，每0.55秒受到薇薇安55%攻击力的以太伤害，该伤害可以触发属性异常效果的额外伤害；当目标不再处于属性异常状态时，[薇薇安的预言]结束；进入战场时，薇薇安获得2点[飞羽]。"
+            "zhCN": "[普通攻击：落羽生花]命中处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态或风属性异常状态的目标时，触发一次[异放]：按照固定倍率额外结算一次对应属性的属性异常伤害。F级时，倍率为每10点异常精通：以太4%、电4%、火4%、物理5.4%、冰5.4%、风4%。[普通攻击：裙裾浮游·悬落]、[强化特殊技：裙裾浮游·坠袭]或[普通攻击：落羽生花]命中处于任意属性异常状态的目标时，使目标陷入[薇薇安的预言]，每0.55秒受到薇薇安55%攻击力的以太伤害，该伤害可以触发属性异常效果的额外伤害；当目标不再处于属性异常状态时，[薇薇安的预言]结束；进入战场时，薇薇安获得2点[飞羽]。\n潜能觉醒一阶强化：获得[飞羽]溢出时转为[飞羽·盈]（至多3层）并在不足5点时补充；其他角色发动[强化特殊技]时可后台消耗1点[飞羽]转化为1点[护羽]（1.5秒冷却）；其他角色发动[极限支援]时获得1点[飞羽]（10秒冷却）。\n潜能觉醒：星月诗篇（P2–P6）：[普通攻击：落羽生花]造成的异常积蓄效率提升11%/17%/23%/29%/35%；每次释放[普通攻击：落羽生花]时，全队造成的伤害提升7%，薇薇安自身的异常掌控提升2/3/4/5/6点，至多叠加3层，持续30秒，重复触发时刷新持续时间；薇薇安造成的[异放]伤害倍率提升20%/31%/42%/53%/65%；全队造成的[紊乱]伤害提升15%。"
           },
-          "effects": [],
+          "effects": [
+            {
+              "id": "vivian-potential-featherbloom-team-dmg",
+              "type": "stacked",
+              "stat": "dmgBonus",
+              "value": 0,
+              "valuePerStack": 0,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "stackGroup": "vivian-featherbloom-poem",
+              "stackGroupName": {
+                "zhCN": "星月诗篇·落羽生花"
+              },
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "requirement": {
+                "minPotentialLevel": 2
+              },
+              "valueSource": {
+                "kind": "potentialVisionScaling",
+                "field": "featherbloomTeamDmgPerStackPct"
+              },
+              "durationSeconds": 30,
+              "condition": "潜能2-6：每次释放[普通攻击：落羽生花]叠加1层，至多3层，持续30秒",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian-potential-featherbloom-self-mastery",
+              "type": "stacked",
+              "stat": "anomalyMasteryFlat",
+              "value": 0,
+              "valuePerStack": 0,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "stackGroup": "vivian-featherbloom-poem",
+              "stackGroupName": {
+                "zhCN": "星月诗篇·落羽生花"
+              },
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "requirement": {
+                "minPotentialLevel": 2
+              },
+              "valueSource": {
+                "kind": "potentialVisionScaling",
+                "field": "featherbloomMasteryPerStack"
+              },
+              "durationSeconds": 30,
+              "condition": "潜能2-6：每次释放[普通攻击：落羽生花]叠加1层，至多3层，持续30秒",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian-potential-release-multiplier-bonus",
+              "type": "fixed",
+              "stat": "releaseMultiplierBonus",
+              "value": 0,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "release"
+              },
+              "requirement": {
+                "minPotentialLevel": 2
+              },
+              "valueSource": {
+                "kind": "potentialVisionScaling",
+                "field": "releaseMultiplierBonusPct"
+              },
+              "condition": "潜能2-6：薇薇安造成的[异放]伤害倍率提升20%/31%/42%/53%/65%",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian-potential-team-disorder-damage",
+              "type": "fixed",
+              "stat": "disorderDamageBonus",
+              "value": 0,
+              "mode": "flat",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "requirement": {
+                "minPotentialLevel": 2
+              },
+              "valueSource": {
+                "kind": "potentialVisionScaling",
+                "field": "teamDisorderDmgBonusPct"
+              },
+              "condition": "潜能2-6：全队造成的[紊乱]伤害提升15%",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
           "buffModifiers": []
         },
         "additionalAbility": {
@@ -6294,7 +6409,7 @@
               "zhCN": "苇间风"
             },
             "description": {
-              "zhCN": "[普通攻击：裙裾浮游·悬落]和[普通攻击：落羽生花]命中时必定暴击，并使薇薇安的攻击力提升12%，持续12秒；进入战场时立即获得5点[护羽]。"
+              "zhCN": "[普通攻击：裙裾浮游·悬落]、[强化特殊技：裙裾浮游·坠袭]和[普通攻击：落羽生花]命中时必定暴击，并使薇薇安的攻击力提升12%，持续12秒，重复触发时刷新持续时间；进入战场时，薇薇安立即获得5点[护羽]。"
             },
             "scope": "inCombat",
             "defaultChecked": false,
@@ -6315,6 +6430,40 @@
                   "max": 1,
                   "step": 0.1
                 }
+              },
+              {
+                "id": "vivian-cinema-4-guaranteed-crit",
+                "type": "fixed",
+                "stat": "critRate",
+                "value": 100,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "vivian",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_fluttering_frock_suspension"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "vivian",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_special_fluttering_frock_plunge"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "vivian",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_featherbloom"
+                    }
+                  ]
+                },
+                "condition": "[悬落]、[坠袭]与[落羽生花]直伤命中时必定暴击"
               }
             ],
             "buffModifiers": []
@@ -6325,7 +6474,7 @@
               "zhCN": "薇薇安"
             },
             "description": {
-              "zhCN": "薇薇安造成的以太伤害提升40%；[普通攻击：裙裾浮游·悬落]命中时触发特殊[异放]，额外消耗的[护羽]最多使伤害比例提升至原本的5倍。"
+              "zhCN": "薇薇安造成的以太伤害提升40%；[普通攻击：淑女礼仪·舞步]或[强化特殊技：淑女礼仪·翩旋]突进期间触发极限闪避、发动[强化特殊技：堇花悼亡]时，均额外回复1点[飞羽]；发动[普通攻击：裙裾浮游·悬落]或[强化特殊技：裙裾浮游·坠袭]时会消耗全部[护羽]，下落攻击的范围大幅增加，并在命中时触发一次特殊的[异放]，额外消耗的[护羽]会提高此次[异放]结算的额外异常伤害的倍率，最多消耗5点[护羽]，使伤害倍率提高至原本的5倍。"
             },
             "scope": "inCombat",
             "defaultChecked": false,
@@ -6477,96 +6626,99 @@
               "level": 1,
               "coreSkillLevel": "initial",
               "releaseCoefficientPctByElement": {
-                "ether": 3.07,
-                "electric": 1.6,
-                "fire": 4,
-                "physical": 0.37,
-                "ice": 0.54,
-                "wind": 0.16
+                "ether": 2,
+                "electric": 2,
+                "fire": 2,
+                "physical": 2.7,
+                "ice": 2.7,
+                "wind": 2
               }
             },
             {
               "level": 2,
               "coreSkillLevel": "A",
               "releaseCoefficientPctByElement": {
-                "ether": 3.59,
-                "electric": 1.86,
-                "fire": 4.66,
-                "physical": 0.44,
-                "ice": 0.63,
-                "wind": 0.18
+                "ether": 2.34,
+                "electric": 2.34,
+                "fire": 2.34,
+                "physical": 3.15,
+                "ice": 3.15,
+                "wind": 2.34
               }
             },
             {
               "level": 3,
               "coreSkillLevel": "B",
               "releaseCoefficientPctByElement": {
-                "ether": 4.11,
-                "electric": 2.12,
-                "fire": 5.32,
-                "physical": 0.51,
-                "ice": 0.72,
-                "wind": 0.21
+                "ether": 2.68,
+                "electric": 2.68,
+                "fire": 2.68,
+                "physical": 3.65,
+                "ice": 3.65,
+                "wind": 2.68
               }
             },
             {
               "level": 4,
               "coreSkillLevel": "C",
               "releaseCoefficientPctByElement": {
-                "ether": 4.63,
-                "electric": 2.38,
-                "fire": 5.98,
-                "physical": 0.58,
-                "ice": 0.81,
-                "wind": 0.24
+                "ether": 3,
+                "electric": 3,
+                "fire": 3,
+                "physical": 4.14,
+                "ice": 4.14,
+                "wind": 3
               }
             },
             {
               "level": 5,
               "coreSkillLevel": "D",
               "releaseCoefficientPctByElement": {
-                "ether": 5.15,
-                "electric": 2.64,
-                "fire": 6.64,
-                "physical": 0.65,
-                "ice": 0.9,
-                "wind": 0.26
+                "ether": 3.32,
+                "electric": 3.32,
+                "fire": 3.32,
+                "physical": 4.65,
+                "ice": 4.65,
+                "wind": 3.32
               }
             },
             {
               "level": 6,
               "coreSkillLevel": "E",
               "releaseCoefficientPctByElement": {
-                "ether": 5.65,
-                "electric": 2.9,
-                "fire": 7.3,
-                "physical": 0.7,
-                "ice": 0.99,
-                "wind": 0.29
+                "ether": 3.65,
+                "electric": 3.65,
+                "fire": 3.65,
+                "physical": 5,
+                "ice": 5,
+                "wind": 3.65
               }
             },
             {
               "level": 7,
               "coreSkillLevel": "F",
               "releaseCoefficientPctByElement": {
-                "ether": 6.15,
-                "electric": 3.2,
-                "fire": 8,
-                "physical": 0.75,
-                "ice": 1.08,
-                "wind": 0.32
+                "ether": 4,
+                "electric": 4,
+                "fire": 4,
+                "physical": 5.4,
+                "ice": 5.4,
+                "wind": 4
               }
             }
           ],
           "defaultLevelAtCoreSkill": "F"
         },
         "sources": [
-          "https://baike.mihoyo.com/zzz/wiki/content/1276/detail?mhy_presentation_style=fullscreen"
+          "https://baike.mihoyo.com/zzz/wiki/content/1276/detail",
+          "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1276&lang=zh-cn&app_sn=zzz_wiki",
+          "https://zzz.nanoka.cc/character/1331",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1331.json"
         ],
         "verification": {
           "skillLevelBonuses": "A/C/E each add Anomaly Mastery +12 and Core Passive level +1; B/D/F each add Base ATK +25 and Core Passive level +1",
-          "corePassiveScaling": "official entry 1276 version 1781774238; initial/A-F [异放] per-10-AP coefficients are recorded for ether/electric/fire/physical/ice/wind. The official B-level electric text contains the obvious typo 2.2.12%; runtime data uses the arithmetic-consistent 2.12%.",
-          "scope": "This branch intentionally models one self-sourced Ether release event; the official skill payload has no stable skill IDs, so no fabricated skill catalog or rotation is stored."
+          "corePassiveScaling": "official entry 1276 revision 1797609837 (2026-12-18 3.4 live Abloom unification); initial/A-F fixed Abloom multipliers per 10 AP are 2/2.34/2.68/3/3.32/3.65/4% (ether/electric/fire/wind) and 2.7/3.15/3.65/4.14/4.65/5/5.4% (physical/ice).",
+          "scope": "Default calculation intentionally omits defaultCalculationConfig so new builds default to one self-sourced Ether Corruption Release (core_passive) while exposing reusable 3.4 skillGroups for custom rotations."
         }
       },
       "anomalyReleaseProfiles": [
@@ -6576,6 +6728,7 @@
             "zhCN": "核心被动：命运悲歌"
           },
           "default": true,
+          "minimumCinemaLevel": 0,
           "supportedElements": [
             "ether",
             "electric",
@@ -6584,7 +6737,7 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
@@ -6626,12 +6779,440 @@
                 }
               },
               {
+                "kind": "releaseModifier",
+                "modifier": "releaseMultiplierBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放倍率提升修正"
+                }
+              },
+              {
                 "kind": "coreSkillScaling",
                 "field": "releaseCoefficientPctByElement",
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "核心属性系数"
+                  "zhCN": "核心固定异放倍率"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "cinema6_special_release_1",
+          "name": {
+            "zhCN": "六影特殊异放：消耗1点护羽"
+          },
+          "default": false,
+          "minimumCinemaLevel": 6,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "op": "multiply",
+            "label": {
+              "zhCN": "六影特殊异放倍率（1护羽）"
+            },
+            "args": [
+              {
+                "op": "divide",
+                "label": {
+                  "zhCN": "当前异常精通换算"
+                },
+                "args": [
+                  {
+                    "kind": "triggerStat",
+                    "panel": "inCombat",
+                    "stat": "anomalyProficiency",
+                    "unit": "raw",
+                    "whiteBoxRole": "conversionSource",
+                    "label": {
+                      "zhCN": "当前异常精通"
+                    }
+                  },
+                  {
+                    "kind": "constant",
+                    "value": 10,
+                    "unit": "raw",
+                    "label": {
+                      "zhCN": "异常精通除数"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseProficiencyYieldBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放精通收益修正"
+                }
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseMultiplierBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放倍率提升修正"
+                }
+              },
+              {
+                "kind": "coreSkillScaling",
+                "field": "releaseCoefficientPctByElement",
+                "key": "eventElement",
+                "unit": "percent",
+                "label": {
+                  "zhCN": "核心固定异放倍率"
+                }
+              },
+              {
+                "kind": "constant",
+                "value": 1,
+                "unit": "raw",
+                "label": {
+                  "zhCN": "消耗护羽倍率"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "cinema6_special_release_2",
+          "name": {
+            "zhCN": "六影特殊异放：消耗2点护羽"
+          },
+          "default": false,
+          "minimumCinemaLevel": 6,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "op": "multiply",
+            "label": {
+              "zhCN": "六影特殊异放倍率（2护羽）"
+            },
+            "args": [
+              {
+                "op": "divide",
+                "label": {
+                  "zhCN": "当前异常精通换算"
+                },
+                "args": [
+                  {
+                    "kind": "triggerStat",
+                    "panel": "inCombat",
+                    "stat": "anomalyProficiency",
+                    "unit": "raw",
+                    "whiteBoxRole": "conversionSource",
+                    "label": {
+                      "zhCN": "当前异常精通"
+                    }
+                  },
+                  {
+                    "kind": "constant",
+                    "value": 10,
+                    "unit": "raw",
+                    "label": {
+                      "zhCN": "异常精通除数"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseProficiencyYieldBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放精通收益修正"
+                }
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseMultiplierBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放倍率提升修正"
+                }
+              },
+              {
+                "kind": "coreSkillScaling",
+                "field": "releaseCoefficientPctByElement",
+                "key": "eventElement",
+                "unit": "percent",
+                "label": {
+                  "zhCN": "核心固定异放倍率"
+                }
+              },
+              {
+                "kind": "constant",
+                "value": 2,
+                "unit": "raw",
+                "label": {
+                  "zhCN": "消耗护羽倍率"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "cinema6_special_release_3",
+          "name": {
+            "zhCN": "六影特殊异放：消耗3点护羽"
+          },
+          "default": false,
+          "minimumCinemaLevel": 6,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "op": "multiply",
+            "label": {
+              "zhCN": "六影特殊异放倍率（3护羽）"
+            },
+            "args": [
+              {
+                "op": "divide",
+                "label": {
+                  "zhCN": "当前异常精通换算"
+                },
+                "args": [
+                  {
+                    "kind": "triggerStat",
+                    "panel": "inCombat",
+                    "stat": "anomalyProficiency",
+                    "unit": "raw",
+                    "whiteBoxRole": "conversionSource",
+                    "label": {
+                      "zhCN": "当前异常精通"
+                    }
+                  },
+                  {
+                    "kind": "constant",
+                    "value": 10,
+                    "unit": "raw",
+                    "label": {
+                      "zhCN": "异常精通除数"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseProficiencyYieldBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放精通收益修正"
+                }
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseMultiplierBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放倍率提升修正"
+                }
+              },
+              {
+                "kind": "coreSkillScaling",
+                "field": "releaseCoefficientPctByElement",
+                "key": "eventElement",
+                "unit": "percent",
+                "label": {
+                  "zhCN": "核心固定异放倍率"
+                }
+              },
+              {
+                "kind": "constant",
+                "value": 3,
+                "unit": "raw",
+                "label": {
+                  "zhCN": "消耗护羽倍率"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "cinema6_special_release_4",
+          "name": {
+            "zhCN": "六影特殊异放：消耗4点护羽"
+          },
+          "default": false,
+          "minimumCinemaLevel": 6,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "op": "multiply",
+            "label": {
+              "zhCN": "六影特殊异放倍率（4护羽）"
+            },
+            "args": [
+              {
+                "op": "divide",
+                "label": {
+                  "zhCN": "当前异常精通换算"
+                },
+                "args": [
+                  {
+                    "kind": "triggerStat",
+                    "panel": "inCombat",
+                    "stat": "anomalyProficiency",
+                    "unit": "raw",
+                    "whiteBoxRole": "conversionSource",
+                    "label": {
+                      "zhCN": "当前异常精通"
+                    }
+                  },
+                  {
+                    "kind": "constant",
+                    "value": 10,
+                    "unit": "raw",
+                    "label": {
+                      "zhCN": "异常精通除数"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseProficiencyYieldBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放精通收益修正"
+                }
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseMultiplierBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放倍率提升修正"
+                }
+              },
+              {
+                "kind": "coreSkillScaling",
+                "field": "releaseCoefficientPctByElement",
+                "key": "eventElement",
+                "unit": "percent",
+                "label": {
+                  "zhCN": "核心固定异放倍率"
+                }
+              },
+              {
+                "kind": "constant",
+                "value": 4,
+                "unit": "raw",
+                "label": {
+                  "zhCN": "消耗护羽倍率"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "cinema6_special_release_5",
+          "name": {
+            "zhCN": "六影特殊异放：消耗5点护羽"
+          },
+          "default": false,
+          "minimumCinemaLevel": 6,
+          "supportedElements": [
+            "ether",
+            "electric",
+            "fire",
+            "physical",
+            "ice",
+            "wind"
+          ],
+          "resultMode": "fixedAnomalyMultiplier",
+          "expression": {
+            "op": "multiply",
+            "label": {
+              "zhCN": "六影特殊异放倍率（5护羽）"
+            },
+            "args": [
+              {
+                "op": "divide",
+                "label": {
+                  "zhCN": "当前异常精通换算"
+                },
+                "args": [
+                  {
+                    "kind": "triggerStat",
+                    "panel": "inCombat",
+                    "stat": "anomalyProficiency",
+                    "unit": "raw",
+                    "whiteBoxRole": "conversionSource",
+                    "label": {
+                      "zhCN": "当前异常精通"
+                    }
+                  },
+                  {
+                    "kind": "constant",
+                    "value": 10,
+                    "unit": "raw",
+                    "label": {
+                      "zhCN": "异常精通除数"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseProficiencyYieldBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放精通收益修正"
+                }
+              },
+              {
+                "kind": "releaseModifier",
+                "modifier": "releaseMultiplierBonus",
+                "unit": "decimal",
+                "label": {
+                  "zhCN": "异放倍率提升修正"
+                }
+              },
+              {
+                "kind": "coreSkillScaling",
+                "field": "releaseCoefficientPctByElement",
+                "key": "eventElement",
+                "unit": "percent",
+                "label": {
+                  "zhCN": "核心固定异放倍率"
+                }
+              },
+              {
+                "kind": "constant",
+                "value": 5,
+                "unit": "raw",
+                "label": {
+                  "zhCN": "消耗护羽倍率"
                 }
               }
             ]
@@ -6658,18 +7239,24 @@
         }
       },
       "sources": [
-        "https://baike.mihoyo.com/zzz/wiki/content/1276/detail?mhy_presentation_style=fullscreen"
+        "https://baike.mihoyo.com/zzz/wiki/content/1276/detail",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1276&lang=zh-cn&app_sn=zzz_wiki",
+        "https://zzz.nanoka.cc/character/1331",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1331.json"
       ],
       "verification": {
         "officialEntryPageId": 1276,
-        "officialEntryVersion": 1781774238,
-        "officialEntrySha256": "f12c37d38d399f6ea29ebbf891b32b109b2a9036c8488594d5a5fc30ff50b8a4",
-        "level60Stats": "official level-60 panel before A-F node gains: HP/ATK/DEF 7673/805/606, Impact/AP/AM 86/118/108",
-        "releaseEvent": "one release event contains the self-caused Ether anomaly base (corruption, one 0.625 anomaly unit) and Vivian as both anomaly source and trigger; the target must already be in an applicable anomaly state per the official wording",
-        "apSemantics": "the official wording says anomaly proficiency without an initial/out-of-combat qualifier; this model uses the current in-combat trigger panel so active W-Engine and Drive Disc AP effects apply to both the self base and the release ratio",
-        "targetAssumption": "stunned=true is a maximum-single-hit scenario input; Vivian's profile has no additional release-only stun factor",
-        "cinema2ReleaseProficiencyYield": "M2 stores releaseProficiencyYieldBonus=30 on release-only anomaly targets; the release formula applies it only to the trigger's anomaly-proficiency conversion as a 1.3 factor, without changing the original anomaly base or other damage zones",
-        "unsupportedMechanics": "official skill payload has no stable internal skill IDs; M6's special five-fold release still needs a dedicated release-ratio event variant and is retained in the cinema description rather than approximated as ordinary anomaly damage"
+        "officialEntryVersion": 1797609837,
+        "officialEntrySha256": "a4dc39189a8506c7dc938a16e02be9eaea868508dec07f45236b4cd5dcaeab73",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "cb719ebb6e4dfc896267f89011d52e8afef42911c20654496e69937e3ade8eec",
+        "acquiredAt": "2026-12-19",
+        "level60Stats": "official entry 1276, Nanoka 3.4 (1331), and Enka 1331 match: HP/ATK/DEF 7673/805/606, Impact/AP/AM 86/118/108 before core A-F nodes",
+        "releaseEvent": "default calculation remains one self-sourced Ether Corruption Release (core_passive) without an admin rotation; official 1797609837 unified Abloom to fixedAnomalyMultiplier (F-level 4%/4%/4%/5.4%/5.4%/4% per 10 AP)",
+        "apSemantics": "reads current in-combat trigger Anomaly Proficiency so W-Engine and Drive Disc AP effects apply to both self anomaly base and Release formula",
+        "cinema2AndPotentialStacking": "M2 releaseProficiencyYieldBonus (30%, x1.3) and Potential P2-P6 releaseMultiplierBonus (20/31/42/53/65%, x1.2..x1.65) are independent multiplicative factors verified by live 3.4 evidence (BV1E1UYzhEJB 00:55, BV1sqkrz7EJZ 03:05-03:13)",
+        "cinema6SpecialRelease": "M6 special Abloom profiles (minimumCinemaLevel=6, 1-5 Guard Feathers -> 1x..5x) are optional alternatives to core_passive; 3-feather 3.000x ratio observed in live 3.4 gameplay (BV1Bv1kzEEkQ 01:29.6-01:29.8) and 5-feather 5x ceiling from official text, while 1/2/4-feather tiers are linear interpolation",
+        "unsupportedMechanics": "Flight Feather / Guard Feather / Flight Feather Overflow resource generation, 0.55s 55% ATK Prophecy DoT ticks, Featherbloom anomaly buildup efficiency (+11/17/23/29/35%), M2 +25% Ether buildup efficiency, and automatic off-field trigger cooldowns remain descriptive."
       },
       "hidden": false,
       "importantSubStats": [
@@ -6679,6 +7266,282 @@
       "importantPanelStats": [
         "atk",
         "anomalyProficiency"
+      ],
+      "potentialVision": {
+        "name": {
+          "zhCN": "潜能觉醒：星月诗篇"
+        },
+        "defaultLevel": 6,
+        "maxLevel": 6,
+        "mechanicUnlockLevel": 1,
+        "scaling": {
+          "name": {
+            "zhCN": "潜能觉醒：星月诗篇"
+          },
+          "levels": [
+            {
+              "level": 0,
+              "featherbloomAnomalyBuildupPct": 0,
+              "featherbloomTeamDmgPerStackPct": 0,
+              "featherbloomMasteryPerStack": 0,
+              "releaseMultiplierBonusPct": 0,
+              "teamDisorderDmgBonusPct": 0
+            },
+            {
+              "level": 1,
+              "featherbloomAnomalyBuildupPct": 0,
+              "featherbloomTeamDmgPerStackPct": 0,
+              "featherbloomMasteryPerStack": 0,
+              "releaseMultiplierBonusPct": 0,
+              "teamDisorderDmgBonusPct": 0
+            },
+            {
+              "level": 2,
+              "featherbloomAnomalyBuildupPct": 11,
+              "featherbloomTeamDmgPerStackPct": 7,
+              "featherbloomMasteryPerStack": 2,
+              "releaseMultiplierBonusPct": 20,
+              "teamDisorderDmgBonusPct": 15
+            },
+            {
+              "level": 3,
+              "featherbloomAnomalyBuildupPct": 17,
+              "featherbloomTeamDmgPerStackPct": 7,
+              "featherbloomMasteryPerStack": 3,
+              "releaseMultiplierBonusPct": 31,
+              "teamDisorderDmgBonusPct": 15
+            },
+            {
+              "level": 4,
+              "featherbloomAnomalyBuildupPct": 23,
+              "featherbloomTeamDmgPerStackPct": 7,
+              "featherbloomMasteryPerStack": 4,
+              "releaseMultiplierBonusPct": 42,
+              "teamDisorderDmgBonusPct": 15
+            },
+            {
+              "level": 5,
+              "featherbloomAnomalyBuildupPct": 29,
+              "featherbloomTeamDmgPerStackPct": 7,
+              "featherbloomMasteryPerStack": 5,
+              "releaseMultiplierBonusPct": 53,
+              "teamDisorderDmgBonusPct": 15
+            },
+            {
+              "level": 6,
+              "featherbloomAnomalyBuildupPct": 35,
+              "featherbloomTeamDmgPerStackPct": 7,
+              "featherbloomMasteryPerStack": 6,
+              "releaseMultiplierBonusPct": 65,
+              "teamDisorderDmgBonusPct": 15
+            }
+          ]
+        },
+        "mechanics": {
+          "levelOneUnlocksPotentialMoves": true,
+          "enhancedSuspensionConservesExcessFlightFeathers": true,
+          "flightFeatherOverflowMaxStacks": 3,
+          "offFieldExAutoConvertCooldownSeconds": 1.5,
+          "teammateDefensiveAssistFlightFeatherCooldownSeconds": 10
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1276/detail",
+          "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1276&lang=zh-cn&app_sn=zzz_wiki",
+          "https://zzz.nanoka.cc/character/1331",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1331.json"
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "在春天走进果园"
+          },
+          "description": {
+            "zhCN": "累计消耗4点[护羽]时回复1点[飞羽]；处于[薇薇安的预言]下的目标受到的所有属性异常伤害和[紊乱]伤害提升16%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "暴风雨夜，暴风雨夜"
+          },
+          "description": {
+            "zhCN": "薇薇安的以太异常积蓄效率提升25%；[异放]从精通中获得的收益提升至原本的130%，且无视目标15%全属性伤害抗性。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "另一个，同一个"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "苇间风"
+          },
+          "description": {
+            "zhCN": "[普通攻击：裙裾浮游·悬落]、[强化特殊技：裙裾浮游·坠袭]和[普通攻击：落羽生花]命中时必定暴击，并使薇薇安的攻击力提升12%，持续12秒，重复触发时刷新持续时间；进入战场时，薇薇安立即获得5点[护羽]。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "十四行诗"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "薇薇安"
+          },
+          "description": {
+            "zhCN": "薇薇安造成的以太伤害提升40%；[普通攻击：淑女礼仪·舞步]或[强化特殊技：淑女礼仪·翩旋]突进期间触发极限闪避、发动[强化特殊技：堇花悼亡]时，均额外回复1点[飞羽]；发动[普通攻击：裙裾浮游·悬落]或[强化特殊技：裙裾浮游·坠袭]时会消耗全部[护羽]，下落攻击的范围大幅增加，并在命中时触发一次特殊的[异放]，额外消耗的[护羽]会提高此次[异放]结算的额外异常伤害的倍率，最多消耗5点[护羽]，使伤害倍率提高至原本的5倍。"
+          },
+          "modeled": true
+        }
+      ],
+      "skillGroups": [
+        {
+          "id": "ex_three_stage_chain",
+          "name": {
+            "zhCN": "潜能强化三段E：堇花悼亡＋坠袭＋翩旋"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "vivian_ex_violet_requiem",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "vivian",
+                "categoryId": "special",
+                "moveId": "ex_special_violet_requiem",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "vivian_ex_plunge",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "vivian",
+                "categoryId": "special",
+                "moveId": "ex_special_fluttering_frock_plunge",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "vivian_ex_twirl",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "vivian",
+                "categoryId": "special",
+                "moveId": "ex_special_noblewoman_twirl",
+                "rowId": "damage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "off_field_featherbloom_release",
+          "name": {
+            "zhCN": "后台落羽生花＋自源侵蚀异放"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "vivian_featherbloom_direct",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "vivian",
+                "categoryId": "basic",
+                "moveId": "basic_featherbloom",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "vivian_featherbloom_self_release",
+              "kind": "anomaly",
+              "settlementType": "release",
+              "anomalyEffect": "corruption",
+              "count": 1,
+              "stunned": true,
+              "triggerActorRef": {
+                "agentId": "vivian",
+                "profileId": "core_passive"
+              },
+              "anomalySource": {
+                "actorRef": {
+                  "agentId": "vivian"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ultimate_suspension_combo",
+          "name": {
+            "zhCN": "终结技补豆下场：飞鸟鸣颂＋裙裾浮游·悬落"
+          },
+          "defaultCount": 1,
+          "minCount": 0,
+          "step": 1,
+          "events": [
+            {
+              "id": "vivian_ultimate_song",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "vivian",
+                "categoryId": "chain",
+                "moveId": "ultimate_soaring_birds_song",
+                "rowId": "damage"
+              }
+            },
+            {
+              "id": "vivian_suspension_dive",
+              "kind": "direct",
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected",
+              "skillRef": {
+                "agentSkillId": "vivian",
+                "categoryId": "basic",
+                "moveId": "basic_fluttering_frock_suspension",
+                "rowId": "damage"
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -10568,20 +11431,20 @@
               "anomalyBuildupEfficiencyPct": 17,
               "dazeBonusPct": 11,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             },
             {
@@ -10591,20 +11454,20 @@
               "anomalyBuildupEfficiencyPct": 20,
               "dazeBonusPct": 12.5,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             },
             {
@@ -10614,20 +11477,20 @@
               "anomalyBuildupEfficiencyPct": 23,
               "dazeBonusPct": 14,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             },
             {
@@ -10637,20 +11500,20 @@
               "anomalyBuildupEfficiencyPct": 26,
               "dazeBonusPct": 15.5,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             },
             {
@@ -10660,20 +11523,20 @@
               "anomalyBuildupEfficiencyPct": 29,
               "dazeBonusPct": 17,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             },
             {
@@ -10683,20 +11546,20 @@
               "anomalyBuildupEfficiencyPct": 32,
               "dazeBonusPct": 18.5,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             },
             {
@@ -10706,20 +11569,20 @@
               "anomalyBuildupEfficiencyPct": 35,
               "dazeBonusPct": 20,
               "releaseCoefficientPctByElement": {
-                "ether": 720,
-                "electric": 360,
-                "fire": 900,
-                "physical": 63,
-                "ice": 90,
-                "wind": 36
+                "ether": 450,
+                "electric": 450,
+                "fire": 450,
+                "physical": 450,
+                "ice": 450,
+                "wind": 450
               },
               "cinema6ReleaseCoefficientPctByElement": {
-                "ether": 800,
-                "electric": 400,
-                "fire": 1000,
-                "physical": 70,
-                "ice": 100,
-                "wind": 40
+                "ether": 500,
+                "electric": 500,
+                "fire": 500,
+                "physical": 500,
+                "ice": 500,
+                "wind": 500
               }
             }
           ]
@@ -10736,7 +11599,7 @@
             "zhCN": "核心被动：天才偶像"
           },
           "description": {
-            "zhCN": "南宫羽的异常精通提升120点；\n南宫羽的初始异常掌控大于110点时，每超过1点初始异常掌控会使自身的冲击力提升1点；\n敌人处于失衡状态时，任意角色对其造成一次[异放]伤害、[紊乱]伤害、使其进入一次属性异常状态时会为其累计1层[颤音]。\n[颤音]被清除时，若敌人处于属性异常状态下，南宫羽会对目标造成一次[异放]伤害：额外结算一次属性异常伤害，相对于原属性异常伤害的比例为720%/360%/900%/63%/90%/36%，敌人身上每有1层[颤音]，该次[异放]的伤害比例额外提升25%；\n南宫羽的[普通攻击：可爱地雷飞天撞]或[强化特殊技：相当沉重的爱意]命中敌人时，会使自身的属性异常积蓄效率提升35%，造成的失衡值提升20%，使全队造成的伤害提升25%，持续30秒，重复触发时刷新持续时间；"
+            "zhCN": "南宫羽的异常精通提升120点；\n南宫羽的初始异常掌控大于110点时，每超过1点初始异常掌控会使自身的冲击力提升1点；\n敌人处于失衡状态时，任意角色对其造成一次[异放]伤害、[紊乱]伤害、使其进入一次属性异常状态时会为其累计1层[颤音]。\n[颤音]被清除时，若敌人处于属性异常状态下，南宫羽会对目标造成一次[异放]效果：固定结算450%倍率的对应属性的属性异常伤害，敌人身上每有1层[颤音]，该次[异放]的伤害倍率额外提升25%；\n南宫羽的[普通攻击：可爱地雷飞天撞]或[强化特殊技：相当沉重的爱意]命中敌人时，会使自身的属性异常积蓄效率提升35%，造成的失衡值提升20%，使全队造成的伤害提升25%，持续30秒，重复触发时刷新持续时间；"
           },
           "defaultChecked": true,
           "effects": [
@@ -10873,26 +11736,23 @@
               "zhCN": "每层[颤音]使[核心被动：天才偶像]中[异放]的伤害比例额外提升10%；[额外能力：天使队长]提供的失衡易伤倍率额外提升30%；操作中的角色[连携技]重击命中同时处于属性异常和失衡状态下的敌人时，会对敌人触发[极性紊乱]，对目标造成原本[紊乱]效果25%的伤害，敌人在同一失衡期间仅能触发一次该效果。"
             },
             "defaultChecked": false,
-            "effects": [
+            "effects": [],
+            "buffModifiers": [
               {
-                "id": "cinema2-stagger-stun-multiplier",
-                "type": "fixed",
-                "stat": "stunDmgMultiplierBonus",
+                "id": "nangongyu-c2-stagger-stun-multiplier-extra",
+                "operation": "addValue",
                 "value": 30,
-                "mode": "flat",
-                "target": {
-                  "kind": "default"
-                },
-                "coverage": {
-                  "default": 1,
-                  "min": 0,
-                  "max": 1,
-                  "step": 0.1
-                },
-                "condition": "踉跄生效时"
+                "targetBuffIds": [
+                  "agent:nangongyu.additionalAbility"
+                ],
+                "targetEffectIds": [
+                  "stagger-stun-multiplier"
+                ],
+                "label": {
+                  "zhCN": "[额外能力：天使队长]提供的失衡易伤倍率额外提升30%"
+                }
               }
-            ],
-            "buffModifiers": []
+            ]
           },
           {
             "cinemaLevel": 4,
@@ -10925,7 +11785,7 @@
             },
             "scope": "inCombat",
             "description": {
-              "zhCN": "南宫羽攻击造成的失衡值提升50%；敌人不处于失衡状态时，任意角色对其造成一次[异放]伤害或[紊乱]伤害、使其进入一次属性异常状态时会为其累计1层[颤音：改]，被[强化特殊技]或[普通攻击：可爱地雷飞天撞]重击命中时会累计1层[颤音：改]，被[终结技]重击命中时会累计2层[颤音：改]；[颤音：改]最多累计4层，当敌人进入失衡状态时，[颤音：改]会被全部清除，[颤音：改]被清除时，若敌人处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态、风属性异常状态下，南宫羽会对目标造成一次[异放]伤害：额外结算一次属性异常伤害，相对于原属性异常伤害的比例为800%/400%/1000%/70%/100%/40%，敌人身上每有1层[颤音：改]，该次[异放]的伤害比例额外提升25%；[颤音：改]与[颤音]无法相互叠加。"
+              "zhCN": "南宫羽攻击造成的失衡值提升50%；敌人不处于失衡状态时，任意角色对其造成一次[异放]攻击或[紊乱]攻击，使其进入一次异常状态时会为其累计1层[颤音：改]，被[强化特殊技：相当沉重的爱意]或[普通攻击：可爱地雷飞天撞]重击命中时会累计1层[颤音：改]，被[终结技：流落星群]重击命中时会累计2层[颤音：改]；[颤音：改]最多累计4层，当敌人进入失衡状态时，[颤音：改]会被全部清除，[颤音：改]被清除时，若敌人处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态、风属性异常状态下，南宫羽会对目标造成一次[异放]效果：固定结算500%倍率的对应属性的属性异常伤害，敌人身上每有1层[颤音：改]，该次[异放]的伤害倍率额外提升25%；[颤音：改]与[颤音]无法相互叠加。"
             },
             "defaultChecked": false,
             "effects": [],
@@ -10986,11 +11846,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -10999,7 +11859,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "核心固定异放倍率"
                 }
               },
               {
@@ -11064,11 +11924,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11077,7 +11937,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "核心固定异放倍率"
                 }
               },
               {
@@ -11142,11 +12002,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11155,7 +12015,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "核心固定异放倍率"
                 }
               },
               {
@@ -11220,11 +12080,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11233,7 +12093,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "核心固定异放倍率"
                 }
               },
               {
@@ -11298,11 +12158,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11311,7 +12171,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "六影固定异放倍率"
                 }
               },
               {
@@ -11367,11 +12227,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11380,7 +12240,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "六影固定异放倍率"
                 }
               },
               {
@@ -11436,11 +12296,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11449,7 +12309,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "六影固定异放倍率"
                 }
               },
               {
@@ -11505,11 +12365,11 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
-              "zhCN": "颤音异放比例"
+              "zhCN": "颤音异放倍率"
             },
             "args": [
               {
@@ -11518,7 +12378,7 @@
                 "key": "eventElement",
                 "unit": "percent",
                 "label": {
-                  "zhCN": "原异常属性系数"
+                  "zhCN": "六影固定异放倍率"
                 }
               },
               {
@@ -11620,18 +12480,23 @@
       ],
       "hidden": false,
       "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1852/detail",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1852&lang=zh-cn&app_sn=zzz_wiki",
         "https://zzz.nanoka.cc/character/1511",
         "https://static.nanoka.cc/zzz/3.3.4+19304006/zh/character/1511.json"
       ],
       "verification": {
         "dataVersion": "3.3.4+19304006",
-        "acquiredAt": "2026-10-10",
+        "acquiredAt": "2026-12-19",
         "sourceSha256": "f730215830f8a54eecb4c34bdc5c7d8246e087a8554c817cd0acaf5dd9c84c3c",
         "basePanel": "L60 excludes core A-F stats; A/C/E each add 12 base mastery, B/D/F each add 25 base ATK.",
-        "releaseAssumption": "Per-stack extra proportion interpreted multiplicatively: base ratio * (1 + n * .25), core tremolo n * .35 at C2+. This convention is explicit; not independently game-tested.",
+        "releaseAssumption": "2026-12-18 3.4 official live update (wiki 1852 rev 1797609880) unified Abloom to fixedAnomalyMultiplier: 450% base (core tremolo) and 500% base (C6 alternate tremolo), scaled by (1 + n * 25%) or (1 + n * 35% for core tremolo at C2+). Ether/Electric/Fire/Ice/Wind totals are unchanged (4-stack 900% / 1080% / 1000%); Physical increases by +0.18% (898.38% -> 900%).",
         "masteryConversion": "Reads unrounded initial/out-of-combat mastery; source states no cap and no flooring. Combat-only mastery does not increase impact conversion.",
         "defaultObjective": "One self-sourced corruption Abloom at four tremolo stacks. Not a whole team rotation or automatic stun simulation.",
-        "unsupportedMechanics": "Automatic buildup, stun generation/duration, resource/tremolo transitions and multi-actor disorder source snapshots remain descriptive."
+        "unsupportedMechanics": "Automatic buildup, stun generation/duration, resource/tremolo transitions and multi-actor disorder source snapshots remain descriptive.",
+        "officialEntryPageId": 1852,
+        "officialEntryVersion": 1797609880,
+        "officialEntrySha256": "52109019837230f02d231f28593d34430d6c1d3cd98d267a66da76ae50fce501"
       }
     },
     {

@@ -16,10 +16,14 @@ const unitOptions = [option("raw", "原始数值"), option("percent", "百分数
 const whiteBoxRoleOptions = [option("", "不单独展示"), option("conversionSource", "转换数据来源")]
 const panelOptions = [option("outOfCombat", "局外面板"), option("inCombat", "局内面板")]
 const statOptions = [option("anomalyMastery", "异常掌控"), option("anomalyProficiency", "异常精通"), option("atk", "攻击力")]
-const releaseModifierOptions = [option("releaseProficiencyYieldBonus", "异放精通收益提升")]
+const releaseModifierOptions = [
+  option("releaseProficiencyYieldBonus", "异放精通收益提升"),
+  option("releaseMultiplierBonus", "异放倍率提升"),
+]
 const coreFieldLabels: Record<string, string> = {
   anomalyProficiencyFlat: "核心被动异常精通",
   releaseCoefficientPctByElement: "异放属性系数",
+  cinema6ReleaseCoefficientPctByElement: "六影异放属性系数",
 }
 const coreFieldOptions = () => {
   const fields = new Set<string>()

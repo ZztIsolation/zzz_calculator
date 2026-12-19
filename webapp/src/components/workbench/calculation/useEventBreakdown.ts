@@ -570,14 +570,17 @@ export function useEventBreakdown(input: EventBreakdownInput) {
       damageElement: effect?.element ?? event?.damageElement,
     }
     let releaseProficiencyYieldBonus = 0
+    let releaseMultiplierBonus = 0
     for (const combatEffect of combatEffects.value) {
       for (const modifier of combatEffect?.resolvedDamageModifiers ?? []) {
-        if (modifier?.kind !== "releaseProficiencyYieldBonus" || !damageModifierAppliesTo(modifier, previewEvent)) continue
+        if (!damageModifierAppliesTo(modifier, previewEvent)) continue
         const value = Number(modifier?.value ?? 0)
-        if (Number.isFinite(value)) releaseProficiencyYieldBonus += value
+        if (!Number.isFinite(value)) continue
+        if (modifier?.kind === "releaseProficiencyYieldBonus") releaseProficiencyYieldBonus += value
+        if (modifier?.kind === "releaseMultiplierBonus") releaseMultiplierBonus += value
       }
     }
-    return { releaseProficiencyYieldBonus }
+    return { releaseProficiencyYieldBonus, releaseMultiplierBonus }
   }
 
   function releaseSkillMultiplierFor(profile: any, event: any) {
@@ -618,6 +621,10 @@ export function useEventBreakdown(input: EventBreakdownInput) {
         evaluated.trace,
         (trace: any) => trace.kind === "releaseModifier" && trace.modifier === "releaseProficiencyYieldBonus",
       )
+      const releaseMultiplierModifier = releaseTraceNode(
+        evaluated.trace,
+        (trace: any) => trace.kind === "releaseModifier" && trace.modifier === "releaseMultiplierBonus",
+      )
       return {
         ...evaluated,
         currentMultiplier: evaluated.finalBaseMultiplier * normalizeDamageScale(event),
@@ -634,6 +641,8 @@ export function useEventBreakdown(input: EventBreakdownInput) {
         stunnedRatio: stunnedCondition ? Number(stunnedCondition.value ?? 1) : 1,
         hasProficiencyYieldModifier: Number(proficiencyYieldModifier?.modifierBonus ?? 0) !== 0,
         proficiencyYieldFactor: Number(proficiencyYieldModifier?.modifierFactor ?? 1),
+        hasReleaseMultiplierModifier: Number(releaseMultiplierModifier?.modifierBonus ?? 0) !== 0,
+        releaseMultiplierFactor: Number(releaseMultiplierModifier?.modifierFactor ?? 1),
       }
     } catch {
       return null

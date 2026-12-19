@@ -18105,6 +18105,635 @@
           ]
         }
       ]
+    },
+    {
+      "id": "vivian",
+      "agentId": "vivian",
+      "name": {
+        "zhCN": "薇薇安·班希技能倍率"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1276/detail",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1276&lang=zh-cn&app_sn=zzz_wiki",
+        "https://zzz.nanoka.cc/character/1331",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1331.json"
+      ],
+      "categories": [
+        {
+          "id": "basic",
+          "name": {
+            "zhCN": "普通攻击"
+          },
+          "levelScale": "skill",
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "basic_feathered_strike",
+              "name": {
+                "zhCN": "普通攻击：翎羽拂击"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "向前方进行至多四段的攻击，造成物理伤害和以太伤害；发动第四段攻击后进入[淑女礼仪]状态；拥有[飞羽]时，在第四段攻击过程中保持按住可进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [34.1, 37.2, 40.3, 43.4, 46.5, 49.6, 52.7, 55.8, 58.9, 62, 65.1, 68.2, 71.3, 74.4, 77.5, 80.6]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [24.2, 26.4, 28.6, 30.8, 33, 35.2, 37.4, 39.6, 41.8, 44, 46.2, 48.4, 50.6, 52.8, 55, 57.2]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [76.9, 83.9, 90.9, 97.9, 104.9, 111.9, 118.9, 125.9, 132.9, 139.9, 146.9, 153.9, 160.9, 167.9, 174.9, 181.9]
+                },
+                {
+                  "id": "hit_4",
+                  "label": {
+                    "zhCN": "四段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [128.4, 140.1, 151.8, 163.5, 175.2, 186.9, 198.6, 210.3, 222, 233.7, 245.4, 257.1, 268.8, 280.5, 292.2, 303.9]
+                },
+                {
+                  "id": "daze_1",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [42.4, 44.4, 46.4, 48.4, 50.4, 52.4, 54.4, 56.4, 58.4, 60.4, 62.4, 64.4, 66.4, 68.4, 70.4, 72.4]
+                },
+                {
+                  "id": "daze_2",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [28.1, 29.4, 30.7, 32, 33.3, 34.6, 35.9, 37.2, 38.5, 39.8, 41.1, 42.4, 43.7, 45, 46.3, 47.6]
+                },
+                {
+                  "id": "daze_3",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [81.8, 85.6, 89.4, 93.2, 97, 100.8, 104.6, 108.4, 112.2, 116, 119.8, 123.6, 127.4, 131.2, 135, 138.8]
+                },
+                {
+                  "id": "daze_4",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [127.2, 133, 138.8, 144.6, 150.4, 156.2, 162, 167.8, 173.6, 179.4, 185.2, 191, 196.8, 202.6, 208.4, 214.2]
+                }
+              ]
+            },
+            {
+              "id": "basic_noblewoman_waltz",
+              "name": {
+                "zhCN": "普通攻击：淑女礼仪·舞步"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "[淑女礼仪]状态下向前突进攻击，造成以太伤害，命中时回复1点[飞羽]；若突进期间触发极限闪避额外回复1点[飞羽]；拥有[飞羽]时进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [47.8, 52.2, 56.6, 61, 65.4, 69.8, 74.2, 78.6, 83, 87.4, 91.8, 96.2, 100.6, 105, 109.4, 113.8]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [37.2, 38.9, 40.6, 42.3, 44, 45.7, 47.4, 49.1, 50.8, 52.5, 54.2, 55.9, 57.6, 59.3, 61, 62.7]
+                }
+              ]
+            },
+            {
+              "id": "basic_fluttering_frock_suspension",
+              "name": {
+                "zhCN": "普通攻击：裙裾浮游·悬落"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "[裙裾浮游]状态下发动范围攻击，造成以太伤害，消耗[飞羽]补充[护羽]（潜能1强化为消耗至[护羽]上限，避免溢出浪费）；在[裙裾浮游]状态下切换角色时自动发动。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [80.2, 87.5, 94.8, 102.1, 109.4, 116.7, 124, 131.3, 138.6, 145.9, 153.2, 160.5, 167.8, 175.1, 182.4, 189.7]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [62.4, 65.3, 68.2, 71.1, 74, 76.9, 79.8, 82.7, 85.6, 88.5, 91.4, 94.3, 97.2, 100.1, 103, 105.9]
+                }
+              ]
+            },
+            {
+              "id": "basic_featherbloom",
+              "name": {
+                "zhCN": "普通攻击：落羽生花"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "队伍中任意角色发动[强化特殊技]命中或额外能力条件下其他角色施加属性异常后，消耗1点[护羽]对目标发动协同攻击，造成以太伤害；命中处于属性异常状态的目标时触发[异放]。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dodge",
+          "name": {
+            "zhCN": "闪避"
+          },
+          "levelScale": "skill",
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "dash_silver_thorn_melody",
+              "name": {
+                "zhCN": "冲刺攻击：银刺舞曲"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
+              "damageElement": "physical",
+              "description": {
+                "zhCN": "闪避时向前方进行突刺，造成物理伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [49.6, 54.2, 58.8, 63.4, 68, 72.6, 77.2, 81.8, 86.4, 91, 95.6, 100.2, 104.8, 109.4, 114, 118.6]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [24.8, 26, 27.2, 28.4, 29.6, 30.8, 32, 33.2, 34.4, 35.6, 36.8, 38, 39.2, 40.4, 41.6, 42.8]
+                }
+              ]
+            },
+            {
+              "id": "dodge_counter_featherblade_rebound",
+              "name": {
+                "zhCN": "闪避反击：羽刃反振"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "触发极限闪避后对前方敌人发动攻击，造成物理伤害和以太伤害，招式发动后进入[淑女礼仪]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [236.4, 257.9, 279.4, 300.9, 322.4, 343.9, 365.4, 386.9, 408.4, 429.9, 451.4, 472.9, 494.4, 515.9, 537.4, 558.9]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [207.3, 216.8, 226.3, 235.8, 245.3, 254.8, 264.3, 273.8, 283.3, 292.8, 302.3, 311.8, 321.3, 330.8, 340.3, 349.8]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "assist",
+          "name": {
+            "zhCN": "支援技"
+          },
+          "levelScale": "skill",
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "quick_assist_frosty_feather_guard",
+              "name": {
+                "zhCN": "快速支援：凛羽之护"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "当前操作中的角色被击飞时对前方敌人发动攻击，造成物理伤害和以太伤害，招式发动后进入[淑女礼仪]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [97.3, 106.2, 115.1, 124, 132.9, 141.8, 150.7, 159.6, 168.5, 177.4, 186.3, 195.2, 204.1, 213, 221.9, 230.8]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [48.7, 51, 53.3, 55.6, 57.9, 60.2, 62.5, 64.8, 67.1, 69.4, 71.7, 74, 76.3, 78.6, 80.9, 83.2]
+                }
+              ]
+            },
+            {
+              "id": "defensive_assist_silver_umbrella_formation",
+              "name": {
+                "zhCN": "招架支援：银伞列阵"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "前场角色即将被攻击时招架敌人的攻击，累积大量失衡值。"
+              },
+              "rows": [
+                {
+                  "id": "light_parry_daze",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [271.3, 283.7, 296.1, 308.5, 320.9, 333.3, 345.7, 358.1, 370.5, 382.9, 395.3, 407.7, 420.1, 432.5, 444.9, 457.3]
+                },
+                {
+                  "id": "heavy_parry_daze",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [342.8, 358.4, 374, 389.6, 405.2, 420.8, 436.4, 452, 467.6, 483.2, 498.8, 514.4, 530, 545.6, 561.2, 576.8]
+                },
+                {
+                  "id": "chain_parry_daze",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [166.8, 174.4, 182, 189.6, 197.2, 204.8, 212.4, 220, 227.6, 235.2, 242.8, 250.4, 258, 265.6, 273.2, 280.8]
+                }
+              ]
+            },
+            {
+              "id": "assist_followup_verdict_featherblade",
+              "name": {
+                "zhCN": "支援突击：裁决羽刃"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "发动[招架支援]后对前方敌人发动攻击，造成以太伤害，并回复2点[飞羽]，随后进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [373.9, 407.9, 441.9, 475.9, 509.9, 543.9, 577.9, 611.9, 645.9, 679.9, 713.9, 747.9, 781.9, 815.9, 849.9, 883.9]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [325.3, 340.1, 354.9, 369.7, 384.5, 399.3, 414.1, 428.9, 443.7, 458.5, 473.3, 488.1, 502.9, 517.7, 532.5, 547.3]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "special",
+          "name": {
+            "zhCN": "特殊技"
+          },
+          "levelScale": "skill",
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "special_silver_feather_aria",
+              "name": {
+                "zhCN": "特殊技：银羽咏叹"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "快速向前方进行攻击，造成物理伤害和以太伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [56.9, 62.1, 67.3, 72.5, 77.7, 82.9, 88.1, 93.3, 98.5, 103.7, 108.9, 114.1, 119.3, 124.5, 129.7, 134.9]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [56.9, 59.5, 62.1, 64.7, 67.3, 69.9, 72.5, 75.1, 77.7, 80.3, 82.9, 85.5, 88.1, 90.7, 93.3, 95.9]
+                }
+              ]
+            },
+            {
+              "id": "ex_special_violet_requiem",
+              "name": {
+                "zhCN": "强化特殊技：堇花悼亡"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "消耗60点能量向前方发动强力攻击，造成大量以太伤害并回复3点[飞羽]，招式发动后进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [592.6, 646.5, 700.4, 754.3, 808.2, 862.1, 916, 969.9, 1023.8, 1077.7, 1131.6, 1185.5, 1239.4, 1293.3, 1347.2, 1401.1]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [484.8, 506.9, 529, 551.1, 573.2, 595.3, 617.4, 639.5, 661.6, 683.7, 705.8, 727.9, 750, 772.1, 794.2, 816.3]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "能量消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+                }
+              ]
+            },
+            {
+              "id": "ex_special_fluttering_frock_plunge",
+              "name": {
+                "zhCN": "强化特殊技：裙裾浮游·坠袭"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "潜能觉醒一阶新增招式：[强化特殊技：堇花悼亡]或[强化特殊技：淑女礼仪·翩旋]发动后短时间内消耗20点能量发动，造成以太伤害，回复1点[飞羽]并消耗[飞羽]补充[护羽]至上限。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [528.4, 576.5, 624.6, 672.7, 720.8, 768.9, 817, 865.1, 913.2, 961.3, 1009.4, 1057.5, 1105.6, 1153.7, 1201.8, 1249.9]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [425.2, 444.6, 464, 483.4, 502.8, 522.2, 541.6, 561, 580.4, 599.8, 619.2, 638.6, 658, 677.4, 696.8, 716.2]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "能量消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+                }
+              ]
+            },
+            {
+              "id": "ex_special_noblewoman_twirl",
+              "name": {
+                "zhCN": "强化特殊技：淑女礼仪·翩旋"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "潜能觉醒一阶新增招式：[强化特殊技：裙裾浮游·坠袭]发动后短时间内消耗20点能量向前突进攻击，造成以太伤害并回复1点[飞羽]（触发极限闪避额外回复1点[飞羽]），招式发动后进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [0, 19.4, 38.8, 58.2, 77.6, 97, 116.4, 135.8, 155.2, 174.6, 194, 213.4, 232.8, 252.2, 271.6, 291]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "能量消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chain",
+          "name": {
+            "zhCN": "连携技"
+          },
+          "levelScale": "skill",
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "chain_starlight_feather_harmony",
+              "name": {
+                "zhCN": "连携技：星羽和声"
+              },
+              "skillType": "chain",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "触发连携技时对前方大范围敌人发动强力攻击，造成大量以太伤害并回复2点[飞羽]，招式发动后进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [658.9, 718.8, 778.7, 838.6, 898.5, 958.4, 1018.3, 1078.2, 1138.1, 1198, 1257.9, 1317.8, 1377.7, 1437.6, 1497.5, 1557.4]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [220, 230, 240, 250, 260, 270, 280, 290, 300, 310, 320, 330, 340, 350, 360, 370]
+                }
+              ]
+            },
+            {
+              "id": "ultimate_soaring_birds_song",
+              "name": {
+                "zhCN": "终结技：飞鸟鸣颂"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
+              "damageElement": "ether",
+              "description": {
+                "zhCN": "喧响等级达到[极]时对前方大范围敌人发动强力攻击，造成大量以太伤害并回复5点[飞羽]，招式发动后进入[裙裾浮游]状态。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [1686.8, 1840.2, 1993.6, 2147, 2300.4, 2453.8, 2607.2, 2760.6, 2914, 3067.4, 3220.8, 3374.2, 3527.6, 3681, 3834.4, 3987.8]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [249.4, 260.8, 272.2, 283.6, 295, 306.4, 317.8, 329.2, 340.6, 352, 363.4, 374.8, 386.2, 397.6, 409, 420.4]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

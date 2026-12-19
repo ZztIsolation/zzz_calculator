@@ -656,9 +656,14 @@ export function primaryDamageModeForAgent(agent: any = null) {
 
 export function hasAdminDefaultCalculation(agent: any = null, cinemaLevel = 0, potentialLevel = 0) {
   const config = resolveDefaultCalculationConfig(agent?.defaultCalculationConfig, cinemaLevel, potentialLevel)
+  if (config?.events?.length) {
+    return true
+  }
+  if (defaultReleaseDamageConfigForAgent(agent)) {
+    return false
+  }
   const options = { potentialLevel }
-  return Boolean(config?.events?.length
-    || hasCalculationSkillGroups(agent, options)
+  return Boolean(hasCalculationSkillGroups(agent, options)
     || hasCalculationSkillGroups(config, options))
 }
 
@@ -760,6 +765,10 @@ export function defaultDamageConfig(agent: any = null, cinemaLevel = 0, potentia
       events: clone(config.events),
     }
   }
+  const releaseConfig = defaultReleaseDamageConfigForAgent(agent)
+  if (releaseConfig) {
+    return releaseConfig
+  }
   const options = { potentialLevel }
   const skillGroupSource = hasCalculationSkillGroups(agent, options) ? agent : config
   if (hasCalculationSkillGroups(skillGroupSource, options)) {
@@ -775,10 +784,6 @@ export function defaultDamageConfig(agent: any = null, cinemaLevel = 0, potentia
         events,
       }
     }
-  }
-  const releaseConfig = defaultReleaseDamageConfigForAgent(agent)
-  if (releaseConfig) {
-    return releaseConfig
   }
   return primaryDamageConfigForAgent(agent)
 }
@@ -1880,6 +1885,8 @@ export const useBuildStore = defineStore("build", {
           this.cinemaLevel,
           this.skillLevels,
         )
+      } else if (Array.isArray(this.damageConfig?.events) && this.damageConfig.events.some((event: any) => isReleaseSettlement(event))) {
+        this.damageConfig = normalizeDamageConfig(this.damageConfig, agent, this.cinemaLevel, this.potentialLevel)
       }
       this.persist()
     },

@@ -57,6 +57,9 @@ describe("ReleaseExpressionEditor", () => {
       component.props("options")?.some((option: any) => option.value === "releaseProficiencyYieldBonus"),
     )
     expect(modifierSelect?.props("value")).toBe("releaseProficiencyYieldBonus")
-    expect(wrapper.emitted("change")).toHaveLength(1)
+    expect(modifierSelect?.props("options")?.some((option: any) => option.value === "releaseMultiplierBonus")).toBe(true)
+    await modifierSelect!.vm.$emit("update:value", "releaseMultiplierBonus")
+    expect(node.modifier).toBe("releaseMultiplierBonus")
+    expect(wrapper.emitted("change")).toHaveLength(2)
   })
 })

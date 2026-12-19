@@ -2415,6 +2415,74 @@ describe("build store", () => {
     })
   })
 
+  it("keeps Vivian Plan B single self-sourced release default at P6 despite skillGroups, preserves legacy P0 saves, and falls back C6 profiles when lowering cinema", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const vivian = catalog.agentsMap.get("vivian")
+    expect(vivian.skillGroups?.length).toBeGreaterThanOrEqual(3)
+    expect(hasAdminDefaultCalculation(vivian)).toBe(false)
+
+    const freshDefault = defaultDamageConfig(vivian, 0, 6)
+    expect(freshDefault.mode).toBe("anomaly")
+    expect(freshDefault.events).toHaveLength(1)
+    expect(freshDefault.events[0]).toMatchObject({
+      kind: "anomaly",
+      settlementType: "release",
+      anomalyEffect: "corruption",
+      count: 1,
+      stunned: true,
+      triggerActorRef: { agentId: "vivian", profileId: "core_passive" },
+      anomalySource: { actorRef: { agentId: "vivian" } },
+    })
+
+    // Fresh build defaults to P6 with single self-sourced release and no preselected teammates
+    const store = useBuildStore()
+    store.applyAgentConfig("vivian", meta, {})
+    expect(store.potentialLevel).toBe(6)
+    expect(store.damageConfig.mode).toBe("anomaly")
+    expect(store.damageConfig.events).toHaveLength(1)
+    expect(store.buffPickerState).toBeNull()
+    expect(store.selectedBuffIds).toEqual([])
+
+    // Legacy / explicit P0 save and manual events must NOT be overwritten
+    store.applyAgentConfig("vivian", meta, {
+      potentialLevel: 0,
+      cinemaLevel: 2,
+      damage: {
+        mode: "custom",
+        selectedEventId: "manual-e1",
+        events: [{ id: "manual-e1", kind: "direct", skillMultiplier: 200, count: 1, stunned: false, critMode: "expected" }],
+      },
+    })
+    expect(store.potentialLevel).toBe(0)
+    expect(store.cinemaLevel).toBe(2)
+    expect(store.damageConfig.mode).toBe("custom")
+    expect(store.damageConfig.events[0].id).toBe("manual-e1")
+
+    // Selecting C6 special release then lowering cinema 6 -> 2 cleanly falls back to core_passive
+    store.applyAgentConfig("vivian", meta, {
+      cinemaLevel: 6,
+      potentialLevel: 6,
+      damage: {
+        mode: "anomaly",
+        selectedEventId: "vivian-self-corruption-release",
+        events: [{
+          id: "vivian-self-corruption-release",
+          kind: "anomaly",
+          settlementType: "release",
+          anomalyEffect: "corruption",
+          count: 1,
+          stunned: true,
+          triggerActorRef: { agentId: "vivian", profileId: "cinema6_special_release_5" },
+          anomalySource: { actorRef: { agentId: "vivian" } },
+        }],
+      },
+    })
+    expect(store.damageConfig.events[0].triggerActorRef.profileId).toBe("cinema6_special_release_5")
+    store.setCinemaLevel(2, meta)
+    expect(store.damageConfig.events[0].triggerActorRef.profileId).toBe("core_passive")
+  })
+
   it("uses Velina's maintained Wind Corrosion default for a new build", async () => {
     const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
     const meta = buildMeta(catalog)

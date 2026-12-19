@@ -41,6 +41,7 @@
 | `harumasa-weapon-nanoka-3.4.json` | 残心青囊 | Nanoka 音擎 14120 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `harumasa-official-weapon-1795607186.json` | 残心青囊 | 官方百科词条 991 | 修订 `1795607186` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `nangongyu-nanoka-3.3.4+19304006.json` | 南宫羽 | Nanoka 角色 1511 | `3.3.4+19304006` | 2026-10-10 | 无 | [nangongyu](../characters/nangongyu.md) |
+| `nangongyu-official-1797609880.json` | 南宫羽 | 官方百科词条 1852 | 修订 `1797609880` | 2026-12-19 | 无（原始响应） | [nangongyu](../characters/nangongyu.md) |
 | `nekomata-nanoka-3.3.12+19520738.json` | 猫又 | Nanoka 角色 1021 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [nekomata](../characters/nekomata.md) |
 | `nekomata-official-1785926798.json` | 猫又 | 官方百科词条 378 | 修订 `1785926798` | 2026-12-13 | 无（原始响应） | [nekomata](../characters/nekomata.md) |
 | `promeia-official-1794576043.json` | 普罗米娅 | 官方百科词条 1926 | 修订 `1794576043` | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
@@ -60,6 +61,9 @@
 | `starlight-billy-official-1794576032.json` | 星徽·比利 | 官方百科词条 1927 | 修订 `1794576032` | 2026-12-17 | 无（原始响应） | [starlight_billy](../characters/starlight_billy.md) |
 | `starlight-billy-official-weapon-1795620066.json` | 辉骑面铠（星徽·比利专武） | 官方百科词条 2002 | 修订 `1795620066` | 2026-12-17 | 无（原始响应） | [starlight_billy](../characters/starlight_billy.md) |
 | `starry-melody-nanoka-3.4.json` | 星韵流彩 | Nanoka 音擎 14166 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `vivian-nanoka-3.4.json` | 薇薇安·班希 | Nanoka 角色 1331 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
+| `vivian-official-1797609837.json` | 薇薇安·班希 | 官方百科词条 1276 | 修订 `1797609837` | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
+| `vivian-official-weapon-1795706518.json` | 飞鸟星梦（薇薇安专武） | 官方百科词条 1277 | 修订 `1795706518` | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
 | `yanagi-official-1793886390.json` | 月城柳 | 官方百科词条 916 | 修订 `1793886390` | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `yanagi-nanoka-3.4.json` | 月城柳 | Nanoka 角色 1221 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `seed-official-1793886074.json` | 「席德」 | 官方百科词条 1499 | 修订 `1793886074` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |

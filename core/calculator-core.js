@@ -367,7 +367,7 @@ const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 // Kept in the accepted data vocabulary for old saved effects, but this legacy
 // modifier is intentionally ignored by every calculation path.
 const IGNORED_DAMAGE_MODIFIER_KINDS = new Set(["enemyDamageTakenBonus"])
-const DAMAGE_MODIFIER_KINDS = ["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, "lacerationDmg", "critRate", "skillMultiplierBonus", "skillMultiplierScaleBonus", ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS]
+const DAMAGE_MODIFIER_KINDS = ["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, "lacerationDmg", "critRate", "skillMultiplierBonus", "skillMultiplierScaleBonus", ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS]
 const EVENT_MODIFIER_STAT_KEYS = new Set([
     "imbuementDmgBonus",
     "finalDmgBonus",
@@ -384,6 +384,7 @@ const EVENT_MODIFIER_STAT_KEYS = new Set([
     "anomalyCritRatePerInitialMasteryAbove100",
     "anomalyDurationBonusSeconds",
     "releaseProficiencyYieldBonus",
+    "releaseMultiplierBonus",
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
@@ -2026,17 +2027,23 @@ const RELEASE_SOURCE_INHERITED_MODIFIER_KINDS = new Set([
 ])
 
 function damageModifierAppliesToCompiledEvent(modifier, event) {
-    if (damageModifierAppliesTo(modifier, event)) return true
-    if (!isReleaseSettlement(event)
-        || !RELEASE_SOURCE_INHERITED_MODIFIER_KINDS.has(modifier?.kind)
-        || !isReleaseSourceModifier(modifier)) {
-        return false
+    if (isReleaseSettlement(event)) {
+        const isExplicitReleaseModifier = Array.isArray(modifier?.appliesTo?.settlementTypes)
+            && modifier.appliesTo.settlementTypes.includes("release")
+        if (isExplicitReleaseModifier) {
+            return damageModifierAppliesTo(modifier, event)
+        }
+        if (!RELEASE_SOURCE_INHERITED_MODIFIER_KINDS.has(modifier?.kind)
+            || !isReleaseSourceModifier(modifier)) {
+            return false
+        }
+        return damageModifierAppliesTo(modifier, {
+            ...event,
+            settlementType: "attribute",
+            anomalyVariant: "normal",
+        })
     }
-    return damageModifierAppliesTo(modifier, {
-        ...event,
-        settlementType: "attribute",
-        anomalyVariant: "normal",
-    })
+    return damageModifierAppliesTo(modifier, event)
 }
 
 function combatBuffRuntimeInput(buff = {}, runtimeInputs = {}) {
@@ -5096,6 +5103,7 @@ function releaseBreakdownForEvent(event, panel = {}, outOfCombatPanel = panel, r
 function releaseModifierValuesForEvent(bonusTotals, event) {
     return {
         releaseProficiencyYieldBonus: sumDamageModifiers(bonusTotals, event, "releaseProficiencyYieldBonus"),
+        releaseMultiplierBonus: sumDamageModifiers(bonusTotals, event, "releaseMultiplierBonus"),
     }
 }
 
@@ -6842,10 +6850,15 @@ function calculateReleaseDamageEvent({ event, panel, outOfCombatPanel, bonusTota
     const releaseTargetedDmgBonus = Number(triggerEventTotals.dmgBonus ?? 0)
         + Number(triggerEventTotals[elementDmgKey] ?? 0)
     const dmgMultiplier = sourceUnit.dmgMultiplier + releaseTargetedDmgBonus
+    const isFixedReleaseMultiplier = releaseBreakdown.resultMode === "fixedAnomalyMultiplier"
     const releaseBaseMultiplierBonus = sumDamageModifiers(triggerBonusTotals, event, "baseMultiplierBonus")
+    const effectiveBaseMultiplierBonus = (isFixedReleaseMultiplier ? 0 : sourceUnit.baseMultiplierBonus)
+        + releaseBaseMultiplierBonus
     const effectiveBaseMultiplier = Math.max(
         0,
-        sourceUnit.effectiveBaseMultiplier * releaseBreakdown.releaseScale + releaseBaseMultiplierBonus,
+        (isFixedReleaseMultiplier
+            ? releaseBreakdown.finalBaseMultiplier
+            : sourceUnit.effectiveBaseMultiplier * releaseBreakdown.releaseScale) + releaseBaseMultiplierBonus,
     )
     const targetBreakdown = targetBreakdownForElement(
         source.panel,
@@ -6910,8 +6923,13 @@ function calculateReleaseDamageEvent({ event, panel, outOfCombatPanel, bonusTota
                 0,
                 1 + releaseModifiers.releaseProficiencyYieldBonus,
             ),
+            releaseMultiplierBonus: releaseModifiers.releaseMultiplierBonus,
+            releaseMultiplierFactor: Math.max(
+                0,
+                1 + releaseModifiers.releaseMultiplierBonus,
+            ),
             releaseTrace: releaseBreakdown.trace,
-            baseMultiplierBonus: sourceUnit.baseMultiplierBonus + releaseBaseMultiplierBonus,
+            baseMultiplierBonus: effectiveBaseMultiplierBonus,
             releaseBaseMultiplierBonus,
             baseMultiplierScale: 1,
             dmg: dmgMultiplier,
@@ -6951,7 +6969,7 @@ function calculateReleaseDamageEvent({ event, panel, outOfCombatPanel, bonusTota
                 alienation,
                 anomalyCrit,
                 releaseBreakdown,
-                baseMultiplierBonus: sourceUnit.baseMultiplierBonus + releaseBaseMultiplierBonus,
+                baseMultiplierBonus: effectiveBaseMultiplierBonus,
                 effectiveBaseMultiplier,
                 finalDamage,
                 singleDamage,
@@ -8075,6 +8093,10 @@ function calculateCompiledDamageScoreValue({ agent, panel, outOfCombatPanel = pa
                         sums,
                         "releaseProficiencyYieldBonus",
                     ),
+                    releaseMultiplierBonus: compiledModifierSum(
+                        sums,
+                        "releaseMultiplierBonus",
+                    ),
                 },
             ) + compiledModifierSum(
                 sums,
@@ -8449,6 +8471,10 @@ function calculateCompiledDamageScoreValueDense({
                     releaseProficiencyYieldBonus: denseModifierSum(
                         modifierSums,
                         "releaseProficiencyYieldBonus",
+                    ),
+                    releaseMultiplierBonus: denseModifierSum(
+                        modifierSums,
+                        "releaseMultiplierBonus",
                     ),
                 },
             ) + denseModifierSum(
@@ -11254,6 +11280,10 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         sums,
                         "releaseProficiencyYieldBonus",
                     ),
+                    releaseMultiplierBonus: denseModifierSum(
+                        sums,
+                        "releaseMultiplierBonus",
+                    ),
                     baseMultiplierScale: event.baseMultiplierScale,
                     additionalProficiencyMultiplier: event.additionalProficiencyMultiplier,
                     anomalyDamageBonus: 1
@@ -11737,6 +11767,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                             releaseSkillMultiplier: event.releaseSkillMultiplier,
                             releaseModifiers: {
                                 releaseProficiencyYieldBonus: event.releaseProficiencyYieldBonus,
+                                releaseMultiplierBonus: event.releaseMultiplierBonus,
                             },
                             event,
                             eventElement: event.damageElement,
@@ -11752,6 +11783,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                 sharedOutOfCombatPanel,
                                 {
                                     releaseProficiencyYieldBonus: event.releaseProficiencyYieldBonus,
+                                    releaseMultiplierBonus: event.releaseMultiplierBonus,
                                 },
                             )) + event.baseMultiplierBonus,
                         ) * event.baseMultiplierScale
