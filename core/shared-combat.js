@@ -22,6 +22,77 @@ import {
     isOutOfCombatFormulaRule,
     materializeFormulaRuleForModificationLevel,
 } from "./effectFormula.js"
+import {
+    CUSTOM_BUFF_GROUPS,
+    CUSTOM_BUFF_GROUP_LABELS,
+    CUSTOM_BUFF_OPTION_DEFINITIONS,
+    CUSTOM_BUFF_SKILL_STAT_OPTIONS,
+    CUSTOM_BUFF_STAT_GOVERNANCE,
+    CUSTOM_BUFF_STAT_OPTIONS,
+    CUSTOM_BUFF_UI_CATEGORIES,
+    ELEMENT_RES_IGNORE_STATS,
+    ELEMENT_RES_REDUCTION_STATS,
+    buildCustomBuffManualEntries,
+    canonicalCustomEffectRuleId,
+    canonicalCustomStatRuleId,
+    customBuffCoverageConfigFor,
+    customBuffElementForBoundStat,
+    customBuffElementShortLabel,
+    customBuffOptionById,
+    customBuffOptionGroupsForTarget,
+    customBuffOptionMatchesQuery,
+    customBuffOptionSearchHaystack,
+    customBuffOptionsForTarget,
+    customBuffQuickPresetsForTarget,
+    customBuffScopeForTargetKind,
+    customBuffUiCategoriesForTarget,
+    findCustomBuffOptionMatchForRule,
+    isCustomBuffEnabled,
+    isLegacyFullResReductionRule,
+    mergeBuffRuntimeInputs,
+    normalizeCustomBuffCoverageConfig,
+    resolveCustomBuffOptionLabel,
+    resolveCustomBuffOptionStat,
+    resolveCustomBuffRuleCoverage,
+    resolveCustomBuffTargetElement,
+    unclassifiedCustomBuffCombatStats,
+} from "./customBuffDefinitions.js"
+
+export {
+    CUSTOM_BUFF_GROUPS,
+    CUSTOM_BUFF_GROUP_LABELS,
+    CUSTOM_BUFF_OPTION_DEFINITIONS,
+    CUSTOM_BUFF_SKILL_STAT_OPTIONS,
+    CUSTOM_BUFF_STAT_GOVERNANCE,
+    CUSTOM_BUFF_STAT_OPTIONS,
+    CUSTOM_BUFF_UI_CATEGORIES,
+    ELEMENT_RES_IGNORE_STATS,
+    ELEMENT_RES_REDUCTION_STATS,
+    buildCustomBuffManualEntries,
+    canonicalCustomEffectRuleId,
+    canonicalCustomStatRuleId,
+    customBuffCoverageConfigFor,
+    customBuffElementForBoundStat,
+    customBuffElementShortLabel,
+    customBuffOptionById,
+    customBuffOptionGroupsForTarget,
+    customBuffOptionMatchesQuery,
+    customBuffOptionSearchHaystack,
+    customBuffOptionsForTarget,
+    customBuffQuickPresetsForTarget,
+    customBuffScopeForTargetKind,
+    customBuffUiCategoriesForTarget,
+    findCustomBuffOptionMatchForRule,
+    isCustomBuffEnabled,
+    isLegacyFullResReductionRule,
+    mergeBuffRuntimeInputs,
+    normalizeCustomBuffCoverageConfig,
+    resolveCustomBuffOptionLabel,
+    resolveCustomBuffOptionStat,
+    resolveCustomBuffRuleCoverage,
+    resolveCustomBuffTargetElement,
+    unclassifiedCustomBuffCombatStats,
+}
 
 export const DEFAULT_DAMAGE_TARGET_PRESET_ID = "normal-boss"
 export const DEFAULT_DAMAGE_LEVEL_COEFFICIENT = 794
@@ -139,80 +210,6 @@ export const RES_IGNORE_STAT_BY_ELEMENT = {
 }
 export const RESISTANCE_PRESET_VALUES = new Set(["-20", "0", "20"])
 export const TEAMMATE_DRIVE_DISC_LIMIT = 2
-export const CUSTOM_BUFF_STAT_OPTIONS = [
-    ["atkFlat", "固定攻击力", "flat", null],
-    ["atkPct", "基础攻击力%", "pct", "baseAtk"],
-    ["atkPct", "局外攻击力%", "pct", "outOfCombatAtk"],
-    ["hpPct", "基础生命值%", "pct", "baseHp"],
-    ["hpPct", "局外生命值%", "pct", "outOfCombatHp"],
-    ["defPct", "基础防御力%", "pct", "baseDef"],
-    ["defPct", "局外防御力%", "pct", "outOfCombatDef"],
-    ["critRate", "暴击率%", "flat", null],
-    ["critDmg", "暴击伤害%", "flat", null],
-    ["penRatio", "穿透率%", "flat", null],
-    ["sheerForceFlat", "固定贯穿力", "flat", null],
-    ["dmgBonus", "通用伤害%", "flat", null],
-    ["imbuementDmgBonus", "浸染增伤%", "eventModifier", null],
-    ["finalDmgBonus", "最终伤害提升%", "eventModifier", null],
-    ["anomalyDamageBonus", "属性异常增伤%", "eventModifier", null],
-    ["disorderDamageBonus", "紊乱增伤%", "eventModifier", null],
-    ["sheerDmgBonus", "贯穿增伤%", "eventModifier", null],
-    ["sharpDmgBonus", "锐化伤害加成%", "eventModifier", null],
-    ["lacerationDmg", "锐暴伤害%", "flat", null],
-    ["physicalSharpDmg", "物理锐化伤害%", "eventModifier", null],
-    ["fireSharpDmg", "火锐化伤害%", "eventModifier", null],
-    ["iceSharpDmg", "冰锐化伤害%", "eventModifier", null],
-    ["electricSharpDmg", "电锐化伤害%", "eventModifier", null],
-    ["etherSharpDmg", "以太锐化伤害%", "eventModifier", null],
-    ["windSharpDmg", "风锐化伤害%", "eventModifier", null],
-    ["baseMultiplierBonus", "异常倍率加算%", "eventModifier", null],
-    ["disorderBaseMultiplierBonus", "紊乱倍率加算%", "eventModifier", null],
-    ["anomalyCritRate", "异常暴击率%", "eventModifier", null],
-    ["anomalyCritDmg", "异常暴击伤害%", "eventModifier", null],
-    ["stunDmgMultiplierBonus", "失衡易伤倍率加算%", "eventModifier", null],
-    ["stunDmgMultiplierBonusAlways", "失衡易伤倍率加算（未失衡生效）%", "eventModifier", null],
-    ["physicalDmg", "物理伤害%", "flat", null],
-    ["fireDmg", "火属性伤害%", "flat", null],
-    ["iceDmg", "冰属性伤害%", "flat", null],
-    ["electricDmg", "电属性伤害%", "flat", null],
-    ["etherDmg", "以太伤害%", "flat", null],
-    ["windDmg", "风属性伤害%", "flat", null],
-    ["enemyDefReduction", "敌方减防率%", "flat", null],
-    ["enemyDefIgnore", "无视防御率%", "flat", null],
-    ["enemyDefFlatReduction", "敌方固定减防", "flat", null],
-    ["enemyResReduction", "当前属性减抗%", "flat", null],
-    ["allResIgnore", "全属性抗性无视%", "flat", null],
-    ["currentResIgnore", "当前属性抗性无视%", "flat", null],
-]
-export const CUSTOM_BUFF_SKILL_STAT_OPTIONS = [
-    ["dmgBonus", "技能目标伤害加成%", "skill", null],
-    ["finalDmgBonus", "最终伤害提升%", "skill", null],
-    ["physicalDmg", "物理伤害加成%", "skill", null],
-    ["fireDmg", "火属性伤害加成%", "skill", null],
-    ["iceDmg", "冰属性伤害加成%", "skill", null],
-    ["electricDmg", "电属性伤害加成%", "skill", null],
-    ["etherDmg", "以太伤害加成%", "skill", null],
-    ["windDmg", "风属性伤害加成%", "skill", null],
-    ["disorderDamageBonus", "紊乱增伤%", "skill", null],
-    ["stunDmgMultiplierBonus", "失衡易伤倍率加算%", "skill", null],
-    ["stunDmgMultiplierBonusAlways", "失衡易伤倍率加算（未失衡生效）%", "skill", null],
-    ["sheerDmgBonus", "贯穿增伤%", "skill", null],
-    ["sharpDmgBonus", "锐化伤害加成%", "skill", null],
-    ["physicalSharpDmg", "物理锐化伤害加成%", "skill", null],
-    ["fireSharpDmg", "火锐化伤害加成%", "skill", null],
-    ["iceSharpDmg", "冰锐化伤害加成%", "skill", null],
-    ["electricSharpDmg", "电锐化伤害加成%", "skill", null],
-    ["etherSharpDmg", "以太锐化伤害加成%", "skill", null],
-    ["windSharpDmg", "风锐化伤害加成%", "skill", null],
-    ["lacerationDmg", "锐暴伤害加成%", "skill", null],
-    ["skillMultiplierBonus", "技能倍率加算%", "skill", null],
-    ["skillMultiplierScaleBonus", "直伤技能倍率乘算%", "skill", null],
-    ["enemyDefReduction", "敌方减防率%", "skill", null],
-    ["enemyDefIgnore", "无视防御率%", "skill", null],
-    ["enemyResReduction", "当前属性减抗%", "skill", null],
-    ["allResIgnore", "全属性抗性无视%", "skill", null],
-    ["currentResIgnore", "当前属性抗性无视%", "skill", null],
-]
 
 export const FALLBACK_LABELS = {
     selectedSkillCritDmgPct: "指定招式暴伤加成%",
@@ -945,10 +942,7 @@ export function effectStats(effect) {
 }
 
 export function effectRules(effect) {
-    if (Array.isArray(effect?.effects) && effect.effects.length > 0) {
-        return effect.effects
-    }
-    return effectStats(effect).map((stat, index) => ({
+    const mappedStats = effectStats(effect).map((stat, index) => ({
         id: stat.id ?? `legacy-${index + 1}`,
         type: "fixed",
         stat: stat.stat,
@@ -956,7 +950,20 @@ export function effectRules(effect) {
         mode: stat.mode ?? "flat",
         basis: stat.basis ?? null,
         label: stat.label ?? null,
+        ...(stat.optionId ? { optionId: stat.optionId } : {}),
+        ...(stat.coverage ? { coverage: stat.coverage } : {}),
     }))
+    const hasEffects = Array.isArray(effect?.effects) && effect.effects.length > 0
+    if (effect?.sourceKind === "custom") {
+        return [
+            ...mappedStats,
+            ...(hasEffects ? effect.effects : []),
+        ]
+    }
+    if (hasEffects) {
+        return effect.effects
+    }
+    return mappedStats
 }
 
 export function effectRuleId(rule = {}) {
@@ -1707,7 +1714,8 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
     }
     const displayValue = Number(rule.displayValue ?? rule.value ?? 0)
     const value = (Number.isFinite(displayValue) ? displayValue : Number(rule.value ?? 0)) * coverage
-    return `${storedRuleStatLabel(rule, meta)} +${formatStoredStatValue(rule.stat, value, { percentMode: rule.mode === "pct" })}${ruleTargetText(rule, meta)}${requirementText}${coverageText}`
+    const sign = value < 0 ? "" : "+"
+    return `${storedRuleStatLabel(rule, meta)} ${sign}${formatStoredStatValue(rule.stat, value, { percentMode: rule.mode === "pct" })}${ruleTargetText(rule, meta)}${requirementText}${coverageText}`
 }
 
 export function storedBuffModifierText(modifier = {}) {
@@ -1773,6 +1781,7 @@ export function normalizeCustomBuffStat(stat, meta) {
         return null
     }
     const normalizedStat = normalizeLegacyBuffStat(stat.stat)
+    const coverage = normalizeCustomBuffCoverageConfig(stat.coverage)
     return {
         id: stat.id ?? `${normalizedStat}-${Date.now()}`,
         label: stat.label ?? statLabel(normalizedStat, meta),
@@ -1780,6 +1789,8 @@ export function normalizeCustomBuffStat(stat, meta) {
         value,
         mode: stat.mode ?? "flat",
         basis: stat.basis ?? null,
+        ...(stat.optionId ? { optionId: String(stat.optionId) } : {}),
+        ...(coverage ? { coverage } : {}),
     }
 }
 
@@ -1795,6 +1806,7 @@ export function normalizeCustomBuffEffect(effect) {
         || ["sharpOverflowPerCritRate", "sharpOverflowCap"].includes(effect.kind)) {
         return null
     }
+    const coverage = normalizeCustomBuffCoverageConfig(effect.coverage)
     if ((effect?.type ?? "") === "fixed") {
         const target = effect.target?.kind === "skill"
             ? {
@@ -1839,6 +1851,9 @@ export function normalizeCustomBuffEffect(effect) {
             stat: normalizeLegacyBuffStat(effect.stat),
             value,
             mode: effect.mode ?? "flat",
+            ...(effect.basis ? { basis: effect.basis } : {}),
+            ...(effect.optionId ? { optionId: String(effect.optionId) } : {}),
+            ...(coverage ? { coverage } : {}),
             target,
             ...(effect.appliesTo ? { appliesTo: normalizeSkillTargetsInValue(effect.appliesTo) } : {}),
             label: effect.label ?? null,
@@ -1851,6 +1866,7 @@ export function normalizeCustomBuffEffect(effect) {
         value,
         valueUnit: effect.valueUnit ?? null,
         appliesTo: effect.appliesTo ? normalizeSkillTargetsInValue(effect.appliesTo) : null,
+        ...(coverage ? { coverage } : {}),
         label: effect.label ?? null,
     }
 }
@@ -1931,11 +1947,14 @@ export function sanitizeAddedCombatBuffs(addedBuffs = [], meta) {
                 if (!stats.length && !effects.length) {
                     return null
                 }
+                const coverage = normalizeCustomBuffCoverageConfig(item.coverage)
                 return {
                     id: item.id,
                     sourceCategory: "custom",
                     sourceKind: "custom",
                     name: item.name || "自定义 Buff",
+                    ...(item.enabled === false ? { enabled: false } : {}),
+                    ...(coverage ? { coverage } : {}),
                     stats,
                     effects,
                     runtime: stripLegacySharpOverflowRuntime(item.runtime ?? null),

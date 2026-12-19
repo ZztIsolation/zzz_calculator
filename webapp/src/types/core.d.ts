@@ -482,9 +482,44 @@ declare module "@core/shared-combat.js" {
   export function extractLegacyZhaoAdditionalEffectRuntime(runtimeInputs?: Record<string, any>): { effect: Record<string, any> | null, wasExplicitlyDisabled: boolean }
   export function mergeLegacySplitBuffRuntimeInput(buffId: string | undefined, runtimeInputs?: Record<string, any>): Record<string, any>
   export const ANOMALY_EFFECT_LABELS: Record<string, string>
+  export const DAMAGE_ELEMENT_SHORT_LABELS: Record<string, string>
+  export const DAMAGE_KIND_LABELS: Record<string, string>
+  export const DAMAGE_MODIFIER_KIND_LABELS: Record<string, string>
   export const DISORDER_EFFECT_LABELS: Record<string, string>
   export const CUSTOM_BUFF_SKILL_STAT_OPTIONS: Array<[string, string, string, string | null]>
   export const CUSTOM_BUFF_STAT_OPTIONS: Array<[string, string, string, string | null]>
+  export const CUSTOM_BUFF_GROUPS: ReadonlyArray<{ key: string, label: string }>
+  export const CUSTOM_BUFF_UI_CATEGORIES: ReadonlyArray<{ key: string, label: string }>
+  export const CUSTOM_BUFF_GROUP_LABELS: Readonly<Record<string, string>>
+  export const CUSTOM_BUFF_OPTION_DEFINITIONS: ReadonlyArray<any>
+  export const CUSTOM_BUFF_STAT_GOVERNANCE: Readonly<{ direct: readonly string[], simplified: readonly string[], internalOrMaintenanceOnly: readonly string[] }>
+  export const ELEMENT_RES_IGNORE_STATS: readonly string[]
+  export const ELEMENT_RES_REDUCTION_STATS: readonly string[]
+  export function buildCustomBuffManualEntries(addedBuffs?: any[], runtimeInputs?: Record<string, any>, normalizers?: { normalizeStat?: (stat: any) => any, normalizeEffect?: (effect: any) => any }): { manualStats: any[], manualEffects: any[] }
+  export function customBuffCoverageConfigFor(defaultCoverage?: number): { default: number, min: number, max: number, step: number }
+  export function customBuffElementForBoundStat(stat?: string): string
+  export function customBuffElementShortLabel(element?: string): string
+  export function customBuffOptionById(optionId?: string): any
+  export function customBuffOptionGroupsForTarget(targetKind?: string, options?: { damageElement?: string }): any[]
+  export function customBuffOptionMatchesQuery(option: any, query?: string): boolean
+  export function customBuffOptionSearchHaystack(option: any): string
+  export function customBuffOptionsForTarget(targetKind?: string, options?: { damageElement?: string }): any[]
+  export function customBuffQuickPresetsForTarget(targetKind?: string, options?: { damageElement?: string }): Array<{ label: string, optionId: string }>
+  export function customBuffScopeForTargetKind(targetKind?: string): "default" | "skill"
+  export function customBuffUiCategoriesForTarget(targetKind?: string, options?: { damageElement?: string }): Array<{ key: string, label: string }>
+  export function findCustomBuffOptionMatchForRule(rule: any, targetKind?: string): { option: any, boundElement: string, preservedStat: string } | null
+  export function isCustomBuffEnabled(buff?: any): boolean
+  export function isLegacyFullResReductionRule(rule?: any): boolean
+  export function normalizeCustomBuffCoverageConfig(coverage?: any): { default: number, min: number, max: number, step: number } | null
+  export function resolveCustomBuffOptionLabel(optionId: string, options?: { targetKind?: string, damageElement?: string }): string
+  export function resolveCustomBuffOptionStat(optionId: string, damageElement?: string): string
+  export function canonicalCustomStatRuleId(rawStat: any, index?: number): string
+  export function canonicalCustomEffectRuleId(rawEffect: any, index?: number): string
+  export function mergeBuffRuntimeInputs(...layers: any[]): Record<string, any>
+  export function resolveCustomBuffRuleCoverage(rule: any, buff?: any, runtimeInput?: any): { hasCoverage: boolean, coverage: number, config: any }
+  export function resolveCustomBuffTargetElement(options?: { targetKind?: string, skillTarget?: any, skillCatalog?: any, fallbackElement?: string }): string
+  export function unclassifiedCustomBuffCombatStats(stats?: string[]): string[]
+  export function skillTargetLabel(target?: any, meta?: any): string
   export const RES_IGNORE_STAT_BY_ELEMENT: Record<string, string>
   export function nameOf(item: any): string
   export function localizedText(value: any): string

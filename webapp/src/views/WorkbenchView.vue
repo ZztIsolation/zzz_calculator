@@ -82,6 +82,7 @@ import {
 import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.js"
 import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
+import { isCustomBuffEnabled } from "@core/shared-combat.js"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
 
 const catalogStore = useCatalogStore()
@@ -870,8 +871,10 @@ const teammateDriveDiscBuffCount = computed(() => countActiveBuffsInCategory("te
 const teamTotalBuffCount = computed(() => teammateBuffCount.value + teammateWEngineBuffCount.value + teammateDriveDiscBuffCount.value)
 const fieldBuffCount = computed(() => countActiveBuffsInCategory("field"))
 const bossBuffCount = computed(() => countActiveBuffsInCategory("boss"))
+const customTotalBuffCount = computed(() => buildStore.addedBuffs
+  .filter((buff: any) => buff?.sourceKind === "custom").length)
 const customAddedBuffCount = computed(() => buildStore.addedBuffs
-  .filter((buff: any) => buff?.sourceKind === "custom" && activeBuffIdSet.value.has(buff.id)).length)
+  .filter((buff: any) => buff?.sourceKind === "custom" && isCustomBuffEnabled(buff)).length)
 const envTotalBuffCount = computed(() => fieldBuffCount.value + bossBuffCount.value + customAddedBuffCount.value)
 const activeFieldBuff = computed(() => {
   const active = activeBuffIdSet.value
@@ -895,14 +898,24 @@ const envCategoryPills = computed(() => [
     key: "custom" as const,
     label: "自定义",
     active: customAddedBuffCount.value > 0,
-    text: customAddedBuffCount.value > 0 ? `${customAddedBuffCount.value} 项` : "0",
+    text: customTotalBuffCount.value > 0
+      ? (customAddedBuffCount.value < customTotalBuffCount.value
+        ? `${customAddedBuffCount.value}/${customTotalBuffCount.value}`
+        : `${customAddedBuffCount.value} 项`)
+      : "0",
   },
 ])
 const envSummaryText = computed(() => {
   const parts: string[] = []
   if (fieldBuffCount.value) parts.push(`场地 ${fieldBuffCount.value}`)
   if (bossBuffCount.value) parts.push(`Boss ${bossBuffCount.value}`)
-  if (customAddedBuffCount.value) parts.push(`自定义 ${customAddedBuffCount.value}`)
+  if (customAddedBuffCount.value) {
+    parts.push(customAddedBuffCount.value < customTotalBuffCount.value
+      ? `自定义 ${customAddedBuffCount.value}/${customTotalBuffCount.value}`
+      : `自定义 ${customAddedBuffCount.value}`)
+  } else if (customTotalBuffCount.value) {
+    parts.push(`自定义 0/${customTotalBuffCount.value}`)
+  }
   return parts.length ? parts.join(" · ") : "未启用场地、Boss 或自定义增益"
 })
 

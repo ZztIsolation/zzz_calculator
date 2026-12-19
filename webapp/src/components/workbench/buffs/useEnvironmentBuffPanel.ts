@@ -1,34 +1,22 @@
-import { computed, ref, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { buffApplicabilityForAgent, ruleApplicabilityForAgent } from "@/utils/buffApplicability"
-import { buffDisplayName, labelOf } from "@/utils/format"
-import { SKILL_TYPES, skillTypeForMove } from "@core/skillTargets.js"
 import {
-  CUSTOM_BUFF_SKILL_STAT_OPTIONS,
-  CUSTOM_BUFF_STAT_OPTIONS,
-  RES_IGNORE_STAT_BY_ELEMENT,
   compareGameVersions,
-  damageElementShortLabel,
   fieldBuffPeriod,
   fieldBuffPeriodKey,
   fieldBuffPeriodLabel,
   fieldBuffPhaseLabel,
-  localizedText,
-  normalizeCustomBuffEffect,
-  normalizeCustomBuffStat,
 } from "@core/shared-combat.js"
 import type { BuffDraftSession } from "./useBuffDraftSession"
+import { useCustomBuffPanel } from "./useCustomBuffPanel"
 import {
-  type CustomBuffOption,
   bossAppearanceKey,
   bossAppearanceLabel,
   bossAppearances,
   bossMatchesAppearance,
   buffText,
-  customSkillTypeOptions,
   envBuffDisplayTitle,
   modifierLinesFor,
-  optionValueExists,
-  rowsForSkillTarget,
 } from "./buffPickerHelpers"
 
 export type EnvTabName = "field" | "boss" | "custom"
@@ -42,17 +30,21 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
   const bossVersion = ref("")
   const bossPeriod = ref("")
 
-  const editingCustomBuffId = ref<string | null>(null)
-  const customName = ref("自定义 Buff")
-  const customRow = ref<any>({
-    targetKind: "default",
-    optionIndex: 0,
-    value: 0,
-    skillTargets: [],
-  })
-
   let pendingLocatedFieldPeriod = ""
   let pendingLocatedBossPeriod = ""
+
+  const custom = useCustomBuffPanel(session, {
+    onRevealCustomTab: () => {
+      activeTab.value = "custom"
+    },
+  })
+
+  session.registerScopeHooks({
+    onBeforeCommitAttempt: custom.handleCommitAttempt,
+  })
+  onBeforeUnmount(() => {
+    session.registerScopeHooks(null)
+  })
 
   const fieldBuffs = computed(() => session.groupedBuffs.value.field ?? [])
   const bossBuffs = computed(() => session.groupedBuffs.value.boss ?? [])
@@ -170,15 +162,8 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     return bossMatchesAppearance(buff, selectedBossVersion.value, selectedBossPeriod.value)
   }
 
-  const customBuffs = computed(() => {
-    const needle = query.value.trim().toLowerCase()
-    return session.draftAddedBuffs.value
-      .filter(buff => buff?.sourceKind === "custom")
-      .filter(buff => !needle || buffText(buff).includes(needle))
-  })
-
   const visibleBuffs = computed(() => {
-    if (activeTab.value === "custom") return customBuffs.value
+    if (activeTab.value === "custom") return custom.customBuffs.value
     const needle = query.value.trim().toLowerCase()
     const source = activeTab.value === "field"
       ? (needle ? fieldBuffs.value : fieldBuffs.value.filter(fieldBuffMatchesFilters))
@@ -198,9 +183,6 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
   )
   const envSelectedBossBuff = computed(() =>
     bossBuffs.value.find(buff => session.draft.value.has(buff.id)) ?? null,
-  )
-  const envCustomBuffCount = computed(() =>
-    session.draftAddedBuffs.value.filter(buff => buff?.sourceKind === "custom").length,
   )
 
   const envTabs = computed<EnvTabName[]>(() => {
@@ -231,12 +213,18 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
         statusText: selected ? envBuffDisplayTitle(selected) : "选择危局 Boss · 自动联动目标",
       }
     }
+    const enabled = custom.envCustomBuffCount.value
+    const total = custom.envCustomBuffTotalCount.value
     return {
       name,
       title: "自定义 Buff",
-      configured: envCustomBuffCount.value > 0,
-      badge: envCustomBuffCount.value > 0 ? `${envCustomBuffCount.value} 项` : "未添加",
-      statusText: envCustomBuffCount.value > 0 ? `已添加 ${envCustomBuffCount.value} 项自定义增益` : "按需补充全局或招式增益",
+      configured: enabled > 0,
+      badge: total > 0
+        ? (enabled < total ? `${enabled}/${total} 项` : `${enabled} 项`)
+        : "未添加",
+      statusText: total > 0
+        ? (enabled < total ? `已添加 ${total} 项 · 启用 ${enabled} 项` : `已添加 ${total} 项自定义增益`)
+        : "按需补充全局或招式增益",
     }
   }))
 
@@ -313,354 +301,13 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     return effectSummaryById.value.get(String(buff?.id ?? "")) ?? ""
   }
 
-  // 自定义 Buff 表单
-  const customOptionList = computed<CustomBuffOption[]>(() => {
-    const options = customRow.value.targetKind !== "default"
-      ? CUSTOM_BUFF_SKILL_STAT_OPTIONS
-      : CUSTOM_BUFF_STAT_OPTIONS
-    if (session.currentDamageElement.value !== "lumiflux") return options
-    return options.filter(([stat]: any) => !["enemyResReduction", "allResIgnore", "currentResIgnore"].includes(stat))
-  })
-
-  const customStatOptions = computed(() => customOptionList.value.map((option, index) => ({
-    label: option[1],
-    value: index,
-  })))
-
-  const customQuickPresets = computed(() => {
-    if (customRow.value.targetKind !== "default") return []
-    const wanted: Array<{ label: string, match: (opt: CustomBuffOption) => boolean }> = [
-      { label: "局外攻击%", match: ([stat, , , basis]) => stat === "atkPct" && basis === "outOfCombatAtk" },
-      { label: "固定攻击", match: ([stat]) => stat === "atkFlat" },
-      { label: "暴击率%", match: ([stat]) => stat === "critRate" },
-      { label: "暴击伤害%", match: ([stat]) => stat === "critDmg" },
-      { label: "通用增伤%", match: ([stat]) => stat === "dmgBonus" },
-      { label: "减防%", match: ([stat]) => stat === "enemyDefReduction" },
-      { label: "减抗%", match: ([stat]) => stat === "enemyResReduction" },
-      { label: "失衡易伤%", match: ([stat]) => stat === "stunDmgMultiplierBonus" },
-    ]
-    const list = customOptionList.value
-    return wanted.flatMap(item => {
-      const index = list.findIndex(item.match)
-      return index >= 0 ? [{ label: item.label, optionIndex: index }] : []
-    })
-  })
-
-  const agentSkillOptions = computed(() => session.displayAgentSkills.value.map((skill: any) => {
-    const agent = session.displayAgents.value.find(
-      (item: any) => item?.id === skill?.agentId || item?.id === skill?.id,
-    )
-    const label = localizedText(agent?.name) || localizedText(skill?.name) || skill?.id
-    return {
-      label: String(label).replace(/技能倍率$/u, "").trim() || skill?.id,
-      value: skill?.id,
-    }
-  }).filter((option: any) => option.value))
-
-  const defaultSkillCatalog = computed(() => session.displayAgentSkills.value
-    .find((skill: any) => skill?.id === session.props.agentId || skill?.agentId === session.props.agentId)
-    ?? (session.props.meta?.agentSkills ?? [])[0]
-    ?? null)
-
-  function skillCatalogById(agentSkillId = "") {
-    return session.displayAgentSkills.value.find(
-      (skill: any) => skill?.id === agentSkillId || skill?.agentId === agentSkillId,
-    ) ?? defaultSkillCatalog.value ?? null
-  }
-
-  function normalizedCustomSkillTarget(target: any = {}) {
-    const selectedSkillId = target.agentSkillId && optionValueExists(agentSkillOptions.value, target.agentSkillId)
-      ? target.agentSkillId
-      : defaultSkillCatalog.value?.id ?? agentSkillOptions.value[0]?.value ?? ""
-    const skill = skillCatalogById(selectedSkillId)
-    const categories = skill?.categories ?? []
-    const availableTypes = SKILL_TYPES.filter((skillType: string) => categories.some((category: any) =>
-      (category.moves ?? []).some((move: any) => skillTypeForMove(category, move) === skillType),
-    ))
-    const selectedSkillType = availableTypes.includes(target.skillType) ? target.skillType : availableTypes[0] ?? "basic"
-    const category = categories.find((item: any) => item?.id === target.categoryId
-      && (item.moves ?? []).some((move: any) => skillTypeForMove(item, move) === selectedSkillType))
-      ?? categories.find((item: any) => (item.moves ?? []).some((move: any) => skillTypeForMove(item, move) === selectedSkillType))
-      ?? null
-    const moves = (category?.moves ?? []).filter((move: any) => skillTypeForMove(category, move) === selectedSkillType)
-    const explicitlyAllMoves = Object.prototype.hasOwnProperty.call(target, "moveId") && !target.moveId
-    const move = explicitlyAllMoves ? null : moves.find((item: any) => item?.id === target.moveId) ?? moves[0] ?? null
-    const rows = rowsForSkillTarget(category, move)
-    const row = rows.find((item: any) => item?.id === target.rowId) ?? null
-    return {
-      kind: "specific",
-      agentSkillId: selectedSkillId,
-      categoryId: category?.id ?? "",
-      skillType: selectedSkillType,
-      ...(move ? { moveId: move.id } : {}),
-      ...(row ? { rowId: row.id } : {}),
-    }
-  }
-
-  const customSkillTargetFields = computed(() => {
-    const current = normalizedCustomSkillTarget(customRow.value.skillTargets?.[0] ?? {})
-    const skill = skillCatalogById(current.agentSkillId)
-    const categories = skill?.categories ?? []
-    const category = categories.find((item: any) => item?.id === current.categoryId) ?? null
-    const moves = (category?.moves ?? []).filter((item: any) => skillTypeForMove(category, item) === current.skillType)
-    const move = moves.find((item: any) => item?.id === current.moveId) ?? null
-    const availableTypes = new Set<string>()
-    for (const candidateCategory of categories) {
-      for (const candidateMove of candidateCategory.moves ?? []) {
-        const skillType = skillTypeForMove(candidateCategory, candidateMove)
-        if (skillType) availableTypes.add(skillType)
-      }
-    }
-    return {
-      target: current,
-      skillOptions: agentSkillOptions.value,
-      skillTypeOptions: customSkillTypeOptions.filter(option => availableTypes.has(option.value)),
-      moveOptions: [
-        { label: "该角色此大类的全部招式", value: "" },
-        ...moves.map((item: any) => ({ label: labelOf(item), value: item.id })),
-      ],
-      rowOptions: [
-        { label: "整招式", value: "" },
-        ...rowsForSkillTarget(category, move).map((item: any) => ({
-          label: localizedText(item?.label) || labelOf(item) || item?.id,
-          value: item.id,
-        })),
-      ],
-    }
-  })
-
-  function resolveCustomBuffStatOption(stat: string) {
-    if (stat === "enemyDefIgnore") return "enemyDefReduction"
-    if (stat === "currentResIgnore") return RES_IGNORE_STAT_BY_ELEMENT[session.currentDamageElement.value] ?? ""
-    return stat
-  }
-
-  function resolveCustomBuffStatLabel(stat: string, fallbackLabel: string) {
-    const elementLabel = damageElementShortLabel(session.currentDamageElement.value)
-    if (stat === "currentResIgnore") return `${elementLabel}抗性无视%`
-    if (stat === "enemyResReduction") return `${elementLabel}减抗%`
-    return fallbackLabel
-  }
-
-  function setCustomTargetKind(value: string) {
-    const targetKind = ["specific", "skillType"].includes(value) ? value : "default"
-    customRow.value = {
-      targetKind,
-      optionIndex: 0,
-      value: customRow.value.value ?? 0,
-      skillTargets: targetKind === "specific"
-        ? [normalizedCustomSkillTarget({})]
-        : targetKind === "skillType"
-          ? [{ kind: "skillType", skillType: "basic" }]
-          : [],
-    }
-  }
-
-  function setCustomOptionIndex(value: number | string) {
-    customRow.value = {
-      ...customRow.value,
-      optionIndex: Number(value) || 0,
-    }
-  }
-
-  function setCustomSkillTarget(target: any) {
-    customRow.value = {
-      ...customRow.value,
-      skillTargets: [normalizedCustomSkillTarget(target)],
-    }
-  }
-
-  function updateCustomSkillAgent(agentSkillId: string) {
-    setCustomSkillTarget({ agentSkillId })
-  }
-
-  function updateCustomSkillType(skillType: string) {
-    const current = customSkillTargetFields.value.target
-    setCustomSkillTarget({ agentSkillId: current.agentSkillId, skillType })
-  }
-
-  function updateCustomGeneralSkillTypes(values: Array<string | number>) {
-    customRow.value = {
-      ...customRow.value,
-      skillTargets: values.map(value => ({ kind: "skillType", skillType: String(value) })),
-    }
-  }
-
-  function updateCustomSkillMove(moveId: string) {
-    const current = customSkillTargetFields.value.target
-    setCustomSkillTarget({
-      agentSkillId: current.agentSkillId,
-      categoryId: current.categoryId,
-      skillType: current.skillType,
-      moveId,
-    })
-  }
-
-  function updateCustomSkillRow(rowId: string) {
-    const current = customSkillTargetFields.value.target
-    setCustomSkillTarget({ ...current, rowId })
-  }
-
-  function cancelEditCustomBuff() {
-    editingCustomBuffId.value = null
-    customName.value = "自定义 Buff"
-    customRow.value = {
-      targetKind: "default",
-      optionIndex: 0,
-      value: 0,
-      skillTargets: [],
-    }
-  }
-
-  function customBuffRuleCount(buff: any): number {
-    const statCount = Array.isArray(buff?.stats) ? buff.stats.length : 0
-    const effectCount = Array.isArray(buff?.effects) ? buff.effects.length : 0
-    return statCount + effectCount
-  }
-
-  function canInlineEditCustomBuff(buff: any): boolean {
-    return customBuffRuleCount(buff) === 1
-  }
-
-  function startEditCustomBuff(buff: any) {
-    if (!buff || !canInlineEditCustomBuff(buff)) return
-    const firstStat = Array.isArray(buff.stats) && buff.stats.length ? buff.stats[0] : null
-    const firstEffect = Array.isArray(buff.effects) && buff.effects.length ? buff.effects[0] : null
-    const entry = firstStat ?? firstEffect
-    if (!entry) return
-
-    let targetKind: "default" | "specific" | "skillType" = "default"
-    let skillTargets: any[] = []
-    if (firstEffect?.target?.kind === "skill" && Array.isArray(firstEffect.target.skillTargets) && firstEffect.target.skillTargets.length) {
-      if (firstEffect.target.skillTargets[0]?.kind === "specific") {
-        targetKind = "specific"
-        skillTargets = [normalizedCustomSkillTarget(firstEffect.target.skillTargets[0])]
-      } else {
-        targetKind = "skillType"
-        skillTargets = firstEffect.target.skillTargets.map((t: any) => ({ kind: "skillType", skillType: String(t.skillType ?? "basic") }))
-      }
-    }
-
-    const options = targetKind !== "default" ? CUSTOM_BUFF_SKILL_STAT_OPTIONS : CUSTOM_BUFF_STAT_OPTIONS
-    const filteredOptions = session.currentDamageElement.value === "lumiflux"
-      ? options.filter(([stat]: any) => !["enemyResReduction", "allResIgnore", "currentResIgnore"].includes(stat))
-      : options
-
-    const matchIndex = filteredOptions.findIndex(([optStat, optLabel, optMode, optBasis]: any) => {
-      const resolvedStat = resolveCustomBuffStatOption(optStat)
-      if (resolvedStat !== entry.stat) return false
-      if (firstStat) {
-        if (optMode !== entry.mode) return false
-        if ((optBasis ?? null) !== (entry.basis ?? null)) return false
-        if (optStat === "enemyDefIgnore" && !String(entry.label ?? "").includes("无视")) return false
-        if (optStat === "enemyDefReduction" && String(entry.label ?? "").includes("无视")) return false
-        return true
-      }
-      const resolvedLabel = resolveCustomBuffStatLabel(optStat, optLabel)
-      return !entry.label || resolvedLabel === entry.label || optLabel === entry.label
-    })
-    const fallbackIndex = matchIndex >= 0
-      ? matchIndex
-      : Math.max(0, filteredOptions.findIndex(([optStat]: any) => resolveCustomBuffStatOption(optStat) === entry.stat))
-
-    editingCustomBuffId.value = buff.id
-    customName.value = buffDisplayName(buff) || "自定义 Buff"
-    customRow.value = {
-      targetKind,
-      optionIndex: fallbackIndex,
-      value: Number(entry.value ?? 0),
-      skillTargets,
-    }
-  }
-
-  function addCustomBuff() {
-    const option = customOptionList.value[Number(customRow.value.optionIndex) || 0]
-    const value = Number(customRow.value.value ?? 0)
-    if (!option || !Number.isFinite(value) || value === 0
-      || (customRow.value.targetKind !== "default" && !customRow.value.skillTargets?.length)) {
-      return
-    }
-    const editingId = editingCustomBuffId.value
-    const existing = editingId
-      ? session.draftAddedBuffs.value.find(item => item.id === editingId) ?? null
-      : null
-    const existingRule = (existing?.stats?.[0] ?? existing?.effects?.[0]) ?? null
-    const preservedRuleCoverage = existingRule?.coverage !== undefined
-      ? JSON.parse(JSON.stringify(existingRule.coverage))
-      : undefined
-    const preservedBuffCoverage = existing?.coverage !== undefined
-      ? JSON.parse(JSON.stringify(existing.coverage))
-      : undefined
-    const preservedRuntime = existing?.runtime !== undefined
-      ? JSON.parse(JSON.stringify(existing.runtime))
-      : undefined
-    const [optionStat, label, mode, basis] = option
-    const stat = resolveCustomBuffStatOption(optionStat)
-    const stats = mode !== "eventModifier" && customRow.value.targetKind === "default"
-      ? [normalizeCustomBuffStat({
-          id: existingRule?.id ?? "stat-1",
-          label: resolveCustomBuffStatLabel(optionStat, label),
-          stat,
-          value,
-          mode,
-          basis,
-        }, session.props.meta)]
-          .filter(Boolean)
-          .map((item: any) => (preservedRuleCoverage !== undefined ? { ...item, coverage: preservedRuleCoverage } : item))
-      : []
-    const effects = mode === "eventModifier" || customRow.value.targetKind !== "default"
-      ? [normalizeCustomBuffEffect({
-          id: existingRule?.id ?? "effect-1",
-          type: "fixed",
-          stat,
-          label: resolveCustomBuffStatLabel(optionStat, label),
-          value,
-          mode: "flat",
-          target: customRow.value.targetKind === "specific"
-            ? { kind: "skill", skillTargets: [normalizedCustomSkillTarget(customRow.value.skillTargets?.[0] ?? {})] }
-            : customRow.value.targetKind === "skillType"
-              ? { kind: "skill", skillTargets: customRow.value.skillTargets }
-              : { kind: "default" },
-        })]
-          .filter(Boolean)
-          .map((item: any) => (preservedRuleCoverage !== undefined ? { ...item, coverage: preservedRuleCoverage } : item))
-      : []
-    if (!stats.length && !effects.length) return
-    const entry = {
-      id: editingId || `custom-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-      sourceCategory: "custom",
-      sourceKind: "custom",
-      name: { zhCN: customName.value.trim() || "自定义 Buff" },
-      ...(preservedBuffCoverage !== undefined ? { coverage: preservedBuffCoverage } : {}),
-      ...(preservedRuntime !== undefined ? { runtime: preservedRuntime } : {}),
-      stats,
-      effects,
-    }
-    if (editingId && session.draftAddedBuffs.value.some(item => item.id === editingId)) {
-      session.draftAddedBuffs.value = session.draftAddedBuffs.value.map(item => item.id === editingId ? entry : item)
-    } else {
-      session.draftAddedBuffs.value = [...session.draftAddedBuffs.value, entry]
-    }
-    cancelEditCustomBuff()
-  }
-
-  function removeCustomBuff(id: string) {
-    session.draftAddedBuffs.value = session.draftAddedBuffs.value.filter(buff => buff.id !== id)
-    if (editingCustomBuffId.value === id) {
-      cancelEditCustomBuff()
-    }
-    const nextRuntime = { ...session.draftRuntimeInputs.value }
-    delete nextRuntime[id]
-    session.draftRuntimeInputs.value = nextRuntime
-  }
-
   function initializeEnvironmentSession() {
     query.value = ""
     fieldVersion.value = ""
     fieldPeriod.value = ""
     bossVersion.value = ""
     bossPeriod.value = ""
-    cancelEditCustomBuff()
+    custom.initializeCustomSession()
     const initial = session.props.initialTab
     activeTab.value = (initial === "field" || initial === "boss" || initial === "custom")
       && envTabs.value.includes(initial)
@@ -679,7 +326,7 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     if (value) {
       initializeEnvironmentSession()
     } else {
-      editingCustomBuffId.value = null
+      custom.cancelEditCustomBuff()
     }
   })
 
@@ -703,25 +350,6 @@ export function useEnvironmentBuffPanel(session: BuffDraftSession) {
     envEffectRowsFor,
     envBuffApplicabilityFor,
     summaryFor,
-    editingCustomBuffId,
-    customName,
-    customRow,
-    customQuickPresets,
-    customStatOptions,
-    customSkillTargetFields,
-    envCustomBuffCount,
-    customBuffs,
-    canInlineEditCustomBuff,
-    startEditCustomBuff,
-    cancelEditCustomBuff,
-    setCustomTargetKind,
-    setCustomOptionIndex,
-    updateCustomSkillAgent,
-    updateCustomSkillType,
-    updateCustomGeneralSkillTypes,
-    updateCustomSkillMove,
-    updateCustomSkillRow,
-    addCustomBuff,
-    removeCustomBuff,
+    ...custom,
   }
 }

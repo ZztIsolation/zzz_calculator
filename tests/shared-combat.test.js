@@ -1073,9 +1073,11 @@ assert.equal(
     false,
     "Skill Custom Buff stat options should not expose anomaly damage bonus",
 )
-const skillDisorderDamageOption = CUSTOM_BUFF_SKILL_STAT_OPTIONS.find(option => option[0] === "disorderDamageBonus")
-assert.ok(skillDisorderDamageOption, "Skill Custom Buff stat options should include disorder damage bonus")
-assert.equal(skillDisorderDamageOption[2], "skill")
+assert.equal(
+    CUSTOM_BUFF_SKILL_STAT_OPTIONS.some(option => option[0] === "disorderDamageBonus"),
+    false,
+    "Skill Custom Buff stat options should not expose disorder damage bonus without a skill source",
+)
 assert.equal(
     CUSTOM_BUFF_SKILL_STAT_OPTIONS.some(option => option[0] === "disorderBaseMultiplierBonus"),
     false,

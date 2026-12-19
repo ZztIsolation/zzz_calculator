@@ -17,7 +17,9 @@ import {
   damageElementForAgent,
   effectRuleCoverage,
   effectRuleId,
+  isCustomBuffEnabled,
   mergeLegacySplitBuffRuntimeInput,
+  mergeBuffRuntimeInputs,
   normalizeRuntimeForBuff,
   normalizedRuntimeParameterValue,
   runtimeCoverageForEffectRule,
@@ -50,6 +52,7 @@ export interface BuffEffectRow {
 export interface BuffDraftScopeHooks {
   onToggle?: (id: string, checked: boolean, buff: any, recordManual: boolean) => void
   onUpdateRuntime?: (buff: any, runtime: any, previousRuntime: any) => void
+  onBeforeCommitAttempt?: (action: "apply" | "advance") => boolean
   onBeforeApply?: () => {
     addedBuffs: any[]
     buffPickerState: BuffPickerState | null
@@ -100,8 +103,8 @@ export interface BuffDraftSession {
   setSourceValue: (buff: any, group: any, value: number | null) => void
   setStacks: (buff: any, group: any, value: number | null) => void
   close: () => void
-  apply: () => Promise<boolean>
-  handleAdvanceNext: () => Promise<void>
+  apply: (options?: { bypassCommitGuard?: boolean }) => Promise<boolean>
+  handleAdvanceNext: (options?: { bypassCommitGuard?: boolean }) => Promise<void>
 }
 
 export function useBuffDraftSession(
@@ -214,7 +217,7 @@ export function useBuffDraftSession(
 
   function categorySelectedCount(name: BuffCategory): number {
     if (name === "custom") {
-      return draftAddedBuffs.value.filter(buff => buff?.sourceKind === "custom").length
+      return draftAddedBuffs.value.filter(buff => buff?.sourceKind === "custom" && isCustomBuffEnabled(buff)).length
     }
     return (groupedBuffs.value[name] ?? []).filter(buff => draft.value.has(buff.id)).length
   }
@@ -487,8 +490,11 @@ export function useBuffDraftSession(
     emit("update:show", false)
   }
 
-  async function apply(): Promise<boolean> {
+  async function apply(options: { bypassCommitGuard?: boolean } = {}): Promise<boolean> {
     if (saving.value) return false
+    if (!options.bypassCommitGuard && scopeHooks?.onBeforeCommitAttempt?.("apply") === false) {
+      return false
+    }
     const hookResult = scopeHooks?.onBeforeApply?.()
     const addedBuffs = hookResult ? hookResult.addedBuffs : draftAddedBuffs.value
     const buffPickerState = hookResult
@@ -511,7 +517,7 @@ export function useBuffDraftSession(
     }
     const runtimeInputs = Object.fromEntries(Object.entries(runtimeInputDraft).flatMap(([id, runtime]) => {
       const buff = buffById.get(id)
-      if (buff) return [[id, normalizeRuntimeForBuff(buff, runtime)]]
+      if (buff) return [[id, normalizeRuntimeForBuff(buff, mergeBuffRuntimeInputs(buff.runtime, runtime))]]
       return []
     }))
     const payload: BuffPickerApplyPayload = {
@@ -537,10 +543,13 @@ export function useBuffDraftSession(
     }
   }
 
-  async function handleAdvanceNext() {
+  async function handleAdvanceNext(options: { bypassCommitGuard?: boolean } = {}) {
     if (saving.value || !props.advanceNext) return
+    if (!options.bypassCommitGuard && scopeHooks?.onBeforeCommitAttempt?.("advance") === false) {
+      return
+    }
     if (hasDraftChanges.value) {
-      const saved = await apply()
+      const saved = await apply({ bypassCommitGuard: true })
       if (!saved) return
     } else {
       close()

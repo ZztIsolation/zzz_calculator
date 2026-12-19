@@ -161,14 +161,20 @@ async function exerciseBuffCategories(page: Page) {
     expect(listBox!.height, `${category}: readable content area`).toBeGreaterThan(60)
 
     if (category === "自定义 Buff") {
-      await envModal.getByPlaceholder("名称", { exact: true }).fill("短屏草稿")
-      await envModal.locator(".n-radio-button").filter({ hasText: /^指定角色招式$/ }).click()
-      const add = envModal.getByRole("button", { name: "添加到本次选择", exact: true })
+      const formPane = envModal.getByTestId("env-custom-form-pane")
+      const listPane = envModal.getByTestId("env-custom-list-pane")
+      await expect(formPane).toBeVisible()
+      await expect(listPane).toBeVisible()
+      const specificRadio = formPane.getByRole("radio", { name: "指定角色招式", exact: true })
+      await specificRadio.click()
+      await expect(specificRadio).toHaveAttribute("aria-checked", "true")
+      await expect(formPane.locator(".custom-attr-tile").first()).toBeVisible()
+      await formPane.getByTestId("custom-toggle-note-btn").click()
+      await formPane.locator(".custom-composer-note-row input").fill("短屏草稿")
+      const add = formPane.locator(".custom-composer-submit")
       await add.scrollIntoViewIfNeeded()
       await expect(add).toBeInViewport()
       await expectPinnedActions(page)
-      // Form and existing custom entries share this list's scroll area.
-      await expect(list.locator(".custom-buff-editor")).toHaveCount(1)
     }
   }
   const envCancel = envModal.getByRole("button", { name: "取消", exact: true })
