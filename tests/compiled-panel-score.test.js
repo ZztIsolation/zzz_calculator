@@ -645,4 +645,65 @@ for (const [label, agentId, fourSetId] of [
     assert.equal(calc.optimizerStatMetadata().safeForSuperBound, false, "outOfCombatStat.max must disable safeForSuperBound")
 }
 
+const disorderStunFloorManualEffect = {
+    id: "disorder-stun-floor-35",
+    effects: [{
+        id: "disorder-stun-floor-rule",
+        type: "fixed",
+        target: { kind: "anomaly", settlementType: "disorder" },
+        stat: "stunDmgMultiplierBonusFloorAlways",
+        mode: "flat",
+        value: 35,
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+    }],
+}
+
+compareDense("disorder-stun-floor-unstunned", {
+    agentId: "burnice_white",
+    coreSkillLevel: "F",
+    wEngineId: catalog.agentsMap.get("burnice_white")?.recommendedWEngineId ?? catalog.wEngines[0].id,
+    wEngineModificationLevel: 1,
+    combatBuffs: {
+        activeBuffIds: [],
+        manualEffects: [disorderStunFloorManualEffect],
+    },
+    damage: {
+        events: [{
+            id: "floor-disorder-unstunned",
+            kind: "anomaly",
+            settlementType: "disorder",
+            anomalyEffect: "burn",
+            elapsedSeconds: 0,
+            count: 1,
+            stunned: false,
+            critMode: "expected",
+        }],
+        target: { stunMultiplierPercent: 150 },
+    },
+}, 24)
+
+compareDense("disorder-stun-floor-stunned-120", {
+    agentId: "burnice_white",
+    coreSkillLevel: "F",
+    wEngineId: catalog.agentsMap.get("burnice_white")?.recommendedWEngineId ?? catalog.wEngines[0].id,
+    wEngineModificationLevel: 1,
+    combatBuffs: {
+        activeBuffIds: [],
+        manualEffects: [disorderStunFloorManualEffect],
+    },
+    damage: {
+        events: [{
+            id: "floor-disorder-stunned-120",
+            kind: "anomaly",
+            settlementType: "disorder",
+            anomalyEffect: "burn",
+            elapsedSeconds: 0,
+            count: 1,
+            stunned: true,
+            critMode: "expected",
+        }],
+        target: { stunMultiplierPercent: 120 },
+    },
+}, 24)
+
 console.log("compiled panel score tests passed")

@@ -33,4 +33,5 @@ export const ENKA_TEAMMATE_IDS = Object.freeze({
   '1571': 'norma_hollowell',
   '1581': 'remielle_dan',
   '1621': 'roxy',
+  '1651': 'kafka',
 })

@@ -72,6 +72,10 @@
       "sourceHash": "c4bb130d160655669f88c55591666d1e55d5cf16fcc75a99091076e323963cca",
       "thumbnailUrl": "/assets/thumbs/agents/juhufu.f3015f73fbec07f2.webp"
     },
+    "/assets/agents/kafka.webp": {
+      "sourceHash": "12a01dad996c1e7d03cf0ce55cdb74de320bc0fc5fea7763aca525862e098203",
+      "thumbnailUrl": "/assets/thumbs/agents/kafka.24f3db96cccbce91.webp"
+    },
     "/assets/agents/koleda.png": {
       "sourceHash": "d5f8172e0ee0d94c54bf210618366d9af52e59949ba6b8d655e420b9d402a4e9",
       "thumbnailUrl": "/assets/thumbs/agents/koleda.cd5b99a66c22b1fc.webp"

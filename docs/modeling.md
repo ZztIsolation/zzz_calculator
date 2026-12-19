@@ -76,6 +76,7 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 - 精确指定属性异常的 `anomalyDamageBonus` 与防御修正作为原异常来源规则，由异放继承一次；显式异放规则是触发侧额外规则，两者不得因目录重复录入而双算；继承不得扩大到紊乱或耀变。不新增异放专属增伤字段。
 - `alienationCoefficientBonus` 是不向玩家自定义 Buff 菜单开放的内部事件修正，独立形成 `1 + 加成/100` 的异化乘区；属性异常、异放和紊乱乘入该区，异放只从原异常来源（实时数据或外部冻结快照）继承，触发者侧不得重复乘算。耀变评分使用其专用异化公式。具体角色验收见[蕾米埃尔·丹](characters/remielle_dan.md)。
 - `stunDmgMultiplierBonusCapAlways` 表示捕获的失衡易伤“加成上限”而非固定增伤：匹配事件无论是否失衡，都按 `min(目标配置失衡倍率 + 失衡倍率加算, 1 + 上限)` 计算。未失衡事件不应用普通失衡易伤，但仍应用 `stunDmgMultiplierBonusAlways`。
+- `stunDmgMultiplierBonusFloorAlways` 仅用于异常目标的紊乱结算，表示“未失衡加算、已失衡保底”的失衡易伤字段（记 `F` 为已换算小数的取值，默认 0）：`F = 0` 时现有结果保持不变；未失衡时按 `max(0, 1 + A + F)` 加算（`A` 为 `stunDmgMultiplierBonusAlways`）；已失衡时按 `max(m, 1 + F)` 保底（`m = max(0, C + B + A)`）；同时存在 `stunDmgMultiplierBonusCapAlways`（`K > 0`）时先保底再封顶：`min(max(captured, 1 + F), 1 + K)`。多个来源合并时在乘入覆盖率后取最大值而非相加；覆盖率仍先乘进 `value` 再合并（如 0.5 覆盖率下 `F = 0.175`，属已知近似）。该字段不参与异放来源继承。
 - 伤害事件的 `damageRatioPct` 同时作用于白盒、快速总伤、编译评分和固定套装优化路径；普通事件管理不显示该技术比例输入，但维护端、存量载荷和计算语义保留。`damageBasis: anomalyProficiency` 的直伤不随攻击力变化。
 - 六种 `*CritDmg` 属性暴击伤害只增加同属性直伤和贯穿伤害的暴击伤害；六种 `*DefIgnore` 只增加同属性事件的无视防御。两组类型覆盖标量、编译、稠密优化器和白盒，不影响其他属性或异常专用暴击乘区。
 

@@ -41,7 +41,7 @@
 
 ## 仅作为队友的角色
 
-`data/combat_buffs.json` 的 `teammates` 还收录了若干不在 `agents.json` 中的角色（洛克茜、橘福福、耀嘉音等）。其中有专属验收边界的只有橘福福和洛克茜，见 [teammates.md](teammates.md)；其余以数据和维护页为准。
+`data/combat_buffs.json` 的 `teammates` 还收录了若干不在 `agents.json` 中的角色（卡芙卡、知更鸟、洛克茜、橘福福、耀嘉音等）。其中有专属验收边界的是橘福福、洛克茜、知更鸟、卡芙卡，见 [teammates.md](teammates.md)；其余以数据和维护页为准。
 
 ## 维护约定
 

@@ -365,4 +365,172 @@ approx(total(run("pyrois", direct, [CLARET.additional])) / total(run("pyrois", d
     }
 }
 
+// ---- Kafka 3.4 Teammate Buffs: Finale Sonata (floor/always), Forgiveness Not Mercy (+3s shock), Cinema 1 (+25% disorder).
+{
+    const KAFKA = {
+        core: "kafka.core.finale_sonata",
+        additional: "kafka.additional.forgiveness_not_mercy",
+        c1: "kafka.cinema_1.disorder_damage",
+    }
+    const kafkaIds = Object.values(KAFKA)
+    assert.equal(catalog.agentsMap.has("kafka"), false, "Kafka is a teammate-only entry")
+    const kafkaGroup = catalog.teammateCombatBuffGroups.find(item => item.id === "kafka")
+    assert.ok(kafkaGroup, "Kafka teammate group must exist")
+    assert.equal(kafkaGroup.attribute, "electric")
+    assert.equal(kafkaGroup.specialty, "anomaly")
+    assert.deepEqual(kafkaGroup.buffs.map(buff => buff.id), kafkaIds)
+    for (const buff of kafkaGroup.buffs) {
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: kafkaGroup, buff }, {
+            ...catalog, teammates: catalog.teammateCombatBuffGroups, currentBuffId: buff.id,
+        }), { ok: true, errors: [] }, buff.id)
+        assert.ok(buff.effects.every(effect => effect.coverage?.default === 1), `${buff.id} defaults to full coverage`)
+    }
+    const kafkaC1 = catalog.combatBuffsMap.get(KAFKA.c1)
+    assert.match(kafkaC1.source.zhCN, /^影画一：/)
+    assert.match(KAFKA.c1, /\.cinema_1\./)
+
+    const burnDisorder = stunned => ({
+        id: `kafka-burn-disorder-${stunned ? "stunned" : "unstunned"}`,
+        kind: "anomaly",
+        settlementType: "disorder",
+        anomalyEffect: "burn",
+        elapsedSeconds: 0,
+        count: 1,
+        stunned,
+        critMode: "expected",
+    })
+    const shockDisorder = {
+        id: "kafka-shock-disorder",
+        kind: "anomaly",
+        settlementType: "disorder",
+        anomalyEffect: "shock",
+        elapsedSeconds: 0,
+        count: 1,
+        stunned: false,
+        critMode: "expected",
+    }
+    const shockTurbulence = {
+        id: "kafka-shock-turbulence",
+        kind: "anomaly",
+        settlementType: "turbulence",
+        anomalyEffect: "shock",
+        elapsedSeconds: 0,
+        count: 1,
+        stunned: false,
+        critMode: "expected",
+    }
+    const burnAttribute = {
+        id: "kafka-burn-attribute",
+        kind: "anomaly",
+        settlementType: "attribute",
+        anomalyEffect: "burn",
+        anomalyVariant: "normal",
+        count: 1,
+        stunned: false,
+        critMode: "expected",
+        damageElement: "fire",
+    }
+
+    // Core passive: unstunned disorder +35% special stun multiplier; stunned at 150% unchanged; stunned at 120% floored to 135%.
+    const baseUnstunned = run("burnice_white", [burnDisorder(false)], [])
+    const coreUnstunned = run("burnice_white", [burnDisorder(false)], [KAFKA.core])
+    approx(total(coreUnstunned) / total(baseUnstunned), 1.35, "Kafka core unstunned disorder ratio")
+
+    const baseStunned150 = run("burnice_white", [burnDisorder(true)], [])
+    const coreStunned150 = run("burnice_white", [burnDisorder(true)], [KAFKA.core])
+    approx(total(coreStunned150) / total(baseStunned150), 1, "Kafka core stunned 150% disorder ratio")
+
+    const baseReq120 = input("burnice_white", [burnDisorder(true)], [])
+    baseReq120.damage.target.stunMultiplierPercent = 120
+    const coreReq120 = input("burnice_white", [burnDisorder(true)], [KAFKA.core])
+    coreReq120.damage.target.stunMultiplierPercent = 120
+    approx(
+        total(calculateInCombatPanel(catalog, coreReq120)) / total(calculateInCombatPanel(catalog, baseReq120)),
+        1.35 / 1.2,
+        "Kafka core stunned 120% disorder floored to 135%",
+    )
+
+    // Direct and attribute burn events are unaffected by all Kafka buffs.
+    approx(total(run("burnice_white", direct, kafkaIds)) / total(run("burnice_white", direct, [])), 1, "All Kafka buffs ignore direct damage")
+    approx(total(run("burnice_white", [burnAttribute], kafkaIds)) / total(run("burnice_white", [burnAttribute], [])), 1, "All Kafka buffs ignore attribute burn")
+
+    // Cinema 1: disorder +25%, direct unchanged.
+    approx(total(run("burnice_white", [burnDisorder(false)], [KAFKA.c1])) / total(baseUnstunned), 1.25, "Kafka C1 disorder ratio")
+    approx(total(run("burnice_white", direct, [KAFKA.c1])) / total(run("burnice_white", direct, [])), 1, "Kafka C1 ignores direct damage")
+
+    // Additional ability: shock disorder duration 10s -> 13s (fixed 4.5 + T * 1.25); burn disorder unchanged.
+    const shockBase = run("burnice_white", [shockDisorder], [])
+    const shockBuffed = run("burnice_white", [shockDisorder], [KAFKA.additional])
+    approx(
+        total(shockBuffed) / total(shockBase),
+        (4.5 + 13 * 1.25) / (4.5 + 10 * 1.25),
+        "Kafka additional shock disorder +3s duration ratio",
+    )
+    approx(
+        total(run("burnice_white", [burnDisorder(false)], [KAFKA.additional])) / total(baseUnstunned),
+        1,
+        "Kafka additional ignores burn disorder",
+    )
+
+    // Additional ability: shock turbulence duration 10s -> 13s.
+    // Parameters from data/anomaly_effects.json (id: "shock", settlementType: "turbulence"):
+    // fixedMultiplier = 6.5, tickMultiplier = 1.25, tickIntervalSeconds = 1, defaultDurationSeconds = 10.
+    const shockTurbulenceBase = run("burnice_white", [shockTurbulence], [])
+    const shockTurbulenceBuffed = run("burnice_white", [shockTurbulence], [KAFKA.additional])
+    approx(
+        total(shockTurbulenceBuffed) / total(shockTurbulenceBase),
+        (6.5 + 13 * 1.25) / (6.5 + 10 * 1.25),
+        "Kafka additional shock turbulence +3s duration ratio",
+    )
+    approx(
+        total(run("burnice_white", [shockTurbulence], [KAFKA.core])) / total(shockTurbulenceBase),
+        1,
+        "Kafka core ignores shock turbulence",
+    )
+    approx(
+        total(run("burnice_white", [shockTurbulence], [KAFKA.c1])) / total(shockTurbulenceBase),
+        1,
+        "Kafka C1 ignores shock turbulence",
+    )
+
+    // Compiled map, legacy, dense, and fixed scalar/objective/combined parity with all Kafka buffs enabled.
+    const statIds = ["atkFlat", "atkPct", "anomalyProficiency", "anomalyMastery", "penRatio", "penFlat"]
+    const setIds = ["chaos_jazz"]
+    const setIndexById = new Map(setIds.map((id, index) => [id, index]))
+    const emptyStatValues = new Float64Array(statIds.length)
+    const emptySelectedValues = new Float64Array(statIds.length)
+    const emptySuffixValues = new Float64Array(statIds.length)
+    const emptySetCountValues = new Int16Array(setIds.length)
+    for (const [label, req] of [
+        ["burn disorder unstunned", input("burnice_white", [burnDisorder(false)], kafkaIds)],
+        ["burn disorder stunned 150%", input("burnice_white", [burnDisorder(true)], kafkaIds)],
+        ["burn disorder stunned 120%", (() => {
+            const r = input("burnice_white", [burnDisorder(true)], kafkaIds)
+            r.damage.target.stunMultiplierPercent = 120
+            return r
+        })()],
+        ["shock disorder unstunned", input("burnice_white", [shockDisorder], kafkaIds)],
+    ]) {
+        const expected = calculateInCombatPanel(catalog, req).damage.totalFinalDamage
+        const calc = createInCombatPanelCalculator(catalog, req)
+        const emptyStats = new Map()
+        const emptySets = new Map()
+        approx(calc.scoreOnlyFromSummary(emptyStats, emptySets).finalDamage, expected, `Kafka compiled map parity (${label})`)
+        approx(calc.scoreOnlyFromSummaryLegacy(emptyStats, emptySets).finalDamage, expected, `Kafka compiled legacy parity (${label})`)
+        const denseTarget = calc.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+        assert.ok(denseTarget, `Kafka should compile dense panel score target (${label})`)
+        const denseSummary = denseTarget.scoreDense(emptyStatValues, emptySetCountValues)
+        approx(denseSummary.finalDamage, expected, `Kafka dense parity (${label})`)
+        const fixedTarget = denseTarget.compileForSetCounts(emptySetCountValues)
+        approx(fixedTarget.scoreScalar(emptyStatValues).finalDamage, denseSummary.finalDamage, `Kafka fixed scalar parity (${label})`)
+        assert.equal(typeof fixedTarget.scoreObjectiveScalar, "function", `Kafka should compile objective scalar target (${label})`)
+        approx(fixedTarget.scoreObjectiveScalar(emptyStatValues).finalDamage, denseSummary.finalDamage, `Kafka fixed objective parity (${label})`)
+        approx(
+            fixedTarget.scoreCombinedScalar(emptySelectedValues, null, emptySuffixValues, null).finalDamage,
+            denseSummary.finalDamage,
+            `Kafka fixed combined parity (${label})`,
+        )
+    }
+}
+
 console.log("teammate team effect tests passed")

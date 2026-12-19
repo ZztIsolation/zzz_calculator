@@ -79,6 +79,7 @@ export const AGENT_SEARCH_ALIASES: Record<string, string> = {
   pan_yinhu: "panyinhu pyh 潘引壶",
   norma_hollowell: "nuomu nm 诺姆",
   robin: "zhigengniao zgn 知更鸟",
+  kafka: "kafuka kfk kafka 卡芙卡",
 }
 
 export function canonicalFilterAttribute(rawAttribute: unknown): string {

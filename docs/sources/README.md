@@ -6,7 +6,7 @@
 
 ## 读取规则
 
-- **不要整体读取**：11 个文件共约 1.4 MB，单个最大约 250 KB，整目录读完会占满上下文。
+- **不要整体读取**：49 个文件共约 5.7 MB，单个最大约 380 KB，整目录读完会占满上下文。
 - 改动涉及某个角色时，先读[对应角色文档](../characters/README.md)的“资料来源”，需要核对具体数值再用 `grep` 或 `node -e` 取字段，例如 `node -e "const j=require('./docs/sources/<文件>');console.log(j.<字段>)"`。
 - 不要为了“补全”而手工编辑快照；来源更新时新增一份带新版本号的文件，旧文件在对应角色文档不再引用后删除。
 - 抓取脚本和中间产物放在被忽略的 `tmp/`，不提交。
@@ -53,6 +53,8 @@
 | `sunbringer-nanoka-3.4.json` | 挽昼 | Nanoka 角色 1601 | `3.4`（正式服） | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
 | `dragonfire-mirage-nanoka-3.4.json` | 蜃炎梦火 | Nanoka 音擎 14160 | `3.4`（正式服） | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
 | `juhufu-nanoka-3.4.json` | 橘福福 | Nanoka 角色 1391 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `kafka-nanoka-3.4.json` | 卡芙卡 | Nanoka 角色 1651 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `kafka-official-1796535871.json` | 卡芙卡 | 官方百科词条 2296 | 修订 `1796535871` | 2026-12-19 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-nanoka-3.4.json` | 知更鸟 | Nanoka 角色 1661 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-1796356867.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796356867` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-weapon-1796178526.json` | 星韵流彩（知更鸟专武） | 官方百科词条 2333 | 修订 `1796178526` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |

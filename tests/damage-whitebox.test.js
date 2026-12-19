@@ -4963,4 +4963,182 @@ assert.equal(dupDmgGroup.items.some(item => item.category === "panel"), false)
     assert.equal(segFinalRow?.value, null)
 }
 
+// stunDmgMultiplierBonusFloorAlways: unstunned additive, stunned floor, cap-after-floor, max merge, coverage, F=0 unchanged.
+{
+    const floorCatalog = cloneCatalog(catalog)
+    floorCatalog.combatBuffs.push(
+        {
+            id: "test.damage.stun_floor_35",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{
+                id: "stun_floor_35",
+                type: "fixed",
+                target: { kind: "anomaly", settlementType: "disorder" },
+                stat: "stunDmgMultiplierBonusFloorAlways",
+                value: 35,
+                mode: "flat",
+            }],
+        },
+        {
+            id: "test.damage.stun_floor_20",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{
+                id: "stun_floor_20",
+                type: "fixed",
+                target: { kind: "anomaly", settlementType: "disorder" },
+                stat: "stunDmgMultiplierBonusFloorAlways",
+                value: 20,
+                mode: "flat",
+            }],
+        },
+        {
+            id: "test.damage.stun_floor_35_half_cov",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{
+                id: "stun_floor_35_half_cov",
+                type: "fixed",
+                target: { kind: "anomaly", settlementType: "disorder" },
+                stat: "stunDmgMultiplierBonusFloorAlways",
+                value: 35,
+                mode: "flat",
+                coverage: { default: 0.5, min: 0, max: 1, step: 0.1 },
+            }],
+        },
+        {
+            id: "test.damage.stun_floor_bonus_10",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{ id: "b10", type: "fixed", stat: "stunDmgMultiplierBonus", value: 10, mode: "flat" }],
+        },
+        {
+            id: "test.damage.stun_floor_bonus_20",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{ id: "b20", type: "fixed", stat: "stunDmgMultiplierBonus", value: 20, mode: "flat" }],
+        },
+        {
+            id: "test.damage.stun_floor_always_20",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{ id: "a20", type: "fixed", stat: "stunDmgMultiplierBonusAlways", value: 20, mode: "flat" }],
+        },
+        {
+            id: "test.damage.stun_floor_always_35",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{ id: "a35", type: "fixed", stat: "stunDmgMultiplierBonusAlways", value: 35, mode: "flat" }],
+        },
+        {
+            id: "test.damage.stun_floor_cap_20",
+            sourceType: "manual",
+            scope: "inCombat",
+            effects: [{ id: "k20", type: "fixed", stat: "stunDmgMultiplierBonusCapAlways", value: 20, mode: "flat" }],
+        },
+    )
+
+    function runDisorderFloor({ activeBuffIds = [], stunned = false, stunMultiplierPercent = 150, event = null } = {}) {
+        const selectedEvent = event ?? {
+            id: "floor-disorder",
+            kind: "anomaly",
+            settlementType: "disorder",
+            anomalyEffect: "burn",
+            elapsedSeconds: 0,
+            count: 1,
+            stunned,
+            critMode: "expected",
+        }
+        return calculateInCombatPanel(floorCatalog, minimalInput({
+            combatBuffs: { activeBuffIds },
+            damage: {
+                agentLevel: 60,
+                includeWhiteBox: true,
+                selectedEventId: selectedEvent.id,
+                events: [selectedEvent],
+                target: zeroResistanceTarget({ stunMultiplierPercent }),
+            },
+        }))
+    }
+
+    const cases = [
+        { name: "unstunned F=0.35 A=0", activeBuffIds: ["test.damage.stun_floor_35"], stunned: false, stunMultiplierPercent: 150, expected: 1.35 },
+        { name: "unstunned F=0.35 A=0.35", activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_always_35"], stunned: false, stunMultiplierPercent: 150, expected: 1.7 },
+        { name: "stunned C=1.5 F=0.35", activeBuffIds: ["test.damage.stun_floor_35"], stunned: true, stunMultiplierPercent: 150, expected: 1.5 },
+        { name: "stunned C=1.2 F=0.35", activeBuffIds: ["test.damage.stun_floor_35"], stunned: true, stunMultiplierPercent: 120, expected: 1.35 },
+        { name: "stunned C=1.2 B=0.1 F=0.35", activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_bonus_10"], stunned: true, stunMultiplierPercent: 120, expected: 1.35 },
+        { name: "stunned C=1.2 B=0.2 F=0.35", activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_bonus_20"], stunned: true, stunMultiplierPercent: 120, expected: 1.4 },
+        { name: "stunned C=1.0 A=0.2 F=0.35", activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_always_20"], stunned: true, stunMultiplierPercent: 100, expected: 1.35 },
+        { name: "cap K=0.2 overrides floor F=0.35", activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_cap_20"], stunned: true, stunMultiplierPercent: 100, expected: 1.2 },
+        { name: "two floor sources take max", activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_20"], stunned: false, stunMultiplierPercent: 150, expected: 1.35 },
+        { name: "half coverage unstunned", activeBuffIds: ["test.damage.stun_floor_35_half_cov"], stunned: false, stunMultiplierPercent: 150, expected: 1.175 },
+        { name: "F=0 stunned C=0.8 unchanged", activeBuffIds: [], stunned: true, stunMultiplierPercent: 80, expected: 0.8 },
+    ]
+    for (const tc of cases) {
+        const res = runDisorderFloor(tc)
+        approx(res.damage.multipliers.stun, tc.expected, tc.name)
+    }
+
+    const unstunnedRes = runDisorderFloor({ activeBuffIds: ["test.damage.stun_floor_35"], stunned: false, stunMultiplierPercent: 150 })
+    approx(unstunnedRes.damage.targetBreakdown.stunDmgMultiplierBonusFloorAlways, 0.35, "targetBreakdown stores floor value")
+    assert.match(
+        unstunnedRes.damage.whiteBoxRows.find(row => row.label === "失衡乘区")?.formula ?? "",
+        /\+ 紊乱特殊失衡易伤加成 35%/,
+        "Unstunned formula should describe additive disorder stun bonus",
+    )
+    const stunRow = unstunnedRes.damage.events[0].whiteBoxRows.find(row => row.key === "target.stun")
+    const floorGroup = stunRow?.sourceGroups?.find(group => group.key === "stunFloor")
+    assert.ok(floorGroup, "Whitebox stun row should group floor bonus under stunFloor")
+    assert.equal(floorGroup.label, "紊乱特殊失衡易伤（未失衡加算/失衡保底）（取最高）")
+    assert.equal(floorGroup.totalValue, null, "stunFloor group should not show a summed total")
+    assert.equal(floorGroup.totalDisplayValue, "")
+    approx(floorGroup.items[0]?.value, 0.35, "stunFloor group item value")
+
+    const dualFloorRes = runDisorderFloor({
+        activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_20"],
+        stunned: false,
+        stunMultiplierPercent: 150,
+    })
+    const dualStunRow = dualFloorRes.damage.events[0].whiteBoxRows.find(row => row.key === "target.stun")
+    const dualFloorGroup = dualStunRow?.sourceGroups?.find(group => group.key === "stunFloor")
+    assert.ok(dualFloorGroup, "Dual floor sources should still group under stunFloor")
+    assert.equal(dualFloorGroup.label, "紊乱特殊失衡易伤（未失衡加算/失衡保底）（取最高）")
+    assert.equal(dualFloorGroup.items.length, 1, "stunFloor group should only display the effective highest source")
+    approx(dualFloorGroup.items[0]?.value, 0.35, "Dual floor sources should keep 35% in whitebox")
+
+    const stunnedRes = runDisorderFloor({ activeBuffIds: ["test.damage.stun_floor_35"], stunned: true, stunMultiplierPercent: 120 })
+    assert.match(
+        stunnedRes.damage.whiteBoxRows.find(row => row.label === "失衡乘区")?.formula ?? "",
+        /紊乱特殊失衡易伤保底 135%（取较大值）/,
+        "Stunned formula should describe disorder stun floor",
+    )
+
+    const cappedRes = runDisorderFloor({ activeBuffIds: ["test.damage.stun_floor_35", "test.damage.stun_floor_cap_20"], stunned: true, stunMultiplierPercent: 100 })
+    assert.match(
+        cappedRes.damage.whiteBoxRows.find(row => row.label === "失衡乘区")?.formula ?? "",
+        /先按紊乱特殊失衡易伤保底 135%（取较大值），再受帷幕易伤加成上限 20% 封顶/,
+        "Capped formula should state floor before cap",
+    )
+
+    const excludedDirect = runDisorderFloor({
+        activeBuffIds: ["test.damage.stun_floor_35"],
+        event: { ...directStunEvent, stunned: false },
+    })
+    approx(excludedDirect.damage.multipliers.stun, 1, "Disorder floor must not affect direct damage")
+    const excludedAttribute = runDisorderFloor({
+        activeBuffIds: ["test.damage.stun_floor_35"],
+        event: {
+            id: "floor-burn-attr",
+            kind: "anomaly",
+            settlementType: "attribute",
+            anomalyEffect: "burn",
+            count: 1,
+            stunned: false,
+            critMode: "expected",
+        },
+    })
+    approx(excludedAttribute.damage.multipliers.stun, 1, "Disorder floor must not affect attribute anomaly damage")
+}
+
 console.log("damage whitebox tests passed")

@@ -6389,6 +6389,144 @@
         "acquiredAt": "2026-12-17",
         "modelingAssumptions": "影画1[战栗]对敌方施加10%火抗降低，队伍中其他火属性攻击角色亦可受益；影画1后半段10%贯穿增伤仅限般岳自身指定招式，不进入队友条目。"
       }
+    },
+    {
+      "id": "kafka",
+      "name": {
+        "zhCN": "卡芙卡"
+      },
+      "attribute": "electric",
+      "specialty": "anomaly",
+      "images": {
+        "icon": "/assets/agents/kafka.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/10/24/7519560/db80d916a11b530aeaff76646a1e38ec_8367852698325223127.png"
+      },
+      "buffs": [
+        {
+          "id": "kafka.core.finale_sonata",
+          "source": {
+            "zhCN": "核心被动：终焉奏鸣（F级）"
+          },
+          "description": {
+            "zhCN": "全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算35%的特殊失衡易伤倍率加成；若目标已处于失衡状态且此时失衡易伤倍率不高于135%，此次[紊乱]伤害的失衡易伤倍率视为135%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "kafka_core_disorder_stun_vulnerability",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "stunDmgMultiplierBonusFloorAlways",
+              "mode": "flat",
+              "value": 35,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "kafka.additional.forgiveness_not_mercy",
+          "source": {
+            "zhCN": "额外能力：宽恕无关慈悲"
+          },
+          "description": {
+            "zhCN": "队伍中存在[支援]角色或其他[异常]角色时触发：卡芙卡对敌人施加[感电]效果时，该效果的持续时间提升3秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "kafka_additional_shock_duration_disorder",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "被结算的[感电]由卡芙卡施加",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "kafka_additional_shock_duration_turbulence",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "turbulence",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "被结算的[感电]由卡芙卡施加",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "kafka.cinema_1.disorder_damage",
+          "source": {
+            "zhCN": "影画一：绮梦华服的狂想"
+          },
+          "description": {
+            "zhCN": "全队角色造成的[紊乱]伤害提升25%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "kafka_cinema_1_disorder_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "value": 25,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryPageId": "2296",
+        "officialEntryVersion": "1796535871",
+        "sourceVersion": "3.4",
+        "sourceId": 1651,
+        "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json",
+        "acquiredAt": "2026-12-19",
+        "modelingAssumptions": "核心按 F 级 35%/135% 建模（官方百科把这段标为“E级数据”，与 Nanoka 第 7 档=F 不一致，数值两源相同）；使用 stunDmgMultiplierBonusFloorAlways，未失衡加算、失衡保底 135%、与其他 Always 加成相加。额外能力触发条件由选中 Buff 表示已满足，[感电]+3 秒只作用于以[感电]为前置异常的紊乱和乱流，并假设被结算的[感电]由卡芙卡施加（若主控自己施加[感电]会高估，可手动取消勾选）。卡芙卡自身的[掣电]、[极性紊乱]、异常精通/掌控提升、影画一的抗性无视与回能、影画二/四/六、专武「蛛蜕遗歌」（仅装备者生效）均不进入队友条目。"
+      }
     }
   ],
   "fieldBuffs": [

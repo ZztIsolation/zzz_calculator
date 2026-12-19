@@ -367,7 +367,7 @@ const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 // Kept in the accepted data vocabulary for old saved effects, but this legacy
 // modifier is intentionally ignored by every calculation path.
 const IGNORED_DAMAGE_MODIFIER_KINDS = new Set(["enemyDamageTakenBonus"])
-const DAMAGE_MODIFIER_KINDS = ["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, "lacerationDmg", "critRate", "skillMultiplierBonus", "skillMultiplierScaleBonus", ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS]
+const DAMAGE_MODIFIER_KINDS = ["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "stunDmgMultiplierBonusFloorAlways", "directDamageBonus", "sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, "lacerationDmg", "critRate", "skillMultiplierBonus", "skillMultiplierScaleBonus", ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS]
 const EVENT_MODIFIER_STAT_KEYS = new Set([
     "imbuementDmgBonus",
     "finalDmgBonus",
@@ -387,6 +387,7 @@ const EVENT_MODIFIER_STAT_KEYS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "sheerDmgBonus",
     "physicalSheerDmg",
     "fireSheerDmg",
@@ -438,6 +439,7 @@ const SKILL_TARGET_STAT_KEYS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "sheerDmgBonus",
     "physicalSheerDmg",
     "fireSheerDmg",
@@ -554,6 +556,7 @@ const STORED_PERCENT_STATS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
     "enemyDefReduction",
@@ -4653,16 +4656,27 @@ function targetActiveStunMultiplier(target = {}, stunned = true, eventTotals = {
     const stunDmgMultiplierBonus = Number(eventTotals.stunDmgMultiplierBonus ?? 0)
     const alwaysStunDmgMultiplierBonus = Number(eventTotals.stunDmgMultiplierBonusAlways ?? 0)
     const alwaysStunDmgMultiplierBonusCap = Number(eventTotals.stunDmgMultiplierBonusCapAlways ?? 0)
+    const alwaysStunDmgMultiplierBonusFloor = Number(eventTotals.stunDmgMultiplierBonusFloorAlways ?? 0)
     if (alwaysStunDmgMultiplierBonusCap > 0) {
         const capturedStunMultiplier = Math.max(
             0,
             targetConfiguredStunMultiplier(target) + stunDmgMultiplierBonus + alwaysStunDmgMultiplierBonus,
         )
-        return Math.min(capturedStunMultiplier, 1 + alwaysStunDmgMultiplierBonusCap)
+        const flooredStunMultiplier = alwaysStunDmgMultiplierBonusFloor > 0
+            ? Math.max(capturedStunMultiplier, 1 + alwaysStunDmgMultiplierBonusFloor)
+            : capturedStunMultiplier
+        return Math.min(flooredStunMultiplier, 1 + alwaysStunDmgMultiplierBonusCap)
     }
-    return normalizeEventStunned(stunned)
-        ? Math.max(0, targetConfiguredStunMultiplier(target) + stunDmgMultiplierBonus + alwaysStunDmgMultiplierBonus)
-        : Math.max(0, 1 + alwaysStunDmgMultiplierBonus)
+    if (normalizeEventStunned(stunned)) {
+        const activeMultiplier = Math.max(
+            0,
+            targetConfiguredStunMultiplier(target) + stunDmgMultiplierBonus + alwaysStunDmgMultiplierBonus,
+        )
+        return alwaysStunDmgMultiplierBonusFloor > 0
+            ? Math.max(activeMultiplier, 1 + alwaysStunDmgMultiplierBonusFloor)
+            : activeMultiplier
+    }
+    return Math.max(0, 1 + alwaysStunDmgMultiplierBonus + alwaysStunDmgMultiplierBonusFloor)
 }
 
 function targetBreakdownForElement(panel, bonusTotals, target, damageElement, eventTotals = {}, stunned = true) {
@@ -4699,6 +4713,7 @@ function targetBreakdownForElement(panel, bonusTotals, target, damageElement, ev
     const stunDmgMultiplierBonus = Number(eventTotals.stunDmgMultiplierBonus ?? 0)
     const stunDmgMultiplierBonusAlways = Number(eventTotals.stunDmgMultiplierBonusAlways ?? 0)
     const stunDmgMultiplierBonusCapAlways = Number(eventTotals.stunDmgMultiplierBonusCapAlways ?? 0)
+    const stunDmgMultiplierBonusFloorAlways = Number(eventTotals.stunDmgMultiplierBonusFloorAlways ?? 0)
     const stunMultiplier = targetConfiguredStunMultiplier(target)
     const capturedStunMultiplier = Math.max(0, stunMultiplier + stunDmgMultiplierBonus + stunDmgMultiplierBonusAlways)
     const normalizedStunned = normalizeEventStunned(stunned)
@@ -4732,6 +4747,7 @@ function targetBreakdownForElement(panel, bonusTotals, target, damageElement, ev
         stunDmgMultiplierBonus,
         stunDmgMultiplierBonusAlways,
         stunDmgMultiplierBonusCapAlways,
+        stunDmgMultiplierBonusFloorAlways,
         capturedStunMultiplier,
         activeStunMultiplier,
     }
@@ -4962,9 +4978,14 @@ function matchingDamageModifiers(bonusTotals, event, kind) {
         })
 }
 
-// Imbuement is one status with alternative strengths, after coverage is applied.
+const MAX_COMBINED_DAMAGE_MODIFIER_KINDS = new Set([
+    "imbuementDmgBonus",
+    "stunDmgMultiplierBonusFloorAlways",
+])
+
+// Imbuement and disorder stun-vulnerability floor take the strongest active value after coverage is applied.
 function combineDamageModifierValue(kind, total, value) {
-    return kind === "imbuementDmgBonus" ? Math.max(total, value) : total + value
+    return MAX_COMBINED_DAMAGE_MODIFIER_KINDS.has(kind) ? Math.max(total, value) : total + value
 }
 
 function sumDamageModifiers(bonusTotals, event, kind) {
@@ -5055,6 +5076,7 @@ function eventTargetTotalsForElement(bonusTotals, event) {
         stunDmgMultiplierBonus: sumDamageModifiers(bonusTotals, event, "stunDmgMultiplierBonus"),
         stunDmgMultiplierBonusAlways: sumDamageModifiers(bonusTotals, event, "stunDmgMultiplierBonusAlways"),
         stunDmgMultiplierBonusCapAlways: sumDamageModifiers(bonusTotals, event, "stunDmgMultiplierBonusCapAlways"),
+        stunDmgMultiplierBonusFloorAlways: sumDamageModifiers(bonusTotals, event, "stunDmgMultiplierBonusFloorAlways"),
         sheerDmgBonus: sumDamageModifiers(bonusTotals, event, "sheerDmgBonus"),
         ...(elementSheerDmgKey ? { [elementSheerDmgKey]: sumDamageModifiers(bonusTotals, event, elementSheerDmgKey) } : {}),
         sharpDmgBonus: sumDamageModifiers(bonusTotals, event, "sharpDmgBonus"),
@@ -6616,7 +6638,9 @@ function addEventTotals(...totals) {
     const result = Object.create(null)
     for (const source of totals) {
         for (const [key, value] of Object.entries(source ?? {})) {
-            result[key] = Number(result[key] ?? 0) + Number(value ?? 0)
+            const current = Number(result[key] ?? 0)
+            const next = Number(value ?? 0)
+            result[key] = key === "stunDmgMultiplierBonusFloorAlways" ? Math.max(current, next) : current + next
         }
     }
     return result
@@ -7910,6 +7934,7 @@ function compiledTargetDamageMultiplier(panel, bonusTotals, target, compiledEven
             stunDmgMultiplierBonus: compiledModifierSum(sums, "stunDmgMultiplierBonus"),
             stunDmgMultiplierBonusAlways: compiledModifierSum(sums, "stunDmgMultiplierBonusAlways"),
             stunDmgMultiplierBonusCapAlways: compiledModifierSum(sums, "stunDmgMultiplierBonusCapAlways"),
+            stunDmgMultiplierBonusFloorAlways: compiledModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
         })
 }
 
@@ -8057,6 +8082,7 @@ function calculateCompiledDamageScoreValue({ agent, panel, outOfCombatPanel = pa
                     stunDmgMultiplierBonus: compiledModifierSum(sums, "stunDmgMultiplierBonus"),
                     stunDmgMultiplierBonusAlways: compiledModifierSum(sums, "stunDmgMultiplierBonusAlways"),
                     stunDmgMultiplierBonusCapAlways: compiledModifierSum(sums, "stunDmgMultiplierBonusCapAlways"),
+                    stunDmgMultiplierBonusFloorAlways: compiledModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
                 })
                 * compiledEvent.damageScale
                 * compiledEvent.count
@@ -8174,6 +8200,7 @@ function denseTargetDamageMultiplier(panelValues, combatValues, target, compiled
             stunDmgMultiplierBonus: denseModifierSum(sums, "stunDmgMultiplierBonus"),
             stunDmgMultiplierBonusAlways: denseModifierSum(sums, "stunDmgMultiplierBonusAlways"),
             stunDmgMultiplierBonusCapAlways: denseModifierSum(sums, "stunDmgMultiplierBonusCapAlways"),
+            stunDmgMultiplierBonusFloorAlways: denseModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
         })
 }
 
@@ -8247,6 +8274,7 @@ function denseSharpEventTotals(sums, damageElement) {
         "stunDmgMultiplierBonus",
         "stunDmgMultiplierBonusAlways",
         "stunDmgMultiplierBonusCapAlways",
+        "stunDmgMultiplierBonusFloorAlways",
     ].filter(Boolean)
     const totals = Object.fromEntries(keys.map(key => [key, denseModifierSum(sums, key)]))
     totals.enemyDefReduction += denseModifierSum(sums, DEF_IGNORE_KEY_BY_ELEMENT[damageElement])
@@ -8432,6 +8460,7 @@ function calculateCompiledDamageScoreValueDense({
                     stunDmgMultiplierBonus: denseModifierSum(modifierSums, "stunDmgMultiplierBonus"),
                     stunDmgMultiplierBonusAlways: denseModifierSum(modifierSums, "stunDmgMultiplierBonusAlways"),
                     stunDmgMultiplierBonusCapAlways: denseModifierSum(modifierSums, "stunDmgMultiplierBonusCapAlways"),
+                    stunDmgMultiplierBonusFloorAlways: denseModifierSum(modifierSums, "stunDmgMultiplierBonusFloorAlways"),
                 })
                 * compiledEvent.damageScale
                 * compiledEvent.count
@@ -10822,6 +10851,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         stunDmgMultiplierBonus: denseModifierSum(sums, "stunDmgMultiplierBonus"),
                         stunDmgMultiplierBonusAlways: denseModifierSum(sums, "stunDmgMultiplierBonusAlways"),
                         stunDmgMultiplierBonusCapAlways: denseModifierSum(sums, "stunDmgMultiplierBonusCapAlways"),
+                        stunDmgMultiplierBonusFloorAlways: denseModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
                     }),
                 }
             })
@@ -11292,6 +11322,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         stunDmgMultiplierBonus: denseModifierSum(sums, "stunDmgMultiplierBonus"),
                         stunDmgMultiplierBonusAlways: denseModifierSum(sums, "stunDmgMultiplierBonusAlways"),
                         stunDmgMultiplierBonusCapAlways: denseModifierSum(sums, "stunDmgMultiplierBonusCapAlways"),
+                        stunDmgMultiplierBonusFloorAlways: denseModifierSum(sums, "stunDmgMultiplierBonusFloorAlways"),
                     }),
                 }
             })

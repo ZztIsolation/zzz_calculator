@@ -79,6 +79,7 @@ export const DAMAGE_MODIFIER_KIND_LABELS = {
     stunDmgMultiplierBonus: "失衡易伤倍率加算",
     stunDmgMultiplierBonusAlways: "失衡易伤倍率加算（未失衡生效）",
     stunDmgMultiplierBonusCapAlways: "捕获的失衡易伤加成上限",
+    stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）",
     sheerDmgBonus: "贯穿增伤",
     physicalSheerDmg: "物理贯穿增伤",
     fireSheerDmg: "火贯穿增伤",
@@ -320,6 +321,7 @@ export const FALLBACK_LABELS = {
     stunDmgMultiplierBonus: "失衡易伤倍率加算",
     stunDmgMultiplierBonusAlways: "失衡易伤倍率加算（未失衡生效）",
     stunDmgMultiplierBonusCapAlways: "捕获的失衡易伤加成上限",
+    stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）",
     skillMultiplierBonus: "技能倍率加算",
     skillMultiplierScaleBonus: "直伤技能倍率乘算",
 }
@@ -427,6 +429,7 @@ export const PERCENT_KEYS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
 ])
@@ -501,6 +504,7 @@ export const STORED_PERCENT_STATS = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
 ])
@@ -584,6 +588,7 @@ export const STORED_STAT_LABELS = {
     stunDmgMultiplierBonus: "失衡易伤倍率加算%",
     stunDmgMultiplierBonusAlways: "失衡易伤倍率加算（未失衡生效）%",
     stunDmgMultiplierBonusCapAlways: "捕获的失衡易伤加成上限%",
+    stunDmgMultiplierBonusFloorAlways: "紊乱特殊失衡易伤（未失衡加算/失衡保底）%",
     skillMultiplierBonus: "技能倍率加算%",
     skillMultiplierScaleBonus: "直伤技能倍率乘算%",
 }

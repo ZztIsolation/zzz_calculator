@@ -33,3 +33,21 @@
 ## 洛克茜（`roxy`）
 
 验收见 `npm run test:roxy-teammate-buffs`。
+
+## 卡芙卡（`kafka`）
+
+- 资料来源：官方百科词条 `2296`（修订 `1796535871`，[kafka-official-1796535871.json](../sources/kafka-official-1796535871.json)）、Nanoka `3.4` 正式服 [kafka-nanoka-3.4.json](../sources/kafka-nanoka-3.4.json)（角色 `1651`）。专武「蛛蜕遗歌」（`zzz_wiki_14165`，游戏 ID `14165`）已收录于 `data/w_engines.json` 且仅对装备者生效（`teamBuff: null`），不改动；官方百科暂未上线该音擎词条。
+- 核心被动 `kafka.core.finale_sonata`（`核心被动：终焉奏鸣（F级）`）按 Nanoka 第 7 级（F 级：`35% / 135%`）建模，使用新字段 `stunDmgMultiplierBonusFloorAlways: 35`（异常目标 `settlementType: "disorder"`，不设 `requirement.eventStunned`）：
+  - 未失衡紊乱：额外加算 `+35%` 特殊失衡易伤倍率（与其他 `stunDmgMultiplierBonusAlways` 来源相加）。
+  - 已失衡紊乱：若此时失衡易伤倍率不高于 `135%`，按 `135%` 保底（多来源取最大值；若同时存在上限则先保底再封顶；默认 `150%` 目标失衡倍率下不变）。
+- 额外能力 `kafka.additional.forgiveness_not_mercy`（`额外能力：宽恕无关慈悲`）：触发条件（队内存在 `[支援]` 或其他 `[异常]` 角色）由选中该 Buff 表示已满足；按普罗米娅 `[霜寒]` 先例，两条 `anomalyDurationBonusSeconds: 3` 规则分别作用于以 `[感电]` 为前置异常的紊乱（`disorder`）与乱流（`turbulence`），并在 `condition` 标注“被结算的[感电]由卡芙卡施加”。
+- 影画一 `kafka.cinema_1.disorder_damage`（`影画一：绮梦华服的狂想`）：`disorderDamageBonus: 25`（目标 `anomaly` + `disorder`），不写 `defaultChecked`，由 `source` 文本与 ID 识别影画档位。
+- 不进入队友条目的自身效果：核心 `[掣电]` 与弹射、`+90` 异常精通、即兴宣奏、`[极性紊乱]`、`[普通攻击：失序回响]` 延长电异常上限至 13 秒、能量回复转异常掌控、影画一 `[掣电]` 无视 15% 全属性抗性与终结技回 10 能量、影画二/四/六（含四影连携触发的 `[掣电]`）及专武「蛛蜕遗歌」自身效果。
+- 验收入口：`npm run test:teammate-team-effects`（同时由 `test:formula`、`test:game-id-mapping`、`test:repository-integrity` 覆盖）。
+
+### 未建模与待核实
+
+1. **与扳机等“未失衡也生效”失衡易伤加成是否相加**：未失衡时卡芙卡 `+35%` 与扳机 `+35%` 当前按相加处理（`1.70`），待实测确认。
+2. **“此时失衡易伤倍率”口径**：已失衡判断是否包含其他失衡易伤加成，当前按包含处理（先加算再与 `135%` 取较大值），待实测确认。
+3. **额外能力 `+3` 秒归属与叠加**：紊乱结算的 `[感电]` 不一定是卡芙卡施加（主控自己挂 `[感电]` 时可能高估，可手动取消勾选）；与丽娜 `+3` 秒是否叠加（当前按相加 `T=16`），待实测确认。
+4. **等级标签差异**：官方百科将该段核心被动数据标为“E级数据”，与 Nanoka 第 7 档（F 级）不一致；两边数值相同（`35% / 135%`），当前按 F 级标注，待实机核对。

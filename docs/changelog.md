@@ -4,6 +4,17 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-19 — 新增卡芙卡（`kafka`）队友条目与紊乱特殊失衡易伤字段
+
+- 问题：3.4 角色卡芙卡（游戏 ID `1651`，S 级电属性异常）尚未作为队友收录进 `data/combat_buffs.json`；其核心被动「终焉奏鸣」同时包含未失衡额外加算 `35%` 特殊失衡易伤与已失衡时失衡易伤倍率不高于 `135%` 视为 `135%` 的保底逻辑，现有字段无法完整表达。
+- 变化：
+  - **计算核心字段与语义（[calculator-core.js](../core/calculator-core.js)、[damageWhiteBox.js](../core/damageWhiteBox.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[shared-combat.js](../core/shared-combat.js)、[maintenance-options.ts](../webapp/src/components/maintenance/maintenance-options.ts)）**：新增 `stunDmgMultiplierBonusFloorAlways`（紊乱特殊失衡易伤：未失衡加算、已失衡保底，多来源取最大值，与帷幕上限同时存在时先保底再封顶），统一经 `targetActiveStunMultiplier` 生效于普通计算、白盒、compiled、dense、固定套装与优化器评分；`F = 0` 时现有结果不变。仅允许用于异常目标的紊乱结算（维护校验报错、维护页下拉只在紊乱结算下提供），不参与异放来源继承，异放路径合并时同样取最大值；语义写入[建模说明](modeling.md#乘区归属)与[回归契约](regression-contract.md)；不开放给玩家自定义 Buff。
+  - **核心回归测试（[damage-whitebox.test.js](../tests/damage-whitebox.test.js)、[compiled-panel-score.test.js](../tests/compiled-panel-score.test.js)、[maintenance-validation.test.js](../tests/maintenance-validation.test.js)、[shared-combat.test.js](../tests/shared-combat.test.js)、[maintenance-model.test.ts](../webapp/src/components/maintenance/maintenance-model.test.ts)）**：新字段 11 组手算算例（未失衡加算、已失衡保底、与上限/Always 组合、多来源取最大、覆盖率、`F = 0`）、白盒公式与来源分组（多来源只显示生效的最高值）、未失衡与已失衡 120% 紊乱的 map/dense/fixed/objectiveScalar/combinedScalar 路径一致性、维护校验正反例（default / skill / 非紊乱异常目标报错）与选项白名单。
+  - **队友目录与配套（[data/combat_buffs.json](../data/combat_buffs.json)、[teammate-identities.js](../core/enka-import/teammate-identities.js)、[agentTaxonomy.ts](../webapp/src/utils/agentTaxonomy.ts)）**：在 `teammates` 末尾新增 `kafka`（核心被动 `kafka.core.finale_sonata`、额外能力 `kafka.additional.forgiveness_not_mercy` 感电紊乱/乱流 `+3` 秒、影画一 `kafka.cinema_1.disorder_damage` 紊乱 `+25%`）；登记 `1651 -> kafka` 队友 ID 映射与搜索别名；同步更新 [teammates.md](characters/teammates.md)、[角色索引](characters/README.md) 与 [来源快照索引](sources/README.md)。
+  - **队友回归测试（[formula.test.js](../tests/formula.test.js)、[game-id-mapping.test.js](../tests/game-id-mapping.test.js)、[teammate-team-effects.test.js](../tests/teammate-team-effects.test.js)）**：更新队友属性/特性表与计数（电 `7 → 8`、异常 `8 → 9`），补齐 `1651` 映射断言与卡芙卡测试：核心被动未失衡 ×1.35、失衡 150% ×1、失衡 120% ×1.125；额外能力感电紊乱与感电乱流 +3 秒（灼烧不受影响）；影画一紊乱 ×1.25；直伤与属性异常隔离；全开时普通计算与 map / legacy / dense / fixed / objectiveScalar / combinedScalar 评分路径一致。
+- 关键边界：卡芙卡仅作为队友录入，不加入 `agents.json` / `agent_skills.json`；专武「蛛蜕遗歌」（`zzz_wiki_14165`）无团队效果不改动；官方百科核心被动“E级数据”标注与 Nanoka 第 7 档（F 级）不一致（数值相同），以及与扳机加算、丽娜 `+3` 秒叠加和感电归属假设均记入[teammates.md](characters/teammates.md)“未建模与待核实”。
+- 验证：本地 Windows / Node 26 以 `NODE_OPTIONS=--no-experimental-webstorage npm test` 运行完整测试链，80 个脚本全部通过（含 `test:webapp` 104 个文件 / 1368 项）；不加该参数时 Node 26 的实验性全局 `localStorage` 会遮蔽 jsdom，导致 vitest 大面积失败，与本改动无关（CI 使用 Node 20）。`npm run build:webapp`（含缩略图 `--check` 与类型检查）、`node scripts/ci-test-groups.js --check` 通过。均为本地验证，不代表远端 CI 或生产验收。
+
 ## 2026-12-18 — 技能目录保存与发布校验
 
 - 完整技能表超过了生产验证副本的单文件 1 MiB 上限。维护页保存时将每条技能的等级数值排在同一行，保留原有字段、顺序和精度。
