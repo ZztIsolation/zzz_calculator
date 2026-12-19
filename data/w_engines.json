@@ -6264,7 +6264,8 @@
         "level60Stats": "source-checked",
         "effectText": "source-checked",
         "effectBuff": "source-checked"
-      }
+      },
+      "relatedAgentId": "orphie_magusa"
     },
     {
       "id": "zzz_wiki_1941",

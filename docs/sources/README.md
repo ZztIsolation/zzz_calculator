@@ -45,6 +45,9 @@
 | `nangongyu-official-1797609880.json` | 南宫羽 | 官方百科词条 1852 | 修订 `1797609880` | 2026-12-19 | 无（原始响应） | [nangongyu](../characters/nangongyu.md) |
 | `nekomata-nanoka-3.3.12+19520738.json` | 猫又 | Nanoka 角色 1021 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [nekomata](../characters/nekomata.md) |
 | `nekomata-official-1785926798.json` | 猫又 | 官方百科词条 378 | 修订 `1785926798` | 2026-12-13 | 无（原始响应） | [nekomata](../characters/nekomata.md) |
+| `orphie-nanoka-3.4.json` | 奥菲丝&「鬼火」 | Nanoka 角色 1301 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [orphie_magusa](../characters/orphie_magusa.md) |
+| `orphie-official-1793184340.json` | 奥菲丝&「鬼火」 | 官方百科词条 1501 | 修订 `1793184340` | 2026-12-19 | 无（原始响应） | [orphie_magusa](../characters/orphie_magusa.md) |
+| `orphie-official-weapon-1795614277.json` | 嚣枪喧焰（奥菲丝专武） | 官方百科词条 1586 | 修订 `1795614277` | 2026-12-19 | 无（原始响应） | [orphie_magusa](../characters/orphie_magusa.md) |
 | `promeia-official-1794576043.json` | 普罗米娅 | 官方百科词条 1926 | 修订 `1794576043` | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
 | `promeia-nanoka-3.4.json` | 普罗米娅 | Nanoka 角色 1541 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
 | `severian-nanoka-3.4.3+20291004.json` | 赛维里安·洛威尔 | Nanoka 角色 1631 | `3.4.3+20291004` | 2026-11-18 | 无 | [severian_lowell](../characters/severian_lowell.md) |

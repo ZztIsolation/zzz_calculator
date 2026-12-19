@@ -4143,6 +4143,42 @@
           "buffModifiers": []
         },
         {
+          "id": "orphie.additional_followup_def_ignore",
+          "source": {
+            "zhCN": "额外能力：熔炉所铸"
+          },
+          "description": {
+            "zhCN": "队伍中存在[击破]或[支援]角色时触发：拥有[准星聚焦]的代理人攻击造成的[追加攻击]伤害无视25%防御力。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "orphie_team_additional_followup_def_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 25,
+              "condition": "拥有[准星聚焦]的代理人发动[追加攻击]",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
           "id": "orphie.cinema_1_crosshair_focus_dmg",
           "source": {
             "zhCN": "影画一"

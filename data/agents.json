@@ -26825,6 +26825,1046 @@
         "unsupportedMechanics": "Enhanced Shotshell dynamic gain/spend state machine, C1 Quick Reload zero-ammo trigger timing, C2 interruption resistance and 10% damage taken reduction, C6 12-shell counter and -30 EX Special energy cost reduction, Riot Suppressor Mark VI automatic per-shot 8-charge depletion timeline (represented via explicit coverage), and Assist Follow-up unsplit early martial-arts sub-hit.",
         "acquiredAt": "2026-12-17"
       }
+    },
+    {
+      "id": "orphie_magusa",
+      "name": {
+        "zhCN": "奥菲丝&「鬼火」"
+      },
+      "rarity": "S",
+      "attribute": "fire",
+      "damageElement": "fire",
+      "specialty": "attack",
+      "attackTypes": [
+        "slash",
+        "pierce"
+      ],
+      "faction": {
+        "zhCN": "奥波勒斯小队"
+      },
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/orphie_magusa.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/09/10/439466880/c609e84014fb1fc270b7cd6d6c62d2ef_8915699429557942577.png"
+      },
+      "level60": {
+        "hpBase": 7788,
+        "atkBase": 854,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 93,
+        "anomalyProficiency": 90,
+        "anomalyMastery": 92,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "衔风驭火"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：衔风驭火"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "critRatePct": 12.5,
+              "followUpDmgPct": 42.5,
+              "crosshairBaseAtk": 130,
+              "crosshairCapAtk": 340
+            },
+            {
+              "level": 2,
+              "critRatePct": 14.6,
+              "followUpDmgPct": 49.6,
+              "crosshairBaseAtk": 155,
+              "crosshairCapAtk": 400
+            },
+            {
+              "level": 3,
+              "critRatePct": 16.7,
+              "followUpDmgPct": 56.7,
+              "crosshairBaseAtk": 180,
+              "crosshairCapAtk": 460
+            },
+            {
+              "level": 4,
+              "critRatePct": 18.8,
+              "followUpDmgPct": 63.7,
+              "crosshairBaseAtk": 205,
+              "crosshairCapAtk": 520
+            },
+            {
+              "level": 5,
+              "critRatePct": 20.8,
+              "followUpDmgPct": 70.8,
+              "crosshairBaseAtk": 230,
+              "crosshairCapAtk": 580
+            },
+            {
+              "level": 6,
+              "critRatePct": 22.9,
+              "followUpDmgPct": 77.9,
+              "crosshairBaseAtk": 255,
+              "crosshairCapAtk": 640
+            },
+            {
+              "level": 7,
+              "critRatePct": 25,
+              "followUpDmgPct": 85,
+              "crosshairBaseAtk": 280,
+              "crosshairCapAtk": 700
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1501/detail",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1301.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：衔风驭火"
+          },
+          "source": {
+            "zhCN": "核心被动：衔风驭火"
+          },
+          "description": {
+            "zhCN": "暴击率提升12.5%~25%，[追加攻击]造成的伤害提升42.5%~85%；[强化特殊技：蓄热充能]激光命中使全队获得[准星聚焦]（持续12秒，发动追加攻击延长4秒至多20秒），攻击力提升130~280点，初始能量自动回复≥1.6时每超0.1点额外+20点，上限340~700点。"
+          },
+          "effects": [
+            {
+              "id": "orphie_core_crit_rate",
+              "type": "fixed",
+              "stat": "critRate",
+              "mode": "flat",
+              "value": 12.5,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "critRatePct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "orphie_core_followup_dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 42.5,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "followUpDmgPct"
+              },
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "orphie_core_crosshair_focus_atk",
+              "type": "formula",
+              "stat": "atkFlat",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "energyRegen",
+                "variable": "x",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "初始能量自动回复（点/秒）"
+                }
+              },
+              "formula": {
+                "expression": "clamp(floor(max(x - 1.6, 0) / 0.1 + 0.0001) * 20 + baseAtk, baseAtk, capAtk)",
+                "parameters": {
+                  "baseAtk": 130,
+                  "capAtk": 340
+                },
+                "parameterSources": {
+                  "baseAtk": {
+                    "kind": "corePassiveScaling",
+                    "field": "crosshairBaseAtk"
+                  },
+                  "capAtk": {
+                    "kind": "corePassiveScaling",
+                    "field": "crosshairCapAtk"
+                  }
+                },
+                "valueUnit": "storedValue"
+              },
+              "durationSeconds": 12,
+              "condition": "处于[准星聚焦]状态",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：熔炉所铸"
+          },
+          "source": {
+            "zhCN": "额外能力：熔炉所铸"
+          },
+          "description": {
+            "zhCN": "队伍中存在[击破]或[支援]角色时触发：拥有[准星聚焦]的代理人攻击造成的[追加攻击]伤害无视25%防御力。"
+          },
+          "effects": [
+            {
+              "id": "orphie_additional_followup_def_ignore",
+              "type": "fixed",
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 25,
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "condition": "拥有[准星聚焦]的代理人发动[追加攻击]",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "cinemaBuffs": [
+          {
+            "id": "1",
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "豪华猫屋"
+            },
+            "name": {
+              "zhCN": "影画一：豪华猫屋"
+            },
+            "source": {
+              "zhCN": "影画一：豪华猫屋"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[蚀光一闪]、[灼红旋涡]、[蓄热充能]与[燥焰迸射]无视目标15%火属性抗性；拥有[准星聚焦]的全队代理人造成的伤害提升20%。"
+            },
+            "effects": [
+              {
+                "id": "orphie_c1_fire_res_ignore",
+                "type": "fixed",
+                "stat": "fireResIgnore",
+                "mode": "flat",
+                "value": 15,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "orphie_magusa",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_flash_eclipse"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "orphie_magusa",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_crimson_vortex"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "orphie_magusa",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_heat_charge"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "orphie_magusa",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_searing_burst"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "orphie_c1_crosshair_focus_dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 20,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "处于[准星聚焦]状态",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "id": "2",
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "怪味食品清单"
+            },
+            "name": {
+              "zhCN": "影画二：怪味食品清单"
+            },
+            "source": {
+              "zhCN": "影画二：怪味食品清单"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "每次发动[追加攻击]回复65点喧响值（4秒冷却）；发动[终结技]后自身攻击力提升20%，持续45秒。"
+            },
+            "effects": [
+              {
+                "id": "orphie_c2_ult_atk_pct",
+                "type": "fixed",
+                "stat": "atkPct",
+                "mode": "pct",
+                "basis": "outOfCombatAtk",
+                "value": 20,
+                "target": {
+                  "kind": "default"
+                },
+                "durationSeconds": 45,
+                "condition": "发动[终结技]后",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "id": "4",
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "粉红色枪套"
+            },
+            "name": {
+              "zhCN": "影画四：粉红色枪套"
+            },
+            "source": {
+              "zhCN": "影画四：粉红色枪套"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[准星聚焦]初始持续时间延长至16秒；[强化特殊技：蓄热充能]与[终结技：与火共舞]造成的伤害提升40%。"
+            },
+            "effects": [
+              {
+                "id": "orphie_c4_charge_ult_dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 40,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "orphie_magusa",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_heat_charge"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "orphie_magusa",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_dance_with_fire"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "skillBuffs": []
+      },
+      "cinemaDescriptions": [
+        {
+          "level": 1,
+          "name": {
+            "zhCN": "豪华猫屋"
+          },
+          "description": {
+            "zhCN": "[蚀光一闪]、[灼红旋涡]、[蓄热充能]、[燥焰迸射]无视15%火抗；[准星聚焦]全队增伤+20%。"
+          },
+          "modeled": true
+        },
+        {
+          "level": 2,
+          "name": {
+            "zhCN": "怪味食品清单"
+          },
+          "description": {
+            "zhCN": "发动[追加攻击]回65喧响值（4秒冷却）；发动[终结技]后自身攻击力+20%（45秒）。"
+          },
+          "modeled": true
+        },
+        {
+          "level": 3,
+          "name": {
+            "zhCN": "《战术手册》"
+          },
+          "description": {
+            "zhCN": "五大类常规技能等级+2。"
+          },
+          "modeled": false
+        },
+        {
+          "level": 4,
+          "name": {
+            "zhCN": "粉红色枪套"
+          },
+          "description": {
+            "zhCN": "[准星聚焦]初始持续延长至16秒；[蓄热充能]与[与火共舞]伤害+40%。"
+          },
+          "modeled": true
+        },
+        {
+          "level": 5,
+          "name": {
+            "zhCN": "渡河的钱币"
+          },
+          "description": {
+            "zhCN": "五大类常规技能等级+2。"
+          },
+          "modeled": false
+        },
+        {
+          "level": 6,
+          "name": {
+            "zhCN": "魔法种子"
+          },
+          "description": {
+            "zhCN": "火刀回10蓄炎并可衔接[灼红旋涡]；[蓄热充能]或[终结技]激光命中每0.5秒额外造成250%火伤（视为[强化特殊技]和[追加攻击]）。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "shadow_harmony"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "critDmg",
+            "critRate",
+            "atkPct"
+          ],
+          "5": [
+            "fireDmg",
+            "penRatio",
+            "atkPct"
+          ],
+          "6": [
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "critRate",
+        "critDmg",
+        "atkPct",
+        "penFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "critRate",
+        "critDmg",
+        "energyRegen"
+      ],
+      "skillGroups": [
+        {
+          "id": "orphie_heat_charge_combo",
+          "name": {
+            "zhCN": "蓄热充能＋燥焰迸射"
+          },
+          "events": [
+            {
+              "id": "sg_charge",
+              "label": "蓄热充能",
+              "kind": "direct",
+              "damageElement": "fire",
+              "skillRef": {
+                "agentSkillId": "orphie_magusa",
+                "categoryId": "special",
+                "moveId": "ex_heat_charge",
+                "rowId": "damage"
+              },
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected"
+            },
+            {
+              "id": "sg_burst",
+              "label": "燥焰迸射",
+              "kind": "direct",
+              "damageElement": "fire",
+              "skillRef": {
+                "agentSkillId": "orphie_magusa",
+                "categoryId": "special",
+                "moveId": "ex_searing_burst",
+                "rowId": "damage"
+              },
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected"
+            }
+          ]
+        },
+        {
+          "id": "orphie_full_ultimate",
+          "name": {
+            "zhCN": "完整延长终结技：与火共舞"
+          },
+          "events": [
+            {
+              "id": "sg_ult_base",
+              "label": "与火共舞·基础段",
+              "kind": "direct",
+              "damageElement": "fire",
+              "skillRef": {
+                "agentSkillId": "orphie_magusa",
+                "categoryId": "chain",
+                "moveId": "ultimate_dance_with_fire",
+                "rowId": "damage"
+              },
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected"
+            },
+            {
+              "id": "sg_ult_ext",
+              "label": "与火共舞·延长段",
+              "kind": "direct",
+              "damageElement": "fire",
+              "skillRef": {
+                "agentSkillId": "orphie_magusa",
+                "categoryId": "chain",
+                "moveId": "ultimate_dance_with_fire",
+                "rowId": "extended_damage"
+              },
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected"
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "追击副C单失衡周期（0-5影）"
+        },
+        "selectedEventId": "orphie_vortex_non_stun",
+        "events": [
+          {
+            "id": "orphie_vortex_non_stun",
+            "label": "灼红旋涡（非失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "ex_crimson_vortex",
+              "rowId": "damage"
+            },
+            "count": 3,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_flash_non_stun",
+            "label": "蚀光一闪（非失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "special_flash_eclipse",
+              "rowId": "damage"
+            },
+            "count": 3,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_charge_non_stun",
+            "label": "蓄热充能（非失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "ex_heat_charge",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_burst_non_stun",
+            "label": "燥焰迸射（非失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "ex_searing_burst",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_charge_stun",
+            "label": "蓄热充能（失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "ex_heat_charge",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_burst_stun",
+            "label": "燥焰迸射（失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "ex_searing_burst",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_vortex_stun",
+            "label": "灼红旋涡（失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "special",
+              "moveId": "ex_crimson_vortex",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_ult_base_stun",
+            "label": "与火共舞·基础段（失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "chain",
+              "moveId": "ultimate_dance_with_fire",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "orphie_ult_ext_stun",
+            "label": "与火共舞·延长段（失衡）",
+            "kind": "direct",
+            "damageElement": "fire",
+            "skillRef": {
+              "agentSkillId": "orphie_magusa",
+              "categoryId": "chain",
+              "moveId": "ultimate_dance_with_fire",
+              "rowId": "extended_damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          }
+        ],
+        "variants": [
+          {
+            "cinemaLevel": 6,
+            "name": {
+              "zhCN": "六影追击单失衡周期"
+            },
+            "selectedEventId": "orphie_c6_laser_stun",
+            "events": [
+              {
+                "id": "orphie_vortex_non_stun",
+                "label": "灼红旋涡（非失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "ex_crimson_vortex",
+                  "rowId": "damage"
+                },
+                "count": 3,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_flash_non_stun",
+                "label": "蚀光一闪（非失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "special_flash_eclipse",
+                  "rowId": "damage"
+                },
+                "count": 3,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_charge_non_stun",
+                "label": "蓄热充能（非失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "ex_heat_charge",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_burst_non_stun",
+                "label": "燥焰迸射（非失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "ex_searing_burst",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_charge_stun",
+                "label": "蓄热充能（失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "ex_heat_charge",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_burst_stun",
+                "label": "燥焰迸射（失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "ex_searing_burst",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_vortex_stun",
+                "label": "灼红旋涡（失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "special",
+                  "moveId": "ex_crimson_vortex",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_ult_base_stun",
+                "label": "与火共舞·基础段（失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_dance_with_fire",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_ult_ext_stun",
+                "label": "与火共舞·延长段（失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_dance_with_fire",
+                  "rowId": "extended_damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_c6_laser_non_stun",
+                "label": "六影激光附加段（非失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "cinema",
+                  "moveId": "cinema6_laser_extra_hit",
+                  "rowId": "damage"
+                },
+                "count": 6,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "orphie_c6_laser_stun",
+                "label": "六影激光附加段（失衡）",
+                "kind": "direct",
+                "damageElement": "fire",
+                "skillRef": {
+                  "agentSkillId": "orphie_magusa",
+                  "categoryId": "cinema",
+                  "moveId": "cinema6_laser_extra_hit",
+                  "rowId": "damage"
+                },
+                "count": 11,
+                "stunned": true,
+                "critMode": "expected"
+              }
+            ]
+          }
+        ]
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1501/detail",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1301.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1501",
+        "officialEntryVersion": "1793184340",
+        "acquiredAt": "2026-12-19",
+        "level60Stats": "官方百科1501与Nanoka 3.4（1301）双源一致：60级无核心白值7788/854/612、核心A/C/E基础回能+0.12（满核心1.56）、B/D/F基础攻击+25（满核心929）。",
+        "combatMechanics": "核心被动7档、额外能力25%追击无视防御、1/2/4/6影及高压火枪火刀拆招（followUp）双源一致；6影250%激光附加段标记[exSpecial, followUp]且不吃1影/4影点名加成。",
+        "unsupportedMechanics": "蓄炎资源消耗、后台60能自动转灼红旋涡、2影每4秒回65喧响、高压火枪1-5段/闪反/快支物理混合占比均以默认周期次数体现，不做动态时间线模拟。"
+      }
     }
   ]
 }
