@@ -16168,9 +16168,9 @@
             "stats": [
               {
                 "stat": "energyRegen",
-                "value": 10,
-                "mode": "pct",
-                "target": "panel"
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
               }
             ],
             "skillLevelBonuses": [
@@ -16204,9 +16204,9 @@
             "stats": [
               {
                 "stat": "energyRegen",
-                "value": 10,
-                "mode": "pct",
-                "target": "panel"
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
               }
             ],
             "skillLevelBonuses": [
@@ -16240,9 +16240,9 @@
             "stats": [
               {
                 "stat": "energyRegen",
-                "value": 10,
-                "mode": "pct",
-                "target": "panel"
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
               }
             ],
             "skillLevelBonuses": [
@@ -25962,6 +25962,1463 @@
         "defaultObjective": "User-selected single-stun personal burst entering stun with 9 Enhanced Shotshells, 120 Energy, and 3000 Decibels: Quick Assist x1, Chain x1, Ultimate x1, EX Special x2, plus 18 Enhanced Shotshells at C0 (2x 5-shell string + 2x 4-shell dash-3rd), 27 Enhanced Shotshells at C1-C5 via Quick Reload (+9 instant shells), and +8 C6 Ether Afterglow extra buckshots (2 triggers from 27>=24 shells) at C6; presets no default teammates.",
         "unsupportedMechanics": "Enhanced Shotshell dynamic gain/spend state machine, C1 Quick Reload zero-ammo trigger timing, C2 interruption resistance and 10% damage taken reduction, C6 12-shell counter and -30 EX Special energy cost reduction, Riot Suppressor Mark VI automatic per-shot 8-charge depletion timeline (represented via explicit coverage), and Assist Follow-up unsplit early martial-arts sub-hit.",
         "acquiredAt": "2026-12-17"
+      }
+    },
+    {
+      "id": "soukaku",
+      "name": {
+        "zhCN": "苍角"
+      },
+      "rarity": "A",
+      "attribute": "ice",
+      "damageElement": "ice",
+      "specialty": "support",
+      "attackTypes": [
+        "slash"
+      ],
+      "faction": "对空六课",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/soukaku-363517cf.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/339584194/5dbe373f3e54d4e3033e4dc7567fe9f8_2360629584131406565.png"
+      },
+      "level60": {
+        "hpBase": 8025,
+        "atkBase": 590,
+        "defBase": 597,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 86,
+        "anomalyProficiency": 96,
+        "anomalyMastery": 93,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：刃旗助威"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：刃旗助威"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "flyTheFlagAtkRatioPct": 10,
+              "flyTheFlagVortexAtkRatio": 0.2,
+              "flyTheFlagVortexAtkRatioPct": 20
+            },
+            {
+              "level": 2,
+              "flyTheFlagAtkRatioPct": 12.5,
+              "flyTheFlagVortexAtkRatio": 0.25,
+              "flyTheFlagVortexAtkRatioPct": 25
+            },
+            {
+              "level": 3,
+              "flyTheFlagAtkRatioPct": 15,
+              "flyTheFlagVortexAtkRatio": 0.3,
+              "flyTheFlagVortexAtkRatioPct": 30
+            },
+            {
+              "level": 4,
+              "flyTheFlagAtkRatioPct": 17,
+              "flyTheFlagVortexAtkRatio": 0.34,
+              "flyTheFlagVortexAtkRatioPct": 34
+            },
+            {
+              "level": 5,
+              "flyTheFlagAtkRatioPct": 18,
+              "flyTheFlagVortexAtkRatio": 0.36,
+              "flyTheFlagVortexAtkRatioPct": 36
+            },
+            {
+              "level": 6,
+              "flyTheFlagAtkRatioPct": 19,
+              "flyTheFlagVortexAtkRatio": 0.38,
+              "flyTheFlagVortexAtkRatioPct": 38
+            },
+            {
+              "level": 7,
+              "flyTheFlagAtkRatioPct": 20,
+              "flyTheFlagVortexAtkRatio": 0.4,
+              "flyTheFlagVortexAtkRatioPct": 40
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/227/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1131.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：刃旗助威"
+          },
+          "description": {
+            "zhCN": "核心被动：刃旗助威\n苍角发动[展旗]时，自身攻击力提升，提升数值等同于苍角10%/12.5%/15%/17%/18%/19%/20%初始攻击力，最高不超过500点，持续22秒，发动[展旗]并消耗[涡流]时，该增益效果翻倍，最高不超过1000点。队伍中其他角色通过[展旗]所触发的[快速支援]或[连携技]入场时，该增益效果将传递给对应的角色，并刷新其持续时间。"
+          },
+          "effects": [
+            {
+              "id": "soukaku-core-fly-the-flag-atk",
+              "type": "formula",
+              "scope": "inCombat",
+              "stat": "atkFlat",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "atk",
+                "unit": "storedValue",
+                "variable": "x",
+                "label": {
+                  "zhCN": "苍角初始攻击力"
+                }
+              },
+              "formula": {
+                "expression": "clamp(max(x - threshold, 0) * rate, 0, cap)",
+                "valueUnit": "storedValue",
+                "parameters": {
+                  "threshold": 0,
+                  "rate": 0.2,
+                  "cap": 1000
+                },
+                "parameterSources": {
+                  "rate": {
+                    "kind": "corePassiveScaling",
+                    "field": "flyTheFlagVortexAtkRatio"
+                  }
+                }
+              },
+              "condition": "消耗[涡流]发动[展旗]（未消耗[涡流]时减半且上限500点，可通过覆盖率下调至0.5）",
+              "durationSeconds": 22,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：团膳套餐"
+          },
+          "description": {
+            "zhCN": "额外能力：团膳套餐\n队伍中存在与自身属性或阵营相同的角色时触发：\n苍角消耗[涡流]发动[展旗]时，全队角色造成的冰属性伤害提升20%，持续22秒。"
+          },
+          "effects": [
+            {
+              "id": "soukaku-additional-ice-dmg",
+              "type": "fixed",
+              "stat": "iceDmg",
+              "mode": "flat",
+              "value": 20,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "队伍中存在与自身属性或阵营相同的角色，且消耗[涡流]发动[展旗]",
+              "durationSeconds": 22,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "soukaku-ultimate-oni-mask-crit-rate",
+            "scope": "inCombat",
+            "name": {
+              "zhCN": "鬼面（终结技暴击率）"
+            },
+            "description": {
+              "zhCN": "终结技：大份鹅鸡斩\n招式发动时，苍角会进入[鬼面]状态，使自身的暴击率提升15%，持续15秒。"
+            },
+            "defaultChecked": true,
+            "sourceSkillRef": {
+              "agentSkillId": "soukaku",
+              "categoryId": "chain",
+              "moveId": "ultimate_jumbo_geese_and_duck"
+            },
+            "effects": [
+              {
+                "id": "soukaku-ultimate-oni-mask-crit-rate-effect",
+                "type": "fixed",
+                "stat": "critRate",
+                "mode": "flat",
+                "value": 15,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "发动终结技进入[鬼面]状态",
+                "durationSeconds": 15,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "失温症"
+            },
+            "name": {
+              "zhCN": "影画四：失温症"
+            },
+            "description": {
+              "zhCN": "影画四：失温症\n[展旗]攻击命中敌人时，目标的冰属性伤害抗性降低10%，持续8秒。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "soukaku-c4-enemy-ice-res-reduction",
+                "type": "fixed",
+                "stat": "enemyIceResReduction",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[展旗]攻击命中敌人",
+                "durationSeconds": 8,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "朔风侵袭"
+            },
+            "name": {
+              "zhCN": "影画六：朔风侵袭"
+            },
+            "description": {
+              "zhCN": "影画六：朔风侵袭\n[霜染刃旗]状态下，强化[普通攻击]和强化[冲刺攻击]的可发动次数提升至12次，且招式造成的伤害提升45%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "soukaku-c6-frosted-banner-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 45,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "soukaku",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_making_rice_cakes_frosted_banner"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "soukaku",
+                      "categoryId": "dodge",
+                      "skillType": "dodge",
+                      "moveId": "dodge_50_50_split_frosted_banner"
+                    }
+                  ]
+                },
+                "condition": "[霜染刃旗]状态下发动强化[普通攻击]或强化[冲刺攻击]",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "振奋汇流"
+          },
+          "description": {
+            "zhCN": "苍角触发[核心被动：刃旗助威]或[额外能力：团膳套餐]时，增益效果的持续时间提升8秒。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "实验型充能模块"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[冲刺攻击]、[闪避反击]、[快速支援]命中敌人时，苍角有15%的概率获得一层[涡流]，1秒内最多触发一次；[涡流]层数到达上限后，若再次获得[涡流]，将改为苍角回复1.2点能量。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "出勤餐补"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "失温症"
+          },
+          "description": {
+            "zhCN": "[展旗]攻击命中敌人时，目标的冰属性伤害抗性降低10%，持续8秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "夜宵福利"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "朔风侵袭"
+          },
+          "description": {
+            "zhCN": "[霜染刃旗]状态下，强化[普通攻击]和强化[冲刺攻击]的可发动次数提升至12次，且招式造成的伤害提升45%。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "zzz_wiki_1001",
+          "swing_jazz"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "atkPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "atkPct",
+            "iceDmg"
+          ],
+          "6": [
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "atkPct",
+        "atkFlat",
+        "critRate",
+        "critDmg"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "energyRegen"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡终结技"
+        },
+        "events": [
+          {
+            "id": "soukaku_default_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "soukaku",
+              "categoryId": "chain",
+              "moveId": "ultimate_jumbo_geese_and_duck",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "selectedEventId": "soukaku_default_ultimate"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/227/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=227&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1131.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 227,
+        "officialEntryVersion": "1793886502",
+        "officialEntrySha256": "90ef006b84a426d31070621ebfc159b6bcea7c8e8c83b5007ba29e6258e89fa6",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "306bbac5e994bb7864176c4322d51ffb62aa095af79abd04122bccb2a8a4306c",
+        "level60Stats": "Computed from Nanoka 3.4 (1131) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 227 max-level row (HP 8025 / ATK 590 / DEF 597): ATK 665 at Core F, Impact 86, AP 96, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.",
+        "defaultObjective": "User-selected single representative Ultimate (ultimate_jumbo_geese_and_duck, L12 3979.7%, stunned=true, expected crit) with no invented full rotation and no default teammates. Recommended drive discs and important stats reflect support gearing (moonlight_lullaby / zzz_wiki_1001 / swing_jazz, 4/5 atkPct, 6 energyRegen/atkPct); players can set optimizer minimums.atk=2500 to cap core passive +1000 ATK. Core passive, additional ability and C4 default to coverage 1, assuming an earlier Vortex-consuming Fly the Flag within 22 s is still active when the Ultimate lands; by the official text only Oni Mask +15% CRIT Rate is granted by the Ultimate cast itself.",
+        "unsupportedMechanics": "Vortex dynamic gain/spend state machine, non-Vortex Fly the Flag half-cap (500 ATK; exact equivalent via coverage 0.5), Frosted Banner 6/12 hit limit, Ultimate 10/20 teammate Energy restoration, Special/EX Special interruption resistance and 40% DMG taken reduction, C1 +8s buff duration extension, C2 15% Vortex proc and 1.2 Energy refund.",
+        "acquiredAt": "2026-12-19"
+      }
+    },
+    {
+      "id": "lucy",
+      "name": {
+        "zhCN": "露西"
+      },
+      "rarity": "A",
+      "attribute": "fire",
+      "damageElement": "fire",
+      "specialty": "support",
+      "attackTypes": [
+        "blunt"
+      ],
+      "faction": "卡吕冬之子",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/lucy-473f19b2.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/07/01/34600917/3fa01447d481351416ef664e21894c29_801262856017991825.png"
+      },
+      "level60": {
+        "hpBase": 8025,
+        "atkBase": 583,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 86,
+        "anomalyProficiency": 93,
+        "anomalyMastery": 94,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：赤鬣亲卫队"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：赤鬣亲卫队"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "guardBoarCheerOnMultiplierPct": 140
+            },
+            {
+              "level": 2,
+              "guardBoarCheerOnMultiplierPct": 150
+            },
+            {
+              "level": 3,
+              "guardBoarCheerOnMultiplierPct": 160
+            },
+            {
+              "level": 4,
+              "guardBoarCheerOnMultiplierPct": 170
+            },
+            {
+              "level": 5,
+              "guardBoarCheerOnMultiplierPct": 180
+            },
+            {
+              "level": 6,
+              "guardBoarCheerOnMultiplierPct": 190
+            },
+            {
+              "level": 7,
+              "guardBoarCheerOnMultiplierPct": 200
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/493/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1151.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：赤鬣亲卫队"
+          },
+          "description": {
+            "zhCN": "核心被动：赤鬣亲卫队\n当露西发动[特殊技]或[强化特殊技]时，亲卫队小猪会加入战斗并呼叫出另外两只亲卫队小猪；亲卫队小猪可以继承露西的攻击力、冲击力和异常精通；[加油！]对亲卫队小猪的增益效果提升至原本的140%/150%/160%/170%/180%/190%/200%，并使亲卫队小猪的攻击频率提升。（当前无召唤物独立面板，仅作说明登记，不作用于露西本体）"
+          },
+          "effects": [],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：击「球」准备！"
+          },
+          "description": {
+            "zhCN": "额外能力：击「球」准备！\n队伍中存在与自身属性或阵营相同的角色或[命破]角色时触发：\n亲卫队小猪可以继承露西的暴击率和暴击伤害。（当前无召唤物独立面板，仅作说明登记，不作用于露西本体）"
+          },
+          "effects": [],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "cheer_on",
+            "name": {
+              "zhCN": "加油！"
+            },
+            "sourceSkillRef": {
+              "agentSkillId": "lucy",
+              "categoryId": "special",
+              "moveId": "ex_special_home_run"
+            },
+            "description": {
+              "zhCN": "发动[强化特殊技]后，亲卫队小猪引发爆炸时，将为全队角色、邦布和亲卫队小猪施加[加油！]状态。[加油！]状态下，友方单位攻击力提升（1–16级通式：(13%+0.8%×等级)×初始攻击力+(40+4×等级)，上限600）。本条自动读取露西自身的局外（初始）攻击力，固定按16级参数25.8%×初始攻击力+104计算，吃满600需1923初始攻击力；不随所选特殊技等级变化（12级应为22.6%+88，吃满需2266）。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "effects": [
+              {
+                "id": "lucy_self_cheer_on_atk",
+                "type": "formula",
+                "target": {
+                  "kind": "default"
+                },
+                "stat": "atkFlat",
+                "mode": "flat",
+                "source": {
+                  "kind": "outOfCombatStat",
+                  "stat": "atk",
+                  "unit": "storedValue",
+                  "variable": "x",
+                  "label": {
+                    "zhCN": "露西初始攻击力"
+                  }
+                },
+                "formula": {
+                  "expression": "clamp(x * 0.258 + 104, 0, 600)",
+                  "valueUnit": "storedValue"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "无规则球赛"
+            },
+            "name": {
+              "zhCN": "影画四：无规则球赛"
+            },
+            "description": {
+              "zhCN": "处于[加油！]状态下的友方单位，暴击伤害额外提升10%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "lucy-c4-cheer-on-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "处于[加油！]状态下",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "队形操练中"
+          },
+          "description": {
+            "zhCN": "亲卫队小猪发动[亲卫队小猪：回旋挥击！]时，为露西回复2点能量，15秒内最多触发一次，每只亲卫队小猪单独结算冷却时间。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "小猪大队长"
+          },
+          "description": {
+            "zhCN": "露西发动[连携技]或[终结技]时，将为全队角色、邦布和亲卫队小猪施加[加油！]状态，持续10秒。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "铁腕监护人"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "无规则球赛"
+          },
+          "description": {
+            "zhCN": "处于[加油！]状态下的友方单位，暴击伤害额外提升10%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "荒原贵公主"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "獠牙堪烈火"
+          },
+          "description": {
+            "zhCN": "处于[加油！]状态下的队友[强化特殊技]命中敌人时，一只亲卫队小猪会从空中落地引发爆炸，造成等同于亲卫队小猪300%攻击力的火属性伤害，并使全队角色、邦布和亲卫队小猪的[加油！]状态的持续时间提升5秒；持续时间最多提升3次，上限30秒，重新获得[加油！]状态时刷新可提升次数；亲卫队小猪落地引发爆炸后，将会发动一次[亲卫队小猪：回旋挥击！]。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "zzz_wiki_1001",
+          "swing_jazz"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "atkPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "atkPct",
+            "fireDmg",
+            "penRatio"
+          ],
+          "6": [
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "atkPct",
+        "critRate",
+        "critDmg",
+        "atkFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "energyRegen",
+        "critRate",
+        "critDmg"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次终结技"
+        },
+        "events": [
+          {
+            "id": "lucy_default_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "lucy",
+              "categoryId": "chain",
+              "moveId": "ultimate_walk_off_home_run",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "selectedEventId": "lucy_default_ultimate"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/493/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=493&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1151.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 493,
+        "officialEntryVersion": "1793770554",
+        "officialEntrySha256": "3da7dd2d3d9a917b5b73cb858287247220bc57b6fd2c26bb101b2441763c5ad0",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "e190a637fb802fdc0a90e7cac9879b4c2ffb6f48df3b57eb1e10c45fe3a751d6",
+        "level60Stats": "Computed from Nanoka 3.4 (1151) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 493 max-level row (HP 8025 / ATK 583 / DEF 612): ATK 658 at Core F, Impact 86, AP 93, AM 94, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.",
+        "defaultObjective": "Single representative ultimate burst (ultimate_walk_off_home_run x1, stunned=true, expected crit) with no preset rotation and no preset teammates. Recommended drive discs follow support build priorities (moonlight_lullaby, zzz_wiki_1001, swing_jazz). Self Cheer On reads Lucy's own out-of-combat ATK with fixed Lv16 parameters (25.8% + 104, cap 600 reached at 1923 initial ATK) and does not follow the selected EX Special level (Lv12 would be 22.6% + 88, cap at 2266). The teammate entry lucy.ex_special_cheer_on keeps a manual initial ATK input (default 1923 = +600).",
+        "unsupportedMechanics": "Guard Boars independent summon panel (Core Passive 140%..200% Cheer On amplification, attack frequency increase, Additional Ability CRIT inheritance), C1 spinning swing energy regen (2 per 15s per boar), C2 Chain/Ultimate 10s Cheer On trigger state machine, C6 Cheer On duration extension (+5s x3 up to 30s) and bonus spinning swing trigger, and Ultimate squad energy regen (10/20).",
+        "acquiredAt": "2026-12-19"
+      }
+    },
+    {
+      "id": "nicole",
+      "name": {
+        "zhCN": "妮可"
+      },
+      "rarity": "A",
+      "attribute": "ether",
+      "damageElement": "ether",
+      "specialty": "support",
+      "attackTypes": [
+        "strike"
+      ],
+      "faction": "狡兔屋",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/nicole-3c6e547b.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/25/76099754/1cb64706be3eca5400e7cc02b8a82e60_3042993825218318926.png"
+      },
+      "level60": {
+        "hpBase": 8145,
+        "atkBase": 574,
+        "defBase": 622,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 88,
+        "anomalyProficiency": 93,
+        "anomalyMastery": 90,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：机关箱"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：机关箱"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "defReductionPct": 20
+            },
+            {
+              "level": 2,
+              "defReductionPct": 25
+            },
+            {
+              "level": 3,
+              "defReductionPct": 30
+            },
+            {
+              "level": 4,
+              "defReductionPct": 34
+            },
+            {
+              "level": 5,
+              "defReductionPct": 36
+            },
+            {
+              "level": 6,
+              "defReductionPct": 38
+            },
+            {
+              "level": 7,
+              "defReductionPct": 40
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/80/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1031.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：机关箱"
+          },
+          "description": {
+            "zhCN": "核心被动：机关箱\n妮可在[特殊技]、[强化特殊技]、[连携技]、[终结技]等招式中，上弹并强化[普通攻击]与[冲刺攻击]；强化子弹或能量场命中敌人时，目标的防御力降低20%/25%/30%/34%/36%/38%/40%，持续3.5秒。"
+          },
+          "effects": [
+            {
+              "id": "nicole-core-def-reduction",
+              "type": "fixed",
+              "stat": "enemyDefReduction",
+              "mode": "flat",
+              "value": 20,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "defReductionPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "强化子弹或能量场命中敌人",
+              "durationSeconds": 3.5,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：狡兔三窟"
+          },
+          "description": {
+            "zhCN": "额外能力：狡兔三窟\n队伍中存在与自身属性或阵营相同的角色时触发：\n妮可通过[核心被动：机关箱]对敌人施加减益效果时，所有单位对目标造成的以太伤害额外提升25%，持续3.5秒。"
+          },
+          "effects": [
+            {
+              "id": "nicole-additional-ether-dmg",
+              "type": "fixed",
+              "stat": "etherDmg",
+              "mode": "flat",
+              "value": 25,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "队伍存在同属性或同阵营角色，且通过[核心被动：机关箱]对敌人施加减益效果",
+              "durationSeconds": 3.5,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "增压强化弹"
+            },
+            "name": {
+              "zhCN": "影画一：增压强化弹"
+            },
+            "description": {
+              "zhCN": "影画一：增压强化弹\n[强化特殊技]造成的伤害和累积的属性异常积蓄值提升16%；发动[强化特殊技]时，每多蓄力0.1秒，在目标处生成的能量场持续时间提升0.15秒。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "nicole-c1-ex-special-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 16,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "skillTag",
+                      "skillTag": "exSpecial"
+                    }
+                  ]
+                },
+                "condition": "发动[强化特殊技]"
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "侵蚀能量场"
+            },
+            "name": {
+              "zhCN": "影画六：侵蚀能量场"
+            },
+            "description": {
+              "zhCN": "影画六：侵蚀能量场\n能量场对敌人造成伤害时，所有单位对该目标的暴击率提升1.5%，最多叠加10层，持续12秒，每层效果单独结算持续时间。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "nicole-c6-energy-field-crit-rate",
+                "type": "stacked",
+                "stat": "critRate",
+                "mode": "flat",
+                "valuePerStack": 1.5,
+                "maxStacks": 10,
+                "defaultStacks": 10,
+                "stackGroup": "nicole_c6_energy_field_crit",
+                "stackLabel": {
+                  "zhCN": "侵蚀能量场层数"
+                },
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "能量场对敌人造成伤害（每层单独结算持续时间）",
+                "durationSeconds": 12,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "增压强化弹"
+          },
+          "description": {
+            "zhCN": "[强化特殊技]造成的伤害和累积的属性异常积蓄值提升16%；发动[强化特殊技]时，每多蓄力0.1秒，在目标处生成的能量场持续时间提升0.15秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "聚能装置"
+          },
+          "description": {
+            "zhCN": "触发[核心被动：机关箱]的减益效果时，妮可回复5点能量，15秒内最多触发一次。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "狡兔智慧"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "领域扩增"
+          },
+          "description": {
+            "zhCN": "妮可发动[强化特殊技]、[连携技]、[终结技]时，在目标处生成的能量场攻击范围提升，直径增加3米。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "业界红人"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "侵蚀能量场"
+          },
+          "description": {
+            "zhCN": "能量场对敌人造成伤害时，所有单位对该目标的暴击率提升1.5%，最多叠加10层，持续12秒，每层效果单独结算持续时间。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "zzz_wiki_1001",
+          "swing_jazz"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "critRate",
+            "critDmg",
+            "atkPct",
+            "anomalyProficiency"
+          ],
+          "5": [
+            "etherDmg",
+            "atkPct",
+            "penRatio"
+          ],
+          "6": [
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "atkPct",
+        "critRate",
+        "critDmg",
+        "anomalyProficiency"
+      ],
+      "importantPanelStats": [
+        "energyRegen",
+        "atk",
+        "critRate",
+        "critDmg"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡终结技（炮击＋能量场）"
+        },
+        "events": [
+          {
+            "id": "nicole_stun_ultimate_blast",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "nicole",
+              "categoryId": "chain",
+              "moveId": "ultimate_ether_grenade",
+              "rowId": "blast"
+            }
+          },
+          {
+            "id": "nicole_stun_ultimate_energy_field",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "nicole",
+              "categoryId": "chain",
+              "moveId": "ultimate_ether_grenade",
+              "rowId": "energy_field"
+            }
+          }
+        ],
+        "selectedEventId": "nicole_stun_ultimate_energy_field"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/80/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=80&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1031.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 80,
+        "officialEntryVersion": "1792249175",
+        "officialEntrySha256": "530385adcd0ab1f716021fd40b384f2d5db2892108e0709558891bcaa33cd1d8",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "e93ed5a250ac93d010eee22800cdfefce09e12934c3a940608c72a5289aeefd0",
+        "level60Stats": "Computed from Nanoka 3.4 (1031) base + floor(growth*59/10000) + ascension6 and matching the HoYoWiki 80 max-level row (HP 8145 / ATK 574 / DEF 622): ATK 649 at Core F, Impact 88, AP 93, AM 90, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it.",
+        "defaultObjective": "Single representative stunned Ultimate (ultimate_ether_grenade: blast 1293.6% + energy_field 1746.6% = 3040.2% at Lv12), chosen over EX Special (blast 430.6% + energy_field 774.2% = 1204.8%) as Nicole's highest single-cast personal burst; omits full rotation, skillGroups, and defaultTeammates.",
+        "unsupportedMechanics": "Enhanced bullet reload/8-shot consumption state machine, hold-dodge reload, energy field pull/grouping, Ultimate teammate energy restore (+10/+20), C1 +16% anomaly buildup and hold-charge duration extension (+0.15s per 0.1s), C2 +5 energy restore (15s CD), C4 +3m energy field diameter, and Treasure Box (zzz_wiki_217) flat +0.5-0.8 energy/s.",
+        "acquiredAt": "2026-12-19"
       }
     }
   ]

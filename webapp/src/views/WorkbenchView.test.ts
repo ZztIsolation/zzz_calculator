@@ -343,11 +343,16 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).not.toContain("@save-optimizer")
   })
 
-  it("exposes the four out-of-combat panel minimum fields", () => {
+  it("exposes the out-of-combat panel minimum fields", () => {
     expect(source).toContain('{ key: "atk", label: "攻击力" }')
     expect(source).toContain('{ key: "anomalyProficiency", label: "异常精通" }')
     expect(source).toContain('{ key: "critRate", label: "暴击率%" }')
     expect(source).toContain('{ key: "critDmg", label: "暴击伤害%" }')
+    expect(source).toContain('{ key: "hp", label: "生命值" }')
+    expect(source).toContain('{ key: "penRatio", label: "穿透率%" }')
+    expect(source).toContain('{ key: "anomalyMastery", label: "异常掌控" }')
+    expect(source).toContain('{ key: "energyRegen", label: "能量自动回复" }')
+    expect(source).toContain('{ key: "impact", label: "冲击力" }')
     expect(source).not.toContain('{ key: "energyRegen", label: "能量自动回复%" }')
   })
 

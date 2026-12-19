@@ -2244,13 +2244,30 @@
           "effects": [
             {
               "id": "lucy_ex_special_cheer_on_atk",
-              "type": "fixed",
+              "type": "formula",
               "target": {
                 "kind": "default"
               },
               "stat": "atkFlat",
               "mode": "flat",
-              "value": 600,
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucy"
+                ]
+              },
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "露西初始攻击力"
+                },
+                "defaultValue": 1923,
+                "min": 0,
+                "step": 50
+              },
+              "formula": {
+                "expression": "clamp(x * 0.258 + 104, 0, 600)",
+                "valueUnit": "storedValue"
+              },
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -2285,14 +2302,19 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucy"
+                ]
               }
             }
           ]
         }
       ],
       "images": {
-        "icon": "/assets/agents/lucy.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/4/4b/nun3urflupvt1lq85o81qxeoie6t9vk.png"
+        "icon": "/assets/agents/lucy-473f19b2.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/07/01/34600917/3fa01447d481351416ef664e21894c29_801262856017991825.png"
       }
     },
     {
@@ -2327,6 +2349,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "nicole"
+                ]
               }
             }
           ],
@@ -2356,6 +2383,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "nicole"
+                ]
               }
             }
           ]
@@ -2386,6 +2418,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "nicole"
+                ]
               }
             }
           ],
@@ -2393,8 +2430,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/nicole.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/a/ae/posa7yw93z9vnzep092rtnrqxksdx4k.png"
+        "icon": "/assets/agents/nicole-3c6e547b.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/25/76099754/1cb64706be3eca5400e7cc02b8a82e60_3042993825218318926.png"
       }
     },
     {
@@ -2434,6 +2471,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "soukaku"
+                ]
               }
             }
           ],
@@ -2463,6 +2505,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "soukaku"
+                ]
               }
             }
           ]
@@ -2491,14 +2538,19 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "soukaku"
+                ]
               }
             }
           ]
         }
       ],
       "images": {
-        "icon": "/assets/agents/soukaku.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/1/17/co1tz6xt4fuspz27d1dp4a29mla8i8x.png"
+        "icon": "/assets/agents/soukaku-363517cf.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/339584194/5dbe373f3e54d4e3033e4dc7567fe9f8_2360629584131406565.png"
       }
     },
     {

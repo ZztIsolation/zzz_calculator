@@ -578,18 +578,27 @@ const driveDiscModeOptions = [
   { label: "已有套装", value: "loadout" },
   { label: "优化结果", value: "optimized" },
 ]
+const extraMinimumStats = [
+  { key: "hp", label: "生命值" },
+  { key: "penRatio", label: "穿透率%" },
+  { key: "anomalyMastery", label: "异常掌控" },
+  { key: "energyRegen", label: "能量自动回复" },
+  { key: "impact", label: "冲击力" },
+]
 const minimumStats = computed(() => isArmorerAgent(selectedAgent.value)
   ? [
       { key: "def", label: "防御力" },
       { key: "critRate", label: "暴击率%" },
       { key: "critDmg", label: "暴击伤害%" },
       { key: "lacerationDmg", label: "锐暴伤害%" },
+      ...extraMinimumStats,
     ]
   : [
       { key: "atk", label: "攻击力" },
       { key: "anomalyProficiency", label: "异常精通" },
       { key: "critRate", label: "暴击率%" },
       { key: "critDmg", label: "暴击伤害%" },
+      ...extraMinimumStats,
     ])
 const mainStatOptionsBySlot = computed(() => {
   const pools = catalogStore.meta?.statRules?.driveDisc?.mainStatPools ?? {}

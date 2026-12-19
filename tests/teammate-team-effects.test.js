@@ -533,4 +533,35 @@ approx(total(run("pyrois", direct, [CLARET.additional])) / total(run("pyrois", d
     }
 }
 
+// ---- Lucy: EX Special Cheer On formula (25.8% initial ATK + 104, capped at 600) & anti-double-count guard.
+{
+    const lucyGroup = catalog.teammateCombatBuffGroups.find(item => item.id === "lucy")
+    assert.ok(lucyGroup, "Lucy teammate group must exist")
+    const cheerOn = catalog.combatBuffsMap.get("lucy.ex_special_cheer_on")
+    assert.ok(cheerOn, "lucy.ex_special_cheer_on must exist")
+    assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: lucyGroup, buff: cheerOn }, {
+        ...catalog, teammates: catalog.teammateCombatBuffGroups, currentBuffId: cheerOn.id,
+    }), { ok: true, errors: [] }, "lucy.ex_special_cheer_on validates cleanly")
+    assert.deepEqual(cheerOn.effects[0].requirement?.excludedAgentIds, ["lucy"], "lucy.ex_special_cheer_on excludes Lucy main to avoid double-counting")
+    assert.equal(defaultRuntimeForBuff(cheerOn).effects.lucy_ex_special_cheer_on_atk.sourceValue, 1923, "default initial ATK reaches the +600 cap")
+
+    const defaultRes = run("burnice_white", direct, ["lucy.ex_special_cheer_on"])
+    approx(defaultRes.inCombat.panel.atk - defaultRes.outOfCombat.panel.atk, 600, "Lucy Cheer On default runtime yields +600 ATK")
+
+    for (const [initialAtk, expectedAtk] of [
+        [0, 104],
+        [1000, 362],
+        [1922, 1922 * 0.258 + 104],
+        [1923, 600],
+        [3000, 600],
+    ]) {
+        const res = run("burnice_white", direct, ["lucy.ex_special_cheer_on"], {
+            "lucy.ex_special_cheer_on": normalizeRuntimeForBuff(cheerOn, {
+                effects: { lucy_ex_special_cheer_on_atk: { sourceValue: initialAtk, coverage: 1 } },
+            }),
+        })
+        approx(res.inCombat.panel.atk - res.outOfCombat.panel.atk, expectedAtk, `Lucy Cheer On at initial ATK=${initialAtk}`)
+    }
+}
+
 console.log("teammate team effect tests passed")

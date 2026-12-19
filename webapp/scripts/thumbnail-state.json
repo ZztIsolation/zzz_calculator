@@ -92,6 +92,10 @@
       "sourceHash": "2787d94d1218fb23cc365559cccbc88d83c852a02bb0b5a3982705e6fa23c8db",
       "thumbnailUrl": "/assets/thumbs/agents/lucia_elowen.0a6890e632834bd1.webp"
     },
+    "/assets/agents/lucy-473f19b2.webp": {
+      "sourceHash": "473f19b271da52524d33bcbbde95537e3874bb04626407188d5c92b367fc1183",
+      "thumbnailUrl": "/assets/thumbs/agents/lucy-473f19b2.1f20c7394ebe87e3.webp"
+    },
     "/assets/agents/lucy.png": {
       "sourceHash": "3c5fd03d6db0889727eaff81e2e313916704ba86af226bfdba988ab975f71018",
       "thumbnailUrl": "/assets/thumbs/agents/lucy.ad5e21b68b6ad1c6.webp"
@@ -107,6 +111,10 @@
     "/assets/agents/nekomata-d687a68e.webp": {
       "sourceHash": "d687a68ee9d45718adb94cfe6ed6a4a33e1086491853e9b7023f5d99f40267c5",
       "thumbnailUrl": "/assets/thumbs/agents/nekomata-d687a68e.ff173164efa5d311.webp"
+    },
+    "/assets/agents/nicole-3c6e547b.webp": {
+      "sourceHash": "3c6e547b0d1dad27961bddd316999daf772da6e7bb5403e04c6e4c73b63ceb9d",
+      "thumbnailUrl": "/assets/thumbs/agents/nicole-3c6e547b.96694230461d49a8.webp"
     },
     "/assets/agents/nicole.png": {
       "sourceHash": "f3d2480608b0039d838fb1d378e2b91905492e59bfb0f2e625911901d0944045",
@@ -171,6 +179,10 @@
     "/assets/agents/soldier_11.png": {
       "sourceHash": "3178ebeee13432caf1e66fde76d3cb82c970c1daa1496c1d4f85cde98e3492fc",
       "thumbnailUrl": "/assets/thumbs/agents/soldier_11.fb064fa90d6385f7.webp"
+    },
+    "/assets/agents/soukaku-363517cf.webp": {
+      "sourceHash": "363517cf774ff382e36415d5eeada05c4200a96a3405195f9c69628df6acff14",
+      "thumbnailUrl": "/assets/thumbs/agents/soukaku-363517cf.09a41d065a399128.webp"
     },
     "/assets/agents/soukaku.png": {
       "sourceHash": "da97c1b4657aa777fc1b5022413f6fc0e975d66a2502c7bb75b9ebf8fef37d40",

@@ -52,10 +52,15 @@ const optimizerMinimumFields = computed(() => props.minimumStats?.length
   : [
       { key: "atk", label: "攻击力" },
       { key: "def", label: "防御力" },
+      { key: "hp", label: "生命值" },
       { key: "anomalyProficiency", label: "异常精通" },
       { key: "critRate", label: "暴击率%" },
       { key: "critDmg", label: "暴击伤害%" },
       { key: "lacerationDmg", label: "锐暴伤害%" },
+      { key: "penRatio", label: "穿透率%" },
+      { key: "anomalyMastery", label: "异常掌控" },
+      { key: "energyRegen", label: "能量自动回复" },
+      { key: "impact", label: "冲击力" },
     ])
 
 function clone<T>(value: T): T {
@@ -73,8 +78,46 @@ function optimizerMinimumValue(value: any, key: string) {
     : null
 }
 
+// penRatio is edited as integer percent points (72 = 72%) but saved as a ratio (0.72).
+// Core divides only values > 1 by 100, so saving raw points would read 1 as 100%.
+function penRatioPointsFromStored(value: any): number | null {
+  if (value === null || value === undefined || value === "") return null
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return null
+  return Math.round(Math.abs(numeric) > 1 ? numeric : numeric * 100)
+}
+
+function penRatioStoredFromPoints(value: any): number | null {
+  if (value === null || value === undefined || value === "") return null
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? Math.round(numeric) / 100 : null
+}
+
+function optimizerDraftFromConfig(value: any = {}) {
+  const draft = normalizeOptimizerDraft(value)
+  draft.minimums.penRatio = penRatioPointsFromStored(draft.minimums.penRatio)
+  return draft
+}
+
+function optimizerMinimumPrecision(key: string) {
+  return key === "energyRegen" ? 2 : 0
+}
+
+function optimizerMinimumMax(key: string) {
+  return key === "penRatio" ? 100 : undefined
+}
+
+function optimizerMinimumPlaceholder(key: string) {
+  if (key === "penRatio") return "不限定，如 72"
+  if (key === "energyRegen") return "不限定，如 1.56"
+  return "不限定"
+}
+
 function optimizerMinimumStep(key: string) {
-  return ["atk", "def"].includes(key) ? 50 : 10
+  if (key === "hp") return 500
+  if (["atk", "def"].includes(key)) return 50
+  if (key === "energyRegen") return 0.1
+  return 10
 }
 
 function normalizeOptimizerDraft(value: any = {}) {
@@ -90,23 +133,28 @@ function normalizeOptimizerDraft(value: any = {}) {
     minimums: {
       atk: optimizerMinimumValue(value, "atk"),
       def: optimizerMinimumValue(value, "def"),
+      hp: optimizerMinimumValue(value, "hp"),
       anomalyProficiency: optimizerMinimumValue(value, "anomalyProficiency"),
       critRate: optimizerMinimumValue(value, "critRate"),
       critDmg: optimizerMinimumValue(value, "critDmg"),
       lacerationDmg: optimizerMinimumValue(value, "lacerationDmg"),
+      penRatio: optimizerMinimumValue(value, "penRatio"),
+      anomalyMastery: optimizerMinimumValue(value, "anomalyMastery"),
+      energyRegen: optimizerMinimumValue(value, "energyRegen"),
+      impact: optimizerMinimumValue(value, "impact"),
     },
   }
 }
 
 watch(() => props.show, value => {
   if (value) {
-    optimizerDraft.value = normalizeOptimizerDraft(props.optimizerConfig)
+    optimizerDraft.value = optimizerDraftFromConfig(props.optimizerConfig)
   }
 }, { immediate: true })
 
 watch(() => props.optimizerConfig, value => {
   if (props.show) {
-    optimizerDraft.value = normalizeOptimizerDraft(value)
+    optimizerDraft.value = optimizerDraftFromConfig(value)
   }
 }, { deep: true })
 
@@ -271,6 +319,7 @@ function close() {
 
 function save() {
   const payload = normalizeOptimizerDraft(optimizerDraft.value)
+  payload.minimums.penRatio = penRatioStoredFromPoints(payload.minimums.penRatio)
   const buffById = new Map((props.fourPieceRuntimeBuffs ?? []).map((buff: any) => [buff.id, buff]))
   payload.fourPieceBuffRuntimeInputs = Object.fromEntries(Object.entries(payload.fourPieceBuffRuntimeInputs).flatMap(([id, runtime]) => {
     const buff = buffById.get(id)
@@ -428,9 +477,10 @@ function save() {
                 :value="optimizerDraft.minimums?.[item.key]"
                 clearable
                 :min="0"
-                :precision="0"
+                :max="optimizerMinimumMax(item.key)"
+                :precision="optimizerMinimumPrecision(item.key)"
                 :step="optimizerMinimumStep(item.key)"
-                placeholder="不限定"
+                :placeholder="optimizerMinimumPlaceholder(item.key)"
                 @update:value="setOptimizerMinimum(item.key, $event === null ? null : Number($event))"
               />
             </dd>
@@ -728,7 +778,7 @@ function save() {
   overflow-wrap: anywhere;
 }
 
-/* 局外面板最低值：真实 4 项（窄 2x2 / 宽 4 列） */
+/* 局外面板最低值：共 9 项（窄 2 列 / 宽 3 列） */
 .optimizer-minimum-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -737,7 +787,7 @@ function save() {
 
 @container ui-layout (min-width: 660px) {
   .optimizer-minimum-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

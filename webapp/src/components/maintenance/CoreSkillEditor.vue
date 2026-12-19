@@ -14,6 +14,8 @@ const coreStatOptions = [
   option("atkBase", "基础攻击力"), option("hpBase", "基础生命值"), option("defBase", "基础防御力"),
   option("critRate", "暴击率%"), option("critDmg", "暴击伤害%"), option("anomalyProficiency", "异常精通"),
   option("anomalyMasteryFlat", "固定异常掌控"), option("impactFlat", "固定冲击力"), option("sheerForceFlat", "固定贯穿力"),
+  // 作用位置选“基础属性”：按百分之一点存储（12 = 每秒 +0.12），加到初始 1.2 上再乘能量自动回复%。
+  option("energyRegen", "基础能量自动回复（12 = 0.12/秒）"),
 ]
 
 const PARAM_LABELS: Record<string, string> = {

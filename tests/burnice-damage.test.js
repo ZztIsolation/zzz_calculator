@@ -83,11 +83,13 @@ assert.deepEqual(afterburn.rows[0].values, ['1', '2', '3', '4', '5', '6', '7'].m
 for (const [index, level] of ['none', 'A', 'B', 'C', 'D', 'E', 'F'].entries()) {
     const result = calc({ coreSkillLevel: level })
     const coreAtk = 25 * Math.floor(index / 2)
-    const coreEnergyPct = 10 * Math.ceil(index / 2)
+    // Core A/C/E each add +0.12/s to the BASE Energy Regen (Nanoka prop 30501), not +10% on the panel:
+    // none 1.2, A/B 1.32, C/D 1.44, E/F 1.56 with no Energy Regen % source on this loadout.
+    const coreEnergyBase = 0.12 * Math.ceil(index / 2)
     const rawExpectedAtk = (788 + coreAtk + 713) * 1.3
     approx(result.outOfCombat.rawPanel.atk, rawExpectedAtk, `${level} raw ATK`)
     approx(result.outOfCombat.panel.atk, Math.floor(rawExpectedAtk + 1e-9), `${level} rounded ATK`)
-    approx(result.outOfCombat.panel.energyRegen, 1.2 * (1 + coreEnergyPct / 100), `${level} Energy Regen`)
+    approx(result.outOfCombat.panel.energyRegen, 1.2 + coreEnergyBase, `${level} Energy Regen`)
     approx(result.outOfCombat.panel.anomalyMastery, 118, `${level} Mastery`)
     approx(result.outOfCombat.panel.anomalyProficiency, 120, `${level} Proficiency`)
     approx(result.damage.multipliers.skill, fixture.afterburnPerCoreLevel[index + 1] / 100, `${level} Afterburn multiplier`)
@@ -159,13 +161,15 @@ approx(withTeammateTurbulence.damage.multipliers.remainingSeconds, 13, 'teammate
 
 // Potential: initial Energy Regen >= 1.8 converts each 0.1 into Mastery and damage.
 const potential = level => calc({ potentialLevel: level, drives: energyDrive() })
-approx(potential(0).outOfCombat.panel.energyRegen, 2.28, 'potential energy')
+// Panel ER = (1.2 + 3 * 0.12) * (1 + 60%) = 1.56 * 1.6 = 2.496 (the old pooled 1.2 * (1 + 30% + 60%) = 2.28 was wrong).
+// Steps above 1.8: floor((2.496 - 1.8) * 10 + 0.0001) = floor(6.9601) = 6.
+approx(potential(0).outOfCombat.panel.energyRegen, 2.496, 'potential energy')
 approx(potential(0).inCombat.panel.anomalyMastery, 118)
-approx(potential(2).inCombat.panel.anomalyMastery, 122, 'P2 Mastery')
-approx(potential(4).inCombat.panel.anomalyMastery, 124.4, 'P4 Mastery')
-approx(potential(6).inCombat.panel.anomalyMastery, 128, 'P6 Mastery')
-approx(potential(2).inCombat.panel.dmgBonus, 0.04, 'P2 damage')
-approx(potential(6).inCombat.panel.dmgBonus, 0.08, 'P6 damage')
+approx(potential(2).inCombat.panel.anomalyMastery, 124, 'P2 Mastery') // 118 + 6 * 1
+approx(potential(4).inCombat.panel.anomalyMastery, 127.6, 'P4 Mastery') // 118 + 6 * 1.6
+approx(potential(6).inCombat.panel.anomalyMastery, 133, 'P6 Mastery') // 118 + 6 * 2.5
+approx(potential(2).inCombat.panel.dmgBonus, 0.06, 'P2 damage') // 6 * 1%
+approx(potential(6).inCombat.panel.dmgBonus, 0.12, 'P6 damage') // 6 * 2%
 // Below the threshold the passive gives nothing.
 approx(calc({ potentialLevel: 6 }).inCombat.panel.anomalyMastery, 118, 'threshold Mastery')
 approx(calc({ potentialLevel: 6 }).inCombat.panel.dmgBonus, 0, 'threshold damage')
@@ -299,7 +303,7 @@ for (const [cinemaLevel, expectedName, expectedEventCount, expectedAfterburnNonS
     const relC6 = calc({ event: burnRel, cinemaLevel: 6, potentialLevel: 6, buffs: ['agent:burnice_white.cinema.6'], target: resTarget })
     approx(relC6.damage.multipliers.resistance, 1.05, 'C6 Burn release inherits 25% Fire RES ignore')
     const relP6Energy = calc({ event: burnRel, potentialLevel: 6, drives: energyDrive() })
-    approx(relP6Energy.inCombat.panel.dmgBonus, 0.08, 'P6 energy dmgBonus applies to release')
+    approx(relP6Energy.inCombat.panel.dmgBonus, 0.12, 'P6 energy dmgBonus applies to release') // ER 2.496 -> 6 steps * 2%
 }
 
 // buildupContributors: static skill DMG%, dynamic in-combat skill DMG%, partial share, exclusions, and WhiteBox attribution.

@@ -8641,6 +8641,13 @@ function activeCoreSkillLevels(agent, requestedLevel) {
     }
 }
 
+// Core nodes such as "+0.12 base Energy Regen" add to the agent's base Energy Regen
+// (stored in hundredths like level60.energyRegen 120 = 1.20/s), so disc and buff
+// Energy Regen % multiply the sum: panel = (base + core) * (1 + energyRegenPct).
+function isCoreBaseEnergyRegenStat(stat = {}) {
+    return stat.stat === "energyRegen" && stat.mode === "flat" && stat.target === "base"
+}
+
 function collectCoreSkillBonuses(agent, requestedLevel) {
     const active = activeCoreSkillLevels(agent, requestedLevel)
     const baseAdditions = {
@@ -8650,6 +8657,8 @@ function collectCoreSkillBonuses(agent, requestedLevel) {
     }
     const panelBaseAdditions = {
         anomalyMastery: 0,
+        // Calculation units (0.12 = +0.12/s), directly addable to basePanelStats.energyRegen.
+        energyRegen: 0,
     }
     const panelBonuses = []
     const appliedEffects = []
@@ -8668,6 +8677,8 @@ function collectCoreSkillBonuses(agent, requestedLevel) {
                 baseAdditions[baseKey] += stat.value
             } else if (stat.target === "panel" && stat.stat === "anomalyMasteryFlat" && stat.mode === "flat") {
                 panelBaseAdditions.anomalyMastery += stat.value
+            } else if (isCoreBaseEnergyRegenStat(stat)) {
+                panelBaseAdditions.energyRegen += toBaseCalcValue("energyRegen", stat.value)
             } else {
                 panelBonuses.push(stat)
             }
@@ -8679,9 +8690,13 @@ function collectCoreSkillBonuses(agent, requestedLevel) {
             condition: null,
             stats: stats.map(stat => ({
                 ...stat,
+                // Base additions are reported in the unit they add to the base value:
+                // hp/atk/def as raw points, base Energy Regen as /s (12 -> 0.12), never as a percent bonus.
                 value: CORE_BASE_STAT_MAP[stat.stat]
                     ? stat.value
-                    : toCalcValue(stat.stat, stat.value, stat.mode),
+                    : isCoreBaseEnergyRegenStat(stat)
+                        ? toBaseCalcValue("energyRegen", stat.value)
+                        : toCalcValue(stat.stat, stat.value, stat.mode),
             })),
         })
     }
@@ -8731,6 +8746,28 @@ function outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel) {
     }
 }
 
+function baseEnergyRegenParts(agent = {}, coreSkill = {}) {
+    const agentValue = toBaseCalcValue("energyRegen", agent.level60?.energyRegen ?? 100)
+    const coreValue = Number(coreSkill.panelBaseAdditions?.energyRegen ?? 0)
+    return {
+        agent: agentValue,
+        coreSkill: coreValue,
+        total: agentValue + coreValue,
+    }
+}
+
+function outOfCombatEnergyRegenBreakdown(energyRegenBase, bonusTotals, panel) {
+    return {
+        baseEnergyRegen: { ...energyRegenBase },
+        energyRegenPanel: {
+            baseEnergyRegen: energyRegenBase.total,
+            energyRegenPct: bonusTotals.energyRegenPct,
+            energyRegenFromPct: energyRegenBase.total * bonusTotals.energyRegenPct,
+            total: panel.energyRegen,
+        },
+    }
+}
+
 function wEngineBaseValue(wEngine = {}, stat) {
     const key = `${stat}Base`
     return Number(wEngine?.level60?.[key] ?? 0)
@@ -8764,6 +8801,7 @@ function simplePanelScore(agent = {}, panel = {}, selectedDmgBonus = 0) {
 
 function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLevel }) {
     const coreSkill = collectCoreSkillBonuses(agent, coreSkillLevel)
+    const energyRegenBase = baseEnergyRegenParts(agent, coreSkill)
     const base = {
         hp: Number(agent.level60.hpBase ?? 0) + coreSkill.baseAdditions.hp,
         atk: Number(agent.level60.atkBase ?? 0) + wEngineBaseValue(wEngine, "atk") + coreSkill.baseAdditions.atk,
@@ -8792,7 +8830,7 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
         impact: Number(agent.level60.impact ?? 0),
         anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
         anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
-        energyRegen: toBaseCalcValue("energyRegen", agent.level60.energyRegen ?? 100),
+        energyRegen: energyRegenBase.total,
         penFlat: Number(agent.level60.penFlat ?? 0),
         penRatio: toBaseCalcValue("penRatio", agent.level60.penRatio ?? 0),
         dmgBonus: toBaseCalcValue("dmgBonus", agent.level60.dmgBonus ?? 0),
@@ -8899,6 +8937,7 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
             ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
             ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
             ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
+            ...outOfCombatEnergyRegenBreakdown(energyRegenBase, bonusTotals, panel),
         },
         bonusTotals,
         panel,
@@ -8912,6 +8951,7 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
 
 function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSets, coreSkillLevel }) {
     const coreSkill = collectCoreSkillBonuses(agent, coreSkillLevel)
+    const energyRegenBase = baseEnergyRegenParts(agent, coreSkill)
     const base = {
         hp: Number(agent.level60.hpBase ?? 0) + coreSkill.baseAdditions.hp,
         atk: Number(agent.level60.atkBase ?? 0) + wEngineBaseValue(wEngine, "atk") + coreSkill.baseAdditions.atk,
@@ -8940,7 +8980,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
         impact: Number(agent.level60.impact ?? 0),
         anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
         anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
-        energyRegen: toBaseCalcValue("energyRegen", agent.level60.energyRegen ?? 100),
+        energyRegen: energyRegenBase.total,
         penFlat: Number(agent.level60.penFlat ?? 0),
         penRatio: toBaseCalcValue("penRatio", agent.level60.penRatio ?? 0),
         dmgBonus: toBaseCalcValue("dmgBonus", agent.level60.dmgBonus ?? 0),
@@ -9355,6 +9395,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                     ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
                     ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
                     ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
+                    ...outOfCombatEnergyRegenBreakdown(energyRegenBase, bonusTotals, panel),
                 },
                 bonusTotals,
                 panel,
@@ -9456,6 +9497,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                     ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
                     ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
                     ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
+                    ...outOfCombatEnergyRegenBreakdown(energyRegenBase, bonusTotals, panel),
                 },
                 bonusTotals,
                 panel,
@@ -9561,6 +9603,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
                     ...outOfCombatHpBreakdown(baseBreakdown, bonusTotals, panel, rawHp),
                     ...outOfCombatAtkBreakdown(baseBreakdown, bonusTotals, panel, rawAtk),
                     ...outOfCombatDefBreakdown(baseBreakdown, bonusTotals, panel),
+                    ...outOfCombatEnergyRegenBreakdown(energyRegenBase, bonusTotals, panel),
                 },
                 bonusTotals,
                 panel,
@@ -12938,6 +12981,7 @@ export function resolvePreparedPanelBaseContext(catalog, input) {
     const wEngine = materializeWEngineForModificationLevel(rawWEngine, input.wEngineModificationLevel)
     const driveDiscSets = catalog.driveDiscSetsMap ?? new Map((catalog.driveDiscSets ?? []).map(item => [item.id, item]))
     const coreSkill = collectCoreSkillBonuses(agent, input.coreSkillLevel)
+    const energyRegenBase = baseEnergyRegenParts(agent, coreSkill)
     const base = {
         hp: Number(agent.level60.hpBase ?? 0) + coreSkill.baseAdditions.hp,
         atk: Number(agent.level60.atkBase ?? 0) + wEngineBaseValue(wEngine, "atk") + coreSkill.baseAdditions.atk,
@@ -12964,7 +13008,7 @@ export function resolvePreparedPanelBaseContext(catalog, input) {
         impact: Number(agent.level60.impact ?? 0),
         anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
         anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
-        energyRegen: toBaseCalcValue("energyRegen", agent.level60.energyRegen ?? 100),
+        energyRegen: energyRegenBase.total,
         penFlat: Number(agent.level60.penFlat ?? 0),
         penRatio: toBaseCalcValue("penRatio", agent.level60.penRatio ?? 0),
         dmgBonus: toBaseCalcValue("dmgBonus", agent.level60.dmgBonus ?? 0),

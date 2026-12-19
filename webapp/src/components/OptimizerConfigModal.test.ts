@@ -19,7 +19,9 @@ const naiveStubs = {
       value: { default: null },
       disabled: Boolean,
       min: Number,
+      max: Number,
       precision: Number,
+      placeholder: String,
       step: { type: Number, default: 1 },
     },
     emits: ["update:value"],
@@ -186,7 +188,99 @@ describe("OptimizerConfigModal", () => {
         critDmg: 167,
       },
     })
-    expect(saved.minimums).not.toHaveProperty("energyRegen")
+    expect(saved.minimums.energyRegen).toBeNull()
+  })
+
+  it("renders and round-trips extended support minimums with expected units and precision", async () => {
+    const wrapper = mountModal({
+      minimumStats: [
+        { key: "atk", label: "攻击力" },
+        { key: "anomalyProficiency", label: "异常精通" },
+        { key: "critRate", label: "暴击率%" },
+        { key: "critDmg", label: "暴击伤害%" },
+        { key: "hp", label: "生命值" },
+        { key: "penRatio", label: "穿透率%" },
+        { key: "anomalyMastery", label: "异常掌控" },
+        { key: "energyRegen", label: "能量自动回复" },
+        { key: "impact", label: "冲击力" },
+      ],
+    })
+    await openModal(wrapper)
+
+    expect(document.body.textContent).toContain("生命值")
+    expect(document.body.textContent).toContain("穿透率%")
+    expect(document.body.textContent).toContain("异常掌控")
+    expect(document.body.textContent).toContain("能量自动回复")
+    expect(document.body.textContent).not.toContain("能量自动回复%")
+    expect(document.body.textContent).toContain("冲击力")
+
+    const minimumComponents = wrapper.findAllComponents({ name: "InputNumber" })
+    expect(minimumComponents).toHaveLength(9)
+    expect(minimumComponents.slice(4).map(input => input.props("precision"))).toEqual([0, 0, 0, 2, 0])
+    expect(minimumComponents.slice(4).map(input => input.props("step"))).toEqual([500, 10, 10, 0.1, 10])
+
+    for (const [offset, value] of [24000, 72, 200, 1.56, 150].entries()) {
+      await minimumComponents[4 + offset].vm.$emit("update:value", value)
+    }
+    await nextTick()
+
+    const saved = await saveModal(wrapper)
+    expect(saved.minimums).toMatchObject({
+      hp: 24000,
+      penRatio: 0.72,
+      anomalyMastery: 200,
+      energyRegen: 1.56,
+      impact: 150,
+    })
+  })
+
+  // Mirrors core normalizedMinimumValue for PERCENT_PANEL_STATS: only values > 1 are divided by 100.
+  const corePercentMinimum = (value: number) => (Math.abs(value) > 1 ? value / 100 : value)
+
+  it("edits penetration ratio as integer percent points and saves a ratio core reads unambiguously", async () => {
+    const penRatioStats = [{ key: "penRatio", label: "穿透率%" }]
+    const wrapper = mountModal({ minimumStats: penRatioStats })
+    await openModal(wrapper)
+
+    const [penRatioInput] = wrapper.findAllComponents({ name: "InputNumber" })
+    expect(penRatioInput.props("precision")).toBe(0)
+    expect(penRatioInput.props("max")).toBe(100)
+    expect(penRatioInput.props("placeholder")).toBe("不限定，如 72")
+
+    await penRatioInput.vm.$emit("update:value", 72)
+    await nextTick()
+    const saved = await saveModal(wrapper)
+    expect(saved.minimums.penRatio).toBe(0.72)
+    expect(corePercentMinimum(saved.minimums.penRatio)).toBe(0.72)
+
+    // Typing 1 means 1%; saving raw points would make core read it as 100% and reject every build.
+    await penRatioInput.vm.$emit("update:value", 1)
+    await nextTick()
+    const savedOnePercent = await saveModal(wrapper)
+    expect(savedOnePercent.minimums.penRatio).toBe(0.01)
+    expect(corePercentMinimum(savedOnePercent.minimums.penRatio)).toBe(0.01)
+  })
+
+  it.each([
+    { stored: 0.72, shown: 72 },
+    { stored: 72, shown: 72 },
+    { stored: 1, shown: 100 },
+    { stored: null, shown: null },
+  ])("shows stored penetration ratio $stored as $shown percent points", async ({ stored, shown }) => {
+    const wrapper = mountModal({
+      minimumStats: [{ key: "penRatio", label: "穿透率%" }],
+      optimizerConfig: {
+        algorithm: "exact-super-bound",
+        fourPieceBuffMode: "manual",
+        fourPieceBuffRuntimeInputs: {},
+        mainStatLimits: { "4": [], "5": [], "6": [] },
+        minimums: { penRatio: stored },
+      },
+    })
+    await openModal(wrapper)
+    expect(wrapper.findAllComponents({ name: "InputNumber" })[0].props("value")).toBe(shown)
+    const saved = await saveModal(wrapper)
+    expect(saved.minimums.penRatio).toBe(shown === null ? null : corePercentMinimum(stored as number))
   })
 
   it("discards draft changes when cancelled", async () => {

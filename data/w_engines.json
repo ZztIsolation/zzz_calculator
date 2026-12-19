@@ -1175,6 +1175,7 @@
       },
       "rarity": "A",
       "specialty": "support",
+      "relatedAgentId": "nicole",
       "attribute": "ether",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_217.png",
@@ -1260,6 +1261,7 @@
       },
       "rarity": "A",
       "specialty": "support",
+      "relatedAgentId": "lucy",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_486.png",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/07/02/222203892/6de89d4ff56df24f73d020c6f056376a_5782990277416426429.png"
@@ -1343,6 +1345,7 @@
       },
       "rarity": "A",
       "specialty": "support",
+      "relatedAgentId": "soukaku",
       "attribute": "ice",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_215.png",

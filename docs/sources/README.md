@@ -6,7 +6,7 @@
 
 ## 读取规则
 
-- **不要整体读取**：49 个文件共约 5.7 MB，单个最大约 380 KB，整目录读完会占满上下文。
+- **不要整体读取**：58 个文件共约 6.9 MB，单个最大约 380 KB，整目录读完会占满上下文。
 - 改动涉及某个角色时，先读[对应角色文档](../characters/README.md)的“资料来源”，需要核对具体数值再用 `grep` 或 `node -e` 取字段，例如 `node -e "const j=require('./docs/sources/<文件>');console.log(j.<字段>)"`。
 - 不要为了“补全”而手工编辑快照；来源更新时新增一份带新版本号的文件，旧文件在对应角色文档不再引用后删除。
 - 抓取脚本和中间产物放在被忽略的 `tmp/`，不提交。
@@ -77,6 +77,15 @@
 | `zhu-yuan-official-1792245766.json` | 朱鸢 | 官方百科词条 634 | 修订 `1792245766` | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 | `zhu-yuan-official-weapon-1795580038.json` | 防暴者Ⅵ型（朱鸢专武） | 官方百科词条 211 | 修订 `1795580038` | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 | `zhu-yuan-nanoka-3.4.json` | 朱鸢 | Nanoka 角色 1241 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
+| `nicole-official-1792249175.json` | 妮可 | 官方百科词条 80 | 修订 `1792249175` | 2026-12-19 | 无（原始响应） | [nicole](../characters/nicole.md) |
+| `nicole-official-weapon-1749174002.json` | 聚宝箱（妮可专武） | 官方百科词条 217 | 修订 `1749174002` | 2026-12-19 | 无（原始响应） | [nicole](../characters/nicole.md) |
+| `nicole-nanoka-3.4.json` | 妮可 | Nanoka 角色 1031 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [nicole](../characters/nicole.md) |
+| `soukaku-official-1793886502.json` | 苍角 | 官方百科词条 227 | 修订 `1793886502` | 2026-12-19 | 无（原始响应） | [soukaku](../characters/soukaku.md) |
+| `soukaku-official-weapon-1749174226.json` | 含羞恶面（苍角专武） | 官方百科词条 215 | 修订 `1749174226` | 2026-12-19 | 无（原始响应） | [soukaku](../characters/soukaku.md) |
+| `soukaku-nanoka-3.4.json` | 苍角 | Nanoka 角色 1131 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [soukaku](../characters/soukaku.md) |
+| `lucy-official-1793770554.json` | 露西 | 官方百科词条 493 | 修订 `1793770554` | 2026-12-19 | 无（原始响应） | [lucy](../characters/lucy.md) |
+| `lucy-official-weapon-1737351201.json` | 好斗的阿炮（露西专武） | 官方百科词条 486 | 修订 `1737351201` | 2026-12-19 | 无（原始响应） | [lucy](../characters/lucy.md) |
+| `lucy-nanoka-3.4.json` | 露西 | Nanoka 角色 1151 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [lucy](../characters/lucy.md) |
 | `riot-suppressor-mark-vi-nanoka-3.4.json` | 防暴者Ⅵ型 | Nanoka 音擎 14124 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。

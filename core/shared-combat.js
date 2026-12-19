@@ -759,15 +759,20 @@ export function coreSkillSummary(agent, selectedLevel, meta) {
             const current = totals.get(stat.stat) ?? {
                 value: 0,
                 mode: stat.mode ?? "flat",
+                target: stat.target,
             }
             totals.set(stat.stat, {
                 value: current.value + Number(stat.value ?? 0),
                 mode: current.mode,
+                target: current.target,
             })
         }
     }
     const text = [...totals.entries()]
-        .map(([stat, item]) => `${statLabel(stat, meta)} +${formatStoredStatValue(stat, item.value, { percentMode: item.mode === "pct" })}`)
+        .map(([stat, item]) => stat === "energyRegen" && item.mode === "flat" && item.target === "base"
+            // Flat base Energy Regen is stored in hundredths (12 = +0.12/s), not a percent bonus.
+            ? `基础${statLabel(stat, meta)} +${Number((item.value / 100).toFixed(4))}`
+            : `${statLabel(stat, meta)} +${formatStoredStatValue(stat, item.value, { percentMode: item.mode === "pct" })}`)
         .join(" / ")
     return `${coreSkillLevelLabel(agent, selectedLevel)}${text ? ` · ${text}` : ""}`
 }

@@ -4,6 +4,26 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-19 — 妮可、苍角、露西开放为可选主控；优化器最低值补齐与核心基础能量回复修正
+
+- 问题：
+  - 妮可（`1031`）、苍角（`1131`）、露西（`1151`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘；露西队友 `[加油！]` 固定为 `+600` 攻击力，不随她的初始攻击力变化。
+  - 优化器“局外面板最低值”只开放攻击力/防御力/异常精通/暴击率/暴击伤害/锐暴伤害；核心比较时 `anomalyMastery`、`impact`、`energyRegen` 被当作百分比，大于 `1` 的门槛被除以 `100`，实际不起作用。
+  - 核心节点“基础能量自动回复 `+0.12`/秒”（Nanoka 属性 `30501`）被录成面板能量回复 `+10%`，与驱动盘能量回复百分比相加后再乘基础值，有能量回复百分比来源时面板偏低（柏妮思核心 F + 6 号位 `60%`：`2.28`，正确为 `1.56 × 1.6 = 2.496`）。
+- 变化：
+  - **三名支援角色（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)）**：录入 60 级白值、核心 A–F、核心被动/额外能力/影画/招式 Buff 与全部技能倍率（妮可 12 招 44 行、苍角 13 招 44 行、露西 14 招 43 行，按 Nanoka 客户端精确值并与官方百科逐格比对）；默认计算目标各为一次代表性失衡终结技，不编循环、不预设队友；专武聚宝箱 / 含羞恶面 / 好斗的阿炮设 `relatedAgentId`；登记 Enka 映射 `1031 / 1131 / 1151`；新增头像与缩略图。可见主控 `29 → 32`。
+  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：三人原有队友 Buff ID 全部保留，每条效果加 `excludedAgentIds`（本人作主控时不重复计入，其他主控照常获得），队友头像改用新头像。露西队友 `[加油！]` 改为公式 `clamp(x × 25.8% + 104, 0, 600)`，`x` 为手填露西初始攻击力，默认 `1923`，默认结果仍为 `+600`；露西主控自身的 `[加油！]` 直接读取她的局外攻击力。
+  - **优化器最低值（[OptimizerConfigModal.vue](../webapp/src/components/OptimizerConfigModal.vue)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)、[optimizer.ts](../webapp/src/stores/optimizer.ts)、[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js)）**：新增生命值、穿透率、异常掌控、能量自动回复、冲击力门槛；`anomalyMastery`、`impact`、`energyRegen` 不再除以 `100`（能量自动回复按点/秒填写，如 `1.56`；穿透率按整数百分点填写、保存为比值）。最低值存档版本升到 `3`，读取旧版本记录时丢弃这五个新字段（旧版曾把能量回复门槛按百分之一存成 `140`，按新单位会筛掉所有组合），原有六项用户值保留。规则见[回归契约](regression-contract.md#优化器)。
+  - **核心基础能量回复（[calculator-core.js](../core/calculator-core.js)）**：核心节点 `{ "stat": "energyRegen", "mode": "flat", "target": "base" }` 改为加到基础能量回复上，面板 = `(1.2 + 0.12 × 节点数) × (1 + 能量回复%)`。妮可、苍角、露西与柏妮思的 A/C/E 节点都按此录入。无能量回复百分比来源时结果不变；有来源时面板升高，柏妮思核心 F + 6 号位 `60%` 由 `2.28` 变为 `2.496`，其潜能“初始能量回复超过 `1.8` 每 `0.1` 转换”的档数随之由 `4` 变为 `6`。
+  - **维琳娜优化器测试（[velina-optimizer.test.js](../tests/velina-optimizer.test.js)）**：原用例把异常掌控门槛设为 60 级白值 `+50`，旧逻辑除以 `100` 后形同不设门槛；改为按点数比较后，该测试盘库没有异常掌控主词条，`+50` 无法达到，因此改为 60 级白值本身（盘库可达到的最高门槛），仍走最低值过滤路径。
+  - **测试与文档**：新增 [nicole-damage](../tests/nicole-damage.test.js)、[soukaku-damage](../tests/soukaku-damage.test.js)、[lucy-damage](../tests/lucy-damage.test.js) 及三份 16 级来源 fixture，加入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `skill-targets`、`teammate-team-effects`、`optimizer`、`burnice-damage` 与前端优化器测试；新增角色文档 [nicole](characters/nicole.md)、[soukaku](characters/soukaku.md)、[lucy](characters/lucy.md)，归档 9 份来源快照并登记[来源索引](sources/README.md)，同步[角色索引](characters/README.md)、[回归契约](regression-contract.md)与[布局契约](frontend-layout-contract.md)。
+- 关键边界：
+  - 露西 `[加油！]`（自身与队友）固定按 16 级参数计算，不随所选特殊技等级变化（12 级应为 `22.6% + 88`）；小猪召唤物、回能与各类状态机未建模。
+  - 苍角默认把核心被动、额外能力与 4 影按覆盖率 `1` 计入终结技，假设此前一次消耗 `[涡流]` 的展旗增益仍在 22 秒内；按官方文本终结技本身只立即给 `[鬼面]` 暴击率。
+  - 苍角核心被动与露西自身 `[加油！]` 都是“局外攻击力 → 固定攻击力”公式，dense 内核不支持，优化器回退到 compiled 评分（结果不变，速度较慢）。
+  - 未确认事项与实机核对方法见三份角色文档的“待核实”。
+- 验证：本地 Windows / Node 26 运行 `NODE_OPTIONS=--no-experimental-webstorage npm test` 全部 83 个脚本通过（含前端 104 个文件 1380 项）；`npm run build:webapp`、`node scripts/ci-test-groups.js --check` 通过。`npm run test:layout` 本地因未安装 Playwright 浏览器未能运行，需由 CI 验证。以上为本地检查，不代表线上已部署。
+
 ## 2026-12-19 — 新增卡芙卡（`kafka`）队友条目与紊乱特殊失衡易伤字段
 
 - 问题：3.4 角色卡芙卡（游戏 ID `1651`，S 级电属性异常）尚未作为队友收录进 `data/combat_buffs.json`；其核心被动「终焉奏鸣」同时包含未失衡额外加算 `35%` 特殊失衡易伤与已失衡时失衡易伤倍率不高于 `135%` 视为 `135%` 的保底逻辑，现有字段无法完整表达。

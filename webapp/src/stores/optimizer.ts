@@ -11,8 +11,27 @@ const SETTINGS_VERSION = 4
 const SUPPORTED_SETTINGS_VERSIONS = new Set([2, 3, 4])
 const FALLBACK_AGENT_SETTINGS_ID = "__default__"
 const OPTIMIZER_WORKER_STALL_TIMEOUT_MS = 45_000
-const MINIMUM_STAT_KEYS = ["atk", "def", "anomalyProficiency", "critRate", "critDmg", "lacerationDmg"] as const
-const MINIMUM_DEFAULTS_VERSION = 2
+const MINIMUM_STAT_KEYS = [
+  "atk",
+  "def",
+  "anomalyProficiency",
+  "critRate",
+  "critDmg",
+  "lacerationDmg",
+  "hp",
+  "penRatio",
+  "anomalyMastery",
+  "energyRegen",
+  "impact",
+] as const
+// v1: legacy auto-filled minimum defaults may be present (see LEGACY_MINIMUM_DEFAULTS).
+// v2: user-chosen minimums for the original six stats only.
+// v3: adds hp/penRatio/anomalyMastery/energyRegen/impact in real panel units. Older
+//     records may carry these keys in obsolete units (e.g. energyRegen 140 meaning
+//     1.40/s when core still treated it as a percent), so they are dropped on load.
+const MINIMUM_DEFAULTS_VERSION = 3
+const LEGACY_DEFAULTS_MINIMUM_VERSION = 2
+const MINIMUM_STAT_KEYS_ADDED_IN_V3 = new Set<string>(["hp", "penRatio", "anomalyMastery", "energyRegen", "impact"])
 const TWO_PIECE_DEFAULTS_VERSION = 1
 const FOUR_PIECE_BUFF_DEFAULTS_VERSION = 1
 const PREFERRED_FOUR_PIECE_BUFF_DEFAULTS_VERSION = 1
@@ -192,13 +211,23 @@ function cleanMinimums(value: any = {}) {
   )
 }
 
-function normalizeMinimums(value: any = {}, removeLegacyDefaults = false) {
+function savedMinimumDefaultsVersion(value: any) {
+  const version = Number(value)
+  return Number.isFinite(version) ? version : 0
+}
+
+function normalizeMinimums(value: any = {}, savedVersion: number = MINIMUM_DEFAULTS_VERSION) {
   const minimums = cleanMinimums(value)
-  if (removeLegacyDefaults) {
+  if (savedVersion < LEGACY_DEFAULTS_MINIMUM_VERSION) {
     for (const key of MINIMUM_STAT_KEYS) {
       if (LEGACY_MINIMUM_DEFAULTS[key] !== undefined && minimums[key] === LEGACY_MINIMUM_DEFAULTS[key]) {
         delete minimums[key]
       }
+    }
+  }
+  if (savedVersion < MINIMUM_DEFAULTS_VERSION) {
+    for (const key of MINIMUM_STAT_KEYS_ADDED_IN_V3) {
+      delete minimums[key]
     }
   }
   return minimums
@@ -406,7 +435,7 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
     mainStatLimits: cleanMainStatLimits(mainStatLimits),
     minimums: normalizeMinimums(
       saved.minimums,
-      saved.minimumDefaultsVersion !== MINIMUM_DEFAULTS_VERSION,
+      savedMinimumDefaultsVersion(saved.minimumDefaultsVersion),
     ),
   }
 }
