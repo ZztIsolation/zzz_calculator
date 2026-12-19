@@ -12,6 +12,7 @@ const levelOptions = [option("0", "0（未强化）"), ...CORE_SKILL_LEVELS.map(
 const targetOptions = [option("panel", "面板属性"), option("base", "基础属性")]
 const coreStatOptions = [
   option("atkBase", "基础攻击力"), option("hpBase", "基础生命值"), option("defBase", "基础防御力"),
+  option("energyRegenBase", "基础能量回复（点/秒）"),
   option("critRate", "暴击率%"), option("critDmg", "暴击伤害%"), option("anomalyProficiency", "异常精通"),
   option("anomalyMasteryFlat", "固定异常掌控"), option("impactFlat", "固定冲击力"), option("sheerForceFlat", "固定贯穿力"),
 ]

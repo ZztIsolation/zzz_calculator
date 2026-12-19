@@ -646,14 +646,14 @@ function baseDirectDamage(element = "physical", extra = {}) {
         atk: 3000.9,
         def: 2412.64,
         anomalyMastery: 148.48,
-        energyRegen: 1.56,
+        energyRegen: 2.496,
         critRate: 0.784,
     })
     assert.equal(precisionSample.hp, 12001, "hp ceils to integer")
     assert.equal(precisionSample.atk, 3000, "atk floors to integer")
     assert.equal(precisionSample.def, 2412.64, "def preserves decimal settlement precision")
     assert.equal(precisionSample.anomalyMastery, 148.48, "anomalyMastery preserves decimal settlement precision")
-    assert.equal(precisionSample.energyRegen, 1.56, "energyRegen preserves 2 decimals")
+    assert.equal(precisionSample.energyRegen, 2.496, "energyRegen preserves full decimal precision without threshold rounding")
     assert.equal(precisionSample.critRate, 78.4, "critRate converts to percentage points")
 }
 

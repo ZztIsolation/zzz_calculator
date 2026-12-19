@@ -1,7 +1,12 @@
 import { isAppStorageKey, loadUserDriveDiscStoreFresh, saveUserDriveDiscStoreUnlocked, restoreUnreadableInventoryFallback } from "@runtime/local-store.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { driveDiscImportFingerprint, pendingDriveDiscImportOwners } from "@core/drive-disc-import/transaction-plan.js"
-import { CUSTOM_PANELS_STORAGE_KEY, isValidCustomPanelsDocument } from "@runtime/custom-panel-storage"
+import {
+  bumpCustomPanelInvalidationEpoch,
+  clearAllCustomPanelSessionDrafts,
+  CUSTOM_PANELS_STORAGE_KEY,
+  isValidCustomPanelsDocument,
+} from "@runtime/custom-panel-storage"
 import { isValidWorkbenchMode, WORKBENCH_MODE_STORAGE_KEY } from "@runtime/workbench-mode"
 
 const FORMAT = "zzz-calculator-personal-backup"
@@ -180,6 +185,8 @@ export async function restorePersonalBackup(plan: any) {
     try {
       writeLocalDocuments(frozen.target.localStorage)
       await saveUserDriveDiscStoreUnlocked(frozen.target.inventory)
+      clearAllCustomPanelSessionDrafts()
+      bumpCustomPanelInvalidationEpoch()
     } catch (error) {
       try { await rollback(journal) }
       catch { throw new Error("恢复失败且回滚未完成，原数据副本仍在恢复记录中；请刷新重试，勿清空浏览器数据。") }

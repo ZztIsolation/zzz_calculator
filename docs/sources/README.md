@@ -29,10 +29,11 @@
 
 | 文件 | 角色 | 来源 | 版本/修订 | 抓取日期 | 元数据 | 角色文档 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `aria-official-1797658045.json` | 爱芮 | 官方百科词条 1793 | 修订 `1797658045` | 2026-12-19 | 无（原始响应） | [aria](../characters/aria.md) |
 | `banyue-nanoka-3.4.json` | 般岳 | Nanoka 角色 1471 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
 | `banyue-official-1793886009.json` | 般岳 | 官方百科词条 1626 | 修订 `1793886009` | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
 | `banyue-official-weapon-1795614841.json` | 怒目金刚（般岳专武） | 官方百科词条 1721 | 修订 `1795614841` | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
-| `burnice-official-1793886424.json` | 柏妮思·怀特 | 官方百科词条 840 | 修订 `1793886424` | 2026-11-22 | 无（原始响应） | [burnice_white](../characters/burnice_white.md) |
+| `burnice-official-1797658330.json` | 柏妮思·怀特 | 官方百科词条 840 | 修订 `1797658330` | 2026-12-19 | 无（原始响应） | [burnice_white](../characters/burnice_white.md) |
 | `ellen-nanoka-3.3.4+19304006.json` | 艾莲 | Nanoka 角色 1191 | `3.3.4+19304006` | 2026-10-10 | 无 | [ellen_joe](../characters/ellen_joe.md) |
 | `evelyn-nanoka-3.3.12+19520738.json` | 伊芙琳 | Nanoka 角色 1321 | `3.3.12+19520738` | 2026-10-14 | `source` 字段 | [evelyn_chevalier](../characters/evelyn_chevalier.md) |
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |
@@ -44,6 +45,9 @@
 | `nangongyu-official-1797609880.json` | 南宫羽 | 官方百科词条 1852 | 修订 `1797609880` | 2026-12-19 | 无（原始响应） | [nangongyu](../characters/nangongyu.md) |
 | `nekomata-nanoka-3.3.12+19520738.json` | 猫又 | Nanoka 角色 1021 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [nekomata](../characters/nekomata.md) |
 | `nekomata-official-1785926798.json` | 猫又 | 官方百科词条 378 | 修订 `1785926798` | 2026-12-13 | 无（原始响应） | [nekomata](../characters/nekomata.md) |
+| `orphie-nanoka-3.4.json` | 奥菲丝&「鬼火」 | Nanoka 角色 1301 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [orphie_magusa](../characters/orphie_magusa.md) |
+| `orphie-official-1793184340.json` | 奥菲丝&「鬼火」 | 官方百科词条 1501 | 修订 `1793184340` | 2026-12-19 | 无（原始响应） | [orphie_magusa](../characters/orphie_magusa.md) |
+| `orphie-official-weapon-1795614277.json` | 嚣枪喧焰（奥菲丝专武） | 官方百科词条 1586 | 修订 `1795614277` | 2026-12-19 | 无（原始响应） | [orphie_magusa](../characters/orphie_magusa.md) |
 | `promeia-official-1794576043.json` | 普罗米娅 | 官方百科词条 1926 | 修订 `1794576043` | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
 | `promeia-nanoka-3.4.json` | 普罗米娅 | Nanoka 角色 1541 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [promeia](../characters/promeia.md) |
 | `severian-nanoka-3.4.3+20291004.json` | 赛维里安·洛威尔 | Nanoka 角色 1631 | `3.4.3+20291004` | 2026-11-18 | 无 | [severian_lowell](../characters/severian_lowell.md) |
@@ -64,6 +68,9 @@
 | `vivian-nanoka-3.4.json` | 薇薇安·班希 | Nanoka 角色 1331 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
 | `vivian-official-1797609837.json` | 薇薇安·班希 | 官方百科词条 1276 | 修订 `1797609837` | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
 | `vivian-official-weapon-1795706518.json` | 飞鸟星梦（薇薇安专武） | 官方百科词条 1277 | 修订 `1795706518` | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
+| `xixifu-nanoka-3.4.json` | 希希芙 | Nanoka 角色 1521 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [xixifu](../characters/xixifu.md) |
+| `xixifu-official-1793885928.json` | 希希芙 | 官方百科词条 1861 | 修订 `1793885928` | 2026-12-19 | 无（原始响应） | [xixifu](../characters/xixifu.md) |
+| `xixifu-official-weapon-1795620040.json` | 鳞齿寻踪（希希芙专武） | 官方百科词条 1941 | 修订 `1795620040` | 2026-12-19 | 无（原始响应） | [xixifu](../characters/xixifu.md) |
 | `yanagi-official-1793886390.json` | 月城柳 | 官方百科词条 916 | 修订 `1793886390` | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `yanagi-nanoka-3.4.json` | 月城柳 | Nanoka 角色 1221 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `seed-official-1793886074.json` | 「席德」 | 官方百科词条 1499 | 修订 `1793886074` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |

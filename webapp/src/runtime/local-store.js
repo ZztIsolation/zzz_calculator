@@ -27,6 +27,11 @@ import {
     freezeDriveDiscInventoryImportPlan,
 } from "@runtime/drive-disc-import-transaction"
 import {
+    cleanupDeletedOwnerCustomPanelsUnlocked,
+    CUSTOM_PANEL_INVALIDATION_EPOCH_KEY,
+    notifyCustomPanelBrowserDataCleared,
+} from "@runtime/custom-panel-storage"
+import {
     CURRENT_ACCOUNT_STORAGE_KEY,
     CURRENT_ACCOUNT_SWITCHING_KEY,
     clearAccountSwitchInFlight,
@@ -48,6 +53,7 @@ const GLOBAL_STORE_LOCK_NAME = "zzz-drive-disc-import:store"
 const APP_STORAGE_PREFIXES = ["zzz-calculator.", "zzz_maintenance_vue_draft_", "zzz_maintenance_agent_draft_"]
 const TRANSIENT_APP_STORAGE_KEYS = new Set([
     CURRENT_ACCOUNT_SWITCHING_KEY,
+    CUSTOM_PANEL_INVALIDATION_EPOCH_KEY,
     "zzz-calculator.webapp.packet-capture.active-owner.v1",
     "zzz-calculator.packetCapture.activeOwner.v1",
     "zzz-calculator.scanner.last-storage-root.v1",
@@ -532,6 +538,54 @@ export function loadUserDriveDiscStoreFresh(options = {}) {
     return readAndMigratePersistedStore(options)
 }
 
+export async function checkPersistedOwnerExistsUnlocked(ownerId, options = {}) {
+    const owner = String(ownerId ?? "").trim()
+    if (!owner) return false
+    const timeoutMs = storageTimeout(options)
+    const pendingDb = openDb({
+        ...options,
+        storageTimeoutMs: timeoutMs,
+        purpose: options.purpose ?? "核对账号是否存在",
+    })
+    let persisted = null
+    if (!pendingDb) {
+        persisted = readFallbackStore()
+    } else {
+        const db = await pendingDb
+        const tx = db.transaction(STATE_STORE, "readonly")
+        const completed = transactionToPromise(tx, {
+            storageTimeoutMs: timeoutMs,
+            purpose: options.purpose ?? "核对账号是否存在",
+        })
+        completed.catch(() => {})
+        try {
+            const request = tx.objectStore(STATE_STORE).get(STORE_KEY)
+            persisted = await Promise.race([
+                requestToPromise(request, {
+                    timeoutHandledByTransaction: true,
+                    purpose: options.purpose ?? "核对账号是否存在",
+                }),
+                completed.then(() => request.result),
+            ])
+            await completed
+        } catch (error) {
+            const timeoutError = transactionTimeoutErrors.get(tx)
+            transactionTimeoutErrors.delete(tx)
+            abortTransaction(tx)
+            await completed.catch(() => {})
+            throw timeoutError ?? error
+        }
+    }
+    if (!persisted || typeof persisted !== "object") {
+        return true
+    }
+    const rawOwners = Array.isArray(persisted.owners)
+        ? persisted.owners.map(item => String(item?.id ?? "").trim()).filter(Boolean)
+        : []
+    const effectiveOwners = rawOwners.length ? rawOwners : ["default"]
+    return effectiveOwners.includes(owner)
+}
+
 // Clearing browser data is destructive and must participate in the same global
 // inventory lock as imports and personal-data restores; otherwise it can delete
 // a pending restore journal that still holds the only pre-restore snapshot.
@@ -573,6 +627,19 @@ export async function clearAllBrowserData() {
             }
         } catch {
         }
+        try {
+            if (typeof sessionStorage !== "undefined") {
+                const sessionKeys = Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index))
+                    .filter(Boolean)
+                for (const key of sessionKeys) {
+                    if (isAppStorageKey(key) || TRANSIENT_APP_STORAGE_KEYS.has(key)) {
+                        sessionStorage.removeItem(key)
+                    }
+                }
+            }
+        } catch {
+        }
+        notifyCustomPanelBrowserDataCleared()
         inventoryWriteRevision += 1
     }, { purpose: "清除网页数据" })
 }
@@ -699,6 +766,7 @@ export async function deleteAccount(id, options = {}) {
     return mutateUserDriveDiscStore(id, async (store, options) => {
         const result = deleteInventoryAccount(store, id)
         const saved = await saveUserDriveDiscStoreUnlocked(result.nextStore, options)
+        cleanupDeletedOwnerCustomPanelsUnlocked(id)
         return summarizeAccounts(saved)
     }, options)
 }

@@ -369,7 +369,7 @@ function isInCombatFormulaRule(rule: any) {
 }
 
 function inCombatFormulaSourceUnit(stat: string) {
-  return ["critRate", "critDmg", "energyRegen", "penRatio"].includes(stat)
+  return ["critRate", "critDmg", "penRatio"].includes(stat)
     ? "storedPercent"
     : "storedValue"
 }
@@ -379,7 +379,7 @@ function inCombatFormulaSourceLabel(stat: string) {
 }
 
 function outOfCombatFormulaSourceUnit(stat: string) {
-  return ["critRate", "critDmg", "energyRegen", "penRatio"].includes(stat)
+  return ["critRate", "critDmg", "penRatio"].includes(stat)
     ? "storedPercent"
     : "storedValue"
 }

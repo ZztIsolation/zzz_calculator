@@ -141,14 +141,33 @@ function invalidateOptimization() {
   optimizerStore.reset()
 }
 watch(() => [accountStore.currentOwnerId, buildStore.agentId], invalidateOptimization, { flush: "sync" })
+function handleCustomPanelLifecycleFlush() {
+  if (isCustomPanelMode.value) {
+    void customPanelStore.flushPendingSave()
+  }
+}
+
+function handleCustomPanelVisibilityChange() {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    handleCustomPanelLifecycleFlush()
+  }
+}
+
 onBeforeUnmount(() => {
   disposed = true
   optimizationRequest++
   setChipsResizeObserver?.disconnect()
   setChipsResizeObserver = null
+  if (typeof window !== "undefined") {
+    window.removeEventListener("pagehide", handleCustomPanelLifecycleFlush)
+  }
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", handleCustomPanelVisibilityChange)
+  }
   // Leaving the page must settle a running task, but a completed result should
   // stay available when the user navigates back within the same session.
   if (optimizerStore.isBusy) optimizerStore.reset()
+  void customPanelStore.flushPendingSave()
   customPanelStore.cancelPendingWork()
 })
 
@@ -327,6 +346,12 @@ async function loadWorkbench(initial = false) {
 }
 onMounted(() => {
   observeSetChipsWidth()
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", handleCustomPanelLifecycleFlush)
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleCustomPanelVisibilityChange)
+  }
   void loadWorkbench(true)
 })
 watch(() => [accountStore.currentOwnerId, accountStore.externalReloadVersion], () => loadWorkbench())
@@ -1310,6 +1335,7 @@ watch(isCustomPanelMode, customActive => {
     recalculate()
     return
   }
+  void customPanelStore.flushPendingSave()
   customPanelStore.cancelPendingWork()
   void nextTick(() => {
     if (disposed || isCustomPanelMode.value) return

@@ -132,7 +132,7 @@ const warningStatSet = computed(() => new Set(
 function formatEditableNumber(value: unknown): string {
   const num = Number(value)
   if (!Number.isFinite(num)) return ""
-  return String(Number(num.toFixed(4)))
+  return String(Number(num.toFixed(6)))
 }
 
 function syncDraftsFromStore() {

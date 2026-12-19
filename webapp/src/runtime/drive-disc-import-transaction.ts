@@ -15,6 +15,7 @@ import {
   loadUserDriveDiscStoreFresh,
   saveUserDriveDiscStoreUnlocked,
 } from "@runtime/local-store.js"
+import { cleanupDeletedOwnerCustomPanelsUnlocked } from "@runtime/custom-panel-storage"
 import {
   withDriveDiscImportOwnerLock,
   type DriveDiscImportLockOptions,
@@ -346,6 +347,9 @@ async function recoverPendingUnlocked(ownerId: string): Promise<"none" | "commit
   if (!journal) return "none"
   if (driveDiscImportSnapshotMatches({ ...current, journal }, "after")) {
     await saveUserDriveDiscStoreUnlocked(finishImportJournal(current.store, journal))
+    if (journal.kind === "account-delete") {
+      cleanupDeletedOwnerCustomPanelsUnlocked(ownerId)
+    }
     return "committed"
   }
   await persistState(applyDriveDiscImportSnapshot({ ...current, journal }, "before"))
@@ -460,6 +464,9 @@ export async function commitDriveDiscImportPlan(plan: any, options: CommitDriveD
       if (!pending || pending.id !== frozenPlan.transactionId) throw new Error("驱动盘导入事务已失效。")
       const committedStore = finishImportJournal(preparedStore, pending)
       await saveUserDriveDiscStoreUnlocked(committedStore)
+      if (frozenPlan.kind === "account-delete") {
+        cleanupDeletedOwnerCustomPanelsUnlocked(frozenPlan.ownerId)
+      }
       const committedReceipt = captureReceipt
         ? readCaptureReceipt(committedStore, frozenPlan.ownerId, captureReceipt)
         : null

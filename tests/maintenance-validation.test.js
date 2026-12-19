@@ -3658,7 +3658,13 @@ assertInvalid("driveDiscSets", {
     assert.ok(onDisorderResult.errors.some(e => e.includes("只有属性异常事件可以配置积蓄技能占比")), onDisorderResult.errors.join("; "))
 
     const missingElementRelease = clone(burniceAgent)
-    delete missingElementRelease.anomalyReleaseProfiles[0].expression.valuesByElement.wind
+    missingElementRelease.anomalyReleaseProfiles[0].expression = {
+        kind: "constant",
+        unit: "percent",
+        whiteBoxRole: "conversionSource",
+        valuesByElement: { ether: 300, electric: 300, fire: 300, physical: 300, ice: 300 },
+        label: { zhCN: "缺少风属性测试" },
+    }
     const missingElementResult = validateMaintenanceItem("agents", missingElementRelease, catalog)
     assert.equal(missingElementResult.ok, false)
     assert.ok(missingElementResult.errors.some(e => e.includes("valuesByElement.wind 必须是有限数值")), missingElementResult.errors.join("; "))
@@ -3831,6 +3837,49 @@ assertInvalid("driveDiscSets", {
     assert.equal(claretC1Mod?.operation, "multiplyResolvedValue")
     assert.ok(claretC1Mod?.targetBuffIds?.[0]?.startsWith("skill:"))
     assert.deepEqual(validateMaintenanceItem("agents", claret, catalog), { ok: true, errors: [] })
+}
+
+// Core skill energyRegenBase semantic validation (mode must be flat, target must be base, value >= 0).
+{
+    const xixifu = clone(catalog.agents.find(item => item.id === "xixifu"))
+    assert.ok(xixifu, "xixifu must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", xixifu, catalog), { ok: true, errors: [] })
+
+    const pctModeAgent = clone(xixifu)
+    pctModeAgent.coreSkill.levels[0].stats[0].mode = "pct"
+    assertInvalid("agents", pctModeAgent, "基础回能核心技节点必须使用固定值模式（flat）", catalog)
+
+    const wrongTargetAgent = clone(xixifu)
+    wrongTargetAgent.coreSkill.levels[0].stats[0].target = "panel"
+    assertInvalid("agents", wrongTargetAgent, "基础回能核心技节点目标必须为 base", catalog)
+
+    const negativeBaseAgent = clone(xixifu)
+    negativeBaseAgent.coreSkill.levels[0].stats[0].value = -0.12
+    assertInvalid("agents", negativeBaseAgent, "基础回能核心技节点数值必须为非负数", catalog)
+
+    const negativePctAgent = clone(xixifu)
+    negativePctAgent.coreSkill.levels[0].stats[0] = { stat: "energyRegen", value: -10, mode: "pct", target: "panel" }
+    assertInvalid("agents", negativePctAgent, "能量自动回复核心技节点数值必须为非负数", catalog)
+
+    // Non-numeric raw values (null, "", false, []) must be rejected rather than coerced to 0
+    for (const badVal of [null, "", false, []]) {
+        const coercedAgent = clone(xixifu)
+        coercedAgent.coreSkill.levels[0].stats[0].value = badVal
+        assertInvalid("agents", coercedAgent, "核心技属性强化数值必须是有限数字", catalog)
+    }
+
+    // Ordinary combat buff rules must NOT accept energyRegenBase (restricted to coreSkill.levels)
+    const buffWithBaseEr = clone(xixifu)
+    buffWithBaseEr.combatBuffs.additionalAbility.effects.push({
+        id: "illegal_base_er_in_buff",
+        type: "fixed",
+        stat: "energyRegenBase",
+        mode: "flat",
+        value: 0.12,
+        target: { kind: "default" },
+    })
+    const buffBaseErRes = validateMaintenanceItem("agents", buffWithBaseEr, catalog)
+    assert.equal(buffBaseErRes.ok, false, "ordinary buff must reject energyRegenBase")
 }
 
 console.log("maintenance validation tests passed")
