@@ -18734,6 +18734,1220 @@
           ]
         }
       ]
+    },
+    {
+      "id": "orphie_magusa",
+      "agentId": "orphie_magusa",
+      "name": {
+        "zhCN": "奥菲丝&「鬼火」"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1501/detail",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1301.json"
+      ],
+      "categories": [
+        {
+          "id": "basic",
+          "name": {
+            "zhCN": "普通攻击"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "basic_high_pressure_flamethrower",
+              "name": {
+                "zhCN": "普通攻击：高压火枪（一至五段）"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "点按发动至多五段物理与火属性混合攻击（非追加攻击；火刀段已拆分单列）。"
+              },
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [14.5, 15.9, 17.3, 18.7, 20.1, 21.5, 22.9, 24.3, 25.7, 27.1, 28.5, 29.9, 31.3, 32.7, 34.1, 35.5]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [44.4, 48.5, 52.6, 56.7, 60.8, 64.9, 69, 73.1, 77.2, 81.3, 85.4, 89.5, 93.6, 97.7, 101.8, 105.9]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [41.5, 45.3, 49.1, 52.9, 56.7, 60.5, 64.3, 68.1, 71.9, 75.7, 79.5, 83.3, 87.1, 90.9, 94.7, 98.5]
+                },
+                {
+                  "id": "hit_4",
+                  "label": {
+                    "zhCN": "四段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [86.7, 94.6, 102.5, 110.4, 118.3, 126.2, 134.1, 142, 149.9, 157.8, 165.7, 173.6, 181.5, 189.4, 197.3, 205.2]
+                },
+                {
+                  "id": "hit_5",
+                  "label": {
+                    "zhCN": "五段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [181.6, 198.2, 214.8, 231.4, 248, 264.6, 281.2, 297.8, 314.4, 331, 347.6, 364.2, 380.8, 397.4, 414, 430.6]
+                },
+                {
+                  "id": "hit_1_daze",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [11.7, 12.3, 12.9, 13.5, 14.1, 14.7, 15.3, 15.9, 16.5, 17.1, 17.7, 18.3, 18.9, 19.5, 20.1, 20.7]
+                },
+                {
+                  "id": "hit_2_daze",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [32.4, 33.9, 35.4, 36.9, 38.4, 39.9, 41.4, 42.9, 44.4, 45.9, 47.4, 48.9, 50.4, 51.9, 53.4, 54.9]
+                },
+                {
+                  "id": "hit_3_daze",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [25.4, 26.6, 27.8, 29, 30.2, 31.4, 32.6, 33.8, 35, 36.2, 37.4, 38.6, 39.8, 41, 42.2, 43.4]
+                },
+                {
+                  "id": "hit_4_daze",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [53.6, 56.1, 58.6, 61.1, 63.6, 66.1, 68.6, 71.1, 73.6, 76.1, 78.6, 81.1, 83.6, 86.1, 88.6, 91.1]
+                },
+                {
+                  "id": "hit_5_daze",
+                  "label": {
+                    "zhCN": "五段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [118.2, 123.6, 129, 134.4, 139.8, 145.2, 150.6, 156, 161.4, 166.8, 172.2, 177.6, 183, 188.4, 193.8, 199.2]
+                }
+              ]
+            },
+            {
+              "id": "basic_flame_blade",
+              "name": {
+                "zhCN": "普通攻击：高压火枪（火刀）"
+              },
+              "skillType": "basic",
+              "skillTags": [
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "高压火枪的火刀攻击，造成火属性伤害，视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "火刀伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [158.4, 172.8, 187.2, 201.6, 216, 230.4, 244.8, 259.2, 273.6, 288, 302.4, 316.8, 331.2, 345.6, 360, 374.4]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "火刀失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [103.6, 108.4, 113.2, 118, 122.8, 127.6, 132.4, 137.2, 142, 146.8, 151.6, 156.4, 161.2, 166, 170.8, 175.6]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dodge",
+          "name": {
+            "zhCN": "闪避"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "dash_assault_order",
+              "name": {
+                "zhCN": "冲刺攻击：突袭命令"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
+              "damageElement": "physical",
+              "description": {
+                "zhCN": "闪避时点按普攻发动，造成物理伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [62.3, 68, 73.7, 79.4, 85.1, 90.8, 96.5, 102.1, 107.9, 113.6, 119.3, 125, 130.7, 136.4, 142.1, 147.8]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [31.2, 32.7, 34.2, 35.7, 37.2, 38.7, 40.2, 41.7, 43.2, 44.7, 46.2, 47.7, 49.2, 50.7, 52.2, 53.7]
+                }
+              ]
+            },
+            {
+              "id": "dodge_counter_opportune_strike",
+              "name": {
+                "zhCN": "闪避反击：反攻战机"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "极限闪避后点按普攻发动，造成物理与火属性混合伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [257.8, 281.3, 304.8, 328.3, 351.8, 375.3, 398.8, 422.3, 445.8, 469.3, 492.8, 516.3, 539.8, 563.3, 586.8, 610.3]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [223.7, 233.9, 244.1, 254.3, 264.5, 274.7, 284.9, 295.1, 305.3, 315.5, 325.7, 335.9, 346.1, 356.3, 366.5, 376.7]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "assist",
+          "name": {
+            "zhCN": "支援技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "quick_assist_scorch_slash",
+              "name": {
+                "zhCN": "快速支援：焦痕劈斩"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "前场角色被击飞时发动，造成物理与火属性混合伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [113.7, 124.1, 134.5, 144.9, 155.3, 165.7, 176.1, 186.5, 196.9, 207.3, 217.7, 228.1, 238.5, 248.9, 259.3, 269.7]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [113.7, 118.9, 124.1, 129.3, 134.5, 139.7, 144.9, 150.1, 155.3, 160.5, 165.7, 170.9, 176.1, 181.3, 186.5, 191.7]
+                }
+              ]
+            },
+            {
+              "id": "defensive_assist_blazing_gunblade",
+              "name": {
+                "zhCN": "招架支援：炙刃炽铳"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "招架敌人攻击并累积大量失衡值。"
+              },
+              "rows": [
+                {
+                  "id": "light_daze",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [271.3, 283.7, 296.1, 308.5, 320.9, 333.3, 345.7, 358.1, 370.5, 382.9, 395.3, 407.7, 420.1, 432.5, 444.9, 457.3]
+                },
+                {
+                  "id": "heavy_daze",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [342.8, 358.4, 374, 389.6, 405.2, 420.8, 436.4, 452, 467.6, 483.2, 498.8, 514.4, 530, 545.6, 561.2, 576.8]
+                },
+                {
+                  "id": "chain_daze",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [166.8, 174.4, 182, 189.6, 197.2, 204.8, 212.4, 220, 227.6, 235.2, 242.8, 250.4, 258, 265.6, 273.2, 280.8]
+                }
+              ]
+            },
+            {
+              "id": "assist_followup_boiling_pierce",
+              "name": {
+                "zhCN": "支援突击：沸热穿刺"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "招架支援后点按普攻发动，造成火属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [360.9, 393.8, 426.7, 459.6, 492.5, 525.4, 558.3, 591.2, 624.1, 657, 689.9, 722.8, 755.7, 788.6, 821.5, 854.4]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [313.3, 327.6, 341.9, 356.2, 370.5, 384.8, 399.1, 413.4, 427.7, 442, 456.3, 470.6, 484.9, 499.2, 513.5, 527.8]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "special",
+          "name": {
+            "zhCN": "特殊技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "special_hot_blooded_chamber",
+              "name": {
+                "zhCN": "特殊技：热血满膛"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "点按特殊技发动，造成火属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [39.5, 43.1, 46.7, 50.3, 53.9, 57.5, 61.1, 64.7, 68.3, 71.9, 75.5, 79.1, 82.7, 86.3, 89.9, 93.5]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [39.5, 41.3, 43.1, 44.9, 46.7, 48.5, 50.3, 52.1, 53.9, 55.7, 57.5, 59.3, 61.1, 62.9, 64.7, 66.5]
+                }
+              ]
+            },
+            {
+              "id": "special_flash_eclipse",
+              "name": {
+                "zhCN": "特殊技：蚀光一闪"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "后台自动触发四次激光[追加攻击]，造成火属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [495, 540, 585, 630, 675, 720, 765, 810, 855, 900, 945, 990, 1035, 1080, 1125, 1170]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 82.5, 85, 87.5, 90, 92.5]
+                }
+              ]
+            },
+            {
+              "id": "ex_watch_your_step",
+              "name": {
+                "zhCN": "强化特殊技：小心脚下"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial",
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "消耗30点能量向前方横扫火柱，造成火属性伤害，视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [280.9, 306.5, 332.1, 357.7, 383.3, 408.9, 434.5, 460.1, 485.7, 511.3, 536.9, 562.5, 588.1, 613.7, 639.3, 664.9]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [280.9, 293.7, 306.5, 319.3, 332.1, 344.9, 357.7, 370.5, 383.3, 396.1, 408.9, 421.7, 434.5, 447.3, 460.1, 472.9]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "能量消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+                }
+              ]
+            },
+            {
+              "id": "ex_crimson_vortex",
+              "name": {
+                "zhCN": "强化特殊技：灼红旋涡"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial",
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "后台能量≥60时消耗30点能量自动释放，造成大量火属性伤害，视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [678.4, 740.1, 801.7, 863.5, 925.2, 986.9, 1048.6, 1110.3, 1172, 1233.7, 1295.4, 1357.1, 1418.8, 1480.5, 1542.2, 1603.9]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 82.5, 85, 87.5, 90, 92.5]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "能量消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+                }
+              ]
+            },
+            {
+              "id": "ex_heat_charge",
+              "name": {
+                "zhCN": "强化特殊技：蓄热充能"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial",
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "消耗[蓄炎]发射激光并使全队获得[准星聚焦]，造成火属性伤害，视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "激光最大伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [389.4, 424.8, 460.2, 495.6, 531, 566.4, 601.8, 637.2, 672.6, 708, 743.4, 778.8, 814.2, 849.6, 885, 920.4]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "激光最大失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [33, 34.5, 36, 37.5, 39, 40.5, 42, 43.5, 45, 46.5, 48, 49.5, 51, 52.5, 54, 55.5]
+                }
+              ]
+            },
+            {
+              "id": "ex_searing_burst",
+              "name": {
+                "zhCN": "强化特殊技：燥焰迸射"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial",
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "蓄热充能收尾自动发动的强力激光爆发，造成火属性伤害，视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [259.6, 283.2, 306.8, 330.4, 354, 377.6, 401.2, 424.8, 448.4, 472, 495.6, 519.2, 542.8, 566.4, 590, 613.6]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
+                }
+              ]
+            },
+            {
+              "id": "cinema6_laser_extra_hit",
+              "name": {
+                "zhCN": "影画六：激光附加伤害"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial",
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "minimumCinemaLevel": 6,
+              "description": {
+                "zhCN": "影画6：[蓄热充能]或[终结技：与火共舞]激光命中时每0.5秒额外造成1次250%攻击力火属性伤害，视为[强化特殊技]和[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "单次附加伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chain",
+          "name": {
+            "zhCN": "连携技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "chain_overheated_barrel",
+              "name": {
+                "zhCN": "连携技：枪管过热"
+              },
+              "skillType": "chain",
+              "skillTags": [
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "触发连携技时发动，造成大量火属性伤害，视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [626.3, 683.3, 740.3, 797.3, 854.3, 911.3, 968.3, 1025.3, 1082.3, 1139.3, 1196.3, 1253.3, 1310.3, 1367.3, 1424.3, 1481.3]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [333.7, 348.9, 364.1, 379.3, 394.5, 409.7, 424.9, 440.1, 455.3, 470.5, 485.7, 500.9, 516.1, 531.3, 546.5, 561.7]
+                }
+              ]
+            },
+            {
+              "id": "ultimate_dance_with_fire",
+              "name": {
+                "zhCN": "终结技：与火共舞"
+              },
+              "skillType": "ultimate",
+              "skillTags": [
+                "followUp"
+              ],
+              "damageElement": "fire",
+              "description": {
+                "zhCN": "向前方喷射火属性激光，响应快速支援时延长激光持续时间并额外造成[延长时间总伤害倍率]的火属性伤害，均视为[追加攻击]伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [698.7, 762.3, 825.9, 889.5, 953.1, 1016.7, 1080.3, 1143.9, 1207.5, 1271.1, 1334.7, 1398.3, 1461.9, 1525.5, 1589.1, 1652.7]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [29.7, 31.1, 32.5, 33.9, 35.3, 36.7, 38.1, 39.5, 40.9, 42.3, 43.7, 45.1, 46.5, 47.9, 49.3, 50.7]
+                },
+                {
+                  "id": "extended_damage",
+                  "label": {
+                    "zhCN": "延长时间总伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [465.8, 508.2, 550.6, 593, 635.4, 677.8, 720.2, 762.6, 805, 847.4, 889.8, 932.2, 974.6, 1017, 1059.4, 1101.8]
+                },
+                {
+                  "id": "extended_daze",
+                  "label": {
+                    "zhCN": "延长时间总失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [19.8, 20.7, 21.6, 22.5, 23.4, 24.3, 25.2, 26.1, 27, 27.9, 28.8, 29.7, 30.6, 31.5, 32.4, 33.3]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xixifu",
+      "agentId": "xixifu",
+      "name": {
+        "zhCN": "希希芙"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1861/detail",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1521.json"
+      ],
+      "categories": [
+        {
+          "id": "basic",
+          "name": {
+            "zhCN": "普通攻击"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "basic_flicker_tongue",
+              "name": {
+                "zhCN": "普通攻击：吐信"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "点按普攻进行至多四段攻击，第四段命中可回复[毒素]。"
+              },
+              "rows": [
+                {
+                  "id": "hit_1",
+                  "label": {
+                    "zhCN": "一段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [77.7, 84.8, 91.9, 99, 106.1, 113.2, 120.3, 127.4, 134.5, 141.6, 148.7, 155.8, 162.9, 170, 177.1, 184.2]
+                },
+                {
+                  "id": "hit_2",
+                  "label": {
+                    "zhCN": "二段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [138.7, 151.4, 164.1, 176.8, 189.5, 202.2, 214.9, 227.6, 240.3, 253, 265.7, 278.4, 291.1, 303.8, 316.5, 329.2]
+                },
+                {
+                  "id": "hit_3",
+                  "label": {
+                    "zhCN": "三段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [135.1, 147.4, 159.7, 172, 184.3, 196.6, 208.9, 221.2, 233.5, 245.8, 258.1, 270.4, 282.7, 295, 307.3, 319.6]
+                },
+                {
+                  "id": "hit_4",
+                  "label": {
+                    "zhCN": "四段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [250.2, 273, 295.8, 318.6, 341.4, 364.2, 387, 409.8, 432.6, 455.4, 478.2, 501, 523.8, 546.6, 569.4, 592.2]
+                },
+                {
+                  "id": "hit_1_daze",
+                  "label": {
+                    "zhCN": "一段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [60.3, 63.1, 65.9, 68.7, 71.5, 74.3, 77.1, 79.9, 82.7, 85.5, 88.3, 91.1, 93.9, 96.7, 99.5, 102.3]
+                },
+                {
+                  "id": "hit_2_daze",
+                  "label": {
+                    "zhCN": "二段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [98.4, 102.9, 107.4, 111.9, 116.4, 120.9, 125.4, 129.9, 134.4, 138.9, 143.4, 147.9, 152.4, 156.9, 161.4, 165.9]
+                },
+                {
+                  "id": "hit_3_daze",
+                  "label": {
+                    "zhCN": "三段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [87.4, 91.4, 95.4, 99.4, 103.4, 107.4, 111.4, 115.4, 119.4, 123.4, 127.4, 131.4, 135.4, 139.4, 143.4, 147.4]
+                },
+                {
+                  "id": "hit_4_daze",
+                  "label": {
+                    "zhCN": "四段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [159.1, 166.4, 173.7, 181, 188.3, 195.6, 202.9, 210.2, 217.5, 224.8, 232.1, 239.4, 246.7, 254, 261.3, 268.6]
+                }
+              ]
+            },
+            {
+              "id": "basic_snake_kiss",
+              "name": {
+                "zhCN": "普通攻击：蛇吻"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "消耗全部[毒素]引爆对应次数[蚀骨]，造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [504.2, 550.1, 596, 641.9, 687.8, 733.7, 779.6, 825.5, 871.4, 917.3, 963.2, 1009.1, 1055, 1100.9, 1146.8, 1192.7]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [179.7, 187.9, 196.1, 204.3, 212.5, 220.7, 228.9, 237.1, 245.3, 253.5, 261.7, 269.9, 278.1, 286.3, 294.5, 302.7]
+                }
+              ]
+            },
+            {
+              "id": "basic_bone_erosion",
+              "name": {
+                "zhCN": "普通攻击：蚀骨"
+              },
+              "skillType": "basic",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "消耗或溢出[毒素]触发的电属性攻击（归属普通攻击，核心被动额外附加227%~335%倍率，每次触发提供6%暴击率至多3层）。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [126.8, 138.4, 150, 161.6, 173.2, 184.8, 196.4, 208, 219.6, 231.2, 242.8, 254.4, 266, 277.6, 289.2, 300.8]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [155.1, 162.2, 169.3, 176.4, 183.5, 190.6, 197.7, 204.8, 211.9, 219, 226.1, 233.2, 240.3, 247.4, 254.5, 261.6]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dodge",
+          "name": {
+            "zhCN": "闪避"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "dash_bite_mark",
+              "name": {
+                "zhCN": "冲刺攻击：齿痕"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dashAttack"
+              ],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "闪避时点按普攻发动，向前进行快速斩击，造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [147.3, 160.7, 174.1, 187.5, 200.9, 214.3, 227.7, 241.1, 254.5, 267.9, 281.3, 294.7, 308.1, 321.5, 334.9, 348.3]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [62.4, 65.3, 68.2, 71.1, 74, 76.9, 79.8, 82.7, 85.6, 88.5, 91.4, 94.3, 97.2, 100.1, 103, 105.9]
+                }
+              ]
+            },
+            {
+              "id": "dodge_counter_bite_back",
+              "name": {
+                "zhCN": "闪避反击：反咬一口"
+              },
+              "skillType": "dodge",
+              "skillTags": [
+                "dodgeCounter"
+              ],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "极限闪避后点按普攻发动，造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [324.5, 354, 383.5, 413, 442.5, 472, 501.5, 531, 560.5, 590, 619.5, 649, 678.5, 708, 737.5, 767]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [236.6, 247.4, 258.2, 269, 279.8, 290.6, 301.4, 312.2, 323, 333.8, 344.6, 355.4, 366.2, 377, 387.8, 398.6]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "assist",
+          "name": {
+            "zhCN": "支援技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "quick_assist_alarm",
+              "name": {
+                "zhCN": "快速支援：报警装置"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "前场角色被击飞时发动，造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [74.8, 81.6, 88.4, 95.2, 102, 108.8, 115.6, 122.4, 129.2, 136, 142.8, 149.6, 156.4, 163.2, 170, 176.8]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [63.3, 66.2, 69.1, 72, 74.9, 77.8, 80.7, 83.6, 86.5, 89.4, 92.3, 95.2, 98.1, 101, 103.9, 106.8]
+                }
+              ]
+            },
+            {
+              "id": "defensive_assist_prison_meal",
+              "name": {
+                "zhCN": "招架支援：牢饭加餐"
+              },
+              "skillType": "assist",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "招架敌人攻击并累积大量失衡值。"
+              },
+              "rows": [
+                {
+                  "id": "light_daze",
+                  "label": {
+                    "zhCN": "轻招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [271.3, 283.7, 296.1, 308.5, 320.9, 333.3, 345.7, 358.1, 370.5, 382.9, 395.3, 407.7, 420.1, 432.5, 444.9, 457.3]
+                },
+                {
+                  "id": "heavy_daze",
+                  "label": {
+                    "zhCN": "重招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [342.8, 358.4, 374, 389.6, 405.2, 420.8, 436.4, 452, 467.6, 483.2, 498.8, 514.4, 530, 545.6, 561.2, 576.8]
+                },
+                {
+                  "id": "chain_daze",
+                  "label": {
+                    "zhCN": "连续招架失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [166.8, 174.4, 182, 189.6, 197.2, 204.8, 212.4, 220, 227.6, 235.2, 242.8, 250.4, 258, 265.6, 273.2, 280.8]
+                }
+              ]
+            },
+            {
+              "id": "assist_followup_accomplice",
+              "name": {
+                "zhCN": "支援突击：共犯情谊"
+              },
+              "skillType": "assist",
+              "skillTags": [
+                "assistAttack"
+              ],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "招架支援后点按普攻发动，造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [520.6, 568, 615.4, 662.8, 710.2, 757.6, 805, 852.4, 899.8, 947.2, 994.6, 1042, 1089.4, 1136.8, 1184.2, 1231.6]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [387.2, 404.7, 422.4, 440, 457.6, 475.2, 492.8, 510.4, 528, 545.6, 563.2, 580.8, 598.4, 616, 633.6, 651.2]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "special",
+          "name": {
+            "zhCN": "特殊技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "special_fangs",
+              "name": {
+                "zhCN": "特殊技：獠齿"
+              },
+              "skillType": "special",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "点按特殊技发动，造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [52, 56.8, 61.6, 66.4, 71.2, 76, 80.8, 85.6, 90.4, 95.2, 100, 104.8, 109.6, 114.4, 119.2, 124]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74]
+                }
+              ]
+            },
+            {
+              "id": "ex_venom_fang",
+              "name": {
+                "zhCN": "强化特殊技：毒牙"
+              },
+              "skillType": "special",
+              "skillTags": [
+                "exSpecial"
+              ],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "消耗65点能量发动并获得3点[毒素]（短按与长按均产3毒）；长按每额外消耗20点能量追加1次额外打击并+1[毒素]，最多追加3次。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "基础段伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [668, 729, 790, 851, 912, 973, 1034, 1095, 1156, 1217, 1278, 1339, 1400, 1461, 1522, 1583]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "基础段失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [361, 377.7, 394.4, 411.1, 427.8, 444.5, 461.2, 477.9, 494.6, 511.3, 528, 544.7, 561.4, 578.1, 594.8, 611.5]
+                },
+                {
+                  "id": "extra_damage",
+                  "label": {
+                    "zhCN": "额外打击伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [200.4, 218.7, 237, 255.3, 273.6, 291.9, 310.2, 328.5, 346.8, 365.1, 383.4, 401.7, 420, 438.3, 456.6, 474.9]
+                },
+                {
+                  "id": "extra_daze",
+                  "label": {
+                    "zhCN": "额外打击失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [108.3, 113.3, 118.3, 123.3, 128.3, 133.3, 138.3, 143.3, 148.3, 153.3, 158.3, 163.3, 168.3, 173.3, 178.3, 183.3]
+                },
+                {
+                  "id": "energy_cost",
+                  "label": {
+                    "zhCN": "能量消耗"
+                  },
+                  "kind": "energyCost",
+                  "values": [65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chain",
+          "name": {
+            "zhCN": "连携技"
+          },
+          "levelRange": {
+            "min": 1,
+            "max": 16,
+            "default": 12
+          },
+          "moves": [
+            {
+              "id": "chain_gang_up",
+              "name": {
+                "zhCN": "连携技：团伙作案"
+              },
+              "skillType": "chain",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "触发连携技时发动，获得3点[毒素]（2影命中失衡敌人额外+3点），造成电属性伤害。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [737.8, 804.9, 872, 939.1, 1006.2, 1073.3, 1140.4, 1207.5, 1274.6, 1341.7, 1408.8, 1475.9, 1543, 1610.1, 1677.2, 1744.3]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [258.6, 270.4, 282.2, 294, 305.8, 317.6, 329.4, 341.2, 353, 364.8, 376.6, 388.4, 400.2, 412, 423.8, 435.6]
+                }
+              ]
+            },
+            {
+              "id": "ultimate_creeping_dread",
+              "name": {
+                "zhCN": "终结技：爬行恐惧"
+              },
+              "skillType": "ultimate",
+              "skillTags": [],
+              "damageElement": "electric",
+              "description": {
+                "zhCN": "造成大量电属性伤害并获得3点[毒素]（2影命中失衡敌人额外+3点），开启持续30秒的[以太帷幕：冷血]使全队暴击伤害提升5%。"
+              },
+              "rows": [
+                {
+                  "id": "damage",
+                  "label": {
+                    "zhCN": "伤害倍率"
+                  },
+                  "kind": "damageMultiplier",
+                  "values": [1811, 1975.7, 2140.4, 2305.1, 2469.8, 2634.5, 2799.2, 2963.9, 3128.6, 3293.3, 3458, 3622.7, 3787.4, 3952.1, 4116.8, 4281.5]
+                },
+                {
+                  "id": "daze",
+                  "label": {
+                    "zhCN": "失衡倍率"
+                  },
+                  "kind": "dazeMultiplier",
+                  "values": [121.1, 126.7, 132.3, 137.9, 143.5, 149.1, 154.7, 160.3, 165.9, 171.5, 177.1, 182.7, 188.3, 193.9, 199.5, 205.1]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

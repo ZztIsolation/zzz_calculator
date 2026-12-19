@@ -336,7 +336,7 @@ function normalizeEffectRule(rule: any) {
         rule.target = { kind: "default" }
       }
       rule.source.variable = "x"
-      rule.source.unit ??= ["critRate", "critDmg", "energyRegen", "penRatio"].includes(rule.source.stat)
+      rule.source.unit ??= ["critRate", "critDmg", "penRatio"].includes(rule.source.stat)
         ? "storedPercent"
         : "storedValue"
     } else if (rule.source.kind === "outOfCombatStat") {
@@ -348,7 +348,7 @@ function normalizeEffectRule(rule: any) {
         && anomalySettlementTypes(rule.target).every((type: string) => ["attribute", "turbulence", "release"].includes(type))
       if (!anomalyFormulaTarget) rule.target = { kind: "default" }
       rule.source.variable = "x"
-      rule.source.unit ??= ["critRate", "critDmg", "energyRegen", "penRatio"].includes(rule.source.stat)
+      rule.source.unit ??= ["critRate", "critDmg", "penRatio"].includes(rule.source.stat)
         ? "storedPercent"
         : "storedValue"
     }

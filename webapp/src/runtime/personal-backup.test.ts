@@ -2,6 +2,12 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import { createPersonalBackup, previewPersonalRestore, restorePersonalBackup, recoverPersonalRestore, validatePersonalBackup } from "./personal-backup"
 import { isAppStorageKey, loadUserDriveDiscStoreFresh, clearAllBrowserData, saveUserDriveDiscStore, saveUserDriveDiscStoreUnlocked } from "./local-store.js"
 import {
+  readCustomPanelEffectiveEpoch,
+  readCustomPanelSessionDraft,
+  writeCustomPanelSessionDraft,
+  ensureCustomPanelInvalidationEpoch,
+} from "./custom-panel-storage"
+import {
   CURRENT_ACCOUNT_SWITCHING_KEY,
   clearAccountSwitchInFlight,
   isAccountSwitchInFlight,
@@ -59,6 +65,20 @@ describe("complete personal backup", () => {
     const backup = await createPersonalBackup()
     backup.data.localStorage[0].value = '{"changed":true}'
     const plan = await previewPersonalRestore(backup)
+    const epochBefore = ensureCustomPanelInvalidationEpoch("default")
+    writeCustomPanelSessionDraft("default", "ellen_joe", {
+      record: {
+        panel: { hp: 10000, atk: 3456 },
+        fourPieceSetId: "",
+        twoPieceSetId: "",
+        mainStats: { "4": "", "5": "", "6": "" },
+        fourPieceRuntimeInputs: {},
+        lastAnomalySourceSnapshot: null,
+      },
+      baselineFingerprint: "",
+      revision: 1,
+      invalidationEpoch: epochBefore,
+    })
     const original = Storage.prototype.setItem
     let fail = true
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
@@ -68,6 +88,14 @@ describe("complete personal backup", () => {
     await expect(restorePersonalBackup(plan)).rejects.toThrow("quota")
     expect(localStorage.getItem(KEY)).toBe(plan.before.localStorage[0].value)
     expect((await loadUserDriveDiscStoreFresh()).personalDataRestore).toBeUndefined()
+    // Rollback must preserve existing session drafts and invalidation epoch
+    expect(readCustomPanelSessionDraft("default", "ellen_joe")?.record?.panel?.atk).toBe(3456)
+    expect(readCustomPanelEffectiveEpoch("default")).toBe(epochBefore)
+
+    // Subsequent successful restore clears session drafts and bumps epoch
+    await restorePersonalBackup(await previewPersonalRestore(backup))
+    expect(readCustomPanelSessionDraft("default", "ellen_joe")).toBeNull()
+    expect(readCustomPanelEffectiveEpoch("default")).not.toBe(epochBefore)
   })
 
   it("recovers an interrupted restore before normal application reads", async () => {

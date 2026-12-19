@@ -3,8 +3,11 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import {
     calculateInCombatPanel,
+    createInCombatPanelCalculator,
     loadCalculatorContext,
 } from "../backend/calculator.js"
+import { compileInitialEnergyFormula } from "../core/effectFormula.js"
+import { optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 import {
     defaultRuntimeForBuff,
@@ -853,5 +856,311 @@ const normaAllBuffs = calculateNormaBuffs(normaGroup.buffs.map(buff => buff.id))
 approx(normaAllBuffs.damage.multipliers.stun, 2.1, "Norma cinema 2 should raise Technical Gap from 3% to 6% per stack")
 approx(normaAllBuffs.damage.multipliers.dmg, 1.2, "Norma Bangboo Barrage should grant 20% team damage")
 approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should reduce all-attribute resistance by 15%")
+
+// Initial Energy Regen base-offset step formulas: atkFlat (Orphie-style) & electricDefIgnore + C1 multiplyResolvedValue (Xixifu-style)
+{
+    const orphieFormula = compileInitialEnergyFormula({
+        type: "formula",
+        stat: "atkFlat",
+        mode: "flat",
+        source: { kind: "outOfCombatStat", stat: "energyRegen", variable: "x", unit: "storedValue" },
+        formula: {
+            expression: "clamp(floor(max(x - 1.6, 0) / 0.1 + 0.0001) * 20 + baseAtk, baseAtk, capAtk)",
+            parameters: { baseAtk: 280, capAtk: 700 },
+            valueUnit: "storedValue",
+        },
+    })
+    assert.ok(orphieFormula, "Orphie-style atkFlat energyRegen formula must compile")
+    approx(orphieFormula(1.56), 280, "Orphie atkFlat below 1.6")
+    approx(orphieFormula(1.70), 300, "Orphie atkFlat at 1.70 (1 step)")
+    approx(orphieFormula(3.60), 680, "Orphie atkFlat at 3.60 (20 steps)")
+    approx(orphieFormula(3.70), 700, "Orphie atkFlat at 3.70 (cap)")
+    approx(orphieFormula(3.744), 700, "Orphie atkFlat at 3.744 (capped)")
+
+    const xixifuFormula = compileInitialEnergyFormula({
+        type: "formula",
+        stat: "electricDefIgnore",
+        mode: "flat",
+        source: { kind: "outOfCombatStat", stat: "energyRegen", variable: "x", unit: "storedValue" },
+        formula: {
+            expression: "clamp(floor(max(x - 1.4, 0) / 0.12 + 0.0001) * stepDef + baseDef, baseDef, capDef)",
+            parameters: { baseDef: 6, stepDef: 1, capDef: 25 },
+            valueUnit: "storedPercent",
+        },
+    })
+    assert.ok(xixifuFormula, "Xixifu-style electricDefIgnore energyRegen formula must compile")
+    approx(xixifuFormula(1.40), 6, "Xixifu defIgnore at 1.40")
+    approx(xixifuFormula(1.52), 7, "Xixifu defIgnore at 1.52 (1 step)")
+    approx(xixifuFormula(1.76), 9, "Xixifu defIgnore at 1.76 (3 steps, FP boundary)")
+    approx(xixifuFormula(3.68), 25, "Xixifu defIgnore at 3.68 (cap)")
+    approx(xixifuFormula(3.744), 25, "Xixifu defIgnore at 3.744 (capped)")
+
+    // Full multi-path parity (ordinary / compiled / dense / scoreObjectiveScalar / scoreCombinedScalar / exact-super-bound vs brute)
+    const baseAgent = structuredClone(catalog.agentsMap.get("ellen_joe"))
+    baseAgent.id = "synthetic_er_agent"
+    baseAgent.attribute = "electric"
+    baseAgent.damageElement = "electric"
+    baseAgent.coreSkill = {
+        name: { zhCN: "合成核心技" },
+        defaultLevel: "F",
+        maxLevel: "F",
+        levels: ["A", "B", "C", "D", "E", "F"].map(lv => ({
+            level: lv,
+            label: `强化${lv}`,
+            stats: ["A", "C", "E"].includes(lv)
+                ? [{ stat: "energyRegenBase", value: 0.12, mode: "flat", target: "base" }]
+                : [{ stat: "atkBase", value: 25, mode: "flat", target: "base" }],
+            skillLevelBonuses: [{ skill: "corePassive", value: 1 }],
+        })),
+    }
+    baseAgent.combatBuffs = {
+        corePassive: {
+            name: { zhCN: "合成回能转换" },
+            source: { zhCN: "核心被动" },
+            scope: "inCombat",
+            effects: [
+                {
+                    id: "syn_er_atk",
+                    type: "formula",
+                    target: { kind: "default" },
+                    stat: "atkFlat",
+                    mode: "flat",
+                    source: { kind: "outOfCombatStat", stat: "energyRegen", variable: "x", unit: "storedValue" },
+                    formula: {
+                        expression: "clamp(floor(max(x - 1.6, 0) / 0.1 + 0.0001) * 20 + baseAtk, baseAtk, capAtk)",
+                        parameters: { baseAtk: 280, capAtk: 700 },
+                        valueUnit: "storedValue",
+                    },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                },
+                {
+                    id: "syn_er_edef",
+                    type: "formula",
+                    target: { kind: "default" },
+                    stat: "electricDefIgnore",
+                    mode: "flat",
+                    source: { kind: "outOfCombatStat", stat: "energyRegen", variable: "x", unit: "storedValue" },
+                    formula: {
+                        expression: "clamp(floor(max(x - 1.4, 0) / 0.12 + 0.0001) * stepDef + baseDef, baseDef, capDef)",
+                        parameters: { baseDef: 6, stepDef: 1, capDef: 25 },
+                        valueUnit: "storedPercent",
+                    },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                },
+            ],
+            buffModifiers: [],
+        },
+        additionalAbility: null,
+        cinemaBuffs: [
+            {
+                id: "1",
+                cinemaLevel: 1,
+                name: { zhCN: "影画一" },
+                scope: "inCombat",
+                effects: [],
+                buffModifiers: [
+                    {
+                        id: "syn_c1_amp",
+                        operation: "multiplyResolvedValue",
+                        factor: 1.4,
+                        targetBuffIds: ["agent:synthetic_er_agent.corePassive"],
+                        targetEffectIds: ["syn_er_edef"],
+                        label: { zhCN: "电无视防御提升至140%" },
+                    },
+                ],
+            },
+        ],
+        skillBuffs: [],
+    }
+    const synCatalog = {
+        ...catalog,
+        agents: [...catalog.agents, baseAgent],
+        agentsMap: new Map([...catalog.agentsMap, [baseAgent.id, baseAgent]]),
+    }
+    const synDrives = [
+        { id: "s1", setId: "swing_jazz", partition: 1, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [] },
+        { id: "s6", setId: "swing_jazz", partition: 6, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "energyRegen", value: 60 }, subStats: [] },
+    ]
+    const makeEvents = includeAnomaly => [
+        { id: "ev-elec", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected" },
+        { id: "ev-fire", kind: "direct", damageElement: "fire", skillMultiplier: 500, count: 1, stunned: true, critMode: "expected" },
+        ...(includeAnomaly ? [{ id: "ev-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", count: 1, stunned: true, critMode: "expected" }] : []),
+    ]
+
+    for (const includeAnomaly of [false, true]) {
+        const synInput = {
+            agentId: baseAgent.id,
+            coreSkillLevel: "F",
+            cinemaLevel: 1,
+            wEngineId: "zzz_wiki_1586",
+            wEngineModificationLevel: 1,
+            driveDiscs: synDrives,
+            combatBuffs: {
+                activeBuffIds: ["agent:synthetic_er_agent.corePassive", "agent:synthetic_er_agent.cinema.1"],
+            },
+            damage: {
+                agentLevel: 60,
+                selectedEventId: "ev-elec",
+                events: makeEvents(includeAnomaly),
+                target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0, fire: 0 } },
+            },
+        }
+        const full = calculateInCombatPanel(synCatalog, synInput)
+        // ER = 1.56 * (1 + 0.60 + 0.60 + 0.20) = 3.744 -> atkFlat=+700, electricDefIgnore=25%*1.4=35%
+        approx(full.outOfCombat.panel.energyRegen, 3.744, "synthetic agent full ER = 3.744")
+        approx(full.inCombat.panel.atk - full.outOfCombat.panel.atk, 700, "synthetic agent atkFlat = 700")
+        const elecEventRes = full.damage.events.find(e => e.id === "ev-elec")
+        const fireEventRes = full.damage.events.find(e => e.id === "ev-fire")
+        approx(elecEventRes.multipliers.defense, 794 / (794 + 952.8 * (1 - 0.35)), "electric event gets 35% def ignore")
+        approx(fireEventRes.multipliers.defense, 794 / (794 + 952.8), "fire event excluded from electricDefIgnore")
+
+        const prepared = createInCombatPanelCalculator(synCatalog, synInput)
+        const statTotals = new Map([["hpFlat", 2200], ["energyRegen", 60]])
+        const setCounts = new Map([["swing_jazz", 2]])
+        const compiled = prepared.scoreOnlyFromSummary(statTotals, setCounts)
+        const statIds = ["hpFlat", "energyRegen"]
+        const statValues = Float64Array.from([2200, 60])
+        const setIds = ["swing_jazz"]
+        const setIndexById = new Map([["swing_jazz", 0]])
+        const setCountValues = Int16Array.from([2])
+        const denseTarget = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+        const denseScore = denseTarget.scoreDense(statValues, setCountValues)
+        const fixedTarget = denseTarget.compileForSetCounts(setCountValues)
+        const objScalar = fixedTarget.scoreObjectiveScalar(statValues)
+        const combScalar = fixedTarget.scoreCombinedScalar(statValues)
+        approx(compiled.finalDamage, full.damage.totalFinalDamage, `includeAnomaly=${includeAnomaly} compiled parity`)
+        approx(denseScore.finalDamage, full.damage.totalFinalDamage, `includeAnomaly=${includeAnomaly} dense parity`)
+        approx(objScalar.finalDamage, full.damage.totalFinalDamage, `includeAnomaly=${includeAnomaly} scoreObjectiveScalar parity`)
+        approx(combScalar.finalDamage, full.damage.totalFinalDamage, `includeAnomaly=${includeAnomaly} scoreCombinedScalar parity`)
+    }
+
+    // Half coverage check: 25% * 0.5 * 1.4 = 17.5%
+    const halfCov = calculateInCombatPanel(synCatalog, {
+        agentId: baseAgent.id,
+        coreSkillLevel: "F",
+        cinemaLevel: 1,
+        wEngineId: "zzz_wiki_1586",
+        wEngineModificationLevel: 1,
+        driveDiscs: synDrives,
+        combatBuffs: {
+            activeBuffIds: ["agent:synthetic_er_agent.corePassive", "agent:synthetic_er_agent.cinema.1"],
+            runtimeInputs: { "agent:synthetic_er_agent.corePassive": { effects: { syn_er_edef: { coverage: 0.5 } } } },
+        },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "ev-elec",
+            events: makeEvents(false),
+            target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0, fire: 0 } },
+        },
+    })
+    approx(halfCov.damage.events[0].multipliers.defense, 794 / (794 + 952.8 * (1 - 0.175)), "half coverage electricDefIgnore = 17.5%")
+
+    // Optimizer exact-super-bound vs unpruned brute-force across Slot 6 ER% vs ATK% and Swing Jazz vs Woodpecker
+    const optStore = { version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "Syn" }], imports: [], driveDiscLoadouts: [], driveDiscs: [] }
+    const slotMains = [null, ["hpFlat", 2200], ["atkFlat", 316], ["defFlat", 184], ["critRate", 24], ["electricDmg", 30], ["energyRegen", 60]]
+    for (let slot = 1; slot <= 6; slot += 1) {
+        for (let v = 0; v < 2; v += 1) {
+            const [stat, value] = slot === 6 && v === 1 ? ["atkPct", 30] : slotMains[slot]
+            const setId = slot <= 4 ? "woodpecker_electro" : (v === 0 ? "swing_jazz" : "branch_and_blade_song")
+            optStore.driveDiscs.push({
+                id: `syn-${slot}-${v}`, ownerId: "default", partition: slot, setId, rarity: "S", level: 15, maxLevel: 15,
+                mainStat: { stat, value },
+                subStats: [{ stat: "critDmg", value: 9.6 + v * 9.6 }, { stat: "atkPct", value: 3 + (1 - v) * 6 }].filter(s => s.stat !== stat),
+                source: { type: "test", sequence: slot * 10 + v },
+            })
+        }
+    }
+    const optBase = {
+        agentId: baseAgent.id,
+        coreSkillLevel: "F",
+        cinemaLevel: 1,
+        wEngineId: "zzz_wiki_1586",
+        wEngineModificationLevel: 1,
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["agent:synthetic_er_agent.corePassive", "agent:synthetic_er_agent.cinema.1"] },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "ev-elec",
+            events: makeEvents(false),
+            target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0, fire: 0 } },
+        },
+        settings: {
+            fourPieceSetId: "woodpecker_electro",
+            twoPieceSetId: "",
+            mainStatLimits: { 4: ["critRate"], 5: ["electricDmg"], 6: ["energyRegen", "atkPct"] },
+            objective: "damage",
+            topN: 10,
+            disableParallel: true,
+        },
+    }
+    const optExact = optimizeDriveDiscs(synCatalog, optStore, { ...optBase, settings: { ...optBase.settings, algorithm: "exact-super-bound" } })
+    const optBrute = optimizeDriveDiscs(synCatalog, optStore, { ...optBase, settings: { ...optBase.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false } })
+    assert.equal(optExact.metrics.strictExact, true, "synthetic ER optimizer must be strictExact")
+    assert.deepEqual(
+        optExact.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+        optBrute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+        "synthetic ER exact-super-bound Top-10 matches unpruned brute-force",
+    )
+    optExact.results.forEach((entry, rank) => {
+        approx(entry.score, optBrute.results[rank].score, `synthetic ER rank ${rank + 1} score parity`)
+    })
+
+    // Event-conditional outOfCombatEventFormulas (eventStunned & eventDamageKind) must match across all fast kernels
+    for (const requirement of [{ eventStunned: true }, { eventDamageKind: "direct" }]) {
+        const condAgent = structuredClone(baseAgent)
+        condAgent.id = `synthetic_er_cond_${Object.keys(requirement)[0]}`
+        condAgent.combatBuffs.corePassive.effects[1].requirement = requirement
+        condAgent.combatBuffs.cinemaBuffs[0].buffModifiers[0].targetBuffIds = [`agent:${condAgent.id}.corePassive`]
+        const condCatalog = {
+            ...catalog,
+            agents: [...catalog.agents, condAgent],
+            agentsMap: new Map([...catalog.agentsMap, [condAgent.id, condAgent]]),
+        }
+        const condEvents = [
+            { id: "ev-unstunned", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: false, critMode: "expected" },
+            { id: "ev-stunned", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected" },
+            { id: "ev-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", count: 1, stunned: true, critMode: "expected" },
+        ]
+        for (const subset of [[condEvents[0]], [condEvents[0], condEvents[1]], condEvents]) {
+            const condInput = {
+                agentId: condAgent.id,
+                coreSkillLevel: "F",
+                cinemaLevel: 1,
+                wEngineId: "zzz_wiki_1586",
+                wEngineModificationLevel: 1,
+                driveDiscs: synDrives,
+                combatBuffs: {
+                    activeBuffIds: [`agent:${condAgent.id}.corePassive`, `agent:${condAgent.id}.cinema.1`],
+                },
+                damage: {
+                    agentLevel: 60,
+                    selectedEventId: subset[0].id,
+                    events: subset,
+                    target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0 } },
+                },
+            }
+            const fullCond = calculateInCombatPanel(condCatalog, condInput)
+            const prepCond = createInCombatPanelCalculator(condCatalog, condInput)
+            const statTotals = new Map([["hpFlat", 2200], ["energyRegen", 60]])
+            const setCounts = new Map([["swing_jazz", 2]])
+            const compiledCond = prepCond.scoreOnlyFromSummary(statTotals, setCounts)
+            const statIds = ["hpFlat", "energyRegen"]
+            const statValues = Float64Array.from([2200, 60])
+            const setIds = ["swing_jazz"]
+            const setIndexById = new Map([["swing_jazz", 0]])
+            const setCountValues = Int16Array.from([2])
+            const denseCond = prepCond.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+            const denseScoreCond = denseCond.scoreDense(statValues, setCountValues)
+            const fixedCond = denseCond.compileForSetCounts(setCountValues)
+            const objCond = fixedCond.scoreObjectiveScalar(statValues)
+            const combCond = fixedCond.scoreCombinedScalar(statValues)
+            const tag = `${condAgent.id}[${subset.map(e => e.id).join("+")}]`
+            approx(compiledCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} compiled parity`)
+            approx(denseScoreCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} dense parity`)
+            approx(objCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} scoreObjectiveScalar parity`)
+            approx(combCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} scoreCombinedScalar parity`)
+        }
+    }
+}
 
 console.log("formula tests passed")
