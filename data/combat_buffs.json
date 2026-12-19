@@ -4000,7 +4000,7 @@
                 "max": 3.68
               },
               "formula": {
-                "expression": "clamp(floor((x - 1.4) / 0.12 + 0.0001) + 6, 6, 25)",
+                "expression": "clamp(floor((x - 1.4) / 0.12 + 0.00000001) + 6, 6, 25)",
                 "valueUnit": "storedPercent"
               },
               "coverage": {
@@ -4159,7 +4159,7 @@
                 "max": 3.7
               },
               "formula": {
-                "expression": "clamp(floor((x - 1.6) / 0.1 + 0.0001) * 20 + 280, 280, 700)",
+                "expression": "clamp(floor((x - 1.6) / 0.1 + 0.00000001) * 20 + 280, 280, 700)",
                 "valueUnit": "storedValue"
               },
               "coverage": {

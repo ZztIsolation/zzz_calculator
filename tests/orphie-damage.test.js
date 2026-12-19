@@ -145,6 +145,27 @@ approx(core0.inCombat.panel.atk - core0.outOfCombat.panel.atk, 340, "core 0 capp
 approx(core0.inCombat.panel.critRate, 0.05 + 0.125, "core 0 crit rate = 17.5%")
 approx(core0.damage.multipliers.dmg, 1 + 0.30 + 0.425, "core 0 followUp dmg = +42.5%")
 
+// Micro-threshold precision check around 2.50 ER (teammate formula: 2.499995 -> +440, 2.5 -> +460, 2.500005 -> +460)
+for (const [erVal, expectedAtk] of [[2.499995, 440], [2.5, 460], [2.500005, 460], [3.699995, 680], [3.7, 700]]) {
+    const teamProbe = calculateInCombatPanel(catalog, {
+        agentId: "seed",
+        coreSkillLevel: "F",
+        wEngineId: "zzz_wiki_1553",
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: ["orphie.core_crosshair_focus_atk"],
+            runtimeInputs: { "orphie.core_crosshair_focus_atk": { effects: { orphie_core_crosshair_focus_atk: { sourceValue: erVal } } } },
+        },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "seed-probe",
+            events: [{ id: "seed-probe", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected" }],
+            target,
+        },
+    })
+    approx(teamProbe.inCombat.panel.atk - teamProbe.outOfCombat.panel.atk, expectedAtk, `Orphie ER threshold ${erVal} -> +${expectedAtk} ATK`)
+}
+
 // 2. followUp isolation: Flame Blade gets +85% dmg & 25% def ignore; Basic Hit 5 gets neither
 const hit5Res = calc({ drives: erFull, event: basicHit5Ev })
 approx(er140.damage.multipliers.dmg, 1 + 0.30 + 0.85, "Flame Blade gets core 85% followUp dmg")

@@ -184,6 +184,26 @@ const seedWithXixifu = calculateInCombatPanel(catalog, {
 })
 approx(seedWithXixifu.damage.multipliers.defense, 794 / (794 + 952.8 * (1 - 0.09)), "teammate Xixifu at ER=1.76 gives exact 9% (FP tolerance)")
 approx(seedWithXixifu.inCombat.panel.critDmg - seedWithXixifu.outOfCombat.panel.critDmg, 0.45, "teammate Xixifu grants 40% + 5% veil = 45% critDmg")
+// Micro-threshold precision check around 1.76 and 3.68 ER (1.759995 -> 8%, 1.76 -> 9%, 1.760005 -> 9%, 3.679995 -> 24%, 3.68 -> 25%)
+for (const [erVal, expectedDefPct] of [[1.759995, 8], [1.76, 9], [1.760005, 9], [3.679995, 24], [3.68, 25]]) {
+    const probe = calculateInCombatPanel(catalog, {
+        agentId: "seed",
+        coreSkillLevel: "F",
+        wEngineId: "zzz_wiki_1553",
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: ["xixifu.core_electric_def_ignore"],
+            runtimeInputs: { "xixifu.core_electric_def_ignore": { effects: { xixifu_core_electric_def_ignore: { sourceValue: erVal } } } },
+        },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "seed-elec",
+            events: [{ id: "seed-elec", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected" }],
+            target,
+        },
+    })
+    approx(probe.damage.multipliers.defense, 794 / (794 + 952.8 * (1 - expectedDefPct / 100)), `Xixifu ER threshold ${erVal} -> ${expectedDefPct}% electricDefIgnore`)
+}
 
 // 5. Exact optimizer vs unpruned brute-force across C0, C1, C2, and C6 with independent Slot 6 mainStat x set crossing
 const optStore = { version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "Syn" }], imports: [], driveDiscLoadouts: [], driveDiscs: [] }

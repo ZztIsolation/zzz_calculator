@@ -369,7 +369,6 @@ const STAT_VALUES = new Set([
     "hpBase",
     "atkBase",
     "defBase",
-    "energyRegenBase",
     "physicalDmg",
     "fireDmg",
     "iceDmg",
@@ -3113,7 +3112,11 @@ function validateAgent(item, context) {
                 levelEntry.stats.forEach((statRule, statIndex) => {
                     const statPath = `coreSkill.levels[${levelIndex}].stats[${statIndex}]`
                     const statName = String(statRule?.stat ?? "")
-                    const value = Number(statRule?.value)
+                    const hasNumericValue = typeof statRule?.value === "number" && Number.isFinite(statRule.value)
+                    if (!hasNumericValue) {
+                        add(errors, `${statPath}.value`, "核心技属性强化数值必须是有限数字。")
+                        return
+                    }
                     if (statName === "energyRegenBase") {
                         if (statRule?.mode !== "flat") {
                             add(errors, `${statPath}.mode`, "基础回能核心技节点必须使用固定值模式（flat），不可使用百分比模式。")
@@ -3121,11 +3124,11 @@ function validateAgent(item, context) {
                         if (statRule?.target !== undefined && statRule.target !== "base") {
                             add(errors, `${statPath}.target`, "基础回能核心技节点目标必须为 base。")
                         }
-                        if (!Number.isFinite(value) || value < 0) {
+                        if (statRule.value < 0) {
                             add(errors, `${statPath}.value`, "基础回能核心技节点数值必须为非负数。")
                         }
                     } else if (statName === "energyRegen") {
-                        if (!Number.isFinite(value) || value < 0) {
+                        if (statRule.value < 0) {
                             add(errors, `${statPath}.value`, "能量自动回复核心技节点数值必须为非负数。")
                         }
                     }

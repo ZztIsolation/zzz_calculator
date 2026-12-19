@@ -27112,7 +27112,7 @@
                 }
               },
               "formula": {
-                "expression": "clamp(floor(max(x - 1.6, 0) / 0.1 + 0.0001) * 20 + baseAtk, baseAtk, capAtk)",
+                "expression": "clamp(floor(max(x - 1.6, 0) / 0.1 + 0.00000001) * 20 + baseAtk, baseAtk, capAtk)",
                 "parameters": {
                   "baseAtk": 130,
                   "capAtk": 340
@@ -28103,7 +28103,7 @@
                 }
               },
               "formula": {
-                "expression": "clamp(floor(max(x - 1.4, 0) / 0.12 + 0.0001) * stepDef + baseDef, baseDef, capDef)",
+                "expression": "clamp(floor(max(x - 1.4, 0) / 0.12 + 0.00000001) * stepDef + baseDef, baseDef, capDef)",
                 "parameters": {
                   "baseDef": 3,
                   "stepDef": 0.52,

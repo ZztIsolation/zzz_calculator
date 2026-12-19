@@ -3860,6 +3860,26 @@ assertInvalid("driveDiscSets", {
     const negativePctAgent = clone(xixifu)
     negativePctAgent.coreSkill.levels[0].stats[0] = { stat: "energyRegen", value: -10, mode: "pct", target: "panel" }
     assertInvalid("agents", negativePctAgent, "能量自动回复核心技节点数值必须为非负数", catalog)
+
+    // Non-numeric raw values (null, "", false, []) must be rejected rather than coerced to 0
+    for (const badVal of [null, "", false, []]) {
+        const coercedAgent = clone(xixifu)
+        coercedAgent.coreSkill.levels[0].stats[0].value = badVal
+        assertInvalid("agents", coercedAgent, "核心技属性强化数值必须是有限数字", catalog)
+    }
+
+    // Ordinary combat buff rules must NOT accept energyRegenBase (restricted to coreSkill.levels)
+    const buffWithBaseEr = clone(xixifu)
+    buffWithBaseEr.combatBuffs.additionalAbility.effects.push({
+        id: "illegal_base_er_in_buff",
+        type: "fixed",
+        stat: "energyRegenBase",
+        mode: "flat",
+        value: 0.12,
+        target: { kind: "default" },
+    })
+    const buffBaseErRes = validateMaintenanceItem("agents", buffWithBaseEr, catalog)
+    assert.equal(buffBaseErRes.ok, false, "ordinary buff must reject energyRegenBase")
 }
 
 console.log("maintenance validation tests passed")
