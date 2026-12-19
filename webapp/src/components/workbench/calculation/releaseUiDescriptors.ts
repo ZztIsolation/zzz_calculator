@@ -76,7 +76,7 @@ export function describeReleaseUi(agent: any, releaseProfileCount: number): Rele
       if (isFioniLocked) {
         return "使用菲欧妮当前面板结算所选属性异放，技能倍率随工作台对应技能等级更新。"
       }
-      return `${sourceLabel}提供原异常单次倍率与伤害快照，${triggerLabel}提供角色专属异放倍率。`
+      return `${sourceLabel}提供异常结算面板与伤害快照，${triggerLabel}提供角色专属异放倍率。`
     },
   }
 }

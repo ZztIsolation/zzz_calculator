@@ -9,8 +9,11 @@ import {
     loadCalculatorContext,
 } from "../backend/calculator.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
-import { optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
+import { createDriveDiscOptimizerRuntime, optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
+import { optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
+import { cleanMaintenanceItem } from "../backend/server.js"
+import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -26,7 +29,11 @@ function approx(actual, expected, message, epsilon = 1e-6) {
 
 assert.ok(agent, "xixifu must exist in catalog")
 assert.equal(agent.hidden, false)
+assert.equal(agent.faction, "都市秩序部", "faction must be a plain string matching catalog convention")
+assert.deepEqual(agent.attackTypes, ["slash"], "Xixifu attackTypes must be slash only")
 assert.equal(signature?.relatedAgentId, "xixifu")
+assert.deepEqual(validateMaintenanceItem("agents", cleanMaintenanceItem("agents", structuredClone(agent)), catalog), { ok: true, errors: [] })
+assert.deepEqual(validateMaintenanceItem("agent-skills", cleanMaintenanceItem("agent-skills", structuredClone(skills)), catalog), { ok: true, errors: [] })
 assert.equal(fixture.rows.length, 34)
 assert.equal(enkaMapping?.agents?.["1521"]?.id, "xixifu")
 assert.equal(enkaMapping?.wEngines?.["14152"]?.id, "zzz_wiki_1941")
@@ -64,9 +71,12 @@ const snakeKissEv = {
     id: "ev-kiss", kind: "direct", damageElement: "electric", count: 1, stunned: true, critMode: "expected",
     skillRef: { agentSkillId: "xixifu", categoryId: "basic", moveId: "basic_snake_kiss", rowId: "damage", level: 12 },
 }
-const dashPhysEv = {
-    id: "ev-dash", kind: "direct", damageElement: "physical", count: 1, stunned: true, critMode: "expected",
+const dashBiteEv = {
+    id: "ev-dash", kind: "direct", count: 1, stunned: true, critMode: "expected",
     skillRef: { agentSkillId: "xixifu", categoryId: "dodge", moveId: "dash_bite_mark", rowId: "damage", level: 12 },
+}
+const syntheticPhysEv = {
+    id: "ev-phys-neg", kind: "direct", damageElement: "physical", skillMultiplier: 300, count: 1, stunned: true, critMode: "expected",
 }
 
 function calc({
@@ -113,10 +123,15 @@ approx(bareNoEr.inCombat.panel.critDmg, 0.50 + 0.50, "Additional Ability grants 
 const fullErC0 = calc({ drives: erFull, event: erodeEv })
 approx(fullErC0.outOfCombat.panel.energyRegen, 3.744, "full ER = 3.744")
 approx(fullErC0.damage.multipliers.defense, 794 / (794 + 952.8 * (1 - 0.25)), "C0 full ER -> 25% electricDefIgnore")
-// Non-electric move (Physical Dash Attack) must NOT receive electricDefIgnore or Erode extra mult
-const dashRes = calc({ drives: erFull, event: dashPhysEv })
-approx(dashRes.damage.multipliers.defense, 794 / (794 + 952.8), "Physical dash excluded from electricDefIgnore")
-approx(dashRes.damage.multipliers.skill, 294.7 / 100, "Physical dash excluded from Erode extra mult")
+// Dash Attack: Bite Mark is natively electric (no damageElement override) -> gets electricDefIgnore, excludes Erode extra mult
+const dashRes = calc({ drives: erFull, event: dashBiteEv })
+assert.equal(dashRes.damage.events[0].input.damageElement, "electric", "dash_bite_mark must resolve natively as electric")
+approx(dashRes.damage.multipliers.resistance, 0.80, "Electric dash uses target electric resistance (20%)")
+approx(dashRes.damage.multipliers.defense, 794 / (794 + 952.8 * (1 - 0.25)), "Electric dash receives 25% electricDefIgnore")
+approx(dashRes.damage.multipliers.skill, 294.7 / 100, "Electric dash excluded from Erode extra mult")
+// Explicit physical direct event must NOT receive electricDefIgnore
+const physRes = calc({ drives: erFull, event: syntheticPhysEv })
+approx(physRes.damage.multipliers.defense, 794 / (794 + 952.8), "Physical event excluded from electricDefIgnore")
 
 // 2. Cinema 1 coupling: 25% * 1.4 = 35% full, 17.5% half coverage, 0% when corePassive disabled; RES ignore 5% global + 10% Erode-only = 15%
 const c1Buffs = ["agent:xixifu.corePassive", "agent:xixifu.additionalAbility", "agent:xixifu.cinema.1"]
@@ -170,22 +185,42 @@ const seedWithXixifu = calculateInCombatPanel(catalog, {
 approx(seedWithXixifu.damage.multipliers.defense, 794 / (794 + 952.8 * (1 - 0.09)), "teammate Xixifu at ER=1.76 gives exact 9% (FP tolerance)")
 approx(seedWithXixifu.inCombat.panel.critDmg - seedWithXixifu.outOfCombat.panel.critDmg, 0.45, "teammate Xixifu grants 40% + 5% veil = 45% critDmg")
 
-// 5. Exact optimizer vs unpruned brute-force across C0, C1, and C6 (Slot 6 ER% vs ATK%, Dawn's Bloom 4pc + Swing Jazz / Woodpecker)
+// 5. Exact optimizer vs unpruned brute-force across C0, C1, C2, and C6 with independent Slot 6 mainStat x set crossing
 const optStore = { version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "Syn" }], imports: [], driveDiscLoadouts: [], driveDiscs: [] }
 const slotMains = [null, ["hpFlat", 2200], ["atkFlat", 316], ["defFlat", 184], ["critDmg", 48], ["electricDmg", 30], ["energyRegen", 60]]
-for (let slot = 1; slot <= 6; slot += 1) {
-    for (let v = 0; v < 2; v += 1) {
-        const [stat, value] = slot === 6 && v === 1 ? ["atkPct", 30] : slotMains[slot]
-        const setId = slot <= 4 ? "zzz_wiki_1552" : (v === 0 ? "swing_jazz" : "woodpecker_electro")
+let seq = 1
+for (let slot = 1; slot <= 5; slot += 1) {
+    const sets = slot <= 4 ? ["zzz_wiki_1552", "swing_jazz"] : ["zzz_wiki_1552", "swing_jazz", "woodpecker_electro"]
+    for (let v = 0; v < sets.length; v += 1) {
+        const [stat, value] = slotMains[slot]
         optStore.driveDiscs.push({
-            id: `x-${slot}-${v}`, ownerId: "default", partition: slot, setId, rarity: "S", level: 15, maxLevel: 15,
+            id: `x-${slot}-${v}`, ownerId: "default", partition: slot, setId: sets[v], rarity: "S", level: 15, maxLevel: 15,
             mainStat: { stat, value },
-            subStats: [{ stat: "critRate", value: 4.8 + v * 4.8 }, { stat: "critDmg", value: 9.6 + (1 - v) * 9.6 }, { stat: "atkPct", value: 3 + v * 6 }].filter(s => s.stat !== stat),
-            source: { type: "test", sequence: slot * 10 + v },
+            subStats: [
+                { stat: "critRate", value: 2.4 * (1 + (v % 3)) },
+                { stat: "critDmg", value: 4.8 * (1 + ((slot + v) % 3)) },
+                { stat: "atkPct", value: 3 * (1 + ((v + 1) % 2)) },
+            ].filter(s => s.stat !== stat),
+            source: { type: "test", sequence: seq++ },
+        })
+    }
+}
+// Slot 6 crosses BOTH energyRegen and atkPct independently across Dawn's Bloom, Swing Jazz, and Woodpecker
+for (const [stat, value] of [["energyRegen", 60], ["atkPct", 30]]) {
+    for (const [setIdx, setId] of ["zzz_wiki_1552", "swing_jazz", "woodpecker_electro"].entries()) {
+        optStore.driveDiscs.push({
+            id: `x-6-${stat}-${setIdx}`, ownerId: "default", partition: 6, setId, rarity: "S", level: 15, maxLevel: 15,
+            mainStat: { stat, value },
+            subStats: [
+                { stat: "critRate", value: 4.8 + setIdx * 2.4 },
+                { stat: "critDmg", value: 9.6 + (stat === "atkPct" ? 4.8 : 9.6) },
+            ],
+            source: { type: "test", sequence: seq++ },
         })
     }
 }
 
+let totalPruned = 0
 for (const cinemaLevel of [0, 1, 2, 6]) {
     const defDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, 0)
     const activeBuffIds = [
@@ -218,12 +253,41 @@ for (const cinemaLevel of [0, 1, 2, 6]) {
     const exact = optimizeDriveDiscs(catalog, optStore, { ...optInput, settings: { ...optInput.settings, algorithm: "exact-super-bound" } })
     const brute = optimizeDriveDiscs(catalog, optStore, { ...optInput, settings: { ...optInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false } })
     assert.equal(exact.metrics.strictExact, true, `Xixifu C${cinemaLevel} strictExact`)
+    assert.equal(exact.results.length, 10, `Xixifu C${cinemaLevel} full Top-10`)
+    totalPruned += exact.metrics.prunedBySuperBound ?? 0
     assert.deepEqual(
         exact.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
         brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
         `Xixifu C${cinemaLevel} Top-10 exact vs brute`,
     )
-    exact.results.forEach((entry, idx) => approx(entry.score, brute.results[idx].score, `Xixifu C${cinemaLevel} rank ${idx + 1} score`))
+    exact.results.forEach((entry, idx) => {
+        approx(entry.score, brute.results[idx].score, `Xixifu C${cinemaLevel} rank ${idx + 1} score`)
+        const fullRank = calculateInCombatPanel(catalog, {
+            ...optInput,
+            driveDiscs: entry.driveDiscs,
+            combatBuffs: { activeBuffIds: [...activeBuffIds, "driveDisc4pc:zzz_wiki_1552.self"] },
+        })
+        approx(fullRank.damage.totalFinalDamage, entry.score, `Xixifu C${cinemaLevel} rank ${idx + 1} full-result oracle`)
+    })
+
+    if (cinemaLevel === 1) {
+        const nodeWorker = await optimizeDriveDiscsAsync(catalog, optStore, {
+            ...optInput,
+            settings: { ...optInput.settings, disableParallel: false, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+        })
+        assert.deepEqual(
+            nodeWorker.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            "Xixifu C1 Node worker Top-10 parity",
+        )
+        const browserRuntime = createDriveDiscOptimizerRuntime({ yieldControl: () => Promise.resolve() })
+        const browserRes = await browserRuntime.optimizeDriveDiscsAsync(catalog, optStore, optInput, { chunkSize: 16, yieldIntervalMs: 0, progressIntervalMs: 0 })
+        assert.deepEqual(
+            browserRes.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            "Xixifu C1 browser runtime Top-10 parity",
+        )
+    }
 
     const best = exact.results[0]
     const bestInput = {
@@ -252,5 +316,39 @@ for (const cinemaLevel of [0, 1, 2, 6]) {
     approx(fixed.scoreObjectiveScalar(statValues).finalDamage, best.score, `Xixifu C${cinemaLevel} scoreObjectiveScalar vs opt`)
     approx(fixed.scoreCombinedScalar(statValues).finalDamage, best.score, `Xixifu C${cinemaLevel} scoreCombinedScalar vs opt`)
 }
+assert.ok(totalPruned > 0, `Xixifu optimizer must actively prune combinations (got ${totalPruned})`)
 
-console.log("xixifu damage tests passed")
+// 6. Subtree upper-bound soundness check across randomized energyRegen/crit/atk trees
+{
+    const defDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 1, 0)
+    const req = {
+        agentId: "xixifu",
+        coreSkillLevel: "F",
+        cinemaLevel: 1,
+        wEngineId: "zzz_wiki_1941",
+        wEngineModificationLevel: 1,
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["agent:xixifu.corePassive", "agent:xixifu.additionalAbility", "agent:xixifu.cinema.1", "agent:xixifu.skill.xixifu_erode_crit_rate", "agent:xixifu.skill.xixifu_ult_cold_blood_veil", "wEngine:zzz_wiki_1941.self"] },
+        damage: { agentLevel: 60, ...defDamage, target },
+    }
+    const prep = createInCombatPanelCalculator(catalog, req)
+    const ids = ["energyRegen", "atkPct", "critRate", "critDmg"]
+    const fixed = prep.compileDensePanelScoreTarget({ statIds: ids }).compileForSetCounts([])
+    for (let seed = 1; seed <= 8; seed += 1) {
+        let state = seed * 131
+        const rand = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32)
+        const slots = Array.from({ length: 6 }, (_, s) => Array.from({ length: 2 }, () => [s === 5 ? (rand() > 0.5 ? 60 : 0) : 0, rand() * 15, rand() * 12, rand() * 24]))
+        const suffix = Array.from({ length: 7 }, () => [0, 0, 0, 0])
+        for (let i = 5; i >= 0; i -= 1) suffix[i] = ids.map((_, j) => suffix[i + 1][j] + Math.max(...slots[i].map(v => v[j])))
+        function walk(depth, vals) {
+            if (depth === 6) return prep.scoreOnlyFromSummaryLegacy(new Map(ids.map((id, i) => [id, vals[i]])), new Map()).finalDamage
+            const bound = fixed.scoreCombinedScalar(vals, null, suffix[depth]).finalDamage
+            const max = Math.max(...slots[depth].map(opt => walk(depth + 1, vals.map((v, i) => v + opt[i]))))
+            assert.ok(bound + 1e-6 >= max, `Xixifu subtree bound seed ${seed} depth ${depth}: ${bound} < ${max}`)
+            return max
+        }
+        walk(0, [0, 0, 0, 0])
+    }
+}
+
+console.log(`xixifu damage tests passed (pruned ${totalPruned} combinations)`)

@@ -1,8 +1,9 @@
 {
-  "notes": "Extracted from the official HoYoWiki entry 840 (revision 1793886424) on 2026-11-22. Values are the per-level game tables; do not round or extrapolate.",
+  "notes": "Skill tables (Lv1-16) retained from official HoYoWiki entry 840 (revision 1793886424, unchanged in revision 1797658330); core nodes A/C/E base energyRegen +0.12 and P6 fixed 300% Abloom multiplier are verified against revision 1797658330 (docs/sources/burnice-official-1797658330.json). Values are the per-level game tables; do not round or extrapolate.",
   "source": {
     "entryPageId": "840",
     "revision": "1793886424",
+    "latestVerifiedRevision": "1797658330",
     "url": "https://baike.mihoyo.com/zzz/wiki/content/840/detail?mhy_presentation_style=fullscreen",
     "fetchedAt": "2026-11-22"
   },

@@ -9,8 +9,11 @@ import {
     loadCalculatorContext,
 } from "../backend/calculator.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
-import { optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
+import { createDriveDiscOptimizerRuntime, optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
+import { optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
+import { cleanMaintenanceItem } from "../backend/server.js"
+import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -25,7 +28,10 @@ function approx(actual, expected, message, epsilon = 1e-6) {
 
 assert.ok(agent, "orphie_magusa must exist in catalog")
 assert.equal(agent.hidden, false)
+assert.equal(agent.faction, "奥波勒斯小队", "faction must be a plain string matching catalog convention")
 assert.equal(signature?.relatedAgentId, "orphie_magusa")
+assert.deepEqual(validateMaintenanceItem("agents", cleanMaintenanceItem("agents", structuredClone(agent)), catalog), { ok: true, errors: [] })
+assert.deepEqual(validateMaintenanceItem("agent-skills", cleanMaintenanceItem("agent-skills", structuredClone(skills)), catalog), { ok: true, errors: [] })
 const enkaMapping = JSON.parse(fs.readFileSync(path.join(rootDir, "data/enka_zzz_mapping.json"), "utf8"))
 assert.equal(enkaMapping?.agents?.["1301"]?.id, "orphie_magusa")
 assert.equal(enkaMapping?.wEngines?.["14130"]?.id, "zzz_wiki_1586")
@@ -111,7 +117,7 @@ const ultBaseEv = {
 }
 const c6LaserEv = {
     id: "ev-c6", kind: "direct", damageElement: "fire", count: 1, stunned: true, critMode: "expected",
-    skillRef: { agentSkillId: "orphie_magusa", categoryId: "cinema", moveId: "cinema6_laser_extra_hit", rowId: "damage", level: 1 },
+    skillRef: { agentSkillId: "orphie_magusa", categoryId: "special", moveId: "cinema6_laser_extra_hit", rowId: "damage", level: 12 },
 }
 
 // 1. Base Energy Regen addition & Crosshair Focus ATK scaling across 4 real breakpoints
@@ -169,23 +175,59 @@ approx(calc({ cinemaLevel: 6, buffs: c6Buffs, event: burstEv }).damage.multiplie
 const c6LaserRes = calc({ cinemaLevel: 6, buffs: c6Buffs, event: c6LaserEv })
 approx(c6LaserRes.damage.multipliers.dmg, 1 + 0.85 + 0.20, "C6 laser gets followUp 85% + C1 20%, excludes C4 40%")
 approx(c6LaserRes.damage.multipliers.defense, 794 / (794 + 952.8 * (1 - 0.25)), "C6 laser gets 25% followUp def ignore")
+// Universal special-type dmg bonus (e.g. field buff 锋蚀 +30% special dmg) MUST apply to BOTH Heat Charge and C6 laser
+const c6LaserWithFengshi = calc({
+    cinemaLevel: 6,
+    buffs: [...c6Buffs, "field.critical_assault.v3_3.p2.fengshi"],
+    event: c6LaserEv,
+})
+const chargeWithFengshi = calc({
+    cinemaLevel: 6,
+    buffs: [...c6Buffs, "field.critical_assault.v3_3.p2.fengshi"],
+    event: chargeEv,
+})
+approx(chargeWithFengshi.damage.multipliers.dmg, 1 + 0.85 + 0.20 + 0.40 + 0.30, "Heat Charge gets universal special +30% dmg")
+approx(c6LaserWithFengshi.damage.multipliers.dmg, 1 + 0.85 + 0.20 + 0.30, "C6 laser gets universal special +30% dmg while still excluding C4 40%")
+// Fixed 250% across Lv1 and Lv16
+approx(calc({ cinemaLevel: 6, buffs: c6Buffs, event: { ...c6LaserEv, skillRef: { ...c6LaserEv.skillRef, level: 1 } } }).damage.multipliers.skill, 2.5, "C6 laser Lv1 = 250%")
+approx(calc({ cinemaLevel: 6, buffs: c6Buffs, event: { ...c6LaserEv, skillRef: { ...c6LaserEv.skillRef, level: 16 } } }).damage.multipliers.skill, 2.5, "C6 laser Lv16 = 250%")
 
-// 4. Exact optimizer vs unpruned brute-force across C0 and C6 default rotations (Slot 6 ER% vs ATK%, Shadow Harmony + Swing Jazz / Branch)
+// 4. Exact optimizer vs unpruned brute-force across C0 and C6 with independent Slot 6 mainStat x set crossing
 const optStore = { version: 1, currentOwnerId: "default", owners: [{ id: "default", label: "Syn" }], imports: [], driveDiscLoadouts: [], driveDiscs: [] }
 const slotMains = [null, ["hpFlat", 2200], ["atkFlat", 316], ["defFlat", 184], ["critDmg", 48], ["fireDmg", 30], ["energyRegen", 60]]
-for (let slot = 1; slot <= 6; slot += 1) {
-    for (let v = 0; v < 2; v += 1) {
-        const [stat, value] = slot === 6 && v === 1 ? ["atkPct", 30] : slotMains[slot]
-        const setId = slot <= 4 ? "shadow_harmony" : (v === 0 ? "swing_jazz" : "woodpecker_electro")
+let seq = 1
+for (let slot = 1; slot <= 5; slot += 1) {
+    const sets = slot <= 4 ? ["shadow_harmony", "swing_jazz"] : ["shadow_harmony", "swing_jazz", "woodpecker_electro"]
+    for (let v = 0; v < sets.length; v += 1) {
+        const [stat, value] = slotMains[slot]
         optStore.driveDiscs.push({
-            id: `o-${slot}-${v}`, ownerId: "default", partition: slot, setId, rarity: "S", level: 15, maxLevel: 15,
+            id: `o-${slot}-${v}`, ownerId: "default", partition: slot, setId: sets[v], rarity: "S", level: 15, maxLevel: 15,
             mainStat: { stat, value },
-            subStats: [{ stat: "critRate", value: 4.8 + v * 4.8 }, { stat: "critDmg", value: 9.6 + (1 - v) * 9.6 }, { stat: "atkPct", value: 3 + v * 6 }].filter(s => s.stat !== stat),
-            source: { type: "test", sequence: slot * 10 + v },
+            subStats: [
+                { stat: "critRate", value: 2.4 * (1 + (v % 3)) },
+                { stat: "critDmg", value: 4.8 * (1 + ((slot + v) % 3)) },
+                { stat: "atkPct", value: 3 * (1 + ((v + 1) % 2)) },
+            ].filter(s => s.stat !== stat),
+            source: { type: "test", sequence: seq++ },
+        })
+    }
+}
+// Slot 6 crosses BOTH energyRegen and atkPct independently across shadow_harmony, swing_jazz, and woodpecker_electro
+for (const [stat, value] of [["energyRegen", 60], ["atkPct", 30]]) {
+    for (const [setIdx, setId] of ["shadow_harmony", "swing_jazz", "woodpecker_electro"].entries()) {
+        optStore.driveDiscs.push({
+            id: `o-6-${stat}-${setIdx}`, ownerId: "default", partition: 6, setId, rarity: "S", level: 15, maxLevel: 15,
+            mainStat: { stat, value },
+            subStats: [
+                { stat: "critRate", value: 4.8 + setIdx * 2.4 },
+                { stat: "critDmg", value: 9.6 + (stat === "atkPct" ? 4.8 : 9.6) },
+            ],
+            source: { type: "test", sequence: seq++ },
         })
     }
 }
 
+let totalPruned = 0
 for (const cinemaLevel of [0, 6]) {
     const defDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, 0)
     const activeBuffIds = [
@@ -217,12 +259,42 @@ for (const cinemaLevel of [0, 6]) {
     const exact = optimizeDriveDiscs(catalog, optStore, { ...optInput, settings: { ...optInput.settings, algorithm: "exact-super-bound" } })
     const brute = optimizeDriveDiscs(catalog, optStore, { ...optInput, settings: { ...optInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false } })
     assert.equal(exact.metrics.strictExact, true, `Orphie C${cinemaLevel} strictExact`)
+    assert.equal(exact.results.length, 10, `Orphie C${cinemaLevel} full Top-10`)
+    totalPruned += exact.metrics.prunedBySuperBound ?? 0
     assert.deepEqual(
         exact.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
         brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
         `Orphie C${cinemaLevel} Top-10 exact vs brute`,
     )
-    exact.results.forEach((entry, idx) => approx(entry.score, brute.results[idx].score, `Orphie C${cinemaLevel} rank ${idx + 1} score`))
+    exact.results.forEach((entry, idx) => {
+        approx(entry.score, brute.results[idx].score, `Orphie C${cinemaLevel} rank ${idx + 1} score`)
+        const fullRank = calculateInCombatPanel(catalog, {
+            ...optInput,
+            driveDiscs: entry.driveDiscs,
+            combatBuffs: { activeBuffIds: [...activeBuffIds, "driveDisc4pc:shadow_harmony.self"] },
+        })
+        approx(fullRank.damage.totalFinalDamage, entry.score, `Orphie C${cinemaLevel} rank ${idx + 1} full-result oracle`)
+    })
+
+    // Node Worker parallel & Browser runtime parity on C6
+    if (cinemaLevel === 6) {
+        const nodeWorker = await optimizeDriveDiscsAsync(catalog, optStore, {
+            ...optInput,
+            settings: { ...optInput.settings, disableParallel: false, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+        })
+        assert.deepEqual(
+            nodeWorker.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            "Orphie C6 Node worker Top-10 parity",
+        )
+        const browserRuntime = createDriveDiscOptimizerRuntime({ yieldControl: () => Promise.resolve() })
+        const browserRes = await browserRuntime.optimizeDriveDiscsAsync(catalog, optStore, optInput, { chunkSize: 16, yieldIntervalMs: 0, progressIntervalMs: 0 })
+        assert.deepEqual(
+            browserRes.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+            "Orphie C6 browser runtime Top-10 parity",
+        )
+    }
 
     // Direct scoreObjectiveScalar / scoreCombinedScalar parity on top build
     const best = exact.results[0]
@@ -252,5 +324,39 @@ for (const cinemaLevel of [0, 6]) {
     approx(fixed.scoreObjectiveScalar(statValues).finalDamage, best.score, `Orphie C${cinemaLevel} scoreObjectiveScalar vs opt`)
     approx(fixed.scoreCombinedScalar(statValues).finalDamage, best.score, `Orphie C${cinemaLevel} scoreCombinedScalar vs opt`)
 }
+assert.ok(totalPruned > 0, `Orphie optimizer must actively prune combinations (got ${totalPruned})`)
 
-console.log("orphie damage tests passed")
+// 5. Subtree upper-bound soundness check across randomized energyRegen/crit/atk trees
+{
+    const defDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 6, 0)
+    const req = {
+        agentId: "orphie_magusa",
+        coreSkillLevel: "F",
+        cinemaLevel: 6,
+        wEngineId: "zzz_wiki_1586",
+        wEngineModificationLevel: 1,
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["agent:orphie_magusa.corePassive", "agent:orphie_magusa.additionalAbility", "agent:orphie_magusa.cinema.1", "agent:orphie_magusa.cinema.2", "agent:orphie_magusa.cinema.4", "wEngine:zzz_wiki_1586.self"] },
+        damage: { agentLevel: 60, ...defDamage, target },
+    }
+    const prep = createInCombatPanelCalculator(catalog, req)
+    const ids = ["energyRegen", "atkPct", "critRate", "critDmg"]
+    const fixed = prep.compileDensePanelScoreTarget({ statIds: ids }).compileForSetCounts([])
+    for (let seed = 1; seed <= 8; seed += 1) {
+        let state = seed * 97
+        const rand = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32)
+        const slots = Array.from({ length: 6 }, (_, s) => Array.from({ length: 2 }, () => [s === 5 ? (rand() > 0.5 ? 60 : 0) : 0, rand() * 15, rand() * 12, rand() * 24]))
+        const suffix = Array.from({ length: 7 }, () => [0, 0, 0, 0])
+        for (let i = 5; i >= 0; i -= 1) suffix[i] = ids.map((_, j) => suffix[i + 1][j] + Math.max(...slots[i].map(v => v[j])))
+        function walk(depth, vals) {
+            if (depth === 6) return prep.scoreOnlyFromSummaryLegacy(new Map(ids.map((id, i) => [id, vals[i]])), new Map()).finalDamage
+            const bound = fixed.scoreCombinedScalar(vals, null, suffix[depth]).finalDamage
+            const max = Math.max(...slots[depth].map(opt => walk(depth + 1, vals.map((v, i) => v + opt[i]))))
+            assert.ok(bound + 1e-6 >= max, `Orphie subtree bound seed ${seed} depth ${depth}: ${bound} < ${max}`)
+            return max
+        }
+        walk(0, [0, 0, 0, 0])
+    }
+}
+
+console.log(`orphie damage tests passed (pruned ${totalPruned} combinations)`)

@@ -3459,7 +3459,7 @@
             "zhCN": "额外能力：合作舞台"
           },
           "description": {
-            "zhCN": "队伍中存在击破、支援或同阵营角色时：以太帷幕开启会生成4个应援能量，1秒内最多触发1次；队伍施加的侵蚀持续时间提升3秒。资源生成仅保留说明，侵蚀持续时间按完整侵蚀和侵蚀紊乱精确结算，异放不受持续时间放大。"
+            "zhCN": "队伍中存在击破、支援、同阵营或其他异常角色时：以太帷幕开启会生成4个应援能量，1秒内最多触发1次；队伍施加的侵蚀持续时间提升3秒。资源生成仅保留说明，侵蚀持续时间按完整侵蚀和侵蚀紊乱精确结算，异放不受持续时间放大。"
           },
           "effects": [
             {
@@ -26839,9 +26839,7 @@
         "slash",
         "pierce"
       ],
-      "faction": {
-        "zhCN": "奥波勒斯小队"
-      },
+      "faction": "奥波勒斯小队",
       "hidden": false,
       "images": {
         "portrait": "/assets/agents/orphie_magusa.png",
@@ -27826,7 +27824,7 @@
                 "damageElement": "fire",
                 "skillRef": {
                   "agentSkillId": "orphie_magusa",
-                  "categoryId": "cinema",
+                  "categoryId": "special",
                   "moveId": "cinema6_laser_extra_hit",
                   "rowId": "damage"
                 },
@@ -27841,7 +27839,7 @@
                 "damageElement": "fire",
                 "skillRef": {
                   "agentSkillId": "orphie_magusa",
-                  "categoryId": "cinema",
+                  "categoryId": "special",
                   "moveId": "cinema6_laser_extra_hit",
                   "rowId": "damage"
                 },
@@ -27862,7 +27860,7 @@
         "officialEntryVersion": "1793184340",
         "acquiredAt": "2026-12-19",
         "level60Stats": "官方百科1501与Nanoka 3.4（1301）双源一致：60级无核心白值7788/854/612、核心A/C/E基础回能+0.12（满核心1.56）、B/D/F基础攻击+25（满核心929）。",
-        "combatMechanics": "核心被动7档、额外能力25%追击无视防御、1/2/4/6影及高压火枪火刀拆招（followUp）双源一致；6影250%激光附加段标记[exSpecial, followUp]且不吃1影/4影点名加成。",
+        "combatMechanics": "核心被动7档、额外能力25%追击无视防御、1/2/4/6影及高压火枪火刀拆招（followUp）双源一致；6影250%激光附加段归属special目录并标记[exSpecial, followUp]，可吃通用特殊技与追击增益且不吃1影/4影点名加成。",
         "unsupportedMechanics": "蓄炎资源消耗、后台60能自动转灼红旋涡、2影每4秒回65喧响、高压火枪1-5段/闪反/快支物理混合占比均以默认周期次数体现，不做动态时间线模拟。"
       }
     },
@@ -27876,12 +27874,9 @@
       "damageElement": "electric",
       "specialty": "attack",
       "attackTypes": [
-        "pierce",
-        "strike"
+        "slash"
       ],
-      "faction": {
-        "zhCN": "都市秩序部"
-      },
+      "faction": "都市秩序部",
       "hidden": false,
       "images": {
         "portrait": "/assets/agents/xixifu.png",
