@@ -18979,7 +18979,9 @@
                 "zhCN": "快速支援：焦痕劈斩"
               },
               "skillType": "assist",
-              "skillTags": [],
+              "skillTags": [
+                "assistAttack"
+              ],
               "damageElement": "fire",
               "description": {
                 "zhCN": "前场角色被击飞时发动，造成物理与火属性混合伤害。"
@@ -19689,7 +19691,9 @@
                 "zhCN": "快速支援：报警装置"
               },
               "skillType": "assist",
-              "skillTags": [],
+              "skillTags": [
+                "assistAttack"
+              ],
               "damageElement": "electric",
               "description": {
                 "zhCN": "前场角色被击飞时发动，造成电属性伤害。"

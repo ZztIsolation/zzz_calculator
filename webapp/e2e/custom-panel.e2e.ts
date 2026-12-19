@@ -68,17 +68,22 @@ test("persists custom panel edits on immediate reload without waiting for deboun
   await page.getByTestId("settings-workbench-mode-row").getByRole("radio", { name: "自定义面板" }).click()
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "计算" }).click()
   await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
+  await expect(page.getByTestId("custom-stat-atk").locator("input")).not.toHaveValue("")
+  await expect(page.getByTestId("custom-stat-atk").locator("input")).not.toHaveValue("0")
+  await expect(page.getByTestId("custom-analysis-diff-list")).toBeVisible()
 
   // Same-task input + immediate reload (0ms wait, without blurring or waiting 260ms)
-  await page.evaluate(() => {
-    const input = document.querySelector('[data-testid="custom-stat-atk"] input') as HTMLInputElement | null
-    if (!input) throw new Error("missing custom-stat-atk input")
-    input.focus()
-    input.value = "3789"
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-    window.location.reload()
-  })
-  await page.waitForLoadState("domcontentloaded")
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+    page.evaluate(() => {
+      const input = document.querySelector('[data-testid="custom-stat-atk"] input') as HTMLInputElement | null
+      if (!input) throw new Error("missing custom-stat-atk input")
+      input.focus()
+      input.value = "3789"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      window.location.reload()
+    }),
+  ])
   await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
   await expect(page.getByTestId("custom-stat-atk").locator("input")).toHaveValue("3789")
   await expect(page.locator(".workbench-right")).toContainText("3,789")

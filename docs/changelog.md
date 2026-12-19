@@ -1,8 +1,19 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-19；基准提交：`32893dd6ea80a7ab6d7e3549e38a6024161c6763`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-19；基准提交：`b8a79c087562ae9ad8b616cf840b639bbec18f0f`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-19 — 第三阶段建模与修复：爱芮/柏妮思固定倍率异放、核心基础回能机制、自定义面板防丢与奥菲丝/希希芙主控
+
+- 问题：① 2026-12-18 正式服热更后，全库仍剩爱芮与柏妮思处于旧比例异放（`originalAnomalyRatio`）；② 核心技 A/C/E 的「基础能量自动回复 +0.12」经 1080p 实机面板证实为基础加法 `(1.2 + 0.36) × (1 + 回能%)`（满配 `3.744`），旧实现把柏妮思录成三个 `+10%` 百分比相加，导致高回能配装少算 `0.288~0.504`；③ `compileInitialEnergyFormula` 与固定标量核尚不支持带基础偏置的 `atkFlat` 与事件修正 `electricDefIgnore`，且维护页切回能来源误设 `storedPercent`；④ 自定义面板 260ms 防抖保存下立刻刷新或快速切角色/切模式会丢末次改动。
+- 变化：
+  - **自定义面板防丢持久化（[custom-panel-storage.ts](../webapp/src/runtime/custom-panel-storage.ts)、[custom-panel.ts](../webapp/src/stores/custom-panel.ts)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)、[personal-backup.ts](../webapp/src/runtime/personal-backup.ts)、[local-store.js](../webapp/src/runtime/local-store.js)、[App.vue](../webapp/src/App.vue)）**：通过 `sessionStorage` 同步暂存校验后草稿（带基线指纹与递增序号）并排队执行加锁不可变提交，切角色/离页/切模式自动 flush 而不丢失草稿，避免非法输入覆写、双标签静默覆盖与删号/清空/恢复后草稿复活。
+  - **爱芮与柏妮思固定倍率异放收口（[data/agents.json](../data/agents.json)、[releaseUiDescriptors.ts](../webapp/src/components/workbench/calculation/releaseUiDescriptors.ts)、[aria.md](characters/aria.md)、[burnice_white.md](characters/burnice_white.md)）**：按官方百科 `1793`（修订 `1797658045`）与 `840`（修订 `1797658330`）将两人切至 `fixedAnomalyMultiplier`（爱芮 7 档 `9..18%`、柏妮思六属性固定 `300%`），全库 7 名异放角色 26 个方案 `originalAnomalyRatio` 归零。
+  - **核心基础回能节点与初始回能公式编译（[calculator-core.js](../core/calculator-core.js)、[effectFormula.js](../core/effectFormula.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)、[EffectRulesEditor.vue](../webapp/src/components/maintenance/EffectRulesEditor.vue)）**：新增 `energyRegenBase` 核心基础回能节点并单独迁移柏妮思 A/C/E（60% 回能由 `2.28` 校准为 `2.496`，80% 为 `2.808`）；扩展初始回能带偏置阶梯公式编译支持 `atkFlat` 与 `electricDefIgnore`（含 `multiplyResolvedValue` 修饰器与固定标量核 `scoreObjectiveScalar` / `scoreCombinedScalar`）；修复维护页回能公式单位误设 `storedPercent`。
+  - **新增主控奥菲丝&「鬼火」（`1301`）与希希芙（`1521`）（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)、[orphie_magusa.md](characters/orphie_magusa.md)、[xixifu.md](characters/xixifu.md)）**：补齐两人主控数据、紧凑单行技能表（奥菲丝拆火刀 `followUp`、希希芙 `蚀骨` 归属 `basic`）、专武关联（`zzz_wiki_1586` 嚣枪喧焰、`zzz_wiki_1941` 鳞齿寻踪）、队友条目纠偏与补缺（保留全部旧 ID）、Enka `1301/1521` 主控映射与 `test:orphie-damage` / `test:xixifu-damage` 优化器穷举回归。
+- 关键边界：回能转换中间档 `floor` 阶梯与连续线性待实机单变量复核；柏妮思 `灼热抛接法` 直伤倍率百科仍为空暂未录入；奥菲丝与希希芙默认循环按各自单失衡周期自身输出建模（6 号位团队满额回能取舍详见专题文档）。
+- 验证：全量 `npm test`（含 82 组脚本与前端单测）、`npm run build:server`、全库 Skill 检查脚本（`check-releases --expect-fixed` / `check-buff-coupling` / `check-hit-totals`）及隔离 Playwright 浏览器回归。
 
 ## 2026-12-19 — 第二阶段角色建模：南宫羽二影踉跄与固定倍率异放、薇薇安方案 B（潜能/技能库/六影）与仪玄四影实证收口
 
