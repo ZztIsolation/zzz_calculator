@@ -1203,27 +1203,29 @@ describe("optimizer store", () => {
       expect(afterV1.resultSchemes).toEqual([])
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
 
-      // Simulate v2 envelope missing calculationSemanticsVersion
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-        version: 2,
-        entries: {
-          "default::agent_a": {
-            savedAt: "2026-12-17T00:00:00.000Z",
-            calculationSemanticsVersion: 1,
-            catalogFingerprint: "",
-            resultSchemes: [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }],
+      // Simulate v2 envelope with outdated calculationSemanticsVersion (1 or 2)
+      for (const oldSemanticsVersion of [1, 2]) {
+        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+          version: 2,
+          entries: {
+            "default::agent_a": {
+              savedAt: "2026-12-17T00:00:00.000Z",
+              calculationSemanticsVersion: oldSemanticsVersion,
+              catalogFingerprint: "",
+              resultSchemes: [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }],
+            },
           },
-        },
-      }))
-      setActivePinia(createPinia())
-      expect(useOptimizerStore().restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(false)
+        }))
+        setActivePinia(createPinia())
+        expect(useOptimizerStore().restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(false)
+      }
 
       // Older calculation input fingerprint without calculationSemanticsVersion must be marked stale
       setActivePinia(createPinia())
       const fresh = useOptimizerStore()
       await completeRun(fresh, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
       const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
-      expect(parsedInputFp.calculationSemanticsVersion).toBe(2)
+      expect(parsedInputFp.calculationSemanticsVersion).toBe(3)
       delete parsedInputFp.calculationSemanticsVersion
       fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
       expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)

@@ -59,20 +59,29 @@ vi.mock("naive-ui", async () => {
       },
       emits: ["update:value"],
       setup(props, { emit }) {
-        return () => h("select", {
-          value: props.value,
-          multiple: props.multiple,
-          disabled: props.disabled,
-          onChange: (event: Event) => {
-            const select = event.target as HTMLSelectElement
-            const resolve = (raw: string) => (props.options ?? []).find((item: any) => String(item.value) === raw)?.value ?? raw
-            emit("update:value", props.multiple ? [...select.selectedOptions].map(option => resolve(option.value)) : select.value === "" && props.clearable ? null : resolve(select.value))
-          },
-        }, [
-          ...(props.clearable && !props.multiple ? [h("option", { value: "" }, "")] : []),
-          ...(props.options ?? []).map((option: any) =>
-            h("option", { key: option.value, value: option.value, disabled: option.disabled }, option.label)),
-        ])
+        return () => {
+          const flatOptions = (props.options ?? []).flatMap((item: any) =>
+            item?.type === "group" ? (item.children ?? []) : [item],
+          )
+          return h("select", {
+            value: props.value,
+            multiple: props.multiple,
+            disabled: props.disabled,
+            onChange: (event: Event) => {
+              const select = event.target as HTMLSelectElement
+              const resolve = (raw: string) => flatOptions.find((item: any) => String(item.value) === raw)?.value ?? raw
+              emit("update:value", props.multiple ? [...select.selectedOptions].map(option => resolve(option.value)) : select.value === "" && props.clearable ? null : resolve(select.value))
+            },
+          }, [
+            ...(props.clearable && !props.multiple ? [h("option", { value: "" }, "")] : []),
+            ...(props.options ?? []).map((option: any) =>
+              option?.type === "group"
+                ? h("optgroup", { key: option.key ?? option.label, label: option.label },
+                    (option.children ?? []).map((child: any) =>
+                      h("option", { key: child.value, value: child.value, disabled: child.disabled }, child.label)))
+                : h("option", { key: option.value, value: option.value, disabled: option.disabled }, option.label)),
+          ])
+        }
       },
     }),
     NCascader: defineComponent({
@@ -2802,20 +2811,60 @@ describe("BuffPickerModal", () => {
     expect(row.classes()).not.toContain("is-selected")
   })
 
+async function collectCustomAttrLabels(wrapper: ReturnType<typeof mountModal>): Promise<string[]> {
+  const labels = new Set<string>()
+  const searchInput = wrapper.find('[data-testid="custom-attr-search"]')
+  if (searchInput.exists()) {
+    await searchInput.setValue("")
+    await nextTick()
+  }
+  const chips = wrapper.findAll(".custom-cat-chip")
+  for (const chip of chips) {
+    await chip.trigger("click")
+    await nextTick()
+    for (const tile of wrapper.findAll(".custom-attr-tile")) {
+      labels.add(tile.text().trim())
+    }
+  }
+  return [...labels]
+}
+
+async function pickCustomAttr(wrapper: ReturnType<typeof mountModal>, label: string) {
+  const searchInput = wrapper.get('[data-testid="custom-attr-search"]')
+  await searchInput.setValue(label)
+  await nextTick()
+  const tile = wrapper.findAll(".custom-attr-tile").find(item => item.text().trim() === label)
+  expect(tile, `Expected custom attribute tile "${label}"`).toBeTruthy()
+  await tile!.trigger("click")
+  await nextTick()
+  await searchInput.setValue("")
+  await nextTick()
+}
+
   it("exposes the simplified Chinese custom buff whitelist for every target kind", async () => {
     const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
 
-    const defaultLabels = selectByLabel(wrapper, "增幅类型").findAll("option").map(option => option.text())
+    const defaultLabels = await collectCustomAttrLabels(wrapper)
     expect(defaultLabels).not.toContain("敌方承伤提升%")
     for (const label of [
       "固定攻击力",
+      "固定生命值",
+      "固定防御力",
+      "穿透值",
+      "异常精通",
+      "固定异常掌控",
+      "异常掌控%",
+      "固定冲击力",
+      "冲击力%",
+      "能量自动回复%",
       "暴击伤害%",
       "贯穿增伤%",
       "无视防御率%",
-      "当前属性减抗%",
-      "当前属性抗性无视%",
+      "全属性减抗%",
+      "冰属性减抗%",
+      "冰属性抗性无视%",
       "全属性抗性无视%",
       "物理伤害%",
       "火属性伤害%",
@@ -2833,8 +2882,8 @@ describe("BuffPickerModal", () => {
       "火贯穿增伤%",
       "火属性伤害暴击伤害%",
       "电属性伤害无视防御率%",
-      "冰减抗%",
-      "以太抗性无视%",
+      "火属性减抗%",
+      "以太属性抗性无视%",
     ]) {
       expect(defaultLabels).not.toContain(label)
     }
@@ -2847,20 +2896,22 @@ describe("BuffPickerModal", () => {
     for (const targetLabel of ["指定角色招式", "通用技能大类"]) {
       await buttonByText(wrapper, targetLabel).trigger("click")
       await nextTick()
-      const skillLabels = selectByLabel(wrapper, "增幅类型").findAll("option").map(option => option.text())
+      const skillLabels = await collectCustomAttrLabels(wrapper)
       expect(skillLabels).toContain("技能目标伤害加成%")
       expect(skillLabels).toContain("贯穿增伤%")
-      expect(skillLabels).toContain("当前属性减抗%")
-      expect(skillLabels).toContain("当前属性抗性无视%")
+      expect(skillLabels).toContain("全属性减抗%")
+      expect(skillLabels).toContain("冰属性减抗%")
+      expect(skillLabels).toContain("冰属性抗性无视%")
       expect(skillLabels).toContain("全属性抗性无视%")
       expect(skillLabels).toContain("火属性伤害加成%")
+      expect(skillLabels).not.toContain("紊乱增伤%")
       expect(skillLabels).not.toContain("暴击伤害%")
       expect(skillLabels).not.toContain("初始异常掌控超过 100 时每点转异常暴击率%")
       expect(skillLabels).not.toContain("火贯穿增伤%")
       expect(skillLabels).not.toContain("火属性伤害暴击伤害%")
       expect(skillLabels).not.toContain("电属性伤害无视防御率%")
-      expect(skillLabels).not.toContain("冰减抗%")
-      expect(skillLabels).not.toContain("以太抗性无视%")
+      expect(skillLabels).not.toContain("火属性减抗%")
+      expect(skillLabels).not.toContain("以太属性抗性无视%")
     }
   })
 
@@ -2879,9 +2930,10 @@ describe("BuffPickerModal", () => {
         await buttonByText(wrapper, targetLabel).trigger("click")
         await nextTick()
       }
-      const labels = selectByLabel(wrapper, "增幅类型").findAll("option").map(option => option.text())
-      expect(labels).not.toContain("当前属性减抗%")
-      expect(labels).not.toContain("当前属性抗性无视%")
+      const labels = await collectCustomAttrLabels(wrapper)
+      expect(labels).not.toContain("全属性减抗%")
+      expect(labels).not.toContain("流明属性减抗%")
+      expect(labels).not.toContain("流明属性抗性无视%")
       expect(labels).not.toContain("全属性抗性无视%")
     }
     expect(wrapper.text()).not.toContain("流明减抗")
@@ -2892,8 +2944,9 @@ describe("BuffPickerModal", () => {
     const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
-    await wrapper.find("input[type=\"number\"]").setValue("123")
-    await buttonByText(wrapper, "添加到本次选择").trigger("click")
+    await pickCustomAttr(wrapper, "固定攻击力")
+    await wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']").setValue("123")
+    await buttonByText(wrapper, "添加").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -2901,7 +2954,7 @@ describe("BuffPickerModal", () => {
     expect(buff).toEqual(expect.objectContaining({
       sourceCategory: "custom",
       sourceKind: "custom",
-      name: { zhCN: "自定义 Buff" },
+      name: { zhCN: "固定攻击力" },
     }))
     expect(buff).not.toHaveProperty("scope")
     expect(buff).not.toHaveProperty("sourceType")
@@ -2916,12 +2969,9 @@ describe("BuffPickerModal", () => {
     const wrapper = mountModal({ scope: "environment" })
 
     await openCustomTab(wrapper)
-    const statSelect = selectByLabel(wrapper, "增幅类型")
-    const option = statSelect.findAll("option").find(item => item.text() === "全属性抗性无视%")
-    expect(option).toBeTruthy()
-    await statSelect.setValue((option!.element as HTMLOptionElement).value)
-    await wrapper.find("input[type=\"number\"]").setValue("15")
-    await buttonByText(wrapper, "添加到本次选择").trigger("click")
+    await pickCustomAttr(wrapper, "全属性抗性无视%")
+    await wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']").setValue("15")
+    await buttonByText(wrapper, "添加").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -2931,21 +2981,19 @@ describe("BuffPickerModal", () => {
     expect(payload.addedBuffs[0].effects).toEqual([])
   })
 
-  it("normalizes current-attribute resistance aliases for global custom buffs", async () => {
+  it("normalizes current-attribute and all-attribute resistance options for global custom buffs", async () => {
     const cases = [
-      ["当前属性减抗%", "enemyResReduction", "冰减抗%"],
-      ["当前属性抗性无视%", "iceResIgnore", "冰抗性无视%"],
+      ["全属性减抗%", "enemyResReduction", "全属性减抗%"],
+      ["冰属性减抗%", "enemyIceResReduction", "冰属性减抗%"],
+      ["冰属性抗性无视%", "iceResIgnore", "冰属性抗性无视%"],
     ]
 
     for (const [optionLabel, expectedStat, expectedLabel] of cases) {
       const wrapper = mountModal({ scope: "environment" })
       await openCustomTab(wrapper)
-      const statSelect = selectByLabel(wrapper, "增幅类型")
-      const option = statSelect.findAll("option").find(item => item.text() === optionLabel)
-      expect(option).toBeTruthy()
-      await statSelect.setValue((option!.element as HTMLOptionElement).value)
-      await wrapper.find("input[type=\"number\"]").setValue("15")
-      await buttonByText(wrapper, "添加到本次选择").trigger("click")
+      await pickCustomAttr(wrapper, optionLabel)
+      await wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']").setValue("15")
+      await buttonByText(wrapper, "添加").trigger("click")
       await buttonByText(wrapper, "应用选择").trigger("click")
 
       const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -2956,10 +3004,11 @@ describe("BuffPickerModal", () => {
     }
   })
 
-  it("normalizes current-attribute resistance aliases for skill-targeted custom buffs", async () => {
+  it("normalizes current-attribute and all-attribute resistance options for skill-targeted custom buffs", async () => {
     const cases = [
-      ["当前属性减抗%", "enemyResReduction", "冰减抗%"],
-      ["当前属性抗性无视%", "iceResIgnore", "冰抗性无视%"],
+      ["全属性减抗%", "enemyResReduction", "全属性减抗%"],
+      ["冰属性减抗%", "enemyIceResReduction", "冰属性减抗%"],
+      ["冰属性抗性无视%", "iceResIgnore", "冰属性抗性无视%"],
     ]
 
     for (const [optionLabel, expectedStat, expectedLabel] of cases) {
@@ -2967,13 +3016,10 @@ describe("BuffPickerModal", () => {
       await openCustomTab(wrapper)
       await buttonByText(wrapper, "指定角色招式").trigger("click")
       await nextTick()
-      const statSelect = selectByLabel(wrapper, "增幅类型")
-      const option = statSelect.findAll("option").find(item => item.text() === optionLabel)
-      expect(option).toBeTruthy()
-      await statSelect.setValue((option!.element as HTMLOptionElement).value)
+      await pickCustomAttr(wrapper, optionLabel)
       await selectByLabel(wrapper, "倍率行").setValue("hit_1")
-      await wrapper.find("input[type=\"number\"]").setValue("10")
-      await buttonByText(wrapper, "添加到本次选择").trigger("click")
+      await wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']").setValue("10")
+      await buttonByText(wrapper, "添加").trigger("click")
       await buttonByText(wrapper, "应用选择").trigger("click")
 
       const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3007,8 +3053,8 @@ describe("BuffPickerModal", () => {
     await buttonByText(wrapper, "指定角色招式").trigger("click")
     await nextTick()
     await selectByLabel(wrapper, "倍率行").setValue("hit_1")
-    await wrapper.find("input[type=\"number\"]").setValue("20")
-    await buttonByText(wrapper, "添加到本次选择").trigger("click")
+    await wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']").setValue("20")
+    await buttonByText(wrapper, "添加").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3041,8 +3087,8 @@ describe("BuffPickerModal", () => {
     await buttonByText(wrapper, "通用技能大类").trigger("click")
     await nextTick()
     await selectByLabel(wrapper, "技能大类").setValue(["chain", "ultimate"])
-    await wrapper.find("input[type=\"number\"]").setValue("40")
-    await buttonByText(wrapper, "添加到本次选择").trigger("click")
+    await wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']").setValue("40")
+    await buttonByText(wrapper, "添加").trigger("click")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3284,8 +3330,10 @@ describe("BuffPickerModal", () => {
     const wrapper = mountModal({ scope: "environment", addedBuffs: [legacyBuff] })
 
     await openCustomTab(wrapper)
-    expect(wrapper.text()).toContain("旧火属性爆伤 Buff")
-    expect(wrapper.text()).toContain("火属性伤害暴击伤害% +25%")
+    const legacyCard = wrapper.get(`[data-buff-id="${legacyBuff.id}"]`)
+    expect(legacyCard.text()).toContain("旧火属性爆伤 Buff")
+    expect(legacyCard.text()).toContain("火属性伤害暴击伤害%")
+    expect(legacyCard.text()).toContain("+25%")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -4342,14 +4390,16 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
     expect(wrapper.find("[data-testid='env-boss-sync-target']").exists()).toBe(false)
     expect(wrapper.get("[data-testid='env-boss-auto-link-note']").text()).toContain("自动设为敌方目标")
 
-    // 3) 切到自定义页签：添加后支持原地点击「编辑」修改数值，不产生重复条目
+    // 3) 切到自定义页签：添加后支持原地点击「编辑」修改备注名与数值，不产生重复条目
     await wrapper.get("[data-testid='env-tab-custom']").trigger("click")
     await nextTick()
-    await wrapper.get("input[placeholder='名称']").setValue("自定义暴伤")
+    await wrapper.get("[data-testid='custom-toggle-note-btn']").trigger("click")
+    await nextTick()
+    await wrapper.get(".custom-composer-note-row input").setValue("自定义暴伤")
     const numInput = wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']")
     await numInput.setValue("25")
     await numInput.trigger("input")
-    await buttonByText(wrapper, "添加到本次选择").trigger("click")
+    await buttonByText(wrapper, "添加").trigger("click")
     await nextTick()
     expect(wrapper.findAll(".env-custom-added-card")).toHaveLength(1)
     expect(wrapper.get(".env-custom-added-card").text()).toContain("自定义暴伤")
@@ -4357,7 +4407,7 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
 
     await buttonByText(wrapper, "编辑").trigger("click")
     await nextTick()
-    await wrapper.get("input[placeholder='名称']").setValue("自定义暴伤改")
+    await wrapper.get(".custom-composer-note-row input").setValue("自定义暴伤改")
     await buttonByText(wrapper, "保存修改").trigger("click")
     await nextTick()
     expect(wrapper.findAll(".env-custom-added-card")).toHaveLength(1)
@@ -4848,7 +4898,7 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     await editBtn.trigger("click")
     await nextTick()
 
-    await wrapper.get("input[placeholder='名称']").setValue("带覆盖率单条自定义改")
+    await wrapper.get(".custom-composer-note-row input").setValue("带覆盖率单条自定义改")
     const numInput = wrapper.get("[data-layout-surface='custom-buff-effect'] input[type='number']")
     await numInput.setValue("35")
     await numInput.trigger("input")
@@ -4856,17 +4906,317 @@ describe("Scoped isolation, transactional draft, relay and precision", () => {
     await nextTick()
 
     const updatedSingleCard = wrapper.get(`[data-buff-id="${singleCoverageCustom.id}"]`)
-    expect(updatedSingleCard.find(".rule-coverage-control").exists()).toBe(true)
+    expect(updatedSingleCard.text()).toContain("覆盖率 70%")
 
     await buttonByText(wrapper, "应用选择").trigger("click")
     const applied = wrapper.emitted("apply")?.[0]?.[0] as any
     const savedSingle = applied.addedBuffs.find((item: any) => item.id === singleCoverageCustom.id)
     expect(savedSingle.name.zhCN).toBe("带覆盖率单条自定义改")
-    expect(savedSingle.coverage).toEqual({ default: 0.6, min: 0, max: 1, step: 0.1 })
     const savedRule = savedSingle.stats[0] ?? savedSingle.effects[0]
-    expect(savedRule.coverage).toEqual({ default: 0.6, min: 0, max: 1, step: 0.1 })
+    expect(savedRule.coverage).toEqual(expect.objectContaining({ default: 0.7, min: 0, max: 1 }))
     expect(savedRule.id).toBe("legacy-eff-1")
     expect(applied.addedBuffs.find((item: any) => item.id === multiRuleCustom.id)?.stats).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it("supports desktop attribute grid, alias search, 3x3 panel matrix, inline value editing, all-moves retention, 0% coverage, enable/disable toggle, legacy safety, and uncommitted draft guard", async () => {
+    const legacyHidden = {
+      id: "custom-legacy-hidden",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "旧版火暴伤" },
+      stats: [{ id: "h-1", label: "火属性伤害暴击伤害%", stat: "fireCritDmg", value: 25, mode: "flat", basis: null }],
+      effects: [],
+    }
+    const legacyFullRes = {
+      id: "custom-legacy-res",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "旧版火减抗" },
+      stats: [{ id: "r-old", label: "火减抗%", stat: "enemyResReduction", value: 15, mode: "flat", basis: null }],
+      effects: [],
+    }
+    const wrapper = mountModal({
+      scope: "environment",
+      allowedCategories: ["field", "boss", "custom"],
+      initialTab: "custom",
+      addedBuffs: [legacyHidden, legacyFullRes],
+    })
+    await openModal(wrapper)
+
+    // 1. Legacy hidden stat is read-only and legacy full res shows honest scope note
+    const hiddenCard = wrapper.get(`[data-buff-id="${legacyHidden.id}"]`)
+    expect(hiddenCard.text()).toContain("旧版属性（只读）")
+    expect(hiddenCard.findAll("button").map(b => b.text().trim())).not.toContain("编辑")
+    expect(hiddenCard.find("[data-testid='custom-inline-value-btn']").exists()).toBe(false)
+
+    const legacyResCard = wrapper.get(`[data-buff-id="${legacyFullRes.id}"]`)
+    expect(legacyResCard.text()).toContain("全属性减抗%")
+    expect(legacyResCard.text()).toContain("实际按全属性生效")
+
+    // 2. Alias search: "爆伤" / "暴伤" finds 暴击伤害% instead of only 锐暴伤害; Panel category renders 3x3 matrix
+    const attrSearch = wrapper.get('[data-testid="custom-attr-search"]')
+    await attrSearch.setValue("爆伤")
+    await nextTick()
+    expect(wrapper.findAll(".custom-attr-tile").map(t => t.text().trim())).toContain("暴击伤害%")
+    await attrSearch.setValue("")
+    await nextTick()
+
+    await wrapper.get('[data-testid="custom-cat-panel"]').trigger("click")
+    await nextTick()
+    expect(wrapper.find('[data-testid="custom-panel-matrix"]').exists()).toBe(true)
+
+    // Pick 固定防御力 from matrix, enter 300 with 0% coverage (no manual name -> auto-named without duplicate text)
+    await wrapper.get('[data-option-id="defFlat"]').trigger("click")
+    await nextTick()
+    const inputs = wrapper.findAll("[data-layout-surface='custom-buff-effect'] input[type='number']")
+    expect(inputs.length).toBe(2)
+    await inputs[0]!.setValue("300")
+    await inputs[1]!.setValue("0")
+    await buttonByText(wrapper, "添加").trigger("click")
+    await nextTick()
+
+    // Inline value edit directly on the right-hand card: 300 -> 450
+    const defCard = wrapper.findAll(".env-custom-added-card").find(card => card.text().includes("固定防御力"))!
+    expect(defCard).toBeTruthy()
+    await defCard.get("[data-testid='custom-inline-value-btn']").trigger("click")
+    await nextTick()
+    const inlineInput = defCard.get("[data-testid='custom-inline-value-editor'] input")
+    await inlineInput.setValue("450")
+    await inlineInput.trigger("blur")
+    await nextTick()
+    expect(defCard.text()).toContain("+450")
+
+    // 3. Specific "all moves" stays selected without jumping back, scope summary collapses cleanly, and repeat click keeps option
+    await buttonByText(wrapper, "指定角色招式").trigger("click")
+    await nextTick()
+    const moveSelect = selectByLabel(wrapper, "招式")
+    await moveSelect.setValue("")
+    await nextTick()
+    expect((moveSelect.element as HTMLSelectElement).value).toBe("")
+    expect(wrapper.findAll("label").some(l => l.text().includes("倍率行"))).toBe(false)
+    expect(wrapper.get("[data-testid='custom-specific-scope-box']").text()).toContain("普通攻击全部招式")
+
+    await wrapper.get('[data-option-id="enemyDefIgnore"]').trigger("click")
+    await buttonByText(wrapper, "指定角色招式").trigger("click")
+    await nextTick()
+    expect(wrapper.get(".custom-composer-selected").text()).toContain("无视防御率%")
+
+    await wrapper.get("[data-testid='custom-toggle-note-btn']").trigger("click")
+    await nextTick()
+    await wrapper.get(".custom-composer-note-row input").setValue("全部普攻无视防御")
+    const skillInputs = wrapper.findAll("[data-layout-surface='custom-buff-effect'] input[type='number']")
+    await skillInputs[0]!.setValue("20")
+    await skillInputs[1]!.setValue("80")
+    await buttonByText(wrapper, "添加").trigger("click")
+    await nextTick()
+
+    // Continuous add keeps targetKind === specific and moveId === ""
+    expect(wrapper.get("[data-testid='custom-specific-scope-box']").text()).toContain("普通攻击全部招式")
+
+    // 4. Disable one buff independently via checkbox; list shows scope + coverage
+    const hiddenCheckbox = hiddenCard.find("input[type='checkbox']")
+    await hiddenCheckbox.setValue(false)
+    await nextTick()
+    expect(wrapper.get("[data-testid='env-custom-list-pane']").text()).toContain("已添加 4 项 · 启用 3 项")
+    expect(wrapper.get("[data-testid='env-custom-list-pane']").text()).toContain("普通攻击全部招式")
+    expect(wrapper.get("[data-testid='env-custom-list-pane']").text()).toContain("覆盖率 80%")
+    expect(wrapper.get("[data-testid='env-custom-list-pane']").text()).toContain("覆盖率 0%")
+
+    // 5. Uncommitted draft guard intercepts footer "应用选择" and supports "放弃并应用"
+    const draftInputs = wrapper.findAll("[data-layout-surface='custom-buff-effect'] input[type='number']")
+    await draftInputs[0]!.setValue("99")
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    await nextTick()
+    expect(wrapper.emitted("apply")).toBeFalsy()
+    expect(wrapper.find("[data-testid='env-custom-draft-guard']").exists()).toBe(true)
+
+    await buttonByText(wrapper, "放弃并应用").trigger("click")
+    await nextTick()
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied).toBeTruthy()
+    expect(applied.addedBuffs).toHaveLength(4)
+    expect(applied.addedBuffs.find((b: any) => b.id === legacyHidden.id)?.enabled).toBe(false)
+    const zeroCov = applied.addedBuffs.find((b: any) => b.stats?.[0]?.stat === "defFlat")
+    expect(zeroCov.stats[0]).toEqual(expect.objectContaining({
+      stat: "defFlat",
+      value: 450,
+      coverage: expect.objectContaining({ default: 0 }),
+    }))
+    const allMovesBuff = applied.addedBuffs.find((b: any) => b.name?.zhCN === "全部普攻无视防御")
+    expect(allMovesBuff.effects[0]).toEqual(expect.objectContaining({
+      stat: "enemyDefIgnore",
+      value: 20,
+      coverage: expect.objectContaining({ default: 0.8 }),
+    }))
+    expect(allMovesBuff.effects[0].target.skillTargets[0]).not.toHaveProperty("moveId")
+    wrapper.unmount()
+  })
+
+  it("enforces field-level legacy coverage parity, edit-switch draft guard, bound-element stability, invalid category read-only, unit clearing, and legacy damageModifier formatting", async () => {
+    const legacyMergedZero = {
+      id: "custom-merged-zero",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "旧零覆盖防" },
+      stats: [{
+        id: "r",
+        stat: "defFlat",
+        label: "固定防御力",
+        value: 300,
+        mode: "flat",
+        coverage: { default: 0.5, min: 0, max: 1, step: 0.05 },
+      }],
+      effects: [],
+      runtime: { effects: { r: { coverage: 0 } } },
+    }
+    const legacyUndeclaredCov = {
+      id: "custom-undeclared-cov",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "无声明防御" },
+      stats: [{ id: "u1", stat: "defFlat", label: "固定防御力", value: 300, mode: "flat" }],
+      effects: [],
+    }
+    const legacyRemovedCategory = {
+      id: "custom-removed-cat",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "失效目录招式" },
+      stats: [],
+      effects: [{
+        id: "rc1",
+        type: "fixed",
+        stat: "dmgBonus",
+        label: "技能目标伤害加成%",
+        value: 18,
+        mode: "flat",
+        target: {
+          kind: "skill",
+          skillTargets: [{ kind: "specific", agentSkillId: "agent-a", categoryId: "removed_cat", skillType: "basic" }],
+        },
+      }],
+    }
+    const boundIceRes = {
+      id: "custom-bound-ice",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "固化冰减抗" },
+      stats: [{ id: "bi1", stat: "enemyIceResReduction", label: "冰属性减抗%", value: 16, mode: "flat" }],
+      effects: [],
+    }
+    const legacyDamageModifier = {
+      id: "custom-legacy-dm",
+      sourceCategory: "custom",
+      sourceKind: "custom",
+      name: { zhCN: "自定义 Buff" },
+      stats: [],
+      effects: [{
+        id: "dm1",
+        type: "damageModifier",
+        kind: "finalDmgBonus",
+        value: 0.2,
+        valueUnit: "decimal",
+        appliesTo: { skillTargets: [{ kind: "skillType", skillType: "basic" }] },
+      }],
+    }
+
+    const wrapper = mountModal({
+      scope: "environment",
+      initialTab: "custom",
+      allowedCategories: ["field", "boss", "custom"],
+      damageElement: "fire",
+      addedBuffs: [legacyMergedZero, legacyUndeclaredCov, legacyRemovedCategory, boundIceRes, legacyDamageModifier],
+      runtimeInputs: {
+        "custom-merged-zero": { effects: { r: { enabled: true } } },
+        "custom-undeclared-cov": { coverage: 0 },
+      },
+      meta: {
+        agents: [{ id: "agent-a", name: { zhCN: "测试角色" } }],
+        agentSkills: [
+          {
+            id: "agent-a",
+            agentId: "agent-a",
+            name: { zhCN: "测试角色技能倍率" },
+            categories: [
+              {
+                id: "basic",
+                name: { zhCN: "普通攻击" },
+                moves: [
+                  { id: "move-1", name: { zhCN: "普通攻击：第一段" }, skillType: "basic", rows: [{ id: "row-1", label: "伤害倍率" }] },
+                ],
+              },
+            ],
+          },
+        ],
+        driveDiscSets: [],
+      },
+    })
+    await openModal(wrapper)
+
+    // 1. Field-level coverage parity & undeclared coverage ignored
+    const mergedCard = wrapper.findAll(".env-custom-added-card").find(card => card.text().includes("旧零覆盖防"))!
+    expect(mergedCard.text()).toContain("覆盖率 0%")
+    const undeclaredCard = wrapper.findAll(".env-custom-added-card").find(card => card.text().includes("无声明防御"))!
+    expect(undeclaredCard.text()).not.toContain("覆盖率 0%")
+
+    // 2. Explicit invalid categoryId must be read-only ("原招式目标已失效")
+    const removedCatCard = wrapper.findAll(".env-custom-added-card").find(card => card.text().includes("失效目录招式"))!
+    expect(removedCatCard.text()).toContain("原招式目标已失效")
+    expect(removedCatCard.findAll("button").some(btn => btn.text() === "编辑")).toBe(false)
+
+    // 3. Legacy damageModifier decimal -> +20%, fallback title & appliesTo scope
+    const dmCard = wrapper.findAll(".env-custom-added-card").find(card => card.text().includes("最终伤害提升"))!
+    expect(dmCard.text()).toContain("+20%")
+    expect(dmCard.text()).toContain("普通攻击")
+    expect(dmCard.text()).not.toContain("+0.2%")
+
+    // 4. Switching target kind from flat (defFlat 300) to pct (specific skill dmgBonus%) clears incompatible value
+    await wrapper.get('[data-option-id="defFlat"]').trigger("click")
+    await nextTick()
+    const composerInputs = () => wrapper.findAll("[data-layout-surface='custom-buff-effect'] input[type='number']")
+    await composerInputs()[0]!.setValue("300")
+    await nextTick()
+    await buttonByText(wrapper, "指定角色招式").trigger("click")
+    await nextTick()
+    expect((composerInputs()[0]!.element as HTMLInputElement).value).toBe("")
+    await buttonByText(wrapper, "常规属性 / 全局效果").trigger("click")
+    await nextTick()
+
+    // 5. Unsaved left draft triggers edit-switch guard instead of silent overwrite
+    await wrapper.get('[data-option-id="critRate"]').trigger("click")
+    await nextTick()
+    await composerInputs()[0]!.setValue("21")
+    await nextTick()
+    const iceCard = wrapper.findAll(".env-custom-added-card").find(card => card.text().includes("固化冰减抗"))!
+    await iceCard.findAll("button").find(btn => btn.text() === "编辑")!.trigger("click")
+    await nextTick()
+    expect(wrapper.find("[data-testid='env-custom-edit-switch-guard']").exists()).toBe(true)
+    await buttonByText(wrapper, "继续当前编辑").trigger("click")
+    await nextTick()
+    expect((composerInputs()[0]!.element as HTMLInputElement).value).toBe("21")
+
+    // Confirm discarding draft switches to bound ice RES reduction; re-clicking active tile keeps ice (not fire)
+    await iceCard.findAll("button").find(btn => btn.text() === "编辑")!.trigger("click")
+    await nextTick()
+    await buttonByText(wrapper, "放弃草稿并切换").trigger("click")
+    await nextTick()
+    expect(wrapper.get(".custom-composer-selected").text()).toContain("冰属性减抗%")
+    // While editing iceCard on the left, right-pane inline value edit button is disabled for that card
+    expect(iceCard.find("[data-testid='custom-inline-value-btn']").exists()).toBe(false)
+    // Re-clicking already-active currentResReduction tile preserves bound ice element
+    await wrapper.get('[data-option-id="currentResReduction"]').trigger("click")
+    await nextTick()
+    expect(wrapper.get(".custom-composer-selected").text()).toContain("冰属性减抗%")
+
+    // Cancel edit & apply: merged legacy 0% coverage must be preserved in emitted runtimeInputs
+    await buttonByText(wrapper, "取消编辑").trigger("click")
+    await nextTick()
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    await nextTick()
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs["custom-merged-zero"].effects.r.coverage).toBe(0)
+    expect(applied.runtimeInputs["custom-undeclared-cov"]?.effects?.u1?.coverage).toBeUndefined()
     wrapper.unmount()
   })
 

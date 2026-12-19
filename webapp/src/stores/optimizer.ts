@@ -101,7 +101,7 @@ function readSettings() {
 // 只保留最近几组，避免占满本地存储；读取失败时当作没有保存，不影响优化设置。
 const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
 const RESULTS_VERSION = 2
-const CALCULATION_SEMANTICS_VERSION = 2
+const CALCULATION_SEMANTICS_VERSION = 3
 const MAX_SAVED_RESULT_SETS = 6
 
 function savedResultsKey(ownerId: string, agentId: string) {

@@ -456,6 +456,14 @@ const EVENT_MODIFIER_KIND_VALUES = new Set([
     ...EVENT_MODIFIER_STAT_KEYS,
     ...SKILL_TARGET_STAT_KEYS,
 ])
+export const COMBAT_BUFF_GOVERNED_STATS = Object.freeze([
+    ...new Set([
+        ...Object.keys(BONUS_KEY_MAP),
+        ...COMBAT_TARGET_BONUS_KEYS,
+        ...EVENT_MODIFIER_KIND_VALUES,
+        "enemyDefIgnore",
+    ]),
+])
 const TEAM_ANOMALY_DAMAGE_MODIFIER_SUM_KEY = "teamAnomalyDamageBonus"
 const DAMAGE_MODIFIER_SUM_KEYS = [...EVENT_MODIFIER_KIND_VALUES, TEAM_ANOMALY_DAMAGE_MODIFIER_SUM_KEY]
 const DAMAGE_MODIFIER_SUM_KEY_INDEX = new Map(DAMAGE_MODIFIER_SUM_KEYS.map((key, index) => [key, index]))
@@ -936,6 +944,7 @@ function legacyStatsToEffects(stats = []) {
         mode: stat.mode ?? "flat",
         basis: stat.basis ?? null,
         label: stat.label ?? null,
+        ...(stat.coverage ? { coverage: stat.coverage } : {}),
     }))
 }
 
@@ -10071,6 +10080,111 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         collectOutOfCombatRequirementStats(effect)
     }
 
+    const activeManualEntries = manualStats
+        .map((item, index) => {
+            const value = Number(item?.value ?? 0)
+            if (!item?.stat || !Number.isFinite(value) || value === 0) {
+                return null
+            }
+            const ruleId = String(item.ruleId ?? item.id ?? `manual-stat-${index + 1}`)
+            const runtimeInput = item.runtimeInput
+                ?? (item.buffId ? runtimeInputs[item.buffId] : undefined)
+                ?? (item.id ? runtimeInputs[item.id] : undefined)
+                ?? {}
+            const rule = {
+                id: ruleId,
+                type: "fixed",
+                stat: item.stat,
+                value,
+                mode: item.mode ?? "flat",
+                basis: item.basis ?? null,
+                target: { kind: "default" },
+                label: null,
+                ...(item.coverage ? { coverage: item.coverage } : {}),
+            }
+
+            return {
+                key: item.id ? `manual:${item.id}` : `manual:${index + 1}`,
+                name: {
+                    zhCN: item.label ?? "手动修正",
+                    en: item.label ?? "Manual Correction",
+                },
+                runtimeInput,
+                effect: {
+                    scope: "inCombat",
+                    condition: null,
+                    effects: [rule],
+                },
+            }
+        })
+        .filter(Boolean)
+    const activeManualEffectEntries = manualEffects
+        .map((item, index) => {
+            const effects = Array.isArray(item?.effects) ? item.effects : []
+            if (!effects.length) {
+                return null
+            }
+            const runtimeInput = item.runtimeInput
+                ?? (item.buffId ? runtimeInputs[item.buffId] : undefined)
+                ?? (item.id ? runtimeInputs[item.id] : undefined)
+                ?? {}
+            return {
+                key: item.id ? `manualEffect:${item.id}` : `manualEffect:${index + 1}`,
+                name: {
+                    zhCN: item.label ?? item.name ?? "手动修正",
+                    en: item.label ?? item.name ?? "Manual Correction",
+                },
+                runtimeInput,
+                effect: {
+                    scope: "inCombat",
+                    condition: null,
+                    ...(item.coverage ? { coverage: item.coverage } : {}),
+                    effects,
+                },
+            }
+        })
+        .filter(Boolean)
+
+    function hasActiveNegativeManualEffect() {
+        const manualEntries = [...activeManualEntries, ...activeManualEffectEntries]
+        for (const entry of manualEntries) {
+            for (const rule of effectRules(entry.effect)) {
+                if (!effectRuleEnabled(rule, entry.runtimeInput)) {
+                    continue
+                }
+                const coverage = coverageFromRuntime(rule, entry.effect, entry.runtimeInput)
+                if (!Number.isFinite(coverage) || coverage <= 0) {
+                    continue
+                }
+                const type = rule?.type ?? "fixed"
+                if (type === "stacked") {
+                    const maxStacks = Math.max(0, Number(rule.maxStacks ?? 1))
+                    const runtime = effectRuntimeFor(rule, entry.runtimeInput)
+                    const stacks = clampNumber(runtime.stacks ?? rule.defaultStacks ?? maxStacks, 0, maxStacks)
+                    const valuePerStack = Number(rule.valuePerStack ?? rule.value ?? 0)
+                    const activeValue = rule.activationStacks !== undefined && rule.activationStacks !== null && rule.activationStacks !== ""
+                        ? (stacks >= Number(rule.activationStacks) ? Number(rule.value ?? valuePerStack * stacks) : 0)
+                        : valuePerStack * stacks
+                    if (Number.isFinite(activeValue) && activeValue * coverage < 0) {
+                        return true
+                    }
+                    continue
+                }
+                if (type === "derived" || type === "formula") {
+                    if (isNegativeRuleOutput(rule)) {
+                        return true
+                    }
+                    continue
+                }
+                const effectiveValue = Number(rule?.value ?? 0) * coverage
+                if (Number.isFinite(effectiveValue) && effectiveValue < 0) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     function optimizerStatMetadata({ minimums = {} } = {}) {
         const panelStats = new Set()
         let hasManualOutOfCombatRequirement = false
@@ -10218,65 +10332,21 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         }
         const hasReleaseFormula = (compiledDamageTarget.events ?? []).some(event => event.isRelease)
         const hasNonMonotonicRequirement = hasNonMonotonicOutOfCombatRequirement || hasManualNonMonotonicRequirement
+        const hasNegativeManual = hasActiveNegativeManualEffect()
         return {
             strictMonotonic: !hasReleaseFormula
                 && activeOutOfCombatRequirementStats.size === 0
                 && !hasManualOutOfCombatRequirement
-                && !hasDynamicCombatFormula,
-            safeForSuperBound: !hasNonMonotonicRequirement && !hasUnprovenDynamicFormula,
+                && !hasDynamicCombatFormula
+                && !hasNegativeManual,
+            safeForSuperBound: !hasNonMonotonicRequirement
+                && !hasUnprovenDynamicFormula
+                && !hasNegativeManual,
             requiresReleaseIntervalBound: hasReleaseFormula,
             panelStatIds: [...panelStats].sort(),
             relevantStatIds: [...relevantStatIds].sort(),
         }
     }
-    const activeManualEntries = manualStats
-        .map((item, index) => {
-            const value = Number(item?.value ?? 0)
-            if (!item?.stat || !Number.isFinite(value) || value === 0) {
-                return null
-            }
-
-            return {
-                key: item.id ? `manual:${item.id}` : `manual:${index + 1}`,
-                name: {
-                    zhCN: item.label ?? "手动修正",
-                    en: item.label ?? "Manual Correction",
-                },
-                effect: {
-                    scope: "inCombat",
-                    condition: null,
-                    stats: [
-                        {
-                            stat: item.stat,
-                            value,
-                            mode: item.mode ?? "flat",
-                            basis: item.basis ?? null,
-                        },
-                    ],
-                },
-            }
-        })
-        .filter(Boolean)
-    const activeManualEffectEntries = manualEffects
-        .map((item, index) => {
-            const effects = Array.isArray(item?.effects) ? item.effects : []
-            if (!effects.length) {
-                return null
-            }
-            return {
-                key: item.id ? `manualEffect:${item.id}` : `manualEffect:${index + 1}`,
-                name: {
-                    zhCN: item.label ?? item.name ?? "手动修正",
-                    en: item.label ?? item.name ?? "Manual Correction",
-                },
-                effect: {
-                    scope: "inCombat",
-                    condition: null,
-                    effects,
-                },
-            }
-        })
-        .filter(Boolean)
 
     function compileDensePanelScoreTarget({ statIds = [], setIds = [], setIndexById = null, candidateStatIndexes = [] } = {}) {
         if (typeof outOfCombatCalculator.compileDenseOutOfCombatTarget !== "function") {
@@ -10446,6 +10516,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 effect: entry.effect,
                 key: entry.key,
                 sourceType: "manual",
+                runtimeInput: entry.runtimeInput,
             })) {
                 return null
             }
@@ -10456,6 +10527,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 effect: entry.effect,
                 key: entry.key,
                 sourceType: "manual",
+                runtimeInput: entry.runtimeInput,
             })) {
                 return null
             }
@@ -12292,6 +12364,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 sourceType: "manual",
                 conditionLabel: null,
                 outOfCombat,
+                runtimeInput: entry.runtimeInput,
                 buffModifiers: activeBuffModifiers,
                 activeEffects,
                 ignoredEffects,
@@ -12307,6 +12380,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 sourceType: "manual",
                 conditionLabel: null,
                 outOfCombat,
+                runtimeInput: entry.runtimeInput,
                 buffModifiers: activeBuffModifiers,
                 activeEffects,
                 ignoredEffects,
@@ -12552,6 +12626,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 sourceType: "manual",
                 conditionLabel: null,
                 outOfCombat,
+                runtimeInput: entry.runtimeInput,
                 buffModifiers: activeBuffModifiers,
                 activeEffects,
                 ignoredEffects,
@@ -12567,6 +12642,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 sourceType: "manual",
                 conditionLabel: null,
                 outOfCombat,
+                runtimeInput: entry.runtimeInput,
                 buffModifiers: activeBuffModifiers,
                 activeEffects,
                 ignoredEffects,
@@ -12937,18 +13013,28 @@ export function calculateInCombatPanel(catalog, input) {
         }
 
         const key = item.id ? `manual:${item.id}` : `manual:${index + 1}`
+        const ruleId = String(item.ruleId ?? item.id ?? `manual-stat-${index + 1}`)
+        const runtimeInput = item.runtimeInput
+            ?? (item.buffId ? runtimeInputs[item.buffId] : undefined)
+            ?? (item.id ? runtimeInputs[item.id] : undefined)
+            ?? {}
         applyCombatEffect({
             bonusTotals,
             agent,
             effect: {
                 scope: "inCombat",
                 condition: null,
-                stats: [
+                effects: [
                     {
+                        id: ruleId,
+                        type: "fixed",
                         stat: item.stat,
                         value,
                         mode: item.mode ?? "flat",
                         basis: item.basis ?? null,
+                        target: { kind: "default" },
+                        label: null,
+                        ...(item.coverage ? { coverage: item.coverage } : {}),
                     },
                 ],
             },
@@ -12960,6 +13046,7 @@ export function calculateInCombatPanel(catalog, input) {
             sourceType: "manual",
             conditionLabel: null,
             outOfCombat,
+            runtimeInput,
             buffModifiers: activeBuffModifiers,
             activeEffects,
             ignoredEffects,
@@ -12972,12 +13059,17 @@ export function calculateInCombatPanel(catalog, input) {
         }
 
         const key = item.id ? `manualEffect:${item.id}` : `manualEffect:${index + 1}`
+        const runtimeInput = item.runtimeInput
+            ?? (item.buffId ? runtimeInputs[item.buffId] : undefined)
+            ?? (item.id ? runtimeInputs[item.id] : undefined)
+            ?? {}
         applyCombatEffect({
             bonusTotals,
             agent,
             effect: {
                 scope: "inCombat",
                 condition: null,
+                ...(item.coverage ? { coverage: item.coverage } : {}),
                 effects,
             },
             key,
@@ -12988,6 +13080,7 @@ export function calculateInCombatPanel(catalog, input) {
             sourceType: "manual",
             conditionLabel: null,
             outOfCombat,
+            runtimeInput,
             buffModifiers: activeBuffModifiers,
             activeEffects,
             ignoredEffects,

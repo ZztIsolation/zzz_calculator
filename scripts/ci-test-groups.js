@@ -31,6 +31,7 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:damage-whitebox",
         "test:custom-panel",
         "test:shared-combat",
+        "test:custom-buffs",
         "test:w-engine-modification",
         "test:attack-w-engines",
         "test:anomaly-w-engines",

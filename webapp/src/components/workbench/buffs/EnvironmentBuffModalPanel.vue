@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { nextTick, ref } from "vue"
 import { NButton, NCheckbox, NInput, NInputNumber, NRadioButton, NRadioGroup, NScrollbar, NSelect, NTag } from "naive-ui"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 import LayerSlider from "@/components/LayerSlider.vue"
+import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
 import SkillTargetText from "./SkillTargetText.vue"
 import { thumbnailForBuff } from "@/utils/assets"
 import { buffDisplayName, buffSubtitle } from "@/utils/format"
@@ -37,6 +39,66 @@ const props = defineProps<{
 }>()
 
 const env = useEnvironmentBuffPanel(props.session)
+const customValueFieldRef = ref<HTMLElement | null>(null)
+const inlineValueFieldRef = ref<HTMLElement | HTMLElement[] | null>(null)
+
+function focusInputInside(host: HTMLElement | HTMLElement[] | null) {
+  const target = Array.isArray(host) ? host[0] : host
+  const input = target && typeof target.querySelector === "function"
+    ? (target.querySelector("input") as HTMLInputElement | null)
+    : null
+  if (input) {
+    input.focus()
+    input.select()
+  }
+}
+
+function focusCustomValueInput() {
+  void nextTick(() => {
+    focusInputInside(customValueFieldRef.value)
+  })
+}
+
+function handleSelectCustomAttribute(optionId: string) {
+  env.setCustomOptionId(optionId)
+  focusCustomValueInput()
+}
+
+function handleCustomSubmit() {
+  if (!env.canSubmitCustomBuff.value) return
+  const wasEditing = Boolean(env.editingCustomBuffId.value)
+  const added = env.addCustomBuff()
+  if (added && !wasEditing) {
+    focusCustomValueInput()
+  }
+}
+
+function handleCustomInputEnter() {
+  handleCustomSubmit()
+}
+
+function handleStartInlineValueEdit(card: any) {
+  env.startInlineValueEdit(card)
+  void nextTick(() => {
+    focusInputInside(inlineValueFieldRef.value)
+  })
+}
+
+function handleStartEditCustomBuff(buff: any) {
+  const switched = env.startEditCustomBuff(buff)
+  if (switched) {
+    focusCustomValueInput()
+  }
+}
+
+function handleConfirmSwitchEdit(saveCurrent: boolean) {
+  const switched = saveCurrent
+    ? env.saveDraftAndSwitchEdit()
+    : env.discardDraftAndSwitchEdit()
+  if (switched) {
+    focusCustomValueInput()
+  }
+}
 </script>
 
 <template>
@@ -68,6 +130,45 @@ const env = useEnvironmentBuffPanel(props.session)
           </span>
           <small class="env-cat-card-sub" :title="card.statusText">{{ card.statusText }}</small>
         </button>
+      </div>
+
+      <div
+        v-if="env.pendingCommitAction.value"
+        class="env-custom-draft-guard"
+        role="alert"
+        data-testid="env-custom-draft-guard"
+      >
+        <span class="env-custom-draft-guard-text">
+          {{ env.editingCustomBuffId.value ? '当前编辑的自定义 Buff 尚未保存。' : '还有一条自定义 Buff 尚未添加到列表。' }}
+        </span>
+        <span class="env-custom-draft-guard-actions">
+          <NButton size="tiny" @click="env.continueEditingPendingCustomDraft">继续编辑</NButton>
+          <NButton size="tiny" quaternary @click="env.discardPendingCustomDraftAndCommit">放弃并应用</NButton>
+          <NButton size="tiny" type="primary" @click="env.addPendingCustomDraftAndCommit">
+            {{ env.editingCustomBuffId.value ? '保存并应用' : '加入并应用' }}
+          </NButton>
+        </span>
+      </div>
+
+      <div
+        v-else-if="env.pendingEditSwitchTarget.value"
+        class="env-custom-draft-guard"
+        role="alert"
+        data-testid="env-custom-edit-switch-guard"
+      >
+        <span class="env-custom-draft-guard-text">
+          当前左侧有未保存的自定义 Buff 草稿，是否切换编辑「{{ env.pendingEditSwitchTarget.value.lines[0]?.statText || env.pendingEditSwitchTarget.value.name }}」？
+        </span>
+        <span class="env-custom-draft-guard-actions">
+          <NButton size="tiny" @click="env.cancelPendingEditSwitch">继续当前编辑</NButton>
+          <NButton size="tiny" quaternary @click="handleConfirmSwitchEdit(false)">放弃草稿并切换</NButton>
+          <NButton
+            v-if="env.canSubmitCustomBuff.value"
+            size="tiny"
+            type="primary"
+            @click="handleConfirmSwitchEdit(true)"
+          >{{ env.editingCustomBuffId.value ? '保存后切换' : '添加后切换' }}</NButton>
+        </span>
       </div>
 
       <div
@@ -343,165 +444,397 @@ const env = useEnvironmentBuffPanel(props.session)
         </section>
       </div>
 
-      <!-- 自定义 Buff 左右双栏（左表单 / 右已添清单） -->
+      <!-- 自定义 Buff 左右双栏（左 58% 常驻属性选择区 / 右 42% 紧凑可操作清单） -->
       <div v-else class="env-split env-split--custom">
         <section class="env-pane env-pane--custom-form" data-testid="env-custom-form-pane">
-          <NScrollbar class="buff-list-scrollbar">
-            <div class="custom-buff-editor env-custom-editor">
-              <div class="env-custom-form-head">
-                <strong>{{ env.editingCustomBuffId.value ? '编辑自定义 Buff' : '新建自定义 Buff' }}</strong>
-                <NButton v-if="env.editingCustomBuffId.value" size="tiny" quaternary @click="env.cancelEditCustomBuff">取消编辑</NButton>
+          <div class="custom-picker-top">
+            <div class="custom-target-bar">
+              <WorkbenchSegmentedControl
+                :model-value="env.customRow.value.targetKind"
+                :options="customTargetKindOptions"
+                aria-label="增幅对象"
+                @update:model-value="env.setCustomTargetKind($event)"
+              />
+            </div>
+
+            <!-- 指定角色招式：可折叠作用范围摘要条 -->
+            <div v-if="env.customRow.value.targetKind === 'specific'" class="custom-scope-box" data-testid="custom-specific-scope-box">
+              <div class="custom-scope-summary-row">
+                <span class="custom-scope-summary-text" :title="env.currentSpecificTargetSummary.value">
+                  <span class="custom-scope-k">作用范围</span>
+                  <strong>{{ env.currentSpecificTargetSummary.value }}</strong>
+                </span>
+                <NButton size="tiny" quaternary @click="env.toggleSkillTargetExpanded">
+                  {{ env.skillTargetExpanded.value ? '收起 ▴' : '修改范围 ▾' }}
+                </NButton>
               </div>
-
-              <label class="custom-field">
-                <span>名称</span>
-                <NInput v-model:value="env.customName.value" placeholder="名称" />
-              </label>
-
-              <div class="custom-effect-list">
-                <div class="custom-effect-row env-custom-effect-grid ui-field-grid" data-layout-surface="custom-buff-effect">
-                  <div class="custom-field custom-target-kind-field ui-field ui-field--full" data-layout-field>
-                    <span>增幅对象</span>
-                    <NRadioGroup aria-label="增幅对象" :value="env.customRow.value.targetKind" size="small">
-                      <NRadioButton v-for="item in customTargetKindOptions" :key="item.value" :value="item.value" :label="item.label" @click="env.setCustomTargetKind(String(item.value))" />
-                    </NRadioGroup>
-                  </div>
-
-                  <div v-if="env.customQuickPresets.value.length" class="env-custom-presets ui-field--full">
-                    <span class="env-custom-presets-label">常用属性</span>
-                    <div class="env-custom-preset-chips">
-                      <button
-                        v-for="preset in env.customQuickPresets.value"
-                        :key="preset.label"
-                        type="button"
-                        class="env-preset-chip"
-                        :class="{ 'is-active': env.customRow.value.optionIndex === preset.optionIndex }"
-                        @click="env.setCustomOptionIndex(preset.optionIndex)"
-                      >{{ preset.label }}</button>
-                    </div>
-                  </div>
-
-                  <label class="custom-field ui-field" data-layout-field>
-                    <span>增幅类型</span>
-                    <NSelect
-                      :value="env.customRow.value.optionIndex"
-                      :options="env.customStatOptions.value"
-                      filterable
-                      @update:value="env.setCustomOptionIndex"
-                    />
-                  </label>
-                  <label class="custom-field ui-field" data-layout-field>
-                    <span>数值</span>
-                    <NInputNumber v-model:value="env.customRow.value.value" :step="0.1" />
-                  </label>
-                </div>
-
-                <div v-if="env.customRow.value.targetKind === 'specific'" class="custom-skill-target-row ui-field-grid" data-layout-surface="custom-skill-target">
-                  <label class="custom-field ui-field" data-layout-field>
-                    <span>角色</span>
-                    <NSelect
-                      :value="env.customSkillTargetFields.value.target.agentSkillId"
-                      :options="env.customSkillTargetFields.value.skillOptions"
-                      @update:value="env.updateCustomSkillAgent(String($event))"
-                    />
-                  </label>
-                  <label class="custom-field ui-field" data-layout-field>
-                    <span>技能大类</span>
-                    <NSelect
-                      :value="env.customSkillTargetFields.value.target.skillType"
-                      :options="env.customSkillTargetFields.value.skillTypeOptions"
-                      @update:value="env.updateCustomSkillType(String($event))"
-                    />
-                  </label>
-                  <label class="custom-field ui-field" data-layout-field>
-                    <span>招式</span>
-                    <NSelect
-                      :value="env.customSkillTargetFields.value.target.moveId"
-                      :options="env.customSkillTargetFields.value.moveOptions"
-                      @update:value="env.updateCustomSkillMove(String($event))"
-                    />
-                  </label>
-                  <label v-if="env.customSkillTargetFields.value.target.moveId" class="custom-field ui-field" data-layout-field>
-                    <span>倍率行</span>
-                    <NSelect
-                      :value="env.customSkillTargetFields.value.target.rowId ?? ''"
-                      :options="env.customSkillTargetFields.value.rowOptions"
-                      @update:value="env.updateCustomSkillRow(String($event))"
-                    />
-                  </label>
-                </div>
-
-                <label v-if="env.customRow.value.targetKind === 'skillType'" class="custom-field custom-general-skill-types ui-field ui-field--full" data-layout-field>
+              <div
+                v-if="env.skillTargetExpanded.value"
+                class="custom-skill-target-grid"
+                data-layout-surface="custom-skill-target"
+              >
+                <label class="custom-field" data-layout-field>
+                  <span>角色</span>
+                  <NSelect
+                    size="small"
+                    :value="env.customSkillTargetFields.value.target.agentSkillId"
+                    :options="env.customSkillTargetFields.value.skillOptions"
+                    @update:value="env.updateCustomSkillAgent(String($event))"
+                  />
+                </label>
+                <label class="custom-field" data-layout-field>
                   <span>技能大类</span>
                   <NSelect
-                    multiple
-                    filterable
-                    :value="env.customRow.value.skillTargets.map((target: any) => target.skillType)"
-                    :options="customSkillTypeOptions"
-                    placeholder="请选择至少一个技能大类"
-                    @update:value="env.updateCustomGeneralSkillTypes($event)"
+                    size="small"
+                    :value="env.customSkillTargetFields.value.target.skillType"
+                    :options="env.customSkillTargetFields.value.skillTypeOptions"
+                    @update:value="env.updateCustomSkillType(String($event))"
+                  />
+                </label>
+                <label class="custom-field" data-layout-field>
+                  <span>招式</span>
+                  <NSelect
+                    size="small"
+                    :value="env.customSkillTargetFields.value.target.moveId ?? ''"
+                    :options="env.customSkillTargetFields.value.moveOptions"
+                    @update:value="env.updateCustomSkillMove(String($event))"
+                  />
+                </label>
+                <label v-if="env.customSkillTargetFields.value.target.moveId" class="custom-field custom-field--span-full custom-field--row-inline" data-layout-field>
+                  <span>倍率行</span>
+                  <NSelect
+                    size="small"
+                    :value="env.customSkillTargetFields.value.target.rowId ?? ''"
+                    :options="env.customSkillTargetFields.value.rowOptions"
+                    @update:value="env.updateCustomSkillRow(String($event))"
                   />
                 </label>
               </div>
+            </div>
 
-              <div class="env-custom-submit-row">
-                <NButton type="primary" @click="env.addCustomBuff">{{ env.editingCustomBuffId.value ? '保存修改' : '添加到本次选择' }}</NButton>
-                <NButton v-if="env.editingCustomBuffId.value" @click="env.cancelEditCustomBuff">取消</NButton>
+            <!-- 通用技能大类 -->
+            <div v-if="env.customRow.value.targetKind === 'skillType'" class="custom-scope-box">
+              <label class="custom-field custom-general-skill-types" data-layout-field>
+                <span>技能大类</span>
+                <NSelect
+                  size="small"
+                  multiple
+                  filterable
+                  :value="env.customRow.value.skillTargets.map((target: any) => target.skillType)"
+                  :options="customSkillTypeOptions"
+                  placeholder="请选择至少一个技能大类"
+                  @update:value="env.updateCustomGeneralSkillTypes($event)"
+                />
+              </label>
+            </div>
+
+            <!-- 常驻搜索 + 分类切换 -->
+            <div class="custom-attr-toolbar">
+              <NInput
+                v-model:value="env.attributeSearchQuery.value"
+                size="small"
+                clearable
+                placeholder="搜索属性或简称，如 暴伤、固防、减抗"
+                data-testid="custom-attr-search"
+              />
+              <div
+                v-if="!env.isSearchingAttributes.value"
+                class="custom-attr-categories"
+                role="tablist"
+                aria-label="增幅属性分类"
+              >
+                <button
+                  v-for="cat in env.customUiCategories.value"
+                  :key="cat.key"
+                  type="button"
+                  role="tab"
+                  class="custom-cat-chip"
+                  :class="{ 'is-active': env.activeAttributeCategory.value === cat.key }"
+                  :aria-selected="env.activeAttributeCategory.value === cat.key"
+                  :data-testid="`custom-cat-${cat.key}`"
+                  @click="env.activeAttributeCategory.value = cat.key"
+                >{{ cat.label }}</button>
               </div>
             </div>
-          </NScrollbar>
+          </div>
+
+          <!-- 常驻属性选择网格（方案 1A：短网格按内容自然收紧，超长时内部单滚动） -->
+          <div class="custom-attr-scroll">
+            <div class="custom-attr-stage" data-testid="custom-attr-grid">
+              <!-- 面板分类：3×3 攻/生/防基准矩阵 + 其余面板 -->
+              <template v-if="env.panelMatrixRows.value.length">
+                <div class="custom-panel-matrix" data-testid="custom-panel-matrix">
+                  <div class="custom-panel-matrix-head">
+                    <span />
+                    <span>固定值</span>
+                    <span>基础%</span>
+                    <span>局外%</span>
+                  </div>
+                  <div v-for="row in env.panelMatrixRows.value" :key="row.key" class="custom-panel-matrix-row">
+                    <span class="custom-panel-matrix-label">{{ row.label }}</span>
+                    <button
+                      v-for="item in row.cells"
+                      :key="item.id"
+                      type="button"
+                      class="custom-attr-tile"
+                      :class="{ 'is-active': env.customRow.value.optionId === item.id }"
+                      :data-option-id="item.id"
+                      @click="handleSelectCustomAttribute(item.id)"
+                    >{{ item.displayLabel }}</button>
+                  </div>
+                </div>
+                <div v-if="env.panelOtherAttributes.value.length" class="custom-attr-grid">
+                  <button
+                    v-for="item in env.panelOtherAttributes.value"
+                    :key="item.id"
+                    type="button"
+                    class="custom-attr-tile"
+                    :class="{ 'is-active': env.customRow.value.optionId === item.id }"
+                    :data-option-id="item.id"
+                    @click="handleSelectCustomAttribute(item.id)"
+                  >{{ item.displayLabel }}</button>
+                </div>
+              </template>
+
+              <!-- 增伤 / 贯穿与锐化：通用项 + 2×3 带官方图标六属性 -->
+              <template v-else-if="env.splitElementalView.value">
+                <div v-if="env.splitElementalView.value.general.length" class="custom-attr-grid">
+                  <button
+                    v-for="item in env.splitElementalView.value.general"
+                    :key="item.id"
+                    type="button"
+                    class="custom-attr-tile"
+                    :class="{ 'is-active': env.customRow.value.optionId === item.id }"
+                    :data-option-id="item.id"
+                    @click="handleSelectCustomAttribute(item.id)"
+                  >{{ item.displayLabel }}</button>
+                </div>
+                <div class="custom-attr-grid custom-attr-grid--elements">
+                  <button
+                    v-for="item in env.splitElementalView.value.elemental"
+                    :key="item.id"
+                    type="button"
+                    class="custom-attr-tile custom-attr-tile--with-icon"
+                    :class="{ 'is-active': env.customRow.value.optionId === item.id }"
+                    :data-option-id="item.id"
+                    @click="handleSelectCustomAttribute(item.id)"
+                  >
+                    <img v-if="item.icon" :src="item.icon" alt="" class="custom-attr-icon" />
+                    <span>{{ item.displayLabel }}</span>
+                  </button>
+                </div>
+              </template>
+
+              <!-- 常用 / 异常 / 敌方 / 技能倍率 / 实时搜索结果 -->
+              <template v-else-if="env.visibleCustomAttributes.value.length">
+                <div class="custom-attr-grid">
+                  <button
+                    v-for="item in env.visibleCustomAttributes.value"
+                    :key="item.id"
+                    type="button"
+                    class="custom-attr-tile"
+                    :class="{
+                      'is-active': env.customRow.value.optionId === item.id,
+                      'custom-attr-tile--with-icon': Boolean(item.icon),
+                    }"
+                    :data-option-id="item.id"
+                    @click="handleSelectCustomAttribute(item.id)"
+                  >
+                    <img v-if="item.icon" :src="item.icon" alt="" class="custom-attr-icon" />
+                    <span>{{ item.displayLabel }}</span>
+                  </button>
+                </div>
+              </template>
+
+              <div v-else class="custom-attr-empty">
+                <p>没有匹配“{{ env.attributeSearchQuery.value }}”的增幅属性</p>
+                <NButton size="tiny" secondary @click="env.attributeSearchQuery.value = ''">清空搜索</NButton>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部紧贴网格的参数与提交卡（方案 1A：紧跟网格末行，消除空洞） -->
+          <div class="custom-composer-bar" :class="{ 'is-ready': env.canSubmitCustomBuff.value, 'is-editing': Boolean(env.editingCustomBuffId.value) }" data-layout-surface="custom-buff-effect">
+            <div class="custom-composer-head">
+              <span class="custom-composer-selected">
+                <NTag v-if="env.editingCustomBuffId.value" size="tiny" type="info" :bordered="false">编辑中</NTag>
+                <strong>{{ env.selectedCustomOption.value?.displayLabel ?? '请选择属性' }}</strong>
+              </span>
+              <span class="custom-composer-head-actions">
+                <NButton
+                  size="tiny"
+                  quaternary
+                  data-testid="custom-toggle-note-btn"
+                  @click="env.showCustomNameInput.value = !env.showCustomNameInput.value"
+                >{{ env.showCustomNameInput.value ? '收起备注' : (env.customName.value.trim() ? '修改备注' : '＋ 备注名') }}</NButton>
+                <NButton v-if="env.editingCustomBuffId.value" size="tiny" quaternary @click="env.cancelEditCustomBuff">取消编辑</NButton>
+              </span>
+            </div>
+
+            <div v-if="env.showCustomNameInput.value" class="custom-composer-note-row">
+              <NInput
+                v-model:value="env.customName.value"
+                size="small"
+                clearable
+                placeholder="可选备注名（如：模拟新队友），留空自动按属性展示"
+              />
+            </div>
+
+            <div class="custom-composer-inputs">
+              <label ref="customValueFieldRef" class="custom-composer-field custom-composer-field--value" data-layout-field>
+                <span>数值{{ env.customValueUnit.value ? `（${env.customValueUnit.value}）` : '' }}</span>
+                <NInputNumber
+                  v-model:value="env.customRow.value.value"
+                  size="small"
+                  :step="env.customValueStep.value"
+                  placeholder="输入数值，回车添加"
+                  @keydown.enter.prevent="handleCustomInputEnter"
+                />
+              </label>
+              <label class="custom-composer-field custom-composer-field--coverage" data-layout-field>
+                <span>覆盖率（%）</span>
+                <NInputNumber
+                  v-model:value="env.customRow.value.coveragePercent"
+                  size="small"
+                  :min="0"
+                  :max="100"
+                  :step="5"
+                  @keydown.enter.prevent="handleCustomInputEnter"
+                />
+              </label>
+              <NButton
+                type="primary"
+                size="small"
+                class="custom-composer-submit"
+                :disabled="!env.canSubmitCustomBuff.value"
+                @click="handleCustomSubmit"
+              >{{ env.editingCustomBuffId.value ? '保存修改' : '添加' }}</NButton>
+            </div>
+
+            <p
+              v-if="env.customValidationError.value && (env.submitAttempted.value || (env.customRow.value.targetKind === 'skillType' && !env.customRow.value.skillTargets.length) || Number(env.customRow.value.coveragePercent) < 0 || Number(env.customRow.value.coveragePercent) > 100)"
+              class="env-custom-validation-hint"
+              role="status"
+              data-testid="env-custom-validation-hint"
+            >{{ env.customValidationError.value }}</p>
+          </div>
         </section>
 
+        <!-- 右侧紧凑可操作清单 -->
         <section class="env-pane env-pane--custom-list" data-testid="env-custom-list-pane">
           <div class="env-custom-list-head">
-            <strong>已添加的自定义 Buff（{{ env.envCustomBuffCount.value }}）</strong>
+            <strong>
+              已添加 {{ env.envCustomBuffTotalCount.value }} 项<template v-if="env.envCustomBuffTotalCount.value > 0 && env.envCustomBuffCount.value < env.envCustomBuffTotalCount.value"> · 启用 {{ env.envCustomBuffCount.value }} 项</template>
+            </strong>
             <NInput
-              v-if="env.envCustomBuffCount.value >= 4"
-              v-model:value="env.query.value"
+              v-if="env.envCustomBuffTotalCount.value > 0 || env.customQuery.value"
+              v-model:value="env.customQuery.value"
               size="small"
               clearable
-              placeholder="筛选已添加项"
+              placeholder="搜索已添加项"
               class="env-custom-list-search"
             />
           </div>
           <NScrollbar class="buff-list-scrollbar">
-            <div v-if="env.customBuffs.value.length" class="env-custom-added-list">
+            <div v-if="env.customBuffCards.value.length" class="env-custom-added-list">
               <article
-                v-for="buff in env.customBuffs.value"
-                :key="buff.id"
+                v-for="card in env.customBuffCards.value"
+                :key="card.id"
                 class="env-custom-added-card"
-                :class="{ 'is-editing': env.editingCustomBuffId.value === buff.id }"
-                :data-buff-id="buff.id"
+                :class="{
+                  'is-editing': env.editingCustomBuffId.value === card.id,
+                  'is-disabled': !card.enabled,
+                  'is-just-added': env.recentlyAddedBuffId.value === card.id,
+                }"
+                :data-buff-id="card.id"
               >
                 <div class="env-custom-added-main">
-                  <div class="env-custom-added-copy">
-                    <strong>{{ buffDisplayName(buff) }}</strong>
-                    <small>{{ env.summaryFor(buff) }}</small>
-                  </div>
-                  <div class="env-custom-added-actions">
-                    <NButton v-if="env.canInlineEditCustomBuff(buff)" size="tiny" secondary @click="env.startEditCustomBuff(buff)">编辑</NButton>
-                    <NButton size="tiny" quaternary type="error" @click="env.removeCustomBuff(buff.id)">移除</NButton>
-                  </div>
-                </div>
-                <div v-if="session.effectRowsFor(buff).some((r: any) => r.coverage)" class="env-custom-added-coverage">
-                  <label v-for="row in session.effectRowsFor(buff).filter((r: any) => r.coverage)" :key="row.id" class="rule-coverage-control">
-                    <span>覆盖率</span>
-                    <NInputNumber
-                      :value="session.ruleCoveragePercent(row.rule, buff)"
-                      :min="ruleCoverageMinPercent(row.coverage)"
-                      :max="ruleCoverageMaxPercent(row.coverage)"
-                      :step="ruleCoverageStepPercent(row.coverage)"
-                      size="small"
-                      @update:value="session.setRuleCoveragePercent(buff, row, $event)"
+                  <div class="env-custom-added-head-left">
+                    <NCheckbox
+                      :checked="card.enabled"
+                      :aria-label="`启用 ${card.lines[0]?.statText || card.name}`"
+                      @update:checked="env.toggleCustomBuffEnabled(card.id, $event)"
                     />
-                    <span class="rule-coverage-unit">%</span>
-                  </label>
+                    <div class="env-custom-added-copy">
+                      <!-- 单条标准 Buff：属性名为主标题，备注名为轻标签，杜绝重复 -->
+                      <template v-if="card.lines.length === 1">
+                        <div class="env-custom-added-title-row">
+                          <strong>{{ card.lines[0]!.statText }}</strong>
+                          <NTag v-if="card.displayNote" size="tiny" :bordered="false">{{ card.displayNote }}</NTag>
+                          <NTag v-if="!card.enabled" size="tiny" :bordered="false">已停用</NTag>
+                          <NTag v-if="card.readonlyReason" size="tiny" type="warning" :bordered="false">{{ card.readonlyReason }}</NTag>
+                        </div>
+                        <small class="env-custom-line-meta">
+                          <span>{{ card.lines[0]!.scopeText }}</span>
+                          <span v-if="card.lines[0]!.coverageText"> · {{ card.lines[0]!.coverageText }}</span>
+                          <span v-if="card.lines[0]!.legacyNote"> · {{ card.lines[0]!.legacyNote }}</span>
+                        </small>
+                      </template>
+
+                      <!-- 多效果旧配置：名称 + 逐条明细 -->
+                      <template v-else>
+                        <div class="env-custom-added-title-row">
+                          <strong>{{ card.name }}</strong>
+                          <NTag v-if="!card.enabled" size="tiny" :bordered="false">已停用</NTag>
+                          <NTag v-if="card.readonlyReason" size="tiny" type="warning" :bordered="false">{{ card.readonlyReason }}</NTag>
+                        </div>
+                        <div v-for="line in card.lines" :key="line.id" class="env-custom-added-line">
+                          <span class="env-custom-line-stat">{{ line.statText }} <b class="env-custom-line-val">{{ line.valueText }}</b></span>
+                          <small class="env-custom-line-meta">
+                            <span>{{ line.scopeText }}</span>
+                            <span v-if="line.coverageText"> · {{ line.coverageText }}</span>
+                            <span v-if="line.legacyNote"> · {{ line.legacyNote }}</span>
+                          </small>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+
+                  <div class="env-custom-added-right">
+                    <!-- 原地数值展示/修改（单条可编辑） -->
+                    <template v-if="card.lines.length === 1">
+                      <div
+                        v-if="env.inlineEditingValueId.value === card.id"
+                        ref="inlineValueFieldRef"
+                        class="env-custom-inline-val-editor"
+                        data-testid="custom-inline-value-editor"
+                      >
+                        <NInputNumber
+                          v-model:value="env.inlineEditingValueDraft.value"
+                          size="tiny"
+                          :show-button="false"
+                          :step="card.lines[0]!.valueStep"
+                          @blur="env.commitInlineValueEdit(card)"
+                          @keydown.enter.prevent="env.commitInlineValueEdit(card)"
+                          @keydown.esc.prevent="env.cancelInlineValueEdit()"
+                        />
+                      </div>
+                      <button
+                        v-else-if="card.editable && env.editingCustomBuffId.value !== card.id"
+                        type="button"
+                        class="env-custom-inline-val-btn"
+                        title="点击原地修改数值"
+                        data-testid="custom-inline-value-btn"
+                        @click="handleStartInlineValueEdit(card)"
+                      >{{ card.lines[0]!.valueText }}</button>
+                      <span
+                        v-else
+                        class="env-custom-inline-val-static"
+                        :title="env.editingCustomBuffId.value === card.id ? '正在左侧编辑中' : undefined"
+                      >{{ card.lines[0]!.valueText }}</span>
+                    </template>
+
+                    <div class="env-custom-added-actions">
+                      <NButton v-if="card.editable" size="tiny" secondary @click="handleStartEditCustomBuff(card.buff)">编辑</NButton>
+                      <NButton size="tiny" quaternary type="error" @click="env.removeCustomBuff(card.id)">移除</NButton>
+                    </div>
+                  </div>
                 </div>
               </article>
             </div>
             <div v-else class="env-detail-empty">
-              <strong>{{ env.envCustomBuffCount.value ? '没有匹配的自定义 Buff' : '尚未添加自定义 Buff' }}</strong>
-              <p>{{ env.envCustomBuffCount.value ? '清空筛选关键词即可查看全部已添加项。' : '在左侧选择增幅类型并填写数值后添加，支持随时回点修改。' }}</p>
+              <strong>{{ env.envCustomBuffTotalCount.value ? '没有匹配的自定义 Buff' : '尚未添加自定义 Buff' }}</strong>
+              <p>{{ env.envCustomBuffTotalCount.value ? '清空筛选关键词即可查看全部已添加项。' : '在左侧点击任意属性，输入数值后按回车即可快速添加。' }}</p>
             </div>
           </NScrollbar>
         </section>
@@ -743,7 +1076,7 @@ const env = useEnvironmentBuffPanel(props.session)
 }
 
 .env-split--custom {
-  grid-template-columns: minmax(340px, 46fr) minmax(0, 54fr);
+  grid-template-columns: minmax(420px, 58fr) minmax(300px, 42fr);
 }
 
 .env-pane {
@@ -1288,19 +1621,324 @@ const env = useEnvironmentBuffPanel(props.session)
   grid-column: 1 / -1;
 }
 
-.custom-target-kind-field :deep(.n-radio-group) {
+.custom-picker-top {
+  flex-shrink: 0;
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-panel);
+}
+
+.custom-target-bar {
+  min-width: 0;
+}
+
+.custom-scope-box {
+  display: grid;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel-sunken);
+}
+
+.custom-scope-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.custom-scope-summary-text {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+}
+
+.custom-scope-k {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--app-muted);
+}
+
+.custom-skill-target-grid {
+  display: grid;
+  grid-template-columns: minmax(104px, 0.9fr) minmax(112px, 1fr) minmax(200px, 2.2fr);
+  gap: 6px 8px;
+}
+
+.custom-field--span-full {
+  grid-column: 1 / -1;
+}
+
+.custom-field--row-inline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-field--row-inline > span {
+  white-space: nowrap;
+}
+
+.custom-attr-toolbar {
+  display: grid;
+  gap: 6px;
+}
+
+.custom-attr-categories {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+}
+
+.custom-cat-chip {
+  min-height: 27px;
+  padding: 0 11px;
+  border: 1px solid var(--app-radio-card-border);
+  border-radius: 999px;
+  background: var(--app-radio-card-bg);
+  color: var(--app-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.custom-cat-chip:hover {
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
+  color: var(--app-text);
+}
+
+.custom-cat-chip.is-active {
+  border-color: var(--app-blue);
+  background: var(--app-radio-card-active-bg);
+  color: var(--app-blue-strong);
+  box-shadow: var(--app-radio-card-active-shadow);
+}
+
+.env-pane--custom-form .custom-attr-scroll {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.custom-attr-stage {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 4px;
+}
+
+.custom-panel-matrix {
+  display: grid;
+  gap: 6px;
+}
+
+.custom-panel-matrix-head,
+.custom-panel-matrix-row {
+  display: grid;
+  grid-template-columns: 54px repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  align-items: center;
+}
+
+.custom-panel-matrix-head span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--app-muted);
+  text-align: center;
+}
+
+.custom-panel-matrix-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--app-text-secondary);
+}
+
+.custom-attr-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.custom-attr-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--app-radio-card-border);
+  border-radius: 8px;
+  background: var(--app-radio-card-bg);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.custom-attr-tile:hover {
+  border-color: var(--app-radio-card-hover-border);
+  background: var(--app-radio-card-hover-bg);
+}
+
+.custom-attr-tile.is-active {
+  border-color: var(--app-blue);
+  background: var(--app-radio-card-active-bg);
+  color: var(--app-blue-strong);
+  box-shadow: var(--app-radio-card-active-shadow);
+}
+
+.custom-attr-tile--with-icon {
+  justify-content: flex-start;
+  text-align: left;
+  padding-inline: 10px;
+}
+
+.custom-attr-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.custom-attr-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: var(--app-muted);
+  font-size: 12.5px;
+}
+
+.custom-attr-empty p {
+  margin: 0;
+}
+
+.custom-composer-bar {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 6px;
+  margin: 8px 14px 10px;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 10px;
+  background: var(--app-panel-sunken);
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.custom-composer-bar:focus-within,
+.custom-composer-bar.is-ready,
+.custom-composer-bar.is-editing {
+  border-color: var(--app-blue);
+  background: var(--app-accent-surface);
+  box-shadow: var(--app-radio-card-active-shadow);
+}
+
+.custom-composer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.custom-composer-selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+}
+
+.custom-composer-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.custom-composer-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.custom-composer-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--app-muted);
+}
+
+.custom-composer-submit {
+  min-width: 78px;
+}
+
+.env-custom-added-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.env-custom-inline-val-btn {
+  min-width: 58px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel-sunken);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.env-custom-inline-val-btn:hover {
+  border-color: var(--app-blue);
+  background: var(--app-accent-surface);
+  color: var(--app-blue-strong);
+}
+
+.env-custom-inline-val-static {
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+  padding: 0 4px;
+}
+
+.env-custom-inline-val-editor {
+  width: 78px;
 }
 
 .custom-general-skill-types {
   width: 100%;
-}
-
-.custom-skill-target-row {
-  --ui-field-min: 150px;
-  gap: 8px;
-  align-items: end;
 }
 
 .custom-field {
@@ -1310,57 +1948,6 @@ const env = useEnvironmentBuffPanel(props.session)
   color: var(--app-muted);
   font-size: 12px;
   font-weight: 700;
-}
-
-.env-custom-presets {
-  display: grid;
-  gap: 6px;
-}
-
-.env-custom-presets-label {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--app-muted);
-}
-
-.env-custom-preset-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.env-preset-chip {
-  min-height: 25px;
-  padding: 0 9px;
-  border: 1px solid var(--app-radio-card-border);
-  border-radius: 999px;
-  background: var(--app-radio-card-bg);
-  color: var(--app-text-secondary);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
-}
-
-.env-preset-chip:hover {
-  border-color: var(--app-radio-card-hover-border);
-  background: var(--app-radio-card-hover-bg);
-  color: var(--app-text);
-}
-
-.env-preset-chip.is-active {
-  border-color: var(--app-blue);
-  background: var(--app-radio-card-active-bg);
-  color: var(--app-blue-strong);
-  box-shadow: var(--app-radio-card-active-shadow);
-}
-
-.env-custom-submit-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 4px;
 }
 
 .env-custom-list-head {
@@ -1407,6 +1994,46 @@ const env = useEnvironmentBuffPanel(props.session)
   box-shadow: var(--app-radio-card-active-shadow);
 }
 
+.env-custom-added-card.is-just-added {
+  border-color: var(--app-blue);
+  background: var(--app-accent-surface);
+  box-shadow: var(--app-radio-card-active-shadow);
+}
+
+.env-custom-added-card.is-disabled {
+  opacity: 0.66;
+}
+
+.env-custom-draft-guard {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--app-blue);
+  border-radius: 10px;
+  background: var(--app-accent-surface);
+  color: var(--app-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.env-custom-draft-guard-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.env-custom-validation-hint {
+  margin: 0;
+  color: var(--app-red-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .env-custom-added-main {
   display: flex;
   align-items: flex-start;
@@ -1414,16 +2041,56 @@ const env = useEnvironmentBuffPanel(props.session)
   gap: 10px;
 }
 
+.env-custom-added-head-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
 .env-custom-added-copy {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
+  flex: 1;
+}
+
+.env-custom-added-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .env-custom-added-copy strong {
   font-size: 13.5px;
   font-weight: 750;
   color: var(--app-text);
+  overflow-wrap: anywhere;
+}
+
+.env-custom-added-line {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.env-custom-line-stat {
+  font-size: 12.5px;
+  color: var(--app-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.env-custom-line-val {
+  color: var(--app-text);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.env-custom-line-meta {
+  font-size: 11.5px;
+  color: var(--app-muted);
   overflow-wrap: anywhere;
 }
 
@@ -1446,6 +2113,19 @@ const env = useEnvironmentBuffPanel(props.session)
   gap: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--app-border);
+}
+
+@media (max-height: 740px) {
+  .env-pane--custom-form {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .env-pane--custom-form .custom-attr-scroll {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
 }
 
 @container ui-layout (max-width: 820px) {
@@ -1495,8 +2175,23 @@ const env = useEnvironmentBuffPanel(props.session)
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .env-custom-effect-grid {
+  .env-custom-effect-grid,
+  .custom-skill-target-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .custom-attr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .custom-composer-inputs {
+    grid-template-columns: minmax(0, 1fr) 92px auto;
+  }
+
+  .custom-panel-matrix-head,
+  .custom-panel-matrix-row {
+    grid-template-columns: 44px repeat(3, minmax(0, 1fr));
+    gap: 5px;
   }
 }
 

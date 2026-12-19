@@ -1,8 +1,19 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-19；基准提交：`b8a79c087562ae9ad8b616cf840b639bbec18f0f`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-20；基准提交：`2e9ecd9`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-20 — 自定义 Buff 系统精简版方案 B（首版）：统一属性架构、面板补齐与计算/优化器缺陷修复
+
+- 问题：① 自定义 Buff 长期依赖两份手写数组，缺失固定防御力、固定生命值、穿透值、异常精通、异常掌控（固定/%）、冲击力（固定/%）与能量自动回复% 等 9 项常规面板入口。② 存在 6 处会直接影响计算、展示或存量数据的缺陷：当前属性减抗误存为全局 `enemyResReduction` 导致混伤角色全属性吃满减抗；指定角色「该大类全部招式」因表单丢空 `moveId` 立即跳回第一招；旧版隐藏属性编辑时按数组下标回退为固定攻击力；规则覆盖率仅展示未接入计算与白盒；工作台按 `activeBuffIds` 计数导致自定义 Buff 始终显示 `0`；多条自定义规则共用默认 ID 导致白盒来源串名；且生效的负值自定义增益会导致精准优化器错误剪枝漏解。
+- 变化：
+  - **统一属性定义与治理守门（[customBuffDefinitions.js](../core/customBuffDefinitions.js)、[shared-combat.js](../core/shared-combat.js)、[calculator-core.js](../core/calculator-core.js)）**：建立单一自定义 Buff 属性定义表（取消下拉数组下标绑定，改用稳定 `optionId`）与原生分组元数据，补齐 9 项常规面板属性与「固定防御」常用入口；新增全核心战斗增益属性的三分类守门表与自动化检查；全局与技能定向对称提供「全属性减抗%」与「当前属性减抗%」（新建按唯一招式属性或当前结算属性预选，保存后固化为单属性，流明继续隐藏抗性选项）；技能定向暂停新建无招式来源的 `disorderDamageBonus`；`enemyDefIgnore` 保留独立身份不再靠文案猜测。
+  - **计算原生通道、覆盖率、白盒与负值优化器安全（[calculator-core.js](../core/calculator-core.js)、[shared-combat.js](../core/shared-combat.js)、[build.ts](../webapp/src/stores/build.ts)、[optimizer.ts](../webapp/src/stores/optimizer.ts)）**：将自定义 Buff 的 `stats` 与 `effects` 经共享 `buildCustomBuffManualEntries` 接入 `calculateInCombatPanel` 与 `createInCombatPanelCalculator` 的原生规则覆盖率与 `runtimeInput` 通道（按字段合并多处运行时、未声明覆盖率忽略残余注入、显式声明完整保留 `0%`，`sanitizeAddedCombatBuffs` 同步透传 `enabled` / `coverage` / `optionId`），统一按 `enabled !== false` 过滤并分配唯一规则 ID 消除白盒来源串名与重复标签；`optimizerStatMetadata` 在存在生效负值自定义增益时同步关闭 `safeForSuperBound` 与 `strictMonotonic` 安全回退穷举（停用或 0% 覆盖率不触发）；升级优化结果缓存 `calculationSemanticsVersion` 至 `3`。
+  - **桌面端常驻属性网格与工作台联动（[useCustomBuffPanel.ts](../webapp/src/components/workbench/buffs/useCustomBuffPanel.ts)、[useEnvironmentBuffPanel.ts](../webapp/src/components/workbench/buffs/useEnvironmentBuffPanel.ts)、[EnvironmentBuffModalPanel.vue](../webapp/src/components/workbench/buffs/EnvironmentBuffModalPanel.vue)、[useBuffDraftSession.ts](../webapp/src/components/workbench/buffs/useBuffDraftSession.ts)、[BuffPickerModal.vue](../webapp/src/components/BuffPickerModal.vue)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)）**：拆出独立 `useCustomBuffPanel.ts`，将左栏升级为 `58fr` 常驻分类属性网格（顶部复用 `WorkbenchSegmentedControl` 分段滑块切换增幅对象，含常驻别名搜索如暴伤/爆伤/固防、常用分类、面板 `3×3` 攻/生/防基准矩阵、带官方属性图标的 `2×3` 六属性增伤/锐化、指定招式可折叠摘要条、紧贴网格末行的数值/0%–100% 覆盖率/添加卡与按需展开备注名），支持点属性自动聚焦数值框、回车添加及连续添加保留对象/招式上下文，无全局变更时弱化底栏「应用选择」；修复「该角色此大类的全部招式」跳回第一招与重复点击对象重置属性；右栏 `42fr` 改为属性名优先的紧凑清单（默认自动命名去重、一键启停、点击数值原地微调、新增项短暂强调、完整展示作用范围与 `<100%` 覆盖率、修复 `<4` 条搜索框消失锁死筛选，并对旧隐藏属性/多效果/失效招式做只读安全保护，对旧版全属性减抗如实按全属性标注并允许编辑）；底栏「应用选择」与「保存并继续」以及切换编辑条目新增未提交草稿拦截提示；修正工作台胶囊与摘要计数。
+  - **测试与契约同步（[tests/custom-buffs.test.js](../tests/custom-buffs.test.js)、[tests/shared-combat.test.js](../tests/shared-combat.test.js)、[BuffPickerModal.test.ts](../webapp/src/components/BuffPickerModal.test.ts)、[build.test.ts](../webapp/src/stores/build.test.ts)、[optimizer.test.ts](../webapp/src/stores/optimizer.test.ts)、[webapp/e2e/custom-buffs.e2e.ts](../webapp/e2e/custom-buffs.e2e.ts)、[webapp/e2e/calculation-modal-layout.e2e.ts](../webapp/e2e/calculation-modal-layout.e2e.ts)、[package.json](../package.json)、[scripts/ci-test-groups.js](../scripts/ci-test-groups.js)、[docs/regression-contract.md](regression-contract.md)）**：新增自定义 Buff 专项计算/优化器/治理回归入口 `test:custom-buffs` 与端到端浏览器回归 `custom-buffs.e2e.ts`，同步 CI 清单、弹窗布局 E2E 与回归契约。
+- 关键边界：首版保留全局/指定角色招式/通用技能大类三种增幅对象与单条编辑结构；六属性自由选择器、技能定向双暴/穿透、多效果编辑器、异常结算目标、技能标签、复制按钮、按角色特性动态推荐与未匹配循环诊断延后至二期；存量旧版 `enemyResReduction` 配置不自动猜测改写，仅如实标注按全属性生效。
+- 验证：在隔离 worktree 分支 `feat/custom-buff-v2` 完成 `npm run build:webapp`、`node scripts/ci-test-groups.js --check`、全量 CI 测试组与 Playwright 跨分辨率 E2E（含 `custom-buffs.e2e.ts` 与 `calculation-modal-layout.e2e.ts`）。
 
 ## 2026-12-19 — 第三阶段建模与修复：爱芮/柏妮思固定倍率异放、核心基础回能机制、自定义面板防丢与奥菲丝/希希芙主控
 

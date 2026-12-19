@@ -1733,6 +1733,50 @@ describe("build store", () => {
     expect(input.combatBuffs.runtimeInputs["wEngine:engine_team.team"].coverage).toBeUndefined()
   })
 
+  it("field-merges custom buff runtime inputs so partial external runtime never wipes buff.runtime 0% coverage, and ignores undeclared coverage", () => {
+    const meta = teammateWEngineMeta()
+    const store = useBuildStore()
+    store.initialize({}, meta)
+    store.addedBuffs = [
+      {
+        id: "custom-zero-cov",
+        sourceCategory: "custom",
+        sourceKind: "custom",
+        name: { zhCN: "旧零覆盖防" },
+        stats: [{
+          id: "r",
+          stat: "defFlat",
+          label: "固定防御力",
+          value: 300,
+          mode: "flat",
+          coverage: { default: 0.5, min: 0, max: 1, step: 0.05 },
+        }],
+        effects: [],
+        runtime: { effects: { r: { coverage: 0 } } },
+      },
+      {
+        id: "custom-undeclared",
+        sourceCategory: "custom",
+        sourceKind: "custom",
+        name: { zhCN: "无声明防御" },
+        stats: [{ id: "u1", stat: "defFlat", label: "固定防御力", value: 300, mode: "flat" }],
+        effects: [],
+      },
+    ]
+    store.runtimeInputs = {
+      "custom-zero-cov": { effects: { r: { enabled: true } } },
+      "custom-undeclared": { coverage: 0 },
+    }
+
+    const input = store.buildInput({}, meta, [])
+    const zeroEntry = input.combatBuffs.manualStats.find((item: any) => item.buffId === "custom-zero-cov")
+    const undeclaredEntry = input.combatBuffs.manualStats.find((item: any) => item.buffId === "custom-undeclared")
+    expect(zeroEntry.runtimeInput.effects.r.coverage).toBe(0)
+    expect(input.combatBuffs.runtimeInputs["custom-zero-cov"].effects.r.coverage).toBe(0)
+    expect(undeclaredEntry.coverage).toBeUndefined()
+    expect(undeclaredEntry.runtimeInput).toBeUndefined()
+  })
+
   it("activates legacy added-only teammate w-engines and clamps persisted ranks by metadata", () => {
     const id = "wEngine:engine_team.team"
     localStorage.setItem("zzz-calculator.currentAccount.v1", "alice")

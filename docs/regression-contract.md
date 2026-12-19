@@ -16,7 +16,7 @@
 
 ## 计算与 Buff
 
-验证入口：[公式](../tests/formula.test.js)、[效果目标](../tests/effect-rule-targets.test.js)、[白盒](../tests/damage-whitebox.test.js)、[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
+验证入口：[公式](../tests/formula.test.js)、[效果目标](../tests/effect-rule-targets.test.js)、[白盒](../tests/damage-whitebox.test.js)、[自定义 Buff](../tests/custom-buffs.test.js)、[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
 
 - 全局暴击率转固定攻击力必须在固定面板汇总后执行，并先于读取攻击力的伤害公式；定向技能暴击率不得参与转换，反向依赖必须被拒绝。封顶由角色公式声明；非暴击伤害目标也必须保留暴击率作为优化相关属性。验证见[赛维里安算例](../tests/severian-damage.test.js)与[浏览器 Worker](../webapp/e2e/severian.e2e.ts)。
 
@@ -33,7 +33,7 @@
 - 异放影画语义见[建模说明](modeling.md#伤害与评分域)；最低影画必须同时约束方案列表、维护事件校验和实际计算，七档常量必须在普通、预览、白盒、编译及区间路径保持一致。入口：`test:nangongyu-damage`、`test:maintenance-validation` 与[浏览器回归](../webapp/e2e/nangongyu-release.e2e.ts)。
 - 锋御域由 `core/sharpDamage.js` 统一处理，规则见[克拉蕾](characters/claret.md)。
 - 默认 Buff、影画 Buff、用户手动取消项和 runtime 输入分别保存；Buff 弹窗只编辑草稿，确认后才应用，取消必须无副作用。
-- 工作台自定义 Buff 只允许新建面向用户的精简白名单：六属性伤害加成必须分别保留；六属性版贯穿增伤、属性暴击伤害、属性无视防御、属性减抗和属性抗性无视不得出现在候选项中；“异常掌控超过 140 时每点转异常精通”和“初始异常掌控超过 100 时每点转异常暴击率”不得向用户开放（后者在维护端也只能用于“异常目标 + 异放”）。维护端必须继续提供全部明确属性字段和阈值类型，计算核心及存量自定义 Buff 不得因用户白名单收窄而丢失兼容。
+- 工作台自定义 Buff 由单一定义表 [core/customBuffDefinitions.js](../core/customBuffDefinitions.js) 驱动，只允许新建面向用户的精简白名单（桌面端采用常驻分类属性网格、别名搜索、面板 3×3 基准矩阵与 `固定防御力` 常用入口；技能定向不暴露无招式来源的 `disorderDamageBonus`）：六属性伤害加成必须分别保留；六属性版贯穿增伤、属性暴击伤害、属性无视防御、属性减抗和属性抗性无视不得在菜单中展开六选一；“全属性减抗%”与“当前属性减抗%”对称提供于全局与技能定向，当前属性减抗/抗性无视在新建时按唯一招式属性或当前结算属性预选、保存后固化为单属性字段（流明继续隐藏抗性选项），`enemyDefIgnore` 保留独立身份；每条自定义 Buff 自身保存 `enabled !== false` 独立启停（不混入 `selectedBuffIds`）与规则级覆盖率（界面 0%–100%、底层 0–1，接入计算核心原生覆盖率与白盒来源通道，未声明覆盖率的旧规则忽略残余注入，显式声明时按字段合并并保留 `0%`），工作台/弹窗计数与计算统一按启用项统计；存在生效的负值自定义增益时，精准优化器自动关闭 `safeForSuperBound` 与 `strictMonotonic` 安全回退穷举（停用或 0% 覆盖率不触发）；“异常掌控超过 140 时每点转异常精通”和“初始异常掌控超过 100 时每点转异常暴击率”不得向用户开放（后者在维护端也只能用于“异常目标 + 异放”）。维护端必须继续提供全部明确属性字段和阈值类型，计算核心及存量自定义 Buff（含隐藏旧属性、多效果组合与旧版全属性减抗）不得因用户白名单收窄而丢失兼容或有损回填；所有战斗增益属性须在三分类守门表中显式归类。
 - 队友配置优先级为“用户手动修改 > 最新完整导入资料（当前 UID 的 Enka 与当前账号的抓包/账号快照按 `lastImportedAt` 合并，完整记录优先于回填 `partial`） > 管理员默认”：首次从管理员默认接入导入资料时不得把默认未选 Buff 记录成用户覆盖；用户在导入前后修改的队友、影画、Buff、运行时输入和装备关联在普通刷新中必须保留；没有来源标记的旧队伍按用户配置迁移；只有明确重新同步才清除对应用户覆盖。账号快照/抓包记录按 `ownerId` 生效，不要求绑定 Enka UID；Enka 记录仍严格校验当前绑定 UID，切换 UID 必须使旧 Enka 历史失效。来源标签按实际来源区分“抓包导入 / 快照导入 / Enka 导入”。验证见[队友同步](../webapp/src/utils/enkaTeammates.test.ts)与[Buff 组件](../webapp/src/components/BuffPickerModal.test.ts)。
 - 队友音擎 Buff：每个已勾选项独立选择合法范围内的精修等级，新勾选和缺失默认精 1，取消勾选和批量移除同时清理等级引用与 runtime。等级以 `{ id: "wEngine:<engineId>.team", sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel }` 轻量引用保存在 `combat.addedBuffs`，同时保留 active ID 与引用，合法的旧 `addedBuffs`-only 引用恢复为启用；构建输入投影为 `combatBuffs.wEngineTeamModificationLevels[buffId]`；“自定义 N 条”只统计 `sourceKind === "custom"`。
 - 配置技能循环与目标：角色当前普通技能等级覆盖存量事件的等级快照，核心技等级覆盖核心技事件快照；单个技能伤害、贯穿伤害或异常伤害模式下不得从事件列表新增、复制或删除事件。默认方案只读行以正常文本色展示中文静态值（含只读失衡状态），不得用低对比度禁用控件伪装只读；自定义循环允许逐事件切换失衡、次数与暴击模式，保存前必须等待本地持久化完成。
@@ -91,7 +91,7 @@
 
 - 完整个人备份覆盖全部账号库存、套装预设、绑定、角色计算配置和应用设置，范围由统一的 `isAppStorageKey` 定义；库存 fallback 原串与无关站点键不得进入备份，恢复也不得删除或改写无关站点键。恢复先预览并核对数据指纹，确认前下载恢复前副本，经 `personalDataRestore` 事务日志写入，失败回滚、启动时恢复中断日志；存在日志时，除恢复事务自身外任何库存写入和“清除浏览器数据”必须被拒绝。坏库存 fallback 只有显式恢复且原始字符串未变时才可替换。细节见[本地数据](local-data.md#完整个人备份)。
 - 普通导入撤销只允许当前账号最近一次成功 JSON/扫描导入；预览和确认都检查导入后状态指纹，相关驱动盘、配置或套装引用变化时拒绝（仅切换当前角色不受影响）；复用导入事务，失败回滚、中断恢复和冲突提示保留，成功后清除撤销记录。细节见[本地数据](local-data.md#撤销普通导入)。
-- 优化结果刷新缓存（`zzz-calculator.webapp.optimizer-results.v1`，版本 `2`、含 `calculationSemanticsVersion: 2`，按账号+角色最多 6 组）恢复时必须核对缓存版本、计算语义版本、目录指纹与每张盘的内容指纹，任一变化时不得把旧结果标为可用，同时保留用户输入与优化配置；缓存损坏或写入失败只能丢弃缓存；没有可恢复缓存且界面仍处于“优化结果”模式时，必须回退到“自选”并提示、持久化该模式。细节见[本地数据](local-data.md#优化结果缓存)。
+- 优化结果刷新缓存（`zzz-calculator.webapp.optimizer-results.v1`，版本 `2`、含 `calculationSemanticsVersion: 3`，按账号+角色最多 6 组）恢复时必须核对缓存版本、计算语义版本、目录指纹与每张盘的内容指纹，任一变化时不得把旧结果标为可用，同时保留用户输入与优化配置；缓存损坏或写入失败只能丢弃缓存；没有可恢复缓存且界面仍处于“优化结果”模式时，必须回退到“自选”并提示、持久化该模式。细节见[本地数据](local-data.md#优化结果缓存)。
 - 账号新建、改名、切换和删除必须防重复提交，失败时保留名称草稿或删除确认，旧账号列表加载结果不得覆盖后发操作，陈旧读取返回后必须落定加载状态；`switchAccount` 必须在同一全局锁内同步更新库存 `currentOwnerId` 与 `CURRENT_ACCOUNT_STORAGE_KEY`，`buildStore` 持久化必须核对 `loadedOwnerId` 与单角色配置基线以拦截跨标签页切号后的迟到写入（仅同账号切角色允许已排队写入完成且不得回拨当前角色指针）。工作台优化任务与已完成结果必须绑定账号（`completedOwnerId`）、角色（`completedAgentId`）、请求代号和目录内容指纹：切换上下文、离页切号、重置、取消、错误或 Worker 终止后，旧任务的成功、错误、进度、预估消息与异账号内存结果一律丢弃，等待中的 Promise 必须结算，临时结果不得保留或写入缓存；搜索进度可携带当前 Top 10 快照但只能展示，不能保存或锁定，只有完整结果才可自动选中方案；离开工作台时仅在仍有进行中任务时终止并结算。
 
 **读取、存储与导入**

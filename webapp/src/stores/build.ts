@@ -46,6 +46,7 @@ import {
   type BuffPickerState,
 } from "@/utils/teammateBuffPicker"
 import {
+  buildCustomBuffManualEntries,
   clampWEngineModificationLevel,
   coreSkillDefaultLevel,
   defaultRuntimeForBuff,
@@ -53,6 +54,7 @@ import {
   extractLegacyZhaoAdditionalEffectRuntime,
   mergeLegacySplitBuffRuntimeInput,
   nameOf,
+  mergeBuffRuntimeInputs,
   normalizeCustomBuffEffect,
   normalizeCustomBuffStat,
   normalizeRuntimeForBuff,
@@ -1468,42 +1470,11 @@ function shouldAdoptAuthoredSkillLevels(current: Record<string, any>, agent: any
   return SKILL_CATEGORIES.every(category => Number(current?.[category] ?? 12) === Number(expected[category] ?? 12))
 }
 
-function normalizeStoredMode(mode: any) {
-  return mode === "percent" ? "pct" : mode ?? "flat"
-}
-
-function customAddedBuffs(addedBuffs: any[] = []) {
-  return (Array.isArray(addedBuffs) ? addedBuffs : []).filter(item => item?.sourceKind === "custom")
-}
-
-function customManualStats(addedBuffs: any[] = [], meta: any = null) {
-  return customAddedBuffs(addedBuffs).flatMap(item =>
-    (item.stats ?? [])
-      .map((stat: any, index: number) => normalizeCustomBuffStat({
-        ...stat,
-        id: stat?.id ?? `${item.id}.${index + 1}`,
-        label: stat?.label ?? item.label,
-        mode: normalizeStoredMode(stat?.mode),
-      }, meta))
-      .filter(Boolean),
-  )
-}
-
-function customManualEffects(addedBuffs: any[] = []) {
-  return customAddedBuffs(addedBuffs).flatMap(item =>
-    (item.effects ?? [])
-      .map((effect: any, index: number) => normalizeCustomBuffEffect({
-        ...effect,
-        id: effect?.id ?? `${item.id}.${index + 1}`,
-        mode: normalizeStoredMode(effect?.mode),
-      }))
-      .filter(Boolean)
-      .map((effect: any, index: number) => ({
-        id: `${item.id}.${index + 1}`,
-        label: `${nameOf(item) || item.label || "自定义 Buff"}｜${effect.label ?? effect.stat ?? effect.kind ?? "效果"}`,
-        effects: [effect],
-      })),
-  )
+function customManualCalculationEntries(addedBuffs: any[] = [], runtimeInputs: Record<string, any> = {}, meta: any = null) {
+  return buildCustomBuffManualEntries(addedBuffs, runtimeInputs, {
+    normalizeStat: (stat: any) => normalizeCustomBuffStat(stat, meta),
+    normalizeEffect: normalizeCustomBuffEffect,
+  })
 }
 
 function addedBuffRuntimeInputs(addedBuffs: any[] = []) {
@@ -2300,15 +2271,21 @@ export const useBuildStore = defineStore("build", {
         ...(meta?.combatBuffs ?? []),
         ...this.addedBuffs,
       ].map((buff: any) => [buff.id, defaultRuntimeForBuff(buff)]))
-      const normalizedRuntimeInputs = {
+      const addedRuntimeById = addedBuffRuntimeInputs(this.addedBuffs)
+      const normalizedRuntimeInputs: Record<string, any> = {
         ...runtimeDefaults,
-        ...addedBuffRuntimeInputs(this.addedBuffs),
+        ...addedRuntimeById,
         ...this.runtimeInputs,
         ...(options.runtimeInputs ?? {}),
       }
       for (const buff of [...(meta?.combatBuffs ?? []), ...this.addedBuffs]) {
         if (buff?.id) {
-          normalizedRuntimeInputs[buff.id] = normalizeRuntimeForBuff(buff, normalizedRuntimeInputs[buff.id])
+          const mergedRuntime = mergeBuffRuntimeInputs(
+            addedRuntimeById[buff.id],
+            this.runtimeInputs?.[buff.id],
+            options.runtimeInputs?.[buff.id],
+          )
+          normalizedRuntimeInputs[buff.id] = normalizeRuntimeForBuff(buff, mergedRuntime)
         }
       }
       const untouchedFallbackDamage = this.damageConfig?.mode === "single"
@@ -2338,6 +2315,7 @@ export const useBuildStore = defineStore("build", {
         normalizedRuntimeInputs,
         activeBuffIds,
       )
+      const customManual = customManualCalculationEntries(this.addedBuffs, synchronizedRuntimeInputs, meta)
       return {
         agentId: this.agentId,
         agentLevel: this.agentLevel,
@@ -2351,8 +2329,8 @@ export const useBuildStore = defineStore("build", {
         combatBuffs: {
           activeBuffIds,
           teammateDriveDiscSetIds: teammateDriveDiscSetIdsFromBuffIds(activeBuffIds),
-          manualStats: customManualStats(this.addedBuffs, meta),
-          manualEffects: customManualEffects(this.addedBuffs),
+          manualStats: customManual.manualStats,
+          manualEffects: customManual.manualEffects,
           runtimeInputs: synchronizedRuntimeInputs,
           wEngineTeamModificationLevels: wEngineTeamModificationLevelsFromAddedBuffs(this.addedBuffs, meta),
         },
