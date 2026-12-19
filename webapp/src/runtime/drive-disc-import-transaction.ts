@@ -15,10 +15,7 @@ import {
   loadUserDriveDiscStoreFresh,
   saveUserDriveDiscStoreUnlocked,
 } from "@runtime/local-store.js"
-import {
-  bumpCustomPanelOwnerInvalidationEpoch,
-  clearCustomPanelSessionDraftsForOwner,
-} from "@runtime/custom-panel-storage"
+import { cleanupDeletedOwnerCustomPanelsUnlocked } from "@runtime/custom-panel-storage"
 import {
   withDriveDiscImportOwnerLock,
   type DriveDiscImportLockOptions,
@@ -350,6 +347,9 @@ async function recoverPendingUnlocked(ownerId: string): Promise<"none" | "commit
   if (!journal) return "none"
   if (driveDiscImportSnapshotMatches({ ...current, journal }, "after")) {
     await saveUserDriveDiscStoreUnlocked(finishImportJournal(current.store, journal))
+    if (journal.kind === "account-delete") {
+      cleanupDeletedOwnerCustomPanelsUnlocked(ownerId)
+    }
     return "committed"
   }
   await persistState(applyDriveDiscImportSnapshot({ ...current, journal }, "before"))
@@ -465,8 +465,7 @@ export async function commitDriveDiscImportPlan(plan: any, options: CommitDriveD
       const committedStore = finishImportJournal(preparedStore, pending)
       await saveUserDriveDiscStoreUnlocked(committedStore)
       if (frozenPlan.kind === "account-delete") {
-        clearCustomPanelSessionDraftsForOwner(frozenPlan.ownerId)
-        bumpCustomPanelOwnerInvalidationEpoch(frozenPlan.ownerId)
+        cleanupDeletedOwnerCustomPanelsUnlocked(frozenPlan.ownerId)
       }
       const committedReceipt = captureReceipt
         ? readCaptureReceipt(committedStore, frozenPlan.ownerId, captureReceipt)

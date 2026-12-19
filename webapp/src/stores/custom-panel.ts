@@ -2,16 +2,18 @@ import { defineStore } from "pinia"
 import { createAnomalySourceSnapshot, normalizeAnomalySourceSnapshot } from "@core/anomalyRelease.js"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import {
+  advanceCustomPanelSessionDraftBaseline,
+  captureCustomPanelContextEpoch,
   clearCustomPanelSessionDraft,
-  currentCustomPanelLocalInvalidationEpoch,
   customAgentRecordFingerprint,
-  ensureCustomPanelInvalidationEpoch,
+  isCustomPanelContextEpochCurrent,
   readCustomAgentRecord,
   readCustomPanelEffectiveEpoch,
   readCustomPanelSessionDraft,
   saveCustomAgentRecordLocked,
   writeCustomPanelSessionDraft,
   type CustomAgentPanelRecord,
+  type CustomPanelContextEpoch,
 } from "@runtime/custom-panel-storage"
 import * as localStoreRuntime from "@runtime/local-store.js"
 import { defaultFourPieceRuntimeInputsForSet, fourPieceBuffEntriesForSet, normalizeFourPieceRuntimeForBuff } from "@/utils/fourPieceRuntime"
@@ -58,85 +60,87 @@ function driveDiscSetById(catalog: any, setId: string) {
     ?? null
 }
 
-type PendingCommitJob = {
-  ownerId: string
-  agentId: string
-  record: CustomAgentPanelRecord
-  baselineFingerprint: string
-  explicitOverwriteExpectedLive?: string | null
-  expectedEpoch: string
-  expectedLocalEpoch: number
-  revision: number
-  generation: number
-  catalog: any
-  sharedInput: any
+function buildCustomPanelConfig(catalog: any, record: Pick<CustomAgentPanelRecord, "panel" | "fourPieceSetId" | "twoPieceSetId" | "mainStats" | "fourPieceRuntimeInputs">) {
+  const normalizedRuntime: Record<string, any> = {}
+  const set = driveDiscSetById(catalog, record.fourPieceSetId)
+  if (set) {
+    for (const entry of fourPieceBuffEntriesForSet(set)) {
+      const existing = record.fourPieceRuntimeInputs?.[entry.id]
+      normalizedRuntime[entry.id] = existing
+        ? normalizeFourPieceRuntimeForBuff(entry, existing)
+        : defaultFourPieceRuntimeInputsForSet(set)[entry.id]
+    }
+  }
+  return {
+    panel: clone(record.panel),
+    fourPieceSetId: record.fourPieceSetId,
+    twoPieceSetId: record.twoPieceSetId,
+    mainStats: {
+      "4": String(record.mainStats?.["4"] ?? ""),
+      "5": String(record.mainStats?.["5"] ?? ""),
+      "6": String(record.mainStats?.["6"] ?? ""),
+    },
+    fourPieceRuntimeInputs: normalizedRuntime,
+  }
 }
 
-type StoreRuntimeState = {
-  generation: number
-  revision: number
-  analysisEpoch: number
-  analysisTimer: ReturnType<typeof setTimeout> | null
-  saveTimer: ReturnType<typeof setTimeout> | null
-  pendingCommit: PendingCommitJob | null
-  commitChain: Promise<void>
-  lastCalculator: any | null
-  lastCalculatorKey: string
-  lastCatalog: any | null
-  lastSharedInput: any | null
-  lastLuminescenceValid: boolean
-  lastBaseSignature: string
-  savedFingerprint: string
-  hasSavedRecord: boolean
-  conflictActive: boolean
-  conflictObservedLiveFingerprint: string | null
-}
-
-const tabCommittedTransitions = new Map<string, Map<string, string>>()
-
-function transitionBucketKey(ownerId: string, agentId: string, epoch: string): string {
-  return `${ownerId}\0${agentId}\0${epoch}`
-}
-
-function recordOwnCommittedTransition(
+function evaluateCustomPanelRecord(
+  core: CustomPanelCoreModule,
+  catalog: any,
+  sharedInput: any,
   ownerId: string,
   agentId: string,
-  epoch: string,
-  fromFingerprint: string,
-  toFingerprint: string,
+  record: Pick<CustomAgentPanelRecord, "panel" | "fourPieceSetId" | "twoPieceSetId" | "mainStats" | "fourPieceRuntimeInputs">,
+  previousSnapshot: any | null,
 ) {
-  if (!epoch || fromFingerprint === toFingerprint) return
-  const key = transitionBucketKey(ownerId, agentId, epoch)
-  let map = tabCommittedTransitions.get(key)
-  if (!map) {
-    map = new Map()
-    tabCommittedTransitions.set(key, map)
+  const customPanelConfig = buildCustomPanelConfig(catalog, record)
+  const calcInput = {
+    ...sharedInput,
+    customPanelConfig,
   }
-  map.set(fromFingerprint, toFingerprint)
-  if (map.size > 64) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) map.delete(oldest)
-  }
-}
+  const calculator = core.createCustomPanelCalculator(catalog, calcInput)
+  const result = calculator.calculate()
+  const calcKey = configFingerprint({
+    ownerId,
+    agentId,
+    calcInput: {
+      agentId: sharedInput.agentId,
+      coreSkillLevel: sharedInput.coreSkillLevel,
+      cinemaLevel: sharedInput.cinemaLevel,
+      potentialLevel: sharedInput.potentialLevel,
+      wEngineId: sharedInput.wEngineId,
+      wEngineModificationLevel: sharedInput.wEngineModificationLevel,
+      combatBuffs: sharedInput.combatBuffs,
+      damage: sharedInput.damage,
+      panel: customPanelConfig.panel,
+      fourPieceSetId: customPanelConfig.fourPieceSetId,
+      twoPieceSetId: customPanelConfig.twoPieceSetId,
+      fourPieceRuntimeInputs: customPanelConfig.fourPieceRuntimeInputs,
+    },
+  })
 
-function resolveOwnExpectedFingerprint(
-  ownerId: string,
-  agentId: string,
-  epoch: string,
-  baselineFingerprint: string,
-): string {
-  if (!epoch) return baselineFingerprint
-  const map = tabCommittedTransitions.get(transitionBucketKey(ownerId, agentId, epoch))
-  if (!map) return baselineFingerprint
-  let current = baselineFingerprint
-  const visited = new Set<string>()
-  while (!visited.has(current)) {
-    visited.add(current)
-    const next = map.get(current)
-    if (next === undefined) break
-    current = next
+  const nextSnapshot = createAnomalySourceSnapshot({
+    agentId,
+    agentLevel: sharedInput.agentLevel ?? 60,
+    outOfCombatPanel: result?.outOfCombat?.panel,
+    inCombatPanel: result?.inCombat?.panel,
+    buffTotals: result?.inCombat?.buffTotals,
+    sourceConfigHash: calcKey,
+  })
+  let snapshotChanged = false
+  if (previousSnapshot && nextSnapshot) {
+    const { capturedAt: prevCapturedAt, ...prevBody } = previousSnapshot
+    const { capturedAt: _nextCapturedAt, ...nextBody } = nextSnapshot
+    if (JSON.stringify(prevBody) === JSON.stringify(nextBody)) {
+      if (prevCapturedAt) nextSnapshot.capturedAt = prevCapturedAt
+    } else {
+      snapshotChanged = true
+    }
+  } else if (Boolean(previousSnapshot) !== Boolean(nextSnapshot)) {
+    snapshotChanged = true
   }
-  return current
+
+  return { calculator, calcKey, result, nextSnapshot, snapshotChanged }
 }
 
 function editableRecordFingerprint(record: CustomAgentPanelRecord | null): string {
@@ -150,78 +154,40 @@ function editableRecordFingerprint(record: CustomAgentPanelRecord | null): strin
   })
 }
 
-async function computeRecordWithFreshSnapshot(job: PendingCommitJob): Promise<CustomAgentPanelRecord> {
-  const record = clone(job.record)
-  if (!job.catalog || !job.sharedInput?.agentId || !job.sharedInput?.wEngineId) {
-    return record
-  }
-  try {
-    const core = cachedCoreModule ?? await loadCustomPanelCore()
-    const set = driveDiscSetById(job.catalog, record.fourPieceSetId)
-    const normalizedRuntime: Record<string, any> = {}
-    if (set) {
-      for (const entry of fourPieceBuffEntriesForSet(set)) {
-        const existing = record.fourPieceRuntimeInputs?.[entry.id]
-        normalizedRuntime[entry.id] = existing
-          ? normalizeFourPieceRuntimeForBuff(entry, existing)
-          : defaultFourPieceRuntimeInputsForSet(set)[entry.id]
-      }
-    }
-    const customPanelConfig = {
-      panel: clone(record.panel),
-      fourPieceSetId: record.fourPieceSetId,
-      twoPieceSetId: record.twoPieceSetId,
-      mainStats: {
-        "4": String(record.mainStats?.["4"] ?? ""),
-        "5": String(record.mainStats?.["5"] ?? ""),
-        "6": String(record.mainStats?.["6"] ?? ""),
-      },
-      fourPieceRuntimeInputs: normalizedRuntime,
-    }
-    const calculator = core.createCustomPanelCalculator(job.catalog, {
-      ...job.sharedInput,
-      customPanelConfig,
-    })
-    const calcResult = calculator.calculate()
-    const calcKey = configFingerprint({
-      ownerId: job.ownerId,
-      agentId: job.agentId,
-      calcInput: {
-        agentId: job.sharedInput.agentId,
-        coreSkillLevel: job.sharedInput.coreSkillLevel,
-        cinemaLevel: job.sharedInput.cinemaLevel,
-        potentialLevel: job.sharedInput.potentialLevel,
-        wEngineId: job.sharedInput.wEngineId,
-        wEngineModificationLevel: job.sharedInput.wEngineModificationLevel,
-        combatBuffs: job.sharedInput.combatBuffs,
-        damage: job.sharedInput.damage,
-        panel: customPanelConfig.panel,
-        fourPieceSetId: customPanelConfig.fourPieceSetId,
-        twoPieceSetId: customPanelConfig.twoPieceSetId,
-        fourPieceRuntimeInputs: customPanelConfig.fourPieceRuntimeInputs,
-      },
-    })
-    const nextSnapshot = createAnomalySourceSnapshot({
-      agentId: job.agentId,
-      agentLevel: job.sharedInput.agentLevel ?? 60,
-      outOfCombatPanel: calcResult?.outOfCombat?.panel,
-      inCombatPanel: calcResult?.inCombat?.panel,
-      buffTotals: calcResult?.inCombat?.buffTotals,
-      sourceConfigHash: calcKey,
-    })
-    const previousSnapshot = record.lastAnomalySourceSnapshot
-    if (previousSnapshot && nextSnapshot) {
-      const { capturedAt: prevCapturedAt, ...prevBody } = previousSnapshot
-      const { capturedAt: _nextCapturedAt, ...nextBody } = nextSnapshot
-      if (prevCapturedAt && JSON.stringify(prevBody) === JSON.stringify(nextBody)) {
-        nextSnapshot.capturedAt = prevCapturedAt
-      }
-    }
-    record.lastAnomalySourceSnapshot = nextSnapshot
-  } catch {
-    // Keep existing snapshot on unexpected calculation error.
-  }
-  return record
+type PendingCommitJob = {
+  ownerId: string
+  agentId: string
+  record: CustomAgentPanelRecord
+  baselineFingerprint: string
+  explicitOverwriteExpectedLive?: string | null
+  contextEpoch: CustomPanelContextEpoch
+  revision: number
+  sharedInputSeq: number
+  generation: number
+  catalog: any
+  sharedInput: any
+}
+
+type StoreRuntimeState = {
+  generation: number
+  revision: number
+  sharedInputSeq: number
+  analysisEpoch: number
+  analysisTimer: ReturnType<typeof setTimeout> | null
+  saveTimer: ReturnType<typeof setTimeout> | null
+  pendingCommit: PendingCommitJob | null
+  queuedJobs: PendingCommitJob[]
+  commitChain: Promise<void>
+  lastCalculator: any | null
+  lastCalculatorKey: string
+  lastCatalog: any | null
+  lastSharedInput: any | null
+  lastLuminescenceValid: boolean
+  lastBaseSignature: string
+  savedFingerprint: string
+  hasSavedRecord: boolean
+  contextEpoch: CustomPanelContextEpoch | null
+  conflictExpectedLiveFingerprint: string | null
 }
 
 const runtimeStates = new WeakMap<object, StoreRuntimeState>()
@@ -232,10 +198,12 @@ function runtimeFor(store: object): StoreRuntimeState {
     state = {
       generation: 0,
       revision: 0,
+      sharedInputSeq: 0,
       analysisEpoch: 0,
       analysisTimer: null,
       saveTimer: null,
       pendingCommit: null,
+      queuedJobs: [],
       commitChain: Promise.resolve(),
       lastCalculator: null,
       lastCalculatorKey: "",
@@ -245,12 +213,16 @@ function runtimeFor(store: object): StoreRuntimeState {
       lastBaseSignature: "",
       savedFingerprint: "",
       hasSavedRecord: false,
-      conflictActive: false,
-      conflictObservedLiveFingerprint: null,
+      contextEpoch: null,
+      conflictExpectedLiveFingerprint: null,
     }
     runtimeStates.set(store, state)
   }
   return state
+}
+
+function isConflicted(rt: StoreRuntimeState): boolean {
+  return rt.conflictExpectedLiveFingerprint !== null
 }
 
 function clearSaveTimer(rt: StoreRuntimeState) {
@@ -330,19 +302,21 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       rt.pendingCommit = null
       rt.lastCalculator = null
       rt.lastCalculatorKey = ""
+      this.ready = false
       this.analysisLoading = false
     },
     resetMemoryState() {
       this.cancelPendingWork()
       const rt = runtimeFor(this)
       rt.revision += 1
+      rt.sharedInputSeq += 1
       rt.lastCatalog = null
       rt.lastSharedInput = null
       rt.lastBaseSignature = ""
       rt.savedFingerprint = ""
       rt.hasSavedRecord = false
-      rt.conflictActive = false
-      rt.conflictObservedLiveFingerprint = null
+      rt.contextEpoch = null
+      rt.conflictExpectedLiveFingerprint = null
       this.ownerId = ""
       this.agentId = ""
       this.ready = false
@@ -405,6 +379,11 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const baseSignature = `${normalizedOwner}|${normalizedAgent}|${String(sharedInput.coreSkillLevel ?? "")}|${String(sharedInput.wEngineId ?? "")}|${String(sharedInput.wEngineModificationLevel ?? 1)}`
 
       if (sameTarget && this.ready && !options.forceReload) {
+        rt.sharedInputSeq += 1
+        if (rt.pendingCommit) {
+          rt.pendingCommit.sharedInput = clone(sharedInput)
+          rt.pendingCommit.sharedInputSeq = rt.sharedInputSeq
+        }
         if (rt.lastBaseSignature && rt.lastBaseSignature !== baseSignature) {
           const core = await loadCustomPanelCore()
           if (this.ownerId !== normalizedOwner || this.agentId !== normalizedAgent) return
@@ -419,6 +398,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         await this.recalculate(catalog, sharedInput, {
           luminescenceValid: options.luminescenceValid,
           persist: false,
+          syncSnapshotOnChange: true,
         })
         return
       }
@@ -426,8 +406,15 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       if (this.ownerId && this.agentId) {
         void this.flushPendingSave()
       }
+      const hadInFlightForTarget = rt.queuedJobs.some(
+        job => job.ownerId === normalizedOwner && job.agentId === normalizedAgent,
+      )
       this.cancelPendingWork()
       const gen = rt.generation
+      if (hadInFlightForTarget) {
+        await rt.commitChain
+        if (rt.generation !== gen) return
+      }
       const core = await loadCustomPanelCore()
       if (rt.generation !== gen) return
 
@@ -439,8 +426,16 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       this.equipmentChangedNotice = ""
       this.dirty = false
       this.isEditing = false
-      rt.conflictActive = false
-      rt.conflictObservedLiveFingerprint = null
+      rt.sharedInputSeq += 1
+      rt.conflictExpectedLiveFingerprint = null
+
+      // Bind context epoch at load time; never mint a fresh token later on a stale context.
+      try {
+        rt.contextEpoch = captureCustomPanelContextEpoch(normalizedOwner, { ensureStorageEpoch: true })
+      } catch {
+        // Storage quota or restricted mode: fall back to local-only epoch without fabricating a storage token.
+        rt.contextEpoch = captureCustomPanelContextEpoch(normalizedOwner, { ensureStorageEpoch: false })
+      }
 
       const baseline = core.defaultCustomPanelValues(catalog, sharedInput)
       this.baselinePanel = baseline
@@ -455,7 +450,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       }
 
       const liveFingerprint = customAgentRecordFingerprint(saved)
-      const liveEpoch = readCustomPanelEffectiveEpoch(normalizedOwner)
+      const liveStorageEpoch = readCustomPanelEffectiveEpoch(normalizedOwner)
       let restoredFromDraft = false
       let draftConflict = false
 
@@ -465,7 +460,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
 
       if (pendingDraft) {
         const draftValidation = core.validateCustomPanelValues(catalog, sharedInput, pendingDraft.record.panel)
-        const epochMismatch = Boolean(pendingDraft.invalidationEpoch && pendingDraft.invalidationEpoch !== liveEpoch)
+        const epochMismatch = Boolean(pendingDraft.invalidationEpoch && pendingDraft.invalidationEpoch !== liveStorageEpoch)
         const sameEditableAsSaved = Boolean(
           saved && editableRecordFingerprint(pendingDraft.record) === editableRecordFingerprint(saved),
         )
@@ -482,16 +477,13 @@ export const useCustomPanelStore = defineStore("custom-panel", {
           this.lastAnomalySourceSnapshot = null
           rt.savedFingerprint = liveFingerprint
           rt.hasSavedRecord = Boolean(saved)
-          rt.conflictActive = false
-          rt.conflictObservedLiveFingerprint = null
           rt.revision = Math.max(rt.revision + 1, pendingDraft.revision + 1)
           this.dirty = true
           restoredFromDraft = true
         } else if (!liveFingerprint && pendingDraft.baselineFingerprint) {
-          // Saved record was deleted/cleared while this tab held a draft; avoid resurrecting cleared data.
           clearCustomPanelSessionDraft(normalizedOwner, normalizedAgent)
         } else {
-          // Keep original baselineFingerprint and freeze automatic saves until the user resolves the conflict.
+          // Preserve original baseline and freeze auto-commits until user explicitly resolves conflict.
           this.panel = core.normalizeCustomPanelValues(pendingDraft.record.panel, baseline)
           this.fourPieceSetId = pendingDraft.record.fourPieceSetId
           this.twoPieceSetId = pendingDraft.record.twoPieceSetId
@@ -500,8 +492,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
           this.lastAnomalySourceSnapshot = null
           rt.savedFingerprint = pendingDraft.baselineFingerprint
           rt.hasSavedRecord = Boolean(saved)
-          rt.conflictActive = true
-          rt.conflictObservedLiveFingerprint = liveFingerprint
+          rt.conflictExpectedLiveFingerprint = liveFingerprint
           rt.revision = Math.max(rt.revision + 1, pendingDraft.revision + 1)
           this.dirty = true
           this.externalConflictNotice = "其他标签页已修改当前角色的自定义面板，已保留本页草稿。"
@@ -536,35 +527,22 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         luminescenceValid: options.luminescenceValid,
         persist: restoredFromDraft,
         immediatePersist: restoredFromDraft,
+        syncSnapshotOnChange: false,
       })
     },
     buildCustomConfig(catalog: any) {
-      const normalizedRuntime: Record<string, any> = {}
-      const set = driveDiscSetById(catalog, this.fourPieceSetId)
-      if (set) {
-        for (const entry of fourPieceBuffEntriesForSet(set)) {
-          const existing = this.fourPieceRuntimeInputs?.[entry.id]
-          normalizedRuntime[entry.id] = existing
-            ? normalizeFourPieceRuntimeForBuff(entry, existing)
-            : defaultFourPieceRuntimeInputsForSet(set)[entry.id]
-        }
-      }
-      return {
-        panel: clone(this.panel),
-        fourPieceSetId: this.fourPieceSetId,
-        twoPieceSetId: this.twoPieceSetId,
-        mainStats: {
-          "4": String(this.mainStats?.["4"] ?? ""),
-          "5": String(this.mainStats?.["5"] ?? ""),
-          "6": String(this.mainStats?.["6"] ?? ""),
-        },
-        fourPieceRuntimeInputs: normalizedRuntime,
-      }
+      return buildCustomPanelConfig(catalog, this)
     },
     async recalculate(
       catalog: any,
       sharedInput: any,
-      options: { luminescenceValid?: boolean; persist?: boolean; immediatePersist?: boolean; immediateAnalysis?: boolean } = {},
+      options: {
+        luminescenceValid?: boolean
+        persist?: boolean
+        immediatePersist?: boolean
+        immediateAnalysis?: boolean
+        syncSnapshotOnChange?: boolean
+      } = {},
     ) {
       if (!this.ready || !catalog || !sharedInput?.agentId || !sharedInput?.wEngineId) {
         return
@@ -596,61 +574,23 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       }
 
       try {
-        const customPanelConfig = this.buildCustomConfig(catalog)
-        const calcInput = {
-          ...sharedInput,
-          customPanelConfig,
-        }
-        const calculator = core.createCustomPanelCalculator(catalog, calcInput)
-        const result = calculator.calculate()
+        const evalOut = evaluateCustomPanelRecord(
+          core,
+          catalog,
+          sharedInput,
+          this.ownerId,
+          this.agentId,
+          this,
+          this.lastAnomalySourceSnapshot,
+        )
         if (rt.generation !== gen) return
 
-        this.outOfCombat = result.outOfCombat
-        this.result = result
+        this.outOfCombat = evalOut.result.outOfCombat
+        this.result = evalOut.result
         this.error = ""
-        rt.lastCalculator = calculator
-        rt.lastCalculatorKey = configFingerprint({
-          ownerId: this.ownerId,
-          agentId: this.agentId,
-          calcInput: {
-            agentId: sharedInput.agentId,
-            coreSkillLevel: sharedInput.coreSkillLevel,
-            cinemaLevel: sharedInput.cinemaLevel,
-            potentialLevel: sharedInput.potentialLevel,
-            wEngineId: sharedInput.wEngineId,
-            wEngineModificationLevel: sharedInput.wEngineModificationLevel,
-            combatBuffs: sharedInput.combatBuffs,
-            damage: sharedInput.damage,
-            panel: customPanelConfig.panel,
-            fourPieceSetId: customPanelConfig.fourPieceSetId,
-            twoPieceSetId: customPanelConfig.twoPieceSetId,
-            fourPieceRuntimeInputs: customPanelConfig.fourPieceRuntimeInputs,
-          },
-        })
-
-        // Update isolated custom anomaly source snapshot while preserving capturedAt when unchanged.
-        const previousSnapshot = this.lastAnomalySourceSnapshot
-        const nextSnapshot = createAnomalySourceSnapshot({
-          agentId: this.agentId,
-          agentLevel: sharedInput.agentLevel ?? 60,
-          outOfCombatPanel: result?.outOfCombat?.panel,
-          inCombatPanel: result?.inCombat?.panel,
-          buffTotals: result?.inCombat?.buffTotals,
-          sourceConfigHash: rt.lastCalculatorKey,
-        })
-        let snapshotChanged = false
-        if (previousSnapshot && nextSnapshot) {
-          const { capturedAt: prevCapturedAt, ...prevBody } = previousSnapshot
-          const { capturedAt: _nextCapturedAt, ...nextBody } = nextSnapshot
-          if (JSON.stringify(prevBody) === JSON.stringify(nextBody)) {
-            if (prevCapturedAt) nextSnapshot.capturedAt = prevCapturedAt
-          } else {
-            snapshotChanged = true
-          }
-        } else if (Boolean(previousSnapshot) !== Boolean(nextSnapshot)) {
-          snapshotChanged = true
-        }
-        this.lastAnomalySourceSnapshot = nextSnapshot
+        rt.lastCalculator = evalOut.calculator
+        rt.lastCalculatorKey = evalOut.calcKey
+        this.lastAnomalySourceSnapshot = evalOut.nextSnapshot
 
         if (!luminescenceValid) {
           this.analysis = null
@@ -663,8 +603,12 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         }
 
         const shouldPersistEdit = options.persist !== false && (this.dirty || rt.hasSavedRecord)
-        const shouldSyncSnapshotOnly = !shouldPersistEdit && snapshotChanged && rt.hasSavedRecord
-        if (!rt.conflictActive && (shouldPersistEdit || shouldSyncSnapshotOnly)) {
+        const shouldSyncSnapshotOnly = !shouldPersistEdit
+          && Boolean(options.syncSnapshotOnChange)
+          && !this.dirty
+          && evalOut.snapshotChanged
+          && rt.hasSavedRecord
+        if (shouldPersistEdit || shouldSyncSnapshotOnly) {
           this.schedulePersist({
             immediate: Boolean(options.immediatePersist),
             snapshotSyncOnly: shouldSyncSnapshotOnly,
@@ -672,6 +616,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         }
       } catch (err) {
         this.error = err instanceof Error ? err.message : String(err)
+        this.lastAnomalySourceSnapshot = null
         this.analysis = null
         this.analysisLoading = false
         rt.lastCalculator = null
@@ -698,11 +643,8 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         if (rt.generation !== gen || rt.analysisEpoch !== epoch) return
         if (this.ownerId !== targetOwner || this.agentId !== targetAgent) return
         try {
-          const customPanelConfig = this.buildCustomConfig(catalog)
-          const calcInput = {
-            ...sharedInput,
-            customPanelConfig,
-          }
+          const customPanelConfig = buildCustomPanelConfig(catalog, this)
+          const calcInput = { ...sharedInput, customPanelConfig }
           const calculator = rt.lastCalculator ?? core.createCustomPanelCalculator(catalog, calcInput)
           const tab = this.activeAnalysisTab
           const next = core.analyzeCustomPanel(catalog, calcInput, {
@@ -714,14 +656,13 @@ export const useCustomPanelStore = defineStore("custom-panel", {
           })
           if (rt.generation !== gen || rt.analysisEpoch !== epoch) return
           if (options.mainStatsOnly && this.analysis) {
-            this.analysis = {
-              ...this.analysis,
-              mainStatDiffsBySlot: next.mainStatDiffsBySlot,
-            }
+            this.analysis = { ...this.analysis, mainStatDiffsBySlot: next.mainStatDiffsBySlot }
           } else {
             this.analysis = {
               ...next,
-              gains: tab === "gains" ? next.gains : (this.analysis?.gains && this.analysis?.baseline?.finalDamage === next.baseline.finalDamage ? this.analysis.gains : next.gains),
+              gains: tab === "gains"
+                ? next.gains
+                : (this.analysis?.gains && this.analysis?.baseline?.finalDamage === next.baseline.finalDamage ? this.analysis.gains : next.gains),
               mainStatDiffsBySlot: tab === "main" ? next.mainStatDiffsBySlot : (next.mainStatDiffsBySlot ?? {}),
             }
           }
@@ -748,21 +689,37 @@ export const useCustomPanelStore = defineStore("custom-panel", {
     },
     enqueueCommitJob(job: PendingCommitJob): Promise<void> {
       const rt = runtimeFor(this)
+      rt.queuedJobs.push(job)
       const run = async () => {
         try {
-          if (job.expectedLocalEpoch !== currentCustomPanelLocalInvalidationEpoch()) {
-            clearCustomPanelSessionDraft(job.ownerId, job.agentId, job.revision)
-            return
-          }
-          if (readCustomPanelEffectiveEpoch(job.ownerId) !== job.expectedEpoch) {
+          if (!isCustomPanelContextEpochCurrent(job.ownerId, job.contextEpoch)) {
             clearCustomPanelSessionDraft(job.ownerId, job.agentId, job.revision)
             return
           }
 
-          const recordToPersist = await computeRecordWithFreshSnapshot(job)
+          const recordToPersist = clone(job.record)
+          if (job.catalog && job.sharedInput?.agentId && job.sharedInput?.wEngineId) {
+            try {
+              const core = cachedCoreModule ?? await loadCustomPanelCore()
+              const evalOut = evaluateCustomPanelRecord(
+                core,
+                job.catalog,
+                job.sharedInput,
+                job.ownerId,
+                job.agentId,
+                recordToPersist,
+                recordToPersist.lastAnomalySourceSnapshot,
+              )
+              recordToPersist.lastAnomalySourceSnapshot = evalOut.nextSnapshot
+            } catch {
+              // Calculation error must never carry forward a stale anomaly snapshot.
+              recordToPersist.lastAnomalySourceSnapshot = null
+            }
+          }
+
           const expectedFingerprint = job.explicitOverwriteExpectedLive !== undefined && job.explicitOverwriteExpectedLive !== null
             ? job.explicitOverwriteExpectedLive
-            : resolveOwnExpectedFingerprint(job.ownerId, job.agentId, job.expectedEpoch, job.baselineFingerprint)
+            : job.baselineFingerprint
 
           const verifyOwnerExists = typeof localStoreRuntime.checkPersistedOwnerExistsUnlocked === "function"
             ? () => localStoreRuntime.checkPersistedOwnerExistsUnlocked(job.ownerId)
@@ -770,47 +727,65 @@ export const useCustomPanelStore = defineStore("custom-panel", {
 
           const outcome = await saveCustomAgentRecordLocked(job.ownerId, job.agentId, recordToPersist, {
             expectedFingerprint,
-            allowOverwriteConflict: false,
-            expectedEpoch: job.expectedEpoch,
-            expectedLocalEpoch: job.expectedLocalEpoch,
+            expectedContextEpoch: job.contextEpoch,
             verifyOwnerExists,
           })
+
           const sameActiveTarget = this.ownerId === job.ownerId
             && this.agentId === job.agentId
             && rt.generation === job.generation
-          if (outcome.invalidated) {
+
+          if (outcome.status === "invalidated") {
             clearCustomPanelSessionDraft(job.ownerId, job.agentId, job.revision)
             return
           }
-          if (outcome.conflict) {
+
+          if (outcome.status === "conflict") {
             if (sameActiveTarget) {
               clearSaveTimer(rt)
               rt.pendingCommit = null
-              rt.conflictActive = true
-              rt.conflictObservedLiveFingerprint = outcome.fingerprint
-              this.externalConflictNotice = "其他标签页已修改当前角色的自定义面板，已保留本页草稿。"
+              const wasExplicitOverwrite = job.explicitOverwriteExpectedLive !== undefined && job.explicitOverwriteExpectedLive !== null
+              if (wasExplicitOverwrite || rt.conflictExpectedLiveFingerprint === null) {
+                rt.conflictExpectedLiveFingerprint = outcome.fingerprint
+              }
+              this.externalConflictNotice = wasExplicitOverwrite
+                ? "其他标签页再次更新了当前角色的自定义面板，请再次确认后覆盖。"
+                : "其他标签页已修改当前角色的自定义面板，已保留本页草稿。"
             }
             return
           }
-          recordOwnCommittedTransition(
-            job.ownerId,
-            job.agentId,
-            job.expectedEpoch,
-            expectedFingerprint,
-            outcome.fingerprint,
-          )
+
+          // Advance baseline ONLY for immediately queued successor jobs in the same edit batch and any newer session draft.
+          const nextFingerprint = outcome.fingerprint
+          for (const queued of rt.queuedJobs) {
+            if (queued !== job
+              && queued.ownerId === job.ownerId
+              && queued.agentId === job.agentId
+              && queued.generation === job.generation
+              && queued.baselineFingerprint === expectedFingerprint) {
+              queued.baselineFingerprint = nextFingerprint
+            }
+          }
+          if (rt.pendingCommit
+            && rt.pendingCommit.ownerId === job.ownerId
+            && rt.pendingCommit.agentId === job.agentId
+            && rt.pendingCommit.generation === job.generation
+            && rt.pendingCommit.baselineFingerprint === expectedFingerprint) {
+            rt.pendingCommit.baselineFingerprint = nextFingerprint
+          }
+          advanceCustomPanelSessionDraftBaseline(job.ownerId, job.agentId, expectedFingerprint, nextFingerprint)
           clearCustomPanelSessionDraft(job.ownerId, job.agentId, job.revision)
+
           if (outcome.saved) {
             broadcastAppDataSync("custom-panel-changed", job.ownerId)
           }
           if (sameActiveTarget) {
             this.persistError = ""
             this.externalConflictNotice = ""
-            rt.conflictActive = false
-            rt.conflictObservedLiveFingerprint = null
-            rt.savedFingerprint = outcome.fingerprint
+            rt.conflictExpectedLiveFingerprint = null
+            rt.savedFingerprint = nextFingerprint
             rt.hasSavedRecord = true
-            if (rt.revision === job.revision) {
+            if (rt.revision === job.revision && rt.sharedInputSeq === job.sharedInputSeq) {
               this.lastAnomalySourceSnapshot = clone(recordToPersist.lastAnomalySourceSnapshot)
               this.dirty = false
             }
@@ -822,14 +797,22 @@ export const useCustomPanelStore = defineStore("custom-panel", {
           if (sameActiveTarget) {
             this.persistError = err instanceof Error ? err.message : String(err)
           }
+        } finally {
+          const idx = rt.queuedJobs.indexOf(job)
+          if (idx !== -1) rt.queuedJobs.splice(idx, 1)
         }
       }
       rt.commitChain = rt.commitChain.then(run, run)
       return rt.commitChain
     },
-    stageValidatedDraftSync(options: { explicitOverwriteExpectedLive?: string | null; snapshotSyncOnly?: boolean } = {}): PendingCommitJob | null {
+    stageAndPlanCommit(options: { explicitOverwriteExpectedLive?: string | null; snapshotSyncOnly?: boolean } = {}): PendingCommitJob | null {
       const rt = runtimeFor(this)
       if (!this.ready || !this.ownerId || !this.agentId || this.storageReadError) return null
+      if (!rt.contextEpoch || !isCustomPanelContextEpochCurrent(this.ownerId, rt.contextEpoch)) {
+        clearSaveTimer(rt)
+        rt.pendingCommit = null
+        return null
+      }
       if (this.validationErrors.length > 0) {
         clearSaveTimer(rt)
         rt.pendingCommit = null
@@ -846,24 +829,21 @@ export const useCustomPanelStore = defineStore("custom-panel", {
           return null
         }
       }
-      const epoch = ensureCustomPanelInvalidationEpoch(this.ownerId)
-      const localEpoch = currentCustomPanelLocalInvalidationEpoch()
+
       const snapshotRecord = this.currentRecord
       if (!options.snapshotSyncOnly) {
-        const draftRecord: CustomAgentPanelRecord = {
-          ...snapshotRecord,
-          lastAnomalySourceSnapshot: null,
-        }
         writeCustomPanelSessionDraft(this.ownerId, this.agentId, {
-          record: draftRecord,
+          record: { ...snapshotRecord, lastAnomalySourceSnapshot: null },
           baselineFingerprint: rt.savedFingerprint,
           revision: rt.revision,
-          invalidationEpoch: epoch,
+          invalidationEpoch: rt.contextEpoch.storageEpoch,
         })
       }
 
+      // Single conflict-freeze gate: while conflicted, drafts stay updated in sessionStorage,
+      // and only an explicit overwrite confirmation may queue a formal commit.
       const isExplicitOverwrite = options.explicitOverwriteExpectedLive !== undefined && options.explicitOverwriteExpectedLive !== null
-      if (rt.conflictActive && !isExplicitOverwrite) {
+      if (isConflicted(rt) && !isExplicitOverwrite) {
         clearSaveTimer(rt)
         rt.pendingCommit = null
         return null
@@ -875,9 +855,9 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         record: snapshotRecord,
         baselineFingerprint: rt.savedFingerprint,
         ...(isExplicitOverwrite ? { explicitOverwriteExpectedLive: options.explicitOverwriteExpectedLive } : {}),
-        expectedEpoch: epoch,
-        expectedLocalEpoch: localEpoch,
+        contextEpoch: { ...rt.contextEpoch },
         revision: rt.revision,
+        sharedInputSeq: rt.sharedInputSeq,
         generation: rt.generation,
         catalog: rt.lastCatalog,
         sharedInput: rt.lastSharedInput ? clone(rt.lastSharedInput) : null,
@@ -891,26 +871,12 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const job = rt.pendingCommit
       rt.pendingCommit = null
       if (!job) return rt.commitChain
-      if (rt.conflictActive && (job.explicitOverwriteExpectedLive === undefined || job.explicitOverwriteExpectedLive === null)) {
-        return rt.commitChain
-      }
       return this.enqueueCommitJob(job)
     },
     schedulePersist(options: { immediate?: boolean; explicitOverwriteExpectedLive?: string | null; snapshotSyncOnly?: boolean } = {}) {
       const rt = runtimeFor(this)
       clearSaveTimer(rt)
-      if (!this.ready || !this.ownerId || !this.agentId || this.storageReadError) return
-      const isExplicitOverwrite = options.explicitOverwriteExpectedLive !== undefined && options.explicitOverwriteExpectedLive !== null
-      if (rt.conflictActive && !isExplicitOverwrite) {
-        if (!options.snapshotSyncOnly) {
-          this.stageValidatedDraftSync()
-        }
-        return
-      }
-      const job = this.stageValidatedDraftSync({
-        explicitOverwriteExpectedLive: options.explicitOverwriteExpectedLive,
-        snapshotSyncOnly: options.snapshotSyncOnly,
-      })
+      const job = this.stageAndPlanCommit(options)
       if (!job) return
       if (options.immediate) {
         void this.flushPendingSave()
@@ -921,26 +887,27 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         }, 260)
       }
     },
+    commitLocalMutation(options: { immediateAnalysis?: boolean } = {}) {
+      const rt = runtimeFor(this)
+      this.dirty = true
+      this.stageAndPlanCommit()
+      if (rt.lastCatalog && rt.lastSharedInput) {
+        void this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
+          luminescenceValid: rt.lastLuminescenceValid,
+          persist: true,
+          immediateAnalysis: options.immediateAnalysis,
+        })
+      }
+    },
     updateStatValue(key: string, value: number) {
       if (!Number.isFinite(value)) return
       if (Object.is(this.panel[key], value) && this.validationErrors.length === 0) return
       const rt = runtimeFor(this)
       rt.revision += 1
-      this.panel = {
-        ...this.panel,
-        [key]: value,
-      }
-      this.dirty = true
+      this.panel = { ...this.panel, [key]: value }
       this.equipmentChangedNotice = ""
       this.validationErrors = []
-      // Stage validated draft synchronously in the same input tick so an immediate reload cannot lose the edit.
-      this.stageValidatedDraftSync()
-      if (rt.lastCatalog && rt.lastSharedInput) {
-        void this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
-          luminescenceValid: rt.lastLuminescenceValid,
-          persist: true,
-        })
-      }
+      this.commitLocalMutation()
     },
     updateSets(payload: { fourPieceSetId?: string; twoPieceSetId?: string }) {
       const rt = runtimeFor(this)
@@ -951,45 +918,22 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       if (payload.twoPieceSetId !== undefined) {
         this.twoPieceSetId = String(payload.twoPieceSetId ?? "").trim()
       }
-      this.dirty = true
-      this.stageValidatedDraftSync()
-      if (rt.lastCatalog && rt.lastSharedInput) {
-        void this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
-          luminescenceValid: rt.lastLuminescenceValid,
-          persist: true,
-          immediateAnalysis: true,
-        })
-      }
+      this.commitLocalMutation({ immediateAnalysis: true })
     },
     updateFourPieceRuntimeInputs(patch: Record<string, any>) {
       const rt = runtimeFor(this)
       rt.revision += 1
-      this.fourPieceRuntimeInputs = {
-        ...this.fourPieceRuntimeInputs,
-        ...clone(patch),
-      }
-      this.dirty = true
-      this.stageValidatedDraftSync()
-      if (rt.lastCatalog && rt.lastSharedInput) {
-        void this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
-          luminescenceValid: rt.lastLuminescenceValid,
-          persist: true,
-          immediateAnalysis: true,
-        })
-      }
+      this.fourPieceRuntimeInputs = { ...this.fourPieceRuntimeInputs, ...clone(patch) }
+      this.commitLocalMutation({ immediateAnalysis: true })
     },
     updateMainStat(slot: "4" | "5" | "6", stat: string) {
       const nextValue = String(stat ?? "").trim()
       if (String(this.mainStats?.[slot] ?? "") === nextValue) return
       const rt = runtimeFor(this)
       rt.revision += 1
-      this.mainStats = {
-        ...this.mainStats,
-        [slot]: nextValue,
-      }
+      this.mainStats = { ...this.mainStats, [slot]: nextValue }
       this.dirty = true
       if (rt.lastCatalog && rt.lastSharedInput && rt.lastLuminescenceValid && this.validationErrors.length === 0) {
-        // Main stat changes only affect replacement analysis; baseline damage is unchanged!
         this.scheduleAnalysis(rt.lastCatalog, rt.lastSharedInput, {
           immediate: true,
           mainStatsOnly: true,
@@ -1011,7 +955,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       this.equipmentChangedNotice = ""
       this.validationErrors = []
       this.dirty = true
-      this.stageValidatedDraftSync()
+      this.stageAndPlanCommit()
       await this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
         luminescenceValid: rt.lastLuminescenceValid,
         persist: true,
@@ -1026,9 +970,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const counts = new Map<string, number>()
       const nextMainStats: Record<string, string> = { "4": "", "5": "", "6": "" }
       for (const disc of driveDiscs ?? []) {
-        if (disc?.setId) {
-          counts.set(disc.setId, (counts.get(disc.setId) ?? 0) + 1)
-        }
+        if (disc?.setId) counts.set(disc.setId, (counts.get(disc.setId) ?? 0) + 1)
         const slot = String(disc?.partition ?? "")
         if ((slot === "4" || slot === "5" || slot === "6") && disc?.mainStat?.stat) {
           nextMainStats[slot] = String(disc.mainStat.stat)
@@ -1045,7 +987,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       this.equipmentChangedNotice = ""
       this.validationErrors = []
       this.dirty = true
-      this.stageValidatedDraftSync()
+      this.stageAndPlanCommit()
       await this.recalculate(rt.lastCatalog, rt.lastSharedInput, {
         luminescenceValid: rt.lastLuminescenceValid,
         persist: true,
@@ -1057,15 +999,26 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       if (!this.ready || !rt.lastCatalog || !rt.lastSharedInput) return
       const activeOwner = String(ownerId || this.ownerId || "default").trim() || "default"
       if (activeOwner !== this.ownerId) return
+
+      let live: CustomAgentPanelRecord | null
+      try {
+        live = readCustomAgentRecord(this.ownerId, this.agentId)
+      } catch (err) {
+        this.storageReadError = err instanceof Error ? err.message : String(err)
+        return
+      }
+      const liveFingerprint = customAgentRecordFingerprint(live)
+      // Cross-tab sync broadcasts per owner; ignore updates belonging to other agents.
+      if (liveFingerprint === rt.savedFingerprint) {
+        return
+      }
+
       if (this.isEditing || this.dirty) {
         clearSaveTimer(rt)
         rt.pendingCommit = null
-        rt.conflictActive = true
-        try {
-          const live = readCustomAgentRecord(this.ownerId, this.agentId)
-          rt.conflictObservedLiveFingerprint = customAgentRecordFingerprint(live)
-        } catch {
-          rt.conflictObservedLiveFingerprint = null
+        // Freeze the first observed conflict version so later external writes still require re-confirmation.
+        if (rt.conflictExpectedLiveFingerprint === null) {
+          rt.conflictExpectedLiveFingerprint = liveFingerprint
         }
         this.externalConflictNotice = "其他标签页已更新当前角色的自定义面板，已暂缓覆盖本页草稿。"
         return
@@ -1079,8 +1032,7 @@ export const useCustomPanelStore = defineStore("custom-panel", {
       const rt = runtimeFor(this)
       if (action === "reload" && rt.lastCatalog && rt.lastSharedInput) {
         this.externalConflictNotice = ""
-        rt.conflictActive = false
-        rt.conflictObservedLiveFingerprint = null
+        rt.conflictExpectedLiveFingerprint = null
         clearCustomPanelSessionDraft(this.ownerId, this.agentId)
         clearSaveTimer(rt)
         rt.pendingCommit = null
@@ -1093,12 +1045,13 @@ export const useCustomPanelStore = defineStore("custom-panel", {
         return
       }
       if (action === "overwrite") {
-        let expectedLive = rt.conflictObservedLiveFingerprint
+        let expectedLive = rt.conflictExpectedLiveFingerprint
         if (expectedLive === null) {
           try {
             expectedLive = customAgentRecordFingerprint(readCustomAgentRecord(this.ownerId, this.agentId))
-          } catch {
-            expectedLive = ""
+          } catch (err) {
+            this.storageReadError = err instanceof Error ? err.message : String(err)
+            return
           }
         }
         rt.revision += 1

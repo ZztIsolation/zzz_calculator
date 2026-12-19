@@ -45,6 +45,14 @@ vi.mock("@runtime/build-storage", () => ({
 }))
 
 import {
+  ensureCustomPanelInvalidationEpoch,
+  readCustomAgentRecord,
+  readCustomPanelEffectiveEpoch,
+  readCustomPanelSessionDraft,
+  saveCustomAgentRecordLocked,
+  writeCustomPanelSessionDraft,
+} from "@runtime/custom-panel-storage"
+import {
   commitDriveDiscImportPlan,
   freezeDriveDiscInventoryImportPlan,
   recoverPendingDriveDiscImport,
@@ -350,5 +358,74 @@ describe("drive disc import runtime transaction", () => {
     const config = frozen.nextBuildSelection.byOwner[ownerId].byAgent["agent-a"]
     expect(config.manualDriveDiscIdsBySlot[1]).toBe("disc-canonical")
     expect(config.selectedLoadoutId).toBe("")
+  })
+
+  it("cleans up deleted owner's custom panel, session draft, and invalidation epoch during account-delete crash recovery", async () => {
+    localStorage.clear()
+    sessionStorage.clear()
+    const delOwner = "acc-del-recover"
+    memory.store = {
+      ...baseStore(),
+      currentOwnerId: delOwner,
+      owners: [{ id: ownerId, label: "Default" }, { id: delOwner, label: "Delete Me" }],
+      driveDiscs: [],
+      driveDiscLoadouts: [],
+    }
+    memory.buildSelection = { version: 2, currentOwnerId: delOwner, byOwner: { [ownerId]: { byAgent: {} }, [delOwner]: { byAgent: {} } } }
+    memory.legacySelection = clone(memory.buildSelection)
+
+    const epochBefore = ensureCustomPanelInvalidationEpoch(delOwner)
+    await saveCustomAgentRecordLocked(delOwner, "ellen_joe", {
+      panel: { hp: 10000, atk: 3700 },
+      fourPieceSetId: "",
+      twoPieceSetId: "",
+      mainStats: { "4": "", "5": "", "6": "" },
+      fourPieceRuntimeInputs: {},
+      lastAnomalySourceSnapshot: null,
+    })
+    writeCustomPanelSessionDraft(delOwner, "ellen_joe", {
+      record: {
+        panel: { hp: 10000, atk: 3800 },
+        fourPieceSetId: "",
+        twoPieceSetId: "",
+        mainStats: { "4": "", "5": "", "6": "" },
+        fourPieceRuntimeInputs: {},
+        lastAnomalySourceSnapshot: null,
+      },
+      baselineFingerprint: "",
+      revision: 1,
+      invalidationEpoch: epochBefore,
+    })
+
+    const nextStore = {
+      ...baseStore(),
+      currentOwnerId: ownerId,
+      owners: [{ id: ownerId, label: "Default" }],
+      driveDiscs: [],
+      driveDiscLoadouts: [],
+    }
+    const nextBuild = { version: 2, currentOwnerId: ownerId, byOwner: { [ownerId]: { byAgent: {} } } }
+    const plan = buildDriveDiscImportTransactionPlan({
+      kind: "account-delete",
+      ownerId: delOwner,
+      transactionId: "tx-del-recover",
+      store: clone(memory.store),
+      nextStore,
+      buildSelection: clone(memory.buildSelection),
+      legacySelection: clone(memory.legacySelection),
+      nextBuildSelection: nextBuild,
+      nextLegacySelection: clone(nextBuild),
+    })
+
+    // Simulate crash right after writing prepared store & selection documents, before commit finish
+    memory.store = clone(plan.preparedStore)
+    memory.buildSelection = clone(plan.nextBuildSelection)
+    memory.legacySelection = clone(plan.nextLegacySelection)
+
+    const recovered = await recoverPendingDriveDiscImport(delOwner)
+    expect(recovered).toBe("committed")
+    expect(readCustomAgentRecord(delOwner, "ellen_joe")).toBeNull()
+    expect(readCustomPanelSessionDraft(delOwner, "ellen_joe")).toBeNull()
+    expect(readCustomPanelEffectiveEpoch(delOwner)).not.toBe(epochBefore)
   })
 })

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createPinia, setActivePinia } from "pinia"
 import { readFileSync } from "node:fs"
 import path from "node:path"
@@ -295,7 +295,7 @@ describe("custom panel store & isolated storage", () => {
       mainStats: { "4": "", "5": "", "6": "" },
       fourPieceRuntimeInputs: {},
       lastAnomalySourceSnapshot: null,
-    }, { allowOverwriteConflict: true })
+    })
 
     // Tab 1 reloads: must keep draft in memory, surface conflict notice, and NOT overwrite 3900
     setActivePinia(createPinia())
@@ -364,7 +364,7 @@ describe("custom panel store & isolated storage", () => {
       mainStats: { "4": "", "5": "", "6": "" },
       fourPieceRuntimeInputs: {},
       lastAnomalySourceSnapshot: null,
-    }, { allowOverwriteConflict: true })
+    })
 
     // Reload triggers conflict
     setActivePinia(createPinia())
@@ -380,7 +380,8 @@ describe("custom panel store & isolated storage", () => {
     expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3777)
     expect(store2.externalConflictNotice).toContain("其他标签页")
 
-    // If a third external write (3888) occurs before explicit overwrite, overwrite re-detects conflict
+    // External tab writes 3888 AND notifies via reloadFromExternalChange:
+    // the first observed conflict baseline (3777) MUST remain frozen so a single overwrite click cannot silently clobber 3888!
     await saveCustomAgentRecordLocked("acc-1", "ellen_joe", {
       panel: { ...store1.baselinePanel, atk: 3888 },
       fourPieceSetId: "",
@@ -388,7 +389,8 @@ describe("custom panel store & isolated storage", () => {
       mainStats: { "4": "", "5": "", "6": "" },
       fourPieceRuntimeInputs: {},
       lastAnomalySourceSnapshot: null,
-    }, { allowOverwriteConflict: true })
+    })
+    await store2.reloadFromExternalChange("acc-1")
     await store2.resolveExternalConflict("overwrite")
     expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3888)
     expect(store2.externalConflictNotice).toContain("其他标签页")
@@ -549,5 +551,173 @@ function withMockWebLocks<T>(run: () => Promise<T>): Promise<T> {
     await store2.loadForContext("acc-er", "orphie_magusa", catalog, orphieInput)
     expect(store2.panel.energyRegen).toBeCloseTo(2.496, 6)
     expect(store2.result?.inCombat?.panel?.atk).toBeCloseTo(inCombatAtkFromDefault, 6)
+  })
+
+  it("ignores external notifications for other agents and prevents historical-fingerprint spoofing across reloads", async () => {
+    const store = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store.loadForContext("acc-1", "ellen_joe", catalog, input)
+    store.updateStatValue("atk", 3300)
+    await store.flushPendingSave()
+
+    // Editing ellen_joe while another tab updates zhu_yuan MUST NOT freeze ellen_joe
+    store.updateStatValue("atk", 3400)
+    await saveCustomAgentRecordLocked("acc-1", "zhu_yuan", {
+      panel: { hp: 10000, atk: 2999 },
+      fourPieceSetId: "",
+      twoPieceSetId: "",
+      mainStats: { "4": "", "5": "", "6": "" },
+      fourPieceRuntimeInputs: {},
+      lastAnomalySourceSnapshot: null,
+    })
+    await store.reloadFromExternalChange("acc-1")
+    expect(store.externalConflictNotice).toBe("")
+    await store.flushPendingSave()
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3400)
+
+    // Historical transition (slot 4 "" -> "critRate") must NOT survive reload to spoof an external revert & re-apply
+    store.updateMainStat("4", "critRate")
+    await store.flushPendingSave()
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.mainStats?.["4"]).toBe("critRate")
+
+    // External tab reverts slot 4 back to "" and this tab reloads
+    const rec = readCustomAgentRecord("acc-1", "ellen_joe")!
+    await saveCustomAgentRecordLocked("acc-1", "ellen_joe", { ...rec, mainStats: { ...rec.mainStats, "4": "" } })
+    await store.loadForContext("acc-1", "ellen_joe", catalog, input, { forceReload: true })
+    expect(store.mainStats["4"]).toBe("")
+
+    // External tab sets slot 4 back to "critRate" while this tab edits slot 5 "iceDmg"
+    await saveCustomAgentRecordLocked("acc-1", "ellen_joe", { ...rec, mainStats: { ...rec.mainStats, "4": "critRate" } })
+    store.updateMainStat("5", "iceDmg")
+    await store.flushPendingSave()
+    // Must detect conflict instead of silently wiping external slot 4 = "critRate"
+    expect(store.externalConflictNotice).toContain("其他标签页")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.mainStats?.["4"]).toBe("critRate")
+  })
+
+  it("prevents two-tab snapshot ping-pong, refreshes pending commit on shared buff change, and clears snapshot on calc error", async () => {
+    const baseInput = sampleSharedInput("ellen_joe")
+    const buffedInput = {
+      ...baseInput,
+      combatBuffs: {
+        ...baseInput.combatBuffs,
+        manualStats: [{ stat: "atkFlat", value: 500, mode: "flat" }],
+      },
+    }
+
+    // Tab A saves at baseInput (+0)
+    const tabA = useCustomPanelStore()
+    await tabA.loadForContext("acc-1", "ellen_joe", catalog, baseInput)
+    tabA.updateStatValue("atk", 3300)
+    await tabA.flushPendingSave()
+    const snapAt3300 = savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.panel?.atk ?? 0
+
+    // Tab B loads passively with +500 shared buff: passive load MUST NOT auto-write back and cause ping-pong
+    setActivePinia(createPinia())
+    const tabB = useCustomPanelStore()
+    await tabB.loadForContext("acc-1", "ellen_joe", catalog, buffedInput)
+    await tabB.flushPendingSave()
+    expect(savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.panel?.atk).toBeCloseTo(snapAt3300, 4)
+
+    // Edit ATK to 3456 and within debounce change shared buff +500: committed snapshot must reflect 3456 + 500
+    tabB.updateStatValue("atk", 3456)
+    await tabB.loadForContext("acc-1", "ellen_joe", catalog, buffedInput)
+    await tabB.flushPendingSave()
+    const expectedAtkWith500 = tabB.result?.inCombat?.panel?.atk ?? 0
+    expect(savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.panel?.atk).toBeCloseTo(expectedAtkWith500, 4)
+
+    // Broken shared input (calc error) must NOT carry forward stale anomaly snapshot on save
+    const brokenInput = {
+      ...baseInput,
+      damage: {
+        ...baseInput.damage,
+        events: [{
+          id: "bad-ref",
+          kind: "direct",
+          damageElement: "ice",
+          skillRef: { agentSkillId: "nonexistent_agent", categoryId: "basic", moveId: "missing", rowId: "damage" },
+          count: 1,
+          stunned: true,
+          critMode: "expected",
+        }],
+      },
+    }
+    await tabB.loadForContext("acc-1", "ellen_joe", catalog, brokenInput)
+    tabB.updateStatValue("atk", 3488)
+    await tabB.flushPendingSave()
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3488)
+    expect(savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")).toBeNull()
+  })
+
+  it("isolates per-owner invalidation, blocks stale post-clear edits, surfaces quota errors, and advances draft baseline after commit", async () => {
+    const input = sampleSharedInput("ellen_joe")
+
+    // Case 1: deleting Owner B must NOT kill Owner A's pending save or draft
+    const storeA = useCustomPanelStore()
+    await storeA.loadForContext("acc-A", "ellen_joe", catalog, input)
+    storeA.updateStatValue("atk", 3456)
+    await clearCustomPanelsForOwnerSafe("acc-B")
+    await storeA.flushPendingSave()
+    expect(readCustomAgentRecord("acc-A", "ellen_joe")?.panel?.atk).toBe(3456)
+
+    // Case 2: after clearAllBrowserData, editing another stat in stale mounted memory must NOT resurrect old panel
+    await clearAllBrowserData()
+    storeA.updateStatValue("critRate", 88.8)
+    await storeA.flushPendingSave()
+    expect(readCustomAgentRecord("acc-A", "ellen_joe")).toBeNull()
+    expect(readCustomPanelSessionDraft("acc-A", "ellen_joe")).toBeNull()
+
+    // Case 3: first save hitting localStorage quota error must preserve sessionStorage draft and surface persistError
+    setActivePinia(createPinia())
+    const storeQuota = useCustomPanelStore()
+    const origSetItem = Storage.prototype.setItem
+    const quotaSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (this === localStorage) {
+        throw new DOMException("QuotaExceededError", "QuotaExceededError")
+      }
+      return origSetItem.call(this, key, value)
+    })
+    try {
+      await storeQuota.loadForContext("acc-q", "ellen_joe", catalog, input)
+      storeQuota.updateStatValue("atk", 3611)
+      await storeQuota.flushPendingSave()
+      expect(storeQuota.persistError).toMatch(/QuotaExceededError/)
+      expect(readCustomPanelSessionDraft("acc-q", "ellen_joe")?.record?.panel?.atk).toBe(3611)
+    } finally {
+      quotaSpy.mockRestore()
+    }
+
+    // Case 4: first commit (3555) finishes while newer draft (3666) is staged -> reload recovers 3666 without false conflict
+    await withMockWebLocks(async () => {
+      setActivePinia(createPinia())
+      const storeSeq = useCustomPanelStore()
+      await storeSeq.loadForContext("acc-seq", "ellen_joe", catalog, input)
+
+      let releaseLock!: () => void
+      const lockEntered = new Promise<void>(resolve => {
+        void withDriveDiscImportOwnerLock("acc-seq", async () => {
+          resolve()
+          await new Promise<void>(done => { releaseLock = done })
+        }, { purpose: "test-baseline-advance" })
+      })
+      await lockEntered
+
+      storeSeq.updateStatValue("atk", 3555)
+      const firstCommit = storeSeq.flushPendingSave()
+      // Edit 3666 stages draft while 3555 is still waiting for lock
+      storeSeq.updateStatValue("atk", 3666)
+      releaseLock()
+      await firstCommit
+      // Simulate immediate reload right after 3555 committed while 3666 is still only in sessionStorage draft
+      storeSeq.cancelPendingWork()
+
+      setActivePinia(createPinia())
+      const reloaded = useCustomPanelStore()
+      await reloaded.loadForContext("acc-seq", "ellen_joe", catalog, input)
+      await reloaded.flushPendingSave()
+      expect(reloaded.externalConflictNotice).toBe("")
+      expect(reloaded.panel.atk).toBe(3666)
+      expect(readCustomAgentRecord("acc-seq", "ellen_joe")?.panel?.atk).toBe(3666)
+    })
   })
 })

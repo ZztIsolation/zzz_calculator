@@ -11,7 +11,14 @@ type CustomPanelInvalidationEpochDoc = {
   byOwner: Record<string, string>
 }
 
-let localInvalidationEpoch = 0
+export interface CustomPanelContextEpoch {
+  globalLocal: number
+  ownerLocal: number
+  storageEpoch: string
+}
+
+let localGlobalEpoch = 0
+const localOwnerEpochs = new Map<string, number>()
 let epochSequence = 0
 
 function newEpochToken(): string {
@@ -20,6 +27,10 @@ function newEpochToken(): string {
   return typeof uuid === "string" && uuid
     ? `${uuid}-${epochSequence}`
     : `ep-${Date.now()}-${epochSequence}-${Math.random().toString(16).slice(2)}`
+}
+
+function normalizedOwnerId(ownerId: string): string {
+  return String(ownerId || "default").trim() || "default"
 }
 
 function readInvalidationEpochDoc(): CustomPanelInvalidationEpochDoc | null {
@@ -43,50 +54,77 @@ function readInvalidationEpochDoc(): CustomPanelInvalidationEpochDoc | null {
   }
 }
 
-function writeInvalidationEpochDoc(doc: CustomPanelInvalidationEpochDoc): void {
+function writeInvalidationEpochDocStrict(doc: CustomPanelInvalidationEpochDoc): void {
   if (typeof localStorage === "undefined") return
+  localStorage.setItem(CUSTOM_PANEL_INVALIDATION_EPOCH_KEY, JSON.stringify(doc))
+}
+
+function writeInvalidationEpochDocBestEffort(doc: CustomPanelInvalidationEpochDoc): void {
   try {
-    localStorage.setItem(CUSTOM_PANEL_INVALIDATION_EPOCH_KEY, JSON.stringify(doc))
+    writeInvalidationEpochDocStrict(doc)
   } catch {
+    // Invalidation callers must not fail destructive cleanup on storage quota errors.
   }
 }
 
-export function currentCustomPanelLocalInvalidationEpoch(): number {
-  return localInvalidationEpoch
-}
-
 export function readCustomPanelEffectiveEpoch(ownerId: string): string {
-  const owner = String(ownerId || "default").trim() || "default"
+  const owner = normalizedOwnerId(ownerId)
   const doc = readInvalidationEpochDoc()
   if (!doc) return ""
   return `${doc.global}|${doc.byOwner[owner] ?? ""}`
 }
 
+export function captureCustomPanelContextEpoch(ownerId: string, options: { ensureStorageEpoch?: boolean } = {}): CustomPanelContextEpoch {
+  const owner = normalizedOwnerId(ownerId)
+  let storageEpoch = readCustomPanelEffectiveEpoch(owner)
+  if (!storageEpoch && options.ensureStorageEpoch) {
+    const doc: CustomPanelInvalidationEpochDoc = { global: newEpochToken(), byOwner: {} }
+    writeInvalidationEpochDocStrict(doc)
+    storageEpoch = `${doc.global}|`
+  }
+  return {
+    globalLocal: localGlobalEpoch,
+    ownerLocal: localOwnerEpochs.get(owner) ?? 0,
+    storageEpoch,
+  }
+}
+
+export function isCustomPanelContextEpochCurrent(ownerId: string, bound: CustomPanelContextEpoch | null | undefined): boolean {
+  if (!bound) return true
+  const owner = normalizedOwnerId(ownerId)
+  if (bound.globalLocal !== localGlobalEpoch) return false
+  if (bound.ownerLocal !== (localOwnerEpochs.get(owner) ?? 0)) return false
+  if (bound.storageEpoch && readCustomPanelEffectiveEpoch(owner) !== bound.storageEpoch) return false
+  return true
+}
+
 export function ensureCustomPanelInvalidationEpoch(ownerId: string): string {
-  const owner = String(ownerId || "default").trim() || "default"
+  const owner = normalizedOwnerId(ownerId)
   let doc = readInvalidationEpochDoc()
   if (!doc) {
     doc = { global: newEpochToken(), byOwner: {} }
-    writeInvalidationEpochDoc(doc)
+    writeInvalidationEpochDocStrict(doc)
   }
   return `${doc.global}|${doc.byOwner[owner] ?? ""}`
 }
 
 export function bumpCustomPanelInvalidationEpoch(): void {
-  localInvalidationEpoch += 1
-  writeInvalidationEpochDoc({ global: newEpochToken(), byOwner: {} })
+  localGlobalEpoch += 1
+  localOwnerEpochs.clear()
+  writeInvalidationEpochDocBestEffort({ global: newEpochToken(), byOwner: {} })
 }
 
 export function notifyCustomPanelBrowserDataCleared(): void {
-  localInvalidationEpoch += 1
+  localGlobalEpoch += 1
+  localOwnerEpochs.clear()
 }
 
 export function bumpCustomPanelOwnerInvalidationEpoch(ownerId: string): void {
   const owner = String(ownerId || "").trim()
-  localInvalidationEpoch += 1
   if (!owner) return
+  localOwnerEpochs.set(owner, (localOwnerEpochs.get(owner) ?? 0) + 1)
   const doc = readInvalidationEpochDoc() ?? { global: newEpochToken(), byOwner: {} }
-  writeInvalidationEpochDoc({
+  writeInvalidationEpochDocBestEffort({
     global: doc.global,
     byOwner: {
       ...doc.byOwner,
@@ -210,7 +248,7 @@ export function hasCustomPanelsStorageReadError(): boolean {
 }
 
 export function readCustomAgentRecord(ownerId: string, agentId: string): CustomAgentPanelRecord | null {
-  const owner = String(ownerId || "default").trim() || "default"
+  const owner = normalizedOwnerId(ownerId)
   const agent = String(agentId || "").trim()
   if (!agent) return null
   const doc = readCustomPanelsDocument()
@@ -230,53 +268,44 @@ export async function saveCustomAgentRecordLocked(
   record: CustomAgentPanelRecord,
   options: {
     expectedFingerprint?: string
-    allowOverwriteConflict?: boolean
-    expectedEpoch?: string
-    expectedLocalEpoch?: number
+    expectedContextEpoch?: CustomPanelContextEpoch | null
     verifyOwnerExists?: () => Promise<boolean> | boolean
   } = {},
-): Promise<{ saved: boolean; conflict: boolean; invalidated?: boolean; fingerprint: string }> {
-  const owner = String(ownerId || "default").trim() || "default"
+): Promise<{ status: "saved" | "unchanged" | "conflict" | "invalidated"; saved: boolean; conflict: boolean; invalidated: boolean; fingerprint: string }> {
+  const owner = normalizedOwnerId(ownerId)
   const agent = String(agentId || "").trim()
   if (!agent) {
-    return { saved: false, conflict: false, fingerprint: "" }
+    return { status: "unchanged", saved: false, conflict: false, invalidated: false, fingerprint: "" }
   }
   if (hasCustomPanelsStorageReadError()) {
     throw new Error("自定义面板本地数据损坏，已阻止写入以保护原始内容。")
   }
 
   return withDriveDiscImportOwnerLock(owner, async () => {
-    if (options.expectedLocalEpoch !== undefined && options.expectedLocalEpoch !== localInvalidationEpoch) {
-      return { saved: false, conflict: false, invalidated: true, fingerprint: "" }
-    }
-    if (options.expectedEpoch !== undefined && readCustomPanelEffectiveEpoch(owner) !== options.expectedEpoch) {
-      return { saved: false, conflict: false, invalidated: true, fingerprint: "" }
+    if (options.expectedContextEpoch && !isCustomPanelContextEpochCurrent(owner, options.expectedContextEpoch)) {
+      return { status: "invalidated", saved: false, conflict: false, invalidated: true, fingerprint: "" }
     }
     if (options.verifyOwnerExists) {
       const stillValid = await options.verifyOwnerExists()
       if (!stillValid) {
-        return { saved: false, conflict: false, invalidated: true, fingerprint: "" }
+        return { status: "invalidated", saved: false, conflict: false, invalidated: true, fingerprint: "" }
       }
     }
 
     const doc = readCustomPanelsDocument()
     const existing = normalizeCustomAgentRecord(doc.byOwner?.[owner]?.byAgent?.[agent] ?? null)
     const liveFingerprint = customAgentRecordFingerprint(existing)
-    if (
-      options.expectedFingerprint !== undefined
-      && !options.allowOverwriteConflict
-      && liveFingerprint !== options.expectedFingerprint
-    ) {
-      return { saved: false, conflict: true, fingerprint: liveFingerprint }
+    if (options.expectedFingerprint !== undefined && liveFingerprint !== options.expectedFingerprint) {
+      return { status: "conflict", saved: false, conflict: true, invalidated: false, fingerprint: liveFingerprint }
     }
 
     const normalized = normalizeCustomAgentRecord(record)
     if (!normalized) {
-      return { saved: false, conflict: false, fingerprint: liveFingerprint }
+      return { status: "unchanged", saved: false, conflict: false, invalidated: false, fingerprint: liveFingerprint }
     }
     const nextFingerprint = customAgentRecordFingerprint(normalized)
     if (nextFingerprint === liveFingerprint) {
-      return { saved: false, conflict: false, fingerprint: liveFingerprint }
+      return { status: "unchanged", saved: false, conflict: false, invalidated: false, fingerprint: liveFingerprint }
     }
 
     const nextDoc: CustomPanelsDocument = {
@@ -295,7 +324,7 @@ export async function saveCustomAgentRecordLocked(
       },
     }
     localStorage.setItem(CUSTOM_PANELS_STORAGE_KEY, JSON.stringify(nextDoc))
-    return { saved: true, conflict: false, fingerprint: nextFingerprint }
+    return { status: "saved", saved: true, conflict: false, invalidated: false, fingerprint: nextFingerprint }
   }, { purpose: "保存自定义面板" })
 }
 
@@ -326,7 +355,7 @@ function writeCustomPanelSessionDraftMap(map: Record<string, Record<string, Cust
 }
 
 export function readCustomPanelSessionDraft(ownerId: string, agentId: string): CustomPanelSessionDraft | null {
-  const owner = String(ownerId || "default").trim() || "default"
+  const owner = normalizedOwnerId(ownerId)
   const agent = String(agentId || "").trim()
   if (!agent) return null
   const map = readCustomPanelSessionDraftMap()
@@ -351,7 +380,7 @@ export function writeCustomPanelSessionDraft(
   agentId: string,
   draft: { record: CustomAgentPanelRecord; baselineFingerprint: string; revision: number; invalidationEpoch?: string },
 ): void {
-  const owner = String(ownerId || "default").trim() || "default"
+  const owner = normalizedOwnerId(ownerId)
   const agent = String(agentId || "").trim()
   if (!agent) return
   const normalized = normalizeCustomAgentRecord(draft.record)
@@ -366,14 +395,39 @@ export function writeCustomPanelSessionDraft(
     record: normalized,
     baselineFingerprint: String(draft.baselineFingerprint ?? ""),
     revision: Number.isFinite(draft.revision) ? draft.revision : 0,
-    ...(typeof draft.invalidationEpoch === "string" ? { invalidationEpoch: draft.invalidationEpoch } : {}),
+    ...(typeof draft.invalidationEpoch === "string" && draft.invalidationEpoch
+      ? { invalidationEpoch: draft.invalidationEpoch }
+      : {}),
     savedAt: new Date().toISOString(),
   }
   writeCustomPanelSessionDraftMap({ ...map, [owner]: ownerMap })
 }
 
+export function advanceCustomPanelSessionDraftBaseline(
+  ownerId: string,
+  agentId: string,
+  fromBaseline: string,
+  toBaseline: string,
+): void {
+  if (fromBaseline === toBaseline) return
+  const owner = normalizedOwnerId(ownerId)
+  const agent = String(agentId || "").trim()
+  if (!agent) return
+  const map = readCustomPanelSessionDraftMap()
+  const existing = map?.[owner]?.[agent]
+  if (!existing || existing.baselineFingerprint !== fromBaseline) return
+  const nextOwner = {
+    ...map[owner],
+    [agent]: {
+      ...existing,
+      baselineFingerprint: toBaseline,
+    },
+  }
+  writeCustomPanelSessionDraftMap({ ...map, [owner]: nextOwner })
+}
+
 export function clearCustomPanelSessionDraft(ownerId: string, agentId: string, expectedRevision?: number): void {
-  const owner = String(ownerId || "default").trim() || "default"
+  const owner = normalizedOwnerId(ownerId)
   const agent = String(agentId || "").trim()
   if (!agent) return
   const map = readCustomPanelSessionDraftMap()
@@ -425,28 +479,42 @@ export function clearAllCustomPanelSessionDrafts(): void {
   }
 }
 
+/**
+ * Idempotent cleanup for a deleted owner, safe to invoke while already holding the global store lock
+ * (normal commit, crash-recovery commit, or deleteAccount).
+ */
+export function cleanupDeletedOwnerCustomPanelsUnlocked(ownerId: string): boolean {
+  const owner = String(ownerId || "").trim()
+  if (!owner) return false
+  clearCustomPanelSessionDraftsForOwner(owner)
+  bumpCustomPanelOwnerInvalidationEpoch(owner)
+  if (typeof localStorage === "undefined" || hasCustomPanelsStorageReadError()) return false
+  try {
+    const doc = readCustomPanelsDocument()
+    if (!hasOwn(doc.byOwner, owner)) return false
+    const nextByOwner = { ...doc.byOwner }
+    delete nextByOwner[owner]
+    localStorage.setItem(CUSTOM_PANELS_STORAGE_KEY, JSON.stringify({
+      version: CUSTOM_PANELS_STORAGE_VERSION,
+      byOwner: nextByOwner,
+    }))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function clearCustomPanelsForOwnerSafe(ownerId: string): Promise<boolean> {
   const owner = String(ownerId || "").trim()
+  if (!owner) return false
   clearCustomPanelSessionDraftsForOwner(owner)
-  if (owner) bumpCustomPanelOwnerInvalidationEpoch(owner)
-  if (!owner || typeof localStorage === "undefined") return false
-  if (hasCustomPanelsStorageReadError()) return false
+  bumpCustomPanelOwnerInvalidationEpoch(owner)
+  if (typeof localStorage === "undefined" || hasCustomPanelsStorageReadError()) return false
   try {
-    return await withDriveDiscImportOwnerLock(owner, () => {
-      bumpCustomPanelOwnerInvalidationEpoch(owner)
-      const doc = readCustomPanelsDocument()
-      if (!hasOwn(doc.byOwner, owner)) return false
-      const nextByOwner = { ...doc.byOwner }
-      delete nextByOwner[owner]
-      const nextDoc: CustomPanelsDocument = {
-        version: CUSTOM_PANELS_STORAGE_VERSION,
-        byOwner: nextByOwner,
-      }
-      localStorage.setItem(CUSTOM_PANELS_STORAGE_KEY, JSON.stringify(nextDoc))
-      return true
-    }, { purpose: "清理已删除账号的自定义面板" })
+    return await withDriveDiscImportOwnerLock(owner, () => cleanupDeletedOwnerCustomPanelsUnlocked(owner), {
+      purpose: "清理已删除账号的自定义面板",
+    })
   } catch {
-    // Cleanup failure must never turn a committed account deletion into an error.
     return false
   }
 }

@@ -12,7 +12,7 @@ import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
 import { reloadWorkbenchModeFromStorage } from "@runtime/workbench-mode"
-import { clearAllCustomPanelSessionDrafts } from "@runtime/custom-panel-storage"
+import { clearAllCustomPanelSessionDrafts, clearCustomPanelSessionDraft } from "@runtime/custom-panel-storage"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import TopbarAccountMenu from "@/components/TopbarAccountMenu.vue"
 
@@ -147,6 +147,7 @@ async function syncBuildAndCatalogAfterExternalChange(options: {
 }
 
 let pendingExternalSyncEvent: AppDataSyncEvent | null = null
+let pendingMajorExternalReload = false
 
 async function checkExternalSync(event?: AppDataSyncEvent) {
   if (props.startupError) return
@@ -196,6 +197,7 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
 
     const hasConflict = Boolean(sharedExternalSyncConflict.value)
     if (majorExternalChange) {
+      pendingMajorExternalReload = true
       clearAllCustomPanelSessionDrafts()
     }
     if (!hasOpenModal && !hasConflict && !hasCustomDraft) {
@@ -251,8 +253,13 @@ async function reloadLatestData() {
       const { useBuildStore } = await import("@/stores/build")
       useBuildStore().clearExternalSyncConflict?.()
     }
-    clearAllCustomPanelSessionDrafts()
     const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
+    if (pendingMajorExternalReload) {
+      clearAllCustomPanelSessionDrafts()
+      pendingMajorExternalReload = false
+    } else if (mountedCustomPanel?.ownerId && mountedCustomPanel?.agentId) {
+      clearCustomPanelSessionDraft(mountedCustomPanel.ownerId, mountedCustomPanel.agentId)
+    }
     mountedCustomPanel?.resetMemoryState?.()
     externalSyncNotice.value = ""
     await refreshAccountStoreSilently()

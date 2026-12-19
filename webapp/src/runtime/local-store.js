@@ -27,7 +27,7 @@ import {
     freezeDriveDiscInventoryImportPlan,
 } from "@runtime/drive-disc-import-transaction"
 import {
-    bumpCustomPanelOwnerInvalidationEpoch,
+    cleanupDeletedOwnerCustomPanelsUnlocked,
     CUSTOM_PANEL_INVALIDATION_EPOCH_KEY,
     notifyCustomPanelBrowserDataCleared,
 } from "@runtime/custom-panel-storage"
@@ -579,9 +579,11 @@ export async function checkPersistedOwnerExistsUnlocked(ownerId, options = {}) {
     if (!persisted || typeof persisted !== "object") {
         return true
     }
-    const normalized = normalizeInventoryStore(persisted)
-    return Array.isArray(normalized.owners)
-        && normalized.owners.some(item => String(item?.id ?? "") === owner)
+    const rawOwners = Array.isArray(persisted.owners)
+        ? persisted.owners.map(item => String(item?.id ?? "").trim()).filter(Boolean)
+        : []
+    const effectiveOwners = rawOwners.length ? rawOwners : ["default"]
+    return effectiveOwners.includes(owner)
 }
 
 // Clearing browser data is destructive and must participate in the same global
@@ -764,7 +766,7 @@ export async function deleteAccount(id, options = {}) {
     return mutateUserDriveDiscStore(id, async (store, options) => {
         const result = deleteInventoryAccount(store, id)
         const saved = await saveUserDriveDiscStoreUnlocked(result.nextStore, options)
-        bumpCustomPanelOwnerInvalidationEpoch(id)
+        cleanupDeletedOwnerCustomPanelsUnlocked(id)
         return summarizeAccounts(saved)
     }, options)
 }
