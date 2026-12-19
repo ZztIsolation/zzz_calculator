@@ -615,6 +615,7 @@
       },
       "rarity": "S",
       "specialty": "support",
+      "relatedAgentId": "qianxia",
       "attribute": "physical",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_1826.png",
@@ -734,6 +735,7 @@
       },
       "rarity": "S",
       "specialty": "support",
+      "relatedAgentId": "lucia_elowen",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_1611.png",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/10/07/82500917/f3cafa53411fdf24d6b3ba7b8e284803_537961995919647485.png"
@@ -837,6 +839,7 @@
       },
       "rarity": "S",
       "specialty": "support",
+      "relatedAgentId": "youye",
       "attribute": "physical",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_1463.png",
@@ -948,6 +951,7 @@
       },
       "rarity": "S",
       "specialty": "support",
+      "relatedAgentId": "yaojiayin",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_1107.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45"

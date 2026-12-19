@@ -1,0 +1,527 @@
+{
+  "agentId": "yaojiayin",
+  "gameId": "1311",
+  "officialEntryPageId": "1109",
+  "officialEntryVersion": "1793184239",
+  "officialEntrySha256": "d097a1293650e8da98fd96f9d7d8257692b442a463e426174c396d4389d900b6",
+  "weaponOfficialEntryPageId": "1107",
+  "weaponOfficialEntryVersion": "1795607231",
+  "weaponOfficialEntrySha256": "5f5478d13e6cceebbbd36a5b9010ecb97f37b0c0bac28ec3d30db018ec166799",
+  "weaponNanokaSha256": "38f5c2f84a58e00f3c899b184a7039dbd49f8d0e504e54ac97830985669cc8cb",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "f5764cb13d57ecaaaa66f0a129ca7686c5b8acd4664b4566a353f4155e919c90",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8609,
+    "atkBase": 640,
+    "defBase": 600,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 83,
+    "anomalyProficiency": 92,
+    "anomalyMastery": 93,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 715,
+    "energyRegen": 156
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "andanteAtkRatioPct": 22
+    },
+    {
+      "level": 2,
+      "andanteAtkRatioPct": 24
+    },
+    {
+      "level": 3,
+      "andanteAtkRatioPct": 26
+    },
+    {
+      "level": 4,
+      "andanteAtkRatioPct": 28
+    },
+    {
+      "level": 5,
+      "andanteAtkRatioPct": 30
+    },
+    {
+      "level": 6,
+      "andanteAtkRatioPct": 32
+    },
+    {
+      "level": 7,
+      "andanteAtkRatioPct": 35
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_interlude",
+      "rowId": "daze_1",
+      "sourceRow": "一段失衡倍率",
+      "level": 2,
+      "hoYoWiki": 50.5,
+      "nanokaClient": 50.6,
+      "note": "实质差异（百科 50.5% = 50.5% vs Nanoka 50.6%）"
+    },
+    {
+      "moveId": "basic_interlude",
+      "rowId": "daze_2",
+      "sourceRow": "二段失衡倍率",
+      "level": 2,
+      "hoYoWiki": 50.5,
+      "nanokaClient": 50.6,
+      "note": "实质差异（百科 50.5% = 50.5% vs Nanoka 50.6%）"
+    },
+    {
+      "moveId": "basic_interlude",
+      "rowId": "daze_3",
+      "sourceRow": "三段失衡倍率",
+      "level": 2,
+      "hoYoWiki": 101,
+      "nanokaClient": 101.2,
+      "wikiRaw": "50.5%*2",
+      "note": "实质差异（百科 50.5%*2 = 101% vs Nanoka 101.2%）"
+    },
+    {
+      "moveId": "basic_interlude",
+      "rowId": "daze_4",
+      "sourceRow": "四段失衡倍率",
+      "level": 2,
+      "hoYoWiki": 50.5,
+      "nanokaClient": 50.6,
+      "note": "实质差异（百科 50.5% = 50.5% vs Nanoka 50.6%）"
+    },
+    {
+      "moveId": "basic_interlude",
+      "rowId": "daze_5",
+      "sourceRow": "五段失衡倍率",
+      "level": 2,
+      "hoYoWiki": 101,
+      "nanokaClient": 101.2,
+      "wikiRaw": "50.5%*2",
+      "note": "实质差异（百科 50.5%*2 = 101% vs Nanoka 101.2%）"
+    },
+    {
+      "moveId": "basic_chorus",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 2,
+      "hoYoWiki": null,
+      "nanokaClient": 202.4,
+      "note": "官方百科缺少该等级数值"
+    },
+    {
+      "moveId": "basic_finale",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 2,
+      "hoYoWiki": 50.5,
+      "nanokaClient": 50.6,
+      "note": "实质差异（百科 50.5% = 50.5% vs Nanoka 50.6%）"
+    },
+    {
+      "moveId": "dodge_counter_umbrella_waltz",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 2,
+      "hoYoWiki": 101.1,
+      "nanokaClient": 101.2,
+      "note": "实质差异（百科 101.1% = 101.1% vs Nanoka 101.2%）"
+    },
+    {
+      "moveId": "assist_quick_fireworks",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 2,
+      "hoYoWiki": 50.5,
+      "nanokaClient": 50.6,
+      "note": "实质差异（百科 50.5% = 50.5% vs Nanoka 50.6%）"
+    },
+    {
+      "moveId": "special_wind_chime_old_vow",
+      "rowId": "daze_min",
+      "sourceRow": "最小失衡倍率",
+      "level": 2,
+      "hoYoWiki": 50.5,
+      "nanokaClient": 50.6,
+      "note": "实质差异（百科 50.5% = 50.5% vs Nanoka 50.6%）"
+    },
+    {
+      "moveId": "special_wind_chime_old_vow",
+      "rowId": "daze_max",
+      "sourceRow": "最大失衡倍率",
+      "level": 2,
+      "hoYoWiki": 202,
+      "nanokaClient": 202.4,
+      "wikiRaw": "50.5%*4",
+      "note": "实质差异（百科 50.5%*4 = 202% vs Nanoka 202.4%）"
+    },
+    {
+      "moveId": "special_chord_tremolo",
+      "rowId": "damage",
+      "sourceRow": "追加震音伤害倍率",
+      "level": 2,
+      "hoYoWiki": 50.1,
+      "nanokaClient": 50.2,
+      "note": "实质差异（百科 50.1% = 50.1% vs Nanoka 50.2%）"
+    },
+    {
+      "moveId": "special_chord_tone_cluster",
+      "rowId": "damage",
+      "sourceRow": "追加音簇伤害倍率",
+      "level": 11,
+      "hoYoWiki": 138.9,
+      "nanokaClient": 138,
+      "wikiRaw": "46.3%*3",
+      "note": "实质差异（百科 46.3%*3 = 138.9% vs Nanoka 138%）"
+    },
+    {
+      "moveId": "ultimate_fantasy_sonata",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 8,
+      "hoYoWiki": 3207.1,
+      "nanokaClient": 3207.2,
+      "note": "实质差异（百科 3207.1% = 3207.1% vs Nanoka 3207.2%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [],
+  "skills": {
+    "basic_capriccio": {
+      "name": "普通攻击：《随想曲》",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [43.8, 47.8, 51.8, 55.8, 59.8, 63.8, 67.8, 71.8, 75.8, 79.8, 83.8, 87.8, 91.8, 95.8, 99.8, 103.8]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [59.1, 64.5, 69.9, 75.3, 80.7, 86.1, 91.5, 96.9, 102.3, 107.7, 113.1, 118.5, 123.9, 129.3, 134.7, 140.1]
+        },
+        "hit_3_min": {
+          "label": "三段最小伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [120.9, 131.9, 142.9, 153.9, 164.9, 175.9, 186.9, 197.9, 208.9, 219.9, 230.9, 241.9, 252.9, 263.9, 274.9, 285.9]
+        },
+        "hit_3_max": {
+          "label": "三段最大伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [270.7, 295.4, 320.1, 344.8, 369.5, 394.2, 418.9, 443.6, 468.3, 493, 517.7, 542.4, 567.1, 591.8, 616.5, 641.2]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [41.3, 43.2, 45.1, 47, 48.9, 50.8, 52.7, 54.6, 56.5, 58.4, 60.3, 62.2, 64.1, 66, 67.9, 69.8]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [56.4, 59, 61.6, 64.2, 66.8, 69.4, 72, 74.6, 77.2, 79.8, 82.4, 85, 87.6, 90.2, 92.8, 95.4]
+        },
+        "daze_3_min": {
+          "label": "三段最小失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [114.8, 120.1, 125.4, 130.7, 136, 141.3, 146.6, 151.9, 157.2, 162.5, 167.8, 173.1, 178.4, 183.7, 189, 194.3]
+        },
+        "daze_3_max": {
+          "label": "三段最大失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [219.4, 229.4, 239.4, 249.4, 259.4, 269.4, 279.4, 289.4, 299.4, 309.4, 319.4, 329.4, 339.4, 349.4, 359.4, 369.4]
+        }
+      }
+    },
+    "basic_interlude": {
+      "name": "普通攻击：间奏",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130]
+        },
+        "hit_3": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260]
+        },
+        "hit_4": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130]
+        },
+        "hit_5": {
+          "label": "五段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [48.4, 50.6, 52.8, 55, 57.2, 59.4, 61.6, 63.8, 66, 68.2, 70.4, 72.6, 74.8, 77, 79.2, 81.4]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [48.4, 50.6, 52.8, 55, 57.2, 59.4, 61.6, 63.8, 66, 68.2, 70.4, 72.6, 74.8, 77, 79.2, 81.4]
+        },
+        "daze_3": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [96.8, 101.2, 105.6, 110, 114.4, 118.8, 123.2, 127.6, 132, 136.4, 140.8, 145.2, 149.6, 154, 158.4, 162.8]
+        },
+        "daze_4": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [48.4, 50.6, 52.8, 55, 57.2, 59.4, 61.6, 63.8, 66, 68.2, 70.4, 72.6, 74.8, 77, 79.2, 81.4]
+        },
+        "daze_5": {
+          "label": "五段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [96.8, 101.2, 105.6, 110, 114.4, 118.8, 123.2, 127.6, 132, 136.4, 140.8, 145.2, 149.6, 154, 158.4, 162.8]
+        }
+      }
+    },
+    "basic_chorus": {
+      "name": "普通攻击：副歌",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [193.6, 202.4, 211.2, 220, 228.8, 237.6, 246.4, 255.2, 264, 272.8, 281.6, 290.4, 299.2, 308, 316.8, 325.6]
+        }
+      }
+    },
+    "basic_finale": {
+      "name": "普通攻击：终曲",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [48.4, 50.6, 52.8, 55, 57.2, 59.4, 61.6, 63.8, 66, 68.2, 70.4, 72.6, 74.8, 77, 79.2, 81.4]
+        }
+      }
+    },
+    "dodge_lunar_sonata": {
+      "name": "冲刺攻击：《蚀月奏》",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [80.7, 88.1, 95.5, 102.9, 110.3, 117.7, 125.1, 132.5, 139.9, 147.3, 154.7, 162.1, 169.5, 176.9, 184.3, 191.7]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [40.4, 42.3, 44.2, 46.1, 48, 49.9, 51.8, 53.7, 55.6, 57.5, 59.4, 61.3, 63.2, 65.1, 67, 68.9]
+        }
+      }
+    },
+    "dodge_counter_umbrella_waltz": {
+      "name": "闪避反击：《折伞华尔兹》",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dodgeCounter"
+      ],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [96.8, 101.2, 105.6, 110, 114.4, 118.8, 123.2, 127.6, 132, 136.4, 140.8, 145.2, 149.6, 154, 158.4, 162.8]
+        }
+      }
+    },
+    "assist_quick_fireworks": {
+      "name": "快速支援：《一川烟火》",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [48.4, 50.6, 52.8, 55, 57.2, 59.4, 61.6, 63.8, 66, 68.2, 70.4, 72.6, 74.8, 77, 79.2, 81.4]
+        }
+      }
+    },
+    "assist_followup_first_meeting": {
+      "name": "支援突击：《三生初见》",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [304.6, 332.3, 360, 387.7, 415.4, 443.1, 470.8, 498.5, 526.2, 553.9, 581.6, 609.3, 637, 664.7, 692.4, 720.1]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [261, 272.9, 284.8, 296.7, 308.6, 320.5, 332.4, 344.3, 356.2, 368.1, 380, 391.9, 403.8, 415.7, 427.6, 439.5]
+        }
+      }
+    },
+    "special_wind_chime_old_vow": {
+      "name": "特殊技：《风铃与旧约》",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "damage_min": {
+          "label": "最小伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130]
+        },
+        "damage_max": {
+          "label": "最大伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520]
+        },
+        "daze_min": {
+          "label": "最小失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [48.4, 50.6, 52.8, 55, 57.2, 59.4, 61.6, 63.8, 66, 68.2, 70.4, 72.6, 74.8, 77, 79.2, 81.4]
+        },
+        "daze_max": {
+          "label": "最大失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [193.6, 202.4, 211.2, 220, 228.8, 237.6, 246.4, 255.2, 264, 272.8, 281.6, 290.4, 299.2, 308, 316.8, 325.6]
+        }
+      }
+    },
+    "special_chord_tremolo": {
+      "name": "和弦：追加震音",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "追加震音伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [46, 50.2, 54.4, 58.6, 62.8, 67, 71.2, 75.4, 79.6, 83.8, 88, 92.2, 96.4, 100.6, 104.8, 109]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25]
+        }
+      }
+    },
+    "special_chord_tone_cluster": {
+      "name": "和弦：追加音簇",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "追加音簇伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [72, 78.6, 85.2, 91.8, 98.4, 105, 111.6, 118.2, 124.8, 131.4, 138, 144.6, 151.2, 157.8, 164.4, 171]
+        }
+      }
+    },
+    "chain_tipsy_concerto": {
+      "name": "连携技：《微醺协奏》",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [671.8, 732.9, 794, 855.1, 916.2, 977.3, 1038.4, 1099.5, 1160.6, 1221.7, 1282.8, 1343.9, 1405, 1466.1, 1527.2, 1588.3]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [232.9, 243.5, 254.1, 264.7, 275.3, 285.9, 296.5, 307.1, 317.7, 328.3, 338.9, 349.5, 360.1, 370.7, 381.3, 391.9]
+        }
+      }
+    },
+    "ultimate_fantasy_sonata": {
+      "name": "终结技：《幻想式奏鸣》",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "ether",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [1959.8, 2138, 2316.2, 2494.4, 2672.6, 2850.8, 3029, 3207.2, 3385.4, 3563.6, 3741.8, 3920, 4098.2, 4276.4, 4454.6, 4632.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [238.3, 249.2, 260.1, 271, 281.9, 292.8, 303.7, 314.6, 325.5, 336.4, 347.3, 358.2, 369.1, 380, 390.9, 401.8]
+        }
+      }
+    }
+  }
+}

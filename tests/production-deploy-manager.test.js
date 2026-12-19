@@ -84,7 +84,7 @@ for (const contract of [
     'readonly MAX_VALIDATION_RESPONSE_BYTES="$((4 * 1024 * 1024))"',
     'readonly MAX_VALIDATION_SEED_BYTES="$((64 * 1024 * 1024))"',
     'readonly MAX_VALIDATION_SEED_ENTRIES="8192"',
-    'readonly MAX_VALIDATION_SEED_FILE_BYTES="$((1024 * 1024))"',
+    'readonly MAX_VALIDATION_SEED_FILE_BYTES="$((4 * 1024 * 1024))"',
 ]) {
     includes(manager, contract)
 }
@@ -793,8 +793,8 @@ for (const catalog of expectedValidationCatalogs) {
 // copy_release_for_validation enforces this bound before starting the sandbox.
 for (const file of [...expectedValidationCatalogs, "user_drive_discs.example.json"]) {
     const bytes = (await readFile(path.join(root, "data", file))).length
-    assert.ok(bytes > 0 && bytes <= 1024 * 1024,
-        `data/${file} is ${bytes} bytes, outside the production validation range of 1 byte to 1 MiB`)
+    assert.ok(bytes > 0 && bytes <= 4 * 1024 * 1024,
+        `data/${file} is ${bytes} bytes, outside the production validation range of 1 byte to 4 MiB`)
 }
 includes(validationWorker, "trap cleanup EXIT")
 includes(validationWorker, "trap on_signal HUP INT TERM")

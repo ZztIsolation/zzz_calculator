@@ -4,6 +4,25 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-20 — 卢西娅、千夏、耀嘉音、浮波柚叶开放为可选主控；核心节点攻击力%写法
+
+- 问题：
+  - 支援角色卢西娅（`1451`）、千夏（`1491`）、耀嘉音（`1311`）、浮波柚叶（`1411`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
+  - 千夏核心节点为“攻击力 `+7%`”（Nanoka 属性 `12102`），维护页核心节点下拉没有对应选项。
+  - 耀嘉音队友条目 `[咏叹华彩]` 的特殊技等级输入标签把名字写成“耀佳音”。
+- 变化：
+  - **四名支援角色（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)）**：录入 60 级白值、核心 A–F、核心被动/额外能力/影画/招式 Buff 与全部技能倍率（卢西娅 13 招 46 行、千夏 12 招 35 行、耀嘉音 13 招 41 行、浮波柚叶 17 招 42 行）；默认计算目标各为一次失衡终结技；专武关联 `relatedAgentId`；头像改用官方方形头像，队友图标同步。
+  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：四人原有队友 Buff ID 全部保留，每条效果加 `excludedAgentIds`（本人作主控时不重复计入，其他主控照常获得）；修正“耀佳音”错别字。
+  - **核心节点攻击力%（[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)）**：维护页核心节点下拉新增“攻击力%”，写法 `{ "stat": "atkPct", "mode": "pct", "target": "panel" }`，与驱动盘、音擎攻击力%同池乘基础攻击力（计算核心原本就支持，无需改公式）。
+  - **卢西娅追加攻击**：核心被动触发的三段 `[追加攻击]` 拆为独立招式，名称写作“追加攻击：星轨连击 / 迷雾重击 / 死神协奏曲·风暴”，只带 `followUp` 标签，不冒充快速支援。
+  - **部署校验上限（[zzz-calculator-deploy](../deploy/production/zzz-calculator-deploy)、[production-deploy-manager.test.js](../tests/production-deploy-manager.test.js)）**：`MAX_VALIDATION_SEED_FILE_BYTES` 从 `1 MiB` 提高到 `4 MiB`，报错文案同步。
+  - **测试与文档**：新增 [lucia-elowen-damage](../tests/lucia-elowen-damage.test.js)、[qianxia-damage](../tests/qianxia-damage.test.js)、[yaojiayin-damage](../tests/yaojiayin-damage.test.js)、[youye-damage](../tests/youye-damage.test.js) 及四份 16 级来源 fixture，加入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `skill-targets` 基线（`followUp: 7`）；`account-snapshot-import` 的纯队友导入样例由耀嘉音（已可作主控）改为青衣（`1251`）；新增角色文档 [lucia_elowen](characters/lucia_elowen.md)、[qianxia](characters/qianxia.md)、[yaojiayin](characters/yaojiayin.md)、[youye](characters/youye.md)，归档 12 份来源快照。
+- 关键边界：
+  - 护盾、回复、回能、喧响值等非伤害机制不建模；吃满团队 Buff 的属性门槛写在各角色文档，可用优化器“局外面板最低值”卡住（卢西娅生命值 `24000`、千夏攻击力 `3500`、耀嘉音攻击力 `3429`、浮波柚叶见文档）。
+  - 加入四人后 `data/agents.json` 约 `1.08 MB`、`data/agent_skills.json` 约 `1.02 MB`，超过生产验证副本原来的单文件 `1 MiB` 上限（作者同意继续加角色、不限制目录大小）；因此单文件上限提高到 `4 MiB`（与验证响应上限一致；验证临时盘 `128 MiB`、种子总量 `64 MiB` 不变）。
+  - 各角色未确认事项与实机核对方法见四份角色文档的“待核实”。
+- 验证：本地 Windows / Node 26 运行 `NODE_OPTIONS=--no-experimental-webstorage npm test` 全部 91 个脚本通过（含前端 104 个文件 1388 项）；`npm run build:webapp`、`node scripts/ci-test-groups.js --check`、`node scripts/validate-deployment-config.js`、`test:deployment-workflows`、`test:deployment-timeouts` 通过。`npm run test:layout` 本地未安装 Playwright 浏览器未运行，需由 CI 验证。以上为本地检查，不代表线上已部署。
+
 ## 2026-12-19 — 潘引壶、照、凯撒、知更鸟开放为可选主控；核心基础冲击力与震元奇枢目标修正
 
 - 问题：

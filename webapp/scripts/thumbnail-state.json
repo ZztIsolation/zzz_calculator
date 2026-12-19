@@ -92,6 +92,10 @@
       "sourceHash": "0bb213625edd778ae400d89e2acd308aaa59b1636099d44a83c716cf8456af54",
       "thumbnailUrl": "/assets/thumbs/agents/liuyin.edc6adb3a2f044a0.webp"
     },
+    "/assets/agents/lucia_elowen-fdcb15bd.webp": {
+      "sourceHash": "fdcb15bdeedfd806aa0c6af10e08409a136505631c7133ef3bac1e30c6723c0e",
+      "thumbnailUrl": "/assets/thumbs/agents/lucia_elowen-fdcb15bd.e7700f01e3abcf2e.webp"
+    },
     "/assets/agents/lucia_elowen.png": {
       "sourceHash": "2787d94d1218fb23cc365559cccbc88d83c852a02bb0b5a3982705e6fa23c8db",
       "thumbnailUrl": "/assets/thumbs/agents/lucia_elowen.0a6890e632834bd1.webp"
@@ -147,6 +151,10 @@
     "/assets/agents/pyrois.png": {
       "sourceHash": "78e7c9327568098e2746bc5ebb3bab3157d12dbee5c4f8be1e0312874600f334",
       "thumbnailUrl": "/assets/thumbs/agents/pyrois.5774c71e43d9d1b4.webp"
+    },
+    "/assets/agents/qianxia-ee254274.webp": {
+      "sourceHash": "ee254274174b5e8a57a670fe654dce461cf170cd7d4e5f53e46d3447464182d9",
+      "thumbnailUrl": "/assets/thumbs/agents/qianxia-ee254274.bb132568a6ccb088.webp"
     },
     "/assets/agents/qianxia.png": {
       "sourceHash": "4f9410acc5d1492a068d9d5dc398e08f58043bc5caeff0447b2705b696234b70",
@@ -224,6 +232,10 @@
       "sourceHash": "55e4ba754be6949c2f78b33831817393c1637f85b8295c413596c5e1bf78c9ce",
       "thumbnailUrl": "/assets/thumbs/agents/xixifu.1a548e29d20e58c0.webp"
     },
+    "/assets/agents/yaojiayin-080b5fac.webp": {
+      "sourceHash": "080b5faca0454f1f678d711b3c04d4b6908de7b794484bcdcb80be0c5bbe64cd",
+      "thumbnailUrl": "/assets/thumbs/agents/yaojiayin-080b5fac.71616e8a7ef65468.webp"
+    },
     "/assets/agents/yaojiayin.png": {
       "sourceHash": "450c42b7c84ab7aaedbf24ecf81f6ac4d5d5f949b6cff1bd32d4a22ba2ce8422",
       "thumbnailUrl": "/assets/thumbs/agents/yaojiayin.679b6bcab2f28fea.webp"
@@ -239,6 +251,10 @@
     "/assets/agents/yixuan-01f30e4d.png": {
       "sourceHash": "01f30e4d40e65bdfd85913f27066354912304e77f3745a40e800f319b1406b5b",
       "thumbnailUrl": "/assets/thumbs/agents/yixuan-01f30e4d.33c8701f88ae1bd5.webp"
+    },
+    "/assets/agents/youye-17d6b3fb.webp": {
+      "sourceHash": "17d6b3fb6459a36850f81ccc46ab3addf9afe80ee3c214f4095b08c8d78aa30e",
+      "thumbnailUrl": "/assets/thumbs/agents/youye-17d6b3fb.999ff25f11454f82.webp"
     },
     "/assets/agents/youye.png": {
       "sourceHash": "aafaa173f227dc45b8f9d85b1b6c0201d94137753b14bd3793b6e45b5b98829b",

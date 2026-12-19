@@ -20,6 +20,8 @@ const coreStatOptions = [
   option("impact", "基础冲击力"),
   // 模式选百分比、作用位置选“面板属性”：与驱动盘生命值%同乘基础生命值（照、知更鸟核心节点）。
   option("hpPct", "生命值%"),
+  // 模式选百分比、作用位置选“面板属性”：与驱动盘攻击力%同乘基础攻击力（千夏核心节点）。
+  option("atkPct", "攻击力%"),
 ]
 
 const PARAM_LABELS: Record<string, string> = {

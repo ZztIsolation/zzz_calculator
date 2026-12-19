@@ -29667,6 +29667,2822 @@
         "unsupportedMechanics": "Harmony shield value/stacking/60s duration cap/12% max HP cap, behind-the-scenes concerto & starlight energy state machine (max 160 / >=120 entry), auto-casting special_all_sing_with_me on swap-out, additional ability 3000 decibels on entry (600s CD), maim trigger +15 energy restore, ultimate +20 sharp energy for armorer teammates, C1 special overflow-blocking shield (2 stacks / 180s entry CD), C4 free EX Special upgrade (60s CD), EX Special HP-scaled extra heavy-hit damage (52%..172% of max HP) and C6 200% scaling thereof.",
         "acquiredAt": "2026-12-19"
       }
+    },
+    {
+      "id": "lucia_elowen",
+      "name": {
+        "zhCN": "卢西娅"
+      },
+      "rarity": "S",
+      "attribute": "ether",
+      "damageElement": "ether",
+      "specialty": "support",
+      "attackTypes": [
+        "blunt"
+      ],
+      "faction": "怪啖屋",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/lucia_elowen-fdcb15bd.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/10/10/76099754/59a4a2aca9680e8ddf9ebf8c2985007e_9204633087739368852.png"
+      },
+      "level60": {
+        "hpBase": 8477,
+        "atkBase": 683,
+        "defBase": 594,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 83,
+        "anomalyProficiency": 95,
+        "anomalyMastery": 96,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：迷途夜颂"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：迷途夜颂"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "dreamSongDmgBonusPct": 10
+            },
+            {
+              "level": 2,
+              "dreamSongDmgBonusPct": 11.7
+            },
+            {
+              "level": 3,
+              "dreamSongDmgBonusPct": 13.3
+            },
+            {
+              "level": 4,
+              "dreamSongDmgBonusPct": 15
+            },
+            {
+              "level": 5,
+              "dreamSongDmgBonusPct": 16.7
+            },
+            {
+              "level": 6,
+              "dreamSongDmgBonusPct": 18.3
+            },
+            {
+              "level": 7,
+              "dreamSongDmgBonusPct": 20
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1533/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1451.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：迷途夜颂"
+          },
+          "description": {
+            "zhCN": "核心被动：迷途夜颂\n进入战场时，卢西娅立刻获得60点[梦境值]，若在发动[随想]或[合唱]时，卢西娅的[梦境值]达到100点，会进入[梦境]状态；\n进入[梦境]状态时，将触发[快速支援]，并同时开启[以太帷幕·涌泉]，[以太帷幕·涌泉]生效期间，全队角色最大生命值提升5%，持续40秒，重复触发延长持续时间，最多延长至300秒；\n当卢西娅处于[梦境]状态中，发动任意[随想]时，会消耗25点[梦境值]将[随想]升级为[合唱]；其他操作中的角色攻击命中敌人时，会消耗25点[梦境值]发动[追加攻击]，[追加攻击]为[合唱]，卢西娅在发动招式升级或[追加攻击]后，8秒内不会触发[追加攻击]；\n卢西娅发动招式升级或[追加攻击]时，会为全队角色施加[巡梦童谣]状态，[巡梦童谣]状态下，角色造成的伤害提升10%/11.7%/13.3%/15%/16.7%/18.3%/20%，持续12秒，重复触发时刷新持续时间；\n[梦境值]不足或离开[以太帷幕]时，卢西娅退出[梦境]状态。"
+          },
+          "effects": [
+            {
+              "id": "lucia-core-ether-veil-hp-pct",
+              "type": "fixed",
+              "stat": "hpPct",
+              "value": 5,
+              "mode": "pct",
+              "basis": "outOfCombatHp",
+              "target": {
+                "kind": "default"
+              },
+              "condition": "[以太帷幕·涌泉]生效期间",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "lucia-core-dream-song-dmg",
+              "type": "fixed",
+              "stat": "dmgBonus",
+              "value": 10,
+              "mode": "flat",
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "dreamSongDmgBonusPct"
+              },
+              "target": {
+                "kind": "default"
+              },
+              "condition": "[巡梦童谣]状态生效期间",
+              "durationSeconds": 12,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：长夜诗篇"
+          },
+          "description": {
+            "zhCN": "额外能力：长夜诗篇\n队伍中存在[命破]角色或[击破]角色时触发：\n施加[破暗]状态时，额外附加暴击伤害提升30%效果。"
+          },
+          "effects": [
+            {
+              "id": "lucia-additional-long-night-crit-dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "value": 30,
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "condition": "队伍中存在[命破]或[击破]角色且施加[破暗]状态时",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "darkbreaker",
+            "name": {
+              "zhCN": "破暗（12级）"
+            },
+            "description": {
+              "zhCN": "卢西娅发动[合唱]时为全队角色施加[破暗]状态；按12级强化特殊技计算，贯穿力提升12点，卢西娅每拥有200点初始最大生命值额外提升7.4点，最多提升900点（24000点初始最大生命值吃满），持续20秒。卢西娅为支援角色，自身面板贯穿力不参与直伤结算，解析值仅作面板与机制核对。"
+            },
+            "sourceSkillRef": {
+              "agentSkillId": "lucia_elowen",
+              "categoryId": "special",
+              "moveId": "ex_special_reaper_concerto_daybreak"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "effects": [
+              {
+                "id": "lucia-skill-darkbreaker-sheer-force",
+                "type": "formula",
+                "stat": "sheerForceFlat",
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                },
+                "source": {
+                  "kind": "outOfCombatStat",
+                  "stat": "hp",
+                  "unit": "storedValue",
+                  "variable": "x",
+                  "label": {
+                    "zhCN": "卢西娅初始最大生命值"
+                  },
+                  "min": 0
+                },
+                "formula": {
+                  "expression": "clamp(12 + floor(x / 200) * 7.4, 12, 900)",
+                  "valueUnit": "storedValue"
+                },
+                "condition": "发动[合唱]时施加[破暗]状态（12级）",
+                "durationSeconds": 20,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "秘密朋友"
+            },
+            "description": {
+              "zhCN": "[巡梦童谣]状态额外附加造成伤害时无视敌人18%全属性伤害抗性和喧响值获取效率提升5%效果；且卢西娅发动招式升级时获得1层[回音]，最多叠加4层，当[巡梦童谣]状态结束时，若卢西娅持有[回音]，则会自动消耗1层并重新为全队角色施加[巡梦童谣]状态。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "lucia-c1-dream-song-all-res-ignore",
+                "type": "fixed",
+                "stat": "allResIgnore",
+                "value": 18,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[巡梦童谣]状态生效期间",
+                "durationSeconds": 12,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "魔术大师"
+            },
+            "description": {
+              "zhCN": "卢西娅处于[以太帷幕·涌泉]内时[合唱]造成的伤害提升15%；拥有[破暗]状态的代理人处于[以太帷幕·涌泉]内时，额外获得贯穿伤害提升15%效果。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "lucia-c2-chorus-dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "value": 15,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_starlight_combo",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_starlight_combo_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "dodge",
+                      "skillType": "dodge",
+                      "moveId": "dodge_counter_stardust_echo",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_quick_mist_heavy_strike",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_quick_mist_heavy_strike_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_followup_dreamweaving_harmony"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_reaper_concerto_storm",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_reaper_concerto_storm_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_special_reaper_concerto_daybreak"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "chain",
+                      "skillType": "chain",
+                      "moveId": "chain_iridescent_theater"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_advance_big_armor"
+                    }
+                  ]
+                },
+                "condition": "卢西娅处于[以太帷幕·涌泉]内时[合唱]伤害",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "lucia-c2-darkbreaker-sheer-dmg",
+                "type": "fixed",
+                "stat": "sheerDmgBonus",
+                "value": 15,
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "拥有[破暗]状态且处于[以太帷幕·涌泉]内",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "永不结束的旅途"
+            },
+            "description": {
+              "zhCN": "卢西娅处于任意[以太帷幕]内时，会根据自身初始最大生命值的2%提升自身攻击力，且[合唱]必定暴击，[合唱]造成暴击时暴击伤害提升30%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "lucia-c6-ether-veil-hp-to-atk",
+                "type": "formula",
+                "stat": "atkFlat",
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                },
+                "source": {
+                  "kind": "outOfCombatStat",
+                  "stat": "hp",
+                  "unit": "storedValue",
+                  "variable": "x",
+                  "label": {
+                    "zhCN": "卢西娅初始最大生命值"
+                  },
+                  "min": 0
+                },
+                "formula": {
+                  "expression": "x * 0.02",
+                  "valueUnit": "storedValue"
+                },
+                "condition": "卢西娅处于任意[以太帷幕]内",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "lucia-c6-chorus-crit-rate",
+                "type": "fixed",
+                "stat": "critRate",
+                "value": 100,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_starlight_combo",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_starlight_combo_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "dodge",
+                      "skillType": "dodge",
+                      "moveId": "dodge_counter_stardust_echo",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_quick_mist_heavy_strike",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_quick_mist_heavy_strike_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_followup_dreamweaving_harmony"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_reaper_concerto_storm",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_reaper_concerto_storm_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_special_reaper_concerto_daybreak"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "chain",
+                      "skillType": "chain",
+                      "moveId": "chain_iridescent_theater"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_advance_big_armor"
+                    }
+                  ]
+                },
+                "condition": "[合唱]必定暴击"
+              },
+              {
+                "id": "lucia-c6-chorus-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "value": 30,
+                "mode": "flat",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_starlight_combo",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_starlight_combo_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "dodge",
+                      "skillType": "dodge",
+                      "moveId": "dodge_counter_stardust_echo",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_quick_mist_heavy_strike",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_quick_mist_heavy_strike_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_followup_dreamweaving_harmony"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_reaper_concerto_storm",
+                      "rowId": "chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_reaper_concerto_storm_follow_up"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "ex_special_reaper_concerto_daybreak"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "chain",
+                      "skillType": "chain",
+                      "moveId": "chain_iridescent_theater"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "lucia_elowen",
+                      "categoryId": "chain",
+                      "skillType": "ultimate",
+                      "moveId": "ultimate_advance_big_armor"
+                    }
+                  ]
+                },
+                "condition": "[合唱]造成暴击时"
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "秘密朋友"
+          },
+          "description": {
+            "zhCN": "[巡梦童谣]状态额外附加造成伤害时无视敌人18%全属性伤害抗性和喧响值获取效率提升5%效果；且卢西娅发动招式升级时获得1层[回音]，最多叠加4层，当[巡梦童谣]状态结束时，若卢西娅持有[回音]，则会自动消耗1层并重新为全队角色施加[巡梦童谣]状态。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "魔术大师"
+          },
+          "description": {
+            "zhCN": "卢西娅处于[以太帷幕·涌泉]内时[合唱]造成的伤害提升15%；拥有[破暗]状态的代理人处于[以太帷幕·涌泉]内时，额外获得贯穿伤害提升15%效果。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "最佳搭档"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "深夜时间"
+          },
+          "description": {
+            "zhCN": "当场上有[以太帷幕]开启或延长时，卢西娅使全队角色获得100点喧响值，该效果15秒内最多触发一次。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "梦境守望人"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "永不结束的旅途"
+          },
+          "description": {
+            "zhCN": "卢西娅处于任意[以太帷幕]内时，会根据自身初始最大生命值的2%提升自身攻击力，且[合唱]必定暴击，[合唱]造成暴击时暴击伤害提升30%。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "swing_jazz"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "hpPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "hpPct",
+            "etherDmg",
+            "penRatio"
+          ],
+          "6": [
+            "hpPct",
+            "energyRegen"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "hpPct",
+        "hpFlat",
+        "critRate",
+        "critDmg",
+        "atkPct"
+      ],
+      "importantPanelStats": [
+        "hp",
+        "energyRegen",
+        "critRate",
+        "critDmg"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡终结技"
+        },
+        "events": [
+          {
+            "id": "lucia_elowen_stun_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "lucia_elowen",
+              "categoryId": "chain",
+              "moveId": "ultimate_advance_big_armor",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "selectedEventId": "lucia_elowen_stun_ultimate"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1533/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1533&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1451.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 1533,
+        "officialEntryVersion": "1792244631",
+        "officialEntrySha256": "532768316cbb75999e5dc5467522a28a5f7389e79deaee73720127cb6f3a73a9",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "2c2e33642a6df189a72df0c916c07871da1fa6ea1996ac37ef3c066ba1ed5545",
+        "level60Stats": "Computed from Nanoka 3.4 (1451) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1533 max-level row (HP 8477 / ATK 683 / DEF 594): Impact 83, AP 95, AM 96, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +12 base energyRegen (Nanoka prop 30501, cumulative 12/24/36 -> 156 i.e. 1.56/s at Core E/F), authored as { stat: energyRegen, value: 12, mode: flat, target: base } so ER% multiplies (1.2 + core). Core B/D/F each add +25 base ATK (758 at Core F).",
+        "defaultObjective": "Single representative stunned Ultimate (ultimate_advance_big_armor: damage 3805.7% at Lv12), chosen over EX Special (ex_special_reaper_concerto_daybreak: 1277.2% at Lv12) as Lucia's highest single-cast personal burst without unmodeled HP-scaled final-hit bonus damage; omits full rotation, skillGroups, and defaultTeammates. Optimizer minimum threshold hp=24000 caps [破暗] Lv12 (+900 sheer force).",
+        "unsupportedMechanics": "Dream value state machine (entry +60, threshold 100, -25 per upgrade/follow-up, 8s follow-up CD, exit conditions), Ether Veil: Spring duration/extension timeline (40s base, max 300s, EX +16s, Ultimate +32s), [合唱] HP-scaled extra final-hit damage (34% + 3% * special Lv of max HP, 37%..82% for Lv1..16, Lv12: 70%), Ultimate dash damage-taken reduction/survival floor and Starlight Gathering healing zone (1% + 0.05% * chain Lv max HP/s, 1.05%..1.8% for Lv1..16, Lv12: 1.6%), C1 +5% decibel gain and [回音] stacks (max 4), C4 +100 decibels on Ether Veil start/extend (15s CD), signature W-Engine flat ER (+0.4..0.64/s).",
+        "acquiredAt": "2026-12-19"
+      }
+    },
+    {
+      "id": "qianxia",
+      "name": {
+        "zhCN": "千夏"
+      },
+      "rarity": "S",
+      "attribute": "physical",
+      "damageElement": "physical",
+      "specialty": "support",
+      "attackTypes": [
+        "strike"
+      ],
+      "faction": "妄想天使",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/qianxia-ee254274.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/02/02/15559334/8fce0ceee85d57e5fda2b2db7d36204e_3586351240444152860.png"
+      },
+      "level60": {
+        "hpBase": 8477,
+        "atkBase": 675,
+        "defBase": 600,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 98,
+        "anomalyProficiency": 95,
+        "anomalyMastery": 96,
+        "penRatio": 0,
+        "energyRegen": 100
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：可爱即正义"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "atkPct",
+                "value": 7,
+                "mode": "pct",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "atkPct",
+                "value": 7,
+                "mode": "pct",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "atkPct",
+                "value": 7,
+                "mode": "pct",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：可爱即正义"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "angelicAtkCap": 525,
+              "catGazeAttackMultiplierPct": 150,
+              "catGazeAnomalyMultiplierPct": 240,
+              "catGazeAnomalyCritDmgPct": 80
+            },
+            {
+              "level": 2,
+              "angelicAtkCap": 615,
+              "catGazeAttackMultiplierPct": 175,
+              "catGazeAnomalyMultiplierPct": 280,
+              "catGazeAnomalyCritDmgPct": 90
+            },
+            {
+              "level": 3,
+              "angelicAtkCap": 705,
+              "catGazeAttackMultiplierPct": 200,
+              "catGazeAnomalyMultiplierPct": 320,
+              "catGazeAnomalyCritDmgPct": 100
+            },
+            {
+              "level": 4,
+              "angelicAtkCap": 795,
+              "catGazeAttackMultiplierPct": 225,
+              "catGazeAnomalyMultiplierPct": 360,
+              "catGazeAnomalyCritDmgPct": 120
+            },
+            {
+              "level": 5,
+              "angelicAtkCap": 885,
+              "catGazeAttackMultiplierPct": 250,
+              "catGazeAnomalyMultiplierPct": 400,
+              "catGazeAnomalyCritDmgPct": 130
+            },
+            {
+              "level": 6,
+              "angelicAtkCap": 975,
+              "catGazeAttackMultiplierPct": 275,
+              "catGazeAnomalyMultiplierPct": 440,
+              "catGazeAnomalyCritDmgPct": 140
+            },
+            {
+              "level": 7,
+              "angelicAtkCap": 1050,
+              "catGazeAttackMultiplierPct": 300,
+              "catGazeAnomalyMultiplierPct": 480,
+              "catGazeAnomalyCritDmgPct": 150
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1791/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1491.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：可爱即正义"
+          },
+          "description": {
+            "zhCN": "核心被动：可爱即正义\n处于[天使协律]状态下的角色的攻击力提升，提升数值等同于千夏30%初始攻击力，最高不超过525/615/705/795/885/975/1050点；当千夏的初始攻击力达到1750点时，为全队角色提供的攻击力增益效果达到最大值；\n[普通攻击：坏猫出没]、[强化特殊技：泡泡糖轰炸]、[强化特殊技：特别拍照技巧]、[连携技：别惹猫咪]、[终结技：通通砸碎！]攻击命中敌人时，为目标添加[猫的凝视]，持续12秒，千夏为当前操作中角色时，会不断刷新[猫的凝视]的持续时间；持有[猫的凝视]的部分普通怪物对千夏的攻击欲望降低；\n队伍中的[强攻]或[异常]角色持续攻击命中持有[猫的凝视]的敌人时，会触发并清除[猫的凝视]：\n[强攻]角色触发时，对范围内敌人造成150%/175%/200%/225%/250%/275%/300%攻击力的代理人属性伤害；\n[异常]角色触发时，对范围内敌人造成240%/280%/320%/360%/400%/440%/480%攻击力的代理人属性伤害，此次伤害必定暴击，且暴击伤害增加80%/90%/100%/120%/130%/140%/150%；\n[猫的凝视]造成的伤害，视为由[触发代理人]造成的伤害；\n场上存在多名持有[猫的凝视]的怪物时，只会触发主要攻击目标的[猫的凝视]，触发时会清除全场的[猫的凝视]；\n敌人处于失衡状态下时，[猫的凝视]触发所需的攻击次数大幅减少。"
+          },
+          "effects": [
+            {
+              "id": "qianxia-core-angelic-atk",
+              "type": "formula",
+              "stat": "atkFlat",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "atk",
+                "unit": "storedValue",
+                "variable": "x",
+                "label": {
+                  "zhCN": "千夏初始攻击力"
+                },
+                "min": 0
+              },
+              "formula": {
+                "expression": "clamp(x * 0.3, 0, cap)",
+                "valueUnit": "storedValue",
+                "parameters": {
+                  "cap": 525
+                },
+                "parameterSources": {
+                  "cap": {
+                    "kind": "corePassiveScaling",
+                    "field": "angelicAtkCap"
+                  }
+                }
+              },
+              "condition": "处于[天使协律]状态下",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：白日梦对位法"
+          },
+          "description": {
+            "zhCN": "额外能力：白日梦对位法\n队伍中存在[强攻]或与自身阵营相同的角色时触发：\n处于[以太帷幕·妄想重奏]内的角色攻击命中敌人时，目标的失衡易伤倍率提升30%，持续40秒；\n千夏进入战场时，回复15能量，在勘域模式中此效果180秒内最多触发一次。"
+          },
+          "effects": [
+            {
+              "id": "qianxia-additional-stun-dmg",
+              "type": "fixed",
+              "stat": "stunDmgMultiplierBonus",
+              "mode": "flat",
+              "value": 30,
+              "target": {
+                "kind": "default"
+              },
+              "condition": "队伍中存在[强攻]或与自身阵营相同的角色，处于[以太帷幕·妄想重奏]内的角色攻击命中敌人时",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "ether_veil_delusion_ensemble",
+            "name": {
+              "zhCN": "以太帷幕·妄想重奏"
+            },
+            "description": {
+              "zhCN": "[以太帷幕·妄想重奏]生效期间，全队角色攻击力额外提升50点，持续40秒。"
+            },
+            "sourceSkillRef": {
+              "agentSkillId": "qianxia",
+              "categoryId": "special",
+              "moveId": "ex_special_photo_trick"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "effects": [
+              {
+                "id": "qianxia-ex-special-ether-veil-atk",
+                "type": "fixed",
+                "stat": "atkFlat",
+                "mode": "flat",
+                "value": 50,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[以太帷幕·妄想重奏]生效期间",
+                "durationSeconds": 40,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "《孤独侵蚀症》"
+            },
+            "description": {
+              "zhCN": "千夏进入战场时，回复15能量，在勘域模式中此效果180秒内最多触发一次；[猫的凝视]触发并命中敌人时，使目标的防御力降低7%，持续40秒，最多叠加3层，每层效果单独结算持续时间。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "qianxia-c1-cat-gaze-def-reduction",
+                "type": "stacked",
+                "stat": "enemyDefReduction",
+                "mode": "flat",
+                "valuePerStack": 7,
+                "maxStacks": 3,
+                "defaultStacks": 3,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "[猫的凝视]触发并命中敌人时",
+                "durationSeconds": 40,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "《猫的随波逐流》"
+            },
+            "description": {
+              "zhCN": "千夏处于任意[以太帷幕]内时，使全队角色攻击力提升10%，每10秒获得1个[磨爪器]；[猫的凝视]触发所需的攻击次数减少；触发造成的伤害倍率提升：\n[强攻]角色触发时，伤害倍率增加200%；\n[异常]角色触发时，伤害倍率增加300%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "qianxia-c2-aether-curtain-atk-pct",
+                "type": "fixed",
+                "stat": "atkPct",
+                "mode": "pct",
+                "basis": "outOfCombatAtk",
+                "value": 10,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "千夏处于任意[以太帷幕]内时",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "《妄想调查队》"
+            },
+            "description": {
+              "zhCN": "千夏发动[终结技]时，使全队角色造成的伤害提升18%，持续60秒。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "qianxia-c4-ultimate-team-dmg-bonus",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 18,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "千夏发动[终结技]时",
+                "durationSeconds": 60,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "《空洞大爆炸》"
+            },
+            "description": {
+              "zhCN": "千夏发动[强化特殊技]时，进入[潜心创作中！]状态，持续8秒；\n[潜心创作中！]状态下，千夏发动的攻击必定暴击，并根据自身初始攻击力的0.03%提升自身的暴击伤害，最多提升105%；\n[潜心创作中！]状态下，千夏抗打断等级提升，受到的伤害降低40%；\n[潜心创作中！]状态下，千夏可以触发[猫的凝视]，以[强攻]代理人规则结算伤害；如果触发[猫的凝视]时，千夏拥有[磨爪器]，则立即消耗[磨爪器]并再次给敌人添加[猫的凝视]；\n[潜心创作中！]状态下，全队触发[猫的凝视]造成的伤害提升50%。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "qianxia-c6-guaranteed-crit",
+                "type": "fixed",
+                "stat": "critRate",
+                "mode": "flat",
+                "value": 100,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "发动[强化特殊技]后进入[潜心创作中！]状态（持续8秒）",
+                "durationSeconds": 8,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "qianxia-c6-atk-to-crit-dmg",
+                "type": "formula",
+                "stat": "critDmg",
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                },
+                "source": {
+                  "kind": "outOfCombatStat",
+                  "stat": "atk",
+                  "unit": "storedValue",
+                  "variable": "x",
+                  "label": {
+                    "zhCN": "千夏初始攻击力"
+                  },
+                  "min": 0
+                },
+                "formula": {
+                  "expression": "clamp(x * 0.03, 0, 105)",
+                  "valueUnit": "storedPercent"
+                },
+                "condition": "发动[强化特殊技]后进入[潜心创作中！]状态（持续8秒）",
+                "durationSeconds": 8,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "《孤独侵蚀症》"
+          },
+          "description": {
+            "zhCN": "千夏进入战场时，回复15能量，在勘域模式中此效果180秒内最多触发一次；[猫的凝视]触发并命中敌人时，使目标的防御力降低7%，持续40秒，最多叠加3层，每层效果单独结算持续时间。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "《猫的随波逐流》"
+          },
+          "description": {
+            "zhCN": "千夏处于任意[以太帷幕]内时，使全队角色攻击力提升10%，每10秒获得1个[磨爪器]；[猫的凝视]触发所需的攻击次数减少；触发造成的伤害倍率提升：\n[强攻]角色触发时，伤害倍率增加200%；\n[异常]角色触发时，伤害倍率增加300%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "《变身苹果》"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "《妄想调查队》"
+          },
+          "description": {
+            "zhCN": "千夏发动[终结技]时，使全队角色造成的伤害提升18%，持续60秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "《银河电车》"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "《空洞大爆炸》"
+          },
+          "description": {
+            "zhCN": "千夏发动[强化特殊技]时，进入[潜心创作中！]状态，持续8秒；\n[潜心创作中！]状态下，千夏发动的攻击必定暴击，并根据自身初始攻击力的0.03%提升自身的暴击伤害，最多提升105%；\n[潜心创作中！]状态下，千夏抗打断等级提升，受到的伤害降低40%；\n[潜心创作中！]状态下，千夏可以触发[猫的凝视]，以[强攻]代理人规则结算伤害；如果触发[猫的凝视]时，千夏拥有[磨爪器]，则立即消耗[磨爪器]并再次给敌人添加[猫的凝视]；\n[潜心创作中！]状态下，全队触发[猫的凝视]造成的伤害提升50%。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "zzz_wiki_1001",
+          "swing_jazz"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "atkPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "atkPct",
+            "physicalDmg",
+            "penRatio"
+          ],
+          "6": [
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "atkPct",
+        "atkFlat",
+        "critRate",
+        "critDmg"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "energyRegen",
+        "critRate",
+        "critDmg"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡终结技"
+        },
+        "events": [
+          {
+            "id": "qianxia_stun_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "qianxia",
+              "categoryId": "chain",
+              "moveId": "ultimate_smash_everything",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "selectedEventId": "qianxia_stun_ultimate"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1791/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1791&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1491.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 1791,
+        "officialEntryVersion": "1793885991",
+        "officialEntrySha256": "ebb68315d276ce40a68bd0ef8dc81a4d6a9b66cd296c74947537234e8d8b2439",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "e1b23942a2f79319ee66d8d02d57321413e075d5b8cffa68be9cf83e30ee52a4",
+        "level60Stats": "Computed from Nanoka 3.4 (1491) base + floor(growth*59/10000) + ascension6 and matching HoYoWiki 1791 max-level row (HP 8477 / ATK 675 / DEF 600): Impact 98, AP 95, AM 96, CRIT 5%/50%, base ER 1.0/s (stored as 100). Core A/C/E each add +7% ATK% (Nanoka prop 12102, format {0:0.#%}, cumulative 700/1400/2100 -> +21% at Core E/F); B/D/F each add +25 base ATK (750 at Core F).",
+        "defaultObjective": "Single representative stunned Ultimate (ultimate_smash_everything: damage 4182% at Lv12), chosen over EX Special (ex_special_bubblegum_bomb: 1827.4% / ex_special_photo_trick synergy: 1905% at Lv12) as Qianxia's highest single-cast clean damage row; omits full rotation, skillGroups, and defaultTeammates.",
+        "unsupportedMechanics": "Cat's Gaze mark application/refresh/trigger counts & Attack/Anomaly trigger damage (attributed to trigger agent), Claw Sharpener stacks (max 6) & Bubble off-field auto-cast, additional ability & C1 +15 energy on entry (180s CD), Ultimate healing (200..3950, 2950 at Lv12), C2 +200%/+300% Cat's Gaze multiplier bonus & periodic Claw Sharpener generation (every 10s), C6 -40% DMG taken/interruption resist/self-triggering Cat's Gaze as Attack/Claw Sharpener re-apply/team +50% Cat's Gaze DMG, signature W-Engine off-field ER (+0.6..0.96/s).",
+        "acquiredAt": "2026-12-19"
+      }
+    },
+    {
+      "id": "yaojiayin",
+      "name": {
+        "zhCN": "耀嘉音"
+      },
+      "rarity": "S",
+      "attribute": "ether",
+      "damageElement": "ether",
+      "specialty": "support",
+      "attackTypes": [
+        "blunt"
+      ],
+      "faction": "天琴座",
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/yaojiayin-080b5fac.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/01/21/76099754/d1193bcbdf67de30128e8a1e288816bf_1810427348683629817.png"
+      },
+      "level60": {
+        "hpBase": 8609,
+        "atkBase": 640,
+        "defBase": 600,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 83,
+        "anomalyProficiency": 92,
+        "anomalyMastery": 93,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：《如歌的行板》"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegen",
+                "value": 12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：《如歌的行板》"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "andanteAtkRatioPct": 22
+            },
+            {
+              "level": 2,
+              "andanteAtkRatioPct": 24
+            },
+            {
+              "level": 3,
+              "andanteAtkRatioPct": 26
+            },
+            {
+              "level": 4,
+              "andanteAtkRatioPct": 28
+            },
+            {
+              "level": 5,
+              "andanteAtkRatioPct": 30
+            },
+            {
+              "level": 6,
+              "andanteAtkRatioPct": 32
+            },
+            {
+              "level": 7,
+              "andanteAtkRatioPct": 35
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1109/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1311.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：《如歌的行板》"
+          },
+          "description": {
+            "zhCN": "核心被动：《如歌的行板》\n[咏叹华彩]状态下，队伍中其他角色通过[快速支援]、[连携技]、[招架支援]或[回避支援]入场，耀嘉音消耗能量追加释放[震音]进行攻击时，耀嘉音和入场角色的攻击力提升，提升效果等同于耀嘉音初始攻击力的22%/24%/26%/28%/30%/32%/35%，最高不超过1200点，持续20秒，重复触发时延长持续时间，最多不超过30秒。"
+          },
+          "effects": [
+            {
+              "id": "yaojiayin-core-andante-atk",
+              "type": "formula",
+              "stat": "atkFlat",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "atk",
+                "unit": "storedValue",
+                "variable": "x",
+                "label": {
+                  "zhCN": "耀嘉音初始攻击力"
+                }
+              },
+              "formula": {
+                "expression": "clamp(x * rate / 100, 0, 1200)",
+                "valueUnit": "storedValue",
+                "parameters": {
+                  "rate": 22
+                },
+                "parameterSources": {
+                  "rate": {
+                    "kind": "corePassiveScaling",
+                    "field": "andanteAtkRatioPct"
+                  }
+                }
+              },
+              "condition": "[咏叹华彩]状态下，队伍其他角色入场并消耗能量追加释放[震音]时（或发动[普通攻击：终曲]时）",
+              "durationSeconds": 20,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：《月华乱舞》"
+          },
+          "description": {
+            "zhCN": "额外能力：《月华乱舞》\n队伍中存在[强攻]、[异常]或[命破]角色时触发：\n消耗能量发动[精准支援]或[普通攻击：终曲]时，耀嘉音将额外追加释放1道[震音]和3枚[音簇]进行攻击。"
+          },
+          "effects": [],
+          "buffModifiers": []
+        },
+        "skillBuffs": [
+          {
+            "id": "aria_buff",
+            "name": {
+              "zhCN": "咏叹华彩（12级）"
+            },
+            "sourceSkillRef": {
+              "agentSkillId": "yaojiayin",
+              "categoryId": "special",
+              "moveId": "special_wind_chime_old_vow"
+            },
+            "description": {
+              "zhCN": "耀嘉音进入[咏叹华彩]状态后，全队角色造成的伤害提升9%–24%（1–16级通式：8%+1%×特殊技等级，12级为20%），全队角色暴击伤害提升8.5%–31%（通式：7%+1.5%×特殊技等级，12级为25%）。本条固定按12级参数计算，不随工作台特殊技等级输入变化。"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "effects": [
+              {
+                "id": "yaojiayin-special-aria-dmg-bonus",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 20,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "处于[咏叹华彩]状态",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "yaojiayin-special-aria-crit-dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 25,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "处于[咏叹华彩]状态",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "十二平均律"
+            },
+            "name": {
+              "zhCN": "影画一：十二平均律"
+            },
+            "description": {
+              "zhCN": "影画一：十二平均律\n耀嘉音攻击命中敌人时，目标的全属性伤害抗性降低6%，最多叠加3层，持续30秒，重复触发时刷新持续时间；进入战场时，耀嘉音立刻获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；发动[终结技]时，全队角色各自获得1层[庇佑之音]效果，持续60秒，受到敌方攻击时，将消耗[庇佑之音]并获得无敌效果，持续1秒。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "yaojiayin-c1-enemy-res-reduction",
+                "type": "stacked",
+                "stat": "enemyResReduction",
+                "mode": "flat",
+                "valuePerStack": 6,
+                "maxStacks": 3,
+                "defaultStacks": 3,
+                "stackGroup": "yaojiayin_c1_res_reduction",
+                "stackLabel": {
+                  "zhCN": "十二平均律层数"
+                },
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "耀嘉音攻击命中敌人（每层6%，最多3层）",
+                "durationSeconds": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "贪心艺术"
+            },
+            "name": {
+              "zhCN": "影画二：贪心艺术"
+            },
+            "description": {
+              "zhCN": "影画二：贪心艺术\n[核心被动：《如歌的行板》]中的攻击力提升效果额外提升19%，上限额外提升400点；[咏叹华彩]状态下，队伍中其他角色通过[快速支援]、[连携技]、[招架支援]或[回避支援]入场时，耀嘉音将额外追加释放1道[震音]和3枚[音簇]进行攻击，3秒内最多触发一次。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "yaojiayin-c2-core-andante-atk-delta",
+                "type": "formula",
+                "stat": "atkFlat",
+                "mode": "flat",
+                "target": {
+                  "kind": "default"
+                },
+                "source": {
+                  "kind": "outOfCombatStat",
+                  "stat": "atk",
+                  "unit": "storedValue",
+                  "variable": "x",
+                  "label": {
+                    "zhCN": "耀嘉音初始攻击力"
+                  }
+                },
+                "formula": {
+                  "expression": "clamp(x * 0.54, 0, 1600) - clamp(x * 0.35, 0, 1200)",
+                  "valueUnit": "storedValue"
+                },
+                "condition": "按核心被动F级口径补足35%/1200→54%/1600的差值（2963初始攻击力吃满）",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "我们即是世界"
+            },
+            "name": {
+              "zhCN": "影画六：我们即是世界"
+            },
+            "description": {
+              "zhCN": "影画六：我们即是世界\n在[咏叹华彩]状态下释放和追加释放的[震音]和[音簇]的伤害倍率提升至原本的200%，暴击率提升80%；触发[精准支援]时，耀嘉音会自动追加发动蓄力完成后的[普通攻击：《随想曲》]第三段攻击，并使该招式的暴击率提升80%，10秒内最多触发一次。"
+            },
+            "scope": "inCombat",
+            "effects": [
+              {
+                "id": "yaojiayin-c6-tremolo-cluster-multiplier-scale",
+                "type": "fixed",
+                "stat": "skillMultiplierScaleBonus",
+                "mode": "flat",
+                "value": 100,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_interlude"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_finale"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_chord_tremolo"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_chord_tone_cluster"
+                    }
+                  ]
+                },
+                "condition": "在[咏叹华彩]状态下释放和追加释放的[震音]和[音簇]（伤害倍率提升至200%）",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "yaojiayin-c6-tremolo-cluster-crit-rate",
+                "type": "fixed",
+                "stat": "critRate",
+                "mode": "flat",
+                "value": 80,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_interlude"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_chorus"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_finale"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_chord_tremolo"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "special",
+                      "skillType": "special",
+                      "moveId": "special_chord_tone_cluster"
+                    }
+                  ]
+                },
+                "condition": "在[咏叹华彩]状态下释放和追加释放的[震音]和[音簇]",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "yaojiayin-c6-capriccio-hit3-crit-rate",
+                "type": "fixed",
+                "stat": "critRate",
+                "mode": "flat",
+                "value": 80,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "yaojiayin",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_capriccio",
+                      "rowId": "hit_3_max"
+                    }
+                  ]
+                },
+                "condition": "触发[精准支援]自动追加的蓄力完成[普通攻击：《随想曲》]第三段攻击",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "十二平均律"
+          },
+          "description": {
+            "zhCN": "耀嘉音攻击命中敌人时，目标的全属性伤害抗性降低6%，最多叠加3层，持续30秒，重复触发时刷新持续时间；进入战场时，耀嘉音立刻获得1000点喧响值，在勘域模式中此效果180秒内最多触发一次；发动[终结技]时，全队角色各自获得1层[庇佑之音]效果，持续60秒，受到敌方攻击时，将消耗[庇佑之音]并获得无敌效果，持续1秒。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "贪心艺术"
+          },
+          "description": {
+            "zhCN": "[核心被动：《如歌的行板》]中的攻击力提升效果额外提升19%，上限额外提升400点；[咏叹华彩]状态下，队伍中其他角色通过[快速支援]、[连携技]、[招架支援]或[回避支援]入场时，耀嘉音将额外追加释放1道[震音]和3枚[音簇]进行攻击，3秒内最多触发一次。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "交错五线谱"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "《后颈的碎发》"
+          },
+          "description": {
+            "zhCN": "发动[连携技]或[终结技]后，15秒内，耀嘉音未拥有[和弦]时也能够触发[快速支援]，且攻击命中敌人时触发[快速支援]的间隔缩短至1秒；[咏叹华彩]状态下，队伍中其他角色通过[快速支援]入场时，将根据自身特性获得不同的增益效果，全队3秒内最多触发一次：[强攻]：下一次[快速支援]重击命中敌人时，额外造成等同于耀嘉音300%攻击力的伤害；[异常]：下一次[快速支援]累积的属性异常积蓄值提升50%；[击破]：下一次[快速支援]造成的失衡值提升50%。"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "绳匠与丝弦"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "我们即是世界"
+          },
+          "description": {
+            "zhCN": "在[咏叹华彩]状态下释放和追加释放的[震音]和[音簇]的伤害倍率提升至原本的200%，暴击率提升80%；触发[精准支援]时，耀嘉音会自动追加发动蓄力完成后的[普通攻击：《随想曲》]第三段攻击，并使该招式的暴击率提升80%，10秒内最多触发一次。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "zzz_wiki_1001",
+          "swing_jazz"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "atkPct",
+            "critRate",
+            "critDmg"
+          ],
+          "5": [
+            "atkPct",
+            "etherDmg",
+            "penRatio"
+          ],
+          "6": [
+            "atkPct",
+            "energyRegen"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "atkPct",
+        "atkFlat",
+        "critRate",
+        "critDmg"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "energyRegen",
+        "critRate",
+        "critDmg"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡终结技"
+        },
+        "events": [
+          {
+            "id": "yaojiayin_default_ultimate",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "yaojiayin",
+              "categoryId": "chain",
+              "moveId": "ultimate_fantasy_sonata",
+              "rowId": "damage"
+            }
+          }
+        ],
+        "selectedEventId": "yaojiayin_default_ultimate"
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1109/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1109&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1311.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 1109,
+        "officialEntryVersion": "1793184239",
+        "officialEntrySha256": "d097a1293650e8da98fd96f9d7d8257692b442a463e426174c396d4389d900b6",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "f5764cb13d57ecaaaa66f0a129ca7686c5b8acd4664b4566a353f4155e919c90",
+        "level60Stats": "Computed from Nanoka 3.4 (1311) base + floor(growth*59/10000) + ascension6: HP 8609, ATK 640 (715 at Core F), DEF 600, Impact 83, AP 92, AM 93, CRIT 5%/50%, base ER 1.2/s. Core A/C/E each add +0.12/s flat base ER (Nanoka prop 30501), so Core F base ER is 1.56/s and ER% sources multiply it. Core B/D/F each add +25 base ATK (+75 total at Core F).",
+        "defaultObjective": "Single representative stunned Ultimate (ultimate_fantasy_sonata, L12 3920%, stunned=true, expected crit) with no preset rotation, no skillGroups, and no default teammates. Recommended drive discs follow Support gearing (moonlight_lullaby, zzz_wiki_1001, swing_jazz; 4 atkPct/critRate/critDmg, 5 atkPct/etherDmg/penRatio, 6 atkPct/energyRegen). Players can set optimizer minimums.atk=3429 (C0-C1) or 2963 (C2+) to cap core passive ATK bonus (+1200 / +1600). Core passive and Aria Buff default to coverage 1, assuming Aria state and its ATK bonus are active when the Ultimate lands.",
+        "unsupportedMechanics": "Chord energy-to-quick-assist state machine (25 energy = 1 Chord, 3s/1s quick-assist CD), Aria 40% DMG taken reduction and invulnerability off-field, Ultimate team heal (200-3950, L12 2950) and next-2-quick-assists-to-Chain replacement, Additional Ability extra 1 Tremolo + 3 Tone Clusters trigger, C1 1000 Decibels on entry (180s CD) and Sound of Blessing 1s invulnerability, C2 extra 1 Tremolo + 3 Tone Clusters (3s CD) and non-F core delta formula boundary, C4 free quick-assist window and class-specific quick-assist bonus (300% ATK Attack / +50% Anomaly buildup / +50% Daze), C6 10s auto-trigger CD on Precision Assist Capriccio hit 3, and signature W-Engine Elegant Vanity (zzz_wiki_1107) energy restore (5-7 per 5s).",
+        "acquiredAt": "2026-12-19"
+      }
+    },
+    {
+      "id": "youye",
+      "name": {
+        "zhCN": "柚叶"
+      },
+      "rarity": "S",
+      "attribute": "physical",
+      "damageElement": "physical",
+      "specialty": "support",
+      "attackTypes": [
+        "strike"
+      ],
+      "faction": "怪啖屋",
+      "potential": [],
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/youye-17d6b3fb.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/07/10/76099754/f288f8b22deafa2493c389fc4465d77b_8800233381222281203.png"
+      },
+      "level60": {
+        "hpBase": 8829,
+        "atkBase": 683,
+        "defBase": 612,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 86,
+        "anomalyProficiency": 93,
+        "anomalyMastery": 88,
+        "penRatio": 0,
+        "energyRegen": 120
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "核心被动：奇巧缤纷"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "anomalyMasteryFlat",
+                "value": 12,
+                "mode": "flat",
+                "target": "panel"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：奇巧缤纷"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "tanukiWishAtkCap": 600
+            },
+            {
+              "level": 2,
+              "tanukiWishAtkCap": 700
+            },
+            {
+              "level": 3,
+              "tanukiWishAtkCap": 800
+            },
+            {
+              "level": 4,
+              "tanukiWishAtkCap": 900
+            },
+            {
+              "level": 5,
+              "tanukiWishAtkCap": 1000
+            },
+            {
+              "level": 6,
+              "tanukiWishAtkCap": 1100
+            },
+            {
+              "level": 7,
+              "tanukiWishAtkCap": 1200
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1386/detail?mhy_presentation_style=fullscreen",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1411.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：奇巧缤纷"
+          },
+          "description": {
+            "zhCN": "进入战场时，柚叶立刻获得3点[甜度点]；柚叶最多持有6点[甜度点]；柚叶的[强化特殊技：小心蛀牙]、[强化特殊技：小心蛀牙，就是现在！]和[终结技：不投降就捣乱]攻击命中敌人时，为全队角色施加[狸之愿]效果；[狸之愿]效果会提供等同于柚叶的40%初始攻击力的攻击力加成，最多提升600/700/800/900/1000/1100/1200点，并使拥有者造成的伤害提升15%，持续40秒，重复触发时刷新持续时间；当柚叶的初始攻击力达到1500点时，为全队角色提供的攻击力增益效果达到最大值。"
+          },
+          "effects": [
+            {
+              "id": "youye-core-tanuki-wish-atk",
+              "type": "formula",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "atkFlat",
+              "mode": "flat",
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "atk",
+                "unit": "storedValue",
+                "variable": "x",
+                "label": {
+                  "zhCN": "柚叶初始攻击力"
+                }
+              },
+              "formula": {
+                "expression": "clamp(max(x, 0) * 0.4, 0, cap)",
+                "valueUnit": "storedValue",
+                "parameters": {
+                  "cap": 600
+                },
+                "parameterSources": {
+                  "cap": {
+                    "kind": "corePassiveScaling",
+                    "field": "tanukiWishAtkCap"
+                  }
+                }
+              },
+              "condition": "发动强化特殊技或终结技命中敌人施加[狸之愿]",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "youye-core-tanuki-wish-dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 15,
+              "condition": "发动强化特殊技或终结技命中敌人施加[狸之愿]",
+              "durationSeconds": 40,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：人多乐趣大"
+          },
+          "description": {
+            "zhCN": "队伍中存在[异常]角色或与自身阵营相同的角色时触发：若柚叶的异常掌控大于100点，每超过1点异常掌控会使拥有[狸之愿]效果的角色的属性异常积蓄效率提升0.2%，最多提升20%，还会使其所有属性异常伤害和[紊乱]伤害提升0.2%，最多提升20%，当柚叶的异常掌控达到200点时，上述增益效果达到最大值。"
+          },
+          "effects": [
+            {
+              "id": "youye-additional-anomaly-dmg",
+              "type": "formula",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "variable": "x",
+                "label": {
+                  "zhCN": "柚叶局外异常掌控"
+                }
+              },
+              "formula": {
+                "expression": "clamp((x - 100) * 0.2, 0, 20)",
+                "valueUnit": "storedPercent"
+              },
+              "condition": "队内存在[异常]或怪啖屋角色，且自身拥有[狸之愿]",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "youye-additional-disorder-dmg",
+              "type": "formula",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "anomalyMastery",
+                "unit": "storedValue",
+                "variable": "x",
+                "label": {
+                  "zhCN": "柚叶局外异常掌控"
+                }
+              },
+              "formula": {
+                "expression": "clamp((x - 100) * 0.2, 0, 20)",
+                "valueUnit": "storedPercent"
+              },
+              "condition": "队内存在[异常]或怪啖屋角色，且自身拥有[狸之愿]",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "skillBuffs": [],
+        "cinemaBuffs": [
+          {
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "幸运体质"
+            },
+            "scope": "inCombat",
+            "name": {
+              "zhCN": "影画一：幸运体质"
+            },
+            "description": {
+              "zhCN": "处于[甜蜜惊吓]状态下的敌人全属性伤害抗性降低10%；[额外能力]中属性异常伤害和[紊乱]伤害增益效果提升至原本的130%。"
+            },
+            "effects": [
+              {
+                "id": "youye-c1-enemy-res-reduction",
+                "type": "fixed",
+                "target": {
+                  "kind": "default"
+                },
+                "stat": "enemyResReduction",
+                "mode": "flat",
+                "value": 10,
+                "condition": "敌人处于[甜蜜惊吓]状态",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [
+              {
+                "id": "youye-c1-amplify-additional-anomaly",
+                "operation": "multiplyResolvedValue",
+                "factor": 1.3,
+                "targetBuffIds": [
+                  "agent:youye.additionalAbility"
+                ],
+                "targetEffectIds": [
+                  "youye-additional-anomaly-dmg"
+                ],
+                "label": {
+                  "zhCN": "影画一：额外能力属性异常伤害增益提升至130%"
+                }
+              },
+              {
+                "id": "youye-c1-amplify-additional-disorder",
+                "operation": "multiplyResolvedValue",
+                "factor": 1.3,
+                "targetBuffIds": [
+                  "agent:youye.additionalAbility"
+                ],
+                "targetEffectIds": [
+                  "youye-additional-disorder-dmg"
+                ],
+                "label": {
+                  "zhCN": "影画一：额外能力紊乱伤害增益提升至130%"
+                }
+              }
+            ]
+          },
+          {
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "趣友云集"
+            },
+            "scope": "inCombat",
+            "name": {
+              "zhCN": "影画二：趣友云集"
+            },
+            "description": {
+              "zhCN": "柚叶的[强化特殊技：小心蛀牙]、[强化特殊技：小心蛀牙，就是现在！]和[终结技：不投降就捣乱]攻击命中敌人时，会使全队角色造成的伤害提升15%，属性异常积蓄效率提升15%，持续40秒，重复触发时刷新持续时间。"
+            },
+            "effects": [
+              {
+                "id": "youye-c2-team-dmg-bonus",
+                "type": "fixed",
+                "target": {
+                  "kind": "default"
+                },
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 15,
+                "condition": "发动强化特殊技或终结技命中敌人",
+                "durationSeconds": 40,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 4,
+            "cinemaName": {
+              "zhCN": "坠落魔法"
+            },
+            "scope": "inCombat",
+            "name": {
+              "zhCN": "影画四：坠落魔法"
+            },
+            "description": {
+              "zhCN": "柚叶的[支援突击：夹心硬糖射击]和[支援突击：来块曲奇]造成的伤害提升30%。"
+            },
+            "effects": [
+              {
+                "id": "youye-c4-assist-followup-dmg",
+                "type": "fixed",
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "youye",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_followup_have_a_cookie"
+                    },
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "youye",
+                      "categoryId": "assist",
+                      "skillType": "assist",
+                      "moveId": "assist_followup_stuffed_candy_shot"
+                    }
+                  ]
+                },
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 30,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "cinemaLevel": 6,
+            "cinemaName": {
+              "zhCN": "落地生根"
+            },
+            "scope": "inCombat",
+            "name": {
+              "zhCN": "影画六：落地生根"
+            },
+            "description": {
+              "zhCN": "[支援突击：夹心硬糖射击]的任意强力炮弹命中敌人时，会使全队角色[紊乱]效果的伤害倍率提升105%，持续40秒，最多叠加3层，每层单独结算持续时间。"
+            },
+            "effects": [
+              {
+                "id": "youye-c6-disorder-mult-bonus",
+                "type": "stacked",
+                "target": {
+                  "kind": "default"
+                },
+                "stat": "disorderBaseMultiplierBonus",
+                "mode": "flat",
+                "valuePerStack": 105,
+                "maxStacks": 3,
+                "defaultStacks": 3,
+                "stackLabel": {
+                  "zhCN": "影画六强力炮弹命中层数"
+                },
+                "condition": "[支援突击：夹心硬糖射击]强力炮弹命中敌人",
+                "durationSeconds": 40,
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "cinemaLevel": 1,
+          "name": {
+            "zhCN": "幸运体质"
+          },
+          "description": {
+            "zhCN": "柚叶进入战场时，回复30点能量，在勘域模式中该效果每180秒最多触发一次；处于[甜蜜惊吓]状态下的敌人全属性伤害抗性降低10%；[额外能力]中属性异常伤害和[紊乱]伤害增益效果提升至原本的130%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 2,
+          "name": {
+            "zhCN": "趣友云集"
+          },
+          "description": {
+            "zhCN": "柚叶的[强化特殊技：小心蛀牙]、[强化特殊技：小心蛀牙，就是现在！]和[终结技：不投降就捣乱]攻击命中敌人时，会使全队角色造成的伤害提升15%，属性异常积蓄效率提升15%，持续40秒，重复触发时刷新持续时间，重击命中不处于失衡状态的敌人时，会强制触发[连携技]，通过该种方式发动的[连携技]，打断等级降低，强制触发[连携技]的效果每20秒最多触发一次；其他角色通过[连携技]入场时，柚叶会获得1点[甜度点]；柚叶触发[普通攻击：硬糖射击]的冷却时间减少25%。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 3,
+          "name": {
+            "zhCN": "幽城童话"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 4,
+          "name": {
+            "zhCN": "坠落魔法"
+          },
+          "description": {
+            "zhCN": "柚叶的[支援突击：夹心硬糖射击]和[支援突击：来块曲奇]造成的伤害提升30%，属性异常积蓄效率提升20%，且该招式命中敌人时将触发[快速支援]。"
+          },
+          "modeled": true
+        },
+        {
+          "cinemaLevel": 5,
+          "name": {
+            "zhCN": "残冬梦迹"
+          },
+          "description": {
+            "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2"
+          },
+          "modeled": false
+        },
+        {
+          "cinemaLevel": 6,
+          "name": {
+            "zhCN": "落地生根"
+          },
+          "description": {
+            "zhCN": "通过[招架支援]或[普通攻击：狸之帐]成功招架敌人攻击时额外获得1点[甜度点]，发动[支援突击：夹心硬糖射击]时可以长按进行蓄能，最多持续0.8秒，松开或蓄能至最大时间时，柚叶会额外发射强力炮弹攻击敌人。每蓄能0.4秒，柚叶都会消耗1点[甜度点]追加发射一枚强力炮弹，每颗追加强力炮弹攻击造成柚叶300%攻击力的物理伤害；[支援突击：夹心硬糖射击]的任意强力炮弹命中敌人时，会使全队角色[紊乱]效果的伤害倍率提升105%，持续40秒，最多叠加3层，每层单独结算持续时间，额外强力炮弹命中处于[甜蜜惊吓]状态的敌人时也会触发1次[普通攻击：彩糖花火·极]攻击；柚叶蓄能过程中如果受到敌人攻击，会自动闪避敌人攻击并直接发动最大蓄能攻击。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "moonlight_lullaby",
+          "swing_jazz",
+          "zzz_wiki_1001"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "atkPct",
+            "critRate",
+            "critDmg",
+            "anomalyProficiency"
+          ],
+          "5": [
+            "atkPct",
+            "physicalDmg",
+            "penRatio"
+          ],
+          "6": [
+            "anomalyMastery",
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "atkPct",
+        "critRate",
+        "critDmg",
+        "anomalyProficiency"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "anomalyMastery",
+        "energyRegen",
+        "critRate",
+        "critDmg"
+      ],
+      "defaultCalculationConfig": {
+        "mode": "single",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "0影单次失衡终结技"
+        },
+        "events": [
+          {
+            "id": "default_ultimate_surrender_or_prank",
+            "kind": "direct",
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected",
+            "skillRef": {
+              "agentSkillId": "youye",
+              "categoryId": "chain",
+              "moveId": "ultimate_surrender_or_prank",
+              "rowId": "damage"
+            }
+          }
+        ]
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1386/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1386&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1411.json"
+      ],
+      "verification": {
+        "officialEntryPageId": 1386,
+        "officialEntryVersion": "1796214506",
+        "officialEntrySha256": "b09d73399e51ef1c5b01358c91bacdd71100105f1ce5804faf9216cef539f055",
+        "nanokaVersion": "3.4",
+        "nanokaSha256": "ba0e1140f95443b7bcfdcedc5d1af2ee5032d294c5cbfd58510ed5d1d6427124",
+        "level60Stats": "Computed from Nanoka 3.4 (1411) base + floor(growth*59/10000) + ascension6: HP 8829, ATK 683, DEF 612, Impact 86, AP 93, AM 88, CRIT 5%/50%, ER 120. Core A/C/E add +12 anomalyMasteryFlat (base panel addition, total +36 -> 124); Core B/D/F add +25 atkBase (total +75 -> 758).",
+        "defaultObjective": "0影单次失衡终结技（ultimate_surrender_or_prank.damage, L12 2886.4%）；不预设队友与技能组，不编循环。",
+        "unsupportedMechanics": "甜度点资源循环、甜蜜惊吓持续时间与每秒彩糖花火触发、异常积蓄效率提升（核心额外能力、2影、4影、彩糖花火）、1影入场回能30点、2影强制连携技与硬糖射击冷却缩减、4影触发快速支援、6影额外招架甜度点与蓄能300%攻击力追加炮弹及触发彩糖花火·极均未建模；额外能力暂按局外异常掌控读取（计算器不支持局内面板公式输出异常/紊乱增伤，专武局内+30异常掌控暂未计入额外能力上限）。",
+        "acquiredAt": "2026-12-19"
+      }
     }
   ]
 }

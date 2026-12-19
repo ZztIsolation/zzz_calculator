@@ -1,0 +1,480 @@
+{
+  "agentId": "youye",
+  "gameId": "1411",
+  "officialEntryPageId": "1386",
+  "officialEntryVersion": "1796214506",
+  "officialEntrySha256": "b09d73399e51ef1c5b01358c91bacdd71100105f1ce5804faf9216cef539f055",
+  "weaponOfficialEntryPageId": "1463",
+  "weaponOfficialEntryVersion": "1795614250",
+  "weaponOfficialEntrySha256": "62ca4c62726ba08cd11aab5c9d6feb983f734a6710b485f9816868d9275273ed",
+  "weaponNanokaSha256": "1c7f4b94eda1294b77e023dc456f67295dca5d77efef598d9150ff576b9648e9",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "ba0e1140f95443b7bcfdcedc5d1af2ee5032d294c5cbfd58510ed5d1d6427124",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8829,
+    "atkBase": 683,
+    "defBase": 612,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 86,
+    "anomalyProficiency": 93,
+    "anomalyMastery": 88,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 758,
+    "anomalyMastery": 124
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "tanukiWishAtkCap": 600
+    },
+    {
+      "level": 2,
+      "tanukiWishAtkCap": 700
+    },
+    {
+      "level": 3,
+      "tanukiWishAtkCap": 800
+    },
+    {
+      "level": 4,
+      "tanukiWishAtkCap": 900
+    },
+    {
+      "level": 5,
+      "tanukiWishAtkCap": 1000
+    },
+    {
+      "level": 6,
+      "tanukiWishAtkCap": 1100
+    },
+    {
+      "level": 7,
+      "tanukiWishAtkCap": 1200
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "dodge_counter_payback_time",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 6,
+      "hoYoWiki": 402.8,
+      "nanokaClient": 402.9,
+      "note": "实质差异（百科 402.8% vs Nanoka 402.9%）"
+    },
+    {
+      "moveId": "assist_followup_have_a_cookie",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 5,
+      "hoYoWiki": 401.4,
+      "nanokaClient": 401.5,
+      "note": "实质差异（百科 401.4% vs Nanoka 401.5%）"
+    },
+    {
+      "moveId": "assist_followup_have_a_cookie",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 6,
+      "hoYoWiki": 320.4,
+      "nanokaClient": 308.9,
+      "note": "实质差异（百科 320.4% vs Nanoka 308.9%）"
+    },
+    {
+      "moveId": "assist_followup_have_a_cookie",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 14,
+      "hoYoWiki": 400.8,
+      "nanokaClient": 400.9,
+      "note": "实质差异（百科 400.8% vs Nanoka 400.9%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [],
+  "skills": {
+    "basic_tanuki_claws": {
+      "name": "普通攻击：狸之爪",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [37.7, 41.2, 44.7, 48.2, 51.7, 55.2, 58.7, 62.2, 65.7, 69.2, 72.7, 76.2, 79.7, 83.2, 86.7, 90.2]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [57.7, 63, 68.3, 73.6, 78.9, 84.2, 89.5, 94.8, 100.1, 105.4, 110.7, 116, 121.3, 126.6, 131.9, 137.2]
+        },
+        "hit_3": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [66, 72, 78, 84, 90, 96, 102, 108, 114, 120, 126, 132, 138, 144, 150, 156]
+        },
+        "hit_4": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [98.1, 107.1, 116.1, 125.1, 134.1, 143.1, 152.1, 161.1, 170.1, 179.1, 188.1, 197.1, 206.1, 215.1, 224.1, 233.1]
+        },
+        "hit_5": {
+          "label": "五段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [164.1, 179.1, 194.1, 209.1, 224.1, 239.1, 254.1, 269.1, 284.1, 299.1, 314.1, 329.1, 344.1, 359.1, 374.1, 389.1]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [63.1, 66, 68.9, 71.8, 74.7, 77.6, 80.5, 83.4, 86.3, 89.2, 92.1, 95, 97.9, 100.8, 103.7, 106.6]
+        },
+        "daze_3": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111]
+        },
+        "daze_4": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [112.7, 117.9, 123.1, 128.3, 133.5, 138.7, 143.9, 149.1, 154.3, 159.5, 164.7, 169.9, 175.1, 180.3, 185.5, 190.7]
+        },
+        "daze_5": {
+          "label": "五段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [163.6, 171.1, 178.6, 186.1, 193.6, 201.1, 208.6, 216.1, 223.6, 231.1, 238.6, 246.1, 253.6, 261.1, 268.6, 276.1]
+        }
+      }
+    },
+    "basic_tanuki_veil": {
+      "name": "普通攻击：狸之帐",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "daze": {
+          "label": "招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [166.8, 174.4, 182, 189.6, 197.2, 204.8, 212.4, 220, 227.6, 235.2, 242.8, 250.4, 258, 265.6, 273.2, 280.8]
+        }
+      }
+    },
+    "basic_hard_candy_shot": {
+      "name": "普通攻击：硬糖射击",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [
+        "followUp"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [132, 144, 156, 168, 180, 192, 204, 216, 228, 240, 252, 264, 276, 288, 300, 312]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148]
+        }
+      }
+    },
+    "basic_sugar_spark": {
+      "name": "普通攻击：彩糖花火",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [27.5, 30, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50, 52.5, 55, 57.5, 60, 62.5, 65]
+        }
+      }
+    },
+    "basic_sugar_spark_max": {
+      "name": "普通攻击：彩糖花火·极",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [308, 336, 364, 392, 420, 448, 476, 504, 532, 560, 588, 616, 644, 672, 700, 728]
+        }
+      }
+    },
+    "basic_tanuki_assistant": {
+      "name": "普通攻击：狸之助",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "狸猫阿釜协同柚叶攻击伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260]
+        },
+        "damage_2": {
+          "label": "狸猫阿釜自主攻击伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260]
+        }
+      }
+    },
+    "dodge_youre_unlucky": {
+      "name": "冲刺攻击：你要倒霉了！",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dashAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [69.8, 76.2, 82.6, 89, 95.4, 101.8, 108.2, 114.6, 121, 127.4, 133.8, 140.2, 146.6, 153, 159.4, 165.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [34.9, 36.5, 38.1, 39.7, 41.3, 42.9, 44.5, 46.1, 47.7, 49.3, 50.9, 52.5, 54.1, 55.7, 57.3, 58.9]
+        }
+      }
+    },
+    "dodge_counter_payback_time": {
+      "name": "闪避反击：报复开始~",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": [
+        "dodgeCounter"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [276.9, 302.1, 327.3, 352.5, 377.7, 402.9, 428.1, 453.3, 478.5, 503.7, 528.9, 554.1, 579.3, 604.5, 629.7, 654.9]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [238.4, 249.3, 260.2, 271.1, 282, 292.9, 303.8, 314.7, 325.6, 336.5, 347.4, 358.3, 369.2, 380.1, 391, 401.9]
+        }
+      }
+    },
+    "assist_quick_dessert_time": {
+      "name": "快速支援：甜点时间",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [122.9, 134.1, 145.3, 156.5, 167.7, 178.9, 190.1, 201.3, 212.5, 223.7, 234.9, 246.1, 257.3, 268.5, 279.7, 290.9]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [61.5, 64.3, 67.1, 69.9, 72.7, 75.5, 78.3, 81.1, 83.9, 86.7, 89.5, 92.3, 95.1, 97.9, 100.7, 103.5]
+        }
+      }
+    },
+    "assist_defensive_sweet_boost": {
+      "name": "招架支援：趣能补给",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "daze_light": {
+          "label": "轻招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [295.2, 308.7, 322.2, 335.7, 349.2, 362.7, 376.2, 389.7, 403.2, 416.7, 430.2, 443.7, 457.2, 470.7, 484.2, 497.7]
+        },
+        "daze_heavy": {
+          "label": "重招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [342.8, 358.4, 374, 389.6, 405.2, 420.8, 436.4, 452, 467.6, 483.2, 498.8, 514.4, 530, 545.6, 561.2, 576.8]
+        },
+        "daze_chain": {
+          "label": "连续招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [166.8, 174.4, 182, 189.6, 197.2, 204.8, 212.4, 220, 227.6, 235.2, 242.8, 250.4, 258, 265.6, 273.2, 280.8]
+        }
+      }
+    },
+    "assist_followup_have_a_cookie": {
+      "name": "支援突击：来块曲奇",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [294.3, 321.1, 347.9, 374.7, 401.5, 428.3, 455.1, 481.9, 508.7, 535.5, 562.3, 589.1, 615.9, 642.7, 669.5, 696.3]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [251.4, 262.9, 274.4, 285.9, 297.4, 308.9, 320.4, 331.9, 343.4, 354.9, 366.4, 377.9, 389.4, 400.9, 412.4, 423.9]
+        }
+      }
+    },
+    "assist_followup_stuffed_candy_shot": {
+      "name": "支援突击：夹心硬糖射击",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [
+        "assistAttack"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [463.6, 505.8, 548, 590.2, 632.4, 674.6, 716.8, 759, 801.2, 843.4, 885.6, 927.8, 970, 1012.2, 1054.4, 1096.6]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [408.7, 427.3, 445.9, 464.5, 483.1, 501.7, 520.3, 538.9, 557.5, 576.1, 594.7, 613.3, 631.9, 650.5, 669.1, 687.7]
+        }
+      }
+    },
+    "special_gummy_blast": {
+      "name": "特殊技：软糖轰击",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [50.5, 55.1, 59.7, 64.3, 68.9, 73.5, 78.1, 82.7, 87.3, 91.9, 96.5, 101.1, 105.7, 110.3, 114.9, 119.5]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [50.5, 52.8, 55.1, 57.4, 59.7, 62, 64.3, 66.6, 68.9, 71.2, 73.5, 75.8, 78.1, 80.4, 82.7, 85]
+        }
+      }
+    },
+    "ex_special_cavity_alert": {
+      "name": "强化特殊技：小心蛀牙",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [421, 459.3, 497.6, 535.9, 574.2, 612.5, 650.8, 689.1, 727.4, 765.7, 804, 842.3, 880.6, 918.9, 957.2, 995.5]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [421, 440.2, 459.4, 478.6, 497.8, 517, 536.2, 555.4, 574.6, 593.8, 613, 632.2, 651.4, 670.6, 689.8, 709]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+        }
+      }
+    },
+    "ex_special_cavity_alert_now": {
+      "name": "强化特殊技：小心蛀牙，就是现在！",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [
+        "exSpecial"
+      ],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [241.4, 263.4, 285.4, 307.4, 329.4, 351.4, 373.4, 395.4, 417.4, 439.4, 461.4, 483.4, 505.4, 527.4, 549.4, 571.4]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [267, 279.2, 291.4, 303.6, 315.8, 328, 340.2, 352.4, 364.6, 376.8, 389, 401.2, 413.4, 425.6, 437.8, 450]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+        }
+      }
+    },
+    "chain_prank_battle": {
+      "name": "连携技：恶作剧合战",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [598.7, 653.2, 707.7, 762.2, 816.7, 871.2, 925.7, 980.2, 1034.7, 1089.2, 1143.7, 1198.2, 1252.7, 1307.2, 1361.7, 1416.2]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [232.9, 243.5, 254.1, 264.7, 275.3, 285.9, 296.5, 307.1, 317.7, 328.3, 338.9, 349.5, 360.1, 370.7, 381.3, 391.9]
+        }
+      }
+    },
+    "ultimate_surrender_or_prank": {
+      "name": "终结技：不投降就捣乱",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [1443.2, 1574.4, 1705.6, 1836.8, 1968, 2099.2, 2230.4, 2361.6, 2492.8, 2624, 2755.2, 2886.4, 3017.6, 3148.8, 3280, 3411.2]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [286, 299, 312, 325, 338, 351, 364, 377, 390, 403, 416, 429, 442, 455, 468, 481]
+        }
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@
 
 ## 读取规则
 
-- **不要整体读取**：68 个文件共约 8.2 MB，单个最大约 380 KB，整目录读完会占满上下文。
+- **不要整体读取**：80 个文件共约 9.6 MB，单个最大约 380 KB，整目录读完会占满上下文。
 - 改动涉及某个角色时，先读[对应角色文档](../characters/README.md)的“资料来源”，需要核对具体数值再用 `grep` 或 `node -e` 取字段，例如 `node -e "const j=require('./docs/sources/<文件>');console.log(j.<字段>)"`。
 - 不要为了“补全”而手工编辑快照；来源更新时新增一份带新版本号的文件，旧文件在对应角色文档不再引用后删除。
 - 抓取脚本和中间产物放在被忽略的 `tmp/`，不提交。
@@ -96,6 +96,18 @@
 | `caesar-king-official-weapon-1797431800.json` | 奔袭獠牙（凯撒专武） | 官方百科词条 799 | 修订 `1797431800` | 2026-12-19 | 无（原始响应） | [caesar_king](../characters/caesar_king.md) |
 | `caesar-king-nanoka-3.4.json` | 凯撒 | Nanoka 角色 1071 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [caesar_king](../characters/caesar_king.md) |
 | `robin-official-1796703224.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796703224` | 2026-12-19 | 无（原始响应） | [robin](../characters/robin.md) |
+| `lucia-elowen-official-1792244631.json` | 卢西娅 | 官方百科词条 1533 | 修订 `1792244631` | 2026-12-19 | 无（原始响应） | [lucia_elowen](../characters/lucia_elowen.md) |
+| `lucia-elowen-official-weapon-1795614304.json` | 铸梦炉歌（卢西娅专武） | 官方百科词条 1611 | 修订 `1795614304` | 2026-12-19 | 无（原始响应） | [lucia_elowen](../characters/lucia_elowen.md) |
+| `lucia-elowen-nanoka-3.4.json` | 卢西娅 | Nanoka 角色 1451 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [lucia_elowen](../characters/lucia_elowen.md) |
+| `qianxia-official-1793885991.json` | 千夏 | 官方百科词条 1791 | 修订 `1793885991` | 2026-12-19 | 无（原始响应） | [qianxia](../characters/qianxia.md) |
+| `qianxia-official-weapon-1795620000.json` | 思络成歌（千夏专武） | 官方百科词条 1826 | 修订 `1795620000` | 2026-12-19 | 无（原始响应） | [qianxia](../characters/qianxia.md) |
+| `qianxia-nanoka-3.4.json` | 千夏 | Nanoka 角色 1491 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [qianxia](../characters/qianxia.md) |
+| `yaojiayin-official-1793184239.json` | 耀嘉音 | 官方百科词条 1109 | 修订 `1793184239` | 2026-12-19 | 无（原始响应） | [yaojiayin](../characters/yaojiayin.md) |
+| `yaojiayin-official-weapon-1795607231.json` | 玲珑妆匣（耀嘉音专武） | 官方百科词条 1107 | 修订 `1795607231` | 2026-12-19 | 无（原始响应） | [yaojiayin](../characters/yaojiayin.md) |
+| `yaojiayin-nanoka-3.4.json` | 耀嘉音 | Nanoka 角色 1311 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [yaojiayin](../characters/yaojiayin.md) |
+| `youye-official-1796214506.json` | 浮波柚叶 | 官方百科词条 1386 | 修订 `1796214506` | 2026-12-19 | 无（原始响应） | [youye](../characters/youye.md) |
+| `youye-official-weapon-1795614250.json` | 狸法七变化（浮波柚叶专武） | 官方百科词条 1463 | 修订 `1795614250` | 2026-12-19 | 无（原始响应） | [youye](../characters/youye.md) |
+| `youye-nanoka-3.4.json` | 浮波柚叶 | Nanoka 角色 1411 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [youye](../characters/youye.md) |
 | `riot-suppressor-mark-vi-nanoka-3.4.json` | 防暴者Ⅵ型 | Nanoka 音擎 14124 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。
