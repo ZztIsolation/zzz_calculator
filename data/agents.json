@@ -17036,10 +17036,10 @@
             "label": "强化A",
             "stats": [
               {
-                "stat": "energyRegen",
-                "value": 10,
-                "mode": "pct",
-                "target": "panel"
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
               }
             ],
             "skillLevelBonuses": [
@@ -17072,10 +17072,10 @@
             "label": "强化C",
             "stats": [
               {
-                "stat": "energyRegen",
-                "value": 10,
-                "mode": "pct",
-                "target": "panel"
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
               }
             ],
             "skillLevelBonuses": [
@@ -17108,10 +17108,10 @@
             "label": "强化E",
             "stats": [
               {
-                "stat": "energyRegen",
-                "value": 10,
-                "mode": "pct",
-                "target": "panel"
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
               }
             ],
             "skillLevelBonuses": [

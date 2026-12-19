@@ -369,6 +369,7 @@ const STAT_VALUES = new Set([
     "hpBase",
     "atkBase",
     "defBase",
+    "energyRegenBase",
     "physicalDmg",
     "fireDmg",
     "iceDmg",
