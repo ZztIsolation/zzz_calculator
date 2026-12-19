@@ -192,6 +192,7 @@ export const ANOMALY_TARGET_STATS: Array<[string, string, "flat"]> = [
   ["anomalyCritRate", "异常暴击率%", "flat"], ["anomalyCritDmg", "异常暴击伤害%", "flat"],
   ["anomalyCritRatePerInitialMasteryAbove100", "初始异常掌控超过 100 时每点转异常暴击率%", "flat"],
   ["releaseProficiencyYieldBonus", "异放精通收益提升%", "flat"],
+  ["releaseMultiplierBonus", "异放倍率提升%", "flat"],
   ["anomalyDurationBonusSeconds", "异常持续时间延长（秒）", "flat"],
   ["enemyDefReduction", "敌方防御力降低%", "flat"], ["enemyDefIgnore", "无视防御率%", "flat"],
   ["enemyResReduction", "敌方全属性抗性降低%", "flat"], ["allResIgnore", "全属性抗性无视%", "flat"],
@@ -204,6 +205,7 @@ export const EVENT_STAT_KEYS = new Set([...EVENT_STATS, ...ANOMALY_TARGET_STATS]
 const RELEASE_ONLY_ANOMALY_TARGET_STATS = new Set([
   "anomalyCritRatePerInitialMasteryAbove100",
   "releaseProficiencyYieldBonus",
+  "releaseMultiplierBonus",
 ])
 
 export function statOptions(catalog: any, targetKind = "default", settlementType = ""): SelectOption[] {

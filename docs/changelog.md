@@ -1,8 +1,19 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`dc28a33`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-19；基准提交：`32893dd6ea80a7ab6d7e3549e38a6024161c6763`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-19 — 第二阶段角色建模：南宫羽二影踉跄与固定倍率异放、薇薇安方案 B（潜能/技能库/六影）与仪玄四影实证收口
+
+- 问题：① 南宫羽二影「踉跄」额外 `+30%` 失衡易伤在自身与队友（`buff_2c59dfda5b`）条目中均写为独立规则，导致关闭额外能力或覆盖率未满时仍凭空叠加 `+30%`（基础 150% 下错得 `180/180/195/210%` 而非 `150/150/180/210%`）；且 2026-12-18 3.4 正式服热更已将南宫羽与薇薇安的异放统一为固定倍率（官方百科 `1852` 修订 `1797609880` 与 `1276` 修订 `1797609837`）。② 薇薇安此前缺少技能库、潜能觉醒「星月诗篇」（P1–P6）、完整六影说明、四影三招必暴、六影 1–5 护羽特殊异放方案与队友潜能增益；同时原有 `defaultDamageConfig` 优先展开 `skillGroups`，会抢占无管理员默认配置的异放角色单次默认目标；固定倍率异放白盒与稠密评分路径在存在非 `release` 目标的 `baseMultiplierBonus` 规则时会误显或误算修正。③ 仪玄四影「静心」需核实 3.4 正式服实际消耗与两招共享口径。
+- 变化：
+  - **共享核心与前端最小通用扩展（[anomalyRelease.js](../core/anomalyRelease.js)、[shared-combat.js](../core/shared-combat.js)、[calculator-core.js](../core/calculator-core.js)、[damageWhiteBox.js](../core/damageWhiteBox.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[build.ts](../webapp/src/stores/build.ts)、[useEventBreakdown.ts](../webapp/src/components/workbench/calculation/useEventBreakdown.ts)、[CalculationEventInspector.vue](../webapp/src/components/workbench/calculation/CalculationEventInspector.vue)、维护页编辑器）**：新增独立异放乘区 `releaseMultiplierBonus`（与 `releaseProficiencyYieldBonus` 独立乘算）并贯通普通、白盒、编译、稠密、固定套装、区间上界、维护校验与工作台预览；修复固定倍率异放结算、白盒与 `damageModifierAppliesToCompiledEvent` 的 `baseMultiplierBonus` 目标隔离（仅 `release` 目标生效，`attribute`/`default` 不误算亦不误显）；调整 `defaultDamageConfig` 回退优先级为“显式管理员默认 > 异放单事件默认 > 纯技能组展开”（无角色名硬编码）并在降影画时自动回退已锁定高影画异放方案。
+  - **南宫羽（`nangongyu`，`1511`）缺陷修复与固定倍率更新（[data/agents.json](../data/agents.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[docs/characters/nangongyu.md](characters/nangongyu.md)、[tests/nangongyu-damage.test.js](../tests/nangongyu-damage.test.js)）**：自身与队友二影踉跄改为 `addValue` Buff 修饰器（保留既有 ID `buff_ce11acbda2` / `buff_2c59dfda5b` 及老档兼容，失衡易伤严格为 `150/150/180/210%`，非失衡为 `100%`）；核心七档与 8 个异放方案统一迁移至 3.4 正式服固定倍率（常规 450%、六影 500%，每层 `+25%`、二影核心颤音每层 `+35%`），保留原 8 方案 ID 与默认四层颤音。
+  - **薇薇安（`vivian`，`1331`）方案 B 完整落地（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[data/w_engines.json](../data/w_engines.json)、[docs/characters/vivian.md](characters/vivian.md)、[tests/vivian-damage.test.js](../tests/vivian-damage.test.js)、[webapp/e2e/vivian-phase2.e2e.ts](../webapp/e2e/vivian-phase2.e2e.ts)）**：入库 5 大类 15 招式 40 行技能表（1–16 级，按 Nanoka 3.4 线性公式修正百科 3 格笔误，保持单行数值紧凑格式）；核心七档与 6 个异放方案（默认 `core_passive` + 六影 `cinema6_special_release_1..5`）统一采用百科 `1797609837` 固定倍率；补全潜能觉醒 P1–P6（新构筑默认 P6，保留老档/显式 P0，区分积蓄效率仅描述、自身掌控为局内固定值、全队增伤 `7%×3`、全队紊乱 `+15%` 与自身异放独立 `+20..65%`）；补全 6 档影画说明、4 影三招必暴（仅直伤）与 3 组实战常用 `skillGroups`（保持默认单次自源侵蚀异放、不预选队友）；保留既有 2 条队友增益并新增 `vivian.potential.starlight_poem`；校验专武「飞鸟星梦」（`zzz_wiki_1277`）五档并留存三份正式快照与来源 fixture。
+  - **仪玄（`yixuan`，`1371`）四影「静心」实证记录与回归（[docs/characters/yixuan.md](characters/yixuan.md)、[tests/yixuan-damage.test.js](../tests/yixuan-damage.test.js)）**：采纳保守方案，不改 `core/` 与 `data/agents.json` 既有默认值（`2 层 × 100%`）及 5 组技能组；在角色专题补记 3.4 正式服实证消耗机制（无主 HUD 图标、`凝云术` 与 `墨烬影消` 整套共享、结束后一次性清空 `2→0`）、按轴手调覆盖率指引（`50% / 75% / 100%`）、20 组盘库满编配队 `0.0000%` 优化灵敏度及未单拆窄边界，并在测试中锁定四影覆盖率与 `[1,1] === [2,0]` 三路径等价。
+- 关键边界：爱芮与柏妮思的 2026-12-18 固定倍率异放迁移留待后续阶段（本轮不改）；薇薇安六影 3 护羽（`3×`）经 3.4 实机同帧跳字验证、5 护羽（`5×`）来自原文，1/2/4 护羽为线性推导；薇薇安参考轴与单次默认选盘对照作为研究证据记录但不改变用户选定的方案 B 默认目标；仪玄单次喧响大/琉音转大/六影调息大独立 `0→1` 跳字与中途打断帧序尚无公开孤立样本；单事件模型不模拟异常积蓄速度与持续跳数时间线。
+- 验证：运行两角色与仪玄专项、全套异放/白盒/维护/编译/目录大小测试、角色建模 Skill v0.3.0 专项检查、完整 `npm test`、`npm run build:webapp` 与独立临时副本上的 Playwright 浏览器回归（含工作台、Worker 优化器与维护保存回读）。
 
 ## 2026-12-18 — 技能目录保存与发布校验
 

@@ -1650,12 +1650,18 @@
       },
       "sources": [
         "https://baike.mihoyo.com/zzz/wiki/channel/map/2/45",
-        "https://baike.mihoyo.com/zzz/wiki/content/1277/detail?mhy_presentation_style=fullscreen"
+        "https://baike.mihoyo.com/zzz/wiki/content/1277/detail?mhy_presentation_style=fullscreen",
+        "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=1277&lang=zh-cn&app_sn=zzz_wiki",
+        "https://static.nanoka.cc/zzz/3.4/zh/weapon/14133.json"
       ],
       "verification": {
-        "level60Stats": "source-checked",
-        "effectText": "source-checked",
-        "effectBuff": "source-checked"
+        "officialEntryPageId": 1277,
+        "officialEntryVersion": 1795706518,
+        "officialEntrySha256": "7ead40b042aa36f0ed6a26d054cb2052d7825251b29c67382e9d0a62b6d1b889",
+        "acquiredAt": "2026-12-19",
+        "level60Stats": "official entry 1277 (rev 1795706518) and Nanoka 3.4 (14133) match: ATK 713, Anomaly Proficiency +90",
+        "effectText": "official entry 1277 (rev 1795706518) and Nanoka 3.4 (14133) match across refinements 1-5: buildup efficiency 40/46/52/58/64% (descriptive), +20/23/26/29/32 AP per stack up to 6 stacks (5s)",
+        "effectBuff": "modeled 6-stack in-combat AP buff with modificationValues [20, 23, 26, 29, 32]; buildup efficiency retained in description only"
       }
     },
     {

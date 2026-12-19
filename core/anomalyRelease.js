@@ -5,9 +5,10 @@ const RELEASE_UNITS = new Set(["raw", "percent", "decimal"])
 const RELEASE_OPERATIONS = new Set(["add", "subtract", "multiply", "divide", "max", "min", "clamp", "floor"])
 const RELEASE_LEAF_KINDS = new Set(["constant", "triggerStat", "coreSkillScaling", "skillMultiplier", "condition", "releaseModifier"])
 const RELEASE_TRIGGER_STATS = new Set(["atk", "anomalyProficiency", "anomalyMastery"])
-const RELEASE_MODIFIER_KEYS = new Set(["releaseProficiencyYieldBonus"])
+const RELEASE_MODIFIER_KEYS = new Set(["releaseProficiencyYieldBonus", "releaseMultiplierBonus"])
 const RELEASE_MODIFIER_LABELS = {
     releaseProficiencyYieldBonus: "异放精通收益修正",
+    releaseMultiplierBonus: "异放倍率提升修正",
 }
 const RELEASE_WHITE_BOX_ROLES = new Set(["conversionSource"])
 const VELINA_AGENT_ID = "velina"

@@ -187,17 +187,17 @@ for (const { target, path } of storedTargets) {
         }
     }
 }
-assert.equal(moveCount, 427)
-assert.equal(rowCount, 1130)
+assert.equal(moveCount, 442)
+assert.equal(rowCount, 1170)
 assert.deepEqual(Object.fromEntries(skillTagCounts), {
-    dashAttack: 39,
-    assistAttack: 67,
-    exSpecial: 60,
+    dashAttack: 40,
+    assistAttack: 69,
+    exSpecial: 63,
     fireSuppression: 3,
-    dodgeCounter: 32,
+    dodgeCounter: 33,
 })
 // Field Buff imports add skill-scoped targets; keep the catalog total explicit.
-const expectedTargetCount = 211
+const expectedTargetCount = 214
 assert.equal(storedTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, storedTargets))
 
 // Check diagnostic output using an in-memory omission, without changing catalog data.

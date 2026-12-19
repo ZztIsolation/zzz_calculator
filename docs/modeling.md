@@ -142,7 +142,7 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 锋御白盒把普通增伤和锋御专属增伤分开；普通暴击伤害与锐暴伤害是不同的属性。
 
-通用异放事件保留 `triggerActorRef` 和 `anomalySource`。当前来源跟随实时构筑面板，外部快照在优化期间保持固定。每个贡献者先计算完整的非线性异常单元，再合并；能表示归属不等于存在完整的跨角色配装选择器或 A+B 联合优化。固定异放倍率替换异常倍率基础，而不是盲目乘到最终伤害上。
+通用异放事件保留 `triggerActorRef` 和 `anomalySource`。当前来源跟随实时构筑面板，外部快照在优化期间保持固定。每个贡献者先计算完整的非线性异常单元，再合并；能表示归属不等于存在完整的跨角色配装选择器或 A+B 联合优化。固定异放倍率（`resultMode: "fixedAnomalyMultiplier"`）直接以表达式结果作为异放基础倍率（不再乘原异常单次倍率，也不继承 `attribute`/`default` 目标的 `baseMultiplierBonus`，仅计入显式 `release` 目标的 `baseMultiplierBonus`，且主计算与白盒共用同一次解析）；异放事件修正支持 `releaseProficiencyYieldBonus`（精通收益修正）与 `releaseMultiplierBonus`（独立异放倍率提升修正），两者分别在表达式中以独立 `releaseModifier` 节点乘算，不得合并为同一加算桶。
 
 异放方案的 `minimumCinemaLevel` 是0–6的整数门槛；运行时兼容旧字段 `minCinemaLevel`，维护保存统一迁移到标准字段，两者冲突时拒绝保存。常量节点可声明七个有限数值的 `cinemaValues`（依次为0–6影），或按伤害属性映射的 `valuesByElement`（覆盖全部 `supportedElements`，两者互斥），按当前触发者影画或事件伤害属性取值后应用节点单位；均未声明时读取 `value`。影画与属性上下文贯穿普通求值、暴击附加公式、白盒、倍率预览、编译评分和区间上界，不从外部异常来源快照推断，也不由旧事件快照覆盖当前构筑。
 

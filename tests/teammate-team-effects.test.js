@@ -11,7 +11,11 @@ import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 const catalog = await loadCalculatorContext(fileURLToPath(new URL("../", import.meta.url)))
 
 const FIONI = { core: "fioni.core.sear", additional: "fioni.additional.sear_crit_dmg", c1: "fioni.cinema_1.sear_crit_dmg" }
-const VIVIAN = { additional: "vivian.additional.corruption_damage", c1: "vivian.cinema_1.prophecy_vulnerability" }
+const VIVIAN = {
+    additional: "vivian.additional.corruption_damage",
+    c1: "vivian.cinema_1.prophecy_vulnerability",
+    potential: "vivian.potential.starlight_poem",
+}
 const CLARET = { additional: "claret.additional.remnant_edge" }
 
 function approx(actual, expected, label) {
@@ -121,6 +125,18 @@ approx(disorderZone(run("aria", corruptionDisorder, [VIVIAN.c1])), disorderZone(
 const burnC1 = run("aria", burn, [VIVIAN.c1])
 approx(anomalyZone(burnC1), anomalyZone(ariaBurnBase) + 0.16, "Vivian Cinema 1 applies to every attribute anomaly")
 approx(anomalyZone(run("aria", corruption, [VIVIAN.additional, VIVIAN.c1])), anomalyZone(ariaBase) + 0.12 + 0.16, "Vivian Buffs add in the same zone")
+// Vivian Potential (Starlight Poem, P2-P6): team +7% dmgBonus × 0..3 stacks + team +15% disorderDamageBonus ONLY (zero self mastery or releaseMultiplierBonus leakage)
+for (const stacks of [0, 1, 2, 3]) {
+    const potRuntime = { [VIVIAN.potential]: { effects: { vivian_potential_featherbloom_team_dmg: { stacks } } } }
+    const potCorr = run("aria", corruption, [VIVIAN.potential], potRuntime)
+    approx(potCorr.inCombat.panel.dmgBonus - ariaBase.inCombat.panel.dmgBonus, stacks * 0.07, `Vivian teammate potential ${stacks} stacks dmgBonus`)
+    approx(potCorr.inCombat.panel.anomalyMastery, ariaBase.inCombat.panel.anomalyMastery, "Vivian teammate potential must NOT grant self mastery to teammates")
+    approx(anomalyZone(potCorr), anomalyZone(ariaBase), "Vivian teammate potential +15% disorder must NOT leak to attribute anomaly")
+    const potDisorder = run("aria", corruptionDisorder, [VIVIAN.potential], potRuntime)
+    approx(disorderZone(potDisorder), disorderZone(ariaDisorderBase) + 0.15, `Vivian teammate potential ${stacks} stacks disorderDamageBonus = +15%`)
+}
+const potAllDisorder = run("aria", corruptionDisorder, [VIVIAN.additional, VIVIAN.c1, VIVIAN.potential])
+approx(disorderZone(potAllDisorder), disorderZone(ariaDisorderBase) + 0.12 + 0.16 + 0.15, "Vivian additional + C1 + potential Disorder bonuses stack additively")
 
 // ---- Claret: Remnant Edge, Laceration DMG +25 for armorer mains only.
 const sharpEvent = mode => ({

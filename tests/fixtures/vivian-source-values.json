@@ -1,0 +1,231 @@
+{
+  "agentId": "vivian",
+  "gameId": 1331,
+  "weaponId": "zzz_wiki_1277",
+  "weaponGameId": 14133,
+  "sources": {
+    "officialEntryPageId": 1276,
+    "officialEntryVersion": 1797609837,
+    "officialEntrySha256": "a4dc39189a8506c7dc938a16e02be9eaea868508dec07f45236b4cd5dcaeab73",
+    "nanokaVersion": "3.4",
+    "nanokaSha256": "cb719ebb6e4dfc896267f89011d52e8afef42911c20654496e69937e3ade8eec",
+    "weaponOfficialEntryPageId": 1277,
+    "weaponOfficialEntryVersion": 1795706518,
+    "weaponOfficialEntrySha256": "7ead40b042aa36f0ed6a26d054cb2052d7825251b29c67382e9d0a62b6d1b889",
+    "acquiredAt": "2026-12-19"
+  },
+  "level60": {
+    "hpBase": 7673,
+    "atkBase": 805,
+    "defBase": 606,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 86,
+    "anomalyProficiency": 118,
+    "anomalyMastery": 108,
+    "energyRegen": 120,
+    "penRatio": 0
+  },
+  "corePassiveFixedMultipliersPer10ApPct": {
+    "initial": {
+      "ether": 2,
+      "electric": 2,
+      "fire": 2,
+      "physical": 2.7,
+      "ice": 2.7,
+      "wind": 2
+    },
+    "A": {
+      "ether": 2.34,
+      "electric": 2.34,
+      "fire": 2.34,
+      "physical": 3.15,
+      "ice": 3.15,
+      "wind": 2.34
+    },
+    "B": {
+      "ether": 2.68,
+      "electric": 2.68,
+      "fire": 2.68,
+      "physical": 3.65,
+      "ice": 3.65,
+      "wind": 2.68
+    },
+    "C": {
+      "ether": 3,
+      "electric": 3,
+      "fire": 3,
+      "physical": 4.14,
+      "ice": 4.14,
+      "wind": 3
+    },
+    "D": {
+      "ether": 3.32,
+      "electric": 3.32,
+      "fire": 3.32,
+      "physical": 4.65,
+      "ice": 4.65,
+      "wind": 3.32
+    },
+    "E": {
+      "ether": 3.65,
+      "electric": 3.65,
+      "fire": 3.65,
+      "physical": 5,
+      "ice": 5,
+      "wind": 3.65
+    },
+    "F": {
+      "ether": 4,
+      "electric": 4,
+      "fire": 4,
+      "physical": 5.4,
+      "ice": 5.4,
+      "wind": 4
+    }
+  },
+  "legacyPreHotfixCorePassiveRatioPer10ApPctAtF": {
+    "ether": 6.15,
+    "electric": 3.2,
+    "fire": 8,
+    "physical": 0.75,
+    "ice": 1.08,
+    "wind": 0.32
+  },
+  "potentialScaling": [
+    {
+      "level": 0,
+      "featherbloomAnomalyBuildupPct": 0,
+      "featherbloomTeamDmgPerStackPct": 0,
+      "featherbloomMasteryPerStack": 0,
+      "releaseMultiplierBonusPct": 0,
+      "teamDisorderDmgBonusPct": 0
+    },
+    {
+      "level": 1,
+      "featherbloomAnomalyBuildupPct": 0,
+      "featherbloomTeamDmgPerStackPct": 0,
+      "featherbloomMasteryPerStack": 0,
+      "releaseMultiplierBonusPct": 0,
+      "teamDisorderDmgBonusPct": 0
+    },
+    {
+      "level": 2,
+      "featherbloomAnomalyBuildupPct": 11,
+      "featherbloomTeamDmgPerStackPct": 7,
+      "featherbloomMasteryPerStack": 2,
+      "releaseMultiplierBonusPct": 20,
+      "teamDisorderDmgBonusPct": 15
+    },
+    {
+      "level": 3,
+      "featherbloomAnomalyBuildupPct": 17,
+      "featherbloomTeamDmgPerStackPct": 7,
+      "featherbloomMasteryPerStack": 3,
+      "releaseMultiplierBonusPct": 31,
+      "teamDisorderDmgBonusPct": 15
+    },
+    {
+      "level": 4,
+      "featherbloomAnomalyBuildupPct": 23,
+      "featherbloomTeamDmgPerStackPct": 7,
+      "featherbloomMasteryPerStack": 4,
+      "releaseMultiplierBonusPct": 42,
+      "teamDisorderDmgBonusPct": 15
+    },
+    {
+      "level": 5,
+      "featherbloomAnomalyBuildupPct": 29,
+      "featherbloomTeamDmgPerStackPct": 7,
+      "featherbloomMasteryPerStack": 5,
+      "releaseMultiplierBonusPct": 53,
+      "teamDisorderDmgBonusPct": 15
+    },
+    {
+      "level": 6,
+      "featherbloomAnomalyBuildupPct": 35,
+      "featherbloomTeamDmgPerStackPct": 7,
+      "featherbloomMasteryPerStack": 6,
+      "releaseMultiplierBonusPct": 65,
+      "teamDisorderDmgBonusPct": 15
+    }
+  ],
+  "sourceDiscrepancies": [
+    {
+      "moveId": "defensive_assist_silver_umbrella_formation",
+      "moveName": "招架支援：银伞列阵",
+      "rowId": "heavy_parry_daze",
+      "rowLabel": "重招架失衡倍率",
+      "level": 14,
+      "wikiValue": 5645.6,
+      "nanokaValue": 545.6,
+      "adopted": 545.6,
+      "rationale": "Linear progression main=342.8, growth=15.6/lv gives Lv13=530.0%, Lv14=545.6%, Lv15=561.2%; wiki 5645.6% is an obvious extra-digit typo."
+    },
+    {
+      "moveId": "basic_feathered_strike",
+      "moveName": "普通攻击：翎羽拂击",
+      "rowId": "hit_2",
+      "rowLabel": "二段伤害倍率",
+      "level": 13,
+      "wikiValue": 50.5,
+      "nanokaValue": 50.6,
+      "adopted": 50.6,
+      "rationale": "Linear progression main=24.2, growth=2.2/lv gives Lv12=48.4%, Lv13=50.6%, Lv14=52.8%."
+    },
+    {
+      "moveId": "quick_assist_frosty_feather_guard",
+      "moveName": "快速支援：凛羽之护",
+      "rowId": "damage",
+      "rowLabel": "伤害倍率",
+      "level": 13,
+      "wikiValue": 204,
+      "nanokaValue": 204.1,
+      "adopted": 204.1,
+      "rationale": "Linear progression main=97.3, growth=8.9/lv gives Lv12=195.2%, Lv13=204.1%, Lv14=213.0%."
+    }
+  ],
+  "singleSidedRows": [
+    {
+      "moveId": "basic_featherbloom",
+      "rowId": "daze",
+      "source": "nanoka",
+      "note": "0% across Lv1-16; omitted on official wiki."
+    },
+    {
+      "moveId": "ex_special_fluttering_frock_plunge",
+      "rowId": "energy_cost",
+      "source": "nanoka",
+      "note": "20 energy across Lv1-16; omitted on official wiki."
+    },
+    {
+      "moveId": "ex_special_noblewoman_twirl",
+      "rowId": "energy_cost",
+      "source": "nanoka",
+      "note": "20 energy across Lv1-16; omitted on official wiki."
+    }
+  ],
+  "skillSummary": {
+    "moveCount": 15,
+    "rowCount": 40,
+    "keyLv12DamageMultipliersPct": {
+      "basic_feathered_strike_hit_1": 68.2,
+      "basic_feathered_strike_hit_2": 48.4,
+      "basic_feathered_strike_hit_3": 153.9,
+      "basic_feathered_strike_hit_4": 257.1,
+      "basic_noblewoman_waltz": 96.2,
+      "basic_fluttering_frock_suspension": 160.5,
+      "basic_featherbloom": 440,
+      "dash_silver_thorn_melody": 100.2,
+      "dodge_counter_featherblade_rebound": 472.9,
+      "quick_assist_frosty_feather_guard": 195.2,
+      "assist_followup_verdict_featherblade": 747.9,
+      "special_silver_feather_aria": 114.1,
+      "ex_special_violet_requiem": 1185.5,
+      "ex_special_fluttering_frock_plunge": 1057.5,
+      "ex_special_noblewoman_twirl": 440,
+      "chain_starlight_feather_harmony": 1317.8,
+      "ultimate_soaring_birds_song": 3374.2
+    }
+  }
+}

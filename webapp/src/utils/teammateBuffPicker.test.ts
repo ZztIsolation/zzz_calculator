@@ -120,6 +120,7 @@ describe("teammate Buff picker helpers", () => {
       "rina.potential.perfect_service",
       "koleda.potential.demolition_operation",
       "juhufu.potential.fierce_tiger",
+      "vivian.potential.starlight_poem",
     ])
     for (const buff of potentialBuffs) expect(teammateCinemaLevel(buff)).toBeNull()
     const selected = ["buff_a9ab2c0d63", "buff_2c59dfda5b", "rina.cinema_1.core_pen_ratio_amplify"]

@@ -860,25 +860,23 @@
             "zhCN": "每层「颤音」使「核心被动：天才偶像」中「异放」的伤害比例额外提升10%；\n「额外能力：天使队长」提供的失衡易伤倍率额外提升30%"
           },
           "scope": "inCombat",
-          "effects": [
+          "effects": [],
+          "buffModifiers": [
             {
-              "id": "effect_4b7e6ff2ed",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "stunDmgMultiplierBonus",
-              "mode": "flat",
+              "id": "nangongyu-teammate-c2-stagger-stun-multiplier-extra",
+              "operation": "addValue",
               "value": 30,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
+              "targetBuffIds": [
+                "buff_ce11acbda2"
+              ],
+              "targetEffectIds": [
+                "effect_b37f029a3a"
+              ],
+              "label": {
+                "zhCN": "[额外能力：天使队长]提供的失衡易伤倍率额外提升30%"
               }
             }
           ],
-          "buffModifiers": [],
           "hidden": false
         }
       ],
@@ -5767,12 +5765,63 @@
             }
           ],
           "buffModifiers": []
+        },
+        {
+          "id": "vivian.potential.starlight_poem",
+          "source": {
+            "zhCN": "潜能觉醒：星月诗篇"
+          },
+          "description": {
+            "zhCN": "潜能觉醒二至六阶生效：每次释放[普通攻击：落羽生花]时，全队造成的伤害提升7%，至多叠加3层，持续30秒，重复触发时刷新持续时间；全队造成的[紊乱]伤害提升15%（薇薇安自身的异常掌控、积蓄效率与异放倍率提升仅对薇薇安生效，不进入队友条目）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "vivian_potential_featherbloom_team_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "valuePerStack": 7,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "durationSeconds": 30,
+              "condition": "每次释放[普通攻击：落羽生花]叠加1层，至多3层，持续30秒",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian_potential_team_disorder_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "value": 15,
+              "condition": "潜能觉醒2-6阶生效",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
         }
       ],
       "verification": {
         "officialEntryId": "1276",
-        "officialVersion": "1781774238",
-        "modelingAssumptions": "额外能力与影画一的触发条件由选中该 Buff 表示已满足；薇薇安自身的异放、攻击力、以太伤害等效果不进入队友条目。"
+        "officialVersion": "1797609837",
+        "modelingAssumptions": "额外能力、影画一与潜能觉醒（星月诗篇，P2–P6全队部分数值恒定）只包含对全队生效的部分；薇薇安自身的异放、攻击力、以太伤害、异常掌控与异常积蓄效率不进入队友条目。"
       }
     },
     {
