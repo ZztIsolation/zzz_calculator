@@ -105,3 +105,63 @@ test("persists custom panel edits on immediate reload without waiting for deboun
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "计算" }).click()
   await expect(page.getByTestId("custom-stat-atk").locator("input")).toHaveValue("3912")
 })
+
+test("freezes auto-commits during two-tab conflict recovery so subsequent edits never silently overwrite external changes", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/settings")
+  await page.getByTestId("settings-workbench-mode-row").getByRole("radio", { name: "自定义面板" }).click()
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "计算" }).click()
+  await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
+  await expect(page.getByTestId("custom-stat-atk").locator("input")).not.toHaveValue("")
+  await expect(page.getByTestId("custom-stat-atk").locator("input")).not.toHaveValue("0")
+  await expect(page.getByTestId("custom-analysis-diff-list")).toBeVisible()
+
+  // Establish initial formal record (3300)
+  const atkInput = page.getByTestId("custom-stat-atk").locator("input")
+  await atkInput.fill("3300")
+  await atkInput.blur()
+  await page.waitForTimeout(400)
+
+  // Stage draft 3555 on baseline 3300, simulate Tab 2 writing 3777 to localStorage, then reload
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+    page.evaluate(() => {
+      const input = document.querySelector('[data-testid="custom-stat-atk"] input') as HTMLInputElement | null
+      if (!input) throw new Error("missing atk input")
+      input.focus()
+      input.value = "3555"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      const key = "zzz-calculator.webapp.custom-panels.v1"
+      const doc = JSON.parse(localStorage.getItem(key) || "{}")
+      const ownerId = Object.keys(doc.byOwner || {})[0]
+      const agentId = Object.keys(doc.byOwner?.[ownerId]?.byAgent || {})[0]
+      doc.byOwner[ownerId].byAgent[agentId].panel.atk = 3777
+      localStorage.setItem(key, JSON.stringify(doc))
+      window.location.reload()
+    }),
+  ])
+
+  await expect(page.getByTestId("custom-panel-workbench-column")).toBeVisible()
+  await expect(page.getByTestId("custom-panel-input-card")).toContainText("其他标签页")
+  await expect(page.getByTestId("custom-stat-atk").locator("input")).toHaveValue("3555")
+
+  // Editing another field while in conflict MUST keep conflict banner and NOT overwrite 3777 in localStorage
+  const critInput = page.getByTestId("custom-stat-critRate").locator("input")
+  await critInput.fill("77.7")
+  await critInput.blur()
+  await page.waitForTimeout(400)
+
+  await expect(page.getByTestId("custom-panel-input-card")).toContainText("其他标签页")
+  const storedAtk = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem("zzz-calculator.webapp.custom-panels.v1") || "{}")
+    const ownerId = Object.keys(doc.byOwner || {})[0]
+    const agentId = Object.keys(doc.byOwner?.[ownerId]?.byAgent || {})[0]
+    return doc.byOwner?.[ownerId]?.byAgent?.[agentId]?.panel?.atk
+  })
+  expect(storedAtk).toBe(3777)
+
+  // Clicking "加载最新" resolves conflict cleanly to 3777
+  await page.getByTestId("custom-panel-input-card").getByRole("button", { name: "加载最新" }).click()
+  await expect(page.getByTestId("custom-stat-atk").locator("input")).toHaveValue("3777")
+  await expect(page.getByTestId("custom-panel-input-card")).not.toContainText("其他标签页")
+})

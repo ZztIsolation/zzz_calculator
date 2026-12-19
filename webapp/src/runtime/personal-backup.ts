@@ -2,6 +2,7 @@ import { isAppStorageKey, loadUserDriveDiscStoreFresh, saveUserDriveDiscStoreUnl
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { driveDiscImportFingerprint, pendingDriveDiscImportOwners } from "@core/drive-disc-import/transaction-plan.js"
 import {
+  bumpCustomPanelInvalidationEpoch,
   clearAllCustomPanelSessionDrafts,
   CUSTOM_PANELS_STORAGE_KEY,
   isValidCustomPanelsDocument,
@@ -154,7 +155,6 @@ function writeLocalDocuments(records: Snapshot["localStorage"]) {
   )
   for (const { key } of readLocalDocuments()) if (!target.has(key)) localStorage.removeItem(key)
   clearTransientRuntimeKeys()
-  clearAllCustomPanelSessionDrafts()
   for (const [key, value] of target) if (localStorage.getItem(key) !== value) localStorage.setItem(key, value)
 }
 
@@ -185,6 +185,8 @@ export async function restorePersonalBackup(plan: any) {
     try {
       writeLocalDocuments(frozen.target.localStorage)
       await saveUserDriveDiscStoreUnlocked(frozen.target.inventory)
+      clearAllCustomPanelSessionDrafts()
+      bumpCustomPanelInvalidationEpoch()
     } catch (error) {
       try { await rollback(journal) }
       catch { throw new Error("恢复失败且回滚未完成，原数据副本仍在恢复记录中；请刷新重试，勿清空浏览器数据。") }

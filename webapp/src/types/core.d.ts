@@ -459,6 +459,7 @@ declare module "@runtime/local-store.js" {
   export function loadCurrentUserDriveDiscStoreFresh(options?: LocalStoreOperationOptions): Promise<any>
   export function loadUserDriveDiscStore(options?: LocalStoreOperationOptions): Promise<any>
   export function loadUserDriveDiscStoreFresh(options?: LocalStoreOperationOptions): Promise<any>
+  export function checkPersistedOwnerExistsUnlocked(ownerId: string, options?: LocalStoreOperationOptions): Promise<boolean>
   export function exportCurrentUserDriveDiscs(options?: LocalStoreOperationOptions & { exportedAt?: string }): Promise<any>
   export function saveUserDriveDiscStore(store: any, options?: LocalStoreOperationOptions): Promise<any>
   export function saveUserDriveDiscStoreUnlocked(store: any, options?: LocalStoreOperationOptions): Promise<any>

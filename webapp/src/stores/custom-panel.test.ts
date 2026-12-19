@@ -15,6 +15,8 @@ import {
   readCustomPanelsDocument,
   saveCustomAgentRecordLocked,
 } from "@runtime/custom-panel-storage"
+import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
+import { clearAllBrowserData } from "@runtime/local-store.js"
 import { validatePersonalBackup } from "@runtime/personal-backup"
 import {
   readWorkbenchMode,
@@ -341,5 +343,211 @@ describe("custom panel store & isolated storage", () => {
     expect(readCustomPanelSessionDraft("acc-2", "ellen_joe")).toBeNull()
     clearAllCustomPanelSessionDrafts()
     expect(sessionStorage.getItem(CUSTOM_PANEL_SESSION_DRAFTS_KEY)).toBeNull()
+  })
+
+  it("freezes auto-commits after conflict recovery so subsequent edits cannot silently overwrite external data", async () => {
+    const store1 = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store1.loadForContext("acc-1", "ellen_joe", catalog, input)
+    store1.updateStatValue("atk", 3300)
+    await store1.flushPendingSave()
+
+    // Tab 1 stages draft 3555 on baseline 3300 and reloads before committing
+    store1.updateStatValue("atk", 3555)
+    store1.cancelPendingWork()
+
+    // Tab 2 saves 3777
+    await saveCustomAgentRecordLocked("acc-1", "ellen_joe", {
+      panel: { ...store1.baselinePanel, atk: 3777 },
+      fourPieceSetId: "",
+      twoPieceSetId: "",
+      mainStats: { "4": "", "5": "", "6": "" },
+      fourPieceRuntimeInputs: {},
+      lastAnomalySourceSnapshot: null,
+    }, { allowOverwriteConflict: true })
+
+    // Reload triggers conflict
+    setActivePinia(createPinia())
+    const store2 = useCustomPanelStore()
+    await store2.loadForContext("acc-1", "ellen_joe", catalog, input)
+    expect(store2.panel.atk).toBe(3555)
+    expect(store2.externalConflictNotice).toContain("其他标签页")
+
+    // Editing another field (critRate) while conflicted MUST NOT overwrite 3777 or clear the notice
+    store2.updateStatValue("critRate", 66.6)
+    await store2.recalculate(catalog, input, { persist: true, immediatePersist: true })
+    await store2.flushPendingSave()
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3777)
+    expect(store2.externalConflictNotice).toContain("其他标签页")
+
+    // If a third external write (3888) occurs before explicit overwrite, overwrite re-detects conflict
+    await saveCustomAgentRecordLocked("acc-1", "ellen_joe", {
+      panel: { ...store1.baselinePanel, atk: 3888 },
+      fourPieceSetId: "",
+      twoPieceSetId: "",
+      mainStats: { "4": "", "5": "", "6": "" },
+      fourPieceRuntimeInputs: {},
+      lastAnomalySourceSnapshot: null,
+    }, { allowOverwriteConflict: true })
+    await store2.resolveExternalConflict("overwrite")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3888)
+    expect(store2.externalConflictNotice).toContain("其他标签页")
+
+    // Confirming overwrite again against the newly observed version (3888) succeeds cleanly
+    await store2.resolveExternalConflict("overwrite")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3555)
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.critRate).toBe(66.6)
+    expect(store2.externalConflictNotice).toBe("")
+  })
+
+function withMockWebLocks<T>(run: () => Promise<T>): Promise<T> {
+  const original = Object.getOwnPropertyDescriptor(navigator, "locks")
+  let queue: Promise<unknown> = Promise.resolve()
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: {
+      request: (_name: string, optsOrCb: any, maybeCb?: any) => {
+        const cb = typeof optsOrCb === "function" ? optsOrCb : maybeCb
+        const next = queue.then(() => cb({ name: _name }))
+        queue = next.catch(() => {})
+        return next
+      },
+    },
+  })
+  return run().finally(() => {
+    if (original) Object.defineProperty(navigator, "locks", original)
+    else delete (navigator as any).locks
+  })
+}
+
+  it("blocks in-flight initial commit from resurrecting data after clearAllBrowserData", async () => {
+    await withMockWebLocks(async () => {
+      const store = useCustomPanelStore()
+      const input = sampleSharedInput("ellen_joe")
+      await store.loadForContext("acc-1", "ellen_joe", catalog, input)
+
+      // Initial edit stages draft + epoch before clear runs
+      store.updateStatValue("atk", 3999)
+
+      // Clear acquires the global lock first; the queued commit waits behind it
+      let releaseClearBlocker!: () => void
+      const blockerEntered = new Promise<void>(resolve => {
+        void withDriveDiscImportOwnerLock("acc-1", async () => {
+          resolve()
+          await new Promise<void>(done => { releaseClearBlocker = done })
+        }, { purpose: "test-block" })
+      })
+      await blockerEntered
+
+      const clearPromise = clearAllBrowserData()
+      const pendingFlush = store.flushPendingSave()
+      store.resetMemoryState()
+      releaseClearBlocker()
+      await Promise.all([clearPromise, pendingFlush])
+
+      expect(readCustomAgentRecord("acc-1", "ellen_joe")).toBeNull()
+      expect(readCustomPanelSessionDraft("acc-1", "ellen_joe")).toBeNull()
+    })
+  })
+
+  it("chains same-tab sequential commits without self-conflict and keeps anomaly snapshots fresh", async () => {
+    await withMockWebLocks(async () => {
+      const store = useCustomPanelStore()
+      const input = sampleSharedInput("ellen_joe")
+      await store.loadForContext("acc-1", "ellen_joe", catalog, input)
+      store.updateStatValue("atk", 3000)
+      await store.flushPendingSave()
+
+      // Block lock and enqueue two sequential edits (3100 -> 3200) on the same tab
+      let releaseLock!: () => void
+      const lockEntered = new Promise<void>(resolve => {
+        void withDriveDiscImportOwnerLock("acc-1", async () => {
+          resolve()
+          await new Promise<void>(done => { releaseLock = done })
+        }, { purpose: "test-seq" })
+      })
+      await lockEntered
+
+      store.updateStatValue("atk", 3100)
+      const flush1 = store.flushPendingSave()
+      store.updateStatValue("atk", 3200)
+      const flush2 = store.flushPendingSave()
+      releaseLock()
+      await Promise.all([flush1, flush2])
+
+      expect(store.externalConflictNotice).toBe("")
+      expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3200)
+
+      // Same-tick edit -> flush -> cancel MUST still persist fresh anomaly snapshot (3999, not 3200)
+      store.updateStatValue("atk", 3999)
+      const flush3 = store.flushPendingSave()
+      store.cancelPendingWork()
+      await flush3
+      expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3999)
+      expect(savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.outOfCombatPanel?.atk).toBe(3999)
+
+      // Shared buff change (+500 ATK) without editing custom panel MUST persist updated anomaly snapshot
+      await store.loadForContext("acc-1", "ellen_joe", catalog, input)
+      const baseInCombatAtk = savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.panel?.atk ?? 0
+      expect(baseInCombatAtk).toBeGreaterThan(3900)
+      const buffedInput = {
+        ...input,
+        combatBuffs: {
+          ...input.combatBuffs,
+          manualStats: [{ stat: "atkFlat", value: 500, mode: "flat" }],
+        },
+      }
+      await store.loadForContext("acc-1", "ellen_joe", catalog, buffedInput)
+      await store.flushPendingSave()
+      const buffedSnapAtk = savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.panel?.atk ?? 0
+      expect(buffedSnapAtk).toBeCloseTo(baseInCombatAtk + 500, 4)
+    })
+  })
+
+  it("preserves exact energyRegen precision (2.496) without rounding across Orphie/Burnice step thresholds", async () => {
+    const store = useCustomPanelStore()
+    const orphieInput = {
+      ...sampleSharedInput("orphie_magusa"),
+      wEngineId: "zzz_wiki_1586",
+      damage: {
+        mode: "single",
+        agentLevel: 60,
+        target: {
+          defense: 952.8,
+          levelCoefficient: 794,
+          stunMultiplierPercent: 150,
+          resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+        },
+        events: [
+          {
+            id: "orphie-direct",
+            kind: "direct",
+            damageElement: "fire",
+            skillMultiplier: 1000,
+            count: 1,
+            stunned: true,
+            critMode: "expected",
+          },
+        ],
+      },
+    }
+    await store.loadForContext("acc-er", "orphie_magusa", catalog, orphieInput)
+    expect(store.panel.energyRegen).toBeCloseTo(2.496, 6)
+    expect(store.outOfCombat?.panel?.energyRegen).toBeCloseTo(2.496, 6)
+    // Core F at 2.496 ER gives 440 ATK (not 460 from rounded 2.50)
+    const inCombatAtkFromDefault = store.result?.inCombat?.panel?.atk ?? 0
+
+    // Import from equipped must also keep 2.496
+    await store.importFromEquipped({ ...store.outOfCombat.panel, energyRegen: 2.496 }, [])
+    await store.flushPendingSave()
+    expect(readCustomAgentRecord("acc-er", "orphie_magusa")?.panel?.energyRegen).toBeCloseTo(2.496, 6)
+    expect(store.result?.inCombat?.panel?.atk).toBeCloseTo(inCombatAtkFromDefault, 6)
+
+    // Reload from storage must keep 2.496 and identical in-combat ATK
+    setActivePinia(createPinia())
+    const store2 = useCustomPanelStore()
+    await store2.loadForContext("acc-er", "orphie_magusa", catalog, orphieInput)
+    expect(store2.panel.energyRegen).toBeCloseTo(2.496, 6)
+    expect(store2.result?.inCombat?.panel?.atk).toBeCloseTo(inCombatAtkFromDefault, 6)
   })
 })

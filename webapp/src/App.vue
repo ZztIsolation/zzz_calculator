@@ -195,10 +195,12 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     if (!ownerChanged && !majorExternalChange && !sameAccountImportCommitted) return
 
     const hasConflict = Boolean(sharedExternalSyncConflict.value)
+    if (majorExternalChange) {
+      clearAllCustomPanelSessionDrafts()
+    }
     if (!hasOpenModal && !hasConflict && !hasCustomDraft) {
       externalSyncNotice.value = ""
       if (majorExternalChange) {
-        clearAllCustomPanelSessionDrafts()
         reloadWorkbenchModeFromStorage()
         mountedCustomPanel?.resetMemoryState?.()
       }
@@ -249,6 +251,7 @@ async function reloadLatestData() {
       const { useBuildStore } = await import("@/stores/build")
       useBuildStore().clearExternalSyncConflict?.()
     }
+    clearAllCustomPanelSessionDrafts()
     const mountedCustomPanel = pinia?._s?.get?.("custom-panel") ?? null
     mountedCustomPanel?.resetMemoryState?.()
     externalSyncNotice.value = ""

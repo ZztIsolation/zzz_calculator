@@ -16,6 +16,10 @@ import {
   saveUserDriveDiscStoreUnlocked,
 } from "@runtime/local-store.js"
 import {
+  bumpCustomPanelOwnerInvalidationEpoch,
+  clearCustomPanelSessionDraftsForOwner,
+} from "@runtime/custom-panel-storage"
+import {
   withDriveDiscImportOwnerLock,
   type DriveDiscImportLockOptions,
 } from "@runtime/drive-disc-import-lock"
@@ -460,6 +464,10 @@ export async function commitDriveDiscImportPlan(plan: any, options: CommitDriveD
       if (!pending || pending.id !== frozenPlan.transactionId) throw new Error("驱动盘导入事务已失效。")
       const committedStore = finishImportJournal(preparedStore, pending)
       await saveUserDriveDiscStoreUnlocked(committedStore)
+      if (frozenPlan.kind === "account-delete") {
+        clearCustomPanelSessionDraftsForOwner(frozenPlan.ownerId)
+        bumpCustomPanelOwnerInvalidationEpoch(frozenPlan.ownerId)
+      }
       const committedReceipt = captureReceipt
         ? readCaptureReceipt(committedStore, frozenPlan.ownerId, captureReceipt)
         : null
