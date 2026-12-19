@@ -258,14 +258,15 @@ for (const [cinemaLevel, expectedName, expectedEventCount, expectedAfterburnNonS
     assert.equal(agent.anomalyReleaseProfiles[0].id, 'scorch_toss_release')
     assert.equal(agent.anomalyReleaseProfiles[0].default, true)
     assert.equal(agent.anomalyReleaseProfiles[0].minimumCinemaLevel, 0)
+    assert.equal(agent.anomalyReleaseProfiles[0].resultMode, 'fixedAnomalyMultiplier')
 
     const releaseCases = [
-        ['corruption', 0.625, 4.8, 3.0],
-        ['shock', 1.25, 2.4, 3.0],
-        ['burn', 0.5, 6.0, 3.0],
-        ['assault', 7.13, 0.4, 2.852],
-        ['shatter', 5.0, 0.6, 3.0],
-        ['wind_corrosion', 12.5, 0.24, 3.0],
+        ['corruption', 0.625, 3.0 / 0.625, 3.0],
+        ['shock', 1.25, 3.0 / 1.25, 3.0],
+        ['burn', 0.5, 3.0 / 0.5, 3.0],
+        ['assault', 7.13, 3.0 / 7.13, 3.0],
+        ['shatter', 5.0, 3.0 / 5.0, 3.0],
+        ['wind_corrosion', 12.5, 3.0 / 12.5, 3.0],
     ]
     for (const [anomalyEffect, origBase, ratio, expectedMult] of releaseCases) {
         const relEvent = {
@@ -401,7 +402,7 @@ for (let slot = 1; slot <= 6; slot += 1) for (let variant = 0; variant < 2; vari
         source: { type: 'test', sequence: slot * 10 + variant } })
 }
 
-for (const cinemaLevel of [0, 4, 6]) {
+for (const cinemaLevel of [0, 1, 4, 6]) {
     const defaultDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, 6)
     const cinemaBuffIds = (agent.combatBuffs?.cinemaBuffs ?? [])
         .filter(c => Number(c.cinemaLevel ?? c.level ?? 0) <= cinemaLevel)

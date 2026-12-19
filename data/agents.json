@@ -3433,7 +3433,7 @@
             "zhCN": "核心被动：控场核心"
           },
           "description": {
-            "zhCN": "异常精通随核心技等级提升45/52/60/67/75/82/90点。第三段「普通攻击：绝对音准」重击命中处于属性异常状态的目标时触发一次异放；异放继承该异常的单次伤害，并按局外初始异常掌控与属性系数重写倍率，目标失衡时异放比例额外乘1.5。"
+            "zhCN": "异常精通随核心技等级提升45/52/60/67/75/82/90点。第三段[普通攻击：绝对音准]重击命中处于以太/电/火/物理/冰/风属性异常状态的目标时触发一次[异放]：按照固定倍率额外结算一次对应属性的属性异常伤害，倍率为每10点初始异常掌控9%/10.5%/12%/13.8%/15%/16.5%/18%（F级18%），目标处于失衡状态时该伤害倍率额外提升50%。"
           },
           "effects": [
             {
@@ -3745,84 +3745,84 @@
               "level": 1,
               "anomalyProficiencyFlat": 45,
               "releaseCoefficientPctByElement": {
-                "ether": 13.8,
-                "electric": 7.2,
-                "fire": 17.9,
-                "physical": 1.25,
-                "ice": 1.8,
-                "wind": 0.7
+                "ether": 9,
+                "electric": 9,
+                "fire": 9,
+                "physical": 9,
+                "ice": 9,
+                "wind": 9
               }
             },
             {
               "level": 2,
               "anomalyProficiencyFlat": 52,
               "releaseCoefficientPctByElement": {
-                "ether": 16,
-                "electric": 8.3,
-                "fire": 20.8,
-                "physical": 1.46,
-                "ice": 2.1,
-                "wind": 0.8
+                "ether": 10.5,
+                "electric": 10.5,
+                "fire": 10.5,
+                "physical": 10.5,
+                "ice": 10.5,
+                "wind": 10.5
               }
             },
             {
               "level": 3,
               "anomalyProficiencyFlat": 60,
               "releaseCoefficientPctByElement": {
-                "ether": 18.3,
-                "electric": 9.5,
-                "fire": 23.8,
-                "physical": 1.67,
-                "ice": 2.4,
-                "wind": 0.9
+                "ether": 12,
+                "electric": 12,
+                "fire": 12,
+                "physical": 12,
+                "ice": 12,
+                "wind": 12
               }
             },
             {
               "level": 4,
               "anomalyProficiencyFlat": 67,
               "releaseCoefficientPctByElement": {
-                "ether": 20.6,
-                "electric": 10.7,
-                "fire": 26.8,
-                "physical": 1.88,
-                "ice": 2.7,
-                "wind": 1.1
+                "ether": 13.8,
+                "electric": 13.8,
+                "fire": 13.8,
+                "physical": 13.8,
+                "ice": 13.8,
+                "wind": 13.8
               }
             },
             {
               "level": 5,
               "anomalyProficiencyFlat": 75,
               "releaseCoefficientPctByElement": {
-                "ether": 22.9,
-                "electric": 11.9,
-                "fire": 29.8,
-                "physical": 2.08,
-                "ice": 3,
-                "wind": 1.2
+                "ether": 15,
+                "electric": 15,
+                "fire": 15,
+                "physical": 15,
+                "ice": 15,
+                "wind": 15
               }
             },
             {
               "level": 6,
               "anomalyProficiencyFlat": 82,
               "releaseCoefficientPctByElement": {
-                "ether": 25.2,
-                "electric": 13.1,
-                "fire": 32.7,
-                "physical": 2.29,
-                "ice": 3.3,
-                "wind": 1.3
+                "ether": 16.5,
+                "electric": 16.5,
+                "fire": 16.5,
+                "physical": 16.5,
+                "ice": 16.5,
+                "wind": 16.5
               }
             },
             {
               "level": 7,
               "anomalyProficiencyFlat": 90,
               "releaseCoefficientPctByElement": {
-                "ether": 27.5,
-                "electric": 14.3,
-                "fire": 35.7,
-                "physical": 2.5,
-                "ice": 3.6,
-                "wind": 1.4
+                "ether": 18,
+                "electric": 18,
+                "fire": 18,
+                "physical": 18,
+                "ice": 18,
+                "wind": 18
               }
             }
           ],
@@ -3852,7 +3852,7 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "op": "multiply",
             "label": {
@@ -3959,8 +3959,12 @@
       ],
       "verification": {
         "level60Stats": "source-checked-mihoyo-baike-2026-07-22",
-        "combatMechanics": "official wording plus mechanism guide cross-check; official 25% cinema-1 release crit value takes precedence",
-        "unsupportedMechanics": "anomaly buildup resistance, energy, decibel, cheer energy, and resource conversion remain descriptive"
+        "combatMechanics": "official entry 1793 rev 1797658045 (2026-12-18 fixed Abloom multiplier 9..18% per 10 initial AM across 6 elements, x1.5 stunned) plus mechanism guide cross-check; official 25% cinema-1 release crit value takes precedence",
+        "unsupportedMechanics": "anomaly buildup resistance, energy, decibel, cheer energy, and resource conversion remain descriptive",
+        "officialEntryPageId": "1793",
+        "officialEntryVersion": "1797658045",
+        "officialEntrySha256": "db48dd89c9f3721bded2cb9bdc3e85517f8d3bde4f4a76f0818c2c13e4b7d433",
+        "acquiredAt": "2026-12-19"
       },
       "hidden": false,
       "importantSubStats": [
@@ -17250,21 +17254,14 @@
             "ice",
             "wind"
           ],
-          "resultMode": "originalAnomalyRatio",
+          "resultMode": "fixedAnomalyMultiplier",
           "expression": {
             "kind": "constant",
+            "value": 300,
             "unit": "percent",
             "whiteBoxRole": "conversionSource",
-            "valuesByElement": {
-              "ether": 480,
-              "electric": 240,
-              "fire": 600,
-              "physical": 40,
-              "ice": 60,
-              "wind": 24
-            },
             "label": {
-              "zhCN": "灼热抛接法异放比例"
+              "zhCN": "灼热抛接法固定异放倍率"
             }
           }
         }
@@ -18253,14 +18250,14 @@
       ],
       "verification": {
         "officialEntryPageId": "840",
-        "officialEntryVersion": "1793886424",
+        "officialEntryVersion": "1797658330",
         "level60Stats": "官方 60 级关键数据：生命 7368、攻击 788（不含核心节点）、防御 600、冲击 83、异常掌控 118、异常精通 120、能量自动回复 1.2、穿透率 0%；核心 A/C/E 各 +0.12 能量回复、B/D/F 各 +25 攻击。",
         "afterburn": "核心被动余烬倍率按核心等级 1-7 为 175/205/235/262/290/320/350%，来自官方词条核心技与技能等级文本，取满级核心 F 的 350%。",
-        "potential": "潜能觉醒：沸点派对 P2-P6 的异常掌控与增伤系数来自官方词条潜能觉醒条目；P0-P1 无数值；强化特殊技：灼热抛接法重击触发异放按原异常单次基础倍率 480%/240%/600%/40%/60%/24%（以太/电/火/物理/冰/风）建模。",
+        "potential": "潜能觉醒：沸点派对 P2-P6 的异常掌控与增伤系数来自官方词条潜能觉醒条目；P0-P1 无数值；强化特殊技：灼热抛接法重击触发异放按2026-12-18热更固定倍率300%（六属性一致）建模。",
         "defaultObjective": "默认循环按 P6 紊乱队双周期轴并随影画切换 0/1/4/6 影档位：直伤（余烬、双喷、1次失衡连携、1次失衡终结技、6影特殊余烬）+ 3次时间守恒 4秒灼烧与剩余9秒火紊乱（含积蓄技能增伤加权 buildupContributors）+ 2次灼热抛接法异放 + 6影2次1800%额外灼烧结算。",
         "unsupportedMechanics": "燃点/能量资源动态消耗与 1.35 秒触发节奏、额外能力的 +65% 火属性异常积蓄与一影 +25% 积蓄仅以默认轴权重与积蓄占比体现、[流火]动态叠层计数与强化特殊技：灼热抛接法的直伤倍率（官方词条未给出直伤倍率，仅建模异放部分）、普攻/闪避反击/快速支援的物理伤害占比未单独动态模拟，只保留原文。",
-        "acquiredAt": "2026-11-22",
-        "officialEntrySha256": "d125516bcd95e2d70045ce8432b03b33acd3ffd08ac7924846016a7c5f9e623c"
+        "acquiredAt": "2026-12-19",
+        "officialEntrySha256": "019753cd576db7d552519ac91575d4e58396f1b7f2ee031d87e65c3abeab975e"
       }
     },
     {

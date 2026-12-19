@@ -3658,7 +3658,13 @@ assertInvalid("driveDiscSets", {
     assert.ok(onDisorderResult.errors.some(e => e.includes("只有属性异常事件可以配置积蓄技能占比")), onDisorderResult.errors.join("; "))
 
     const missingElementRelease = clone(burniceAgent)
-    delete missingElementRelease.anomalyReleaseProfiles[0].expression.valuesByElement.wind
+    missingElementRelease.anomalyReleaseProfiles[0].expression = {
+        kind: "constant",
+        unit: "percent",
+        whiteBoxRole: "conversionSource",
+        valuesByElement: { ether: 300, electric: 300, fire: 300, physical: 300, ice: 300 },
+        label: { zhCN: "缺少风属性测试" },
+    }
     const missingElementResult = validateMaintenanceItem("agents", missingElementRelease, catalog)
     assert.equal(missingElementResult.ok, false)
     assert.ok(missingElementResult.errors.some(e => e.includes("valuesByElement.wind 必须是有限数值")), missingElementResult.errors.join("; "))

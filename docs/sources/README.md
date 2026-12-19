@@ -29,10 +29,11 @@
 
 | 文件 | 角色 | 来源 | 版本/修订 | 抓取日期 | 元数据 | 角色文档 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `aria-official-1797658045.json` | 爱芮 | 官方百科词条 1793 | 修订 `1797658045` | 2026-12-19 | 无（原始响应） | [aria](../characters/aria.md) |
 | `banyue-nanoka-3.4.json` | 般岳 | Nanoka 角色 1471 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
 | `banyue-official-1793886009.json` | 般岳 | 官方百科词条 1626 | 修订 `1793886009` | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
 | `banyue-official-weapon-1795614841.json` | 怒目金刚（般岳专武） | 官方百科词条 1721 | 修订 `1795614841` | 2026-12-17 | 无（原始响应） | [banyue](../characters/banyue.md) |
-| `burnice-official-1793886424.json` | 柏妮思·怀特 | 官方百科词条 840 | 修订 `1793886424` | 2026-11-22 | 无（原始响应） | [burnice_white](../characters/burnice_white.md) |
+| `burnice-official-1797658330.json` | 柏妮思·怀特 | 官方百科词条 840 | 修订 `1797658330` | 2026-12-19 | 无（原始响应） | [burnice_white](../characters/burnice_white.md) |
 | `ellen-nanoka-3.3.4+19304006.json` | 艾莲 | Nanoka 角色 1191 | `3.3.4+19304006` | 2026-10-10 | 无 | [ellen_joe](../characters/ellen_joe.md) |
 | `evelyn-nanoka-3.3.12+19520738.json` | 伊芙琳 | Nanoka 角色 1321 | `3.3.12+19520738` | 2026-10-14 | `source` 字段 | [evelyn_chevalier](../characters/evelyn_chevalier.md) |
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |

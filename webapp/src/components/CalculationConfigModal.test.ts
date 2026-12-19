@@ -789,7 +789,7 @@ describe("CalculationConfigModal", () => {
     expect(document.body.querySelector('[data-layout-field="release-source"]')?.textContent).toContain("当前面板实时读取")
     expect(document.body.querySelector('[data-layout-field="release-snapshot"]')).toBeNull()
     expect(selectComponentWithOption(wrapper, alice.id)).toBeUndefined()
-    expect(document.body.querySelector('[data-layout-field="event-multiplier"]')?.textContent).toContain("654.019%")
+    expect(document.body.querySelector('[data-layout-field="event-multiplier"]')?.textContent).toContain("684.936%")
     expect(document.body.textContent).not.toContain("异常形态")
 
     const explanation = document.body.querySelector(".release-explanation")?.textContent ?? ""
@@ -797,7 +797,7 @@ describe("CalculationConfigModal", () => {
     expect(explanation).toContain("局外异常掌控")
     expect(explanation).toContain("异放失衡倍率修正")
     expect(explanation).toContain("异放最终倍率")
-    expect(explanation).toContain("每10点初始异常掌控27.5%/14.3%/35.7%/2.5%/3.6%")
+    expect(explanation).toContain("F级倍率为每10点初始异常掌控18%")
     expect(explanation).not.toContain("局外未取整异常掌控")
     expect(explanation).not.toContain("异常掌控除数")
     expect(explanation).not.toContain("局外异常掌控换算")
