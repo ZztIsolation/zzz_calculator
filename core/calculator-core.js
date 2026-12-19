@@ -8644,6 +8644,13 @@ function activeCoreSkillLevels(agent, requestedLevel) {
 // Core nodes such as "+0.12 base Energy Regen" add to the agent's base Energy Regen
 // (stored in hundredths like level60.energyRegen 120 = 1.20/s), so disc and buff
 // Energy Regen % multiply the sum: panel = (base + core) * (1 + energyRegenPct).
+// Core nodes such as Caesar's "+6 Impact" (Nanoka prop 12201, the base Impact family,
+// next to 12101 base ATK) add to base Impact, so Impact % multiplies the sum:
+// panel = (base + core) * (1 + impactPct) + impactFlat.
+function isCoreBaseImpactStat(stat = {}) {
+    return stat.stat === "impact" && stat.mode === "flat" && stat.target === "base"
+}
+
 function isCoreBaseEnergyRegenStat(stat = {}) {
     return stat.stat === "energyRegen" && stat.mode === "flat" && stat.target === "base"
 }
@@ -8659,6 +8666,8 @@ function collectCoreSkillBonuses(agent, requestedLevel) {
         anomalyMastery: 0,
         // Calculation units (0.12 = +0.12/s), directly addable to basePanelStats.energyRegen.
         energyRegen: 0,
+        // Points added to base Impact before Impact %.
+        impact: 0,
     }
     const panelBonuses = []
     const appliedEffects = []
@@ -8677,6 +8686,8 @@ function collectCoreSkillBonuses(agent, requestedLevel) {
                 baseAdditions[baseKey] += stat.value
             } else if (stat.target === "panel" && stat.stat === "anomalyMasteryFlat" && stat.mode === "flat") {
                 panelBaseAdditions.anomalyMastery += stat.value
+            } else if (isCoreBaseImpactStat(stat)) {
+                panelBaseAdditions.impact += stat.value
             } else if (isCoreBaseEnergyRegenStat(stat)) {
                 panelBaseAdditions.energyRegen += toBaseCalcValue("energyRegen", stat.value)
             } else {
@@ -8692,7 +8703,7 @@ function collectCoreSkillBonuses(agent, requestedLevel) {
                 ...stat,
                 // Base additions are reported in the unit they add to the base value:
                 // hp/atk/def as raw points, base Energy Regen as /s (12 -> 0.12), never as a percent bonus.
-                value: CORE_BASE_STAT_MAP[stat.stat]
+                value: CORE_BASE_STAT_MAP[stat.stat] || isCoreBaseImpactStat(stat)
                     ? stat.value
                     : isCoreBaseEnergyRegenStat(stat)
                         ? toBaseCalcValue("energyRegen", stat.value)
@@ -8827,7 +8838,7 @@ function calculatePanel({ agent, wEngine, driveDiscs, driveDiscSets, coreSkillLe
         critRate: toBaseCalcValue("critRate", agent.level60.critRate ?? 0),
         critDmg: toBaseCalcValue("critDmg", agent.level60.critDmg ?? 0),
         lacerationDmg: baseLacerationDmgForAgent(agent),
-        impact: Number(agent.level60.impact ?? 0),
+        impact: Number(agent.level60.impact ?? 0) + coreSkill.panelBaseAdditions.impact,
         anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
         anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
         energyRegen: energyRegenBase.total,
@@ -8977,7 +8988,7 @@ function createPreparedOutOfCombatPanelCalculator({ agent, wEngine, driveDiscSet
         critRate: toBaseCalcValue("critRate", agent.level60.critRate ?? 0),
         critDmg: toBaseCalcValue("critDmg", agent.level60.critDmg ?? 0),
         lacerationDmg: baseLacerationDmgForAgent(agent),
-        impact: Number(agent.level60.impact ?? 0),
+        impact: Number(agent.level60.impact ?? 0) + coreSkill.panelBaseAdditions.impact,
         anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
         anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
         energyRegen: energyRegenBase.total,
@@ -13005,7 +13016,7 @@ export function resolvePreparedPanelBaseContext(catalog, input) {
         critRate: toBaseCalcValue("critRate", agent.level60.critRate ?? 0),
         critDmg: toBaseCalcValue("critDmg", agent.level60.critDmg ?? 0),
         lacerationDmg: baseLacerationDmgForAgent(agent),
-        impact: Number(agent.level60.impact ?? 0),
+        impact: Number(agent.level60.impact ?? 0) + coreSkill.panelBaseAdditions.impact,
         anomalyProficiency: Number(agent.level60.anomalyProficiency ?? 0),
         anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + coreSkill.panelBaseAdditions.anomalyMastery,
         energyRegen: energyRegenBase.total,

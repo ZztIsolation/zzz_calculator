@@ -1,0 +1,611 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import {
+    calculateInCombatPanel,
+    createInCombatPanelCalculator,
+    loadCalculatorContext,
+} from "../backend/calculator.js"
+import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
+import { cleanMaintenanceItem } from "../backend/server.js"
+import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
+import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
+import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+
+const root = fileURLToPath(new URL("../", import.meta.url))
+const catalog = await loadCalculatorContext(root)
+const agent = catalog.agentsMap.get("robin")
+const skills = catalog.agentSkillsMap.get("robin")
+const signature = catalog.wEnginesMap.get("zzz_wiki_2333")
+const fixture = JSON.parse(readFileSync(new URL("./fixtures/robin-source-values.json", import.meta.url), "utf8"))
+
+const approx = (actual, expected, label = "value") => {
+    assert.ok(
+        Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-8 * Math.max(1, Math.abs(expected)),
+        `${label}: ${actual} != ${expected}`,
+    )
+}
+
+const baseSkillLevels = { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }
+// Starry Melody (zzz_wiki_2333) only declares teamBuff (no selfBuff); enable wEngine:zzz_wiki_2333.team
+// so Robin's own damage reflects its 2-stack team dmgBonus (+17% at R1).
+const defaultActiveBuffIds = [
+    "agent:robin.corePassive",
+    "agent:robin.skill.guardian_aria",
+    "agent:robin.skill.guardian_aria_beat",
+    "wEngine:zzz_wiki_2333.team",
+]
+
+function buildInput(overrides = {}) {
+    const base = {
+        agentId: "robin",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        potentialLevel: 0,
+        wEngineId: "zzz_wiki_2333",
+        wEngineModificationLevel: 1,
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: [...defaultActiveBuffIds],
+            runtimeInputs: {},
+        },
+        damage: {
+            agentLevel: 60,
+            skillLevelsByCategory: { ...baseSkillLevels },
+            events: resolveDefaultCalculationConfig(agent.defaultCalculationConfig, overrides.cinemaLevel ?? 0).events,
+        },
+    }
+    return {
+        ...base,
+        ...overrides,
+        combatBuffs: {
+            ...base.combatBuffs,
+            ...(overrides.combatBuffs ?? {}),
+        },
+        damage: {
+            ...base.damage,
+            ...(overrides.damage ?? {}),
+        },
+    }
+}
+
+function calc(overrides = {}) {
+    return calculateInCombatPanel(catalog, buildInput(overrides))
+}
+
+function skillEvent(categoryId, moveId, rowId = "damage", extra = {}) {
+    return {
+        id: `${moveId}_${rowId}_${extra.stunned === false ? "out" : "stun"}`,
+        kind: "direct",
+        count: 1,
+        stunned: true,
+        critMode: "expected",
+        skillRef: { agentSkillId: "robin", categoryId, moveId, rowId },
+        ...extra,
+    }
+}
+
+// 1. Catalog presence, visibility, recommendations, signature link, preserved teammate IDs & maintenance validation roundtrip
+assert.ok(agent, "robin must exist in agents catalog")
+assert.ok(skills, "robin must exist in agent skills catalog")
+assert.ok(signature, "Starry Melody (zzz_wiki_2333) must exist in w-engines catalog")
+assert.ok(agent.hidden !== true, "robin must be visible in workbench and optimizer")
+assert.equal(agent.specialty, "defense", "robin specialty must be defense")
+assert.equal(agent.attribute, "ether", "robin attribute must be ether")
+assert.equal(agent.images.portrait, "/assets/agents/robin-95a2a044.webp", "robin portrait path must match generated webp asset")
+assert.equal(agent.images.icon, undefined, "robin agent entry must not duplicate images.icon")
+assert.equal(agent.defaultTeammates, undefined, "robin must not preset default teammates")
+assert.equal(agent.skillGroups, undefined, "robin default single-Ultimate objective omits skillGroups")
+assert.equal(agent.preferredDriveDiscs.defaultTwoPieceSetIds, undefined, "robin should not preset extra 2pc drive disc restrictions")
+assert.deepEqual(
+    agent.preferredDriveDiscs.defaultSetIds,
+    ["zzz_wiki_1907", "proto_punk", "swing_jazz"],
+    "robin recommended 4pc sets follow defense support priority",
+)
+assert.equal(signature.relatedAgentId, "robin", "Starry Melody (zzz_wiki_2333) must link relatedAgentId to robin")
+for (const buff of agent.combatBuffs.cinemaBuffs ?? []) {
+    assert.notEqual(buff.defaultChecked, true, `cinema ${buff.cinemaLevel} buff must not set defaultChecked: true`)
+}
+
+const robinTeammateBuffIds = [
+    "robin.core_polyphonic_resonance",
+    "robin.special.guardian_aria",
+    "robin.core_guardian_aria_beat",
+    "robin.additional_accent_resonance",
+    "robin.cinema_1.symphonic_blessing",
+    "robin.cinema_2.diligent_effort",
+    "robin.cinema_6.sky_bird_destination",
+]
+const robinTeammateGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "robin")
+assert.deepEqual(
+    robinTeammateGroup?.buffs.map(buff => buff.id),
+    robinTeammateBuffIds,
+    "Existing Robin teammate buff IDs must remain intact",
+)
+assert.equal(robinTeammateGroup.images.icon, agent.images.portrait, "Robin teammate icon must reuse the agent portrait")
+for (const buff of robinTeammateGroup.buffs) {
+    for (const effect of buff.effects) {
+        assert.deepEqual(effect.requirement?.excludedAgentIds, ["robin"], `${buff.id}/${effect.id} must exclude robin as main agent`)
+    }
+}
+
+for (const [kind, item] of [["agents", agent], ["agentSkills", skills], ["w-engines", signature]]) {
+    assert.deepEqual(validateMaintenanceItem(kind, item, catalog), { ok: true, errors: [] }, `${kind} validation`)
+    const cleaned = cleanMaintenanceItem(kind, structuredClone(item), catalog)
+    assert.deepEqual(validateMaintenanceItem(kind, cleaned, catalog), { ok: true, errors: [] }, `${kind} cleaned validation`)
+}
+
+// 2. Verify all 14 moves / 33 rows / 16 levels match pinned source fixture verbatim + 5 calibrated HoYoWiki typos + followUp tags
+assert.equal(fixture.corePassiveScaling.length, 7, "fixture corePassiveScaling must cover levels 1..7")
+assert.equal(fixture.hoYoWikiKnownTypos.length, 5, "fixture must record all 5 HoYoWiki substantial diffs/typos")
+assert.equal(fixture.hoYoWikiDisplayTruncations.length, 0, "fixture has 0 display truncations")
+
+let checkedMoves = 0
+let checkedRows = 0
+for (const [moveId, moveFixture] of Object.entries(fixture.skills)) {
+    const category = skills.categories.find(item => item.id === moveFixture.categoryId)
+    assert.ok(category, `missing category ${moveFixture.categoryId}`)
+    const move = category.moves.find(item => item.id === moveId)
+    assert.ok(move, `missing move ${moveFixture.categoryId}.${moveId}`)
+    assert.equal(move.skillType, moveFixture.skillType, `${moveId} skillType`)
+    assert.deepEqual(move.skillTags ?? [], moveFixture.skillTags, `${moveId} skillTags`)
+    assert.equal(move.damageElement, moveFixture.damageElement, `${moveId} damageElement`)
+    checkedMoves += 1
+    for (const [rowId, rowFixture] of Object.entries(moveFixture.rows)) {
+        const row = move.rows.find(item => item.id === rowId)
+        assert.ok(row, `missing row ${moveId}.${rowId}`)
+        assert.equal(row.kind, rowFixture.kind, `${moveId}.${rowId} kind`)
+        assert.deepEqual(row.values, rowFixture.values, `${moveId}.${rowId} values`)
+        checkedRows += 1
+    }
+}
+assert.equal(checkedMoves, 14, "Robin skill catalog must contain 14 moves")
+assert.equal(checkedRows, 33, "Robin skill catalog must contain 33 rows")
+
+const moveOf = (categoryId, moveId) => skills.categories
+    .find(c => c.id === categoryId).moves
+    .find(m => m.id === moveId)
+const moveRow = (categoryId, moveId, rowId) => moveOf(categoryId, moveId).rows.find(r => r.id === rowId)
+
+assert.equal(moveRow("dodge", "dodge_counter_twinkling_beat", "daze").values[13], 359.5, "Dodge Counter daze L14 uses Nanoka 359.5% over wiki 359.2%")
+assert.equal(moveRow("special", "special_all_sing_with_me", "damage").values[15], 400.2, "Special damage L16 uses Nanoka 400.2% over wiki 400.1%")
+assert.equal(moveRow("special", "special_all_sing_with_me", "daze").values[11], 200.1, "Special daze L12 uses Nanoka 200.1% over wiki 200%")
+assert.equal(moveRow("special", "ex_special_resonant_chime", "damage").values[6], 800.6, "EX Special damage L7 uses Nanoka 800.6% over wiki 800.5%")
+assert.equal(moveRow("chain", "ultimate_starlight_concerto", "damage").values[14], 5187.1, "Ultimate damage L15 uses Nanoka 5187.1% over wiki 5187.7%")
+
+assert.ok(moveOf("special", "special_strings_in_harmony").skillTags.includes("followUp"), "special_strings_in_harmony must carry followUp tag")
+assert.ok(moveOf("special", "ex_special_resonant_chime").skillTags.includes("followUp"), "ex_special_resonant_chime must carry followUp tag")
+assert.ok(moveOf("assist", "assist_followup_perfect_beat").skillTags.includes("followUp"), "assist_followup_perfect_beat must carry followUp tag")
+
+// 3. Core skill none..F 7-step scaling (HP% additive panel nodes + atkBase + resonantAriaDmgBonus)
+const coreExpected = [
+    ["none", 0, 675, 0.10],
+    ["A", 0.06, 675, 0.117],
+    ["B", 0.06, 700, 0.133],
+    ["C", 0.12, 700, 0.15],
+    ["D", 0.12, 725, 0.167],
+    ["E", 0.18, 725, 0.183],
+    ["F", 0.18, 750, 0.20],
+]
+for (const [coreLevel, coreHpPct, agentAtkBase, resonantAriaDmg] of coreExpected) {
+    // Use Treasure Box (no HP%) to isolate Core A/C/E +6% HP% nodes cleanly
+    const res = calc({
+        coreSkillLevel: coreLevel,
+        wEngineId: "zzz_wiki_217",
+        combatBuffs: { activeBuffIds: ["agent:robin.corePassive"] },
+        damage: { events: [skillEvent("chain", "ultimate_starlight_concerto")] },
+    })
+    const expectedHp = Math.ceil(8754 * (1 + coreHpPct) - 1e-9)
+    approx(res.outOfCombat.panel.hp, expectedHp, `Core ${coreLevel} HP without HP% W-Engine`)
+    approx(res.outOfCombat.panel.atk, agentAtkBase + 624, `Core ${coreLevel} ATK (+624 non-sig)`)
+    approx(res.outOfCombat.panel.def, 706, `Core ${coreLevel} DEF`)
+    approx(res.outOfCombat.panel.critRate, 0.05, `Core ${coreLevel} CRIT Rate`)
+    approx(res.outOfCombat.panel.critDmg, 0.50, `Core ${coreLevel} CRIT DMG`)
+    approx(res.outOfCombat.panel.energyRegen, 1.2 * 1.5, `Core ${coreLevel} ER (+50% from Treasure Box)`)
+    approx(res.inCombat.panel.dmgBonus, resonantAriaDmg, `Core ${coreLevel} resonant aria dmgBonus`)
+}
+
+// Hand-calculated out-of-combat HP with Core F +18% + signature +30% + 2pc Yunkui +10% + HP% disc +30%
+{
+    const sigEmpty = calc({ combatBuffs: { activeBuffIds: [] }, damage: { events: [] } })
+    approx(sigEmpty.outOfCombat.panel.hp, Math.ceil(8754 * (1 + 0.18 + 0.30) - 1e-9), "Core F + sig 30% HP% = 12956")
+    approx(sigEmpty.outOfCombat.panel.hp, 12956, "Core F + sig exact 12956")
+    approx(sigEmpty.outOfCombat.panel.atk, 750 + 713, "Core F + sig ATK = 1463")
+
+    const withHpDisc = calc({
+        driveDiscs: [
+            { setId: "yunkui_tales", partition: 1, mainStat: { stat: "hpFlat", value: 0 } },
+            { setId: "yunkui_tales", partition: 4, mainStat: { stat: "hpPct", value: 30 } },
+        ],
+        combatBuffs: { activeBuffIds: [] },
+        damage: { events: [] },
+    })
+    approx(withHpDisc.outOfCombat.panel.hp, Math.ceil(8754 * (1 + 0.18 + 0.30 + 0.10 + 0.30) - 1e-9), "Core F + sig + Yunkui 2pc + HP% disc = 16458")
+    approx(withHpDisc.outOfCombat.panel.hp, 16458, "Core F + sig + Yunkui 2pc + HP% disc exact 16458")
+}
+
+// Guardian Aria (L12) out-of-combat HP -> defFlat boundary & Accent Beat 1.25x amplification (800 -> 1000)
+for (const [flatBonus, expectedHp, expectedBaseDefDelta] of [
+    [0, 12956, 0],
+    [4043, 16999, 0],
+    [4044, 17000, 80],
+    [8044, 21000, 400],
+    [13043, 25999, 720],
+    [13044, 26000, 800],
+    [15000, 27956, 800],
+]) {
+    const disc = flatBonus > 0 ? [{ setId: "none", partition: 1, mainStat: { stat: "hpFlat", value: flatBonus } }] : []
+    const noBeat = calc({
+        driveDiscs: disc,
+        combatBuffs: { activeBuffIds: ["agent:robin.skill.guardian_aria"] },
+        damage: { events: [] },
+    })
+    const withBeat = calc({
+        driveDiscs: disc,
+        combatBuffs: { activeBuffIds: ["agent:robin.skill.guardian_aria", "agent:robin.skill.guardian_aria_beat"] },
+        damage: { events: [] },
+    })
+    approx(noBeat.outOfCombat.panel.hp, expectedHp, `HP boundary flat=${flatBonus}`)
+    approx(noBeat.inCombat.panel.def, 706 + expectedBaseDefDelta, `Guardian Aria without beat at HP=${expectedHp}`)
+    approx(withBeat.inCombat.panel.def, 706 + expectedBaseDefDelta * 1.25, `Guardian Aria with beat (1.25x) at HP=${expectedHp}`)
+}
+
+// 4. Independent hand-calculated damage oracle, Cinema 1/2/4/6 matrix, C6 guaranteed crit isolation, followUp tag & Starry Melody R5
+{
+    const target = {
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 20, ether: 20, fire: 0, ice: 0, electric: 0, wind: 0 },
+    }
+    const atk = 750 + 713 // 1463
+    const critMult = 1 + 0.05 * 0.50 // 1.025
+    const defMult0 = 794 / (794 + 952.8)
+    const defMultC1 = 794 / (794 + 952.8 * 0.8)
+    const resMult0 = 0.8
+    const resMultC2 = 0.95
+
+    // Default calculation config: 0影单次失衡终结技 (4564.6% at Lv12)
+    const defaultRes = calc({
+        target,
+        damage: { target },
+        includeWhiteBox: true,
+    })
+    assert.equal(defaultRes.damage.events.length, 1, "default objective has exactly 1 event")
+    approx(
+        defaultRes.damage.events[0].finalDamage,
+        atk * 45.646 * (1 + 0.20 + 0.17) * critMult * defMult0 * resMult0 * 1.5,
+        "Default Ultimate L12 at C0",
+    )
+    assert.ok(Array.isArray(defaultRes.damage.whiteBoxRows) && defaultRes.damage.whiteBoxRows.length > 0, "defaultRes must include whiteBoxRows")
+    const whiteSkillRow = defaultRes.damage.whiteBoxRows.find(row => row.label === "技能倍率")
+    assert.ok(whiteSkillRow, "whiteBoxRows must include 技能倍率")
+    assert.match(whiteSkillRow.formula ?? "", /LV12/, "技能倍率 whitebox row should reference LV12")
+    assert.ok(
+        defaultRes.damage.whiteBoxRows.some(row => row.label === "失衡乘区" && Number(row.value) === 1.5),
+        "whiteBoxRows must expose 失衡乘区 = 1.5",
+    )
+    const whiteDefRows = defaultRes.damage.whiteBoxRows.filter(row => row.label === "防御乘区")
+    assert.equal(whiteDefRows.length, 1, "whiteBoxRows must include one 防御乘区 row")
+    assert.deepEqual(
+        whiteDefRows[0].formulaLines.map(line => line.split("=")[0].trim()),
+        ["减防后防御（减防/无视防御）", "有效防御（穿透率）", "防御乘区"],
+        "防御乘区 whitebox row should include the three-step defense route",
+    )
+
+    // Cinema 6 matrix: C1 -20% DEF, C2 15% allResIgnore, C4 +10% dmgBonus, C6 guaranteed crit ONLY on ex_special_resonant_chime
+    const matrixEvents = [
+        skillEvent("chain", "ultimate_starlight_concerto", "damage", { stunned: true }),   // 0: Ult (NOT guaranteed crit)
+        skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: true }),   // 1: EX Special (YES guaranteed crit 100%)
+        skillEvent("special", "special_strings_in_harmony", "damage", { stunned: false }), // 2: Follow-up normal special (NO guaranteed crit)
+        skillEvent("special", "special_all_sing_with_me", "damage", { stunned: true }),    // 3: Auto-cast special (NO guaranteed crit)
+        skillEvent("assist", "assist_followup_perfect_beat", "damage", { stunned: true }), // 4: Follow-up assist (NO guaranteed crit)
+    ]
+    const c6Res = calc({
+        cinemaLevel: 6,
+        target,
+        combatBuffs: {
+            activeBuffIds: [
+                ...defaultActiveBuffIds,
+                "agent:robin.cinema.1",
+                "agent:robin.cinema.2",
+                "agent:robin.cinema.4",
+                "agent:robin.cinema.6",
+            ],
+        },
+        damage: { target, events: matrixEvents },
+    })
+    const dmgMultC4 = 1 + 0.20 + 0.17 + 0.10 // 1.47
+    approx(c6Res.inCombat.panel.critRate, 0.05, "C6 EX Special guaranteed crit must NOT pollute panel critRate")
+    approx(c6Res.inCombat.panel.lacerationDmg, 0.15, "R1 Starry Melody provides +15% lacerationDmg (unused by direct ether damage)")
+    // sharpDmgBonus is an event modifier (applies only to Sharp-settled events), so it is not on the panel.
+    const activeSharp = result => result.inCombat.activeEffects.flatMap(item => item.effects ?? []).filter(effect => effect.stat === "sharpDmgBonus")
+    assert.deepEqual(activeSharp(c6Res).map(effect => [effect.id, effect.value]), [["robin-c6-sharp-dmg", 15]], "C6 Guardian Aria provides +15% sharpDmgBonus")
+    approx(c6Res.damage.events[0].finalDamage, atk * 45.646 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.5, "0: C6 Ultimate uses 5% crit")
+    approx(c6Res.damage.events[1].finalDamage, atk * 10.361 * dmgMultC4 * 1.50 * defMultC1 * resMultC2 * 1.5, "1: C6 EX Special guaranteed crit (1.50)")
+    approx(c6Res.damage.events[2].finalDamage, atk * 2.808 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.0, "2: C6 special_strings_in_harmony unstunned, 5% crit")
+    approx(c6Res.damage.events[3].finalDamage, atk * 3.386 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.5, "3: C6 special_all_sing_with_me uses 5% crit")
+    // Lv12 (index 11) damage multiplier: assist_followup_perfect_beat = 318.5% (275% was Lv9 / index 8).
+    // Hand calc: 1463 * 3.185 * (1 + 0.20 + 0.17 + 0.10) * (1 + 0.05 * 0.50) * (794 / (794 + 952.8 * 0.8)) * (1 - (0.20 - 0.15)) * 1.5 = 5104.50643828125
+    approx(c6Res.damage.events[4].finalDamage, atk * 3.185 * dmgMultC4 * critMult * defMultC1 * resMultC2 * 1.5, "4: C6 assist_followup_perfect_beat uses 5% crit")
+
+    // Shadow Harmony 2pc (+15% followUp & dashAttack DMG) hits ONLY the 3 followUp moves, NOT Ult or special_all_sing_with_me
+    const shRes = calc({
+        target,
+        driveDiscs: [
+            { setId: "shadow_harmony", partition: 1, mainStat: { stat: "hpFlat", value: 0 } },
+            { setId: "shadow_harmony", partition: 3, mainStat: { stat: "defFlat", value: 0 } },
+        ],
+        damage: { target, events: matrixEvents },
+    })
+    approx(shRes.damage.events[0].multipliers.dmg, 1.37, "Ult excludes Shadow Harmony 2pc followUp")
+    approx(shRes.damage.events[1].multipliers.dmg, 1.52, "ex_special_resonant_chime gets Shadow Harmony 2pc followUp (+15%)")
+    approx(shRes.damage.events[2].multipliers.dmg, 1.52, "special_strings_in_harmony gets Shadow Harmony 2pc followUp (+15%)")
+    approx(shRes.damage.events[3].multipliers.dmg, 1.37, "special_all_sing_with_me excludes Shadow Harmony 2pc followUp")
+    approx(shRes.damage.events[4].multipliers.dmg, 1.52, "assist_followup_perfect_beat gets Shadow Harmony 2pc followUp (+15%)")
+
+    // Starry Melody R5: 2 stacks * 13.6% = +27.2% dmgBonus, +24% lacerationDmg
+    const r5Res = calc({
+        wEngineModificationLevel: 5,
+        target,
+        combatBuffs: {
+            activeBuffIds: [...defaultActiveBuffIds],
+            wEngineTeamModificationLevels: { "wEngine:zzz_wiki_2333.team": 5 },
+        },
+        damage: { target, events: [matrixEvents[0]] },
+    })
+    approx(r5Res.damage.events[0].multipliers.dmg, 1 + 0.20 + 0.272, "R5 Starry Melody 2-stack team dmgBonus (+27.2%)")
+    approx(r5Res.inCombat.panel.lacerationDmg, 0.24, "R5 Starry Melody team lacerationDmg (+24%)")
+}
+
+// 5. Coexistence & anti-double-dip with Robin's existing teammate entry (every effect carries excludedAgentIds: ["robin"])
+{
+    const selfIds = [
+        ...defaultActiveBuffIds,
+        "agent:robin.cinema.1",
+        "agent:robin.cinema.2",
+        "agent:robin.cinema.6",
+    ]
+    const selfOnly = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: selfIds } })
+    const selfPlusTeammate = calc({
+        cinemaLevel: 6,
+        combatBuffs: { activeBuffIds: [...selfIds, ...robinTeammateBuffIds] },
+    })
+    approx(selfPlusTeammate.inCombat.panel.dmgBonus, selfOnly.inCombat.panel.dmgBonus, "Robin main must not double-dip teammate dmgBonus")
+    approx(selfPlusTeammate.inCombat.panel.def, selfOnly.inCombat.panel.def, "Robin main must not double-dip teammate Guardian Aria DEF")
+    approx(selfPlusTeammate.inCombat.panel.allResIgnore, selfOnly.inCombat.panel.allResIgnore, "Robin main must not double-dip teammate allResIgnore")
+    // Robin has no Sharp-settled moves, so the C6 sharpDmgBonus cannot show in her own damage; the
+    // teammate copy is guarded by excludedAgentIds (applied at calculation time, not in activeEffects).
+    const teammateSharp = catalog.teammateCombatBuffGroups.find(group => group.id === "robin").buffs.flatMap(buff => buff.effects ?? []).filter(effect => effect.stat === "sharpDmgBonus")
+    assert.ok(teammateSharp.length > 0, "Robin teammate C6 sharpDmgBonus exists")
+    for (const effect of teammateSharp) assert.deepEqual(effect.requirement?.excludedAgentIds, ["robin"], "Robin main must not double-dip teammate sharpDmgBonus")
+    approx(selfPlusTeammate.damage.events[0].multipliers.defense, selfOnly.damage.events[0].multipliers.defense, "Robin main must not double-dip teammate enemyDefIgnore")
+    approx(selfPlusTeammate.damage.totalFinalDamage, selfOnly.damage.totalFinalDamage, "Robin main must not double-dip own teammate buffs")
+
+    // Another Ether main (Zhu Yuan, Attack) still receives dmgBonus +20%, DEF +1000 (with beat), DEF ignore 20%, RES ignore 15%;
+    // she must NOT receive additional_accent_resonance (+800 ATK, stun-only).
+    const zyEvent = {
+        id: "zy_ult",
+        kind: "direct",
+        count: 1,
+        stunned: true,
+        critMode: "expected",
+        skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" },
+    }
+    const zyCalc = activeBuffIds => calculateInCombatPanel(catalog, {
+        agentId: "zhu_yuan",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_211",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds, runtimeInputs: {} },
+        damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [zyEvent] },
+    })
+    const zyBase = zyCalc([])
+    const zyWithRobin = zyCalc(robinTeammateBuffIds)
+    approx(zyWithRobin.inCombat.panel.dmgBonus - zyBase.inCombat.panel.dmgBonus, 0.20, "Zhu Yuan receives +20% dmgBonus from Robin teammate core")
+    approx(zyWithRobin.inCombat.panel.def - zyBase.inCombat.panel.def, 1000, "Zhu Yuan receives +1000 DEF from Robin teammate Guardian Aria + beat")
+    approx(zyWithRobin.inCombat.panel.allResIgnore - zyBase.inCombat.panel.allResIgnore, 0.15, "Zhu Yuan receives +15% allResIgnore from Robin teammate C2")
+    approx(zyWithRobin.inCombat.panel.atk, zyBase.inCombat.panel.atk, "Zhu Yuan (Attack) must NOT receive stun-only +800 ATK")
+    approx(zyWithRobin.damage.events[0].multipliers.defense, 794 / (794 + 952.8 * 0.8), "Zhu Yuan receives 20% DEF ignore from Robin teammate C1")
+
+    // A Stun teammate (Anby) DOES receive +800 flat ATK from robin.additional_accent_resonance.
+    const anbyCalc = activeBuffIds => calculateInCombatPanel(catalog, {
+        agentId: "anby_demara",
+        coreSkillLevel: "none",
+        cinemaLevel: 0,
+        wEngineId: "demara_battery_mark_ii",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds, runtimeInputs: {} },
+        damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [] },
+    })
+    const anbyBase = anbyCalc([])
+    const anbyWithRobin = anbyCalc(robinTeammateBuffIds)
+    approx(anbyWithRobin.inCombat.panel.atk - anbyBase.inCombat.panel.atk, 800, "Anby (Stun) receives +800 ATK from Robin teammate additional ability")
+}
+
+// 6. Default calculation config resolution (0/4/6) & Scoring paths consistency
+for (const cinema of [0, 4, 6]) {
+    const resolved = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinema)
+    assert.equal(resolved.mode, "single", `C${cinema} default mode must be single`)
+    assert.equal(resolved.name.zhCN, "0影单次失衡终结技", `C${cinema} default config name`)
+    assert.equal(resolved.events.length, 1, `C${cinema} default config has exactly 1 event`)
+    assert.equal(resolved.events[0].skillRef.moveId, "ultimate_starlight_concerto", `C${cinema} default event is Ultimate`)
+}
+
+const statIds = ["hpPct", "hpFlat", "atkPct", "atkFlat", "etherDmg", "penRatio", "penFlat", "critRate", "critDmg", "energyRegen"]
+for (const [label, cinemaLevel, extraBuffs, fourSetId, withGuardianAria, eventsOverride] of [
+    ["Ultimate C0 Snow Rabbit (with Guardian Aria)", 0, [], "zzz_wiki_1907", true, null],
+    ["Ultimate C6 Swing Jazz (with Guardian Aria)", 6, ["agent:robin.cinema.1", "agent:robin.cinema.2", "agent:robin.cinema.4", "agent:robin.cinema.6"], "swing_jazz", true, null],
+    ["Ultimate C0 Snow Rabbit (no Guardian Aria, dense-ready)", 0, [], "zzz_wiki_1907", false, null],
+    ["EX Special C6 Swing Jazz (guaranteed crit, with Guardian Aria)", 6, ["agent:robin.cinema.1", "agent:robin.cinema.2", "agent:robin.cinema.4", "agent:robin.cinema.6"], "swing_jazz", true, [skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: true })]],
+    ["EX Special C6 Snow Rabbit (guaranteed crit, no Guardian Aria, dense-ready)", 6, ["agent:robin.cinema.1", "agent:robin.cinema.2", "agent:robin.cinema.4", "agent:robin.cinema.6"], "zzz_wiki_1907", false, [skillEvent("special", "ex_special_resonant_chime", "damage", { stunned: true })]],
+]) {
+    const activeBuffIds = [
+        "agent:robin.corePassive",
+        ...(withGuardianAria ? ["agent:robin.skill.guardian_aria", "agent:robin.skill.guardian_aria_beat"] : []),
+        "wEngine:zzz_wiki_2333.team",
+        ...extraBuffs,
+        `driveDisc4pc:${fourSetId}.team`,
+    ]
+    const payload = buildInput({
+        cinemaLevel,
+        combatBuffs: { activeBuffIds },
+        damage: { events: eventsOverride ?? resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel).events },
+    })
+    const prepared = createInCombatPanelCalculator(catalog, payload)
+    const values = [30, 2200, 12, 316, 30, 0, 18, 16.8, 48, 60]
+    const summary = new Map(statIds.map((stat, i) => [stat, values[i]]))
+    const twoSetId = "yunkui_tales"
+    const setIds = [fourSetId, twoSetId]
+    const setCounts = [4, 2]
+    const sets = new Map([[fourSetId, 4], [twoSetId, 2]])
+    const setIndexById = new Map([[fourSetId, 0], [twoSetId, 1]])
+    const discs = [
+        { partition: 1, setId: fourSetId, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [{ stat: "atkPct", value: 12 }] },
+        { partition: 2, setId: fourSetId, mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critRate", value: 16.8 }] },
+        { partition: 3, setId: fourSetId, mainStat: { stat: "defFlat", value: 0 }, subStats: [{ stat: "penFlat", value: 18 }] },
+        { partition: 4, setId: fourSetId, mainStat: { stat: "critDmg", value: 48 } },
+        { partition: 5, setId: twoSetId, mainStat: { stat: "etherDmg", value: 30 } },
+        { partition: 6, setId: twoSetId, mainStat: { stat: "energyRegen", value: 60 }, subStats: [{ stat: "hpPct", value: 30 }] },
+    ]
+    const normal = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs })
+    if (eventsOverride) {
+        // C6 ex_special_resonant_chime adds +100% critRate (capped at 100%); critDmg = 50% base + 48% slot-4 = 98% -> 1.98
+        approx(normal.damage.events[0].multipliers.crit, 1.98, `${label} guaranteed crit multiplier`)
+    }
+    const truth = normal.damage.totalFinalDamage
+    const white = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs, includeWhiteBox: true })
+    approx(white.damage.totalFinalDamage, truth, `${label} whiteBox`)
+    approx(prepared.calculate(discs).damage.totalFinalDamage, truth, `${label} prepared`)
+    approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${label} legacy`)
+    approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
+    approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
+    const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    if (withGuardianAria) {
+        // Guardian Aria is an out-of-combat HP -> defFlat formula; defFlat is not in
+        // DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS, so dense declines and optimizer falls back to compiled scoring.
+        assert.equal(dense, null, `${label} dense compile returns null (defFlat out-of-combat formula)`)
+    } else {
+        assert.ok(dense, `${label} dense kernel must compile when Guardian Aria is off`)
+        approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+        const fixed = dense.compileForSetCounts(setCounts)
+        approx(fixed.scoreScalar(values).finalDamage, truth, `${label} fixed`)
+        approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
+        approx(fixed.scoreCombinedScalar(values).finalDamage, truth, `${label} combinedScalar`)
+    }
+}
+
+// 7. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums.hp=26000 threshold filter
+function makeRobinInventory() {
+    const set4 = "zzz_wiki_1907"
+    const set2 = "yunkui_tales"
+    const slotMains = {
+        1: ["hpFlat", "hpFlat"],
+        2: ["atkFlat", "atkFlat"],
+        3: ["defFlat", "defFlat"],
+        4: ["hpPct", "critDmg"],
+        5: ["hpPct", "etherDmg"],
+        6: ["hpPct", "energyRegen"],
+    }
+    const maxMain = catalog.statRules.driveDisc.sRankMaxMainStat
+    const discs = []
+    let seq = 1
+    for (let slot = 1; slot <= 6; slot++) {
+        const setId = slot <= 4 ? set4 : set2
+        for (let v = 0; v < 2; v++) {
+            const main = slotMains[slot][v]
+            discs.push({
+                id: `rb_disc_${slot}_${v + 1}`,
+                ownerId: "default",
+                setId,
+                partition: slot,
+                rarity: "S",
+                level: 15,
+                maxLevel: 15,
+                mainStat: { stat: main, value: maxMain[main] },
+                subStats: [
+                    { stat: main === "hpPct" ? "hpFlat" : "hpPct", value: main === "hpPct" ? 112 * (v + 1) : 9 * (v + 1) },
+                    { stat: "critRate", value: 2.4 * (v + 1) },
+                    { stat: main === "critDmg" ? "atkPct" : "critDmg", value: main === "critDmg" ? 6 * (v + 1) : 4.8 * (3 - v) },
+                ],
+                source: { type: "test", sequence: seq++ },
+            })
+        }
+    }
+    return {
+        version: 1,
+        currentOwnerId: "default",
+        owners: [{ id: "default", label: "Test" }],
+        imports: [],
+        driveDiscLoadouts: [],
+        driveDiscs: discs,
+    }
+}
+
+const smallStore = makeRobinInventory()
+const smallReq = {
+    ...buildInput({
+        cinemaLevel: 0,
+        combatBuffs: {
+            activeBuffIds: [...defaultActiveBuffIds, "driveDisc4pc:zzz_wiki_1907.team"],
+        },
+    }),
+    settings: {
+        algorithm: "exact-super-bound",
+        enableUpperBoundPruning: true,
+        fourPieceSetIds: ["zzz_wiki_1907"],
+        twoPieceSetIds: ["yunkui_tales"],
+        mainStatLimits: agent.preferredDriveDiscs.mainStatLimits,
+        topN: 10,
+    },
+}
+const buckets = Array.from({ length: 6 }, (_, i) => smallStore.driveDiscs.filter(d => d.partition === i + 1))
+const oracle = []
+function enumerate(chosen) {
+    if (chosen.length === 6) {
+        oracle.push({
+            ids: chosen.map(d => d.id),
+            score: calculateInCombatPanel(catalog, { ...smallReq, driveDiscs: chosen }).damage.totalFinalDamage,
+        })
+        return
+    }
+    for (const d of buckets[chosen.length]) enumerate([...chosen, d])
+}
+enumerate([])
+oracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
+
+function assertMatchesOracle(result, label) {
+    assert.equal(result.results.length, 10, `${label}: Top 10 length`)
+    result.results.forEach((entry, idx) => {
+        assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), oracle[idx].ids, `${label}: rank ${idx + 1} ids`)
+        approx(entry.score, oracle[idx].score, `${label}: rank ${idx + 1} score`)
+    })
+}
+assertMatchesOracle(optimizeDriveDiscs(catalog, smallStore, smallReq), "sync exact-super-bound")
+assertMatchesOracle(await createDriveDiscOptimizerRuntime().optimizeDriveDiscsAsync(catalog, smallStore, smallReq), "browser-core runtime")
+assertMatchesOracle(
+    await optimizeDriveDiscsAsync(catalog, smallStore, {
+        ...smallReq,
+        settings: { ...smallReq.settings, algorithm: "exact-super-bound-parallel", workerCount: 2 },
+    }),
+    "node worker parallel",
+)
+
+// Minimum out-of-combat HP=26000 threshold filter check (maxes Guardian Aria 800 / beat 1000 DEF)
+const cappedResult = optimizeDriveDiscs(catalog, smallStore, {
+    ...smallReq,
+    settings: {
+        ...smallReq.settings,
+        minimums: { hp: 26000 },
+    },
+})
+assert.ok(cappedResult.results.length > 0 && cappedResult.results.length < oracle.length, "minimums.hp=26000 must filter test inventory non-trivially")
+for (const entry of cappedResult.results) {
+    const discs = Object.values(entry.driveDiscIdsBySlot).map(id => smallStore.driveDiscs.find(d => d.id === id))
+    const panel = calculateInCombatPanel(catalog, { ...smallReq, driveDiscs: discs })
+    assert.ok(panel.outOfCombat.panel.hp >= 26000, `Expected out-of-combat HP >= 26000, got ${panel.outOfCombat.panel.hp}`)
+    approx(panel.inCombat.panel.def, panel.outOfCombat.panel.def + 1000, "Passing HP >= 26000 maxes Guardian Aria + beat DEF (+1000 over out-of-combat DEF incl. slot-3 main)")
+}
+
+console.log("Robin: 14 moves/33 rows source check, teammate icon & exclusions, Core none-F HP%/ATK & Guardian Aria 1.25x, C1/C2/C4/C6 guaranteed crit isolation & sharpDmgBonus & followUp tags, whiteBox rows, Starry Melody R1/R5, anti-double-dip (incl. sharpDmgBonus & enemyDefIgnore) & Stun +800 ATK, scoring paths (incl. C6 directed crit, dense null with Guardian Aria / compiled without), and exhaustive/Node Worker/minimums.hp=26000 passed")

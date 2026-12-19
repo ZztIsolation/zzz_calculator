@@ -405,6 +405,7 @@
       },
       "rarity": "S",
       "specialty": "defense",
+      "relatedAgentId": "zhao",
       "attribute": "ice",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_1753.png",
@@ -3546,6 +3547,7 @@
       },
       "rarity": "S",
       "specialty": "defense",
+      "relatedAgentId": "caesar_king",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_799.png",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/09/12/141353238/31b6008c9ea5f6a1f195c64bba5440a0_1820903942251897760.png"
@@ -8373,6 +8375,7 @@
       },
       "rarity": "A",
       "specialty": "defense",
+      "relatedAgentId": "pan_yinhu",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_1345.png",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/1345/detail"
@@ -8429,8 +8432,8 @@
                 "kind": "skill",
                 "skillTargets": [
                   {
-                    "kind": "skillType",
-                    "skillType": "special"
+                    "kind": "skillTag",
+                    "skillTag": "exSpecial"
                   },
                   {
                     "kind": "skillType",
@@ -10149,6 +10152,7 @@
       },
       "rarity": "S",
       "specialty": "defense",
+      "relatedAgentId": "robin",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_2333.webp",
         "source": "https://baike.mihoyo.com/zzz/wiki/content/2333/detail?mhy_presentation_style=fullscreen"

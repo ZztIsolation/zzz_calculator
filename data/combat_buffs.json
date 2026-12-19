@@ -593,6 +593,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             },
             {
@@ -609,6 +614,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -656,6 +666,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -685,6 +700,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -715,6 +735,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -722,8 +747,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/zhao.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/a/a7/4x6ftmp0p7f3aiy07e2c05ramfc0gr7.png"
+        "icon": "/assets/agents/zhao-0a972729.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/12/25/15559334/5f737d17039cca6100258feb10db508f_5171486392907610568.png"
       }
     },
     {
@@ -3921,6 +3946,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "caesar_king"
+                ]
               }
             }
           ],
@@ -3950,6 +3980,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "caesar_king"
+                ]
               }
             }
           ],
@@ -3979,6 +4014,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "caesar_king"
+                ]
               }
             }
           ],
@@ -4013,7 +4053,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/caesar_king.png",
+        "icon": "/assets/agents/caesar_king-9f58cc82.webp",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/10/08/76099754/45788df6a0a15baf27d33f11a93e8c04_1410824794677572273.png",
         "officialPage": "https://baike.mihoyo.com/zzz/wiki/channel/map/2/43"
       }
@@ -4587,6 +4627,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "pan_yinhu"
+                ]
               }
             }
           ],
@@ -4616,6 +4661,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "pan_yinhu"
+                ]
               }
             }
           ],
@@ -4645,6 +4695,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "pan_yinhu"
+                ]
               }
             }
           ],
@@ -4679,7 +4734,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/pan_yinhu.png",
+        "icon": "/assets/agents/pan_yinhu-863ff636.webp",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/04/26/73751405/7151eee6ba7f9ad07176f604b37d8799_4441778457614666765.png",
         "officialPage": "https://baike.mihoyo.com/zzz/wiki/content/1300/detail?mhy_presentation_style=fullscreen"
       }
@@ -5971,6 +6026,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6012,6 +6072,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6064,7 +6129,10 @@
               "mode": "flat",
               "value": 800,
               "requirement": {
-                "specialty": "stun"
+                "specialty": "stun",
+                "excludedAgentIds": [
+                  "robin"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -6101,6 +6169,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6131,6 +6204,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6160,6 +6238,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6168,11 +6251,11 @@
       ],
       "verification": {
         "officialEntryPageId": "2293",
-        "officialEntryVersion": "1796356867",
+        "officialEntryVersion": "1796703224",
         "sourceVersion": "3.4",
         "sourceId": 1661,
         "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1661.json",
-        "acquiredAt": "2026-12-05",
+        "acquiredAt": "2026-12-19",
         "modelingAssumptions": "[守护咏叹]按特殊技12级建模（同卢西娅口径，不单建影画三/五）；资源回复、护盾叠加时长与后台追加攻击频率不模拟。"
       }
     },

@@ -4,6 +4,23 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-19 — 潘引壶、照、凯撒、知更鸟开放为可选主控；核心基础冲击力与震元奇枢目标修正
+
+- 问题：
+  - 防护角色潘引壶（`1421`）、照（`1341`）、凯撒（`1071`）、知更鸟（`1661`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
+  - 凯撒核心节点“冲击力 `+6`”（Nanoka 属性 `12201`，与基础攻击力 `12101` 同属基础值）没有对应写法，若录成面板固定冲击力，会在冲击力百分比之后才加，带冲击力百分比来源时面板偏低。
+  - 潘引壶专武「震元奇枢」（`zzz_wiki_1345`）原文只提升 **[强化特殊技]** 与 **[终结技]** 伤害，数据却以 `skillType: "special"` 覆盖全部特殊技，普通特殊技也吃到 `25%–40%` 增伤。
+- 变化：
+  - **四名防护角色（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)）**：录入 60 级白值、核心 A–F、核心被动/额外能力/影画/招式 Buff 与全部技能倍率（潘引壶 11 招 34 行、照 13 招 34 行、凯撒 14 招 49 行、知更鸟 14 招 33 行，按 Nanoka 客户端精确值并与官方百科逐格比对）；默认计算目标各为一次失衡终结技，不编循环、不预设队友；专武震元奇枢 / 半糖雪兔 / 奔袭獠牙 / 星韵流彩设 `relatedAgentId`；登记 Enka 映射 `1421 / 1341 / 1071 / 1661`；潘引壶、照、凯撒换用官方方形头像，知更鸟沿用现有头像。可见主控 `32 → 36`。知更鸟三个招式按原文“为追加攻击”标 `followUp`。
+  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：四人原有队友 Buff ID 全部保留，每条效果加 `excludedAgentIds`（本人作主控时不重复计入，其他主控照常获得）；凯撒 2 影修正器只作用于已排除的核心攻击力效果，无需另加排除。知更鸟队友来源版本同步为官方百科修订 `1796703224`。
+  - **核心基础冲击力（[calculator-core.js](../core/calculator-core.js)、[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)）**：新增核心节点写法 `{ "stat": "impact", "mode": "flat", "target": "base" }`，加到基础冲击力后再乘冲击力百分比：面板 = `(白值 + 核心) × (1 + 冲击力%) + 固定冲击力`。维护页核心节点下拉补“基础冲击力”和“生命值%”（照、知更鸟的核心节点）。
+  - **震元奇枢（[data/w_engines.json](../data/w_engines.json)）**：目标改为 `skillTag: "exSpecial"` + `skillType: "ultimate"`，普通特殊技不再吃增伤（影响所有装备该音擎的主控）。
+  - **测试与文档**：新增 [pan-yinhu-damage](../tests/pan-yinhu-damage.test.js)、[zhao-damage](../tests/zhao-damage.test.js)、[caesar-king-damage](../tests/caesar-king-damage.test.js)、[robin-damage](../tests/robin-damage.test.js) 及四份 16 级来源 fixture，加入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `skill-targets` 基线（含 `followUp: 3`）；新增角色文档 [pan_yinhu](characters/pan_yinhu.md)、[zhao](characters/zhao.md)、[caesar_king](characters/caesar_king.md)、[robin](characters/robin.md)，归档 10 份来源快照并登记[来源索引](sources/README.md)，同步[角色索引](characters/README.md)与[队友说明](characters/teammates.md)。
+- 关键边界：
+  - 护盾、减伤、回能、偏移/格挡、星耀值等非伤害机制不建模；照、知更鸟按自身生命值换算的 Buff 直接读局外生命值，可用优化器生命值最低值卡住吃满阈值（照 `27000`、知更鸟 `26000`）。
+  - 各角色未确认事项与实机核对方法见四份角色文档的“待核实”。
+- 验证：本地 Windows / Node 26 运行 `NODE_OPTIONS=--no-experimental-webstorage npm test` 全部 87 个脚本通过（含前端 104 个文件 1384 项）；`npm run build:webapp`、`node scripts/ci-test-groups.js --check` 通过。`npm run test:layout` 本地未安装 Playwright 浏览器未运行，需由 CI 验证。以上为本地检查，不代表线上已部署。
+
 ## 2026-12-19 — 妮可、苍角、露西开放为可选主控；优化器最低值补齐与核心基础能量回复修正
 
 - 问题：

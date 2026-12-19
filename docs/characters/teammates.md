@@ -21,6 +21,7 @@
 
 ## 知更鸟（`robin`）
 
+- 主控条目见 [robin.md](robin.md)（2026-12-19 起可选主控，来源为官方百科修订 `1796703224`）；本节只描述她作为队友提供的效果，每条效果设 `excludedAgentIds: ["robin"]`，她自己作主控时不重复计入。
 - 资料来源：官方百科词条 `2293`（修订 `1796356867`，[robin-official-1796356867.json](../sources/robin-official-1796356867.json)）、Nanoka `3.4` 正式服 [robin-nanoka-3.4.json](../sources/robin-nanoka-3.4.json)（角色 `1661`）；专武「星韵流彩」（`zzz_wiki_2333`，游戏 ID `14166`）核对官方百科词条 `2333`（修订 `1796178526`，[robin-official-weapon-1796178526.json](../sources/robin-official-weapon-1796178526.json)）与 [starry-melody-nanoka-3.4.json](../sources/starry-melody-nanoka-3.4.json)。
 - 核心被动 `robin.core_polyphonic_resonance` 按满核心 F 级建模：全队获得 `[和鸣护盾]` 时进入 `[激昂咏叹]`，造成的伤害提升 20%，持续 20 秒。
 - 特殊技 `robin.special.guardian_aria`（`特殊技（12级）`）：`[守护咏叹]` 的防御力按知更鸟初始最大生命值超过 16000 点的部分，每 1000 点提升 80 点、最多 800 点（初始最大生命值运行时输入默认 26000 点，步长 500；同卢西娅口径，不单建三/五影画条目）。

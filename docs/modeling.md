@@ -51,6 +51,8 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 能量自动回复同样区分白值与百分比：核心节点 `{ "stat": "energyRegen", "mode": "flat", "target": "base" }` 是基础能量自动回复的固定加成（与 `level60.energyRegen` 同为百分之一点存储，12 = 每秒 +0.12），先加到角色初始值上，再乘驱动盘、音擎和 Buff 的能量自动回复%：面板 = (1.2 + 0.12 × 节点数) × (1 + 能量回复%)。普通、白盒、prepared、compiled、dense、固定套装、自定义面板基础与优化器路径共用这个基础值；局外结果另给 `breakdown.baseEnergyRegen` / `breakdown.energyRegenPanel`。旧写法 `mode: "pct", target: "panel"` 仍按与其他能量回复%同池相加处理，只适用于确实是百分比的来源。
 
+冲击力同理：核心节点 `{ "stat": "impact", "mode": "flat", "target": "base" }`（Nanoka 属性 `12201`，如凯撒每节点 `+6`）先加到 `level60.impact` 上，再乘冲击力%，最后加固定冲击力：面板 = (白值 + 核心) × (1 + 冲击力%) + 固定冲击力。`impactFlat` 仍是百分比之后再加的固定值，只用于原文写明固定冲击力的来源。
+
 ## 效果、来源与目标
 
 效果保留自己的归属：核心被动、额外能力、影画、招式来源 Buff、音擎、套装、队友、场地或 Boss。招式来源 Buff 使用 `combatBuffs.skillBuffs[]`：必须有名称、描述、布尔默认状态，以及引用当前角色技能目录/大类的 `sourceSkillRef`，可进一步限定到某个招式（省略 `moveId` 表示目录级来源）；不得携带倍率行或引用其他角色。来源不是技能的状态（如浸染）可不填 `sourceSkillRef`，改填 `source` 来源标签（如“异常效果”），标签显示为“来源标签｜Buff 名”；两者都缺失仍判无效，填了不完整的 `sourceSkillRef` 仍按技能来源校验。前台把它归入“自身 Buff”，以 `agent:<角色>.skill.<Buff>` 作为选择和运行时键。它不是任何提到招式的效果的通用容器。

@@ -1,0 +1,404 @@
+{
+  "agentId": "zhao",
+  "gameId": "1341",
+  "officialEntryPageId": "1686",
+  "officialEntryVersion": "1792246619",
+  "officialEntrySha256": "9180573e929db7c454fe7f4c12ec07ed5d627da8fcd85a26722a9677dacd0b47",
+  "weaponOfficialEntryPageId": "1753",
+  "weaponOfficialEntryVersion": "1795619991",
+  "weaponOfficialEntrySha256": "bd93a15a5ec8ae60664fffe8450ff9df9c363ae7ded0ff2f228fef3291d9c67f",
+  "weaponNanokaSha256": "50e4112a0c38dfcfa262e2e829d06ed7bdefb8959339166acecf08f127d5716d",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "ea1deb0f62147b51e99306848397743fab406b0d2e3a41aa0087ef81084a07f7",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 9117,
+    "atkBase": 690,
+    "defBase": 701,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 93,
+    "anomalyProficiency": 96,
+    "anomalyMastery": 93,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "hpPct": 18,
+    "atkBase": 765
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "critRatePer1000HpPct": 0.8,
+      "etherVeilAtkFlat": 100
+    },
+    {
+      "level": 2,
+      "critRatePer1000HpPct": 0.9,
+      "etherVeilAtkFlat": 250
+    },
+    {
+      "level": 3,
+      "critRatePer1000HpPct": 1,
+      "etherVeilAtkFlat": 400
+    },
+    {
+      "level": 4,
+      "critRatePer1000HpPct": 1.1,
+      "etherVeilAtkFlat": 550
+    },
+    {
+      "level": 5,
+      "critRatePer1000HpPct": 1.2,
+      "etherVeilAtkFlat": 700
+    },
+    {
+      "level": 6,
+      "critRatePer1000HpPct": 1.3,
+      "etherVeilAtkFlat": 850
+    },
+    {
+      "level": 7,
+      "critRatePer1000HpPct": 1.4,
+      "etherVeilAtkFlat": 1000
+    }
+  ],
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_piercing_verdict_ice",
+      "rowId": "daze_4",
+      "sourceRow": "五段失衡倍率",
+      "level": 9,
+      "hoYoWiki": 400.2,
+      "nanokaClient": 400.3,
+      "note": "实质差异（百科 400.2% vs Nanoka 400.3%）"
+    },
+    {
+      "moveId": "basic_final_verdict",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 6,
+      "hoYoWiki": 101.6,
+      "nanokaClient": 101.7,
+      "note": "实质差异（百科 101.6% vs Nanoka 101.7%）"
+    },
+    {
+      "moveId": "dodge_hopping_dash",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 5,
+      "hoYoWiki": 117.6,
+      "nanokaClient": 117.9,
+      "note": "实质差异（百科 117.6% vs Nanoka 117.9%）"
+    },
+    {
+      "moveId": "assist_entry_frost_burst",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 16,
+      "hoYoWiki": 1608.7,
+      "nanokaClient": 1608.8,
+      "note": "实质差异（百科 1608.7% vs Nanoka 1608.8%）"
+    },
+    {
+      "moveId": "special_shatter_ice_chill",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 12,
+      "hoYoWiki": 141.1,
+      "nanokaClient": 114.1,
+      "note": "实质差异/百科数字倒置（百科 141.1% vs Nanoka 114.1%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [],
+  "skills": {
+    "basic_piercing_verdict_physical": {
+      "name": "普通攻击：凛冽裁决（物理一段）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [73.4, 80.1, 86.8, 93.5, 100.2, 106.9, 113.6, 120.3, 127, 133.7, 140.4, 147.1, 153.8, 160.5, 167.2, 173.9]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [55.1, 57.7, 60.3, 62.9, 65.5, 68.1, 70.7, 73.3, 75.9, 78.5, 81.1, 83.7, 86.3, 88.9, 91.5, 94.1]
+        }
+      }
+    },
+    "basic_piercing_verdict_ice": {
+      "name": "普通攻击：凛冽裁决（冰二至五段）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "hit_1": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [66, 72, 78, 84, 90, 96, 102, 108, 114, 120, 126, 132, 138, 144, 150, 156]
+        },
+        "hit_2": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [115.8, 126.4, 137, 147.6, 158.2, 168.8, 179.4, 190, 200.6, 211.2, 221.8, 232.4, 243, 253.6, 264.2, 274.8]
+        },
+        "hit_3": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [185.6, 202.5, 219.4, 236.3, 253.2, 270.1, 287, 303.9, 320.8, 337.7, 354.6, 371.5, 388.4, 405.3, 422.2, 439.1]
+        },
+        "hit_4": {
+          "label": "五段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [386.4, 421.6, 456.8, 492, 527.2, 562.4, 597.6, 632.8, 668, 703.2, 738.4, 773.6, 808.8, 844, 879.2, 914.4]
+        },
+        "daze_1": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [49.2, 51.5, 53.8, 56.1, 58.4, 60.7, 63, 65.3, 67.6, 69.9, 72.2, 74.5, 76.8, 79.1, 81.4, 83.7]
+        },
+        "daze_2": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [84.4, 88.3, 92.2, 96.1, 100, 103.9, 107.8, 111.7, 115.6, 119.5, 123.4, 127.3, 131.2, 135.1, 139, 142.9]
+        },
+        "daze_3": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [154.6, 161.7, 168.8, 175.9, 183, 190.1, 197.2, 204.3, 211.4, 218.5, 225.6, 232.7, 239.8, 246.9, 254, 261.1]
+        },
+        "daze_4": {
+          "label": "五段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [293.1, 306.5, 319.9, 333.3, 346.7, 360.1, 373.5, 386.9, 400.3, 413.7, 427.1, 440.5, 453.9, 467.3, 480.7, 494.1]
+        }
+      }
+    },
+    "basic_final_verdict": {
+      "name": "普通攻击：最终裁决",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [69.7, 76.1, 82.5, 88.9, 95.3, 101.7, 108.1, 114.5, 120.9, 127.3, 133.7, 140.1, 146.5, 152.9, 159.3, 165.7]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [52.3, 54.7, 57.1, 59.5, 61.9, 64.3, 66.7, 69.1, 71.5, 73.9, 76.3, 78.7, 81.1, 83.5, 85.9, 88.3]
+        }
+      }
+    },
+    "dodge_hopping_dash": {
+      "name": "冲刺攻击：弹跳冲刺",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dashAttack"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [86.3, 94.2, 102.1, 110, 117.9, 125.8, 133.7, 141.6, 149.5, 157.4, 165.3, 173.2, 181.1, 189, 196.9, 204.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [43.2, 45.2, 47.2, 49.2, 51.2, 53.2, 55.2, 57.2, 59.2, 61.2, 63.2, 65.2, 67.2, 69.2, 71.2, 73.2]
+        }
+      }
+    },
+    "dodge_counter_fleeting_flash": {
+      "name": "闪避反击：倏忽闪",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dodgeCounter"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [338.8, 369.6, 400.4, 431.2, 462, 492.8, 523.6, 554.4, 585.2, 616, 646.8, 677.6, 708.4, 739.2, 770, 800.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [286, 299, 312, 325, 338, 351, 364, 377, 390, 403, 416, 429, 442, 455, 468, 481]
+        }
+      }
+    },
+    "assist_entry_frost_burst": {
+      "name": "登场技：霜迸",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [680.3, 742.2, 804.1, 866, 927.9, 989.8, 1051.7, 1113.6, 1175.5, 1237.4, 1299.3, 1361.2, 1423.1, 1485, 1546.9, 1608.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [230.2, 240.7, 251.2, 261.7, 272.2, 282.7, 293.2, 303.7, 314.2, 324.7, 335.2, 345.7, 356.2, 366.7, 377.2, 387.7]
+        }
+      }
+    },
+    "assist_quick_fill_in": {
+      "name": "快速支援：查漏补缺",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [176, 192, 208, 224, 240, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148]
+        }
+      }
+    },
+    "assist_defensive_frost_guard": {
+      "name": "招架支援：霜婵镇场",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "daze_light": {
+          "label": "轻招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [342.8, 358.4, 374, 389.6, 405.2, 420.8, 436.4, 452, 467.6, 483.2, 498.8, 514.4, 530, 545.6, 561.2, 576.8]
+        },
+        "daze_heavy": {
+          "label": "重招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [342.8, 358.4, 374, 389.6, 405.2, 420.8, 436.4, 452, 467.6, 483.2, 498.8, 514.4, 530, 545.6, 561.2, 576.8]
+        },
+        "daze_chain": {
+          "label": "连续招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [166.8, 174.4, 182, 189.6, 197.2, 204.8, 212.4, 220, 227.6, 235.2, 242.8, 250.4, 258, 265.6, 273.2, 280.8]
+        }
+      }
+    },
+    "assist_followup_frostlight_reflection": {
+      "name": "支援突击：凛光返照",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [366.1, 399.4, 432.7, 466, 499.3, 532.6, 565.9, 599.2, 632.5, 665.8, 699.1, 732.4, 765.7, 799, 832.3, 865.6]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [318.1, 332.6, 347.1, 361.6, 376.1, 390.6, 405.1, 419.6, 434.1, 448.6, 463.1, 477.6, 492.1, 506.6, 521.1, 535.6]
+        }
+      }
+    },
+    "special_shatter_ice_chill": {
+      "name": "特殊技：碎冰溢寒",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [56.9, 62.1, 67.3, 72.5, 77.7, 82.9, 88.1, 93.3, 98.5, 103.7, 108.9, 114.1, 119.3, 124.5, 129.7, 134.9]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [56.9, 59.5, 62.1, 64.7, 67.3, 69.9, 72.5, 75.1, 77.7, 80.3, 82.9, 85.5, 88.1, 90.7, 93.3, 95.9]
+        }
+      }
+    },
+    "ex_special_flowing_frost": {
+      "name": "强化特殊技：流霜冻土",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": ["exSpecial"],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [1210.8, 1320.9, 1431, 1541.1, 1651.2, 1761.3, 1871.4, 1981.5, 2091.6, 2201.7, 2311.8, 2421.9, 2532, 2642.1, 2752.2, 2862.3]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [810, 846.9, 883.8, 920.7, 957.6, 994.5, 1031.4, 1068.3, 1105.2, 1142.1, 1179, 1215.9, 1252.8, 1289.7, 1326.6, 1363.5]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
+        }
+      }
+    },
+    "chain_temporary_partnership": {
+      "name": "连携技：临时合作",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [770.8, 840.9, 911, 981.1, 1051.2, 1121.3, 1191.4, 1261.5, 1331.6, 1401.7, 1471.8, 1541.9, 1612, 1682.1, 1752.2, 1822.3]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [331.9, 347, 362.1, 377.2, 392.3, 407.4, 422.5, 437.6, 452.7, 467.8, 482.9, 498, 513.1, 528.2, 543.3, 558.4]
+        }
+      }
+    },
+    "ultimate_bunny_combo": {
+      "name": "终结技：兔兔连斩",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "ice",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [2187.3, 2386.2, 2585.1, 2784, 2982.9, 3181.8, 3380.7, 3579.6, 3778.5, 3977.4, 4176.3, 4375.2, 4574.1, 4773, 4971.9, 5170.8]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [201.7, 211, 220.3, 229.6, 238.9, 248.2, 257.5, 266.8, 276.1, 285.4, 294.7, 304, 313.3, 322.6, 331.9, 341.2]
+        }
+      }
+    }
+  }
+}

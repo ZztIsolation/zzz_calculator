@@ -25,6 +25,10 @@
       "id": "yidhari",
       "name": "伊德海莉"
     },
+    "1071": {
+      "id": "caesar_king",
+      "name": "凯撒"
+    },
     "1091": {
       "id": "hoshimi_miyabi",
       "name": "星见雅"
@@ -69,6 +73,10 @@
       "id": "vivian",
       "name": "薇薇安·班希"
     },
+    "1341": {
+      "id": "zhao",
+      "name": "照"
+    },
     "1371": {
       "id": "yixuan",
       "name": "仪玄"
@@ -76,6 +84,10 @@
     "1401": {
       "id": "alice_thymefield",
       "name": "爱丽丝"
+    },
+    "1421": {
+      "id": "pan_yinhu",
+      "name": "潘引壶"
     },
     "1431": {
       "id": "ye_shunguang",
@@ -136,6 +148,10 @@
     "1641": {
       "id": "fioni",
       "name": "菲欧妮"
+    },
+    "1661": {
+      "id": "robin",
+      "name": "知更鸟"
     }
   },
   "wEngines": {

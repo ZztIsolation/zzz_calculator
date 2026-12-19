@@ -6,7 +6,7 @@
 
 ## 读取规则
 
-- **不要整体读取**：58 个文件共约 6.9 MB，单个最大约 380 KB，整目录读完会占满上下文。
+- **不要整体读取**：68 个文件共约 8.2 MB，单个最大约 380 KB，整目录读完会占满上下文。
 - 改动涉及某个角色时，先读[对应角色文档](../characters/README.md)的“资料来源”，需要核对具体数值再用 `grep` 或 `node -e` 取字段，例如 `node -e "const j=require('./docs/sources/<文件>');console.log(j.<字段>)"`。
 - 不要为了“补全”而手工编辑快照；来源更新时新增一份带新版本号的文件，旧文件在对应角色文档不再引用后删除。
 - 抓取脚本和中间产物放在被忽略的 `tmp/`，不提交。
@@ -86,6 +86,16 @@
 | `lucy-official-1793770554.json` | 露西 | 官方百科词条 493 | 修订 `1793770554` | 2026-12-19 | 无（原始响应） | [lucy](../characters/lucy.md) |
 | `lucy-official-weapon-1737351201.json` | 好斗的阿炮（露西专武） | 官方百科词条 486 | 修订 `1737351201` | 2026-12-19 | 无（原始响应） | [lucy](../characters/lucy.md) |
 | `lucy-nanoka-3.4.json` | 露西 | Nanoka 角色 1151 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [lucy](../characters/lucy.md) |
+| `pan-yinhu-official-1793199168.json` | 潘引壶 | 官方百科词条 1300 | 修订 `1793199168` | 2026-12-19 | 无（原始响应） | [pan_yinhu](../characters/pan_yinhu.md) |
+| `pan-yinhu-official-weapon-1749220700.json` | 震元奇枢（潘引壶专武） | 官方百科词条 1345 | 修订 `1749220700` | 2026-12-19 | 无（原始响应） | [pan_yinhu](../characters/pan_yinhu.md) |
+| `pan-yinhu-nanoka-3.4.json` | 潘引壶 | Nanoka 角色 1421 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [pan_yinhu](../characters/pan_yinhu.md) |
+| `zhao-official-1792246619.json` | 照 | 官方百科词条 1686 | 修订 `1792246619` | 2026-12-19 | 无（原始响应） | [zhao](../characters/zhao.md) |
+| `zhao-official-weapon-1795619991.json` | 半糖雪兔（照专武） | 官方百科词条 1753 | 修订 `1795619991` | 2026-12-19 | 无（原始响应） | [zhao](../characters/zhao.md) |
+| `zhao-nanoka-3.4.json` | 照 | Nanoka 角色 1341 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [zhao](../characters/zhao.md) |
+| `caesar-king-official-1796389329.json` | 凯撒 | 官方百科词条 801 | 修订 `1796389329` | 2026-12-19 | 无（原始响应） | [caesar_king](../characters/caesar_king.md) |
+| `caesar-king-official-weapon-1797431800.json` | 奔袭獠牙（凯撒专武） | 官方百科词条 799 | 修订 `1797431800` | 2026-12-19 | 无（原始响应） | [caesar_king](../characters/caesar_king.md) |
+| `caesar-king-nanoka-3.4.json` | 凯撒 | Nanoka 角色 1071 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [caesar_king](../characters/caesar_king.md) |
+| `robin-official-1796703224.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796703224` | 2026-12-19 | 无（原始响应） | [robin](../characters/robin.md) |
 | `riot-suppressor-mark-vi-nanoka-3.4.json` | 防暴者Ⅵ型 | Nanoka 音擎 14124 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。

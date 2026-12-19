@@ -40,6 +40,10 @@
       "sourceHash": "aac8c7920c34ae7ce41e8d6ea4fb380b92264f81411baf805db2bf526d17f48e",
       "thumbnailUrl": "/assets/thumbs/agents/burnice_white.50d58dac8e50ea0f.webp"
     },
+    "/assets/agents/caesar_king-9f58cc82.webp": {
+      "sourceHash": "9f58cc8290da8486093edc8fd0e4d6dc0b8905ec6dfaf655b7a0f3337b02ff6b",
+      "thumbnailUrl": "/assets/thumbs/agents/caesar_king-9f58cc82.c9fcbacd46839c6b.webp"
+    },
     "/assets/agents/caesar_king.png": {
       "sourceHash": "6f3c9cd9a4bed5914c26a18b15658e582cfcddced2222cf8902e8e563fee2aae",
       "thumbnailUrl": "/assets/thumbs/agents/caesar_king.15d6eff13d55ef3e.webp"
@@ -127,6 +131,10 @@
     "/assets/agents/orphie_magusa.png": {
       "sourceHash": "9ad1d24b259a30489e60f768c0e8e4caebfe2723d0f011401a0e8cd95d616760",
       "thumbnailUrl": "/assets/thumbs/agents/orphie_magusa.4c995bbb904a3bac.webp"
+    },
+    "/assets/agents/pan_yinhu-863ff636.webp": {
+      "sourceHash": "863ff63652deeb2d36ad668740bb63199dbf31f085d1c457e476156d6634ff74",
+      "thumbnailUrl": "/assets/thumbs/agents/pan_yinhu-863ff636.8d13f203b2cb9ca2.webp"
     },
     "/assets/agents/pan_yinhu.png": {
       "sourceHash": "0cc20d768f82dc2f62d336accdc051603e06755be598a12d0f231fa08ff0452d",
@@ -235,6 +243,10 @@
     "/assets/agents/youye.png": {
       "sourceHash": "aafaa173f227dc45b8f9d85b1b6c0201d94137753b14bd3793b6e45b5b98829b",
       "thumbnailUrl": "/assets/thumbs/agents/youye.845809c386402fde.webp"
+    },
+    "/assets/agents/zhao-0a972729.webp": {
+      "sourceHash": "0a97272969ce9b5de89b12108198b2a9cdf0c9e2f430107998f3dd18281e1c73",
+      "thumbnailUrl": "/assets/thumbs/agents/zhao-0a972729.bae4920cb2c5abec.webp"
     },
     "/assets/agents/zhao.png": {
       "sourceHash": "aa208f95ad03edbf0e434a50fc80a2edbb74f7bb4e3e743edeb58ab4817b9d39",

@@ -16,6 +16,10 @@ const coreStatOptions = [
   option("anomalyMasteryFlat", "固定异常掌控"), option("impactFlat", "固定冲击力"), option("sheerForceFlat", "固定贯穿力"),
   // 作用位置选“基础属性”：按百分之一点存储（12 = 每秒 +0.12），加到初始 1.2 上再乘能量自动回复%。
   option("energyRegen", "基础能量自动回复（12 = 0.12/秒）"),
+  // 作用位置选“基础属性”：加到初始冲击力上再乘冲击力%（凯撒核心节点）。
+  option("impact", "基础冲击力"),
+  // 模式选百分比、作用位置选“面板属性”：与驱动盘生命值%同乘基础生命值（照、知更鸟核心节点）。
+  option("hpPct", "生命值%"),
 ]
 
 const PARAM_LABELS: Record<string, string> = {
