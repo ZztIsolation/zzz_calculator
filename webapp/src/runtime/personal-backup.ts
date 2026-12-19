@@ -1,7 +1,11 @@
 import { isAppStorageKey, loadUserDriveDiscStoreFresh, saveUserDriveDiscStoreUnlocked, restoreUnreadableInventoryFallback } from "@runtime/local-store.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { driveDiscImportFingerprint, pendingDriveDiscImportOwners } from "@core/drive-disc-import/transaction-plan.js"
-import { CUSTOM_PANELS_STORAGE_KEY, isValidCustomPanelsDocument } from "@runtime/custom-panel-storage"
+import {
+  clearAllCustomPanelSessionDrafts,
+  CUSTOM_PANELS_STORAGE_KEY,
+  isValidCustomPanelsDocument,
+} from "@runtime/custom-panel-storage"
 import { isValidWorkbenchMode, WORKBENCH_MODE_STORAGE_KEY } from "@runtime/workbench-mode"
 
 const FORMAT = "zzz-calculator-personal-backup"
@@ -150,6 +154,7 @@ function writeLocalDocuments(records: Snapshot["localStorage"]) {
   )
   for (const { key } of readLocalDocuments()) if (!target.has(key)) localStorage.removeItem(key)
   clearTransientRuntimeKeys()
+  clearAllCustomPanelSessionDrafts()
   for (const [key, value] of target) if (localStorage.getItem(key) !== value) localStorage.setItem(key, value)
 }
 

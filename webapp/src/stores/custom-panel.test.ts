@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url"
 import { loadCalculatorContext } from "../../../backend/calculator.js"
 import { buildMeta } from "@core/calculator-core.js"
 import {
+  clearAllCustomPanelSessionDrafts,
   clearCustomPanelsForOwnerSafe,
+  CUSTOM_PANEL_SESSION_DRAFTS_KEY,
   CUSTOM_PANELS_STORAGE_KEY,
   readCustomAgentRecord,
+  readCustomPanelSessionDraft,
   readCustomPanelsDocument,
   saveCustomAgentRecordLocked,
 } from "@runtime/custom-panel-storage"
@@ -79,12 +82,14 @@ function sampleSharedInput(agentId = "ellen_joe") {
 describe("custom panel store & isolated storage", () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     setActivePinia(createPinia())
     reloadWorkbenchModeFromStorage()
   })
 
   afterEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     reloadWorkbenchModeFromStorage()
   })
 
@@ -207,5 +212,134 @@ describe("custom panel store & isolated storage", () => {
     expect(() => validatePersonalBackup(baseBackup([
       { key: CUSTOM_PANELS_STORAGE_KEY, value: JSON.stringify({ version: 99, byOwner: [] }) },
     ]))).toThrow(/自定义面板格式无效/)
+  })
+
+  it("recovers a same-tick stat edit across immediate reload before the 260ms debounce fires", async () => {
+    const store1 = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store1.loadForContext("acc-1", "ellen_joe", catalog, input)
+
+    // Edit synchronously and simulate immediate browser reload before the 260ms save timer runs
+    store1.updateStatValue("atk", 3580)
+    expect(readCustomPanelSessionDraft("acc-1", "ellen_joe")?.record?.panel?.atk).toBe(3580)
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")).toBeNull()
+    store1.cancelPendingWork()
+
+    // Fresh store (simulating page reload) restores draft, recomputes anomaly snapshot, and commits locked save
+    setActivePinia(createPinia())
+    const store2 = useCustomPanelStore()
+    await store2.loadForContext("acc-1", "ellen_joe", catalog, input)
+    await store2.flushPendingSave()
+
+    expect(store2.panel.atk).toBe(3580)
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3580)
+    expect(savedCustomAnomalySourceSnapshotForAgent("acc-1", "ellen_joe")?.outOfCombatPanel?.atk).toBe(3580)
+    expect(readCustomPanelSessionDraft("acc-1", "ellen_joe")).toBeNull()
+    expect(store2.dirty).toBe(false)
+  })
+
+  it("never commits invalid values on valid-to-invalid transition and preserves dirty for newer edits", async () => {
+    const store = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store.loadForContext("acc-1", "ellen_joe", catalog, input)
+
+    store.updateStatValue("atk", 3420)
+    await store.recalculate(catalog, input, { persist: true })
+    // Transition to invalid value before debounce fires
+    store.updateStatValue("hp", -50)
+    await store.recalculate(catalog, input, { persist: true })
+    await store.flushPendingSave()
+
+    expect(store.validationErrors.length).toBeGreaterThan(0)
+    expect(store.dirty).toBe(true)
+    const saved = readCustomAgentRecord("acc-1", "ellen_joe")
+    expect(saved?.panel?.hp ?? 1).toBeGreaterThan(0)
+    const draft = readCustomPanelSessionDraft("acc-1", "ellen_joe")
+    expect(draft?.record?.panel?.hp ?? 1).toBeGreaterThan(0)
+  })
+
+  it("flushes previous agent edits cleanly on rapid agent switch without clobbering the next agent", async () => {
+    const store = useCustomPanelStore()
+    const ellenInput = sampleSharedInput("ellen_joe")
+    const zhuInput = sampleSharedInput("zhu_yuan")
+
+    await store.loadForContext("acc-1", "ellen_joe", catalog, ellenInput)
+    store.updateStatValue("atk", 3610)
+    // Switch agent immediately before 260ms debounce elapses
+    await store.loadForContext("acc-1", "zhu_yuan", catalog, zhuInput)
+    await store.flushPendingSave()
+
+    expect(store.agentId).toBe("zhu_yuan")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3610)
+    expect(readCustomAgentRecord("acc-1", "zhu_yuan")).toBeNull()
+  })
+
+  it("detects two-tab conflict on reload without silently overwriting external changes", async () => {
+    const store1 = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store1.loadForContext("acc-1", "ellen_joe", catalog, input)
+    store1.updateStatValue("atk", 3300)
+    await store1.flushPendingSave()
+
+    // Tab 1 starts editing (baseline = 3300) before 260ms save
+    store1.updateStatValue("atk", 3400)
+    store1.cancelPendingWork()
+
+    // Tab 2 saves a different value (3900) to localStorage
+    await saveCustomAgentRecordLocked("acc-1", "ellen_joe", {
+      panel: { ...store1.baselinePanel, atk: 3900 },
+      fourPieceSetId: "",
+      twoPieceSetId: "",
+      mainStats: { "4": "", "5": "", "6": "" },
+      fourPieceRuntimeInputs: {},
+      lastAnomalySourceSnapshot: null,
+    }, { allowOverwriteConflict: true })
+
+    // Tab 1 reloads: must keep draft in memory, surface conflict notice, and NOT overwrite 3900
+    setActivePinia(createPinia())
+    const store2 = useCustomPanelStore()
+    await store2.loadForContext("acc-1", "ellen_joe", catalog, input)
+    expect(store2.panel.atk).toBe(3400)
+    expect(store2.externalConflictNotice).toContain("其他标签页")
+    expect(readCustomAgentRecord("acc-1", "ellen_joe")?.panel?.atk).toBe(3900)
+
+    // Resolving with 'reload' discards draft and loads 3900
+    await store2.resolveExternalConflict("reload")
+    expect(store2.panel.atk).toBe(3900)
+    expect(store2.externalConflictNotice).toBe("")
+    expect(readCustomPanelSessionDraft("acc-1", "ellen_joe")).toBeNull()
+  })
+
+  it("prevents draft resurrection after owner deletion or external clear", async () => {
+    const store1 = useCustomPanelStore()
+    const input = sampleSharedInput("ellen_joe")
+    await store1.loadForContext("acc-del", "ellen_joe", catalog, input)
+    store1.updateStatValue("atk", 3333)
+    await store1.flushPendingSave()
+
+    // Create a pending draft on an already-saved record
+    store1.updateStatValue("atk", 3444)
+    expect(readCustomPanelSessionDraft("acc-del", "ellen_joe")?.record?.panel?.atk).toBe(3444)
+    store1.cancelPendingWork()
+
+    // Case A: owner deletion clears both localStorage and sessionStorage drafts
+    await clearCustomPanelsForOwnerSafe("acc-del")
+    expect(readCustomPanelSessionDraft("acc-del", "ellen_joe")).toBeNull()
+
+    // Case B: simulate another tab clearing localStorage while this tab still holds a stale draft with non-empty baselineFingerprint
+    await store1.loadForContext("acc-2", "ellen_joe", catalog, input)
+    store1.updateStatValue("atk", 3555)
+    await store1.flushPendingSave()
+    store1.updateStatValue("atk", 3666)
+    store1.cancelPendingWork()
+    localStorage.removeItem(CUSTOM_PANELS_STORAGE_KEY)
+
+    setActivePinia(createPinia())
+    const store2 = useCustomPanelStore()
+    await store2.loadForContext("acc-2", "ellen_joe", catalog, input)
+    expect(store2.panel.atk).toBe(store2.baselinePanel.atk)
+    expect(readCustomPanelSessionDraft("acc-2", "ellen_joe")).toBeNull()
+    clearAllCustomPanelSessionDrafts()
+    expect(sessionStorage.getItem(CUSTOM_PANEL_SESSION_DRAFTS_KEY)).toBeNull()
   })
 })

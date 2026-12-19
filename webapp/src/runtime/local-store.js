@@ -573,6 +573,18 @@ export async function clearAllBrowserData() {
             }
         } catch {
         }
+        try {
+            if (typeof sessionStorage !== "undefined") {
+                const sessionKeys = Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index))
+                    .filter(Boolean)
+                for (const key of sessionKeys) {
+                    if (isAppStorageKey(key) || TRANSIENT_APP_STORAGE_KEYS.has(key)) {
+                        sessionStorage.removeItem(key)
+                    }
+                }
+            }
+        } catch {
+        }
         inventoryWriteRevision += 1
     }, { purpose: "清除网页数据" })
 }

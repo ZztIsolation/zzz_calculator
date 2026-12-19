@@ -2,7 +2,17 @@ import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import { readSafeJson, storageIssues } from "@runtime/storage-guard.js"
 
 export const CUSTOM_PANELS_STORAGE_KEY = "zzz-calculator.webapp.custom-panels.v1"
+export const CUSTOM_PANEL_SESSION_DRAFTS_KEY = "zzz-calculator.webapp.custom-panel-drafts.v1"
 export const CUSTOM_PANELS_STORAGE_VERSION = 1
+
+export interface CustomPanelSessionDraft {
+  ownerId: string
+  agentId: string
+  record: CustomAgentPanelRecord
+  baselineFingerprint: string
+  revision: number
+  savedAt: string
+}
 
 export interface CustomAgentPanelRecord {
   panel: Record<string, number>
@@ -179,8 +189,133 @@ export async function saveCustomAgentRecordLocked(
   }, { purpose: "保存自定义面板" })
 }
 
+function readCustomPanelSessionDraftMap(): Record<string, Record<string, CustomPanelSessionDraft>> {
+  if (typeof sessionStorage === "undefined") return {}
+  try {
+    const raw = sessionStorage.getItem(CUSTOM_PANEL_SESSION_DRAFTS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    return parsed as Record<string, Record<string, CustomPanelSessionDraft>>
+  } catch {
+    return {}
+  }
+}
+
+function writeCustomPanelSessionDraftMap(map: Record<string, Record<string, CustomPanelSessionDraft>>) {
+  if (typeof sessionStorage === "undefined") return
+  try {
+    if (!Object.keys(map).length) {
+      sessionStorage.removeItem(CUSTOM_PANEL_SESSION_DRAFTS_KEY)
+      return
+    }
+    sessionStorage.setItem(CUSTOM_PANEL_SESSION_DRAFTS_KEY, JSON.stringify(map))
+  } catch {
+    // Ignore sessionStorage quota or restricted-mode errors; locked save still proceeds.
+  }
+}
+
+export function readCustomPanelSessionDraft(ownerId: string, agentId: string): CustomPanelSessionDraft | null {
+  const owner = String(ownerId || "default").trim() || "default"
+  const agent = String(agentId || "").trim()
+  if (!agent) return null
+  const map = readCustomPanelSessionDraftMap()
+  const raw = map?.[owner]?.[agent]
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const record = normalizeCustomAgentRecord(raw.record)
+  if (!record) return null
+  const revision = Number(raw.revision)
+  return {
+    ownerId: owner,
+    agentId: agent,
+    record,
+    baselineFingerprint: typeof raw.baselineFingerprint === "string" ? raw.baselineFingerprint : "",
+    revision: Number.isFinite(revision) && revision >= 0 ? revision : 0,
+    savedAt: typeof raw.savedAt === "string" ? raw.savedAt : "",
+  }
+}
+
+export function writeCustomPanelSessionDraft(
+  ownerId: string,
+  agentId: string,
+  draft: { record: CustomAgentPanelRecord; baselineFingerprint: string; revision: number },
+): void {
+  const owner = String(ownerId || "default").trim() || "default"
+  const agent = String(agentId || "").trim()
+  if (!agent) return
+  const normalized = normalizeCustomAgentRecord(draft.record)
+  if (!normalized) return
+  const map = readCustomPanelSessionDraftMap()
+  const ownerMap = map[owner] && typeof map[owner] === "object" && !Array.isArray(map[owner])
+    ? { ...map[owner] }
+    : {}
+  ownerMap[agent] = {
+    ownerId: owner,
+    agentId: agent,
+    record: normalized,
+    baselineFingerprint: String(draft.baselineFingerprint ?? ""),
+    revision: Number.isFinite(draft.revision) ? draft.revision : 0,
+    savedAt: new Date().toISOString(),
+  }
+  writeCustomPanelSessionDraftMap({ ...map, [owner]: ownerMap })
+}
+
+export function clearCustomPanelSessionDraft(ownerId: string, agentId: string, expectedRevision?: number): void {
+  const owner = String(ownerId || "default").trim() || "default"
+  const agent = String(agentId || "").trim()
+  if (!agent) return
+  const map = readCustomPanelSessionDraftMap()
+  const existing = map?.[owner]?.[agent]
+  if (!existing) return
+  if (expectedRevision !== undefined && Number(existing.revision) !== expectedRevision) {
+    return
+  }
+  const nextOwner = { ...map[owner] }
+  delete nextOwner[agent]
+  const nextMap = { ...map }
+  if (Object.keys(nextOwner).length) {
+    nextMap[owner] = nextOwner
+  } else {
+    delete nextMap[owner]
+  }
+  writeCustomPanelSessionDraftMap(nextMap)
+}
+
+export function clearCustomPanelSessionDraftsForOwner(ownerId: string): void {
+  const owner = String(ownerId || "").trim()
+  if (!owner) return
+  const map = readCustomPanelSessionDraftMap()
+  if (!hasOwn(map, owner)) return
+  const nextMap = { ...map }
+  delete nextMap[owner]
+  writeCustomPanelSessionDraftMap(nextMap)
+}
+
+export function pruneOrphanCustomPanelSessionDrafts(validOwnerIds: string[]): void {
+  if (!Array.isArray(validOwnerIds) || !validOwnerIds.length) return
+  const valid = new Set(validOwnerIds.map(id => String(id ?? "").trim()).filter(Boolean))
+  if (!valid.size) return
+  const map = readCustomPanelSessionDraftMap()
+  const keys = Object.keys(map)
+  if (!keys.some(key => !valid.has(key))) return
+  const nextMap: Record<string, Record<string, CustomPanelSessionDraft>> = {}
+  for (const key of keys) {
+    if (valid.has(key)) nextMap[key] = map[key]
+  }
+  writeCustomPanelSessionDraftMap(nextMap)
+}
+
+export function clearAllCustomPanelSessionDrafts(): void {
+  if (typeof sessionStorage === "undefined") return
+  try {
+    sessionStorage.removeItem(CUSTOM_PANEL_SESSION_DRAFTS_KEY)
+  } catch {
+  }
+}
+
 export async function clearCustomPanelsForOwnerSafe(ownerId: string): Promise<boolean> {
   const owner = String(ownerId || "").trim()
+  clearCustomPanelSessionDraftsForOwner(owner)
   if (!owner || typeof localStorage === "undefined") return false
   if (hasCustomPanelsStorageReadError()) return false
   try {
@@ -203,6 +338,7 @@ export async function clearCustomPanelsForOwnerSafe(ownerId: string): Promise<bo
 }
 
 export async function pruneOrphanCustomPanelOwnersSafe(validOwnerIds: string[]): Promise<boolean> {
+  pruneOrphanCustomPanelSessionDrafts(validOwnerIds)
   if (typeof localStorage === "undefined" || !Array.isArray(validOwnerIds) || !validOwnerIds.length) return false
   if (hasCustomPanelsStorageReadError()) return false
   const valid = new Set(validOwnerIds.map(id => String(id ?? "").trim()).filter(Boolean))

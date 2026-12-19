@@ -12,6 +12,7 @@ import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
 import { reloadWorkbenchModeFromStorage } from "@runtime/workbench-mode"
+import { clearAllCustomPanelSessionDrafts } from "@runtime/custom-panel-storage"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import TopbarAccountMenu from "@/components/TopbarAccountMenu.vue"
 
@@ -197,6 +198,7 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     if (!hasOpenModal && !hasConflict && !hasCustomDraft) {
       externalSyncNotice.value = ""
       if (majorExternalChange) {
+        clearAllCustomPanelSessionDrafts()
         reloadWorkbenchModeFromStorage()
         mountedCustomPanel?.resetMemoryState?.()
       }
