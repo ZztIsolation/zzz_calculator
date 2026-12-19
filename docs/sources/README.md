@@ -68,6 +68,9 @@
 | `vivian-nanoka-3.4.json` | 薇薇安·班希 | Nanoka 角色 1331 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
 | `vivian-official-1797609837.json` | 薇薇安·班希 | 官方百科词条 1276 | 修订 `1797609837` | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
 | `vivian-official-weapon-1795706518.json` | 飞鸟星梦（薇薇安专武） | 官方百科词条 1277 | 修订 `1795706518` | 2026-12-19 | 无（原始响应） | [vivian](../characters/vivian.md) |
+| `xixifu-nanoka-3.4.json` | 希希芙 | Nanoka 角色 1521 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [xixifu](../characters/xixifu.md) |
+| `xixifu-official-1793885928.json` | 希希芙 | 官方百科词条 1861 | 修订 `1793885928` | 2026-12-19 | 无（原始响应） | [xixifu](../characters/xixifu.md) |
+| `xixifu-official-weapon-1795620040.json` | 鳞齿寻踪（希希芙专武） | 官方百科词条 1941 | 修订 `1795620040` | 2026-12-19 | 无（原始响应） | [xixifu](../characters/xixifu.md) |
 | `yanagi-official-1793886390.json` | 月城柳 | 官方百科词条 916 | 修订 `1793886390` | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `yanagi-nanoka-3.4.json` | 月城柳 | Nanoka 角色 1221 | `3.4`（正式服） | 2026-12-12 | 无（原始响应） | [tsukishiro_yanagi](../characters/tsukishiro_yanagi.md) |
 | `seed-official-1793886074.json` | 「席德」 | 官方百科词条 1499 | 修订 `1793886074` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |

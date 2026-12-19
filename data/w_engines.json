@@ -6363,7 +6363,8 @@
         "level60Stats": "source-checked",
         "effectText": "source-checked",
         "effectBuff": "partially-modeled-duration-extension"
-      }
+      },
+      "relatedAgentId": "xixifu"
     },
     {
       "id": "zzz_wiki_2031",

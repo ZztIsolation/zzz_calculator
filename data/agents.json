@@ -27865,6 +27865,1446 @@
         "combatMechanics": "核心被动7档、额外能力25%追击无视防御、1/2/4/6影及高压火枪火刀拆招（followUp）双源一致；6影250%激光附加段标记[exSpecial, followUp]且不吃1影/4影点名加成。",
         "unsupportedMechanics": "蓄炎资源消耗、后台60能自动转灼红旋涡、2影每4秒回65喧响、高压火枪1-5段/闪反/快支物理混合占比均以默认周期次数体现，不做动态时间线模拟。"
       }
+    },
+    {
+      "id": "xixifu",
+      "name": {
+        "zhCN": "希希芙"
+      },
+      "rarity": "S",
+      "attribute": "electric",
+      "damageElement": "electric",
+      "specialty": "attack",
+      "attackTypes": [
+        "pierce",
+        "strike"
+      ],
+      "faction": {
+        "zhCN": "都市秩序部"
+      },
+      "hidden": false,
+      "images": {
+        "portrait": "/assets/agents/xixifu.png",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/03/25/76099754/c0201856aafd51cad4e01b386d172af8_6170469607651397940.png"
+      },
+      "level60": {
+        "hpBase": 7673,
+        "atkBase": 863,
+        "defBase": 606,
+        "critRate": 5,
+        "critDmg": 50,
+        "impact": 93,
+        "anomalyProficiency": 93,
+        "anomalyMastery": 94,
+        "energyRegen": 120,
+        "penRatio": 0
+      },
+      "coreSkill": {
+        "name": {
+          "zhCN": "致命私酿"
+        },
+        "defaultLevel": "F",
+        "maxLevel": "F",
+        "levels": [
+          {
+            "level": "A",
+            "label": "强化A",
+            "stats": [
+              {
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "B",
+            "label": "强化B",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "C",
+            "label": "强化C",
+            "stats": [
+              {
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "D",
+            "label": "强化D",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "E",
+            "label": "强化E",
+            "stats": [
+              {
+                "stat": "energyRegenBase",
+                "value": 0.12,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": "F",
+            "label": "强化F",
+            "stats": [
+              {
+                "stat": "atkBase",
+                "value": 25,
+                "mode": "flat",
+                "target": "base"
+              }
+            ],
+            "skillLevelBonuses": [
+              {
+                "skill": "corePassive",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "corePassiveScaling": {
+          "name": {
+            "zhCN": "核心被动：致命私酿"
+          },
+          "defaultLevelAtCoreSkill": "F",
+          "levels": [
+            {
+              "level": 1,
+              "baseElectricDefIgnorePct": 3,
+              "stepElectricDefIgnorePct": 0.52,
+              "capElectricDefIgnorePct": 12.88,
+              "erodeExtraMultiplierPct": 227
+            },
+            {
+              "level": 2,
+              "baseElectricDefIgnorePct": 3.5,
+              "stepElectricDefIgnorePct": 0.6,
+              "capElectricDefIgnorePct": 14.9,
+              "erodeExtraMultiplierPct": 245
+            },
+            {
+              "level": 3,
+              "baseElectricDefIgnorePct": 4,
+              "stepElectricDefIgnorePct": 0.68,
+              "capElectricDefIgnorePct": 16.92,
+              "erodeExtraMultiplierPct": 263
+            },
+            {
+              "level": 4,
+              "baseElectricDefIgnorePct": 4.5,
+              "stepElectricDefIgnorePct": 0.76,
+              "capElectricDefIgnorePct": 18.94,
+              "erodeExtraMultiplierPct": 281
+            },
+            {
+              "level": 5,
+              "baseElectricDefIgnorePct": 5,
+              "stepElectricDefIgnorePct": 0.84,
+              "capElectricDefIgnorePct": 20.96,
+              "erodeExtraMultiplierPct": 299
+            },
+            {
+              "level": 6,
+              "baseElectricDefIgnorePct": 5.5,
+              "stepElectricDefIgnorePct": 0.92,
+              "capElectricDefIgnorePct": 22.98,
+              "erodeExtraMultiplierPct": 317
+            },
+            {
+              "level": 7,
+              "baseElectricDefIgnorePct": 6,
+              "stepElectricDefIgnorePct": 1,
+              "capElectricDefIgnorePct": 25,
+              "erodeExtraMultiplierPct": 335
+            }
+          ]
+        },
+        "sources": [
+          "https://baike.mihoyo.com/zzz/wiki/content/1861/detail",
+          "https://static.nanoka.cc/zzz/3.4/zh/character/1521.json"
+        ]
+      },
+      "combatBuffs": {
+        "corePassive": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "核心被动：致命私酿"
+          },
+          "source": {
+            "zhCN": "核心被动：致命私酿"
+          },
+          "description": {
+            "zhCN": "入场获3点[毒素]（每5秒耗1点或溢出触发[蚀骨]）；拥有[毒素]至耗尽后30秒内，全队电属性伤害无视3%~6%防御力，初始能量自动回复>1.4时每超0.12额外+0.52%~1%，最高12.88%~25%；[蚀骨]额外附加227%~335%攻击力电属性伤害。"
+          },
+          "effects": [
+            {
+              "id": "xixifu_core_electric_def_ignore",
+              "type": "formula",
+              "stat": "electricDefIgnore",
+              "mode": "flat",
+              "target": {
+                "kind": "default"
+              },
+              "source": {
+                "kind": "outOfCombatStat",
+                "stat": "energyRegen",
+                "variable": "x",
+                "unit": "storedValue",
+                "label": {
+                  "zhCN": "初始能量自动回复（点/秒）"
+                }
+              },
+              "formula": {
+                "expression": "clamp(floor(max(x - 1.4, 0) / 0.12 + 0.0001) * stepDef + baseDef, baseDef, capDef)",
+                "parameters": {
+                  "baseDef": 3,
+                  "stepDef": 0.52,
+                  "capDef": 12.88
+                },
+                "parameterSources": {
+                  "baseDef": {
+                    "kind": "corePassiveScaling",
+                    "field": "baseElectricDefIgnorePct"
+                  },
+                  "stepDef": {
+                    "kind": "corePassiveScaling",
+                    "field": "stepElectricDefIgnorePct"
+                  },
+                  "capDef": {
+                    "kind": "corePassiveScaling",
+                    "field": "capElectricDefIgnorePct"
+                  }
+                },
+                "valueUnit": "storedPercent"
+              },
+              "durationSeconds": 30,
+              "condition": "拥有[毒素]至耗尽后30秒",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "xixifu_core_erode_extra_mult",
+              "type": "fixed",
+              "stat": "skillMultiplierBonus",
+              "mode": "flat",
+              "value": 227,
+              "valueSource": {
+                "kind": "corePassiveScaling",
+                "field": "erodeExtraMultiplierPct"
+              },
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "specific",
+                    "agentSkillId": "xixifu",
+                    "categoryId": "basic",
+                    "skillType": "basic",
+                    "moveId": "basic_bone_erosion"
+                  }
+                ]
+              },
+              "condition": "触发[蚀骨]时额外附加倍率",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "additionalAbility": {
+          "scope": "inCombat",
+          "name": {
+            "zhCN": "额外能力：毒素发酵"
+          },
+          "source": {
+            "zhCN": "额外能力：毒素发酵"
+          },
+          "description": {
+            "zhCN": "队伍中存在[击破]或电属性角色时触发：拥有[毒素]至耗尽后30秒内，全队暴击伤害提升40%，希希芙自身额外提升10%（合计50%）。"
+          },
+          "effects": [
+            {
+              "id": "xixifu_additional_team_crit_dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 40,
+              "target": {
+                "kind": "default"
+              },
+              "durationSeconds": 30,
+              "condition": "拥有[毒素]至耗尽后30秒（全队暴伤）",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "xixifu_additional_self_crit_dmg",
+              "type": "fixed",
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 10,
+              "target": {
+                "kind": "default"
+              },
+              "durationSeconds": 30,
+              "condition": "拥有[毒素]至耗尽后30秒（自身额外暴伤）",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        "cinemaBuffs": [
+          {
+            "id": "1",
+            "cinemaLevel": 1,
+            "cinemaName": {
+              "zhCN": "旅人与猎物"
+            },
+            "name": {
+              "zhCN": "影画一：旅人与猎物"
+            },
+            "source": {
+              "zhCN": "影画一：旅人与猎物"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "入场[毒素]增至6点；[核心被动]全队电伤无视防御提升至原本的140%；全队造成伤害无视5%电抗，[蚀骨]额外无视10%电抗（合计15%）。"
+            },
+            "effects": [
+              {
+                "id": "xixifu_c1_team_electric_res_ignore",
+                "type": "fixed",
+                "stat": "electricResIgnore",
+                "mode": "flat",
+                "value": 5,
+                "target": {
+                  "kind": "default"
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              },
+              {
+                "id": "xixifu_c1_erode_electric_res_ignore",
+                "type": "fixed",
+                "stat": "electricResIgnore",
+                "mode": "flat",
+                "value": 10,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "xixifu",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_bone_erosion"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": [
+              {
+                "id": "xixifu_c1_amplify_core_def_ignore",
+                "operation": "multiplyResolvedValue",
+                "factor": 1.4,
+                "targetBuffIds": [
+                  "agent:xixifu.corePassive"
+                ],
+                "targetEffectIds": [
+                  "xixifu_core_electric_def_ignore"
+                ],
+                "label": {
+                  "zhCN": "核心被动电属性无视防御提升至原本的140%。"
+                }
+              }
+            ]
+          },
+          {
+            "id": "2",
+            "cinemaLevel": 2,
+            "cinemaName": {
+              "zhCN": "饥肠与箴言"
+            },
+            "name": {
+              "zhCN": "影画二：饥肠与箴言"
+            },
+            "source": {
+              "zhCN": "影画二：饥肠与箴言"
+            },
+            "scope": "inCombat",
+            "description": {
+              "zhCN": "[连携技]或[终结技]命中失衡敌人额外获3点[毒素]；[普通攻击：蛇吻]造成的伤害提升35%。"
+            },
+            "effects": [
+              {
+                "id": "xixifu_c2_snake_kiss_dmg",
+                "type": "fixed",
+                "stat": "dmgBonus",
+                "mode": "flat",
+                "value": 35,
+                "target": {
+                  "kind": "skill",
+                  "skillTargets": [
+                    {
+                      "kind": "specific",
+                      "agentSkillId": "xixifu",
+                      "categoryId": "basic",
+                      "skillType": "basic",
+                      "moveId": "basic_snake_kiss"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ],
+        "skillBuffs": [
+          {
+            "id": "xixifu_erode_crit_rate",
+            "name": {
+              "zhCN": "普通攻击：蚀骨（暴击层数）"
+            },
+            "source": {
+              "zhCN": "普通攻击：蚀骨"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "description": {
+              "zhCN": "每次触发[蚀骨]时自身暴击率提升6%，持续15秒，最多叠加3层（+18%）。"
+            },
+            "effects": [
+              {
+                "id": "xixifu_skill_erode_crit_rate",
+                "type": "stacked",
+                "stat": "critRate",
+                "mode": "flat",
+                "valuePerStack": 6,
+                "maxStacks": 3,
+                "defaultStacks": 3,
+                "durationSeconds": 15,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "触发[蚀骨]叠层",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          },
+          {
+            "id": "xixifu_ult_cold_blood_veil",
+            "name": {
+              "zhCN": "终结技：以太帷幕·冷血"
+            },
+            "source": {
+              "zhCN": "终结技：爬行恐惧"
+            },
+            "scope": "inCombat",
+            "defaultChecked": true,
+            "description": {
+              "zhCN": "发动终结技后开启[以太帷幕：冷血]，持续30秒，期间全队角色暴击伤害提升5%。"
+            },
+            "effects": [
+              {
+                "id": "xixifu_ult_veil_crit_dmg",
+                "type": "fixed",
+                "stat": "critDmg",
+                "mode": "flat",
+                "value": 5,
+                "durationSeconds": 30,
+                "target": {
+                  "kind": "default"
+                },
+                "condition": "开启[以太帷幕：冷血]",
+                "coverage": {
+                  "default": 1,
+                  "min": 0,
+                  "max": 1,
+                  "step": 0.1
+                }
+              }
+            ],
+            "buffModifiers": []
+          }
+        ]
+      },
+      "cinemaDescriptions": [
+        {
+          "level": 1,
+          "name": {
+            "zhCN": "旅人与猎物"
+          },
+          "description": {
+            "zhCN": "入场获6点[毒素]；[核心被动]无视防御提升至原本的140%；全队无视5%电抗，[蚀骨]额外无视10%电抗。"
+          },
+          "modeled": true
+        },
+        {
+          "level": 2,
+          "name": {
+            "zhCN": "饥肠与箴言"
+          },
+          "description": {
+            "zhCN": "失衡期连携/终结技额外+3点[毒素]；[普通攻击：蛇吻]伤害+35%。"
+          },
+          "modeled": true
+        },
+        {
+          "level": 3,
+          "name": {
+            "zhCN": "锁链与暖巢"
+          },
+          "description": {
+            "zhCN": "五大类常规技能等级+2。"
+          },
+          "modeled": false
+        },
+        {
+          "level": 4,
+          "name": {
+            "zhCN": "坏蛋的觉悟"
+          },
+          "description": {
+            "zhCN": "强化特殊技/连携/终结技叠最多3层[觉悟]，[蛇吻]消耗每层额外触发1次无失衡[蚀骨]。"
+          },
+          "modeled": true
+        },
+        {
+          "level": 5,
+          "name": {
+            "zhCN": "伪证与獠牙"
+          },
+          "description": {
+            "zhCN": "五大类常规技能等级+2。"
+          },
+          "modeled": false
+        },
+        {
+          "level": 6,
+          "name": {
+            "zhCN": "家与六分街道"
+          },
+          "description": {
+            "zhCN": "触发[蚀骨]得印记，全队攻击每3秒消耗1层额外触发无失衡[蚀骨]。"
+          },
+          "modeled": true
+        }
+      ],
+      "preferredDriveDiscs": {
+        "defaultSetIds": [
+          "zzz_wiki_1552"
+        ],
+        "mainStatLimits": {
+          "4": [
+            "critDmg",
+            "critRate",
+            "atkPct"
+          ],
+          "5": [
+            "electricDmg",
+            "atkPct",
+            "penRatio"
+          ],
+          "6": [
+            "energyRegen",
+            "atkPct"
+          ]
+        }
+      },
+      "importantSubStats": [
+        "critRate",
+        "critDmg",
+        "atkPct",
+        "penFlat"
+      ],
+      "importantPanelStats": [
+        "atk",
+        "critRate",
+        "critDmg",
+        "energyRegen"
+      ],
+      "skillGroups": [
+        {
+          "id": "xixifu_full_venom_fang",
+          "name": {
+            "zhCN": "满能毒牙：基础段＋3次额外打击"
+          },
+          "events": [
+            {
+              "id": "sg_fang_base",
+              "label": "毒牙·基础段",
+              "kind": "direct",
+              "damageElement": "electric",
+              "skillRef": {
+                "agentSkillId": "xixifu",
+                "categoryId": "special",
+                "moveId": "ex_venom_fang",
+                "rowId": "damage"
+              },
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected"
+            },
+            {
+              "id": "sg_fang_extra",
+              "label": "毒牙·额外打击×3",
+              "kind": "direct",
+              "damageElement": "electric",
+              "skillRef": {
+                "agentSkillId": "xixifu",
+                "categoryId": "special",
+                "moveId": "ex_venom_fang",
+                "rowId": "extra_damage"
+              },
+              "count": 3,
+              "stunned": true,
+              "critMode": "expected"
+            }
+          ]
+        },
+        {
+          "id": "xixifu_snake_kiss_6_erode",
+          "name": {
+            "zhCN": "蛇吻引爆6层蚀骨"
+          },
+          "events": [
+            {
+              "id": "sg_kiss",
+              "label": "蛇吻",
+              "kind": "direct",
+              "damageElement": "electric",
+              "skillRef": {
+                "agentSkillId": "xixifu",
+                "categoryId": "basic",
+                "moveId": "basic_snake_kiss",
+                "rowId": "damage"
+              },
+              "count": 1,
+              "stunned": true,
+              "critMode": "expected"
+            },
+            {
+              "id": "sg_erode6",
+              "label": "蚀骨×6",
+              "kind": "direct",
+              "damageElement": "electric",
+              "skillRef": {
+                "agentSkillId": "xixifu",
+                "categoryId": "basic",
+                "moveId": "basic_bone_erosion",
+                "rowId": "damage"
+              },
+              "count": 6,
+              "stunned": true,
+              "critMode": "expected"
+            }
+          ]
+        }
+      ],
+      "defaultCalculationConfig": {
+        "mode": "custom",
+        "cinemaLevel": 0,
+        "name": {
+          "zhCN": "速切单失衡周期（0-1影）"
+        },
+        "selectedEventId": "xixifu_erode_stun",
+        "events": [
+          {
+            "id": "xixifu_ex_base_out",
+            "label": "毒牙·基础段（非失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "special",
+              "moveId": "ex_venom_fang",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_ex_extra_out",
+            "label": "毒牙·额外打击（非失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "special",
+              "moveId": "ex_venom_fang",
+              "rowId": "extra_damage"
+            },
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_basic4_out",
+            "label": "吐信·四段（非失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "basic",
+              "moveId": "basic_flicker_tongue",
+              "rowId": "hit_4"
+            },
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_snake_kiss_out",
+            "label": "蛇吻（非失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "basic",
+              "moveId": "basic_snake_kiss",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_erode_out",
+            "label": "蚀骨（非失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "basic",
+              "moveId": "basic_bone_erosion",
+              "rowId": "damage"
+            },
+            "count": 4,
+            "stunned": false,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_chain_stun",
+            "label": "团伙作案（失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "chain",
+              "moveId": "chain_gang_up",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_ult_stun",
+            "label": "爬行恐惧（失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "chain",
+              "moveId": "ultimate_creeping_dread",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_ex_base_stun",
+            "label": "毒牙·基础段（失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "special",
+              "moveId": "ex_venom_fang",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_ex_extra_stun",
+            "label": "毒牙·额外打击（失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "special",
+              "moveId": "ex_venom_fang",
+              "rowId": "extra_damage"
+            },
+            "count": 2,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_snake_kiss_stun",
+            "label": "蛇吻（失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "basic",
+              "moveId": "basic_snake_kiss",
+              "rowId": "damage"
+            },
+            "count": 1,
+            "stunned": true,
+            "critMode": "expected"
+          },
+          {
+            "id": "xixifu_erode_stun",
+            "label": "蚀骨（失衡）",
+            "kind": "direct",
+            "damageElement": "electric",
+            "skillRef": {
+              "agentSkillId": "xixifu",
+              "categoryId": "basic",
+              "moveId": "basic_bone_erosion",
+              "rowId": "damage"
+            },
+            "count": 8,
+            "stunned": true,
+            "critMode": "expected"
+          }
+        ],
+        "variants": [
+          {
+            "cinemaLevel": 2,
+            "name": {
+              "zhCN": "二影单失衡周期（2-3影）"
+            },
+            "selectedEventId": "xixifu_erode_stun",
+            "events": [
+              {
+                "id": "xixifu_ex_base_out",
+                "label": "毒牙·基础段（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_extra_out",
+                "label": "毒牙·额外打击（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "extra_damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_basic4_out",
+                "label": "吐信·四段（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_flicker_tongue",
+                  "rowId": "hit_4"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_snake_kiss_out",
+                "label": "蛇吻（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_snake_kiss",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_erode_out",
+                "label": "蚀骨（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_bone_erosion",
+                  "rowId": "damage"
+                },
+                "count": 4,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_chain_stun",
+                "label": "团伙作案（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "chain",
+                  "moveId": "chain_gang_up",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ult_stun",
+                "label": "爬行恐惧（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_creeping_dread",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_base_stun",
+                "label": "毒牙·基础段（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_extra_stun",
+                "label": "毒牙·额外打击（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "extra_damage"
+                },
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_snake_kiss_stun",
+                "label": "蛇吻（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_snake_kiss",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_erode_stun",
+                "label": "蚀骨（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_bone_erosion",
+                  "rowId": "damage"
+                },
+                "count": 14,
+                "stunned": true,
+                "critMode": "expected"
+              }
+            ]
+          },
+          {
+            "cinemaLevel": 4,
+            "name": {
+              "zhCN": "四影单失衡周期（4-5影）"
+            },
+            "selectedEventId": "xixifu_erode_stun",
+            "events": [
+              {
+                "id": "xixifu_ex_base_out",
+                "label": "毒牙·基础段（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_extra_out",
+                "label": "毒牙·额外打击（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "extra_damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_basic4_out",
+                "label": "吐信·四段（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_flicker_tongue",
+                  "rowId": "hit_4"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_snake_kiss_out",
+                "label": "蛇吻（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_snake_kiss",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_erode_out",
+                "label": "蚀骨（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_bone_erosion",
+                  "rowId": "damage"
+                },
+                "count": 4,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_chain_stun",
+                "label": "团伙作案（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "chain",
+                  "moveId": "chain_gang_up",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ult_stun",
+                "label": "爬行恐惧（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_creeping_dread",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_base_stun",
+                "label": "毒牙·基础段（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_extra_stun",
+                "label": "毒牙·额外打击（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "extra_damage"
+                },
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_snake_kiss_stun",
+                "label": "蛇吻（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_snake_kiss",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_erode_stun",
+                "label": "蚀骨（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_bone_erosion",
+                  "rowId": "damage"
+                },
+                "count": 17,
+                "stunned": true,
+                "critMode": "expected"
+              }
+            ]
+          },
+          {
+            "cinemaLevel": 6,
+            "name": {
+              "zhCN": "六影单失衡周期"
+            },
+            "selectedEventId": "xixifu_erode_stun",
+            "events": [
+              {
+                "id": "xixifu_ex_base_out",
+                "label": "毒牙·基础段（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_extra_out",
+                "label": "毒牙·额外打击（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "extra_damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_basic4_out",
+                "label": "吐信·四段（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_flicker_tongue",
+                  "rowId": "hit_4"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_snake_kiss_out",
+                "label": "蛇吻（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_snake_kiss",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_erode_out",
+                "label": "蚀骨（非失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_bone_erosion",
+                  "rowId": "damage"
+                },
+                "count": 10,
+                "stunned": false,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_chain_stun",
+                "label": "团伙作案（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "chain",
+                  "moveId": "chain_gang_up",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ult_stun",
+                "label": "爬行恐惧（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "chain",
+                  "moveId": "ultimate_creeping_dread",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_base_stun",
+                "label": "毒牙·基础段（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_ex_extra_stun",
+                "label": "毒牙·额外打击（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "special",
+                  "moveId": "ex_venom_fang",
+                  "rowId": "extra_damage"
+                },
+                "count": 2,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_snake_kiss_stun",
+                "label": "蛇吻（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_snake_kiss",
+                  "rowId": "damage"
+                },
+                "count": 1,
+                "stunned": true,
+                "critMode": "expected"
+              },
+              {
+                "id": "xixifu_erode_stun",
+                "label": "蚀骨（失衡）",
+                "kind": "direct",
+                "damageElement": "electric",
+                "skillRef": {
+                  "agentSkillId": "xixifu",
+                  "categoryId": "basic",
+                  "moveId": "basic_bone_erosion",
+                  "rowId": "damage"
+                },
+                "count": 20,
+                "stunned": true,
+                "critMode": "expected"
+              }
+            ]
+          }
+        ]
+      },
+      "sources": [
+        "https://baike.mihoyo.com/zzz/wiki/content/1861/detail",
+        "https://static.nanoka.cc/zzz/3.4/zh/character/1521.json"
+      ],
+      "verification": {
+        "officialEntryPageId": "1861",
+        "officialEntryVersion": "1793885928",
+        "acquiredAt": "2026-12-19",
+        "level60Stats": "官方百科1861与Nanoka 3.4（1521）双源一致：60级无核心白值7673/863/606、核心A/C/E基础回能+0.12（满核心1.56）、B/D/F基础攻击+25（满核心938）。",
+        "combatMechanics": "核心被动7档电无视防御（3%~6%起、每超0.12+0.52%~1%、19步满额3.68达12.88%~25%）及蚀骨额外倍率（227%~335%加算于basic_bone_erosion）、额外能力全队40%+自身10%暴伤、终结技冷血帷幕全队5%暴伤、1影核心×1.4与全队5%/蚀骨额外10%电抗无视均已核实。",
+        "unsupportedMechanics": "毒素动态消耗与每5秒自动触发、1影入场6毒、4影觉悟叠层、6影每3秒印记消耗均以0/2/4/6影默认循环蚀骨次数体现；回能中间档floor阶梯与连续线性待实机复核。"
+      }
     }
   ]
 }

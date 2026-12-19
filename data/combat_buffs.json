@@ -3978,7 +3978,7 @@
             "zhCN": "核心被动（F级）"
           },
           "description": {
-            "zhCN": "希希芙可使全队角色造成的电属性伤害无视目标6%防御力；希希芙初始能量自动回复超过1.4点/秒时，每超过0.12点/秒额外无视1%，最多25%。"
+            "zhCN": "拥有[毒素]至耗尽后30秒内，全队角色造成的电属性伤害无视目标6%防御力；希希芙初始能量自动回复超过1.4点/秒时，每超过0.12点/秒额外无视1%，最多25%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -4000,7 +4000,7 @@
                 "max": 3.68
               },
               "formula": {
-                "expression": "clamp(floor((x - 1.4) / 0.12) + 6, 6, 25)",
+                "expression": "clamp(floor((x - 1.4) / 0.12 + 0.0001) + 6, 6, 25)",
                 "valueUnit": "storedPercent"
               },
               "coverage": {
@@ -4019,7 +4019,7 @@
             "zhCN": "额外能力"
           },
           "description": {
-            "zhCN": "队伍中存在与自身属性或特性相同的角色时，敌方目标受到[毒素侵蚀]后，全队暴击伤害提升40%，持续20秒。"
+            "zhCN": "队伍中存在[击破]或电属性角色时触发：拥有[毒素]时，全队暴击伤害提升40%，持续至[毒素]耗尽后30秒（希希芙自身额外10%暴伤仅对自己生效）。"
           },
           "scope": "inCombat",
           "effects": [
@@ -4085,6 +4085,36 @@
               }
             }
           ]
+        },
+        {
+          "id": "xixifu.ultimate_cold_blood_veil",
+          "source": {
+            "zhCN": "终结技：以太帷幕·冷血"
+          },
+          "description": {
+            "zhCN": "希希芙发动终结技开启[以太帷幕：冷血]期间，全队角色暴击伤害提升5%，持续30秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "xixifu_team_ult_veil_crit_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 5,
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
         }
       ],
       "images": {
