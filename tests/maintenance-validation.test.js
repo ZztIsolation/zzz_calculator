@@ -3839,4 +3839,27 @@ assertInvalid("driveDiscSets", {
     assert.deepEqual(validateMaintenanceItem("agents", claret, catalog), { ok: true, errors: [] })
 }
 
+// Core skill energyRegenBase semantic validation (mode must be flat, target must be base, value >= 0).
+{
+    const xixifu = clone(catalog.agents.find(item => item.id === "xixifu"))
+    assert.ok(xixifu, "xixifu must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", xixifu, catalog), { ok: true, errors: [] })
+
+    const pctModeAgent = clone(xixifu)
+    pctModeAgent.coreSkill.levels[0].stats[0].mode = "pct"
+    assertInvalid("agents", pctModeAgent, "基础回能核心技节点必须使用固定值模式（flat）", catalog)
+
+    const wrongTargetAgent = clone(xixifu)
+    wrongTargetAgent.coreSkill.levels[0].stats[0].target = "panel"
+    assertInvalid("agents", wrongTargetAgent, "基础回能核心技节点目标必须为 base", catalog)
+
+    const negativeBaseAgent = clone(xixifu)
+    negativeBaseAgent.coreSkill.levels[0].stats[0].value = -0.12
+    assertInvalid("agents", negativeBaseAgent, "基础回能核心技节点数值必须为非负数", catalog)
+
+    const negativePctAgent = clone(xixifu)
+    negativePctAgent.coreSkill.levels[0].stats[0] = { stat: "energyRegen", value: -10, mode: "pct", target: "panel" }
+    assertInvalid("agents", negativePctAgent, "能量自动回复核心技节点数值必须为非负数", catalog)
+}
+
 console.log("maintenance validation tests passed")

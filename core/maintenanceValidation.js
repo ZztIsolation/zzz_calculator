@@ -3107,6 +3107,30 @@ function validateAgent(item, context) {
             add(errors, "coreSkill", "必须是 JSON 对象。")
         } else if (item.coreSkill.levels !== undefined && !Array.isArray(item.coreSkill.levels)) {
             add(errors, "coreSkill.levels", "必须是数组。")
+        } else if (Array.isArray(item.coreSkill.levels)) {
+            item.coreSkill.levels.forEach((levelEntry, levelIndex) => {
+                if (!Array.isArray(levelEntry?.stats)) return
+                levelEntry.stats.forEach((statRule, statIndex) => {
+                    const statPath = `coreSkill.levels[${levelIndex}].stats[${statIndex}]`
+                    const statName = String(statRule?.stat ?? "")
+                    const value = Number(statRule?.value)
+                    if (statName === "energyRegenBase") {
+                        if (statRule?.mode !== "flat") {
+                            add(errors, `${statPath}.mode`, "基础回能核心技节点必须使用固定值模式（flat），不可使用百分比模式。")
+                        }
+                        if (statRule?.target !== undefined && statRule.target !== "base") {
+                            add(errors, `${statPath}.target`, "基础回能核心技节点目标必须为 base。")
+                        }
+                        if (!Number.isFinite(value) || value < 0) {
+                            add(errors, `${statPath}.value`, "基础回能核心技节点数值必须为非负数。")
+                        }
+                    } else if (statName === "energyRegen") {
+                        if (!Number.isFinite(value) || value < 0) {
+                            add(errors, `${statPath}.value`, "能量自动回复核心技节点数值必须为非负数。")
+                        }
+                    }
+                })
+            })
         }
         const scaling = item.coreSkill.corePassiveScaling
         if (scaling?.levels !== undefined) {

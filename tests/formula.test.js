@@ -1104,6 +1104,63 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
     optExact.results.forEach((entry, rank) => {
         approx(entry.score, optBrute.results[rank].score, `synthetic ER rank ${rank + 1} score parity`)
     })
+
+    // Event-conditional outOfCombatEventFormulas (eventStunned & eventDamageKind) must match across all fast kernels
+    for (const requirement of [{ eventStunned: true }, { eventDamageKind: "direct" }]) {
+        const condAgent = structuredClone(baseAgent)
+        condAgent.id = `synthetic_er_cond_${Object.keys(requirement)[0]}`
+        condAgent.combatBuffs.corePassive.effects[1].requirement = requirement
+        condAgent.combatBuffs.cinemaBuffs[0].buffModifiers[0].targetBuffIds = [`agent:${condAgent.id}.corePassive`]
+        const condCatalog = {
+            ...catalog,
+            agents: [...catalog.agents, condAgent],
+            agentsMap: new Map([...catalog.agentsMap, [condAgent.id, condAgent]]),
+        }
+        const condEvents = [
+            { id: "ev-unstunned", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: false, critMode: "expected" },
+            { id: "ev-stunned", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected" },
+            { id: "ev-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", count: 1, stunned: true, critMode: "expected" },
+        ]
+        for (const subset of [[condEvents[0]], [condEvents[0], condEvents[1]], condEvents]) {
+            const condInput = {
+                agentId: condAgent.id,
+                coreSkillLevel: "F",
+                cinemaLevel: 1,
+                wEngineId: "zzz_wiki_1586",
+                wEngineModificationLevel: 1,
+                driveDiscs: synDrives,
+                combatBuffs: {
+                    activeBuffIds: [`agent:${condAgent.id}.corePassive`, `agent:${condAgent.id}.cinema.1`],
+                },
+                damage: {
+                    agentLevel: 60,
+                    selectedEventId: subset[0].id,
+                    events: subset,
+                    target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0 } },
+                },
+            }
+            const fullCond = calculateInCombatPanel(condCatalog, condInput)
+            const prepCond = createInCombatPanelCalculator(condCatalog, condInput)
+            const statTotals = new Map([["hpFlat", 2200], ["energyRegen", 60]])
+            const setCounts = new Map([["swing_jazz", 2]])
+            const compiledCond = prepCond.scoreOnlyFromSummary(statTotals, setCounts)
+            const statIds = ["hpFlat", "energyRegen"]
+            const statValues = Float64Array.from([2200, 60])
+            const setIds = ["swing_jazz"]
+            const setIndexById = new Map([["swing_jazz", 0]])
+            const setCountValues = Int16Array.from([2])
+            const denseCond = prepCond.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+            const denseScoreCond = denseCond.scoreDense(statValues, setCountValues)
+            const fixedCond = denseCond.compileForSetCounts(setCountValues)
+            const objCond = fixedCond.scoreObjectiveScalar(statValues)
+            const combCond = fixedCond.scoreCombinedScalar(statValues)
+            const tag = `${condAgent.id}[${subset.map(e => e.id).join("+")}]`
+            approx(compiledCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} compiled parity`)
+            approx(denseScoreCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} dense parity`)
+            approx(objCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} scoreObjectiveScalar parity`)
+            approx(combCond.finalDamage, fullCond.damage.totalFinalDamage, `${tag} scoreCombinedScalar parity`)
+        }
+    }
 }
 
 console.log("formula tests passed")

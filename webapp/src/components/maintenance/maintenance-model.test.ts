@@ -563,3 +563,31 @@ it("preserves Promeia outOfCombatStat release anomalyDamageBonus formula target 
     formula: { expression: "max(floor(x) - 150, 0) * 0.35", valueUnit: "storedPercent" },
   })
 })
+
+it("defaults energyRegen formula source unit to storedValue while preserving explicit legacy storedPercent", () => {
+  const draft = prepareDraft("agents", {
+    id: "er_unit_check",
+    combatBuffs: {
+      corePassive: {
+        effects: [
+          {
+            id: "er-default-unit",
+            type: "formula",
+            stat: "atkFlat",
+            source: { kind: "outOfCombatStat", stat: "energyRegen", variable: "x" },
+            formula: { expression: "clamp(x * 100, 0, 700)", valueUnit: "storedValue" },
+          },
+          {
+            id: "er-legacy-unit",
+            type: "formula",
+            stat: "atkFlat",
+            source: { kind: "outOfCombatStat", stat: "energyRegen", variable: "x", unit: "storedPercent" },
+            formula: { expression: "clamp(x, 0, 700)", valueUnit: "storedValue" },
+          },
+        ],
+      },
+    },
+  })
+  expect(draft.combatBuffs.corePassive.effects[0].source.unit).toBe("storedValue")
+  expect(draft.combatBuffs.corePassive.effects[1].source.unit).toBe("storedPercent")
+})

@@ -1691,10 +1691,15 @@ function compileDenseCombatEffectEntry({
                 kindIndex,
                 target: rule.target,
                 appliesTo: dynamicFormulaTargetAppliesTo(rule),
+                requirement: rule.requirement ?? null,
                 sourceStat: compiled.sourceStat,
                 evaluate: rawSource => toCalcValue(canonicalStat, (compiled.evaluate(rawSource) * coverage) * modifierFactor, rule.mode),
             })
             continue
+        }
+        if (rule.requirement?.eventDamageKind
+            || Object.prototype.hasOwnProperty.call(rule.requirement ?? {}, "eventStunned")) {
+            return { unsupported: true }
         }
         const bonusKey = BONUS_KEY_MAP[canonicalStat] ?? canonicalStat
         const statIndex = COMBAT_BONUS_KEY_INDEX.get(bonusKey)
@@ -10702,12 +10707,13 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                 kind: formula.kind,
                                 value,
                                 appliesTo: formula.appliesTo,
+                                requirement: formula.requirement ?? null,
                             }, ev)) {
                                 dynamicEventModifierEntries[evIdx].push({
                                     entryIndex: null,
                                     kindIndex: formula.kindIndex,
                                     value,
-                                    requirement: null,
+                                    requirement: formula.requirement ?? null,
                                 })
                             }
                         }
@@ -10874,6 +10880,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         kind: formula.kind,
                         value: 1,
                         appliesTo: formula.appliesTo,
+                        requirement: formula.requirement ?? null,
                     }, event.event ?? event),
                 )
                 const staticSkillMultiplierScaleBonus = denseModifierSum(sums, "skillMultiplierScaleBonus")
@@ -11293,6 +11300,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         kind: formula.kind,
                         value: 1,
                         appliesTo: formula.appliesTo,
+                        requirement: formula.requirement ?? null,
                     }, event.event ?? event),
                 )
                 const skillDamageBonus = denseModifierSum(sums, "dmgBonus")
