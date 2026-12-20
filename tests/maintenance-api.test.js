@@ -223,6 +223,13 @@ try {
             assert.deepEqual(JSON.parse(saved), JSON.parse(original), "Skill edits must preserve all original rows")
             assert.equal(saved, original.replaceAll("\r\n", "\n"), "Saving skills must preserve the compact catalog format")
         }
+        if (resource === "agents") {
+            const saved = await readFile(path.join(tempDataDir, "agents.json"), "utf8")
+            const original = await readFile(path.join(sourceDataDir, "agents.json"), "utf8")
+            assert.deepEqual(JSON.parse(saved), JSON.parse(original), "Agent edits must preserve all original records")
+            assert.equal(saved, original.replaceAll("\r\n", "\n"), "Saving agents must preserve the compact catalog format")
+            assert.ok(Buffer.byteLength(saved, "utf8") <= 1024 * 1024, "Compact agents.json must stay within 1 MiB limit")
+        }
     }
 
     const velina = structuredClone((await catalog()).agents.agents.find(item => item.id === "velina"))
