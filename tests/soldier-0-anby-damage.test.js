@@ -9,11 +9,10 @@ import {
     loadCalculatorContext,
 } from "../backend/calculator.js"
 import { optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
-import { cleanMaintenanceItem } from "../backend/server.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import { createDriveDiscOptimizerRuntime, optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
 import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
-import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+import { applySystemManagedMaintenanceFields, validateMaintenanceItem } from "../core/maintenanceValidation.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -35,8 +34,11 @@ assert.deepEqual(agent.attackTypes, ["slash"])
 assert.equal(signature?.relatedAgentId, "soldier_0_anby")
 assert.equal(enkaMapping?.agents?.["1381"]?.id, "soldier_0_anby")
 assert.equal(enkaMapping?.wEngines?.["14138"]?.id, "zzz_wiki_1197")
-assert.deepEqual(validateMaintenanceItem("agents", cleanMaintenanceItem("agents", structuredClone(agent)), catalog), { ok: true, errors: [] })
-assert.deepEqual(validateMaintenanceItem("agent-skills", cleanMaintenanceItem("agent-skills", structuredClone(skills)), catalog), { ok: true, errors: [] })
+assert.deepEqual(validateMaintenanceItem("agents", applySystemManagedMaintenanceFields(structuredClone(agent)), catalog), { ok: true, errors: [] })
+assert.deepEqual(validateMaintenanceItem("agent-skills", applySystemManagedMaintenanceFields(structuredClone(skills)), catalog), { ok: true, errors: [] })
+assert.equal(agent.cinemaDescriptions?.length, 6, "6 cinemaDescriptions required")
+assert.deepEqual(Object.keys(agent.preferredDriveDiscs?.mainStatLimits ?? {}).sort(), ["4", "5", "6"])
+assert.equal(catalog.teammateCombatBuffGroups.find(t => t.id === "soldier_0_anby")?.images?.icon, "/assets/agents/soldier_0_anby.png")
 
 const mappedShowcase = mapShowcaseToCatalog(
     { agents: [{ enkaId: "1381", level: 60, cinemaLevel: 0, coreSkillLevel: "F", wEngine: { enkaId: "14138", level: 60, modificationLevel: 1 }, driveDiscs: [] }] },
@@ -345,6 +347,149 @@ assert.ok(totalPruned > 0, `S0-Anby optimizer must actively prune (got ${totalPr
             return max
         }
         walk(0, [0, 0, 0, 0])
+    }
+}
+
+// 8. P0 vs P1+ default config, C6 closed vortex ledger (0 non-stun + 4 stun), and dynamic Chain/Ult followUp tag boundary
+{
+    const p0C0 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0, 0)
+    const p6C0 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0, 6)
+    const p0C6 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 6, 0)
+    const p6C6 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 6, 6)
+    assert.equal(p0C0.events.some(e => e.skillRef?.moveId === "special_azure_flash_critical"), false, "P0 default must exclude P1 critical move")
+    assert.equal(p6C0.events.some(e => e.skillRef?.moveId === "special_azure_flash_critical"), true, "P6 default must include P1 critical move")
+    for (const [label, cfg] of [["P0 C6", p0C6], ["P6 C6", p6C6]]) {
+        const vortexEvents = cfg.events.filter(e => e.skillRef?.moveId === "cinema6_electromagnetic_vortex")
+        assert.equal(vortexEvents.filter(e => !e.stunned).reduce((s, e) => s + e.count, 0), 0, `${label} non-stun vortex must be 0`)
+        assert.equal(vortexEvents.filter(e => e.stunned).reduce((s, e) => s + e.count, 0), 4, `${label} stun vortex must be 4 (24/6 closed ledger)`)
+    }
+
+    const chainEv = {
+        id: "ev-chain", kind: "direct", damageElement: "electric", count: 1, stunned: true, critMode: "expected",
+        skillRef: { agentSkillId: "soldier_0_anby", categoryId: "chain", moveId: "chain_leaping_thunder", rowId: "damage", level: 12 },
+    }
+    const ultEv = {
+        id: "ev-ult", kind: "direct", damageElement: "electric", count: 1, stunned: true, critMode: "expected",
+        skillRef: { agentSkillId: "soldier_0_anby", categoryId: "chain", moveId: "ultimate_sky_sunder", rowId: "damage", level: 12 },
+    }
+    const buffsWithAdditional = ["agent:soldier_0_anby.corePassive", "agent:soldier_0_anby.additionalAbility", "wEngine:zzz_wiki_1197.self"]
+    const buffsWithoutAdditional = ["agent:soldier_0_anby.corePassive", "wEngine:zzz_wiki_1197.self"]
+
+    for (const ev of [chainEv, ultEv]) {
+        const p0On = calc({ potentialLevel: 0, buffs: buffsWithAdditional, event: ev })
+        const p6Off = calc({ potentialLevel: 6, buffs: buffsWithoutAdditional, event: ev })
+        const p6On = calc({ potentialLevel: 6, buffs: buffsWithAdditional, event: ev })
+        // Panel CD = 50% + 48% + 60% = 158%. At P0 or additionalAbility OFF, Chain/Ult must NOT receive followUp CD.
+        approx(p0On.damage.events[0].multipliers.critDmg, 1.58, `${ev.id} at P0 must stay at 158% CD (not followUp)`)
+        approx(p6Off.damage.events[0].multipliers.critDmg, 1.58, `${ev.id} at P6 with additionalAbility OFF must stay at 158% CD`)
+        // At P6 + additionalAbility ON, Chain/Ult gains followUp via addSkillTag -> 158% * 1.35 = 213.3% CD
+        approx(p6On.damage.events[0].multipliers.critDmg, 1.58 * 1.35, `${ev.id} at P6 with additionalAbility ON must reach 213.3% CD`)
+
+        // Verify scalar kernels match for both P0 (no followUp) and P6+additionalAbility (followUp)
+        for (const [tag, potentialLevel, buffs, expected] of [
+            ["P0-on", 0, buffsWithAdditional, p0On],
+            ["P6-off", 6, buffsWithoutAdditional, p6Off],
+            ["P6-on", 6, buffsWithAdditional, p6On],
+        ]) {
+            const req = {
+                agentId: "soldier_0_anby", coreSkillLevel: "F", cinemaLevel: 0, potentialLevel,
+                wEngineId: "zzz_wiki_1197", wEngineModificationLevel: 1, driveDiscs: [],
+                combatBuffs: { activeBuffIds: buffs },
+                damage: { agentLevel: 60, selectedEventId: ev.id, events: [ev], target },
+            }
+            const prep = createInCombatPanelCalculator(catalog, req)
+            const fixed = prep.compileDensePanelScoreTarget({ statIds: ["critDmg"] }).compileForSetCounts([])
+            approx(fixed.scoreObjectiveScalar(Float64Array.from([0])).finalDamage, expected.damage.totalFinalDamage, `${ev.id} ${tag} scoreObjectiveScalar parity`)
+            approx(fixed.scoreCombinedScalar(Float64Array.from([0])).finalDamage, expected.damage.totalFinalDamage, `${ev.id} ${tag} scoreCombinedScalar parity`)
+        }
+    }
+}
+
+// 9. Strict optimizer Top-10 parity regression for inCombatStat critDmg -> default dmgBonus (P1 #1)
+{
+    const modAgent = structuredClone(agent)
+    modAgent.combatBuffs.corePassive.effects[1] = {
+        id: "s0anby_test_cd_to_default_dmg",
+        type: "formula",
+        scope: "inCombat",
+        stat: "dmgBonus",
+        mode: "flat",
+        target: { kind: "default" },
+        source: { kind: "inCombatStat", stat: "critDmg", variable: "x", unit: "storedPercent", label: { zhCN: "局内暴伤" } },
+        formula: {
+            expression: "max(x - 245, 0) * 2",
+            valueUnit: "storedPercent",
+            parameters: {},
+        },
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+    }
+    const modCatalog = {
+        ...catalog,
+        agents: catalog.agents.map(a => (a.id === "soldier_0_anby" ? modAgent : a)),
+        agentsMap: new Map([...catalog.agentsMap, ["soldier_0_anby", modAgent]]),
+    }
+    const defDamage = resolveDefaultCalculationConfig(modAgent.defaultCalculationConfig, 0, 6)
+    const discs = []
+    for (let slot = 1; slot <= 6; slot += 1) {
+        const setId = slot <= 4 ? "shadow_harmony" : "woodpecker_electro"
+        const mainStat = slot === 1 ? { stat: "hpFlat", value: 2200 }
+            : slot === 2 ? { stat: "atkFlat", value: 316 }
+                : slot === 3 ? { stat: "defFlat", value: 184 }
+                    : slot === 4 ? { stat: "critDmg", value: 48 }
+                        : slot === 5 ? { stat: "electricDmg", value: 30 }
+                            : { stat: "atkPct", value: 30 }
+        discs.push(
+            {
+                id: `p1_cd_s${slot}_a`, ownerId: "default", setId, partition: slot, rarity: "S", level: 15, maxLevel: 15,
+                mainStat,
+                subStats: [{ stat: "critDmg", value: 28.8 }, { stat: "critRate", value: 4.8 }, { stat: "atkPct", value: 3 }],
+                source: { type: "test", sequence: slot * 2 - 1 },
+            },
+            {
+                id: `p1_cd_s${slot}_b`, ownerId: "default", setId, partition: slot, rarity: "S", level: 15, maxLevel: 15,
+                mainStat,
+                subStats: [{ stat: "critRate", value: 12 }, { stat: "atkPct", value: 15 }, { stat: "critDmg", value: 4.8 }],
+                source: { type: "test", sequence: slot * 2 },
+            },
+        )
+    }
+    const modStore = { driveDiscs: discs }
+    const modOptInput = {
+        agentId: "soldier_0_anby",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        potentialLevel: 6,
+        wEngineId: "zzz_wiki_1197",
+        wEngineModificationLevel: 1,
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: [
+                "agent:soldier_0_anby.corePassive",
+                "agent:soldier_0_anby.additionalAbility",
+                "wEngine:zzz_wiki_1197.self",
+                "driveDisc4pc:shadow_harmony",
+            ],
+        },
+        damage: { agentLevel: 60, ...defDamage, target },
+        settings: {
+            fourPieceSetId: "shadow_harmony",
+            twoPieceSetId: "woodpecker_electro",
+            objective: "damage",
+            topN: 10,
+            disableParallel: true,
+        },
+    }
+    const strict = optimizeDriveDiscs(modCatalog, modStore, { ...modOptInput, settings: { ...modOptInput.settings, algorithm: "exact-super-bound" } })
+    const brute = optimizeDriveDiscs(modCatalog, modStore, { ...modOptInput, settings: { ...modOptInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false } })
+    assert.equal(strict.metrics.strictExact, true, "P1 #1 critDmg->default dmgBonus strictExact")
+    assert.equal(strict.results.length, 10)
+    assert.deepEqual(
+        strict.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+        brute.results.map(r => r.driveDiscs.map(d => d.id).join(",")),
+        "P1 #1 critDmg->default dmgBonus strict Top-10 must match unpruned enumeration",
+    )
+    for (let i = 0; i < 10; i += 1) {
+        approx(strict.results[i].score, brute.results[i].score, `P1 #1 Top-${i + 1} score parity`, 1e-4)
     }
 }
 

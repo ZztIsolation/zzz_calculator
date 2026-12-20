@@ -20505,9 +20505,7 @@
                 "zhCN": "连携技：疾跃落雷"
               },
               "skillType": "chain",
-              "skillTags": [
-                "followUp"
-              ],
+              "skillTags": [],
               "damageElement": "electric",
               "description": {
                 "zhCN": "触发连携技时发动，造成大量电属性伤害；潜能1起额外能力使其视为[追加攻击]伤害。"
@@ -20537,9 +20535,7 @@
                 "zhCN": "终结技：斩空掠电"
               },
               "skillType": "ultimate",
-              "skillTags": [
-                "followUp"
-              ],
+              "skillTags": [],
               "damageElement": "electric",
               "description": {
                 "zhCN": "向前方大范围斩击并降下落雷，造成大量电属性伤害并为[银星]充能至上限；潜能1起额外能力使其视为[追加攻击]伤害。"

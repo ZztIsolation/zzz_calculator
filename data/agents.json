@@ -18050,7 +18050,34 @@
        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
       }
      ],
-     "buffModifiers": []
+     "buffModifiers": [
+      {
+       "id": "s0anby_additional_chain_followup",
+       "operation": "addSkillTag",
+       "skillTag": "followUp",
+       "targetBuffIds": [
+        "skill:soldier_0_anby:chain:chain_leaping_thunder"
+       ],
+       "targetEffectIds": [
+        "damage"
+       ],
+       "requirement": { "minPotentialLevel": 1 },
+       "label": { "zhCN": "潜能1起连携技视为[追加攻击]" }
+      },
+      {
+       "id": "s0anby_additional_ult_followup",
+       "operation": "addSkillTag",
+       "skillTag": "followUp",
+       "targetBuffIds": [
+        "skill:soldier_0_anby:chain:ultimate_sky_sunder"
+       ],
+       "targetEffectIds": [
+        "damage"
+       ],
+       "requirement": { "minPotentialLevel": 1 },
+       "label": { "zhCN": "潜能1起终结技视为[追加攻击]" }
+      }
+     ]
     },
     "cinemaBuffs": [
      {
@@ -18106,7 +18133,22 @@
     "defaultTwoPieceSetIds": [
      "scanner-set-48ee0a14625f",
      "woodpecker_electro"
-    ]
+    ],
+    "mainStatLimits": {
+     "4": [
+      "critDmg",
+      "critRate",
+      "atkPct"
+     ],
+     "5": [
+      "electricDmg",
+      "atkPct",
+      "penRatio"
+     ],
+     "6": [
+      "atkPct"
+     ]
+    }
    },
    "importantSubStats": [
     "critRate",
@@ -18124,7 +18166,7 @@
    ],
    "skillGroups": [],
    "defaultCalculationConfig": {
-    "name": { "zhCN": "站场追击单失衡周期" },
+    "name": { "zhCN": "站场追击单失衡周期（0潜能）" },
     "selectedEventId": "s0anby_white_stun",
     "events": [
      {
@@ -18173,16 +18215,6 @@
       "kind": "direct",
       "damageElement": "electric",
       "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
-      "count": 1,
-      "stunned": false,
-      "critMode": "expected"
-     },
-     {
-      "id": "s0anby_crit_non_stun",
-      "label": "苍光·临界（非失衡）",
-      "kind": "direct",
-      "damageElement": "electric",
-      "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
       "count": 1,
       "stunned": false,
       "critMode": "expected"
@@ -18246,22 +18278,377 @@
       "count": 3,
       "stunned": true,
       "critMode": "expected"
-     },
-     {
-      "id": "s0anby_crit_stun",
-      "label": "苍光·临界（失衡）",
-      "kind": "direct",
-      "damageElement": "electric",
-      "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
-      "count": 3,
-      "stunned": true,
-      "critMode": "expected"
      }
     ],
     "variants": [
      {
       "cinemaLevel": 1,
-      "name": { "zhCN": "一影追击单失衡周期" },
+      "name": { "zhCN": "一影追击单失衡周期（0潜能）" },
+      "selectedEventId": "s0anby_white_stun",
+      "events": [
+       {
+        "id": "s0anby_basic4_non_stun",
+        "label": "电击穿·四段（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_basic5_non_stun",
+        "label": "电击穿·五段（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_azure_non_stun",
+        "label": "苍光斩击（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+        "count": 3,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_white_non_stun",
+        "label": "苍光·白雷（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+        "count": 3,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_smite_non_stun",
+        "label": "雷殛（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+        "count": 1,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_chain_stun",
+        "label": "疾跃落雷（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_ult_stun",
+        "label": "斩空掠电（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_ex_stun",
+        "label": "极雷断空（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
+        "count": 2,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_azure_stun",
+        "label": "苍光斩击（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+        "count": 9,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_white_stun",
+        "label": "苍光·白雷（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+        "count": 15,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_smite_stun",
+        "label": "雷殛（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+        "count": 5,
+        "stunned": true,
+        "critMode": "expected"
+       }
+      ]
+     },
+     {
+      "cinemaLevel": 2,
+      "name": { "zhCN": "二影电鸣追击单失衡周期（0潜能）" },
+      "selectedEventId": "s0anby_white_stun",
+      "events": [
+       {
+        "id": "s0anby_basic4_non_stun",
+        "label": "电击穿·四段（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_basic5_non_stun",
+        "label": "电击穿·五段（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_azure_non_stun",
+        "label": "苍光斩击（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+        "count": 3,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_white_non_stun",
+        "label": "苍光·白雷（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+        "count": 3,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_smite_non_stun",
+        "label": "雷殛（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+        "count": 1,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_chain_stun",
+        "label": "疾跃落雷（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_ult_stun",
+        "label": "斩空掠电（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_ex_stun",
+        "label": "极雷断空（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
+        "count": 2,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_azure_stun",
+        "label": "苍光斩击（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+        "count": 15,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_white_stun",
+        "label": "苍光·白雷（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+        "count": 21,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_smite_stun",
+        "label": "雷殛（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+        "count": 7,
+        "stunned": true,
+        "critMode": "expected"
+       }
+      ]
+     },
+     {
+      "cinemaLevel": 6,
+      "name": { "zhCN": "六影电磁涡流单失衡周期（0潜能）" },
+      "selectedEventId": "s0anby_c6_vortex_stun",
+      "events": [
+       {
+        "id": "s0anby_basic4_non_stun",
+        "label": "电击穿·四段（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_basic5_non_stun",
+        "label": "电击穿·五段（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_azure_non_stun",
+        "label": "苍光斩击（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+        "count": 3,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_white_non_stun",
+        "label": "苍光·白雷（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+        "count": 3,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_smite_non_stun",
+        "label": "雷殛（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+        "count": 1,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_chain_stun",
+        "label": "疾跃落雷（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_ult_stun",
+        "label": "斩空掠电（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_ex_stun",
+        "label": "极雷断空（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
+        "count": 2,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_azure_stun",
+        "label": "苍光斩击（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+        "count": 15,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_white_stun",
+        "label": "苍光·白雷（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+        "count": 21,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_smite_stun",
+        "label": "雷殛（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+        "count": 7,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       {
+        "id": "s0anby_c6_vortex_stun",
+        "label": "六影电磁涡流（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "cinema", "moveId": "cinema6_electromagnetic_vortex", "rowId": "damage" },
+        "count": 4,
+        "stunned": true,
+        "critMode": "expected"
+       }
+      ]
+     }
+    ],
+    "potentialVariants": [
+     {
+      "minPotentialLevel": 1,
+      "maxPotentialLevel": 6,
+      "cinemaLevel": 0,
+      "name": { "zhCN": "站场追击单失衡周期（潜能1+）" },
       "selectedEventId": "s0anby_white_stun",
       "events": [
        {
@@ -18370,7 +18757,7 @@
         "kind": "direct",
         "damageElement": "electric",
         "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
-        "count": 15,
+        "count": 9,
         "stunned": true,
         "critMode": "expected"
        },
@@ -18380,7 +18767,7 @@
         "kind": "direct",
         "damageElement": "electric",
         "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
-        "count": 5,
+        "count": 3,
         "stunned": true,
         "critMode": "expected"
        },
@@ -18390,303 +18777,432 @@
         "kind": "direct",
         "damageElement": "electric",
         "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
-        "count": 5,
+        "count": 3,
         "stunned": true,
         "critMode": "expected"
        }
-      ]
-     },
-     {
-      "cinemaLevel": 2,
-      "name": { "zhCN": "二影电鸣追击单失衡周期" },
-      "selectedEventId": "s0anby_white_stun",
-      "events": [
+      ],
+      "variants": [
        {
-        "id": "s0anby_basic4_non_stun",
-        "label": "电击穿·四段（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
-        "count": 2,
-        "stunned": false,
-        "critMode": "expected"
+        "cinemaLevel": 1,
+        "name": { "zhCN": "一影追击单失衡周期" },
+        "selectedEventId": "s0anby_white_stun",
+        "events": [
+         {
+          "id": "s0anby_basic4_non_stun",
+          "label": "电击穿·四段（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_basic5_non_stun",
+          "label": "电击穿·五段（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_azure_non_stun",
+          "label": "苍光斩击（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+          "count": 3,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_white_non_stun",
+          "label": "苍光·白雷（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+          "count": 3,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_smite_non_stun",
+          "label": "雷殛（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+          "count": 1,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_crit_non_stun",
+          "label": "苍光·临界（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
+          "count": 1,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_chain_stun",
+          "label": "疾跃落雷（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_ult_stun",
+          "label": "斩空掠电（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_ex_stun",
+          "label": "极雷断空（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
+          "count": 2,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_azure_stun",
+          "label": "苍光斩击（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+          "count": 9,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_white_stun",
+          "label": "苍光·白雷（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+          "count": 15,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_smite_stun",
+          "label": "雷殛（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+          "count": 5,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_crit_stun",
+          "label": "苍光·临界（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
+          "count": 5,
+          "stunned": true,
+          "critMode": "expected"
+         }
+        ]
        },
        {
-        "id": "s0anby_basic5_non_stun",
-        "label": "电击穿·五段（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
-        "count": 2,
-        "stunned": false,
-        "critMode": "expected"
+        "cinemaLevel": 2,
+        "name": { "zhCN": "二影电鸣追击单失衡周期" },
+        "selectedEventId": "s0anby_white_stun",
+        "events": [
+         {
+          "id": "s0anby_basic4_non_stun",
+          "label": "电击穿·四段（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_basic5_non_stun",
+          "label": "电击穿·五段（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_azure_non_stun",
+          "label": "苍光斩击（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+          "count": 3,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_white_non_stun",
+          "label": "苍光·白雷（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+          "count": 3,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_smite_non_stun",
+          "label": "雷殛（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+          "count": 1,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_crit_non_stun",
+          "label": "苍光·临界（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
+          "count": 1,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_chain_stun",
+          "label": "疾跃落雷（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_ult_stun",
+          "label": "斩空掠电（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_ex_stun",
+          "label": "极雷断空（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
+          "count": 2,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_azure_stun",
+          "label": "苍光斩击（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+          "count": 15,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_white_stun",
+          "label": "苍光·白雷（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+          "count": 21,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_smite_stun",
+          "label": "雷殛（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+          "count": 7,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_crit_stun",
+          "label": "苍光·临界（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
+          "count": 7,
+          "stunned": true,
+          "critMode": "expected"
+         }
+        ]
        },
        {
-        "id": "s0anby_azure_non_stun",
-        "label": "苍光斩击（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
-        "count": 3,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_white_non_stun",
-        "label": "苍光·白雷（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
-        "count": 3,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_smite_non_stun",
-        "label": "雷殛（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
-        "count": 1,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_crit_non_stun",
-        "label": "苍光·临界（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
-        "count": 1,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_chain_stun",
-        "label": "疾跃落雷（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
-        "count": 1,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_ult_stun",
-        "label": "斩空掠电（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
-        "count": 1,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_ex_stun",
-        "label": "极雷断空（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
-        "count": 2,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_azure_stun",
-        "label": "苍光斩击（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
-        "count": 15,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_white_stun",
-        "label": "苍光·白雷（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
-        "count": 21,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_smite_stun",
-        "label": "雷殛（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
-        "count": 7,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_crit_stun",
-        "label": "苍光·临界（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
-        "count": 7,
-        "stunned": true,
-        "critMode": "expected"
-       }
-      ]
-     },
-     {
-      "cinemaLevel": 6,
-      "name": { "zhCN": "六影电磁涡流单失衡周期" },
-      "selectedEventId": "s0anby_c6_vortex_stun",
-      "events": [
-       {
-        "id": "s0anby_basic4_non_stun",
-        "label": "电击穿·四段（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
-        "count": 2,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_basic5_non_stun",
-        "label": "电击穿·五段（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
-        "count": 2,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_azure_non_stun",
-        "label": "苍光斩击（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
-        "count": 3,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_white_non_stun",
-        "label": "苍光·白雷（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
-        "count": 3,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_smite_non_stun",
-        "label": "雷殛（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
-        "count": 1,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_crit_non_stun",
-        "label": "苍光·临界（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
-        "count": 1,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_c6_vortex_non_stun",
-        "label": "六影电磁涡流（非失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "cinema", "moveId": "cinema6_electromagnetic_vortex", "rowId": "damage" },
-        "count": 1,
-        "stunned": false,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_chain_stun",
-        "label": "疾跃落雷（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
-        "count": 1,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_ult_stun",
-        "label": "斩空掠电（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
-        "count": 1,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_ex_stun",
-        "label": "极雷断空（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
-        "count": 2,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_azure_stun",
-        "label": "苍光斩击（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
-        "count": 15,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_white_stun",
-        "label": "苍光·白雷（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
-        "count": 21,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_smite_stun",
-        "label": "雷殛（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
-        "count": 7,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_crit_stun",
-        "label": "苍光·临界（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
-        "count": 7,
-        "stunned": true,
-        "critMode": "expected"
-       },
-       {
-        "id": "s0anby_c6_vortex_stun",
-        "label": "六影电磁涡流（失衡）",
-        "kind": "direct",
-        "damageElement": "electric",
-        "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "cinema", "moveId": "cinema6_electromagnetic_vortex", "rowId": "damage" },
-        "count": 3,
-        "stunned": true,
-        "critMode": "expected"
+        "cinemaLevel": 6,
+        "name": { "zhCN": "六影电磁涡流单失衡周期" },
+        "selectedEventId": "s0anby_c6_vortex_stun",
+        "events": [
+         {
+          "id": "s0anby_basic4_non_stun",
+          "label": "电击穿·四段（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_4" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_basic5_non_stun",
+          "label": "电击穿·五段（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "basic", "moveId": "basic_electro_pierce", "rowId": "hit_5" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_azure_non_stun",
+          "label": "苍光斩击（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+          "count": 3,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_white_non_stun",
+          "label": "苍光·白雷（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+          "count": 3,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_smite_non_stun",
+          "label": "雷殛（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+          "count": 1,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_crit_non_stun",
+          "label": "苍光·临界（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
+          "count": 1,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_chain_stun",
+          "label": "疾跃落雷（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "chain_leaping_thunder", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_ult_stun",
+          "label": "斩空掠电（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "chain", "moveId": "ultimate_sky_sunder", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_ex_stun",
+          "label": "极雷断空（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "ex_sundering_bolt", "rowId": "damage" },
+          "count": 2,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_azure_stun",
+          "label": "苍光斩击（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash", "rowId": "damage" },
+          "count": 15,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_white_stun",
+          "label": "苍光·白雷（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_white_thunder", "rowId": "damage" },
+          "count": 21,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_smite_stun",
+          "label": "雷殛（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_thunder_smite", "rowId": "damage" },
+          "count": 7,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_crit_stun",
+          "label": "苍光·临界（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "special", "moveId": "special_azure_flash_critical", "rowId": "damage" },
+          "count": 7,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "s0anby_c6_vortex_stun",
+          "label": "六影电磁涡流（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "soldier_0_anby", "categoryId": "cinema", "moveId": "cinema6_electromagnetic_vortex", "rowId": "damage" },
+          "count": 4,
+          "stunned": true,
+          "critMode": "expected"
+         }
+        ]
        }
       ]
      }
@@ -18696,7 +19212,45 @@
     "https://baike.mihoyo.com/zzz/wiki/content/1190/detail",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1381.json"
    ],
-   "verification": { "officialEntryPageId": "1190", "officialEntryVersion": "1793886257", "acquiredAt": "2026-12-20", "level60Stats": "官方百科1190与Nanoka 3.4（1381）双源一致：60级无核心白值7673/854/612、核心A/C/E暴击+4.8%（满核心19.4%）、B/D/F基础攻击+25（满核心929）。", "combatMechanics": "核心被动7档+潜能P1-P6双源一致：对银星增伤12.5%..25%，局内暴伤转追击暴伤15%..30%（P1起+5%→35%），额外能力+10%暴击与全队追击增伤25%（P2-P6→34..50%），C2+12%暴击，C4无视12%电抗，C6 1000%电磁涡流。", "unsupportedMechanics": "银星实时充能条、队友追击每5秒充能、P1击败残余目标自动雷殛、C2电鸣动态替代计数与15秒电荷超载打断窗口均以默认周期次数体现，不做动态时间线模拟；连携技/终结技按3.4潜能1+口径标followUp。" }
+   "verification": { "officialEntryPageId": "1190", "officialEntryVersion": "1793886257", "acquiredAt": "2026-12-20", "level60Stats": "官方百科1190与Nanoka 3.4（1381）双源一致：60级无核心白值7673/854/612、核心A/C/E暴击+4.8%（满核心19.4%）、B/D/F基础攻击+25（满核心929）。", "combatMechanics": "核心被动7档+潜能P1-P6按Nanoka 3.4与官方百科1190核对：对银星增伤12.5%..25%，局内暴伤转追击暴伤15%..30%（P1起额外+5%→35%；官方百科1190修订1793886257文本误写130%，已按Nanoka 3.4与常规F档核准为30%+5%），额外能力+10%暴击、全队追击增伤25%（P2-P6→34..50%）及P1起连携/终结技视为追加攻击，C2+12%暴击，C4无视12%电抗，C6 1000%电磁涡流。", "unsupportedMechanics": "银星实时充能条、队友追击每5秒充能、P1击败残余目标自动雷殛、C2电鸣动态替代计数与15秒电荷超载打断窗口均以默认周期次数体现，不做动态时间线模拟；连携技/终结技通过额外能力addSkillTag修饰在P1+且开启额外能力时动态获得followUp标签；普攻自动合计取1-5段（含P1强化3段），未含hit_3_finisher收尾段。" },
+   "cinemaDescriptions": [
+    {
+     "cinemaLevel": 1,
+     "name": { "zhCN": "静滞电荷" },
+     "description": { "zhCN": "发动[强化特殊技]命中敌人时，连续触发3次[白雷]额外伤害（不消耗[白雷]层数）。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 2,
+     "name": { "zhCN": "冗余协议" },
+     "description": { "zhCN": "自身暴击率提升12%；发动[终结技]获得6层[电鸣]，[特殊技：苍光]优先消耗[电鸣]触发[白雷]（潜能后每耗3层加速下次[苍光·临界]）。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 3,
+     "name": { "zhCN": "旧日荣光" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 4,
+     "name": { "zhCN": "银白残响" },
+     "description": { "zhCN": "攻击命中拥有[银星]标记的敌人时，无视目标12%电属性伤害抗性。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 5,
+     "name": { "zhCN": "导演剪辑版" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 6,
+     "name": { "zhCN": "前传主角" },
+     "description": { "zhCN": "每触发6次[白雷]额外伤害引发电磁涡流，造成1000%攻击力电属性[追加攻击]伤害。" },
+     "modeled": true
+    }
+   ]
   },
   {
    "id": "grace_howard",
@@ -18783,10 +19337,10 @@
      "levels": [
       { "level": 0, "electricAnomalyBuildupPct": 65 },
       { "level": 1, "electricAnomalyBuildupPct": 75.8 },
-      { "level": 2, "electricAnomalyBuildupPct": 86.7 },
+      { "level": 2, "electricAnomalyBuildupPct": 86.6 },
       { "level": 3, "electricAnomalyBuildupPct": 97.5 },
       { "level": 4, "electricAnomalyBuildupPct": 108.3 },
-      { "level": 5, "electricAnomalyBuildupPct": 119.2 },
+      { "level": 5, "electricAnomalyBuildupPct": 119.1 },
       { "level": 6, "electricAnomalyBuildupPct": 130 }
      ]
     }
@@ -18950,7 +19504,22 @@
      "thunder_metal",
      "puffer_electro",
      "phaethons_melody"
-    ]
+    ],
+    "mainStatLimits": {
+     "4": [
+      "anomalyProficiency",
+      "atkPct"
+     ],
+     "5": [
+      "electricDmg",
+      "penRatio",
+      "atkPct"
+     ],
+     "6": [
+      "anomalyMastery",
+      "atkPct"
+     ]
+    }
    },
    "importantSubStats": [
     "anomalyProficiency",
@@ -18967,7 +19536,7 @@
    ],
    "skillGroups": [],
    "defaultCalculationConfig": {
-    "name": { "zhCN": "感电紊乱与脉冲异放单周期" },
+    "name": { "zhCN": "单周期感电与紊乱（0潜能）" },
     "selectedEventId": "grace_shock_non_stun",
     "events": [
      {
@@ -18976,16 +19545,6 @@
       "kind": "direct",
       "damageElement": "electric",
       "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_super_obstruction_removal", "rowId": "damage" },
-      "count": 2,
-      "stunned": false,
-      "critMode": "expected"
-     },
-     {
-      "id": "grace_vortex_non_stun",
-      "label": "涡流集束手雷（非失衡）",
-      "kind": "direct",
-      "damageElement": "electric",
-      "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_vortex_cluster_grenade", "rowId": "damage" },
       "count": 2,
       "stunned": false,
       "critMode": "expected"
@@ -19002,40 +19561,12 @@
      },
      { "id": "grace_shock_non_stun", "label": "感电（非失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 2, "stunned": false, "critMode": "expected" },
      { "id": "grace_shock_disorder_non_stun", "label": "感电紊乱（非失衡）", "kind": "anomaly", "settlementType": "disorder", "anomalyEffect": "shock", "disorderType": "normal", "elapsedSeconds": 4, "count": 1, "stunned": false, "critMode": "expected" },
-     { "id": "grace_shock_stun", "label": "感电（失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 1, "stunned": true, "critMode": "expected" },
-     {
-      "id": "grace_pulse_release_non_stun",
-      "label": "脉冲手雷异放（非失衡）",
-      "kind": "anomaly",
-      "settlementType": "release",
-      "anomalyEffect": "shock",
-      "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
-      "anomalySource": {
-       "actorRef": { "agentId": "grace_howard" }
-      },
-      "count": 2,
-      "stunned": false,
-      "critMode": "expected"
-     },
-     {
-      "id": "grace_pulse_release_stun",
-      "label": "脉冲手雷异放（失衡）",
-      "kind": "anomaly",
-      "settlementType": "release",
-      "anomalyEffect": "shock",
-      "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
-      "anomalySource": {
-       "actorRef": { "agentId": "grace_howard" }
-      },
-      "count": 1,
-      "stunned": true,
-      "critMode": "expected"
-     }
+     { "id": "grace_shock_stun", "label": "感电（失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 1, "stunned": true, "critMode": "expected" }
     ],
     "variants": [
      {
       "cinemaLevel": 6,
-      "name": { "zhCN": "六影三雷感电与脉冲异放单周期" },
+      "name": { "zhCN": "六影三雷感电与紊乱单周期（0潜能）" },
       "selectedEventId": "grace_shock_non_stun",
       "events": [
        {
@@ -19049,6 +19580,40 @@
         "critMode": "expected"
        },
        {
+        "id": "grace_ult_stun",
+        "label": "工程爆破请勿接近（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "chain", "moveId": "ultimate_demolition_warning", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       { "id": "grace_shock_non_stun", "label": "感电（非失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 2, "stunned": false, "critMode": "expected" },
+       { "id": "grace_shock_disorder_non_stun", "label": "感电紊乱（非失衡）", "kind": "anomaly", "settlementType": "disorder", "anomalyEffect": "shock", "disorderType": "normal", "elapsedSeconds": 4, "count": 1, "stunned": false, "critMode": "expected" },
+       { "id": "grace_shock_stun", "label": "感电（失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 1, "stunned": true, "critMode": "expected" }
+      ]
+     }
+    ],
+    "potentialVariants": [
+     {
+      "minPotentialLevel": 1,
+      "maxPotentialLevel": 6,
+      "cinemaLevel": 0,
+      "name": { "zhCN": "单周期感电与脉冲异放（潜能1+）" },
+      "selectedEventId": "grace_shock_non_stun",
+      "events": [
+       {
+        "id": "grace_ex_non_stun",
+        "label": "超规工程清障（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_super_obstruction_removal", "rowId": "damage" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
         "id": "grace_vortex_non_stun",
         "label": "涡流集束手雷（非失衡）",
         "kind": "direct",
@@ -19056,6 +19621,26 @@
         "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_vortex_cluster_grenade", "rowId": "damage" },
         "count": 2,
         "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "grace_pulse_grenade_non_stun",
+        "label": "脉冲手雷直伤（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "special_pulse_grenade", "rowId": "damage" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "grace_pulse_grenade_stun",
+        "label": "脉冲手雷直伤（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "special_pulse_grenade", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
         "critMode": "expected"
        },
        {
@@ -19099,6 +19684,96 @@
         "stunned": true,
         "critMode": "expected"
        }
+      ],
+      "variants": [
+       {
+        "cinemaLevel": 6,
+        "name": { "zhCN": "六影三雷感电与脉冲异放单周期（潜能1+）" },
+        "selectedEventId": "grace_shock_non_stun",
+        "events": [
+         {
+          "id": "grace_ex_non_stun",
+          "label": "超规工程清障·三颗手雷（6影）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_super_obstruction_removal", "rowId": "single_grenade_damage" },
+          "count": 6,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "grace_vortex_non_stun",
+          "label": "涡流集束手雷（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_vortex_cluster_grenade", "rowId": "damage" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "grace_pulse_grenade_non_stun",
+          "label": "脉冲手雷直伤（非失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "special_pulse_grenade", "rowId": "damage" },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "grace_pulse_grenade_stun",
+          "label": "脉冲手雷直伤（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "special_pulse_grenade", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         {
+          "id": "grace_ult_stun",
+          "label": "工程爆破请勿接近（失衡）",
+          "kind": "direct",
+          "damageElement": "electric",
+          "skillRef": { "agentSkillId": "grace_howard", "categoryId": "chain", "moveId": "ultimate_demolition_warning", "rowId": "damage" },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         },
+         { "id": "grace_shock_non_stun", "label": "感电（非失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 2, "stunned": false, "critMode": "expected" },
+         { "id": "grace_shock_disorder_non_stun", "label": "感电紊乱（非失衡）", "kind": "anomaly", "settlementType": "disorder", "anomalyEffect": "shock", "disorderType": "normal", "elapsedSeconds": 4, "count": 1, "stunned": false, "critMode": "expected" },
+         { "id": "grace_shock_stun", "label": "感电（失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 1, "stunned": true, "critMode": "expected" },
+         {
+          "id": "grace_pulse_release_non_stun",
+          "label": "脉冲手雷异放（非失衡）",
+          "kind": "anomaly",
+          "settlementType": "release",
+          "anomalyEffect": "shock",
+          "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
+          "anomalySource": {
+           "actorRef": { "agentId": "grace_howard" }
+          },
+          "count": 2,
+          "stunned": false,
+          "critMode": "expected"
+         },
+         {
+          "id": "grace_pulse_release_stun",
+          "label": "脉冲手雷异放（失衡）",
+          "kind": "anomaly",
+          "settlementType": "release",
+          "anomalyEffect": "shock",
+          "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
+          "anomalySource": {
+           "actorRef": { "agentId": "grace_howard" }
+          },
+          "count": 1,
+          "stunned": true,
+          "critMode": "expected"
+         }
+        ]
+       }
       ]
      }
     ]
@@ -19107,7 +19782,45 @@
     "https://baike.mihoyo.com/zzz/wiki/content/150/detail",
     "https://static.nanoka.cc/zzz/3.4/zh/character/1181.json"
    ],
-   "verification": { "officialEntryPageId": "150", "officialEntryVersion": "1797594875", "acquiredAt": "2026-12-20", "level60Stats": "官方百科150与Nanoka 3.4（1181）双源一致：60级无核心白值7482/750/600、核心A/C/E固定掌控+12（满核心151）、B/D/F基础攻击+25（满核心825）。", "combatMechanics": "潜能P1-P6与官方百科1797594875一致：脉冲手雷触发固定357%六属性异放（Nanoka 3.4旧文案560/280/700/50/70/28%已按正式服百科1797594875固定357%裁决）；P2-P6电伤+10..30%；额外能力感电增伤2层+36%；C2降8.5%电抗；C6手雷伤害200%+额外1颗。", "unsupportedMechanics": "核心被动电属性异常积蓄效率65..130%、C1普攻四段全队回能（单招上限2点）、C2电异常积蓄抗性-8.5%、C4普攻/冲刺能量获得效率+20%、25层[脉冲]与8层[电能]动态循环及普攻物理+电混合段拆分均不做动态模拟。" }
+   "verification": { "officialEntryPageId": "150", "officialEntryVersion": "1797594875", "acquiredAt": "2026-12-20", "level60Stats": "官方百科150与Nanoka 3.4（1181）双源一致：60级无核心白值7482/750/600、核心A/C/E固定掌控+12（满核心151）、B/D/F基础攻击+25（满核心825）。", "combatMechanics": "潜能P1-P6与官方百科1797594875一致：脉冲手雷触发固定357%六属性异放（Nanoka 3.4旧文案560/280/700/50/70/28%已按正式服百科1797594875固定357%裁决）；P2-P6电伤+10..30%；额外能力感电增伤2层+36%；C2降8.5%电抗；C6手雷伤害200%+额外1颗。", "unsupportedMechanics": "核心被动电属性异常积蓄效率65..130%、C1普攻四段全队回能（单招上限2点）、C2电异常积蓄抗性-8.5%、C4普攻/冲刺能量获得效率+20%、25层[脉冲]与8层[电能]动态循环及普攻物理+电混合段拆分均不做动态模拟。" },
+   "cinemaDescriptions": [
+    {
+     "cinemaLevel": 1,
+     "name": { "zhCN": "再充能弹膛" },
+     "description": { "zhCN": "普攻第4段每次命中为全队回复0.25点能量（同一招式最多回复2点）。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 2,
+     "name": { "zhCN": "电致击穿" },
+     "description": { "zhCN": "投掷手雷命中目标时，目标电属性伤害抗性与电属性异常积蓄抗性降低8.5%，持续8秒。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 3,
+     "name": { "zhCN": "首席机械师" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 4,
+     "name": { "zhCN": "爆破电容" },
+     "description": { "zhCN": "发动强化特殊技获得6层充能，普攻/冲刺攻击消耗1层使当前招式能量获得效率提升20%。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 5,
+     "name": { "zhCN": "「冰冷铁魔女」" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 6,
+     "name": { "zhCN": "起爆扳机" },
+     "description": { "zhCN": "消耗全部[电能]发动特殊技/强化特殊技时额外投掷1颗手雷，每颗手雷伤害倍率提升至原本的200%。" },
+     "modeled": true
+    }
+   ]
   }
  ]
 }

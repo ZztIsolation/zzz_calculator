@@ -195,7 +195,7 @@ assert.deepEqual(Object.fromEntries(skillTagCounts), {
     exSpecial: 72,
     fireSuppression: 3,
     dodgeCounter: 37,
-    followUp: 15,
+    followUp: 13,
 })
 // Field Buff imports add skill-scoped targets; keep the catalog total explicit.
 const expectedTargetCount = 232

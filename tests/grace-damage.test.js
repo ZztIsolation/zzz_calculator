@@ -9,11 +9,10 @@ import {
     loadCalculatorContext,
 } from "../backend/calculator.js"
 import { optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
-import { cleanMaintenanceItem } from "../backend/server.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import { createDriveDiscOptimizerRuntime, optimizeDriveDiscs } from "../core/driveDiscOptimizer-core.js"
 import { mapShowcaseToCatalog } from "../core/enka-import/entity-mapping.js"
-import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
+import { applySystemManagedMaintenanceFields, validateMaintenanceItem } from "../core/maintenanceValidation.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const catalog = await loadCalculatorContext(rootDir)
@@ -35,8 +34,13 @@ assert.deepEqual(agent.attackTypes, ["pierce"])
 assert.equal(signature?.relatedAgentId, "grace_howard")
 assert.equal(enkaMapping?.agents?.["1181"]?.id, "grace_howard")
 assert.equal(enkaMapping?.wEngines?.["14118"]?.id, "zzz_wiki_214")
-assert.deepEqual(validateMaintenanceItem("agents", cleanMaintenanceItem("agents", structuredClone(agent)), catalog), { ok: true, errors: [] })
-assert.deepEqual(validateMaintenanceItem("agent-skills", cleanMaintenanceItem("agent-skills", structuredClone(skills)), catalog), { ok: true, errors: [] })
+assert.deepEqual(validateMaintenanceItem("agents", applySystemManagedMaintenanceFields(structuredClone(agent)), catalog), { ok: true, errors: [] })
+assert.deepEqual(validateMaintenanceItem("agent-skills", applySystemManagedMaintenanceFields(structuredClone(skills)), catalog), { ok: true, errors: [] })
+assert.equal(agent.cinemaDescriptions?.length, 6, "6 cinemaDescriptions required")
+assert.deepEqual(Object.keys(agent.preferredDriveDiscs?.mainStatLimits ?? {}).sort(), ["4", "5", "6"])
+assert.equal(catalog.teammateCombatBuffGroups.find(t => t.id === "grace_howard")?.images?.icon, "/assets/agents/grace_howard.png")
+assert.equal(agent.coreSkill.corePassiveScaling.levels.find(l => l.level === 2)?.electricAnomalyBuildupPct, 86.6)
+assert.equal(agent.coreSkill.corePassiveScaling.levels.find(l => l.level === 5)?.electricAnomalyBuildupPct, 119.1)
 
 const mappedShowcase = mapShowcaseToCatalog(
     { agents: [{ enkaId: "1181", level: 60, cinemaLevel: 0, coreSkillLevel: "F", wEngine: { enkaId: "14118", level: 60, modificationLevel: 1 }, driveDiscs: [] }] },
@@ -341,6 +345,27 @@ assert.ok(totalPruned > 0, `Grace optimizer must actively prune (got ${totalPrun
             return max
         }
         walk(0, [0, 0, 0, 0])
+    }
+}
+
+// 9. P0 vs P1+ default config & pulse grenade direct hit ledger closure
+{
+    const p0C0 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0, 0)
+    const p0C6 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 6, 0)
+    const p6C0 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0, 6)
+    const p6C6 = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 6, 6)
+    for (const [label, cfg] of [["P0 C0", p0C0], ["P0 C6", p0C6]]) {
+        assert.equal(cfg.events.some(e => e.skillRef?.moveId === "ex_vortex_cluster_grenade"), false, `${label} must exclude P1 vortex move`)
+        assert.equal(cfg.events.some(e => e.skillRef?.moveId === "special_pulse_grenade"), false, `${label} must exclude P1 pulse grenade direct hit`)
+        assert.equal(cfg.events.some(e => e.settlementType === "release"), false, `${label} must exclude P1 pulse release`)
+    }
+    for (const [label, cfg] of [["P6 C0", p6C0], ["P6 C6", p6C6]]) {
+        const pulseDirect = cfg.events.filter(e => e.skillRef?.moveId === "special_pulse_grenade")
+        const pulseRelease = cfg.events.filter(e => e.settlementType === "release")
+        assert.equal(pulseDirect.reduce((s, e) => s + e.count, 0), 3, `${label} must include 3 pulse grenade direct hits`)
+        assert.equal(pulseRelease.reduce((s, e) => s + e.count, 0), 3, `${label} must include 3 pulse grenade releases`)
+        assert.equal(pulseDirect.filter(e => !e.stunned).reduce((s, e) => s + e.count, 0), 2, `${label} 2 non-stun pulse grenade direct hits`)
+        assert.equal(pulseDirect.filter(e => e.stunned).reduce((s, e) => s + e.count, 0), 1, `${label} 1 stun pulse grenade direct hit`)
     }
 }
 
