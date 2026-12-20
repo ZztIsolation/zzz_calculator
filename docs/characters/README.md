@@ -4,7 +4,7 @@
 
 文件名使用 `data/agents.json` 中的角色 ID。新增或修订角色的流程见[角色制作指南](../character-authoring-guide.md)，文件格式见[模板](_template.md)。表中的游戏 ID、可见性以 `data/agents.json` 和 `data/enka_zzz_mapping.json` 为准，核对基线为 `9d51640c23697a849bdd3674b7f645a30c9f76b0`。
 
-## 角色清单（`data/agents.json`，共 32 个）
+## 角色清单（`data/agents.json`，共 34 个）
 
 | 角色 ID | 名称 | 游戏 ID | 首页与优化器 | 专属文档 | 测试入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -18,6 +18,7 @@
 | `ellen_joe` | 艾莲 | 1191 | 可见 | [ellen_joe.md](ellen_joe.md) | `test:ellen-integration` |
 | `evelyn_chevalier` | 伊芙琳 | 1321 | 可见 | [evelyn_chevalier.md](evelyn_chevalier.md) | `test:pr81-characters` |
 | `fioni` | 菲欧妮 | 1641 | 可见 | [fioni.md](fioni.md) | `test:fioni-damage`、`test:teammate-team-effects` |
+| `grace_howard` | 格莉丝 | 1181 | 可见 | [grace_howard.md](grace_howard.md) | `test:grace-damage`、`test:teammate-team-effects` |
 | `hoshimi_miyabi` | 星见雅 | 1091 | 可见 | 无专属规则，以数据为准 | — |
 | `jane_doe` | 简·杜 | 1261 | 可见 | [jane_doe.md](jane_doe.md) | `test:jane-damage` |
 | `nangongyu` | 南宫羽 | 1511 | 可见 | [nangongyu.md](nangongyu.md) | `test:nangongyu-damage` |
@@ -29,6 +30,7 @@
 | `seed` | 「席德」 | 1461 | 可见 | [seed.md](seed.md) | `test:seed-damage` |
 | `severian_lowell` | 赛维里安·洛威尔 | 1631 | 可见 | [severian_lowell.md](severian_lowell.md) | `test:severian-damage` |
 | `sigrid` | 希格莉德·德拉叙尔 | 1591 | 可见 | [sigrid.md](sigrid.md) | `test:sigrid-damage` |
+| `soldier_0_anby` | 零号·安比 | 1381 | 可见 | [soldier_0_anby.md](soldier_0_anby.md) | `test:soldier-0-anby-damage`、`test:teammate-team-effects` |
 | `soldier_11` | 11号 | 1041 | 可见 | [soldier_11.md](soldier_11.md) | `test:soldier-11-damage` |
 | `starlight_billy` | 星徽·比利 | 1531 | 可见 | [starlight_billy.md](starlight_billy.md) | `test:starlight-billy-damage` |
 | `sunbringer` | 挽昼 | 1601 | 可见 | [sunbringer.md](sunbringer.md) | `test:sunbringer` |

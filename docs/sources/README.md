@@ -36,6 +36,9 @@
 | `burnice-official-1797658330.json` | 柏妮思·怀特 | 官方百科词条 840 | 修订 `1797658330` | 2026-12-19 | 无（原始响应） | [burnice_white](../characters/burnice_white.md) |
 | `ellen-nanoka-3.3.4+19304006.json` | 艾莲 | Nanoka 角色 1191 | `3.3.4+19304006` | 2026-10-10 | 无 | [ellen_joe](../characters/ellen_joe.md) |
 | `evelyn-nanoka-3.3.12+19520738.json` | 伊芙琳 | Nanoka 角色 1321 | `3.3.12+19520738` | 2026-10-14 | `source` 字段 | [evelyn_chevalier](../characters/evelyn_chevalier.md) |
+| `grace-nanoka-3.4.json` | 格莉丝 | Nanoka 角色 1181 | `3.4`（正式服） | 2026-12-20 | 无（原始响应） | [grace_howard](../characters/grace_howard.md) |
+| `grace-official-1797594875.json` | 格莉丝 | 官方百科词条 150 | 修订 `1797594875` | 2026-12-20 | 无（原始响应） | [grace_howard](../characters/grace_howard.md) |
+| `grace-official-weapon-1795706585.json` | 嵌合编译器（格莉丝专武） | 官方百科词条 214 | 修订 `1795706585` | 2026-12-20 | 无（原始响应） | [grace_howard](../characters/grace_howard.md) |
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `harumasa-nanoka-3.4.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `harumasa-official-1793886315.json` | 浅羽悠真 | 官方百科词条 997 | 修订 `1793886315` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
@@ -76,6 +79,9 @@
 | `seed-official-1793886074.json` | 「席德」 | 官方百科词条 1499 | 修订 `1793886074` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
 | `seed-official-weapon-1795614223.json` | 机巧心种（「席德」专武） | 官方百科词条 1553 | 修订 `1795614223` | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
 | `seed-nanoka-3.4.json` | 「席德」 | Nanoka 角色 1461 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
+| `soldier-0-anby-nanoka-3.4.json` | 零号·安比 | Nanoka 角色 1381 | `3.4`（正式服） | 2026-12-20 | 无（原始响应） | [soldier_0_anby](../characters/soldier_0_anby.md) |
+| `soldier-0-anby-official-1793886257.json` | 零号·安比 | 官方百科词条 1190 | 修订 `1793886257` | 2026-12-20 | 无（原始响应） | [soldier_0_anby](../characters/soldier_0_anby.md) |
+| `soldier-0-anby-official-weapon-1795607256.json` | 牺牲洁纯（零号·安比专武） | 官方百科词条 1197 | 修订 `1795607256` | 2026-12-20 | 无（原始响应） | [soldier_0_anby](../characters/soldier_0_anby.md) |
 | `cordis-germina-nanoka-3.4.json` | 机巧心种 | Nanoka 音擎 14146 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [seed](../characters/seed.md) |
 | `yidhari-nanoka-3.4.json` | 伊德海莉 | Nanoka 角色 1051 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |
 | `yidhari-official-1792244616.json` | 伊德海莉 | 官方百科词条 1538 | 修订 `1792244616` | 2026-12-17 | 无（原始响应） | [yidhari](../characters/yidhari.md) |

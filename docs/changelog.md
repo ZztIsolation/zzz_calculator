@@ -4,6 +4,16 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-20 — 第四阶段建模（方案 A）：`agents.json` 紧凑序列化扩容、局内暴伤定向转化与零号·安比 / 格莉丝主控
+
+- 问题：① [data/agents.json](../data/agents.json) 体积已达 `960.9 KB`，距生产单文件 1 MiB 校验上限仅余 `85.6 KB`；② 零号·安比核心被动「电位差」按自身局内暴击伤害的一定比例（`15..30%`，潜能 1 起额外 `+5%` 达 `35%`）转化为 `[追加攻击]` 暴击伤害，原有 `effectFormula.js` 与标量评分核尚未放行 `inCombatStat: critDmg → critDmg(skill)`；③ 零号·安比（`1381`）与格莉丝（`1181`）尚未录入主控数据、3.4 潜能觉醒（P1–P6）、全技能表与 Enka 映射。
+- 变化：
+  - **`agents.json` 紧凑序列化扩容（[server.js](../backend/server.js)、[data/agents.json](../data/agents.json)、[maintenance-api.test.js](../tests/maintenance-api.test.js)）**：维护写入与仓库目录改为 1 空格缩进 + 纯叶子小对象单行格式，不改动生产控制面即可将文件由 `960.9 KB` 压降至 `~710 KB`（留足 `300+ KB` 余量），并补充保存回读格式一致性与 1 MiB 断言。
+  - **局内暴伤转技能定向暴伤（[effectFormula.js](../core/effectFormula.js)、[calculator-core.js](../core/calculator-core.js)、[formula.test.js](../tests/formula.test.js)）**：放行自身来源 `inCombatStat: critDmg → critDmg(skill)`（仅作为事件修正输出、绝不回写全局面板暴伤，结构无循环），编译 `max(x, 0) * rate` / `max(x, 0) * (a + b)` 并贯通普通、白盒、稠密、`scoreObjectiveScalar`、`scoreCombinedScalar` 与严格剪枝上界（同时在 `compiledInCombat` 与标量计划中透传事件条件 `requirement`）。
+  - **新增主控零号·安比（`soldier_0_anby` / `1381`）与格莉丝（`grace_howard` / `1181`）（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)、[agentTaxonomy.ts](../webapp/src/utils/agentTaxonomy.ts)、[soldier_0_anby.md](characters/soldier_0_anby.md)、[grace_howard.md](characters/grace_howard.md)）**：补全两位角色完整 3.4 潜能觉醒（P1–P6，默认 P6）、双源核对 1–16 级技能表（零号·安比拆 `苍光` 与 `[白雷]` 追击隔离；格莉丝按官方百科修订 `1797594875` 录入脉冲手雷固定 `357%` 六属性异放）、关联既有专武（`zzz_wiki_1197` 牺牲洁纯、`zzz_wiki_214` 嵌合编译器）、新增两位队友条目、300×300 官方头像与缩略图、Enka `1381/1181` 主控映射、`test:soldier-0-anby-damage` / `test:grace-damage` 与 `phase4-agents.e2e.ts`。
+- 关键边界：零号·安比连携技/终结技按 3.4 潜能 1+ 口径静态标 `followUp`；格莉丝核心被动电异常积蓄效率与普攻物理+电混伤拆分不做动态模拟，详见各自角色专题文档。
+- 验证：在独立分支 `feat/modeling-phase4` 运行全量 `npm test`（85 组脚本 + 前端 Vitest）、`npm run build:server`、三项全库技能巡检（`check-releases --expect-fixed` / `check-buff-coupling` / `check-hit-totals`）与隔离端口 Playwright 浏览器 E2E（含真实打包浏览器 Worker 严格 Top-10 对照）。
+
 ## 2026-12-20 — 卢西娅、耀嘉音和蕾米埃尔的队友技能随影画调整
 
 - 卢西娅原先固定按 12 级计算，耀嘉音和蕾米埃尔手动切换影画后仍沿用旧技能等级。

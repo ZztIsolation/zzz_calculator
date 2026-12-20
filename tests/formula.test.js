@@ -24,6 +24,7 @@ const expectedTeammateProfiles = {
     caesar_king: ["physical", "defense"],
     claret: ["electric", "armorer"],
     fioni: ["fire", "anomaly"],
+    grace_howard: ["electric", "anomaly"],
     jane_doe: ["physical", "anomaly"],
     juhufu: ["fire", "stun"],
     koleda: ["fire", "stun"],
@@ -45,6 +46,7 @@ const expectedTeammateProfiles = {
     robin: ["ether", "defense"],
     roxy: ["wind", "stun"],
     seed: ["electric", "attack"],
+    soldier_0_anby: ["electric", "attack"],
     soukaku: ["ice", "support"],
     sunbringer: ["fire", "armorer"],
     trigger: ["electric", "stun"],
@@ -71,8 +73,8 @@ function countTeammateProfile(index) {
     }, {})
 }
 
-assert.deepEqual(countTeammateProfile(0), { electric: 7, ether: 6, fire: 10, ice: 5, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 8, armorer: 2, attack: 3, defense: 4, rupture: 2, stun: 10, support: 8 })
+assert.deepEqual(countTeammateProfile(0), { electric: 9, ether: 6, fire: 10, ice: 5, lumiflux: 1, physical: 6, wind: 2 })
+assert.deepEqual(countTeammateProfile(1), { anomaly: 9, armorer: 2, attack: 4, defense: 4, rupture: 2, stun: 10, support: 8 })
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
