@@ -60,6 +60,10 @@
       "sourceHash": "e1f53a152426d78e1cfbf3ae74daa24b3990560ec45ac581930879c43e7ffbb1",
       "thumbnailUrl": "/assets/thumbs/agents/fioni.784239f6833ea1d3.webp"
     },
+    "/assets/agents/grace_howard.png": {
+      "sourceHash": "a4136043d16b736047d24354804f889af378a8ad372213cf649a11c8d171e317",
+      "thumbnailUrl": "/assets/thumbs/agents/grace_howard.56c305ee26123250.webp"
+    },
     "/assets/agents/hoshimi_miyabi-82bcc465.png": {
       "sourceHash": "82bcc4655639336c2dbdcd65fffa358b1127c8ddee648bc43f95902c4a64c71b",
       "thumbnailUrl": "/assets/thumbs/agents/hoshimi_miyabi-82bcc465.854ec4cd49e8836f.webp"
@@ -163,6 +167,10 @@
     "/assets/agents/sigrid.png": {
       "sourceHash": "8d3ba3fffe11a5b3ad5aaa70fa55223fbc745ff4af90b5f53138df8442d44123",
       "thumbnailUrl": "/assets/thumbs/agents/sigrid.0e7f9bf9d03d9495.webp"
+    },
+    "/assets/agents/soldier_0_anby.png": {
+      "sourceHash": "8d2735ea60d6ae0cc47c61d0b1e1a418f894a72f4b392807f90addd957842799",
+      "thumbnailUrl": "/assets/thumbs/agents/soldier_0_anby.ac9ddb9b76917e54.webp"
     },
     "/assets/agents/soldier_11.png": {
       "sourceHash": "3178ebeee13432caf1e66fde76d3cb82c970c1daa1496c1d4f85cde98e3492fc",

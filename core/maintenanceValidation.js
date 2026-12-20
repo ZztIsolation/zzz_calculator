@@ -234,7 +234,7 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
 const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling", "teammateSkillScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
-const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue"])
+const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag"])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
 const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
@@ -652,12 +652,18 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
     }
     if (rule.requirement?.eventDamageKind !== undefined) {
         requireEnum(errors, rule.requirement.eventDamageKind, DAMAGE_EVENT_KIND_VALUES, `${path}.requirement.eventDamageKind`)
-        if (effectiveScope !== "inCombat" || !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat)) {
+        if (effectiveScope !== "inCombat"
+            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !SKILL_TARGET_STAT_VALUES.has(rule.stat))) {
             add(errors, `${path}.requirement.eventDamageKind`, "伤害类型条件仅适用于局内事件增幅。")
         }
     }
-    if (rule.requirement?.eventStunned !== undefined && typeof rule.requirement.eventStunned !== "boolean") {
-        add(errors, `${path}.requirement.eventStunned`, "失衡状态要求必须是布尔值。")
+    if (rule.requirement?.eventStunned !== undefined) {
+        if (typeof rule.requirement.eventStunned !== "boolean") {
+            add(errors, `${path}.requirement.eventStunned`, "失衡状态要求必须是布尔值。")
+        } else if (effectiveScope !== "inCombat"
+            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !SKILL_TARGET_STAT_VALUES.has(rule.stat))) {
+            add(errors, `${path}.requirement.eventStunned`, "失衡状态要求仅适用于局内事件增幅。")
+        }
     }
     for (const key of ["minPotentialLevel", "maxPotentialLevel"]) {
         if (rule.requirement?.[key] == null) continue
@@ -1383,7 +1389,7 @@ function validateRequiredStringList(errors, value, path, label) {
     })
 }
 
-function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat") {
+function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat", context = {}, sourceType = "manual") {
     if (modifier.id) {
         validateOptionalId(errors, { id: modifier.id }, `${path}.id`)
     }
@@ -1396,6 +1402,8 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
         if (Number.isFinite(value) && value === 0) {
             add(errors, `${path}.value`, "追加数值不能为 0。")
         }
+    } else if (operation === "addSkillTag") {
+        requireEnum(errors, modifier.skillTag, SKILL_TAG_VALUES, `${path}.skillTag`)
     } else {
         const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
         if (Number.isFinite(factor) && factor <= 0) {
@@ -1415,7 +1423,31 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
             }
         })
     }
+    if (operation === "addSkillTag" && Array.isArray(modifier.targetBuffIds)) {
+        modifier.targetBuffIds.forEach((targetId, index) => {
+            if (!String(targetId ?? "").trim().startsWith("skill:")) {
+                add(
+                    errors,
+                    `${path}.targetBuffIds[${index}]`,
+                    "附加招式标签仅支持修饰技能倍率行目标（skill:...）。",
+                )
+            }
+        })
+    }
     validateRequiredStringList(errors, modifier.targetEffectIds, `${path}.targetEffectIds`, "目标效果 ID")
+
+    for (const key of ["minPotentialLevel", "maxPotentialLevel"]) {
+        if (modifier.requirement?.[key] == null) continue
+        const level = Number(modifier.requirement[key])
+        if (sourceType !== "self" || !context.agent?.potentialVision) {
+            add(errors, `${path}.requirement.${key}`, "潜能条件只能用于具有潜能影像的角色自身效果。")
+        } else if (!Number.isInteger(level) || level < 0 || level > Number(context.agent.potentialVision.maxLevel)) {
+            add(errors, `${path}.requirement.${key}`, "潜能条件必须位于 P0 到角色最高潜能等级之间。")
+        }
+    }
+    if (Number(modifier.requirement?.minPotentialLevel) > Number(modifier.requirement?.maxPotentialLevel)) {
+        add(errors, `${path}.requirement`, "最低潜能等级不能高于最高潜能等级。")
+    }
 
     if (modifier.label && !hasText(modifier.label)) {
         add(errors, `${path}.label.zhCN`, "说明不能为空。")
@@ -1584,6 +1616,8 @@ function validateEffectSet(errors, effect, path, options = {}) {
         modifier,
         `${path}.buffModifiers[${index}]`,
         effectiveScope,
+        options.context ?? {},
+        options.sourceType ?? "manual",
     ))
 }
 

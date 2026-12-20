@@ -1346,3 +1346,79 @@ approx(
     assert.equal(fallbackTexts[0].includes("corePassive"), false)
     assert.equal(fallbackTexts[0].includes("banyue-core-fire-dmg"), false)
 }
+
+// Human-readable in-combat formula summaries (Style A) and addSkillTag modifier labels
+{
+    const anbyCdRule = {
+        type: "formula",
+        scope: "inCombat",
+        stat: "critDmg",
+        mode: "flat",
+        target: { kind: "skill", skillTargets: [{ kind: "skillTag", skillTag: "followUp" }] },
+        source: { kind: "inCombatStat", stat: "critDmg", variable: "x", unit: "storedPercent", label: { zhCN: "局内暴击伤害" } },
+        formula: {
+            expression: "max(x, 0) * (baseRatio + potentialRatio)",
+            valueUnit: "storedPercent",
+            parameters: { baseRatio: 0.3, potentialRatio: 0.05 },
+        },
+    }
+    assert.equal(
+        storedEffectRuleText(anbyCdRule, {}, { scope: "inCombat" }, meta, { inCombatPanel: { critDmg: 1.58 } }),
+        "按局内暴击伤害的35%提升暴击伤害；当前局内暴击伤害158%，暴击伤害 +55.3%（技能：追加攻击）",
+    )
+    const anbyCdTextNoPanel = storedEffectRuleText(anbyCdRule, {}, { scope: "inCombat" }, meta, {})
+    assert.equal(anbyCdTextNoPanel, "按局内暴击伤害的35%提升暴击伤害（技能：追加攻击）")
+    assert.doesNotMatch(anbyCdTextNoPanel, /max\(|baseRatio|potentialRatio/u)
+
+    const janeC1Rule = {
+        type: "formula",
+        scope: "inCombat",
+        stat: "dmgBonus",
+        mode: "flat",
+        target: { kind: "default" },
+        source: { kind: "inCombatStat", stat: "anomalyProficiency", variable: "x", unit: "storedValue", label: { zhCN: "狂热状态下异常精通" } },
+        formula: { expression: "clamp(max(x - 120, 0) * 0.1, 0, 30)", valueUnit: "storedPercent", parameters: {} },
+    }
+    assert.equal(
+        storedEffectRuleText(janeC1Rule, {}, { scope: "inCombat" }, meta, { inCombatPanel: { anomalyProficiency: 400 } }),
+        "狂热状态下异常精通超过120时，每超出1点使造成的伤害提升0.1%，上限30%；当前狂热状态下异常精通400，通用伤害提升28%",
+    )
+
+    const severianRule = {
+        type: "formula",
+        scope: "inCombat",
+        stat: "atkFlat",
+        mode: "flat",
+        target: { kind: "default" },
+        source: { kind: "inCombatStat", stat: "critRate", variable: "x", unit: "storedPercent", label: { zhCN: "局内暴击率" } },
+        formula: { expression: "min(max(x, 0), 100) * 8.5", valueUnit: "storedValue", parameters: {} },
+    }
+    assert.equal(
+        storedEffectRuleText(severianRule, {}, { scope: "inCombat" }, meta, { inCombatPanel: { critRate: 0.75 } }),
+        "每1%局内暴击率使攻击力提升8.5，上限850；当前局内暴击率75%，攻击力 +637.5",
+    )
+
+    assert.deepEqual(
+        storedBuffModifierTexts({
+            id: "anby-add",
+            buffModifiers: [
+                {
+                    id: "m1",
+                    operation: "addSkillTag",
+                    skillTag: "followUp",
+                    targetBuffIds: ["skill:soldier_0_anby:chain:chain_leaping_thunder"],
+                    targetEffectIds: ["damage"],
+                    label: { zhCN: "潜能1起连携技视为[追加攻击]" },
+                },
+                {
+                    id: "m2",
+                    operation: "addSkillTag",
+                    skillTag: "followUp",
+                    targetBuffIds: ["skill:soldier_0_anby:chain:ultimate_sky_sunder"],
+                    targetEffectIds: ["damage"],
+                },
+            ],
+        }),
+        ["潜能1起连携技视为[追加攻击]", "招式视为[追加攻击]"],
+    )
+}

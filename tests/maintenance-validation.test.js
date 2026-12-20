@@ -3882,4 +3882,49 @@ assertInvalid("driveDiscSets", {
     assert.equal(buffBaseErRes.ok, false, "ordinary buff must reject energyRegenBase")
 }
 
+// addSkillTag buffModifiers & eventStunned / eventDamageKind requirement validation
+{
+    const anby = clone(catalog.agents.find(item => item.id === "soldier_0_anby"))
+    assert.ok(anby, "soldier_0_anby must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", anby, catalog), { ok: true, errors: [] })
+
+    const badTagTarget = clone(anby)
+    badTagTarget.combatBuffs.additionalAbility.buffModifiers[0].targetBuffIds = ["agent:soldier_0_anby.corePassive"]
+    assertInvalid("agents", badTagTarget, "附加招式标签仅支持修饰技能倍率行目标", catalog)
+
+    const badTagValue = clone(anby)
+    badTagValue.combatBuffs.additionalAbility.buffModifiers[0].skillTag = "notATag"
+    assertInvalid("agents", badTagValue, "skillTag", catalog)
+
+    // eventStunned and eventDamageKind must be accepted on inCombat event-modifier stats (e.g. dmgBonus)
+    // and rejected on non-event panel stats (e.g. atkFlat).
+    const validEventReq = clone(anby)
+    validEventReq.combatBuffs.corePassive.effects[0].requirement = { eventStunned: true, eventDamageKind: "direct" }
+    assert.deepEqual(validateMaintenanceItem("agents", validEventReq, catalog), { ok: true, errors: [] })
+
+    const invalidEventStunnedAtk = clone(anby)
+    invalidEventStunnedAtk.combatBuffs.additionalAbility.effects.push({
+        id: "bad_stunned_atk",
+        type: "fixed",
+        stat: "atkFlat",
+        mode: "flat",
+        value: 100,
+        target: { kind: "default" },
+        requirement: { eventStunned: true },
+    })
+    assertInvalid("agents", invalidEventStunnedAtk, "失衡状态要求仅适用于局内事件增幅", catalog)
+
+    const invalidEventKindAtk = clone(anby)
+    invalidEventKindAtk.combatBuffs.additionalAbility.effects.push({
+        id: "bad_kind_atk",
+        type: "fixed",
+        stat: "atkFlat",
+        mode: "flat",
+        value: 100,
+        target: { kind: "default" },
+        requirement: { eventDamageKind: "direct" },
+    })
+    assertInvalid("agents", invalidEventKindAtk, "伤害类型条件仅适用于局内事件增幅", catalog)
+}
+
 console.log("maintenance validation tests passed")
