@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NInput, NInputNumber, NSelect } from "naive-ui"
 import { Plus, Trash2 } from "lucide-vue-next"
-import { buffCandidates, effectSummary, option } from "./maintenance-options"
+import { SKILL_TAG_OPTIONS, buffCandidates, effectSummary, option } from "./maintenance-options"
 import { internalId, textOf } from "./maintenance-model"
 
 const props = defineProps<{ model: any, catalog: any, disabled?: boolean }>()
@@ -10,9 +10,10 @@ const emit = defineEmits<{ change: [] }>()
 const OPERATION_OPTIONS = [
   option("multiplyResolvedValue", "乘算已解析效果"),
   option("addValue", "加算基础数值"),
+  option("addSkillTag", "附加招式标签"),
 ]
 
-const operationMemory = new WeakMap<object, { factor?: number, value?: number }>()
+const operationMemory = new WeakMap<object, { factor?: number, value?: number, skillTag?: string }>()
 
 function modifiers() {
   return Array.isArray(props.model.buffModifiers) ? props.model.buffModifiers as any[] : []
@@ -22,18 +23,22 @@ function isSkillTargetId(id: unknown): boolean {
   return String(id ?? "").trim().startsWith("skill:")
 }
 
-function modifierOperation(modifier: any): "multiplyResolvedValue" | "addValue" {
-  return modifier?.operation === "addValue" ? "addValue" : "multiplyResolvedValue"
+function modifierOperation(modifier: any): "multiplyResolvedValue" | "addValue" | "addSkillTag" {
+  if (modifier?.operation === "addValue") return "addValue"
+  if (modifier?.operation === "addSkillTag") return "addSkillTag"
+  return "multiplyResolvedValue"
 }
 
 function hasUnsupportedSkillTarget(modifier: any): boolean {
-  return modifierOperation(modifier) === "addValue"
-    && Array.isArray(modifier?.targetBuffIds)
-    && modifier.targetBuffIds.some((id: unknown) => isSkillTargetId(id))
+  const op = modifierOperation(modifier)
+  if (!Array.isArray(modifier?.targetBuffIds) || !modifier.targetBuffIds.length) return false
+  if (op === "addValue") return modifier.targetBuffIds.some((id: unknown) => isSkillTargetId(id))
+  if (op === "addSkillTag") return modifier.targetBuffIds.some((id: unknown) => !isSkillTargetId(id))
+  return false
 }
 
 function setOperation(modifier: any, value: string) {
-  const op = value === "addValue" ? "addValue" : "multiplyResolvedValue"
+  const op = value === "addValue" ? "addValue" : value === "addSkillTag" ? "addSkillTag" : "multiplyResolvedValue"
   const prevOp = modifierOperation(modifier)
   if (op === prevOp) return
 
@@ -44,18 +49,27 @@ function setOperation(modifier: any, value: string) {
   if (prevOp === "addValue" && Number.isFinite(Number(modifier.value)) && Number(modifier.value) !== 0) {
     remembered.value = Number(modifier.value)
   }
+  if (prevOp === "addSkillTag" && typeof modifier.skillTag === "string" && modifier.skillTag.trim()) {
+    remembered.skillTag = modifier.skillTag.trim()
+  }
   operationMemory.set(modifier, remembered)
 
   modifier.operation = op
   if (op === "addValue") {
     delete modifier.factor
+    delete modifier.skillTag
     if (Number.isFinite(Number(remembered.value)) && Number(remembered.value) !== 0) {
       modifier.value = Number(remembered.value)
     } else if (!Number.isFinite(Number(modifier.value)) || Number(modifier.value) === 0) {
       modifier.value = 15
     }
+  } else if (op === "addSkillTag") {
+    delete modifier.factor
+    delete modifier.value
+    modifier.skillTag = remembered.skillTag || String(modifier.skillTag ?? "").trim() || "followUp"
   } else {
     delete modifier.value
+    delete modifier.skillTag
     if (Number.isFinite(Number(remembered.factor)) && Number(remembered.factor) > 0) {
       modifier.factor = Number(remembered.factor)
     } else if (!Number.isFinite(Number(modifier.factor)) || Number(modifier.factor) <= 0) {
@@ -67,9 +81,11 @@ function setOperation(modifier: any, value: string) {
 
 function targetBuffOptions(modifier: any) {
   const allCandidates = buffCandidates(props.catalog)
-  const isAdd = modifierOperation(modifier) === "addValue"
+  const op = modifierOperation(modifier)
+  const isAdd = op === "addValue"
+  const isAddTag = op === "addSkillTag"
   const options = allCandidates
-    .filter(item => !isAdd || !isSkillTargetId(item.value))
+    .filter(item => (!isAdd || !isSkillTargetId(item.value)) && (!isAddTag || isSkillTargetId(item.value)))
     .map(item => option(item.value, item.label))
   const selected = modifier.targetBuffIds?.[0]
   if (selected && !options.some(item => item.value === selected)) {
@@ -120,9 +136,10 @@ function selectBuff(modifier: any, value: string) {
         <label class="maintenance-field"><span>目标 Buff</span><NSelect filterable clearable :consistent-menu-width="false" :value="modifier.targetBuffIds?.[0] ?? ''" :options="targetBuffOptions(modifier)" :disabled="disabled" @update:value="selectBuff(modifier, String($event ?? ''))" /></label>
         <label class="maintenance-field"><span>目标效果</span><NSelect filterable clearable :consistent-menu-width="false" :value="modifier.targetEffectIds?.[0] ?? ''" :options="targetEffectOptions(modifier)" :disabled="disabled || !modifier.targetBuffIds?.length || hasUnsupportedSkillTarget(modifier)" @update:value="modifier.targetEffectIds = $event ? [String($event)] : []; emit('change')" /></label>
         <label v-if="modifierOperation(modifier) === 'addValue'" class="maintenance-field modifier-factor"><span>追加数值</span><NInputNumber v-model:value="modifier.value" :disabled="disabled" :step="0.5" @update:value="emit('change')" /></label>
+        <label v-else-if="modifierOperation(modifier) === 'addSkillTag'" class="maintenance-field modifier-factor"><span>招式标签</span><NSelect :consistent-menu-width="false" :value="modifier.skillTag ?? 'followUp'" :options="SKILL_TAG_OPTIONS" :disabled="disabled" @update:value="modifier.skillTag = String($event ?? 'followUp'); emit('change')" /></label>
         <label v-else class="maintenance-field modifier-factor"><span>倍率</span><NInputNumber v-model:value="modifier.factor" :disabled="disabled" :min="0" :step="0.01" @update:value="emit('change')" /></label>
       </div>
-      <p v-if="hasUnsupportedSkillTarget(modifier)" class="modifier-invalid-hint" role="alert">加算基础数值仅支持修饰 Buff 效果，请改选目标 Buff 或切回“乘算已解析效果”。</p>
+      <p v-if="hasUnsupportedSkillTarget(modifier)" class="modifier-invalid-hint" role="alert">{{ modifierOperation(modifier) === 'addSkillTag' ? '附加招式标签仅支持修饰技能倍率行目标。' : '加算基础数值仅支持修饰 Buff 效果，请改选目标 Buff 或切回“乘算已解析效果”。' }}</p>
     </article>
     <NButton size="small" :disabled="disabled" @click="addModifier"><template #icon><Plus :size="15" /></template>添加修饰</NButton>
   </div>

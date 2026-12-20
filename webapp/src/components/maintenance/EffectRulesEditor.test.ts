@@ -105,4 +105,68 @@ describe("EffectRulesEditor", () => {
     expect(model.effects[0].formula.parameterSources).toBeUndefined()
     wrapper.unmount()
   })
+
+  it("allows editing inCombatStat critDmg->critDmg(skill) output and hides event requirements on atkFlat", async () => {
+    const model = reactive<any>({
+      scope: "inCombat",
+      effects: [
+        {
+          id: "s0anby_core_followup_crit_dmg",
+          type: "formula",
+          scope: "inCombat",
+          stat: "critDmg",
+          mode: "flat",
+          target: {
+            kind: "skill",
+            skillTargets: [{ kind: "skillTag", skillTag: "followUp" }],
+          },
+          source: {
+            kind: "inCombatStat",
+            stat: "critDmg",
+            variable: "x",
+            unit: "storedPercent",
+            label: { zhCN: "局内暴击伤害" },
+          },
+          formula: {
+            expression: "max(x, 0) * 0.35",
+            valueUnit: "storedPercent",
+            parameters: {},
+          },
+        },
+        {
+          id: "fixed_atk_flat",
+          type: "fixed",
+          scope: "inCombat",
+          stat: "atkFlat",
+          mode: "flat",
+          value: 500,
+          target: { kind: "default" },
+        },
+      ],
+    })
+
+    const wrapper = mount(EffectRulesEditor, {
+      props: {
+        model,
+        catalog: { meta: {}, agents: { agents: [] }, agentSkills: { agentSkills: [] } },
+        allowCoverage: true,
+      },
+    })
+
+    const cards = wrapper.findAll("article.maintenance-rule-card")
+    const firstStatSelect = cards[0].find('[data-field-key="stat"]').getComponent(NSelect)
+    expect(firstStatSelect.props("disabled")).toBe(false)
+    expect(firstStatSelect.props("value")).toBe("critDmg")
+    const allowedStats = (firstStatSelect.props("options") as any[]).map(opt => opt.value)
+    expect(allowedStats).toContain("critDmg")
+    expect(allowedStats).toContain("dmgBonus")
+
+    // Event requirement controls appear on skill-targeted rule 0, NOT on default atkFlat rule 1
+    expect(cards[0].text()).toContain("失衡状态要求")
+    expect(cards[0].text()).toContain("事件域要求")
+    expect(cards[1].text()).not.toContain("失衡状态要求")
+    expect(cards[1].text()).not.toContain("事件域要求")
+
+    wrapper.unmount()
+  })
 })

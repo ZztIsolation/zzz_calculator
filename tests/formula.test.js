@@ -1292,6 +1292,137 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
         approx(fixed.scoreObjectiveScalar(Float64Array.from([48])).finalDamage, full.damage.totalFinalDamage, `P${potentialLevel} scoreObjectiveScalar parity`)
         approx(fixed.scoreCombinedScalar(Float64Array.from([48])).finalDamage, full.damage.totalFinalDamage, `P${potentialLevel} scoreCombinedScalar parity`)
     }
+
+    // Regression (P1 #1): inCombatStat critDmg -> default dmgBonus must evaluate critDmg (not anomalyProficiency)
+    // across normal, dense, scoreObjectiveScalar, scoreCombinedScalar, and strict optimizer Top-10 pruning.
+    const defaultDmgAgent = structuredClone(baseAgent)
+    defaultDmgAgent.id = "synthetic_critdmg_to_default_dmg"
+    defaultDmgAgent.combatBuffs.corePassive.effects = [
+        {
+            id: "syn_cd_to_default_dmg",
+            type: "formula",
+            scope: "inCombat",
+            stat: "dmgBonus",
+            mode: "flat",
+            target: { kind: "default" },
+            source: { kind: "inCombatStat", stat: "critDmg", variable: "x", unit: "storedPercent", label: { zhCN: "局内暴伤" } },
+            formula: {
+                expression: "max(x - 180, 0) * 2",
+                valueUnit: "storedPercent",
+                parameters: {},
+            },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        },
+    ]
+    const defaultDmgSkills = structuredClone(baseSkills)
+    defaultDmgSkills.id = defaultDmgAgent.id
+    defaultDmgSkills.agentId = defaultDmgAgent.id
+    const defaultDmgCatalog = {
+        ...synCatalog,
+        agents: [...synCatalog.agents, defaultDmgAgent],
+        agentsMap: new Map([...synCatalog.agentsMap, [defaultDmgAgent.id, defaultDmgAgent]]),
+        agentSkills: [...synCatalog.agentSkills, defaultDmgSkills],
+        agentSkillsMap: new Map([...synCatalog.agentSkillsMap, [defaultDmgSkills.id, defaultDmgSkills]]),
+    }
+    const defaultDmgInput = {
+        agentId: defaultDmgAgent.id,
+        coreSkillLevel: "F",
+        potentialLevel: 6,
+        wEngineId: "zzz_wiki_1197",
+        wEngineModificationLevel: 1,
+        driveDiscs: synDrives,
+        combatBuffs: { activeBuffIds: [`agent:${defaultDmgAgent.id}.corePassive`, "wEngine:zzz_wiki_1197.self"] },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "ev-fu",
+            events: [
+                { id: "ev-fu", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: defaultDmgAgent.id, categoryId: "basic", moveId: "basic_flame_blade", rowId: "damage", level: 12 } },
+            ],
+            target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0, fire: 0 } },
+        },
+    }
+    const defaultDmgFull = calculateInCombatPanel(defaultDmgCatalog, defaultDmgInput)
+    const defaultDmgPrep = createInCombatPanelCalculator(defaultDmgCatalog, defaultDmgInput)
+    const defaultDmgDense = defaultDmgPrep.compileDensePanelScoreTarget({
+        statIds: ["critDmg"],
+        setIds: ["shadow_harmony"],
+        setIndexById: new Map([["shadow_harmony", 0]]),
+    })
+    const defaultDmgFixed = defaultDmgDense.compileForSetCounts(Int16Array.from([1]))
+    approx(defaultDmgFixed.scoreObjectiveScalar(Float64Array.from([48])).finalDamage, defaultDmgFull.damage.totalFinalDamage, "critDmg->default dmgBonus scoreObjectiveScalar parity")
+    approx(defaultDmgFixed.scoreCombinedScalar(Float64Array.from([48])).finalDamage, defaultDmgFull.damage.totalFinalDamage, "critDmg->default dmgBonus scoreCombinedScalar parity")
+    // Super-bound with +100% critDmg suffix MUST strictly exceed +48% leaf
+    const suffixUpper = defaultDmgFixed.scoreObjectiveScalar(Float64Array.from([48]), Float64Array.from([100])).finalDamage
+    const leafAt148 = defaultDmgFixed.scoreObjectiveScalar(Float64Array.from([148])).finalDamage
+    assert.ok(suffixUpper + 1e-6 >= leafAt148, `critDmg->default dmgBonus super-bound ${suffixUpper} must bound leaf ${leafAt148}`)
+
+    // Also verify pure-anomaly combined kernel sets needsCrit when dynamic formula reads critDmg
+    const anomalyCritDmgInput = {
+        ...defaultDmgInput,
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "ev-shock",
+            events: [
+                { id: "ev-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", anomalyVariant: "normal", procCount: 4, count: 1, stunned: true, critMode: "expected" },
+            ],
+            target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0 } },
+        },
+    }
+    const anomalyFull = calculateInCombatPanel(defaultDmgCatalog, anomalyCritDmgInput)
+    const anomalyPrep = createInCombatPanelCalculator(defaultDmgCatalog, anomalyCritDmgInput)
+    const anomalyDense = anomalyPrep.compileDensePanelScoreTarget({
+        statIds: ["critDmg"],
+        setIds: ["shadow_harmony"],
+        setIndexById: new Map([["shadow_harmony", 0]]),
+    })
+    const anomalyFixed = anomalyDense.compileForSetCounts(Int16Array.from([1]))
+    approx(anomalyFixed.scoreCombinedScalar(Float64Array.from([48])).finalDamage, anomalyFull.damage.totalFinalDamage, "pure-anomaly critDmg->default dmgBonus combined kernel needsCrit parity")
+
+    // Regression (P2 #5): default dmgBonus dynamic formula with requirement.eventStunned=true
+    // must act as an event modifier (stunned event gets bonus, non-stunned event does NOT) across all kernels.
+    const stunnedDmgAgent = structuredClone(defaultDmgAgent)
+    stunnedDmgAgent.id = "synthetic_stunned_default_dmg"
+    stunnedDmgAgent.combatBuffs.corePassive.effects[0].requirement = { eventStunned: true }
+    const stunnedSkills = structuredClone(baseSkills)
+    stunnedSkills.id = stunnedDmgAgent.id
+    stunnedSkills.agentId = stunnedDmgAgent.id
+    const stunnedCatalog = {
+        ...defaultDmgCatalog,
+        agents: [...defaultDmgCatalog.agents, stunnedDmgAgent],
+        agentsMap: new Map([...defaultDmgCatalog.agentsMap, [stunnedDmgAgent.id, stunnedDmgAgent]]),
+        agentSkills: [...defaultDmgCatalog.agentSkills, stunnedSkills],
+        agentSkillsMap: new Map([...defaultDmgCatalog.agentSkillsMap, [stunnedSkills.id, stunnedSkills]]),
+    }
+    const stunnedInput = {
+        ...defaultDmgInput,
+        agentId: stunnedDmgAgent.id,
+        combatBuffs: { activeBuffIds: [`agent:${stunnedDmgAgent.id}.corePassive`, "wEngine:zzz_wiki_1197.self"] },
+        damage: {
+            agentLevel: 60,
+            selectedEventId: "ev-stun",
+            events: [
+                { id: "ev-stun", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: stunnedDmgAgent.id, categoryId: "basic", moveId: "basic_flame_blade", rowId: "damage", level: 12 } },
+                { id: "ev-nonstun", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: false, critMode: "expected", skillRef: { agentSkillId: stunnedDmgAgent.id, categoryId: "basic", moveId: "basic_flame_blade", rowId: "damage", level: 12 } },
+            ],
+            target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0, fire: 0 } },
+        },
+    }
+    const stunnedFull = calculateInCombatPanel(stunnedCatalog, stunnedInput)
+    const evStun = stunnedFull.damage.events.find(e => e.id === "ev-stun")
+    const evNonStun = stunnedFull.damage.events.find(e => e.id === "ev-nonstun")
+    approx(evStun.multipliers.directDamageBonus, 0.52, "eventStunned=true dynamic dmgBonus must apply +52% to stunned event")
+    approx(evNonStun.multipliers.directDamageBonus, 0, "eventStunned=true dynamic dmgBonus must not apply to non-stunned event")
+    approx(stunnedFull.inCombat.panel.dmgBonus, 0, "eventStunned=true dynamic dmgBonus must not leak into global panel dmgBonus")
+    const stunnedPrep = createInCombatPanelCalculator(stunnedCatalog, stunnedInput)
+    const stunnedDense = stunnedPrep.compileDensePanelScoreTarget({
+        statIds: ["critDmg"],
+        setIds: ["shadow_harmony"],
+        setIndexById: new Map([["shadow_harmony", 0]]),
+    })
+    const stunnedFixed = stunnedDense.compileForSetCounts(Int16Array.from([1]))
+    approx(stunnedDense.scoreDense(Float64Array.from([48]), Int16Array.from([1])).finalDamage, stunnedFull.damage.totalFinalDamage, "eventStunned dynamic dmgBonus dense parity")
+    approx(stunnedFixed.scoreObjectiveScalar(Float64Array.from([48])).finalDamage, stunnedFull.damage.totalFinalDamage, "eventStunned dynamic dmgBonus scoreObjectiveScalar parity")
+    approx(stunnedFixed.scoreCombinedScalar(Float64Array.from([48])).finalDamage, stunnedFull.damage.totalFinalDamage, "eventStunned dynamic dmgBonus scoreCombinedScalar parity")
 }
 
 console.log("formula tests passed")

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { createServer as createNetServer } from "node:net"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { serializeDataFile } from "../backend/data-file-serializer.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const sourceDataDir = path.join(rootDir, "data")
@@ -916,6 +917,27 @@ try {
     assert.equal((await catalog()).combatBuffs.teammates.some(item => item.id === generatedTeammate.teammateId), false)
 
     assert.equal((await readdir(tempDataDir)).some(fileName => fileName.endsWith(".tmp")), false)
+
+    // Compact serializer edge-case regression: escaped quotes, backslashes, long strings, nested objects, and < 1 MiB check.
+    const edgePayload = {
+        agents: [
+            {
+                id: "edge_serializer_agent",
+                name: { zhCN: '含"引号"与\\反斜杠\\的测试名', en: "Edge \"Quote\" \\Slash\\" },
+                longText: "甲乙丙丁".repeat(400),
+                leafObj: { a: 1, b: -2.5, c: true, d: false, e: null, f: 'x\\"y' },
+                nested: {
+                    innerLeaf: { level: "F", ratio: 0.35 },
+                    list: [{ id: "one", count: 2 }, { id: "two", count: 3 }],
+                },
+            },
+        ],
+    }
+    const serializedEdge = serializeDataFile("agents.json", edgePayload)
+    assert.deepEqual(JSON.parse(serializedEdge), edgePayload)
+    assert.ok(serializedEdge.includes('{ "level": "F", "ratio": 0.35 }'), "primitive leaf objects should compact to one line")
+    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agents.json"), "utf8")) < 1024 * 1024, "data/agents.json must remain < 1 MiB")
+    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agent_skills.json"), "utf8")) < 1024 * 1024, "data/agent_skills.json must remain < 1 MiB")
 
     console.log("maintenance API integration: ok (8 resources, generated ids, teammate group delete, same-origin guard, atomic concurrent writes)")
 } finally {
