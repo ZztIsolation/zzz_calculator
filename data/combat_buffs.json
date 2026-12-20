@@ -6513,6 +6513,98 @@
         "acquiredAt": "2026-12-17",
         "modelingAssumptions": "影画1[战栗]对敌方施加10%火抗降低，队伍中其他火属性攻击角色亦可受益；影画1后半段10%贯穿增伤仅限般岳自身指定招式，不进入队友条目。"
       }
+    },
+    {
+      "id": "soldier_0_anby",
+      "name": {
+        "zhCN": "零号·安比"
+      },
+      "attribute": "electric",
+      "specialty": "attack",
+      "buffs": [
+        {
+          "id": "soldier_0_anby.core_followup_crit_dmg",
+          "source": {
+            "zhCN": "核心被动（F级·潜能1）"
+          },
+          "description": {
+            "zhCN": "敌方被施加[银星]标记后，全队对其发动[追加攻击]的暴击伤害额外提升零号·安比局内暴击伤害的35%（未激发潜能1为30%）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "s0anby_team_followup_crit_dmg",
+              "type": "formula",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "stat": "critDmg",
+              "mode": "flat",
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "零号·安比局内暴击伤害（%）"
+                },
+                "defaultValue": 200,
+                "min": 50,
+                "max": 400
+              },
+              "formula": {
+                "expression": "max(x, 0) * 0.35",
+                "valueUnit": "storedPercent"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "soldier_0_anby.additional_followup_dmg",
+          "source": {
+            "zhCN": "额外能力：电极化（潜能6）"
+          },
+          "description": {
+            "zhCN": "零号·安比当前站场时，全队[追加攻击]对[银星]敌人造成的伤害提升50%（潜能0-1为25%，潜能2-5为34%/38%/42%/46%；后台队友触发追击生效）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "s0anby_team_additional_followup_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 50,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ]
     }
   ],
   "fieldBuffs": [

@@ -5911,7 +5911,8 @@
         "level60Stats": "source-checked",
         "effectText": "source-checked",
         "effectBuff": "source-checked"
-      }
+      },
+      "relatedAgentId": "soldier_0_anby"
     },
     {
       "id": "zzz_wiki_1305",
