@@ -38,6 +38,7 @@ assert.deepEqual(validateMaintenanceItem("agents", applySystemManagedMaintenance
 assert.deepEqual(validateMaintenanceItem("agent-skills", applySystemManagedMaintenanceFields(structuredClone(skills)), catalog), { ok: true, errors: [] })
 assert.equal(agent.cinemaDescriptions?.length, 6, "6 cinemaDescriptions required")
 assert.deepEqual(Object.keys(agent.preferredDriveDiscs?.mainStatLimits ?? {}).sort(), ["4", "5", "6"])
+assert.equal(agent.preferredDriveDiscs?.defaultTwoPieceSetIds, undefined, "grace_howard should not preset extra 2pc drive disc restrictions")
 assert.equal(catalog.teammateCombatBuffGroups.find(t => t.id === "grace_howard")?.images?.icon, "/assets/agents/grace_howard.png")
 assert.equal(agent.coreSkill.corePassiveScaling.levels.find(l => l.level === 2)?.electricAnomalyBuildupPct, 86.6)
 assert.equal(agent.coreSkill.corePassiveScaling.levels.find(l => l.level === 5)?.electricAnomalyBuildupPct, 119.1)
