@@ -18697,6 +18697,417 @@
     "https://static.nanoka.cc/zzz/3.4/zh/character/1381.json"
    ],
    "verification": { "officialEntryPageId": "1190", "officialEntryVersion": "1793886257", "acquiredAt": "2026-12-20", "level60Stats": "官方百科1190与Nanoka 3.4（1381）双源一致：60级无核心白值7673/854/612、核心A/C/E暴击+4.8%（满核心19.4%）、B/D/F基础攻击+25（满核心929）。", "combatMechanics": "核心被动7档+潜能P1-P6双源一致：对银星增伤12.5%..25%，局内暴伤转追击暴伤15%..30%（P1起+5%→35%），额外能力+10%暴击与全队追击增伤25%（P2-P6→34..50%），C2+12%暴击，C4无视12%电抗，C6 1000%电磁涡流。", "unsupportedMechanics": "银星实时充能条、队友追击每5秒充能、P1击败残余目标自动雷殛、C2电鸣动态替代计数与15秒电荷超载打断窗口均以默认周期次数体现，不做动态时间线模拟；连携技/终结技按3.4潜能1+口径标followUp。" }
+  },
+  {
+   "id": "grace_howard",
+   "name": { "zhCN": "格莉丝" },
+   "rarity": "S",
+   "attribute": "electric",
+   "damageElement": "electric",
+   "specialty": "anomaly",
+   "attackTypes": [
+    "pierce"
+   ],
+   "faction": "白祇重工",
+   "hidden": false,
+   "images": { "portrait": "/assets/agents/grace_howard.png", "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/21/160824341/e16ac4c5e1f06ba44b1fd48539916be3_3243900714756554770.png" },
+   "level60": { "hpBase": 7482, "atkBase": 750, "defBase": 600, "critRate": 5, "critDmg": 50, "impact": 83, "anomalyMastery": 115, "anomalyProficiency": 116, "penRatio": 0, "energyRegen": 120 },
+   "coreSkill": {
+    "defaultLevel": "F",
+    "maxLevel": "F",
+    "levels": [
+     {
+      "level": "A",
+      "label": "强化A",
+      "stats": [
+       { "stat": "anomalyMasteryFlat", "value": 12, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "B",
+      "label": "强化B",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "C",
+      "label": "强化C",
+      "stats": [
+       { "stat": "anomalyMasteryFlat", "value": 12, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "D",
+      "label": "强化D",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "E",
+      "label": "强化E",
+      "stats": [
+       { "stat": "anomalyMasteryFlat", "value": 12, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "F",
+      "label": "强化F",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     }
+    ],
+    "corePassiveScaling": {
+     "name": { "zhCN": "核心被动：预驱动撞针" },
+     "defaultLevelAtCoreSkill": "F",
+     "levels": [
+      { "level": 0, "electricAnomalyBuildupPct": 65 },
+      { "level": 1, "electricAnomalyBuildupPct": 75.8 },
+      { "level": 2, "electricAnomalyBuildupPct": 86.7 },
+      { "level": 3, "electricAnomalyBuildupPct": 97.5 },
+      { "level": 4, "electricAnomalyBuildupPct": 108.3 },
+      { "level": 5, "electricAnomalyBuildupPct": 119.2 },
+      { "level": 6, "electricAnomalyBuildupPct": 130 }
+     ]
+    }
+   },
+   "potentialVision": {
+    "name": { "zhCN": "钢械交响曲" },
+    "defaultLevel": 6,
+    "maxLevel": 6,
+    "mechanicUnlockLevel": 1,
+    "scaling": {
+     "name": { "zhCN": "潜能觉醒：超频工程引擎" },
+     "levels": [
+      { "level": 0, "potentialElectricDmgPct": 0 },
+      { "level": 1, "potentialElectricDmgPct": 0 },
+      { "level": 2, "potentialElectricDmgPct": 10 },
+      { "level": 3, "potentialElectricDmgPct": 15 },
+      { "level": 4, "potentialElectricDmgPct": 20 },
+      { "level": 5, "potentialElectricDmgPct": 25 },
+      { "level": 6, "potentialElectricDmgPct": 30 }
+     ]
+    },
+    "mechanics": { "levelOneUnlocksPotentialEnhancedMoves": true, "additionalAbilityAddsOtherAnomalyCondition": true, "pulseMaxStacks": 25, "pulseGrenadeAbloomFixedMultiplierPct": 357 },
+    "sources": [
+     "https://baike.mihoyo.com/zzz/wiki/content/150/detail",
+     "https://static.nanoka.cc/zzz/3.4/zh/character/1181.json"
+    ]
+   },
+   "combatBuffs": {
+    "corePassive": {
+     "scope": "inCombat",
+     "name": { "zhCN": "核心被动：预驱动撞针" },
+     "description": { "zhCN": "满8层[电能]发动特殊技/强化特殊技时电属性异常积蓄值提升65%..130%（纯积蓄效率仅作说明）；潜能2-6消耗[电能]获[电能强化]，电属性伤害提升10%/15%/20%/25%/30%（25秒）。" },
+     "effects": [
+      {
+       "id": "grace_potential_electric_dmg",
+       "type": "fixed",
+       "stat": "electricDmg",
+       "mode": "flat",
+       "value": 0,
+       "valueSource": { "kind": "potentialVisionScaling", "field": "potentialElectricDmgPct" },
+       "requirement": { "minPotentialLevel": 2 },
+       "target": { "kind": "default" },
+       "durationSeconds": 25,
+       "condition": "潜能2-6：消耗[电能]获得[电能强化]状态",
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "additionalAbility": {
+     "scope": "inCombat",
+     "name": { "zhCN": "额外能力：技术支持班组" },
+     "description": { "zhCN": "队伍中存在同属性、同阵营或其他[异常]角色（潜能1扩展）时触发：强化特殊技命中敌人后，目标下次被施加[感电]时受到的[感电]伤害提升18%，最多叠加2层（+36%），[感电]结束时重置。" },
+     "effects": [
+      {
+       "id": "grace_additional_shock_dmg",
+       "type": "stacked",
+       "stat": "anomalyDamageBonus",
+       "mode": "flat",
+       "valuePerStack": 18,
+       "maxStacks": 2,
+       "defaultStacks": 2,
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "attribute",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "condition": "强化特殊技命中敌人叠加（最多2层）",
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "cinemaBuffs": [
+     {
+      "id": "2",
+      "cinemaLevel": 2,
+      "cinemaName": { "zhCN": "电致击穿" },
+      "name": { "zhCN": "影画二：电致击穿" },
+      "source": { "zhCN": "影画二：电致击穿" },
+      "scope": "inCombat",
+      "description": { "zhCN": "手雷命中敌人时，目标的电属性伤害抗性降低8.5%、电属性异常积蓄抗性降低8.5%，持续8秒。" },
+      "effects": [
+       {
+        "id": "grace_c2_enemy_electric_res_reduction",
+        "type": "fixed",
+        "stat": "enemyElectricResReduction",
+        "mode": "flat",
+        "value": 8.5,
+        "target": { "kind": "default" },
+        "durationSeconds": 8,
+        "condition": "手雷命中目标",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "6",
+      "cinemaLevel": 6,
+      "cinemaName": { "zhCN": "起爆扳机" },
+      "name": { "zhCN": "影画六：起爆扳机" },
+      "source": { "zhCN": "影画六：起爆扳机" },
+      "scope": "inCombat",
+      "description": { "zhCN": "消耗所有[电能]发动[特殊技]或[强化特殊技]时，额外投掷一颗手雷并使每颗手雷造成的伤害提升至原本的200%。" },
+      "effects": [
+       {
+        "id": "grace_c6_grenade_mult_double",
+        "type": "fixed",
+        "stat": "skillMultiplierScaleBonus",
+        "mode": "flat",
+        "value": 100,
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "grace_howard", "categoryId": "special", "skillType": "special", "moveId": "special_obstruction_removal" },
+          { "kind": "specific", "agentSkillId": "grace_howard", "categoryId": "special", "skillType": "special", "moveId": "ex_super_obstruction_removal" }
+         ]
+        },
+        "condition": "满[电能]发动特殊技/强化特殊技",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     }
+    ],
+    "skillBuffs": []
+   },
+   "anomalyReleaseProfiles": [
+    {
+     "id": "pulse_grenade_release",
+     "name": { "zhCN": "脉冲手雷异放" },
+     "default": true,
+     "minimumCinemaLevel": 0,
+     "supportedElements": [
+      "ether",
+      "electric",
+      "fire",
+      "physical",
+      "ice",
+      "wind"
+     ],
+     "resultMode": "fixedAnomalyMultiplier",
+     "expression": {
+      "kind": "constant",
+      "value": 357,
+      "unit": "percent",
+      "whiteBoxRole": "conversionSource",
+      "label": { "zhCN": "脉冲手雷固定异放倍率" }
+     }
+    }
+   ],
+   "preferredDriveDiscs": {
+    "defaultSetIds": [
+     "freedom_blues",
+     "chaos_jazz"
+    ],
+    "defaultTwoPieceSetIds": [
+     "thunder_metal",
+     "puffer_electro",
+     "phaethons_melody"
+    ]
+   },
+   "importantSubStats": [
+    "anomalyProficiency",
+    "atkPct",
+    "atkFlat",
+    "penFlat"
+   ],
+   "importantPanelStats": [
+    "atk",
+    "anomalyProficiency",
+    "anomalyMastery",
+    "dmgBonus",
+    "penRatio"
+   ],
+   "skillGroups": [],
+   "defaultCalculationConfig": {
+    "name": { "zhCN": "感电紊乱与脉冲异放单周期" },
+    "selectedEventId": "grace_shock_non_stun",
+    "events": [
+     {
+      "id": "grace_ex_non_stun",
+      "label": "超规工程清障（非失衡）",
+      "kind": "direct",
+      "damageElement": "electric",
+      "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_super_obstruction_removal", "rowId": "damage" },
+      "count": 2,
+      "stunned": false,
+      "critMode": "expected"
+     },
+     {
+      "id": "grace_vortex_non_stun",
+      "label": "涡流集束手雷（非失衡）",
+      "kind": "direct",
+      "damageElement": "electric",
+      "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_vortex_cluster_grenade", "rowId": "damage" },
+      "count": 2,
+      "stunned": false,
+      "critMode": "expected"
+     },
+     {
+      "id": "grace_ult_stun",
+      "label": "工程爆破请勿接近（失衡）",
+      "kind": "direct",
+      "damageElement": "electric",
+      "skillRef": { "agentSkillId": "grace_howard", "categoryId": "chain", "moveId": "ultimate_demolition_warning", "rowId": "damage" },
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected"
+     },
+     { "id": "grace_shock_non_stun", "label": "感电（非失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 2, "stunned": false, "critMode": "expected" },
+     { "id": "grace_shock_disorder_non_stun", "label": "感电紊乱（非失衡）", "kind": "anomaly", "settlementType": "disorder", "anomalyEffect": "shock", "disorderType": "normal", "elapsedSeconds": 4, "count": 1, "stunned": false, "critMode": "expected" },
+     { "id": "grace_shock_stun", "label": "感电（失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 1, "stunned": true, "critMode": "expected" },
+     {
+      "id": "grace_pulse_release_non_stun",
+      "label": "脉冲手雷异放（非失衡）",
+      "kind": "anomaly",
+      "settlementType": "release",
+      "anomalyEffect": "shock",
+      "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
+      "anomalySource": {
+       "actorRef": { "agentId": "grace_howard" }
+      },
+      "count": 2,
+      "stunned": false,
+      "critMode": "expected"
+     },
+     {
+      "id": "grace_pulse_release_stun",
+      "label": "脉冲手雷异放（失衡）",
+      "kind": "anomaly",
+      "settlementType": "release",
+      "anomalyEffect": "shock",
+      "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
+      "anomalySource": {
+       "actorRef": { "agentId": "grace_howard" }
+      },
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected"
+     }
+    ],
+    "variants": [
+     {
+      "cinemaLevel": 6,
+      "name": { "zhCN": "六影三雷感电与脉冲异放单周期" },
+      "selectedEventId": "grace_shock_non_stun",
+      "events": [
+       {
+        "id": "grace_ex_non_stun",
+        "label": "超规工程清障·三颗手雷（6影）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_super_obstruction_removal", "rowId": "single_grenade_damage" },
+        "count": 6,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "grace_vortex_non_stun",
+        "label": "涡流集束手雷（非失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "special", "moveId": "ex_vortex_cluster_grenade", "rowId": "damage" },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "grace_ult_stun",
+        "label": "工程爆破请勿接近（失衡）",
+        "kind": "direct",
+        "damageElement": "electric",
+        "skillRef": { "agentSkillId": "grace_howard", "categoryId": "chain", "moveId": "ultimate_demolition_warning", "rowId": "damage" },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       },
+       { "id": "grace_shock_non_stun", "label": "感电（非失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 2, "stunned": false, "critMode": "expected" },
+       { "id": "grace_shock_disorder_non_stun", "label": "感电紊乱（非失衡）", "kind": "anomaly", "settlementType": "disorder", "anomalyEffect": "shock", "disorderType": "normal", "elapsedSeconds": 4, "count": 1, "stunned": false, "critMode": "expected" },
+       { "id": "grace_shock_stun", "label": "感电（失衡·4秒）", "kind": "anomaly", "settlementType": "attribute", "anomalyEffect": "shock", "anomalyVariant": "normal", "procCount": 4, "count": 1, "stunned": true, "critMode": "expected" },
+       {
+        "id": "grace_pulse_release_non_stun",
+        "label": "脉冲手雷异放（非失衡）",
+        "kind": "anomaly",
+        "settlementType": "release",
+        "anomalyEffect": "shock",
+        "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
+        "anomalySource": {
+         "actorRef": { "agentId": "grace_howard" }
+        },
+        "count": 2,
+        "stunned": false,
+        "critMode": "expected"
+       },
+       {
+        "id": "grace_pulse_release_stun",
+        "label": "脉冲手雷异放（失衡）",
+        "kind": "anomaly",
+        "settlementType": "release",
+        "anomalyEffect": "shock",
+        "triggerActorRef": { "agentId": "grace_howard", "profileId": "pulse_grenade_release" },
+        "anomalySource": {
+         "actorRef": { "agentId": "grace_howard" }
+        },
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected"
+       }
+      ]
+     }
+    ]
+   },
+   "sources": [
+    "https://baike.mihoyo.com/zzz/wiki/content/150/detail",
+    "https://static.nanoka.cc/zzz/3.4/zh/character/1181.json"
+   ],
+   "verification": { "officialEntryPageId": "150", "officialEntryVersion": "1797594875", "acquiredAt": "2026-12-20", "level60Stats": "官方百科150与Nanoka 3.4（1181）双源一致：60级无核心白值7482/750/600、核心A/C/E固定掌控+12（满核心151）、B/D/F基础攻击+25（满核心825）。", "combatMechanics": "潜能P1-P6与官方百科1797594875一致：脉冲手雷触发固定357%六属性异放（Nanoka 3.4旧文案560/280/700/50/70/28%已按正式服百科1797594875固定357%裁决）；P2-P6电伤+10..30%；额外能力感电增伤2层+36%；C2降8.5%电抗；C6手雷伤害200%+额外1颗。", "unsupportedMechanics": "核心被动电属性异常积蓄效率65..130%、C1普攻四段全队回能（单招上限2点）、C2电异常积蓄抗性-8.5%、C4普攻/冲刺能量获得效率+20%、25层[脉冲]与8层[电能]动态循环及普攻物理+电混合段拆分均不做动态模拟。" }
   }
  ]
 }

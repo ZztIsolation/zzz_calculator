@@ -1855,7 +1855,8 @@
         "level60Stats": "source-checked",
         "effectText": "source-checked",
         "effectBuff": "source-checked"
-      }
+      },
+      "relatedAgentId": "grace_howard"
     },
     {
       "id": "zzz_wiki_494",

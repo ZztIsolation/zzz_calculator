@@ -6605,6 +6605,81 @@
           "buffModifiers": []
         }
       ]
+    },
+    {
+      "id": "grace_howard",
+      "name": {
+        "zhCN": "格莉丝"
+      },
+      "attribute": "electric",
+      "specialty": "anomaly",
+      "buffs": [
+        {
+          "id": "grace_howard.additional_shock_dmg",
+          "source": {
+            "zhCN": "额外能力：技术支持班组"
+          },
+          "description": {
+            "zhCN": "格莉丝强化特殊技命中敌人时，目标下次被施加[感电]受到的[感电]伤害提升18%，最多叠加2层（+36%）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "grace_team_additional_shock_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "valuePerStack": 18,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "grace_howard.cinema2_electric_res_reduction",
+          "source": {
+            "zhCN": "影画二：电致击穿"
+          },
+          "description": {
+            "zhCN": "格莉丝投掷手雷命中敌人时，使目标的电属性伤害抗性降低8.5%，持续8秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "grace_team_c2_electric_res_reduction",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "enemyElectricResReduction",
+              "mode": "flat",
+              "value": 8.5,
+              "durationSeconds": 8,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ]
     }
   ],
   "fieldBuffs": [
