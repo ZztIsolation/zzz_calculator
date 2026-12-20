@@ -311,8 +311,9 @@ describe("OptimizerConfigModal", () => {
     expect(document.body.querySelector(".optimizer-rule-coverage-control")?.textContent).toContain("覆盖率")
 
     const enabledControls = wrapper.findAllComponents({ name: "Checkbox" })
-      .filter(checkbox => checkbox.text().trim() === "启用")
     expect(enabledControls).toHaveLength(2)
+    expect(enabledControls[0].text()).toMatch(/启用.*独立覆盖率.*通用伤害加成 \+20%/)
+    expect(enabledControls[1].text()).toMatch(/启用.*独立覆盖率.*暴击率 \+10%/)
     expect(enabledControls.every(checkbox => checkbox.props("checked") === true)).toBe(true)
 
     const inputs = document.body.querySelectorAll(".optimizer-rule-coverage-control input")
@@ -336,7 +337,6 @@ describe("OptimizerConfigModal", () => {
     await wrapper.setProps({ show: false, optimizerConfig: saved })
     await openModal(wrapper)
     const reopenedEnabledControls = wrapper.findAllComponents({ name: "Checkbox" })
-      .filter(checkbox => checkbox.text().trim() === "启用")
     expect(reopenedEnabledControls.map(checkbox => checkbox.props("checked"))).toEqual([false, true])
     expect((document.body.querySelector(".optimizer-rule-coverage-control input") as HTMLInputElement).disabled).toBe(true)
   })
