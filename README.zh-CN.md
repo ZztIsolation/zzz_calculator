@@ -4,7 +4,7 @@
 
 ZZZ 计算器是一个基于 Vue 3 和共享核心的绝区零工具，覆盖角色面板、伤害快照、驱动盘优化、本地仓库和扫描器导入。计算与优化在浏览器本地运行；Node 服务负责目录、静态资源、本地维护和受限集成。
 
-语言： [English](README.md)
+在线使用：[zzzcaculator.top](https://zzzcaculator.top) · 语言：[English](README.md)
 
 ## 最近更新
 

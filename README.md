@@ -4,7 +4,7 @@
 
 ZZZ Calculator is a Vue 3 and shared-core tool for Zenless Zone Zero agent panels, damage snapshots, Drive Disc optimization, local inventory and Scanner imports. Calculation and optimization run in the browser; the Node service provides catalogs, static assets, local maintenance and bounded integrations.
 
-Language: [简体中文](README.zh-CN.md)
+Live site: [zzzcaculator.top](https://zzzcaculator.top) · Language: [简体中文](README.zh-CN.md)
 
 ## Recent updates
 
