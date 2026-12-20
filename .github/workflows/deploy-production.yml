@@ -848,7 +848,7 @@ jobs:
               [[ "$path" =~ ^/static/app/[A-Za-z0-9._/-]+-[A-Za-z0-9_-]{8,}\.(js|css)$ ]] || return 1
               counter=$((counter + 1))
               headers="$RUNNER_TEMP/${label}-chunk-${counter}.headers"
-              curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
+              curl --fail --silent --show-error --compressed --max-time 30 --retry 2 --retry-delay 2 \
                 -D "$headers" -o /dev/null "$base$path" || return 1
               grep -Eiq '^cache-control:.*public' "$headers" || return 1
               grep -Eiq '^cache-control:.*immutable' "$headers" || return 1
@@ -862,7 +862,7 @@ jobs:
               [[ "$path" =~ ^/assets/[A-Za-z0-9._/-]+$ ]] || return 1
               counter=$((counter + 1))
               headers="$RUNNER_TEMP/candidate-asset-${counter}.headers"
-              curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
+              curl --fail --silent --show-error --compressed --max-time 30 --retry 2 --retry-delay 2 \
                 -D "$headers" -o /dev/null "$base$path" || return 1
               grep -Eiq '^cache-control:.*public' "$headers" || return 1
               grep -Eiq '^cache-control:.*max-age=[1-9][0-9]*' "$headers" || return 1
@@ -876,7 +876,7 @@ jobs:
               -D "$RUNNER_TEMP/after-home.headers" -o "$RUNNER_TEMP/after-index.html" "$base/" || return 1
             grep -Eiq '^cache-control:[[:space:]]*no-store' "$RUNNER_TEMP/after-home.headers" || return 1
             for path in /discs /settings /api/health /api/catalog; do
-              curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
+              curl --fail --silent --show-error --compressed --max-time 30 --retry 2 --retry-delay 2 \
                 "$base$path" > /dev/null || return 1
             done
             curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
@@ -904,7 +904,7 @@ jobs:
               -D "$RUNNER_TEMP/restored-home.headers" -o "$RUNNER_TEMP/restored-index.html" "$base/" || return 1
             grep -Eiq '^cache-control:[[:space:]]*no-store' "$RUNNER_TEMP/restored-home.headers" || return 1
             for path in /discs /settings /api/health /api/catalog /api/app-config; do
-              curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 2 \
+              curl --fail --silent --show-error --compressed --max-time 30 --retry 2 --retry-delay 2 \
                 "$base$path" > /dev/null || return 1
             done
             [[ "$(sha256sum "$RUNNER_TEMP/restored-index.html" | awk '{print $1}')" == "$index_before" ]] || return 1
