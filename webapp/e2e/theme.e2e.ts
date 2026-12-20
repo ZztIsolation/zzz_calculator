@@ -258,7 +258,7 @@ test("equipped discs, analysis and configuration dialogs stay readable in dark m
   await page.screenshot({ animations: "disabled", path: test.info().outputPath("dark-analysis.png") })
   await page.keyboard.press("Escape")
   await expect(analysis).not.toBeVisible()
-  for (const [name, surface] of [["配置技能循环与目标", "calculation-config"], ["计算配置", "optimizer-config"]]) {
+  for (const [name, surface] of [["配置技能循环与目标", "calculation-config"], ["优化条件", "optimizer-config"]]) {
     await page.getByRole("button", { name, exact: true }).click()
     const dialog = page.locator(`[data-layout-surface="${surface}"]`)
     await expect(dialog).toBeVisible()

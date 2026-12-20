@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import { statLabel, formatNumber, formatPercent } from "@/utils/format"
+import { statLabel } from "@/utils/format"
+import { formatPanelValue, PANEL_ROUNDING_EPSILON } from "@/utils/panelStats"
 
 const props = withDefaults(defineProps<{
   panel: Record<string, number> | null | undefined
@@ -34,20 +35,6 @@ const activeElementDmg = computed(() => {
   const el = String(props.damageElement ?? "").trim()
   return ELEMENT_DMG_META[el] ?? null
 })
-
-const percentStats = new Set([
-  "critRate",
-  "critDmg",
-  "lacerationDmg",
-  "penRatio",
-  "dmgBonus",
-  "physicalDmg",
-  "fireDmg",
-  "iceDmg",
-  "electricDmg",
-  "etherDmg",
-  "windDmg",
-])
 
 const baseKeys = [
   "hp",
@@ -98,65 +85,6 @@ function rawPanelValue(values: Record<string, number>, key: string): number {
     return Number(values.dmgBonus ?? 0) + Number(values[activeElementDmg.value.key] ?? 0)
   }
   return Number(values[key] ?? 0)
-}
-
-const PANEL_ROUNDING_EPSILON = 1e-9
-
-function ceilPanelDisplayInteger(value: number): number {
-  if (!Number.isFinite(value)) return value
-  const rounded = value > 0
-    ? Math.ceil(value - PANEL_ROUNDING_EPSILON)
-    : Math.floor(value + PANEL_ROUNDING_EPSILON)
-  return rounded === 0 ? 0 : rounded
-}
-
-function floorPanelDisplayInteger(value: number): number {
-  if (!Number.isFinite(value)) return value
-  const rounded = value >= 0
-    ? Math.floor(value + PANEL_ROUNDING_EPSILON)
-    : Math.ceil(value - PANEL_ROUNDING_EPSILON)
-  return rounded === 0 ? 0 : rounded
-}
-
-// 局内展示近似整数：对齐实测样本（20148×1.05=21155.4→21155，20650×1.05=21682.5→21682，18139×1.05=19045.95→19046，
-// +144.576→+145，+44.4672→+44）；半值按偶数舍入匹配 21682.5→21682，仅作展示，不推广至结算。
-function roundInCombatDisplayInteger(value: number): number {
-  if (!Number.isFinite(value)) return value
-  const sign = value < 0 ? -1 : 1
-  const abs = Math.abs(value)
-  const floor = Math.floor(abs)
-  const frac = abs - floor
-  if (Math.abs(frac - 0.5) <= PANEL_ROUNDING_EPSILON) {
-    const even = floor % 2 === 0 ? floor : floor + 1
-    return even === 0 ? 0 : sign * even
-  }
-  const rounded = frac > 0.5 ? floor + 1 : floor
-  return rounded === 0 ? 0 : sign * rounded
-}
-
-function formatPanelValue(key: string, value: number, scope: "outOfCombat" | "inCombat"): string {
-  if (scope === "inCombat") {
-    if (key === "hp" || key === "atk" || key === "sheerForce") {
-      return formatNumber(roundInCombatDisplayInteger(value), 0)
-    }
-    if (key === "def" || key === "anomalyMastery") {
-      return formatNumber(floorPanelDisplayInteger(value), 0)
-    }
-  } else {
-    if (key === "hp") {
-      return formatNumber(ceilPanelDisplayInteger(value), 0)
-    }
-    if (key === "atk" || key === "def" || key === "anomalyMastery") {
-      return formatNumber(floorPanelDisplayInteger(value), 0)
-    }
-  }
-  if (key === "energyRegen") {
-    return formatNumber(value, 2)
-  }
-  if (key === "lacerationDmg") {
-    return formatPercent(value)
-  }
-  return percentStats.has(key) ? formatPercent(value) : formatNumber(value, 1)
 }
 
 // 按展示精度比较，避免浮点尾差被当成变化

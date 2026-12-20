@@ -1072,6 +1072,23 @@ assert.deepEqual(resultScores(fangedManualZero), resultScores(fangedManualZeroLe
 assert.deepEqual(resultIds(fangedManualZero), resultIds(fangedManualZeroNoPrune))
 assert.deepEqual(resultScores(fangedManualZero), resultScores(fangedManualZeroNoPrune))
 
+// Subsequent catalog changes must not replace settings already resolved by the browser.
+const changedPreferences = { ...catalog, agentsMap: new Map(catalog.agentsMap) }
+const currentAgent = catalog.agentsMap.get(exampleInput.agentId)
+changedPreferences.agentsMap.set(exampleInput.agentId, {
+    ...currentAgent,
+    preferredDriveDiscs: {
+        ...currentAgent.preferredDriveDiscs,
+        defaultFourPieceBuffRuntimeInputs: fangedManualZeroInput.settings.fourPieceBuffRuntimeInputs,
+    },
+})
+for (const [resolved, expected] of [[true, fangedAuto], [false, fangedManualZero]]) {
+    const result = optimizeDriveDiscs(changedPreferences, fangedStore, optimizerInput({
+        settings: { fourPieceSetId: fangedSet, fourPieceBuffMode: "manual", fourPieceBuffDefaultsResolved: resolved },
+    }))
+    assert.deepEqual(resultScores(result), resultScores(expected))
+}
+
 const branchBladeSet = "scanner-set-48ee0a14625f"
 const branchBladeStore = storeWithFourPieceSet(branchBladeSet)
 const branchBladeCritDmgDisabledInput = optimizerInput({
@@ -1300,6 +1317,53 @@ for (const stat of panelConstraintStats) {
         `${stat} fixture should gain an in-combat-only bonus`,
     )
 }
+// Use values typed in the browser, not a threshold derived from the computed float.
+const decimalStore = {
+    ...store,
+    driveDiscs: [1, 2, 3, 4, 5, 6].map(slot => disc(`decimal-${slot}`, slot <= 4 ? fourSet : twoSet, slot, slotMain[slot], [
+        ...(slot === 4 ? [] : [{ stat: "critRate", value: 9.6, mode: "pct" }]),
+        { stat: "critDmg", value: slot <= 2 ? 9.6 : 4.8, mode: "pct" },
+    ])),
+}
+for (const algorithm of panelConstraintAlgorithms) {
+    for (const [critRate, critDmg, count] of [[99.4, 136.4, 1], [99.5, 136.4, 0], [99.4, 136.5, 0]]) {
+        const input = panelConstraintInput(algorithm, { critRate, critDmg })
+        input.settings.minimumPercentUnit = "percent"
+        const result = optimizeDriveDiscs(catalog, decimalStore, input)
+        assert.equal(result.results.length, count, `${algorithm} decimal limits ${critRate}/${critDmg}`)
+    }
+}
+
+// A browser input of 1 means 1%, while an unmarked Node ratio of 1 still means 100%.
+assert.ok(panelConstraintOutOfCombat.critRate > 0.02 && panelConstraintOutOfCombat.critRate < 1)
+for (const algorithm of panelConstraintAlgorithms) {
+    for (const [critRate, expected] of [[0.5, 1], [1, 1], [2, 1], [100, 0]]) {
+        const input = panelConstraintInput(algorithm, { critRate })
+        input.settings.minimumPercentUnit = "percent"
+        assert.equal(optimizeDriveDiscs(catalog, panelConstraintStore, input).results.length, expected, algorithm + " " + critRate + "%")
+    }
+    assert.equal(optimizeDriveDiscs(catalog, panelConstraintStore, panelConstraintInput(algorithm, { critRate: 1 })).results.length, 0)
+}
+// Panel points use the final panel's unit even when their disc main stat is a percentage.
+// Both the full scorer and the pruned search must reject this single legal set just above its actual value.
+for (const stat of ["hp", "def", "impact", "anomalyMastery", "energyRegen", "penFlat", "penRatio"]) {
+    const value = panelConstraintOutOfCombat[stat]
+    assert.ok(Number.isFinite(value), stat)
+    const threshold = stat === "penRatio" ? value * 100 : value
+    for (const algorithm of panelConstraintAlgorithms) {
+        const passing = panelConstraintInput(algorithm, { [stat]: threshold })
+        passing.settings.minimumPercentUnit = "percent"
+        assert.equal(optimizeDriveDiscs(catalog, panelConstraintStore, passing).results.length, 1, stat + " at threshold")
+        const rejected = panelConstraintInput(algorithm, { [stat]: threshold + 0.1 })
+        rejected.settings.minimumPercentUnit = "percent"
+        assert.equal(optimizeDriveDiscs(catalog, panelConstraintStore, rejected).results.length, 0, stat + " above threshold")
+    }
+}
+for (const stat of ["impact", "anomalyMastery", "energyRegen"]) {
+    const above = panelConstraintOutOfCombat[stat] + 0.1
+    assert.equal(optimizeDriveDiscs(catalog, panelConstraintStore, panelConstraintInput("exact-super-bound", { [stat]: above })).results.length, 0)
+}
+
 const passingPanelMinimums = Object.fromEntries(panelConstraintStats.map(stat => [
     stat,
     displayMinimumValue(stat, panelConstraintOutOfCombat[stat]),

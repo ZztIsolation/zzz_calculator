@@ -443,7 +443,7 @@ test("Dan team score parameters stay synchronized inline in Step 4 and in calcul
 test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use protected field layouts", async ({ page }) => {
   await openApp(page)
   await expect(page.getByTestId("workbench-guide-bar")).toHaveCount(0)
-  await expectProminentConfigButton(page, "open-optimizer-config", "计算配置", "compact")
+  await expectProminentConfigButton(page, "open-optimizer-config", "优化条件", "compact")
   await expectProminentConfigButton(page, "open-buff-picker", "配置队友与装备增益", "compact")
 
   const buffButton = page.getByTestId("open-buff-picker")
@@ -463,6 +463,13 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
       fontWeight: Number(style.fontWeight),
     }
   })
+  const conditionsBox = (await page.getByTestId("open-optimizer-config").boundingBox())!
+  const startBox = (await optimizerStart.boundingBox())!
+  expect(Math.abs(conditionsBox.y - startBox.y)).toBeLessThan(2)
+  expect(Math.abs(conditionsBox.height - startBox.height)).toBeLessThan(2)
+  expect(conditionsBox.x + conditionsBox.width).toBeLessThan(startBox.x)
+  const setGrid = (await page.locator(".opt-set-grid").boundingBox())!
+  expect(conditionsBox.y).toBeGreaterThan(setGrid.y + setGrid.height)
   expect(startAppearance.width).toBeGreaterThanOrEqual(136)
   expect(startAppearance.height).toBeGreaterThanOrEqual(40)
   expect(startAppearance.borderWidth).toBeGreaterThanOrEqual(1)
@@ -490,7 +497,7 @@ test("optimizer, 4-step left cards, boss modal, and scoped buff pickers use prot
   await page.emulateMedia({ reducedMotion: "no-preference" })
 
   await expectNoBorderOverlay(page, optimizerStart, "开始优化")
-  await expectNoBorderOverlay(page, page.getByTestId("open-optimizer-config"), "计算配置")
+  await expectNoBorderOverlay(page, page.getByTestId("open-optimizer-config"), "优化条件")
   await expectNoBorderOverlay(page, buffButton, "配置队友与装备增益")
   await expectNoBorderOverlay(page, calcButton, "配置技能循环与目标")
 

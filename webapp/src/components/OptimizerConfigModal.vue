@@ -1,35 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
-import { NButton, NCheckbox, NInputNumber, NModal, NSelect, NTag } from "naive-ui"
-import LayerSlider from "@/components/LayerSlider.vue"
-import {
-  coverageMaxPercent,
-  coverageMinPercent,
-  coverageStepPercent,
-  coverageToPercent,
-  percentToCoverage,
-  stripTrailingCoverageText,
-} from "@/utils/coveragePercent"
-import { buffDisplayName } from "@/utils/format"
-import {
-  defaultRuntimeForBuff,
-  effectRuleCoverage,
-  effectRuleId,
-  effectRules,
-  localizedText,
-  runtimeCoverageForEffectRule,
-  runtimeSourceGroups,
-  runtimeStackGroups,
-  storedEffectRuleText,
-} from "@core/shared-combat.js"
-import { normalizeFourPieceRuntimeForBuff } from "@/utils/fourPieceRuntime"
+import { computed, nextTick, ref, watch } from "vue"
+import { NButton, NInputNumber, NModal, NPopover } from "naive-ui"
+import { AlertCircle, Plus, RotateCcw, X } from "lucide-vue-next"
+import { formatPanelValue } from "@/utils/panelStats"
+import { cleanMinimumExtras, minimumByKey, minimumChoices } from "@/utils/optimizerMinimums"
+import OptimizerSetEffects from "./OptimizerSetEffects.vue"
 
 const props = defineProps<{
   show: boolean
   optimizerConfig?: any
-  optimizerAlgorithmOptions?: Array<{ label: string, value: string }>
   mainStatOptionsBySlot?: Record<string, Array<{ label: string, value: string }>>
-  minimumStats?: Array<{ key: string, label: string }>
+  availableMainStats?: Record<string, Set<string>> | null
+  agent?: { specialty?: string, importantPanelStats?: string[] }
+  minimumExtras?: string[]
+  currentPanel?: Record<string, number> | null
+  recommendations?: { mainStatLimits: Record<string, string[]>, fourPieceBuffRuntimeInputs: Record<string, any> }
   fourPieceRuntimeBuffs?: any[]
 }>()
 
@@ -38,246 +23,128 @@ const emit = defineEmits<{
   save: [value: any]
 }>()
 
-const optimizerDraft = ref<any>(normalizeOptimizerDraft())
-const optimizerMainStatSlots = ["4", "5", "6"]
-const optimizerAlgorithmChoices = computed(() => props.optimizerAlgorithmOptions?.length
-  ? props.optimizerAlgorithmOptions
-  : [
-      { label: "精确搜索（超界剪枝）", value: "exact-super-bound" },
-      { label: "启发式潜力", value: "heuristic-potential" },
-      { label: "旧版精确", value: "exact-legacy" },
-    ])
-const optimizerMinimumFields = computed(() => props.minimumStats?.length
-  ? props.minimumStats
-  : [
-      { key: "atk", label: "攻击力" },
-      { key: "def", label: "防御力" },
-      { key: "anomalyProficiency", label: "异常精通" },
-      { key: "critRate", label: "暴击率%" },
-      { key: "critDmg", label: "暴击伤害%" },
-      { key: "lacerationDmg", label: "锐暴伤害%" },
-    ])
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value ?? null))
+const slots = ["4", "5", "6"]
+const elementLabels: Record<string, string> = {
+  physicalDmg: "物理伤害", fireDmg: "火伤", iceDmg: "冰伤", electricDmg: "电伤", etherDmg: "以太伤害", windDmg: "风伤",
 }
 
-function stringArray(value: any): string[] {
-  return Array.isArray(value) ? value.map(item => String(item)).filter(Boolean) : []
+function copyLimits(source: Record<string, string[]> = {}) {
+  return Object.fromEntries(slots.map(slot => [slot, [...(source[slot] ?? [])]]))
 }
 
-function optimizerMinimumValue(value: any, key: string) {
-  const minimums = value?.minimums
-  return minimums && Object.prototype.hasOwnProperty.call(minimums, key)
-    ? minimums[key]
-    : null
-}
-
-function optimizerMinimumStep(key: string) {
-  return ["atk", "def"].includes(key) ? 50 : 10
-}
-
-function normalizeOptimizerDraft(value: any = {}) {
+function makeDraft(value: any = {}) {
   return {
-    algorithm: String(value?.algorithm || "exact-super-bound"),
-    fourPieceBuffMode: value?.fourPieceBuffMode === "auto" ? "auto" : "manual",
-    fourPieceBuffRuntimeInputs: clone(value?.fourPieceBuffRuntimeInputs ?? {}),
-    mainStatLimits: {
-      "4": stringArray(value?.mainStatLimits?.["4"]),
-      "5": stringArray(value?.mainStatLimits?.["5"]),
-      "6": stringArray(value?.mainStatLimits?.["6"]),
-    },
-    minimums: {
-      atk: optimizerMinimumValue(value, "atk"),
-      def: optimizerMinimumValue(value, "def"),
-      anomalyProficiency: optimizerMinimumValue(value, "anomalyProficiency"),
-      critRate: optimizerMinimumValue(value, "critRate"),
-      critDmg: optimizerMinimumValue(value, "critDmg"),
-      lacerationDmg: optimizerMinimumValue(value, "lacerationDmg"),
-    },
+    mainStatLimits: copyLimits(value.mainStatLimits),
+    minimums: { ...value.minimums } as Record<string, number | null>,
+    minimumExtras: cleanMinimumExtras(value.minimumExtras),
+    fourPieceBuffMode: value.fourPieceBuffMode === "auto" ? "auto" : "manual",
+    fourPieceBuffRuntimeInputs: JSON.parse(JSON.stringify(value.fourPieceBuffRuntimeInputs ?? {})),
   }
 }
 
-watch(() => props.show, value => {
-  if (value) {
-    optimizerDraft.value = normalizeOptimizerDraft(props.optimizerConfig)
+const draft = ref(makeDraft())
+const revision = ref(0)
+const adding = ref(false)
+const addButton = ref<HTMLButtonElement>()
+const minimumGrid = ref<HTMLElement>()
+const choices = computed(() => minimumChoices(props.agent))
+watch(() => props.show, show => {
+  adding.value = false
+  if (show) {
+    draft.value = makeDraft(props.optimizerConfig)
+    // Saved limits stay visible even when the catalog's priority order changes.
+    const active = Object.keys(draft.value.minimums).filter(key => draft.value.minimums[key] != null)
+    draft.value.minimumExtras = cleanMinimumExtras([...(props.minimumExtras ?? []), ...active])
+      .filter(key => !choices.value.recommended.includes(key))
+    revision.value++
   }
 }, { immediate: true })
 
-watch(() => props.optimizerConfig, value => {
-  if (props.show) {
-    optimizerDraft.value = normalizeOptimizerDraft(value)
+const setGroups = computed(() => {
+  const groups = new Map<string, any[]>()
+  for (const buff of props.fourPieceRuntimeBuffs ?? []) {
+    const key = buff.setId ?? buff.id
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(buff)
   }
-}, { deep: true })
+  return [...groups.entries()]
+})
 
-function setOptimizerFourPieceBuffMode(checked: boolean) {
-  optimizerDraft.value = {
-    ...optimizerDraft.value,
-    fourPieceBuffMode: checked ? "manual" : "auto",
+const missingSlots = computed(() => slots.filter(slot => {
+  const pool = props.availableMainStats?.[slot]
+  const selected = draft.value.mainStatLimits[slot]
+  return pool && (selected.length ? !selected.some(stat => pool.has(stat)) : !pool.size)
+}))
+
+const minimumFields = computed(() => [...choices.value.recommended, ...draft.value.minimumExtras].map(key => {
+  const field = minimumByKey.get(key)!
+  const current = props.currentPanel?.[key]
+  return {
+    ...field,
+    current: current == null ? "" : formatPanelValue(key, current),
+    removable: draft.value.minimumExtras.includes(key),
   }
-}
+}))
 
-function hasOptimizerMainStat(slot: string, stat: string) {
-  return (optimizerDraft.value.mainStatLimits?.[slot] ?? []).includes(stat)
-}
-
-function toggleOptimizerMainStat(slot: string, stat: string) {
-  const values = new Set(optimizerDraft.value.mainStatLimits?.[slot] ?? [])
-  if (values.has(stat)) {
-    values.delete(stat)
-  } else {
-    values.add(stat)
+const availableGroups = computed(() => {
+  const groups = new Map<string, typeof choices.value.available>()
+  for (const item of choices.value.available) {
+    if (minimumFields.value.some(field => field.key === item.key)) continue
+    if (!groups.has(item.group)) groups.set(item.group, [])
+    groups.get(item.group)!.push(item)
   }
-  optimizerDraft.value = {
-    ...optimizerDraft.value,
-    mainStatLimits: {
-      ...(optimizerDraft.value.mainStatLimits ?? {}),
-      [slot]: [...values],
-    },
+  return [...groups]
+})
+
+function closePicker() {
+  if (!adding.value) return
+  adding.value = false
+  void nextTick(() => addButton.value?.focus())
+}
+
+async function addMinimum(key: string) {
+  if (minimumFields.value.some(field => field.key === key)) return
+  adding.value = false
+  draft.value.minimumExtras.push(key)
+  await nextTick()
+  minimumGrid.value?.querySelector<HTMLInputElement>('[data-stat="' + key + '"] input')?.focus()
+}
+
+function removeMinimum(key: string) {
+  draft.value.minimumExtras = draft.value.minimumExtras.filter(item => item !== key)
+  delete draft.value.minimums[key]
+  void nextTick(() => addButton.value?.focus())
+}
+
+function restoreMainStats() {
+  draft.value.mainStatLimits = copyLimits(props.recommendations?.mainStatLimits)
+}
+
+function beginManualEffects() {
+  if (draft.value.fourPieceBuffMode !== "auto") return
+  // Auto ignored every override, including sets outside the current selection.
+  draft.value.fourPieceBuffRuntimeInputs = {}
+  draft.value.fourPieceBuffMode = "manual"
+}
+
+function editRuntime(id: string, runtime: any) {
+  beginManualEffects()
+  draft.value.fourPieceBuffRuntimeInputs[id] = runtime
+}
+
+function restoreRecommendations() {
+  restoreMainStats()
+  draft.value.minimums = {}
+  draft.value.minimumExtras = []
+  adding.value = false
+  if (setGroups.value.length) beginManualEffects()
+  // Only reset the displayed sets. Inactive manual sets retain their snapshots.
+  for (const buff of props.fourPieceRuntimeBuffs ?? []) {
+    const recommended = props.recommendations?.fourPieceBuffRuntimeInputs[buff.id]
+    if (recommended) draft.value.fourPieceBuffRuntimeInputs[buff.id] = JSON.parse(JSON.stringify(recommended))
+    else delete draft.value.fourPieceBuffRuntimeInputs[buff.id]
   }
-}
-
-function clearOptimizerMainStat(slot: string) {
-  optimizerDraft.value = {
-    ...optimizerDraft.value,
-    mainStatLimits: {
-      ...(optimizerDraft.value.mainStatLimits ?? {}),
-      [slot]: [],
-    },
-  }
-}
-
-function setOptimizerMinimum(key: string, value: number | null) {
-  optimizerDraft.value = {
-    ...optimizerDraft.value,
-    minimums: {
-      ...(optimizerDraft.value.minimums ?? {}),
-      [key]: value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value),
-    },
-  }
-}
-
-function fourPieceRuntimePartLabel(buff: any) {
-  return String(buff?.id ?? "").endsWith(".team") ? "团队效果" : "装备者效果"
-}
-
-function normalizeOptimizerRuntimeForBuff(buff: any, runtime: any) {
-  return normalizeFourPieceRuntimeForBuff(buff, runtime)
-}
-
-function optimizerRuntimeFor(buff: any) {
-  return normalizeOptimizerRuntimeForBuff(buff, optimizerDraft.value.fourPieceBuffRuntimeInputs?.[buff.id] ?? defaultRuntimeForBuff(buff))
-}
-
-function updateOptimizerRuntime(buff: any, runtime: any) {
-  optimizerDraft.value = {
-    ...optimizerDraft.value,
-    fourPieceBuffRuntimeInputs: {
-      ...(optimizerDraft.value.fourPieceBuffRuntimeInputs ?? {}),
-      [buff.id]: normalizeOptimizerRuntimeForBuff(buff, runtime),
-    },
-  }
-}
-
-function optimizerBuffDescription(buff: any) {
-  return localizedText(buff?.description) || localizedText(buff?.condition)
-}
-
-function optimizerEffectRows(buff: any) {
-  const runtime = optimizerRuntimeFor(buff)
-  const hasStacks = runtimeStackGroups(buff).length > 0
-  const rules = effectRules(buff)
-  const allRulesStacked = rules.length > 0 && rules.every((item: any) => item?.type === "stacked")
-  return rules.map((rule: any) => {
-    const displayRule = { ...rule, coverage: undefined }
-    const displayBuff = {
-      ...buff,
-      coverage: undefined,
-      effects: [displayRule],
-    }
-    const coverage = effectRuleCoverage(rule, buff)
-    const rawText = storedEffectRuleText(displayRule, runtime, displayBuff)
-    return {
-      id: effectRuleId(rule),
-      rule,
-      text: stripTrailingCoverageText(rawText, {
-        hasCoverage: Boolean(coverage),
-        hasStacks,
-        allRulesStacked,
-      }),
-      coverage,
-      enabled: runtime.effects?.[effectRuleId(rule)]?.enabled !== false,
-    }
-  }).filter((row: any) => row.text)
-}
-
-function setOptimizerRuleEnabled(buff: any, rule: any, enabled: boolean) {
-  const runtime = optimizerRuntimeFor(buff)
-  const id = effectRuleId(rule)
-  updateOptimizerRuntime(buff, {
-    ...runtime,
-    effects: {
-      ...(runtime.effects ?? {}),
-      [id]: {
-        ...(runtime.effects?.[id] ?? {}),
-        enabled,
-      },
-    },
-  })
-}
-
-function setOptimizerRuleCoverage(buff: any, row: { rule: any, coverage: any }, rawPercent: number | null) {
-  const runtime = optimizerRuntimeFor(buff)
-  const id = effectRuleId(row.rule)
-  updateOptimizerRuntime(buff, {
-    ...runtime,
-    effects: {
-      ...(runtime.effects ?? {}),
-      [id]: {
-        ...(runtime.effects?.[id] ?? {}),
-        coverage: percentToCoverage(rawPercent, row.coverage),
-      },
-    },
-  })
-}
-
-function setOptimizerSourceValue(buff: any, group: any, value: number | null) {
-  const runtime = optimizerRuntimeFor(buff)
-  const effects = { ...(runtime.effects ?? {}) }
-  for (const id of group.ruleIds ?? []) {
-    effects[id] = {
-      ...(effects[id] ?? {}),
-      sourceValue: Number(value ?? 0),
-    }
-  }
-  updateOptimizerRuntime(buff, { ...runtime, effects })
-}
-
-function setOptimizerStacks(buff: any, group: any, value: number | null) {
-  const runtime = optimizerRuntimeFor(buff)
-  const effects = { ...(runtime.effects ?? {}) }
-  for (const id of group.ruleIds ?? []) {
-    effects[id] = {
-      ...(effects[id] ?? {}),
-      stacks: Number(value ?? 0),
-    }
-  }
-  updateOptimizerRuntime(buff, { ...runtime, effects })
-}
-
-function close() {
-  emit("update:show", false)
-}
-
-function save() {
-  const payload = normalizeOptimizerDraft(optimizerDraft.value)
-  const buffById = new Map((props.fourPieceRuntimeBuffs ?? []).map((buff: any) => [buff.id, buff]))
-  payload.fourPieceBuffRuntimeInputs = Object.fromEntries(Object.entries(payload.fourPieceBuffRuntimeInputs).flatMap(([id, runtime]) => {
-    const buff = buffById.get(id)
-    return buff ? [[id, normalizeOptimizerRuntimeForBuff(buff, runtime)]] : []
-  }))
-  emit("save", payload)
-  close()
+  revision.value++
 }
 </script>
 
@@ -285,164 +152,118 @@ function save() {
   <NModal
     :show="show"
     preset="card"
-    title="计算配置"
+    title="驱动盘优化条件"
+    :close-on-esc="!adding"
+    @esc="closePicker"
     class="calculation-modal"
-    style="width: min(860px, calc(100vw - 24px)); max-width: 860px"
+    style="width: min(860px, calc(100vw - 24px))"
     @update:show="emit('update:show', $event)"
   >
-    <section class="calculation-modal-body optimizer-config-panel ui-layout-scope" data-layout-surface="optimizer-config">
-      <p class="optimizer-config-lead">算法、4 件套 Buff、主词条和面板最低值会参与下一次驱动盘优化。</p>
-      <div class="optimizer-config-body ui-field-grid" data-layout-surface="optimizer-fields">
-        <div class="optimizer-config-top-row ui-field--full">
-          <div class="metric optimizer-config-field ui-field" data-layout-field>
-            <dt>算法</dt>
-            <dd>
-              <NSelect
-                :value="optimizerDraft.algorithm"
-                :options="optimizerAlgorithmChoices"
-                @update:value="optimizerDraft.algorithm = String($event)"
-              />
-            </dd>
-          </div>
-
-          <div class="metric optimizer-config-field ui-field" data-layout-field>
-            <dt>4 件套 Buff</dt>
-            <dd class="optimizer-inline-control">
-              <NCheckbox
-                :checked="optimizerDraft.fourPieceBuffMode === 'manual'"
-                @update:checked="setOptimizerFourPieceBuffMode(Boolean($event))"
-              >
-                手动配置触发参数
-              </NCheckbox>
-            </dd>
-          </div>
+    <div class="calculation-modal-body optimizer-config-panel" data-layout-surface="optimizer-config">
+      <section data-layout-surface="optimizer-main-stats">
+        <div class="section-title">
+          <h3>主词条限制</h3>
+          <button class="text-action" type="button" @click="restoreMainStats">恢复推荐</button>
         </div>
+        <div v-for="slot in slots" :key="slot" class="slot-row" :data-slot="slot" role="group" :aria-label="slot + '号位主词条'" data-layout-field>
+          <strong>{{ slot }} 号位</strong>
+          <div class="main-stat-choice-list">
+            <label
+              v-for="option in mainStatOptionsBySlot?.[slot] ?? []"
+              :key="option.value"
+              class="main-stat-choice"
+              :class="{ active: draft.mainStatLimits[slot].includes(option.value) }"
+              :title="option.label"
+            >
+              <input v-model="draft.mainStatLimits[slot]" class="v3-sr-only" type="checkbox" :value="option.value" :aria-label="option.label">
+              <span>{{ elementLabels[option.value] ?? option.label }}</span>
+            </label>
+          </div>
+          <button
+            class="text-action unlimited"
+            type="button"
+            :aria-pressed="!draft.mainStatLimits[slot].length"
+            :aria-label="slot + '号位不限'"
+            @click="draft.mainStatLimits[slot] = []"
+          >不限</button>
+        </div>
+        <p v-if="missingSlots.length" class="slot-warning" role="status">
+          <AlertCircle :size="14" />{{ missingSlots.join("、") }} 号位暂无符合条件的驱动盘
+        </p>
+      </section>
 
-        <div
-          v-if="optimizerDraft.fourPieceBuffMode === 'manual'"
-          class="optimizer-runtime-list optimizer-config-field-wide ui-field--full"
-          :class="{ 'is-multi': (props.fourPieceRuntimeBuffs?.length ?? 0) > 1 }"
-        >
-          <article
-            v-for="buff in props.fourPieceRuntimeBuffs ?? []"
-            :key="buff.id"
-            class="optimizer-runtime-card"
+      <section data-layout-surface="optimizer-minimums">
+        <div class="section-title">
+          <h3>局外面板最低值</h3>
+          <span>不计入局内增益</span>
+          <NPopover
+            v-if="availableGroups.length"
+            v-model:show="adding"
+            trigger="click"
+            placement="bottom-end"
+            :show-arrow="false"
+            :to="false"
           >
-            <div class="optimizer-runtime-head">
-              <div class="optimizer-runtime-copy">
-                <strong>{{ buffDisplayName(buff) }}</strong>
-                <p v-if="optimizerBuffDescription(buff)" :title="optimizerBuffDescription(buff)">{{ optimizerBuffDescription(buff) }}</p>
-              </div>
-              <NTag size="small" round>{{ fourPieceRuntimePartLabel(buff) }}</NTag>
-            </div>
-            <div class="optimizer-effect-list">
-              <div v-for="row in optimizerEffectRows(buff)" :key="row.id" class="optimizer-effect-row" :class="{ 'is-disabled': !row.enabled }">
-                <span class="optimizer-effect-value">{{ row.text }}</span>
-                <div class="optimizer-effect-controls">
-                  <NCheckbox
-                    class="optimizer-rule-enabled-control"
-                    :checked="row.enabled"
-                    @update:checked="setOptimizerRuleEnabled(buff, row.rule, Boolean($event))"
-                  >
-                    启用
-                  </NCheckbox>
-                  <label v-if="row.coverage" class="optimizer-rule-coverage-control">
-                    <span>覆盖率</span>
-                    <NInputNumber
-                      :value="coverageToPercent(runtimeCoverageForEffectRule(row.rule, buff, optimizerRuntimeFor(buff)))"
-                      :min="coverageMinPercent(row.coverage)"
-                      :max="coverageMaxPercent(row.coverage)"
-                      :step="coverageStepPercent(row.coverage)"
-                      :disabled="!row.enabled"
-                      size="small"
-                      @update:value="setOptimizerRuleCoverage(buff, row, $event)"
-                    />
-                    <span class="optimizer-coverage-unit">%</span>
-                  </label>
+            <template #trigger>
+              <button ref="addButton" class="add-minimum" type="button" :aria-expanded="adding">
+                <Plus :size="14" aria-hidden="true" />添加属性
+              </button>
+            </template>
+            <div class="minimum-picker" role="group" aria-label="可添加属性" data-testid="minimum-picker">
+              <div v-for="[group, items] in availableGroups" :key="group" class="picker-group">
+                <strong>{{ group }}</strong>
+                <div class="picker-options">
+                  <button v-for="item in items" :key="item.key" type="button" @click="addMinimum(item.key)">
+                    {{ item.label }}
+                  </button>
                 </div>
               </div>
             </div>
-            <div v-if="runtimeSourceGroups(buff).length || runtimeStackGroups(buff).length" class="optimizer-runtime-grid">
-              <div v-for="group in runtimeSourceGroups(buff)" :key="group.key" class="metric optimizer-runtime-metric ui-field" data-layout-field>
-                <dt>{{ group.label || "来源数值" }}</dt>
-                <dd>
-                  <NInputNumber
-                    :value="optimizerRuntimeFor(buff).effects?.[group.ruleIds?.[0]]?.sourceValue ?? group.defaultValue ?? 0"
-                    :min="Number.isFinite(group.min) ? group.min : undefined"
-                    :max="Number.isFinite(group.max) ? group.max : undefined"
-                    @update:value="setOptimizerSourceValue(buff, group, Number($event))"
-                  />
-                </dd>
-              </div>
-              <div v-for="group in runtimeStackGroups(buff)" :key="group.key" class="metric layer-metric optimizer-runtime-layer ui-field" data-layout-field>
-                <dd>
-                  <LayerSlider
-                    :label="group.label || '层数'"
-                    :value="optimizerRuntimeFor(buff).effects?.[group.ruleIds?.[0]]?.stacks ?? group.defaultStacks ?? group.maxStacks ?? 1"
-                    :min="0"
-                    :max="group.maxStacks ?? 99"
-                    :step="1"
-                    @update:value="setOptimizerStacks(buff, group, Number($event))"
-                  />
-                </dd>
-              </div>
+          </NPopover>
+        </div>
+        <div ref="minimumGrid" class="optimizer-minimum-grid">
+          <div v-for="item in minimumFields" :key="item.key" class="minimum-field" :data-stat="item.key" data-layout-field>
+            <div class="field-label">
+              <strong>{{ item.label }}</strong>
+              <span v-if="item.current">当前 {{ item.current }}</span>
+              <button v-if="item.removable" class="remove-minimum" type="button" :aria-label="'移除' + item.label + '下限'" @click="removeMinimum(item.key)">
+                <X :size="14" aria-hidden="true" />
+              </button>
             </div>
-          </article>
-          <div v-if="!(props.fourPieceRuntimeBuffs ?? []).length" class="optimizer-config-empty">当前四件套没有可手动配置的 Buff</div>
-        </div>
-
-        <div class="optimizer-main-stat-config optimizer-config-field-wide ui-field-grid ui-field--full" data-layout-surface="optimizer-main-stats">
-          <div v-for="slot in optimizerMainStatSlots" :key="slot" class="metric optimizer-main-stat-field ui-field" data-layout-field>
-            <dt class="optimizer-field-title-row">
-              <span>{{ slot }}号位主词条</span>
-              <NButton size="tiny" text :disabled="!(optimizerDraft.mainStatLimits?.[slot] ?? []).length" @click="clearOptimizerMainStat(slot)">清空</NButton>
-            </dt>
-            <dd class="main-stat-choice-list">
-              <label
-                v-for="option in props.mainStatOptionsBySlot?.[slot] ?? []"
-                :key="option.value"
-                class="main-stat-choice"
-                :class="{ active: hasOptimizerMainStat(slot, option.value) }"
-              >
-                <input
-                  class="v3-sr-only"
-                  type="checkbox"
-                  :checked="hasOptimizerMainStat(slot, option.value)"
-                  @change="toggleOptimizerMainStat(slot, option.value)"
-                >
-                <span class="main-stat-choice-label">{{ option.label }}</span>
-              </label>
-            </dd>
+            <NInputNumber
+              v-model:value="draft.minimums[item.key]"
+              :input-props="{ 'aria-label': item.label + '最低值' + (item.percentage ? '（%）' : '') }"
+              clearable
+              :min="0"
+              :precision="item.precision"
+              :step="item.step"
+              placeholder="不限"
+            >
+              <template v-if="item.percentage" #suffix>%</template>
+            </NInputNumber>
           </div>
         </div>
+      </section>
 
-        <div class="optimizer-minimum-grid optimizer-config-field-wide ui-field-grid ui-field--full" data-layout-surface="optimizer-minimums">
-          <p class="optimizer-minimum-note">
-            <strong>面板最低值</strong>
-            <span>以下面板最低值按局外面板数值判断，不计入局内 Buff。</span>
-          </p>
-          <div v-for="item in optimizerMinimumFields" :key="item.key" class="metric optimizer-config-field ui-field" data-layout-field>
-            <dt>{{ item.label }}</dt>
-            <dd>
-              <NInputNumber
-                :value="optimizerDraft.minimums?.[item.key]"
-                clearable
-                :min="0"
-                :precision="0"
-                :step="optimizerMinimumStep(item.key)"
-                placeholder="不限定"
-                @update:value="setOptimizerMinimum(item.key, $event === null ? null : Number($event))"
-              />
-            </dd>
-          </div>
-        </div>
-      </div>
-    </section>
+      <section v-if="setGroups.length" class="set-section">
+        <div class="section-title"><h3>四件套效果</h3></div>
+        <OptimizerSetEffects
+          v-for="[id, buffs] in setGroups"
+          :key="revision + '-' + id"
+          :buffs="buffs"
+          :runtime-inputs="draft.fourPieceBuffMode === 'auto' ? {} : draft.fourPieceBuffRuntimeInputs"
+          @update="editRuntime"
+        />
+      </section>
+    </div>
 
     <template #footer>
-      <div class="modal-actions calculation-modal-footer">
-        <NButton @click="close">取消</NButton>
-        <NButton type="primary" @click="save">保存配置</NButton>
+      <div class="calculation-modal-footer optimizer-footer">
+        <NButton text class="reset-action" @click="restoreRecommendations">
+          <template #icon><RotateCcw :size="14" /></template>恢复推荐配置
+        </NButton>
+        <NButton @click="emit('update:show', false)">取消</NButton>
+        <NButton type="primary" @click="emit('save', makeDraft(draft))">保存配置</NButton>
       </div>
     </template>
   </NModal>
@@ -450,332 +271,181 @@ function save() {
 
 <style scoped>
 .optimizer-config-panel {
-  display: grid;
-  gap: 12px;
-}
-
-.optimizer-config-lead {
-  margin: 0;
-  color: var(--app-muted);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-.optimizer-config-body,
-.optimizer-minimum-grid,
-.optimizer-main-stat-config {
-  gap: 10px;
-}
-
-.optimizer-config-body {
-  --ui-field-min: 280px;
-}
-
-.optimizer-config-top-row {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  min-width: 0;
-}
-
-@container ui-layout (max-width: 560px) {
-  .optimizer-config-top-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.optimizer-config-field {
-  min-width: 0;
-}
-
-.optimizer-config-field :deep(.n-select),
-.optimizer-config-field :deep(.n-input-number) {
-  width: 100%;
-}
-
-.optimizer-config-field-wide {
-  grid-column: 1 / -1;
-}
-
-.optimizer-inline-control {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.optimizer-runtime-list {
-  display: grid;
-  gap: 8px;
-  align-items: start;
-}
-
-@container ui-layout (min-width: 680px) {
-  .optimizer-runtime-list.is-multi {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.optimizer-runtime-card {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--app-accent-surface-border);
-  border-radius: 10px;
-  background: var(--app-accent-surface);
-}
-
-.optimizer-runtime-head,
-.optimizer-field-title-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.optimizer-runtime-head {
-  align-items: flex-start;
-}
-
-.optimizer-field-title-row {
-  align-items: center;
-}
-
-.optimizer-runtime-copy {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.optimizer-runtime-copy strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-
-.optimizer-runtime-copy p {
-  display: -webkit-box;
-  margin: 0;
-  color: var(--app-muted);
-  font-size: 12px;
-  line-height: 1.45;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.optimizer-effect-list {
-  display: grid;
-  border-top: 1px solid var(--app-border);
-}
-
-.optimizer-effect-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--app-border);
-}
-
-.optimizer-effect-value {
-  min-width: 0;
   color: var(--app-text);
   font-size: 13px;
-  font-weight: 750;
-  overflow-wrap: anywhere;
 }
-
-.optimizer-effect-row.is-disabled .optimizer-effect-value {
-  color: var(--app-muted);
-  font-weight: 650;
+section + section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--app-border);
 }
-
-.optimizer-effect-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 7px 14px;
-}
-
-.optimizer-rule-enabled-control {
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.optimizer-rule-coverage-control {
+.section-title, .field-label, .optimizer-footer, .slot-warning {
   display: flex;
   align-items: center;
-  gap: 7px;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.optimizer-rule-coverage-control :deep(.n-input-number) {
-  width: 96px;
-}
-
-.optimizer-coverage-unit {
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.optimizer-runtime-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
   gap: 8px;
 }
-
-.optimizer-runtime-metric {
-  min-width: 132px;
-  padding: 8px 9px;
-}
-
-.optimizer-runtime-metric :deep(.n-input-number) {
-  width: 112px;
-}
-
-.optimizer-runtime-layer {
-  flex: 1 1 240px;
-  min-width: min(100%, 240px);
-}
-
-.optimizer-config-empty {
-  padding: 12px;
-  border: 1px dashed var(--app-border);
-  border-radius: var(--app-radius-sm);
-  color: var(--app-muted);
-  background: var(--app-panel-muted);
-  font-size: 12px;
-  text-align: center;
-}
-
-.optimizer-main-stat-config {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-
-@container ui-layout (min-width: 680px) {
-  .optimizer-main-stat-config {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.optimizer-main-stat-field {
-  background: var(--app-panel-sunken);
-}
-
-.main-stat-choice-list {
-  display: flex;
+.section-title {
+  min-height: 26px;
   flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+}
+.section-title span, .field-label span {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.text-action {
+  margin-left: auto;
+  padding: 4px;
+  color: var(--app-text-secondary);
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.text-action:hover, .unlimited[aria-pressed="true"] {
+  color: var(--app-blue-strong);
+}
+.slot-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.slot-row + .slot-row { margin-top: 9px; }
+.slot-row strong, .unlimited { line-height: 32px; }
+.unlimited { padding: 0 4px; }
+.main-stat-choice-list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
 }
-
 .main-stat-choice {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 0 10px;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 0;
+  padding: 0 3px;
   border: 1px solid var(--app-radio-card-border);
   border-radius: 7px;
   background: var(--app-radio-card-bg);
   color: var(--app-text-secondary);
-  box-shadow: var(--app-radio-card-shadow);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   user-select: none;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
-
-.main-stat-choice:hover {
-  border-color: var(--app-radio-card-hover-border);
-  background: var(--app-radio-card-hover-bg);
-  color: var(--app-text);
+@container ui-layout (min-width: 736px) {
+  .slot-row[data-slot="5"] .main-stat-choice:nth-child(5) { grid-column: 1; }
 }
-
-.main-stat-choice:has(input:focus-visible) {
+.main-stat-choice:hover { border-color: var(--app-radio-card-hover-border); }
+.main-stat-choice:has(input:focus-visible), .text-action:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: 1px;
 }
-
 .main-stat-choice.active {
   border-color: var(--app-blue);
   background: var(--app-radio-card-active-bg);
   color: var(--app-blue-strong);
-  box-shadow: var(--app-radio-card-active-shadow);
-  font-weight: 750;
 }
-
 .main-stat-choice.active::before {
   content: "✓";
-  font-size: 11px;
+  margin-right: 4px;
   font-weight: 800;
 }
-
-.main-stat-choice-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.slot-warning {
+  margin: 9px 0 0;
+  font-size: 12px;
+  color: var(--app-text-secondary);
 }
-
-/* 局外面板最低值：真实 4 项（窄 2x2 / 宽 4 列） */
 .optimizer-minimum-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
-
-@container ui-layout (min-width: 660px) {
-  .optimizer-minimum-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.optimizer-minimum-note {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  color: var(--app-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.optimizer-minimum-note strong {
-  flex: 0 0 auto;
+.add-minimum, .remove-minimum, .picker-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 7px;
+  background: var(--app-panel-muted);
   color: var(--app-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
-
-.optimizer-minimum-note span {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.add-minimum {
+  margin-left: auto;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-color: var(--app-blue-line);
+  color: var(--app-blue-strong);
+  background: var(--app-blue-soft);
 }
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.remove-minimum {
+  padding: 0;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--app-muted);
 }
-
-@media (max-width: 600px) {
-  .optimizer-effect-row {
-    grid-template-columns: 1fr;
-  }
-
-  .optimizer-effect-controls {
-    justify-content: space-between;
-  }
+.remove-minimum:hover { color: var(--app-red-strong); background: var(--app-red-soft); }
+.add-minimum:hover, .add-minimum[aria-expanded="true"], .picker-options button:hover {
+  color: var(--app-blue-strong);
+  border-color: var(--app-blue);
+  background: var(--app-blue-soft);
 }
-
+.minimum-picker {
+  width: min(280px, calc(100vw - 92px));
+  max-height: min(340px, 48dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.picker-group + .picker-group { margin-top: 10px; }
+.picker-group strong { font-size: 12px; color: var(--app-muted); }
+.picker-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.picker-options button { min-height: 32px; padding: 0 10px; }
+.minimum-field { display: flex; flex-direction: column; justify-content: flex-end; }
+.field-label {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-bottom: 5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.optimizer-footer { justify-content: flex-end; }
+.optimizer-footer .reset-action { margin-right: auto; flex: 0 0 auto; font-size: 13px; }
+.field-label strong { margin-right: auto; font-weight: 600; }
+.field-label span { white-space: nowrap; }
+@container ui-layout (max-width: 735px) {
+  .main-stat-choice-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .slot-row[data-slot="5"] .main-stat-choice-list { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .slot-row[data-slot="5"] .main-stat-choice { grid-column: span 4; }
+  .slot-row[data-slot="5"] .main-stat-choice:nth-child(-n+4) { grid-column: span 3; }
+}
+@container ui-layout (max-width: 670px) {
+  .optimizer-minimum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container ui-layout (max-width: 530px) {
+  .slot-row { grid-template-columns: 1fr auto; gap: 3px; }
+  .slot-row strong, .unlimited { line-height: 26px; }
+  .main-stat-choice-list { grid-area: 2 / 1 / 3 / -1; }
+  .main-stat-choice { font-size: 12px; }
+}
+@container ui-layout (max-width: 305px) {
+  .optimizer-minimum-grid { grid-template-columns: 1fr; }
+  .main-stat-choice-list, .slot-row[data-slot="5"] .main-stat-choice-list { display: flex; flex-wrap: wrap; }
+  .main-stat-choice { padding: 0 8px; }
+}
 </style>
