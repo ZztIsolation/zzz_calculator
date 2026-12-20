@@ -18130,10 +18130,6 @@
     "defaultSetIds": [
      "shadow_harmony"
     ],
-    "defaultTwoPieceSetIds": [
-     "scanner-set-48ee0a14625f",
-     "woodpecker_electro"
-    ],
     "mainStatLimits": {
      "4": [
       "critDmg",
@@ -19499,11 +19495,6 @@
     "defaultSetIds": [
      "freedom_blues",
      "chaos_jazz"
-    ],
-    "defaultTwoPieceSetIds": [
-     "thunder_metal",
-     "puffer_electro",
-     "phaethons_melody"
     ],
     "mainStatLimits": {
      "4": [

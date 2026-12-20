@@ -38,6 +38,7 @@ assert.deepEqual(validateMaintenanceItem("agents", applySystemManagedMaintenance
 assert.deepEqual(validateMaintenanceItem("agent-skills", applySystemManagedMaintenanceFields(structuredClone(skills)), catalog), { ok: true, errors: [] })
 assert.equal(agent.cinemaDescriptions?.length, 6, "6 cinemaDescriptions required")
 assert.deepEqual(Object.keys(agent.preferredDriveDiscs?.mainStatLimits ?? {}).sort(), ["4", "5", "6"])
+assert.equal(agent.preferredDriveDiscs?.defaultTwoPieceSetIds, undefined, "soldier_0_anby should not preset extra 2pc drive disc restrictions")
 assert.equal(catalog.teammateCombatBuffGroups.find(t => t.id === "soldier_0_anby")?.images?.icon, "/assets/agents/soldier_0_anby.png")
 
 const mappedShowcase = mapShowcaseToCatalog(
