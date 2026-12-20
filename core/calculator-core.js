@@ -89,6 +89,7 @@ import {
     resolveLuminescenceAlpha,
 } from "./luminescence.js"
 import {
+    materializeTeammateSkillBuff,
     mergeLegacySplitBuffRuntimeInput,
     normalizedRuntimeParameterValue,
     runtimeParameterDefaults,
@@ -2086,6 +2087,15 @@ function damageModifierAppliesToCompiledEvent(modifier, event) {
         })
     }
     return damageModifierAppliesTo(modifier, event)
+}
+
+function activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput) {
+    return (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id)).map(buff => {
+        if (buff.sourceType !== "teammate") return buff
+        const cinema = combatInput.teammateCinemaLevels?.[buff.teammateId]
+        const resolved = materializeTeammateSkillBuff(buff, cinema)
+        return resolved === buff ? buff : { ...resolved, name: nameWithSource(buff.teammateName, resolved.source) }
+    })
 }
 
 function combatBuffRuntimeInput(buff = {}, runtimeInputs = {}) {
@@ -10001,7 +10011,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         driveDiscSets,
         coreSkillLevel: input.coreSkillLevel,
     })
-    const activeCatalogBuffs = (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id))
+    const activeCatalogBuffs = activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput)
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
     const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
     const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
@@ -12787,7 +12797,7 @@ export function calculateInCombatPanel(catalog, input) {
     const activeEffects = []
     const ignoredEffects = []
     const exclusiveGroups = new Set()
-    const activeCatalogBuffs = (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id))
+    const activeCatalogBuffs = activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput)
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
     const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
     const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })

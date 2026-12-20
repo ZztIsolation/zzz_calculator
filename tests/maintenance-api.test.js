@@ -764,6 +764,30 @@ try {
     assert.deepEqual(reloadedTeammateBuff.effects.find(rule => rule.id === "all_release_def_ignore")?.target, savedAllRelease.target)
     assert.deepEqual(reloadedTeammateBuff.effects.find(rule => rule.id === "broad_anomaly_damage")?.target, { kind: "default" })
 
+    const { buffs: robinBuffs, ...robinBase } = teammateData.combatBuffs.teammates.find(item => item.id === "robin")
+    const robinCopy = { ...robinBase, id: "robin__maintenance_api_copy" }
+    const aria = cloneWithId(robinBuffs.find(item => item.id === "robin.special.guardian_aria"), "maintenance_api_copy")
+    aria.effects[0].formula.parameterSources.rate.level14 = 87
+    await save("teammate-buffs", { teammate: robinCopy, buff: aria })
+    const savedAria = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id).buffs[0]
+    assert.deepEqual(savedAria.effects[0].formula, aria.effects[0].formula)
+    assert.deepEqual(savedAria.description, aria.description)
+    await saveRejected("teammate-buffs", {
+        teammate: robinCopy, buff: { ...aria, description: { zhCN: "提升{unknown}点防御力" } },
+    }, "未定义队友技能成长参数")
+    await remove(`/api/maintenance/teammate-buffs/${robinCopy.id}`)
+
+    const { buffs: astraBuffs, ...astraBase } = teammateData.combatBuffs.teammates.find(item => item.id === "yaojiayin")
+    const astraCopy = { ...astraBase, id: "yaojiayin__maintenance_api_copy" }
+    const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.special_aria_buff"), "maintenance_api_copy")
+    astraSkill.effects[0].valueSource.level16 = 23
+    await save("teammate-buffs", { teammate: astraCopy, buff: astraSkill })
+    const savedSkill = (await catalog()).combatBuffs.teammates.find(item => item.id === astraCopy.id).buffs[0]
+    assert.deepEqual(savedSkill.effects.map(rule => rule.valueSource), astraSkill.effects.map(rule => rule.valueSource))
+    delete astraSkill.effects[1].valueSource.level14
+    await saveRejected("teammate-buffs", { teammate: astraCopy, buff: astraSkill }, "12、14、16")
+    await remove(`/api/maintenance/teammate-buffs/${astraCopy.id}`)
+
     const remielleSource = teammateData.combatBuffs.teammates.find(item => item.id === "remielle_dan")
     const { buffs: _remielleBuffs, ...remielleBase } = remielleSource
     const remielleCopyId = "remielle_dan__maintenance_api_copy"

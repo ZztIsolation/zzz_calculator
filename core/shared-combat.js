@@ -1,4 +1,5 @@
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
+import { cinemaSkillBonus } from "./skillLevels.js"
 import {
     SKILL_TYPES,
     normalizeSkillTarget,
@@ -660,6 +661,46 @@ export function fieldBuffPeriodLabel(buff = {}) {
         period.gameVersion ? `${period.gameVersion}版本` : "",
         fieldBuffPhaseLabel(buff),
     ].filter(Boolean).join(" · ")
+}
+
+export function usesTeammateSkillScaling(buff) {
+    return Array.isArray(buff?.effects) && buff.effects.some(rule =>
+        (rule?.type === "fixed" && rule.valueSource?.kind === "teammateSkillScaling")
+        || (rule?.type === "formula" && rule.formula?.parameterSources
+            && Object.values(rule.formula.parameterSources).some(source => source?.kind === "teammateSkillScaling")))
+}
+
+// Only the teammate slot determines the skill tier. Individual cinema Buffs
+// can be toggled independently of that slot, including above its cinema.
+export function materializeTeammateSkillBuff(buff, cinemaLevel = 0) {
+    if (!usesTeammateSkillScaling(buff)) return buff
+    const level = 12 + cinemaSkillBonus(cinemaLevel)
+    const values = new Map()
+    const tierValue = (name, base, source) => {
+        const value = level === 12 ? base : source[`level${level}`]
+        values.set(name, value)
+        return value
+    }
+    const effects = buff.effects.map(rule => {
+        if (rule.type === "fixed" && rule.valueSource?.kind === "teammateSkillScaling") {
+            return { ...rule, value: tierValue(rule.valueSource.field, rule.value, rule.valueSource) }
+        }
+        if (rule.type !== "formula" || !rule.formula?.parameterSources) return rule
+        const parameters = { ...rule.formula.parameters }
+        for (const [name, source] of Object.entries(rule.formula.parameterSources)) {
+            if (source?.kind !== "teammateSkillScaling") continue
+            parameters[name] = tierValue(name, parameters[name], source)
+        }
+        return { ...rule, formula: { ...rule.formula, parameters } }
+    })
+    const source = { ...buff.source, zhCN: `${localizedText(buff.source)}（${level}级）` }
+    const description = buff.description && {
+        ...buff.description,
+        zhCN: buff.description.zhCN?.replace(/\{(\w+)\}/g, (token, name) => values.get(name) ?? token),
+    }
+    const conditionLabel = buff.conditionLabel?.zhCN && buff.conditionLabel.zhCN !== buff.description?.zhCN
+        ? buff.conditionLabel : description
+    return { ...buff, source, sourceLabel: source, description, conditionLabel, effects }
 }
 
 export function combatBuffDisplayName(buff) {
@@ -1406,9 +1447,11 @@ export function normalizeRuntimeForBuff(buff = {}, runtime = {}) {
             ...(next.effects[id] ?? {}),
             enabled: preservesRuleEnabled ? configuredEnabled !== false : true,
         }
-        if (rule.source?.kind === "outOfCombatStat") {
+        if (rule.source?.kind === "outOfCombatStat" || rule.valueSource?.kind === "teammateSkillScaling") {
             delete next.effects[id].sourceValue
         }
+        // The legacy flat entry has already been merged into effects[id].
+        if (rule.valueSource?.kind === "teammateSkillScaling") delete next[id]
         const coverage = effectRuleCoverage(rule, buff)
         if (coverage) {
             const explicitCoverage = input.effects?.[id]?.coverage

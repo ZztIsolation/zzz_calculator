@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { buildMeta, calculateInCombatPanel, loadCalculatorContext } from '../../../backend/calculator.js'
 import {
-  hasImportedRuntimeOverride,
   hasImportedTeammateHistory,
   recordEnkaTeammateEdit,
   syncEnkaTeammates,
@@ -12,7 +11,8 @@ import {
   type TeammateSources,
 } from './enkaTeammates'
 import { mergeTeammateImportHistories } from '@runtime/enka-teammate-sources'
-import { teamWEngineBuffCandidates } from './combatBuffs'
+import { activeTeammateCinemaLevels } from './teammateBuffPicker'
+import { teammateBuffCandidates, teamWEngineBuffCandidates } from './combatBuffs'
 
 let meta: any
 let catalog: any
@@ -41,6 +41,15 @@ function draft() {
 const sync = (input: any, source = sources(), reset = false) => syncEnkaTeammates(input, source, meta, 'ye_shunguang',
   { kind: reset || !input.buffPickerState?.enka ? 'resync' : 'refresh' })
 
+function fromTeammateSelection(payload: any, id: string) {
+  const { selectedBuffIds, runtimeInputs, buffPickerState } = payload
+  const teammateCinemaLevels = activeTeammateCinemaLevels(teammateBuffCandidates(meta), selectedBuffIds, buffPickerState)
+  expect(selectedBuffIds).toContain(id)
+  const result = calculateInCombatPanel(catalog, { ...catalog.examples.yeShunguang.input,
+    combatBuffs: { activeBuffIds: [id], teammateCinemaLevels, runtimeInputs } })
+  return result.inCombat.activeEffects.find((effect: any) => effect.key === id).stats.map((stat: any) => stat.value)
+}
+
 describe('Enka teammate configuration using the authored catalog', () => {
   it('marks only the current bound UID history as imported, including teammate-only characters', () => {
     const source = sources()
@@ -55,7 +64,7 @@ describe('Enka teammate configuration using the authored catalog', () => {
   it('uses imported facts and keeps native Buff defaults enabled with a notice for missing attack', () => {
     const { payload, notices } = sync(draft())
     expect(payload.selectedBuffIds).toContain('yaojiayin.special_aria_buff')
-    expect(payload.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(12)
+    expect(fromTeammateSelection(payload, 'yaojiayin.special_aria_buff')).toEqual([0.20, 0.25])
     expect(payload.selectedBuffIds).toContain('yaojiayin.core_andante_atk')
     expect(notices.some(text => text.includes('耀嘉音初始攻击力') && text.includes('请核对'))).toBe(true)
     expect(payload.addedBuffs).toContainEqual(expect.objectContaining({ id: 'wEngine:zzz_wiki_486.team', wEngineModificationLevel: 5 }))
@@ -78,7 +87,7 @@ describe('Enka teammate configuration using the authored catalog', () => {
     expect(restored.selectedBuffIds).not.toContain('yaojiayin.special_aria_buff')
     expect(restored.selectedBuffIds).toContain('yaojiayin.cinema_1.enemy_res_reduction')
     expect(restored.addedBuffs[0].wEngineModificationLevel).toBe(2)
-    expect(restored.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(14)
+    expect(restored.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).not.toHaveProperty('sourceValue')
     const reset = sync(restored, updated, true).payload
     expect(reset.buffPickerState.teammateSlots[0].cinemaLevel).toBe(0)
     expect(reset.selectedBuffIds).toContain('yaojiayin.special_aria_buff')
@@ -96,14 +105,14 @@ describe('Enka teammate configuration using the authored catalog', () => {
     expect(result.selectedBuffIds).toEqual(input.selectedBuffIds)
   })
 
-  it('preserves a manually edited coverage while unedited skill parameters follow the new import', () => {
+  it('keeps manual coverage when reimporting a different skill level', () => {
     const first = sync(draft()).payload
     first.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus.coverage = 0.5
     const saved = sync(first).payload
     const source = sources(); source.history.yaojiayin.snapshot.skillLevels.special = 14
     const result = sync(saved, source).payload.runtimeInputs['yaojiayin.special_aria_buff']
     expect(result.effects.yaojiayin_special_aria_dmg_bonus.coverage).toBe(0.5)
-    expect(result.effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(14)
+    expect(result.effects.yaojiayin_special_aria_dmg_bonus).not.toHaveProperty('sourceValue')
   })
 
   it('cleans stale automatic effects without removing explicit manual effects', () => {
@@ -239,15 +248,17 @@ describe('Enka synchronization operations and calculation regressions', () => {
     expect(result.addedBuffs).toContainEqual(expect.objectContaining({ id: candidate.id, wEngineModificationLevel: 3 }))
   })
 
-  it('imports Remielle special level while preserving her scenario parameters', () => {
+  it('uses Remielle cinema even when the imported skill is not maxed', () => {
     const source = sources()
     source.history = { remielle_dan: { ...source.history.yaojiayin, agentId: 'remielle_dan', snapshot: {
-      coreSkillLevel: 6, cinemaLevel: 0, skillLevels: { special: 15 }, wEngine: null,
+      coreSkillLevel: 6, cinemaLevel: 6, skillLevels: { special: 15 }, wEngine: null,
     } } }
     const input = { selectedBuffIds: [], runtimeInputs: {}, addedBuffs: [],
       buffPickerState: { teammateSlots: [{ teammateId: 'remielle_dan', cinemaLevel: 0 }, null] } }
     const result = syncEnkaTeammates(input, source, meta, 'ye_shunguang', { kind: 'select', slotIndex: 0 }).payload
-    expect(result.runtimeInputs['remielle_dan.special.timeflow_hymn'].effects.remielle_dan_special_team_dmg.sourceValue).toBe(15)
+    expect(result.runtimeInputs['remielle_dan.special.timeflow_hymn'].effects.remielle_dan_special_team_dmg).not.toHaveProperty('sourceValue')
+    expect(fromTeammateSelection(result, 'remielle_dan.special.timeflow_hymn')).toEqual([0.24])
+    expect(source.history.remielle_dan.snapshot.skillLevels.special).toBe(15)
   })
 
   it('preserves legacy teammate facts on refresh while keeping existing selections and scenario inputs', () => {
@@ -260,7 +271,8 @@ describe('Enka synchronization operations and calculation regressions', () => {
     const result = syncEnkaTeammates(input, sources(), meta, 'ye_shunguang').payload
     expect(result.selectedBuffIds).toEqual(input.selectedBuffIds)
     expect(result.buffPickerState.teammateSlots[0].cinemaLevel).toBe(6)
-    expect(result.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).toMatchObject({ sourceValue: 16, coverage: 0.5 })
+    expect(result.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).toEqual({ coverage: 0.5 })
+    expect(fromTeammateSelection(result, 'yaojiayin.special_aria_buff')).toEqual([0.12, 0.31])
     expect(result.runtimeInputs['yaojiayin.core_andante_atk'].effects.yaojiayin_core_andante_atk_flat).toMatchObject({ sourceValue: 2900, coverage: 0.7 })
     expect(syncEnkaTeammates(result, sources(), meta, 'ye_shunguang').payload).toEqual(result)
   })
@@ -297,7 +309,7 @@ describe('Enka synchronization operations and calculation regressions', () => {
     const result = syncEnkaTeammates(input, source, meta, 'ye_shunguang').payload
     expect(result.buffPickerState.teammateSlots[0].cinemaLevel).toBe(0)
     expect(result.buffPickerState.enka.applied['cinema:yaojiayin']).toBe(0)
-    expect(result.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(12)
+    expect(fromTeammateSelection(result, 'yaojiayin.special_aria_buff')).toEqual([0.20, 0.25])
     expect(result.selectedBuffIds).not.toContain('yaojiayin.cinema_1.enemy_res_reduction')
     expect(result.buffPickerState.manualKeys).toEqual(expect.arrayContaining([
       'cinema:yaojiayin', 'enabled:yaojiayin.cinema_1.enemy_res_reduction',
@@ -335,7 +347,7 @@ describe('Enka synchronization operations and calculation regressions', () => {
     const result = sync(input, sources(), true).payload
     expect(result.buffPickerState.teammateSlots[0].loadoutId).toBeUndefined()
     expect(result.selectedBuffIds).toContain('yaojiayin.special_aria_buff')
-    expect(result.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).toMatchObject({ sourceValue: 12, coverage: 0.4 })
+    expect(result.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).toEqual({ enabled: true, coverage: 0.4 })
     expect(result.runtimeInputs['yaojiayin.core_andante_atk'].effects.yaojiayin_core_andante_atk_flat.sourceValue).toBe(2900)
     expect(result.runtimeInputs['yaojiayin.cinema_1.enemy_res_reduction'].effects.yaojiayin_cinema_1_enemy_res_reduction.stacks).toBe(1)
     expect(sync(result).payload).toEqual(result)
@@ -379,17 +391,21 @@ describe('Enka synchronization operations and calculation regressions', () => {
     expect(result.notices.some(text => text.includes('所选驱动盘方案已失效'))).toBe(true)
   })
 
-  it('imports skill values by stable IDs despite changed labels and keeps incomplete snapshots usable', () => {
-    const changedMeta = copy(meta)
-    const buff = changedMeta.teammateCombatBuffGroups.find((item: any) => item.id === 'yaojiayin').buffs.find((item: any) => item.id === 'yaojiayin.special_aria_buff')
-    buff.effects.forEach((effect: any) => { effect.source.label = { zhCN: '任意显示文案' } })
-    const source = sources(); source.history.yaojiayin.snapshot.skillLevels.special = 14
-    const result = syncEnkaTeammates(draft(), source, changedMeta, 'ye_shunguang', { kind: 'select', slotIndex: 0 }).payload
-    expect(result.runtimeInputs[buff.id].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(14)
+  it('tracks cinema across refresh, manual downgrade and resync without depending on imported skill levels', () => {
+    const id = 'yaojiayin.special_aria_buff'
+    const source = sources()
+    source.history.yaojiayin.snapshot.cinemaLevel = 3
+    source.history.yaojiayin.snapshot.skillLevels.special = 7
+    const first = sync(draft(), source).payload
+    expect(fromTeammateSelection(first, id)).toEqual([0.22, 0.28])
+    source.history.yaojiayin.snapshot.cinemaLevel = 6
     delete source.history.yaojiayin.snapshot.skillLevels
-    const incomplete = sync(result, source)
-    expect(incomplete.payload.runtimeInputs[buff.id].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(14)
-    expect(incomplete.notices.some(text => text.includes('请核对'))).toBe(true)
+    const refreshed = sync(first, source).payload
+    expect(fromTeammateSelection(refreshed, id)).toEqual([0.24, 0.31])
+    refreshed.buffPickerState.teammateSlots[0].cinemaLevel = 0
+    const manual = syncEnkaTeammates(refreshed, source, meta, 'ye_shunguang', { kind: 'cinema', slotIndex: 0 }).payload
+    expect(fromTeammateSelection(manual, id)).toEqual([0.20, 0.25])
+    expect(fromTeammateSelection(sync(manual, source, true).payload, id)).toEqual([0.24, 0.31])
   })
 
   it('auto-syncs packet-capture teammates without an Enka UID and applies mindscape, W-Engine refinement, and 4pc set', () => {
@@ -439,7 +455,7 @@ describe('Enka synchronization operations and calculation regressions', () => {
     expect(synced.selectedBuffIds).toContain('wEngine:zzz_wiki_1107.team')
     expect(synced.addedBuffs.find((item: any) => item.id === 'wEngine:zzz_wiki_1107.team')?.wEngineModificationLevel).toBe(3)
     expect(synced.selectedBuffIds).toContain('teammateDriveDisc4pc:zzz_wiki_1001')
-    expect(synced.runtimeInputs['yaojiayin.special_aria_buff']?.effects?.yaojiayin_special_aria_dmg_bonus?.sourceValue).toBe(12)
+    expect(fromTeammateSelection(synced, 'yaojiayin.special_aria_buff')).toEqual([0.20, 0.25])
 
     // Subsequent refresh stays stable with uid: '' and upgrades cleanly when capture changes
     expect(syncEnkaTeammates(synced, captureSource, meta, 'ye_shunguang').payload).toEqual(synced)
@@ -470,70 +486,32 @@ describe('Enka synchronization operations and calculation regressions', () => {
     expect(merged.zhao.snapshot.cinemaLevel).toBe(1)
   })
 
-  it('only flags imported runtime overrides for actual imported skill fields, not coverage or non-imported stats', () => {
+  it('retires legacy levels from imported baselines and manual overrides, keeping both coverages and teammate HP', () => {
     const source = sources()
     const initial = draft()
-    initial.buffPickerState.teammateSlots = [{ teammateId: 'yaojiayin', cinemaLevel: 0 }, { teammateId: 'robin', cinemaLevel: 0 }]
-    source.history.robin = {
-      agentId: 'robin',
-      agentName: '知更鸟',
-      uid: source.uid,
-      completeness: 'full',
-      snapshot: { agentLevel: 60, coreSkillLevel: 6, cinemaLevel: 0, skillLevels: { special: 12 }, wEngine: null },
+    initial.buffPickerState.teammateSlots[1] = { teammateId: 'robin', cinemaLevel: 0 }
+    source.history.robin = { ...source.history.yaojiayin, agentId: 'robin', snapshot: { coreSkillLevel: 6, cinemaLevel: 5 } }
+    const previous = sync(initial, source).payload
+    const id = 'yaojiayin.special_aria_buff'
+    const key = `runtime:${id}`
+    const legacy = { effects: {
+      yaojiayin_special_aria_dmg_bonus: { sourceValue: 15, coverage: 0.5 },
+      yaojiayin_special_aria_crit_dmg: { sourceValue: 15, coverage: 0 },
+    } }
+    previous.runtimeInputs[id] = copy(legacy)
+    previous.buffPickerState.enka.applied[key] = copy(legacy)
+    previous.buffPickerState.enka.overrides[key] = copy(legacy)
+    previous.buffPickerState.manualKeys = [key]
+    previous.runtimeInputs['robin.special.guardian_aria'].effects.robin_special_guardian_aria_def.sourceValue = 25000
+    const refreshed = sync(previous, source).payload
+    const resynced = sync(refreshed, source, true).payload
+    for (const saved of [refreshed, resynced]) {
+      expect(saved.runtimeInputs[id].effects.yaojiayin_special_aria_dmg_bonus).toEqual({ enabled: true, coverage: 0.5 })
+      expect(saved.runtimeInputs[id].effects.yaojiayin_special_aria_crit_dmg).toEqual({ enabled: true, coverage: 0 })
+      expect(JSON.stringify([saved.buffPickerState.enka.applied[key], saved.buffPickerState.enka.overrides[key]])).not.toContain('sourceValue')
+      expect(saved.runtimeInputs['robin.special.guardian_aria'].effects.robin_special_guardian_aria_def.sourceValue).toBe(25000)
     }
-    const synced = syncEnkaTeammates(initial, source, meta, 'ye_shunguang', { kind: 'select', slotIndex: 0 }).payload
-    const withRobin = syncEnkaTeammates(synced, source, meta, 'ye_shunguang', { kind: 'select', slotIndex: 1 }).payload
-
-    // Editing non-imported formula sourceValue (Robin initial HP) does not mark an imported runtime override
-    recordEnkaTeammateEdit(
-      withRobin.buffPickerState,
-      'runtime:robin.special.guardian_aria',
-      { effects: { robin_special_guardian_aria_def: { sourceValue: 25500, coverage: 1 } } },
-      withRobin.runtimeInputs['robin.special.guardian_aria'],
-    )
-    expect(hasImportedRuntimeOverride(withRobin.buffPickerState, 'robin.special.guardian_aria')).toBe(false)
-
-    // Editing only coverage on Yaojiayin special buff does not mark an imported runtime override
-    const prevYao = withRobin.runtimeInputs['yaojiayin.special_aria_buff']
-    recordEnkaTeammateEdit(
-      withRobin.buffPickerState,
-      'runtime:yaojiayin.special_aria_buff',
-      {
-        effects: {
-          yaojiayin_special_aria_dmg_bonus: { ...prevYao.effects.yaojiayin_special_aria_dmg_bonus, coverage: 0.5 },
-          yaojiayin_special_aria_crit_dmg: { ...prevYao.effects.yaojiayin_special_aria_crit_dmg },
-        },
-      },
-      prevYao,
-    )
-    expect(hasImportedRuntimeOverride(withRobin.buffPickerState, 'yaojiayin.special_aria_buff')).toBe(false)
-
-    // Editing imported skill level DOES mark an imported runtime override, and resync clears it while preserving coverage
-    recordEnkaTeammateEdit(
-      withRobin.buffPickerState,
-      'runtime:yaojiayin.special_aria_buff',
-      {
-        effects: {
-          yaojiayin_special_aria_dmg_bonus: { sourceValue: 15, coverage: 0.5 },
-          yaojiayin_special_aria_crit_dmg: { sourceValue: 15, coverage: 1 },
-        },
-      },
-      prevYao,
-    )
-    withRobin.runtimeInputs['yaojiayin.special_aria_buff'] = {
-      effects: {
-        yaojiayin_special_aria_dmg_bonus: { sourceValue: 15, coverage: 0.5 },
-        yaojiayin_special_aria_crit_dmg: { sourceValue: 15, coverage: 1 },
-      },
-    }
-    expect(hasImportedRuntimeOverride(withRobin.buffPickerState, 'yaojiayin.special_aria_buff')).toBe(true)
-
-    const resynced = syncEnkaTeammates(withRobin, source, meta, 'ye_shunguang', { kind: 'resync' }).payload
-    expect(hasImportedRuntimeOverride(resynced.buffPickerState, 'yaojiayin.special_aria_buff')).toBe(false)
-    expect(resynced.runtimeInputs['yaojiayin.special_aria_buff'].effects.yaojiayin_special_aria_dmg_bonus).toMatchObject({
-      sourceValue: 12,
-      coverage: 0.5,
-    })
+    expect(previous.runtimeInputs[id]).toEqual(legacy)
   })
 
   it('heals stale teammate W-Engine manualKeys on teammate select while preserving in-slot overrides', () => {

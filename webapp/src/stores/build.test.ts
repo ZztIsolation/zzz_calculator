@@ -118,6 +118,57 @@ describe("build store", () => {
     expect(restored.damageConfig.events.map((event: any) => event.settlementType)).toEqual(["attribute", "turbulence", "release"])
   })
 
+  it("restores Robin's skill tier from the second slot, even with her C6 Buff unchecked", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const special = "robin.special.guardian_aria"
+    store.applyAgentConfig("claret", meta, { wEngineId: "zzz_wiki_2188" })
+    store.applyBuffState({
+      selectedBuffIds: [special, "robin.core_guardian_aria_beat"],
+      buffPickerState: { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 6 }] },
+    }, meta)
+    await store.persist()
+    setActivePinia(createPinia())
+    const restored = useBuildStore()
+    restored.initialize(catalog, meta, { preserveSavedSelection: true })
+    const request = restored.buildInput(catalog, meta, [])
+    expect(request.combatBuffs.teammateCinemaLevels).toEqual({ robin: 6 })
+    const result = calculateInCombatPanel(catalog, request)
+    expect(result.inCombat.activeEffects.find((buff: any) => buff.key === special).stats[0].value).toBe(1150)
+    restored.buffPickerState = null
+    restored.selectedBuffIds = [special, "robin.cinema_6.sky_bird_destination"]
+    expect(restored.buildInput(catalog, meta, []).combatBuffs.teammateCinemaLevels).toEqual({ robin: 6 })
+  })
+
+  it("drops both legacy teammate level formats on load and save without an import", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const id = "yaojiayin.special_aria_buff"
+    const legacy = {
+      [id]: {
+        yaojiayin_special_aria_dmg_bonus: { sourceValue: 7, coverage: 0 },
+        effects: { yaojiayin_special_aria_crit_dmg: { sourceValue: 9, coverage: 0.5 } },
+      },
+      "robin.special.guardian_aria": { robin_special_guardian_aria_def: { sourceValue: 25000 } },
+    }
+    const clean = {
+      [id]: {
+        yaojiayin_special_aria_dmg_bonus: { coverage: 0 },
+        effects: { yaojiayin_special_aria_crit_dmg: { coverage: 0.5 } },
+      },
+      "robin.special.guardian_aria": legacy["robin.special.guardian_aria"],
+    }
+    store.applyAgentConfig("claret", meta, { selectedBuffIds: [id], runtimeInputs: legacy })
+    expect(store.runtimeInputs).toEqual(clean)
+    await store.saveBuffState({ selectedBuffIds: [id], runtimeInputs: legacy }, meta, {
+      expectedBuild: readBuildSelectionDocument(), expectedLegacy: readLegacySelectionDocument(), validate: async () => {},
+    })
+    expect(readBuildSelectionDocument().byOwner.default.byAgent.claret.combat.runtimeInputs).toEqual(clean)
+    expect(legacy[id].yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(7)
+  })
+
   it("persists picker slots per account and character without collapsing empty positions", async () => {
     const meta = buffPickerMeta()
     localStorage.setItem("zzz-calculator.currentAccount.v1", "alice")

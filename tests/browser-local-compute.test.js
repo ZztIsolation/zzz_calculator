@@ -545,6 +545,72 @@ assert.deepEqual(
     "Browser optimizer should preserve exact results when parallel workers are unavailable.",
 )
 
+// Compare the browser optimizer against exhaustive scoring with independent
+// flat DEF values. Reuse the catalog while increasing and then lowering cinema.
+for (const [cinema, defense] of [[3, 1075], [6, 1150], [2, 1000]]) {
+    const robinInput = {
+        agentId: "claret", agentLevel: 60, coreSkillLevel: "F", cinemaLevel: 0,
+        wEngineId: "zzz_wiki_2188", driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: ["robin.special.guardian_aria", "robin.core_guardian_aria_beat"],
+            teammateCinemaLevels: { robin: cinema },
+        },
+        damage: {
+            selectedEventId: "sharp",
+            events: [{ id: "sharp", kind: "sharp", damageElement: "electric", skillMultiplier: 500, critMode: "expected", count: 1 }],
+        },
+        settings: { ...optimizerInput.settings, mainStatLimits: { 4: [], 5: [], 6: [] } },
+    }
+    const actual = await fallbackRuntime.optimizeDriveDiscsAsync(catalog, store, robinInput)
+    const reference = await backendOptimizeDriveDiscsAsync(catalog, store, {
+        ...robinInput,
+        combatBuffs: { activeBuffIds: [], manualStats: [{ stat: "defFlat", value: defense, mode: "flat" }] },
+        settings: { ...robinInput.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(actual.results.length, 10)
+    assert.deepEqual(actual.results.map(row => row.driveDiscIdsBySlot), reference.results.map(row => row.driveDiscIdsBySlot))
+    actual.results.forEach((row, index) => {
+        assert.ok(Math.abs(row.score - reference.results[index].score) < 1e-6, `Robin C${cinema} rank ${index + 1} DEF +${defense}`)
+    })
+}
+
+// Independent maxed-skill snapshots for the browser worker. Mix tiers and
+// compare the exact ranking against exhaustive search with manual stats.
+for (const [astraCinema, partner, partnerCinema, dmg, crit, sheer] of [
+    [3, "lucia_elowen", 6, 22, 28, 996],
+    [6, "remielle_dan", 3, 24 + 21, 31, 0],
+    [0, "lucia_elowen", 0, 20, 25, 900],
+]) {
+    const req = {
+        agentId: "yixuan", agentLevel: 60, coreSkillLevel: "F", cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1342", driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: ["yaojiayin.special_aria_buff", partner === "lucia_elowen"
+                ? "lucia_elowen.ex_special_darkbreaker_sheer_force" : "remielle_dan.special.timeflow_hymn"],
+            teammateCinemaLevels: { yaojiayin: astraCinema, [partner]: partnerCinema },
+        },
+        damage: {
+            selectedEventId: "sheer",
+            events: [{ id: "sheer", kind: "sheer", damageElement: "ether", skillMultiplier: 500, critMode: "expected", count: 1 }],
+        },
+        settings: { ...optimizerInput.settings, mainStatLimits: { 4: [], 5: [], 6: [] } },
+    }
+    const actual = await fallbackRuntime.optimizeDriveDiscsAsync(catalog, store, req)
+    const reference = await backendOptimizeDriveDiscsAsync(catalog, store, {
+        ...req,
+        combatBuffs: { activeBuffIds: [], manualStats: [
+            { stat: "dmgBonus", value: dmg, mode: "flat" },
+            { stat: "critDmg", value: crit, mode: "flat" },
+            { stat: "sheerForceFlat", value: sheer, mode: "flat" },
+        ] },
+        settings: { ...req.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false },
+    })
+    assert.equal(actual.results.length, 10)
+    assert.deepEqual(actual.results.map(row => row.driveDiscIdsBySlot), reference.results.map(row => row.driveDiscIdsBySlot))
+    actual.results.forEach((row, i) => assert.ok(Math.abs(row.score - reference.results[i].score) < 1e-6,
+        `Astra C${astraCinema} and ${partner} C${partnerCinema}, rank ${i + 1}`))
+}
+
 const lingduOptimizerInput = {
     ...lingduPayload,
     driveDiscs: [],

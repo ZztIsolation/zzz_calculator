@@ -1,5 +1,5 @@
 import { CORE_SKILL_LEVELS } from "../enka-import/constants.js"
-import { cinemaSkillBonus } from "../enka-import/parse-enka.js"
+import { cinemaSkillBonus } from "../skillLevels.js"
 import {
   DRIVE_DISC_RARITY_BY_LABEL,
   parseDriveDiscEquipmentId,

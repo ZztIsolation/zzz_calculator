@@ -2,7 +2,6 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from "vue"
 import { buffApplicabilityForAgent, ruleApplicabilityForAgent } from "@/utils/buffApplicability"
 import { stripTrailingCoverageText } from "@/utils/coveragePercent"
 import {
-  hasImportedRuntimeOverride,
   hasImportedTeammateHistory,
   recordEnkaTeammateEdit,
   sameTeammateValue,
@@ -30,6 +29,7 @@ import { teammateBuffCandidates, teamWEngineBuffCandidates } from "@/utils/comba
 import { buffDisplayName, labelOf, specialtyLabel, statLabel } from "@/utils/format"
 import {
   localizedText,
+  materializeTeammateSkillBuff,
   runtimeEffectRules,
   runtimeStackGroups,
 } from "@core/shared-combat.js"
@@ -245,8 +245,7 @@ export function useTeamBuffPanel(
     if (teammateImportStatus(session.props.teammateSources, owner) !== "imported") return ""
     const enabledKey = `enabled:${buff.id}`
     if (hasManualTeammateKey(session.draftBuffPickerState.value, enabledKey)
-      || Object.prototype.hasOwnProperty.call(session.draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)
-      || hasImportedRuntimeOverride(session.draftBuffPickerState.value, buff.id)) {
+      || Object.prototype.hasOwnProperty.call(session.draftBuffPickerState.value.enka?.overrides ?? {}, enabledKey)) {
       return "用户修改"
     }
     return teammateRecordSourceLabel(session.props.teammateSources, owner)
@@ -704,7 +703,7 @@ export function useTeamBuffPanel(
     }
     const all = (session.groupedBuffs.value.teammate ?? []).filter(
       buff => teammateOwnerId(buff) === slot.teammateId,
-    )
+    ).map(buff => materializeTeammateSkillBuff(buff, slot.cinemaLevel))
     const regular: any[] = []
     const cinemaItems: Array<{ buff: any, level: number, order: number }> = []
     all.forEach((buff, order) => {

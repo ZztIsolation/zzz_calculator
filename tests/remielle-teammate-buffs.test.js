@@ -190,9 +190,11 @@ approx(legacyCounts.damage.multipliers.alienation, 1.09,
 approx(legacyCounts.inCombat.panel.atk - attributeBase.inCombat.panel.atk, 480,
     "Legacy teammate-group count should seed Additional Ability when its own count is missing")
 
-for (const [skillLevel, expectedBonus] of [[1, 0.015], [12, 0.18], [16, 0.24]]) {
-    const result = calculate("alice_thymefield", directEvent, [ids.special], runtimeInputs({ skillLevel }))
-    approx(result.inCombat.panel.dmgBonus, expectedBonus, `Special Skill level ${skillLevel}`)
+for (const [cinema, expectedBonus] of [[0, 0.18], [2, 0.18], [3, 0.21], [4, 0.21], [5, 0.24], [6, 0.24]]) {
+    const req = inputFor("alice_thymefield", directEvent, [ids.special], runtimeInputs({ skillLevel: cinema < 3 ? 16 : 1 }))
+    req.combatBuffs.teammateCinemaLevels = { remielle_dan: cinema }
+    const result = calculateInCombatPanel(catalog, req)
+    approx(result.inCombat.panel.dmgBonus, expectedBonus, `Special Skill at teammate cinema ${cinema}, ignoring legacy levels`)
 }
 
 const cinemaOneAttribute = calculate("alice_thymefield", attributeEvent, [ids.cinemaOne])

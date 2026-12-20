@@ -540,6 +540,8 @@ declare module "@core/shared-combat.js" {
   export function defaultWEngineIdForAgent(wEngines: any[], agentId: string, savedWEngineId?: string): string
   export function sortWEnginesForAgent(wEngines: any[], agent?: any): any[]
   export function materializeWEngineForModificationLevel(wEngine: any, value: unknown): any
+  export function materializeTeammateSkillBuff(buff: any, cinemaLevel?: number): any
+  export function usesTeammateSkillScaling(buff: any): boolean
   export function coreSkillDefaultLevel(agent: any): string
   export function coreSkillSummary(agent: any, selectedLevel: string, meta?: any): string
   export function clampWEngineModificationLevel(value: unknown, wEngine?: any): number
