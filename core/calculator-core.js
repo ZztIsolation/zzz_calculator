@@ -1809,6 +1809,7 @@ function compileDenseCombatEffectEntry({
                         sourceStat: compiled.sourceStat,
                         target,
                         appliesTo: dynamicFormulaTargetAppliesTo(rule),
+                        requirement: rule.requirement ?? null,
                         evaluate: rawPanelValue => compiled.evaluate(rawPanelValue) * scale,
                     }
                 }
@@ -10725,12 +10726,13 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                             kind: compiled.stat,
                                             value,
                                             appliesTo: compiled.appliesTo,
+                                            requirement: compiled.requirement ?? null,
                                         }, ev)) {
                                             dynamicEventModifierEntries[evIdx].push({
                                                 entryIndex: null,
                                                 kindIndex,
                                                 value,
-                                                requirement: null,
+                                                requirement: compiled.requirement ?? null,
                                             })
                                         }
                                     }
@@ -10859,6 +10861,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             const atkFormulas = []
             const defaultDmgFormulas = []
             const eventDmgFormulas = []
+            const eventCritDmgFormulas = []
             const eventSkillScaleFormulas = []
             const eventAnomalyCritFormulas = []
             let needsProficiencySource = false
@@ -10867,7 +10870,9 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 if (entry.initialMasteryCrit || entry.initialMasteryReleaseDamage) continue
                 const compiled = entry.compiledInCombat
                 if (!compiled) return null
-                if (compiled.sourceStat !== "critRate" && compiled.sourceStat !== "anomalyProficiency") {
+                if (compiled.sourceStat !== "critRate"
+                    && compiled.sourceStat !== "critDmg"
+                    && compiled.sourceStat !== "anomalyProficiency") {
                     return null
                 }
                 if (compiled.sourceStat === "anomalyProficiency") needsProficiencySource = true
@@ -10878,19 +10883,25 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 } else if (compiled.stat === "dmgBonus" && isDefaultTarget) {
                     defaultDmgFormulas.push(compiled)
                 } else if (compiled.stat === "dmgBonus" && !isDefaultTarget) {
-                    const modifier = { target: compiled.target, kind: "dmgBonus", value: 1, appliesTo: compiled.appliesTo }
+                    const modifier = { target: compiled.target, kind: "dmgBonus", value: 1, appliesTo: compiled.appliesTo, requirement: compiled.requirement ?? null }
                     eventDmgFormulas.push({
                         ...compiled,
                         hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
                     })
+                } else if (compiled.stat === "critDmg" && !isDefaultTarget) {
+                    const modifier = { target: compiled.target, kind: "critDmg", value: 1, appliesTo: compiled.appliesTo, requirement: compiled.requirement ?? null }
+                    eventCritDmgFormulas.push({
+                        ...compiled,
+                        hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
+                    })
                 } else if (compiled.stat === "skillMultiplierScaleBonus" && !isDefaultTarget) {
-                    const modifier = { target: compiled.target, kind: "skillMultiplierScaleBonus", value: 1, appliesTo: compiled.appliesTo }
+                    const modifier = { target: compiled.target, kind: "skillMultiplierScaleBonus", value: 1, appliesTo: compiled.appliesTo, requirement: compiled.requirement ?? null }
                     eventSkillScaleFormulas.push({
                         ...compiled,
                         hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
                     })
                 } else if (compiled.stat === "anomalyCritRate" && !isDefaultTarget) {
-                    const modifier = { target: compiled.target, kind: "anomalyCritRate", value: 1, appliesTo: compiled.appliesTo }
+                    const modifier = { target: compiled.target, kind: "anomalyCritRate", value: 1, appliesTo: compiled.appliesTo, requirement: compiled.requirement ?? null }
                     eventAnomalyCritFormulas.push({
                         ...compiled,
                         hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
@@ -10903,11 +10914,13 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                 hasAny: atkFormulas.length > 0
                     || defaultDmgFormulas.length > 0
                     || eventDmgFormulas.length > 0
+                    || eventCritDmgFormulas.length > 0
                     || eventSkillScaleFormulas.length > 0
                     || eventAnomalyCritFormulas.length > 0,
                 atkFormulas,
                 defaultDmgFormulas,
                 eventDmgFormulas,
+                eventCritDmgFormulas,
                 eventSkillScaleFormulas,
                 eventAnomalyCritFormulas,
                 needsProficiencySource,
@@ -11124,8 +11137,15 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                             0.01,
                             2,
                         )
+                    let eventDynCritDmg = 0
+                    for (let i = 0; i < dynamicPlan.eventCritDmgFormulas.length; i += 1) {
+                        const f = dynamicPlan.eventCritDmgFormulas[i]
+                        if (f.hitByEvent[eventIndex]) {
+                            eventDynCritDmg += f.evaluate(f.sourceStat === "critDmg" ? critDmg : (f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency))
+                        }
+                    }
                     const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
-                    const effectiveCritDmg = critDmg + event.targetedCritDmgBonus
+                    const effectiveCritDmg = critDmg + event.targetedCritDmgBonus + eventDynCritDmg
                     const critMultiplier = event.critMode === "crit"
                         ? 1 + effectiveCritDmg
                         : event.critMode === "nonCrit"
@@ -11152,7 +11172,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
                         const f = dynamicPlan.eventDmgFormulas[i]
                         if (f.hitByEvent[eventIndex]) {
-                            eventDynDmg += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                            eventDynDmg += f.evaluate(f.sourceStat === "critDmg" ? critDmg : (f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency))
                         }
                     }
                     total += atk
@@ -11848,12 +11868,19 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     for (let i = 0; i < dynamicPlan.eventDmgFormulas.length; i += 1) {
                         const f = dynamicPlan.eventDmgFormulas[i]
                         if (f.hitByEvent[eventIndex]) {
-                            eventDynDmg += f.evaluate(f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency)
+                            eventDynDmg += f.evaluate(f.sourceStat === "critDmg" ? critDmg : (f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency))
+                        }
+                    }
+                    let eventDynCritDmg = 0
+                    for (let i = 0; i < dynamicPlan.eventCritDmgFormulas.length; i += 1) {
+                        const f = dynamicPlan.eventCritDmgFormulas[i]
+                        if (f.hitByEvent[eventIndex]) {
+                            eventDynCritDmg += f.evaluate(f.sourceStat === "critDmg" ? critDmg : (f.sourceStat === "critRate" ? rawCritRate : anomalyProficiency))
                         }
                     }
                     if (event.kind === "sheer") {
                         const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
-                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus
+                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus + eventDynCritDmg
                         const critMultiplier = event.critMode === "crit"
                             ? 1 + effectiveCritDmg
                             : event.critMode === "nonCrit"
@@ -11891,7 +11918,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     const defenseMultiplier = Math.min(1, event.levelCoefficient / (event.levelCoefficient + effectiveDefense))
                     if (event.kind === "direct") {
                         const effectiveCritRate = clampNumber(critRate + event.targetedCritRateBonus, 0, 1)
-                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus
+                        const effectiveCritDmg = critDmg + event.targetedCritDmgBonus + eventDynCritDmg
                         const critMultiplier = event.critMode === "crit"
                             ? 1 + effectiveCritDmg
                             : event.critMode === "nonCrit"

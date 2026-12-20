@@ -469,6 +469,19 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         }
     }
 
+    // 7. max(x, 0) * rate or max(x, 0) * (a + b) (e.g. Soldier 0 - Anby: in-combat critDmg -> followUp critDmg)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^max\\(x,0\\)\\*(?:${FORMULA_ATOM}|\\(${FORMULA_ATOM}\\+${FORMULA_ATOM}\\))$`))
+        if (m) {
+            const rate = m[1] !== undefined
+                ? resolveToken(m[1])
+                : resolveToken(m[2]) + resolveToken(m[3])
+            if (Number.isFinite(rate) && rate >= 0) {
+                rawEval = x => Math.max(x, 0) * rate
+            }
+        }
+    }
+
     if (!rawEval) return null
 
     // Verify exact agreement against the reference formula interpreter on representative inputs.
@@ -544,6 +557,10 @@ export function isAllowedInCombatFormulaOutput(rule = {}, sourceType = "self") {
     if (sourceType === "self" && rule.stat === "atkFlat"
         && rule.source?.stat === "critRate" && rule.source?.unit === "storedPercent") {
         return target === "default" && rule.formula?.valueUnit === "storedValue"
+    }
+    if (sourceType === "self" && rule.stat === "critDmg"
+        && rule.source?.stat === "critDmg" && rule.source?.unit === "storedPercent") {
+        return target === "skill" && rule.formula?.valueUnit === "storedPercent"
     }
     if (sourceType !== "self" || rule.source?.stat !== "anomalyProficiency"
         || rule.source?.unit !== "storedValue") return false

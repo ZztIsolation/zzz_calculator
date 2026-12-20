@@ -1175,4 +1175,121 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
     }
 }
 
+// In-combat critDmg -> skill-targeted critDmg (e.g. Soldier 0 - Anby followUp critDmg conversion)
+{
+    const baseAgent = structuredClone(catalog.agents.find(a => a.id === "orphie_magusa"))
+    baseAgent.id = "synthetic_critdmg_followup_agent"
+    baseAgent.name = { zhCN: "合成暴伤追击测试角色" }
+    baseAgent.coreSkill = {
+        defaultLevel: "F",
+        maxLevel: "F",
+        levels: ["A", "B", "C", "D", "E", "F"].map((level, i) => ({
+            level,
+            label: `强化${level}`,
+            stats: i % 2 === 0
+                ? [{ stat: "critRate", value: 4.8, mode: "flat", target: "panel" }]
+                : [{ stat: "atkBase", value: 25, mode: "flat", target: "base" }],
+            skillLevelBonuses: [{ skill: "corePassive", value: 1 }],
+        })),
+        corePassiveScaling: {
+            defaultLevelAtCoreSkill: "F",
+            levels: [0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3].map((r, i) => ({ level: i, followUpCritDmgRatio: r })),
+        },
+    }
+    baseAgent.potentialVision = {
+        name: { zhCN: "合成潜能" },
+        defaultLevel: 6,
+        maxLevel: 6,
+        mechanicUnlockLevel: 1,
+        scaling: {
+            name: { zhCN: "合成潜能成长" },
+            levels: [0, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05].map((b, i) => ({ level: i, potentialRatio: b })),
+        },
+    }
+    baseAgent.combatBuffs = {
+        corePassive: {
+            name: { zhCN: "合成暴伤转换" },
+            scope: "inCombat",
+            effects: [
+                {
+                    id: "syn_cd_to_fu_cd",
+                    type: "formula",
+                    stat: "critDmg",
+                    mode: "flat",
+                    target: { kind: "skill", skillTargets: [{ kind: "skillTag", skillTag: "followUp" }] },
+                    source: { kind: "inCombatStat", stat: "critDmg", variable: "x", unit: "storedPercent", label: { zhCN: "局内暴击伤害" } },
+                    formula: {
+                        expression: "max(x, 0) * (baseRatio + potentialRatio)",
+                        valueUnit: "storedPercent",
+                        parameters: { baseRatio: 0.15, potentialRatio: 0 },
+                        parameterSources: {
+                            baseRatio: { kind: "corePassiveScaling", field: "followUpCritDmgRatio" },
+                            potentialRatio: { kind: "potentialVisionScaling", field: "potentialRatio" },
+                        },
+                    },
+                    coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+                },
+            ],
+            buffModifiers: [],
+        },
+        additionalAbility: null,
+        cinemaBuffs: [],
+        skillBuffs: [],
+    }
+    const baseSkills = structuredClone(catalog.agentSkillsMap.get("orphie_magusa"))
+    baseSkills.id = baseAgent.id
+    baseSkills.agentId = baseAgent.id
+    const synCatalog = {
+        ...catalog,
+        agents: [...catalog.agents, baseAgent],
+        agentsMap: new Map([...catalog.agentsMap, [baseAgent.id, baseAgent]]),
+        agentSkills: [...catalog.agentSkills, baseSkills],
+        agentSkillsMap: new Map([...catalog.agentSkillsMap, [baseSkills.id, baseSkills]]),
+    }
+    const synDrives = [
+        { id: "cd4", setId: "shadow_harmony", partition: 4, rarity: "S", level: 15, maxLevel: 15, mainStat: { stat: "critDmg", value: 48 }, subStats: [] },
+    ]
+    const makeEvs = () => [
+        { id: "ev-fu", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: baseAgent.id, categoryId: "basic", moveId: "basic_flame_blade", rowId: "damage", level: 12 } },
+        { id: "ev-nonfu", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: baseAgent.id, categoryId: "basic", moveId: "basic_high_pressure_flamethrower", rowId: "hit_5", level: 12 } },
+    ]
+    for (const [potentialLevel, expectedRatio] of [[0, 0.30], [6, 0.35]]) {
+        const synInput = {
+            agentId: baseAgent.id,
+            coreSkillLevel: "F",
+            potentialLevel,
+            wEngineId: "zzz_wiki_1197",
+            wEngineModificationLevel: 1,
+            driveDiscs: synDrives,
+            combatBuffs: {
+                activeBuffIds: [`agent:${baseAgent.id}.corePassive`, "wEngine:zzz_wiki_1197.self"],
+            },
+            damage: {
+                agentLevel: 60,
+                selectedEventId: "ev-fu",
+                events: makeEvs(),
+                target: { defense: 952.8, levelCoefficient: 794, stunMultiplierPercent: 150, resistanceByElement: { electric: 0, fire: 0 } },
+            },
+        }
+        const full = calculateInCombatPanel(synCatalog, synInput)
+        // Base 50% + W-Engine adv 48% + Disc4 48% + W-Engine in-combat (30% + 3*10%) = 206% -> NOT mutated by followUp critDmg
+        approx(full.inCombat.panel.critDmg, 2.06, `P${potentialLevel} global in-combat critDmg stays 206% (no feedback loop)`)
+        const fuEv = full.damage.events.find(e => e.id === "ev-fu")
+        const nonFuEv = full.damage.events.find(e => e.id === "ev-nonfu")
+        approx(fuEv.multipliers.critDmg, 2.06 * (1 + expectedRatio), `P${potentialLevel} followUp gets +${expectedRatio * 100}% of 206%`)
+        approx(nonFuEv.multipliers.critDmg, 2.06, `P${potentialLevel} non-followUp excluded`)
+
+        const prep = createInCombatPanelCalculator(synCatalog, synInput)
+        const statTotals = new Map([["critDmg", 48]])
+        const setCounts = new Map([["shadow_harmony", 1]])
+        const compiled = prep.scoreOnlyFromSummary(statTotals, setCounts)
+        const dense = prep.compileDensePanelScoreTarget({ statIds: ["critDmg"], setIds: ["shadow_harmony"], setIndexById: new Map([["shadow_harmony", 0]]) })
+        const fixed = dense.compileForSetCounts(Int16Array.from([1]))
+        approx(compiled.finalDamage, full.damage.totalFinalDamage, `P${potentialLevel} compiled parity`)
+        approx(dense.scoreDense(Float64Array.from([48]), Int16Array.from([1])).finalDamage, full.damage.totalFinalDamage, `P${potentialLevel} dense parity`)
+        approx(fixed.scoreObjectiveScalar(Float64Array.from([48])).finalDamage, full.damage.totalFinalDamage, `P${potentialLevel} scoreObjectiveScalar parity`)
+        approx(fixed.scoreCombinedScalar(Float64Array.from([48])).finalDamage, full.damage.totalFinalDamage, `P${potentialLevel} scoreCombinedScalar parity`)
+    }
+}
+
 console.log("formula tests passed")
