@@ -41,7 +41,7 @@ const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/compon
 const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
-import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
+import { activeTeammateCinemaLevels, inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
 import { accountSnapshotImportHistoryForOwner, mergeTeammateImportHistories } from "@core/account-import/index.js"
@@ -1292,6 +1292,7 @@ const sharedCombatSignature = computed(() => JSON.stringify({
   wEngineLevel: buildStore.wEngineLevel,
   wEngineModificationLevel: buildStore.wEngineModificationLevel,
   selectedBuffIds: buildStore.selectedBuffIds,
+  teammateCinemaLevels: activeTeammateCinemaLevels(combatBuffGroupsForWorkbench.value.teammate, buildStore.selectedBuffIds, buildStore.buffPickerState),
   addedBuffs: buildStore.addedBuffs,
   runtimeInputs: buildStore.runtimeInputs,
   uncheckedDefaultBuffs: buildStore.manuallyUncheckedDefaultBuffIds,

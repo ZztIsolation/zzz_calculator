@@ -232,7 +232,7 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
     ["driveDisc4pcTeam", "inCombat"],
 ])
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
-const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling"])
+const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling", "teammateSkillScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
 const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue"])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
@@ -615,6 +615,15 @@ function validateRuntimeParameters(errors, parameters, path = "runtimeParameters
     })
 }
 
+function validateTeammateSkillScaling(errors, source, path, base, sourceType, modificationValues) {
+    if (sourceType !== "teammate" || modificationValues !== undefined) {
+        add(errors, path, "队友技能成长仅用于队友增益，不能同时引用音擎改装。")
+    }
+    if (![base, source.level14, source.level16].every(Number.isFinite)) {
+        add(errors, path, "请填写技能 12、14、16 级的数值。")
+    }
+}
+
 function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scope = "outOfCombat", context = {}) {
     const type = rule.type ?? "fixed"
     const targetKind = rule.target?.kind ?? "default"
@@ -764,6 +773,9 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         const field = String(source.field ?? "").trim()
         if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field)) {
             add(errors, `${path}.valueSource.field`, "倍率字段必须是有效的字段名。")
+        } else if (source.kind === "teammateSkillScaling") {
+            if (type !== "fixed") add(errors, `${path}.valueSource`, "队友技能数值成长仅支持固定值规则。")
+            validateTeammateSkillScaling(errors, source, `${path}.valueSource`, rule.value, sourceType, rule.modificationValues)
         } else if (source.kind === "corePassiveScaling") {
             if (!context.allowCorePassiveScalingSource) {
                 add(errors, `${path}.valueSource`, "核心被动倍率来源只能用于角色核心被动或技能来源 Buff。")
@@ -1110,6 +1122,11 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 add(errors, `${path}.formula.parameterSources.${name}`, "参数来源必须是对象。")
                 continue
             }
+            if (source.kind === "teammateSkillScaling") {
+                validateTeammateSkillScaling(errors, source, `${path}.formula.parameterSources.${name}`,
+                    parameters[name], sourceType, rule.formula?.modificationValues?.[name])
+                continue
+            }
             if (source.kind === "potentialVisionScaling") {
                 if (!context.allowPotentialVisionScalingSource) {
                     add(errors, `${path}.formula.parameterSources.${name}`, "潜能成长参数仅支持角色自身 Buff。")
@@ -1130,7 +1147,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 continue
             }
             if (source.kind !== "corePassiveScaling") {
-                add(errors, `${path}.formula.parameterSources.${name}.kind`, "当前只支持核心被动或潜能成长表参数来源。")
+                add(errors, `${path}.formula.parameterSources.${name}.kind`, "公式参数来源仅支持核心被动、潜能或队友技能成长。")
                 continue
             }
             if (!context.allowCorePassiveScalingSource) {
@@ -3345,6 +3362,23 @@ function validateTeammateBuff(item, context) {
         },
     })
 
+    const skillParameters = new Set()
+    const registerParameter = name => {
+        if (skillParameters.has(name)) add(errors, "buff.effects", `队友技能成长参数 ${name} 重复。`)
+        skillParameters.add(name)
+    }
+    for (const rule of rulesOf(item?.buff)) {
+        if (rule.type === "fixed" && rule.valueSource?.kind === "teammateSkillScaling") {
+            registerParameter(rule.valueSource.field)
+        }
+        if (rule.type !== "formula") continue
+        for (const [name, source] of Object.entries(rule.formula?.parameterSources ?? {})) {
+            if (source?.kind === "teammateSkillScaling") registerParameter(name)
+        }
+    }
+    for (const [, name] of zh(item?.buff?.description).matchAll(/\{(\w+)\}/g)) {
+        if (!skillParameters.has(name)) add(errors, "buff.description.zhCN", `未定义队友技能成长参数 ${name}。`)
+    }
     const teammate = (context?.teammates ?? []).find(entry => entry.id === item?.teammate?.id)
     validateDuplicateId(errors, item?.buff?.id, {
         items: teammate?.buffs,

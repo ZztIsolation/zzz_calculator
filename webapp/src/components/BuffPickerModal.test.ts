@@ -957,10 +957,10 @@ function remielleRuntimeMeta() {
           description: { zhCN: "全队伤害提升" },
           effects: [{
             id: "special-level",
-            type: "formula",
+            type: "fixed",
             stat: "dmgBonus",
-            source: { variable: "x", label: { zhCN: "特殊技等级" }, defaultValue: 12, min: 1, max: 16, step: 1 },
-            formula: { expression: "clamp(x * 1.5, 1.5, 24)", valueUnit: "storedPercent" },
+            value: 18,
+            valueSource: { kind: "teammateSkillScaling", field: "damage", level14: 21, level16: 24 },
           }],
         },
         {
@@ -1803,7 +1803,7 @@ describe("BuffPickerModal", () => {
     expect(payload.selectedBuffIds).toEqual(["stack_owner.core", "stack_owner.cinema_1"])
   })
 
-  it("persists independent teammate Buff parameters and selectable Special Skill level", async () => {
+  it("persists independent teammate Buff parameters and derives Special Skill level from cinema", async () => {
     const wrapper = mountModal({ scope: "team", meta: remielleRuntimeMeta(), buffPickerState: teammateSlotState("remielle_dan") })
     await openTeammateTab(wrapper)
 
@@ -1844,9 +1844,11 @@ describe("BuffPickerModal", () => {
     await coreRow.find(".buff-row-toggle").trigger("click")
     await additionalRow.find(".buff-row-toggle").trigger("click")
     await specialRow.find(".buff-row-toggle").trigger("click")
-    const specialLevelInput = specialRow.find("input[type='number']")
-    expect(specialLevelInput.element.getAttribute("value")).toBe("12")
-    await specialLevelInput.setValue("16")
+    expect(specialRow.find(".runtime-grid input").exists()).toBe(false)
+    expect(specialRow.text()).toContain("特殊技（12级）")
+    await teammateCinema(wrapper, 0).setValue("5")
+    expect(specialRow.text()).toContain("特殊技（16级）")
+    expect(specialRow.text()).toContain("+24%")
     await buttonByText(wrapper, "应用选择").trigger("click")
 
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -1854,15 +1856,16 @@ describe("BuffPickerModal", () => {
     expect(payload.runtimeInputs["remielle.core"].parameters.anomalyAgentCount).toBe(2)
     expect(payload.runtimeInputs["remielle.additional"].parameters.anomalyAgentCount).toBe(3)
     expect(payload.runtimeInputs["teammate:remielle_dan"]).toBeUndefined()
-    expect(payload.runtimeInputs["remielle.special"].effects["special-level"].sourceValue).toBe(16)
+    expect(payload.runtimeInputs["remielle.special"]?.effects?.["special-level"]?.sourceValue).toBeUndefined()
 
     await wrapper.setProps({
       show: false,
       selectedIds: payload.selectedBuffIds,
       runtimeInputs: payload.runtimeInputs,
+      buffPickerState: payload.buffPickerState,
     })
     await openTeammateTab(wrapper)
-    expect(buffRowByText(wrapper, "全队伤害提升").find("input[type='number']").element.getAttribute("value")).toBe("16")
+    expect(buffRowByText(wrapper, "全队伤害提升").text()).toContain("特殊技（16级）")
     expect(buffRowByText(wrapper, "按异常特性代理人人数提升攻击力").text()).toContain("攻击力 +1600")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const reopenedPayload = wrapper.emitted("apply")?.[1]?.[0] as any
@@ -1997,7 +2000,7 @@ describe("BuffPickerModal", () => {
     expect(reopenedRow.text()).toContain("暴击伤害% +22.5%")
   })
 
-  it("discards un-applied per-Buff counts and Special Skill runtime changes", async () => {
+  it("discards un-applied per-Buff counts and the cinema-derived Special Skill tier", async () => {
     const wrapper = mountModal({ scope: "team", meta: remielleRuntimeMeta(), buffPickerState: teammateSlotState("remielle_dan") })
     await openTeammateTab(wrapper)
     await expandBuffRow(wrapper, "异化系数")
@@ -2007,14 +2010,19 @@ describe("BuffPickerModal", () => {
       .find(button => button.text() === "1")!.trigger("click")
     await buffRowByText(wrapper, "按异常特性代理人人数提升攻击力").find(".buff-runtime-parameter").findAll("button")
       .find(button => button.text() === "2")!.trigger("click")
-    await buffRowByText(wrapper, "全队伤害提升").find("input[type='number']").setValue("16")
+    await teammateCinema(wrapper, 0).setValue("6")
+    expect(buffRowByText(wrapper, "全队伤害提升").text()).toContain("特殊技（16级）")
+    expect(buffRowByText(wrapper, "全队伤害提升").text()).toContain("+24%")
     await buttonByText(wrapper, "取消").trigger("click")
 
     await wrapper.setProps({ show: false })
     await openTeammateTab(wrapper)
     await expandBuffRow(wrapper, "全队伤害提升")
     await expandBuffRow(wrapper, "按异常特性代理人人数提升攻击力")
-    expect(buffRowByText(wrapper, "全队伤害提升").find("input[type='number']").element.getAttribute("value")).toBe("12")
+    expect((teammateCinema(wrapper, 0).element as HTMLSelectElement).value).toBe("0")
+    expect(buffRowByText(wrapper, "全队伤害提升").text()).toContain("特殊技（12级）")
+    expect(buffRowByText(wrapper, "全队伤害提升").text()).toContain("+18%")
+    expect(buffRowByText(wrapper, "全队伤害提升").find(".runtime-grid input").exists()).toBe(false)
     expect(buffRowByText(wrapper, "按异常特性代理人人数提升攻击力").text()).toContain("攻击力 +1600")
     await buttonByText(wrapper, "应用选择").trigger("click")
     const payload = wrapper.emitted("apply")?.[0]?.[0] as any
@@ -3516,7 +3524,60 @@ describe("Roxy and general imbuement", () => {
   })
 })
 
-describe("Imported teammate W-Engine auto-selection with prior manual edits", () => {
+describe("Teammate special skill tiers", () => {
+  const teamMeta = { ...meta, teammateCombatBuffGroups: combatBuffCatalog.teammates }
+  it("uses the two slots independently, ignores old skill values and keeps coverage on both Astra effects", async () => {
+    const astra = "yaojiayin.special_aria_buff"
+    const dan = "remielle_dan.special.timeflow_hymn"
+    const wrapper = mountModal({
+      scope: "team", meta: teamMeta, cinemaLevel: 6,
+      selectedIds: [astra, dan], buffPickerState: teammateSlotState("yaojiayin", "remielle_dan", 3),
+      runtimeInputs: {
+        [astra]: { effects: { yaojiayin_special_aria_dmg_bonus: { sourceValue: 2, coverage: 0.5 }, yaojiayin_special_aria_crit_dmg: { sourceValue: 12, coverage: 1 } } },
+        [dan]: { effects: { remielle_dan_special_team_dmg: { sourceValue: 16, coverage: 1 } } },
+      },
+    })
+    await openTeammateTab(wrapper)
+    const a = wrapper.get(`[data-buff-id="${astra}"]`)
+    const b = wrapper.get(`[data-buff-id="${dan}"]`)
+    for (const card of [a, b]) expect(card.find(".runtime-grid input").exists()).toBe(false)
+    expect(a.get(".buff-row-toggle").text()).toBe("特殊技（14级）")
+    expect(a.get(".buff-effect-summary").text()).toMatch(/\+11%.*\+28%/)
+    expect(b.text()).toContain("+18%")
+    await teammateCinema(wrapper, 1).setValue("5")
+    expect(b.get(".buff-row-toggle").text()).toBe("特殊技（16级）")
+    expect(b.text()).toContain("+24%")
+    expect(a.get(".buff-effect-summary").text()).toMatch(/\+11%.*\+28%/)
+    await teammateCinema(wrapper, 0).setValue("6")
+    expect(a.get(".buff-effect-summary").text()).toMatch(/\+12%.*\+31%/)
+    expect(a.text()).toContain("伤害提升24%，暴击伤害提升31%")
+    await teammateCinema(wrapper, 1).setValue("3")
+    expect(b.text()).toContain("伤害提升21%")
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const payload = wrapper.emitted("apply")?.[0]?.[0] as any
+    for (const id of [astra, dan]) expect(JSON.stringify(payload.runtimeInputs[id])).not.toContain("sourceValue")
+    expect(payload.runtimeInputs[astra].effects.yaojiayin_special_aria_dmg_bonus.coverage).toBe(0.5)
+    wrapper.unmount()
+  })
+  it("keeps Lucia's HP input and coverage on upgrade and downgrade", async () => {
+    const id = "lucia_elowen.ex_special_darkbreaker_sheer_force"
+    const wrapper = mountModal({ scope: "team", meta: teamMeta, selectedIds: [id], buffPickerState: teammateSlotState("lucia_elowen") })
+    await openTeammateTab(wrapper)
+    const card = wrapper.get(`[data-buff-id="${id}"]`)
+    await card.get(".runtime-grid input").setValue(12000)
+    await card.get(".rule-coverage-control input").setValue(50)
+    for (const [cinema, level, value] of [[5, 16, 252], [4, 14, 240], [2, 12, 228]]) {
+      await teammateCinema(wrapper, 0).setValue(String(cinema))
+      expect(card.get(".buff-row-toggle").text()).toBe(`强化特殊技（${level}级）`)
+      expect(card.text()).toContain(`贯穿力 +${value}`)
+      expect(card.get(".runtime-grid").text()).toContain("卢西娅初始最大生命值")
+      expect(card.get(".runtime-grid").text()).not.toContain("12级")
+    }
+    wrapper.unmount()
+  })
+})
+
+describe("Robin teammate skill scaling and imported equipment", () => {
   const robin = combatBuffCatalog.teammates.find(item => item.id === "robin")!
   const starryMelody = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_2333")!
   const otherTeamEngine = wEnginesData.wEngines.find((engine: any) => engine.id === "zzz_wiki_1753")!
@@ -3570,6 +3631,34 @@ describe("Imported teammate W-Engine auto-selection with prior manual edits", ()
       },
     },
   }
+
+  it("uses Robin's imported cinema and keeps HP and coverage when switching skill tiers", async () => {
+    const sources = structuredClone(robinSources)
+    sources.history.robin.snapshot.cinemaLevel = 6
+    const wrapper = mountModal({ scope: "team", meta: robinMeta, teammateSources: sources, driveDiscSets: [teamDiscSet] })
+    await openTeammateTab(wrapper)
+    await pickTeammateInSlot(wrapper, 0, "robin")
+    const card = wrapper.get('[data-buff-id="robin.special.guardian_aria"]')
+    expect(card.text()).toContain("特殊技（16级）")
+    expect(card.text()).toContain("防御力 +920")
+    expect(card.text()).toContain("每满1000点提升92点防御力，最多提升920点")
+    await wrapper.get('[data-buff-id="robin.cinema_6.sky_bird_destination"] .buff-row-toggle').trigger("click")
+    expect(card.text()).toContain("防御力 +920")
+    await card.get(".runtime-grid input").setValue(24500)
+    await card.get(".rule-coverage-control input").setValue(50)
+    for (const [cinema, level, def] of [[2, 12, 320], [3, 14, 344], [4, 14, 344], [5, 16, 368], [0, 12, 320]]) {
+      await teammateCinema(wrapper, 0).setValue(String(cinema))
+      expect(card.text()).toContain(`特殊技（${level}级）`)
+      expect(card.text()).toContain(`防御力 +${def}`)
+      expect(card.text()).not.toContain("{")
+    }
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const payload = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(payload.runtimeInputs["robin.special.guardian_aria"].effects.robin_special_guardian_aria_def)
+      .toMatchObject({ sourceValue: 24500, coverage: 0.5 })
+    expect(payload.buffPickerState.teammateSlots[0].cinemaLevel).toBe(0)
+    wrapper.unmount()
+  })
 
   it("auto-selects Robin's W-Engine even after prior manual W-Engine toggles", async () => {
     const wrapper = mountModal({

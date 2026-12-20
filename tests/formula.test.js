@@ -203,7 +203,7 @@ assert.equal(robinCoreBuff?.effects.find(effect => effect.id === "robin_core_res
 const robinSpecialBuff = catalog.combatBuffs.find(buff => buff.id === "robin.special.guardian_aria")
 assert.equal(
     robinSpecialBuff?.effects.find(effect => effect.id === "robin_special_guardian_aria_def")?.formula?.expression,
-    "clamp(floor((x - 16000) / 1000) * 80, 0, 800)",
+    "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
 )
 assert.equal(
     catalog.combatBuffs.find(buff => buff.id === "robin.additional_accent_resonance")?.effects[0]?.value,
@@ -703,16 +703,18 @@ const ruptureInput = {
     wEngineModificationLevel: 1,
 }
 
-function calculateLuciaSheerForce(sourceValue) {
+function calculateLuciaSheerForce(sourceValue, cinema = 0, coverage = 1) {
     return calculateInCombatPanel(catalog, {
         ...ruptureInput,
         combatBuffs: {
             activeBuffIds: ["lucia_elowen.ex_special_darkbreaker_sheer_force"],
+            teammateCinemaLevels: { lucia_elowen: cinema },
             runtimeInputs: {
                 "lucia_elowen.ex_special_darkbreaker_sheer_force": {
                     effects: {
                         lucia_elowen_ex_special_sheer_force: {
                             sourceValue,
+                            coverage,
                         },
                     },
                 },
@@ -731,6 +733,16 @@ approx(
     900,
     "Lucia level 12 EX Special should clamp source HP and cap sheer force",
 )
+
+for (const [cinema, firstStep, halfHp, cap] of [
+    [2, 19.4, 456, 900], [3, 19.8, 480, 948], [4, 19.8, 480, 948],
+    [5, 20.2, 504, 996], [6, 20.2, 504, 996], [0, 19.4, 456, 900],
+]) {
+    for (const [hp, expected] of [[199, 12], [200, firstStep], [12000, halfHp], [24000, cap], [30000, cap]]) {
+        approx(calculateLuciaSheerForce(hp, cinema).inCombat.panel.sheerForceFlat, expected, `Lucia C${cinema} HP=${hp}`)
+    }
+    approx(calculateLuciaSheerForce(24000, cinema, 0.5).inCombat.panel.sheerForceFlat, cap / 2, "Lucia half coverage")
+}
 
 const panBase = calculateInCombatPanel(catalog, {
     ...ruptureInput,

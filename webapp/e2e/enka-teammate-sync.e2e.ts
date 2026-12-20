@@ -9,7 +9,7 @@ async function saved(page: Page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('zzz-calculator.webapp.build.v1')!).byOwner.default.byAgent.ye_shunguang)
 }
 
-async function setImportedLevel(page: Page, level: number) {
+async function setImportedLevel(page: Page, level: number, cinemaLevel = 2) {
   await page.evaluate(value => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('zzz-calculator-user-store', 1)
     open.onerror = () => reject(open.error)
@@ -29,13 +29,13 @@ async function setImportedLevel(page: Page, level: number) {
           history: { version: 1, byAgent: { yaojiayin: {
             agentId: 'yaojiayin', agentName: '耀嘉音', uid: '123456789', completeness: 'full',
             firstImportedAt: '2026-10-02T00:00:00Z', lastImportedAt: '2026-10-02T00:00:00Z',
-            snapshot: { coreSkillLevel: 6, cinemaLevel: 2, skillLevels: { special: value.level }, driveDiscCount: 0, driveDiscSourceCount: 0, wEngine: null },
+            snapshot: { coreSkillLevel: 6, cinemaLevel: value.cinemaLevel, skillLevels: { special: value.level }, driveDiscCount: 0, driveDiscSourceCount: 0, wEngine: null },
           } } },
         }
         state.put(store, 'userDriveDiscStore')
       }
     }
-  }), { level, emptyStore: createEmptyInventoryStore() })
+  }), { level, cinemaLevel, emptyStore: createEmptyInventoryStore() })
 }
 
 async function seed(page: Page, origin: 'adminDefault' | 'legacyUser' = 'adminDefault') {
@@ -85,7 +85,7 @@ test('imported teammate adoption, three refresh saves, retry and concurrent sour
   expect(adopted.buffPickerState.origin).toBe('adminDefault')
   expect(adopted.buffPickerState.manualKeys).toContain(`enabled:${core}`)
   expect(adopted.buffPickerState.teammateSlots[0].cinemaLevel).toBe(2)
-  expect(adopted.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus).toMatchObject({ sourceValue: 12, coverage: 0.5 })
+  expect(adopted.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus).toEqual({ enabled: true, coverage: 0.5 })
   await openPicker(page)
   await page.locator(`[data-buff-id="${core}"] .buff-row-toggle`).click()
   await page.evaluate(() => {
@@ -110,7 +110,7 @@ test('imported teammate adoption, three refresh saves, retry and concurrent sour
   const other = await page.context().newPage()
   await other.goto('/')
   await expect(other.getByTestId('open-buff-picker')).toBeEnabled()
-  await setImportedLevel(other, 14)
+  await setImportedLevel(other, 9, 6)
   await page.getByRole('button', { name: '应用选择', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '账号、配装或导入资料已变化' })).toBeVisible()
   await expect(page.locator(`[data-buff-id="${core}"]`)).toHaveClass(/is-selected/)
@@ -118,7 +118,12 @@ test('imported teammate adoption, three refresh saves, retry and concurrent sour
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await page.reload()
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
-  expect((await saved(page)).combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus).toMatchObject({ sourceValue: 14, coverage: 0.5 })
+  await openPicker(page)
+  const card = page.locator(`[data-buff-id="${special}"]`)
+  await expect(card.locator('.buff-row-toggle')).toHaveText('特殊技（16级）')
+  await expect(card.locator('.runtime-grid input')).toHaveCount(0)
+  await expect(card.locator('.buff-effect-row-copy')).toHaveText([/\+12%/, /\+31%/])
+  expect((await saved(page)).combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus).toEqual({ enabled: true, coverage: 0.5 })
   expect(errors).toEqual([])
 })
 
@@ -131,7 +136,7 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
   const preserved = await saved(page)
   expect(preserved.buffPickerState.origin).toBe('legacyUser')
   expect(preserved.buffPickerState.teammateSlots[0].cinemaLevel).toBe(0)
-  expect(preserved.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(16)
+  expect(preserved.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus).toEqual({ enabled: true, coverage: 0.5 })
 
   await page.reload()
   await expect(page.getByTestId('open-buff-picker')).toBeEnabled()
@@ -165,7 +170,7 @@ test('legacy teammate state keeps manual facts on refresh until explicit resync'
   const resynced = await saved(page)
   expect(resynced.combat.activeBuffIds).toContain(core)
   expect(resynced.buffPickerState.teammateSlots[0].cinemaLevel).toBe(2)
-  expect(resynced.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(12)
+  expect(resynced.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus).not.toHaveProperty('sourceValue')
   expect(resynced.combat.runtimeInputs[special].effects.yaojiayin_special_aria_dmg_bonus.coverage).toBe(0.5)
   expect(resynced.combat.runtimeInputs[core].effects.yaojiayin_core_andante_atk_flat.sourceValue).toBe(2900)
   expect(resynced.buffPickerState.manualKeys ?? []).not.toContain(`enabled:${core}`)

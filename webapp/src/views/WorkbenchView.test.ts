@@ -14,6 +14,7 @@ import agentsData from "../../../data/agents.json"
 import agentSkillsData from "../../../data/agent_skills.json"
 import wEnginesData from "../../../data/w_engines.json"
 import driveDiscSetsData from "../../../data/drive_disc_sets.json"
+import combatBuffCatalog from "../../../data/combat_buffs.json"
 
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -877,6 +878,27 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     messageMock.info.mockReset()
     optimizerConfigImportState.shouldFailNext = false
     localStorage.clear()
+  })
+
+  it("recalculates when only the teammate skill tier changes", async () => {
+    const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
+    catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+    buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
+    buildStore.buffPickerState = { teammateSlots: [{ teammateId: "robin", cinemaLevel: 2 }, null] }
+    await nextTick()
+    for (const cinemaLevel of [3, 5, 2]) {
+      vi.mocked(buildStore.calculate).mockClear()
+      buildStore.buffPickerState.teammateSlots[0]!.cinemaLevel = cinemaLevel
+      await nextTick()
+      expect(buildStore.calculate).toHaveBeenCalledTimes(1)
+    }
+    buildStore.selectedBuffIds = ["robin.core_polyphonic_resonance"]
+    await nextTick()
+    vi.mocked(buildStore.calculate).mockClear()
+    buildStore.buffPickerState.teammateSlots[0]!.cinemaLevel = 6
+    await nextTick()
+    expect(buildStore.calculate).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it("rolls back buildStore memory state cleanly when Step 4 saveCalculationAndTargetConfig persist() rejects, and delegates to applyCalculationAndTargetConfig when present", async () => {

@@ -1,8 +1,8 @@
 import { buffModifiers, defaultRuntimeForBuff, effectRules, localizedText, normalizeRuntimeForBuff, runtimeParameterDefinitions, runtimeSourceGroups } from '@core/shared-combat.js'
 import { teammateBuffCandidates, teammateDriveDiscBuffCandidates, teamWEngineBuffCandidates } from './combatBuffs'
 import {
+  clearLegacyTeammateSkillLevels,
   clearManualTeammateKeys,
-  hasManualTeammateKey,
   isTeammatePotentialBuff,
   markManualTeammateKey,
   normalizeBuffPickerState,
@@ -100,32 +100,6 @@ export function recordEnkaTeammateEdit(state: BuffPickerState, key: string, valu
     ? mergeFields(enka.overrides[key], changedFields(value, previousValue ?? enka.applied[key])) : clone(value)
 }
 
-// Stable catalog IDs bind imported skill levels; translated labels are display-only.
-const skillSources: Record<string, Record<string, string>> = {
-  'yaojiayin.special_aria_buff': { yaojiayin_special_aria_dmg_bonus: 'special', yaojiayin_special_aria_crit_dmg: 'special' },
-  'remielle_dan.special.timeflow_hymn': { remielle_dan_special_team_dmg: 'special' },
-}
-function withoutImportedFields(runtime: any, buffId: string): any {
-  const result = clone(runtime ?? {})
-  for (const id of Object.keys(skillSources[buffId] ?? {})) {
-    if (!result.effects?.[id]) continue
-    delete result.effects[id].sourceValue
-    if (!Object.keys(result.effects[id]).length) delete result.effects[id]
-  }
-  if (result.effects && !Object.keys(result.effects).length) delete result.effects
-  return result
-}
-export function hasImportedRuntimeOverride(state: BuffPickerState | null | undefined, buffId: string): boolean {
-  const importedRuleIds = Object.keys(skillSources[buffId] ?? {})
-  if (!importedRuleIds.length) return false
-  const runtimeKey = `runtime:${buffId}`
-  const overrideEffects = state?.enka?.overrides?.[runtimeKey]?.effects
-  if (overrideEffects && importedRuleIds.some(ruleId =>
-    Object.prototype.hasOwnProperty.call(overrideEffects?.[ruleId] ?? {}, 'sourceValue'))) {
-    return true
-  }
-  return Boolean(!state?.enka && hasManualTeammateKey(state, runtimeKey))
-}
 function automaticBuff(buff: any, snapshot: any) {
   const source = localizedText(buff.sourceLabel ?? buff.source)
   const notices: string[] = []
@@ -137,20 +111,11 @@ function automaticBuff(buff: any, snapshot: any) {
     selectable = false
     notices.push('当前核心等级不能由目录的固定满级效果确定，请手动核对')
   }
-  const imported: any = {}
   for (const group of runtimeSourceGroups(buff)) {
-    let resolved = true
-    for (const id of group.ruleIds) {
-      const category = skillSources[buff.id]?.[id]
-      const value = category ? snapshot.skillLevels?.[category] : undefined
-      if (!Number.isInteger(value) || value < 1 || value > 16) { resolved = false; continue }
-      imported.effects ??= {}
-      imported.effects[id] = { sourceValue: value }
-    }
-    if (!resolved) notices.push(`${localizedText(group.label) || '效果参数'}无法从导入资料自动确定；沿用默认值或手动值，请核对`)
+    notices.push(`${localizedText(group.label) || '效果参数'}无法从导入资料自动确定；沿用默认值或手动值，请核对`)
   }
   for (const definition of runtimeParameterDefinitions(buff)) notices.push(`${localizedText(definition.label) || definition.id}需要手动核对`)
-  return { selectable, imported, notices }
+  return { selectable, notices }
 }
 export function teammateLoadoutOptions(sources: TeammateSources, teammateId: string) {
   return sources.loadouts.filter(item => item.agentId === teammateId).map(item => ({ label: item.name || item.id, value: item.id }))
@@ -206,7 +171,6 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
   const previous = picker.enka
   const ownEngineBuffId = `wEngine:${currentWEngineId}.team`
   const scopeMatches = previous?.ownerId === sources.ownerId && previous?.uid === sources.uid
-  const overrides: Record<string, any> = scopeMatches ? clone(previous?.overrides ?? {}) : {}
   const manualKeys = new Set(picker.manualKeys ?? [])
   const characterBuffs = teammateBuffCandidates(meta)
   const setBuffs = teammateDriveDiscBuffCandidates(meta?.driveDiscSets ?? [])
@@ -214,6 +178,8 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
   const selected = new Set<string>(payload.selectedBuffIds ?? [])
   payload.runtimeInputs ??= {}
   payload.addedBuffs ??= []
+  clearLegacyTeammateSkillLevels(characterBuffs, payload.runtimeInputs, previous)
+  const overrides: Record<string, any> = scopeMatches ? clone(previous?.overrides ?? {}) : {}
   const activeOwners = new Set(picker.teammateSlots.filter(Boolean).map(slot => slot!.teammateId))
   const targetOwner = 'slotIndex' in operation ? picker.teammateSlots[operation.slotIndex]?.teammateId : undefined
   const initializes = (owner: string) => operation.kind === 'resync' || (operation.kind === 'select' && targetOwner === owner)
@@ -232,7 +198,7 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     if (current !== undefined && !sameTeammateValue(current, value)) {
       const changed = changedFields(current, value)
       overrides[key] = key.startsWith('runtime:')
-        ? mergeFields(overrides[key], withoutImportedFields(changed, key.slice('runtime:'.length)))
+        ? mergeFields(overrides[key], changed)
         : clone(current)
     }
   }
@@ -289,21 +255,17 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
     }
     values[key] = baseline; owners[key] = owner
   }
-  const putBuff = (owner: string, buff: any, snapshot: any, enabled: boolean) => {
+  const putBuff = (owner: string, buff: any, enabled: boolean) => {
     const key = `runtime:${buff.id}`
-    const auto = automaticBuff(buff, snapshot)
     put(owner, `enabled:${buff.id}`, enabled)
     const sameOwner = scopeMatches && previous?.owners[key] === owner
     const native = !previous?.owners[key] || sameOwner ? payload.runtimeInputs[buff.id] ?? {} : {}
     const runtime = normalizeRuntimeForBuff(buff, native)
     if (!previous?.owners[key] && !hasManual(key)) {
-      // First adoption overwrites imported facts, preserving only scenario inputs.
-      const contextual = withoutImportedFields(changedFields(runtime, defaultRuntimeForBuff(buff)), buff.id)
+      const contextual = changedFields(runtime, defaultRuntimeForBuff(buff))
       if (Object.keys(contextual).length) overrides[key] = contextual
     }
-    if (initializes(owner) && overrides[key] && !hasManual(key)) overrides[key] = withoutImportedFields(overrides[key], buff.id)
-    put(owner, key, normalizeRuntimeForBuff(buff, mergeFields(runtime, auto.imported)))
-    return auto
+    put(owner, key, runtime)
   }
   const mainAgentSpecialty = String((meta?.agents ?? []).find((item: any) => item?.id === agentId)?.specialty ?? '').trim()
   const teamSpecialties = [
@@ -343,7 +305,7 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
       const eligible = buff.id === ZHAO_ADDITIONAL_BUFF_ID
         ? zhaoCohesionTeamMet
         : (auto.selectable || selected.has(buff.id)) && (level === null || (Number.isInteger(cinema) && level <= cinema))
-      putBuff(owner, buff, snapshot, eligible)
+      putBuff(owner, buff, eligible)
       if (operation.kind === 'cinema' && targetOwner === owner && level !== null) overrides[`enabled:${buff.id}`] = level <= slot.cinemaLevel
       if (level === null || level <= cinema) notices.push(...auto.notices.map(text => `${name} · ${localizedText(buff.source) || buff.id}：${text}`))
     }
@@ -372,7 +334,7 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
           delete overrides[runtimeKey]
         }
         byId.set(engineId, buff)
-        putBuff(owner, buff, snapshot, automaticBuff(buff, snapshot).selectable)
+        putBuff(owner, buff, automaticBuff(buff, snapshot).selectable)
         put(owner, key, engine.modificationLevel)
         equipmentOwnerNames[engineId] = name
         notices.push(`${name}：团队音擎「${engine.name || engine.id}」来源为导入精修 ${engine.modificationLevel}；重复音擎优先较高精修，仅计算一次`)
@@ -392,7 +354,8 @@ export function syncEnkaTeammates(input: any, sources: TeammateSources, meta: an
         autoNotes.push(dupMsg)
         continue
       }
-      const auto = putBuff(owner, buff, snapshot, automaticBuff(buff, snapshot).selectable)
+      const auto = automaticBuff(buff, snapshot)
+      putBuff(owner, buff, auto.selectable)
       equipmentOwnerNames[buff.id] = name
       notices.push(...auto.notices.map(text => `${name}的四件套：${text}`))
     }

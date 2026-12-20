@@ -298,6 +298,56 @@ approx(total(run("pyrois", direct, [CLARET.additional])) / total(run("pyrois", d
     approx(optResult.results[0].score / optBase.results[0].score, stunRatio * 1.25, "Strict optimizer applies Ju Fufu P6 stun + independent finalDmgBonus ratio")
 }
 
+// Skill tiers are tied to each teammate, including when a legacy manual level
+// disagrees with the slot. Check actual white-box contributions, then scores.
+{
+    const astra = "yaojiayin.special_aria_buff"
+    const lucia = "lucia_elowen.ex_special_darkbreaker_sheer_force"
+    const dan = "remielle_dan.special.timeflow_hymn"
+    const oldId = "yaojiayin_special_aria_dmg_bonus"
+    const oldRuntime = { [oldId]: { sourceValue: 7, coverage: 0 } }
+    const migrated = normalizeRuntimeForBuff(catalog.combatBuffsMap.get(astra), oldRuntime)
+    assert.ok(!Object.hasOwn(migrated, oldId))
+    assert.deepEqual(migrated.effects[oldId], { enabled: true, coverage: 0 })
+    assert.equal(oldRuntime[oldId].sourceValue, 7)
+    const event = { ...direct[0], damageElement: "ether", kind: "sheer", critMode: "expected" }
+    for (const [cinema, level, dmg, crit, sheer, danDmg] of [
+        [0, 12, 20, 25, 900, 18], [1, 12, 20, 25, 900, 18], [2, 12, 20, 25, 900, 18],
+        [3, 14, 22, 28, 948, 21], [4, 14, 22, 28, 948, 21],
+        [5, 16, 24, 31, 996, 24], [6, 16, 24, 31, 996, 24],
+    ]) {
+        for (const partner of [lucia, dan]) {
+            const req = input("yixuan", [event], [astra, partner], {
+                [astra]: { effects: {
+                    yaojiayin_special_aria_dmg_bonus: { sourceValue: 1, coverage: 0.5 },
+                    yaojiayin_special_aria_crit_dmg: { sourceValue: 16, coverage: 1 },
+                } },
+            })
+            req.combatBuffs.teammateCinemaLevels = { yaojiayin: cinema, [partner === lucia ? "lucia_elowen" : "remielle_dan"]: cinema }
+            const result = calculateInCombatPanel(catalog, req)
+            const sources = result.damage.whiteBoxRows.flatMap(row => row.sources ?? [])
+            for (const [id, stat, value] of [
+                [astra, "dmgBonus", dmg / 200], [astra, "critDmg", crit / 100],
+                partner === lucia ? [lucia, "sheerForceFlat", sheer] : [dan, "dmgBonus", danDmg / 100],
+            ]) {
+                const source = sources.find(item => item.sourceKey === id && item.stat === stat)
+                assert.ok(source?.label.includes(`特殊技（${level}级）`), `${id} ${stat} white box C${cinema}`)
+                approx(source.value, value, `${id} ${stat} C${cinema}`)
+            }
+            const calc = createInCombatPanelCalculator(catalog, req)
+            const dense = calc.compileDensePanelScoreTarget({ statIds: ["hpFlat", "atkFlat"], setIds: [], setIndexById: new Map() })
+            const stats = new Float64Array(2)
+            const sets = new Int16Array()
+            approx(total(calc.calculate([])), total(result), "Teammate tiers prepared")
+            approx(calc.scoreOnlyFromSummary().finalDamage, total(result), "Teammate tiers compiled")
+            approx(dense.scoreDense(stats, sets).finalDamage, total(result), "Teammate tiers dense")
+            approx(dense.compileForSetCounts(sets).scoreObjectiveScalar(stats).finalDamage, total(result), "Teammate tiers fixed sets")
+        }
+    }
+    const lucy = run("yixuan", [event], ["lucy.ex_special_cheer_on"])
+    approx(lucy.inCombat.panel.atk - lucy.outOfCombat.panel.atk, 600, "Lucy retains the flat ATK assumption")
+}
+
 // ---- Robin 3.4 Teammate Buffs & Signature W-Engine "星韵流彩" (zzz_wiki_2333).
 {
     const robinGroup = catalog.teammateCombatBuffGroups.find(item => item.id === "robin")
@@ -309,24 +359,67 @@ approx(total(run("pyrois", direct, [CLARET.additional])) / total(run("pyrois", d
     }
 
     const robinSpecial = catalog.combatBuffsMap.get("robin.special.guardian_aria")
-    const robinHpRuntime = hp => ({
+    const robinHpRuntime = (hp, coverage = 1) => ({
         "robin.special.guardian_aria": normalizeRuntimeForBuff(robinSpecial, {
-            effects: { robin_special_guardian_aria_def: { sourceValue: hp, coverage: 1 } },
+            effects: { robin_special_guardian_aria_def: { sourceValue: hp, coverage } },
         }),
     })
-    for (const [hp, baseDef, beatDef] of [
-        [16000, 0, 0],
-        [24000, 640, 800],
-        [26000, 800, 1000],
-        [30000, 800, 1000],
-    ]) {
-        const defDelta = ids => {
-            const res = run("claret", [sharpEvent("expected")], ids, robinHpRuntime(hp))
-            return res.inCombat.panel.def - res.outOfCombat.panel.def
-        }
-        approx(defDelta(["robin.special.guardian_aria"]), baseDef, `Robin Guardian Aria Lv12 def at HP=${hp}`)
-        approx(defDelta(["robin.special.guardian_aria", "robin.core_guardian_aria_beat"]), beatDef, `Robin Guardian Aria Lv12+beat def at HP=${hp}`)
+    const beatId = "robin.core_guardian_aria_beat"
+    const robinInput = (cinema, hp, beat, coverage = 1) => {
+        const req = input("claret", [sharpEvent("expected")], beat ? [robinSpecial.id, beatId] : [robinSpecial.id], robinHpRuntime(hp, coverage))
+        req.combatBuffs.teammateCinemaLevels = { robin: cinema, other: 6 }
+        return req
     }
+    // Official 2293, Special Lv12/14/16. The test values are independent of
+    // the authored formula and its parameters, including the partial HP step.
+    for (const [cinema, level, rate, cap, enhanced] of [
+        [0, 12, 80, 800, 1000], [1, 12, 80, 800, 1000], [2, 12, 80, 800, 1000],
+        [3, 14, 86, 860, 1075], [4, 14, 86, 860, 1075],
+        [5, 16, 92, 920, 1150], [6, 16, 92, 920, 1150],
+    ]) {
+        for (const [hp, expected, expectedBeat] of [
+            [16000, 0, 0], [16999, 0, 0], [17000, rate, rate * 1.25],
+            [24000, rate * 8, rate * 10], [25999, rate * 9, rate * 11.25],
+            [26000, cap, enhanced], [30000, cap, enhanced],
+        ]) {
+            for (const beat of [false, true]) {
+                const result = calculateInCombatPanel(catalog, robinInput(cinema, hp, beat))
+                approx(result.inCombat.panel.def - result.outOfCombat.panel.def, beat ? expectedBeat : expected,
+                    `Robin C${cinema} Lv${level} HP=${hp} beat=${beat}`)
+            }
+        }
+        const req = robinInput(cinema, 26000, true, 0.5)
+        const result = calculateInCombatPanel(catalog, req, { includeWhiteBox: true })
+        const source = result.damage.whiteBoxRows.find(row => row.key === "basis.def").sources.find(item => item.sourceKey === robinSpecial.id)
+        assert.equal(source.label, `知更鸟｜特殊技（${level}级）`)
+        approx(source.value, enhanced / 2, "Robin half coverage in DEF white box")
+        const calc = createInCombatPanelCalculator(catalog, req)
+        const dense = calc.compileDensePanelScoreTarget({ statIds: ["defFlat", "defPct"], setIds: [], setIndexById: new Map() })
+        const stats = new Float64Array(2)
+        const sets = new Int16Array()
+        const fixed = dense.compileForSetCounts(sets)
+        approx(total(calc.calculate([])), total(result), "Robin prepared")
+        approx(calc.scoreOnlyFromSummary().finalDamage, total(result), "Robin compiled")
+        approx(dense.scoreDense(stats, sets).finalDamage, total(result), "Robin dense")
+        approx(fixed.scoreObjectiveScalar(stats).finalDamage, total(result), "Robin fixed sets")
+    }
+    const disabled = robinInput(6, 26000, true)
+    disabled.combatBuffs.activeBuffIds = [beatId]
+    const beatOnly = calculateInCombatPanel(catalog, disabled)
+    approx(beatOnly.inCombat.panel.def, beatOnly.outOfCombat.panel.def, "Beat cannot grant DEF by itself")
+    const zeroCoverage = calculateInCombatPanel(catalog, robinInput(6, 26000, true, 0))
+    approx(zeroCoverage.inCombat.panel.def, zeroCoverage.outOfCombat.panel.def, "Zero coverage")
+    const manualCinema = robinInput(0, 26000, false)
+    manualCinema.cinemaLevel = 6
+    manualCinema.combatBuffs.activeBuffIds.push("robin.cinema_6.sky_bird_destination")
+    const low = calculateInCombatPanel(catalog, manualCinema)
+    approx(low.inCombat.panel.def - low.outOfCombat.panel.def, 800, "Main cinema and manual C6 do not raise teammate skill level")
+    assert.deepEqual(robinSpecial.effects[0].formula.parameters, { rate: 80, cap: 800 })
+    const invalid = structuredClone(robinSpecial)
+    delete invalid.effects[0].formula.parameterSources.rate.level14
+    assert.equal(validateMaintenanceItem("teammate-buffs", { teammate: robinGroup, buff: invalid }, {
+        ...catalog, teammates: catalog.teammateCombatBuffGroups, currentBuffId: invalid.id,
+    }).ok, false)
 
     // Additional ability: +800 ATK only for Stun agents.
     const stunAgentRes = run("anby_demara", direct, ["robin.additional_accent_resonance"])
