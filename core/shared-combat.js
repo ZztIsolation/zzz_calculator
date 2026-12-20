@@ -1677,6 +1677,56 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
                 && rule.formula?.valueUnit === "storedPercent"
                 && Number.isFinite(threshold)
                 && Number.isFinite(rate)
+            const statLabel = storedRuleStatLabel(rule, meta)
+            const cleanStatLabel = String(statLabel ?? "").replace(/%$/u, "")
+            const formatDisplayNumber = value => String(Number(Number(value).toFixed(3)))
+            const resolveExprToken = token => {
+                const raw = String(token ?? "").trim()
+                if (!raw) return Number.NaN
+                const numeric = Number(raw)
+                return Number.isFinite(numeric) ? numeric : Number(parameters[raw])
+            }
+            const compactExpr = String(rule.formula?.expression ?? "").replace(/\s+/g, "")
+            const describeKnownInCombatFormula = () => {
+                const ratioMatch = compactExpr.match(/^max\(x,0\)\*(?:\(([a-zA-Z0-9_.]+)\+([a-zA-Z0-9_.]+)\)|([a-zA-Z0-9_.]+))$/)
+                if (ratioMatch) {
+                    const ratio = ratioMatch[3]
+                        ? resolveExprToken(ratioMatch[3])
+                        : resolveExprToken(ratioMatch[1]) + resolveExprToken(ratioMatch[2])
+                    if (Number.isFinite(ratio) && ratio > 0) {
+                        if (source.unit === "storedPercent" && rule.formula?.valueUnit === "storedPercent") {
+                            return `按${sourceLabel}的${formatDisplayNumber(ratio * 100)}%提升${cleanStatLabel}`
+                        }
+                        const srcUnit = source.unit === "storedPercent" ? "%" : "点"
+                        const outUnit = rule.formula?.valueUnit === "storedPercent" ? "%" : ""
+                        return `每1${srcUnit}${sourceLabel}使${cleanStatLabel}提升${formatDisplayNumber(ratio)}${outUnit}`
+                    }
+                }
+                const clampMatch = compactExpr.match(/^clamp\(max\(x-([a-zA-Z0-9_.]+),0\)\*([a-zA-Z0-9_.]+),0,([a-zA-Z0-9_.]+)\)$/)
+                if (clampMatch) {
+                    const parsedThreshold = resolveExprToken(clampMatch[1])
+                    const parsedRate = resolveExprToken(clampMatch[2])
+                    const parsedCap = resolveExprToken(clampMatch[3])
+                    if (Number.isFinite(parsedThreshold) && Number.isFinite(parsedRate) && Number.isFinite(parsedCap)) {
+                        const srcUnit = source.unit === "storedPercent" ? "%" : "点"
+                        const outUnit = rule.formula?.valueUnit === "storedPercent" ? "%" : ""
+                        const targetPhrase = rule.stat === "dmgBonus" ? "造成的伤害提升" : `${cleanStatLabel}提升`
+                        return `${sourceLabel}超过${formatDisplayNumber(parsedThreshold)}${srcUnit === "%" ? "%" : ""}时，每超出1${srcUnit}使${targetPhrase}${formatDisplayNumber(parsedRate)}${outUnit}，上限${formatDisplayNumber(parsedCap)}${outUnit}`
+                    }
+                }
+                const cappedLinearMatch = compactExpr.match(/^min\(max\(x,0\),([a-zA-Z0-9_.]+)\)\*([a-zA-Z0-9_.]+)$/)
+                if (cappedLinearMatch) {
+                    const parsedMaxSource = resolveExprToken(cappedLinearMatch[1])
+                    const parsedRate = resolveExprToken(cappedLinearMatch[2])
+                    if (Number.isFinite(parsedMaxSource) && Number.isFinite(parsedRate)) {
+                        const srcUnit = source.unit === "storedPercent" ? "%" : "点"
+                        const outUnit = rule.formula?.valueUnit === "storedPercent" ? "%" : ""
+                        const capValue = parsedMaxSource * parsedRate
+                        return `每1${srcUnit}${sourceLabel}使${cleanStatLabel}提升${formatDisplayNumber(parsedRate)}${outUnit}，上限${formatDisplayNumber(capValue)}${outUnit}`
+                    }
+                }
+                return null
+            }
             let text
             if (compactSummary) {
                 text = `${summaryLabel}待计算`
@@ -1686,12 +1736,17 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
             } else if (thresholdSkillMultiplier) {
                 text = `局内暴击率达到${threshold}%时，原倍率提升至${100 + rate}%`
             } else if (conciseSkillDamage) {
-                text = `${storedRuleStatLabel(rule, meta)}：提升待计算`
+                text = `${statLabel}：提升待计算`
             } else {
-                const parameterText = Object.entries(parameters)
-                    .map(([name, value]) => `${name}=${value}`)
-                    .join("，")
-                text = `${storedRuleStatLabel(rule, meta)}按${sourceLabel}计算：${rule.formula?.expression ?? ""}${parameterText ? `（${parameterText}）` : ""}`
+                const readable = describeKnownInCombatFormula()
+                if (readable) {
+                    text = readable
+                } else {
+                    const parameterText = Object.entries(parameters)
+                        .map(([name, value]) => `${name}=${value}`)
+                        .join("，")
+                    text = `${statLabel}按${sourceLabel}计算：${rule.formula?.expression ?? ""}${parameterText ? `（${parameterText}）` : ""}`
+                }
             }
             const panel = displayContext?.inCombatPanel
             if (panel && typeof panel === "object") {
@@ -1701,11 +1756,12 @@ export function storedEffectRuleText(rule, runtime, effect, meta, displayContext
                         const displaySourceValue = Number(Number(evaluated.sourceValue ?? 0).toFixed(3))
                         const displayValue = Number(evaluated.value ?? 0) * coverage
                             * (rule.formula?.valueUnit === "storedPercent" ? 100 : 1)
-                        const resultLabel = rule.stat === "dmgBonus" ? "通用伤害提升" : `${storedRuleStatLabel(rule, meta)} +`
+                        const resultStatLabel = rule.formula?.valueUnit === "storedPercent" ? cleanStatLabel : statLabel
+                        const resultLabel = rule.stat === "dmgBonus" ? "通用伤害提升" : `${resultStatLabel} +`
                         if (compactSummary) {
                             text = `${summaryLabel} ${displayValue >= 0 ? "+" : ""}${Number(displayValue.toFixed(3))}${rule.formula?.valueUnit === "storedPercent" ? "%" : ""}`
                         } else if (conciseSkillDamage) {
-                            text = `${storedRuleStatLabel(rule, meta)}：提升${Number(displayValue.toFixed(3))}%`
+                            text = `${statLabel}：提升${Number(displayValue.toFixed(3))}%`
                         } else if (thresholdSkillMultiplier) {
                             const reached = displaySourceValue >= threshold
                             text += `；当前${sourceLabel}${displaySourceValue}%，${reached ? `已触发，原倍率 ×${100 + rate}%` : "未触发"}`
@@ -1774,6 +1830,17 @@ export function storedBuffModifierText(modifier = {}) {
         }
         const sign = value > 0 ? "+" : ""
         return `关联 Buff 基础数值 ${sign}${Number(value.toFixed(3))}`
+    }
+    if (operation === "addSkillTag") {
+        const skillTag = String(modifier.skillTag ?? "").trim()
+        if (!skillTag) {
+            return ""
+        }
+        const label = localizedText(modifier.label)
+        if (label) {
+            return label
+        }
+        return `招式视为[${skillTagLabel(skillTag)}]`
     }
     const factor = Number(modifier.factor ?? 1)
     if (operation !== "multiplyResolvedValue" || !Number.isFinite(factor)) {
