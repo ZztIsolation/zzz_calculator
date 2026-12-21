@@ -28,7 +28,9 @@
 | 账号、库存和配装 | 浏览器 IndexedDB `zzz-calculator-user-store` 与既有 localStorage fallback；[适配器](../webapp/src/runtime/local-store.js) |
 | 构筑与优化器选择 | 浏览器 store 与既有带版本的 localStorage 载荷；[build](../webapp/src/stores/build.ts)、[optimizer](../webapp/src/stores/optimizer.ts) |
 
-角色的 `preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs` 保存推荐 4 件套的优化器手动触发快照，键使用现有的 `driveDisc4pc:<setId>.self/team`，效果项只保存明确维护的 `stacks` 与 `coverage`。它只作为用户首次初始化优化器时的基础值；用户已有的运行时字段优先，普通工作台 Buff 仍读取驱动盘规则自身默认值。
+角色的 `preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs` 保存推荐 4 件套的优化器手动触发快照，键使用现有的 `driveDisc4pc:<setId>.self/team`，效果项只保存明确维护的 `stacks` 与 `coverage`。首次初始化时补齐缺省参数，用户保存的字段优先。主动恢复推荐时重新读取当前目录。浏览器提交已经解析好的参数，优化内核不得再次叠加目录推荐。使用同一套装的工作台配装沿用该套装的生效参数。
+
+局外面板下限使用最终局外面板的单位逐项比较。冲击力、异常掌控和能量自动回复即使来自百分比主词条，也按面板数值直接比较。显示取整不改变筛选精度。搜索上界和最终筛选都在面板单位下允许 `1e-11` 的浮点尾差。浏览器提交 `minimumPercentUnit: "percent"` 时，暴击率、暴击伤害、穿透率和锐暴伤害的输入均除以 100 后再比较。未标注单位的旧调用保留原有规则，绝对值大于 1 的百分比属性按百分点处理，其余按比例处理。
 
 本地维护写入目录 JSON。保存不等于提交，也不会更新生产。打包使用已提交的受跟踪文件：组装发布前要先核对有意的目录修改（包括删除）。旧的服务端库存文件不是浏览器库存来源。
 

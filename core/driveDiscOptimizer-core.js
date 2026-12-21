@@ -1,3 +1,4 @@
+import { isPercentPanelStat } from "./panelStats.js"
 import { createInCombatPanelCalculator } from "./calculator-core.js"
 import { toCalculatorDriveDisc } from "./drive-disc-core.js"
 import { driveDiscUsageStateForAgent } from "./inventory-model.js"
@@ -120,49 +121,6 @@ const DEFAULT_POTENTIAL_WEIGHTS = {
     impactPct: 0.02,
     anomalyMastery: 0.02,
 }
-const PERCENT_PANEL_STATS = new Set([
-    "hpPct",
-    "defPct",
-    "sheerDmgBonus",
-    "physicalSheerDmg",
-    "fireSheerDmg",
-    "iceSheerDmg",
-    "electricSheerDmg",
-    "etherSheerDmg",
-    "windSheerDmg",
-    "sharpDmgBonus",
-    "physicalSharpDmg",
-    "fireSharpDmg",
-    "iceSharpDmg",
-    "electricSharpDmg",
-    "etherSharpDmg",
-    "windSharpDmg",
-    "lacerationDmg",
-    "atkPct",
-    "critRate",
-    "critDmg",
-    "impact",
-    "impactPct",
-    "anomalyMastery",
-    "energyRegen",
-    "energyRegenPct",
-    "penRatio",
-    "allResIgnore",
-    "physicalResIgnore",
-    "fireResIgnore",
-    "iceResIgnore",
-    "electricResIgnore",
-    "etherResIgnore",
-    "windResIgnore",
-    "physicalDmg",
-    "fireDmg",
-    "iceDmg",
-    "electricDmg",
-    "etherDmg",
-    "windDmg",
-    "dmgBonus",
-])
-
 function nowMs() {
     return typeof performance !== "undefined" && typeof performance.now === "function"
         ? performance.now()
@@ -342,7 +300,9 @@ function normalizeSettings(input = {}, agent = null) {
     const twoPieceSetId = twoPieceSetIds.length === 1 ? twoPieceSetIds[0] : ""
     const mainStatLimits = settings.mainStatLimits ?? settings.mainStats ?? {}
     const fourPieceBuffRuntimeInputs = mergeFourPieceBuffRuntimeInputs(
-        preferredFourPieceBuffRuntimeInputs(agent),
+        // Browser snapshots already include the recommendations at first load.
+        // Reapplying newer catalog defaults here would disagree with the editor.
+        settings.fourPieceBuffDefaultsResolved === true ? {} : preferredFourPieceBuffRuntimeInputs(agent),
         normalizeFourPieceBuffRuntimeInputs(settings.fourPieceBuffRuntimeInputs ?? input.fourPieceBuffRuntimeInputs),
     )
     const minimums = settings.minimums ?? settings.minPanel ?? {}
@@ -358,6 +318,8 @@ function normalizeSettings(input = {}, agent = null) {
         twoPieceSetIds,
         fourPieceBuffMode: normalizeFourPieceBuffMode(settings.fourPieceBuffMode ?? input.fourPieceBuffMode),
         fourPieceBuffRuntimeInputs,
+        fourPieceBuffDefaultsResolved: settings.fourPieceBuffDefaultsResolved === true,
+        minimumPercentUnit: settings.minimumPercentUnit,
         mainStatLimits,
         minimums,
         enableUpperBoundPruning: settings.enableUpperBoundPruning !== false,
@@ -1251,7 +1213,7 @@ function combatBuffsForCandidate(catalog, input, settings) {
     }
 }
 
-function normalizedMinimumValue(stat, value) {
+function normalizedMinimumValue(stat, value, percentUnit) {
     if (value === null || value === undefined || (typeof value === "string" && value.trim() === "")) {
         return null
     }
@@ -1260,24 +1222,17 @@ function normalizedMinimumValue(stat, value) {
         return null
     }
 
-    return PERCENT_PANEL_STATS.has(stat) && Math.abs(numeric) > 1
+    // Browser fields use percentage points, including 0.1% and 1%. Unmarked
+    // callers retain the historical ratio-or-points convention.
+    return isPercentPanelStat(stat) && (percentUnit === "percent" || Math.abs(numeric) > 1)
         ? numeric / 100
         : numeric
 }
 
-function passesMinimums(result, settings) {
-    const panel = result.outOfCombat?.panel ?? {}
-    return passesMinimumPanel(panel, settings)
-}
-
-function passesMinimumPanel(panel, settings) {
-    return Object.entries(settings.minimums ?? {}).every(([stat, rawValue]) => {
-        const min = normalizedMinimumValue(stat, rawValue)
-        if (min === null) {
-            return true
-        }
-        return Number(panel[stat] ?? 0) >= min
-    })
+// Decimal percentage inputs and accumulated panel values can differ by a
+// floating-point tail. Keep final checks as tolerant as the search bounds.
+function meetsPanelMinimum(value, minimum) {
+    return Number.isFinite(value) && value + 1e-11 >= minimum
 }
 
 function setSummary(discs, catalog) {
@@ -2655,7 +2610,7 @@ function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSup
                         branchIndexedSuperVector,
                         optimisticIndexedVector,
                     ))
-                    if (!Number.isFinite(panelVal) || panelVal + 1e-11 < minimum) {
+                    if (!meetsPanelMinimum(panelVal, minimum)) {
                         state.metrics.superBoundChecks += 1
                         state.metrics.upperBoundChecks += 1
                         return Number.NEGATIVE_INFINITY
@@ -2682,9 +2637,6 @@ function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSup
             } finally {
                 finishHotMetricSample(state.metrics, "denseScoreMs", scoreSample)
             }
-            if (!state.minimumPanelChecks?.length && !passesMinimumScoreSummary(summary, state, true)) {
-                return Number.NEGATIVE_INFINITY
-            }
             return Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
         }
 
@@ -2710,7 +2662,7 @@ function superBoundScoreDense(state, superPlan, nextOrderIndex, branchIndexedSup
                 superPlan.specializedScoreKernel,
             )
             : scoreFn(state, statTotals, superPlan.completeSetCountsArray ?? new Int16Array())
-        if (!passesMinimumScoreSummary(summary, state, true)) {
+        if (!passesMinimumScoreSummary(summary, state)) {
             return Number.NEGATIVE_INFINITY
         }
         return Number(summary.finalDamage ?? Number.NEGATIVE_INFINITY)
@@ -3325,7 +3277,7 @@ function createOptimizerState(catalog, store, input = {}, options = {}) {
         .map(([stat, value]) => ({
             stat,
             index: panelStatIndexById.get(stat),
-            minimum: normalizedMinimumValue(stat, value),
+            minimum: normalizedMinimumValue(stat, value, settings.minimumPercentUnit),
         }))
         .filter(item => item.minimum !== null)
     const selectedStatValuesStack = useDenseSearchState
@@ -3738,7 +3690,7 @@ function evaluateSelected(catalog, input, state, superPlan = null) {
                 : (state.selectedSetCountValues ?? superPlan.completeSetCountsArray),
             superPlan.specializedScoreKernel,
         )
-        if (!passesMinimumScoreSummary(fastSummary, state, true)) {
+        if (!passesMinimumScoreSummary(fastSummary, state)) {
             state.metrics.evaluated += 1
             state.metrics.rejectedByMinimums += 1
             return
@@ -4772,28 +4724,20 @@ async function optimizeDriveDiscsSuperBoundParallelExactAsync(catalog, store, in
     })
 }
 
-function passesMinimumScoreSummary(summary, state, forUpperBound = false) {
+function passesMinimumScoreSummary(summary, state) {
     if (!state.minimumPanelChecks?.length) {
         return true
     }
-    const tolerance = forUpperBound ? 1e-11 : 0
     if (summary?.outOfCombatPanel) {
-        if (!forUpperBound) {
-            return passesMinimumPanel(summary.outOfCombatPanel, state.settings)
-        }
-        return Object.entries(state.settings.minimums ?? {}).every(([stat, rawValue]) => {
-            const min = normalizedMinimumValue(stat, rawValue)
-            if (min === null) {
-                return true
-            }
-            return Number(summary.outOfCombatPanel[stat] ?? 0) + tolerance >= min
-        })
+        return state.minimumPanelChecks.every(({ stat, minimum }) =>
+            meetsPanelMinimum(Number(summary.outOfCombatPanel[stat] ?? 0), minimum)
+        )
     }
     if (!summary?.outOfCombatPanelValues) {
         return false
     }
     return state.minimumPanelChecks.every(({ index, minimum }) =>
-        index === undefined || Number(summary.outOfCombatPanelValues[index] ?? Number.NEGATIVE_INFINITY) + tolerance >= minimum
+        index === undefined || meetsPanelMinimum(Number(summary.outOfCombatPanelValues[index]), minimum)
     )
 }
 
