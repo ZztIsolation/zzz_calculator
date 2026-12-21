@@ -8,7 +8,7 @@ Live site: [zzzcaculator.top](https://zzzcaculator.top) · Language: [简体中�
 
 ## Recent updates
 
-- **2026-12-21**  Hugo Vlad joins the workbench and optimizer. Adjust remaining stun time and the number of Stun teammates in his Core Passive.
+- **2026-12-21**  Hugo Vlad joins the workbench and optimizer. All Mindscapes use the same default rotation. Adjust remaining stun time and the number of Stun teammates in his Core Passive.
 - **2026-12-20 — Soldier 0 - Anby and Grace Howard with v3.4 Potential Vision and fixed Pulse Abloom**  Soldier 0 - Anby (Electric Attack, in-combat CRIT DMG to Aftershock CRIT DMG conversion, P1–P6 Potential Vision, and Severed Innocence binding) and Grace Howard (Electric Anomaly, P1–P6 Potential Vision, Shock DMG bonus, and fixed 357% Pulse Grenade Abloom) are now available for calculation and Drive Disc optimization (33 visible agents), with teammate buffs and Enka import mappings.
 - **2026-12-20 — Teammate buffs scale with Mindscape Cinema**  Robin, Lucia, Astra Yao, and Remielle now use the maximum skill level for their Mindscape, including on imported builds. M0–2 use level 12, M3–4 use level 14, and M5–6 use level 16. Robin’s M6 DEF bonus now caps at 920, or 1,150 with her 25% boost active. If you added a custom DEF buff to make up the difference, remove it to avoid counting it twice.
 - **2026-12-20 — Faster custom buff editing**  On desktop, browse stats by category or search by alias. You can toggle each buff, adjust its uptime, and choose which moves it affects.

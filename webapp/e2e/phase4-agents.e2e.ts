@@ -40,7 +40,7 @@ test("Soldier 0 - Anby and Grace auto-associate signatures, default to P6, and p
   await expect(page.locator(".workbench-w-engine-section")).toContainText("嵌合编译器")
 })
 
-test("Hugo preserves totalize seconds and stunner count across reload", async ({ page }) => {
+test("Hugo keeps the same rotation and Totalize settings across Mindscapes and reload", async ({ page }) => {
   await page.goto("/")
   await selectAgentBySearch(page, "雨果", "hugo_vlad", "雨果")
   await expect(page.locator(".workbench-w-engine-section")).toContainText("千面日陨")
@@ -64,7 +64,21 @@ test("Hugo preserves totalize seconds and stunner count across reload", async ({
   await teammates.blur()
   await page.getByRole("button", { name: "应用选择", exact: true }).click()
   await expect(core).toBeHidden()
+  const cinema = page.locator(".build-profile-grid .compact-field").filter({ hasText: "影画" })
+  const damage = page.locator(".summary-bar .summary-value")
+  const readDamage = async () => Number((await damage.innerText()).replaceAll(",", ""))
+  await expect(cinema).toContainText("0 影")
+  await expect(damage).toHaveText(/^[\d,]+$/)
+  for (const level of [1, 2]) {
+    const previous = await readDamage()
+    await cinema.locator(".n-base-selection").click()
+    await page.locator(".n-base-select-option:visible").filter({ hasText: `${level} 影` }).click()
+    await expect(cinema).toContainText(`${level} 影`)
+    await expect.poll(readDamage).toBeGreaterThan(previous)
+  }
   await page.reload()
+  await expect(cinema).toContainText("2 影")
+  await expect(page.getByText(/命运戏法.*×4/).first()).toBeVisible()
   await openCore()
   await expect(seconds).toHaveValue("4.5")
   await expect(teammates).toHaveValue("1")

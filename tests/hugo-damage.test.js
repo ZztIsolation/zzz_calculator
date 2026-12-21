@@ -138,10 +138,17 @@ const invalid = structuredClone(agent)
 invalid.combatBuffs.additionalAbility.effects[1].requirement.selfBuffs = ["skill.unknown"]
 assert.equal(validateMaintenanceItem("agents", invalid, catalog).ok, false)
 
-// Vary the snapshot and verify the strike-level modifiers survive precompilation.
-for (const level of [0, 1, 2, 6]) {
+// Keep the same two stun windows when comparing Mindscapes, including at short stun times.
+const defaultRotation = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0)
+assert.deepEqual(defaultRotation.events.map(e => [e.skillRef.moveId, e.count]), [
+    ["move_1291009", 4], ["move_1291005", 1], ["move_1291010", 1],
+])
+assert.equal(agent.combatBuffs.corePassive.effects.find(e => e.id === "totalize").source.defaultValue, 10)
+let previousDamage = 0
+for (let level = 0; level <= 6; level++) {
     const damage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, level)
-    assert.deepEqual(damage.events.map(e => e.count), level < 2 ? [4, 1, 1] : [2, 1, 1])
+    assert.deepEqual(damage.events, defaultRotation.events, `Hugo C${level} default rotation`)
+    assert.equal(damage.selectedEventId, defaultRotation.selectedEventId)
     const payload = {
         agentId: agent.id, coreSkillLevel: "F", cinemaLevel: level, wEngineId: signature.id,
         combatBuffs: { activeBuffIds: [...active(level), "wEngine:zzz_wiki_1305.self"],
@@ -154,6 +161,9 @@ for (const level of [0, 1, 2, 6]) {
     const summary = new Map(statIds.map((key, index) => [key, values[index]]))
     const discs = [...summary].map(([stat, value]) => ({ mainStat: { stat, value } }))
     const truth = calculateInCombatPanel(catalog, { ...payload, driveDiscs: discs }).damage.totalFinalDamage
+    assert.ok(truth >= previousDamage, `Hugo C${level} must not lose damage at 4.5s`)
+    if (level === 2) assert.ok(truth > previousDamage, "C2 DEF ignore must improve on C1")
+    previousDamage = truth
     approx(prepared.calculate(discs).damage.totalFinalDamage, truth, "prepared")
     approx(prepared.scoreOnlyFromSummaryLegacy(summary, new Map()).finalDamage, truth, "legacy")
     approx(prepared.scoreOnlyFromSummary(summary, new Map()).finalDamage, truth, "compiled")

@@ -20431,39 +20431,6 @@
       "critMode": "expected",
       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291010", "rowId": "__generated_hit_total" }
      }
-    ],
-    "variants": [
-     {
-      "cinemaLevel": 2,
-      "name": { "zhCN": "双连携·同轮双决算" },
-      "selectedEventId": "hugo_u",
-      "events": [
-       {
-        "id": "hugo_c",
-        "kind": "direct",
-        "count": 2,
-        "stunned": true,
-        "critMode": "expected",
-        "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291009", "rowId": "row_1" }
-       },
-       {
-        "id": "hugo_u",
-        "kind": "direct",
-        "count": 1,
-        "stunned": true,
-        "critMode": "expected",
-        "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291010", "rowId": "__generated_hit_total" }
-       },
-       {
-        "id": "hugo_e",
-        "kind": "direct",
-        "count": 1,
-        "stunned": true,
-        "critMode": "expected",
-        "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "special", "moveId": "move_1291005", "rowId": "__generated_hit_total" }
-       }
-      ]
-     }
     ]
    },
    "skillGroups": [
