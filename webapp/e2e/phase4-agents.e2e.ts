@@ -40,7 +40,38 @@ test("Soldier 0 - Anby and Grace auto-associate signatures, default to P6, and p
   await expect(page.locator(".workbench-w-engine-section")).toContainText("嵌合编译器")
 })
 
-test("built Browser Worker matches strict Top 10 for Soldier 0 - Anby C6 and Grace C6 across mainStat x set crossing", async ({ page }) => {
+test("Hugo preserves totalize seconds and stunner count across reload", async ({ page }) => {
+  await page.goto("/")
+  await selectAgentBySearch(page, "雨果", "hugo_vlad", "雨果")
+  await expect(page.locator(".workbench-w-engine-section")).toContainText("千面日陨")
+  const core = page.locator('[data-buff-id="agent:hugo_vlad.corePassive"]')
+  const seconds = core.locator(".runtime-metric").filter({ hasText: "剩余失衡时间" }).locator("input")
+  const teammates = core.locator(".runtime-metric").filter({ hasText: "击破队友人数" }).locator("input")
+  async function openCore() {
+    await page.getByTestId("open-character-config").click()
+    await expect(core).toBeVisible()
+    if (!await seconds.isVisible()) await core.locator(".buff-expand-toggle").click()
+  }
+  await openCore()
+  const extra = page.locator('[data-buff-id="agent:hugo_vlad.additionalAbility"]')
+  await expect(extra).toBeVisible()
+  await expect(extra.locator(".buff-effect-summary")).not.toContainText("非失衡时")
+  await expect(seconds).toHaveValue("10")
+  await expect(teammates).toHaveValue("2")
+  await seconds.fill("4.5")
+  await seconds.blur()
+  await teammates.fill("1")
+  await teammates.blur()
+  await page.getByRole("button", { name: "应用选择", exact: true }).click()
+  await expect(core).toBeHidden()
+  await page.reload()
+  await openCore()
+  await expect(seconds).toHaveValue("4.5")
+  await expect(teammates).toHaveValue("1")
+  await expect(core).toContainText("2260")
+})
+
+test("built Browser Worker matches strict Top 10 for Soldier 0 - Anby, Grace and Hugo", async ({ page }) => {
   test.setTimeout(90_000)
   const asset = readdirSync(path.join(root, "dist/pages/static/app")).find(name => /^optimizer\.worker-.*\.js$/.test(name))!
   const catalog = await loadCalculatorContext(root)
@@ -138,7 +169,31 @@ test("built Browser Worker matches strict Top 10 for Soldier 0 - Anby C6 and Gra
 
   const anby = catalog.agentsMap.get("soldier_0_anby")
   const grace = catalog.agentsMap.get("grace_howard")
+  const hugoStore = makeAnbyStore()
+  for (const disc of hugoStore.driveDiscs) {
+    if (disc.setId === "shadow_harmony") disc.setId = "hormone_punk"
+    if (disc.mainStat.stat === "electricDmg") disc.mainStat.stat = "iceDmg"
+  }
   const cases = [
+    {
+      label: "hugo-c1",
+      store: hugoStore,
+      input: {
+        agentId: "hugo_vlad", coreSkillLevel: "F", cinemaLevel: 1,
+        wEngineId: "zzz_wiki_1305", wEngineModificationLevel: 1,
+        combatBuffs: {
+          activeBuffIds: ["agent:hugo_vlad.corePassive", "agent:hugo_vlad.additionalAbility",
+            "agent:hugo_vlad.skill.echo", "agent:hugo_vlad.cinema.1", "wEngine:zzz_wiki_1305.self"],
+        },
+        damage: { agentLevel: 60, ...resolveDefaultCalculationConfig(catalog.agentsMap.get("hugo_vlad").defaultCalculationConfig, 1), target },
+        settings: {
+          algorithm: "exact-super-bound", enableUpperBoundPruning: true,
+          fourPieceSetId: "hormone_punk", twoPieceSetId: "",
+          mainStatLimits: { 4: ["critDmg", "critRate"], 5: ["iceDmg", "penRatio"], 6: ["atkPct"] },
+          objective: "damage", topN: 10,
+        },
+      },
+    },
     {
       label: "s0anby-c6",
       store: makeAnbyStore(),

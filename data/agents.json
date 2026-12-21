@@ -19812,6 +19812,737 @@
      "modeled": true
     }
    ]
+  },
+  {
+   "id": "hugo_vlad",
+   "name": { "zhCN": "雨果·维拉德" },
+   "hidden": false,
+   "specialty": "attack",
+   "attribute": "ice",
+   "rarity": "S",
+   "attackTypes": [
+    "slash"
+   ],
+   "faction": "反舌鸟",
+   "level60": { "hpBase": 7940, "atkBase": 844, "defBase": 616, "impact": 95, "anomalyProficiency": 90, "anomalyMastery": 86, "critRate": 5, "critDmg": 50, "penRatio": 0, "energyRegen": 120 },
+   "coreSkill": {
+    "levels": [
+     {
+      "level": "A",
+      "label": "强化A",
+      "stats": [
+       { "stat": "critRate", "value": 4.8, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "B",
+      "label": "强化B",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "C",
+      "label": "强化C",
+      "stats": [
+       { "stat": "critRate", "value": 4.8, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "D",
+      "label": "强化D",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "E",
+      "label": "强化E",
+      "stats": [
+       { "stat": "critRate", "value": 4.8, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "F",
+      "label": "强化F",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     }
+    ],
+    "corePassiveScaling": {
+     "name": { "zhCN": "核心被动：终末裁决" },
+     "defaultLevelAtCoreSkill": "F",
+     "levels": [
+      { "level": 0, "one": 25, "two": 75, "base": 500, "early": 140, "late": 50 },
+      { "level": 1, "one": 50, "two": 150, "base": 583, "early": 163, "late": 58 },
+      { "level": 2, "one": 80, "two": 240, "base": 667, "early": 187, "late": 67 },
+      { "level": 3, "one": 120, "two": 360, "base": 750, "early": 210, "late": 75 },
+      { "level": 4, "one": 180, "two": 540, "base": 833, "early": 233, "late": 83 },
+      { "level": 5, "one": 270, "two": 810, "base": 917, "early": 257, "late": 92 },
+      { "level": 6, "one": 300, "two": 900, "base": 1000, "early": 280, "late": 100 }
+     ]
+    }
+   },
+   "cinemaDescriptions": [
+    {
+     "cinemaLevel": 1,
+     "name": { "zhCN": "仇恨之子" },
+     "description": { "zhCN": "[暗渊回响]状态下，触发[决算]效果时招式的暴击率额外提升12%，暴击伤害额外提升30%。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 2,
+     "name": { "zhCN": "内在小孩" },
+     "description": { "zhCN": "[终结技：渎神者]触发[决算]效果时不会使敌人的失衡状态结束；此外，触发[决算]效果时招式将会无视其15%防御力。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 3,
+     "name": { "zhCN": "毒树之果" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 4,
+     "name": { "zhCN": "拟剧论" },
+     "description": { "zhCN": "蓄力射击命中敌人后，雨果的攻击对该目标无视12%冰属性伤害抗性，持续15秒，重复触发时刷新持续时间。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 5,
+     "name": { "zhCN": "涅槃" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 6,
+     "name": { "zhCN": "荆棘王冠" },
+     "description": { "zhCN": "所有射击攻击命中敌人时，均可触发[暗渊回响]状态，最多持续6秒，重复触发时刷新持续时间；此外，任意招式触发[决算]效果时，此次伤害额外提升60%；[强化特殊技：魂狩·惩戒]的终结一击命中非失衡状态下的敌人时也可触发[决算]效果，使得招式的终结一击伤害倍率固定提升1000%。" },
+     "modeled": true
+    }
+   ],
+   "verification": {
+    "officialEntryPageId": "1290",
+    "officialEntryVersion": "1793886154",
+    "sourceId": "1291",
+    "sourceVersion": "3.4",
+    "level60Stats": "生命按3.4成长表核对，攻击844不含核心节点。",
+    "acquiredAt": "2026-12-20",
+    "unsupportedMechanics": [
+     "失衡返还与能量循环",
+     "终结技末段按4/15估算"
+    ]
+   },
+   "combatBuffs": {
+    "corePassive": {
+     "scope": "inCombat",
+     "name": { "zhCN": "核心被动：终末裁决" },
+     "description": { "zhCN": "按击破队友人数提高攻击力。失衡时，强化特殊技和终结技的终结一击根据剩余失衡时间提高倍率，最多计入15秒。" },
+     "effects": [
+      {
+       "id": "stunners",
+       "stat": "atkFlat",
+       "type": "formula",
+       "mode": "flat",
+       "target": { "kind": "default" },
+       "source": {
+        "variable": "x",
+        "label": { "zhCN": "击破队友人数" },
+        "min": 0,
+        "max": 2,
+        "defaultValue": 2
+       },
+       "formula": {
+        "expression": "one * min(floor(x), 1) + (two - one) * max(floor(x) - 1, 0)",
+        "valueUnit": "storedValue",
+        "parameters": { "one": 25, "two": 75 },
+        "parameterSources": {
+         "one": { "kind": "corePassiveScaling", "field": "one" },
+         "two": { "kind": "corePassiveScaling", "field": "two" }
+        }
+       }
+      },
+      {
+       "id": "totalize",
+       "stat": "skillMultiplierBonus",
+       "type": "formula",
+       "mode": "flat",
+       "target": {
+        "kind": "skill",
+        "skillTargets": [
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" },
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "ultimate", "moveId": "move_1291010", "rowId": "hit_2" }
+        ]
+       },
+       "requirement": { "eventStunned": true },
+       "source": {
+        "variable": "x",
+        "label": { "zhCN": "剩余失衡时间（秒）" },
+        "min": 0,
+        "max": 15,
+        "defaultValue": 10
+       },
+       "formula": {
+        "expression": "base + early * min(x, 5) + late * max(x - 5, 0)",
+        "valueUnit": "storedPercent",
+        "parameters": { "base": 500, "early": 140, "late": 50 },
+        "parameterSources": {
+         "base": { "kind": "corePassiveScaling", "field": "base" },
+         "early": { "kind": "corePassiveScaling", "field": "early" },
+         "late": { "kind": "corePassiveScaling", "field": "late" }
+        }
+       }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "additionalAbility": {
+     "scope": "inCombat",
+     "name": { "zhCN": "额外能力：终焉序曲" },
+     "description": { "zhCN": "队伍中有其他击破或冰属性角色时，连携技增伤15%，决算增伤40%。" },
+     "effects": [
+      {
+       "id": "chain",
+       "stat": "dmgBonus",
+       "value": 15,
+       "type": "fixed",
+       "mode": "flat",
+       "target": {
+        "kind": "skill",
+        "skillTargets": [
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "chain", "moveId": "move_1291009" }
+        ]
+       }
+      },
+      {
+       "id": "totalize_bonus",
+       "stat": "dmgBonus",
+       "value": 40,
+       "type": "fixed",
+       "mode": "flat",
+       "target": {
+        "kind": "skill",
+        "skillTargets": [
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" },
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "ultimate", "moveId": "move_1291010", "rowId": "hit_2" }
+        ]
+       },
+       "requirement": {
+        "eventStunned": true,
+        "selfBuffs": [
+         "corePassive"
+        ]
+       }
+      },
+      {
+       "id": "outside",
+       "stat": "dmgBonus",
+       "value": 40,
+       "type": "fixed",
+       "mode": "flat",
+       "target": {
+        "kind": "skill",
+        "skillTargets": [
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" }
+        ]
+       },
+       "requirement": {
+        "eventStunned": false,
+        "selfBuffs": [
+         "cinema.6"
+        ]
+       }
+      },
+      {
+       "id": "normal",
+       "stat": "dmgBonus",
+       "value": 35,
+       "type": "fixed",
+       "mode": "flat",
+       "target": {
+        "kind": "skill",
+        "skillTargets": [
+         { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "chain", "moveId": "move_1291009" }
+        ]
+       },
+       "condition": "对普通敌人",
+       "coverage": { "default": 0, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "skillBuffs": [
+     {
+      "scope": "inCombat",
+      "name": { "zhCN": "暗渊回响" },
+      "description": { "zhCN": "连携命中或雨果打入失衡后，暴击率提升12%，暴击伤害提升25%，持续6秒。六影射击命中也可触发。" },
+      "effects": [
+       {
+        "id": "rate",
+        "stat": "critRate",
+        "value": 12,
+        "type": "fixed",
+        "mode": "flat",
+        "target": { "kind": "default" }
+       },
+       {
+        "id": "cd",
+        "stat": "critDmg",
+        "value": 25,
+        "type": "fixed",
+        "mode": "flat",
+        "target": { "kind": "default" }
+       }
+      ],
+      "buffModifiers": [],
+      "source": { "zhCN": "核心被动" },
+      "id": "echo",
+      "defaultChecked": true
+     }
+    ],
+    "cinemaBuffs": [
+     {
+      "scope": "inCombat",
+      "name": { "zhCN": "影画1：仇恨之子" },
+      "description": { "zhCN": "[暗渊回响]状态下，触发[决算]效果时招式的暴击率额外提升12%，暴击伤害额外提升30%。" },
+      "effects": [
+       {
+        "id": "totalize_critRate",
+        "stat": "critRate",
+        "value": 12,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" },
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "ultimate", "moveId": "move_1291010", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": true,
+         "selfBuffs": [
+          "skill.echo",
+          "corePassive"
+         ]
+        }
+       },
+       {
+        "id": "outside_critRate",
+        "stat": "critRate",
+        "value": 12,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": false,
+         "selfBuffs": [
+          "skill.echo",
+          "cinema.6"
+         ]
+        }
+       },
+       {
+        "id": "totalize_critDmg",
+        "stat": "critDmg",
+        "value": 30,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" },
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "ultimate", "moveId": "move_1291010", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": true,
+         "selfBuffs": [
+          "skill.echo",
+          "corePassive"
+         ]
+        }
+       },
+       {
+        "id": "outside_critDmg",
+        "stat": "critDmg",
+        "value": 30,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": false,
+         "selfBuffs": [
+          "skill.echo",
+          "cinema.6"
+         ]
+        }
+       }
+      ],
+      "buffModifiers": [],
+      "id": "1",
+      "cinemaLevel": 1,
+      "cinemaName": { "zhCN": "仇恨之子" },
+      "source": { "zhCN": "影画1" }
+     },
+     {
+      "scope": "inCombat",
+      "name": { "zhCN": "影画2：内在小孩" },
+      "description": { "zhCN": "[终结技：渎神者]触发[决算]效果时不会使敌人的失衡状态结束；此外，触发[决算]效果时招式将会无视其15%防御力。" },
+      "effects": [
+       {
+        "id": "ignore",
+        "stat": "enemyDefIgnore",
+        "value": 15,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" },
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "ultimate", "moveId": "move_1291010", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": true,
+         "selfBuffs": [
+          "corePassive"
+         ]
+        }
+       },
+       {
+        "id": "outside_ignore",
+        "stat": "enemyDefIgnore",
+        "value": 15,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": false,
+         "selfBuffs": [
+          "cinema.6"
+         ]
+        }
+       }
+      ],
+      "buffModifiers": [],
+      "id": "2",
+      "cinemaLevel": 2,
+      "cinemaName": { "zhCN": "内在小孩" },
+      "source": { "zhCN": "影画2" }
+     },
+     {
+      "scope": "inCombat",
+      "name": { "zhCN": "影画4：拟剧论" },
+      "description": { "zhCN": "蓄力射击命中敌人后，雨果的攻击对该目标无视12%冰属性伤害抗性，持续15秒，重复触发时刷新持续时间。" },
+      "effects": [
+       {
+        "id": "ice",
+        "stat": "iceResIgnore",
+        "value": 12,
+        "type": "fixed",
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "durationSeconds": 15,
+        "condition": "蓄力射击命中目标"
+       }
+      ],
+      "buffModifiers": [],
+      "id": "4",
+      "cinemaLevel": 4,
+      "cinemaName": { "zhCN": "拟剧论" },
+      "source": { "zhCN": "影画4" }
+     },
+     {
+      "scope": "inCombat",
+      "name": { "zhCN": "影画6：荆棘王冠" },
+      "description": { "zhCN": "所有射击攻击命中敌人时，均可触发[暗渊回响]状态，最多持续6秒，重复触发时刷新持续时间；此外，任意招式触发[决算]效果时，此次伤害额外提升60%；[强化特殊技：魂狩·惩戒]的终结一击命中非失衡状态下的敌人时也可触发[决算]效果，使得招式的终结一击伤害倍率固定提升1000%。" },
+      "effects": [
+       {
+        "id": "totalize6",
+        "stat": "dmgBonus",
+        "value": 60,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" },
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "chain", "skillType": "ultimate", "moveId": "move_1291010", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": {
+         "eventStunned": true,
+         "selfBuffs": [
+          "corePassive"
+         ]
+        }
+       },
+       {
+        "id": "ex_bonus",
+        "stat": "dmgBonus",
+        "value": 60,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": { "eventStunned": false }
+       },
+       {
+        "id": "ex_base",
+        "stat": "skillMultiplierBonus",
+        "value": 1000,
+        "type": "fixed",
+        "mode": "flat",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "hugo_vlad", "categoryId": "special", "skillType": "special", "moveId": "move_1291005", "rowId": "hit_2" }
+         ]
+        },
+        "requirement": { "eventStunned": false }
+       }
+      ],
+      "buffModifiers": [],
+      "id": "6",
+      "cinemaLevel": 6,
+      "cinemaName": { "zhCN": "荆棘王冠" },
+      "source": { "zhCN": "影画6" }
+     }
+    ]
+   },
+   "damageElement": "ice",
+   "images": { "portrait": "/assets/agents/hugo_vlad.png", "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/05/12/76099754/ff0c243efc015ef866743d1b2c7a99f7_7263581171606029938.png" },
+   "sources": [
+    "https://baike.mihoyo.com/zzz/wiki/content/1290/detail",
+    "https://static.nanoka.cc/zzz/3.4/zh/character/1291.json"
+   ],
+   "importantSubStats": [
+    "critRate",
+    "critDmg",
+    "atkPct",
+    "atkFlat",
+    "penFlat"
+   ],
+   "importantPanelStats": [
+    "atk",
+    "critRate",
+    "critDmg",
+    "dmgBonus",
+    "penRatio"
+   ],
+   "preferredDriveDiscs": {
+    "defaultSetIds": [
+     "hormone_punk",
+     "puffer_electro",
+     "woodpecker_electro"
+    ],
+    "defaultTwoPieceSetIds": [
+     "scanner-set-48ee0a14625f",
+     "woodpecker_electro",
+     "polar_metal"
+    ],
+    "mainStatLimits": {
+     "4": [
+      "critRate",
+      "critDmg",
+      "atkPct"
+     ],
+     "5": [
+      "iceDmg",
+      "atkPct",
+      "penRatio"
+     ],
+     "6": [
+      "atkPct"
+     ]
+    },
+    "defaultFourPieceBuffRuntimeInputs": {
+     "driveDisc4pc:woodpecker_electro.self": {
+      "effects": {
+       "effect_k4p9x1nd": { "stacks": 1, "coverage": 1 }
+      }
+     }
+    }
+   },
+   "defaultCalculationConfig": {
+    "name": { "zhCN": "双连携·两轮决算" },
+    "selectedEventId": "hugo_e",
+    "events": [
+     {
+      "id": "hugo_c",
+      "kind": "direct",
+      "count": 4,
+      "stunned": true,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291009", "rowId": "row_1" }
+     },
+     {
+      "id": "hugo_e",
+      "kind": "direct",
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "special", "moveId": "move_1291005", "rowId": "__generated_hit_total" }
+     },
+     {
+      "id": "hugo_u",
+      "kind": "direct",
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291010", "rowId": "__generated_hit_total" }
+     }
+    ],
+    "variants": [
+     {
+      "cinemaLevel": 2,
+      "name": { "zhCN": "双连携·同轮双决算" },
+      "selectedEventId": "hugo_u",
+      "events": [
+       {
+        "id": "hugo_c",
+        "kind": "direct",
+        "count": 2,
+        "stunned": true,
+        "critMode": "expected",
+        "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291009", "rowId": "row_1" }
+       },
+       {
+        "id": "hugo_u",
+        "kind": "direct",
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected",
+        "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291010", "rowId": "__generated_hit_total" }
+       },
+       {
+        "id": "hugo_e",
+        "kind": "direct",
+        "count": 1,
+        "stunned": true,
+        "critMode": "expected",
+        "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "special", "moveId": "move_1291005", "rowId": "__generated_hit_total" }
+       }
+      ]
+     }
+    ]
+   },
+   "skillGroups": [
+    {
+     "id": "hugo_group_0",
+     "name": { "zhCN": "快速决算" },
+     "events": [
+      {
+       "id": "hugo_c",
+       "kind": "direct",
+       "count": 1,
+       "stunned": true,
+       "critMode": "expected",
+       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291009", "rowId": "row_1" }
+      },
+      {
+       "id": "hugo_e",
+       "kind": "direct",
+       "count": 1,
+       "stunned": true,
+       "critMode": "expected",
+       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "special", "moveId": "move_1291005", "rowId": "__generated_hit_total" }
+      }
+     ],
+     "defaultCount": 1,
+     "minCount": 1,
+     "step": 1
+    },
+    {
+     "id": "hugo_group_1",
+     "name": { "zhCN": "双连携·强特决算" },
+     "events": [
+      {
+       "id": "hugo_c",
+       "kind": "direct",
+       "count": 2,
+       "stunned": true,
+       "critMode": "expected",
+       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291009", "rowId": "row_1" }
+      },
+      {
+       "id": "hugo_e",
+       "kind": "direct",
+       "count": 1,
+       "stunned": true,
+       "critMode": "expected",
+       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "special", "moveId": "move_1291005", "rowId": "__generated_hit_total" }
+      }
+     ],
+     "defaultCount": 1,
+     "minCount": 1,
+     "step": 1
+    },
+    {
+     "id": "hugo_group_2",
+     "name": { "zhCN": "双连携·终结决算" },
+     "events": [
+      {
+       "id": "hugo_c",
+       "kind": "direct",
+       "count": 2,
+       "stunned": true,
+       "critMode": "expected",
+       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291009", "rowId": "row_1" }
+      },
+      {
+       "id": "hugo_u",
+       "kind": "direct",
+       "count": 1,
+       "stunned": true,
+       "critMode": "expected",
+       "skillRef": { "agentSkillId": "hugo_vlad", "categoryId": "chain", "moveId": "move_1291010", "rowId": "__generated_hit_total" }
+      }
+     ],
+     "defaultCount": 1,
+     "minCount": 1,
+     "step": 1
+    }
+   ]
   }
  ]
 }

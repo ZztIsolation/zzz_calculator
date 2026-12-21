@@ -657,6 +657,18 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
             add(errors, `${path}.requirement.eventDamageKind`, "伤害类型条件仅适用于局内事件增幅。")
         }
     }
+    if (rule.requirement?.selfBuffs !== undefined) {
+        const keys = rule.requirement.selfBuffs
+        const buffs = context.agent?.combatBuffs
+        const available = new Set([
+            ...["corePassive", "additionalAbility"].filter(key => buffs?.[key]),
+            ...(Array.isArray(buffs?.skillBuffs) ? buffs.skillBuffs : []).map(b => "skill." + b?.id),
+            ...(Array.isArray(buffs?.cinemaBuffs) ? buffs.cinemaBuffs : []).map(b => "cinema." + b?.cinemaLevel),
+        ])
+        if (sourceType !== "self" || !Array.isArray(keys) || !keys.length || keys.some(key => !available.has(key))) {
+            add(errors, `${path}.requirement.selfBuffs`, "所需的自身增益不存在。")
+        }
+    }
     if (rule.requirement?.eventStunned !== undefined) {
         if (typeof rule.requirement.eventStunned !== "boolean") {
             add(errors, `${path}.requirement.eventStunned`, "失衡状态要求必须是布尔值。")
@@ -3142,7 +3154,7 @@ function validateAgent(item, context) {
     validateSkillBuffs(errors, item?.combatBuffs?.skillBuffs, {
         ...context, agent: item, allowCorePassiveScalingSource: true,
     }, item?.id)
-    validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, context)
+    validateCinemaBuffs(errors, item?.combatBuffs?.cinemaBuffs, { ...context, agent: item })
     validateCrossBuffAgentStackGroups(errors, item?.combatBuffs)
     validateAnomalyReleaseProfiles(errors, item?.anomalyReleaseProfiles, context, item?.id)
     validatePreferredDriveDiscs(errors, item?.preferredDriveDiscs, context)

@@ -490,7 +490,7 @@ function addDefaultTeammate() {
           <label class="maintenance-field"><span>生效范围</span><NSelect :value="model.combatBuffs[entry.key].scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setBuffScope(model.combatBuffs[entry.key], String($event))" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(model.combatBuffs[entry.key].description)" :disabled="disabled" @update:value="model.combatBuffs[entry.key].description = { zhCN: String($event) }; changed()" /></label>
         </div>
-        <EffectRulesEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" :allow-coverage="model.combatBuffs[entry.key].scope === 'inCombat'" :preferred-skill-id="catalog?.agentSkills?.agentSkills?.find((skill: any) => skill.agentId === model.id)?.id" :core-passive-scaling="entry.key === 'corePassive' ? model.coreSkill?.corePassiveScaling : null" :potential-vision-scaling="model.potentialVision?.scaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+        <EffectRulesEditor :self-buffs="model.combatBuffs" :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" :allow-coverage="model.combatBuffs[entry.key].scope === 'inCombat'" :preferred-skill-id="catalog?.agentSkills?.agentSkills?.find((skill: any) => skill.agentId === model.id)?.id" :core-passive-scaling="entry.key === 'corePassive' ? model.coreSkill?.corePassiveScaling : null" :potential-vision-scaling="model.potentialVision?.scaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
         <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
       </template>
     </MaintenanceSection>
@@ -509,7 +509,7 @@ function addDefaultTeammate() {
           <label class="maintenance-switch-field"><span>默认启用</span><NSwitch :value="buff.defaultChecked === true" :disabled="disabled" @update:value="buff.defaultChecked = Boolean($event); changed()" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(buff.description)" :disabled="disabled" @update:value="buff.description = { zhCN: String($event) }; changed()" /></label>
         </div>
-        <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :preferred-skill-id="buff.sourceSkillRef?.agentSkillId" :core-passive-scaling="model.coreSkill?.corePassiveScaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+        <EffectRulesEditor :self-buffs="model.combatBuffs" :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :preferred-skill-id="buff.sourceSkillRef?.agentSkillId" :core-passive-scaling="model.coreSkill?.corePassiveScaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
         <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
       </article>
     </MaintenanceSection>
@@ -543,7 +543,7 @@ function addDefaultTeammate() {
           <label class="maintenance-field"><span>生效范围</span><NSelect :value="buff.scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setBuffScope(buff, String($event))" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(buff.description)" :disabled="disabled" @update:value="buff.description = { zhCN: String($event) }; changed()" /></label>
         </div>
-        <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+        <EffectRulesEditor :self-buffs="model.combatBuffs" :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
         <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
       </article>
     </MaintenanceSection>

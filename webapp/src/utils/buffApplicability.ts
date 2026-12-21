@@ -86,6 +86,10 @@ export function ruleApplicabilityForAgent(
     }
   }
 
+  if (req.eventStunned === false) {
+    return { scopeLabel: "非失衡期生效", appliesToAgent: true, kind: "state" }
+  }
+
   if (req.eventStunned === true) {
     return {
       scopeLabel: "失衡期生效",

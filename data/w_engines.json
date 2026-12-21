@@ -6012,7 +6012,8 @@
         "level60Stats": "source-checked",
         "effectText": "source-checked",
         "effectBuff": "source-checked"
-      }
+      },
+      "relatedAgentId": "hugo_vlad"
     },
     {
       "id": "zzz_wiki_1553",

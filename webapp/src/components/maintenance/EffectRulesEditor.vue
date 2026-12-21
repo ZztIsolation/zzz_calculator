@@ -20,6 +20,7 @@ const props = withDefaults(defineProps<{
   allowCoverage?: boolean
   allowModificationValues?: boolean
   preferredSkillId?: string
+  selfBuffs?: any
   corePassiveScaling?: any
   potentialVisionScaling?: any
   runtimeParameters?: any[]
@@ -760,6 +761,28 @@ function setRuleAgentIds(rule: any, values: string[]) {
   emit("change")
 }
 
+function selfBuffOptions() {
+  const buffs = props.selfBuffs
+  if (!buffs) return []
+  return [
+    ...["corePassive", "additionalAbility"].filter(key => buffs[key] && buffs[key] !== props.model)
+      .map(key => option(key, textOf(buffs[key].name) || (key === "corePassive" ? "核心被动" : "额外能力"))),
+    ...(buffs.skillBuffs ?? []).filter((buff: any) => buff !== props.model)
+      .map((buff: any) => option("skill." + buff.id, textOf(buff.name))),
+    ...(buffs.cinemaBuffs ?? []).filter((buff: any) => buff !== props.model)
+      .map((buff: any) => option("cinema." + buff.cinemaLevel, "影画" + buff.cinemaLevel + " " + textOf(buff.cinemaName))),
+  ]
+}
+
+function setRequiredSelfBuffs(rule: any, keys: string[] | null) {
+  if (keys?.length) rule.requirement = { ...rule.requirement, selfBuffs: keys }
+  else if (rule.requirement) {
+    delete rule.requirement.selfBuffs
+    if (!Object.keys(rule.requirement).length) delete rule.requirement
+  }
+  emit("change")
+}
+
 function agentRequirementOptions() {
   const agents = Array.isArray(props.catalog?.agents) ? props.catalog.agents : props.catalog?.agents?.agents ?? []
   return agents.map((agent: any) => option(agent.id, textOf(agent.name) || agent.id))
@@ -938,6 +961,11 @@ function setRuleLabel(rule: any, value: string) {
         <label class="maintenance-field"><span>持续时间（秒）</span><NInputNumber v-model:value="rule.durationSeconds" :disabled="disabled" :min="0" clearable @update:value="emit('change')" /></label>
         <label class="maintenance-field"><span>冷却时间（秒）</span><NInputNumber v-model:value="rule.cooldownSeconds" :disabled="disabled" :min="0" clearable @update:value="emit('change')" /></label>
         <label class="maintenance-field"><span>装备者特性要求</span><NSelect :value="rule.requirement?.specialty ?? null" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable @update:value="setRuleSpecialty(rule, $event ? String($event) : null)" /></label>
+        <label v-if="selfBuffs" class="maintenance-field">
+          <span>需同时启用的自身增益</span>
+          <NSelect multiple clearable :value="rule.requirement?.selfBuffs ?? []" :options="selfBuffOptions()"
+            :disabled="disabled" placeholder="不限" @update:value="setRequiredSelfBuffs(rule, $event)" />
+        </label>
         <label class="maintenance-field"><span>限定角色</span><NSelect multiple filterable :value="rule.requirement?.agentIds ?? []" :options="agentRequirementOptions()" :disabled="disabled" clearable placeholder="不限角色" @update:value="setRuleAgentIds(rule, $event)" /></label>
         <label class="maintenance-field"><span>排除特性</span><NSelect multiple :value="rule.requirement?.excludedSpecialties ?? []" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable @update:value="setRuleExcludedSpecialties(rule, $event)" /></label>
         <label class="maintenance-field"><span>装备者属性要求</span><NSelect :value="rule.requirement?.attribute ?? null" :options="ATTRIBUTE_OPTIONS" :disabled="disabled" clearable @update:value="setRuleAttribute(rule, $event ? String($event) : null)" /></label>

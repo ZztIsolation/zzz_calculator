@@ -73,6 +73,7 @@ export const AGENT_SEARCH_ALIASES: Record<string, string> = {
   caesar_king: "kaisa ks 凯撒",
   xixifu: "xixifu xxf 希希芙",
   orphie_magusa: "aofeisi guihuo afs gh 奥菲丝 鬼火",
+  hugo_vlad: "雨果 yuguo yg hugo vlad 维拉德",
   soldier_0_anby: "linghaoanbi daanbi lhab dab anby 零号安比 大安比 零号·安比 银安比",
   grace_howard: "gelisi gls grace 格莉丝 格莉丝·霍华德 格莉丝霍华德",
   seed: "xide xd flora 席德",

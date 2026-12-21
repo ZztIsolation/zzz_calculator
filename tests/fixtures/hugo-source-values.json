@@ -1,0 +1,281 @@
+{
+  "version": "3.4",
+  "rows": [
+    {
+      "moveId": "quartet_physical",
+      "label": "一段伤害倍率",
+      "base": 43.1,
+      "step": 4
+    },
+    {
+      "moveId": "quartet_physical",
+      "label": "二段伤害倍率",
+      "base": 74.1,
+      "step": 6.8
+    },
+    {
+      "moveId": "quartet_physical",
+      "label": "三段伤害倍率",
+      "base": 169.6,
+      "step": 15.5
+    },
+    {
+      "moveId": "basic_quartet",
+      "label": "斩击伤害倍率",
+      "base": 149.1,
+      "step": 13.6
+    },
+    {
+      "moveId": "basic_quartet",
+      "label": "射击伤害倍率",
+      "base": 58.6,
+      "step": 5.4
+    },
+    {
+      "moveId": "basic_quartet",
+      "label": "蓄力射击伤害倍率",
+      "base": 118,
+      "step": 10.8
+    },
+    {
+      "moveId": "quartet_physical",
+      "label": "一段失衡倍率",
+      "base": 21.6,
+      "step": 1
+    },
+    {
+      "moveId": "quartet_physical",
+      "label": "二段失衡倍率",
+      "base": 54.9,
+      "step": 2.5
+    },
+    {
+      "moveId": "quartet_physical",
+      "label": "三段失衡倍率",
+      "base": 128.1,
+      "step": 5.9
+    },
+    {
+      "moveId": "basic_quartet",
+      "label": "斩击失衡倍率",
+      "base": 125.8,
+      "step": 5.8
+    },
+    {
+      "moveId": "basic_quartet",
+      "label": "射击失衡倍率",
+      "base": 50.1,
+      "step": 2.3
+    },
+    {
+      "moveId": "basic_quartet",
+      "label": "蓄力射击失衡倍率",
+      "base": 95.7,
+      "step": 4.4
+    },
+    {
+      "moveId": "move_1291003",
+      "label": "斩击伤害倍率",
+      "base": 143.4,
+      "step": 13.1
+    },
+    {
+      "moveId": "move_1291003",
+      "label": "射击伤害倍率",
+      "base": 86.7,
+      "step": 7.9
+    },
+    {
+      "moveId": "move_1291003",
+      "label": "蓄力射击伤害倍率",
+      "base": 170.6,
+      "step": 15.6
+    },
+    {
+      "moveId": "move_1291003",
+      "label": "斩击失衡倍率",
+      "base": 110.3,
+      "step": 5.1
+    },
+    {
+      "moveId": "move_1291003",
+      "label": "射击失衡倍率",
+      "base": 66.7,
+      "step": 3.1
+    },
+    {
+      "moveId": "move_1291003",
+      "label": "蓄力射击失衡倍率",
+      "base": 131.2,
+      "step": 6
+    },
+    {
+      "moveId": "move_1291006",
+      "label": "伤害倍率",
+      "base": 93.5,
+      "step": 8.5
+    },
+    {
+      "moveId": "move_1291006",
+      "label": "失衡倍率",
+      "base": 46.8,
+      "step": 2.2
+    },
+    {
+      "moveId": "move_1291007",
+      "label": "伤害倍率",
+      "base": 245.9,
+      "step": 22.4
+    },
+    {
+      "moveId": "move_1291007_shot",
+      "label": "派生射击伤害倍率",
+      "base": 162.1,
+      "step": 14.8
+    },
+    {
+      "moveId": "move_1291007_shot",
+      "label": "派生蓄力射击伤害倍率",
+      "base": 212.1,
+      "step": 19.3
+    },
+    {
+      "moveId": "move_1291007",
+      "label": "失衡倍率",
+      "base": 214.5,
+      "step": 9.8
+    },
+    {
+      "moveId": "move_1291007_shot",
+      "label": "派生射击失衡倍率",
+      "base": 124.7,
+      "step": 5.7
+    },
+    {
+      "moveId": "move_1291007_shot",
+      "label": "派生蓄力射击失衡倍率",
+      "base": 163.2,
+      "step": 7.5
+    },
+    {
+      "moveId": "move_1291004",
+      "label": "伤害倍率",
+      "base": 85.3,
+      "step": 7.8
+    },
+    {
+      "moveId": "move_1291004",
+      "label": "失衡倍率",
+      "base": 85.3,
+      "step": 3.9
+    },
+    {
+      "moveId": "move_1291005",
+      "label": "伤害倍率",
+      "base": 373.2,
+      "step": 34
+    },
+    {
+      "moveId": "move_1291005",
+      "label": "失衡倍率",
+      "base": 455.2,
+      "step": 20.8
+    },
+    {
+      "moveId": "move_1291005",
+      "label": "能量消耗",
+      "base": 40,
+      "step": 0
+    },
+    {
+      "moveId": "move_1291009",
+      "label": "斩击伤害倍率",
+      "base": 701.1,
+      "step": 63.8
+    },
+    {
+      "moveId": "move_1291009",
+      "label": "斩击失衡倍率",
+      "base": 262.2,
+      "step": 12
+    },
+    {
+      "moveId": "move_1291010",
+      "label": "伤害倍率",
+      "base": 1527.1,
+      "step": 138.9
+    },
+    {
+      "moveId": "move_1291010",
+      "label": "失衡倍率",
+      "base": 264.2,
+      "step": 12.1
+    },
+    {
+      "moveId": "move_1291011",
+      "label": "伤害倍率",
+      "base": 104.5,
+      "step": 9.5
+    },
+    {
+      "moveId": "move_1291011_shot",
+      "label": "派生射击伤害倍率",
+      "base": 124.7,
+      "step": 11.4
+    },
+    {
+      "moveId": "move_1291011_shot",
+      "label": "派生蓄力射击伤害倍率",
+      "base": 163.2,
+      "step": 14.9
+    },
+    {
+      "moveId": "move_1291011",
+      "label": "失衡倍率",
+      "base": 52.3,
+      "step": 2.4
+    },
+    {
+      "moveId": "move_1291011_shot",
+      "label": "派生射击失衡倍率",
+      "base": 62.4,
+      "step": 2.9
+    },
+    {
+      "moveId": "move_1291011_shot",
+      "label": "派生蓄力射击失衡倍率",
+      "base": 81.6,
+      "step": 3.8
+    },
+    {
+      "moveId": "move_1291013",
+      "label": "轻招架失衡倍率",
+      "base": 271.3,
+      "step": 12.4
+    },
+    {
+      "moveId": "move_1291013",
+      "label": "重招架失衡倍率",
+      "base": 342.8,
+      "step": 15.6
+    },
+    {
+      "moveId": "move_1291013",
+      "label": "连续招架失衡倍率",
+      "base": 166.8,
+      "step": 7.6
+    },
+    {
+      "moveId": "move_1291014",
+      "label": "伤害倍率",
+      "base": 291.7,
+      "step": 26.6
+    },
+    {
+      "moveId": "move_1291014",
+      "label": "失衡倍率",
+      "base": 249.1,
+      "step": 11.4
+    }
+  ]
+}

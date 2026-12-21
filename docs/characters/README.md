@@ -4,7 +4,7 @@
 
 文件名使用 `data/agents.json` 中的角色 ID。新增或修订角色的流程见[角色制作指南](../character-authoring-guide.md)，文件格式见[模板](_template.md)。表中的游戏 ID、可见性以 `data/agents.json` 和 `data/enka_zzz_mapping.json` 为准，核对基线为 `9d51640c23697a849bdd3674b7f645a30c9f76b0`。
 
-## 角色清单（`data/agents.json`，共 34 个）
+## 角色清单（`data/agents.json`，共 35 个）
 
 | 角色 ID | 名称 | 游戏 ID | 首页与优化器 | 专属文档 | 测试入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -20,6 +20,7 @@
 | `fioni` | 菲欧妮 | 1641 | 可见 | [fioni.md](fioni.md) | `test:fioni-damage`、`test:teammate-team-effects` |
 | `grace_howard` | 格莉丝 | 1181 | 可见 | [grace_howard.md](grace_howard.md) | `test:grace-damage`、`test:teammate-team-effects` |
 | `hoshimi_miyabi` | 星见雅 | 1091 | 可见 | 无专属规则，以数据为准 | — |
+| `hugo_vlad` | 雨果·维拉德 | 1291 | 可见 | [hugo_vlad.md](hugo_vlad.md) | `test:hugo-damage` |
 | `jane_doe` | 简·杜 | 1261 | 可见 | [jane_doe.md](jane_doe.md) | `test:jane-damage` |
 | `nangongyu` | 南宫羽 | 1511 | 可见 | [nangongyu.md](nangongyu.md) | `test:nangongyu-damage` |
 | `nekomata` | 猫又 | 1021 | 可见 | [nekomata.md](nekomata.md) | `test:pr81-characters` |

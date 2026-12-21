@@ -39,6 +39,9 @@
 | `grace-nanoka-3.4.json` | 格莉丝 | Nanoka 角色 1181 | `3.4`（正式服） | 2026-12-20 | 无（原始响应） | [grace_howard](../characters/grace_howard.md) |
 | `grace-official-1797594875.json` | 格莉丝 | 官方百科词条 150 | 修订 `1797594875` | 2026-12-20 | 无（原始响应） | [grace_howard](../characters/grace_howard.md) |
 | `grace-official-weapon-1795706585.json` | 嵌合编译器（格莉丝专武） | 官方百科词条 214 | 修订 `1795706585` | 2026-12-20 | 无（原始响应） | [grace_howard](../characters/grace_howard.md) |
+| `hugo-nanoka-3.4.json` | 雨果 | Nanoka 角色 1291 | 3.4 | 2026-12-20 | 原始响应 | [雨果](../characters/hugo_vlad.md) |
+| `hugo-official-1793886154.json` | 雨果 | 官方百科 1290 | 1793886154 | 2026-12-20 | 原始响应 | [雨果](../characters/hugo_vlad.md) |
+| `hugo-official-weapon-1795607443.json` | 千面日陨 | 官方百科 1305 | 1795607443 | 2026-12-20 | 原始响应 | [雨果](../characters/hugo_vlad.md) |
 | `harumasa-nanoka-3.3.12+19520738.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.3.12+19520738` | 2026-10-13 | `source` 字段 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `harumasa-nanoka-3.4.json` | 浅羽悠真 | Nanoka 角色 1201 | `3.4` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |
 | `harumasa-official-1793886315.json` | 浅羽悠真 | 官方百科词条 997 | 修订 `1793886315` | 2026-12-17 | 无 | [asaba_harumasa](../characters/asaba_harumasa.md) |

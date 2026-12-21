@@ -2571,6 +2571,19 @@ function cinemaBuffName(buff = {}) {
     return name
 }
 
+// Resolve selection dependencies before compiling or applying any stats.
+// A selected buff can gate a rule without contributing a stat of its own.
+function selectedAgentBuffs(entries, activeIds) {
+    const selected = entries.filter(entry => activeIds.has(entry.id))
+    return selected.map(entry => {
+        const rules = entry.buff.effects
+        if (!rules?.some(rule => rule.requirement?.selfBuffs)) return entry
+        const effects = rules.filter(rule => !rule.requirement?.selfBuffs ||
+            rule.requirement.selfBuffs.every(key => selected.some(other => other.key === key)))
+        return { ...entry, buff: { ...entry.buff, effects } }
+    })
+}
+
 function agentCombatBuffEntries(agent, coreSkillLevel, potentialLevel) {
     const combatBuffs = agent?.combatBuffs ?? {}
     const fixedEntries = [
@@ -10067,8 +10080,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
     const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
     const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
-    const activeAgentBuffs = allAgentBuffEntries
-        .filter(entry => activeBuffIds.has(entry.id))
+    const activeAgentBuffs = selectedAgentBuffs(allAgentBuffEntries, activeBuffIds)
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
     const appliedCurrentWEngineKeys = new Set(activeCurrentWEngineEntries.map(entry => entry.key))
@@ -12890,8 +12902,7 @@ export function calculateInCombatPanel(catalog, input) {
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
     const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
     const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
-    const activeAgentBuffs = allAgentBuffEntries
-        .filter(entry => activeBuffIds.has(entry.id))
+    const activeAgentBuffs = selectedAgentBuffs(allAgentBuffEntries, activeBuffIds)
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
     const appliedWEngineKeys = new Set(activeCurrentWEngineEntries.map(entry => entry.key))

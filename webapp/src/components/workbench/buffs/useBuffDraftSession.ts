@@ -314,7 +314,10 @@ export function useBuffDraftSession(
 
   function effectRowsFor(buff: any): BuffEffectRow[] {
     const runtime = runtimeFor(buff)
-    const rawRows = runtimeEffectRules(buff, runtime).map((rule: any) => {
+    const rawRows = runtimeEffectRules(buff, runtime).filter((rule: any) =>
+      !rule.requirement?.selfBuffs || rule.requirement.selfBuffs.every((key: string) =>
+        draft.value.has(`agent:${props.agentId}.${key}`)),
+    ).map((rule: any) => {
       const id = effectRuleId(rule)
       const coverage = effectRuleCoverage(rule, buff)
       const rawText = storedEffectRuleText(rule, runtime, buff, props.meta, {
@@ -324,7 +327,8 @@ export function useBuffDraftSession(
       return {
         id,
         rule,
-        rawText,
+        rawText: rule.requirement?.selfBuffs && rule.requirement.eventStunned === false
+          ? `非失衡时，${rawText}` : rawText,
         coverage,
         enabled: runtime.effects?.[id]?.enabled !== false,
       }
