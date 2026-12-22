@@ -119,8 +119,8 @@ function handleModalAfterEnter() {
       <div class="drawer-footer calculation-modal-footer">
         <span class="muted">{{ resetNotice ? '旧配置重置已保存；本次修改应用后生效' : session.hasDraftChanges.value ? '有未保存修改，应用后生效' : '应用前不会改动当前方案' }}</span>
         <span class="buff-modal-footer-actions">
-          <NButton :disabled="session.saving.value" @click="session.close">取消</NButton>
-          <NButton type="primary" :loading="session.saving.value" @click="session.apply">应用选择</NButton>
+          <NButton :disabled="session.saving.value" @click="session.close()">取消</NButton>
+          <NButton :type="session.hasDraftChanges.value ? 'primary' : 'default'" :loading="session.saving.value" @click="session.apply()">应用选择</NButton>
           <NButton
             v-if="nextStepLabel && advanceNext"
             secondary
@@ -128,7 +128,7 @@ function handleModalAfterEnter() {
             class="buff-modal-advance-btn"
             data-testid="buff-picker-advance-next"
             :loading="session.saving.value"
-            @click="session.handleAdvanceNext"
+            @click="session.handleAdvanceNext()"
           >{{ session.hasDraftChanges.value ? `保存并${nextStepLabel} →` : `${nextStepLabel} →` }}</NButton>
         </span>
       </div>

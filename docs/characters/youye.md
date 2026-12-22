@@ -69,7 +69,7 @@
 - **核心技 none–F 七档与面板**：核心 A/C/E 各 `+12` 基础异常掌控、B/D/F 各 `+25` 基础攻击；精 1 专武空盘时 `none..F` 局外异常掌控为 `88 / 100 / 100 / 112 / 112 / 124 / 124`、攻击力为 `1396 / 1396 / 1421 / 1421 / 1446 / 1446 / 1471`；核心 F 搭配 6 号位异常掌控 `30%` + 法厄同之歌 2 件 `8%` 时局外异常掌控精确为 `171.12`，局内加精 1 专武 `+30` 为 `201.12`。
 - **`[狸之愿]` 阈值与防回流**：核心 F 下局外攻击 `2999 → +1199.6`、`3000 → +1200`、`3050 → +1200`；激素朋克 4 件套局内 `+25%` 攻击力不回流进 `[狸之愿]`。
 - **独立算例、影画隔离与 PR #159 取整**：0 影核心 F 空盘精 1 专武默认终结技（L12 `2886.4%`）严格匹配手算值；暴击/非暴击 `displaySingleDamage` 按向上取整规则；1 影减抗与 `×1.3` 放大、2 影增伤、4 影仅命中两招支援突击、6 影 `disorderBaseMultiplierBonus`（0/1/3 层）仅命中紊乱事件均已断言。
-- **评分路径与优化器**：启用核心被动或额外能力时，因存在“局外攻击力 → `atkFlat`”或“局外异常掌控 → `anomalyDamageBonus / disorderDamageBonus`”公式，`dense` 编译返回 `null` 并回退到 `compiled` 评分；关闭这两者后 `dense / fixed / objectiveScalar / combinedScalar` 全部与普通计算一致。小规模穷举 Top 10 与同步、浏览器运行时、Node Worker 并行结果一致，`minimums.atk: 3000` 与 `minimums.anomalyMastery: 160` 过滤均符合预期。
+- **评分路径与优化器**：启用核心被动或额外能力时，因存在“局外攻击力 → `atkFlat`”或“局外异常掌控 → `anomalyDamageBonus / disorderDamageBonus`”公式，且写法不在 dense 内核可编译的单调公式之列，`dense` 编译返回 `null` 并回退到 `compiled` 评分；关闭这两者后 `dense / fixed / objectiveScalar / combinedScalar` 全部与普通计算一致。小规模穷举 Top 10 与同步、浏览器运行时、Node Worker 并行结果一致，`minimums.atk: 3000` 与 `minimums.anomalyMastery: 160` 过滤均符合预期。
 
 ## 未建模与待核实
 

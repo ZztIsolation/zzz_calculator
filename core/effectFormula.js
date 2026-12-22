@@ -173,7 +173,11 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
         const rounded = source.integer === true ? Math.round(input) : input
         return Math.max(Number.isFinite(min) ? min : rounded, Math.min(Number.isFinite(max) ? max : rounded, rounded))
     }
-    const sampleInputs = [0, 0.5, 1.2, 1.8, 2.5, 3.6, 50, 100, 110, 149.9, 150, 150.4, 150.9, 151, 155, 200, 248.64, 300]
+    const sampleInputs = [
+        0, 0.5, 1.2, 1.4, 1.52, 1.56, 1.6, 1.76, 1.8, 2.496, 2.5, 2.808,
+        3.432, 3.588, 3.6, 3.68, 3.7, 3.744, 4.0, 50, 100, 110, 149.9,
+        150, 150.4, 150.9, 151, 155, 200, 248.64, 300,
+    ]
     for (const x of sampleInputs) {
         let expected
         try {
@@ -189,10 +193,24 @@ function wrapOutOfCombatFormulaEvaluator(rule, rawEvaluator, expression, variabl
     return rawValue => rawEvaluator(normalizedInput(rawValue))
 }
 
+const MONOTONE_INITIAL_ENERGY_OUTPUT_STATS = new Set([
+    "dmgBonus",
+    "anomalyMasteryFlat",
+    "atkFlat",
+    "enemyDefIgnore",
+    "enemyDefReduction",
+    "physicalDefIgnore",
+    "fireDefIgnore",
+    "iceDefIgnore",
+    "electricDefIgnore",
+    "etherDefIgnore",
+    "windDefIgnore",
+])
+
 export function compileInitialEnergyFormula(rule = {}) {
     if (!isOutOfCombatFormulaRule(rule)
         || rule.source?.stat !== "energyRegen"
-        || !["dmgBonus", "anomalyMasteryFlat"].includes(rule.stat)) return null
+        || !MONOTONE_INITIAL_ENERGY_OUTPUT_STATS.has(rule.stat)) return null
     const variable = rule.source.variable ?? "x"
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return null
     const parameters = formulaParameterValues(rule)
@@ -231,6 +249,31 @@ export function compileInitialEnergyFormula(rule = {}) {
         return wrapOutOfCombatFormulaEvaluator(
             rule,
             x => Math.max(0, Math.min(cap, Math.floor(Math.max(x - threshold, 0) * mult + offset) * rate)),
+            expression,
+            variable,
+            parameters,
+        )
+    }
+
+    // Pattern 3: clamp(floor(max(x - threshold, 0) / step [+ epsilon]) [* rate] + base, minVal, cap)
+    // (e.g. Orphie core passive: energyRegen -> atkFlat; Xixifu core passive: energyRegen -> electricDefIgnore)
+    const divBasePattern = new RegExp(
+        `^clamp\\(floor\\(max\\(${variable}-${atom},0\\)/${atom}(?:\\+${atom})?\\)(?:\\*${atom})?\\+${atom},${atom},${atom}\\)$`,
+    )
+    const divBaseMatch = compact.match(divBasePattern)
+    if (divBaseMatch) {
+        const threshold = resolveToken(divBaseMatch[1])
+        const step = resolveToken(divBaseMatch[2])
+        const epsilon = divBaseMatch[3] !== undefined ? resolveToken(divBaseMatch[3]) : 0
+        const rate = divBaseMatch[4] !== undefined ? resolveToken(divBaseMatch[4]) : 1
+        const base = resolveToken(divBaseMatch[5])
+        const minVal = resolveToken(divBaseMatch[6])
+        const cap = resolveToken(divBaseMatch[7])
+        if (![threshold, step, epsilon, rate, base, minVal, cap].every(Number.isFinite)
+            || step <= 0 || epsilon < 0 || rate < 0 || cap < minVal) return null
+        return wrapOutOfCombatFormulaEvaluator(
+            rule,
+            x => Math.max(minVal, Math.min(cap, Math.floor(Math.max(x - threshold, 0) / step + epsilon) * rate + base)),
             expression,
             variable,
             parameters,
@@ -426,6 +469,19 @@ export function compileMonotonicInCombatFormula(rule = {}) {
         }
     }
 
+    // 7. max(x, 0) * rate or max(x, 0) * (a + b) (e.g. Soldier 0 - Anby: in-combat critDmg -> followUp critDmg)
+    if (!rawEval) {
+        const m = compact.match(new RegExp(`^max\\(x,0\\)\\*(?:${FORMULA_ATOM}|\\(${FORMULA_ATOM}\\+${FORMULA_ATOM}\\))$`))
+        if (m) {
+            const rate = m[1] !== undefined
+                ? resolveToken(m[1])
+                : resolveToken(m[2]) + resolveToken(m[3])
+            if (Number.isFinite(rate) && rate >= 0) {
+                rawEval = x => Math.max(x, 0) * rate
+            }
+        }
+    }
+
     if (!rawEval) return null
 
     // Verify exact agreement against the reference formula interpreter on representative inputs.
@@ -501,6 +557,10 @@ export function isAllowedInCombatFormulaOutput(rule = {}, sourceType = "self") {
     if (sourceType === "self" && rule.stat === "atkFlat"
         && rule.source?.stat === "critRate" && rule.source?.unit === "storedPercent") {
         return target === "default" && rule.formula?.valueUnit === "storedValue"
+    }
+    if (sourceType === "self" && rule.stat === "critDmg"
+        && rule.source?.stat === "critDmg" && rule.source?.unit === "storedPercent") {
+        return target === "skill" && rule.formula?.valueUnit === "storedPercent"
     }
     if (sourceType !== "self" || rule.source?.stat !== "anomalyProficiency"
         || rule.source?.unit !== "storedValue") return false

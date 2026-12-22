@@ -232,9 +232,9 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
     ["driveDisc4pcTeam", "inCombat"],
 ])
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
-const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling"])
+const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling", "teammateSkillScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
-const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue"])
+const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag"])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
 const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
@@ -251,7 +251,7 @@ const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus
 const SKILL_TARGET_DAMAGE_MODIFIER_KIND_VALUES = new Set(["directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus"])
 const DAMAGE_MODIFIER_VALUE_UNIT_VALUES = new Set(["decimal"])
 const RULE_TARGET_KIND_VALUES = new Set(["default", "skill", "anomaly"])
-const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "stunDmgMultiplierBonusFloorAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
+const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_STAT_VALUES = new Set([
     "imbuementDmgBonus",
     "finalDmgBonus",
@@ -288,6 +288,7 @@ const SKILL_TARGET_STAT_VALUES = new Set([
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
+    "stunDmgMultiplierBonusFloorAlways",
     ...SHEER_DAMAGE_MODIFIER_KIND_VALUES,
     ...ELEMENT_CRIT_DMG_STATS,
     ...ELEMENT_DEF_IGNORE_STATS,
@@ -329,6 +330,7 @@ const ANOMALY_TARGET_STAT_VALUES = new Set([
     "anomalyCritRatePerInitialMasteryAbove100",
     "anomalyDurationBonusSeconds",
     "releaseProficiencyYieldBonus",
+    "releaseMultiplierBonus",
     "stunDmgMultiplierBonus",
     "stunDmgMultiplierBonusAlways",
     "stunDmgMultiplierBonusCapAlways",
@@ -615,6 +617,15 @@ function validateRuntimeParameters(errors, parameters, path = "runtimeParameters
     })
 }
 
+function validateTeammateSkillScaling(errors, source, path, base, sourceType, modificationValues) {
+    if (sourceType !== "teammate" || modificationValues !== undefined) {
+        add(errors, path, "队友技能成长仅用于队友增益，不能同时引用音擎改装。")
+    }
+    if (![base, source.level14, source.level16].every(Number.isFinite)) {
+        add(errors, path, "请填写技能 12、14、16 级的数值。")
+    }
+}
+
 function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scope = "outOfCombat", context = {}) {
     const type = rule.type ?? "fixed"
     const targetKind = rule.target?.kind ?? "default"
@@ -643,12 +654,18 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
     }
     if (rule.requirement?.eventDamageKind !== undefined) {
         requireEnum(errors, rule.requirement.eventDamageKind, DAMAGE_EVENT_KIND_VALUES, `${path}.requirement.eventDamageKind`)
-        if (effectiveScope !== "inCombat" || !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat)) {
+        if (effectiveScope !== "inCombat"
+            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !SKILL_TARGET_STAT_VALUES.has(rule.stat))) {
             add(errors, `${path}.requirement.eventDamageKind`, "伤害类型条件仅适用于局内事件增幅。")
         }
     }
-    if (rule.requirement?.eventStunned !== undefined && typeof rule.requirement.eventStunned !== "boolean") {
-        add(errors, `${path}.requirement.eventStunned`, "失衡状态要求必须是布尔值。")
+    if (rule.requirement?.eventStunned !== undefined) {
+        if (typeof rule.requirement.eventStunned !== "boolean") {
+            add(errors, `${path}.requirement.eventStunned`, "失衡状态要求必须是布尔值。")
+        } else if (effectiveScope !== "inCombat"
+            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !SKILL_TARGET_STAT_VALUES.has(rule.stat))) {
+            add(errors, `${path}.requirement.eventStunned`, "失衡状态要求仅适用于局内事件增幅。")
+        }
     }
     for (const key of ["minPotentialLevel", "maxPotentialLevel"]) {
         if (rule.requirement?.[key] == null) continue
@@ -764,6 +781,9 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         const field = String(source.field ?? "").trim()
         if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field)) {
             add(errors, `${path}.valueSource.field`, "倍率字段必须是有效的字段名。")
+        } else if (source.kind === "teammateSkillScaling") {
+            if (type !== "fixed") add(errors, `${path}.valueSource`, "队友技能数值成长仅支持固定值规则。")
+            validateTeammateSkillScaling(errors, source, `${path}.valueSource`, rule.value, sourceType, rule.modificationValues)
         } else if (source.kind === "corePassiveScaling") {
             if (!context.allowCorePassiveScalingSource) {
                 add(errors, `${path}.valueSource`, "核心被动倍率来源只能用于角色核心被动或技能来源 Buff。")
@@ -950,6 +970,10 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["disorder"]))) {
         add(errors, `${path}.stat`, "紊乱特殊失衡易伤（未失衡加算/失衡保底）只能用于紊乱结算。")
     }
+    if (rule.stat === "releaseMultiplierBonus"
+        && (targetKind !== "anomaly" || JSON.stringify(anomalySettlementTypes(target)) !== JSON.stringify(["release"]))) {
+        add(errors, `${path}.stat`, "异放倍率提升只能用于异放结算。")
+    }
     if (DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && effectiveScope !== "inCombat") {
         add(errors, `${path}.stat`, "事件增幅只能用于局内 Buff。")
     }
@@ -1110,6 +1134,11 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 add(errors, `${path}.formula.parameterSources.${name}`, "参数来源必须是对象。")
                 continue
             }
+            if (source.kind === "teammateSkillScaling") {
+                validateTeammateSkillScaling(errors, source, `${path}.formula.parameterSources.${name}`,
+                    parameters[name], sourceType, rule.formula?.modificationValues?.[name])
+                continue
+            }
             if (source.kind === "potentialVisionScaling") {
                 if (!context.allowPotentialVisionScalingSource) {
                     add(errors, `${path}.formula.parameterSources.${name}`, "潜能成长参数仅支持角色自身 Buff。")
@@ -1130,7 +1159,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
                 continue
             }
             if (source.kind !== "corePassiveScaling") {
-                add(errors, `${path}.formula.parameterSources.${name}.kind`, "当前只支持核心被动或潜能成长表参数来源。")
+                add(errors, `${path}.formula.parameterSources.${name}.kind`, "公式参数来源仅支持核心被动、潜能或队友技能成长。")
                 continue
             }
             if (!context.allowCorePassiveScalingSource) {
@@ -1366,7 +1395,7 @@ function validateRequiredStringList(errors, value, path, label) {
     })
 }
 
-function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat") {
+function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat", context = {}, sourceType = "manual") {
     if (modifier.id) {
         validateOptionalId(errors, { id: modifier.id }, `${path}.id`)
     }
@@ -1379,6 +1408,8 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
         if (Number.isFinite(value) && value === 0) {
             add(errors, `${path}.value`, "追加数值不能为 0。")
         }
+    } else if (operation === "addSkillTag") {
+        requireEnum(errors, modifier.skillTag, SKILL_TAG_VALUES, `${path}.skillTag`)
     } else {
         const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
         if (Number.isFinite(factor) && factor <= 0) {
@@ -1398,7 +1429,31 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
             }
         })
     }
+    if (operation === "addSkillTag" && Array.isArray(modifier.targetBuffIds)) {
+        modifier.targetBuffIds.forEach((targetId, index) => {
+            if (!String(targetId ?? "").trim().startsWith("skill:")) {
+                add(
+                    errors,
+                    `${path}.targetBuffIds[${index}]`,
+                    "附加招式标签仅支持修饰技能倍率行目标（skill:...）。",
+                )
+            }
+        })
+    }
     validateRequiredStringList(errors, modifier.targetEffectIds, `${path}.targetEffectIds`, "目标效果 ID")
+
+    for (const key of ["minPotentialLevel", "maxPotentialLevel"]) {
+        if (modifier.requirement?.[key] == null) continue
+        const level = Number(modifier.requirement[key])
+        if (sourceType !== "self" || !context.agent?.potentialVision) {
+            add(errors, `${path}.requirement.${key}`, "潜能条件只能用于具有潜能影像的角色自身效果。")
+        } else if (!Number.isInteger(level) || level < 0 || level > Number(context.agent.potentialVision.maxLevel)) {
+            add(errors, `${path}.requirement.${key}`, "潜能条件必须位于 P0 到角色最高潜能等级之间。")
+        }
+    }
+    if (Number(modifier.requirement?.minPotentialLevel) > Number(modifier.requirement?.maxPotentialLevel)) {
+        add(errors, `${path}.requirement`, "最低潜能等级不能高于最高潜能等级。")
+    }
 
     if (modifier.label && !hasText(modifier.label)) {
         add(errors, `${path}.label.zhCN`, "说明不能为空。")
@@ -1567,6 +1622,8 @@ function validateEffectSet(errors, effect, path, options = {}) {
         modifier,
         `${path}.buffModifiers[${index}]`,
         effectiveScope,
+        options.context ?? {},
+        options.sourceType ?? "manual",
     ))
 }
 
@@ -3106,6 +3163,34 @@ function validateAgent(item, context) {
             add(errors, "coreSkill", "必须是 JSON 对象。")
         } else if (item.coreSkill.levels !== undefined && !Array.isArray(item.coreSkill.levels)) {
             add(errors, "coreSkill.levels", "必须是数组。")
+        } else if (Array.isArray(item.coreSkill.levels)) {
+            item.coreSkill.levels.forEach((levelEntry, levelIndex) => {
+                if (!Array.isArray(levelEntry?.stats)) return
+                levelEntry.stats.forEach((statRule, statIndex) => {
+                    const statPath = `coreSkill.levels[${levelIndex}].stats[${statIndex}]`
+                    const statName = String(statRule?.stat ?? "")
+                    const hasNumericValue = typeof statRule?.value === "number" && Number.isFinite(statRule.value)
+                    if (!hasNumericValue) {
+                        add(errors, `${statPath}.value`, "核心技属性强化数值必须是有限数字。")
+                        return
+                    }
+                    if (statName === "energyRegenBase") {
+                        if (statRule?.mode !== "flat") {
+                            add(errors, `${statPath}.mode`, "基础回能核心技节点必须使用固定值模式（flat），不可使用百分比模式。")
+                        }
+                        if (statRule?.target !== undefined && statRule.target !== "base") {
+                            add(errors, `${statPath}.target`, "基础回能核心技节点目标必须为 base。")
+                        }
+                        if (statRule.value < 0) {
+                            add(errors, `${statPath}.value`, "基础回能核心技节点数值必须为非负数。")
+                        }
+                    } else if (statName === "energyRegen") {
+                        if (statRule.value < 0) {
+                            add(errors, `${statPath}.value`, "能量自动回复核心技节点数值必须为非负数。")
+                        }
+                    }
+                })
+            })
         }
         const scaling = item.coreSkill.corePassiveScaling
         if (scaling?.levels !== undefined) {
@@ -3317,6 +3402,23 @@ function validateTeammateBuff(item, context) {
         },
     })
 
+    const skillParameters = new Set()
+    const registerParameter = name => {
+        if (skillParameters.has(name)) add(errors, "buff.effects", `队友技能成长参数 ${name} 重复。`)
+        skillParameters.add(name)
+    }
+    for (const rule of rulesOf(item?.buff)) {
+        if (rule.type === "fixed" && rule.valueSource?.kind === "teammateSkillScaling") {
+            registerParameter(rule.valueSource.field)
+        }
+        if (rule.type !== "formula") continue
+        for (const [name, source] of Object.entries(rule.formula?.parameterSources ?? {})) {
+            if (source?.kind === "teammateSkillScaling") registerParameter(name)
+        }
+    }
+    for (const [, name] of zh(item?.buff?.description).matchAll(/\{(\w+)\}/g)) {
+        if (!skillParameters.has(name)) add(errors, "buff.description.zhCN", `未定义队友技能成长参数 ${name}。`)
+    }
     const teammate = (context?.teammates ?? []).find(entry => entry.id === item?.teammate?.id)
     validateDuplicateId(errors, item?.buff?.id, {
         items: teammate?.buffs,

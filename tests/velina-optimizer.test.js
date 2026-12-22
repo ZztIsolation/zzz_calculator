@@ -142,10 +142,14 @@ for (let index = 0; index < eventCases.length; index += 1) {
     const store = velinaOptimizerStore(options)
     const events = eventCases[index]
     const request = velinaOptimizerInput({ ...options, damage: { mode: "custom", events, selectedEventId: events[0].id } })
-    // Anomaly Mastery minimums are compared in points. This inventory has no Anomaly Mastery
-    // discs, so the bare level-60 value is the highest reachable floor; it still runs the minimum path.
-    if (index === 0 || index === 3) request.settings.minimums = { anomalyMastery: catalog.agentsMap.get("velina").level60.anomalyMastery }
     request.combatBuffs.activeBuffIds.push("agent:velina.cinema.2", "agent:velina.cinema.6", "wEngine:zzz_wiki_2030.self")
+    if (index === 0 || index === 3) {
+        // Neither slot 6 option grants mastery. Energy conversion only applies in combat.
+        const mastery = catalog.agentsMap.get("velina").level60.anomalyMastery
+        request.settings.minimums = { anomalyMastery: mastery + 50 }
+        assert.equal(optimizeDriveDiscs(catalog, store, request).results.length, 0, "combat mastery cannot satisfy a pre-combat minimum")
+        request.settings.minimums = { anomalyMastery: mastery }
+    }
     const truth = optimizeDriveDiscs(catalog, store, { ...request, settings: { ...request.settings, algorithm: "exact-legacy", enableUpperBoundPruning: false } })
     const fast = optimizeDriveDiscs(catalog, store, request)
     assertTop(fast, truth, `optimizer ${index}`)

@@ -3699,7 +3699,13 @@ assertInvalid("driveDiscSets", {
     assert.ok(onDisorderResult.errors.some(e => e.includes("只有属性异常事件可以配置积蓄技能占比")), onDisorderResult.errors.join("; "))
 
     const missingElementRelease = clone(burniceAgent)
-    delete missingElementRelease.anomalyReleaseProfiles[0].expression.valuesByElement.wind
+    missingElementRelease.anomalyReleaseProfiles[0].expression = {
+        kind: "constant",
+        unit: "percent",
+        whiteBoxRole: "conversionSource",
+        valuesByElement: { ether: 300, electric: 300, fire: 300, physical: 300, ice: 300 },
+        label: { zhCN: "缺少风属性测试" },
+    }
     const missingElementResult = validateMaintenanceItem("agents", missingElementRelease, catalog)
     assert.equal(missingElementResult.ok, false)
     assert.ok(missingElementResult.errors.some(e => e.includes("valuesByElement.wind 必须是有限数值")), missingElementResult.errors.join("; "))
@@ -3872,6 +3878,94 @@ assertInvalid("driveDiscSets", {
     assert.equal(claretC1Mod?.operation, "multiplyResolvedValue")
     assert.ok(claretC1Mod?.targetBuffIds?.[0]?.startsWith("skill:"))
     assert.deepEqual(validateMaintenanceItem("agents", claret, catalog), { ok: true, errors: [] })
+}
+
+// Core skill energyRegenBase semantic validation (mode must be flat, target must be base, value >= 0).
+{
+    const xixifu = clone(catalog.agents.find(item => item.id === "xixifu"))
+    assert.ok(xixifu, "xixifu must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", xixifu, catalog), { ok: true, errors: [] })
+
+    const pctModeAgent = clone(xixifu)
+    pctModeAgent.coreSkill.levels[0].stats[0].mode = "pct"
+    assertInvalid("agents", pctModeAgent, "基础回能核心技节点必须使用固定值模式（flat）", catalog)
+
+    const wrongTargetAgent = clone(xixifu)
+    wrongTargetAgent.coreSkill.levels[0].stats[0].target = "panel"
+    assertInvalid("agents", wrongTargetAgent, "基础回能核心技节点目标必须为 base", catalog)
+
+    const negativeBaseAgent = clone(xixifu)
+    negativeBaseAgent.coreSkill.levels[0].stats[0].value = -0.12
+    assertInvalid("agents", negativeBaseAgent, "基础回能核心技节点数值必须为非负数", catalog)
+
+    const negativePctAgent = clone(xixifu)
+    negativePctAgent.coreSkill.levels[0].stats[0] = { stat: "energyRegen", value: -10, mode: "pct", target: "panel" }
+    assertInvalid("agents", negativePctAgent, "能量自动回复核心技节点数值必须为非负数", catalog)
+
+    // Non-numeric raw values (null, "", false, []) must be rejected rather than coerced to 0
+    for (const badVal of [null, "", false, []]) {
+        const coercedAgent = clone(xixifu)
+        coercedAgent.coreSkill.levels[0].stats[0].value = badVal
+        assertInvalid("agents", coercedAgent, "核心技属性强化数值必须是有限数字", catalog)
+    }
+
+    // Ordinary combat buff rules must NOT accept energyRegenBase (restricted to coreSkill.levels)
+    const buffWithBaseEr = clone(xixifu)
+    buffWithBaseEr.combatBuffs.additionalAbility.effects.push({
+        id: "illegal_base_er_in_buff",
+        type: "fixed",
+        stat: "energyRegenBase",
+        mode: "flat",
+        value: 0.12,
+        target: { kind: "default" },
+    })
+    const buffBaseErRes = validateMaintenanceItem("agents", buffWithBaseEr, catalog)
+    assert.equal(buffBaseErRes.ok, false, "ordinary buff must reject energyRegenBase")
+}
+
+// addSkillTag buffModifiers & eventStunned / eventDamageKind requirement validation
+{
+    const anby = clone(catalog.agents.find(item => item.id === "soldier_0_anby"))
+    assert.ok(anby, "soldier_0_anby must exist in catalog")
+    assert.deepEqual(validateMaintenanceItem("agents", anby, catalog), { ok: true, errors: [] })
+
+    const badTagTarget = clone(anby)
+    badTagTarget.combatBuffs.additionalAbility.buffModifiers[0].targetBuffIds = ["agent:soldier_0_anby.corePassive"]
+    assertInvalid("agents", badTagTarget, "附加招式标签仅支持修饰技能倍率行目标", catalog)
+
+    const badTagValue = clone(anby)
+    badTagValue.combatBuffs.additionalAbility.buffModifiers[0].skillTag = "notATag"
+    assertInvalid("agents", badTagValue, "skillTag", catalog)
+
+    // eventStunned and eventDamageKind must be accepted on inCombat event-modifier stats (e.g. dmgBonus)
+    // and rejected on non-event panel stats (e.g. atkFlat).
+    const validEventReq = clone(anby)
+    validEventReq.combatBuffs.corePassive.effects[0].requirement = { eventStunned: true, eventDamageKind: "direct" }
+    assert.deepEqual(validateMaintenanceItem("agents", validEventReq, catalog), { ok: true, errors: [] })
+
+    const invalidEventStunnedAtk = clone(anby)
+    invalidEventStunnedAtk.combatBuffs.additionalAbility.effects.push({
+        id: "bad_stunned_atk",
+        type: "fixed",
+        stat: "atkFlat",
+        mode: "flat",
+        value: 100,
+        target: { kind: "default" },
+        requirement: { eventStunned: true },
+    })
+    assertInvalid("agents", invalidEventStunnedAtk, "失衡状态要求仅适用于局内事件增幅", catalog)
+
+    const invalidEventKindAtk = clone(anby)
+    invalidEventKindAtk.combatBuffs.additionalAbility.effects.push({
+        id: "bad_kind_atk",
+        type: "fixed",
+        stat: "atkFlat",
+        mode: "flat",
+        value: 100,
+        target: { kind: "default" },
+        requirement: { eventDamageKind: "direct" },
+    })
+    assertInvalid("agents", invalidEventKindAtk, "伤害类型条件仅适用于局内事件增幅", catalog)
 }
 
 console.log("maintenance validation tests passed")

@@ -83,13 +83,11 @@ assert.deepEqual(afterburn.rows[0].values, ['1', '2', '3', '4', '5', '6', '7'].m
 for (const [index, level] of ['none', 'A', 'B', 'C', 'D', 'E', 'F'].entries()) {
     const result = calc({ coreSkillLevel: level })
     const coreAtk = 25 * Math.floor(index / 2)
-    // Core A/C/E each add +0.12/s to the BASE Energy Regen (Nanoka prop 30501), not +10% on the panel:
-    // none 1.2, A/B 1.32, C/D 1.44, E/F 1.56 with no Energy Regen % source on this loadout.
-    const coreEnergyBase = 0.12 * Math.ceil(index / 2)
+    const coreEnergyPct = 10 * Math.ceil(index / 2)
     const rawExpectedAtk = (788 + coreAtk + 713) * 1.3
     approx(result.outOfCombat.rawPanel.atk, rawExpectedAtk, `${level} raw ATK`)
     approx(result.outOfCombat.panel.atk, Math.floor(rawExpectedAtk + 1e-9), `${level} rounded ATK`)
-    approx(result.outOfCombat.panel.energyRegen, 1.2 + coreEnergyBase, `${level} Energy Regen`)
+    approx(result.outOfCombat.panel.energyRegen, 1.2 * (1 + coreEnergyPct / 100), `${level} Energy Regen`)
     approx(result.outOfCombat.panel.anomalyMastery, 118, `${level} Mastery`)
     approx(result.outOfCombat.panel.anomalyProficiency, 120, `${level} Proficiency`)
     approx(result.damage.multipliers.skill, fixture.afterburnPerCoreLevel[index + 1] / 100, `${level} Afterburn multiplier`)
@@ -160,17 +158,24 @@ const withTeammateTurbulence = calculateInCombatPanel(catalog, { ...input({ even
 approx(withTeammateTurbulence.damage.multipliers.remainingSeconds, 13, 'teammate Burn Turbulence duration')
 
 // Potential: initial Energy Regen >= 1.8 converts each 0.1 into Mastery and damage.
+// Core A/C/E add +0.12 base energyRegen each -> 1.56 base at core F; +60% Slot 6 = 1.56 * 1.6 = 2.496 (6 steps above 1.8).
 const potential = level => calc({ potentialLevel: level, drives: energyDrive() })
-// Panel ER = (1.2 + 3 * 0.12) * (1 + 60%) = 1.56 * 1.6 = 2.496 (the old pooled 1.2 * (1 + 30% + 60%) = 2.28 was wrong).
-// Steps above 1.8: floor((2.496 - 1.8) * 10 + 0.0001) = floor(6.9601) = 6.
-approx(potential(0).outOfCombat.panel.energyRegen, 2.496, 'potential energy')
+approx(potential(0).outOfCombat.panel.energyRegen, 2.496, 'potential energy (1.56 * 1.6)')
 approx(potential(0).inCombat.panel.anomalyMastery, 118)
-approx(potential(2).inCombat.panel.anomalyMastery, 124, 'P2 Mastery') // 118 + 6 * 1
-approx(potential(4).inCombat.panel.anomalyMastery, 127.6, 'P4 Mastery') // 118 + 6 * 1.6
-approx(potential(6).inCombat.panel.anomalyMastery, 133, 'P6 Mastery') // 118 + 6 * 2.5
-approx(potential(2).inCombat.panel.dmgBonus, 0.06, 'P2 damage') // 6 * 1%
-approx(potential(6).inCombat.panel.dmgBonus, 0.12, 'P6 damage') // 6 * 2%
-// Below the threshold the passive gives nothing.
+approx(potential(2).inCombat.panel.anomalyMastery, 124, 'P2 Mastery (+6)')
+approx(potential(4).inCombat.panel.anomalyMastery, 127.6, 'P4 Mastery (+9.6)')
+approx(potential(6).inCombat.panel.anomalyMastery, 133, 'P6 Mastery (+15)')
+approx(potential(2).inCombat.panel.dmgBonus, 0.06, 'P2 damage (+6%)')
+approx(potential(4).inCombat.panel.dmgBonus, 0.09, 'P4 damage (+9%)')
+approx(potential(6).inCombat.panel.dmgBonus, 0.12, 'P6 damage (+12%)')
+// Cross-check +80% (60% slot 6 + 20% 2pc Swing Jazz) = 1.56 * 1.8 = 2.808 (matches 1080p live 2.8 display).
+const er80Drives = [
+    { id: 'd5', setId: 'swing_jazz', partition: 5, rarity: 'S', level: 15, maxLevel: 15, mainStat: { stat: 'fireDmg', value: 30 }, subStats: [] },
+    { id: 'd6', setId: 'swing_jazz', partition: 6, rarity: 'S', level: 15, maxLevel: 15, mainStat: { stat: 'energyRegen', value: 60 }, subStats: [] },
+]
+approx(calc({ potentialLevel: 6, drives: er80Drives }).outOfCombat.panel.energyRegen, 2.808, 'core F + 80% ER = 2.808')
+// Below the threshold (bare core F = 1.56 < 1.8) the passive gives nothing.
+approx(calc({ potentialLevel: 6 }).outOfCombat.panel.energyRegen, 1.56, 'bare core F energyRegen = 1.56')
 approx(calc({ potentialLevel: 6 }).inCombat.panel.anomalyMastery, 118, 'threshold Mastery')
 approx(calc({ potentialLevel: 6 }).inCombat.panel.dmgBonus, 0, 'threshold damage')
 
@@ -262,14 +267,15 @@ for (const [cinemaLevel, expectedName, expectedEventCount, expectedAfterburnNonS
     assert.equal(agent.anomalyReleaseProfiles[0].id, 'scorch_toss_release')
     assert.equal(agent.anomalyReleaseProfiles[0].default, true)
     assert.equal(agent.anomalyReleaseProfiles[0].minimumCinemaLevel, 0)
+    assert.equal(agent.anomalyReleaseProfiles[0].resultMode, 'fixedAnomalyMultiplier')
 
     const releaseCases = [
-        ['corruption', 0.625, 4.8, 3.0],
-        ['shock', 1.25, 2.4, 3.0],
-        ['burn', 0.5, 6.0, 3.0],
-        ['assault', 7.13, 0.4, 2.852],
-        ['shatter', 5.0, 0.6, 3.0],
-        ['wind_corrosion', 12.5, 0.24, 3.0],
+        ['corruption', 0.625, 3.0 / 0.625, 3.0],
+        ['shock', 1.25, 3.0 / 1.25, 3.0],
+        ['burn', 0.5, 3.0 / 0.5, 3.0],
+        ['assault', 7.13, 3.0 / 7.13, 3.0],
+        ['shatter', 5.0, 3.0 / 5.0, 3.0],
+        ['wind_corrosion', 12.5, 3.0 / 12.5, 3.0],
     ]
     for (const [anomalyEffect, origBase, ratio, expectedMult] of releaseCases) {
         const relEvent = {
@@ -303,7 +309,7 @@ for (const [cinemaLevel, expectedName, expectedEventCount, expectedAfterburnNonS
     const relC6 = calc({ event: burnRel, cinemaLevel: 6, potentialLevel: 6, buffs: ['agent:burnice_white.cinema.6'], target: resTarget })
     approx(relC6.damage.multipliers.resistance, 1.05, 'C6 Burn release inherits 25% Fire RES ignore')
     const relP6Energy = calc({ event: burnRel, potentialLevel: 6, drives: energyDrive() })
-    approx(relP6Energy.inCombat.panel.dmgBonus, 0.12, 'P6 energy dmgBonus applies to release') // ER 2.496 -> 6 steps * 2%
+    approx(relP6Energy.inCombat.panel.dmgBonus, 0.12, 'P6 energy dmgBonus applies to release (6 steps = 12%)')
 }
 
 // buildupContributors: static skill DMG%, dynamic in-combat skill DMG%, partial share, exclusions, and WhiteBox attribution.
@@ -405,7 +411,7 @@ for (let slot = 1; slot <= 6; slot += 1) for (let variant = 0; variant < 2; vari
         source: { type: 'test', sequence: slot * 10 + variant } })
 }
 
-for (const cinemaLevel of [0, 4, 6]) {
+for (const cinemaLevel of [0, 1, 4, 6]) {
     const defaultDamage = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, cinemaLevel, 6)
     const cinemaBuffIds = (agent.combatBuffs?.cinemaBuffs ?? [])
         .filter(c => Number(c.cinemaLevel ?? c.level ?? 0) <= cinemaLevel)

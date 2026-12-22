@@ -1,4 +1,7 @@
 import { CORE_SKILL_LEVELS, SKILL_INDEX_TO_CATEGORY } from "./constants.js"
+import { cinemaSkillBonus } from "../skillLevels.js"
+
+export { cinemaSkillBonus }
 
 function boundedInteger(value, min, max) {
   const number = Number(value)
@@ -8,12 +11,6 @@ function boundedInteger(value, min, max) {
 export function extractAvatarList(enkaData) {
   const avatars = enkaData?.PlayerInfo?.ShowcaseDetail?.AvatarList
   return Array.isArray(avatars) ? avatars : []
-}
-
-export function cinemaSkillBonus(cinemaLevel) {
-  if (cinemaLevel >= 5) return 4
-  if (cinemaLevel >= 3) return 2
-  return 0
 }
 
 function parseSkillLevels(entries, cinemaLevel, warnings, enkaAgentId) {

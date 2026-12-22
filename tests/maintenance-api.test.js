@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { createServer as createNetServer } from "node:net"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { serializeDataFile } from "../backend/data-file-serializer.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const sourceDataDir = path.join(rootDir, "data")
@@ -222,6 +223,13 @@ try {
             const original = await readFile(path.join(sourceDataDir, "agent_skills.json"), "utf8")
             assert.deepEqual(JSON.parse(saved), JSON.parse(original), "Skill edits must preserve all original rows")
             assert.equal(saved, original.replaceAll("\r\n", "\n"), "Saving skills must preserve the compact catalog format")
+        }
+        if (resource === "agents") {
+            const saved = await readFile(path.join(tempDataDir, "agents.json"), "utf8")
+            const original = await readFile(path.join(sourceDataDir, "agents.json"), "utf8")
+            assert.deepEqual(JSON.parse(saved), JSON.parse(original), "Agent edits must preserve all original records")
+            assert.equal(saved, original.replaceAll("\r\n", "\n"), "Saving agents must preserve the compact catalog format")
+            assert.ok(Buffer.byteLength(saved, "utf8") <= 1024 * 1024, "Compact agents.json must stay within 1 MiB limit")
         }
     }
 
@@ -764,6 +772,30 @@ try {
     assert.deepEqual(reloadedTeammateBuff.effects.find(rule => rule.id === "all_release_def_ignore")?.target, savedAllRelease.target)
     assert.deepEqual(reloadedTeammateBuff.effects.find(rule => rule.id === "broad_anomaly_damage")?.target, { kind: "default" })
 
+    const { buffs: robinBuffs, ...robinBase } = teammateData.combatBuffs.teammates.find(item => item.id === "robin")
+    const robinCopy = { ...robinBase, id: "robin__maintenance_api_copy" }
+    const aria = cloneWithId(robinBuffs.find(item => item.id === "robin.special.guardian_aria"), "maintenance_api_copy")
+    aria.effects[0].formula.parameterSources.rate.level14 = 87
+    await save("teammate-buffs", { teammate: robinCopy, buff: aria })
+    const savedAria = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id).buffs[0]
+    assert.deepEqual(savedAria.effects[0].formula, aria.effects[0].formula)
+    assert.deepEqual(savedAria.description, aria.description)
+    await saveRejected("teammate-buffs", {
+        teammate: robinCopy, buff: { ...aria, description: { zhCN: "提升{unknown}点防御力" } },
+    }, "未定义队友技能成长参数")
+    await remove(`/api/maintenance/teammate-buffs/${robinCopy.id}`)
+
+    const { buffs: astraBuffs, ...astraBase } = teammateData.combatBuffs.teammates.find(item => item.id === "yaojiayin")
+    const astraCopy = { ...astraBase, id: "yaojiayin__maintenance_api_copy" }
+    const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.special_aria_buff"), "maintenance_api_copy")
+    astraSkill.effects[0].valueSource.level16 = 23
+    await save("teammate-buffs", { teammate: astraCopy, buff: astraSkill })
+    const savedSkill = (await catalog()).combatBuffs.teammates.find(item => item.id === astraCopy.id).buffs[0]
+    assert.deepEqual(savedSkill.effects.map(rule => rule.valueSource), astraSkill.effects.map(rule => rule.valueSource))
+    delete astraSkill.effects[1].valueSource.level14
+    await saveRejected("teammate-buffs", { teammate: astraCopy, buff: astraSkill }, "12、14、16")
+    await remove(`/api/maintenance/teammate-buffs/${astraCopy.id}`)
+
     const remielleSource = teammateData.combatBuffs.teammates.find(item => item.id === "remielle_dan")
     const { buffs: _remielleBuffs, ...remielleBase } = remielleSource
     const remielleCopyId = "remielle_dan__maintenance_api_copy"
@@ -885,6 +917,27 @@ try {
     assert.equal((await catalog()).combatBuffs.teammates.some(item => item.id === generatedTeammate.teammateId), false)
 
     assert.equal((await readdir(tempDataDir)).some(fileName => fileName.endsWith(".tmp")), false)
+
+    // Compact serializer edge-case regression: escaped quotes, backslashes, long strings, nested objects, and < 1 MiB check.
+    const edgePayload = {
+        agents: [
+            {
+                id: "edge_serializer_agent",
+                name: { zhCN: '含"引号"与\\反斜杠\\的测试名', en: "Edge \"Quote\" \\Slash\\" },
+                longText: "甲乙丙丁".repeat(400),
+                leafObj: { a: 1, b: -2.5, c: true, d: false, e: null, f: 'x\\"y' },
+                nested: {
+                    innerLeaf: { level: "F", ratio: 0.35 },
+                    list: [{ id: "one", count: 2 }, { id: "two", count: 3 }],
+                },
+            },
+        ],
+    }
+    const serializedEdge = serializeDataFile("agents.json", edgePayload)
+    assert.deepEqual(JSON.parse(serializedEdge), edgePayload)
+    assert.ok(serializedEdge.includes('{ "level": "F", "ratio": 0.35 }'), "primitive leaf objects should compact to one line")
+    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agents.json"), "utf8")) < 1024 * 1024, "data/agents.json must remain < 1 MiB")
+    assert.ok(Buffer.byteLength(await readFile(path.join(sourceDataDir, "agent_skills.json"), "utf8")) < 1024 * 1024, "data/agent_skills.json must remain < 1 MiB")
 
     console.log("maintenance API integration: ok (8 resources, generated ids, teammate group delete, same-origin guard, atomic concurrent writes)")
 } finally {

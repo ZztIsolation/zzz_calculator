@@ -5,6 +5,7 @@ import { isAllowedInCombatFormulaOutput } from "@core/effectFormula.js"
 import { createSystemManagedCoverage } from "@core/maintenanceValidation.js"
 import { statLabel } from "@/utils/format"
 import SkillTargetEditor from "./SkillTargetEditor.vue"
+import TeammateSkillFields from "./TeammateSkillFields.vue"
 import {
   ANOMALY_SETTLEMENT_OPTIONS, ANOMALY_VARIANT_OPTIONS, ATTRIBUTE_OPTIONS, BASIS_OPTIONS, DERIVED_SOURCE_KIND_OPTIONS, EFFECT_MODE_OPTIONS, EFFECT_TYPE_OPTIONS, EVENT_STAT_KEYS, FORMULA_SOURCE_KIND_OPTIONS, FORMULA_VALUE_UNIT_OPTIONS, IN_COMBAT_FORMULA_SOURCE_STAT_OPTIONS, OUT_OF_COMBAT_EFFECT_SOURCE_STAT_OPTIONS, SCOPE_OPTIONS,
   OUT_OF_COMBAT_REQUIREMENT_STAT_OPTIONS, SPECIALTY_OPTIONS, TARGET_KIND_OPTIONS, anomalyOptions, defaultEffectRule, defaultGeneralSkillTargets, defaultMixedSkillTargets, defaultModeForStat, defaultSkillTarget, option, statOptions,
@@ -58,7 +59,7 @@ function setCoveragePercent(rule: any, value: number | null) {
 
 function changeType(rule: any, type: string) {
   rule.type = type
-  if (!["fixed", "stacked"].includes(type)) delete rule.valueSource
+  if (!["fixed", "stacked"].includes(type) || (type !== "fixed" && rule.valueSource?.kind === "teammateSkillScaling")) delete rule.valueSource
   if (type !== "stacked") delete rule.activationStacks
   if (type === "derived") {
     rule.sourceLabel ??= { zhCN: "来源数值" }
@@ -98,9 +99,39 @@ function allowsOutOfCombatAnomalyTarget(rule: any) {
     && rule.formula?.valueUnit === "storedPercent"
 }
 
+function inCombatFormulaCandidateTarget(kind: string) {
+  if (kind === "default") return { kind: "default" }
+  if (kind === "anomaly") return { kind: "anomaly", settlementType: "attribute" }
+  return { kind: "skill", skillTargets: [] }
+}
+
+function inCombatFormulaAllowsTarget(rule: any, kind: string) {
+  if (!isInCombatFormulaRule(rule)) return true
+  const target = inCombatFormulaCandidateTarget(kind)
+  const options = statOptions(props.catalog, target.kind, target.kind === "anomaly" ? "attribute" : undefined)
+  return options.some(item => isAllowedInCombatFormulaOutput({
+    ...rule,
+    stat: String(item.value),
+    mode: "flat",
+    target,
+    formula: {
+      ...(rule.formula ?? {}),
+      valueUnit: String(item.value) === "atkFlat" ? "storedValue" : "storedPercent",
+    },
+  }, "self"))
+}
+
+function supportsEventRequirement(rule: any) {
+  if (ruleScope(rule) !== "inCombat") return false
+  if (rule.target?.kind === "skill" || rule.target?.kind === "anomaly") return true
+  return EVENT_STAT_KEYS.has(rule.stat) || statOptions(props.catalog, "skill").some(item => item.value === rule.stat)
+}
+
 function changeTarget(rule: any, kind: string) {
   if (allowsOutOfCombatAnomalyTarget(rule)) {
     if (!['default', 'anomaly'].includes(kind)) return
+  } else if (isInCombatFormulaRule(rule)) {
+    if (!inCombatFormulaAllowsTarget(rule, kind)) return
   } else if (rule.type === "formula" && formulaSourceKind(rule) !== "runtime") {
     rule.target = { kind: "default" }
     emit("change")
@@ -134,12 +165,12 @@ function changeTarget(rule: any, kind: string) {
   } else {
     rule.target = { kind: "default" }
   }
-  const options = statOptions(
-    props.catalog,
-    kind === "default" ? "default" : kind === "anomaly" ? "anomaly" : "skill",
-    rule.target?.settlementType,
-  )
-  if (!options.some(item => item.value === rule.stat)) rule.stat = String(options[0]?.value ?? "atkFlat")
+  const options = statOptionsForRule(rule)
+  if (!options.some(item => item.value === rule.stat)) rule.stat = String(options[0]?.value ?? (isInCombatFormulaRule(rule) ? "dmgBonus" : "atkFlat"))
+  if (isInCombatFormulaRule(rule) && rule.formula) {
+    if (rule.stat === "atkFlat") rule.formula.valueUnit = "storedValue"
+    else if (["critDmg", "skillMultiplierScaleBonus", "anomalyCritRate"].includes(rule.stat)) rule.formula.valueUnit = "storedPercent"
+  }
   syncMode(rule)
   emit("change")
 }
@@ -157,7 +188,20 @@ function targetMode(rule: any): "default" | "anomaly" | "specific" | "skillType"
 
 function changeStat(rule: any, stat: string) {
   if (rule.type === "formula" && formulaSourceKind(rule) === "inCombatStat") {
-    rule.stat = "dmgBonus"
+    const nextValueUnit = stat === "atkFlat"
+      ? "storedValue"
+      : ["critDmg", "skillMultiplierScaleBonus", "anomalyCritRate"].includes(stat)
+        ? "storedPercent"
+        : (rule.formula?.valueUnit ?? "storedPercent")
+    const candidate = { ...rule, stat, mode: "flat", formula: { ...(rule.formula ?? {}), valueUnit: nextValueUnit } }
+    if (!isAllowedInCombatFormulaOutput(candidate, "self")) {
+      rule.stat = "dmgBonus"
+    } else {
+      rule.stat = stat
+      rule.formula ??= { expression: "", valueUnit: nextValueUnit }
+      rule.formula.valueUnit = nextValueUnit
+    }
+    rule.mode = "flat"
     emit("change")
     return
   }
@@ -189,7 +233,7 @@ function settlementTypesForRule(rule: any): string[] {
 }
 
 function settlementOptionsForRule(rule: any) {
-  if (rule.stat === "releaseProficiencyYieldBonus" || rule.stat === "anomalyCritRatePerInitialMasteryAbove100") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "release")
+  if (rule.stat === "releaseProficiencyYieldBonus" || rule.stat === "releaseMultiplierBonus" || rule.stat === "anomalyCritRatePerInitialMasteryAbove100") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "release")
   if (["turbulenceDamageBonus", "turbulenceBaseMultiplierBonus"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "turbulence")
   if (["disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "disorder")
   if (rule.stat === "anomalyDurationBonusSeconds") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => ["attribute", "turbulence", "disorder"].includes(String(option.value)))
@@ -202,8 +246,19 @@ function settlementTypeForOptions(rule: any) {
 
 function statOptionsForRule(rule: any) {
   const options = statOptions(props.catalog, rule.target?.kind, settlementTypeForOptions(rule))
+  if (isInCombatFormulaRule(rule)) {
+    return options.filter(item => isAllowedInCombatFormulaOutput({
+      ...rule,
+      stat: String(item.value),
+      mode: "flat",
+      formula: {
+        ...(rule.formula ?? {}),
+        valueUnit: String(item.value) === "atkFlat" ? "storedValue" : "storedPercent",
+      },
+    }, "self"))
+  }
   if (rule.target?.kind !== "anomaly" || settlementTypesForRule(rule).length === 1) return options
-  return options.filter(item => !["anomalyCritRatePerInitialMasteryAbove100", "releaseProficiencyYieldBonus", "anomalyDurationBonusSeconds", "turbulenceDamageBonus", "turbulenceBaseMultiplierBonus", "disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(String(item.value)))
+  return options.filter(item => !["anomalyCritRatePerInitialMasteryAbove100", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "anomalyDurationBonusSeconds", "turbulenceDamageBonus", "turbulenceBaseMultiplierBonus", "disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(String(item.value)))
 }
 
 function changeAnomalySettlements(rule: any, values: unknown) {
@@ -369,7 +424,7 @@ function isInCombatFormulaRule(rule: any) {
 }
 
 function inCombatFormulaSourceUnit(stat: string) {
-  return ["critRate", "critDmg", "energyRegen", "penRatio"].includes(stat)
+  return ["critRate", "critDmg", "penRatio"].includes(stat)
     ? "storedPercent"
     : "storedValue"
 }
@@ -379,7 +434,7 @@ function inCombatFormulaSourceLabel(stat: string) {
 }
 
 function outOfCombatFormulaSourceUnit(stat: string) {
-  return ["critRate", "critDmg", "energyRegen", "penRatio"].includes(stat)
+  return ["critRate", "critDmg", "penRatio"].includes(stat)
     ? "storedPercent"
     : "storedValue"
 }
@@ -440,6 +495,11 @@ function setFormulaSourceStat(rule: any, value: string) {
     stat: value,
     unit: isOutOfCombat ? outOfCombatFormulaSourceUnit(value) : inCombatFormulaSourceUnit(value),
     label: { zhCN: isOutOfCombat ? outOfCombatFormulaSourceLabel(value) : inCombatFormulaSourceLabel(value) },
+  }
+  if (!isOutOfCombat && !isAllowedInCombatFormulaOutput(rule, "self")) {
+    rule.stat = "dmgBonus"
+    rule.mode = "flat"
+    rule.target = { kind: "default" }
   }
   emit("change")
 }
@@ -518,6 +578,9 @@ function setFormulaParameterName(rule: any, currentName: string, value: string) 
     )
   }
   if (rule.formula?.parameterSources?.[currentName]) {
+    if (rule.formula.parameterSources[currentName].kind === "teammateSkillScaling" && props.model.description?.zhCN) {
+      props.model.description.zhCN = props.model.description.zhCN.replaceAll(`{${currentName}}`, `{${name}}`)
+    }
     rule.formula.parameterSources[name] = rule.formula.parameterSources[currentName]
     delete rule.formula.parameterSources[currentName]
   }
@@ -796,12 +859,14 @@ function setRuleLabel(rule: any, value: string) {
       </header>
       <div class="effect-rule-grid">
         <label v-if="!simple" class="maintenance-field"><span>计算类型</span><NSelect :value="rule.type ?? 'fixed'" :options="EFFECT_TYPE_OPTIONS" :disabled="disabled" @update:value="changeType(rule, String($event))" /></label>
-      <label v-if="!simple" class="maintenance-field maintenance-field-wide"><span>增幅对象</span><NRadioGroup class="maintenance-target-mode" :value="targetMode(rule)" :disabled="disabled || (rule.type === 'formula' && formulaSourceKind(rule) !== 'runtime' && !allowsOutOfCombatAnomalyTarget(rule))" size="small"><NRadioButton v-for="item in TARGET_KIND_OPTIONS" :key="item.value" :value="item.value" :disabled="allowsOutOfCombatAnomalyTarget(rule) && !['default', 'anomaly'].includes(String(item.value))" :label="item.label" @click="changeTarget(rule, String(item.value))" /></NRadioGroup></label>
+      <label v-if="!simple" class="maintenance-field maintenance-field-wide"><span>增幅对象</span><NRadioGroup class="maintenance-target-mode" :value="targetMode(rule)" :disabled="disabled || (rule.type === 'formula' && formulaSourceKind(rule) === 'outOfCombatStat' && !allowsOutOfCombatAnomalyTarget(rule))" size="small"><NRadioButton v-for="item in TARGET_KIND_OPTIONS" :key="item.value" :value="item.value" :disabled="(allowsOutOfCombatAnomalyTarget(rule) && !['default', 'anomaly'].includes(String(item.value))) || (isInCombatFormulaRule(rule) && !inCombatFormulaAllowsTarget(rule, String(item.value)))" :label="item.label" @click="changeTarget(rule, String(item.value))" /></NRadioGroup></label>
       <label v-if="!simple" class="maintenance-field"><span>规则生效范围</span><NSelect :value="ruleScope(rule)" :options="SCOPE_OPTIONS" :disabled="disabled || (rule.type === 'formula' && formulaSourceKind(rule) !== 'runtime')" @update:value="setRuleScope(rule, String($event))" /></label>
-        <label class="maintenance-field" data-field-key="stat"><span>增幅类型</span><NSelect filterable :consistent-menu-width="false" :value="rule.stat" :options="statOptionsForRule(rule)" :disabled="disabled || isInCombatFormulaRule(rule)" @update:value="changeStat(rule, String($event))" /></label>
+        <label class="maintenance-field" data-field-key="stat"><span>增幅类型</span><NSelect filterable :consistent-menu-width="false" :value="rule.stat" :options="statOptionsForRule(rule)" :disabled="disabled" @update:value="changeStat(rule, String($event))" /></label>
         <label v-if="!simple" class="maintenance-field maintenance-field-wide"><span>效果名称</span><NInput :value="textOf(rule.label)" :disabled="disabled" placeholder="留空使用系统名称" @update:value="setRuleLabel(rule, String($event))" /></label>
         <label v-if="valueSourceOptions().length > 1 && ['fixed', 'stacked'].includes(rule.type ?? 'fixed')" class="maintenance-field"><span>数值来源</span><NSelect :value="valueSourceOptionValue(rule)" :options="valueSourceOptions()" :disabled="disabled" @update:value="setValueSourceField(rule, $event ? String($event) : null)" /></label>
-        <label v-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
+        <TeammateSkillFields v-if="rule.type === 'fixed' && rule.valueSource?.kind === 'teammateSkillScaling'"
+          v-model="rule.value" :source="rule.valueSource" :disabled="disabled" @change="emit('change')" />
+        <label v-else-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>计算方式</span><NSelect v-model:value="rule.mode" :options="EFFECT_MODE_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>基准</span><NSelect v-model:value="rule.basis" :options="BASIS_OPTIONS" :disabled="disabled" clearable @update:value="emit('change')" /></label>
       </div>
@@ -845,7 +910,10 @@ function setRuleLabel(rule: any, value: string) {
         <template v-for="name in formulaParameterNames(rule)" :key="name">
           <label class="maintenance-field"><span>参数名</span><NInput :value="name" :disabled="disabled" placeholder="threshold" @update:value="setFormulaParameterName(rule, name, String($event))" /></label>
           <label v-if="corePassiveScaling?.levels?.length || potentialVisionScaling?.levels?.length" class="maintenance-field"><span>参数 {{ name }} 数值来源</span><NSelect :value="formulaParameterSourceOptionValue(rule, name)" :options="valueSourceOptions()" :disabled="disabled" @update:value="setFormulaParameterSource(rule, name, $event ? String($event) : null)" /></label>
-          <label class="maintenance-field"><span>参数 {{ name }} 默认值</span><NInputNumber :value="rule.formula.parameters[name]" :disabled="disabled || Boolean(rule.formula.parameterSources?.[name])" :step="0.01" @update:value="setFormulaParameterValue(rule, name, $event)" /></label>
+          <TeammateSkillFields v-if="rule.formula.parameterSources?.[name]?.kind === 'teammateSkillScaling'"
+            v-model="rule.formula.parameters[name]" :source="rule.formula.parameterSources[name]" :parameter="name"
+            :disabled="disabled" @change="emit('change')" />
+          <label v-else class="maintenance-field"><span>参数 {{ name }} 默认值</span><NInputNumber :value="rule.formula.parameters[name]" :disabled="disabled || Boolean(rule.formula.parameterSources?.[name])" :step="0.01" @update:value="setFormulaParameterValue(rule, name, $event)" /></label>
           <label v-if="allowModificationValues" class="maintenance-field"><span>{{ name }} 的 R1/R2/R3/R4/R5</span><NInput :value="formulaParameterModificationText(rule, name)" :disabled="disabled" placeholder="0.48/0.56/0.64/0.72/0.8" @update:value="setFormulaParameterModificationText(rule, name, String($event))" /></label>
           <NButton quaternary type="error" :disabled="disabled" :title="`删除参数 ${name}`" @click="removeFormulaParameter(rule, name)"><template #icon><Trash2 :size="15" /></template>删除参数 {{ name }}</NButton>
         </template>
@@ -873,8 +941,8 @@ function setRuleLabel(rule: any, value: string) {
         <label class="maintenance-field"><span>限定角色</span><NSelect multiple filterable :value="rule.requirement?.agentIds ?? []" :options="agentRequirementOptions()" :disabled="disabled" clearable placeholder="不限角色" @update:value="setRuleAgentIds(rule, $event)" /></label>
         <label class="maintenance-field"><span>排除特性</span><NSelect multiple :value="rule.requirement?.excludedSpecialties ?? []" :options="SPECIALTY_OPTIONS" :disabled="disabled" clearable @update:value="setRuleExcludedSpecialties(rule, $event)" /></label>
         <label class="maintenance-field"><span>装备者属性要求</span><NSelect :value="rule.requirement?.attribute ?? null" :options="ATTRIBUTE_OPTIONS" :disabled="disabled" clearable @update:value="setRuleAttribute(rule, $event ? String($event) : null)" /></label>
-        <label class="maintenance-field"><span>失衡状态要求</span><NSelect :value="eventStunnedRequirementValue(rule)" :options="[option('true', '仅失衡'), option('false', '仅非失衡')]" :disabled="disabled" clearable placeholder="不限制" @update:value="setEventStunnedRequirement(rule, $event == null ? null : String($event) === 'true')" /></label>
-        <label class="maintenance-field"><span>事件域要求</span><NSelect :value="rule.requirement?.eventDamageKind ?? null" :options="EVENT_DAMAGE_KIND_OPTIONS" :disabled="disabled" clearable placeholder="不限制" @update:value="setEventDamageKindRequirement(rule, $event ? String($event) : null)" /></label>
+        <label v-if="supportsEventRequirement(rule)" class="maintenance-field"><span>失衡状态要求</span><NSelect :value="eventStunnedRequirementValue(rule)" :options="[option('true', '仅失衡'), option('false', '仅非失衡')]" :disabled="disabled" clearable placeholder="不限制" @update:value="setEventStunnedRequirement(rule, $event == null ? null : String($event) === 'true')" /></label>
+        <label v-if="supportsEventRequirement(rule)" class="maintenance-field"><span>事件域要求</span><NSelect :value="rule.requirement?.eventDamageKind ?? null" :options="EVENT_DAMAGE_KIND_OPTIONS" :disabled="disabled" clearable placeholder="不限制" @update:value="setEventDamageKindRequirement(rule, $event ? String($event) : null)" /></label>
         <template v-if="potentialVisionScaling">
           <label class="maintenance-field"><span>最低潜能等级</span><NInputNumber :value="rule.requirement?.minPotentialLevel ?? null" :min="0" :max="6" :precision="0" :disabled="disabled" clearable @update:value="setPotentialRequirement(rule, 'minPotentialLevel', $event)" /></label>
           <label class="maintenance-field"><span>最高潜能等级</span><NInputNumber :value="rule.requirement?.maxPotentialLevel ?? null" :min="0" :max="6" :precision="0" :disabled="disabled" clearable @update:value="setPotentialRequirement(rule, 'maxPotentialLevel', $event)" /></label>

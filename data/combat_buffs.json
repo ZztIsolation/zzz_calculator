@@ -915,25 +915,23 @@
             "zhCN": "每层「颤音」使「核心被动：天才偶像」中「异放」的伤害比例额外提升10%；\n「额外能力：天使队长」提供的失衡易伤倍率额外提升30%"
           },
           "scope": "inCombat",
-          "effects": [
+          "effects": [],
+          "buffModifiers": [
             {
-              "id": "effect_4b7e6ff2ed",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "stunDmgMultiplierBonus",
-              "mode": "flat",
+              "id": "nangongyu-teammate-c2-stagger-stun-multiplier-extra",
+              "operation": "addValue",
               "value": 30,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
+              "targetBuffIds": [
+                "buff_ce11acbda2"
+              ],
+              "targetEffectIds": [
+                "effect_b37f029a3a"
+              ],
+              "label": {
+                "zhCN": "[额外能力：天使队长]提供的失衡易伤倍率额外提升30%"
               }
             }
           ],
-          "buffModifiers": [],
           "hidden": false
         }
       ],
@@ -1281,30 +1279,24 @@
             "zhCN": "特殊技"
           },
           "description": {
-            "zhCN": "耀嘉音进入[咏叹华彩]状态后，全队角色造成的伤害提升9%~24%，全队角色暴击伤害提升8.5%~31%，具体数值由耀嘉音特殊技等级决定。"
+            "zhCN": "耀嘉音进入[咏叹华彩]状态后，全队角色造成的伤害提升{damage}%，暴击伤害提升{critDamage}%。"
           },
           "scope": "inCombat",
           "effects": [
             {
               "id": "yaojiayin_special_aria_dmg_bonus",
-              "type": "formula",
+              "type": "fixed",
               "target": {
                 "kind": "default"
               },
               "stat": "dmgBonus",
               "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "耀嘉音特殊技等级"
-                },
-                "defaultValue": 12,
-                "min": 1,
-                "max": 16
-              },
-              "formula": {
-                "expression": "clamp(x + 8, 9, 24)",
-                "valueUnit": "storedPercent"
+              "value": 20,
+              "valueSource": {
+                "kind": "teammateSkillScaling",
+                "field": "damage",
+                "level14": 22,
+                "level16": 24
               },
               "coverage": {
                 "default": 1,
@@ -1320,24 +1312,18 @@
             },
             {
               "id": "yaojiayin_special_aria_crit_dmg",
-              "type": "formula",
+              "type": "fixed",
               "target": {
                 "kind": "default"
               },
               "stat": "critDmg",
               "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "耀嘉音特殊技等级"
-                },
-                "defaultValue": 12,
-                "min": 1,
-                "max": 16
-              },
-              "formula": {
-                "expression": "clamp(x * 1.5 + 7, 8.5, 31)",
-                "valueUnit": "storedPercent"
+              "value": 25,
+              "valueSource": {
+                "kind": "teammateSkillScaling",
+                "field": "critDamage",
+                "level14": 28,
+                "level16": 31
               },
               "coverage": {
                 "default": 1,
@@ -4162,7 +4148,7 @@
             "zhCN": "核心被动（F级）"
           },
           "description": {
-            "zhCN": "希希芙可使全队角色造成的电属性伤害无视目标6%防御力；希希芙初始能量自动回复超过1.4点/秒时，每超过0.12点/秒额外无视1%，最多25%。"
+            "zhCN": "拥有[毒素]至耗尽后30秒内，全队角色造成的电属性伤害无视目标6%防御力；希希芙初始能量自动回复超过1.4点/秒时，每超过0.12点/秒额外无视1%，最多25%。"
           },
           "scope": "inCombat",
           "effects": [
@@ -4184,7 +4170,7 @@
                 "max": 3.68
               },
               "formula": {
-                "expression": "clamp(floor((x - 1.4) / 0.12) + 6, 6, 25)",
+                "expression": "clamp(floor((x - 1.4) / 0.12 + 0.00000001) + 6, 6, 25)",
                 "valueUnit": "storedPercent"
               },
               "coverage": {
@@ -4203,7 +4189,7 @@
             "zhCN": "额外能力"
           },
           "description": {
-            "zhCN": "队伍中存在与自身属性或特性相同的角色时，敌方目标受到[毒素侵蚀]后，全队暴击伤害提升40%，持续20秒。"
+            "zhCN": "队伍中存在[击破]或电属性角色时触发：拥有[毒素]时，全队暴击伤害提升40%，持续至[毒素]耗尽后30秒（希希芙自身额外10%暴伤仅对自己生效）。"
           },
           "scope": "inCombat",
           "effects": [
@@ -4269,6 +4255,36 @@
               }
             }
           ]
+        },
+        {
+          "id": "xixifu.ultimate_cold_blood_veil",
+          "source": {
+            "zhCN": "终结技：以太帷幕·冷血"
+          },
+          "description": {
+            "zhCN": "希希芙发动终结技开启[以太帷幕：冷血]期间，全队角色暴击伤害提升5%，持续30秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "xixifu_team_ult_veil_crit_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "critDmg",
+              "mode": "flat",
+              "value": 5,
+              "durationSeconds": 30,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
         }
       ],
       "images": {
@@ -4313,9 +4329,45 @@
                 "max": 3.7
               },
               "formula": {
-                "expression": "clamp(floor((x - 1.6) / 0.1 + 0.0001) * 20 + 280, 280, 700)",
+                "expression": "clamp(floor((x - 1.6) / 0.1 + 0.00000001) * 20 + 280, 280, 700)",
                 "valueUnit": "storedValue"
               },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "orphie.additional_followup_def_ignore",
+          "source": {
+            "zhCN": "额外能力：熔炉所铸"
+          },
+          "description": {
+            "zhCN": "队伍中存在[击破]或[支援]角色时触发：拥有[准星聚焦]的代理人攻击造成的[追加攻击]伤害无视25%防御力。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "orphie_team_additional_followup_def_ignore",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "stat": "enemyDefIgnore",
+              "mode": "flat",
+              "value": 25,
+              "condition": "拥有[准星聚焦]的代理人发动[追加攻击]",
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -4558,10 +4610,10 @@
         {
           "id": "lucia_elowen.ex_special_darkbreaker_sheer_force",
           "source": {
-            "zhCN": "强化特殊技（12级）"
+            "zhCN": "强化特殊技"
           },
           "description": {
-            "zhCN": "卢西娅发动[合唱]时为全队施加[破暗]；按12级强化特殊技计算，[破暗]使贯穿力提升12点，卢西娅每拥有200点初始最大生命值额外提升7.4点，最多提升900点，持续20秒。"
+            "zhCN": "卢西娅发动[合唱]时为全队施加[破暗]，持续20秒。贯穿力提升12点，卢西娅初始最大生命值每满200点额外提升{rate}点，合计最多提升{cap}点。"
           },
           "scope": "inCombat",
           "effects": [
@@ -4576,14 +4628,30 @@
               "source": {
                 "variable": "x",
                 "label": {
-                  "zhCN": "卢西娅初始最大生命值（强化特殊技12级）"
+                  "zhCN": "卢西娅初始最大生命值"
                 },
                 "defaultValue": 24000,
                 "min": 0,
                 "max": 24000
               },
               "formula": {
-                "expression": "clamp(12 + floor(x / 200) * 7.4, 12, 900)",
+                "expression": "clamp(12 + floor(x / 200) * rate, 12, cap)",
+                "parameters": {
+                  "rate": 7.4,
+                  "cap": 900
+                },
+                "parameterSources": {
+                  "rate": {
+                    "kind": "teammateSkillScaling",
+                    "level14": 7.8,
+                    "level16": 8.2
+                  },
+                  "cap": {
+                    "kind": "teammateSkillScaling",
+                    "level14": 948,
+                    "level16": 996
+                  }
+                },
                 "valueUnit": "storedValue"
               },
               "coverage": {
@@ -5284,40 +5352,29 @@
         {
           "id": "remielle_dan.special.timeflow_hymn",
           "source": {
-            "zhCN": "特殊技：曙色颂·转辉"
+            "zhCN": "特殊技"
           },
           "description": {
-            "zhCN": "发动特殊技后，全队造成的伤害提升。"
+            "zhCN": "蕾米埃尔进入[相变时流]时，全队角色造成的伤害提升{damage}%，持续60秒，重复触发刷新持续时间。"
           },
           "scope": "inCombat",
           "effects": [
             {
               "id": "remielle_dan_special_team_dmg",
-              "label": {
-                "zhCN": "曙色颂·转辉"
-              },
-              "type": "formula",
+              "type": "fixed",
               "target": {
                 "kind": "default"
               },
               "stat": "dmgBonus",
               "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "特殊技等级"
-                },
-                "defaultValue": 12,
-                "min": 1,
-                "max": 16,
-                "step": 1,
-                "integer": true
+              "value": 18,
+              "valueSource": {
+                "kind": "teammateSkillScaling",
+                "field": "damage",
+                "level14": 21,
+                "level16": 24
               },
-              "formula": {
-                "expression": "clamp(x * 1.5, 1.5, 24)",
-                "valueUnit": "storedPercent"
-              },
-              "condition": "发动特殊技后",
+              "condition": "进入[相变时流]时",
               "durationSeconds": 60,
               "coverage": {
                 "default": 1,
@@ -5994,12 +6051,63 @@
             }
           ],
           "buffModifiers": []
+        },
+        {
+          "id": "vivian.potential.starlight_poem",
+          "source": {
+            "zhCN": "潜能觉醒：星月诗篇"
+          },
+          "description": {
+            "zhCN": "潜能觉醒二至六阶生效：每次释放[普通攻击：落羽生花]时，全队造成的伤害提升7%，至多叠加3层，持续30秒，重复触发时刷新持续时间；全队造成的[紊乱]伤害提升15%（薇薇安自身的异常掌控、积蓄效率与异放倍率提升仅对薇薇安生效，不进入队友条目）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "vivian_potential_featherbloom_team_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "valuePerStack": 7,
+              "maxStacks": 3,
+              "defaultStacks": 3,
+              "durationSeconds": 30,
+              "condition": "每次释放[普通攻击：落羽生花]叠加1层，至多3层，持续30秒",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            },
+            {
+              "id": "vivian_potential_team_disorder_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "value": 15,
+              "condition": "潜能觉醒2-6阶生效",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
         }
       ],
       "verification": {
         "officialEntryId": "1276",
-        "officialVersion": "1781774238",
-        "modelingAssumptions": "额外能力与影画一的触发条件由选中该 Buff 表示已满足；薇薇安自身的异放、攻击力、以太伤害等效果不进入队友条目。"
+        "officialVersion": "1797609837",
+        "modelingAssumptions": "额外能力、影画一与潜能觉醒（星月诗篇，P2–P6全队部分数值恒定）只包含对全队生效的部分；薇薇安自身的异放、攻击力、以太伤害、异常掌控与异常积蓄效率不进入队友条目。"
       }
     },
     {
@@ -6159,10 +6267,10 @@
         {
           "id": "robin.special.guardian_aria",
           "source": {
-            "zhCN": "特殊技（12级）"
+            "zhCN": "特殊技"
           },
           "description": {
-            "zhCN": "[幕后协奏]状态期间全队角色获得[守护咏叹]效果：知更鸟初始最大生命值大于16000点时，每多拥有1000点生命值获得80点防御力，最高不超过800点（初始最大生命值达到26000点时吃满），结束[幕后协奏]后仍保留15秒。"
+            "zhCN": "[幕后协奏]期间，全队获得[守护咏叹]。知更鸟初始最大生命值超过16000点的部分，每满1000点提升{rate}点防御力，最多提升{cap}点（26000点生命值时达到上限）。[幕后协奏]结束后仍保留15秒。"
           },
           "scope": "inCombat",
           "effects": [
@@ -6184,7 +6292,23 @@
                 "step": 500
               },
               "formula": {
-                "expression": "clamp(floor((x - 16000) / 1000) * 80, 0, 800)",
+                "expression": "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
+                "parameters": {
+                  "rate": 80,
+                  "cap": 800
+                },
+                "parameterSources": {
+                  "rate": {
+                    "kind": "teammateSkillScaling",
+                    "level14": 86,
+                    "level16": 92
+                  },
+                  "cap": {
+                    "kind": "teammateSkillScaling",
+                    "level14": 860,
+                    "level16": 920
+                  }
+                },
                 "valueUnit": "storedValue"
               },
               "coverage": {
@@ -6376,7 +6500,7 @@
         "sourceId": 1661,
         "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1661.json",
         "acquiredAt": "2026-12-19",
-        "modelingAssumptions": "[守护咏叹]按特殊技12级建模（同卢西娅口径，不单建影画三/五）；资源回复、护盾叠加时长与后台追加攻击频率不模拟。"
+        "modelingAssumptions": "[守护咏叹]按特殊技升满计算，0～2、3～4、5～6影分别取12、14、16级。不模拟资源回复、护盾叠加时长与后台追加攻击频率。"
       }
     },
     {
@@ -6781,6 +6905,179 @@
         "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json",
         "acquiredAt": "2026-12-19",
         "modelingAssumptions": "核心按 F 级 35%/135% 建模（官方百科把这段标为“E级数据”，与 Nanoka 第 7 档=F 不一致，数值两源相同）；使用 stunDmgMultiplierBonusFloorAlways，未失衡加算、失衡保底 135%、与其他 Always 加成相加。额外能力触发条件由选中 Buff 表示已满足，[感电]+3 秒只作用于以[感电]为前置异常的紊乱和乱流，并假设被结算的[感电]由卡芙卡施加（若主控自己施加[感电]会高估，可手动取消勾选）。卡芙卡自身的[掣电]、[极性紊乱]、异常精通/掌控提升、影画一的抗性无视与回能、影画二/四/六、专武「蛛蜕遗歌」（仅装备者生效）均不进入队友条目。"
+      }
+    },
+    {
+      "id": "soldier_0_anby",
+      "name": {
+        "zhCN": "零号·安比"
+      },
+      "attribute": "electric",
+      "specialty": "attack",
+      "buffs": [
+        {
+          "id": "soldier_0_anby.core_followup_crit_dmg",
+          "source": {
+            "zhCN": "核心被动（F级）"
+          },
+          "description": {
+            "zhCN": "敌方被施加[银星]标记后，全队对其发动[追加攻击]的暴击伤害额外提升零号·安比局内暴击伤害的35%（默认按满潜快照计；未激发潜能1为30%）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "s0anby_team_followup_crit_dmg",
+              "type": "formula",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "stat": "critDmg",
+              "mode": "flat",
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "零号·安比局内暴击伤害（%）"
+                },
+                "defaultValue": 200,
+                "min": 50,
+                "max": 400
+              },
+              "formula": {
+                "expression": "max(x, 0) * 0.35",
+                "valueUnit": "storedPercent"
+              },
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "soldier_0_anby.additional_followup_dmg",
+          "source": {
+            "zhCN": "额外能力：电极化"
+          },
+          "description": {
+            "zhCN": "零号·安比当前站场时，全队[追加攻击]对[银星]敌人造成的伤害提升50%（默认按满潜快照计；潜能0-1为25%，潜能2-5为34%/38%/42%/46%；后台队友触发追击生效）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "s0anby_team_additional_followup_dmg",
+              "type": "fixed",
+              "target": {
+                "kind": "skill",
+                "skillTargets": [
+                  {
+                    "kind": "skillTag",
+                    "skillTag": "followUp"
+                  }
+                ]
+              },
+              "stat": "dmgBonus",
+              "mode": "flat",
+              "value": 50,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "images": {
+        "icon": "/assets/agents/soldier_0_anby.png"
+      }
+    },
+    {
+      "id": "grace_howard",
+      "name": {
+        "zhCN": "格莉丝"
+      },
+      "attribute": "electric",
+      "specialty": "anomaly",
+      "buffs": [
+        {
+          "id": "grace_howard.additional_shock_dmg",
+          "source": {
+            "zhCN": "额外能力：技术支持班组"
+          },
+          "description": {
+            "zhCN": "格莉丝强化特殊技命中敌人时，目标下次被施加[感电]受到的[感电]伤害提升18%，最多叠加2层（+36%）。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "grace_team_additional_shock_dmg",
+              "type": "stacked",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "attribute",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDamageBonus",
+              "mode": "flat",
+              "valuePerStack": 18,
+              "maxStacks": 2,
+              "defaultStacks": 2,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "grace_howard.cinema2_electric_res_reduction",
+          "source": {
+            "zhCN": "影画二：电致击穿"
+          },
+          "description": {
+            "zhCN": "格莉丝投掷手雷命中敌人时，使目标的电属性伤害抗性降低8.5%，持续8秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "grace_team_c2_electric_res_reduction",
+              "type": "fixed",
+              "target": {
+                "kind": "default"
+              },
+              "stat": "enemyElectricResReduction",
+              "mode": "flat",
+              "value": 8.5,
+              "durationSeconds": 8,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "images": {
+        "icon": "/assets/agents/grace_howard.png"
       }
     }
   ],

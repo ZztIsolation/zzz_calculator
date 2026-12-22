@@ -404,13 +404,13 @@ for (const [label, cinemaLevel, extraBuffs, fourSetId] of [
     approx(prepared.scoreOnlyFromSummaryLegacy(summary, sets).finalDamage, truth, `${label} legacy`)
     approx(prepared.scoreOnlyFromSummary(summary, sets).finalDamage, truth, `${label} compiled`)
     approx(prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, truth, `${label} indexed`)
-    // Core passive Fly the Flag is an out-of-combat ATK -> atkFlat formula; atkFlat is not in
-    // DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS, so the dense kernel declines and the optimizer uses the compiled scorer.
-    assert.equal(
-        prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById }),
-        null,
-        `${label} dense compile returns null (atkFlat out-of-combat formula)`,
-    )
+    // Core passive Fly the Flag is an out-of-combat ATK -> atkFlat formula, which the dense kernel supports.
+    const dense = prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById })
+    assert.ok(dense, `${label} dense compile`)
+    approx(dense.scoreDense(values, setCounts).finalDamage, truth, `${label} dense`)
+    const fixed = dense.compileForSetCounts(setCounts)
+    assert.ok(fixed, `${label} fixed-set compile`)
+    approx(fixed.scoreObjectiveScalar(values).finalDamage, truth, `${label} objectiveScalar`)
 }
 
 // 6. Independent exhaustive Cartesian Top-10 oracle + browser runtime + Node Worker + minimums.atk=2500 threshold filter

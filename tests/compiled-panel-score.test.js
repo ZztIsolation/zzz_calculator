@@ -706,7 +706,7 @@ compareDense("disorder-stun-floor-stunned-120", {
     },
 }, 24)
 
-// Core-skill nodes that add a FLAT BASE Energy Regen ({ stat: "energyRegen", mode: "flat", target: "base" },
+// Core-skill nodes that add a FLAT BASE Energy Regen ({ stat: "energyRegenBase", mode: "flat", target: "base" },
 // Nanoka prop 30501 "+0.12/s") must add to the base before Energy Regen % multiplies it:
 // panel ER = (1.20 + 0.12 * n) * (1 + ER%). Expected values below are hand-computed, never read back
 // from the calculator, and every calculation path must agree.
@@ -716,7 +716,7 @@ compareDense("disorder-stun-floor-stunned-120", {
     const plainWEngineId = "zzz_wiki_841" // advanced stat is not Energy Regen
     assert.notEqual(catalog.wEnginesMap.get(plainWEngineId)?.level60?.advancedStat?.stat, "energyRegen")
 
-    // Minimal fixture agent: level60 ER 120 (= 1.20/s); A/C/E +12 base ER (= +0.12/s); B/D/F +25 base ATK.
+    // Minimal fixture agent: level60 ER 120 (= 1.20/s); A/C/E +0.12/s base ER; B/D/F +25 base ATK.
     const template = catalog.agentsMap.get("burnice_white")
     const fixtureAgent = {
         ...template,
@@ -727,7 +727,7 @@ compareDense("disorder-stun-floor-stunned-120", {
             levels: ["A", "B", "C", "D", "E", "F"].map((level, index) => ({
                 level,
                 stats: [index % 2 === 0
-                    ? { stat: "energyRegen", value: 12, mode: "flat", target: "base" }
+                    ? { stat: "energyRegenBase", value: 0.12, mode: "flat", target: "base" }
                     : { stat: "atkBase", value: 25, mode: "flat", target: "base" }],
             })),
         },
@@ -750,16 +750,14 @@ compareDense("disorder-stun-floor-stunned-120", {
     for (const [level, expected] of [["none", 1.2], ["A", 1.32], ["B", 1.32], ["C", 1.44], ["D", 1.44], ["E", 1.56], ["F", 1.56]]) {
         const scalar = calculateOutOfCombatPanel(fixtureCatalog, fixtureInput(level))
         approx(scalar.panel.energyRegen, expected, `base ER fixture ${level} panel`)
-        approx(scalar.breakdown.baseEnergyRegen.coreSkill, expected - 1.2, `base ER fixture ${level} core breakdown`)
         approx(resolvePreparedPanelBaseContext(fixtureCatalog, fixtureInput(level)).basePanelStats.energyRegen, expected, `base ER fixture ${level} custom-panel base`)
     }
     // Slot-6 60% ER disc at core F: (1.20 + 0.36) * (1 + 0.60) = 1.56 * 1.6 = 2.496 (pooling 30% + 60% would give 2.28).
     const withDisc = calculateOutOfCombatPanel(fixtureCatalog, fixtureInput("F", [erDisc]))
     approx(withDisc.panel.energyRegen, 2.496, "base ER fixture F + 60% ER disc")
-    approx(withDisc.breakdown.energyRegenPanel.energyRegenFromPct, 1.56 * 0.6, "base ER fixture % part")
     // Core-node applied effects report the base addition in /s (0.12), not as a percent bonus.
     const coreA = withDisc.appliedEffects.find(effect => effect.key === "base_er_fixture.coreSkill.A")
-    assert.deepEqual(coreA.stats, [{ stat: "energyRegen", value: 0.12, mode: "flat", target: "base" }])
+    assert.deepEqual(coreA.stats, [{ stat: "energyRegenBase", value: 0.12, mode: "flat", target: "base" }])
     // The legacy pct-on-panel form keeps its meaning: 10% of the 1.20 base, pooled with disc ER%.
     const pctFixture = {
         ...fixtureAgent,
@@ -770,7 +768,7 @@ compareDense("disorder-stun-floor-stunned-120", {
     approx(calculateOutOfCombatPanel(pctCatalog, { ...fixtureInput("A", [erDisc]), agentId: pctFixture.id }).panel.energyRegen, 1.2 * (1 + 0.1 + 0.6), "legacy pct-on-panel core ER")
 
     // Real catalog: every agent with base-ER core nodes reaches 1.56 at core F without ER% sources.
-    for (const agentId of ["burnice_white", "nicole", "soukaku", "lucy"]) {
+    for (const agentId of ["burnice_white", "nicole", "soukaku", "lucy", "pan_yinhu", "lucia_elowen", "yaojiayin"]) {
         if (!catalog.agentsMap.has(agentId)) continue
         approx(calculateOutOfCombatPanel(catalog, { ...fixtureInput("F"), agentId }).panel.energyRegen, 1.56, `${agentId} core F ER`)
     }

@@ -28,7 +28,9 @@
 | 账号、库存和配装 | 浏览器 IndexedDB `zzz-calculator-user-store` 与既有 localStorage fallback；[适配器](../webapp/src/runtime/local-store.js) |
 | 构筑与优化器选择 | 浏览器 store 与既有带版本的 localStorage 载荷；[build](../webapp/src/stores/build.ts)、[optimizer](../webapp/src/stores/optimizer.ts) |
 
-角色的 `preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs` 保存推荐 4 件套的优化器手动触发快照，键使用现有的 `driveDisc4pc:<setId>.self/team`，效果项只保存明确维护的 `stacks` 与 `coverage`。它只作为用户首次初始化优化器时的基础值；用户已有的运行时字段优先，普通工作台 Buff 仍读取驱动盘规则自身默认值。
+角色的 `preferredDriveDiscs.defaultFourPieceBuffRuntimeInputs` 保存推荐 4 件套的优化器手动触发快照，键使用现有的 `driveDisc4pc:<setId>.self/team`，效果项只保存明确维护的 `stacks` 与 `coverage`。首次初始化时补齐缺省参数，用户保存的字段优先。主动恢复推荐时重新读取当前目录。浏览器提交已经解析好的参数，优化内核不得再次叠加目录推荐。使用同一套装的工作台配装沿用该套装的生效参数。
+
+局外面板下限使用最终局外面板的单位逐项比较。冲击力、异常掌控和能量自动回复即使来自百分比主词条，也按面板数值直接比较。显示取整不改变筛选精度。搜索上界和最终筛选都在面板单位下允许 `1e-11` 的浮点尾差。浏览器提交 `minimumPercentUnit: "percent"` 时，暴击率、暴击伤害、穿透率和锐暴伤害的输入均除以 100 后再比较。未标注单位的旧调用保留原有规则，绝对值大于 1 的百分比属性按百分点处理，其余按比例处理。
 
 本地维护写入目录 JSON。保存不等于提交，也不会更新生产。打包使用已提交的受跟踪文件：组装发布前要先核对有意的目录修改（包括删除）。旧的服务端库存文件不是浏览器库存来源。
 
@@ -49,9 +51,7 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 异常掌控的百分比与固定点数不共用累加桶：核心技固定加成属于角色白值，局外 `anomalyMastery` 百分比乘白值，局内百分比乘局外面板，`anomalyMasteryFlat` 最后相加。显示取整不代表所有依赖公式都使用取整值：各取整点由使用它的公式单独规定，复用转换前先看对应角色文件和回归条款。
 
-能量自动回复同样区分白值与百分比：核心节点 `{ "stat": "energyRegen", "mode": "flat", "target": "base" }` 是基础能量自动回复的固定加成（与 `level60.energyRegen` 同为百分之一点存储，12 = 每秒 +0.12），先加到角色初始值上，再乘驱动盘、音擎和 Buff 的能量自动回复%：面板 = (1.2 + 0.12 × 节点数) × (1 + 能量回复%)。普通、白盒、prepared、compiled、dense、固定套装、自定义面板基础与优化器路径共用这个基础值；局外结果另给 `breakdown.baseEnergyRegen` / `breakdown.energyRegenPanel`。旧写法 `mode: "pct", target: "panel"` 仍按与其他能量回复%同池相加处理，只适用于确实是百分比的来源。
-
-冲击力同理：核心节点 `{ "stat": "impact", "mode": "flat", "target": "base" }`（Nanoka 属性 `12201`，如凯撒每节点 `+6`）先加到 `level60.impact` 上，再乘冲击力%，最后加固定冲击力：面板 = (白值 + 核心) × (1 + 冲击力%) + 固定冲击力。`impactFlat` 仍是百分比之后再加的固定值，只用于原文写明固定冲击力的来源。
+核心节点的基础冲击力 `{ "stat": "impact", "mode": "flat", "target": "base" }`（Nanoka 属性 `12201`，如凯撒每节点 `+6`）先加到 `level60.impact` 上，再乘冲击力%，最后加固定冲击力：面板 = (白值 + 核心) × (1 + 冲击力%) + 固定冲击力。`impactFlat` 仍是百分比之后再加的固定值，只用于原文写明固定冲击力的来源。
 
 ## 效果、来源与目标
 
@@ -68,6 +68,10 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 | 叠层 | 共享控件保留共享身份；同一角色跨自身 Buff 来源可共用同一 `stackGroup`（运行时、工作台与维护校验同步，旧存档冲突优先保留单边非默认手动值，双边非默认冲突按主来源顺序归并）；`activationStacks` 阈值不是额外的无条件效果 |
 | Buff 修饰器 | 支持 `multiplyResolvedValue`（乘算已解析效果，可用于 Buff 效果或既有技能倍率行）与 `addValue`（加算基础数值并随目标规则覆盖率缩放，**仅用于 Buff 效果规则、不支持技能倍率行**；技能倍率加算使用 `skillMultiplierBonus`），只修饰所引用的规则一次；来源 Buff 不存在或目标叠层未激活时，修饰器不能独立产生收益 |
 | 持续时间与冷却 | 是描述或显式公式参数，不自动推导覆盖率 |
+
+**队友技能成长**　显式标记 `teammateSkillScaling` 的固定值或公式参数按技能练满计算。0～2、3～4、5～6 影分别使用 12、14、16 级。只读取队友槽位的影画，单独勾选影画增益不改变技能等级。导入资料仍提供影画，实际技能等级不参与这些队友增益。读取旧配装时会清除已取消的手填或导入等级，下次保存时写回。覆盖率、生命值、主控角色的技能配置和原始导入资料均保留。
+
+只有启用了此类增益的队友，工作台才会把对应槽位的影画按队友 ID 写入 `combatBuffs.teammateCinemaLevels`。无槽位记录的旧配置沿用队友选择器的推断规则。共享计算核心在应用修饰器和编译评分前解析技能档位，缺少对应队友影画时按 0 影处理。录入方法见[角色建模手册](character-modeling-handbook.md#四原文句式与建模写法)。
 
 自身效果可以设置 `requirement.minPotentialLevel` / `maxPotentialLevel`。潜能物化在面板和事件编译前过滤未生效的规则，不阻止在 P0 选择已录入招式。动态 `valueSource` 支持固定和叠层规则：普通叠层的解析值是每层值；带 `activationStacks` 时是固定的激活量。结构化成长来源存在时，P0 兼容值可以是 0。
 
@@ -147,7 +151,7 @@ Node 服务提供 `/api/catalog` 和投影后的 `/api/meta`；Pages 构建器�
 
 锋御白盒把普通增伤和锋御专属增伤分开；普通暴击伤害与锐暴伤害是不同的属性。
 
-通用异放事件保留 `triggerActorRef` 和 `anomalySource`。当前来源跟随实时构筑面板，外部快照在优化期间保持固定。每个贡献者先计算完整的非线性异常单元，再合并；能表示归属不等于存在完整的跨角色配装选择器或 A+B 联合优化。固定异放倍率替换异常倍率基础，而不是盲目乘到最终伤害上。
+通用异放事件保留 `triggerActorRef` 和 `anomalySource`。当前来源跟随实时构筑面板，外部快照在优化期间保持固定。每个贡献者先计算完整的非线性异常单元，再合并；能表示归属不等于存在完整的跨角色配装选择器或 A+B 联合优化。固定异放倍率（`resultMode: "fixedAnomalyMultiplier"`）直接以表达式结果作为异放基础倍率（不再乘原异常单次倍率，也不继承 `attribute`/`default` 目标的 `baseMultiplierBonus`，仅计入显式 `release` 目标的 `baseMultiplierBonus`，且主计算与白盒共用同一次解析）；异放事件修正支持 `releaseProficiencyYieldBonus`（精通收益修正）与 `releaseMultiplierBonus`（独立异放倍率提升修正），两者分别在表达式中以独立 `releaseModifier` 节点乘算，不得合并为同一加算桶。
 
 异放方案的 `minimumCinemaLevel` 是0–6的整数门槛；运行时兼容旧字段 `minCinemaLevel`，维护保存统一迁移到标准字段，两者冲突时拒绝保存。常量节点可声明七个有限数值的 `cinemaValues`（依次为0–6影），或按伤害属性映射的 `valuesByElement`（覆盖全部 `supportedElements`，两者互斥），按当前触发者影画或事件伤害属性取值后应用节点单位；均未声明时读取 `value`。影画与属性上下文贯穿普通求值、暴击附加公式、白盒、倍率预览、编译评分和区间上界，不从外部异常来源快照推断，也不由旧事件快照覆盖当前构筑。
 

@@ -180,6 +180,23 @@ describe("optimizer store", () => {
     expect(store.fourPieceBuffMode).toBe("auto")
   })
 
+  it("keeps dormant auto overrides outside the saved manual settings and worker input", () => {
+    const store = useOptimizerStore()
+    const hidden = { "driveDisc4pc:fanged_metal.self": { coverage: 0.7 } }
+    store.initialize(preferredCatalog, preferredAgentA)
+    store.setFourPieceBuffRuntimeInputs(hidden)
+    store.setFourPieceBuffMode("auto")
+    store.loadAgentSettings(preferredAgentA, preferredCatalog)
+    const edited = { "driveDisc4pc:woodpecker_electro.self": { coverage: 0.4 } }
+    store.applyAdvancedSettings({ fourPieceBuffMode: "manual", fourPieceBuffRuntimeInputs: edited })
+    store.loadAgentSettings(preferredAgentA, preferredCatalog)
+    store.setFourPieceSets(["woodpecker_electro", "fanged_metal"])
+    const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")!)
+    expect(saved.byAgent.agent_a.legacyAutoRuntimeInputs).toEqual(hidden)
+    expect(store.settings.fourPieceBuffRuntimeInputs).toEqual(edited)
+    expect(store.settings).not.toHaveProperty("legacyAutoRuntimeInputs")
+  })
+
   it("waits for valid recommendations before marking an agent migrated", () => {
     const store = useOptimizerStore()
     const hiddenCatalog = { ...preferredCatalog, displayDriveDiscSets: [{ id: "woodpecker_electro" }] }
@@ -255,7 +272,6 @@ describe("optimizer store", () => {
   it("persists optimizer constraints and exposes them in worker input", () => {
     const store = useOptimizerStore()
     store.initialize({ driveDiscSets: [{ id: "woodpecker_electro" }, { id: "swing_jazz" }] })
-    store.setAlgorithm("heuristic-potential")
     store.setFourPieceSet("woodpecker_electro")
     store.setTwoPieceSetIds(["swing_jazz"])
     store.toggleMainStatLimit("4", "critRate")
@@ -264,7 +280,7 @@ describe("optimizer store", () => {
     store.setFourPieceBuffRuntimeInput("driveDisc4pc:woodpecker_electro", { effects: {} })
 
     const input = store.inputWithSettings({ agentId: "agent_a" })
-    expect(input.settings.algorithm).toBe("heuristic-potential")
+    expect(input.settings.algorithm).toBe("exact-super-bound")
     expect(input.settings.fourPieceSetId).toBe("woodpecker_electro")
     expect(input.settings.twoPieceSetIds).toEqual(["swing_jazz"])
     expect(input.settings.mainStatLimits["4"]).toEqual(["critRate"])
@@ -440,7 +456,6 @@ describe("optimizer store", () => {
   it("keeps optimizer constraints scoped to each active agent", () => {
     const store = useOptimizerStore()
     store.initialize(preferredCatalog, preferredAgentA)
-    store.setAlgorithm("heuristic-potential")
     store.setFourPieceSet("woodpecker_electro")
     store.setTwoPieceSetIds(["swing_jazz"])
     store.setFourPieceBuffMode("manual")
@@ -459,11 +474,10 @@ describe("optimizer store", () => {
     expect(store.mainStatLimits).toEqual({ "4": [], "5": [], "6": [] })
     expect(store.minimums).toEqual({})
 
-    store.setAlgorithm("exact-legacy")
     store.setTwoPieceSetIds(["fanged_metal"])
     store.loadAgentSettings(preferredAgentA, preferredCatalog)
 
-    expect(store.algorithm).toBe("heuristic-potential")
+    expect(store.algorithm).toBe("exact-super-bound")
     expect(store.fourPieceSetId).toBe("woodpecker_electro")
     expect(store.fourPieceSetSource).toBe("manual")
     expect(store.twoPieceSetIds).toEqual(["swing_jazz"])
@@ -474,7 +488,7 @@ describe("optimizer store", () => {
 
     store.loadAgentSettings(preferredAgentB, preferredCatalog)
 
-    expect(store.algorithm).toBe("exact-legacy")
+    expect(store.algorithm).toBe("exact-super-bound")
     expect(store.twoPieceSetIds).toEqual(["fanged_metal"])
   })
 
@@ -493,7 +507,7 @@ describe("optimizer store", () => {
 
     store.initialize(preferredCatalog, preferredAgentA)
 
-    expect(store.algorithm).toBe("heuristic-potential")
+    expect(store.algorithm).toBe("exact-super-bound")
     expect(store.fourPieceSetId).toBe("woodpecker_electro")
     expect(store.twoPieceSetIds).toEqual(["swing_jazz"])
     expect(store.mainStatLimits["4"]).toEqual(["critRate"])
@@ -514,7 +528,7 @@ describe("optimizer store", () => {
     expect(saved.byAgent.agent_b.twoPieceSetIds).toEqual([])
   })
 
-  it("drops removed fields and legacy defaults while preserving custom minimums", () => {
+  it("drops retired percentage energy fields and legacy defaults while preserving custom minimums", () => {
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
       version: 2,
       currentAgentId: "agent_a",
@@ -523,8 +537,7 @@ describe("optimizer store", () => {
           fourPieceSetId: "woodpecker_electro",
           fourPieceSetSource: "manual",
           minimumDefaultsVersion: 1,
-          // energyRegen 140 was the old hundredths encoding of 1.40/s; compared as 140/s it would reject every build.
-          minimums: { atk: 2500, anomalyProficiency: 250, critRate: 50, critDmg: 160, energyRegen: 140, unknownStat: 99 },
+          minimums: { atk: 2500, anomalyProficiency: 250, critRate: 50, critDmg: 160, energyRegen: 140 },
         },
       },
     }))
@@ -534,132 +547,47 @@ describe("optimizer store", () => {
 
     expect(store.minimums).toEqual({ critRate: 50 })
     expect(store.minimums).not.toHaveProperty("energyRegen")
-    expect(store.minimums).not.toHaveProperty("unknownStat")
-    expect(store.inputWithSettings(optimizerInput()).settings.minimums).not.toHaveProperty("energyRegen")
-    store.setMinimum("unknownStat", 160)
-    expect(store.minimums).not.toHaveProperty("unknownStat")
     const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1") || "{}")
-    expect(saved.byAgent.agent_a.minimums).not.toHaveProperty("unknownStat")
     expect(saved.byAgent.agent_a.minimums).not.toHaveProperty("energyRegen")
-    expect(saved.byAgent.agent_a.minimumDefaultsVersion).toBe(3)
+    expect(saved.byAgent.agent_a.minimumDefaultsVersion).toBe(2)
     expect(saved.byAgent.agent_a.minimums).toEqual({ critRate: 50 })
 
     store.setMinimum("atk", null)
-    store.setMinimum("energyRegen", 1.56)
     setActivePinia(createPinia())
     const reloaded = useOptimizerStore()
     reloaded.initialize(preferredCatalog, preferredAgentA)
     expect(reloaded.minimums.atk).toBe(null)
-    expect(reloaded.minimums.energyRegen).toBe(1.56)
     expect(reloaded.minimums).not.toHaveProperty("anomalyProficiency")
   })
 
-  it("drops pre-v3 support minimums in obsolete units for global and per-agent records", () => {
-    const obsolete = { hp: 1, penRatio: 72, anomalyMastery: 200, energyRegen: 140, impact: 150 }
-    localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
-      fourPieceSetId: "woodpecker_electro",
-      fourPieceSetSource: "manual",
-      minimumDefaultsVersion: 2,
-      minimums: { atk: 2500, critRate: 50, ...obsolete },
-    }))
-    const legacyGlobal = useOptimizerStore()
-    legacyGlobal.initialize(preferredCatalog, preferredAgentA)
-    // v2 records keep user-chosen original stats (2500 is not treated as a legacy default) but lose the new keys.
-    expect(legacyGlobal.minimums).toEqual({ atk: 2500, critRate: 50 })
-
-    localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
-      version: 4,
-      currentAgentId: "agent_a",
-      byAgent: {
-        agent_a: { fourPieceSetSource: "manual", fourPieceSetIds: ["woodpecker_electro"], minimumDefaultsVersion: 2, minimums: { critDmg: 170, ...obsolete } },
-        agent_b: { fourPieceSetSource: "manual", fourPieceSetIds: ["woodpecker_electro"], minimums: { energyRegen: 140 } },
-      },
-    }))
-    setActivePinia(createPinia())
+  it("retains extra fields by agent, separates empty selections from active limits and sends panel units to the worker", () => {
     const store = useOptimizerStore()
     store.initialize(preferredCatalog, preferredAgentA)
-    expect(store.minimums).toEqual({ critDmg: 170 })
+    const minimums = { hp: 14000, impact: 131.5, def: 1250, energyRegen: 1.65, anomalyMastery: 178, penRatio: 24.5, penFlat: 18 }
+    store.applyAdvancedSettings({ minimums, minimumExtras: ["energyRegen", "energyRegen", "anomalyProficiency", "unknown"] })
+    expect(store.inputWithSettings({}).settings.minimums).toEqual(minimums)
+    expect(store.inputWithSettings({}).settings).not.toHaveProperty("minimumExtras")
     store.loadAgentSettings(preferredAgentB, preferredCatalog)
+    expect(store.minimumExtras).toEqual([])
     expect(store.minimums).toEqual({})
-    const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1") || "{}")
-    expect(saved.byAgent.agent_a).toMatchObject({ minimumDefaultsVersion: 3, minimums: { critDmg: 170 } })
-    expect(saved.byAgent.agent_b).toMatchObject({ minimumDefaultsVersion: 3, minimums: {} })
-  })
-
-  it("round-trips current-version support minimums in real units", () => {
-    const current = { atk: 2400, hp: 24000, penRatio: 72, anomalyMastery: 200, energyRegen: 1.56, impact: 150 }
-    localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
-      version: 4,
-      currentAgentId: "agent_a",
-      byAgent: {
-        agent_a: { fourPieceSetSource: "manual", fourPieceSetIds: ["woodpecker_electro"], minimumDefaultsVersion: 3, minimums: current },
-      },
-    }))
-    const store = useOptimizerStore()
-    store.initialize(preferredCatalog, preferredAgentA)
-    expect(store.minimums).toEqual(current)
-    const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1") || "{}")
-    expect(saved.byAgent.agent_a).toMatchObject({ minimumDefaultsVersion: 3, minimums: current })
-
     setActivePinia(createPinia())
     const reloaded = useOptimizerStore()
     reloaded.initialize(preferredCatalog, preferredAgentA)
-    expect(reloaded.minimums).toEqual(current)
+    expect(reloaded.minimumExtras).toEqual(["energyRegen", "anomalyProficiency"])
+    expect(reloaded.minimums).toEqual(minimums)
+    reloaded.applyAdvancedSettings({ minimums: {}, minimumExtras: [] })
+    reloaded.loadAgentSettings(preferredAgentA, preferredCatalog)
+    expect(reloaded.minimums).toEqual({})
+    expect(reloaded.minimumExtras).toEqual([])
   })
 
-  it("persists, reloads, and fingerprints extended support minimums", async () => {
-    const store = useOptimizerStore()
-    store.initialize(preferredCatalog, preferredAgentA)
-    const runPromise = store.run(preferredCatalog, inventoryStore(), optimizerInput())
-    const worker = MockWorker.instances[0]
-    worker.emit({
-      type: "complete",
-      runId: worker.messages[0].runId,
-      result: {
-        settings: store.settings,
-        metrics: {},
-        results: [{ rank: 1, score: 200, driveDiscs: [] }],
-      },
-    })
-    await runPromise
-    expect(store.resultsAreStale).toBe(false)
-
-    const cases: Array<[string, number]> = [
-      ["hp", 24000],
-      ["penRatio", 72],
-      ["anomalyMastery", 200],
-      ["energyRegen", 1.56],
-      ["impact", 150],
-    ]
-    for (const [stat, value] of cases) {
-      store.setMinimum(stat, value)
-      expect(store.resultsAreStale).toBe(true)
-      expect(store.inputWithSettings(optimizerInput()).settings.minimums[stat]).toBe(value)
-      store.setMinimum(stat, null)
-      expect(store.resultsAreStale).toBe(true)
-    }
-
-    const extended = {
-      hp: 24000,
-      penRatio: 72,
-      anomalyMastery: 200,
-      energyRegen: 1.56,
-      impact: 150,
-    }
-    store.setMinimums(extended)
-    setActivePinia(createPinia())
-    const reloaded = useOptimizerStore()
-    reloaded.initialize(preferredCatalog, preferredAgentA)
-    expect(reloaded.minimums).toEqual(extended)
-  })
-
-  it("silently migrates the removed browser parallel algorithm to strict serial exact", () => {
+  it.each(["exact-super-bound-parallel", "heuristic-potential", "exact-legacy"])("migrates %s to strict serial exact", algorithm => {
     localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
       version: 2,
       currentAgentId: "agent_a",
       byAgent: {
         agent_a: {
-          algorithm: "exact-super-bound-parallel",
+          algorithm,
           fourPieceSetId: "woodpecker_electro",
           fourPieceSetSource: "manual",
           twoPieceSetIds: ["swing_jazz"],
@@ -674,6 +602,33 @@ describe("optimizer store", () => {
     expect(store.inputWithSettings({ agentId: "agent_a" }).settings.algorithm).toBe("exact-super-bound")
     const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.optimizer.v1") || "{}")
     expect(saved.byAgent.agent_a.algorithm).toBe("exact-super-bound")
+  })
+
+  it("distinguishes legacy fractional ratios from saved percentage points after a reload", () => {
+    localStorage.setItem("zzz-calculator.webapp.optimizer.v1", JSON.stringify({
+      version: 4, byAgent: { agent_a: { minimums: { critRate: 0.725, critDmg: 1 } } },
+    }))
+    const store = useOptimizerStore()
+    store.initialize(preferredCatalog, preferredAgentA)
+    expect(store.minimums).toEqual({ critRate: 72.5, critDmg: 1 })
+    store.setMinimum("critRate", 0.5)
+    store.loadAgentSettings(preferredAgentA, preferredCatalog)
+    expect(store.inputWithSettings({}).settings).toMatchObject({
+      minimumPercentUnit: "percent", minimums: { critRate: 0.5, critDmg: 1 },
+    })
+  })
+
+  it("does not apply a failed config save", () => {
+    const store = useOptimizerStore()
+    store.initialize(preferredCatalog, preferredAgentA)
+    const before = JSON.stringify(store.settings)
+    const save = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("quota") })
+    try {
+      expect(() => store.applyAdvancedSettings({ minimums: { atk: 2222 } })).toThrow("quota")
+      expect(JSON.stringify(store.settings)).toBe(before)
+    } finally {
+      save.mockRestore()
+    }
   })
 
   it("applies advanced settings in one payload without changing worker input shape", () => {
@@ -691,7 +646,9 @@ describe("optimizer store", () => {
     const input = store.inputWithSettings({ agentId: "agent_a" })
     expect(input.settings).toMatchObject({
       objective: "damage",
-      algorithm: "heuristic-potential",
+      algorithm: "exact-super-bound",
+      minimumPercentUnit: "percent",
+      fourPieceBuffDefaultsResolved: true,
       fourPieceBuffMode: "manual",
       mainStatLimits: { "4": ["critRate"], "6": ["anomalyMastery"] },
       minimums: { critRate: 45 },
@@ -1308,27 +1265,29 @@ describe("optimizer store", () => {
       expect(afterV1.resultSchemes).toEqual([])
       expect(localStorage.getItem("zzz-calculator.webapp.optimizer.v1")).toBe(persistedSettingsBefore)
 
-      // Simulate v2 envelope missing calculationSemanticsVersion
-      localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
-        version: 2,
-        entries: {
-          "default::agent_a": {
-            savedAt: "2026-12-17T00:00:00.000Z",
-            calculationSemanticsVersion: 1,
-            catalogFingerprint: "",
-            resultSchemes: [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }],
+      // Simulate v2 envelope with outdated calculationSemanticsVersion
+      for (const oldSemanticsVersion of [1, 2, 3]) {
+        localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
+          version: 2,
+          entries: {
+            "default::agent_a": {
+              savedAt: "2026-12-17T00:00:00.000Z",
+              calculationSemanticsVersion: oldSemanticsVersion,
+              catalogFingerprint: "",
+              resultSchemes: [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }],
+            },
           },
-        },
-      }))
-      setActivePinia(createPinia())
-      expect(useOptimizerStore().restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(false)
+        }))
+        setActivePinia(createPinia())
+        expect(useOptimizerStore().restoreSavedResults("default", "agent_a", [disc("a", 1)])).toBe(false)
+      }
 
       // Older calculation input fingerprint without calculationSemanticsVersion must be marked stale
       setActivePinia(createPinia())
       const fresh = useOptimizerStore()
       await completeRun(fresh, optimizerInput(), [{ rank: 1, score: 200, driveDiscs: [disc("a", 1)] }])
       const parsedInputFp = JSON.parse(fresh.completedCalculationInputFingerprint)
-      expect(parsedInputFp.calculationSemanticsVersion).toBe(2)
+      expect(parsedInputFp.calculationSemanticsVersion).toBe(4)
       delete parsedInputFp.calculationSemanticsVersion
       fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
       expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)

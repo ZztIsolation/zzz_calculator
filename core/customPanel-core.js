@@ -115,8 +115,10 @@ export function customPanelValuesFromOutOfCombatPanel(outPanel = {}) {
             result[key] = ceilPanelStatInteger(raw)
         } else if (key === "atk") {
             result[key] = floorPanelStatInteger(raw)
-        } else if (key === "def" || key === "anomalyMastery" || key === "energyRegen") {
+        } else if (key === "def" || key === "anomalyMastery") {
             result[key] = formatInputDecimal(raw, 2)
+        } else if (key === "energyRegen") {
+            result[key] = rounded(raw, 6)
         } else if (CUSTOM_PANEL_PERCENT_KEYS.has(key)) {
             result[key] = formatInputDecimal(raw * 100, 2)
         } else {

@@ -357,7 +357,7 @@ approx(
     assert.equal(c0Prepared.calculate([]).damage.totalFinalDamage, 0, "Lucy C6 explosion at C0 prepared === 0")
     assert.equal(c0Prepared.scoreOnlyFromSummary(summary, sets).finalDamage, 0, "Lucy C6 explosion at C0 compiled === 0")
     assert.equal(c0Prepared.scoreOnlyFromIndexedSummary(values, statIds, setCounts, setIds, setIndexById).finalDamage, 0, "Lucy C6 explosion at C0 indexed === 0")
-    // Self Cheer On is an out-of-combat ATK -> atkFlat formula, which the dense kernel does not support
+    // Self Cheer On is an out-of-combat ATK -> atkFlat formula, whose shape the dense kernel cannot compile
     // (DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS); the optimizer falls back to the compiled scorer.
     assert.equal(c0Prepared.compileDensePanelScoreTarget({ statIds, setIds, setIndexById }), null, "Lucy dense compile returns null (atkFlat out-of-combat formula)")
     assert.equal(

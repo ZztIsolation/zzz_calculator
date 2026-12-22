@@ -197,11 +197,16 @@ assert.ok(agent.coreSkill.levels.every(level =>
     !(level.stats ?? []).some(stat => stat.stat === "anomalyProficiencyFlat")))
 assert.deepEqual(
     agent.coreSkill.corePassiveScaling.levels.map(level => level.releaseCoefficientPctByElement.ether),
-    [13.8, 16, 18.3, 20.6, 22.9, 25.2, 27.5],
+    [9, 10.5, 12, 13.8, 15, 16.5, 18],
 )
 for (const level of agent.coreSkill.corePassiveScaling.levels) {
     assert.deepEqual(Object.keys(level.releaseCoefficientPctByElement), ["ether", "electric", "fire", "physical", "ice", "wind"])
+    const expected = level.releaseCoefficientPctByElement.ether
+    for (const element of ["electric", "fire", "physical", "ice", "wind"]) {
+        assert.equal(level.releaseCoefficientPctByElement[element], expected)
+    }
 }
+assert.equal(agent.anomalyReleaseProfiles[0].resultMode, "fixedAnomalyMultiplier")
 assert.equal(agent.defaultCalculationConfig.events[0].settlementType, "release")
 assert.equal(agent.defaultCalculationConfig.events[0].anomalyVariant, undefined)
 assert.deepEqual(agent.defaultCalculationConfig.events[0].triggerActorRef, { agentId: "aria", profileId: "core_passive" })
@@ -245,11 +250,21 @@ approx(fixedRelease.releaseScale, 8, "fixed profile converts relative to the ori
 const screenshotRelease = evaluateAnomalyReleaseProfile(agent.anomalyReleaseProfiles[0], {
     originalBaseMultiplier: 0.625,
     trigger: { outOfCombatPanel: { anomalyMastery: 196.3 } },
-    coreScalingRow: { releaseCoefficientPctByElement: { ether: 27.5 } },
+    coreScalingRow: { releaseCoefficientPctByElement: { ether: 18 } },
     event: { stunned: true },
     eventElement: "ether",
 })
-assert.equal(screenshotRelease.trace.expression, "196.3 / 10 × 27.5% × 1.5 = 8.097375")
+assert.equal(screenshotRelease.trace.expression, "196.3 / 10 × 18% × 1.5 = 5.3001")
+approx(screenshotRelease.finalBaseMultiplier, 5.3001, "fixed release final base multiplier for 196.3 AM")
+// Doubling original anomaly base multiplier must NOT change fixed release final multiplier.
+const doubledOrigRelease = evaluateAnomalyReleaseProfile(agent.anomalyReleaseProfiles[0], {
+    originalBaseMultiplier: 1.25,
+    trigger: { outOfCombatPanel: { anomalyMastery: 196.3 } },
+    coreScalingRow: { releaseCoefficientPctByElement: { ether: 18 } },
+    event: { stunned: true },
+    eventElement: "ether",
+})
+approx(doubledOrigRelease.finalBaseMultiplier, 5.3001, "fixed release ignores changes to original anomaly base multiplier")
 assert.throws(() => evaluateReleaseExpression({
     op: "divide",
     args: [
@@ -328,9 +343,9 @@ const release = calculateInCombatPanel(catalog, releaseInput())
 approx(release.outOfCombat.panel.anomalyProficiency, 116, "F core proficiency must stay out of the out-of-combat panel")
 approx(release.inCombat.panel.anomalyProficiency, 296, "F core and signature proficiency should remain 296")
 approx(release.outOfCombat.panel.anomalyMastery, 253.68, "unrounded out-of-combat anomaly mastery")
-approx(release.damage.multipliers.releaseScale, 10.4643, "stunned F-level ether release ratio")
+approx(release.damage.multipliers.releaseScale, 6.84936 / 0.625, "stunned F-level fixed ether release scale relative to corruption")
 approx(release.damage.multipliers.originalAnomalyBaseMultiplier, 0.625, "release should inherit one corruption proc")
-approx(release.damage.multipliers.anomaly, 0.625 * 10.4643, "release effective anomaly multiplier")
+approx(release.damage.multipliers.anomaly, 6.84936, "release effective fixed anomaly multiplier (253.68 / 10 * 18% * 1.5 = 684.936%)")
 const releaseWhiteBoxRows = release.damage.whiteBoxRows
 assert.equal(releaseWhiteBoxRows.find(row => row.label === "原异常单次倍率")?.formula, "侵蚀")
 const releaseConversionRow = releaseWhiteBoxRows.find(row => row.label === "转换数据来源")
@@ -340,9 +355,9 @@ assert.equal(releaseConversionRow?.displayValue, "253.68")
 assert.equal(releaseConversionRow?.key, "extra.releaseConversionSource")
 assert.equal(releaseConversionRow?.group, "extra")
 const releaseFormulaRow = releaseWhiteBoxRows.find(row => row.label === "异放公式：异放倍率")
-assert.equal(releaseFormulaRow?.formula, "253.68 / 10 × 27.5% × 1.5 = 10.4643")
+assert.equal(releaseFormulaRow?.formula, "253.68 / 10 × 18% × 1.5 = 6.84936")
 assert.deepEqual(releaseFormulaRow?.formulaLines, [])
-assert.deepEqual(releaseFormulaRow?.details, ["253.68 / 10 × 27.5% × 1.5 = 10.4643"])
+assert.deepEqual(releaseFormulaRow?.details, ["253.68 / 10 × 18% × 1.5 = 6.84936"])
 assert.equal(releaseFormulaRow?.group, "extra")
 for (const hiddenLabel of ["异放倍率方案", "异常掌控除数", "局外异常掌控换算", "核心属性系数"]) {
     assert.equal(releaseWhiteBoxRows.some(row => row.label === hiddenLabel), false, `${hiddenLabel} should not occupy its own white-box row`)

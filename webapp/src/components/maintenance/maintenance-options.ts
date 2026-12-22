@@ -192,6 +192,7 @@ export const ANOMALY_TARGET_STATS: Array<[string, string, "flat"]> = [
   ["anomalyCritRate", "异常暴击率%", "flat"], ["anomalyCritDmg", "异常暴击伤害%", "flat"],
   ["anomalyCritRatePerInitialMasteryAbove100", "初始异常掌控超过 100 时每点转异常暴击率%", "flat"],
   ["releaseProficiencyYieldBonus", "异放精通收益提升%", "flat"],
+  ["releaseMultiplierBonus", "异放倍率提升%", "flat"],
   ["anomalyDurationBonusSeconds", "异常持续时间延长（秒）", "flat"],
   ["stunDmgMultiplierBonusFloorAlways", "紊乱特殊失衡易伤（未失衡加算/失衡保底）%", "flat"],
   ["enemyDefReduction", "敌方防御力降低%", "flat"], ["enemyDefIgnore", "无视防御率%", "flat"],
@@ -205,6 +206,7 @@ export const EVENT_STAT_KEYS = new Set([...EVENT_STATS, ...ANOMALY_TARGET_STATS]
 const RELEASE_ONLY_ANOMALY_TARGET_STATS = new Set([
   "anomalyCritRatePerInitialMasteryAbove100",
   "releaseProficiencyYieldBonus",
+  "releaseMultiplierBonus",
 ])
 const DISORDER_ONLY_ANOMALY_TARGET_STATS = new Set([
   "stunDmgMultiplierBonusFloorAlways",

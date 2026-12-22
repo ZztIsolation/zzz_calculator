@@ -17,14 +17,11 @@ function post(type: string, payload: Record<string, any> = {}) {
 }
 
 function normalizeWorkerInput(input: any = {}) {
-  const algorithm = input.settings?.algorithm === "exact-super-bound-parallel"
-    ? "exact-super-bound"
-    : input.settings?.algorithm
   return {
     ...input,
     settings: {
       ...(input.settings ?? {}),
-      algorithm: algorithm ?? "exact-super-bound",
+      algorithm: "exact-super-bound",
       disableParallel: true,
     },
   }

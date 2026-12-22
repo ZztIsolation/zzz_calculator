@@ -1,4 +1,5 @@
 import {
+  usesTeammateSkillScaling,
   ZHAO_ADDITIONAL_BUFF_ID,
   ZHAO_ADDITIONAL_EFFECT_ID,
   ZHAO_CORE_BUFF_ID,
@@ -158,6 +159,36 @@ export function selectedTeammateOwnerIds(buffs: any[], selectedIds: Iterable<str
   }
   // Follow the authored owner order even if selected child entries are interleaved.
   return new Set(buffs.map(teammateOwnerId).filter(ownerId => selectedOwners.has(ownerId)))
+}
+
+// Work on cloned state only. Import overrides are sparse, so normalizing
+// them as full runtimes would overwrite independent coverage and HP inputs.
+export function clearLegacyTeammateSkillLevels(buffs: any[], runtimeInputs: Record<string, any>, enka?: EnkaTeammateState) {
+  for (const buff of buffs) {
+    const key = `runtime:${buff.id}`
+    for (const rule of buff.effects ?? []) {
+      if (rule.valueSource?.kind !== "teammateSkillScaling") continue
+      for (const runtime of [runtimeInputs[buff.id], enka?.applied[key], enka?.overrides[key]]) {
+        delete runtime?.effects?.[rule.id]?.sourceValue
+        delete runtime?.[rule.id]?.sourceValue
+      }
+    }
+  }
+}
+
+// Only enabled, scaling skills consume slot cinema. Other picker edits must
+// leave the optimizer input and the workbench calculation signature unchanged.
+export function activeTeammateCinemaLevels(buffs: any[], selectedIds: Iterable<string>, picker: BuffPickerState | null) {
+  const active = new Set(selectedIds)
+  const scaling = buffs.filter(buff => active.has(buff.id) && usesTeammateSkillScaling(buff))
+  if (!scaling.length) return undefined
+  const slots = (picker ?? inferBuffPickerState(buffs, active)).teammateSlots
+  const levels: Record<string, number> = {}
+  for (const buff of scaling) {
+    const owner = teammateOwnerId(buff)
+    levels[owner] = slots.find(slot => slot?.teammateId === owner)?.cinemaLevel ?? 0
+  }
+  return levels
 }
 
 export function inferBuffPickerState(buffs: any[], selectedIds: Iterable<string>): BuffPickerState {

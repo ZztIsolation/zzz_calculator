@@ -1,4 +1,5 @@
 import { defineStore } from "pinia"
+import { cleanMinimumExtras, minimumStats } from "@/utils/optimizerMinimums"
 import { toRaw } from "vue"
 import { driveDiscContentFingerprint, driveDiscOptimizationInventoryFingerprint } from "@core/inventory-model.js"
 import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
@@ -11,27 +12,8 @@ const SETTINGS_VERSION = 4
 const SUPPORTED_SETTINGS_VERSIONS = new Set([2, 3, 4])
 const FALLBACK_AGENT_SETTINGS_ID = "__default__"
 const OPTIMIZER_WORKER_STALL_TIMEOUT_MS = 45_000
-const MINIMUM_STAT_KEYS = [
-  "atk",
-  "def",
-  "anomalyProficiency",
-  "critRate",
-  "critDmg",
-  "lacerationDmg",
-  "hp",
-  "penRatio",
-  "anomalyMastery",
-  "energyRegen",
-  "impact",
-] as const
-// v1: legacy auto-filled minimum defaults may be present (see LEGACY_MINIMUM_DEFAULTS).
-// v2: user-chosen minimums for the original six stats only.
-// v3: adds hp/penRatio/anomalyMastery/energyRegen/impact in real panel units. Older
-//     records may carry these keys in obsolete units (e.g. energyRegen 140 meaning
-//     1.40/s when core still treated it as a percent), so they are dropped on load.
-const MINIMUM_DEFAULTS_VERSION = 3
-const LEGACY_DEFAULTS_MINIMUM_VERSION = 2
-const MINIMUM_STAT_KEYS_ADDED_IN_V3 = new Set<string>(["hp", "penRatio", "anomalyMastery", "energyRegen", "impact"])
+const MINIMUM_STAT_KEYS = minimumStats.map(item => item.key)
+const MINIMUM_DEFAULTS_VERSION = 2
 const TWO_PIECE_DEFAULTS_VERSION = 1
 const FOUR_PIECE_BUFF_DEFAULTS_VERSION = 1
 const PREFERRED_FOUR_PIECE_BUFF_DEFAULTS_VERSION = 1
@@ -120,7 +102,7 @@ function readSettings() {
 // 只保留最近几组，避免占满本地存储；读取失败时当作没有保存，不影响优化设置。
 const RESULTS_KEY = "zzz-calculator.webapp.optimizer-results.v1"
 const RESULTS_VERSION = 2
-const CALCULATION_SEMANTICS_VERSION = 2
+const CALCULATION_SEMANTICS_VERSION = 4
 const MAX_SAVED_RESULT_SETS = 6
 
 function savedResultsKey(ownerId: string, agentId: string) {
@@ -192,10 +174,7 @@ function normalizeArray(value: any) {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : []
 }
 
-function normalizeBrowserOptimizerAlgorithm(value: any) {
-  const algorithm = String(value || "exact-super-bound")
-  return algorithm === "exact-super-bound-parallel" ? "exact-super-bound" : algorithm
-}
+const BROWSER_ALGORITHM = "exact-super-bound"
 
 function normalizeFourPieceBuffMode(value: any): "auto" | "manual" {
   return String(value ?? "manual").trim() === "auto" ? "auto" : "manual"
@@ -211,26 +190,32 @@ function cleanMinimums(value: any = {}) {
   )
 }
 
-function savedMinimumDefaultsVersion(value: any) {
-  const version = Number(value)
-  return Number.isFinite(version) ? version : 0
-}
-
-function normalizeMinimums(value: any = {}, savedVersion: number = MINIMUM_DEFAULTS_VERSION) {
+function normalizeMinimums(value: any = {}, removeLegacyDefaults = false) {
   const minimums = cleanMinimums(value)
-  if (savedVersion < LEGACY_DEFAULTS_MINIMUM_VERSION) {
+  if (removeLegacyDefaults) {
     for (const key of MINIMUM_STAT_KEYS) {
       if (LEGACY_MINIMUM_DEFAULTS[key] !== undefined && minimums[key] === LEGACY_MINIMUM_DEFAULTS[key]) {
         delete minimums[key]
       }
     }
   }
-  if (savedVersion < MINIMUM_DEFAULTS_VERSION) {
-    for (const key of MINIMUM_STAT_KEYS_ADDED_IN_V3) {
-      delete minimums[key]
+  return minimums
+}
+
+function savedMinimums(saved: any) {
+  const values = normalizeMinimums(saved.minimums, saved.minimumDefaultsVersion !== MINIMUM_DEFAULTS_VERSION)
+  // Retired pre-v2 energy inputs were percentages (e.g. 140), not panel values.
+  if (saved.minimumDefaultsVersion !== MINIMUM_DEFAULTS_VERSION && !saved.minimumPercentUnit) delete values.energyRegen
+  // The old integer input displayed 1 as 1%. Fractional ratios from older
+  // imports, e.g. 0.72, were never enterable in that integer field.
+  if (saved.minimumPercentUnit !== "percent") {
+    for (const { key, percentage } of minimumStats) {
+      if (!percentage) continue
+      const value = values[key]
+      if (value != null && value > 0 && value < 1) values[key] = Number((value * 100).toFixed(6))
     }
   }
-  return minimums
+  return values
 }
 
 function cleanMainStatLimits(value: any = {}) {
@@ -266,14 +251,14 @@ function optimizerSettingsFingerprint(settings: any = {}) {
   const mainStatLimits = cleanMainStatLimits(settings.explicitMainStatLimits ?? settings.mainStatLimits)
   return JSON.stringify(canonicalValue({
     constraintSemanticsVersion: 2,
-    algorithm: normalizeBrowserOptimizerAlgorithm(settings.algorithm),
+    algorithm: BROWSER_ALGORITHM,
     fourPieceSetIds: normalizedSetIds(settings.fourPieceSetIds, settings.fourPieceSetId),
     twoPieceSetIds: normalizedSetIds(settings.twoPieceSetIds, settings.twoPieceSetId),
     fourPieceBuffMode: normalizeFourPieceBuffMode(settings.fourPieceBuffMode),
     fourPieceBuffRuntimeInputs: plainObject(settings.fourPieceBuffRuntimeInputs),
     mainStatLimits: Object.fromEntries(Object.entries(mainStatLimits)
       .map(([slot, values]) => [slot, [...new Set(normalizeArray(values))].sort()])),
-    minimums: cleanMinimums(settings.minimums),
+    minimums: Object.fromEntries(Object.entries(cleanMinimums(settings.minimums)).filter(([, value]) => value != null)),
   }))
 }
 
@@ -295,7 +280,9 @@ function optimizerCalculationInputFingerprint(input: any = {}) {
 function settingsFromState(state: any) {
   return {
     objective: "damage",
-    algorithm: state.algorithm,
+    algorithm: BROWSER_ALGORITHM,
+    minimumPercentUnit: "percent",
+    fourPieceBuffDefaultsResolved: true,
     fourPieceSetIds: state.fourPieceSetIds,
     fourPieceSetId: state.fourPieceSetIds[0] ?? "",
     twoPieceSetIds: state.twoPieceSetIds,
@@ -323,7 +310,7 @@ function preferredDriveDiscDefaultSetIds(agent: any = null, catalog: any = null)
   return setIds.filter(setId => validIds.has(setId))
 }
 
-function preferredFourPieceBuffRuntimeInputs(agent: any = null, catalog: any = null) {
+export function preferredFourPieceBuffRuntimeInputs(agent: any = null, catalog: any = null) {
   const preferred = agent?.preferredDriveDiscs?.defaultFourPieceBuffRuntimeInputs
   if (!preferred || typeof preferred !== "object" || Array.isArray(preferred)) return {}
   const visibleSetIds = new Set(optimizerDriveDiscSets(catalog)
@@ -362,6 +349,17 @@ function mergeFourPieceBuffRuntimeInputs(defaults: any = {}, saved: any = {}) {
 
 function firstDriveDiscSetId(catalog: any = null) {
   return String(optimizerDriveDiscSets(catalog)[0]?.id ?? "").trim()
+}
+
+export function recommendedMainStats(agent: any) {
+  const preferredMainStatLimits = agent?.preferredDriveDiscs?.mainStatLimits
+    ?? agent?.preferredDriveDiscs?.mainStats
+    ?? agent?.preferredDriveDiscs
+    ?? {}
+  return Object.fromEntries(["4", "5", "6"].map(slot => {
+    const value = preferredMainStatLimits[slot]
+    return [slot, normalizeArray(Array.isArray(value) ? value : [value ?? ""])]
+  }))
 }
 
 function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent: any = null) {
@@ -404,22 +402,16 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
   const migrateFourPieceBuffDefaults = Number(saved.fourPieceBuffDefaultsVersion ?? 0) < FOUR_PIECE_BUFF_DEFAULTS_VERSION
   const migratePreferredFourPieceBuffDefaults = Number(saved.preferredFourPieceBuffDefaultsVersion ?? 0) < PREFERRED_FOUR_PIECE_BUFF_DEFAULTS_VERSION
   const defaultFourPieceBuffRuntimeInputs = preferredFourPieceBuffRuntimeInputs(agent, catalog)
-  const preferredMainStatLimits = agent?.preferredDriveDiscs?.mainStatLimits
-    ?? agent?.preferredDriveDiscs?.mainStats
-    ?? agent?.preferredDriveDiscs
-    ?? {}
+  const preferredMainStatLimits = recommendedMainStats(agent)
   // Store output is the UI's source of truth: new configurations materialize the
   // recommended main stats so they show as checked. Core still applies the same
   // recommendations when a slot is omitted for direct/Node callers; both layers
   // must keep "explicit empty array means unrestricted" semantics.
   // Existing empty slots mean unrestricted.
-  const mainStatLimits = Object.fromEntries([4, 5, 6].map(slot => {
-    const preferred = preferredMainStatLimits[String(slot)]
-    return [String(slot), saved.mainStatLimits?.[String(slot)]
-      ?? (Array.isArray(preferred) ? preferred : preferred ? [preferred] : [])]
-  }))
+  const mainStatLimits = Object.fromEntries(["4", "5", "6"].map(slot =>
+    [slot, saved.mainStatLimits?.[slot] ?? preferredMainStatLimits[slot]]))
   return {
-    algorithm: normalizeBrowserOptimizerAlgorithm(saved.algorithm),
+    algorithm: BROWSER_ALGORITHM,
     fourPieceSetIds,
     fourPieceSetSource: hasManualFourPieceSet ? "manual" : "preferred",
     twoPieceSetIds: followsTwoPieceDefaults ? preferredTwoPieceSetIds : savedTwoPieceSetIds,
@@ -433,10 +425,8 @@ function normalizeOptimizerSettings(value: any = {}, catalog: any = null, agent:
       ? mergeFourPieceBuffRuntimeInputs(defaultFourPieceBuffRuntimeInputs, saved.fourPieceBuffRuntimeInputs)
       : plainObject(saved.fourPieceBuffRuntimeInputs),
     mainStatLimits: cleanMainStatLimits(mainStatLimits),
-    minimums: normalizeMinimums(
-      saved.minimums,
-      savedMinimumDefaultsVersion(saved.minimumDefaultsVersion),
-    ),
+    minimums: savedMinimums(saved),
+    minimumExtras: cleanMinimumExtras(saved.minimumExtras),
   }
 }
 
@@ -444,7 +434,10 @@ function optimizerSettingsPayload(state: any = {}, previous: any = {}) {
   const fourPieceSetIds = [...new Set(normalizeArray(state.fourPieceSetIds))]
   return {
     ...plainObject(previous),
-    algorithm: normalizeBrowserOptimizerAlgorithm(state.algorithm),
+    // Dormant automatic-mode overrides are retained outside the active Worker input.
+    ...(previous.fourPieceBuffMode === "auto" && state.fourPieceBuffMode === "manual" && previous.fourPieceBuffRuntimeInputs
+      ? { legacyAutoRuntimeInputs: plainObject(previous.fourPieceBuffRuntimeInputs) } : {}),
+    algorithm: BROWSER_ALGORITHM,
     fourPieceSetId: fourPieceSetIds[0] ?? "",
     fourPieceSetIds,
     fourPieceSetSource: state.fourPieceSetSource === "manual" ? "manual" : "preferred",
@@ -457,7 +450,9 @@ function optimizerSettingsPayload(state: any = {}, previous: any = {}) {
     fourPieceBuffRuntimeInputs: plainObject(state.fourPieceBuffRuntimeInputs),
     mainStatLimits: cleanMainStatLimits(state.mainStatLimits),
     minimumDefaultsVersion: MINIMUM_DEFAULTS_VERSION,
+    minimumPercentUnit: "percent",
     minimums: normalizeMinimums(state.minimums),
+    minimumExtras: cleanMinimumExtras(state.minimumExtras),
   }
 }
 
@@ -631,7 +626,7 @@ export const useOptimizerStore = defineStore("optimizer", {
   state: () => ({
     status: "idle" as OptimizerStatus,
     activeAgentId: "",
-    algorithm: "exact-super-bound",
+    algorithm: BROWSER_ALGORITHM,
     fourPieceSetIds: [] as string[],
     fourPieceSetSource: "preferred" as "preferred" | "manual",
     twoPieceSetIds: [] as string[],
@@ -643,6 +638,7 @@ export const useOptimizerStore = defineStore("optimizer", {
     fourPieceBuffRuntimeInputs: {} as Record<string, any>,
     mainStatLimits: defaultMainStatLimits(),
     minimums: defaultMinimums(),
+    minimumExtras: [] as string[],
     metrics: null as any,
     progressMetrics: null as any,
     progress: null as any,
@@ -688,7 +684,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.loadAgentSettings(agent, catalog)
     },
     applySettings(settings: any = {}) {
-      this.algorithm = settings.algorithm
+      this.algorithm = BROWSER_ALGORITHM
       this.fourPieceSetIds = settings.fourPieceSetIds
       this.fourPieceSetSource = settings.fourPieceSetSource
       this.twoPieceSetIds = settings.twoPieceSetIds
@@ -700,6 +696,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.fourPieceBuffRuntimeInputs = settings.fourPieceBuffRuntimeInputs
       this.mainStatLimits = settings.mainStatLimits
       this.minimums = settings.minimums
+      this.minimumExtras = settings.minimumExtras
     },
     loadAgentSettings(agent: any = null, catalog: any = null) {
       const saved = readSettings()
@@ -720,7 +717,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.fourPieceSetSource = "preferred"
       this.persistSettings()
     },
-    persistSettings() {
+    persistSettings(overrides?: Record<string, unknown>) {
       const saved = readSettings()
       const envelope = settingsEnvelope(saved)
       const currentAgentId = this.activeAgentId || agentSettingsId(null, saved)
@@ -728,7 +725,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         ?? storedOptimizerSettingsForAgent(saved, currentAgentId)
       const byAgent = {
         ...(envelope?.byAgent ?? {}),
-        [currentAgentId]: optimizerSettingsPayload(this, previousAgentSettings),
+        [currentAgentId]: optimizerSettingsPayload(overrides ? { ...this.$state, ...overrides } : this, previousAgentSettings),
       }
       writeSettings({
         ...plainObject(envelope),
@@ -736,10 +733,6 @@ export const useOptimizerStore = defineStore("optimizer", {
         currentAgentId,
         byAgent,
       })
-    },
-    setAlgorithm(value: string) {
-      this.algorithm = normalizeBrowserOptimizerAlgorithm(value)
-      this.persistSettings()
     },
     setFourPieceSet(id: string) {
       this.setFourPieceSets(id ? [id] : [])
@@ -755,12 +748,17 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.persistSettings()
     },
     applyAdvancedSettings(settings: any = {}) {
-      this.algorithm = normalizeBrowserOptimizerAlgorithm(settings.algorithm || this.algorithm)
-      this.fourPieceBuffMode = normalizeFourPieceBuffMode(settings.fourPieceBuffMode)
-      this.fourPieceBuffRuntimeInputs = plainObject(settings.fourPieceBuffRuntimeInputs)
-      this.mainStatLimits = cleanMainStatLimits(settings.mainStatLimits)
-      this.minimums = normalizeMinimums(settings.minimums)
-      this.persistSettings()
+      const next = {
+        algorithm: BROWSER_ALGORITHM,
+        fourPieceBuffMode: normalizeFourPieceBuffMode(settings.fourPieceBuffMode),
+        fourPieceBuffRuntimeInputs: plainObject(settings.fourPieceBuffRuntimeInputs),
+        mainStatLimits: cleanMainStatLimits(settings.mainStatLimits),
+        minimums: normalizeMinimums(settings.minimums),
+        minimumExtras: cleanMinimumExtras(settings.minimumExtras ?? this.minimumExtras),
+      }
+      // Commit only after localStorage accepted the entire draft.
+      this.persistSettings(next)
+      Object.assign(this, next)
     },
     setMainStatLimits(limits: any = {}) {
       this.mainStatLimits = cleanMainStatLimits(limits)
@@ -796,7 +794,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.persistSettings()
     },
     setMinimum(stat: string, value: number | null) {
-      if (!MINIMUM_STAT_KEYS.includes(stat as typeof MINIMUM_STAT_KEYS[number])) {
+      if (!MINIMUM_STAT_KEYS.includes(stat)) {
         return
       }
       this.minimums = {
@@ -891,6 +889,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       // Calculation semantics changes (e.g. out-of-combat rounding / Sheer Force split)
       // invalidate cached schemes even when catalog and inventory are unchanged.
       if (entry.calculationSemanticsVersion !== CALCULATION_SEMANTICS_VERSION) return false
+      if (entry.completedSettings?.algorithm && entry.completedSettings.algorithm !== BROWSER_ALGORITHM) return false
       // Catalog changes can alter scoring without touching the inventory; a
       // result saved under another catalog must not be shown as usable.
       if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return false

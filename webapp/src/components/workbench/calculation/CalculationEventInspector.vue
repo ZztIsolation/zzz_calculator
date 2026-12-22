@@ -764,6 +764,7 @@ function handleVelinaSourceChange(value: string) {
         <dl class="disorder-explanation-metrics release-explanation-metrics">
           <div><dt>{{ selectedReleaseBreakdown.conversionSourceLabel }}</dt><dd>{{ formatReleaseValue(selectedReleaseBreakdown.conversionSourceValue) }}{{ selectedReleaseBreakdown.conversionSourceUnit === "percent" ? "%" : "" }}</dd></div>
           <div v-if="selectedReleaseBreakdown.hasProficiencyYieldModifier"><dt>异放精通收益修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.proficiencyYieldFactor) }}</dd></div>
+          <div v-if="selectedReleaseBreakdown.hasReleaseMultiplierModifier"><dt>异放倍率提升修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.releaseMultiplierFactor) }}</dd></div>
           <div v-if="selectedReleaseBreakdown.hasStunnedRatio"><dt>异放失衡倍率修正</dt><dd>× {{ formatReleaseValue(selectedReleaseBreakdown.stunnedRatio) }}</dd></div>
           <div><dt>异放最终倍率</dt><dd>{{ formatDisorderMultiplier(selectedReleaseBreakdown.currentMultiplier) }}</dd></div>
         </dl>

@@ -57,7 +57,7 @@ readonly VALIDATION_RUN_TMPFS_INODES="1024"
 readonly MAX_VALIDATION_RESPONSE_BYTES="$((4 * 1024 * 1024))"
 readonly MAX_VALIDATION_SEED_BYTES="$((64 * 1024 * 1024))"
 readonly MAX_VALIDATION_SEED_ENTRIES="8192"
-readonly MAX_VALIDATION_SEED_FILE_BYTES="$((4 * 1024 * 1024))"
+readonly MAX_VALIDATION_SEED_FILE_BYTES="$((1024 * 1024))"
 readonly -a VALIDATION_CATALOG_FILES=(
     agents.json
     agent_skills.json
@@ -2940,7 +2940,7 @@ run_validation_probe() {
     (( seed_entries <= MAX_VALIDATION_SEED_ENTRIES )) \
         || die "${label} validation seed exceeds 8192 entries"
     (( largest_seed_file <= MAX_VALIDATION_SEED_FILE_BYTES )) \
-        || die "${label} validation seed contains a file larger than 4 MiB"
+        || die "${label} validation seed contains a file larger than 1 MiB"
     run_validation_transient_unit "$label" "$release_dir" release
     if [[ -z "$VALIDATION_SEQUENCE" ]]; then
         VALIDATION_SEQUENCE="$label"
@@ -3012,7 +3012,7 @@ copy_release_for_validation() {
         [[ "$catalog_size" =~ ^[1-9][0-9]*$ ]] \
             || die "${label} validation catalog ${catalog_name} is empty or invalid"
         (( catalog_size <= MAX_VALIDATION_SEED_FILE_BYTES )) \
-            || die "${label} validation catalog ${catalog_name} exceeds 4 MiB"
+            || die "${label} validation catalog ${catalog_name} exceeds 1 MiB"
         sanitized_data_size="$((sanitized_data_size + catalog_size))"
         install -o root -g root -m 0644 -- "$catalog_path" "$destination/data/$catalog_name"
     done

@@ -6,7 +6,7 @@ import {
 } from "@core/anomalyRelease.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
 
-export const ARIA_RELEASE_CORE_DESCRIPTION = "爱芮的第三段[普通攻击：绝对音准]重击命中处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态的目标时，触发一次[异放]：额外结算一次属性异常伤害，相对于原属性异常伤害的比例为每10点初始异常掌控27.5%/14.3%/35.7%/2.5%/3.6%，当目标处于失衡状态下时，该伤害比例额外提升50%。"
+export const ARIA_RELEASE_CORE_DESCRIPTION = "爱芮的第三段[普通攻击：绝对音准]重击命中处于以太异常状态、电属性异常状态、火属性异常状态、物理属性异常状态、冰属性异常状态、风属性异常状态的目标时，触发一次[异放]：按照固定倍率额外结算一次对应属性的属性异常伤害，F级倍率为每10点初始异常掌控18%，当目标处于失衡状态时，该伤害倍率额外提升50%。"
 
 export const VELINA_FIXED_ANOMALY_EFFECT = "wind_corrosion" as const
 
@@ -76,7 +76,7 @@ export function describeReleaseUi(agent: any, releaseProfileCount: number): Rele
       if (isFioniLocked) {
         return "使用菲欧妮当前面板结算所选属性异放，技能倍率随工作台对应技能等级更新。"
       }
-      return `${sourceLabel}提供原异常单次倍率与伤害快照，${triggerLabel}提供角色专属异放倍率。`
+      return `${sourceLabel}提供异常结算面板与伤害快照，${triggerLabel}提供角色专属异放倍率。`
     },
   }
 }

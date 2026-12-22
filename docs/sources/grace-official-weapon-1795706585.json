@@ -1,0 +1,289 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "page": {
+      "id": "214",
+      "name": "嵌合编译器",
+      "desc": "嵌合编译器,嵌合编译器图鉴,嵌合编译器数值,嵌合编译器养成,嵌合编译器素材,格莉丝培养,派派培养,嵌合编译器图片,嵌合编译器介绍,绝区零嵌合编译器,绝区零五星音擎,绝区零音擎,S级音擎,绝区零异常音擎,绝区零音擎图鉴,格莉丝,派派,异常,绳网情报站,绝区零图鉴,绝区零百科",
+      "icon_url": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/11536806/f870509a9a2979efe912c9d7785092b0_3413350005563459690.png",
+      "header_img_url": "",
+      "modules": [
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "material_base_info",
+              "layout": "",
+              "data": "{\"name\":\"嵌合编译器\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/11536806/f870509a9a2979efe912c9d7785092b0_4453729163182777022.png\",\"grade\":\"S\",\"grade_style\":\"color\",\"img_source\":\"custom\",\"desc\":\"\"}\n",
+              "style": ""
+            }
+          ],
+          "id": "27",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "map_desc",
+              "layout": "",
+              "data": "{\"list\":[{\"tab_name\":\"音擎展示\",\"image\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/11536806/3cb68464dac27ab159e2cdf53833b9a1_2727078778121332749.gif\"},{\"tab_name\":\"装备动画\",\"image\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/08/14/15559334/ac7302ef14d0194ba121185da69a61f5_2437120348677271193.gif\"},{\"tab_name\":\"专属特效\",\"image\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/07/17/76099754/1db4b4665b1fb2e6d94ede275592db9c_7551160390157540213.gif\"}],\"tachieImage\":\"\"}\n",
+              "style": ""
+            }
+          ],
+          "id": "28",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "role_ascension",
+              "layout": "",
+              "data": "{\"list\":[{\"tab_name\":\"10突破\",\"materials\":[{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/cc480b364cd4a14edb32a461c3288c2a_8497772925536375151.png\",\"nickname\":\"异常组件\",\"updated\":false,\"amount\":4,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/64/detail?mhy_presentation_style=fullscreen\",\"ep_id\":64,\"grade\":\"C\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"nickname\":\"音擎蓄电池\",\"updated\":false,\"amount\":40,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\",\"ep_id\":125,\"grade\":\"C\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"nickname\":\"丁尼\",\"updated\":false,\"amount\":12000,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\",\"ep_id\":16,\"grade\":\"B\"}],\"attr\":[{\"value\":\"<p>基础攻击力+118</p>\",\"key\":\"突破前基础\"},{\"value\":\"<p>基础攻击力+159</p>\",\"key\":\"突破后基础\"},{\"value\":\"<p>穿透率+9.6%</p>\",\"key\":\"突破前高级\"},{\"value\":\"<p>穿透率+12.5%</p>\",\"key\":\"突破后高级\"}],\"link\":\"\"},{\"tab_name\":\"20突破\",\"materials\":[{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/c42230c34d597029c72bd0b16869e960_1770628879723537895.png\",\"nickname\":\"增强型异常组件\",\"updated\":false,\"amount\":12,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/63/detail?mhy_presentation_style=fullscreen\",\"ep_id\":63,\"grade\":\"B\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"nickname\":\"音擎蓄电池\",\"updated\":false,\"amount\":160,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\",\"ep_id\":125,\"grade\":\"C\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"nickname\":\"丁尼\",\"updated\":false,\"amount\":28000,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\",\"ep_id\":16,\"grade\":\"B\"}],\"attr\":[{\"value\":\"<p>基础攻击力+231</p>\",\"key\":\"突破前基础\"},{\"value\":\"<p>基础攻击力+272</p>\",\"key\":\"突破后基础\"},{\"value\":\"<p>穿透率+12.5%</p>\",\"key\":\"突破前高级\"},{\"value\":\"<p>穿透率+15.4%</p>\",\"key\":\"突破后高级\"}],\"link\":\"\"},{\"tab_name\":\"30突破\",\"materials\":[{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/c42230c34d597029c72bd0b16869e960_1770628879723537895.png\",\"nickname\":\"增强型异常组件\",\"updated\":false,\"amount\":20,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/63/detail?mhy_presentation_style=fullscreen\",\"ep_id\":63,\"grade\":\"B\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"nickname\":\"音擎蓄电池\",\"updated\":false,\"amount\":400,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\",\"ep_id\":125,\"grade\":\"C\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"nickname\":\"丁尼\",\"updated\":false,\"amount\":60000,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\",\"ep_id\":16,\"grade\":\"B\"}],\"attr\":[{\"value\":\"<p>基础攻击力+344</p>\",\"key\":\"突破前基础\"},{\"value\":\"<p>基础攻击力+385</p>\",\"key\":\"突破后基础\"},{\"value\":\"<p>穿透率+15.4%</p>\",\"key\":\"突破前高级\"},{\"value\":\"<p>穿透率+18.2%</p>\",\"key\":\"突破后高级\"}],\"link\":\"\"},{\"tab_name\":\"40突破\",\"materials\":[{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/6f6998fe1fdea9aafcb7c9fcb5fb1553_4057286819245127912.png\",\"nickname\":\"特化型异常组件\",\"updated\":false,\"amount\":10,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/62/detail?mhy_presentation_style=fullscreen\",\"ep_id\":62,\"grade\":\"A\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"nickname\":\"音擎蓄电池\",\"updated\":false,\"amount\":900,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\",\"ep_id\":125,\"grade\":\"C\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"nickname\":\"丁尼\",\"updated\":false,\"amount\":100000,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\",\"ep_id\":16,\"grade\":\"B\"}],\"attr\":[{\"value\":\"<p>基础攻击力+457</p>\",\"key\":\"突破前基础\"},{\"value\":\"<p>基础攻击力+498</p>\",\"key\":\"突破后基础\"},{\"value\":\"<p>穿透率+18.2%</p>\",\"key\":\"突破前高级\"},{\"value\":\"<p>穿透率+21.1%</p>\",\"key\":\"突破后高级\"}],\"link\":\"\"},{\"tab_name\":\"50突破\",\"materials\":[{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/29/141353238/6f6998fe1fdea9aafcb7c9fcb5fb1553_4057286819245127912.png\",\"nickname\":\"特化型异常组件\",\"updated\":false,\"amount\":20,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/62/detail?mhy_presentation_style=fullscreen\",\"ep_id\":62,\"grade\":\"A\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/22/284550490/0ce0ad220ef00d6e6a54ce7505b7b625_8229090426636670212.png\",\"nickname\":\"音擎蓄电池\",\"updated\":false,\"amount\":1500,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/125/detail?mhy_presentation_style=fullscreen\",\"ep_id\":125,\"grade\":\"C\"},{\"status\":\"Online\",\"img\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/16/76099754/bbba35cc2ec78e4aaebbd3f304c98805_1704795827495775305.png\",\"nickname\":\"丁尼\",\"updated\":false,\"amount\":200000,\"card_style\":\"\",\"link\":\"/zzz/wiki/content/16/detail?mhy_presentation_style=fullscreen\",\"ep_id\":16,\"grade\":\"B\"}],\"attr\":[{\"value\":\"<p>基础攻击力+570</p>\",\"key\":\"突破前基础\"},{\"value\":\"<p>基础攻击力+611</p>\",\"key\":\"突破后基础\"},{\"value\":\"<p>穿透率+21.1%</p>\",\"key\":\"突破前高级\"},{\"value\":\"<p>穿透率+24%</p>\",\"key\":\"突破后高级\"}],\"link\":\"\"}]}\n",
+              "style": ""
+            }
+          ],
+          "id": "30",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "double_col_table",
+              "layout": "",
+              "data": "{\"tables\":[{\"header\":[\"推荐代理人\",\"推荐理由\"],\"row\":[[\"<p style=\\\"text-align: center\\\"><span class=\\\"custom-entry-wrapper\\\" data-entry-id=\\\"150\\\" data-entry-ratio=\\\"big\\\" data-entry-img=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/21/160824341/e16ac4c5e1f06ba44b1fd48539916be3_3243900714756554770.png?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\" data-entry-name=\\\"格莉丝·霍华德\\\" data-entry-link=\\\"/zzz/wiki/content/150/detail?mhy_presentation_style=fullscreen\\\" data-entry-grade=\\\"S\\\" data-entry-channel-style=\\\"avatar\\\" data-entry-desc=\\\"\\\"><a href=\\\"/zzz/wiki/content/150/detail?mhy_presentation_style=fullscreen\\\" target=\\\"_blank\\\" class=\\\"wiki-editor-client__entry\\\"><span class=\\\"wiki-editor-client__entry-subscript\\\"><span class=\\\"wiki-editor-client__entry-subscript__image\\\"><img src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/21/160824341/e16ac4c5e1f06ba44b1fd48539916be3_3243900714756554770.png?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\"><span class=\\\"wiki-editor-client__entry-subscript__rank-S\\\"></span></span><span class=\\\"wiki-editor-client__entry-subscript__name\\\">格莉丝·霍华德</span></span></a></span><span class=\\\"custom-entry-wrapper\\\" data-entry-id=\\\"485\\\" data-entry-ratio=\\\"big\\\" data-entry-img=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/07/01/76099754/90668b1414a002827f47c02feccbdf3e_8975374000446600175.png?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\" data-entry-name=\\\"派派·韦尔\\\" data-entry-link=\\\"/zzz/wiki/content/485/detail?mhy_presentation_style=fullscreen\\\" data-entry-grade=\\\"A\\\" data-entry-channel-style=\\\"avatar\\\" data-entry-desc=\\\"\\\"><a href=\\\"/zzz/wiki/content/485/detail?mhy_presentation_style=fullscreen\\\" target=\\\"_blank\\\" class=\\\"wiki-editor-client__entry\\\"><span class=\\\"wiki-editor-client__entry-subscript\\\"><span class=\\\"wiki-editor-client__entry-subscript__image\\\"><img src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/07/01/76099754/90668b1414a002827f47c02feccbdf3e_8975374000446600175.png?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\"><span class=\\\"wiki-editor-client__entry-subscript__rank-A\\\"></span></span><span class=\\\"wiki-editor-client__entry-subscript__name\\\">派派·韦尔</span></span></a></span><span class=\\\"custom-entry-wrapper\\\" data-entry-id=\\\"996\\\" data-entry-ratio=\\\"big\\\" data-entry-img=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/82500917/8facd72e9178da44d0708bfc4e1d5ade_1655620996938124425.jpg?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\" data-entry-name=\\\"星见 雅\\\" data-entry-link=\\\"/zzz/wiki/content/996/detail?mhy_presentation_style=fullscreen\\\" data-entry-grade=\\\"S\\\" data-entry-channel-style=\\\"avatar\\\" data-entry-status=\\\"Online\\\"><a href=\\\"/zzz/wiki/content/996/detail?mhy_presentation_style=fullscreen\\\" target=\\\"_blank\\\" class=\\\"wiki-editor-client__entry\\\"><span class=\\\"wiki-editor-client__entry-subscript\\\"><span class=\\\"wiki-editor-client__entry-subscript__image\\\"><img src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/12/09/82500917/8facd72e9178da44d0708bfc4e1d5ade_1655620996938124425.jpg?x-oss-process=image/resize,m_fill,w_180,h_180,limit_0\\\"><span class=\\\"wiki-editor-client__entry-subscript__rank-S\\\"></span></span><span class=\\\"wiki-editor-client__entry-subscript__name\\\">星见 雅</span></span></a></span></p>\",\"<p>S级异常型音擎，提升穿透率和攻击力，装备者可通过多次发动特殊技获得异常精通叠层提升效果，提高敌人受到的属性异常伤害。</p>\"]],\"tab_name\":\"默认标题\"}]}\n",
+              "style": ""
+            }
+          ],
+          "id": "31",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "multi_table",
+              "layout": "",
+              "data": "{\"tables\":[{\"row\":[[\"<p style=\\\"text-align: center\\\">初始面板：基础攻击力+46  穿透率+9.6%</p><p style=\\\"text-align: center\\\">满级面板：基础攻击力+684  穿透率+24%</p>\"],[\"<p>对于<span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/11536806/12f73d69bdacfb54d694d151cc640e9f_6821190350601835351.png\\\" data-image-border=\\\"false\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"20\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 20px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/11536806/12f73d69bdacfb54d694d151cc640e9f_6821190350601835351.png\\\" style=\\\"width: 20px;\\\"></span></span></span><span style=\\\"color: rgb(250, 140, 22)\\\">[异常]</span>角色，能够触发以下效果</p><p>数据洪流</p><p>攻击力提升<span style=\\\"color: rgb(82, 196, 26)\\\">12%/15%/18%/21%/24%</span>；发动<span style=\\\"color: rgb(255, 255, 255)\\\">[特殊技]</span>或<span style=\\\"color: rgb(255, 255, 255)\\\">[强化特殊技]</span>时，装备者的异常精通提升<span style=\\\"color: rgb(82, 196, 26)\\\">25/31/37/43/50</span>点，最多叠加3层，持续8秒，每层效果单独结算持续时间。</p>\"],[\"<p style=\\\"text-align: center\\\">获取途径：常驻调频<strong><span style=\\\"color: rgb(233, 233, 233)\\\">「热门卡司」</span></strong>抽取获得</p><p style=\\\"text-align: center\\\">信号余波兑换</p>\"]],\"tab_name\":\"默认标题\",\"header\":[\"音擎效果\"]}]}\n",
+              "style": ""
+            }
+          ],
+          "id": "50",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        },
+        {
+          "name": "",
+          "is_poped": false,
+          "components": [
+            {
+              "component_id": "rich_row_base_info",
+              "layout": "",
+              "data": "{\"rich_text\":\"<p><span style=\\\"color: rgb(233, 233, 233)\\\">嵌合了超算核心的最新款音擎，能够以顶尖的运行速度编译机械的运行代码，或快速收集战场数据，为小队提供作战支援。当然，对于格莉丝来说，这款音擎只是她和「硅基孩子们」之间沟通感情用的小玩具。</span></p><p><span style=\\\"color: rgb(140, 140, 140)\\\">「仔细一看…你自己就长得眉清目秀的很有特点嘛~！哎呀，虽然说明书上提示过密封后不能拆开…唔嗯嗯嗯——！不试试看怎么知道呢？！」——格莉丝，盯着手里的音擎突然陷入了狂热</span></p>\"}\n",
+              "style": ""
+            }
+          ],
+          "id": "103",
+          "is_customize_name": true,
+          "is_abstract": false,
+          "is_show_switch": false,
+          "switch": false,
+          "desc": "",
+          "repeated": false,
+          "is_submodule": false,
+          "origin_module_id": "0",
+          "without_border": false,
+          "can_delete": false,
+          "is_hidden": false,
+          "rich_text_editing": false
+        }
+      ],
+      "filter_values": {},
+      "menu_id": "0",
+      "menu_name": "",
+      "version": "1795706585",
+      "langs": [],
+      "template_layout": {
+        "tab": [
+          {
+            "tab_id": "9",
+            "tab_name": "页签1",
+            "module_group": [
+              {
+                "module_group_id": "130",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "27",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "基础展示",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "131",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "28",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "50",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "基本信息",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "132",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "30",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "突破材料",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "161",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "103",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "背景介绍",
+                "repeated": false,
+                "parent_group_id": "0"
+              },
+              {
+                "module_group_id": "133",
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "31",
+                    "pos": "banner"
+                  }
+                ],
+                "name": "推荐装备代理人",
+                "repeated": false,
+                "parent_group_id": "0"
+              }
+            ]
+          }
+        ]
+      },
+      "edit_lock_status": "Unlock",
+      "correct_lock_status": "Unlock",
+      "menus": [
+        {
+          "id": "45",
+          "name": "音擎",
+          "has_page": false,
+          "style": "",
+          "sub_menus": [],
+          "icon": "",
+          "mi18n_key": "音擎",
+          "is_hidden": false,
+          "parent_id": "2",
+          "template_id": "",
+          "bg_img": "",
+          "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"smallAvatar\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/nap-obc-indep/2024/06/01/76099754/3593482e8866f0529e8a247772e02cf4_691015907261342842.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"稀有度\\\",\\\"children\\\":[{\\\"label\\\":\\\"S\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"A\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"B\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"特性\\\",\\\"children\\\":[{\\\"label\\\":\\\"异常\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"强攻\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"防护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"击破\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"支援\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"命破\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"锋御\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/zzz/wiki/channel/map/2/45?mhy_presentation_style=fullscreen\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道底图\",\"attribute_key\":\"channel_bg\",\"value\":\"\"}]",
+          "updated_at": "-62135596800"
+        }
+      ],
+      "template_id": "664c8fcc8577da9694e7e332",
+      "ext": {
+        "fe_ext": "{\"c_45\":{\"filter\":{\"text\":\"[\\\"稀有度/S\\\",\\\"特性/异常\\\"]\"}}}",
+        "post_ext": {
+          "post_id": "",
+          "post_user_name": "",
+          "post_time": "0",
+          "post_avatar_url": "",
+          "url": ""
+        },
+        "server_ext": "",
+        "personalized_color": "",
+        "scrolling_text": "",
+        "corner_mark": "None"
+      },
+      "alias_name": "嵌合编译器",
+      "lang": "",
+      "beta": false,
+      "page_type": "Default",
+      "menu_style": "",
+      "status": "Online"
+    }
+  }
+}

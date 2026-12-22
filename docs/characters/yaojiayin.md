@@ -15,7 +15,7 @@
 
 - **60 级基础面板（不含核心节点）**：按 Nanoka `3.4`（`1311`）向下取整公式（`base + floor(growth × 59 / 10000) + ascension6`）计算——生命 `8609`、攻击 `640`、防御 `600`、冲击 `83`、异常精通 `92`、异常掌控 `93`、暴击率 `5%`、暴击伤害 `50%`、穿透率 `0%`、基础能量自动回复 `1.2` 点/秒（数据存 `120`）。阵营采用 `天琴座`，攻击类型 `blunt`（打击）。
 - **核心节点 A–F 增量**：
-  - A/C/E 各 **`+0.12` 点/秒基础能量自动回复**（Nanoka 属性 `30501`，数据写法 `{ "stat": "energyRegen", "value": 12, "mode": "flat", "target": "base" }`），核心 F 累计 `+0.36` 点/秒，基础能量自动回复升至 **`1.56` 点/秒**；局外回能%（音擎、驱动盘 6 号位回能 `60%`、2 件套 `20%`）乘在 `1.56` 上（例如仅带 6 号位回能 `60%` 为 `1.56 × 1.6 = 2.496` 点/秒）。
+  - A/C/E 各 **`+0.12` 点/秒基础能量自动回复**（Nanoka 属性 `30501`，数据写法 `{ "stat": "energyRegenBase", "value": 0.12, "mode": "flat", "target": "base" }`），核心 F 累计 `+0.36` 点/秒，基础能量自动回复升至 **`1.56` 点/秒**；局外回能%（音擎、驱动盘 6 号位回能 `60%`、2 件套 `20%`）乘在 `1.56` 上（例如仅带 6 号位回能 `60%` 为 `1.56 × 1.6 = 2.496` 点/秒）。
   - B/D/F 各 `+25` 基础攻击力（累计 `+75`，核心 F 基础攻击力 `715`；装专武玲珑妆匣 `713` 时基础总攻击力 `1428`，叠加专武副词条 `atkPct +30%` 后空盘局外攻击力为 `floor(1428 × 1.30) = 1856`）。
 - **核心被动 1–7 级成长（《如歌的行板》）**：Nanoka 客户端与官方百科一致——追加释放 `[震音]`（或发动 `[普通攻击：终曲]`）时，按耀嘉音初始攻击力的 **`22% / 24% / 26% / 28% / 30% / 32% / 35%`**（字段 `andanteAtkRatioPct`）提升自身与入场角色攻击力，上限 **`1200`** 点，持续 `20` 秒（重复触发延长至最多 `30` 秒）。
   - 核心 F 吃满上限门槛：`3428 × 0.35 = 1199.8`，**`3429`** 起达到 `1200` 点上限。
@@ -70,7 +70,7 @@
 | `[咏叹华彩]` 下释放和追加的 `[震音]`/`[音簇]` 倍率提升至 `200%`、暴击率 `+80%`；触发 `[精准支援]` 追加蓄力完成 `随想曲` 三段且暴击率 `+80%`（10 秒 CD） | 影画六：我们即是世界 | 影画 ≥ 6 | `specific`：`basic_interlude`、`basic_chorus`、`basic_finale`、`special_chord_tremolo`、`special_chord_tone_cluster`；及 `basic_capriccio.hit_3_max` | 5 招 `skillMultiplierScaleBonus = 100` + `critRate = 80`；`hit_3_max` 仅 `critRate = 80` | 固定，支持覆盖率 | 随影画启用（无 `defaultChecked`） | 已支持（其余 7 招及 `hit_1 / hit_3_min` 排除）；`风铃与旧约` 归属见待核实；10 秒自动追击 CD 未建模 |
 | 队友入场回能 `5–7` 点（5 秒 CD）；消耗 `≥25` 能量全队增伤 `10%..16%`（最多 `2` 层，20 秒） | 专武「玲珑妆匣」（`zzz_wiki_1107`） | 支援装备者 | 沿用 `teamBuff` | `stacked` `dmgBonus`（R1 `10% × 2 = 20%`，R5 `16% × 2 = 32%`） | 精 1–5 五档 | 默认启用 | 全队增伤已支持（目标 `default` 与原文一致）；回能 `5–7` 点未建模 |
 
-- **既有队友条目共存与防双吃**：保留 `data/combat_buffs.json` 中 `yaojiayin` 队友分组及 4 个稳定 Buff ID（`yaojiayin.core_andante_atk`、`yaojiayin.special_aria_buff`、`yaojiayin.cinema_1.enemy_res_reduction`、`yaojiayin.cinema_2.core_andante_atk_bonus`）。全部队友效果含 `requirement: { excludedAgentIds: ["yaojiayin"] }`，队友头像等于主控头像 `/assets/agents/yaojiayin-080b5fac.webp`；`yaojiayin.special_aria_buff` 中 `source.label.zhCN` 的错别字「耀佳音」已修正为「耀嘉音」。耀嘉音作主控时叠加自身全部 4 条队友 Buff ID 面板与总伤不变，朱鸢等其他主控照常吃到 `+1200` 核心攻击力、`+400` 2 影差值、`+20%` 增伤、`+25%` 暴伤与 `-18%` 抗性。
+- **既有队友条目共存与防双吃**：保留 `data/combat_buffs.json` 中 `yaojiayin` 队友分组及 4 个稳定 Buff ID（`yaojiayin.core_andante_atk`、`yaojiayin.special_aria_buff`、`yaojiayin.cinema_1.enemy_res_reduction`、`yaojiayin.cinema_2.core_andante_atk_bonus`）。全部队友效果含 `requirement: { excludedAgentIds: ["yaojiayin"] }`，队友头像等于主控头像 `/assets/agents/yaojiayin-080b5fac.webp`；`yaojiayin.special_aria_buff` 按队友影画自动取 12 / 14 / 16 级数值。耀嘉音作主控时叠加自身全部 4 条队友 Buff ID 面板与总伤不变，朱鸢等其他主控照常吃到 `+1200` 核心攻击力、`+400` 2 影差值、`+20%` 增伤、`+25%` 暴伤与 `-18%` 抗性。
 
 ## 验收边界
 
@@ -86,14 +86,14 @@
   - 混沌爵士 4 件 `+20%` 仅作用于 `special_chord_tremolo`（`exSpecial`），不作用于 `special_chord_tone_cluster`。
   - 1 影 `-18%` 全抗计入 `enemyResReduction`（`allResIgnore === 0`），将 `20%` 以太抗性压至 `2%`（乘区 `0.98`）。
   - 防双吃：耀嘉音主控叠加自身 4 条队友 Buff ID 结果不变；朱鸢照常吃到 `+1600`（核心 `1200` + 2 影 `400`）攻击力、`+20%` 增伤、`+25%` 暴伤与 `-18%` 抗性。
-- **评分路径与优化器**：0/2/6 影下 `whiteBox`、`prepared`、`calculateFromPreparedPanel`、`scoreFromPreparedPanel`（compiled/legacy）、`scoreFromSummary`、`legacy`、`compiled`、`indexed` 完全一致；`dense` 因 `atkFlat` 不在 `DENSE_SUPPORTED_OUT_OF_COMBAT_FORMULA_STATS` 白名单内返回 `null`，优化器回退至 `compiled`。小规模 64 套盘库穷举 Top 10 与同步、浏览器运行时、Node Worker 并行结果一致；`minimums.atk: 3429` 精确筛选出 8 套且均吃满 `+1200`；2 影下 `minimums.atk: 2963` 精确筛选出 32 套且均吃满 `+1600`。
+- **评分路径与优化器**：0/2/6 影下 `whiteBox`、`prepared`、`calculateFromPreparedPanel`、`scoreFromPreparedPanel`（compiled/legacy）、`scoreFromSummary`、`legacy`、`compiled`、`indexed` 完全一致；`dense` 因核心被动公式写法不在可编译的单调公式之列返回 `null`，优化器回退至 `compiled`。小规模 64 套盘库穷举 Top 10 与同步、浏览器运行时、Node Worker 并行结果一致；`minimums.atk: 3429` 精确筛选出 8 套且均吃满 `+1200`；2 影下 `minimums.atk: 2963` 精确筛选出 32 套且均吃满 `+1600`。
 
 ## 交付核对
 
 - 角色条目（`data/agents.json`）：完成。
 - 技能表（`data/agent_skills.json`）：完成（13 招式 / 41 行）。
 - 专武（`data/w_engines.json`）：完成（`zzz_wiki_1107` 设 `relatedAgentId: "yaojiayin"`，`selfBuff: null`，补齐 1107 来源并标注能量回复未建模）。
-- 队友条目（`data/combat_buffs.json`）：完成（保留 4 个稳定 ID，全部效果加 `excludedAgentIds: ["yaojiayin"]`，修正「耀佳音」错别字，头像同步为主控头像）。
+- 队友条目（`data/combat_buffs.json`）：完成（保留 4 个稳定 ID，全部效果加 `excludedAgentIds: ["yaojiayin"]`，头像同步为主控头像）。
 - Enka 映射（`data/enka_zzz_mapping.json`）：完成，`1311 -> yaojiayin`。
 - 头像与缩略图：完成，`webapp/public/assets/agents/yaojiayin-080b5fac.webp` 及缩略图已登记。
 - 来源快照与 fixture：完成，角色/专武官方快照与角色 Nanoka 快照归档至 `docs/sources/` 并登记[来源索引](../sources/README.md)；fixture 为 [yaojiayin-source-values.json](../../tests/fixtures/yaojiayin-source-values.json)。
@@ -122,7 +122,7 @@
    - 影响：若状态内自动释放吃 6 影，该招输出会翻倍并多 `+80%` 暴击率；不影响默认终结技选盘。
 3. **`咏叹华彩` 固定按 12 级建模（3 / 5 影 14 / 16 级差异）**：因 `core/` 尚不支持 `source.kind: "skillLevel"`，主控 `skillBuffs` 沿用知更鸟先例固定在 12 级（`+20%` 增伤 / `+25%` 暴伤）。
    - 核对方法：对比 3 / 5 影下工作台特殊技 14 / 16 级面板与实机全队增伤/暴伤（14 级 `+22% / +28%`；16 级 `+24% / +31%`）。
-   - 影响：3–4 影会少算 `2%` 增伤与 `3%` 暴伤，5–6 影会少算 `4%` 增伤与 `6%` 暴伤；队友侧 `yaojiayin.special_aria_buff` 已支持手填特殊技等级。
+   - 影响：3–4 影会少算 `2%` 增伤与 `3%` 暴伤，5–6 影会少算 `4%` 增伤与 `6%` 暴伤；队友侧 `yaojiayin.special_aria_buff` 已随队友影画自动取档，主控侧没有对应机制。
 4. **2 影差值公式在核心技低于 F 级或关闭核心被动时的边界**：主控 2 影沿用队友公式 `clamp(x * 0.54, 0, 1600) - clamp(x * 0.35, 0, 1200)`，假定核心技为 F 级且核心被动已启用。
    - 核对方法：在核心技 A–E 级或关闭核心被动时核对局内面板攻击力。
    - 影响：若核心技低于 F 级，差值公式会多扣/错扣 F 级与当前等级的差额；默认 60 级毕业培养（核心 F）无偏差。

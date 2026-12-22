@@ -41,7 +41,7 @@ const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/compon
 const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
-import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
+import { activeTeammateCinemaLevels, inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
 import { accountSnapshotImportHistoryForOwner, mergeTeammateImportHistories } from "@core/account-import/index.js"
@@ -49,6 +49,7 @@ import { enkaImportHistoryForOwner } from "@core/enka-import/import-plan.js"
 import { countEffectiveDriveDiscSubstats, importantSubStatsForAgent } from "@/utils/driveDiscSubstats"
 import { buildDefaultLoadoutName } from "@/utils/loadoutNaming"
 import { countVisibleSetChips } from "@/utils/optimizerSetChips"
+import { minimumSummary } from "@/utils/optimizerMinimums"
 import { driveDiscImportFingerprint } from "@core/drive-disc-import/transaction-plan.js"
 import { resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
 import {
@@ -63,13 +64,14 @@ import {
   statLabel,
   textOf,
 } from "@/utils/format"
-import { SKILL_CATEGORIES, activeDriveDisc4pcRuntimeInputs, isArmorerAgent, savedAnomalySourceSnapshotForAgent, useBuildStore } from "@/stores/build"
+import { SKILL_CATEGORIES, activeDriveDisc4pcRuntimeInputs, savedAnomalySourceSnapshotForAgent, useBuildStore } from "@/stores/build"
 import { savedCustomAnomalySourceSnapshotForAgent, useCustomPanelStore } from "@/stores/custom-panel"
 import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
-import { useOptimizerStore } from "@/stores/optimizer"
+import { preferredFourPieceBuffRuntimeInputs, recommendedMainStats, useOptimizerStore } from "@/stores/optimizer"
+import { fourPieceBuffEntriesForSet } from "@/utils/fourPieceRuntime"
 import { useWorkbenchMode } from "@runtime/workbench-mode"
 import { calculateOutOfCombatPanel } from "@core/calculator-core.js"
 import {
@@ -82,6 +84,7 @@ import {
 import { resolveDefaultCalculationConfig } from "@core/defaultCalculationConfig.js"
 import { driveDiscUsageStateForAgent } from "@core/inventory-model.js"
 import { isLuminescenceSettlement } from "@core/luminescence.js"
+import { isCustomBuffEnabled } from "@core/shared-combat.js"
 import { resolveLuminescenceParameters } from "@/utils/luminescenceParameters"
 
 const catalogStore = useCatalogStore()
@@ -136,18 +139,38 @@ let buffSession: { context: Awaited<ReturnType<typeof readTeammateSources>>, sta
 let disposed = false
 let optimizationRequest = 0
 function invalidateOptimization() {
+  showOptimizerConfig.value = false
   optimizationRequest++
   optimizerStore.reset()
 }
 watch(() => [accountStore.currentOwnerId, buildStore.agentId], invalidateOptimization, { flush: "sync" })
+function handleCustomPanelLifecycleFlush() {
+  if (isCustomPanelMode.value) {
+    void customPanelStore.flushPendingSave()
+  }
+}
+
+function handleCustomPanelVisibilityChange() {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    handleCustomPanelLifecycleFlush()
+  }
+}
+
 onBeforeUnmount(() => {
   disposed = true
   optimizationRequest++
   setChipsResizeObserver?.disconnect()
   setChipsResizeObserver = null
+  if (typeof window !== "undefined") {
+    window.removeEventListener("pagehide", handleCustomPanelLifecycleFlush)
+  }
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", handleCustomPanelVisibilityChange)
+  }
   // Leaving the page must settle a running task, but a completed result should
   // stay available when the user navigates back within the same session.
   if (optimizerStore.isBusy) optimizerStore.reset()
+  void customPanelStore.flushPendingSave()
   customPanelStore.cancelPendingWork()
 })
 
@@ -326,6 +349,12 @@ async function loadWorkbench(initial = false) {
 }
 onMounted(() => {
   observeSetChipsWidth()
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", handleCustomPanelLifecycleFlush)
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleCustomPanelVisibilityChange)
+  }
   void loadWorkbench(true)
 })
 watch(() => [accountStore.currentOwnerId, accountStore.externalReloadVersion], () => loadWorkbench())
@@ -568,38 +597,11 @@ const twoPieceVisibleLimit = computed(() => countVisibleSetChips(
 ))
 const visibleTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(0, twoPieceVisibleLimit.value))
 const hiddenTwoPieceSets = computed(() => selectedTwoPieceSets.value.slice(twoPieceVisibleLimit.value))
-const optimizerAlgorithmOptions = [
-  { label: "精确搜索（超界剪枝）", value: "exact-super-bound" },
-  { label: "启发式潜力", value: "heuristic-potential" },
-  { label: "旧版精确", value: "exact-legacy" },
-]
 const driveDiscModeOptions = [
   { label: "自选", value: "manual" },
   { label: "已有套装", value: "loadout" },
   { label: "优化结果", value: "optimized" },
 ]
-const extraMinimumStats = [
-  { key: "hp", label: "生命值" },
-  { key: "penRatio", label: "穿透率%" },
-  { key: "anomalyMastery", label: "异常掌控" },
-  { key: "energyRegen", label: "能量自动回复" },
-  { key: "impact", label: "冲击力" },
-]
-const minimumStats = computed(() => isArmorerAgent(selectedAgent.value)
-  ? [
-      { key: "def", label: "防御力" },
-      { key: "critRate", label: "暴击率%" },
-      { key: "critDmg", label: "暴击伤害%" },
-      { key: "lacerationDmg", label: "锐暴伤害%" },
-      ...extraMinimumStats,
-    ]
-  : [
-      { key: "atk", label: "攻击力" },
-      { key: "anomalyProficiency", label: "异常精通" },
-      { key: "critRate", label: "暴击率%" },
-      { key: "critDmg", label: "暴击伤害%" },
-      ...extraMinimumStats,
-    ])
 const mainStatOptionsBySlot = computed(() => {
   const pools = catalogStore.meta?.statRules?.driveDisc?.mainStatPools ?? {}
   const fallback = ["critRate", "critDmg", "atkPct", "hpPct", "defPct", "anomalyProficiency", "anomalyMastery", "energyRegen"]
@@ -731,24 +733,18 @@ const canSaveCurrentScheme = computed(() => {
   }
   return false
 })
-const activeMainStatLimitCount = computed(() => Object.values(optimizerStore.mainStatLimits ?? {})
-  .reduce((total: number, values: any) => total + (Array.isArray(values) ? values.length : 0), 0))
-const activeMinimumCount = computed(() => Object.values(optimizerStore.minimums ?? {})
-  .filter(value => value !== null && value !== undefined).length)
-const optimizerConstraintChips = computed(() => [
-  optimizerStore.algorithm === "heuristic-potential"
-    ? { key: "algorithm", label: "启发式搜索", type: "warning" as const }
-    : null,
-  optimizerStore.fourPieceBuffMode === "manual"
-    ? { key: "four-piece-buff", label: "4件套 Buff：手动", type: "info" as const }
-    : null,
-  activeMainStatLimitCount.value
-    ? { key: "main-stats", label: `主词条限制 ${activeMainStatLimitCount.value} 项`, type: "default" as const }
-    : null,
-  activeMinimumCount.value
-    ? { key: "minimums", label: `属性下限 ${activeMinimumCount.value} 项`, type: "default" as const }
-    : null,
-].filter(Boolean))
+const optimizerConditions = computed(() => {
+  const slots = ["4", "5", "6"].filter(slot => optimizerStore.mainStatLimits[slot]?.length)
+  const mainStats = !slots.length ? "主词条不限"
+    : slots.length === 3 ? "主词条已限定" : slots.join("、") + " 号位已限定"
+  const limits = minimumSummary(optimizerStore.minimums)
+  const first = limits[0] ?? "面板不限"
+  return {
+    mainStats,
+    minimum: limits.length > 1 ? first + " 等 " + limits.length + " 项" : first,
+    title: [mainStats, ...(limits.length ? limits : [first])].join(" · "),
+  }
+})
 watch(topOptimizedResultSchemes, schemes => {
   if (isCustomPanelMode.value) return
   const values = schemes.map(scheme => Number(scheme.rank))
@@ -826,31 +822,33 @@ const selectedDamageEvent = computed(() => {
   return events.find((event: any) => event.id === buildStore.damageConfig.selectedEventId) ?? events[0]
 })
 const currentDamageElement = computed(() => selectedDamageEvent.value?.damageElement ?? selectedAgent.value?.damageElement ?? selectedAgent.value?.attribute ?? "physical")
-const fourPieceRuntimeBuffs = computed(() => {
-  const buffs: any[] = []
-  for (const set of selectedOptimizerSets.value) {
-    const fourPiece = set?.fourPiece
-    const selfBuff = fourPiece?.selfBuff ?? (Array.isArray(fourPiece?.effects) ? fourPiece : null)
-    if (selfBuff?.effects?.length) {
-      buffs.push({
-        ...selfBuff,
-        id: `driveDisc4pc:${set.id}.self`,
-        name: { zhCN: `${labelOf(set)} 4 件套自身` },
-        description: fourPiece.effectText,
-        sourceCategory: "driveDisc",
-      })
-    }
-    if (fourPiece?.teamBuff?.effects?.length) {
-      buffs.push({
-        ...fourPiece.teamBuff,
-        id: `driveDisc4pc:${set.id}.team`,
-        name: { zhCN: `${labelOf(set)} 4 件套团队` },
-        description: fourPiece.effectText,
-        sourceCategory: "driveDisc",
-      })
-    }
+const fourPieceRuntimeBuffs = computed(() => selectedOptimizerSets.value.flatMap((set: any) =>
+  fourPieceBuffEntriesForSet(set).map(buff => ({
+    ...buff,
+    icon: thumbnailForDriveDiscSet(set),
+    description: set.fourPiece?.effectText ?? buff.description,
+  })),
+))
+const optimizerRecommendations = computed(() => ({
+  mainStatLimits: recommendedMainStats(selectedAgent.value),
+  fourPieceBuffRuntimeInputs: preferredFourPieceBuffRuntimeInputs(selectedAgent.value, catalogStore.catalog),
+}))
+// This is a per-slot check. The optimizer validates full 4+2 combinations.
+const availableMainStats = computed(() => {
+  if (!showOptimizerConfig.value || !inventoryStore.store || inventoryStore.loading || inventoryLoadError.value
+    || !optimizerStore.fourPieceSetIds.length) return null
+  const allowed = optimizerStore.twoPieceSetIds.length
+    ? new Set([...optimizerStore.twoPieceSetIds, ...optimizerStore.fourPieceSetIds]) : null
+  const stats: Record<string, Set<string>> = { 4: new Set(), 5: new Set(), 6: new Set() }
+  const owner = inventoryStore.store.currentOwnerId ?? accountStore.currentOwnerId ?? "default"
+  for (const disc of inventoryStore.driveDiscs) {
+    const pool = stats[disc.partition]
+    const stat = disc.mainStat?.stat
+    if (!pool || !stat || stat === "unknown" || !disc.setId || (disc.ownerId ?? "default") !== owner) continue
+    if (allowed && !allowed.has(disc.setId)) continue
+    if (driveDiscUsageStateForAgent(disc, buildStore.agentId).available) pool.add(stat)
   }
-  return buffs
+  return stats
 })
 const activeBuffIdsForPanel = computed(() => buildStore.activeBuffIds(catalogStore.meta, catalogStore.catalog, selectedDriveDiscs.value))
 const activeBuffIdSet = computed(() => new Set(activeBuffIdsForPanel.value))
@@ -879,8 +877,10 @@ const teammateDriveDiscBuffCount = computed(() => countActiveBuffsInCategory("te
 const teamTotalBuffCount = computed(() => teammateBuffCount.value + teammateWEngineBuffCount.value + teammateDriveDiscBuffCount.value)
 const fieldBuffCount = computed(() => countActiveBuffsInCategory("field"))
 const bossBuffCount = computed(() => countActiveBuffsInCategory("boss"))
+const customTotalBuffCount = computed(() => buildStore.addedBuffs
+  .filter((buff: any) => buff?.sourceKind === "custom").length)
 const customAddedBuffCount = computed(() => buildStore.addedBuffs
-  .filter((buff: any) => buff?.sourceKind === "custom" && activeBuffIdSet.value.has(buff.id)).length)
+  .filter((buff: any) => buff?.sourceKind === "custom" && isCustomBuffEnabled(buff)).length)
 const envTotalBuffCount = computed(() => fieldBuffCount.value + bossBuffCount.value + customAddedBuffCount.value)
 const activeFieldBuff = computed(() => {
   const active = activeBuffIdSet.value
@@ -904,14 +904,24 @@ const envCategoryPills = computed(() => [
     key: "custom" as const,
     label: "自定义",
     active: customAddedBuffCount.value > 0,
-    text: customAddedBuffCount.value > 0 ? `${customAddedBuffCount.value} 项` : "0",
+    text: customTotalBuffCount.value > 0
+      ? (customAddedBuffCount.value < customTotalBuffCount.value
+        ? `${customAddedBuffCount.value}/${customTotalBuffCount.value}`
+        : `${customAddedBuffCount.value} 项`)
+      : "0",
   },
 ])
 const envSummaryText = computed(() => {
   const parts: string[] = []
   if (fieldBuffCount.value) parts.push(`场地 ${fieldBuffCount.value}`)
   if (bossBuffCount.value) parts.push(`Boss ${bossBuffCount.value}`)
-  if (customAddedBuffCount.value) parts.push(`自定义 ${customAddedBuffCount.value}`)
+  if (customAddedBuffCount.value) {
+    parts.push(customAddedBuffCount.value < customTotalBuffCount.value
+      ? `自定义 ${customAddedBuffCount.value}/${customTotalBuffCount.value}`
+      : `自定义 ${customAddedBuffCount.value}`)
+  } else if (customTotalBuffCount.value) {
+    parts.push(`自定义 0/${customTotalBuffCount.value}`)
+  }
   return parts.length ? parts.join(" · ") : "未启用场地、Boss 或自定义增益"
 })
 
@@ -1141,12 +1151,6 @@ const optimizerPrepareStageLabel = computed(() => optimizerProgress.value?.statu
 const optimizerProgressPrimaryText = computed(() => optimizerProgressIndeterminate.value
   ? "准备中"
   : formatPercentValue(optimizerProgressPercent.value))
-const optimizerResultAlgorithm = computed(() => optimizerProgress.value?.settings?.algorithm
-  ?? optimizerStore.completedSettings?.algorithm
-  ?? optimizerStore.algorithm)
-const optimizerResultKindText = computed(() => optimizerResultAlgorithm.value === "heuristic-potential"
-  ? "启发式结果，可能不是全局最优"
-  : "精确结果")
 const optimizerStatusSummary = computed(() => {
   if (optimizerUiStatus.value === "preparing") {
     return optimizerPrepareStageLabel.value || "正在准备候选数据"
@@ -1163,7 +1167,7 @@ const optimizerStatusSummary = computed(() => {
     return "优化已取消"
   }
   if (["complete", "done"].includes(optimizerUiStatus.value)) {
-    return `优化完成 · 找到 ${optimizerStore.resultSchemes.length} 套 · ${optimizerResultKindText.value}`
+    return `优化完成 · 找到 ${optimizerStore.resultSchemes.length} 套`
   }
   return ""
 })
@@ -1263,6 +1267,7 @@ const sharedCombatSignature = computed(() => JSON.stringify({
   wEngineLevel: buildStore.wEngineLevel,
   wEngineModificationLevel: buildStore.wEngineModificationLevel,
   selectedBuffIds: buildStore.selectedBuffIds,
+  teammateCinemaLevels: activeTeammateCinemaLevels(combatBuffGroupsForWorkbench.value.teammate, buildStore.selectedBuffIds, buildStore.buffPickerState),
   addedBuffs: buildStore.addedBuffs,
   runtimeInputs: buildStore.runtimeInputs,
   uncheckedDefaultBuffs: buildStore.manuallyUncheckedDefaultBuffIds,
@@ -1306,6 +1311,7 @@ watch(isCustomPanelMode, customActive => {
     recalculate()
     return
   }
+  void customPanelStore.flushPendingSave()
   customPanelStore.cancelPendingWork()
   void nextTick(() => {
     if (disposed || isCustomPanelMode.value) return
@@ -1517,7 +1523,12 @@ function updateLuminescenceParameters(patch: Record<string, unknown>) {
 }
 
 function saveOptimizerConfig(config: any) {
-  optimizerStore.applyAdvancedSettings(config)
+  try {
+    optimizerStore.applyAdvancedSettings(config)
+    showOptimizerConfig.value = false
+  } catch {
+    message.error("保存失败，请检查浏览器存储空间后重试。")
+  }
 }
 
 function selectAgent(agentId: string) {
@@ -2400,25 +2411,107 @@ function formatPercentValue(value: any) {
         @import-equipped="handleImportEquippedToCustomPanel"
       />
       <template v-else>
-      <!-- 顶部卡片：驱动盘优化（方案 A：卡头独立计算配置，中间行 4 件套 + 2 件套 + 右侧等高独立大执行块，底部通栏状态槽，全状态 0 跳动） -->
       <section class="workbench-card workbench-section optimizer-constraint-panel card-opt-top">
         <div class="panel-header workbench-section-header opt-top-head">
           <div class="workbench-card-title-group">
             <SlidersHorizontal :size="15" class="workbench-card-title-icon" aria-hidden="true" />
             <h2 class="panel-title">驱动盘优化</h2>
           </div>
-          <div class="opt-top-actions">
-            <NButton
-              class="workbench-action-button workbench-action-button--optimizer"
-              size="small"
-              data-testid="open-optimizer-config"
-              @pointerenter="prefetchModal(loadOptimizerConfigModal)"
-              @focus="prefetchModal(loadOptimizerConfigModal)"
-              @click="showOptimizerConfig = true"
-            >
-              <template #icon><SlidersHorizontal :size="14" /></template>
-              计算配置
-            </NButton>
+          <div
+            class="opt-status-slot"
+            :class="{
+              'is-running': optimizerStore.isBusy,
+              'is-error': !optimizerStore.isBusy && Boolean(optimizerStore.error),
+              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || showExpiredNotice || optimizerResultsAreStale || optimizerInventoryStale || !canTriggerOptimization),
+            }"
+            data-testid="optimizer-status-slot"
+            :data-status="optimizerUiStatus"
+            role="status"
+            aria-live="polite"
+            :title="optimizerGuidance || undefined"
+          >
+            <template v-if="optimizerStore.isBusy">
+              <span class="opt-status-text">
+                <strong>{{ optimizerStatusSummary }}</strong>
+              </span>
+              <div
+                class="opt-progress-bar"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="optimizerProgressIndeterminate ? undefined : Math.round(optimizerProgressPercent)"
+                :aria-valuetext="optimizerProgressIndeterminate ? optimizerStatusSummary : undefined"
+                :aria-label="optimizerStatusSummary"
+              >
+                <div
+                  class="opt-progress-fill"
+                  :class="{ 'is-indeterminate': optimizerProgressIndeterminate }"
+                  :style="optimizerProgressIndeterminate ? undefined : optimizerProgressFillStyle"
+                />
+              </div>
+              <span class="opt-elapsed">{{ optimizerProgressPrimaryText }} · {{ optimizerElapsed }}</span>
+            </template>
+
+            <template v-else-if="optimizerStore.error">
+              <span class="opt-status-text optimizer-error-state" role="alert" :title="optimizerStore.error">
+                <AlertCircle :size="14" aria-hidden="true" />
+                <span>{{ optimizerMissingDiscsError ? "暂无驱动盘" : optimizerStore.error }}</span>
+              </span>
+              <span class="opt-error-actions">
+                <NButton
+                  v-if="optimizerMissingDiscsError"
+                  size="tiny"
+                  text
+                  type="primary"
+                  data-testid="workbench-opt-error-goto-discs-btn"
+                  @click="goToDiscsWarehouse"
+                >
+                  <span class="opt-action-prefix">前往驱动盘</span><span class="opt-action-short">去</span>仓库
+                </NButton>
+                <NButton size="tiny" text type="error" @click="showOptimizerErrorDetail = true"><span class="opt-action-prefix">查看</span>详情</NButton>
+              </span>
+            </template>
+
+            <template v-else-if="optimizerStore.resultsAreProvisional">
+              <span class="opt-status-text" data-testid="optimizer-provisional-notice">
+                搜索未完成，当前为临时结果，完整结果出来后可保存或锁定。
+              </span>
+              <NButton v-if="buildStore.discMode !== 'optimized'" size="tiny" text type="primary" @click="buildStore.selectOptimizedRank(1)">
+                查看当前方案
+              </NButton>
+            </template>
+
+            <template v-else-if="showExpiredNotice">
+              <span class="opt-status-text" data-testid="optimizer-results-expired-notice">
+                上次优化结果已失效，已切换到“自选”，点击「重新优化」生成新方案。
+              </span>
+              <button type="button" class="opt-status-dismiss" aria-label="关闭提示" @click="expiredNoticeDismissed = true">
+                <X :size="13" />
+              </button>
+            </template>
+
+            <template v-else-if="!canTriggerOptimization && optimizerBlockedReason">
+              <span class="opt-status-text" data-testid="optimizer-blocked-notice">
+                {{ optimizerBlockedReason }}
+              </span>
+              <span class="opt-status-pill">待完善</span>
+            </template>
+
+            <template v-else-if="optimizerInventoryStale || optimizerResultsAreStale">
+              <span class="opt-status-text">
+                {{ optimizerInventoryStale ? '驱动盘使用限制已更新，需重新优化。当前结果仍可查看和计算。' : '配置已更新，需重新优化' }}
+              </span>
+              <span class="opt-status-pill">需重跑</span>
+            </template>
+
+            <template v-else-if="optimizerProgressVisible || restoredResultsNoteText">
+              <span class="opt-status-text" :data-testid="restoredResultsNoteText && !optimizerProgressVisible ? 'optimizer-restored-results-note' : undefined">
+                {{ optimizerProgressVisible ? optimizerStatusSummary : restoredResultsNoteText }}
+              </span>
+              <span class="opt-status-pill">{{ optimizerProgressVisible ? optimizerElapsed : '已恢复' }}</span>
+            </template>
+
+            <span v-else class="opt-status-pill">待优化</span>
           </div>
         </div>
 
@@ -2492,7 +2585,33 @@ function formatPercentValue(value: any) {
                 </template>
               </div>
             </div>
+          </div>
 
+          <div class="opt-actions-row">
+            <button
+              class="opt-conditions-summary"
+              type="button"
+              data-testid="optimizer-condition-summary"
+              :title="optimizerConditions.title"
+              :aria-label="'编辑优化条件，' + optimizerConditions.title"
+              @pointerenter="prefetchModal(loadOptimizerConfigModal)"
+              @focus="prefetchModal(loadOptimizerConfigModal)"
+              @click="showOptimizerConfig = true"
+            >
+              <span>{{ optimizerConditions.mainStats }}</span>
+              <span class="opt-minimum-summary">{{ optimizerConditions.minimum }}</span>
+              <ChevronRight :size="14" aria-hidden="true" />
+            </button>
+            <NButton
+              class="workbench-action-button workbench-action-button--optimizer"
+              data-testid="open-optimizer-config"
+              @pointerenter="prefetchModal(loadOptimizerConfigModal)"
+              @focus="prefetchModal(loadOptimizerConfigModal)"
+              @click="showOptimizerConfig = true"
+            >
+              <template #icon><SlidersHorizontal :size="16" /></template>
+              优化条件
+            </NButton>
             <div class="opt-cta-cell">
               <NButton
                 v-if="!optimizerStore.isBusy"
@@ -2534,112 +2653,6 @@ function formatPercentValue(value: any) {
                 取消优化
               </NButton>
             </div>
-          </div>
-
-          <!-- 固定 28~32px 单行通栏状态与进度槽（全状态 0 跳动） -->
-          <div
-            class="opt-status-slot"
-            :class="{
-              'is-running': optimizerStore.isBusy,
-              'is-error': !optimizerStore.isBusy && Boolean(optimizerStore.error),
-              'is-warn': !optimizerStore.isBusy && !optimizerStore.error && (optimizerStore.resultsAreProvisional || showExpiredNotice || optimizerResultsAreStale || optimizerInventoryStale || !canTriggerOptimization),
-            }"
-            data-testid="optimizer-status-slot"
-            :data-status="optimizerUiStatus"
-            role="status"
-            aria-live="polite"
-            :title="optimizerGuidance || undefined"
-          >
-            <template v-if="optimizerStore.isBusy">
-              <span class="opt-status-text">
-                <strong>{{ optimizerStatusSummary }}</strong>
-              </span>
-              <div
-                class="opt-progress-bar"
-                role="progressbar"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                :aria-valuenow="optimizerProgressIndeterminate ? undefined : Math.round(optimizerProgressPercent)"
-                :aria-valuetext="optimizerProgressIndeterminate ? optimizerStatusSummary : undefined"
-                :aria-label="optimizerStatusSummary"
-              >
-                <div
-                  class="opt-progress-fill"
-                  :class="{ 'is-indeterminate': optimizerProgressIndeterminate }"
-                  :style="optimizerProgressIndeterminate ? undefined : optimizerProgressFillStyle"
-                />
-              </div>
-              <span class="opt-elapsed">{{ optimizerProgressPrimaryText }} · {{ optimizerElapsed }}</span>
-            </template>
-
-            <template v-else-if="optimizerStore.error">
-              <span class="opt-status-text optimizer-error-state" role="alert" :title="optimizerStore.error">
-                <AlertCircle :size="14" aria-hidden="true" />
-                <span>{{ optimizerStore.error }}</span>
-              </span>
-              <span class="opt-error-actions">
-                <NButton
-                  v-if="optimizerMissingDiscsError"
-                  size="tiny"
-                  text
-                  type="primary"
-                  data-testid="workbench-opt-error-goto-discs-btn"
-                  @click="goToDiscsWarehouse"
-                >
-                  前往驱动盘仓库
-                </NButton>
-                <NButton size="tiny" text type="error" @click="showOptimizerErrorDetail = true">查看详情</NButton>
-              </span>
-            </template>
-
-            <template v-else-if="optimizerStore.resultsAreProvisional">
-              <span class="opt-status-text" data-testid="optimizer-provisional-notice">
-                搜索未完成，当前为临时结果，完整结果出来后可保存或锁定。
-              </span>
-              <NButton v-if="buildStore.discMode !== 'optimized'" size="tiny" text type="primary" @click="buildStore.selectOptimizedRank(1)">
-                查看当前方案
-              </NButton>
-            </template>
-
-            <template v-else-if="showExpiredNotice">
-              <span class="opt-status-text" data-testid="optimizer-results-expired-notice">
-                上次优化结果已失效，已切换到“自选”，点击「重新优化」生成新方案。
-              </span>
-              <button type="button" class="opt-status-dismiss" aria-label="关闭提示" @click="expiredNoticeDismissed = true">
-                <X :size="13" />
-              </button>
-            </template>
-
-            <template v-else-if="!canTriggerOptimization && optimizerBlockedReason">
-              <span class="opt-status-text" data-testid="optimizer-blocked-notice">
-                {{ optimizerBlockedReason }}
-              </span>
-              <span class="opt-status-pill">待完善</span>
-            </template>
-
-            <template v-else-if="optimizerInventoryStale || optimizerResultsAreStale">
-              <span class="opt-status-text">
-                {{ optimizerInventoryStale ? '驱动盘使用限制已更新，需重新优化。当前结果仍可查看和计算。' : '配置已更新，需重新优化' }}
-              </span>
-              <span class="opt-status-pill">需重跑</span>
-            </template>
-
-            <template v-else-if="optimizerProgressVisible || restoredResultsNoteText">
-              <span class="opt-status-text" :data-testid="restoredResultsNoteText && !optimizerProgressVisible ? 'optimizer-restored-results-note' : undefined">
-                {{ optimizerProgressVisible ? optimizerStatusSummary : restoredResultsNoteText }}
-              </span>
-              <span class="opt-status-pill">{{ optimizerProgressVisible ? optimizerElapsed : '已恢复' }}</span>
-            </template>
-
-            <template v-else>
-              <span class="opt-status-text">
-                <template v-if="optimizerConstraintChips.length">
-                  <span v-for="chip in optimizerConstraintChips" :key="chip?.key" class="opt-constraint-inline-chip">{{ chip?.label }}</span>
-                </template>
-                <span v-else>就绪 · 可调整套装或计算配置后开始优化</span>
-              </span>
-              <span class="opt-status-pill">待优化</span>
-            </template>
           </div>
         </div>
       </section>
@@ -3023,9 +3036,12 @@ function formatPercentValue(value: any) {
     v-if="mountedModals.optimizerConfig || showOptimizerConfig"
     v-model:show="showOptimizerConfig"
     :optimizer-config="optimizerStore.settings"
-    :optimizer-algorithm-options="optimizerAlgorithmOptions"
+    :recommendations="optimizerRecommendations"
+    :available-main-stats="availableMainStats"
+    :current-panel="activeOutOfCombat?.panel"
     :main-stat-options-by-slot="mainStatOptionsBySlot"
-    :minimum-stats="minimumStats"
+    :agent="selectedAgent"
+    :minimum-extras="optimizerStore.minimumExtras"
     :four-piece-runtime-buffs="fourPieceRuntimeBuffs"
     @save="saveOptimizerConfig"
   />

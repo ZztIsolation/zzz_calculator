@@ -14,6 +14,7 @@ import agentsData from "../../../data/agents.json"
 import agentSkillsData from "../../../data/agent_skills.json"
 import wEnginesData from "../../../data/w_engines.json"
 import driveDiscSetsData from "../../../data/drive_disc_sets.json"
+import combatBuffCatalog from "../../../data/combat_buffs.json"
 
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -118,19 +119,18 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain(':aria-valuenow="optimizerProgressIndeterminate ? undefined : Math.round(optimizerProgressPercent)"')
   })
 
-  it("labels completed results from the submitted settings snapshot", () => {
-    expect(source).toContain("const optimizerResultAlgorithm = computed")
-    expect(source).toContain("optimizerProgress.value?.settings?.algorithm")
-    expect(source).toContain("optimizerStore.completedSettings?.algorithm")
-    expect(source).toContain('optimizerResultAlgorithm.value === "heuristic-potential"')
+  it("keeps internal algorithms and legacy trigger modes out of the workbench", () => {
+    expect(source).not.toContain("optimizerAlgorithmOptions")
+    expect(source).not.toContain("heuristic-potential")
+    expect(source).not.toContain("optimizerResultKindText")
+    expect(source).not.toContain("4件套 Buff：手动")
   })
 
-  it("shows constraint chips only for non-default choices", () => {
-    expect(source).toContain('optimizerStore.algorithm === "heuristic-potential"')
-    expect(source).toContain('optimizerStore.fourPieceBuffMode === "manual"')
-    expect(source).toContain("activeMainStatLimitCount.value")
-    expect(source).toContain("activeMinimumCount.value")
-    expect(source).toContain('v-if="optimizerConstraintChips.length"')
+  it("exposes a clickable summary and persistent condition entry beside the primary button", () => {
+    expect(source).toContain('data-testid="optimizer-condition-summary"')
+    expect(source).toContain("minimumSummary(optimizerStore.minimums)")
+    expect(source).toContain("optimizerConditions.title")
+    expect(source).not.toContain("主词条限制 $")
     expect(source).not.toContain('`算法：${optimizerAlgorithmOptions.find')
     expect(source).not.toContain('`4件套 Buff：${optimizerStore.fourPieceBuffMode')
     expect(source).not.toContain('"未限定主词条"')
@@ -337,23 +337,16 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain("showOptimizerConfig")
     expect(source).toContain("OptimizerConfigModal")
     expect(source).toContain("showOptimizerConfig = true")
-    expect(source).toContain("计算配置")
+    expect(source).toContain("优化条件")
     expect(source).toContain("@save=\"saveCalculationConfig\"")
     expect(source).toContain("@save=\"saveOptimizerConfig\"")
     expect(source).not.toContain("@save-optimizer")
   })
 
-  it("exposes the out-of-combat panel minimum fields", () => {
-    expect(source).toContain('{ key: "atk", label: "攻击力" }')
-    expect(source).toContain('{ key: "anomalyProficiency", label: "异常精通" }')
-    expect(source).toContain('{ key: "critRate", label: "暴击率%" }')
-    expect(source).toContain('{ key: "critDmg", label: "暴击伤害%" }')
-    expect(source).toContain('{ key: "hp", label: "生命值" }')
-    expect(source).toContain('{ key: "penRatio", label: "穿透率%" }')
-    expect(source).toContain('{ key: "anomalyMastery", label: "异常掌控" }')
-    expect(source).toContain('{ key: "energyRegen", label: "能量自动回复" }')
-    expect(source).toContain('{ key: "impact", label: "冲击力" }')
-    expect(source).not.toContain('{ key: "energyRegen", label: "能量自动回复%" }')
+  it("passes role, saved extra fields and current panel to the optimizer editor", () => {
+    expect(source).toContain(':agent="selectedAgent"')
+    expect(source).toContain(':minimum-extras="optimizerStore.minimumExtras"')
+    expect(source).toContain(':current-panel="activeOutOfCombat?.panel"')
   })
 
   it("wires the 4-step left cards, empty-team one-time confirmation, and always-prominent start CTA", () => {
@@ -374,11 +367,11 @@ describe("WorkbenchView optimizer progress", () => {
     expect(source).toContain('data-testid="open-enemy-target-modal"')
     expect(source).toContain("Boss 设置")
     expect(source).toContain('data-testid="open-optimizer-config"')
-    expect(source).toContain("计算配置")
+    expect(source).toContain("优化条件")
     expect(source).toContain('data-testid="disc-restriction-help"')
   })
 
-  it("places the prominent optimization CTA beside set selectors, swaps to high-contrast cancel, and decouples rerun label from dismissed notices", () => {
+  it("places the prominent optimization CTA beside conditions, swaps to high-contrast cancel, and decouples rerun label from dismissed notices", () => {
     expect(source).toContain('class="opt-cta-cell"')
     expect(source).toContain('class="optimizer-action-button optimizer-action-button--start"')
     expect(source).toContain("optimizer-action-button--cancel")
@@ -882,6 +875,27 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     messageMock.info.mockReset()
     optimizerConfigImportState.shouldFailNext = false
     localStorage.clear()
+  })
+
+  it("recalculates when only the teammate skill tier changes", async () => {
+    const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
+    catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+    buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
+    buildStore.buffPickerState = { teammateSlots: [{ teammateId: "robin", cinemaLevel: 2 }, null] }
+    await nextTick()
+    for (const cinemaLevel of [3, 5, 2]) {
+      vi.mocked(buildStore.calculate).mockClear()
+      buildStore.buffPickerState.teammateSlots[0]!.cinemaLevel = cinemaLevel
+      await nextTick()
+      expect(buildStore.calculate).toHaveBeenCalledTimes(1)
+    }
+    buildStore.selectedBuffIds = ["robin.core_polyphonic_resonance"]
+    await nextTick()
+    vi.mocked(buildStore.calculate).mockClear()
+    buildStore.buffPickerState.teammateSlots[0]!.cinemaLevel = 6
+    await nextTick()
+    expect(buildStore.calculate).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it("rolls back buildStore memory state cleanly when Step 4 saveCalculationAndTargetConfig persist() rejects, and delegates to applyCalculationAndTargetConfig when present", async () => {

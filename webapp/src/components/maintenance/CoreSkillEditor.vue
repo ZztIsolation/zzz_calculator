@@ -12,10 +12,9 @@ const levelOptions = [option("0", "0（未强化）"), ...CORE_SKILL_LEVELS.map(
 const targetOptions = [option("panel", "面板属性"), option("base", "基础属性")]
 const coreStatOptions = [
   option("atkBase", "基础攻击力"), option("hpBase", "基础生命值"), option("defBase", "基础防御力"),
+  option("energyRegenBase", "基础能量回复（点/秒）"),
   option("critRate", "暴击率%"), option("critDmg", "暴击伤害%"), option("anomalyProficiency", "异常精通"),
   option("anomalyMasteryFlat", "固定异常掌控"), option("impactFlat", "固定冲击力"), option("sheerForceFlat", "固定贯穿力"),
-  // 作用位置选“基础属性”：按百分之一点存储（12 = 每秒 +0.12），加到初始 1.2 上再乘能量自动回复%。
-  option("energyRegen", "基础能量自动回复（12 = 0.12/秒）"),
   // 作用位置选“基础属性”：加到初始冲击力上再乘冲击力%（凯撒核心节点）。
   option("impact", "基础冲击力"),
   // 模式选百分比、作用位置选“面板属性”：与驱动盘生命值%同乘基础生命值（照、知更鸟核心节点）。

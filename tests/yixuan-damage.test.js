@@ -488,4 +488,86 @@ function calcYixuan(overrides = {}) {
     }
 }
 
-console.log("Yixuan: 19 moves/54 rows dual-source check, dynamic Core 30-60%, stunned isolation, 5 preset skillGroups (3.4 meta), 8 scoring paths, and exhaustive Top 10 passed")
+// 5. C4 Tranquillity (静心) coverage & analytic [1,1] == [2,0] equivalence across ordinary / compiled / dense paths (defaults preserved)
+{
+    const c4Events = expandCalculationEvents(
+        resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 4, 0).events,
+        agent,
+        { strict: true },
+    ).events
+    const c4ActiveBuffs = [
+        "agent:yixuan.corePassive",
+        "agent:yixuan.additionalAbility",
+        "agent:yixuan.cinema.1",
+        "agent:yixuan.cinema.2",
+        "agent:yixuan.cinema.4",
+        "wEngine:zzz_wiki_1342.self",
+    ]
+    const c4Target = {
+        defense: 952.8,
+        levelCoefficient: 794,
+        stunMultiplierPercent: 150,
+        resistanceByElement: { physical: 0, fire: 0, ice: 0, electric: 0, ether: 0, wind: 0 },
+    }
+    const emptyStatIds = ["hpPct", "hpFlat", "atkPct", "atkFlat", "critRate", "critDmg", "etherDmg"]
+    const emptyValues = emptyStatIds.map(() => 0)
+    const emptySetIds = ["yunkui_tales"]
+    const emptySetIndexById = new Map([["yunkui_tales", 0]])
+    const emptySetCounts = [0]
+    const emptySummary = new Map()
+    const emptySetMap = new Map()
+
+    const evalC4AllPaths = (stacks, coverage) => {
+        const baseInput = {
+            agentId: "yixuan",
+            coreSkillLevel: "F",
+            cinemaLevel: 4,
+            potentialLevel: 0,
+            wEngineId: "zzz_wiki_1342",
+            wEngineModificationLevel: 1,
+            combatBuffs: {
+                activeBuffIds: c4ActiveBuffs,
+                runtimeInputs: {
+                    "agent:yixuan.cinema.4": { effects: { "effect-1": { stacks, coverage } } },
+                },
+            },
+            damage: {
+                agentLevel: 60,
+                skillLevelsByCategory: DEFAULT_LEVELS,
+                target: c4Target,
+                events: c4Events,
+            },
+        }
+        const ordinary = calculateInCombatPanel(catalog, { ...baseInput, driveDiscs: [] }).damage.totalFinalDamage
+        const prepared = createInCombatPanelCalculator(catalog, baseInput)
+        const compiled = prepared.scoreOnlyFromSummary(emptySummary, emptySetMap).finalDamage
+        const dense = prepared.compileDensePanelScoreTarget({
+            statIds: emptyStatIds,
+            setIds: emptySetIds,
+            setIndexById: emptySetIndexById,
+        }).scoreDense(emptyValues, emptySetCounts).finalDamage
+        approx(compiled, ordinary, `C4 stacks=${stacks} cov=${coverage} compiled vs ordinary`)
+        approx(dense, ordinary, `C4 stacks=${stacks} cov=${coverage} dense vs ordinary`)
+        return ordinary
+    }
+
+    // Defaults remain 2 stacks x 100% coverage
+    const c4Rule = agent.combatBuffs.cinemaBuffs.find(b => b.cinemaLevel === 4).effects[0]
+    assert.equal(c4Rule.defaultStacks, 2)
+    assert.equal(c4Rule.coverage.default, 1)
+
+    const dmg100 = evalC4AllPaths(2, 1.0)
+    const dmg075 = evalC4AllPaths(2, 0.75)
+    const dmg050 = evalC4AllPaths(2, 0.5)
+    const dmg000 = evalC4AllPaths(2, 0)
+    const dmg1Stack100 = evalC4AllPaths(1, 1.0)
+
+    approx(Number(dmg100.toFixed(2)), 1229746.67, "C4 2x100% Lv12 no-disc 150% stun")
+    approx(Number(dmg075.toFixed(2)), 1204186.15, "C4 2x75% [2,1] Lv12 no-disc 150% stun")
+    approx(Number(dmg050.toFixed(2)), 1178625.62, "C4 2x50% [2,0] Lv12 no-disc 150% stun")
+    approx(Number(dmg000.toFixed(2)), 1127504.57, "C4 2x0% [0,0] Lv12 no-disc 150% stun")
+    approx(dmg1Stack100, dmg050, "C4 analytic equivalence: 1 stack x 100% [1,1] === 2 stacks x 50% [2,0]")
+    approx(dmg100 - dmg075, dmg075 - dmg050, "C4 coverage linearity between 100% / 75% / 50%")
+}
+
+console.log("Yixuan: 19 moves/54 rows dual-source check, dynamic Core 30-60%, stunned isolation, 5 preset skillGroups (3.4 meta), 8 scoring paths, exhaustive Top 10, and C4 coverage equivalence passed")

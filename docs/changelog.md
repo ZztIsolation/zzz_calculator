@@ -1,75 +1,83 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-18；基准提交：`dc28a33`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-20；基准提交：`2e9ecd9`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
-## 2026-12-20 — 卢西娅、千夏、耀嘉音、浮波柚叶开放为可选主控；核心节点攻击力%写法
+## 2026-12-23 — 十一位支援 / 防护角色开放为可选主控，新增卡芙卡（`kafka`）队友
 
 - 问题：
-  - 支援角色卢西娅（`1451`）、千夏（`1491`）、耀嘉音（`1311`）、浮波柚叶（`1411`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
-  - 千夏核心节点为“攻击力 `+7%`”（Nanoka 属性 `12102`），维护页核心节点下拉没有对应选项。
-  - 耀嘉音队友条目 `[咏叹华彩]` 的特殊技等级输入标签把名字写成“耀佳音”。
+  - 妮可（`1031`）、苍角（`1131`）、露西（`1151`）、潘引壶（`1421`）、照（`1341`）、凯撒（`1071`）、知更鸟（`1661`）、卢西娅（`1451`）、千夏（`1491`）、耀嘉音（`1311`）、浮波柚叶（`1411`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
+  - 卡芙卡（`1651`）尚未收录为队友，其“紊乱特殊失衡易伤”（未失衡加算、已失衡保底）没有对应字段。
+  - 凯撒核心节点“冲击力 `+6`”（Nanoka 属性 `12201`）是基础值，没有对应写法；潘引壶专武「震元奇枢」（`zzz_wiki_1345`）原文只提升 **[强化特殊技]** 与 **[终结技]**，数据却覆盖了全部特殊技。
 - 变化：
-  - **四名支援角色（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)）**：录入 60 级白值、核心 A–F、核心被动/额外能力/影画/招式 Buff 与全部技能倍率（卢西娅 13 招 46 行、千夏 12 招 35 行、耀嘉音 13 招 41 行、浮波柚叶 17 招 42 行）；默认计算目标各为一次失衡终结技；专武关联 `relatedAgentId`；头像改用官方方形头像，队友图标同步。
-  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：四人原有队友 Buff ID 全部保留，每条效果加 `excludedAgentIds`（本人作主控时不重复计入，其他主控照常获得）；修正“耀佳音”错别字。
-  - **核心节点攻击力%（[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)）**：维护页核心节点下拉新增“攻击力%”，写法 `{ "stat": "atkPct", "mode": "pct", "target": "panel" }`，与驱动盘、音擎攻击力%同池乘基础攻击力（计算核心原本就支持，无需改公式）。
-  - **卢西娅追加攻击**：核心被动触发的三段 `[追加攻击]` 拆为独立招式，名称写作“追加攻击：星轨连击 / 迷雾重击 / 死神协奏曲·风暴”，只带 `followUp` 标签，不冒充快速支援。
-  - **部署校验上限（[zzz-calculator-deploy](../deploy/production/zzz-calculator-deploy)、[production-deploy-manager.test.js](../tests/production-deploy-manager.test.js)）**：`MAX_VALIDATION_SEED_FILE_BYTES` 从 `1 MiB` 提高到 `4 MiB`，报错文案同步。
-  - **测试与文档**：新增 [lucia-elowen-damage](../tests/lucia-elowen-damage.test.js)、[qianxia-damage](../tests/qianxia-damage.test.js)、[yaojiayin-damage](../tests/yaojiayin-damage.test.js)、[youye-damage](../tests/youye-damage.test.js) 及四份 16 级来源 fixture，加入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `skill-targets` 基线（`followUp: 7`）；`account-snapshot-import` 的纯队友导入样例由耀嘉音（已可作主控）改为青衣（`1251`）；新增角色文档 [lucia_elowen](characters/lucia_elowen.md)、[qianxia](characters/qianxia.md)、[yaojiayin](characters/yaojiayin.md)、[youye](characters/youye.md)，归档 12 份来源快照。
+  - **十一位主控（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)）**：补齐面板、技能表、核心与影画效果、专武关联、头像和 Enka 映射，默认各算一次失衡终结技，规则与来源见[角色文档](characters/README.md)。
+  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：保留原有 Buff ID，每条效果加 `excludedAgentIds`，本人作主控时不重复计入。露西 `[加油！]` 改为按初始攻击力计算的公式，默认值仍得 `+600`。知更鸟、卢西娅、耀嘉音沿用按队友影画取档的写法。
+  - **卡芙卡队友**：核心被动、额外能力与影画一，新增字段 `stunDmgMultiplierBonusFloorAlways`，语义见[建模说明](modeling.md)，边界见[队友角色说明](characters/teammates.md#卡芙卡kafka)。
+  - **核心节点（[calculator-core.js](../core/calculator-core.js)、[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)）**：支持基础冲击力，先加到基础值再乘冲击力%；维护页下拉增加基础冲击力、生命值%、攻击力%。核心技摘要中的基础能量自动回复与基础冲击力改为按实际单位显示。
+  - **`agent_skills.json` 紧凑序列化（[data-file-serializer.js](../backend/data-file-serializer.js)）**：沿用 `agents.json` 的 1 空格缩进与叶子对象单行格式。加入十一人后原格式为 `1.08 MiB`，会超过生产单文件 `1 MiB` 上限；改后约 `0.82 MiB`，部署控制面不变。该文件因此整体重排，除新增条目外数值不变。
 - 关键边界：
-  - 护盾、回复、回能、喧响值等非伤害机制不建模；吃满团队 Buff 的属性门槛写在各角色文档，可用优化器“局外面板最低值”卡住（卢西娅生命值 `24000`、千夏攻击力 `3500`、耀嘉音攻击力 `3429`、浮波柚叶见文档）。
-  - 加入四人后 `data/agents.json` 约 `1.08 MB`、`data/agent_skills.json` 约 `1.02 MB`，超过生产验证副本原来的单文件 `1 MiB` 上限（作者同意继续加角色、不限制目录大小）；因此单文件上限提高到 `4 MiB`（与验证响应上限一致；验证临时盘 `128 MiB`、种子总量 `64 MiB` 不变）。
-  - 各角色未确认事项与实机核对方法见四份角色文档的“待核实”。
-- 验证：本地 Windows / Node 26 运行 `NODE_OPTIONS=--no-experimental-webstorage npm test` 全部 91 个脚本通过（含前端 104 个文件 1388 项）；`npm run build:webapp`、`node scripts/ci-test-groups.js --check`、`node scripts/validate-deployment-config.js`、`test:deployment-workflows`、`test:deployment-timeouts` 通过。`npm run test:layout` 本地未安装 Playwright 浏览器未运行，需由 CI 验证。以上为本地检查，不代表线上已部署。
+  - 护盾、回复、回能、喧响值等非伤害机制不建模。默认终结技假设自身前置增益已生效。
+  - 露西 `[加油！]` 固定按 16 级参数计算；主控知更鸟、卢西娅、耀嘉音的自身招式增益固定按 12 级计算，不随所选技能等级变化。
+  - 未确认事项与实机核对方法见各角色文档的“待核实”。
+- 验证：本地 Windows / Node 26 运行 `npm test` 清单中的全部 96 个脚本（95 个 Node 脚本并行执行，另含前端 105 个文件 1424 项）通过，`npm run build:webapp`、`ci-test-groups --check` 与 `validate-deployment-config` 通过。`test:layout` 因本机缺少 Playwright 浏览器未运行。
 
-## 2026-12-19 — 潘引壶、照、凯撒、知更鸟开放为可选主控；核心基础冲击力与震元奇枢目标修正
+## 2026-12-20 — 第四阶段建模（方案 A）：`agents.json` 紧凑序列化扩容、局内暴伤定向转化与零号·安比 / 格莉丝主控
 
-- 问题：
-  - 防护角色潘引壶（`1421`）、照（`1341`）、凯撒（`1071`）、知更鸟（`1661`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
-  - 凯撒核心节点“冲击力 `+6`”（Nanoka 属性 `12201`，与基础攻击力 `12101` 同属基础值）没有对应写法，若录成面板固定冲击力，会在冲击力百分比之后才加，带冲击力百分比来源时面板偏低。
-  - 潘引壶专武「震元奇枢」（`zzz_wiki_1345`）原文只提升 **[强化特殊技]** 与 **[终结技]** 伤害，数据却以 `skillType: "special"` 覆盖全部特殊技，普通特殊技也吃到 `25%–40%` 增伤。
+- 问题：① [data/agents.json](../data/agents.json) 体积已达 `960.9 KB`，距生产单文件 1 MiB 校验上限仅余 `85.6 KB`；② 零号·安比核心被动「电位差」按自身局内暴击伤害的一定比例（`15..30%`，潜能 1 起额外 `+5%` 达 `35%`）转化为 `[追加攻击]` 暴击伤害，原有 `effectFormula.js` 与标量评分核尚未放行 `inCombatStat: critDmg → critDmg(skill)`，且全局增伤来源分派与事件条件处理存在缺失；③ 零号·安比（`1381`）与格莉丝（`1181`）尚未录入主控数据、3.4 潜能觉醒（P1–P6）、全技能表与 Enka 映射。
 - 变化：
-  - **四名防护角色（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)）**：录入 60 级白值、核心 A–F、核心被动/额外能力/影画/招式 Buff 与全部技能倍率（潘引壶 11 招 34 行、照 13 招 34 行、凯撒 14 招 49 行、知更鸟 14 招 33 行，按 Nanoka 客户端精确值并与官方百科逐格比对）；默认计算目标各为一次失衡终结技，不编循环、不预设队友；专武震元奇枢 / 半糖雪兔 / 奔袭獠牙 / 星韵流彩设 `relatedAgentId`；登记 Enka 映射 `1421 / 1341 / 1071 / 1661`；潘引壶、照、凯撒换用官方方形头像，知更鸟沿用现有头像。可见主控 `32 → 36`。知更鸟三个招式按原文“为追加攻击”标 `followUp`。
-  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：四人原有队友 Buff ID 全部保留，每条效果加 `excludedAgentIds`（本人作主控时不重复计入，其他主控照常获得）；凯撒 2 影修正器只作用于已排除的核心攻击力效果，无需另加排除。知更鸟队友来源版本同步为官方百科修订 `1796703224`。
-  - **核心基础冲击力（[calculator-core.js](../core/calculator-core.js)、[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)）**：新增核心节点写法 `{ "stat": "impact", "mode": "flat", "target": "base" }`，加到基础冲击力后再乘冲击力百分比：面板 = `(白值 + 核心) × (1 + 冲击力%) + 固定冲击力`。维护页核心节点下拉补“基础冲击力”和“生命值%”（照、知更鸟的核心节点）。
-  - **震元奇枢（[data/w_engines.json](../data/w_engines.json)）**：目标改为 `skillTag: "exSpecial"` + `skillType: "ultimate"`，普通特殊技不再吃增伤（影响所有装备该音擎的主控）。
-  - **测试与文档**：新增 [pan-yinhu-damage](../tests/pan-yinhu-damage.test.js)、[zhao-damage](../tests/zhao-damage.test.js)、[caesar-king-damage](../tests/caesar-king-damage.test.js)、[robin-damage](../tests/robin-damage.test.js) 及四份 16 级来源 fixture，加入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `skill-targets` 基线（含 `followUp: 3`）；新增角色文档 [pan_yinhu](characters/pan_yinhu.md)、[zhao](characters/zhao.md)、[caesar_king](characters/caesar_king.md)、[robin](characters/robin.md)，归档 10 份来源快照并登记[来源索引](sources/README.md)，同步[角色索引](characters/README.md)与[队友说明](characters/teammates.md)。
-- 关键边界：
-  - 护盾、减伤、回能、偏移/格挡、星耀值等非伤害机制不建模；照、知更鸟按自身生命值换算的 Buff 直接读局外生命值，可用优化器生命值最低值卡住吃满阈值（照 `27000`、知更鸟 `26000`）。
-  - 各角色未确认事项与实机核对方法见四份角色文档的“待核实”。
-- 验证：本地 Windows / Node 26 运行 `NODE_OPTIONS=--no-experimental-webstorage npm test` 全部 87 个脚本通过（含前端 104 个文件 1384 项）；`npm run build:webapp`、`node scripts/ci-test-groups.js --check` 通过。`npm run test:layout` 本地未安装 Playwright 浏览器未运行，需由 CI 验证。以上为本地检查，不代表线上已部署。
+  - **`agents.json` 紧凑序列化扩容（[data-file-serializer.js](../backend/data-file-serializer.js)、[server.js](../backend/server.js)、[data/agents.json](../data/agents.json)、[maintenance-api.test.js](../tests/maintenance-api.test.js)）**：将目录序列化抽离为纯函数并将 `agents.json` 改为 1 空格缩进 + 纯叶子小对象单行格式，不改动生产控制面即可在新增两位主控与完整潜能分档后将文件控制在 `~755 KB`（留足 `290+ KB` 余量），并补充转义/长串/嵌套与 1 MiB 回归断言。
+  - **局内暴伤转化、标量核统一分派与事件条件对齐（[effectFormula.js](../core/effectFormula.js)、[calculator-core.js](../core/calculator-core.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[EffectRulesEditor.vue](../webapp/src/components/maintenance/EffectRulesEditor.vue)、[BuffModifiersEditor.vue](../webapp/src/components/maintenance/BuffModifiersEditor.vue)、[formula.test.js](../tests/formula.test.js)）**：放行自身来源 `inCombatStat: critDmg → critDmg(skill)` 并统一两套标量核来源分派与混合核暴击依赖标记（修复 `critDmg → default dmgBonus` 严格优化漏解）；全局增伤动态公式挂 `eventStunned`/`eventDamageKind` 统一按事件修正结算，并与维护校验及编辑器口径对齐；新增 `addSkillTag` Buff 修饰支持按潜能与额外能力动态附加招式标签。
+  - **新增主控零号·安比（`soldier_0_anby` / `1381`）与格莉丝（`grace_howard` / `1181`）（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)、[agentTaxonomy.ts](../webapp/src/utils/agentTaxonomy.ts)、[soldier_0_anby.md](characters/soldier_0_anby.md)、[grace_howard.md](characters/grace_howard.md)）**：补全两位角色完整 3.4 潜能觉醒（P1–P6，默认 P6）、P0 与 P1–P6 分档默认轴（安比 6 影按 24 白雷闭合结算 `0+4` 电磁涡流，连携/终结技通过额外能力 `addSkillTag` 仅在 P1+ 且开启额外能力时视为追击；格莉丝补齐 3 次脉冲手雷直伤并按官方百科修订 `1797594875` 录入固定 `357%` 六属性异放）、6 档影画说明与推荐主词条、双源核对 1–16 级技能表、关联既有专武（`zzz_wiki_1197` 牺牲洁纯、`zzz_wiki_214` 嵌合编译器）、带头像图标的队友条目、300×300 官方铺底头像与缩略图、Enka `1381/1181` 主控映射、`test:soldier-0-anby-damage` / `test:grace-damage` 与 `phase4-agents.e2e.ts`。
+- 关键边界：零号·安比普攻自动合计取强化三段（不含 `hit_3_finisher`）；格莉丝核心被动电异常积蓄效率、感电预叠稳态假设与普攻物理+电混伤拆分不做动态时间线模拟；安比队友条目默认按满潜快照计，详见各自角色专题文档。
+- 验证：在独立工作树分支 `feat/modeling-phase4`（基于 `origin/main@81d7c0b`）运行全量 4 组 CI 测试（85 项脚本 + 前端 Vitest）、`npm run build:server`、三项全库技能巡检（`check-releases --expect-fixed` / `check-buff-coupling` / `check-hit-totals`）与隔离端口 Playwright 浏览器 E2E（含真实打包浏览器 Worker 严格 Top-10 对照）。
 
-## 2026-12-19 — 妮可、苍角、露西开放为可选主控；优化器最低值补齐与核心基础能量回复修正
+## 2026-12-20 — 卢西娅、耀嘉音和蕾米埃尔的队友技能随影画调整
 
-- 问题：
-  - 妮可（`1031`）、苍角（`1131`）、露西（`1151`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘；露西队友 `[加油！]` 固定为 `+600` 攻击力，不随她的初始攻击力变化。
-  - 优化器“局外面板最低值”只开放攻击力/防御力/异常精通/暴击率/暴击伤害/锐暴伤害；核心比较时 `anomalyMastery`、`impact`、`energyRegen` 被当作百分比，大于 `1` 的门槛被除以 `100`，实际不起作用。
-  - 核心节点“基础能量自动回复 `+0.12`/秒”（Nanoka 属性 `30501`）被录成面板能量回复 `+10%`，与驱动盘能量回复百分比相加后再乘基础值，有能量回复百分比来源时面板偏低（柏妮思核心 F + 6 号位 `60%`：`2.28`，正确为 `1.56 × 1.6 = 2.496`）。
+- 卢西娅原先固定按 12 级计算，耀嘉音和蕾米埃尔手动切换影画后仍沿用旧技能等级。
+- 三人现按[队友技能成长](modeling.md#效果来源与目标)自动取档，取消耀嘉音和蕾米埃尔的技能等级输入。卢西娅的生命值和每条增益的覆盖率继续独立调整。
+- 按技能练满估算，未练满时可能高估收益。露西仍按 600 点攻击力计算。耀嘉音 16 级增伤的资料差异见[队友角色说明](characters/teammates.md#耀嘉音yaojiayin)。
+- 本地验证覆盖双槽切档、旧存档与导入同步、维护保存回读、白盒和浏览器优化器前十名对照。
+
+## 2026-12-20 — 知更鸟「守护咏叹」随影画提升
+
+- 原先所有影画都按 12 级特殊技计算，3 影起会少算防御力。
+- [知更鸟](characters/teammates.md#知更鸟robin)的技能卡片、局内面板、白盒和优化器现按队友影画自动选档。即使勾选项不变，切档也会重新计算。调整其他无关队友的槽位不会改变计算输入。
+- 默认特殊技已练满。切档保留初始生命值、覆盖率和重音节拍选择。此前用自定义固定防御力补差的配装需要手动取消补差。
+- 本地验证覆盖影画升降档、导入与存档回读、维护保存、桌面和手机宽度下的队友卡片，以及优化器前十名与独立固定防御力算例的对照。
+
+## 2026-12-20 — 自定义 Buff 系统精简版方案 B（首版）：统一属性架构、面板补齐与计算/优化器缺陷修复
+
+- 问题：① 自定义 Buff 长期依赖两份手写数组，缺失固定防御力、固定生命值、穿透值、异常精通、异常掌控（固定/%）、冲击力（固定/%）与能量自动回复% 等 9 项常规面板入口。② 存在 6 处会直接影响计算、展示或存量数据的缺陷：当前属性减抗误存为全局 `enemyResReduction` 导致混伤角色全属性吃满减抗；指定角色「该大类全部招式」因表单丢空 `moveId` 立即跳回第一招；旧版隐藏属性编辑时按数组下标回退为固定攻击力；规则覆盖率仅展示未接入计算与白盒；工作台按 `activeBuffIds` 计数导致自定义 Buff 始终显示 `0`；多条自定义规则共用默认 ID 导致白盒来源串名；且生效的负值自定义增益会导致精准优化器错误剪枝漏解。
 - 变化：
-  - **三名支援角色（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)）**：录入 60 级白值、核心 A–F、核心被动/额外能力/影画/招式 Buff 与全部技能倍率（妮可 12 招 44 行、苍角 13 招 44 行、露西 14 招 43 行，按 Nanoka 客户端精确值并与官方百科逐格比对）；默认计算目标各为一次代表性失衡终结技，不编循环、不预设队友；专武聚宝箱 / 含羞恶面 / 好斗的阿炮设 `relatedAgentId`；登记 Enka 映射 `1031 / 1131 / 1151`；新增头像与缩略图。可见主控 `29 → 32`。
-  - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：三人原有队友 Buff ID 全部保留，每条效果加 `excludedAgentIds`（本人作主控时不重复计入，其他主控照常获得），队友头像改用新头像。露西队友 `[加油！]` 改为公式 `clamp(x × 25.8% + 104, 0, 600)`，`x` 为手填露西初始攻击力，默认 `1923`，默认结果仍为 `+600`；露西主控自身的 `[加油！]` 直接读取她的局外攻击力。
-  - **优化器最低值（[OptimizerConfigModal.vue](../webapp/src/components/OptimizerConfigModal.vue)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)、[optimizer.ts](../webapp/src/stores/optimizer.ts)、[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js)）**：新增生命值、穿透率、异常掌控、能量自动回复、冲击力门槛；`anomalyMastery`、`impact`、`energyRegen` 不再除以 `100`（能量自动回复按点/秒填写，如 `1.56`；穿透率按整数百分点填写、保存为比值）。最低值存档版本升到 `3`，读取旧版本记录时丢弃这五个新字段（旧版曾把能量回复门槛按百分之一存成 `140`，按新单位会筛掉所有组合），原有六项用户值保留。规则见[回归契约](regression-contract.md#优化器)。
-  - **核心基础能量回复（[calculator-core.js](../core/calculator-core.js)）**：核心节点 `{ "stat": "energyRegen", "mode": "flat", "target": "base" }` 改为加到基础能量回复上，面板 = `(1.2 + 0.12 × 节点数) × (1 + 能量回复%)`。妮可、苍角、露西与柏妮思的 A/C/E 节点都按此录入。无能量回复百分比来源时结果不变；有来源时面板升高，柏妮思核心 F + 6 号位 `60%` 由 `2.28` 变为 `2.496`，其潜能“初始能量回复超过 `1.8` 每 `0.1` 转换”的档数随之由 `4` 变为 `6`。
-  - **维琳娜优化器测试（[velina-optimizer.test.js](../tests/velina-optimizer.test.js)）**：原用例把异常掌控门槛设为 60 级白值 `+50`，旧逻辑除以 `100` 后形同不设门槛；改为按点数比较后，该测试盘库没有异常掌控主词条，`+50` 无法达到，因此改为 60 级白值本身（盘库可达到的最高门槛），仍走最低值过滤路径。
-  - **测试与文档**：新增 [nicole-damage](../tests/nicole-damage.test.js)、[soukaku-damage](../tests/soukaku-damage.test.js)、[lucy-damage](../tests/lucy-damage.test.js) 及三份 16 级来源 fixture，加入 `package.json` 与 `scripts/ci-test-groups.js`；更新 `skill-targets`、`teammate-team-effects`、`optimizer`、`burnice-damage` 与前端优化器测试；新增角色文档 [nicole](characters/nicole.md)、[soukaku](characters/soukaku.md)、[lucy](characters/lucy.md)，归档 9 份来源快照并登记[来源索引](sources/README.md)，同步[角色索引](characters/README.md)、[回归契约](regression-contract.md)与[布局契约](frontend-layout-contract.md)。
-- 关键边界：
-  - 露西 `[加油！]`（自身与队友）固定按 16 级参数计算，不随所选特殊技等级变化（12 级应为 `22.6% + 88`）；小猪召唤物、回能与各类状态机未建模。
-  - 苍角默认把核心被动、额外能力与 4 影按覆盖率 `1` 计入终结技，假设此前一次消耗 `[涡流]` 的展旗增益仍在 22 秒内；按官方文本终结技本身只立即给 `[鬼面]` 暴击率。
-  - 苍角核心被动与露西自身 `[加油！]` 都是“局外攻击力 → 固定攻击力”公式，dense 内核不支持，优化器回退到 compiled 评分（结果不变，速度较慢）。
-  - 未确认事项与实机核对方法见三份角色文档的“待核实”。
-- 验证：本地 Windows / Node 26 运行 `NODE_OPTIONS=--no-experimental-webstorage npm test` 全部 83 个脚本通过（含前端 104 个文件 1380 项）；`npm run build:webapp`、`node scripts/ci-test-groups.js --check` 通过。`npm run test:layout` 本地因未安装 Playwright 浏览器未能运行，需由 CI 验证。以上为本地检查，不代表线上已部署。
+  - **统一属性定义与治理守门（[customBuffDefinitions.js](../core/customBuffDefinitions.js)、[shared-combat.js](../core/shared-combat.js)、[calculator-core.js](../core/calculator-core.js)）**：建立单一自定义 Buff 属性定义表（取消下拉数组下标绑定，改用稳定 `optionId`）与原生分组元数据，补齐 9 项常规面板属性与「固定防御」常用入口；新增全核心战斗增益属性的三分类守门表与自动化检查；全局与技能定向对称提供「全属性减抗%」与「当前属性减抗%」（新建按唯一招式属性或当前结算属性预选，保存后固化为单属性，流明继续隐藏抗性选项）；技能定向暂停新建无招式来源的 `disorderDamageBonus`；`enemyDefIgnore` 保留独立身份不再靠文案猜测。
+  - **计算原生通道、覆盖率、白盒与负值优化器安全（[calculator-core.js](../core/calculator-core.js)、[shared-combat.js](../core/shared-combat.js)、[build.ts](../webapp/src/stores/build.ts)、[optimizer.ts](../webapp/src/stores/optimizer.ts)）**：将自定义 Buff 的 `stats` 与 `effects` 经共享 `buildCustomBuffManualEntries` 接入 `calculateInCombatPanel` 与 `createInCombatPanelCalculator` 的原生规则覆盖率与 `runtimeInput` 通道（按字段合并多处运行时、未声明覆盖率忽略残余注入、显式声明完整保留 `0%`，`sanitizeAddedCombatBuffs` 同步透传 `enabled` / `coverage` / `optionId`），统一按 `enabled !== false` 过滤并分配唯一规则 ID 消除白盒来源串名与重复标签；`optimizerStatMetadata` 在存在生效负值自定义增益时同步关闭 `safeForSuperBound` 与 `strictMonotonic` 安全回退穷举（停用或 0% 覆盖率不触发）；升级优化结果缓存 `calculationSemanticsVersion` 至 `3`。
+  - **桌面端常驻属性网格与工作台联动（[useCustomBuffPanel.ts](../webapp/src/components/workbench/buffs/useCustomBuffPanel.ts)、[useEnvironmentBuffPanel.ts](../webapp/src/components/workbench/buffs/useEnvironmentBuffPanel.ts)、[EnvironmentBuffModalPanel.vue](../webapp/src/components/workbench/buffs/EnvironmentBuffModalPanel.vue)、[useBuffDraftSession.ts](../webapp/src/components/workbench/buffs/useBuffDraftSession.ts)、[BuffPickerModal.vue](../webapp/src/components/BuffPickerModal.vue)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)）**：拆出独立 `useCustomBuffPanel.ts`，将左栏升级为 `58fr` 常驻分类属性网格（顶部复用 `WorkbenchSegmentedControl` 分段滑块切换增幅对象，含常驻别名搜索如暴伤/爆伤/固防、常用分类、面板 `3×3` 攻/生/防基准矩阵、带官方属性图标的 `2×3` 六属性增伤/锐化、指定招式可折叠摘要条、紧贴网格末行的数值/0%–100% 覆盖率/添加卡与按需展开备注名），支持点属性自动聚焦数值框、回车添加及连续添加保留对象/招式上下文，无全局变更时弱化底栏「应用选择」；修复「该角色此大类的全部招式」跳回第一招与重复点击对象重置属性；右栏 `42fr` 改为属性名优先的紧凑清单（默认自动命名去重、一键启停、点击数值原地微调、新增项短暂强调、完整展示作用范围与 `<100%` 覆盖率、修复 `<4` 条搜索框消失锁死筛选，并对旧隐藏属性/多效果/失效招式做只读安全保护，对旧版全属性减抗如实按全属性标注并允许编辑）；底栏「应用选择」与「保存并继续」以及切换编辑条目新增未提交草稿拦截提示；修正工作台胶囊与摘要计数。
+  - **测试与契约同步（[tests/custom-buffs.test.js](../tests/custom-buffs.test.js)、[tests/shared-combat.test.js](../tests/shared-combat.test.js)、[BuffPickerModal.test.ts](../webapp/src/components/BuffPickerModal.test.ts)、[build.test.ts](../webapp/src/stores/build.test.ts)、[optimizer.test.ts](../webapp/src/stores/optimizer.test.ts)、[webapp/e2e/custom-buffs.e2e.ts](../webapp/e2e/custom-buffs.e2e.ts)、[webapp/e2e/calculation-modal-layout.e2e.ts](../webapp/e2e/calculation-modal-layout.e2e.ts)、[package.json](../package.json)、[scripts/ci-test-groups.js](../scripts/ci-test-groups.js)、[docs/regression-contract.md](regression-contract.md)）**：新增自定义 Buff 专项计算/优化器/治理回归入口 `test:custom-buffs` 与端到端浏览器回归 `custom-buffs.e2e.ts`，同步 CI 清单、弹窗布局 E2E 与回归契约。
+- 关键边界：首版保留全局/指定角色招式/通用技能大类三种增幅对象与单条编辑结构；六属性自由选择器、技能定向双暴/穿透、多效果编辑器、异常结算目标、技能标签、复制按钮、按角色特性动态推荐与未匹配循环诊断延后至二期；存量旧版 `enemyResReduction` 配置不自动猜测改写，仅如实标注按全属性生效。
+- 验证：在隔离 worktree 分支 `feat/custom-buff-v2` 完成 `npm run build:webapp`、`node scripts/ci-test-groups.js --check`、全量 CI 测试组与 Playwright 跨分辨率 E2E（含 `custom-buffs.e2e.ts` 与 `calculation-modal-layout.e2e.ts`）。
 
-## 2026-12-19 — 新增卡芙卡（`kafka`）队友条目与紊乱特殊失衡易伤字段
+## 2026-12-19 — 第三阶段建模与修复：爱芮/柏妮思固定倍率异放、核心基础回能机制、自定义面板防丢与奥菲丝/希希芙主控
 
-- 问题：3.4 角色卡芙卡（游戏 ID `1651`，S 级电属性异常）尚未作为队友收录进 `data/combat_buffs.json`；其核心被动「终焉奏鸣」同时包含未失衡额外加算 `35%` 特殊失衡易伤与已失衡时失衡易伤倍率不高于 `135%` 视为 `135%` 的保底逻辑，现有字段无法完整表达。
+- 问题：① 2026-12-18 正式服热更后，全库仍剩爱芮与柏妮思处于旧比例异放（`originalAnomalyRatio`）；② 核心技 A/C/E 的「基础能量自动回复 +0.12」经 1080p 实机面板证实为基础加法 `(1.2 + 0.36) × (1 + 回能%)`（满配 `3.744`），旧实现把柏妮思录成三个 `+10%` 百分比相加，导致高回能配装少算 `0.288~0.504`；③ `compileInitialEnergyFormula` 与固定标量核尚不支持带基础偏置的 `atkFlat` 与事件修正 `electricDefIgnore`，且维护页切回能来源误设 `storedPercent`；④ 自定义面板 260ms 防抖保存下立刻刷新或快速切角色/切模式会丢末次改动。
 - 变化：
-  - **计算核心字段与语义（[calculator-core.js](../core/calculator-core.js)、[damageWhiteBox.js](../core/damageWhiteBox.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[shared-combat.js](../core/shared-combat.js)、[maintenance-options.ts](../webapp/src/components/maintenance/maintenance-options.ts)）**：新增 `stunDmgMultiplierBonusFloorAlways`（紊乱特殊失衡易伤：未失衡加算、已失衡保底，多来源取最大值，与帷幕上限同时存在时先保底再封顶），统一经 `targetActiveStunMultiplier` 生效于普通计算、白盒、compiled、dense、固定套装与优化器评分；`F = 0` 时现有结果不变。仅允许用于异常目标的紊乱结算（维护校验报错、维护页下拉只在紊乱结算下提供），不参与异放来源继承，异放路径合并时同样取最大值；语义写入[建模说明](modeling.md#乘区归属)与[回归契约](regression-contract.md)；不开放给玩家自定义 Buff。
-  - **核心回归测试（[damage-whitebox.test.js](../tests/damage-whitebox.test.js)、[compiled-panel-score.test.js](../tests/compiled-panel-score.test.js)、[maintenance-validation.test.js](../tests/maintenance-validation.test.js)、[shared-combat.test.js](../tests/shared-combat.test.js)、[maintenance-model.test.ts](../webapp/src/components/maintenance/maintenance-model.test.ts)）**：新字段 11 组手算算例（未失衡加算、已失衡保底、与上限/Always 组合、多来源取最大、覆盖率、`F = 0`）、白盒公式与来源分组（多来源只显示生效的最高值）、未失衡与已失衡 120% 紊乱的 map/dense/fixed/objectiveScalar/combinedScalar 路径一致性、维护校验正反例（default / skill / 非紊乱异常目标报错）与选项白名单。
-  - **队友目录与配套（[data/combat_buffs.json](../data/combat_buffs.json)、[teammate-identities.js](../core/enka-import/teammate-identities.js)、[agentTaxonomy.ts](../webapp/src/utils/agentTaxonomy.ts)）**：在 `teammates` 末尾新增 `kafka`（核心被动 `kafka.core.finale_sonata`、额外能力 `kafka.additional.forgiveness_not_mercy` 感电紊乱/乱流 `+3` 秒、影画一 `kafka.cinema_1.disorder_damage` 紊乱 `+25%`）；登记 `1651 -> kafka` 队友 ID 映射与搜索别名；同步更新 [teammates.md](characters/teammates.md)、[角色索引](characters/README.md) 与 [来源快照索引](sources/README.md)。
-  - **队友回归测试（[formula.test.js](../tests/formula.test.js)、[game-id-mapping.test.js](../tests/game-id-mapping.test.js)、[teammate-team-effects.test.js](../tests/teammate-team-effects.test.js)）**：更新队友属性/特性表与计数（电 `7 → 8`、异常 `8 → 9`），补齐 `1651` 映射断言与卡芙卡测试：核心被动未失衡 ×1.35、失衡 150% ×1、失衡 120% ×1.125；额外能力感电紊乱与感电乱流 +3 秒（灼烧不受影响）；影画一紊乱 ×1.25；直伤与属性异常隔离；全开时普通计算与 map / legacy / dense / fixed / objectiveScalar / combinedScalar 评分路径一致。
-- 关键边界：卡芙卡仅作为队友录入，不加入 `agents.json` / `agent_skills.json`；专武「蛛蜕遗歌」（`zzz_wiki_14165`）无团队效果不改动；官方百科核心被动“E级数据”标注与 Nanoka 第 7 档（F 级）不一致（数值相同），以及与扳机加算、丽娜 `+3` 秒叠加和感电归属假设均记入[teammates.md](characters/teammates.md)“未建模与待核实”。
-- 验证：本地 Windows / Node 26 以 `NODE_OPTIONS=--no-experimental-webstorage npm test` 运行完整测试链，80 个脚本全部通过（含 `test:webapp` 104 个文件 / 1368 项）；不加该参数时 Node 26 的实验性全局 `localStorage` 会遮蔽 jsdom，导致 vitest 大面积失败，与本改动无关（CI 使用 Node 20）。`npm run build:webapp`（含缩略图 `--check` 与类型检查）、`node scripts/ci-test-groups.js --check` 通过。均为本地验证，不代表远端 CI 或生产验收。
+  - **自定义面板防丢持久化与精度修复（[custom-panel-storage.ts](../webapp/src/runtime/custom-panel-storage.ts)、[custom-panel.ts](../webapp/src/stores/custom-panel.ts)、[customPanel-core.js](../core/customPanel-core.js)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)、[personal-backup.ts](../webapp/src/runtime/personal-backup.ts)、[local-store.js](../webapp/src/runtime/local-store.js)、[App.vue](../webapp/src/App.vue)）**：通过 `sessionStorage` 同步暂存校验后草稿（带基线指纹、递增序号与失效版本号）并排队执行加锁提交；冲突状态下冻结自动提交、仅在显式点击“保留当前”时按观察版本复核覆盖；通过失效版本号与锁内账号校验拦截清空/删号/恢复后的在途旧写入回写，且恢复失败回滚保留原草稿；同页队列追踪自身已确认指纹避免自冲突，正式提交前按当次输入重算异常源快照并在共享 Buff 变更时同步持久化；自定义面板保留完整 `energyRegen` 精度避免跨档进位。
+  - **爱芮与柏妮思固定倍率异放收口（[data/agents.json](../data/agents.json)、[releaseUiDescriptors.ts](../webapp/src/components/workbench/calculation/releaseUiDescriptors.ts)、[aria.md](characters/aria.md)、[burnice_white.md](characters/burnice_white.md)）**：按官方百科 `1793`（修订 `1797658045`）与 `840`（修订 `1797658330`）将两人切至 `fixedAnomalyMultiplier`（爱芮 7 档 `9..18%`、柏妮思六属性固定 `300%`），全库 7 名异放角色 26 个方案 `originalAnomalyRatio` 归零。
+  - **核心基础回能节点与初始回能公式编译（[calculator-core.js](../core/calculator-core.js)、[effectFormula.js](../core/effectFormula.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)、[EffectRulesEditor.vue](../webapp/src/components/maintenance/EffectRulesEditor.vue)）**：新增 `energyRegenBase` 核心基础回能节点并单独迁移柏妮思 A/C/E（60% 回能由 `2.28` 校准为 `2.496`，80% 为 `2.808`）；扩展初始回能带偏置阶梯公式编译支持 `atkFlat` 与 `electricDefIgnore`（含 `multiplyResolvedValue` 修饰器与固定标量核 `scoreObjectiveScalar` / `scoreCombinedScalar`）；修复维护页回能公式单位误设 `storedPercent`。
+  - **新增主控奥菲丝&「鬼火」（`1301`）与希希芙（`1521`）（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[data/enka_zzz_mapping.json](../data/enka_zzz_mapping.json)、[orphie_magusa.md](characters/orphie_magusa.md)、[xixifu.md](characters/xixifu.md)）**：补齐两人主控数据、紧凑单行技能表（奥菲丝拆火刀 `followUp`、希希芙 `蚀骨` 归属 `basic`）、专武关联（`zzz_wiki_1586` 嚣枪喧焰、`zzz_wiki_1941` 鳞齿寻踪）、队友条目纠偏与补缺（保留全部旧 ID）、Enka `1301/1521` 主控映射与 `test:orphie-damage` / `test:xixifu-damage` 优化器穷举回归。
+- 关键边界：回能转换中间档 `floor` 阶梯与连续线性待实机单变量复核；柏妮思 `灼热抛接法` 直伤倍率百科仍为空暂未录入；奥菲丝与希希芙默认循环按各自单失衡周期自身输出建模（6 号位团队满额回能取舍详见专题文档）。
+- 验证：全量 `npm test`（含 82 组脚本与前端单测）、`npm run build:server`、全库 Skill 检查脚本（`check-releases --expect-fixed` / `check-buff-coupling` / `check-hit-totals`）及隔离 Playwright 浏览器回归。
+
+## 2026-12-19 — 第二阶段角色建模：南宫羽二影踉跄与固定倍率异放、薇薇安方案 B（潜能/技能库/六影）与仪玄四影实证收口
+
+- 问题：① 南宫羽二影「踉跄」额外 `+30%` 失衡易伤在自身与队友（`buff_2c59dfda5b`）条目中均写为独立规则，导致关闭额外能力或覆盖率未满时仍凭空叠加 `+30%`（基础 150% 下错得 `180/180/195/210%` 而非 `150/150/180/210%`）；且 2026-12-18 3.4 正式服热更已将南宫羽与薇薇安的异放统一为固定倍率（官方百科 `1852` 修订 `1797609880` 与 `1276` 修订 `1797609837`）。② 薇薇安此前缺少技能库、潜能觉醒「星月诗篇」（P1–P6）、完整六影说明、四影三招必暴、六影 1–5 护羽特殊异放方案与队友潜能增益；同时原有 `defaultDamageConfig` 优先展开 `skillGroups`，会抢占无管理员默认配置的异放角色单次默认目标；固定倍率异放白盒与稠密评分路径在存在非 `release` 目标的 `baseMultiplierBonus` 规则时会误显或误算修正。③ 仪玄四影「静心」需核实 3.4 正式服实际消耗与两招共享口径。
+- 变化：
+  - **共享核心与前端最小通用扩展（[anomalyRelease.js](../core/anomalyRelease.js)、[shared-combat.js](../core/shared-combat.js)、[calculator-core.js](../core/calculator-core.js)、[damageWhiteBox.js](../core/damageWhiteBox.js)、[maintenanceValidation.js](../core/maintenanceValidation.js)、[build.ts](../webapp/src/stores/build.ts)、[useEventBreakdown.ts](../webapp/src/components/workbench/calculation/useEventBreakdown.ts)、[CalculationEventInspector.vue](../webapp/src/components/workbench/calculation/CalculationEventInspector.vue)、维护页编辑器）**：新增独立异放乘区 `releaseMultiplierBonus`（与 `releaseProficiencyYieldBonus` 独立乘算）并贯通普通、白盒、编译、稠密、固定套装、区间上界、维护校验与工作台预览；修复固定倍率异放结算、白盒与 `damageModifierAppliesToCompiledEvent` 的 `baseMultiplierBonus` 目标隔离（仅 `release` 目标生效，`attribute`/`default` 不误算亦不误显）；调整 `defaultDamageConfig` 回退优先级为“显式管理员默认 > 异放单事件默认 > 纯技能组展开”（无角色名硬编码）并在降影画时自动回退已锁定高影画异放方案。
+  - **南宫羽（`nangongyu`，`1511`）缺陷修复与固定倍率更新（[data/agents.json](../data/agents.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[docs/characters/nangongyu.md](characters/nangongyu.md)、[tests/nangongyu-damage.test.js](../tests/nangongyu-damage.test.js)）**：自身与队友二影踉跄改为 `addValue` Buff 修饰器（保留既有 ID `buff_ce11acbda2` / `buff_2c59dfda5b` 及老档兼容，失衡易伤严格为 `150/150/180/210%`，非失衡为 `100%`）；核心七档与 8 个异放方案统一迁移至 3.4 正式服固定倍率（常规 450%、六影 500%，每层 `+25%`、二影核心颤音每层 `+35%`），保留原 8 方案 ID 与默认四层颤音。
+  - **薇薇安（`vivian`，`1331`）方案 B 完整落地（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/combat_buffs.json](../data/combat_buffs.json)、[data/w_engines.json](../data/w_engines.json)、[docs/characters/vivian.md](characters/vivian.md)、[tests/vivian-damage.test.js](../tests/vivian-damage.test.js)、[webapp/e2e/vivian-phase2.e2e.ts](../webapp/e2e/vivian-phase2.e2e.ts)）**：入库 5 大类 15 招式 40 行技能表（1–16 级，按 Nanoka 3.4 线性公式修正百科 3 格笔误，保持单行数值紧凑格式）；核心七档与 6 个异放方案（默认 `core_passive` + 六影 `cinema6_special_release_1..5`）统一采用百科 `1797609837` 固定倍率；补全潜能觉醒 P1–P6（新构筑默认 P6，保留老档/显式 P0，区分积蓄效率仅描述、自身掌控为局内固定值、全队增伤 `7%×3`、全队紊乱 `+15%` 与自身异放独立 `+20..65%`）；补全 6 档影画说明、4 影三招必暴（仅直伤）与 3 组实战常用 `skillGroups`（保持默认单次自源侵蚀异放、不预选队友）；保留既有 2 条队友增益并新增 `vivian.potential.starlight_poem`；校验专武「飞鸟星梦」（`zzz_wiki_1277`）五档并留存三份正式快照与来源 fixture。
+  - **仪玄（`yixuan`，`1371`）四影「静心」实证记录与回归（[docs/characters/yixuan.md](characters/yixuan.md)、[tests/yixuan-damage.test.js](../tests/yixuan-damage.test.js)）**：采纳保守方案，不改 `core/` 与 `data/agents.json` 既有默认值（`2 层 × 100%`）及 5 组技能组；在角色专题补记 3.4 正式服实证消耗机制（无主 HUD 图标、`凝云术` 与 `墨烬影消` 整套共享、结束后一次性清空 `2→0`）、按轴手调覆盖率指引（`50% / 75% / 100%`）、20 组盘库满编配队 `0.0000%` 优化灵敏度及未单拆窄边界，并在测试中锁定四影覆盖率与 `[1,1] === [2,0]` 三路径等价。
+- 关键边界：爱芮与柏妮思的 2026-12-18 固定倍率异放迁移留待后续阶段（本轮不改）；薇薇安六影 3 护羽（`3×`）经 3.4 实机同帧跳字验证、5 护羽（`5×`）来自原文，1/2/4 护羽为线性推导；薇薇安参考轴与单次默认选盘对照作为研究证据记录但不改变用户选定的方案 B 默认目标；仪玄单次喧响大/琉音转大/六影调息大独立 `0→1` 跳字与中途打断帧序尚无公开孤立样本；单事件模型不模拟异常积蓄速度与持续跳数时间线。
+- 验证：运行两角色与仪玄专项、全套异放/白盒/维护/编译/目录大小测试、角色建模 Skill v0.3.0 专项检查、完整 `npm test`、`npm run build:webapp` 与独立临时副本上的 Playwright 浏览器回归（含工作台、Worker 优化器与维护保存回读）。
 
 ## 2026-12-18 — 技能目录保存与发布校验
 

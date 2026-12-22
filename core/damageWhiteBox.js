@@ -107,7 +107,7 @@ export const WHITE_BOX_ROW_META = Object.freeze({
     "技能倍率": { key: "skill.multiplier", group: "skill", summary: true, modifierKinds: ["skillMultiplierBonus", "skillMultiplierScaleBonus"] },
     "贯穿倍率": { key: "skill.sheerMultiplier", group: "skill", summary: true, modifierKinds: ["skillMultiplierBonus"] },
     "原异常单次倍率": { key: "skill.originalAnomaly", group: "skill", summary: true },
-    "异放最终倍率": { key: "skill.releaseMultiplier", group: "skill", summary: true, modifierKinds: ["baseMultiplierBonus", "releaseProficiencyYieldBonus"] },
+    "异放最终倍率": { key: "skill.releaseMultiplier", group: "skill", summary: true, modifierKinds: ["baseMultiplierBonus", "releaseProficiencyYieldBonus", "releaseMultiplierBonus"] },
     "异常倍率": { key: "skill.anomalyMultiplier", group: "skill", summary: true, modifierKinds: ["baseMultiplierBonus"] },
     "紊乱倍率": { key: "skill.disorderMultiplier", group: "skill", summary: true, modifierKinds: ["disorderBaseMultiplierBonus"] },
     "极性紊乱附加伤害": { key: "skill.polarizedAdditionalDamage", group: "skill", summary: true, panelStats: ["anomalyProficiency"] },

@@ -196,7 +196,17 @@ approx(resolveDamageEventMultiplier({
     inCombatPanel: { anomalyProficiency: 328 },
     coreSkillLevel: "F",
     releaseModifiers: { releaseProficiencyYieldBonus: 0.3 },
-}), 1.638975, "Displayed Vivian Cinema 2 Release multiplier should include the 1.3 Proficiency yield factor")
+}), 1.7056, "Displayed Vivian Cinema 2 fixed Release multiplier should equal 328/10 * 4% * 1.3 = 1.7056")
+approx(resolveDamageEventMultiplier({
+    kind: "anomaly",
+    settlementType: "release",
+    anomalyEffect: "corruption",
+    triggerActorRef: { agentId: "vivian", profileId: "core_passive" },
+}, catalog, {
+    inCombatPanel: { anomalyProficiency: 328 },
+    coreSkillLevel: "F",
+    releaseModifiers: { releaseProficiencyYieldBonus: 0.3, releaseMultiplierBonus: 0.65 },
+}), 2.81424, "Displayed Vivian Cinema 2 + P6 fixed Release multiplier should multiply yield (1.3) and releaseMultiplierBonus (1.65) independently")
 
 const ignoredDurationDisorder = calculateEvent({
     id: "ignored-duration",

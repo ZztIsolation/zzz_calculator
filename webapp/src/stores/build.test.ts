@@ -118,6 +118,57 @@ describe("build store", () => {
     expect(restored.damageConfig.events.map((event: any) => event.settlementType)).toEqual(["attribute", "turbulence", "release"])
   })
 
+  it("restores Robin's skill tier from the second slot, even with her C6 Buff unchecked", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const special = "robin.special.guardian_aria"
+    store.applyAgentConfig("claret", meta, { wEngineId: "zzz_wiki_2188" })
+    store.applyBuffState({
+      selectedBuffIds: [special, "robin.core_guardian_aria_beat"],
+      buffPickerState: { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 6 }] },
+    }, meta)
+    await store.persist()
+    setActivePinia(createPinia())
+    const restored = useBuildStore()
+    restored.initialize(catalog, meta, { preserveSavedSelection: true })
+    const request = restored.buildInput(catalog, meta, [])
+    expect(request.combatBuffs.teammateCinemaLevels).toEqual({ robin: 6 })
+    const result = calculateInCombatPanel(catalog, request)
+    expect(result.inCombat.activeEffects.find((buff: any) => buff.key === special).stats[0].value).toBe(1150)
+    restored.buffPickerState = null
+    restored.selectedBuffIds = [special, "robin.cinema_6.sky_bird_destination"]
+    expect(restored.buildInput(catalog, meta, []).combatBuffs.teammateCinemaLevels).toEqual({ robin: 6 })
+  })
+
+  it("drops both legacy teammate level formats on load and save without an import", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const store = useBuildStore()
+    const id = "yaojiayin.special_aria_buff"
+    const legacy = {
+      [id]: {
+        yaojiayin_special_aria_dmg_bonus: { sourceValue: 7, coverage: 0 },
+        effects: { yaojiayin_special_aria_crit_dmg: { sourceValue: 9, coverage: 0.5 } },
+      },
+      "robin.special.guardian_aria": { robin_special_guardian_aria_def: { sourceValue: 25000 } },
+    }
+    const clean = {
+      [id]: {
+        yaojiayin_special_aria_dmg_bonus: { coverage: 0 },
+        effects: { yaojiayin_special_aria_crit_dmg: { coverage: 0.5 } },
+      },
+      "robin.special.guardian_aria": legacy["robin.special.guardian_aria"],
+    }
+    store.applyAgentConfig("claret", meta, { selectedBuffIds: [id], runtimeInputs: legacy })
+    expect(store.runtimeInputs).toEqual(clean)
+    await store.saveBuffState({ selectedBuffIds: [id], runtimeInputs: legacy }, meta, {
+      expectedBuild: readBuildSelectionDocument(), expectedLegacy: readLegacySelectionDocument(), validate: async () => {},
+    })
+    expect(readBuildSelectionDocument().byOwner.default.byAgent.claret.combat.runtimeInputs).toEqual(clean)
+    expect(legacy[id].yaojiayin_special_aria_dmg_bonus.sourceValue).toBe(7)
+  })
+
   it("persists picker slots per account and character without collapsing empty positions", async () => {
     const meta = buffPickerMeta()
     localStorage.setItem("zzz-calculator.currentAccount.v1", "alice")
@@ -1733,6 +1784,50 @@ describe("build store", () => {
     expect(input.combatBuffs.runtimeInputs["wEngine:engine_team.team"].coverage).toBeUndefined()
   })
 
+  it("field-merges custom buff runtime inputs so partial external runtime never wipes buff.runtime 0% coverage, and ignores undeclared coverage", () => {
+    const meta = teammateWEngineMeta()
+    const store = useBuildStore()
+    store.initialize({}, meta)
+    store.addedBuffs = [
+      {
+        id: "custom-zero-cov",
+        sourceCategory: "custom",
+        sourceKind: "custom",
+        name: { zhCN: "旧零覆盖防" },
+        stats: [{
+          id: "r",
+          stat: "defFlat",
+          label: "固定防御力",
+          value: 300,
+          mode: "flat",
+          coverage: { default: 0.5, min: 0, max: 1, step: 0.05 },
+        }],
+        effects: [],
+        runtime: { effects: { r: { coverage: 0 } } },
+      },
+      {
+        id: "custom-undeclared",
+        sourceCategory: "custom",
+        sourceKind: "custom",
+        name: { zhCN: "无声明防御" },
+        stats: [{ id: "u1", stat: "defFlat", label: "固定防御力", value: 300, mode: "flat" }],
+        effects: [],
+      },
+    ]
+    store.runtimeInputs = {
+      "custom-zero-cov": { effects: { r: { enabled: true } } },
+      "custom-undeclared": { coverage: 0 },
+    }
+
+    const input = store.buildInput({}, meta, [])
+    const zeroEntry = input.combatBuffs.manualStats.find((item: any) => item.buffId === "custom-zero-cov")
+    const undeclaredEntry = input.combatBuffs.manualStats.find((item: any) => item.buffId === "custom-undeclared")
+    expect(zeroEntry.runtimeInput.effects.r.coverage).toBe(0)
+    expect(input.combatBuffs.runtimeInputs["custom-zero-cov"].effects.r.coverage).toBe(0)
+    expect(undeclaredEntry.coverage).toBeUndefined()
+    expect(undeclaredEntry.runtimeInput).toBeUndefined()
+  })
+
   it("activates legacy added-only teammate w-engines and clamps persisted ranks by metadata", () => {
     const id = "wEngine:engine_team.team"
     localStorage.setItem("zzz-calculator.currentAccount.v1", "alice")
@@ -2413,6 +2508,74 @@ describe("build store", () => {
       triggerActorRef: { agentId: "vivian", profileId: "core_passive" },
       anomalySource: { actorRef: { agentId: "vivian" } },
     })
+  })
+
+  it("keeps Vivian Plan B single self-sourced release default at P6 despite skillGroups, preserves legacy P0 saves, and falls back C6 profiles when lowering cinema", async () => {
+    const catalog = await loadCalculatorContext(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."))
+    const meta = buildMeta(catalog)
+    const vivian = catalog.agentsMap.get("vivian")
+    expect(vivian.skillGroups?.length).toBeGreaterThanOrEqual(3)
+    expect(hasAdminDefaultCalculation(vivian)).toBe(false)
+
+    const freshDefault = defaultDamageConfig(vivian, 0, 6)
+    expect(freshDefault.mode).toBe("anomaly")
+    expect(freshDefault.events).toHaveLength(1)
+    expect(freshDefault.events[0]).toMatchObject({
+      kind: "anomaly",
+      settlementType: "release",
+      anomalyEffect: "corruption",
+      count: 1,
+      stunned: true,
+      triggerActorRef: { agentId: "vivian", profileId: "core_passive" },
+      anomalySource: { actorRef: { agentId: "vivian" } },
+    })
+
+    // Fresh build defaults to P6 with single self-sourced release and no preselected teammates
+    const store = useBuildStore()
+    store.applyAgentConfig("vivian", meta, {})
+    expect(store.potentialLevel).toBe(6)
+    expect(store.damageConfig.mode).toBe("anomaly")
+    expect(store.damageConfig.events).toHaveLength(1)
+    expect(store.buffPickerState).toBeNull()
+    expect(store.selectedBuffIds).toEqual([])
+
+    // Legacy / explicit P0 save and manual events must NOT be overwritten
+    store.applyAgentConfig("vivian", meta, {
+      potentialLevel: 0,
+      cinemaLevel: 2,
+      damage: {
+        mode: "custom",
+        selectedEventId: "manual-e1",
+        events: [{ id: "manual-e1", kind: "direct", skillMultiplier: 200, count: 1, stunned: false, critMode: "expected" }],
+      },
+    })
+    expect(store.potentialLevel).toBe(0)
+    expect(store.cinemaLevel).toBe(2)
+    expect(store.damageConfig.mode).toBe("custom")
+    expect(store.damageConfig.events[0].id).toBe("manual-e1")
+
+    // Selecting C6 special release then lowering cinema 6 -> 2 cleanly falls back to core_passive
+    store.applyAgentConfig("vivian", meta, {
+      cinemaLevel: 6,
+      potentialLevel: 6,
+      damage: {
+        mode: "anomaly",
+        selectedEventId: "vivian-self-corruption-release",
+        events: [{
+          id: "vivian-self-corruption-release",
+          kind: "anomaly",
+          settlementType: "release",
+          anomalyEffect: "corruption",
+          count: 1,
+          stunned: true,
+          triggerActorRef: { agentId: "vivian", profileId: "cinema6_special_release_5" },
+          anomalySource: { actorRef: { agentId: "vivian" } },
+        }],
+      },
+    })
+    expect(store.damageConfig.events[0].triggerActorRef.profileId).toBe("cinema6_special_release_5")
+    store.setCinemaLevel(2, meta)
+    expect(store.damageConfig.events[0].triggerActorRef.profileId).toBe("core_passive")
   })
 
   it("uses Velina's maintained Wind Corrosion default for a new build", async () => {

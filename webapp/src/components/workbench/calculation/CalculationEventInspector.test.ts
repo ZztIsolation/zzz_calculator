@@ -600,5 +600,44 @@ describe("CalculationEventInspector 9-category paired readonly/editable tests", 
       expect(inlineRel.find("details.calc-formula-details").exists()).toBe(false)
       expect(inlineRel.find("section.release-explanation").exists()).toBe(true)
     })
+
+    it("薇薇安 2影满潜异放推导同时展示精通收益修正与异放倍率提升修正（600精通固定倍率514.8%）", () => {
+      const vivian = findAgent("vivian")
+      const vivEvent = {
+        id: "viv-rel",
+        kind: "anomaly",
+        settlementType: "release",
+        anomalyEffect: "corruption",
+        count: 1,
+        stunned: true,
+        triggerActorRef: { agentId: "vivian", profileId: "core_passive" },
+        anomalySource: { actorRef: { agentId: "vivian" } },
+      }
+      const wrapper = mountInspector({
+        agent: vivian,
+        event: vivEvent,
+        layout: "inline",
+        cinemaLevel: 2,
+        releaseContext: {
+          coreSkillLevel: "F",
+          inCombatPanel: { anomalyProficiency: 600 },
+          outOfCombatPanel: { anomalyProficiency: 600 },
+        },
+        combatEffects: [
+          {
+            resolvedDamageModifiers: [
+              { kind: "releaseProficiencyYieldBonus", value: 0.3, appliesTo: { settlementTypes: ["release"] } },
+              { kind: "releaseMultiplierBonus", value: 0.65, appliesTo: { settlementTypes: ["release"] } },
+            ],
+          },
+        ],
+      })
+      const text = wrapper.find("section.release-explanation").text()
+      expect(text).toContain("异放精通收益修正")
+      expect(text).toContain("× 1.3")
+      expect(text).toContain("异放倍率提升修正")
+      expect(text).toContain("× 1.65")
+      expect(text).toContain("514.8%")
+    })
   })
 })
