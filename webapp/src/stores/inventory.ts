@@ -327,16 +327,33 @@ function reachedScanLimit(request: ScanRequestSnapshot | null, raw: any, count: 
   return limit > 0 && [count, raw?.queued, raw?.completed, raw?.itemCount].some(value => Number(value) >= limit)
 }
 
+// Older scanners omit coverage flags. Once either inventory flag is present,
+// a destructive import requires the complete set and matching item counts.
+function incompleteScanResult(raw: any, code: string, count: number) {
+  if (code && code !== "scan_complete") return true
+  if (!raw) return false
+  if (raw.partial || raw.streamIncomplete || Number(raw.failed) > 0
+    || raw.taskComplete === false || raw.traversalComplete === false
+    || (raw.status != null && raw.status !== "completed")) return true
+  if ([raw.itemCount, raw.completed, raw.queued].some(n => n != null && Number(n) !== count)) return true
+  if ("inventoryComplete" in raw || "eligibleForRemoveMissing" in raw) {
+    return raw.inventoryComplete !== true || (count > 0 && raw.eligibleForRemoveMissing !== true)
+      || raw.taskComplete !== true || raw.traversalComplete !== true || raw.partial !== false
+      || raw.failed !== 0 || raw.itemCount !== count || raw.completed !== count || raw.queued !== count
+  }
+  return false
+}
+
 // Only the confirmed request captured before scanning can authorize deletion.
 // A retained session may narrow that authorization, never expand it.
 export function scanImportOptions(session: any, retry = false, forcePartial = false) {
   const request = session?.request
   const ownerId = String(request?.ownerId ?? "").trim()
   if (!ownerId || ownerId !== session.ownerId) throw new Error("扫描账号不一致，请重新扫描。")
-  const partial = forcePartial || reachedScanLimit(request, session.raw, session.payload?.length ?? 0)
-    || session.partial !== false || session.terminalCode === "non_level_15_stop"
-    || Boolean(session.raw?.partial || session.raw?.streamIncomplete || Number(session.raw?.failed) > 0)
-  const removeMissing = !partial && request.removeMissing === true && session.requestedRemoveMissing === true
+  const count = session.payload?.length ?? 0
+  const partial = forcePartial || session.partial !== false || reachedScanLimit(request, session.raw, count)
+    || incompleteScanResult(session.raw, session.terminalCode || session.raw?.terminationCode, count)
+  const removeMissing = count > 0 && !partial && request.removeMissing === true && session.requestedRemoveMissing === true
   return {
     ownerId, removeMissing, partial,
     sourcePath: partial ? "webapp-scan-partial" : retry ? "webapp-scan-retry" : "webapp-scan",
@@ -1361,24 +1378,17 @@ export const useInventoryStore = defineStore("inventory", {
         this.applyScannerFailure({ ...terminalError, ...envelope, code: terminalCode, phase: "prepare" }, { phase: "prepare", context: "prepare" })
         return
       }
-      const expectedNonLevel15Stop = Boolean(
-        !terminalError
-        && terminalCode === "non_level_15_stop"
+      const cleanStop = !terminalError && !failedCount && !streamIncomplete
+        && envelope.taskComplete !== false && (envelope.status == null || envelope.status === "completed")
+        && [envelope.completed, envelope.itemCount].every(n => n == null || Number(n) === retainedItems.length)
+      const expectedNonLevel15Stop = cleanStop && terminalCode === "non_level_15_stop"
         && (request?.stopAtNonLevel15 ?? this.scanStopAtNonLevel15)
-        && failedCount === 0
-        && !streamIncomplete,
-      )
       const limitReached = reachedScanLimit(request, envelope, retainedItems.length)
-      const expectedLimitStop = limitReached && !terminalError && !envelope.partial
-        && !terminalCode && failedCount === 0 && !streamIncomplete
-      const partial = Boolean(
-        limitReached
-        || terminalError
-        || envelope.partial
-        || failedCount > 0
-        || streamIncomplete
-        || terminalCode === "non_level_15_stop",
-      )
+      const expectedLimitStop = cleanStop && limitReached && retainedItems.length === request?.maxItems
+        && (envelope.queued == null || Number(envelope.queued) === retainedItems.length)
+        && (terminalCode === "item_limit_reached" || (!terminalCode && !envelope.partial))
+      const partial = Boolean(limitReached || terminalError
+        || incompleteScanResult(envelope, terminalCode, retainedItems.length))
       const requestedRemoveMissing = request?.removeMissing ?? false
       this.scanRemoveMissing = false
 
@@ -1443,7 +1453,8 @@ export const useInventoryStore = defineStore("inventory", {
       this.scanErrorContext = ""
       this.scanMessage = expectedNonLevel15Stop
         ? "检测到非 15 级驱动盘，扫描已按设置停止，正在安全导入已识别结果"
-        : partial ? "扫描未完整结束，正在安全导入已识别结果" : "扫描完成，正在导入仓库"
+        : expectedLimitStop ? "已达到扫描数量上限，正在导入已识别结果"
+          : partial ? "扫描未完整结束，正在安全导入已识别结果" : "扫描完成，正在导入仓库"
       this.scanProgressText = this.scanMessage
       try {
         const { removeMissing, sourcePath, rarities, ownerId } = scanImportOptions(this.scanSession)

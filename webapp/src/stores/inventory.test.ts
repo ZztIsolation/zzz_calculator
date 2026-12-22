@@ -1575,9 +1575,9 @@ describe("inventory store", () => {
   })
 
   it.each([
-    { limit: 1, retry: false }, { limit: 1, retry: true },
-    { limit: 0, retry: false }, { limit: 0, retry: true },
-  ])("respects scan coverage for limit=$limit, retry=$retry", async ({ limit, retry }) => {
+    ...["legacy", "rc31", "rc32"].flatMap(version => [0, 1].flatMap(limit =>
+      [false, true].map(retry => ({ version, limit, retry })))),
+  ])("respects $version scan coverage for limit=$limit, retry=$retry", async ({ limit, retry, version }) => {
     const store = useInventoryStore()
     await store.load()
     const first = scannerDisc(1)
@@ -1593,9 +1593,12 @@ describe("inventory store", () => {
     expect(helper.startScanPayloads[0].maxItems).toBe(limit)
     helper.scanning = false
     if (retry) vi.spyOn(store, "importScannerPayload").mockRejectedValueOnce(new Error("busy"))
-    // Scanner 1.0.53 reports normal completion when the configured item limit is reached.
     await helper.onComplete({ items: [first], itemCount: 1, completed: 1, queued: 1, visited: 1,
-      partial: false, failed: 0, streamIncomplete: false, terminationCode: null })
+      partial: version === "rc32" && !!limit, failed: 0, streamIncomplete: false,
+      terminationCode: version !== "legacy" && limit ? "item_limit_reached" : null,
+      ...(version === "legacy" ? {} : { taskComplete: true, traversalComplete: !limit, status: "completed" }),
+      ...(version === "rc32" ? { inventoryComplete: !limit, eligibleForRemoveMissing: !limit } : {}),
+    })
     if (retry) {
       store.scanMaxItems = limit ? 0 : 1
       await store.handleScannerFailureAction("retry_import")
@@ -1604,7 +1607,27 @@ describe("inventory store", () => {
     expect(store.scanSession.imported).toBe(true)
     expect(persisted.driveDiscs).toHaveLength(limit ? 2 : 1)
     expect(store.scanSession.summary.removed).toBe(limit ? 0 : 1)
+    expect(store.scanStatus).toBe("complete")
+    expect(store.scanFailure).toBeNull()
     if (limit) expect(store.scanMessage).toContain("未删除")
+  })
+
+  it("finishes a verified empty scan without a warning or deletion on retry", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.openScannerPanel()
+    store.scanRemoveMissing = true
+    await store.startScan()
+    await store.confirmScanStart()
+    const helper = scannerMockState.instances[0]
+    const spy = vi.spyOn(store, "importScannerPayload")
+    await helper.onComplete({ items: [], completed: 0, queued: 0, itemCount: 0, failed: 0,
+      partial: false, taskComplete: true, traversalComplete: true, inventoryComplete: true,
+      eligibleForRemoveMissing: false, status: "completed" })
+    expect(spy).not.toHaveBeenCalled()
+    expect(store.scanStatus).toBe("complete")
+    expect(store.scanFailure).toBeNull()
+    expect(scanImportOptions(store.scanSession, true)).toMatchObject({ partial: false, removeMissing: false })
   })
 
   it("automatically imports partial OCR results without deleting missing discs", async () => {
@@ -1966,17 +1989,37 @@ describe("inventory store", () => {
 })
 
 describe("scan completion and retry deletion policy", () => {
-  const session = { request: { ownerId: "original", removeMissing: true }, ownerId: "original", requestedRemoveMissing: true, partial: false }
+  const session = { payload: [scannerDisc(1)], request: { ownerId: "original", removeMissing: true }, ownerId: "original", requestedRemoveMissing: true, partial: false }
+  it.each([false, true])("requires every inventory guarantee for modern results, retry=%s", retry => {
+    const complete = {
+      completed: 1, itemCount: 1, queued: 1, partial: false, failed: 0,
+      taskComplete: true, traversalComplete: true, inventoryComplete: true, eligibleForRemoveMissing: true,
+    }
+    expect(scanImportOptions({ ...session, raw: complete }, retry).removeMissing).toBe(true)
+    for (const patch of [
+      { inventoryComplete: false }, { eligibleForRemoveMissing: false }, { eligibleForRemoveMissing: undefined },
+      { itemCount: 2 }, { queued: 2 }, { completed: 0 },
+    ]) {
+      expect(scanImportOptions({ ...session, raw: { ...complete, ...patch } }, retry)).toMatchObject({
+        removeMissing: false, partial: true, rarities: null,
+      })
+    }
+  })
+
   it.each([false, true])("limits deletion to complete authorized S scans, retry=%s", retry => {
     expect(scanImportOptions(session, retry)).toEqual({
       ownerId: "original", partial: false, removeMissing: true, rarities: ["S"], sourcePath: retry ? "webapp-scan-retry" : "webapp-scan",
     })
     for (const patch of [{ partial: true }, { partial: undefined }, { raw: { streamIncomplete: true } },
-      { terminalCode: "non_level_15_stop" }, { raw: { failed: 1 } }, { requestedRemoveMissing: false },
+      { terminalCode: "non_level_15_stop" }, { terminalCode: "item_limit_reached" },
+      { raw: { failed: 1 } }, { raw: { inventoryComplete: true } }, { raw: { eligibleForRemoveMissing: false } },
+      { raw: { traversalComplete: false } }, { raw: { taskComplete: false } }, { raw: { completed: 2 } },
+      { raw: { status: "failed" } }, { raw: { terminationCode: "unexpected" } }, { requestedRemoveMissing: false },
       { request: { ...session.request, removeMissing: false } }]) {
       expect(scanImportOptions({ ...session, ...patch }, retry)).toMatchObject({ ownerId: "original", removeMissing: false, rarities: null })
     }
     expect(scanImportOptions(session, retry, true).removeMissing).toBe(false)
+    expect(scanImportOptions({ ...session, payload: [] }, retry).removeMissing).toBe(false)
     expect(() => scanImportOptions({ ...session, ownerId: "other" }, retry)).toThrow()
   })
 })
