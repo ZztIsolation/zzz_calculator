@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listenForTeamMenuEvents } from "./workbench/overlayInteractions"
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
 
@@ -152,29 +153,14 @@ function handleViewportChange(event?: Event) {
   updatePanelPosition()
 }
 
-function attachListeners() {
-  window.addEventListener("pointerdown", handlePointerDown, true)
-  window.addEventListener("keydown", handleKeydown, true)
-  window.addEventListener("resize", handleViewportChange, { passive: true })
-  window.addEventListener("scroll", handleViewportChange, true)
-}
-
-function detachListeners() {
-  window.removeEventListener("pointerdown", handlePointerDown, true)
-  window.removeEventListener("keydown", handleKeydown, true)
-  window.removeEventListener("resize", handleViewportChange)
-  window.removeEventListener("scroll", handleViewportChange, true)
-}
-
-watch(() => props.open, async isOpen => {
+watch(() => props.open, async (isOpen, _, onCleanup) => {
   if (isOpen) {
-    attachListeners()
+    onCleanup(listenForTeamMenuEvents(handlePointerDown, handleKeydown, handleViewportChange))
     await nextTick()
     if (unmounted || !props.open) return
     startPositionTracking()
   } else {
     stopPositionTracking()
-    detachListeners()
   }
 }, { immediate: true })
 
@@ -188,7 +174,6 @@ watch(() => props.selectedItems.length, async () => {
 onBeforeUnmount(() => {
   unmounted = true
   stopPositionTracking()
-  detachListeners()
 })
 </script>
 

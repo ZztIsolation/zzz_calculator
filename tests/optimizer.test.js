@@ -1,3 +1,7 @@
+import { EventEmitter } from "node:events"
+import { syncBuiltinESMExports } from "node:module"
+import threads from "node:worker_threads"
+import { fixedScoreCapabilities } from "../core/fixed-score-capabilities.js"
 import assert from "node:assert/strict"
 import { mock } from "node:test"
 import { mkdtemp } from "node:fs/promises"
@@ -14,7 +18,7 @@ import {
     optimizeDriveDiscsAsync,
     previewDriveDiscOptimization,
 } from "../backend/driveDiscOptimizer.js"
-import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
+import { mergeCompletedTask, compileSpecializedPlanScoreKernel, createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
 import { compileMonotonicOutOfCombatFormula } from "../core/effectFormula.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import {
@@ -1661,6 +1665,19 @@ assert.equal(cleared.store.imports.length, 0)
     assert.ok(realMinExact.metrics.prunedBySuperBound > 0, "Aria with real minimums should prune infeasible/suboptimal subtrees")
     assert.deepEqual(resultIds(realMinExact), resultIds(realMinBrute))
     assert.deepEqual(resultScores(realMinExact), resultScores(realMinBrute))
+
+    // An empty branch must not hide the bound actually used on a later branch.
+    for (const fourPieceSetIds of [["woodpecker_electro", ariaFour], [ariaFour, "woodpecker_electro"]]) {
+        const combined = optimizeDriveDiscs(catalog, ariaStore, {
+            ...ariaBaseInput,
+            settings: { ...ariaBaseInput.settings, fourPieceSetIds, minimums: { atk: 2400 } },
+        })
+        assert.equal(combined.metrics.fourPieceSetCount, 2)
+        assert.equal(combined.metrics.releaseIntervalBoundEnabled, true)
+        assert.ok(combined.metrics.prunedBySuperBound > 0)
+        assert.deepEqual(resultIds(combined), resultIds(realMinBrute))
+        assert.deepEqual(resultScores(combined), resultScores(realMinBrute))
+    }
 }
 
 // 2. External anomaly source snapshot on Release must disable unsafe upper-bound pruning and match brute force.
@@ -1989,4 +2006,180 @@ assert.equal(cleared.store.imports.length, 0)
     const monoMeta = createInCombatPanelCalculator(catalog, monoMinManual).optimizerStatMetadata()
     assert.equal(monoMeta.strictMonotonic, false, "Monotonic manual outOfCombatStat.min must set strictMonotonic=false")
     assert.equal(monoMeta.safeForSuperBound, true, "Monotonic manual outOfCombatStat.min should keep safeForSuperBound=true")
+}
+
+{
+    const candidates = Array.from({ length: 12 }, (_, index) => ({
+        score: 100 - index, driveDiscs: [{ id: String(index) }],
+    }))
+    const partial = []
+    assert.equal(mergeCompletedTask(partial, { results: candidates.slice(3) }, -Infinity), null)
+    assert.equal(mergeCompletedTask(partial, { results: candidates.slice(1, 3) }, -Infinity), 90)
+    assert.equal(mergeCompletedTask(partial, { results: [candidates[0]] }, 95), null)
+    assert.deepEqual(partial.map(item => item.score), candidates.slice(0, 10).map(item => item.score))
+    const reversed = []
+    assert.equal(mergeCompletedTask(reversed, { results: [...candidates].reverse() }, -Infinity), 91)
+    assert.deepEqual(reversed, partial)
+    assert.equal(mergeCompletedTask(reversed, { results: [] }, 91), null)
+
+    // A compiler claim alone does not enable the bound. Exercise the real plan
+    // probes, including failed probes cached for a repeated set combination.
+    for (const [failure, expected] of [
+        ["none", null], ["scalar", "mismatch"], ["combined", "combined-mismatch"],
+        ["minimum", "minimum-panel-mismatch"], ["throw", "fixed-kernel-error"],
+    ]) {
+        const reference = () => ({ finalDamage: 10, outOfCombatPanelValues: [11] })
+        const state = {
+            optimizerStatMetadata: { requiresReleaseIntervalBound: true },
+            useCompiledDenseScore: true,
+            settings: { enableSpecializedScoreKernel: true, enableObjectiveScalarKernel: true },
+            minimumPanelChecks: failure === "minimum" ? [{ stat: "atk", index: 0 }] : [],
+            densePanelScoreTarget: {
+                scoreDense: reference,
+                compileForSetCounts: () => ({
+                    releaseIntervalBound: true, scoreScalar: reference,
+                    scoreObjectiveScalar: () => failure === "scalar" ? { finalDamage: 9 } : reference(),
+                    scoreCombinedScalar: () => {
+                        if (failure === "throw") throw new Error("probe failure")
+                        return failure === "combined" ? { finalDamage: 15 } : reference()
+                    },
+                    outOfCombatPanelValue: () => 5,
+                }),
+            },
+            specializedScoreKernelCache: new Map(),
+            metrics: {
+                releaseIntervalBoundEnabled: false, releaseBoundFallbackReason: null,
+                specializedScoreFallbacks: 0, specializedScorePlanCount: 0,
+                specializedScoreKernelCount: 0, specializedScoreKernelCacheHits: 0,
+                objectiveScalarPlanCount: 0, objectiveScalarFallbacks: 0,
+            },
+        }
+        for (let repeat = 0; repeat < 2; repeat++) {
+            const kernel = compileSpecializedPlanScoreKernel(state, [4, 2], [])
+            assert.equal(Boolean(kernel), !expected, failure)
+            assert.equal(state.metrics.releaseIntervalBoundEnabled, !expected, failure)
+            assert.equal(state.metrics.releaseBoundFallbackReason, expected, failure)
+        }
+        assert.equal(state.metrics.specializedScoreKernelCacheHits, 1)
+        assert.equal(state.metrics.specializedScoreFallbacks, expected ? 1 : 0)
+    }
+
+    const base = Object.freeze({
+        scoreScalar() {}, scoreObjectiveScalar() {}, scoreCombinedScalar() {},
+        outOfCombatPanelValue() {}, releaseIntervalBound: true,
+    })
+    assert.equal(fixedScoreCapabilities({}, true, 0), null)
+    for (const [patch, enabled, minimums, objective, bound, reason] of [
+        [{}, true, 0, true, true, null],
+        [{}, true, 1, false, true, null],
+        [{ scoreCombinedScalar: null }, true, 0, true, false, "fixed-kernel-unavailable"],
+        [{ outOfCombatPanelValue: null }, true, 1, false, false, "minimum-panel"],
+        [{ releaseIntervalBound: false, releaseIntervalBoundReason: "external" }, true, 0, true, false, "external"],
+        [{}, false, 0, false, false, "fixed-kernel-unavailable"],
+    ]) {
+        const result = fixedScoreCapabilities({ ...base, ...patch }, enabled, minimums)
+        assert.equal(result.useObjectiveScalar, objective)
+        assert.equal(result.compiled.scoreScalar, objective ? base.scoreObjectiveScalar : base.scoreScalar)
+        assert.equal(result.compiled.releaseIntervalBound, bound)
+        assert.equal(result.compiled.releaseIntervalBoundReason ?? null, reason)
+    }
+}
+
+// Starting the second worker fails. The first must be released without
+// publishing any notifications after the rejected run has settled.
+{
+    const originalWorker = threads.Worker
+    const created = []
+    let reports = 0
+    try {
+        threads.Worker = class extends EventEmitter {
+            constructor() {
+                super()
+                if (created.length) throw new Error("second worker unavailable")
+                created.push(this)
+            }
+            terminate() { this.terminated = true }
+        }
+        syncBuiltinESMExports()
+        const request = optimizerInput({ settings: { algorithm: "exact-super-bound-parallel", workerCount: 2 } })
+        await assert.rejects(optimizeDriveDiscsAsync(catalog, store, request, {
+            onProgress: () => { reports++ },
+        }), /second worker unavailable/)
+        assert.equal(created[0].terminated, true)
+        const before = reports
+        created[0].emit("message", { type: "progress", index: 0, progress: {} })
+        assert.equal(reports, before)
+    } finally {
+        threads.Worker = originalWorker
+        syncBuiltinESMExports()
+    }
+}
+
+{
+    for (const base of [100, 100_000_000]) {
+        const step = base === 100 ? 0.75e-8 : 0.000075
+        const hit = (id, score) => ({ score, driveDiscs: [{ id }] })
+        const reference = []
+        for (const order of ["ABC", "CBA", "ACB", "BAC", "BCA", "CAB"]) {
+            const ranks = Array.from({ length: 8 }, (_, i) => hit("fixed-" + i, base * 2 - i))
+            for (const letter of order) {
+                const score = base + "ABC".indexOf(letter) * step
+                mergeCompletedTask(ranks, { results: [hit(letter, score)] }, -Infinity)
+            }
+            if (!reference.length) reference.push(...ranks)
+            assert.deepEqual(ranks, reference)
+        }
+    }
+    const request = optimizerInput({ settings: { algorithm: "exact-super-bound-parallel", workerCount: 2 } })
+    let cancelled = false
+    const messages = []
+    await assert.rejects(optimizeDriveDiscsAsync(catalog, store, request, {
+        shouldCancel: () => cancelled,
+        onProgress(event) {
+            messages.push(event.status)
+            if (event.status === "running" && event.metrics.completedTaskCount === event.metrics.parallelTaskCount
+                && event.metrics.completedTaskCount > 0) cancelled = true
+        },
+    }), error => error.name === "OptimizerCancelledError")
+    assert.equal(cancelled, true)
+    assert.ok(!messages.includes("complete"))
+}
+
+{
+    // Distinct Unicode IDs that collate identically must not inherit arrival order.
+    const retained = []
+    for (const ids of [["é", "e\u0301"], ["e\u0301", "é"]]) {
+        const rows = Array.from({ length: 9 }, (_, i) => ({ score: 20 - i, driveDiscs: [{ id: String(i) }] }))
+        for (const id of ids) mergeCompletedTask(rows, { results: [{ score: 10, driveDiscs: [{ id }] }] }, -Infinity)
+        retained.push(rows.at(-1).driveDiscs[0].id)
+    }
+    assert.equal(retained[0], retained[1])
+    const collision = [["a|00000002:b", "c"], ["a", "b|00000002:c"]].map(ids => ({
+        score: 1, driveDiscs: ids.map((id, index) => ({ id, source: { sequence: index + 1 } })),
+    }))
+    const forward = []
+    const backward = []
+    mergeCompletedTask(forward, { results: collision }, -Infinity)
+    mergeCompletedTask(backward, { results: [...collision].reverse() }, -Infinity)
+    assert.deepEqual(forward, backward)
+
+    for (const workerCount of [1, 2]) {
+        const settings = { algorithm: "exact-super-bound-parallel", fourPieceSetIds: [fourSet, twoSet], workerCount }
+        let cancelled = false
+        let completed = false
+        let previousComplete = false
+        await assert.rejects(optimizeDriveDiscsAsync(catalog, store, optimizerInput({ settings }), {
+            shouldCancel: () => cancelled,
+            onProgress(event) {
+                if (event.status === "running" && event.fourPieceSetId === twoSet && event.percent === 100) {
+                    if (workerCount === 1 || previousComplete) cancelled = true
+                    const branch = event.metrics.fourPieceSets.at(-1).metrics
+                    previousComplete = branch.completedTaskCount === branch.parallelTaskCount
+                }
+                if (event.status === "complete") completed = true
+            },
+        }), error => error.name === "OptimizerCancelledError")
+        assert.ok(cancelled)
+        assert.ok(!completed)
+    }
 }

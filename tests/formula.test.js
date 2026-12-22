@@ -66,16 +66,6 @@ const actualTeammateProfiles = Object.fromEntries(
 )
 assert.deepEqual(actualTeammateProfiles, expectedTeammateProfiles, "Official Wiki teammate attributes and specialties should stay complete")
 
-function countTeammateProfile(index) {
-    return Object.values(expectedTeammateProfiles).reduce((counts, profile) => {
-        counts[profile[index]] = (counts[profile[index]] ?? 0) + 1
-        return counts
-    }, {})
-}
-
-assert.deepEqual(countTeammateProfile(0), { electric: 9, ether: 6, fire: 10, ice: 5, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 9, armorer: 2, attack: 4, defense: 4, rupture: 2, stun: 10, support: 8 })
-
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
 }
@@ -1120,10 +1110,22 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
     })
 
     // Event-conditional outOfCombatEventFormulas (eventStunned & eventDamageKind) must match across all fast kernels
-    for (const requirement of [{ eventStunned: true }, { eventDamageKind: "direct" }]) {
+    for (const { requirement, settlementType } of [
+        { requirement: { eventStunned: true } },
+        { requirement: { eventStunned: false } },
+        { requirement: { eventDamageKind: "direct" } },
+        ...["attribute", "release", "disorder"].flatMap(settlementType =>
+            [false, true].map(eventStunned => ({ settlementType, requirement: { eventStunned } }))),
+    ]) {
         const condAgent = structuredClone(baseAgent)
         condAgent.id = `synthetic_er_cond_${Object.keys(requirement)[0]}`
-        condAgent.combatBuffs.corePassive.effects[1].requirement = requirement
+        condAgent.anomalyReleaseProfiles = [{
+            id: "core_passive", default: true, minimumCinemaLevel: 0, supportedElements: ["electric"],
+            resultMode: "fixedAnomalyMultiplier", expression: { kind: "constant", value: 1, unit: "raw" },
+        }]
+        const defenseFormula = condAgent.combatBuffs.corePassive.effects[1]
+        defenseFormula.requirement = requirement
+        if (settlementType) defenseFormula.target = { kind: "anomaly", settlementType }
         condAgent.combatBuffs.cinemaBuffs[0].buffModifiers[0].targetBuffIds = [`agent:${condAgent.id}.corePassive`]
         const condCatalog = {
             ...catalog,
@@ -1135,7 +1137,15 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
             { id: "ev-stunned", kind: "direct", damageElement: "electric", skillMultiplier: 1000, count: 1, stunned: true, critMode: "expected" },
             { id: "ev-shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", count: 1, stunned: true, critMode: "expected" },
         ]
-        for (const subset of [[condEvents[0]], [condEvents[0], condEvents[1]], condEvents]) {
+        const anomalyCases = ["attribute", "release"].flatMap(kind => [false, true].map(stunned => ({
+            id: `shock-${kind}-${stunned}`, kind: "anomaly", settlementType: kind,
+            anomalyEffect: "shock", count: 1, stunned, critMode: "expected",
+            ...(kind === "release" ? {
+                triggerActorRef: { agentId: condAgent.id, profileId: "core_passive" },
+                anomalySource: { actorRef: { agentId: condAgent.id } },
+            } : {}),
+        })))
+        for (const subset of [[condEvents[0]], [condEvents[0], condEvents[1]], condEvents, ...anomalyCases.map(event => [event])]) {
             const condInput = {
                 agentId: condAgent.id,
                 coreSkillLevel: "F",
@@ -1154,6 +1164,19 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
                 },
             }
             const fullCond = calculateInCombatPanel(condCatalog, condInput)
+            const event = subset[0]
+            if (subset.length === 1 && event.id.startsWith("shock-")) {
+                // Attribute defense modifiers carry over exactly once. Release-only
+                // modifiers never apply to ordinary Shock, and Disorder applies to neither.
+                const matchesTarget = !settlementType || settlementType === "attribute"
+                    || (settlementType === "release" && event.settlementType === "release")
+                const matchesEvent = requirement.eventDamageKind !== "direct" && requirement.eventStunned === event.stunned
+                const ignore = matchesTarget && matchesEvent ? 0.35 : 0
+                const actual = fullCond.damage.events[0]
+                assert.ok(actual.finalDamage > 0, event.id)
+                approx(actual.multipliers.defense, 794 / (794 + 952.8 * (1 - ignore)),
+                    `${settlementType ?? "default"} ${JSON.stringify(requirement)} ${event.id} defense`)
+            }
             const prepCond = createInCombatPanelCalculator(condCatalog, condInput)
             const statTotals = new Map([["hpFlat", 2200], ["energyRegen", 60]])
             const setCounts = new Map([["swing_jazz", 2]])
@@ -1423,6 +1446,55 @@ approx(normaAllBuffs.damage.multipliers.resistance, 1.15, "Norma cinema 1 should
     approx(stunnedDense.scoreDense(Float64Array.from([48]), Int16Array.from([1])).finalDamage, stunnedFull.damage.totalFinalDamage, "eventStunned dynamic dmgBonus dense parity")
     approx(stunnedFixed.scoreObjectiveScalar(Float64Array.from([48])).finalDamage, stunnedFull.damage.totalFinalDamage, "eventStunned dynamic dmgBonus scoreObjectiveScalar parity")
     approx(stunnedFixed.scoreCombinedScalar(Float64Array.from([48])).finalDamage, stunnedFull.damage.totalFinalDamage, "eventStunned dynamic dmgBonus scoreCombinedScalar parity")
+
+    // Same strike in the direct and mixed kernels. The extra Shock is never a follow-up.
+    for (const [label, strike, applies] of [
+        ["hit", makeEvs()[0], true],
+        ["not stunned", { ...makeEvs()[0], stunned: false }, false],
+        ["other tag", makeEvs()[1], false],
+        ["other element", { ...makeEvs()[0], damageElement: "fire" }, false],
+    ]) {
+        const rule = stunnedDmgAgent.combatBuffs.corePassive.effects[0]
+        rule.target = { kind: "skill", skillTargets: [{ kind: "skillTag", skillTag: "followUp" }] }
+        rule.appliesTo = { elements: ["electric"] }
+        const direct = { ...strike, skillRef: { ...strike.skillRef, agentSkillId: stunnedDmgAgent.id } }
+        const shock = { id: "shock", kind: "anomaly", settlementType: "attribute", anomalyEffect: "shock", count: 1, stunned: true }
+        for (const events of [[direct], [direct, shock]]) {
+            const tag = label + "/" + events.length
+            const input = { ...stunnedInput, damage: { ...stunnedInput.damage, selectedEventId: direct.id, events } }
+            const off = { ...input, combatBuffs: { activeBuffIds: ["wEngine:zzz_wiki_1197.self"] } }
+            const baseline = calculateInCombatPanel(stunnedCatalog, off)
+            const full = calculateInCombatPanel(stunnedCatalog, input)
+            const bonus = applies ? (206 - 180) * 2 / 100 : 0
+            const base = baseline.damage.events[0]
+            const delta = base.finalDamage * bonus / base.multipliers.dmg
+            approx(full.inCombat.panel.dmgBonus, 0, tag + " global bonus")
+            approx(full.inCombat.panel.critDmg, 2.06, tag + " global crit damage")
+            approx(full.damage.events[0].multipliers.directDamageBonus, bonus, tag + " modifier")
+            approx(full.damage.events[0].finalDamage - base.finalDamage, delta, tag + " strike")
+            if (events.length > 1) {
+                assert.ok(baseline.damage.events[1].finalDamage > 0, tag + " requires a damaging Shock")
+                approx(full.damage.events[1].finalDamage, baseline.damage.events[1].finalDamage, tag + " excluded")
+            }
+            const expected = baseline.damage.totalFinalDamage + delta
+            approx(full.damage.totalFinalDamage, expected, tag + " whitebox")
+            const prep = createInCombatPanelCalculator(stunnedCatalog, input)
+            const stats = new Map([["critDmg", 48]])
+            const sets = new Map([["shadow_harmony", 1]])
+            const index = new Map([["shadow_harmony", 0]])
+            const values = Float64Array.of(48)
+            const counts = Int16Array.of(1)
+            const dense = prep.compileDensePanelScoreTarget({ statIds: [...stats.keys()], setIds: [...sets.keys()], setIndexById: index })
+            const fixed = dense.compileForSetCounts(counts)
+            assert.equal(typeof fixed.scoreObjectiveScalar, "function", tag)
+            for (const score of [
+                prep.scoreOnlyFromSummaryLegacy(stats, sets), prep.scoreOnlyFromSummary(stats, sets),
+                prep.scoreOnlyFromIndexedSummary(values, [...stats.keys()], counts, [...sets.keys()], index),
+                dense.scoreDense(values, counts), fixed.scoreScalar(values),
+                fixed.scoreObjectiveScalar(values), fixed.scoreCombinedScalar(values),
+            ]) approx(score.finalDamage, expected, tag + " score")
+        }
+    }
 }
 
 console.log("formula tests passed")

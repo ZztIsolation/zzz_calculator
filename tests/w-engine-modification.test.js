@@ -1327,3 +1327,33 @@ approx(languishEvents.fire.multipliers.critDmg, languishEvents.electric.multipli
 }
 
 console.log("w-engine modification tests passed")
+
+{
+    function freezeTree(value) {
+        if (value && typeof value === "object") {
+            Object.values(value).forEach(freezeTree)
+            Object.freeze(value)
+        }
+        return value
+    }
+    const engine = freezeTree({
+        modification: { minLevel: 2, maxLevel: 4, defaultLevel: 3 },
+        selfBuff: { effects: [
+            { value: 7, modificationValues: { value: [10, 15] } },
+            { type: "formula", formula: { parameters: { rate: 1 }, modificationValues: { rate: [2, 4] } } },
+        ] },
+        teamBuff: { effects: [{ valuePerStack: 1, modificationValues: { valuePerStack: [3, 5, 8] } }] },
+    })
+    for (const materialize of [materializeWEngineForModificationLevel, materializeFrontendWEngine]) {
+        for (const [rank, expected] of [[0, [2, 10, 2, 3]], [undefined, [3, 15, 4, 5]], ["3", [3, 15, 4, 5]], [6, [4, 7, 4, 8]]]) {
+            const item = materialize(engine, rank)
+            assert.deepEqual([item.selectedModificationLevel, item.selfBuff.effects[0].value,
+                item.selfBuff.effects[1].formula.parameters.rate, item.teamBuff.effects[0].valuePerStack], expected)
+        }
+    }
+    for (const item of catalog.wEnginesMap.values()) {
+        for (const rank of [undefined, null, 0, 1, 2, 3, 4, 5, 6, 2.5, "3", "bad"]) {
+            assert.deepEqual(materializeWEngineForModificationLevel(item, rank), materializeFrontendWEngine(item, rank))
+        }
+    }
+}

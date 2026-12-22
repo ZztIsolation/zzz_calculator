@@ -1,3 +1,5 @@
+import * as persistence from "@runtime/local-store.js"
+import { scanImportOptions } from "./inventory"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -257,6 +259,78 @@ describe("inventory store", () => {
       expect(localStorage.getItem("zzz-calculator.scannerPreferences.v1")).toBeNull()
     },
   )
+
+  it.each(["late", "late-error", "refresh-error"])("keeps a committed loadout after an overlapping read: %s", async scenario => {
+    const failed = scenario === "late-error"
+    const store = useInventoryStore()
+    await store.ensureLoaded("default")
+    const before = await persistence.loadCurrentUserDriveDiscStoreFresh()
+    let finish!: () => void
+    const spy = vi.spyOn(persistence, "loadCurrentUserDriveDiscStoreFresh")
+      .mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finish = () => failed ? reject(new Error("late read")) : resolve(before)
+      }))
+    try {
+      if (scenario === "refresh-error") spy.mockRejectedValueOnce(new Error("refresh failed"))
+      const pending = store.load()
+      await store.saveLoadout({ id: "saved", name: "saved", agentId: "agent_a", driveDiscIdsBySlot: {} }, { ownerId: "default" })
+      finish()
+      await pending
+      expect(store.loading).toBe(false)
+      expect(store.error).toBe(scenario === "refresh-error" ? "refresh failed" : "")
+      expect(store.loadouts.some((item: any) => item.id === "saved")).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("preserves the new warehouse if a pinned loadout save completes after an account switch", async () => {
+    const dataKey = "zzz-calculator.userStore.v1"
+    const selectionKey = "zzz-calculator.currentAccount.v1"
+    const data = JSON.parse(localStorage.getItem(dataKey)!)
+    data.owners.push({ id: "alt", label: "other" })
+    localStorage.setItem(dataKey, JSON.stringify(data))
+    localStorage.setItem(selectionKey, "default")
+    const store = useInventoryStore()
+    await store.load()
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let releaseLock!: () => void
+    let entered!: () => void
+    const waiting = new Promise<void>(resolve => { entered = resolve })
+    const hold = new Promise<void>(resolve => { releaseLock = resolve })
+    try {
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: async (name: string, _options: LockOptions, callback: LockGrantedCallback) => {
+            entered()
+            await hold
+            return callback({ name, mode: "exclusive" })
+          },
+        },
+      })
+      const request = store.saveLoadout({
+        id: "loadout-real", name: "test", agentId: "agent-default", driveDiscIdsBySlot: {},
+      }, { ownerId: "default" })
+      await waiting
+      const switched = JSON.parse(localStorage.getItem(dataKey)!)
+      switched.currentOwnerId = "alt"
+      localStorage.setItem(dataKey, JSON.stringify(switched))
+      localStorage.setItem(selectionKey, "alt")
+      await store.load()
+      expect(store.store.currentOwnerId).toBe("alt")
+      releaseLock()
+      const saved = await request
+      const fresh = await persistence.loadCurrentUserDriveDiscStoreFresh()
+      expect(fresh.currentOwnerId).toBe("alt")
+      expect(saved.ownerId).toBe("default")
+      expect(store.loadouts.some((row: any) => row.id === saved.id)).toBe(false)
+      expect(store.store.currentOwnerId).toBe("alt")
+    } finally {
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+      else Reflect.deleteProperty(navigator, "locks")
+    }
+  })
 
   it("re-evaluates the checkbox after each failure without downgrading an admin retry", async () => {
     const store = useInventoryStore()
@@ -954,6 +1028,62 @@ describe("inventory store", () => {
     expect(removePreview.removed.map((disc: any) => disc.id)).not.toContain("manual-disc")
   })
 
+  it("discards late manual plans and requires the current deletion confirmation", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    const first = scannerDisc(1)
+    await store.importScannerJson(JSON.stringify([first, scannerDisc(2, { setName: "谶羽之誓" })]))
+    const commit = vi.spyOn(store, "commitFrozenImport").mockResolvedValue({})
+    const create = store.createFrozenImportPlan.bind(store)
+    let release!: () => void
+    const delay = new Promise<void>(resolve => { release = resolve })
+    vi.spyOn(store, "createFrozenImportPlan").mockImplementationOnce(async draft => {
+      await delay
+      return create(draft)
+    })
+    const late = store.previewImportPayload([first], true)
+    store.clearImportPreview()
+    const kept = await store.previewImportPayload([first], false)
+    release()
+    await late
+    expect(kept.summary.removed).toBe(0)
+    expect(store.importPlan.nextStore.driveDiscs).toHaveLength(2)
+    await store.previewImportPayload([first], true)
+    expect(store.importPreview.summary.removed).toBe(1)
+    const old = store.importPlan
+    await expect(store.confirmImportPreview()).rejects.toThrow(/确认/)
+    await store.previewImportPayload([first], true)
+    await expect(store.confirmImportPreview(old)).rejects.toThrow()
+    expect(commit).not.toHaveBeenCalled()
+    const confirmed = store.importPlan
+    const saving = store.confirmImportPreview(confirmed)
+    await expect(store.confirmImportPreview(confirmed)).rejects.toThrow()
+    await saving
+    expect(commit).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])("ignores obsolete conflict completion, failure=%s", async fail => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.previewImportPayload([scannerDisc(1)])
+    let release!: () => void
+    const delay = new Promise<void>(resolve => { release = resolve })
+    vi.spyOn(store, "createFrozenImportPlan").mockImplementationOnce(async () => {
+      await delay
+      if (fail) throw new Error("obsolete")
+      return { preview: { summary: {} } }
+    })
+    const stale = store.resolveImportConflict({ key: "a", action: "add" })
+    await expect(store.confirmImportPreview()).rejects.toThrow()
+    store.clearImportPreview()
+    await store.previewImportPayload([scannerDisc(2)])
+    const latest = store.importPlan
+    release()
+    await stale
+    expect(store.importPlan).toBe(latest)
+    expect(store.importResolving).toBe(false)
+  })
+
   it("automatically imports a completed scan session", async () => {
     const store = useInventoryStore()
     await store.load()
@@ -1444,6 +1574,39 @@ describe("inventory store", () => {
     expect(store.scanPolling).toBe(false)
   })
 
+  it.each([
+    { limit: 1, retry: false }, { limit: 1, retry: true },
+    { limit: 0, retry: false }, { limit: 0, retry: true },
+  ])("respects scan coverage for limit=$limit, retry=$retry", async ({ limit, retry }) => {
+    const store = useInventoryStore()
+    await store.load()
+    const first = scannerDisc(1)
+    const second = scannerDisc(2, { partition: 2, mainStat: { "攻击力": 316 } })
+    await store.importScannerPayload([first, second], false, "webapp-scan", null, "default")
+    expect(store.driveDiscs).toHaveLength(2)
+    await store.openScannerPanel()
+    store.scanMaxItems = limit
+    store.scanRemoveMissing = true
+    await store.startScan()
+    await store.confirmScanStart()
+    const helper = scannerMockState.instances[0]
+    expect(helper.startScanPayloads[0].maxItems).toBe(limit)
+    helper.scanning = false
+    if (retry) vi.spyOn(store, "importScannerPayload").mockRejectedValueOnce(new Error("busy"))
+    // Scanner 1.0.53 reports normal completion when the configured item limit is reached.
+    await helper.onComplete({ items: [first], itemCount: 1, completed: 1, queued: 1, visited: 1,
+      partial: false, failed: 0, streamIncomplete: false, terminationCode: null })
+    if (retry) {
+      store.scanMaxItems = limit ? 0 : 1
+      await store.handleScannerFailureAction("retry_import")
+    }
+    const persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1")!)
+    expect(store.scanSession.imported).toBe(true)
+    expect(persisted.driveDiscs).toHaveLength(limit ? 2 : 1)
+    expect(store.scanSession.summary.removed).toBe(limit ? 0 : 1)
+    if (limit) expect(store.scanMessage).toContain("未删除")
+  })
+
   it("automatically imports partial OCR results without deleting missing discs", async () => {
     const store = useInventoryStore()
     await store.load()
@@ -1799,5 +1962,21 @@ describe("inventory store", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe("scan completion and retry deletion policy", () => {
+  const session = { request: { ownerId: "original", removeMissing: true }, ownerId: "original", requestedRemoveMissing: true, partial: false }
+  it.each([false, true])("limits deletion to complete authorized S scans, retry=%s", retry => {
+    expect(scanImportOptions(session, retry)).toEqual({
+      ownerId: "original", partial: false, removeMissing: true, rarities: ["S"], sourcePath: retry ? "webapp-scan-retry" : "webapp-scan",
+    })
+    for (const patch of [{ partial: true }, { partial: undefined }, { raw: { streamIncomplete: true } },
+      { terminalCode: "non_level_15_stop" }, { raw: { failed: 1 } }, { requestedRemoveMissing: false },
+      { request: { ...session.request, removeMissing: false } }]) {
+      expect(scanImportOptions({ ...session, ...patch }, retry)).toMatchObject({ ownerId: "original", removeMissing: false, rarities: null })
+    }
+    expect(scanImportOptions(session, retry, true).removeMissing).toBe(false)
+    expect(() => scanImportOptions({ ...session, ownerId: "other" }, retry)).toThrow()
   })
 })

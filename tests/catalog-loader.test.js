@@ -49,6 +49,21 @@ async function withFetch(responses, callback) {
     }
 }
 
+let offline = true
+await withFetch({
+    "/api/catalog": () => offline ? response(null, { ok: false }) : response(baseCatalog),
+}, async calls => {
+    const loader = await import(loaderUrl("retry-after-failure"))
+    const first = await Promise.allSettled([loader.loadCatalog(), loader.loadMeta(), loader.loadMeta()])
+    assert.ok(first.every(entry => entry.status === "rejected"))
+    assert.equal(calls.length, 2)
+    offline = false
+    const [a, b] = await Promise.all([loader.loadMeta(), loader.loadMeta()])
+    assert.equal(a, b)
+    await loader.loadCatalog()
+    assert.equal(calls.length, 3)
+})
+
 let currentAgentId = "stale-agent"
 await withFetch({
     "/api/catalog": response({

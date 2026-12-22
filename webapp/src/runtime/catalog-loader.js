@@ -39,14 +39,26 @@ async function requestFirstJson(paths) {
 
 export async function loadCatalog() {
     if (!catalogPromise) {
-        catalogPromise = requestFirstJson(["/api/catalog", "/static/catalog.json"]).then(normalizeCatalog)
+        const pending = requestFirstJson(["/api/catalog", "/static/catalog.json"]).then(normalizeCatalog)
+        catalogPromise = pending
+        pending.catch(() => {
+            if (catalogPromise === pending) catalogPromise = null
+        })
     }
     return catalogPromise
 }
 
 export async function loadMeta() {
     if (!metaPromise) {
-        metaPromise = loadCatalog().then(catalog => buildMeta(catalog))
+        const source = loadCatalog()
+        const sourcePromise = catalogPromise
+        const pending = source.then(catalog => buildMeta(catalog))
+        metaPromise = pending
+        pending.catch(() => {
+            if (metaPromise !== pending) return
+            metaPromise = null
+            if (catalogPromise === sourcePromise) catalogPromise = null
+        })
     }
     return metaPromise
 }

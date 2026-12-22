@@ -79,6 +79,7 @@ async function chooseWorkbenchAgent(page: Page, option: string) {
   const searchInput = page.locator('[data-testid="agent-picker-search"] input')
   await searchInput.fill(option)
   await searchInput.press("Enter")
+  await expect(page.getByTestId("agent-picker-modal")).toHaveCount(0)
 }
 
 async function expectProminentConfigButton(

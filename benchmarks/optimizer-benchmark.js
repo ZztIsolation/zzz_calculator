@@ -1,10 +1,13 @@
+import { additionalScenarios, benchmarkCatalog } from "../tests/fixtures/optimizer-scenarios.js"
+import { execFileSync } from "node:child_process"
+import { createInCombatPanelCalculator } from "../backend/calculator.js"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { loadCalculatorContext } from "../backend/calculator.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const catalog = await loadCalculatorContext(rootDir)
+const catalog = benchmarkCatalog(await loadCalculatorContext(rootDir))
 const exampleInput = catalog.examples.yeShunguang.input
 
 const fourSet = "woodpecker_electro"
@@ -250,7 +253,9 @@ function warehouseStore(variantsPerMainSetSlot = 4) {
 
 function runBenchmark(scale, store, algorithm) {
     const started = performance.now()
-    const result = optimizeDriveDiscs(catalog, store, optimizerInput(algorithm, scale))
+    const input = scale.input ? { ...scale.input, settings: { ...scale.input.settings, algorithm,
+        enableUpperBoundPruning: algorithm !== "exact-legacy" } } : optimizerInput(algorithm, scale)
+    const result = optimizeDriveDiscs(catalog, store, input)
     const elapsedMs = performance.now() - started
     return {
         scale: scale.id,
@@ -280,7 +285,13 @@ async function runBenchmarkAsync(scale, store, algorithm) {
     }
 }
 
+const measurements = []
 function medianResult(results) {
+    for (const sample of results) {
+        if (!sample.top.length) throw new Error("Empty benchmark: " + sample.scale)
+        assertTopMatches({ id: sample.scale }, results[0], sample)
+    }
+    measurements.push(results)
     return [...results].sort((left, right) => left.elapsedMs - right.elapsedMs)[Math.floor(results.length / 2)]
 }
 
@@ -454,4 +465,17 @@ if (requestedScale === "free-two-piece") {
     rows.push(row(freeTwoPiece))
 }
 
+if (!requestedScale || requestedScale === "small") {
+    for (const scenario of additionalScenarios(catalog, objectiveScalarEnabled)) {
+        if (scenario.id === "release-fallback" && createInCombatPanelCalculator(catalog, scenario.input).compileDensePanelScoreTarget() !== null) {
+            throw new Error("Release fixture no longer triggers dense score fallback")
+        }
+        const reference = runBenchmarkMedian(scenario, scenario.store, "exact-legacy")
+        const candidate = runBenchmarkMedian(scenario, scenario.store, "exact-super-bound")
+        assertTopMatches(scenario, reference, candidate)
+        rows.push(row(reference), row(candidate))
+    }
+}
 console.table(rows)
+console.log(JSON.stringify({ revision: execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim(),
+    node: process.version, benchmarkRuns, objectiveScalarEnabled, measurements }))

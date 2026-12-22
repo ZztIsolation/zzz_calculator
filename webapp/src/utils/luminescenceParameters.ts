@@ -6,6 +6,17 @@ import {
 export const LUMINESCENCE_TEAMMATE_ATTACK_ERROR = "队友初始攻击力需要是非负数"
 export const LUMINESCENCE_DAMAGE_SHARE_ERROR = "耀变在队伍总伤害中的占比需要在 0% 至 100% 之间"
 
+export const LUMINESCENCE_PARAM_INVALID_MESSAGE = "请先填写有效的队友初始攻击力与耀变伤害占比"
+
+export function formatDamageError(rawError?: string): string {
+  const text = String(rawError ?? "").trim()
+  if (!text) return ""
+  if (/\b(?:teammateAttack|teammateAtk|luminescenceDamageSharePct)\b/i.test(text)) {
+    return LUMINESCENCE_PARAM_INVALID_MESSAGE
+  }
+  return text
+}
+
 export interface LuminescenceParameterState {
   teammateAttack: number | null
   luminescenceDamageSharePct: number | null

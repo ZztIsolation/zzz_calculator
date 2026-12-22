@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasOpenNaiveDropdown } from "../overlayInteractions"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { WIND_TURBULENCE_NOTICE } from "@core/anomalySettlement.js"
 import { NButton, NInputNumber, NScrollbar, NSelect, NTag } from "naive-ui"
@@ -281,44 +282,6 @@ function handleRemoveEvent(eventId: string) {
   } else if (wasEditingThis) {
     customRightPane.value = customEditReturnPane.value
   }
-}
-
-function isVisibleNaiveOverlay(el: Element): boolean {
-  let current: Element | null = el
-  while (current && current !== document.body && current !== document.documentElement) {
-    if (current instanceof HTMLElement) {
-      if (current.hidden || current.style.display === "none" || current.style.visibility === "hidden") {
-        return false
-      }
-    }
-    const className = typeof current.className === "string" ? current.className : ""
-    if (/(?:^|\s)\S*-leave-(?:active|to)(?:\s|$)/.test(className)) {
-      return false
-    }
-    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
-      const style = window.getComputedStyle(current)
-      if (style.display === "none" || style.visibility === "hidden") {
-        return false
-      }
-    }
-    current = current.parentElement
-  }
-  return true
-}
-
-function hasOpenNaiveDropdown(): boolean {
-  if (typeof document === "undefined") return false
-  const activeEl = document.activeElement
-  if (activeEl instanceof Element && activeEl.closest(".n-base-selection--active")) {
-    return true
-  }
-  const overlays = document.body.querySelectorAll(".n-select-menu, .n-base-select-menu, .n-popover:not(.n-tooltip)")
-  for (const overlay of overlays) {
-    if (isVisibleNaiveOverlay(overlay)) {
-      return true
-    }
-  }
-  return false
 }
 
 function isAnchorVisible(anchor: HTMLElement | null): anchor is HTMLElement {

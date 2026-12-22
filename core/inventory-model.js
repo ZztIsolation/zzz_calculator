@@ -2266,7 +2266,9 @@ export function updateAccount(store, id, patch = {}) {
 
 export function switchAccount(store, id) {
     const ownerId = cleanOwnerId(id)
-    if (!(store.owners ?? []).some(owner => owner.id === ownerId)) throw new Error("Account not found.")
+    if (!(store.owners ?? []).some(owner => owner.id === ownerId)) {
+        throw Object.assign(new Error("Account not found."), { code: "TARGET_OWNER_MISSING" })
+    }
     return { ownerId, nextStore: { ...store, currentOwnerId: ownerId } }
 }
 

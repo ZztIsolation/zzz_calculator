@@ -1,3 +1,4 @@
+import { storageKeyKind, isClearableStorageKey } from "./storage-keys.js"
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import { createPersonalBackup, previewPersonalRestore, restorePersonalBackup, recoverPersonalRestore, validatePersonalBackup } from "./personal-backup"
 import { isAppStorageKey, loadUserDriveDiscStoreFresh, clearAllBrowserData, saveUserDriveDiscStore, saveUserDriveDiscStoreUnlocked } from "./local-store.js"
@@ -291,4 +292,16 @@ describe("complete personal backup", () => {
       vi.useRealTimers()
     }
   })
+})
+
+it.each([
+  [KEY, "setting"], ["zzz_maintenance_agent_draft_v5", "setting"],
+  ["zzz_maintenance_vue_draft_v4", "setting"], [FALLBACK, "inventory"],
+  [CURRENT_ACCOUNT_SWITCHING_KEY, "transient"], ["zzz-calculator.packetCapture.activeOwner.v1", "transient"],
+  ["zzz-calculator.scanner.last-storage-root.v1", "local"], ["zzz-calculator.webapp.custom-panel-epoch.v1", "local"],
+  ["another.site", "unrelated"],
+])("keeps backup and clear scopes distinct for %s", (key, kind) => {
+  expect(storageKeyKind(key)).toBe(kind)
+  expect(isAppStorageKey(key)).toBe(["setting", "inventory"].includes(kind))
+  expect(isClearableStorageKey(key)).toBe(kind !== "unrelated")
 })

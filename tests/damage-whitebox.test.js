@@ -1,3 +1,5 @@
+import { ceilPanelStatInteger, floorPanelStatInteger, ceilDamageDisplayInteger } from "../core/calculator-core.js"
+import { attachDeterministicDamageDisplay, sheerForceBreakdown } from "../core/panelNumbers.js"
 import assert from "node:assert/strict"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -4963,4 +4965,28 @@ assert.equal(dupDmgGroup.items.some(item => item.category === "panel"), false)
     assert.equal(segFinalRow?.value, null)
 }
 
+
+{
+    for (const x of [null, undefined, "", NaN, Infinity]) {
+        assert.equal(ceilPanelStatInteger(x), 0)
+        assert.equal(ceilDamageDisplayInteger(x), null)
+    }
+    for (const [input, up, down] of [[10 - 1e-8, 10, 9], [10 - 1e-10, 10, 10], [10 + 1e-10, 10, 10], [10 + 1e-8, 11, 10]]) {
+        assert.equal(ceilPanelStatInteger(input), up)
+        assert.equal(floorPanelStatInteger(input), down)
+    }
+    const force = sheerForceBreakdown({ outHp: 1009.1, outAtk: 103.9, inHp: 1011.5, inAtk: 105.5 })
+    assert.deepEqual([force.outHp, force.outAtk, force.outSheerForce, force.total], [1010, 103, 131, 131.9])
+    const event = { kind: "direct", count: 1, input: { critMode: "crit" }, singleDamage: 1.2 + 2.3 }
+    assert.equal(attachDeterministicDamageDisplay(event).displayDamage, 4)
+    assert.equal(attachDeterministicDamageDisplay({ ...event, count: 2 }).displayDamage, undefined)
+    assert.equal(attachDeterministicDamageDisplay({ ...event, input: { critMode: "expected" } }).displayDamage, undefined)
+}
+
+const groupedHit = sigridGeneratedTotal.damage.events[0]
+const rawHitSum = groupedHit.components.reduce((sum, hit) => sum + hit.singleDamage, 0)
+assert.equal(groupedHit.displayDamage, Math.ceil(rawHitSum - 1e-9))
+assert.equal(groupedHit.displayDamage, 4921)
+assert.ok(groupedHit.components.every(hit => hit.displayDamage === undefined))
+assert.equal(sigridGeneratedCountTwo.damage.events[0].displayDamage, undefined)
 console.log("damage whitebox tests passed")

@@ -5,6 +5,7 @@ import { useInventoryStore } from "@/stores/inventory"
 import {
   applyAccountSnapshotImportPlan,
   computeSnapshotSha256,
+  canonicalJson,
   planAccountSnapshotImport,
   type PacketCaptureReceiptInput,
 } from "@runtime/account-snapshot-import-transaction"
@@ -66,6 +67,29 @@ interface ActiveCaptureOwnerClaim {
 
 let cachedTabInstanceId = ""
 let unloadClaimCleanupRegistered = false
+// Only used after switching owners. The journal scopes this comparison to
+// the affected inventory, loadouts and configs, not unrelated accounts or positions.
+function sameCaptureChanges(previous: any, next: any) {
+  function changes(plan: any) {
+    const phase = (snapshot: any) => {
+      const { inventory, buildConfigs, legacyConfigs } = snapshot
+      const rows = (collection: any) => Object.fromEntries(
+        collection.entries.map(({ id, value }: any) => [id, value]),
+      )
+      return {
+        discs: rows(inventory.driveDiscs), loadouts: rows(inventory.driveDiscLoadouts),
+        build: buildConfigs.configs, legacy: legacyConfigs.configs,
+      }
+    }
+    return canonicalJson({
+      ownerId: plan.ownerId, overwrite: plan.preview.removeMissing, uidMismatch: plan.preview.uidMismatch,
+      summary: plan.preview.driveDiscs?.summary, agents: plan.preview.agents,
+      before: phase(plan.journal.before), after: phase(plan.journal.after),
+    })
+  }
+  return changes(previous) === changes(next)
+}
+
 let previewPlanGeneration = 0
 
 function ensureUnloadClaimCleanupRegistered() {
@@ -1986,7 +2010,15 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.taskId = ""
       await this.buildPreviewPlan()
     },
+    async recoverDeletedTarget() {
+      this.setStatus("preview")
+      this.reconcileDeletedTargetOwner(true)
+      // Reconcile the selector only after a verified deletion. A failed
+      // reload must not discard the snapshot or select a fallback.
+      await useAccountStore().load().catch(() => {})
+    },
     async buildPreviewPlan() {
+      if (!this.targetOwnerId && this.previewError?.code === "TARGET_OWNER_MISSING") return
       if (!this.pendingSnapshot) {
         this.previewPlanning = false
         return
@@ -2025,6 +2057,10 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.setStatus("preview")
       } catch (error) {
         if (generation !== previewPlanGeneration) return
+        if (this.pendingSnapshot && (error as any)?.code === "TARGET_OWNER_MISSING") {
+          await this.recoverDeletedTarget()
+          return
+        }
         this.previewPlan = null
         const normalized = normalizeScannerFailure({
           code: (error as any)?.code || "capture_import_failed",
@@ -2086,23 +2122,31 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         await this.buildPreviewPlan()
       }
     },
-    async reconcileDeletedTargetOwner() {
+    reconcileDeletedTargetOwner(missing = false) {
       if (this.status !== "preview" || !this.targetOwnerId) return
       const accountStore = useAccountStore()
       const owners = accountStore.owners ?? []
-      if (owners.length === 0) return
+      if (!missing && owners.length === 0) return
       const exists = owners.some((owner: any) => String(owner?.id ?? "") === this.targetOwnerId)
-      if (exists) return
-      const fallbackId = String(accountStore.currentOwnerId ?? owners[0]?.id ?? "default")
-      this.targetOwnerId = fallbackId
-      this.targetOwnerLabel = String(accountStore.ownerLabelById(fallbackId) ?? fallbackId)
+      if (exists && !missing) return
+      ++previewPlanGeneration
+      this.targetOwnerId = ""
+      this.targetOwnerLabel = ""
       this.targetOwnerManuallySelected = false
-      if (this.pendingSnapshot) {
-        await this.buildPreviewPlan()
+      this.previewPlan = null
+      this.previewPlanning = false
+      this.previewRefreshNotice = ""
+      this.previewError = {
+        ...normalizeScannerFailure({ code: "TARGET_OWNER_MISSING", phase: "import" }, { phase: "import" }),
+        code: "TARGET_OWNER_MISSING",
+        title: "目标账号已删除",
+        message: "请重新选择导入账号。",
+        remedy: "",
       }
     },
     async confirmPreviewImport() {
-      if (!this.previewPlan || this.previewPlanning || this.status === "importing") return null
+      this.reconcileDeletedTargetOwner()
+      if (!this.targetOwnerId || !this.previewPlan || this.previewPlanning || this.status !== "preview") return null
       if (this.previewAccountSwitchedBlocked) {
         this.applyCaptureFailure({
           code: "CURRENT_OWNER_MISMATCH",
@@ -2147,10 +2191,12 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               await catalogStore.load()
             }
             const allowRemoveMissing = !isIntegrityIncomplete(this.pendingIntegrity) && this.overwriteMode === "overwrite"
-            const prevSummary = plan?.preview?.driveDiscs?.summary ?? {}
-            const prevChangedAgents = (plan?.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
+            const previousPlan = plan
             plan = await planAccountSnapshotImport({
               input: this.pendingSnapshot,
+              // Keep generated provenance stable across this confirmation.
+              importId: previousPlan.importId,
+              now: previousPlan.importedAt ? new Date(previousPlan.importedAt) : undefined,
               catalog: catalogStore.catalog,
               ownerId: this.targetOwnerId,
               selectedAgentIds: this.scope === "discs_only" ? [] : null,
@@ -2160,14 +2206,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
               captureReceipt: receipt,
             })
             this.previewPlan = plan
-            const nextSummary = plan?.preview?.driveDiscs?.summary ?? {}
-            const nextChangedAgents = (plan?.preview?.agents ?? []).filter((item: any) => item.hasChanges).length
-            if (
-              Number(prevSummary.added ?? 0) !== Number(nextSummary.added ?? 0)
-              || Number(prevSummary.updated ?? 0) !== Number(nextSummary.updated ?? 0)
-              || Number(prevSummary.removed ?? 0) !== Number(nextSummary.removed ?? 0)
-              || prevChangedAgents !== nextChangedAgents
-            ) {
+            if (!sameCaptureChanges(previousPlan, plan)) {
               this.previewRefreshNotice = "仓库数据刚发生变化，已重新计算变更，请再次核对后导入。"
               this.statusMessage = this.previewRefreshNotice
               this.setStatus("preview")
@@ -2220,6 +2259,13 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.setStatus("done")
         return committed
       } catch (error) {
+        const owners = accountStore.owners ?? []
+        const missing = (error as any)?.code === "TARGET_OWNER_MISSING"
+          || (owners.length && !owners.some((owner: any) => owner.id === plan.ownerId))
+        if (this.pendingSnapshot && missing) {
+          await this.recoverDeletedTarget()
+          return null
+        }
         this.applyCaptureFailure({
           code: (error as any)?.code || "capture_import_failed",
           phase: "import",

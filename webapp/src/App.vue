@@ -12,6 +12,7 @@ import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import { useTheme } from "@/runtime/theme"
 import { reloadWorkbenchModeFromStorage } from "@runtime/workbench-mode"
+import { clearRoleTabDraft } from "@runtime/storage-keys.js"
 import { clearAllCustomPanelSessionDrafts, clearCustomPanelSessionDraft } from "@runtime/custom-panel-storage"
 import PersonalBackupPanel from "@/components/PersonalBackupPanel.vue"
 import TopbarAccountMenu from "@/components/TopbarAccountMenu.vue"
@@ -198,6 +199,7 @@ async function checkExternalSync(event?: AppDataSyncEvent) {
     const hasConflict = Boolean(sharedExternalSyncConflict.value)
     if (majorExternalChange) {
       pendingMajorExternalReload = true
+      clearRoleTabDraft()
       clearAllCustomPanelSessionDrafts()
     }
     if (!hasOpenModal && !hasConflict && !hasCustomDraft) {

@@ -98,6 +98,10 @@ function consumeOpenImportQuery() {
   }
 }
 
+watch(() => accountStore.currentOwnerId, () => {
+  if (inv.showImport.value) inv.showImport.value = false
+}, { flush: "sync" })
+
 async function loadWarehouse() {
   await Promise.all([catalogStore.load(), inventoryStore.ensureLoaded(accountStore.currentOwnerId)])
   if (packetCaptureUiEnabled.value) {
@@ -188,6 +192,7 @@ onDeactivated(() => {
   showScan.value = false
 })
 onBeforeUnmount(() => {
+  inv.showImport.value = false
   unbindVisibilityListener()
 })
 
@@ -419,10 +424,12 @@ watch(showScan, visible => {
 
     <DiscBatchImportModal
       v-model:show="inv.showImport.value"
+      :reading-file="inv.readingFile.value"
+      :loaded-file-name="inv.importFileName.value"
       v-model:import-text="inv.importText.value"
       v-model:remove-missing="inv.removeMissing.value"
       :import-error="inv.importError.value"
-      :import-preview="inventoryStore.importPreview"
+      :import-preview="inventoryStore.importPlan?.preview ?? null"
       :import-plan="inventoryStore.importPlan"
       :import-resolutions="inventoryStore.importResolutions"
       :import-applying="inventoryStore.importApplying"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeEventCountRange } from "@/utils/eventCountRange"
 import { computed, nextTick, ref, watch } from "vue"
 import { NInput, NScrollbar } from "naive-ui"
 import { Check, Plus, RefreshCw, Search } from "lucide-vue-next"
@@ -100,20 +101,6 @@ function conciseRowName(row: any): string {
   if (full.endsWith("总伤害倍率") && full.length > 5) return `${full.slice(0, -5)}总伤`
   if (full.endsWith("伤害倍率") && full.length > 4) return full.slice(0, -4)
   return full
-}
-
-function normalizeEventCountRange(value: any) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null
-  const min = Number.isFinite(Number(value.min)) ? Number(value.min) : 0
-  const requestedMax = Number(value.max)
-  const max = Number.isFinite(requestedMax) ? Math.max(min, requestedMax) : null
-  const requestedDefault = Number(value.default)
-  const fallbackDefault = Number.isFinite(requestedDefault) ? requestedDefault : min
-  return {
-    min,
-    max,
-    default: Math.max(min, max === null ? fallbackDefault : Math.min(max, fallbackDefault)),
-  }
 }
 
 interface CatalogRowItem {

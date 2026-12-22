@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils"
 import { describe, expect, it } from "vitest"
 import { nextTick } from "vue"
+import { normalizeEventCountRange } from "@/components/workbench/calculation/calculationConfigHelpers"
 import SkillCatalogPanel from "@/components/SkillCatalogPanel.vue"
 import agentSkillsData from "../../../data/agent_skills.json"
 
@@ -22,6 +23,32 @@ const stubs = {
 }
 
 describe("SkillCatalogPanel", () => {
+  it.each([
+    [undefined, null],
+    [{ min: 0, max: 0, default: 2 }, { min: 0, max: 0, default: 0 }],
+    [{ min: 2 }, { min: 2, max: null, default: 2 }],
+    [{ min: 4, max: 1, default: 0 }, { min: 4, max: 4, default: 4 }],
+    [{ min: "0.5", max: "3", default: "1.5" }, { min: 0.5, max: 3, default: 1.5 }],
+    [{ min: 1, max: 6, default: 9 }, { min: 1, max: 6, default: 6 }],
+  ])("keeps the catalog pick and editor count range in sync for %j", async (range, expected) => {
+    const skillCatalog = structuredClone(sunbringerSkillCatalog)
+    for (const category of skillCatalog.categories) {
+      for (const move of category.moves) {
+        for (const row of move.rows) row.eventCountRange = range
+      }
+    }
+    const wrapper = mount(SkillCatalogPanel, {
+      props: { skillCatalog, skillLevels: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, mode: "add" },
+      global: { stubs },
+    })
+    await wrapper.get('[data-testid^="skill-pick-"]').trigger("click")
+    const picked = wrapper.emitted("pick")?.[0]?.[0] as any
+    expect(picked.eventCountRange ?? null).toEqual(expected)
+    expect(normalizeEventCountRange(range)).toEqual(expected)
+    expect(normalizeEventCountRange(picked.eventCountRange)).toEqual(expected)
+    wrapper.unmount()
+  })
+
   it("searches across all categories by default using real Chinese row labels without leaking raw rowIds", async () => {
     const wrapper = mount(SkillCatalogPanel, {
       props: {

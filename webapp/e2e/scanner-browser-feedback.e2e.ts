@@ -667,6 +667,43 @@ test("partial OCR completion automatically imports without destructive synchroni
   await expect(page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })).toBeVisible()
 })
 
+test("a successful scan at the configured limit keeps unseen discs after reload", async ({ page }) => {
+  const first = {
+    序号: 1, 名称: "流光咏叹", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
+    主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }],
+  }
+  const second = { ...first, 序号: 2, 槽位: 2, 主属性: { 攻击力: 316 } }
+  const commands = await mockScannerSession(page, (command, send) => {
+    if (command.cmd !== "scan_req") return false
+    const items = command.data.maxItems === 1 ? [first] : [first, second]
+    send("scan_complete", {
+      items, queued: items.length, completed: items.length, itemCount: items.length, failed: 0, partial: false,
+    })
+    return true
+  })
+  const rows = page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })
+  const open = page.getByRole("button", { name: "扫描", exact: true })
+  const start = page.getByRole("button", { name: "开始扫描", exact: true })
+  await page.goto("/discs")
+  await open.click()
+  await start.click()
+  await expect(rows).toHaveCount(2)
+  await page.reload()
+  await open.click()
+  await page.getByTestId("ocr-advanced-settings").locator("summary").click()
+  const limit = page.getByLabel("扫描数量上限", { exact: true }).locator("input")
+  await limit.fill("1")
+  await limit.blur()
+  await page.getByLabel("删除本次未扫到的旧盘", { exact: true }).check()
+  await start.click()
+  await page.getByRole("button", { name: "继续扫描", exact: true }).click()
+  await expect.poll(() => scanCommands(commands)[1]?.data.maxItems).toBe(1)
+  await expect(page.getByText("已导入已识别盘（未删旧盘）", { exact: true })).toBeVisible()
+  await expect(page.getByText("错误代码：scan_partial_failure")).toHaveCount(0)
+  await page.reload()
+  await expect(rows).toHaveCount(2)
+})
+
 test("configured non-level-15 stop completes without a partial-failure card", async ({ page }) => {
   await mockLoopbackPermission(page, ["granted"])
   await page.route("http://127.0.0.1:22355/**", async route => {

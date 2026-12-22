@@ -1,3 +1,4 @@
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test, type Page } from "@playwright/test"
 import { readdirSync } from "node:fs"
 import path from "node:path"
@@ -178,10 +179,7 @@ test("imports numeric-ID account snapshot for Seed (1461/14146) and Zhu Yuan (12
 })
 
 test("Seed and Zhu Yuan survive maintenance edit, save, and reload in disposable catalog", async ({ page, request }) => {
-  const dataDir = process.env.ZZZ_CALCULATOR_DATA_DIR || ""
-  const isDisposable = path.basename(dataDir).startsWith("zzz-agent-browser-")
-    || path.basename(path.dirname(dataDir)).startsWith("zzz-agent-browser-")
-  test.skip(!isDisposable, "Requires disposable maintenance catalog")
+  test.skip(!maintenanceSandbox, "Requires disposable maintenance catalog")
 
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const before = await read()

@@ -1,5 +1,5 @@
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test, type Page } from "@playwright/test"
-import path from "node:path"
 import { createEmptyInventoryStore } from "../../core/inventory-model.js"
 
 async function selectEllen(page: Page) {
@@ -103,7 +103,7 @@ test("Ellen defaults, potential changes and cleared team survive refresh", async
 })
 
 test("Ellen default teammates can be maintained and read back in a disposable catalog", async ({ page, request }, testInfo) => {
-  test.skip(!path.basename(path.dirname(process.env.ZZZ_CALCULATOR_DATA_DIR || "")).startsWith("zzz-agent-browser-"), "Requires disposable maintenance data")
+  test.skip(!maintenanceSandbox, "Requires disposable maintenance data")
   const readCatalog = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await readCatalog()).agents.agents.find((agent: any) => agent.id === "ellen_joe")
   try {

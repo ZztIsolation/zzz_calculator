@@ -1,9 +1,9 @@
+import { importScannerExportToStore } from "@runtime/scanner-export-import"
 import { describe, expect, it, vi } from "vitest"
 import {
   createAccount,
   driveDiscContentFingerprint,
   driveDiscIdentityFingerprint,
-  importScannerExportToStore,
   loadCurrentUserDriveDiscStore,
   loadUserDriveDiscStore,
   previewScannerExportImport,

@@ -113,6 +113,7 @@ function mountApp(props: Record<string, unknown> = {}, extraStubs: Record<string
   return mount(App, {
     props,
     global: {
+      plugins: [createPinia()],
       stubs: {
         RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
         RouterView: { template: '<div data-testid="router-view" />' },

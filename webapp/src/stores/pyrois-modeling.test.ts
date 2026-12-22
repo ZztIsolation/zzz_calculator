@@ -1,3 +1,4 @@
+import { submitBuffDraft } from "./buff-test-fixture"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -33,14 +34,14 @@ describe("Pyrois configuration", () => {
     legacyStates.forEach(id => expect(ids).not.toContain(id))
   })
 
-  it("persists all four branches and migrates legacy independent Buff IDs into the core passive", () => {
+  it("persists all four branches and migrates legacy independent Buff IDs into the core passive", async () => {
     const store = useBuildStore()
     store.initialize({}, meta)
     const events = agent.skillGroups.filter((g: any) => g.id.startsWith("ultimate_")).map((g: any, i: number) => ({
       id: `ultimate_${i}`, kind: "skillGroup", skillGroupId: g.id, count: i + 1, stunned: i % 2 === 0,
     }))
     store.setDamageConfig({ ...store.damageConfig, mode: "custom", events, selectedEventId: events.at(-1)?.id }, agent)
-    store.applyBuffState({
+    await submitBuffDraft(store, {
       selectedBuffIds: [...store.activeBuffIds(meta), ...legacyStates],
       runtimeInputs: { [legacyStates[0]]: { coverage: 0.25 } },
     }, meta)

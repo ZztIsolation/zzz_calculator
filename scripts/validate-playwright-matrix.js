@@ -10,7 +10,7 @@ const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm"
 function listTests(matrix) {
     const result = spawnSync(
         npmCommand,
-        ["exec", "--", "playwright", "test", "--list"],
+        ["exec", "--", "playwright", "test", "--list", "--reporter=json"],
         {
             cwd: webappDir,
             encoding: "utf8",
@@ -18,6 +18,7 @@ function listTests(matrix) {
                 ...process.env,
                 CI: "true",
                 PLAYWRIGHT_CI_MATRIX: matrix,
+                PLAYWRIGHT_MATRIX: matrix,
             },
             maxBuffer: 16 * 1024 * 1024,
             shell: process.platform === "win32",
@@ -30,32 +31,30 @@ function listTests(matrix) {
         `Playwright ${matrix} test listing failed:\n${result.stdout}\n${result.stderr}`,
     )
     const tests = []
-    for (const line of result.stdout.split(/\r?\n/)) {
-        const match = line.match(/^\s+\[([^\]]+)\] › ([^:]+):/)
-        if (match) tests.push({ project: match[1], file: match[2] })
+    function visit(suite, parents) {
+        const titles = [...parents, suite.title]
+        for (const spec of suite.specs) {
+            for (const test of spec.tests) {
+                tests.push({
+                    project: test.projectName,
+                    file: spec.file.replaceAll("\\", "/"),
+                    title: [...titles.slice(1), spec.title],
+                })
+            }
+        }
+        for (const child of suite.suites ?? []) visit(child, titles)
     }
+    for (const suite of JSON.parse(result.stdout).suites) visit(suite, [])
     assert.ok(tests.length > 0, `Playwright ${matrix} listing was empty.`)
     return tests
 }
 
 function key(test) {
-    return `${test.project}\u0000${test.file}`
-}
-
-function filesFor(tests, project) {
-    return new Set(tests.filter(test => test.project === project).map(test => test.file))
+    return JSON.stringify([test.project, test.file, ...test.title])
 }
 
 const full = listTests("full")
 const optimized = listTests("optimized")
-const fullDesktop = filesFor(full, "desktop-1920")
-const optimizedDesktop = filesFor(optimized, "desktop-1920")
-assert.deepEqual(
-    [...optimizedDesktop].sort(),
-    [...fullDesktop].sort(),
-    "optimized desktop-1920 must retain the complete baseline test set",
-)
-
 const expectedFiles = {
     "desktop-1440": new Set([
         "layout.e2e.ts",
@@ -82,24 +81,25 @@ const expectedFiles = {
     ]),
 }
 
-for (const [project, allowed] of Object.entries(expectedFiles)) {
-    const actual = filesFor(optimized, project)
-    assert.ok(actual.size > 0, `optimized ${project} listing was empty`)
-    for (const file of actual) {
-        assert.ok(allowed.has(file), `optimized ${project} unexpectedly includes ${file}`)
+for (const [project, files] of Object.entries(expectedFiles)) {
+    for (const file of files) {
+        assert.ok(full.some(test => test.project === project && path.basename(test.file) === file),
+            `Required responsive spec absent: ${project}/${file}`)
     }
 }
-
-const fullKeys = new Set(full.map(key))
-for (const test of optimized) {
-    assert.ok(fullKeys.has(key(test)), `optimized matrix contains a test absent from the full baseline: ${key(test)}`)
+const desktop = "desktop-1920"
+const expected = full.filter(test => test.project === desktop || expectedFiles[test.project]?.has(path.basename(test.file)))
+function checkCases(entries) {
+    const keys = entries.map(key)
+    assert.equal(new Set(keys).size, keys.length, "Duplicate project/file/title path")
+    assert.deepEqual(keys.sort(), expected.map(key).sort())
 }
-assert.ok(
-    optimized.length < full.length,
-    `optimized matrix must reduce duplicate execution (${optimized.length} vs ${full.length})`,
-)
-
-console.log(
-    `Playwright matrix contract passed: ${full.length} full entries -> ${optimized.length} optimized entries; `
-    + `${fullDesktop.size} desktop baseline tests retained.`,
-)
+checkCases(optimized)
+for (const project of [desktop, ...Object.keys(expectedFiles)]) {
+    const sample = optimized.find(test => test.project === project)
+    assert.ok(sample, `Empty project: ${project}`)
+    assert.throws(() => checkCases(optimized.filter(test => test !== sample)), assert.AssertionError)
+}
+assert.ok(optimized.length < full.length)
+console.log(`Playwright matrix contract passed: ${full.length} full entries -> ${optimized.length} optimized entries; `
+    + `${optimized.filter(test => test.project === desktop).length} desktop baseline tests retained.`)

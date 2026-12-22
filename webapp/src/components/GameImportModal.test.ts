@@ -392,9 +392,7 @@ describe("GameImportModal", () => {
       previewRefreshNotice: "仓库数据刚发生变化，已重新计算变更，请再次核对后导入。",
       pendingSnapshot: { wEngines: [], agents: [] },
       previewPlan: {
-        deletedDriveDiscIds: ["manual-1"],
-        currentStore: {
-          driveDiscs: [{
+        removedDiscs: [{
             id: "manual-1",
             setId: "woodpecker_electro",
             setName: "啄木鸟电音",
@@ -403,7 +401,6 @@ describe("GameImportModal", () => {
             mainStat: { stat: "critRate", value: 24 },
             provenance: { manual: { createdAt: "2026-12-01" } },
           }],
-        },
         preview: {
           driveDiscs: { currentCount: 1, nextCount: 0, summary: { added: 0, updated: 0, skipped: 0, removed: 1 } },
           agents: [],
@@ -631,7 +628,7 @@ describe("GameImportModal", () => {
         { id: "alt", label: "小号", driveDiscCount: 0 },
       ],
     }
-    const reconcileSpy = vi.spyOn(captureStore, "reconcileDeletedTargetOwner").mockResolvedValue(undefined)
+    const reconcileSpy = vi.spyOn(captureStore, "reconcileDeletedTargetOwner")
     captureStore.$patch({
       connected: true,
       helperVersion: "1.4.0",
@@ -669,6 +666,10 @@ describe("GameImportModal", () => {
     }
     await flushPromises()
     expect(reconcileSpy).toHaveBeenCalledOnce()
+    expect(captureStore.targetOwnerId).toBe("")
+    expect(wrapper.get('[data-testid="preview-owner-select"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="preview-replan-error"]').text()).toContain("重新选择")
+    expect((wrapper.get('[data-testid="capture-confirm-import-btn"]').element as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("hides undo hint on noop/idempotent done, resets on recapture, passes options on repair, and refreshes account counts on open", async () => {

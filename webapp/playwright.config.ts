@@ -1,3 +1,4 @@
+import { maintenanceSandbox } from "./e2e/maintenance-sandbox"
 import { defineConfig } from "@playwright/test"
 
 const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH?.trim() || undefined
@@ -36,8 +37,8 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI
-    ? [["line"], ["html", { outputFolder: "../output/playwright/report", open: "never" }]]
-    : "line",
+    ? [["line"], ["./e2e/matrix-reporter.ts"], ["html", { outputFolder: "../output/playwright/report", open: "never" }]]
+    : [["line"], ["./e2e/matrix-reporter.ts"]],
   use: {
     baseURL,
     launchOptions: executablePath ? { executablePath } : undefined,
@@ -60,7 +61,7 @@ export default defineConfig({
       DRIVE_DISC_RESERVATIONS_UI_ENABLED: "false",
       DRIVE_DISC_EXCLUSIONS_UI_ENABLED: "false",
     },
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !maintenanceSandbox && !process.env.CI,
     timeout: 120_000,
   },
 })

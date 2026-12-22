@@ -1,3 +1,4 @@
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test } from "@playwright/test"
 import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import { readdirSync } from "node:fs"
@@ -45,7 +46,7 @@ test("Fioni default release survives editing, save, and reload", async ({ page }
 })
 
 test("Fioni maintenance roundtrip keeps the authored release binding", async ({ page, request }, testInfo) => {
-  test.skip(!path.basename(process.env.ZZZ_CALCULATOR_DATA_DIR || "").startsWith("zzz-agent-browser-"), "Requires a disposable maintenance catalog")
+  test.skip(!maintenanceSandbox, "Requires a disposable maintenance catalog")
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await read()).agents.agents.find((agent: any) => agent.id === "fioni")

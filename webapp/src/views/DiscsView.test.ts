@@ -1782,6 +1782,92 @@ describe("DiscsView", () => {
     }
   })
 
+  it("never previews stale text when deletion changes during a file read", async () => {
+    const wrapper = await mountView()
+    const store = useInventoryStore()
+    const one = {
+      序号: 1, 名称: "啄木鸟电音", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
+      主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }, { 暴击率: "4.8%" }, { 暴击伤害: "14.4%" }],
+    }
+    const both = JSON.stringify([one, { ...one, 序号: 2, 名称: "摇摆爵士" }])
+    await store.importScannerJson(both)
+    expect(store.store.driveDiscs).toHaveLength(2)
+    const commit = vi.spyOn(store, "commitFrozenImport").mockResolvedValue({})
+    await button(wrapper, "导入文件").trigger("click")
+    const modal = wrapper.get('[data-layout-surface="drive-disc-json-import"]')
+    await modal.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
+    await modal.get('[aria-label="驱动盘 JSON 内容"]').setValue(JSON.stringify([one]))
+    let finish!: () => void
+    const wait = new Promise<void>(resolve => { finish = resolve })
+    const file = Object.assign(new File([], "new.json"), { text: () => wait.then(() => both) })
+    await modal.trigger("drop", { dataTransfer: { files: [file] } })
+    await modal.get('input[type="checkbox"]').setValue(true)
+    expect(button(wrapper, "预览").attributes("disabled")).toBeDefined()
+    expect(store.importPlan).toBeNull()
+    finish()
+    await flushPromises()
+    expect(modal.text()).toContain("new.json")
+    expect(store.importDraft.options.removeMissing).toBe(true)
+    expect(store.importPlan.summary.removed).toBe(0)
+    expect(store.importPlan.nextStore.driveDiscs).toHaveLength(2)
+    await button(wrapper, "确认导入").trigger("click")
+    await flushPromises()
+    expect(commit).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each(["uncheck", "reopen", "switch", "delete"])("invalidates a delayed removal on %s", async change => {
+    const wrapper = await mountView()
+    const store = useInventoryStore()
+    await button(wrapper, "导入文件").trigger("click")
+    const modal = wrapper.get('[data-layout-surface="drive-disc-json-import"]')
+    await modal.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
+    await modal.get('[aria-label="驱动盘 JSON 内容"]').setValue('[{"序号":1}]')
+    await modal.get('input[type="checkbox"]').setValue(true)
+    let finish!: (plan: any) => void
+    const pending = new Promise<any>(resolve => { finish = resolve })
+    const create = vi.spyOn(store, "createFrozenImportPlan").mockReturnValueOnce(pending)
+    const commit = vi.spyOn(store, "commitFrozenImport").mockResolvedValue({})
+    await button(wrapper, "预览").trigger("click")
+    expect(create).toHaveBeenCalledOnce()
+    if (change === "uncheck") await modal.get('input[type="checkbox"]').setValue(false)
+    if (change === "reopen") {
+      await button(wrapper, "取消").trigger("click")
+      await button(wrapper, "导入文件").trigger("click")
+    }
+    if (change === "switch") store.store.currentOwnerId = "other"
+    if (change === "delete") store.store.owners = []
+    finish({ ownerId: "default", preview: { summary: { removed: 1 } } })
+    await flushPromises()
+    expect(store.importPlan).toBeNull()
+    await expect(store.confirmImportPreview()).rejects.toThrow()
+    expect(commit).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each([false, true])("ignores late file reads including errors, failure=%s", async fail => {
+    const wrapper = await mountView()
+    await button(wrapper, "导入文件").trigger("click")
+    const modal = wrapper.get('[data-layout-surface="drive-disc-json-import"]')
+    const drop = (text: () => Promise<string>) => modal.trigger("drop", {
+      dataTransfer: { files: [Object.assign(new File([], "file.json"), { text })] },
+    })
+    let release!: () => void
+    const wait = new Promise<void>(resolve => { release = resolve })
+    await drop(async () => {
+      await wait
+      if (fail) throw new Error("stale file")
+      return "invalid JSON"
+    })
+    await drop(async () => JSON.stringify([{ 序号: 1, 名称: "啄木鸟电音", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15, 主属性: { 生命值: 2200 }, 副属性: [] }]))
+    await flushPromises()
+    release()
+    await flushPromises()
+    expect(modal.text()).toContain("新增 1")
+    expect(modal.text()).not.toContain("stale file")
+    wrapper.unmount()
+  })
+
   it("switches directly from embedded AccountSnapshot modal to drive-disc batch import modal when guided to /discs", async () => {
     const wrapper = await mountView()
     await button(wrapper, "导入文件").trigger("click")
@@ -1956,7 +2042,7 @@ describe("DiscsView", () => {
     ]
     try {
       seedInventory([driveDisc(1)])
-      const wrapper = await mountView({ reservationUiEnabled: true, exclusionUiEnabled: true })
+      const wrapper = await mountView(true, true)
       const vm = wrapper.vm as any
       const optionValues = (vm.inv.agentOptions.value as Array<{ value: string }>).map(item => item.value)
       expect(optionValues).toEqual(["agent-a", "nicole"])

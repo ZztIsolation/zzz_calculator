@@ -9,6 +9,7 @@ import ImageAvatar from "@/components/ImageAvatar.vue"
 import LuminescenceParameterFields from "@/components/LuminescenceParameterFields.vue"
 import OptimizerResultSelector from "@/components/OptimizerResultSelector.vue"
 import WorkbenchSegmentedControl from "@/components/workbench/WorkbenchSegmentedControl.vue"
+import { useSaveLoadout } from "@/components/workbench/useSaveLoadout"
 import SaveLoadoutModal from "@/components/workbench/SaveLoadoutModal.vue"
 import SchemeReservationConflictModal from "@/components/workbench/SchemeReservationConflictModal.vue"
 import WorkbenchQuickModals from "@/components/workbench/WorkbenchQuickModals.vue"
@@ -41,7 +42,7 @@ const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/compon
 const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
-import { activeTeammateCinemaLevels, inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
+import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
 import { accountSnapshotImportHistoryForOwner, mergeTeammateImportHistories } from "@core/account-import/index.js"
@@ -224,7 +225,7 @@ const showDriveDiscAnalysis = ref(false)
 const showFourPieceSetModal = ref(false)
 const showTwoPieceSetModal = ref(false)
 const showManualDiscPicker = ref(false)
-const showSaveLoadoutModal = ref(false)
+
 const showSchemeReservationConflict = ref(false)
 const mountedModals = reactive({
   buffPicker: false,
@@ -292,26 +293,10 @@ const schemeReservationBusy = ref(false)
 const fourPieceSetModalInitialIds = ref<string[]>([])
 const twoPieceSetModalInitialIds = ref<string[]>([])
 const activeManualDiscSlot = ref(0)
-const loadoutNameDraft = ref("")
-type SaveLoadoutDraft = {
-  id: string
-  ownerId: string
-  mode: "manual" | "optimized"
-  defaultName: string
-  summaryText?: string
-  agentId: string
-  driveDiscIdsBySlot: Record<string, string>
-  source: Record<string, unknown>
-  score?: unknown
-}
-const saveLoadoutDraft = ref<SaveLoadoutDraft | null>(null)
-const saveLoadoutBusy = ref(false)
-const saveLoadoutError = ref("")
 const OPTIMIZED_RESULT_LIMIT = 10
-const OPTIMIZER_RESULT_SLOTS = [1, 2, 3, 4, 5, 6]
+
 const DRIVE_DISC_DISPLAY_SLOTS = [1, 6, 2, 5, 3, 4]
-const SAVE_LOADOUT_WAIT_TIMEOUT_MS = 5_000
-const SAVE_LOADOUT_STORAGE_TIMEOUT_MS = 15_000
+
 
 let loadSequence = 0
 async function loadWorkbench(initial = false) {
@@ -376,11 +361,9 @@ function restoreOptimizerResults() {
   const restored = optimizerStore.restoreSavedResults(
     ownerId, buildStore.agentId, inventoryStore.driveDiscs, catalogFingerprint.value,
   )
-  if (restored) {
-    // A restored set can miss the previously selected rank after filtering.
-    if (!optimizerStore.selectedResult(buildStore.selectedOptimizedRank) && optimizerStore.resultSchemes.length) {
-      buildStore.selectOptimizedRank(Number(optimizerStore.resultSchemes[0].rank))
-    }
+  if (restored && !optimizerStore.selectedResult(buildStore.selectedOptimizedRank) && optimizerStore.resultSchemes.length) {
+    // Repair the rank without switching the user's current disc source.
+    buildStore.selectedOptimizedRank = Number(optimizerStore.resultSchemes[0].rank)
   }
   if (restored || optimizerStore.resultSchemes.length) {
     optimizedResultsExpired.value = false
@@ -719,11 +702,7 @@ const calculationModeLabel = computed(() => {
   }
   return /^默认方案[（(·\s]/u.test(name) ? name : `默认方案 · ${name}`
 })
-const saveLoadoutIdsBySlot = computed(() => saveLoadoutDraft.value?.driveDiscIdsBySlot ?? {})
-const saveLoadoutDiscCount = computed(() => Object.keys(saveLoadoutIdsBySlot.value).length)
-const saveLoadoutMissingSlots = computed(() => OPTIMIZER_RESULT_SLOTS.filter(slot => !saveLoadoutIdsBySlot.value[String(slot)]))
-const saveLoadoutTitle = computed(() => saveLoadoutDraft.value?.mode === "optimized" ? "保存优化结果" : "保存自选套装")
-const saveLoadoutSummaryText = computed(() => saveLoadoutDraft.value?.summaryText ?? "")
+
 const canSaveCurrentScheme = computed(() => {
   if (buildStore.discMode === "manual") {
     return selectedDriveDiscs.value.length > 0
@@ -1267,7 +1246,7 @@ const sharedCombatSignature = computed(() => JSON.stringify({
   wEngineLevel: buildStore.wEngineLevel,
   wEngineModificationLevel: buildStore.wEngineModificationLevel,
   selectedBuffIds: buildStore.selectedBuffIds,
-  teammateCinemaLevels: activeTeammateCinemaLevels(combatBuffGroupsForWorkbench.value.teammate, buildStore.selectedBuffIds, buildStore.buffPickerState),
+  teammateCinemaLevels: buildStore.teammateCinemaLevels(catalogStore.meta),
   addedBuffs: buildStore.addedBuffs,
   runtimeInputs: buildStore.runtimeInputs,
   uncheckedDefaultBuffs: buildStore.manuallyUncheckedDefaultBuffIds,
@@ -1368,7 +1347,6 @@ function handleImportEquippedToCustomPanel() {
     message.error(error instanceof Error ? error.message : "读取当前配装失败")
   }
 }
-
 
 const buffPickerNextStepLabel = computed(() => {
   if (buffPickerScope.value === "character") return "去配队"
@@ -1611,14 +1589,6 @@ async function runOptimization() {
   }
 }
 
-function driveDiscIdsBySlotFromDiscs(discs: any[] = []) {
-  return Object.fromEntries(
-    discs
-      .map((disc: any): [string, string] => [String(Number(disc.partition)), String(disc.id ?? "")])
-      .filter(([slot, id]) => Number(slot) >= 1 && Number(slot) <= 6 && Boolean(id)),
-  )
-}
-
 function defaultLoadoutName() {
   return buildDefaultLoadoutName({
     wEngineName: selectedWEngine.value ? labelOf(selectedWEngine.value) : "",
@@ -1643,82 +1613,31 @@ function buildSaveLoadoutSummaryText(discs: any[]) {
   return parts.join(" · ")
 }
 
-function createLoadoutId() {
-  const uuid = globalThis.crypto?.randomUUID?.()
-  return uuid
-    ? `loadout-${uuid}`
-    : `loadout-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
-}
+const {
+  openSaveCurrentLoadout: openDraft, showSaveLoadoutModal, loadoutNameDraft, saveLoadoutBusy,
+  saveLoadoutError, saveLoadoutTitle, saveLoadoutDiscCount, saveLoadoutSummaryText, saveLoadoutMissingSlots,
+  updateSaveLoadoutModalVisibility, closeSaveLoadoutModal, saveLoadoutFromModal,
+} = useSaveLoadout(
+  (draft, options) => inventoryStore.saveLoadout(draft, options),
+  (id, ownerId, agentId) => {
+    if (accountStore.currentOwnerId === ownerId && buildStore.agentId === agentId
+      && inventoryStore.store?.currentOwnerId === ownerId) buildStore.selectLoadout(id)
+  },
+  message,
+)
 
 function openSaveCurrentLoadout() {
-  if (buildStore.discMode === "optimized") {
-    openSaveOptimizedLoadout()
-    return
-  }
-  openSaveManualLoadout()
-}
-
-function openSaveManualLoadout() {
-  if (!selectedDriveDiscs.value.length) {
-    return
-  }
-  const defaultName = defaultLoadoutName()
-  saveLoadoutDraft.value = {
-    id: createLoadoutId(),
+  const optimized = buildStore.discMode === "optimized"
+  if (optimized && optimizerStore.resultsAreProvisional) return
+  const scheme = optimized ? selectedOptimizedScheme.value : null
+  const discs = optimized ? scheme?.driveDiscs : selectedDriveDiscs.value
+  if (!discs?.length) return
+  openDraft({
+    mode: optimized ? "optimized" : "manual",
     ownerId: String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default"),
-    mode: "manual",
-    defaultName,
-    summaryText: buildSaveLoadoutSummaryText(selectedDriveDiscs.value),
-    agentId: String(buildStore.agentId ?? ""),
-    driveDiscIdsBySlot: driveDiscIdsBySlotFromDiscs(selectedDriveDiscs.value),
-    source: { type: "manual", scope: "workbench" },
-  }
-  loadoutNameDraft.value = defaultName
-  saveLoadoutError.value = ""
-  showSaveLoadoutModal.value = true
-}
-
-function openSaveOptimizedLoadout() {
-  if (optimizerStore.resultsAreProvisional) return
-  const scheme = selectedOptimizedScheme.value
-  if (!scheme?.driveDiscs?.length) {
-    return
-  }
-  const defaultName = defaultLoadoutName()
-  saveLoadoutDraft.value = {
-    id: createLoadoutId(),
-    ownerId: String(inventoryStore.store?.currentOwnerId ?? accountStore.currentOwnerId ?? "default"),
-    mode: "optimized",
-    defaultName,
-    summaryText: buildSaveLoadoutSummaryText(scheme.driveDiscs),
-    agentId: String(buildStore.agentId ?? ""),
-    driveDiscIdsBySlot: driveDiscIdsBySlotFromDiscs(scheme.driveDiscs),
-    score: scheme.score,
-    source: { type: "optimizer", rank: scheme.rank },
-  }
-  loadoutNameDraft.value = defaultName
-  saveLoadoutError.value = ""
-  showSaveLoadoutModal.value = true
-}
-
-function closeSaveLoadoutModal() {
-  if (saveLoadoutBusy.value) {
-    return
-  }
-  showSaveLoadoutModal.value = false
-  saveLoadoutError.value = ""
-  saveLoadoutDraft.value = null
-}
-
-function updateSaveLoadoutModalVisibility(visible: boolean) {
-  if (saveLoadoutBusy.value) {
-    return
-  }
-  if (!visible) {
-    closeSaveLoadoutModal()
-    return
-  }
-  showSaveLoadoutModal.value = true
+    agentId: String(buildStore.agentId ?? ""), defaultName: defaultLoadoutName(),
+    summaryText: buildSaveLoadoutSummaryText(discs), discs, rank: scheme?.rank, score: scheme?.score,
+  })
 }
 
 const legacyTeammateResetModalState = computed(() => ({
@@ -1745,57 +1664,6 @@ const enemyTargetModalState = computed(() => ({
   damageElement: currentDamageElement.value,
   linkedBoss: activeLinkedBoss.value,
 }))
-
-function saveLoadoutFailureMessage(error: unknown) {
-  const code = error && typeof error === "object" && "code" in error
-    ? String((error as { code?: unknown }).code ?? "")
-    : ""
-  if (code === "DRIVE_DISC_STORE_BUSY") {
-    return "其他页面或旧版本页面正在写入驱动盘库存。请刷新或关闭其他 Calculator 页面后重试。"
-  }
-  if (code === "DRIVE_DISC_STORAGE_TIMEOUT") {
-    return "浏览器数据库响应超时，本次套装未保存。请稍后重试。"
-  }
-  const detail = error instanceof Error ? error.message : String(error ?? "")
-  return detail || "保存套装时发生未知错误，请重试。"
-}
-
-async function saveLoadoutFromModal() {
-  const draft = saveLoadoutDraft.value
-  if (saveLoadoutBusy.value || !draft || !Object.keys(draft.driveDiscIdsBySlot).length) {
-    return
-  }
-  saveLoadoutBusy.value = true
-  saveLoadoutError.value = ""
-  let loadout: any = null
-  try {
-    loadout = await inventoryStore.saveLoadout({
-      id: draft.id,
-      name: loadoutNameDraft.value.trim() || draft.defaultName,
-      agentId: draft.agentId,
-      driveDiscIdsBySlot: { ...draft.driveDiscIdsBySlot },
-      source: { ...draft.source },
-      ...(draft.mode === "optimized" ? { score: draft.score } : {}),
-    }, {
-      ownerId: draft.ownerId,
-      waitTimeoutMs: SAVE_LOADOUT_WAIT_TIMEOUT_MS,
-      storageTimeoutMs: SAVE_LOADOUT_STORAGE_TIMEOUT_MS,
-      purpose: "保存套装",
-    })
-  } catch (error) {
-    saveLoadoutError.value = saveLoadoutFailureMessage(error)
-    message.error(saveLoadoutError.value)
-    return
-  } finally {
-    saveLoadoutBusy.value = false
-  }
-  const mode = draft.mode
-  closeSaveLoadoutModal()
-  if (mode === "optimized") {
-    buildStore.selectLoadout(loadout.id)
-  }
-  message.success("套装已保存")
-}
 
 function schemeConflictDisc(conflict: any) {
   return inventoryStore.driveDiscs.find((disc: any) => disc.id === conflict?.discId)
@@ -2021,7 +1889,6 @@ function driveDiscSetIcon(disc: any) {
 function driveDiscStatText(stat: any) {
   return formatDriveDiscStat(stat, catalogStore.meta)
 }
-
 
 function twoPieceSetEffectText(set: any) {
   return buffEffectLines(set?.twoPiece, undefined, catalogStore.meta).join("；") || "2件套效果未录入"

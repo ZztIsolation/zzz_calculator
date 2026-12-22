@@ -434,6 +434,7 @@ declare module "@runtime/local-store.js" {
   export const DRIVE_DISC_STORAGE_TIMEOUT: "DRIVE_DISC_STORAGE_TIMEOUT"
   export const DEFAULT_STORAGE_TIMEOUT_MS: number
   export interface LocalStoreOperationOptions {
+    expectedOwnerId?: string
     unreadableFallback?: string
     personalDataRestoreTransactionId?: string
     ownerId?: string
@@ -467,7 +468,6 @@ declare module "@runtime/local-store.js" {
   export function clearUserDriveDiscStore(ownerId?: string | null, options?: LocalStoreOperationOptions): Promise<any>
   export function previewScannerExportImport(input: any, options?: any): Promise<any>
   export function planScannerExportImport(input: any, options?: any): Promise<any>
-  export function importScannerExportToStore(input: any, options?: any): Promise<any>
   export function upsertUserDriveDisc(driveDisc: any, options?: LocalStoreOperationOptions): Promise<any>
   export function deleteUserDriveDisc(id: string, options?: LocalStoreOperationOptions): Promise<any>
   export function setDriveDiscReservations(input: { ownerId?: string; discIds: string[]; reservedForAgentId: string | null; allowTransfer?: boolean; allowExclusionOverride?: boolean; expectedReservedForAgentId?: string }, options?: LocalStoreOperationOptions): Promise<any>
@@ -601,6 +601,8 @@ declare module "@core/skillTargets.js" {
 }
 
 declare module "@core/effectRuleTargets.js" {
+  export const SKILL_TARGET_STAT_KEYS: readonly string[]
+  export function isSkillTargetStat(stat: string): boolean
   export function anomalySettlementTypes(target?: any): string[]
   export const DAMAGE_ELEMENTS: readonly string[]
   export const ELEMENT_CRIT_DMG_STAT_BY_ELEMENT: Readonly<Record<string, string>>
@@ -621,6 +623,8 @@ declare module "@runtime/selection-storage.js" {
   export function readExplicitCurrentAccountId(): string | null
   export function markAccountSwitchInFlight(targetOwnerId: string): void
   export function clearAccountSwitchInFlight(): void
+  export function accountSelectionNeedsRepair(): boolean
+  export function assertAccountSelectionReady(currentOwnerId: string, expectedOwnerId?: string): void
   export function isAccountSwitchInFlight(): boolean
   export function loadHomeSelection(): any
   export function loadCurrentOwnerSelection(ownerId?: string): any
@@ -798,4 +802,16 @@ declare module "@core/anomalySettlement.js" {
   export function isTurbulenceSettlement(event?: any): boolean
   export function isLegacyTurbulenceEvent(event?: any): boolean
   export function cleanStoredReactiveEvent(event?: any, agent?: any): any | null
+}
+
+declare module "@core/ownerSelection.js" {
+  export interface OwnerSelection {
+    currentAgentId?: string | null
+    byAgent?: Record<string, Record<string, unknown>>
+  }
+
+  export function upgradeSelection(document: unknown, ownerId: string): {
+    currentOwnerId?: string
+    byOwner: Record<string, OwnerSelection>
+  }
 }

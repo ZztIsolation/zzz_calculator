@@ -196,6 +196,83 @@ describe("usePacketCaptureStore", () => {
     vi.restoreAllMocks()
   })
 
+  it.each(["replaced", "updated", "reference", "unrelated", "keyOrder", "reordered"])("confirms only the previewed disc changes after switching (%s)", async change => {
+    const inventory = useInventoryStore()
+    const accounts = useAccountStore()
+    const capture = usePacketCaptureStore()
+    attachConnectedBridge(inventory, { version: "1.4.0", protocolVersion: 5, capabilities: ["packet-capture"] })
+    capture.manifestStatus = "ready"
+    const disc = {
+      id: "preview-disc", ownerId: "alt", setId: "woodpecker_electro", partition: 2, rarity: "S", level: 15,
+      mainStat: { stat: "atkFlat", value: 316 }, subStats: [{ stat: "critRate", value: 4.8 }],
+      equippedBy: null, locked: false, source: { type: "manual" }, provenance: { manual: { createdAt: "2026-01-31T00:00:00Z" } },
+    }
+    memory.store.driveDiscs.push(disc)
+    if (change === "reordered") memory.store.driveDiscs.push({ ...disc, id: "second" })
+    await capture.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "overwrite" })
+    await capture.handleCaptureSnapshot({
+      taskId: "task-v5", snapshotSeq: 1, snapshotSha256: "8".repeat(64), snapshot: sampleSnapshot,
+    })
+    await capture.updatePreviewTargetOwner("alt")
+    expect(capture.previewPlan.preview.driveDiscs.summary.removed).toBe(change === "reordered" ? 2 : 1)
+    vi.spyOn(accounts, "switchTo").mockImplementation(async (id: string) => {
+      memory.store.currentOwnerId = id
+      if (change === "reordered") memory.store.driveDiscs.reverse()
+      if (change === "keyOrder") memory.store.driveDiscs[0] = Object.fromEntries(Object.entries(disc).reverse())
+      if (change === "replaced") memory.store.driveDiscs[0] = { ...disc, id: "other-manual" }
+      if (change === "updated") memory.store.driveDiscs[0] = { ...disc, subStats: [{ stat: "critRate", value: 7.2 }] }
+      if (change === "reference") memory.store.driveDiscLoadouts.push({
+        id: "new-set", ownerId: id, agentId: "soldier_11", driveDiscIdsBySlot: { 2: disc.id },
+      })
+      if (change === "unrelated") memory.store.driveDiscs.push({ ...disc, id: "unrelated", ownerId: "default" })
+      accounts.$patch({ summary: { currentOwnerId: id, owners: clone(memory.store.owners) } })
+    })
+    const result = await capture.confirmPreviewImport()
+    if (change === "keyOrder" || change === "reordered") {
+      expect(result).toBeTruthy()
+      expect(capture.status).toBe("done")
+    } else if (change === "unrelated") {
+      expect(result).toBeTruthy()
+      expect(memory.store.driveDiscs.some((row: any) => row.id === "unrelated")).toBe(true)
+    } else {
+      expect(result).toBeNull()
+      expect(capture.status).toBe("preview")
+      expect(capture.previewRefreshNotice).toContain("再次核对")
+      expect(memory.store.driveDiscs[0].id).toBe(change === "replaced" ? "other-manual" : disc.id)
+      expect(capture.previewPlan.removedDiscs[0].id).toBe(memory.store.driveDiscs[0].id)
+      expect(await capture.confirmPreviewImport()).toBeTruthy()
+    }
+  })
+
+
+  it.each(["switch", "replan"])("retains selection UI after target deletion during %s with a stale account list", async phase => {
+    const runtime = await import("@runtime/local-store.js")
+    const core = await import("@core/inventory-model.js")
+    const inventory = useInventoryStore()
+    const accounts = useAccountStore()
+    const capture = usePacketCaptureStore()
+    await accounts.load()
+    attachConnectedBridge(inventory, { version: "1.4.0", protocolVersion: 5, capabilities: ["packet-capture"] })
+    capture.manifestStatus = "ready"
+    await capture.startCapture({ mode: "once", scope: "discs_only", overwriteMode: "merge" })
+    await capture.handleCaptureSnapshot({
+      taskId: "task-v5", snapshotSeq: 1, snapshotSha256: "7".repeat(64), snapshot: sampleSnapshot,
+    })
+    await capture.updatePreviewTargetOwner("alt")
+    vi.mocked(runtime.switchAccount).mockImplementationOnce(async (id: string) => {
+      memory.store = core.deleteAccount(memory.store, id).nextStore
+      if (phase === "switch") return core.switchAccount(memory.store, id)
+      return { currentOwnerId: id, owners: clone(accounts.owners) }
+    })
+    await expect(capture.confirmPreviewImport()).resolves.toBeNull()
+    expect(capture.status).toBe("preview")
+    expect(capture.targetOwnerId).toBe("")
+    expect(capture.previewError?.code).toBe("TARGET_OWNER_MISSING")
+    expect(capture.pendingSnapshot).toBeTruthy()
+    expect(memory.store.driveDiscs).toEqual([])
+  })
+
+
   it("reuses inventoryStore's shared ScannerBridge and completes once-mode capture -> preview -> commit", async () => {
     const inventoryStore = useInventoryStore()
     const captureStore = usePacketCaptureStore()
@@ -1073,7 +1150,7 @@ describe("usePacketCaptureStore", () => {
     captureStore.setStatus("ready")
     captureStore.modalOpen = false
 
-    // 2. Deleted preview target owner falls back to currentOwnerId and replans
+    // Deletion must invalidate the old decision, even when only one owner remains.
     await captureStore.stopCapture()
     captureStore.resetForNewCapture()
     memory.store.currentOwnerId = "default"
@@ -1099,7 +1176,13 @@ describe("usePacketCaptureStore", () => {
       },
     })
     await captureStore.reconcileDeletedTargetOwner()
-    expect(captureStore.targetOwnerId).toBe("default")
+    expect(captureStore.targetOwnerId).toBe("")
+    expect(captureStore.previewPlan).toBeNull()
+    expect(captureStore.previewError?.code).toBe("TARGET_OWNER_MISSING")
+    await captureStore.updateScope("discs_only")
+    expect(await captureStore.confirmPreviewImport()).toBeNull()
+    expect(captureStore.pendingSnapshot).toBeTruthy()
+    await captureStore.updatePreviewTargetOwner("default")
     expect(captureStore.previewPlan?.ownerId).toBe("default")
 
     // 3. Committing once increments lastImportCompletedSeq, and replaying the same snapshot produces zeroed noop summary

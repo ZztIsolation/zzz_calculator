@@ -348,6 +348,108 @@ beforeEach(() => {
 })
 
 describe("ImportView", () => {
+  it("keeps the next account's undo and notices when an old undo finishes", async () => {
+    const pending = deferred<void>()
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    mocks.undoLastEnkaImport.mockImplementationOnce(() => pending.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    await flushPromises()
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.accountStore.currentOwnerId = "alt"
+    await flushPromises()
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenCalledWith("alt")
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(true)
+    pending.resolve()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("最近一次展柜数据导入已撤销")
+  })
+
+  it("ignores a previous account's late plan failure", async () => {
+    const pending = deferred<any>()
+    mocks.planEnkaImport.mockImplementationOnce(() => pending.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+    await button(wrapper, "读取展柜").trigger("click")
+    await flushPromises()
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    await flushPromises()
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.accountStore.currentOwnerId = "alt"
+    await flushPromises()
+    pending.reject(new Error("stale error"))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain("stale error")
+    expect(mocks.message.error).not.toHaveBeenCalledWith("stale error")
+  })
+
+
+  it("delayed direct import on unmount", async () => {
+    const pendingPlan = deferred<any>()
+    mocks.planEnkaImport.mockImplementationOnce(() => pendingPlan.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+    await button(wrapper, "读取展柜").trigger("click")
+    await flushPromises()
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    expect(mocks.planEnkaImport).toHaveBeenCalledOnce()
+    wrapper.unmount()
+    mocks.buildInitialize.mockClear()
+    pendingPlan.resolve({
+      uid: "1302309616", ownerId: "default", agents, warnings: [], conflicts: [], blockingErrors: [], changeCount: 2,
+    })
+    await flushPromises()
+    expect(mocks.applyEnkaImportPlan).not.toHaveBeenCalled()
+  })
+
+  it("delayed undo refresh cannot bring back old account", async () => {
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    const pending = deferred<any>()
+    const wrapper = mountView()
+    await flushPromises()
+    mocks.inventoryLoad.mockImplementationOnce(() => pending.promise)
+    await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+    await flushPromises()
+    await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    await flushPromises()
+    expect(mocks.undoLastEnkaImport).toHaveBeenCalledOnce()
+    expect(mocks.inventoryLoad).toHaveBeenCalled()
+    wrapper.unmount()
+    mocks.accountStore.currentOwnerId = "alt"
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.buildInitialize.mockClear()
+    pending.resolve(undefined)
+    await flushPromises()
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+  })
+
+  it("delayed import refresh cannot bring back old account", async () => {
+    const pending = deferred<any>()
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+    await button(wrapper, "读取展柜").trigger("click")
+    await flushPromises()
+    mocks.inventoryLoad.mockImplementationOnce(() => pending.promise)
+    await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    await flushPromises()
+    expect(mocks.applyEnkaImportPlan).toHaveBeenCalledOnce()
+    expect(mocks.inventoryLoad).toHaveBeenCalled()
+    wrapper.unmount()
+    mocks.accountStore.currentOwnerId = "alt"
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    mocks.buildInitialize.mockClear()
+    pending.resolve(undefined)
+    await flushPromises()
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+  })
+
   it("restores accumulated imported characters separately after a page refresh", async () => {
     mocks.binding = { uid: "1302309616" }
     mocks.history = {

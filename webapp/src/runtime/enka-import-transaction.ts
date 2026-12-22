@@ -1,3 +1,5 @@
+import { currentState, persistUnlocked } from "@runtime/importSnapshotStorage"
+import { assertAccountSelectionReady } from "@runtime/selection-storage.js"
 import {
   applyEnkaImportSnapshot,
   backfillEnkaImportHistory,
@@ -23,43 +25,16 @@ import {
   saveUserDriveDiscStoreUnlocked,
 } from "@runtime/local-store.js"
 import {
-  readBuildSelectionDocument,
-  readLegacySelectionDocument,
-  writeSelectionDocuments,
-} from "@runtime/build-storage"
-import {
   commitDriveDiscImportPlan,
   recoverPendingDriveDiscImport,
   withDriveDiscImportOwnerLock,
 } from "@runtime/drive-disc-import-transaction"
 
+const persistSnapshot = (snapshot: any) => persistUnlocked(snapshot, "")
+
 function plainSnapshot(value: any): any {
   if (value === undefined) return undefined
   return JSON.parse(JSON.stringify(value))
-}
-
-async function currentState() {
-  return {
-    store: await loadUserDriveDiscStoreFresh(),
-    buildSelection: readBuildSelectionDocument(),
-    legacySelection: readLegacySelectionDocument(),
-  }
-}
-
-async function persistSnapshot(snapshot: any) {
-  const previousBuildSelection = readBuildSelectionDocument()
-  const previousLegacySelection = readLegacySelectionDocument()
-  try {
-    writeSelectionDocuments(snapshot.buildSelection, snapshot.legacySelection)
-    return await saveUserDriveDiscStoreUnlocked(snapshot.store)
-  } catch (error) {
-    try {
-      writeSelectionDocuments(previousBuildSelection, previousLegacySelection)
-    } catch (restoreError) {
-      throw new Error(`保存快照失败，且配置恢复未完成：${error instanceof Error ? error.message : String(error)}；恢复错误：${restoreError instanceof Error ? restoreError.message : String(restoreError)}`)
-    }
-    throw error
-  }
 }
 
 function randomTransactionId(prefix: string): string {
@@ -535,6 +510,7 @@ export async function ensureEnkaImportHistoryBackfill(ownerId: string, knownAgen
       knownAgents,
       now: new Date(),
     })
+    if (result.changed) assertAccountSelectionReady(store.currentOwnerId)
     const savedStore = result.changed
       ? await saveUserDriveDiscStoreUnlocked(result.store)
       : store

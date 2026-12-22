@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ROLE_TAB_DRAFT, clearRoleTabDraft } from "@runtime/storage-keys.js"
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { onBeforeRouteLeave, useRouter } from "vue-router"
 import { NButton, NInput, NModal, NSelect, NTag } from "naive-ui"
@@ -7,10 +8,11 @@ import {
 } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import ImageAvatar from "@/components/ImageAvatar.vue"
-import { applyDraftValue, mergeAgentDraft, parseAgentBaseline, type AgentDraftConflict } from "@/utils/agentDraftMerge"
+import { applyDraftValue, rebaseAgentDraft, parseAgentBaseline, type AgentDraftConflict } from "@/utils/agentDraftMerge"
 import MaintenanceResourceEditor from "@/components/maintenance/MaintenanceResourceEditor.vue"
 import {
   blankRecord,
+  internalId,
   cloneForCreate,
   deepClone,
   displayLabelForRecord,
@@ -64,6 +66,10 @@ interface ResolvedDraftV4 {
 }
 
 interface PendingCatalogRefresh {
+  rebuild: boolean
+  deleted?: boolean
+  hint?: string
+  warning?: string
   key: string
   buffId?: string
 }
@@ -113,6 +119,8 @@ const agentSaveBlocked = computed(() => resource.value === "agents" && (Boolean(
 const draftIsNew = ref(false)
 const originalIdentity = ref<OriginalIdentity>({ id: "", teammateId: "", maintenanceType: "" })
 const pendingCatalogRefresh = ref<PendingCatalogRefresh | null>(null)
+const unconfirmedWrite = ref(false)
+const editorLocked = computed(() => busy.value || loading.value || Boolean(error.value) || Boolean(pendingCatalogRefresh.value) || unconfirmedWrite.value)
 const showDeleteConfirm = ref(false)
 const deleteMode = ref<DeleteMode>("record")
 const showDiscardConfirm = ref(false)
@@ -235,12 +243,48 @@ function recordIcon(item: any) {
   return ""
 }
 
-function resolveStoredDraft() {
+const resolvedV4 = JSON.stringify({ version: 4, resolved: true })
+const resolvedV5 = JSON.stringify({ version: 5, resolved: true })
+let lastSharedDraft: string | null = null
+let migratedRoleDraft: string | null = null
+
+function sharedDraft(key: string) {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+function storeRoleTab(raw: string) {
   try {
-    // Versioned draft keys are retained across upgrades. A resolved v4 marker
-    // prevents a saved or discarded draft from being restored as unsaved.
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 4, resolved: true }))
-    if (resource.value === "agents") localStorage.setItem(AGENT_DRAFT_STORAGE_KEY, JSON.stringify({ version: 5, resolved: true }))
+    sessionStorage.setItem(ROLE_TAB_DRAFT, raw)
+  } catch {
+    clearRoleTabDraft()
+  }
+}
+
+function parseDraft(raw: string | null) {
+  try { return raw ? JSON.parse(raw) : null } catch { return null }
+}
+
+function readRoleTab() {
+  try {
+    const saved = parseDraft(sessionStorage.getItem(ROLE_TAB_DRAFT))
+    if (saved?.version === 5 && (saved.resolved || (saved.resource === "agents" && saved.draft))) return saved
+  } catch { /* Use the shared fallback if session storage is unavailable. */ }
+  return null
+}
+
+function resolveStoredDraft() {
+  const role = resource.value === "agents"
+  if (role) storeRoleTab(resolvedV5)
+  try {
+    const key = role ? AGENT_DRAFT_STORAGE_KEY : DRAFT_STORAGE_KEY
+    const shared = localStorage.getItem(key)
+    if (!shared || shared === lastSharedDraft) localStorage.setItem(key, role ? resolvedV5 : resolvedV4)
+    const general = localStorage.getItem(DRAFT_STORAGE_KEY)
+    if (!general || (role && (general === lastSharedDraft || general === migratedRoleDraft))) {
+      localStorage.setItem(DRAFT_STORAGE_KEY, resolvedV4)
+    }
+    migratedRoleDraft = null
+    lastSharedDraft = null
   } catch {
     // Editing remains available without browser storage.
   }
@@ -261,16 +305,31 @@ function persistDraft() {
     draftIsNew: draftIsNew.value,
     originalIdentity: originalIdentity.value,
   }
+  const role = resource.value === "agents"
+  const raw = JSON.stringify(role ? {
+    ...stored, version: 5, baseSnapshot: agentBase.value, baseRevision: agentBaseRevision.value,
+    conflicts: agentConflicts.value, block: agentBlock.value,
+  } : stored)
+  if (role) storeRoleTab(raw)
   try {
-    if (resource.value === "agents") {
-      localStorage.setItem(AGENT_DRAFT_STORAGE_KEY, JSON.stringify({
-        ...stored, version: 5, baseSnapshot: agentBase.value, baseRevision: agentBaseRevision.value,
-        conflicts: agentConflicts.value, block: agentBlock.value,
-      }))
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 4, resolved: true }))
-    } else localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(stored))
+    localStorage.setItem(role ? AGENT_DRAFT_STORAGE_KEY : DRAFT_STORAGE_KEY, raw)
   } catch {
-    // Editing remains available when localStorage is unavailable.
+    // If only the tab write succeeded, keep track of the last shared draft
+    // we actually owned, so a later discard does not retire another editor's work.
+    if (role && lastSharedDraft) {
+      try {
+        sessionStorage.setItem(ROLE_TAB_DRAFT, JSON.stringify({ ...JSON.parse(raw), priorShared: lastSharedDraft }))
+      } catch { /* Retain the smaller tab copy that was already saved. */ }
+    }
+    return
+  }
+  const previous = lastSharedDraft
+  lastSharedDraft = raw
+  if (role) {
+    try {
+      const other = localStorage.getItem(DRAFT_STORAGE_KEY)
+      if (!other || other === previous) localStorage.setItem(DRAFT_STORAGE_KEY, resolvedV4)
+    } catch { /* The role draft has already been written. */ }
   }
 }
 
@@ -282,11 +341,20 @@ function legacyTeammateGroup(item: any) {
 
 function restoreStoredDraft() {
   try {
-    const current = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || "null") as StoredDraftV4 | ResolvedDraftV4 | null
-    let agentStored: any = null
-    try { agentStored = JSON.parse(localStorage.getItem(AGENT_DRAFT_STORAGE_KEY) || "null") } catch { /* Preserve corrupt role drafts without blocking other resources. */ }
+    const tab = readRoleTab()
+    const currentRaw = sharedDraft(DRAFT_STORAGE_KEY)
+    const current = parseDraft(currentRaw) as StoredDraftV4 | ResolvedDraftV4 | null
+    const roleRaw = sharedDraft(AGENT_DRAFT_STORAGE_KEY)
+    const agentStored = tab ?? parseDraft(roleRaw)
     if (agentStored?.version === 5 && !agentStored.resolved && agentStored.resource === "agents" && agentStored.draft
-      && (!current || current.resolved || current.resource === "agents")) {
+      && (tab || !current || current.resolved === true || current.resource === "agents")) {
+      lastSharedDraft = tab ? (tab.priorShared ?? JSON.stringify(tab)) : roleRaw
+      if (current?.version === 4 && current.resolved !== true && current.resource === "agents"
+        && current.selectedKey === agentStored.selectedKey
+        && JSON.stringify(prepareDraft("agents", current.draft)) === JSON.stringify(prepareDraft("agents", agentStored.draft))) {
+        migratedRoleDraft = currentRaw
+      }
+      if (!tab && roleRaw) storeRoleTab(roleRaw)
       resource.value = "agents"
       draft.value = deepClone(agentStored.draft)
       selectedKey.value = agentStored.selectedKey
@@ -312,6 +380,8 @@ function restoreStoredDraft() {
       && current.resolved !== true
       && resources.some(item => item.value === current.resource)
       && current.draft) {
+      lastSharedDraft = currentRaw
+      migratedRoleDraft = current.resource === "agents" ? currentRaw : null
       resource.value = current.resource
       selectedKey.value = current.selectedKey
       selectedBuffId.value = current.selectedBuffId
@@ -382,28 +452,26 @@ function restoreLegacyAgentDraft() {
 function rebaseAgent(latest: any, revision: string | null) {
   validationErrors.value = []
   validationPaths.value = []
-  if (!latest) {
+  const result = rebaseAgentDraft(agentBase.value, draft.value, latest, revision, item => prepareDraft("agents", item), agentConflicts.value)
+  if (result.block === "deleted") {
     agentBlock.value = "deleted"
     saveState.value = "角色已被删除"
     saveHint.value = "本机草稿已保留，可导出或复制为新角色；不会自动恢复已删除的角色"
-  } else if (!agentBase.value || agentBase.value.id !== draft.value.id) {
+  } else if (result.block === "baseline") {
     agentBlock.value = "baseline"
     saveState.value = "旧草稿缺少原始资料"
     saveHint.value = "无法安全合并，请先导出草稿，再加载最新资料重新应用修改"
-  } else if (!revision) {
+  } else if (result.block === "version") {
     agentBlock.value = "version"
     saveState.value = "需要刷新维护页"
     saveHint.value = "未取得角色资料版本，本机草稿已保留"
   } else {
-    const remote = prepareDraft("agents", latest)
-    let base = deepClone(agentBase.value)
-    for (const conflict of agentConflicts.value.filter(item => !item.choice)) base = applyDraftValue(base, conflict.path, conflict.base)
-    const result = mergeAgentDraft(base, draft.value, remote)
+    const { remote } = result
     draft.value = result.merged
     agentConflicts.value = result.conflicts
     agentBase.value = deepClone(remote)
-    agentBaseRevision.value = revision
-    baselineText.value = JSON.stringify(remote)
+    agentBaseRevision.value = result.revision
+    baselineText.value = result.baselineText
     agentBlock.value = ""
     saveState.value = result.conflicts.length ? "资料存在冲突" : "已合并最新资料"
     saveHint.value = result.conflicts.length ? "请逐项选择保留内容，处理完成后再保存" : "已合并最新资料，请检查后保存"
@@ -486,10 +554,24 @@ function selectFirstRecord() {
   }
 }
 
+const needsRebuild = ref(false)
+
+async function rebuildCatalog() {
+  const response = await fetch("/api/maintenance/refresh-catalog", { method: "POST" })
+  const result = await response.json().catch(() => null)
+  if (!response.ok || result?.ok !== true) throw new Error(result?.error || "运行目录刷新失败")
+  needsRebuild.value = false
+  catalogStore.invalidate()
+}
+
 async function fetchCatalog() {
   const response = await fetch("/api/maintenance/catalog", { cache: "no-store" })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok || payload.ok === false || !payload.data) throw new Error(payload.error ?? `维护 API 不可用：${response.status}`)
+  if (payload.catalogRefreshRequired) {
+    needsRebuild.value = true
+    throw new Error("运行目录暂未更新，请检查目录文件后刷新。")
+  }
   catalog.value = payload.data
 }
 
@@ -504,6 +586,7 @@ async function load() {
       saveHint.value = "当前环境未开启维护写入"
       return
     }
+    if (needsRebuild.value) await rebuildCatalog()
     await fetchCatalog()
     if (!restoreStoredDraft()) selectFirstRecord()
   } catch (err) {
@@ -516,7 +599,7 @@ async function load() {
 }
 
 function markDraftChanged() {
-  pendingCatalogRefresh.value = null
+  if (editorLocked.value) return
   validationErrors.value = []
   validationPaths.value = []
   saveState.value = "有未保存修改"
@@ -539,7 +622,7 @@ function confirmDiscard() {
 }
 
 function changeResource(value: ResourceValue) {
-  if (busy.value || value === resource.value) return
+  if (editorLocked.value || value === resource.value) return
   requestDiscard(() => {
     resource.value = value
     query.value = ""
@@ -548,7 +631,7 @@ function changeResource(value: ResourceValue) {
 }
 
 function selectRecord(item: any) {
-  if (busy.value || recordKey(item) === selectedKey.value) return
+  if (editorLocked.value || recordKey(item) === selectedKey.value) return
   requestDiscard(() => setEditor(item))
 }
 
@@ -879,67 +962,109 @@ function applySavedItem(savedItem: any, responsePayload: any = {}) {
   resolveStoredDraft()
 }
 
+function showPendingRefresh(pending: PendingCatalogRefresh, reason: string) {
+  pendingCatalogRefresh.value = pending
+  saveState.value = pending.deleted ? "已删除，刷新失败" : "已保存，刷新失败"
+  saveHint.value = `${reason}；请点击刷新，无需重复提交。`
+}
+
 async function refreshCatalogAndSelect(pending: PendingCatalogRefresh) {
-  await fetchCatalog()
-  const item = records.value.find(candidate => recordKey(candidate) === pending.key)
-  if (item) setEditor(item, { buffId: pending.buffId, state: "已保存", hint: "完整目录已刷新" })
-  else selectFirstRecord()
-  pendingCatalogRefresh.value = null
+  try {
+    if (pending.rebuild || needsRebuild.value) {
+      await rebuildCatalog()
+      pending.rebuild = false
+    }
+    await fetchCatalog()
+    const item = !pending.deleted && records.value.find(candidate => recordKey(candidate) === pending.key)
+    if (item) setEditor(item, { buffId: pending.buffId })
+    else selectFirstRecord()
+    pendingCatalogRefresh.value = null
+    saveState.value = pending.deleted ? "已删除" : "已保存"
+    saveHint.value = [pending.hint || "完整目录已刷新", pending.warning].filter(Boolean).join("；")
+  } catch (error) {
+    showPendingRefresh(pending, error instanceof Error ? error.message : String(error))
+  }
+}
+
+async function finishWrite(payload: any, selection: Omit<PendingCatalogRefresh, "rebuild">) {
+  catalogStore.invalidate()
+  const pending = {
+    ...selection,
+    warning: payload.maintenanceWarning,
+    rebuild: payload.catalogRefreshRequired === true,
+  }
+  if (pending.rebuild) {
+    showPendingRefresh(pending, "运行目录暂未更新")
+    return
+  }
+  pendingCatalogRefresh.value = pending
+  saveState.value = pending.deleted ? "已删除" : "已保存"
+  saveHint.value = "正在刷新完整目录"
+  await refreshCatalogAndSelect(pending)
+}
+
+async function sendMutation(url: string, init: RequestInit) {
+  try {
+    const response = await fetch(url, init)
+    const payload = await response.json()
+    // A missing receipt cannot tell us whether the server replaced the file.
+    if (payload?.code !== "MAINTENANCE_WRITE_UNCONFIRMED" && (
+      response.ok ? payload?.ok === true && (init.method === "DELETE" || payload.savedItem)
+        : payload?.ok === false
+    )) return { response, payload }
+  } catch {
+    // Network failure or a truncated response may follow a successful commit.
+  }
+  unconfirmedWrite.value = true
+  saveState.value = "写入结果待核对"
+  saveHint.value = "请核对磁盘资料后重新打开维护页。草稿已保留。"
+  return null
 }
 
 async function saveDraft() {
-  if (busy.value || !maintenanceEnabled.value || !draft.value) return
-  if (agentSaveBlocked.value) return
+  if (busy.value || unconfirmedWrite.value || !maintenanceEnabled.value || !draft.value) return
   if (pendingCatalogRefresh.value) {
     busy.value = true
     try {
       await refreshCatalogAndSelect(pendingCatalogRefresh.value)
-    } catch (err) {
-      saveState.value = "刷新失败"
-      saveHint.value = err instanceof Error ? err.message : String(err)
     } finally {
       busy.value = false
     }
     return
   }
+  if (agentSaveBlocked.value) return
   if (!validateDraft()) return
   busy.value = true
   saveState.value = "保存中"
   saveHint.value = "正在写入数据文件"
   try {
+    // Persist the identity before the first POST so a restored draft still
+    // uses the original conditional create, even if its response was lost.
+    if (resource.value === "agents" && draftIsNew.value && !draft.value.id) {
+      draft.value.id = internalId("agent")
+      persistDraft()
+    }
     const normalized = normalizeForSave(draft.value)
     const pendingRepairs = compatibilityRepairs.value.length
-    const response = await fetch(`/api/maintenance/${resource.value}`, {
+    const receipt = await sendMutation(`/api/maintenance/${resource.value}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(resource.value === "agents" ? (draftIsNew.value
         ? { "If-None-Match": "*" } : { "If-Match": `"${agentBaseRevision.value}"` }) : {}) },
       body: JSON.stringify(requestBody(normalized)),
     })
-    const payload = await response.json().catch(() => ({}))
+    if (!receipt) return
+    const { response, payload } = receipt
     if (resource.value === "agents" && response.status === 412) {
       rebaseAgent(payload.currentItem, payload.currentRevision ?? null)
       return
     }
     if (!response.ok || payload.ok === false || !payload.savedItem) throw new Error(payload.error ?? `保存失败：${response.status}`)
     applySavedItem(payload.savedItem, payload)
-    catalogStore.invalidate()
-    const pending = { key: selectedKey.value, ...(["teammate-buffs", "boss-buffs"].includes(resource.value) ? { buffId: selectedBuffId.value } : {}) }
-    pendingCatalogRefresh.value = pending
-    saveState.value = "已保存"
-    saveHint.value = "正在刷新完整目录"
-    try {
-      await refreshCatalogAndSelect(pending)
-    } catch (refreshError) {
-      pendingCatalogRefresh.value = pending
-      saveState.value = "已保存，刷新失败"
-      const repairHint = pendingRepairs ? `；已自动同步 ${pendingRepairs} 个动态兼容值` : ""
-      saveHint.value = `${refreshError instanceof Error ? refreshError.message : String(refreshError)}${repairHint}；点击刷新不会重复保存`
-    }
-    if (!pendingCatalogRefresh.value) {
-      saveState.value = "已保存"
-      saveHint.value = `完整目录已刷新${pendingRepairs ? `；已自动同步 ${pendingRepairs} 个动态兼容值` : ""}`
-    }
-    if (payload.maintenanceWarning) saveHint.value += `；${payload.maintenanceWarning}`
+    await finishWrite(payload, {
+      key: selectedKey.value,
+      buffId: ["teammate-buffs", "boss-buffs"].includes(resource.value) ? selectedBuffId.value : undefined,
+      hint: pendingRepairs ? `完整目录已刷新；已自动同步 ${pendingRepairs} 个动态兼容值` : undefined,
+    })
   } catch (err) {
     validationErrors.value = [err instanceof Error ? err.message : String(err)]
     validationPaths.value = [""]
@@ -956,7 +1081,7 @@ function requestDelete(mode: DeleteMode = resource.value === "teammate-buffs" ? 
 }
 
 async function deleteDraft() {
-  if (busy.value || !draft.value) return
+  if (editorLocked.value || !draft.value) return
   if (agentSaveBlocked.value) return
   showDeleteConfirm.value = false
   if (draftIsNew.value && !originalIdentity.value.id && deleteMode.value !== "teammate") {
@@ -984,24 +1109,20 @@ async function deleteDraft() {
     } else {
       pathname = `/api/maintenance/${resource.value}/${encodeURIComponent(originalIdentity.value.id)}`
     }
-    const response = await fetch(pathname, { method: "DELETE", ...(resource.value === "agents" ? { headers: { "If-Match": `"${agentBaseRevision.value}"` } } : {}) })
-    const payload = await response.json().catch(() => ({}))
+    const receipt = await sendMutation(pathname, { method: "DELETE", ...(resource.value === "agents" ? { headers: { "If-Match": `"${agentBaseRevision.value}"` } } : {}) })
+    if (!receipt) return
+    const { response, payload } = receipt
     if (resource.value === "agents" && response.status === 412) {
       rebaseAgent(payload.currentItem, payload.currentRevision ?? null)
       return
     }
     if (!response.ok || payload.ok === false) throw new Error(payload.error ?? `删除失败：${response.status}`)
-    catalogStore.invalidate()
     resolveStoredDraft()
-    await fetchCatalog()
-    selectFirstRecord()
-    saveState.value = "已删除"
-    saveHint.value = deleteMode.value === "teammate"
-      ? "队友角色及其全部 Buff 已删除"
-      : deleteMode.value === "boss"
-        ? "Boss 档案及其全部敌情版本已删除"
-        : "完整目录已刷新"
-    if (payload.maintenanceWarning) saveHint.value += `；${payload.maintenanceWarning}`
+    await finishWrite(payload, {
+      key: selectedKey.value, deleted: true,
+      hint: deleteMode.value === "teammate" ? "队友角色及其全部 Buff 已删除，完整目录已刷新"
+        : deleteMode.value === "boss" ? "Boss 档案及其全部敌情版本已删除，完整目录已刷新" : undefined,
+    })
   } catch (err) {
     validationErrors.value = [err instanceof Error ? err.message : String(err)]
     validationPaths.value = [""]
@@ -1058,10 +1179,10 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
       </div>
       <div class="toolbar">
         <NTag :type="maintenanceEnabled ? 'success' : 'warning'" round>{{ maintenanceEnabled ? '维护写入已开启' : '只读模式' }}</NTag>
-        <NButton :disabled="busy || !maintenanceEnabled || !draft || Boolean(pendingCatalogRefresh)" @click="cloneRecord"><template #icon><Copy :size="16" /></template>复制当前</NButton>
-        <NButton :disabled="busy || !maintenanceEnabled || Boolean(pendingCatalogRefresh)" @click="openCreate"><template #icon><Plus :size="16" /></template>新增</NButton>
-        <NButton :disabled="!draft" @click="validateDraft"><template #icon><CheckCircle2 :size="16" /></template>校验</NButton>
-        <NButton type="primary" :disabled="busy || !maintenanceEnabled || !draft || agentSaveBlocked" @click="saveDraft">
+        <NButton :disabled="editorLocked || !maintenanceEnabled || !draft" @click="cloneRecord"><template #icon><Copy :size="16" /></template>复制当前</NButton>
+        <NButton :disabled="editorLocked || !maintenanceEnabled" @click="openCreate"><template #icon><Plus :size="16" /></template>新增</NButton>
+        <NButton :disabled="editorLocked || !draft" @click="validateDraft"><template #icon><CheckCircle2 :size="16" /></template>校验</NButton>
+        <NButton type="primary" :disabled="busy || unconfirmedWrite || !maintenanceEnabled || !draft || (agentSaveBlocked && !pendingCatalogRefresh)" @click="saveDraft">
           <template #icon><RefreshCw v-if="pendingCatalogRefresh" :size="16" /><Save v-else :size="16" /></template>
           {{ pendingCatalogRefresh ? '刷新' : '保存' }}
         </NButton>
@@ -1069,7 +1190,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
     </header>
 
     <nav class="maintenance-tabs" aria-label="维护资源">
-      <button v-for="item in resources" :key="item.value" type="button" :class="{ active: item.value === resource }" :disabled="busy" @click="changeResource(item.value)">
+      <button v-for="item in resources" :key="item.value" type="button" :class="{ active: item.value === resource }" :disabled="editorLocked" @click="changeResource(item.value)">
         <component :is="item.icon" :size="16" />
         <span>{{ item.label }}</span>
       </button>
@@ -1081,9 +1202,12 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
           <div><strong>{{ resourceInfo.label }}</strong><span>{{ records.length }} 条资料</span></div>
           <NInput v-model:value="query" clearable placeholder="按名称、来源或属性搜索" aria-label="搜索维护条目" :disabled="busy" />
         </div>
-        <NTag v-if="error" type="error">{{ error }}</NTag>
+        <div v-if="error">
+          <p role="alert">{{ error }}</p>
+          <NButton :disabled="loading" @click="load">重试</NButton>
+        </div>
         <div v-else class="record-list">
-          <button v-for="item in filteredRecords" :key="recordKey(item)" type="button" class="record-option" :class="{ active: recordKey(item) === selectedKey }" :disabled="busy" @click="selectRecord(item)">
+          <button v-for="item in filteredRecords" :key="recordKey(item)" type="button" class="record-option" :class="{ active: recordKey(item) === selectedKey }" :disabled="editorLocked" @click="selectRecord(item)">
             <ImageAvatar v-if="recordIcon(item)" :src="recordIcon(item)" :name="displayLabelForRecord(resource, item)" :size="38" :round="resource === 'drive-disc-sets'" :bare="resource === 'drive-disc-sets'" />
             <span><strong :title="displayLabelForRecord(resource, item)">{{ displayLabelForRecord(resource, item) }}</strong><small :title="displayMetaForRecord(resource, item)">{{ displayMetaForRecord(resource, item) }}</small></span>
           </button>
@@ -1099,10 +1223,10 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
         <div class="maintenance-save-strip">
           <div><strong>{{ saveState }}</strong><span>{{ saveHint }}</span></div>
           <div class="toolbar">
-            <NButton v-if="resource === 'teammate-buffs'" type="error" secondary :disabled="busy || !maintenanceEnabled || !draft" @click="requestDelete('teammate')">删除角色</NButton>
-            <NButton v-if="resource === 'boss-buffs'" type="error" secondary :disabled="busy || !maintenanceEnabled || !draft" @click="requestDelete('boss')">删除整个 Boss</NButton>
-            <NButton type="error" :disabled="busy || !maintenanceEnabled || !draft || Boolean(pendingCatalogRefresh) || agentSaveBlocked" @click="requestDelete()"><template #icon><Trash2 :size="16" /></template>{{ resource === 'teammate-buffs' ? '删除当前 Buff' : resource === 'boss-buffs' ? '删除当前版本' : '删除' }}</NButton>
-            <NButton type="primary" :disabled="busy || !maintenanceEnabled || !draft || agentSaveBlocked" @click="saveDraft">{{ pendingCatalogRefresh ? '刷新' : '保存' }}</NButton>
+            <NButton v-if="resource === 'teammate-buffs'" type="error" secondary :disabled="editorLocked || !maintenanceEnabled || !draft" @click="requestDelete('teammate')">删除角色</NButton>
+            <NButton v-if="resource === 'boss-buffs'" type="error" secondary :disabled="editorLocked || !maintenanceEnabled || !draft" @click="requestDelete('boss')">删除整个 Boss</NButton>
+            <NButton type="error" :disabled="editorLocked || !maintenanceEnabled || !draft || agentSaveBlocked" @click="requestDelete()"><template #icon><Trash2 :size="16" /></template>{{ resource === 'teammate-buffs' ? '删除当前 Buff' : resource === 'boss-buffs' ? '删除当前版本' : '删除' }}</NButton>
+            <NButton type="primary" :disabled="busy || unconfirmedWrite || !maintenanceEnabled || !draft || (agentSaveBlocked && !pendingCatalogRefresh)" @click="saveDraft">{{ pendingCatalogRefresh ? '刷新' : '保存' }}</NButton>
           </div>
         </div>
 
@@ -1141,7 +1265,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
           :model="draft"
           :catalog="catalog"
           :selected-buff-id="selectedBuffId"
-          :disabled="busy || !maintenanceEnabled || agentSaveBlocked"
+          :disabled="editorLocked || !maintenanceEnabled || agentSaveBlocked"
           @change="markDraftChanged"
           @select-buff="selectBuff"
           @add-buff="addTeammateBuff"

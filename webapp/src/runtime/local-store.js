@@ -1,3 +1,4 @@
+import { FALLBACK_STORAGE_KEY, isClearableStorageKey } from "./storage-keys.js"
 import { readSafeJson } from "@runtime/storage-guard.js"
 import {
     accountSummary as summarizeAccounts,
@@ -23,17 +24,14 @@ import {
 } from "@core/inventory-model.js"
 import { withDriveDiscImportOwnerLock } from "@runtime/drive-disc-import-lock"
 import {
-    commitDriveDiscImportPlan,
-    freezeDriveDiscInventoryImportPlan,
-} from "@runtime/drive-disc-import-transaction"
-import {
     cleanupDeletedOwnerCustomPanelsUnlocked,
-    CUSTOM_PANEL_INVALIDATION_EPOCH_KEY,
     notifyCustomPanelBrowserDataCleared,
 } from "@runtime/custom-panel-storage"
 import {
+    assertAccountSelectionReady,
+    synchronizeAccountSelection,
+    accountSelectionNeedsRepair,
     CURRENT_ACCOUNT_STORAGE_KEY,
-    CURRENT_ACCOUNT_SWITCHING_KEY,
     clearAccountSwitchInFlight,
     isAccountSwitchInFlight,
     markAccountSwitchInFlight,
@@ -48,28 +46,10 @@ const DB_NAME = "zzz-calculator-user-store"
 const DB_VERSION = 1
 const STATE_STORE = "state"
 const STORE_KEY = "userDriveDiscStore"
-const FALLBACK_STORAGE_KEY = "zzz-calculator.userStore.v1"
 const GLOBAL_STORE_LOCK_NAME = "zzz-drive-disc-import:store"
-const APP_STORAGE_PREFIXES = ["zzz-calculator.", "zzz_maintenance_vue_draft_", "zzz_maintenance_agent_draft_"]
-const TRANSIENT_APP_STORAGE_KEYS = new Set([
-    CURRENT_ACCOUNT_SWITCHING_KEY,
-    CUSTOM_PANEL_INVALIDATION_EPOCH_KEY,
-    "zzz-calculator.webapp.packet-capture.active-owner.v1",
-    "zzz-calculator.packetCapture.activeOwner.v1",
-    "zzz-calculator.scanner.last-storage-root.v1",
-    "zzz-calculator.helper.ever-connected.v1",
-])
-
 let switchAccountActiveLocally = false
 
-// Single source of truth for which localStorage keys belong to the calculator.
-// Transient runtime lock/lease keys are excluded from backups; clearAllBrowserData
-// explicitly clears both persistent and transient calculator keys.
-export function isAppStorageKey(key) {
-    return typeof key === "string"
-        && !TRANSIENT_APP_STORAGE_KEYS.has(key)
-        && APP_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))
-}
+export { isAppStorageKey } from "./storage-keys.js"
 
 function cleanupStaleAccountSwitchMarker(options = {}) {
     if (switchAccountActiveLocally) return
@@ -621,7 +601,7 @@ export async function clearAllBrowserData() {
             const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
                 .filter(Boolean)
             for (const key of keys) {
-                if (isAppStorageKey(key) || TRANSIENT_APP_STORAGE_KEYS.has(key)) {
+                if (isClearableStorageKey(key)) {
                     localStorage.removeItem(key)
                 }
             }
@@ -632,7 +612,7 @@ export async function clearAllBrowserData() {
                 const sessionKeys = Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index))
                     .filter(Boolean)
                 for (const key of sessionKeys) {
-                    if (isAppStorageKey(key) || TRANSIENT_APP_STORAGE_KEYS.has(key)) {
+                    if (isClearableStorageKey(key)) {
                         sessionStorage.removeItem(key)
                     }
                 }
@@ -710,7 +690,7 @@ export async function saveUserDriveDiscStore(store, options = {}) {
     )
 }
 
-function mutateUserDriveDiscStore(ownerId, task, options = {}) {
+function withFreshLockedStore(ownerId, task, options = {}) {
     return withDriveDiscImportOwnerLock(String(ownerId ?? "store"), async () => {
         cleanupStaleAccountSwitchMarker({ holdingGlobalLock: true })
         const store = await loadUserDriveDiscStoreFresh({ ...options, _insideGlobalLock: true })
@@ -718,8 +698,24 @@ function mutateUserDriveDiscStore(ownerId, task, options = {}) {
     }, lockOptions(options))
 }
 
+function mutateUserDriveDiscStore(ownerId, task, options = {}) {
+    return withFreshLockedStore(ownerId, store => {
+        assertAccountSelectionReady(store.currentOwnerId, options.expectedOwnerId)
+        return task(store, options)
+    }, options)
+}
+
 export async function accountSummary(options = {}) {
-    return summarizeAccounts(await loadUserDriveDiscStore(options))
+    const fresh = await loadUserDriveDiscStoreFresh(options)
+    if (!accountSelectionNeedsRepair() && localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY) === fresh.currentOwnerId) {
+        return summarizeAccounts(fresh)
+    }
+    // Bootstrap and recovery must read the authoritative owner under the same
+    // lock as switchAccount. Never repair the key from a previously read summary.
+    return withFreshLockedStore("accounts", store => {
+        synchronizeAccountSelection(store.currentOwnerId)
+        return summarizeAccounts(store)
+    }, options)
 }
 
 export async function accountSummaryFresh(options = {}) {
@@ -749,11 +745,7 @@ export async function switchAccount(id, options = {}) {
         try {
             const result = switchInventoryAccount(store, id)
             const saved = await saveUserDriveDiscStoreUnlocked(result.nextStore, options)
-            try {
-                localStorage.setItem(CURRENT_ACCOUNT_STORAGE_KEY, String(saved.currentOwnerId ?? id))
-            } catch {
-                // accountStore.applyAccountSummary performs authoritative synchronization check.
-            }
+            synchronizeAccountSelection(saved.currentOwnerId)
             return summarizeAccounts(saved)
         } finally {
             switchAccountActiveLocally = false
@@ -778,23 +770,6 @@ export async function previewScannerExportImport(input, options = {}) {
 export async function planScannerExportImport(input, options = {}) {
     const currentStore = await loadUserDriveDiscStore(options)
     return buildScannerImportPlan(currentStore, input, options)
-}
-
-export async function importScannerExportToStore(input, options = {}) {
-    const plan = await planScannerExportImport(input, options)
-    if (plan.hasUnresolvedConflicts) {
-        const error = new Error("驱动盘导入存在待确认的疑似同盘，请先预览并处理。")
-        error.code = "DRIVE_DISC_IMPORT_CONFLICT"
-        error.conflicts = plan.reconciliation.conflicts
-        throw error
-    }
-    const frozenPlan = await freezeDriveDiscInventoryImportPlan(plan)
-    await commitDriveDiscImportPlan(frozenPlan)
-    const saved = await loadUserDriveDiscStoreFresh(options)
-    return {
-        ...ownerScopedStore(saved, plan.ownerId),
-        lastImportSummary: plan.summary,
-    }
 }
 
 export async function clearUserDriveDiscStore(ownerId = null, options = {}) {
@@ -863,7 +838,11 @@ export async function setDriveDiscExclusions(input = {}, operationOptions = {}) 
 
 export async function upsertDriveDiscLoadout(loadout, options = {}) {
     return mutateUserDriveDiscStore(loadout?.ownerId ?? options.ownerId, async (store, persistOptions) => {
-        const result = upsertInventoryLoadout(store, loadout, options)
+        const ownerId = loadout?.ownerId ?? options.ownerId ?? store.currentOwnerId
+        if (!store.owners.some(owner => owner.id === ownerId)) {
+            throw new Error("保存套装的目标账号已不存在，请重新选择账号。")
+        }
+        const result = upsertInventoryLoadout(store, { ...loadout, ownerId }, options)
         if (!result.applied) {
             return {
                 ...result,

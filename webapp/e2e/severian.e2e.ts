@@ -1,3 +1,4 @@
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test } from "@playwright/test"
 import { readdirSync } from "node:fs"
 import path from "node:path"
@@ -19,7 +20,7 @@ test("released Severian and its weapon appear in player selectors", async ({ pag
 })
 
 test("Severian formula survives maintenance edit, save and reload", async ({ page, request }, testInfo) => {
-  test.skip(!path.basename(process.env.ZZZ_CALCULATOR_DATA_DIR || "").startsWith("zzz-agent-browser-"), "Requires disposable maintenance catalog")
+  test.skip(!maintenanceSandbox, "Requires disposable maintenance catalog")
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await read()).agents.agents.find((a: any) => a.id === "severian_lowell")
   try {

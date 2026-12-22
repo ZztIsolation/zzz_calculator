@@ -18,7 +18,7 @@ import {
 import { clearCustomPanelsForOwnerSafe, pruneOrphanCustomPanelOwnersSafe } from "@runtime/custom-panel-storage"
 import { commitDriveDiscImportPlan } from "@runtime/drive-disc-import-transaction"
 import { recoverPendingEnkaImport } from "@runtime/enka-import-transaction"
-import { setCurrentAccountId } from "@runtime/selection-storage.js"
+import { accountSelectionNeedsRepair, readExplicitCurrentAccountId } from "@runtime/selection-storage.js"
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error"
 
@@ -36,6 +36,13 @@ async function mutateAccount(store: any, operation: string, task: () => Promise<
     await task()
   } catch (error) {
     store.operationError = accountErrorMessage(error)
+    if (accountSelectionNeedsRepair()) {
+      // Invalidate reads begun during the failed switch, including coalesced loads.
+      summaryGenerations.set(store, (summaryGenerations.get(store) ?? 0) + 1)
+      pendingLoads.delete(store)
+      store.loadState = "error"
+      store.error = store.operationError
+    }
     throw error
   } finally {
     store.operation = ""
@@ -52,11 +59,8 @@ function accountErrorMessage(error: unknown) {
 
 function applyAccountSummary(store: any, summary: any) {
   const ownerId = String(summary?.currentOwnerId ?? "").trim()
-  try {
-    if (!ownerId) throw new Error("账号数据缺少当前账号。")
-    setCurrentAccountId(ownerId)
-  } catch (error) {
-    const failure = new AccountSummaryApplyError(accountErrorMessage(error))
+  if (!ownerId) {
+    const failure = new AccountSummaryApplyError("账号数据缺少当前账号。")
     summaryGenerations.set(store, (summaryGenerations.get(store) ?? 0) + 1)
     store.loadState = "error"
     store.error = failure.message
@@ -107,7 +111,7 @@ export const useAccountStore = defineStore("account", {
   },
   actions: {
     ensureLoaded(options: { force?: boolean } = {}) {
-      if (!options.force && this.loadState === "ready" && this.summary) {
+      if (!options.force && !accountSelectionNeedsRepair() && this.loadState === "ready" && this.summary) {
         return Promise.resolve(this.summary)
       }
       const pending = pendingLoads.get(this)
@@ -117,18 +121,21 @@ export const useAccountStore = defineStore("account", {
       this.error = ""
       const generation = summaryGenerations.get(this) ?? 0
       const request = accountSummary()
-        .then(summary => {
+        .then(async summary => {
+          // A different tab can switch after this load read its snapshot.
+          const selected = readExplicitCurrentAccountId()
+          if (selected && selected !== summary?.currentOwnerId && (summaryGenerations.get(this) ?? 0) === generation) {
+            summary = await accountSummaryFresh()
+          }
           if ((summaryGenerations.get(this) ?? 0) === generation) return applyAccountSummary(this, summary)
           // A newer account mutation already settled the state; do not leave
           // the view stuck on "loading" just because this stale read returned.
-          this.loadState = "ready"
-          this.error = ""
+          if (pendingLoads.get(this) === request && this.loadState === "loading") this.loadState = "ready"
           return this.summary
         })
         .catch(error => {
           if ((summaryGenerations.get(this) ?? 0) !== generation && !(error instanceof AccountSummaryApplyError)) {
-            this.loadState = "ready"
-            this.error = ""
+            if (pendingLoads.get(this) === request && this.loadState === "loading") this.loadState = "ready"
             return this.summary
           }
           this.loadState = "error"
@@ -203,8 +210,8 @@ export const useAccountStore = defineStore("account", {
         })
         await commitDriveDiscImportPlan(plan)
         clearAppliedDefaultAgentForOwner(id)
-        void clearCustomPanelsForOwnerSafe(id)
         const next = applyAccountSummary(this, await accountSummary())
+        await clearCustomPanelsForOwnerSafe(id)
         if (Array.isArray(next?.owners) && next.owners.length) {
           void pruneOrphanCustomPanelOwnersSafe(next.owners.map((owner: any) => String(owner?.id ?? "")))
         }

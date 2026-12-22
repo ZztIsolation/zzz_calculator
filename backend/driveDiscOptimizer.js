@@ -24,7 +24,6 @@ async function runNodeParallel({
     workerCount,
     parallelPrewarmMs,
     parallelPrewarmCutoffScore,
-    resultLimit,
     hooks,
 }) {
     const {
@@ -33,7 +32,7 @@ async function runNodeParallel({
         combineParallelMetrics,
         elapsedMsSince,
         finiteScoreOrNegativeInfinity,
-        insertTopResult,
+        mergeCompletedTask,
         mergeParallelMetricSnapshots,
         mergeParallelResults,
         nowMs,
@@ -148,24 +147,16 @@ async function runNodeParallel({
         }
 
         const updateGlobalResults = result => {
-            const beforeCutoff = globalResults.length >= resultLimit
-                ? Number(globalResults.at(-1)?.score ?? Number.NEGATIVE_INFINITY)
-                : Number.NEGATIVE_INFINITY
-            for (const item of result?.results ?? []) {
-                insertTopResult(globalResults, item)
-            }
-            const afterCutoff = globalResults.length >= resultLimit
-                ? Number(globalResults.at(-1)?.score ?? Number.NEGATIVE_INFINITY)
-                : Number.NEGATIVE_INFINITY
-            if (Number.isFinite(afterCutoff) && afterCutoff > Math.max(beforeCutoff, globalCutoffScore)) {
-                updateGlobalCutoff(afterCutoff)
-            }
+            const cutoff = mergeCompletedTask(globalResults, result, globalCutoffScore)
+            if (cutoff !== null) updateGlobalCutoff(cutoff)
         }
 
         const finishIfReady = () => {
             if (settled || completedTaskCount < parallelTasks.length || activeTaskCount > 0) {
                 return
             }
+            // The last progress callback may cancel before the polling timer fires.
+            if (options.shouldCancel?.()) return fail(new OptimizerCancelledError())
             settled = true
             if (cancelTimer) {
                 clearInterval(cancelTimer)
@@ -217,20 +208,27 @@ async function runNodeParallel({
                     disableParallel: true,
                 },
             }
-            const worker = new Worker(new URL("./driveDiscOptimizerWorker.js", import.meta.url), {
-                execArgv: [],
-                workerData: {
-                    index,
-                    catalog,
-                    store,
-                    input: workerInput,
-                    options: {
-                        chunkSize: options.chunkSize ?? 10000,
-                        progressIntervalMs: options.progressIntervalMs ?? 250,
-                        yieldIntervalMs: options.yieldIntervalMs ?? 50,
+            let worker
+            try {
+                worker = new Worker(new URL("./driveDiscOptimizerWorker.js", import.meta.url), {
+                    execArgv: [],
+                    workerData: {
+                        index,
+                        catalog,
+                        store,
+                        input: workerInput,
+                        options: {
+                            chunkSize: options.chunkSize ?? 10000,
+                            progressIntervalMs: options.progressIntervalMs ?? 250,
+                            yieldIntervalMs: options.yieldIntervalMs ?? 50,
+                        },
                     },
-                },
-            })
+                })
+            } catch (error) {
+                // Construction can fail after earlier workers are already listening.
+                fail(error)
+                return
+            }
             workers.push(worker)
             worker.on("message", message => {
                 if (settled || !message) {

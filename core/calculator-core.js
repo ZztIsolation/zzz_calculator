@@ -1,3 +1,17 @@
+import { critDmgBonusWhiteBoxText, critRateBonusWhiteBoxText, damageElementLabel, directDamageWhiteBoxRows } from "./directDamageWhiteBox.js"
+import {
+    SHEER_FORCE_ATK_RATIO,
+    SHEER_FORCE_HP_RATIO,
+    PANEL_STAT_ROUNDING_EPSILON,
+    ceilPanelStatInteger,
+    floorPanelStatInteger,
+    isExplicitFiniteNumber,
+    outOfCombatSheerForceFromRoundedValues,
+    inCombatSheerForceFromDeltas,
+    sheerForceBreakdown,
+    attachDeterministicDamageDisplay,
+} from "./panelNumbers.js"
+export { ceilPanelStatInteger, floorPanelStatInteger, ceilDamageDisplayInteger } from "./panelNumbers.js"
 import { evaluateFormulaExpression } from "./formulaEvaluator.js"
 import { buildGameIdIndex, compactGameIdMapping } from "./game-id-mapping.js"
 import { anomalyCritMultiplierForMode, anomalyDamageVariants, normalizeAnomalyCritMode, resolveAnomalyCritState, supportsAnomalyCrit } from "./anomalyCrit.js"
@@ -95,7 +109,9 @@ import {
     runtimeParameterDefaults,
     runtimeParameterRequirementMatches,
     synchronizeSharedStackGroupRuntimeInputs,
+    materializeWEngineForModificationLevel,
 } from "./shared-combat.js"
+export { materializeWEngineForModificationLevel }
 import {
     compileInitialEnergyFormula,
     compileInitialMasteryAnomalyCritFormula,
@@ -112,7 +128,6 @@ import {
     isOutOfCombatFormulaRule,
     isInitialMasteryAnomalyCritRule,
     isInitialMasteryReleaseDamageRule,
-    materializeFormulaRuleForModificationLevel,
     migrateLegacyBloodMarrowWEngine,
 } from "./effectFormula.js"
 
@@ -321,15 +336,6 @@ const PANEL_KEY_LOOKUP = Object.freeze(Object.fromEntries(PANEL_KEY_INDEX))
 const DAMAGE_ELEMENTS = ["physical", "fire", "ice", "electric", "ether", "wind"]
 const LUMIFLUX_DAMAGE_ELEMENT = "lumiflux"
 const DIRECT_DAMAGE_ELEMENTS = new Set([...DAMAGE_ELEMENTS, LUMIFLUX_DAMAGE_ELEMENT])
-const DAMAGE_ELEMENT_LABELS = {
-    physical: "物理",
-    fire: "火",
-    ice: "冰",
-    electric: "电",
-    ether: "以太",
-    wind: "风",
-    lumiflux: "流明",
-}
 const RES_IGNORE_KEY_BY_ELEMENT = {
     physical: "physicalResIgnore",
     fire: "fireResIgnore",
@@ -500,8 +506,6 @@ const DAMAGE_TARGET_PRESETS = [
 const DEFAULT_DAMAGE_TARGET_PRESET_ID = "normal-boss"
 const DEFAULT_DAMAGE_LEVEL_COEFFICIENT = 794
 const DEFAULT_DAMAGE_STUN_MULTIPLIER_PERCENT = 150
-const SHEER_FORCE_ATK_RATIO = 0.3
-const SHEER_FORCE_HP_RATIO = 0.1
 
 const OUT_OF_COMBAT_BASIS_SOURCE_TYPES = new Set(["teammate", "wEngineTeam", "driveDisc4pcTeam", "field", "boss", "manual"])
 const REQUIRED_ATK_PCT_BASIS_SOURCE_TYPES = new Set(["self", "wEngine", "driveDisc4pc"])
@@ -827,87 +831,6 @@ function materializedTeamWEngineEntry(sourceWEngine, levelMap = {}) {
         sourceWEngine: materializedSourceWEngine,
         teamBuff: wEngineEffectTeamBuff(materializedSourceWEngine),
         wEngineModificationLevel: modificationLevel,
-    }
-}
-
-function modificationValueForLevel(rule, key, level, minLevel = 1) {
-    const values = rule?.modificationValues?.[key]
-    if (!Array.isArray(values)) {
-        return null
-    }
-
-    const index = Math.max(0, Math.trunc(Number(level) || Number(minLevel)) - Number(minLevel))
-    const value = Number(values[index])
-    if (!Number.isFinite(value)) {
-        return null
-    }
-
-    return {
-        value,
-        displayValue: value,
-    }
-}
-
-function materializeEffectRuleForModificationLevel(rule, level, minLevel = 1) {
-    let next = materializeFormulaRuleForModificationLevel(rule, level, minLevel)
-    if (!rule?.modificationValues) {
-        return next
-    }
-
-    next = { ...next }
-    const fixedValue = modificationValueForLevel(rule, "value", level, minLevel)
-    if (fixedValue) {
-        next.value = fixedValue.value
-        if (fixedValue.displayValue !== undefined) {
-            next.displayValue = fixedValue.displayValue
-        }
-    }
-
-    const valuePerStack = modificationValueForLevel(rule, "valuePerStack", level, minLevel)
-    if (valuePerStack) {
-        next.valuePerStack = valuePerStack.value
-        if (valuePerStack.displayValue !== undefined) {
-            next.displayValuePerStack = valuePerStack.displayValue
-        }
-    }
-
-    return next
-}
-
-function materializeEffectSetForModificationLevel(effect, level, minLevel = 1) {
-    if (!effect || !Array.isArray(effect.effects)) {
-        return effect
-    }
-
-    return {
-        ...effect,
-        effects: effect.effects.map(rule => materializeEffectRuleForModificationLevel(rule, level, minLevel)),
-    }
-}
-
-export function materializeWEngineForModificationLevel(wEngine, value) {
-    if (!wEngine) {
-        return wEngine
-    }
-
-    const level = clampWEngineModificationLevel(value, wEngine)
-    const minLevel = Number(wEngine.modification?.minLevel ?? 1)
-    const effect = wEngine.effect
-        ? {
-            ...wEngine.effect,
-            selfBuff: materializeEffectSetForModificationLevel(wEngine.effect.selfBuff, level, minLevel),
-            teamBuff: materializeEffectSetForModificationLevel(wEngine.effect.teamBuff, level, minLevel),
-            buff: materializeEffectSetForModificationLevel(wEngine.effect.buff, level, minLevel),
-        }
-        : wEngine.effect
-
-    return {
-        ...wEngine,
-        selectedModificationLevel: level,
-        ...(effect ? { effect } : {}),
-        ...(wEngine.selfBuff ? { selfBuff: materializeEffectSetForModificationLevel(wEngine.selfBuff, level, minLevel) } : {}),
-        ...(wEngine.teamBuff ? { teamBuff: materializeEffectSetForModificationLevel(wEngine.teamBuff, level, minLevel) } : {}),
-        ...(wEngine.passive ? { passive: materializeEffectSetForModificationLevel(wEngine.passive, level, minLevel) } : {}),
     }
 }
 
@@ -2435,10 +2358,6 @@ function wEngineEffectTeamBuff(wEngine) {
     return wEngineEffectData(wEngine)?.teamBuff ?? null
 }
 
-function wEngineEffectBuff(wEngine) {
-    return wEngineEffectSelfBuff(wEngine)
-}
-
 function wEngineSelfBuffKey(wEngine) {
     return `wEngine:${wEngine.id}.self`
 }
@@ -2551,10 +2470,6 @@ function driveDisc4pcSelfKey(setId) {
 
 function driveDisc4pcTeamKey(setId) {
     return `driveDisc4pc:${setId}.team`
-}
-
-function driveDisc4pcLegacyKey(setId) {
-    return `driveDisc4pc:${setId}`
 }
 
 function cinemaBuffName(buff = {}) {
@@ -2994,15 +2909,6 @@ function addIndexedStatTotals(bonusTotals, statValues = [], statIds = []) {
             addBonus(bonusTotals, statIds[index], value)
         }
     }
-}
-
-function addBonusArrayValue(totals, keyIndex, stat, value, mode) {
-    const key = BONUS_KEY_MAP[stat]
-    const index = keyIndex.get(key)
-    if (index === undefined) {
-        return
-    }
-    totals[index] += toCalcValue(stat, value, mode)
 }
 
 function addBonusArrayCalcValue(totals, keyIndex, stat, value) {
@@ -4565,115 +4471,6 @@ function selectedDmgBonusForElement(panel, damageElement) {
     return Number(panel.dmgBonus ?? 0) + Number(panel[elementKey] ?? 0)
 }
 
-const PANEL_STAT_ROUNDING_EPSILON = 1e-9
-
-export function ceilPanelStatInteger(value) {
-    const numeric = Number(value ?? 0)
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-        return 0
-    }
-    return Math.ceil(numeric - PANEL_STAT_ROUNDING_EPSILON)
-}
-
-export function floorPanelStatInteger(value) {
-    const numeric = Number(value ?? 0)
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-        return 0
-    }
-    return Math.floor(numeric + PANEL_STAT_ROUNDING_EPSILON)
-}
-
-function isExplicitFiniteNumber(value) {
-    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
-}
-
-export function ceilDamageDisplayInteger(value) {
-    if (!isExplicitFiniteNumber(value)) {
-        return null
-    }
-    const numeric = Number(value)
-    if (numeric <= 0) {
-        return 0
-    }
-    return Math.ceil(numeric - PANEL_STAT_ROUNDING_EPSILON)
-}
-
-function isDeterministicCritMode(mode) {
-    return mode === "crit"
-        || mode === "nonCrit"
-        || mode === "sharpCrit"
-        || mode === "lacerationCrit"
-}
-
-function outOfCombatSheerForceFromRoundedValues(outHp, outAtk, outSheerForceFlat = 0) {
-    const hpContribution = Math.floor(outHp * SHEER_FORCE_HP_RATIO + PANEL_STAT_ROUNDING_EPSILON)
-    const atkContribution = Math.floor(outAtk * SHEER_FORCE_ATK_RATIO + PANEL_STAT_ROUNDING_EPSILON)
-    return Math.max(0, hpContribution + atkContribution + Number(outSheerForceFlat ?? 0))
-}
-
-function inCombatSheerForceFromDeltas(outSheerForce, inCombatHpDelta = 0, inCombatAtkDelta = 0, inCombatSheerForceFlat = 0) {
-    return Math.max(
-        0,
-        Number(outSheerForce ?? 0)
-            + Number(inCombatHpDelta ?? 0) * SHEER_FORCE_HP_RATIO
-            + Number(inCombatAtkDelta ?? 0) * SHEER_FORCE_ATK_RATIO
-            + Number(inCombatSheerForceFlat ?? 0),
-    )
-}
-
-function sheerForceBreakdown({
-    outHp,
-    outAtk,
-    rawOutHp = outHp,
-    rawOutAtk = outAtk,
-    outSheerForceFlat = 0,
-    outSheerForce = null,
-    inHp = outHp,
-    inAtk = outAtk,
-    inSheerForceFlat = outSheerForceFlat,
-} = {}) {
-    const roundedOutHp = ceilPanelStatInteger(outHp)
-    const roundedOutAtk = floorPanelStatInteger(outAtk)
-    const outFlat = Number(outSheerForceFlat ?? 0)
-    const outHpContribution = Math.floor(roundedOutHp * SHEER_FORCE_HP_RATIO + PANEL_STAT_ROUNDING_EPSILON)
-    const outAtkContribution = Math.floor(roundedOutAtk * SHEER_FORCE_ATK_RATIO + PANEL_STAT_ROUNDING_EPSILON)
-    const resolvedOutSheerForce = isExplicitFiniteNumber(outSheerForce)
-        ? Number(outSheerForce)
-        : Math.max(0, outHpContribution + outAtkContribution + outFlat)
-    const resolvedInHp = Number(inHp ?? roundedOutHp)
-    const resolvedInAtk = Number(inAtk ?? roundedOutAtk)
-    const inCombatHpDelta = resolvedInHp - roundedOutHp
-    const inCombatAtkDelta = resolvedInAtk - roundedOutAtk
-    const inCombatSheerForceFlat = Number(inSheerForceFlat ?? outFlat) - outFlat
-    const inCombatHpContribution = inCombatHpDelta * SHEER_FORCE_HP_RATIO
-    const inCombatAtkContribution = inCombatAtkDelta * SHEER_FORCE_ATK_RATIO
-    const total = inCombatSheerForceFromDeltas(
-        resolvedOutSheerForce,
-        inCombatHpDelta,
-        inCombatAtkDelta,
-        inCombatSheerForceFlat,
-    )
-    return {
-        rawOutHp: Number(rawOutHp ?? roundedOutHp),
-        rawOutAtk: Number(rawOutAtk ?? roundedOutAtk),
-        outHp: roundedOutHp,
-        outAtk: roundedOutAtk,
-        outHpContribution,
-        outAtkContribution,
-        outSheerForceFlat: outFlat,
-        outSheerForce: resolvedOutSheerForce,
-        inHp: resolvedInHp,
-        inAtk: resolvedInAtk,
-        inCombatHpDelta,
-        inCombatAtkDelta,
-        inCombatHpContribution,
-        inCombatAtkContribution,
-        inCombatSheerForceFlat,
-        totalSheerForceFlat: Number(inSheerForceFlat ?? outFlat),
-        total,
-    }
-}
-
 function sheerForceFromPanel(panel = {}) {
     return outOfCombatSheerForceFromRoundedValues(
         ceilPanelStatInteger(panel.hp),
@@ -4740,9 +4537,6 @@ function applyInCombatPanelSheerForce(
     )
 }
 
-function damageElementLabel(damageElement) {
-    return DAMAGE_ELEMENT_LABELS[damageElement] ?? damageElement
-}
 
 function targetConfiguredStunMultiplier(target = {}) {
     const explicitMultiplier = Number(target.stunMultiplier)
@@ -5341,108 +5135,6 @@ function effectiveTurbulenceDamageEvent(event, bonusTotals) {
         tickIntervalSeconds: timing.tickIntervalSeconds,
         tickCount: timing.tickCount,
     }
-}
-
-function critDmgBonusWhiteBoxText(skillTargetedCritDmgBonus, elementCritDmgBonus) {
-    return [
-        skillTargetedCritDmgBonus ? `定向暴击伤害 ${formatDamagePercent(skillTargetedCritDmgBonus)}` : "",
-        elementCritDmgBonus ? `属性伤害暴击伤害 ${formatDamagePercent(elementCritDmgBonus)}` : "",
-    ].filter(Boolean).join(" + ")
-}
-
-function critRateBonusWhiteBoxText(skillTargetedCritRateBonus) {
-    return skillTargetedCritRateBonus
-        ? `定向暴击率 ${formatDamagePercent(skillTargetedCritRateBonus)}`
-        : ""
-}
-
-function directDamageWhiteBoxRows({ event, damageBasisValue, outOfCombatPanel = null, rawOutOfCombatPanel = null, critMultiplier, critRateForDamage, critDmg, baseCritDmg, skillTargetedCritRateBonus = 0, skillTargetedCritDmgBonus, elementCritDmgBonus, selectedDmgBonus, directDamageBonus, dmgMultiplier, imbuementMultiplier = 1, finalDamageMultiplier = 1, targetBreakdown, skillMultiplierBonus, skillMultiplierScaleBonus = 0, effectiveSkillMultiplier, finalDamage, singleDamage }) {
-    const critModeLabel = {
-        expected: "期望",
-        crit: "暴击",
-        nonCrit: "非暴击",
-    }[event.critMode]
-    const damageElementText = damageElementLabel(event.damageElement)
-    const critRateBonusText = critRateBonusWhiteBoxText(skillTargetedCritRateBonus)
-    const critDmgBonusText = critDmgBonusWhiteBoxText(skillTargetedCritDmgBonus, elementCritDmgBonus)
-    const outAtk = Number(outOfCombatPanel?.atk ?? damageBasisValue)
-    const rawOutAtk = Number(rawOutOfCombatPanel?.atk ?? outAtk)
-    const inCombatAtkDelta = Number(damageBasisValue) - outAtk
-    const hasOutAtkRounding = Math.abs(rawOutAtk - outAtk) > PANEL_STAT_ROUNDING_EPSILON
-    const hasInCombatAtkDelta = Math.abs(inCombatAtkDelta) > PANEL_STAT_ROUNDING_EPSILON
-    const atkFormula = hasOutAtkRounding || hasInCombatAtkDelta
-        ? `局外攻击力 ${hasOutAtkRounding ? `${formatDamageNumber(rawOutAtk, 4)} → ${formatDamageNumber(outAtk, 0)}（向下取整）` : formatDamageNumber(outAtk, 0)}${hasInCombatAtkDelta ? ` ${inCombatAtkDelta >= 0 ? "+" : "-"} 局内增量 ${formatDamageNumber(Math.abs(inCombatAtkDelta), 4)}` : ""}`
-        : "来自局内面板攻击力"
-    const rows = [
-        {
-            label: event.damageBasis === "anomalyProficiency" ? "局内异常精通" : "局内攻击力",
-            formula: event.damageBasis === "anomalyProficiency" ? "本次伤害以局内异常精通为基础值" : atkFormula,
-            value: damageBasisValue,
-            displayValue: formatDamageNumber(damageBasisValue, 4),
-        },
-        {
-            label: "技能倍率",
-            formula: skillMultiplierScaleBonus
-                ? `${event.skillSource?.label ?? event.label ?? "本次直伤倍率"}：${formatDamagePercent(event.skillMultiplier)} × (1 + 倍率乘算 ${formatDamagePercent(skillMultiplierScaleBonus)})${skillMultiplierBonus ? ` + 技能倍率加算 ${formatDamagePercent(skillMultiplierBonus)}` : ""}`
-                : event.skillSource
-                ? `${event.skillSource.label} ${event.skillSource.levelLabel ?? `LV${event.skillSource.level}`}${skillMultiplierBonus ? `：基础倍率 ${formatDamagePercent(event.skillMultiplier)} + 技能倍率加算 ${formatDamagePercent(skillMultiplierBonus)}` : ""}`
-                : `${event.label ?? "本次直伤倍率"}${skillMultiplierBonus ? ` + 技能倍率加算 ${formatDamagePercent(skillMultiplierBonus)}` : ""}`,
-            value: effectiveSkillMultiplier,
-            displayValue: formatDamagePercent(effectiveSkillMultiplier),
-        },
-        {
-            label: "暴击乘区",
-            formula: event.critMode === "expected"
-                ? `${formatDamagePercent(critRateForDamage)}${critRateBonusText ? `（${critRateBonusText}）` : ""} × (1 + ${formatDamagePercent(baseCritDmg)}${critDmgBonusText ? ` + ${critDmgBonusText}` : ""}) + (1 - ${formatDamagePercent(critRateForDamage)})`
-                : critDmgBonusText
-                    ? `${critModeLabel}（面板暴击伤害 ${formatDamagePercent(baseCritDmg)} + ${critDmgBonusText}）`
-                    : critModeLabel,
-            value: critMultiplier,
-            displayValue: formatDamageNumber(critMultiplier, 4),
-        },
-        {
-            label: "增伤乘区",
-            formula: `1 + 通用/属性增伤 ${formatDamagePercent(selectedDmgBonus)}${directDamageBonus ? ` + 技能目标增伤 ${formatDamagePercent(directDamageBonus)}` : ""}`,
-            value: dmgMultiplier,
-            displayValue: formatDamageNumber(dmgMultiplier, 4),
-        },
-        defenseWhiteBoxRow(targetBreakdown),
-        resistanceWhiteBoxRow({ targetBreakdown, damageElementText }),
-        stunWhiteBoxRow(targetBreakdown),
-        imbuementWhiteBoxRow(imbuementMultiplier),
-    ]
-    if (finalDamageMultiplier !== 1) {
-        rows.push(finalDamageWhiteBoxRow(finalDamageMultiplier))
-    }
-    if (event.damageScale !== 1) {
-        rows.push({
-            label: "伤害比例",
-            formula: event.lockedByCinemaLevel > 0
-                ? `该招式需 ${event.lockedByCinemaLevel} 影及以上解锁，当前影画未触发`
-                : event.skillSource?.requiresStun && !event.stunned
-                    ? "目标未失衡，本次攻击未触发"
-                    : `本次额外伤害为原伤害的 ${formatDamagePercent(event.damageScale)}`,
-            value: event.damageScale,
-            displayValue: formatDamagePercent(event.damageScale),
-        })
-    }
-    if (event.count !== 1) {
-        rows.push({
-            label: "事件次数",
-            formula: "单次伤害 × 次数",
-            value: event.count,
-            displayValue: formatDamageNumber(event.count),
-        })
-    }
-    rows.push({
-        label: "最终伤害",
-        formula: event.count === 1
-            ? `${formatDamageNumber(damageBasisValue)} × ${formatDamagePercent(effectiveSkillMultiplier)} × ${formatDamageNumber(critMultiplier, 4)} × ${formatDamageNumber(dmgMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.defenseMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.resistanceMultiplier, 4)} × ${formatDamageNumber(targetBreakdown.activeStunMultiplier, 4)} × ${formatDamageNumber(imbuementMultiplier, 4)}${finalDamageMultiplier !== 1 ? ` × ${formatDamageNumber(finalDamageMultiplier, 4)}` : ""}${event.damageScale !== 1 ? ` × ${formatDamagePercent(event.damageScale)}` : ""}`
-            : `${formatDamageNumber(singleDamage)} × ${formatDamageNumber(event.count)}`,
-        value: finalDamage,
-        displayValue: formatDamageNumber(finalDamage),
-    })
-    return rows
 }
 
 function sheerDefenseWhiteBoxRow() {
@@ -7526,50 +7218,6 @@ function whiteBoxDecoratorHelpers() {
     }
 }
 
-function attachDeterministicDamageDisplay(eventResult) {
-    if (!eventResult || typeof eventResult !== "object") return eventResult
-    const kind = eventResult.kind
-    const isOrdinaryCrittable = kind === "direct" || kind === "sheer" || kind === "sharp"
-    const isAnomalyCrittable = kind === "anomaly" && eventResult.critInfo?.available === true
-    if (!isOrdinaryCrittable && !isAnomalyCrittable) {
-        return eventResult
-    }
-    const count = Number(eventResult.count ?? 1)
-    const isSingleOccurrence = Number.isFinite(count) && Math.abs(count - 1) <= PANEL_STAT_ROUNDING_EPSILON
-    let damageVariants = eventResult.damageVariants
-    if (damageVariants && typeof damageVariants === "object") {
-        damageVariants = Object.fromEntries(
-            Object.entries(damageVariants).map(([mode, variant]) => {
-                if (!variant || !isDeterministicCritMode(mode) || !Number.isFinite(Number(variant.singleDamage))) {
-                    return [mode, variant]
-                }
-                const displaySingleDamage = ceilDamageDisplayInteger(variant.singleDamage)
-                return [
-                    mode,
-                    {
-                        ...variant,
-                        displaySingleDamage,
-                        ...(isSingleOccurrence ? { displayDamage: displaySingleDamage } : {}),
-                    },
-                ]
-            }),
-        )
-    }
-    const activeMode = kind === "sharp"
-        ? normalizeSharpCritMode(eventResult.input?.critMode)
-        : isAnomalyCrittable
-            ? String(eventResult.critInfo?.effectiveMode ?? eventResult.input?.critMode ?? "expected")
-            : String(eventResult.input?.critMode ?? "expected")
-    const isDeterministicActive = isDeterministicCritMode(activeMode) && Number.isFinite(Number(eventResult.singleDamage))
-    const displaySingleDamage = isDeterministicActive ? ceilDamageDisplayInteger(eventResult.singleDamage) : null
-    const displayDamage = isDeterministicActive && isSingleOccurrence ? displaySingleDamage : null
-    return {
-        ...eventResult,
-        ...(damageVariants ? { damageVariants } : {}),
-        ...(displaySingleDamage !== null ? { displaySingleDamage } : {}),
-        ...(displayDamage !== null ? { displayDamage } : {}),
-    }
-}
 
 function calculateDamageResult({ catalog, agent, panel, outOfCombatPanel = panel, bonusTotals, input, includeWhiteBox = true, skillOptions = {}, whiteBoxContext = {} }) {
     const rawOutOfCombatPanel = whiteBoxContext?.outOfCombat?.rawPanel ?? null
@@ -8614,19 +8262,6 @@ function calculateCompiledDamageScoreValueDense({
             * compiledEvent.count
     }
     return total
-}
-
-function calculateDamageFinalValue({ agent, panel, outOfCombatPanel = panel, bonusTotals, damageInput }) {
-    const damageRequest = Array.isArray(damageInput?.events) && damageInput?.target
-        ? damageInput
-        : normalizeDamageRequest(damageInput, agent, {})
-    return calculateDamageTotalFinalValue({
-        agent,
-        panel,
-        outOfCombatPanel,
-        bonusTotals,
-        damageRequest,
-    })
 }
 
 function calculateDamageWhiteBox({ catalog, agent, panel, outOfCombatPanel = panel, selectedDmgBonus, bonusTotals, input, skillOptions = {}, whiteBoxContext = {} }) {
@@ -10772,13 +10407,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                                 if (kindIndex !== undefined) {
                                     for (let evIdx = 0; evIdx < compiledDamageTarget.events.length; evIdx += 1) {
                                         const ev = compiledDamageTarget.events[evIdx].event ?? compiledDamageTarget.events[evIdx]
-                                        if (damageModifierAppliesToCompiledEvent({
-                                            target: compiled.target,
-                                            kind: compiled.stat,
-                                            value,
-                                            appliesTo: compiled.appliesTo,
-                                            requirement: compiled.requirement ?? null,
-                                        }, ev)) {
+                                        if (damageModifierAppliesToCompiledEvent(formulaMatchInput(compiled, compiled.stat, value), ev)) {
                                             dynamicEventModifierEntries[evIdx].push({
                                                 entryIndex: null,
                                                 kindIndex,
@@ -10837,13 +10466,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                         }
                         for (let evIdx = 0; evIdx < compiledDamageTarget.events.length; evIdx += 1) {
                             const ev = compiledDamageTarget.events[evIdx].event ?? compiledDamageTarget.events[evIdx]
-                            if (damageModifierAppliesToCompiledEvent({
-                                target: formula.target,
-                                kind: formula.kind,
-                                value,
-                                appliesTo: formula.appliesTo,
-                                requirement: formula.requirement ?? null,
-                            }, ev)) {
+                            if (damageModifierAppliesToCompiledEvent(formulaMatchInput(formula, formula.kind, value), ev)) {
                                 dynamicEventModifierEntries[evIdx].push({
                                     entryIndex: null,
                                     kindIndex: formula.kindIndex,
@@ -10914,14 +10537,26 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
             return anomalyProficiency
         }
 
-        function buildInlineEventFormulaEntry(compiled, kind, events) {
-            const modifier = {
-                target: compiled.target,
+        // Matching uses the modifier kind, which can differ from the source stat.
+        function formulaMatchInput(formula, kind, value = 1) {
+            return {
+                target: formula.target,
                 kind,
-                value: 1,
-                appliesTo: compiled.appliesTo,
-                requirement: compiled.requirement ?? null,
+                value,
+                appliesTo: formula.appliesTo,
+                requirement: formula.requirement ?? null,
             }
+        }
+
+        function matchingInitialDefenseFormulas(formulas, event) {
+            return formulas.filter(formula =>
+                (formula.kind === "enemyDefReduction" || formula.kind === event.elementDefIgnoreKey)
+                && damageModifierAppliesToCompiledEvent(formulaMatchInput(formula, formula.kind), event.event ?? event),
+            )
+        }
+
+        function buildInlineEventFormulaEntry(compiled, kind, events) {
+            const modifier = formulaMatchInput(compiled, kind)
             return {
                 ...compiled,
                 hitByEvent: events.map(ev => damageModifierAppliesToCompiledEvent(modifier, ev.event ?? ev)),
@@ -11029,16 +10664,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     0,
                     rawTargetDefense * (1 - staticDefReduction) - enemyDefFlatReduction,
                 )
-                const initialDefIgnoreFormulas = activeInitialEventFormulas.filter(formula =>
-                    (formula.kind === "enemyDefReduction" || formula.kind === event.elementDefIgnoreKey)
-                    && damageModifierAppliesToCompiledEvent({
-                        target: formula.target,
-                        kind: formula.kind,
-                        value: 1,
-                        appliesTo: formula.appliesTo,
-                        requirement: formula.requirement ?? null,
-                    }, event.event ?? event),
-                )
+                const initialDefIgnoreFormulas = matchingInitialDefenseFormulas(activeInitialEventFormulas, event)
                 const staticSkillMultiplierScaleBonus = denseModifierSum(sums, "skillMultiplierScaleBonus")
                 const staticSkillMultiplierBonus = denseModifierSum(sums, "skillMultiplierBonus")
                 return {
@@ -11456,16 +11082,7 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
                     0,
                     rawTargetDefense * (1 - staticDefReduction) - enemyDefFlatReduction,
                 )
-                const initialDefIgnoreFormulas = activeInitialEventFormulas.filter(formula =>
-                    (formula.kind === "enemyDefReduction" || formula.kind === event.elementDefIgnoreKey)
-                    && damageModifierAppliesToCompiledEvent({
-                        target: formula.target,
-                        kind: formula.kind,
-                        value: 1,
-                        appliesTo: formula.appliesTo,
-                        requirement: formula.requirement ?? null,
-                    }, event.event ?? event),
-                )
+                const initialDefIgnoreFormulas = matchingInitialDefenseFormulas(activeInitialEventFormulas, event)
                 const skillDamageBonus = denseModifierSum(sums, "dmgBonus")
                     + denseModifierSum(sums, event.elementDmgKey)
                 const staticSkillMultiplierScaleBonus = event.kind === "direct" ? denseModifierSum(sums, "skillMultiplierScaleBonus") : 0

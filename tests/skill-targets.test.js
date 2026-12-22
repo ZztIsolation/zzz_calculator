@@ -102,25 +102,25 @@ const dataRoots = [
     { source: "data/combat_buffs.json", data: combatBuffCatalog },
 ]
 const skillsById = new Map(skillCatalog.map(skill => [skill.id, skill]))
-let moveCount = 0
-let rowCount = 0
-const skillTagCounts = new Map()
+const baseline = JSON.parse(readFileSync(new URL("./fixtures/skill-target-baseline.json", import.meta.url), "utf8"))
+const skills = {}
 for (const skill of skillCatalog) {
     const typeOwners = new Map()
     for (const category of skill.categories ?? []) {
         for (const move of category.moves ?? []) {
-            moveCount += 1
+            const agentMoves = skills[skill.id] ??= {}
+            const key = `${category.id}/${move.id}`
+            assert.ok(!Object.hasOwn(agentMoves, key), `Duplicate skill ${skill.id}/${key}`)
+            agentMoves[key] = { rows: move.rows?.length ?? 0, tags: [...(move.skillTags ?? [])].sort() }
             assert.ok(SKILL_TYPE_VALUES.has(move.skillType), `${skill.id}.${category.id}.${move.id} must have an explicit skillType`)
             for (const tag of move.skillTags ?? []) {
                 assert.ok(SKILL_TAG_VALUES.has(tag), `${skill.id}.${category.id}.${move.id} has an invalid skill tag`)
-                skillTagCounts.set(tag, (skillTagCounts.get(tag) ?? 0) + 1)
             }
             assert.equal(new Set(move.skillTags ?? []).size, (move.skillTags ?? []).length, `${skill.id}.${category.id}.${move.id} must not repeat skill tags`)
             const owner = typeOwners.get(move.skillType)
             assert.ok(!owner || owner === category.id, `${skill.id}.${move.skillType} must belong to one category`)
             typeOwners.set(move.skillType, category.id)
             for (const row of move.rows ?? []) {
-                rowCount += 1
                 assert.ok(row.id, `${skill.id}.${category.id}.${move.id} must not contain an empty row id`)
             }
         }
@@ -128,41 +128,63 @@ for (const skill of skillCatalog) {
 }
 
 const storedTargets = []
-function collectSkillTargets(value, path, source, ownerId = null) {
+function collectSkillTargets(value, path, source, ownerId = null, output = storedTargets, location = "") {
     if (Array.isArray(value)) {
-        value.forEach((item, index) => collectSkillTargets(item, `${path}[${index}]`, source, ownerId))
+        value.forEach((item, index) => {
+            const key = item?.id ?? (item?.cinemaLevel != null ? `c${item.cinemaLevel}` : index)
+            collectSkillTargets(item, `${path}[${index}]`, source, ownerId, output, `${location}[${key}]`)
+        })
         return
     }
     if (!value || typeof value !== "object") {
         return
     }
-    ownerId ??= value.id ?? null
+    if (ownerId == null && value.id != null) {
+        ownerId = value.id
+        location = ""
+    }
     if (Array.isArray(value.skillTargets)) {
-        value.skillTargets.forEach((target, index) => storedTargets.push({ target, path: `${path}.skillTargets[${index}]`, source, ownerId }))
+        value.skillTargets.forEach((target, index) => output.push({ target, location, path: `${path}.skillTargets[${index}]`, source, ownerId }))
     }
     for (const [key, child] of Object.entries(value)) {
-        collectSkillTargets(child, `${path}.${key}`, source, ownerId)
+        collectSkillTargets(child, `${path}.${key}`, source, ownerId, output, location ? `${location}.${key}` : key)
     }
 }
 dataRoots.forEach(({ source, data }) => collectSkillTargets(data, source, source))
 
-function skillTargetCountMessage(expectedCount, targets) {
-    const lines = [`Skill target count mismatch: expected ${expectedCount}, actual ${targets.length}.`]
-    for (const { source } of dataRoots) {
-        const sourceTargets = targets.filter(item => item.source === source)
-        const owners = new Map()
-        for (const { ownerId } of sourceTargets) {
-            const id = ownerId ?? "<unowned>"
-            owners.set(id, (owners.get(id) ?? 0) + 1)
-        }
-        lines.push(`${source}: ${sourceTargets.length}`)
-        for (const [id, count] of [...owners].sort(([a], [b]) => a.localeCompare(b))) {
-            lines.push(`  ${id}: ${count}`)
+// Preserve the binding between a target and its effect, independent of list order.
+function groupedTargets(items) {
+    const groups = {}
+    for (const { source, ownerId, location, target } of items) {
+        const owners = groups[source] ??= {}
+        const targets = owners[ownerId] ??= []
+        targets.push(location + " -> " + Object.keys(target).sort().map(key => `${key}=${target[key]}`).join("/"))
+    }
+    for (const owners of Object.values(groups)) {
+        for (const list of Object.values(owners)) list.sort()
+    }
+    return groups
+}
+
+function checkGroups(label, actual, expected) {
+    for (const group of new Set([...Object.keys(actual), ...Object.keys(expected)])) {
+        for (const key of new Set([...Object.keys(actual[group] ?? {}), ...Object.keys(expected[group] ?? {})])) {
+            const value = actual[group]?.[key]
+            const prior = expected[group]?.[key]
+            assert.deepEqual(value, prior, `${label} ${group}/${key}: expected ${JSON.stringify(prior)}, actual ${JSON.stringify(value)}`)
         }
     }
-    return lines.join("\n")
 }
-for (const { target, path } of storedTargets) {
+
+const equipment = []
+for (const [file, key] of [["w_engines", "wEngines"], ["drive_disc_sets", "sets"]]) {
+    const source = `data/${file}.json`
+    for (const record of JSON.parse(readFileSync(new URL(`../${source}`, import.meta.url), "utf8"))[key]) {
+        collectSkillTargets(record, source, source, record.id, equipment)
+    }
+}
+
+for (const { target, path } of [...storedTargets, ...equipment]) {
     assert.ok(["specific", "skillType", "skillTag"].includes(target.kind), `${path} must use the canonical target discriminator`)
     assert.equal(Object.hasOwn(target, "moveIdPrefixes"), false, `${path} must not contain legacy prefixes`)
     if (target.kind === "skillTag") {
@@ -187,31 +209,39 @@ for (const { target, path } of storedTargets) {
         }
     }
 }
-assert.equal(moveCount, 497)
-assert.equal(rowCount, 1322)
-assert.deepEqual(Object.fromEntries(skillTagCounts), {
-    dashAttack: 44,
-    assistAttack: 77,
-    exSpecial: 72,
-    fireSuppression: 3,
-    dodgeCounter: 37,
-    followUp: 13,
-})
-// Field Buff imports add skill-scoped targets; keep the catalog total explicit.
-const expectedTargetCount = 232
-assert.equal(storedTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, storedTargets))
+checkGroups("data/agent_skills.json", skills, baseline.skills)
+checkGroups("skillTargets", groupedTargets(storedTargets), baseline.targets)
+checkGroups("equipment skillTargets", groupedTargets(equipment), baseline.equipment)
 
-// Check diagnostic output using an in-memory omission, without changing catalog data.
-const omittedTarget = storedTargets[0]
-const incompleteTargets = storedTargets.slice(1)
-assert.throws(
-    () => assert.equal(incompleteTargets.length, expectedTargetCount, skillTargetCountMessage(expectedTargetCount, incompleteTargets)),
-    error => error.code === "ERR_ASSERTION"
-        && error.message.includes(`expected ${expectedTargetCount}, actual ${expectedTargetCount - 1}`)
-        && error.message.includes("data/agents.json:")
-        && error.message.includes("data/combat_buffs.json:")
-        && error.message.includes(`${omittedTarget.ownerId}:`),
-)
+// Exchanging targets within a single buff must not pass just because the total stayed constant.
+for (const id of ["juhufu", "hoshimi_miyabi"]) {
+    const swapped = structuredClone(storedTargets)
+    const owned = swapped.filter(item => item.ownerId === id && item.location.includes("effects["))
+    const first = owned.find(item => id === "juhufu" ? item.target.skillType === "chain"
+        : item.location.includes("cinemaBuffs[c1]"))
+    const second = owned.find(item => item.location.split("effects[")[0] === first.location.split("effects[")[0]
+        && item.location !== first.location && JSON.stringify(first.target) !== JSON.stringify(item.target))
+    assert.ok(second, id)
+    const originalTarget = first.target
+    first.target = second.target
+    second.target = originalTarget
+    assert.throws(() => checkGroups("targets", groupedTargets(swapped), baseline.targets),
+        error => error.code === "ERR_ASSERTION" && error.message.includes(id))
+}
+
+// A count-neutral change must still identify the affected owner and move.
+const changed = structuredClone(skills)
+const agent = Object.keys(changed)[0]
+const move = Object.keys(changed[agent])[0]
+changed[agent][move].tags.push("unexpected")
+assert.throws(() => checkGroups("skills", changed, baseline.skills),
+    error => error.code === "ERR_ASSERTION" && error.message.includes(`${agent}/${move}`))
+for (const [items, expected] of [[storedTargets, baseline.targets], [equipment, baseline.equipment]]) {
+    const { source, ownerId } = items[0]
+    assert.throws(() => checkGroups("targets", groupedTargets(items.slice(1)), expected),
+        error => error.code === "ERR_ASSERTION" && error.message.includes(`${source}/${ownerId}`))
+}
+
 const jifengTargets = combatBuffCatalog.fieldBuffs
     .find(buff => buff.id === "field.critical_assault.v3_2.p2.jifeng")
     .effects.flatMap(effect => effect.target?.skillTargets ?? [])
@@ -231,7 +261,7 @@ assert.equal(zhishuangTargets.filter(target => skillTargetMatches(target, normal
 const bingxiTargets = combatBuffCatalog.fieldBuffs
     .find(buff => buff.id === "field.critical_assault.v3_1.p3.bingxi")
     .effects.flatMap(effect => effect.target?.skillTargets ?? [])
-assert.deepEqual(bingxiTargets, [
+assert.deepEqual([...bingxiTargets].sort((a, b) => a.skillType.localeCompare(b.skillType)), [
     { kind: "skillType", skillType: "basic" },
     { kind: "skillType", skillType: "ultimate" },
 ])

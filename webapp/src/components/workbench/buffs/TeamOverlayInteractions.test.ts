@@ -61,6 +61,32 @@ describe("TeamGearDropdown real-browser anchor tracking", () => {
   })
 })
 
+it.each(["gear", "more"])("cleans up %s menu listeners on close, reopen and unmount", async kind => {
+  const add = vi.spyOn(window, "addEventListener")
+  const remove = vi.spyOn(window, "removeEventListener")
+  const wrapper = kind === "gear"
+    ? mount(TeamGearDropdown, { props: { open: false, label: "音擎", triggerTestid: "gear", panelTestid: "panel" } })
+    : mount(TeamMoreMenu, { props: { open: false } })
+  try {
+    for (const unmount of [false, true]) {
+      add.mockClear()
+      remove.mockClear()
+      await wrapper.setProps({ open: true })
+      const events = add.mock.calls.filter(([type]) => ["keydown", "pointerdown", "resize", "scroll"].includes(type))
+      expect(events.map(([type]) => type).sort()).toEqual(["keydown", "pointerdown", "resize", "scroll"])
+      if (unmount) wrapper.unmount()
+      else await wrapper.setProps({ open: false })
+      for (const [type, listener] of events) {
+        if (type === "resize") expect(remove).toHaveBeenCalledWith(type, listener)
+        else expect(remove).toHaveBeenCalledWith(type, listener, true)
+      }
+    }
+  } finally {
+    add.mockRestore()
+    remove.mockRestore()
+  }
+})
+
 describe("TeamMoreMenu capture-phase Escape priority", () => {
   afterEach(() => {
     document.body.innerHTML = ""

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useCaptureCountdown } from "./useCaptureCountdown"
+import { captureOwnerChoices } from "@runtime/game-import-coordination"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { NAlert, NButton, NModal, NProgress, NSelect, NSpin, NTag, useMessage } from "naive-ui"
 import {
@@ -55,28 +57,9 @@ const ocrTabButton = ref<HTMLButtonElement | null>(null)
 const selectedCaptureOwnerId = ref("")
 const switchingToOcr = ref(false)
 
-const nowMs = ref(Date.now())
-let countdownInterval: ReturnType<typeof setInterval> | null = null
-
-function syncCountdownTimer() {
-  const active = props.show && captureStore.isListening && captureStore.status !== "live"
-  if (active) {
-    nowMs.value = Date.now()
-    if (!countdownInterval) {
-      countdownInterval = setInterval(() => {
-        nowMs.value = Date.now()
-      }, 1000)
-    }
-  } else if (countdownInterval) {
-    clearInterval(countdownInterval)
-    countdownInterval = null
-  }
-}
-
-watch(
-  () => [props.show, captureStore.isListening, captureStore.status, captureStore.listeningStartedAt],
-  () => syncCountdownTimer(),
-  { immediate: true },
+const nowMs = useCaptureCountdown(
+  () => props.show && captureStore.isListening && captureStore.status !== "live",
+  () => captureStore.listeningStartedAt,
 )
 
 function handleCrossTabStorageChange(event: StorageEvent) {
@@ -101,54 +84,24 @@ onBeforeUnmount(() => {
     window.removeEventListener("storage", handleCrossTabStorageChange)
     window.removeEventListener("focus", handleWindowFocus)
   }
-  if (countdownInterval) {
-    clearInterval(countdownInterval)
-    countdownInterval = null
-  }
   captureStore.stopCaptureHelperPolling()
 })
 
 const modalBusyLock = computed(() => inventoryStore.importApplying || captureStore.status === "importing")
 
-const currentAccountLabel = computed(() => {
-  const id = String(accountStore.currentOwnerId ?? "default")
-  return accountStore.ownerLabelById(id) ?? id
-})
-
-const hasMultipleAccounts = computed(() => (accountStore.owners?.length ?? 0) > 1)
-
-const accountOptions = computed(() => (accountStore.owners ?? []).map((owner: any) => {
-  const count = Number(owner?.driveDiscCount)
-  const suffix = Number.isFinite(count) && count >= 0 ? `（现有 ${count} 张）` : ""
-  return {
-    label: `${String(owner?.label ?? owner?.id ?? "未命名账号")}${suffix}`,
-    value: String(owner?.id ?? ""),
-  }
-}))
-
-const configTargetOwnerId = computed(() => (
-  selectedCaptureOwnerId.value || String(accountStore.currentOwnerId ?? "default")
+const accountChoice = computed(() => captureOwnerChoices(
+  accountStore.owners, accountStore.currentOwnerId,
+  selectedCaptureOwnerId.value, captureStore.targetOwnerId, captureStore.targetOwnerLabel,
 ))
-
-const configTargetOwnerLabel = computed(() => (
-  accountStore.ownerLabelById(configTargetOwnerId.value) ?? currentAccountLabel.value
-))
-
-const configTargetWillSwitch = computed(() => Boolean(
-  selectedCaptureOwnerId.value
-  && accountStore.currentOwnerId
-  && selectedCaptureOwnerId.value !== accountStore.currentOwnerId,
-))
-
-const previewTargetOwnerId = computed(() => (
-  captureStore.targetOwnerId || String(accountStore.currentOwnerId ?? "default")
-))
-
-const previewTargetOwnerLabel = computed(() => (
-  captureStore.targetOwnerLabel
-  || accountStore.ownerLabelById(previewTargetOwnerId.value)
-  || currentAccountLabel.value
-))
+const currentAccountLabel = computed(() => accountChoice.value.currentLabel)
+const hasMultipleAccounts = computed(() => accountChoice.value.options.length > 1)
+const accountOptions = computed(() => accountChoice.value.options)
+const configTargetOwnerId = computed(() => accountChoice.value.configId)
+const configTargetOwnerLabel = computed(() => accountChoice.value.configLabel)
+const configTargetWillSwitch = computed(() => accountChoice.value.willSwitch)
+const needsTarget = computed(() => captureStore.previewError?.code === "TARGET_OWNER_MISSING")
+const previewTargetOwnerId = computed(() => needsTarget.value ? null : accountChoice.value.previewId)
+const previewTargetOwnerLabel = computed(() => accountChoice.value.previewLabel)
 
 const doneDescription = computed(() => {
   const targetLabel = captureStore.targetOwnerLabel || currentAccountLabel.value
@@ -176,13 +129,13 @@ watch(
   () => accountStore.owners,
   owners => {
     if (selectedCaptureOwnerId.value) {
-      const exists = (owners ?? []).some((owner: any) => String(owner?.id ?? "") === selectedCaptureOwnerId.value)
+      const exists = accountChoice.value.configExists
       if (!exists) {
         selectedCaptureOwnerId.value = String(accountStore.currentOwnerId ?? "")
       }
     }
     if (captureStore.status === "preview" && captureStore.targetOwnerId) {
-      const targetExists = (owners ?? []).some((owner: any) => String(owner?.id ?? "") === captureStore.targetOwnerId)
+      const targetExists = accountChoice.value.previewExists
       if (!targetExists) {
         void captureStore.reconcileDeletedTargetOwner()
       }
@@ -251,16 +204,7 @@ const previewUnknownSets = computed<number[]>(() => (
     : []
 ))
 
-const previewRemovedDiscs = computed<any[]>(() => {
-  const deletedIds = Array.isArray(captureStore.previewPlan?.deletedDriveDiscIds)
-    ? new Set(captureStore.previewPlan.deletedDriveDiscIds.map(String))
-    : null
-  if (!deletedIds || deletedIds.size === 0) return []
-  const currentDiscs = Array.isArray(captureStore.previewPlan?.currentStore?.driveDiscs)
-    ? captureStore.previewPlan.currentStore.driveDiscs
-    : []
-  return currentDiscs.filter((disc: any) => deletedIds.has(String(disc?.id ?? "")))
-})
+const previewRemovedDiscs = computed<any[]>(() => captureStore.previewPlan?.removedDiscs ?? [])
 
 function removedDiscSetName(disc: any): string {
   return resolveDriveDiscName(disc, catalogStore.driveDiscSets ?? [])
@@ -888,16 +832,17 @@ async function handleRecaptureFromPreview() {
         <div v-else-if="captureStore.status === 'preview' && (previewData || captureStore.previewError)" class="capture-preview-panel" data-testid="capture-preview-panel">
           <div class="capture-listening-head">
             <h3>核对本次导入</h3>
-            <span v-if="!hasMultipleAccounts" class="capture-listening-owner">导入到：<strong>{{ previewTargetOwnerLabel }}</strong></span>
+            <span v-if="!hasMultipleAccounts && !needsTarget" class="capture-listening-owner">导入到：<strong>{{ previewTargetOwnerLabel }}</strong></span>
           </div>
 
-          <div v-if="hasMultipleAccounts" class="capture-target-bar" data-testid="preview-target-owner-bar">
+          <div v-if="hasMultipleAccounts || needsTarget" class="capture-target-bar" data-testid="preview-target-owner-bar">
             <span class="capture-target-bar-label">导入到账号</span>
             <div class="capture-target-bar-control" data-layout-field>
               <NSelect
                 size="small"
                 class="capture-owner-select"
                 :value="previewTargetOwnerId"
+                placeholder="请选择导入账号"
                 :options="accountOptions"
                 aria-label="选择导入目标账号"
                 data-testid="preview-owner-select"
