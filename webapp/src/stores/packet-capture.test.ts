@@ -273,6 +273,31 @@ describe("usePacketCaptureStore", () => {
   })
 
 
+  it("keeps the captured commit but warns on a failed inventory read", async () => {
+    const inventory = useInventoryStore()
+    const capture = usePacketCaptureStore()
+    capture.targetOwnerId = "default"
+    capture.overwriteMode = "merge"
+    capture.pendingSnapshot = clone(sampleSnapshot)
+    await capture.buildPreviewPlan()
+    expect(capture.previewPlan).toBeTruthy()
+    vi.spyOn(inventory, "load").mockImplementationOnce(async () => { inventory.error = "read failed" })
+    const { useBuildStore } = await import("@/stores/build")
+    const initialize = vi.spyOn(useBuildStore(), "initialize")
+    await capture.confirmPreviewImport()
+    expect(memory.store.driveDiscs).toHaveLength(1)
+    expect(capture.status).toBe("done")
+    expect(capture.statusMessage).toContain("刷新失败")
+    expect(initialize).not.toHaveBeenCalled()
+    const record = clone(memory.store)
+    inventory.error = ""
+    vi.mocked(inventory.load).mockResolvedValueOnce("loaded")
+    await capture.retryImportRefresh()
+    expect(capture.refreshOwner).toBe("")
+    expect(memory.store).toEqual(record)
+    expect(initialize).toHaveBeenCalledOnce()
+  })
+
   it("reuses inventoryStore's shared ScannerBridge and completes once-mode capture -> preview -> commit", async () => {
     const inventoryStore = useInventoryStore()
     const captureStore = usePacketCaptureStore()

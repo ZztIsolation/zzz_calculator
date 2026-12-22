@@ -5,6 +5,8 @@ import {
 } from "@/utils/driveDiscProvenance"
 import { driveDiscAdditionalRolls } from "@/utils/driveDiscSubstats"
 import { defineStore, getActivePinia } from "pinia"
+import { accountSelectionNeedsRepair, isAccountSwitchInFlight, readExplicitCurrentAccountId } from "@runtime/selection-storage.js"
+import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import { labelOf } from "@/utils/format"
@@ -386,6 +388,7 @@ export const useInventoryStore = defineStore("inventory", {
     importApplying: false,
     scanResolving: false,
     importSummary: null as any,
+    importRefreshOwner: "",
     scanStatus: "idle" as ScanStatus,
     scanMessage: "",
     scanProgress: null as any,
@@ -402,6 +405,7 @@ export const useInventoryStore = defineStore("inventory", {
     scanRunAsAdmin: false,
     scanPreferencesLoaded: false,
     scanPreferencesWarning: "",
+    scanAccountWarning: "",
     scanConfigAvailable: false,
     scanStartPending: false,
     scanFinalizing: false,
@@ -722,6 +726,28 @@ export const useInventoryStore = defineStore("inventory", {
         runAsAdmin: this.scanRunAsAdmin,
       }
     },
+    scanTargetMatches(ownerId: string, persistedOwnerId: string) {
+      const account = useAccountStore()
+      const selection = readExplicitCurrentAccountId()
+      return Boolean(ownerId) && ownerId === persistedOwnerId
+        && (!this.store || ownerId === this.store.currentOwnerId)
+        && (account.currentOwnerId ?? "default") === ownerId
+        && account.loadState !== "error" && !account.operation
+        && !accountSelectionNeedsRepair() && !isAccountSwitchInFlight()
+        && (!selection || selection === ownerId)
+    },
+    rejectChangedScanTarget() {
+      this.cancelScanStartConfirmation()
+      this.clearAdminRequest()
+      if (this.scanStatus === "preparing") {
+        this.scanStatus = "ready"
+        this.scanProgressText = ""
+        this.scanProgressPercent = null
+        this.scanMessage = ""
+      }
+      this.scanConfigAvailable = true
+      this.scanAccountWarning = "账号已变化，请重新加载后再扫描。"
+    },
     async captureScanRequest(): Promise<ScanRequestSnapshot> {
       const store = await loadUserDriveDiscStoreFresh()
       return Object.freeze({
@@ -790,16 +816,19 @@ export const useInventoryStore = defineStore("inventory", {
       this.error = ""
       try {
         const store = await loadCurrentUserDriveDiscStoreFresh()
-        if (!reads.current(request)) return
+        if (!reads.current(request)) return "superseded" as const
         const nextOwnerId = String(store?.currentOwnerId ?? "").trim()
         if (previousOwnerId && nextOwnerId && previousOwnerId !== nextOwnerId) {
           this.resetFilters()
         }
         this.store = store
+        this.importRefreshOwner = ""
         reads.accept(request, this.store)
+        return "loaded" as const
       } catch (error) {
-        if (!reads.current(request)) return
+        if (!reads.current(request)) return "superseded" as const
         this.error = error instanceof Error ? error.message : String(error)
+        return "failed" as const
       } finally {
         if (reads.current(request)) this.loading = false
       }
@@ -1069,7 +1098,13 @@ export const useInventoryStore = defineStore("inventory", {
     async commitFrozenImport(plan: FrozenInventoryPlan) {
       await commitDriveDiscImportPlan(plan)
       this.importSummary = clone(plan.summary)
-      await this.load()
+      const owner = String(plan.ownerId ?? "")
+      try {
+        const result = await this.load()
+        this.importRefreshOwner = result !== "loaded" || this.error ? owner : ""
+      } catch {
+        this.importRefreshOwner = owner
+      }
       const ownerId = String(plan?.ownerId ?? this.store?.currentOwnerId ?? "").trim()
       const pinia = getActivePinia() as any
       const mountedBuildStore = pinia?._s?.get?.("build") ?? null
@@ -1885,6 +1920,7 @@ export const useInventoryStore = defineStore("inventory", {
       await this.connectScanner()
     },
     closeScannerPanel() {
+      this.scanAccountWarning = ""
       this.stopScannerPolling()
       const preserveReview = this.scanStatus === "review"
       const preserveHelperUpgrade = this.scanHelperUpdating || isHelperUpdateActiveForBridge(scanner)
@@ -1957,6 +1993,21 @@ export const useInventoryStore = defineStore("inventory", {
       const actionNonce = ++this.scanActionNonce
       this.scanStartPending = true
       this.cancelScanStartConfirmation()
+      const expectedOwner = useAccountStore().currentOwnerId ?? "default"
+      // Preparation can clear diagnostics while a retained import still has a retry.
+      const retained = this.scanFailure?.code === "import_failed" && this.scanSession
+        ? { session: this.scanSession, failure: this.scanFailure, message: this.scanMessage }
+        : null
+      const rejectChangedTarget = () => {
+        this.rejectChangedScanTarget()
+        if (retained && this.scanSession === retained.session) {
+          this.scanStatus = "error"
+          this.scanErrorContext = "scan"
+          this.scanFailure = retained.failure
+          this.scanMessage = retained.message
+        }
+      }
+      this.scanAccountWarning = ""
       if (kind !== "retry") this.clearAdminRequest()
       if (kind === "repair") this.scanRequiresElevation = false
       if (kind === "restart_elevated") this.scanRequiresElevation = true
@@ -1968,6 +2019,13 @@ export const useInventoryStore = defineStore("inventory", {
           if (actionNonce !== this.scanActionNonce || scanner !== activeScanner || !activeScanner.connected || this.scanStatus !== "ready") return
         }
         connectionEpoch = activeScanner.connectionEpoch
+        const obsolete = () => actionNonce !== this.scanActionNonce || scanner !== activeScanner
+          || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch
+        if (kind !== "repair") {
+          const request = await this.captureScanRequest()
+          if (obsolete()) return
+          if (!this.scanTargetMatches(expectedOwner, request.ownerId)) return rejectChangedTarget()
+        }
         this.scanStatus = "preparing"
         this.scanFailure = null
         this.scanErrorContext = ""
@@ -1980,6 +2038,11 @@ export const useInventoryStore = defineStore("inventory", {
         else await activeScanner.ensureScanner()
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
           || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
+        if (kind !== "repair") {
+          const request = await this.captureScanRequest()
+          if (obsolete()) return
+          if (!this.scanTargetMatches(expectedOwner, request.ownerId)) return rejectChangedTarget()
+        }
         if (kind === "restart_elevated") {
           this.scanAdminRequestCompleted = true
           this.scanAdminRequestEpoch = connectionEpoch
@@ -2031,6 +2094,10 @@ export const useInventoryStore = defineStore("inventory", {
         await this.prepareScannerAction("restart_elevated")
         return
       }
+      // Bind the account before connecting. A second tab can change the persisted
+      // selection while this modal deliberately keeps the visible account.
+      this.scanAccountWarning = ""
+      const expectedOwner = confirmedRequest?.ownerId ?? useAccountStore().currentOwnerId ?? "default"
       const actionNonce = ++this.scanActionNonce
       this.scanStartPending = true
       const activeScanner = this.ensureScannerBridge()
@@ -2039,16 +2106,21 @@ export const useInventoryStore = defineStore("inventory", {
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner || !activeScanner.connected || this.scanHelperOutdated) return
         const connectionEpoch = activeScanner.connectionEpoch
         const request = await this.captureScanRequest()
+        if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
+          || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
+        if (!this.scanTargetMatches(expectedOwner, request.ownerId)) return this.rejectChangedScanTarget()
         if (!this.hasPreparedAdminRequest()) await activeScanner.ensureScanner()
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
           || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
         const currentRequest = await this.captureScanRequest()
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
           || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
+        if (!this.scanTargetMatches(expectedOwner, currentRequest.ownerId)) return this.rejectChangedScanTarget()
         if (JSON.stringify(currentRequest) !== JSON.stringify(request)
           || (confirmedRequest && JSON.stringify(confirmedRequest) !== JSON.stringify(request))) {
           this.cancelScanStartConfirmation()
-          this.scanStatus = "ready"
+          this.scanStatus = "warning"
+          this.scanConfigAvailable = true
           this.scanMessage = "扫描设置或目标账号已变化，请检查设置后重新开始。"
           return
         }

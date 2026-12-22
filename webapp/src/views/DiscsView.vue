@@ -211,6 +211,10 @@ watch(showScan, visible => {
 
 <template>
   <section class="section-band ui-layout-scope" data-layout-surface="drive-discs-page">
+    <div v-if="inventoryStore.importRefreshOwner && inventoryStore.importRefreshOwner === inventoryStore.store?.currentOwnerId" role="status">
+      导入已提交，但页面刷新失败。
+      <NButton size="small" :loading="inventoryStore.loading" @click="inventoryStore.load()">重新加载</NButton>
+    </div>
     <div class="panel">
       <div class="panel-header inventory-toolbar-header">
         <div class="discs-header-left">

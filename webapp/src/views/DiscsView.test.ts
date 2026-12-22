@@ -1782,6 +1782,34 @@ describe("DiscsView", () => {
     }
   })
 
+  it("reloads only the inventory after a committed JSON import with a failed read", async () => {
+    const wrapper = await mountView()
+    const store = useInventoryStore()
+    await button(wrapper, "导入文件").trigger("click")
+    const modal = wrapper.get('[data-layout-surface="drive-disc-json-import"]')
+    await modal.get('[data-testid="disc-import-toggle-paste"]').trigger("click")
+    await modal.get('[aria-label="驱动盘 JSON 内容"]').setValue(JSON.stringify([{
+      序号: 1, 名称: "啄木鸟电音", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
+      主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }],
+    }]))
+    await button(wrapper, "预览").trigger("click")
+    await flushPromises()
+    const commit = vi.spyOn(store, "commitFrozenImport")
+    vi.spyOn(store, "load").mockImplementationOnce(async () => { store.error = "read failed"; return "failed" as const })
+    messageFixture.success.mockClear()
+    await button(wrapper, "确认导入").trigger("click")
+    await flushPromises()
+    expect(commit).toHaveBeenCalledOnce()
+    expect(messageFixture.success).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain("刷新失败")
+    await button(wrapper, "重新加载").trigger("click")
+    await flushPromises()
+    expect(commit).toHaveBeenCalledOnce()
+    expect(store.driveDiscs).toHaveLength(1)
+    expect(wrapper.text()).not.toContain("刷新失败")
+    wrapper.unmount()
+  })
+
   it("never previews stale text when deletion changes during a file read", async () => {
     const wrapper = await mountView()
     const store = useInventoryStore()

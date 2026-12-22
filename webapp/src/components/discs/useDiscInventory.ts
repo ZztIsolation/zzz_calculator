@@ -749,7 +749,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     importError.value = ""
     try {
       const summary = await inventoryStore.confirmImportPreview(confirmedPlan)
-      message.success(`导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，移除 ${summary?.removed ?? 0}`)
+      if (!inventoryStore.importRefreshOwner) message.success(`导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，移除 ${summary?.removed ?? 0}`)
       showImport.value = false
       importText.value = ""
       removeMissing.value = false

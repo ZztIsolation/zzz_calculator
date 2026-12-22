@@ -1,4 +1,5 @@
 import { defineStore, getActivePinia } from "pinia"
+import { refreshCommittedImport } from "@/utils/importRefresh"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
@@ -593,6 +594,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     modalInitialTab: "capture" as "capture" | "ocr",
     modalInitialScope: undefined as PacketCaptureScope | undefined,
     lastImportCompletedSeq: 0,
+    refreshOwner: "",
+    refreshingImport: false,
 
     liveSyncCount: 0,
     lastSyncedAt: "",
@@ -2249,13 +2252,15 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         if (!isNoopOrIdempotent) {
           broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
         }
-        await this.refreshStoresAfterCommit(committedOwnerId)
-        this.statusMessage = committed?.idempotent
+        const refreshed = await this.refreshStoresAfterCommit(committedOwnerId)
+        this.statusMessage = refreshed === "failed" ? "抓包已导入，但页面刷新失败。"
+          : refreshed === "switched" ? "账号已切换。"
+          : committed?.idempotent
           ? "该结果已导入过，未重复写入。"
           : committed?.isNoop
             ? "当前账号数据已是最新，无需更改。"
             : `导入完成：新增 ${discSummary.added ?? 0}、更新 ${discSummary.updated ?? 0}、移除 ${discSummary.removed ?? 0}`
-        this.lastImportCompletedSeq += 1
+        if (refreshed === "loaded") this.lastImportCompletedSeq += 1
         this.setStatus("done")
         return committed
       } catch (error) {
@@ -2364,24 +2369,33 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.liveLastError = error instanceof Error ? error.message : String(error)
       }
     },
-    async refreshStoresAfterCommit(explicitOwnerId?: string) {
+    async refreshStoresAfterCommit(owner: string): Promise<"loaded" | "switched" | "failed"> {
+      this.refreshingImport = true
+      const accounts = useAccountStore()
+      const catalog = useCatalogStore()
       try {
-        const inventoryStore = useInventoryStore()
-        const accountStore = useAccountStore()
-        const catalogStore = useCatalogStore()
-        await Promise.all([inventoryStore.load(), accountStore.load()])
-        const targetOwnerId = String(explicitOwnerId || this.targetOwnerId || accountStore.currentOwnerId || "").trim() || undefined
-        if (catalogStore.catalog && catalogStore.meta) {
-          const { useBuildStore } = await import("@/stores/build")
-          const buildStore = useBuildStore()
-          buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
-            preserveSavedSelection: true,
-            ownerId: targetOwnerId,
-          })
-        }
-        accountStore.notifyExternalReload?.()
+        const { useBuildStore } = await import("@/stores/build")
+        const build = useBuildStore()
+        const result = await refreshCommittedImport(owner, useInventoryStore(), accounts, catalog, () => {
+          build.initialize(catalog.catalog, catalog.meta, { preserveSavedSelection: true, ownerId: owner })
+          accounts.notifyExternalReload?.()
+        })
+        this.refreshOwner = result === "failed" ? owner : ""
+        return result
       } catch {
-        // Data is already persisted atomically; UI refresh error must not report import failure.
+        this.refreshOwner = owner === accounts.currentOwnerId ? owner : ""
+        return this.refreshOwner ? "failed" : "switched"
+      } finally {
+        this.refreshingImport = false
+      }
+    },
+    async retryImportRefresh() {
+      if (this.refreshingImport || !this.refreshOwner) return
+      const result = await this.refreshStoresAfterCommit(this.refreshOwner)
+      if (result === "loaded") {
+        this.statusMessage = "页面已重新加载。"
+        this.liveLastError = ""
+        this.lastImportCompletedSeq += 1
       }
     },
     resetForTest() {

@@ -365,6 +365,7 @@ describe("inventory store", () => {
     let finish!: () => void
     scannerMockState.elevatedResults.push(new Promise<void>(resolve => { finish = resolve }))
     const retry = store.startScan()
+    await vi.waitFor(() => expect(helper.elevatedCalls).toBe(2))
     expect(store.scanShowConfig).toBe(true)
     expect(store.scanFailure).toBeNull()
     expect(store.scanPreparing).toBe(true)
@@ -612,6 +613,70 @@ describe("inventory store", () => {
     expect(helper.startScanPayloads).toHaveLength(1)
   })
 
+  it.each([false, true])("rejects a target changed before the first read, delete=%s", async remove => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.openScannerPanel()
+    store.scanRemoveMissing = remove
+    const key = "zzz-calculator.userStore.v1"
+    const persisted = JSON.parse(localStorage.getItem(key)!)
+    persisted.owners.push({ id: "other", label: "另一个账号" })
+    persisted.currentOwnerId = "other"
+    localStorage.setItem(key, JSON.stringify(persisted))
+    await store.startScan()
+    expect(store.scanDeleteConfirmation).toBeNull()
+    expect(scannerMockState.instances[0].startScanPayloads).toHaveLength(0)
+    expect(store.scanAccountWarning).toContain("账号已变化")
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(persisted)
+  })
+
+  it.each(["admin", "retry", "waiting"])("guards account changes during %s preparation", async phase => {
+    const store = useInventoryStore()
+    await store.openScannerPanel()
+    store.updateScanPreferences({ runAsAdmin: true })
+    const helper = scannerMockState.instances[0]
+    const switchOwner = () => {
+      const key = "zzz-calculator.userStore.v1"
+      const saved = JSON.parse(localStorage.getItem(key)!)
+      saved.owners.push({ id: "other", label: "另一个账号" })
+      localStorage.setItem(key, JSON.stringify({ ...saved, currentOwnerId: "other" }))
+    }
+    if (phase === "waiting") {
+      const restart = helper.restartScannerElevated.bind(helper)
+      helper.restartScannerElevated = async () => { await restart(); switchOwner() }
+    } else switchOwner()
+    if (phase === "retry") await store.retryScannerStartup()
+    else await store.startScan()
+    expect(helper.elevatedCalls).toBe(phase === "waiting" ? 1 : 0)
+    expect(helper.startScanPayloads).toHaveLength(0)
+    expect(store.scanAccountWarning).toContain("账号已变化")
+    expect(store.scanErrorVariant).not.toBe("prepare-failed")
+    expect(store.scanAdminRequestCompleted).toBe(false)
+  })
+
+  it.each([false, true])("retains the import retry after a stale start attempt (admin=%s)", async admin => {
+    const store = useInventoryStore()
+    await store.openScannerPanel()
+    const key = "zzz-calculator.userStore.v1"
+    const saved = JSON.parse(localStorage.getItem(key)!)
+    saved.owners.push({ id: "other", label: "另一个账号" })
+    const switchOwner = () => localStorage.setItem(key, JSON.stringify({ ...saved, currentOwnerId: "other" }))
+    if (admin) {
+      store.updateScanPreferences({ runAsAdmin: true })
+      scannerMockState.instances[0].restartScannerElevated = async () => switchOwner()
+    } else switchOwner()
+    store.scanSession = { ownerId: "default", payload: [{ id: 11 }] }
+    store.applyScannerFailure({
+      code: "import_failed", phase: "import", details: { importMessage: "读取失败", retained: 1 },
+    }, { phase: "import", context: "scan" })
+    await store.startScan()
+    expect(store.scanAccountWarning).toContain("账号已变化")
+    expect(store.scanFailure?.code).toBe("import_failed")
+    expect(store.scanErrorVariant).toBe("diagnostic-failure")
+    expect(store.scanSession.payload).toEqual([{ id: 11 }])
+    expect(scannerMockState.instances[0].startScanPayloads).toHaveLength(0)
+  })
+
   it("invalidates deletion confirmation when the persisted target account changes", async () => {
     const store = useInventoryStore()
     await store.openScannerPanel()
@@ -624,7 +689,7 @@ describe("inventory store", () => {
     await store.confirmScanStart()
     expect(scannerMockState.instances[0].startScanPayloads).toHaveLength(0)
     expect(store.scanDeleteConfirmation).toBeNull()
-    expect(store.scanMessage).toContain("已变化")
+    expect(store.scanAccountWarning).toContain("已变化")
   })
 
   it("imports into the frozen scan account and does not pick up later delete or stop options", async () => {

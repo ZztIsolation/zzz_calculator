@@ -385,3 +385,32 @@ test("workbench times out behind another page lock without a late write, then sa
     source: { type: "optimizer", rank: 1 },
   })
 })
+
+test("a surviving second place is never labelled inventory best until a new run", async ({ page }) => {
+  await seedBrowserState(page)
+  const store = await readInventoryStore(page)
+  const better = structuredClone(store.driveDiscs[0])
+  better.id = "better"
+  better.subStats[1].value = 14.4
+  store.driveDiscs.push(better)
+  await writeInventoryStore(page, store)
+  await page.reload()
+  const start = page.getByTestId("start-optimization-btn")
+  const optimal = page.locator(".optimizer-result-optimal-pill")
+  const run = async () => {
+    await start.click()
+    const confirm = page.getByTestId("empty-team-continue")
+    if (await confirm.isVisible()) await confirm.click()
+    await expect(optimal).toContainText("背包最优")
+  }
+  await run()
+  const before = await readInventoryStore(page)
+  before.driveDiscs.find((d: any) => d.id === better.id).subStats[1].value = 19.2
+  await writeInventoryStore(page, before)
+  await page.reload()
+  await expect(page.getByTestId("optimizer-status-slot")).toContainText("需重跑")
+  await expect(page.getByRole("radio", { name: "优化结果", exact: true })).toBeEnabled()
+  await expect(optimal).toHaveCount(0)
+  await expect(page.getByTestId("optimizer-result-rank-input").locator("input")).toHaveValue("2")
+  await run()
+})

@@ -92,18 +92,40 @@ function writeSavedResults(entries: Record<string, any>) {
   }
 }
 
+function normalizedDiscId(id: unknown): string {
+  if (typeof id === "string") return id.trim() ? id : ""
+  return Number.isSafeInteger(id) ? String(id) : ""
+}
+
 function filterValidSchemes(schemes: any[], liveContent: ReadonlyMap<string, string>) {
+  // A repeated rank has no unique selection target. Discard both occurrences,
+  // keeping original ranks for all unrelated rows.
+  const ranks = new Map<number, number>()
+  for (const row of schemes) {
+    if (Number.isSafeInteger(row?.rank)) ranks.set(row.rank, (ranks.get(row.rank) ?? 0) + 1)
+  }
   return schemes.filter(scheme => {
-    if (!Number.isSafeInteger(scheme?.rank) || scheme.rank <= 0) return false
-    const discs = scheme.driveDiscs
-    if (!Array.isArray(discs) || discs.length === 0) return false
+    if (!scheme || !Number.isSafeInteger(scheme.rank) || scheme.rank <= 0 || ranks.get(scheme.rank) !== 1
+      || !Number.isFinite(scheme.score)
+      || !Array.isArray(scheme.driveDiscs) || scheme.driveDiscs.length !== 6) return false
+    const mapping = scheme.driveDiscIdsBySlot
+    if (mapping !== undefined && (!mapping || typeof mapping !== "object"
+      || Array.isArray(mapping) || Object.keys(mapping).length !== 6)) return false
+    const slots = new Set<number>()
+    const ids = new Set<string>()
     try {
-      return discs.every((disc: any) => {
-        if (disc?.id == null || disc.id === "" || !liveContent.has(String(disc.id))) return false
-        return liveContent.get(String(disc.id)) === discContent(disc)
-      })
+      for (const disc of scheme.driveDiscs) {
+        if (!disc || !Number.isInteger(disc.partition) || disc.partition < 1 || disc.partition > 6
+          || slots.has(disc.partition)) return false
+        const id = normalizedDiscId(disc.id)
+        if (!id || ids.has(id) || (mapping && normalizedDiscId(mapping[disc.partition]) !== id)
+          || liveContent.get(id) !== discContent(disc)) return false
+        slots.add(disc.partition)
+        ids.add(id)
+      }
+      return true
     } catch {
-      // Malformed saved stats or invalid conversions only invalidate this rank.
+      // Malformed stored stats must not invalidate other completed schemes.
       return false
     }
   })
@@ -827,7 +849,19 @@ export const useOptimizerStore = defineStore("optimizer", {
       if (this.isBusy || !ownerId || !agentId) return false
       let liveContent: Map<string, string> | undefined
       const validSchemes = (schemes: any[]) => {
-        liveContent ??= new Map(inventoryDiscs.map((disc: any) => [String(disc?.id ?? ""), discContent(disc)]))
+        if (!liveContent) {
+          liveContent = new Map()
+          for (const disc of inventoryDiscs) {
+            const id = normalizedDiscId(disc?.id)
+            if (!id) continue
+            try {
+              liveContent.set(id, discContent(disc))
+            } catch {
+              // Ignore only the unusable disc, like a missing inventory entry.
+              liveContent.delete(id)
+            }
+          }
+        }
         return filterValidSchemes(schemes, liveContent)
       }
       if (this.resultSchemes.length) {

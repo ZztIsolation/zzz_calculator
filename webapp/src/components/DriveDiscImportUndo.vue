@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue"
 import { NAlert, NButton, useMessage } from "naive-ui"
 import ConfirmDialog from "./ConfirmDialog.vue"
+import { refreshCommittedImport } from "@/utils/importRefresh"
 import { useInventoryStore } from "@/stores/inventory"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: "undone"): void
+  (e: "refreshPending", pending: boolean): void
 }>()
 
 const inventory = useInventoryStore()
@@ -27,6 +29,8 @@ const catalogStore = useCatalogStore()
 const buildStore = useBuildStore()
 const message = useMessage()
 const busy = ref(false)
+const refreshOwner = ref("")
+watch(refreshOwner, value => emit("refreshPending", !!value), { flush: "sync" })
 const error = ref("")
 const plan = ref<any>(null)
 const previewedOwnerId = ref("")
@@ -66,6 +70,7 @@ const undoWarning = computed(() => plan.value?.enkaUndoInvalidation
   : "")
 
 watch(() => accounts.currentOwnerId, () => {
+  refreshOwner.value = ""
   if (!busy.value) {
     plan.value = null
     previewedOwnerId.value = ""
@@ -134,19 +139,23 @@ async function confirm() {
   plan.value = null
   previewedOwnerId.value = ""
   previewedJournalId.value = ""
-  message.success("已撤销上一次成功导入")
-  // 撤销已经落盘；刷新失败只影响本次会话展示，不能反过来误报撤销失败。
+  refreshOwner.value = undoneOwnerId
+  await reloadUndo(undoneOwnerId)
+}
+
+async function reloadUndo(owner: string) {
+  busy.value = true
   try {
-    await Promise.all([inventory.load(), accounts.load()])
-    if (catalogStore.catalog && catalogStore.meta) {
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
-        preserveSavedSelection: true,
-        ownerId: accounts.currentOwnerId ?? undefined,
-      })
+    const result = await refreshCommittedImport(owner, inventory, accounts, catalogStore, () => {
+      buildStore.initialize(catalogStore.catalog, catalogStore.meta, { preserveSavedSelection: true, ownerId: owner })
+    })
+    refreshOwner.value = result === "failed" ? owner : ""
+    if (result === "loaded") {
+      message.success("已撤销上一次成功导入")
+      emit("undone")
+    } else if (result === "failed") {
+      message.warning("已撤销导入，但页面刷新失败。")
     }
-    emit("undone")
-  } catch {
-    // 页面数据由后续显式刷新恢复。
   } finally {
     busy.value = false
   }
@@ -154,7 +163,8 @@ async function confirm() {
 </script>
 
 <template>
-  <NButton :disabled="!available || busy" :loading="busy" @click="preview">{{ resolvedLabel }}</NButton>
+  <NButton v-if="refreshOwner" :loading="busy" @click="reloadUndo(refreshOwner)">重新加载</NButton>
+  <NButton v-else :disabled="!available || busy" :loading="busy" @click="preview">{{ resolvedLabel }}</NButton>
   <NAlert v-if="error && !plan" type="error">{{ error }}</NAlert>
   <ConfirmDialog :show="Boolean(plan)" title="撤销上一次成功导入" :busy="busy" :error="error" :warning="undoWarning" danger
     :message="`将恢复本次导入前的 ${plan?.affected?.driveDiscIds?.length ?? 0} 张相关驱动盘、${plan?.affected?.loadoutIds?.length ?? 0} 个相关套装及配置。只可撤销最近一次导入（含抓包、扫描、JSON 或快照）；相关数据变化时会停止。`"

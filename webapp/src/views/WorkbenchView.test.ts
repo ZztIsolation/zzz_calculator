@@ -537,7 +537,7 @@ describe("WorkbenchView optimizer result details", () => {
     expect(source).toContain("<DriveDiscSlotCard")
     expect(source).toContain('stat-layout="vertical"')
     expect(source).toContain(':show-reservation="reservationUiEnabled"')
-    expect(source).toContain(':reservation-action="reservationUiEnabled"')
+    expect(source).toContain(':reservation-action="reservationUiEnabled && !provisionalScheme"')
     expect(source).toContain(':differs-from-manual="row.differsFromManual"')
     expect(source).toContain(':manual-difference-label="row.manualDifferenceLabel"')
     expect(source).toContain('const compareManual = buildStore.discMode !== "manual" && resolvedManualIdBySlot.size > 0')
@@ -776,8 +776,8 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     })
     vi.spyOn(inventoryStore, "load").mockResolvedValue(undefined as any)
     accountStore.$patch({
-      currentOwnerId: "default",
-      owners: [{ id: "default", label: "默认账号" }] as any,
+      loadState: "ready",
+      summary: { currentOwnerId: "default", owners: [{ id: "default", label: "默认账号" }] },
     })
     vi.spyOn(buildStore, "initialize").mockImplementation(() => {
       buildStore.applyAgentConfig(agent.id, meta, restore ? {
@@ -805,7 +805,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       const entry = {
         calculationSemanticsVersion: 4, completedSettings: { algorithm: "exact-super-bound" },
         catalogFingerprint: driveDiscImportFingerprint(catalogStore.meta),
-        resultSchemes: [{ rank: 1, driveDiscs: sampleDiscs("deleted") }, { rank: 2, driveDiscs: discs }],
+        resultSchemes: [{ rank: 1, score: 200, driveDiscs: sampleDiscs("deleted") }, { rank: 2, score: 100, driveDiscs: discs }],
       }
       localStorage.setItem("zzz-calculator.webapp.optimizer-results.v1", JSON.stringify({
         version: 2, entries: { ["default::" + agent.id]: entry },
@@ -853,6 +853,35 @@ describe("WorkbenchView runtime state & persistence guards", () => {
       wrapper.unmount()
       localStorage.removeItem("zzz-calculator.webapp.optimizer-results.v1")
     }
+  })
+
+  it("protects individual provisional discs but keeps manual and completed controls", async () => {
+    const { wrapper, inventoryStore, optimizerStore, buildStore } = await mountWorkbenchWithStores()
+    const { useAppConfigStore } = await import("@/stores/app-config")
+    useAppConfigStore().$patch({ config: { driveDiscReservationsUiEnabled: true, driveDiscExclusionsUiEnabled: true } })
+    const discs = sampleDiscs("partial")
+    inventoryStore.store.driveDiscs = discs
+    const reserve = vi.spyOn(inventoryStore, "reserveDiscs")
+    const exclude = vi.spyOn(inventoryStore, "excludeDiscs")
+    optimizerStore.$patch({ resultSchemes: [{ rank: 1, score: 101, driveDiscs: discs }], resultsAreProvisional: true })
+    buildStore.selectedOptimizedRank = 1
+    buildStore.discMode = "optimized"
+    await nextTick()
+    const card = wrapper.getComponent({ name: "DriveDiscSlotCard" })
+    expect(card.props()).toMatchObject({ reservationAction: false, exclusionAction: false })
+    card.vm.$emit("toggle-reservation", discs[0])
+    card.vm.$emit("toggle-exclusion", discs[0])
+    await flushPromises()
+    expect(reserve).not.toHaveBeenCalled()
+    expect(exclude).not.toHaveBeenCalled()
+    buildStore.discMode = "manual"
+    await nextTick()
+    expect(card.props()).toMatchObject({ reservationAction: true, exclusionAction: true })
+    buildStore.discMode = "optimized"
+    optimizerStore.resultsAreProvisional = false
+    await nextTick()
+    expect(card.props()).toMatchObject({ reservationAction: true, exclusionAction: true })
+    wrapper.unmount()
   })
 
   it("returns to manual when no optimized ranks survive", async () => {

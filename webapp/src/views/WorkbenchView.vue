@@ -306,8 +306,10 @@ async function loadWorkbench(initial = false) {
   buffContextError.value = ''
   try {
     await catalogStore.load()
-    await inventoryStore.load()
+    const loaded = await inventoryStore.load()
     if (disposed || sequence !== loadSequence || ownerId !== accountStore.currentOwnerId) return
+    if (loaded === "failed" || loaded === "superseded" || inventoryStore.error
+      || inventoryStore.store?.currentOwnerId !== ownerId) throw new Error("库存加载失败，请重试。")
     if (!catalogStore.catalog || !catalogStore.meta) throw new Error('目录加载失败，请重试。')
     buildStore.initialize(catalogStore.catalog, catalogStore.meta, { ownerId: ownerId ?? undefined })
     if (!isCustomPanelMode.value) {
@@ -1191,17 +1193,17 @@ const optimizerInventoryStale = computed(() => optimizerStore.inventoryRestricti
   buildStore.agentId,
 ))
 
-const optimizerCalculationStale = computed(() => {
+const optimizerCalculationStale = computed<boolean | null>(() => {
   if (!catalogStore.catalog || !catalogStore.meta || !buildStore.agentId || !buildStore.wEngineId) {
-    return false
+    return null
   }
   try {
     return optimizerStore.calculationInputChanged(optimizerInput())
   } catch {
-    return false
+    return null
   }
 })
-const optimizerResultsAreStale = computed(() => optimizerStore.resultsAreStale || optimizerCalculationStale.value)
+const optimizerResultsAreStale = computed(() => optimizerStore.resultsAreStale || optimizerCalculationStale.value === true)
 const currentDriveDiscScore = computed<number | null>(() => {
   const damage = activeCalcResult.value?.damage ?? {}
   const value = isLuminescenceScore.value
@@ -1218,10 +1220,19 @@ const unifiedDisplayScore = computed<number | null>(() => {
   return currentDriveDiscScore.value
 })
 const optimizerReferenceScore = computed<number | null>(() => {
-  const numeric = Number(topOptimizedResultSchemes.value[0]?.score)
+  if (inventoryStore.error || inventoryStore.loading || catalogStore.error || !catalogFingerprint.value
+    || inventoryStore.store?.currentOwnerId !== accountStore.currentOwnerId
+    || optimizerStore.completedOwnerId !== accountStore.currentOwnerId
+    || optimizerStore.completedAgentId !== buildStore.agentId
+    || optimizerStore.catalogFingerprint !== catalogFingerprint.value
+    || optimizerCalculationStale.value === null) return null
+  if (optimizerStore.resultsAreProvisional || optimizerResultsAreStale.value || optimizerInventoryStale.value
+    || !optimizerStore.completedSettingsFingerprint || !optimizerStore.completedInventoryFingerprint
+    || !optimizerStore.completedCalculationInputFingerprint) return null
+  const numeric = Number(topOptimizedResultSchemes.value.find(scheme => scheme.rank === 1)?.score)
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
 })
-const showDriveDiscComparisonPercentage = computed(() => optimizerReferenceScore.value !== null && !optimizerResultsAreStale.value)
+const showDriveDiscComparisonPercentage = computed(() => optimizerReferenceScore.value !== null)
 const selectedAgentImportantSubStats = computed(() => {
   const agentId = String(buildStore.agentId ?? "")
   const metaAgent = (catalogStore.meta?.agents ?? []).find((agent: any) => String(agent?.id ?? "") === agentId)
@@ -1549,7 +1560,9 @@ async function runOptimization() {
     && requestedOwnerId === accountStore.currentOwnerId && requestedAgentId === buildStore.agentId
   optimizerStore.setCatalogFingerprint(catalogFingerprint.value)
   try {
-    await inventoryStore.load()
+    const loaded = await inventoryStore.load()
+    if (loaded === "failed" || loaded === "superseded" || inventoryStore.error
+      || inventoryStore.store?.currentOwnerId !== requestedOwnerId) throw new Error("库存加载失败，请重试。")
   } catch (error) {
     if (isCurrent()) optimizerStore.failBeforeRun(error instanceof Error ? error.message : String(error), optimizerStore.settings)
     return
@@ -1767,7 +1780,10 @@ async function applySchemeDiscExclusion(action: any, allowReservationRelease = f
   }
 }
 
+const provisionalScheme = computed(() => buildStore.discMode === "optimized" && optimizerStore.resultsAreProvisional)
+
 async function toggleSchemeDiscReservation(disc: any) {
+  if (provisionalScheme.value) return
   const inventoryDisc = inventoryStore.driveDiscs.find((item: any) => item.id === disc?.id)
   if (!inventoryDisc?.id || !buildStore.agentId) return
   const currentAgentId = String(inventoryDisc.reservedForAgentId ?? "").trim()
@@ -1779,6 +1795,7 @@ async function toggleSchemeDiscReservation(disc: any) {
 }
 
 async function toggleSchemeDiscExclusion(disc: any) {
+  if (provisionalScheme.value) return
   const inventoryDisc = inventoryStore.driveDiscs.find((item: any) => item.id === disc?.id)
   if (!inventoryDisc?.id || !buildStore.agentId) return
   const state = driveDiscUsageStateForAgent(inventoryDisc, buildStore.agentId).state
@@ -2666,7 +2683,9 @@ function formatPercentValue(value: any) {
               :show-metrics="false"
               :model-value="buildStore.selectedOptimizedRank"
               :results="topOptimizedResultSchemes"
-              :stale="optimizerResultsAreStale"
+              :stale="optimizerResultsAreStale || optimizerInventoryStale"
+              :show-percentage="showDriveDiscComparisonPercentage"
+              :reference-score="optimizerReferenceScore ?? undefined"
               :score-label="isLuminescenceScore ? '队伍异常评分' : '评分'"
               :score-suffix="currentScoreSuffix"
               :score-digits="isLuminescenceScore ? 3 : 0"
@@ -2723,10 +2742,10 @@ function formatPercentValue(value: any) {
               :target-agent-id="buildStore.agentId"
               :interactive="buildStore.discMode === 'manual'"
               :show-reservation="reservationUiEnabled"
-              :reservation-action="reservationUiEnabled"
+              :reservation-action="reservationUiEnabled && !provisionalScheme"
               :reservation-busy="schemeReservationBusy"
               :show-exclusion="exclusionUiEnabled"
-              :exclusion-action="exclusionUiEnabled"
+              :exclusion-action="exclusionUiEnabled && !provisionalScheme"
               :exclusion-busy="schemeReservationBusy"
               :differs-from-manual="row.differsFromManual"
               :manual-difference-label="row.manualDifferenceLabel"

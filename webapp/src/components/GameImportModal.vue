@@ -400,7 +400,8 @@ async function handleStopAndSwitchToOcr() {
 async function handleConfirmPreview() {
   const result = await captureStore.confirmPreviewImport()
   if (result) {
-    message.success(captureStore.statusMessage || "抓包导入完成")
+    if (captureStore.refreshOwner) message.warning(captureStore.statusMessage)
+    else if (captureStore.targetOwnerId === accountStore.currentOwnerId) message.success(captureStore.statusMessage || "抓包导入完成")
     emit("imported", result)
   }
 }
@@ -803,7 +804,11 @@ async function handleRecaptureFromPreview() {
                 最近：新增 {{ captureStore.lastImportSummary.added }} / 更新 {{ captureStore.lastImportSummary.updated }} / 移除 {{ captureStore.lastImportSummary.removed }}
               </NTag>
             </div>
-            <NAlert v-if="captureStore.liveLastError" type="error" title="最近一次同步未写入">
+            <NAlert v-if="captureStore.refreshOwner && captureStore.refreshOwner === accountStore.currentOwnerId"
+            type="warning" title="抓包已导入，但页面刷新失败。">
+            <NButton size="small" :loading="captureStore.refreshingImport" @click="captureStore.retryImportRefresh()">重新加载</NButton>
+          </NAlert>
+          <NAlert v-else-if="captureStore.liveLastError" type="error" title="最近一次同步未写入">
               {{ captureStore.liveLastError }}
             </NAlert>
           </div>
@@ -1045,6 +1050,10 @@ async function handleRecaptureFromPreview() {
         <!-- 完成态 -->
         <div v-else-if="captureStore.status === 'done'" class="capture-card" data-testid="capture-done-panel">
           <h3 class="capture-card-title">导入完成</h3>
+          <NAlert v-if="captureStore.refreshOwner === accountStore.currentOwnerId && captureStore.refreshOwner"
+            type="warning" title="抓包已导入，但页面刷新失败。">
+            <NButton size="small" :loading="captureStore.refreshingImport" @click="captureStore.retryImportRefresh()">重新加载</NButton>
+          </NAlert>
           <p class="capture-card-copy" data-testid="capture-done-description">{{ doneDescription }}</p>
           <div v-if="captureStore.lastImportSummary" class="capture-metric-chips">
             <NTag type="success" round>新增 {{ captureStore.lastImportSummary.added }} 张</NTag>

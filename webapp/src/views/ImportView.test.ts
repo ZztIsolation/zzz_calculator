@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   message: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   catalogLoad: vi.fn(async () => {}),
   buildInitialize: vi.fn(),
+  inventoryError: "",
   inventoryLoad: vi.fn(async () => {}),
   accountEnsureLoaded: vi.fn(async () => {}),
   accountStore: null as any,
@@ -50,7 +51,7 @@ vi.mock("@/stores/catalog", () => ({
   }),
 }))
 vi.mock("@/stores/build", () => ({ useBuildStore: () => ({ initialize: mocks.buildInitialize }) }))
-vi.mock("@/stores/inventory", () => ({ useInventoryStore: () => ({ load: mocks.inventoryLoad, loadouts: [], error: "" }) }))
+vi.mock("@/stores/inventory", () => ({ useInventoryStore: () => ({ load: mocks.inventoryLoad, loadouts: [], get error() { return mocks.inventoryError } }) }))
 vi.mock("@/stores/app-config", () => ({
   useAppConfigStore: () => ({
     get packetCaptureUiEnabled() { return mocks.packetCaptureUiEnabled },
@@ -256,6 +257,7 @@ function historyRecord(agent: any, overrides: any = {}) {
 }
 
 beforeEach(() => {
+  mocks.inventoryError = ""
   mocks.binding = null
   mocks.history = { version: 1, backfillVersion: 1, byAgent: {} }
   for (const value of Object.values(mocks)) {
@@ -348,6 +350,69 @@ beforeEach(() => {
 })
 
 describe("ImportView", () => {
+  it.each([true, false])("keeps initialization usable after a newer same-account refresh (showcase=%s)", async enabled => {
+    mocks.enkaImportEnabled = enabled
+    const old = deferred<any>()
+    if (enabled) mocks.hasCommittedEnkaUndo.mockImplementationOnce(() => old.promise).mockResolvedValue(true)
+    else mocks.readMergedAccountSyncSummary.mockImplementationOnce(() => old.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    const panel = wrapper.findComponent({ name: "AccountSnapshotImportPanel" })
+    panel.vm.$emit("imported", { ownerId: "default" })
+    await flushPromises()
+    old.resolve(enabled ? false : { ownerId: "default", agents: [{ agentId: "obsolete", agentName: "obsolete" }], playableCount: 1, teammateOnlyCount: 0 })
+    await flushPromises()
+    if (enabled) expect(wrapper.get('[data-testid="enka-undo-btn"]').attributes("disabled")).toBeUndefined()
+    else expect(wrapper.find('[data-testid="synced-agents-toggle"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="snapshot-pick-file-btn"]').attributes("disabled")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("drops an obsolete undo read after switching A to B to A", async () => {
+    const first = deferred<boolean>()
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(false).mockImplementationOnce(() => first.promise)
+    const wrapper = mountView()
+    await flushPromises()
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenCalledWith("default")
+    mocks.accountStore.owners.push({ id: "alt", label: "other" })
+    for (const id of ["alt", "default"]) {
+      mocks.accountStore.currentOwnerId = id
+      await flushPromises()
+    }
+    expect(mocks.hasCommittedEnkaUndo).toHaveBeenCalledTimes(3)
+    first.resolve(true)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="enka-undo-btn"]').exists()).toBe(false)
+  })
+
+  it.each(["import", "undo"])("retries only the read after a committed %s with a resolved error", async action => {
+    mocks.hasCommittedEnkaUndo.mockResolvedValue(true)
+    const wrapper = mountView()
+    await flushPromises()
+    mocks.inventoryLoad.mockImplementationOnce(async () => { mocks.inventoryError = "read failed" })
+    const operation = action === "import" ? mocks.applyEnkaImportPlan : mocks.undoLastEnkaImport
+    if (action === "import") {
+      await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309616")
+      await button(wrapper, "读取展柜").trigger("click")
+      await flushPromises()
+      await wrapper.get('[data-testid="showcase-direct-import-btn"]').trigger("click")
+    } else {
+      await wrapper.get('[data-testid="enka-undo-btn"]').trigger("click")
+      await flushPromises()
+      await buttonWithin(wrapper.get("[data-modal]"), "确认撤销").trigger("click")
+    }
+    await flushPromises()
+    expect(operation).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain("页面刷新失败")
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+    mocks.inventoryError = ""
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.buildInitialize).toHaveBeenCalledOnce()
+    expect(operation).toHaveBeenCalledOnce()
+    expect(wrapper.text()).not.toContain("页面刷新失败")
+  })
+
   it("keeps the next account's undo and notices when an old undo finishes", async () => {
     const pending = deferred<void>()
     mocks.hasCommittedEnkaUndo.mockResolvedValue(true)

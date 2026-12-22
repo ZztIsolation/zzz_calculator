@@ -152,6 +152,12 @@
 - main 的 Pull Request、push 和手动 CI 负责验证。PR CI 由四组 Node 回归、生产控制面 lane、四路 Playwright shard 和打包 lane 并行执行，必需检查仍为 `verify`；合并后的 main CI 只有在 tree SHA、CI workflow/lockfile 指纹、矩阵版本、同仓库 PR 及全部必需 lane 结果与成功 PR 证明一致时才复用测试，仍重新生成绑定当前 main 完整 SHA 的不可变产物，未匹配时回到完整验证。生产只由显式 `Promote deploy` 晋级，失败恢复使用 `Resume deploy`，推送 main 不部署生产；Pages 仅 `workflow_dispatch` 手动备用，默认不含维护页面。门禁与参数见[生产发布手册](production-deployment-runbook.md#工作流门禁表)。
 - 生产计算/分析/优化 API 返回 403，退役账号与库存 API 返回 410；开发保留的预约、排除和配装适配器不代表生产恢复服务端库存。状态见[建模说明](modeling.md#接口状态)。
 
+### 跨标签与异常回读
+
+- 扫描面板在另一标签页切号后不得向新账号发起扫描，普通启动、管理员准备、删盘确认和保留结果重试分开验证。
+- 导入与撤销需同时覆盖读取抛错及读取函数正常返回但记录错误。只读重试后核对实际库存、凭据和提交次数。展柜还需覆盖同账号请求乱序、切走后再切回。
+- 优化缓存须验证坏方案独立淘汰、原名次保留、临时单盘操作不可写、旧结果没有最优提示、重算后恢复。组合用例位于 scanner-browser-feedback、enka-import、drive-disc-loadout-save-lock 浏览器测试。
+
 ## 验收要求
 
 按影响范围运行聚焦检查：计算或共享逻辑变更完成根回归，UI 变更验证构建及实际浏览器流程，发布遵守[当前手册](production-deployment-runbook.md)。

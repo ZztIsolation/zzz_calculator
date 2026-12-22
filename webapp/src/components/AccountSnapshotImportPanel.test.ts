@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import AccountSnapshotImportPanel from "@/components/AccountSnapshotImportPanel.vue"
+import { useInventoryStore } from "@/stores/inventory"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 
@@ -147,6 +148,37 @@ describe("AccountSnapshotImportPanel", () => {
       ownerId: "default",
       requireCurrentOwner: true,
     }))
+    wrapper.unmount()
+  })
+
+  it("warns after a committed snapshot if the fresh inventory read failed", async () => {
+    transactionMock.planAccountSnapshotImport.mockResolvedValueOnce({
+      ownerId: "default", hasChanges: true,
+      preview: { includeDriveDiscs: true, driveDiscs: { summary: { added: 1 } }, agents: [], hasChanges: true },
+    })
+    transactionMock.applyAccountSnapshotImportPlan.mockResolvedValueOnce({ isNoop: false })
+    const { wrapper, accountStore } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [{ id: "d1" }], agents: [] }),
+    })
+    await flushPromises()
+    const inventory = useInventoryStore()
+    vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary)
+    vi.spyOn(inventory, "load").mockImplementationOnce(async () => { inventory.error = "read failed" })
+    await wrapper.get('[data-testid="snapshot-confirm-import-btn"]').trigger("click")
+    await flushPromises()
+    expect(transactionMock.applyAccountSnapshotImportPlan).toHaveBeenCalledOnce()
+    expect(messageMock.success).not.toHaveBeenCalled()
+    expect(messageMock.warning).toHaveBeenCalledWith(expect.stringContaining("刷新失败"))
+    expect(wrapper.emitted("imported")).toBeUndefined()
+    expect(wrapper.emitted("busyChange")?.at(-1)).toEqual([false])
+    inventory.error = ""
+    vi.mocked(inventory.load).mockResolvedValueOnce("loaded")
+    const retry = wrapper.findAll("button").find(b => b.text() === "重新加载")
+    expect(retry).toBeTruthy()
+    await retry!.trigger("click")
+    await flushPromises()
+    expect(transactionMock.applyAccountSnapshotImportPlan).toHaveBeenCalledOnce()
+    expect(wrapper.emitted("imported")).toHaveLength(1)
     wrapper.unmount()
   })
 

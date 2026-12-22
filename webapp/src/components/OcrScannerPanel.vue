@@ -33,7 +33,7 @@ const message = useMessage()
 const expandedPreviewSections = ref<Record<string, boolean>>({})
 
 const currentAccountLabel = computed(() => {
-  const id = String(accountStore?.currentOwnerId ?? "default")
+  const id = String(inventoryStore.scanDeleteConfirmation?.ownerId ?? accountStore?.currentOwnerId ?? "default")
   return accountStore?.ownerLabelById?.(id) ?? id
 })
 
@@ -306,6 +306,7 @@ const scannerErrorSecondaryLabel = computed(() => {
         </div>
       </details>
 
+      <NAlert v-if="inventoryStore.scanAccountWarning" type="warning" :show-icon="false" role="status">{{ inventoryStore.scanAccountWarning }}</NAlert>
       <NAlert v-if="inventoryStore.scanPreferencesWarning" type="warning" :show-icon="false" role="status">{{ inventoryStore.scanPreferencesWarning }}</NAlert>
       <p v-if="inventoryStore.scanMessage && !inventoryStore.scanErrorVariant && inventoryStore.scanStatus !== 'ready'" class="muted" role="status" aria-live="polite">{{ inventoryStore.scanMessage }}</p>
 
@@ -421,7 +422,7 @@ const scannerErrorSecondaryLabel = computed(() => {
       :show="Boolean(inventoryStore.scanDeleteConfirmation)"
       danger
       title="删除未扫到的旧盘"
-      message="完整扫描后，将删除本次未找到、且仅由屏幕扫描录入的 S 级驱动盘，引用它们的套装预设将空出对应槽位（导入后可撤销最近一次导入）。"
+      :message="`完整扫描后，将从「${currentAccountLabel}」删除本次未找到、且仅由屏幕扫描录入的 S 级驱动盘。引用它们的套装预设将空出对应槽位，导入后可撤销最近一次导入。`"
       confirm-text="继续扫描"
       @update:show="visible => { if (!visible) inventoryStore.cancelScanStartConfirmation() }"
       @confirm="inventoryStore.confirmScanStart"

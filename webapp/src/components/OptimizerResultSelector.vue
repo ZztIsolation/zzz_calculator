@@ -90,9 +90,9 @@ const percentageText = computed(() => {
     return "-"
   }
   const rounded = Math.round(scorePercentage.value * 10) / 10
-  return rounded === 100 ? "100%" : `${rounded.toFixed(1)}%`
+  return rounded === 100 ? (scorePercentage.value < 100 ? "99.9%" : "100%") : `${rounded.toFixed(1)}%`
 })
-const isOptimalReferenceMatch = computed(() => scorePercentage.value !== null && Math.round(scorePercentage.value * 10) / 10 >= 100)
+const isOptimalReferenceMatch = computed(() => scorePercentage.value !== null && selectedScore.value >= referenceScore.value)
 const optimalRatioBadgeText = computed(() => {
   if (scorePercentage.value === null) return ""
   return isOptimalReferenceMatch.value ? "背包最优 100%" : `达最优 ${percentageText.value}`

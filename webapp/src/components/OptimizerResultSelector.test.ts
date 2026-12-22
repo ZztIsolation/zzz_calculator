@@ -266,6 +266,18 @@ describe("OptimizerResultSelector", () => {
     expect(wrapper.get(".optimizer-result-optimal-pill-text").text()).toBe("达最优 96.4%")
   })
 
+  it.each([9995, 9996])("does not round %s up to a best badge", score => {
+    const wrapper = mount(OptimizerResultSelector, {
+      props: {
+        modelValue: 0, results: [], currentScore: score, referenceScore: 10000,
+        showRank: false, showControls: false, showScore: false, showPercentage: true,
+        compact: true, effectiveSubstatCounts: { total: 30, withoutPenFlat: 30, includesPenFlat: false },
+      },
+    })
+    expect(wrapper.text()).toContain("达最优 99.9%")
+    expect(wrapper.text()).not.toContain("背包最优")
+  })
+
   it("shows best badge at 100% and hides optimal pill when no fresh reference exists in 4A mode", () => {
     const optimal = mount(OptimizerResultSelector, {
       props: {
