@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { request as httpRequest } from "node:http"
-import { createServer as createNetServer } from "node:net"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
+import { availablePort, isolatedTestEnv, withIsolatedWebapp } from "./isolated-webapp.js"
+import { once } from "node:events"
 import { calculateInCombatPanel, loadCalculatorContext } from "../backend/calculator.js"
 import {
     FROZEN_DAN_LUMINESCENCE_DAMAGE_SHARE_PCT,
@@ -14,30 +14,12 @@ import {
     fixedDanLuminescenceInput,
 } from "./luminescence-cross-path-fixture.js"
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const directCatalog = await loadCalculatorContext(rootDir)
+let rootDir
 let port = 0
 let baseUrl = `http://127.0.0.1:${port}`
 let serverOutput = ""
 let server = null
 let telemetryDirectory = null
-
-function availablePort() {
-    return new Promise((resolve, reject) => {
-        const probe = createNetServer()
-        probe.unref()
-        probe.once("error", reject)
-        probe.listen(0, "127.0.0.1", () => {
-            const address = probe.address()
-            const selectedPort = typeof address === "object" && address ? address.port : 0
-            probe.close(error => {
-                if (error) reject(error)
-                else if (selectedPort < 12_000) resolve(availablePort())
-                else resolve(selectedPort)
-            })
-        })
-    })
-}
 
 async function startServer(extraEnv = {}, environment = "production") {
     port = await availablePort()
@@ -46,8 +28,10 @@ async function startServer(extraEnv = {}, environment = "production") {
     server = spawn(process.execPath, ["backend/server.js"], {
         cwd: rootDir,
         env: {
-            ...process.env,
+            ...isolatedTestEnv(rootDir),
             NODE_ENV: environment,
+            HOST: "127.0.0.1",
+            ZZZ_CALCULATOR_DATA_DIR: path.join(rootDir, "data"),
             ENKA_IMPORT_ENABLED: "",
             DRIVE_DISC_RESERVATIONS_UI_ENABLED: "",
             DRIVE_DISC_EXCLUSIONS_UI_ENABLED: "",
@@ -76,7 +60,7 @@ function runNodeTool(entry, args = [], cwd = rootDir) {
         const child = spawn(process.execPath, [entry, ...args], {
             cwd,
             env: {
-                ...process.env,
+                ...isolatedTestEnv(rootDir),
                 VITE_INCLUDE_MAINTENANCE: "true",
             },
             stdio: ["ignore", "pipe", "pipe"],
@@ -178,7 +162,22 @@ function getRaw(pathname) {
     })
 }
 
-try {
+await withIsolatedWebapp(async directory => {
+    rootDir = directory
+    try {
+        await runServerChecks()
+    } finally {
+        if (server && server.exitCode === null && server.signalCode === null) {
+            const exit = once(server, "exit")
+            server.kill()
+            await exit
+        }
+        if (telemetryDirectory) await rm(telemetryDirectory, { recursive: true, force: true })
+    }
+})
+
+async function runServerChecks() {
+    const directCatalog = await loadCalculatorContext(rootDir)
     await buildVueApp()
     await startServer()
     await waitForServer()
@@ -208,6 +207,7 @@ try {
 
     const maintenanceCatalog = await getText("/api/maintenance/catalog")
     assert.equal(maintenanceCatalog.status, 403)
+    assert.equal((await fetch(`${baseUrl}/api/maintenance/refresh-catalog`, { method: "POST" })).status, 403)
     assert.equal(JSON.parse(maintenanceCatalog.body).ok, false)
 
     const catalog = await getText("/api/catalog")
@@ -439,7 +439,4 @@ try {
     assert.equal(localDisabledConfig.enkaImportEnabled, false)
     assert.equal(localDisabledConfig.driveDiscReservationsUiEnabled, false)
     assert.equal(localDisabledConfig.driveDiscExclusionsUiEnabled, false)
-} finally {
-    server?.kill()
-    if (telemetryDirectory) await rm(telemetryDirectory, { recursive: true, force: true })
 }

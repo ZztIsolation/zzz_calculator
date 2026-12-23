@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { importSelection, previewSelection } from "@/runtime/importSelection"
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue"
 import { routeLocationKey } from "vue-router"
 import {
@@ -32,6 +33,7 @@ import { useAccountStore } from "@/stores/account"
 import { useAppConfigStore } from "@/stores/app-config"
 import { useBuildStore } from "@/stores/build"
 import { useCatalogStore } from "@/stores/catalog"
+import { requireImportReadback } from "@/utils/importRefresh"
 import { useInventoryStore } from "@/stores/inventory"
 import { usePacketCaptureStore } from "@/stores/packet-capture"
 import {
@@ -117,9 +119,12 @@ let resultContextGeneration = 0
 let planRequestGeneration = 0
 let accountContextGeneration = 0
 
-const busy = computed(() => loading.value || planning.value || applying.value || undoing.value)
+const refreshPending = ref(false)
+const resetBindingAfterRefresh = ref(false)
+const retryingRefresh = ref(false)
+const busy = computed(() => retryingRefresh.value || loading.value || planning.value || applying.value || undoing.value)
 const accountLabel = computed(() => ownerId.value ? accountStore.ownerLabelById(ownerId.value) : null)
-const accountUnavailable = computed(() => accountInitializing.value
+const accountUnavailable = computed(() => refreshPending.value || accountInitializing.value
   || !accountContextReady.value
   || accountStore.loadState !== "ready"
   || !ownerId.value
@@ -199,7 +204,8 @@ const genericUndoJournal = computed(() => {
   const journal = (inventoryStore as any).store?.driveDiscImportState?.byOwner?.[activeOwner]?.undoJournal
   return journal?.status === "committed" ? journal : null
 })
-const hasGenericUndo = computed(() => Boolean(genericUndoJournal.value))
+const undoRefreshPending = ref(false)
+const hasGenericUndo = computed(() => undoRefreshPending.value || Boolean(genericUndoJournal.value))
 const hasAnyUndoSlot = computed(() => canUndo.value || hasGenericUndo.value)
 const genericUndoSourceText = computed(() => {
   const kind = String(genericUndoJournal.value?.kind ?? "").trim()
@@ -299,7 +305,9 @@ function invalidateLoadedResult(notice: string) {
   staleResultNotice.value = notice
 }
 
-async function refreshMergedSyncSummary(expectedOwnerId = ownerId.value || accountStore.currentOwnerId) {
+let bindingRead = 0
+
+async function refreshMergedSyncSummary(expectedOwnerId: string, active: () => boolean) {
   if (!expectedOwnerId) return
   try {
     const summary = await readMergedAccountSyncSummary({
@@ -307,29 +315,58 @@ async function refreshMergedSyncSummary(expectedOwnerId = ownerId.value || accou
       displayAgents: catalogStore.displayAgents ?? [],
       knownAgents: knownAgentsPool.value,
     })
-    if (accountStore.currentOwnerId !== expectedOwnerId) return
+    if (!active()) return
     mergedSyncSummary.value = summary
   } catch {
     // Non-fatal: history summary stays best-effort without blocking imports.
   }
 }
 
+let currentBindingRead: Promise<boolean> | undefined
+
 async function refreshBindingAndUndo(expectedOwnerId = ownerId.value || accountStore.currentOwnerId) {
+  if (!expectedOwnerId) return false
+  const generation = accountContextGeneration
+  let task = currentBindingRead = readBindingAndUndo(expectedOwnerId)
+  // A second read can supersede initialization without changing the account.
+  // In that case the original caller needs the outcome of the replacement.
+  while (true) {
+    let ready = false
+    try {
+      ready = await task
+    } catch (error) {
+      if (generation !== accountContextGeneration) return false
+      if (task === currentBindingRead) throw error
+    }
+    if (generation !== accountContextGeneration || expectedOwnerId !== accountStore.currentOwnerId) return false
+    if (task === currentBindingRead) return ready
+    task = currentBindingRead
+  }
+}
+
+async function readBindingAndUndo(expectedOwnerId: string) {
   if (!expectedOwnerId) throw new Error("账号信息尚未加载完成。")
+  const generation = accountContextGeneration
+  const read = ++bindingRead
+  const active = () => read === bindingRead && generation === accountContextGeneration
+    && accountStore.currentOwnerId === expectedOwnerId
+  if (!active()) return false
   if (!enkaImportEnabled.value) {
     ownerId.value = expectedOwnerId
     binding.value = null
     rebindEligibility.value = { allowed: false, code: "ENKA_DISABLED" }
     importedHistory.value = { version: 1, backfillVersion: null, byAgent: {} }
     canUndo.value = false
-    await refreshMergedSyncSummary(expectedOwnerId)
-    return
+    await refreshMergedSyncSummary(expectedOwnerId, active)
+    return active()
   }
   const current = await currentEnkaBinding()
+  if (!active()) return false
   if (current.ownerId !== expectedOwnerId || accountStore.currentOwnerId !== expectedOwnerId) {
     throw new Error("当前账号已切换，请重新加载导入数据。")
   }
   const nextCanUndo = await hasCommittedEnkaUndo(current.ownerId)
+  if (!active()) return false
   if (accountStore.currentOwnerId !== expectedOwnerId) {
     throw new Error("当前账号已切换，请重新加载导入数据。")
   }
@@ -338,7 +375,8 @@ async function refreshBindingAndUndo(expectedOwnerId = ownerId.value || accountS
   rebindEligibility.value = current.rebindEligibility ?? { allowed: false, code: "ENKA_REBIND_BASELINE_INCOMPLETE" }
   importedHistory.value = current.history ?? { version: 1, backfillVersion: null, byAgent: {} }
   canUndo.value = nextCanUndo
-  await refreshMergedSyncSummary(expectedOwnerId)
+  await refreshMergedSyncSummary(expectedOwnerId, active)
+  return active()
 }
 
 function handleAccountSnapshotImported() {
@@ -351,6 +389,9 @@ function handleGenericUndone() {
 
 async function initializeAccountContext(options: { preserveNotice?: boolean } = {}) {
   const generation = ++accountContextGeneration
+  refreshPending.value = false
+  resetBindingAfterRefresh.value = false
+  retryingRefresh.value = false
   showcaseRequestGeneration += 1
   accountInitializing.value = true
   accountContextReady.value = false
@@ -398,11 +439,11 @@ async function initializeAccountContext(options: { preserveNotice?: boolean } = 
         await backfillCurrentEnkaHistory(expectedOwnerId, catalogStore.displayAgents)
         if (generation !== accountContextGeneration || accountStore.currentOwnerId !== expectedOwnerId) return
       }
-      await refreshBindingAndUndo(expectedOwnerId)
+      if (!await refreshBindingAndUndo(expectedOwnerId)) return
       if (generation !== accountContextGeneration) return
       uid.value = binding.value?.uid ?? ""
     } else {
-      await refreshMergedSyncSummary(expectedOwnerId)
+      if (!await refreshBindingAndUndo(expectedOwnerId)) return
       if (generation !== accountContextGeneration) return
       uid.value = ""
     }
@@ -472,7 +513,7 @@ async function loadShowcase() {
   staleResultNotice.value = ""
   resetResult()
   try {
-    await refreshBindingAndUndo(requestOwnerId)
+    if (!await refreshBindingAndUndo(requestOwnerId)) return
     if (requestGeneration !== showcaseRequestGeneration
       || uid.value.trim() !== value
       || ownerId.value !== requestOwnerId
@@ -674,45 +715,11 @@ function driveOperationRows(drive: any): Array<{ label: string, disc?: any }> {
   ]
 }
 
-type FrozenImportContext = {
-  uid: string
-  ownerId: string
-  generation: number
-  agentIds: string[]
-  isRebind: boolean
-  previousUid: string
-}
-
-function frozenImportContext(agents: any[]): FrozenImportContext {
-  return {
-    uid: loadedUid.value,
-    ownerId: loadedOwnerId.value,
-    generation: resultContextGeneration,
-    agentIds: agents.map(agent => String(agent.agentId)),
-    isRebind: loadedIsRebind.value,
-    previousUid: loadedPreviousUid.value,
-  }
-}
-
-function selectionMatchesSnapshot(snapshot: FrozenImportContext): boolean {
-  if (resultContextGeneration !== snapshot.generation) return false
-  if (loadedUid.value !== snapshot.uid || uid.value.trim() !== snapshot.uid) return false
-  if (loadedOwnerId.value !== snapshot.ownerId || ownerId.value !== snapshot.ownerId || accountStore.currentOwnerId !== snapshot.ownerId) return false
-  if (loadedIsRebind.value !== snapshot.isRebind || rebindMode.value !== snapshot.isRebind) return false
-  if (snapshot.isRebind && (loadedPreviousUid.value !== snapshot.previousUid
-    || String(binding.value?.uid ?? "") !== snapshot.previousUid)) return false
-  const currentIds = selectedIds.value
-  return currentIds.length === snapshot.agentIds.length
-    && snapshot.agentIds.every(agentId => currentIds.includes(agentId))
-}
-
-function planMatchesSnapshot(plan: any, snapshot: FrozenImportContext): boolean {
-  return selectionMatchesSnapshot(snapshot)
-    && String(plan?.uid ?? "") === snapshot.uid
-    && String(plan?.ownerId ?? "") === snapshot.ownerId
-    && Boolean(plan?.kind === "enka-rebind") === snapshot.isRebind
-    && (!snapshot.isRebind || String(plan?.previousUid ?? "") === snapshot.previousUid)
-}
+const { frozenImportContext, selectionMatchesSnapshot, planMatchesSnapshot } = importSelection({
+  loadedUid, loadedOwnerId, loadedIsRebind, loadedPreviousUid,
+  uid, ownerId, rebindMode, binding, accountStore, selectedIds,
+  generation: () => resultContextGeneration,
+})
 
 async function openPreview() {
   if (accountUnavailable.value || !loadedContextCurrent.value || !selectedAgents.value.length) return
@@ -764,33 +771,75 @@ function closePreview() {
   }
 }
 
-async function refreshAfterImport() {
-  await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
+async function refreshAfterImport(expectedOwner: string, generation: number) {
+  const active = () => generation === accountContextGeneration && expectedOwner === accountStore.currentOwnerId
+  if (!active()) return false
+  const [inventory, , bindingReady] = await Promise.all([
+    inventoryStore.load(active), catalogStore.load(), refreshBindingAndUndo(expectedOwner),
+  ])
+  if (!active()) return false
+  requireImportReadback(expectedOwner, inventoryStore, inventory, catalogStore)
+  if (!bindingReady) throw new Error("展柜绑定刷新失败")
   buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
     preserveSavedSelection: true,
-    ownerId: ownerId.value || accountStore.currentOwnerId || undefined,
+    ownerId: expectedOwner,
   })
+  return true
+}
+
+async function retryImportRefresh() {
+  if (retryingRefresh.value || !refreshPending.value) return
+  const generation = accountContextGeneration
+  const owner = ownerId.value
+  retryingRefresh.value = true
+  try {
+    if (await refreshAfterImport(owner, generation)) {
+      if (resetBindingAfterRefresh.value) {
+        rebindMode.value = false
+        uid.value = binding.value?.uid ?? ""
+        loadedIsRebind.value = false
+        loadedPreviousUid.value = ""
+      }
+      resetBindingAfterRefresh.value = false
+      refreshPending.value = false
+      error.value = ""
+      statusNotice.value = "页面已重新加载。"
+      message.success(statusNotice.value)
+    }
+  } catch (caught) {
+    // Keep the committed notice and allow another read, never replay the write.
+    if (generation === accountContextGeneration) {
+      const reason = caught instanceof Error ? caught.message : String(caught)
+      error.value = `页面刷新仍失败：${reason}`
+      message.warning(error.value)
+    }
+  } finally {
+    if (generation === accountContextGeneration) retryingRefresh.value = false
+  }
 }
 
 async function commitImportPlan(plan: any) {
+  const generation = accountContextGeneration
   applying.value = true
   try {
     const isRebind = plan?.kind === "enka-rebind"
     const result = isRebind
       ? await applyPlannedEnkaRebind(plan)
       : await applyEnkaImportPlan(plan)
+    const committedOwnerId = String(plan?.ownerId ?? ownerId.value ?? accountStore.currentOwnerId ?? "").trim()
+    const unchanged = plan?.isNoop || result?.isNoop
+    if (!unchanged) broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
+    if (generation !== accountContextGeneration) return
     previewPlan.value = null
     previewInput.value = null
     blockingErrors.value = []
-    if (plan?.isNoop || result?.isNoop) {
+    if (unchanged) {
       statusNotice.value = "当前选择已经是最新数据。"
       message.info(statusNotice.value)
       return
     }
-    const committedOwnerId = String(plan?.ownerId ?? ownerId.value ?? accountStore.currentOwnerId ?? "").trim()
-    broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
     try {
-      await refreshAfterImport()
+      if (!await refreshAfterImport(committedOwnerId, generation)) return
       if (isRebind) {
         rebindMode.value = false
         uid.value = binding.value?.uid ?? plan.uid
@@ -798,7 +847,10 @@ async function commitImportPlan(plan: any) {
         loadedPreviousUid.value = ""
       }
     } catch (caught) {
+      if (generation !== accountContextGeneration) return
       const reason = caught instanceof Error ? caught.message : String(caught)
+      refreshPending.value = true
+      resetBindingAfterRefresh.value = isRebind
       error.value = `导入已提交，但页面刷新失败：${reason}`
       message.warning(error.value)
       return
@@ -822,6 +874,7 @@ async function confirmImportDirect() {
     await openPreview()
     return
   }
+  const request = ++planRequestGeneration
   const frozenUid = loadedUid.value
   const frozenAgents = JSON.parse(JSON.stringify(selectedAgents.value))
   const snapshot = frozenImportContext(frozenAgents)
@@ -831,6 +884,7 @@ async function confirmImportDirect() {
   blockingErrors.value = []
   try {
     const plan = await planEnkaImport(frozenUid, frozenAgents, {})
+    if (request !== planRequestGeneration) return
     if (!planMatchesSnapshot(plan, snapshot)) {
       error.value = "UID 或角色选择已变化，请重新读取展柜后再导入。"
       message.error(error.value)
@@ -850,25 +904,19 @@ async function confirmImportDirect() {
     }
     await commitImportPlan(plan)
   } catch (caught) {
+    if (request !== planRequestGeneration) return
     const reason = caught instanceof Error ? caught.message : String(caught)
     error.value = reason
     message.error(reason)
   } finally {
-    planning.value = false
+    if (request === planRequestGeneration) planning.value = false
   }
 }
 
 async function resolveDriveDiscConflict(resolution: any) {
   const input = previewInput.value
   if (!input || planning.value || applying.value || accountUnavailable.value) return
-  const snapshot: FrozenImportContext = {
-    uid: String(input.uid),
-    ownerId: String(input.ownerId),
-    generation: Number(input.generation),
-    agentIds: [...(input.agentIds ?? [])].map(String),
-    isRebind: Boolean(input.isRebind),
-    previousUid: String(input.previousUid ?? ""),
-  }
+  const snapshot = previewSelection(input)
   if (!selectionMatchesSnapshot(snapshot)) {
     error.value = "UID、账号或角色选择已变化，请重新生成预览。"
     previewPlan.value = null
@@ -915,14 +963,7 @@ async function confirmImport() {
   const plan = previewPlan.value
   if (!plan || applying.value || planning.value || accountUnavailable.value || hasBlockingErrors(plan) || hasUnresolvedConflicts(plan)) return
   const input = previewInput.value
-  const snapshot: FrozenImportContext | null = input ? {
-    uid: String(input.uid),
-    ownerId: String(input.ownerId),
-    generation: Number(input.generation),
-    agentIds: [...(input.agentIds ?? [])].map(String),
-    isRebind: Boolean(input.isRebind),
-    previousUid: String(input.previousUid ?? ""),
-  } : null
+  const snapshot = input ? previewSelection(input) : null
   if (!snapshot || !planMatchesSnapshot(plan, snapshot)) {
     resetResult()
     error.value = "UID、账号或角色选择已变化，请重新生成预览。"
@@ -930,9 +971,11 @@ async function confirmImport() {
     return
   }
   error.value = ""
+  const generation = accountContextGeneration
   try {
     await commitImportPlan(plan)
   } catch (caught) {
+    if (generation !== accountContextGeneration) return
     error.value = caught instanceof Error ? caught.message : String(caught)
     message.error(error.value)
   }
@@ -948,23 +991,25 @@ async function confirmUndoEnkaImport() {
   undoing.value = true
   error.value = ""
   statusNotice.value = ""
+  const generation = accountContextGeneration
   try {
     const undoneOwnerId = String(ownerId.value ?? accountStore.currentOwnerId ?? "").trim()
     await undoLastEnkaImport(ownerId.value)
     broadcastAppDataSync("import-committed", { ownerId: undoneOwnerId || undefined })
+    if (generation !== accountContextGeneration) return
     showEnkaUndoConfirm.value = false
     resetResult()
     canUndo.value = false
     try {
-      await Promise.all([inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo()])
-      buildStore.initialize(catalogStore.catalog, catalogStore.meta, {
-        preserveSavedSelection: true,
-        ownerId: ownerId.value || accountStore.currentOwnerId || undefined,
-      })
+      if (!await refreshAfterImport(undoneOwnerId, generation)) return
       rebindMode.value = false
       uid.value = binding.value?.uid ?? ""
     } catch (caught) {
+      if (generation !== accountContextGeneration) return
       const reason = caught instanceof Error ? caught.message : String(caught)
+      refreshPending.value = true
+      resetBindingAfterRefresh.value = true
+      canUndo.value = false
       error.value = `导入已撤销，但页面刷新失败：${reason}`
       message.warning(error.value)
       return
@@ -972,6 +1017,7 @@ async function confirmUndoEnkaImport() {
     statusNotice.value = "最近一次展柜数据导入已撤销。"
     message.success("最近一次展柜数据导入已撤销。")
   } catch (caught) {
+    if (generation !== accountContextGeneration) return
     showEnkaUndoConfirm.value = false
     error.value = caught instanceof Error ? caught.message : String(caught)
     message.error(error.value)
@@ -1013,7 +1059,7 @@ watch(() => accountStore.currentOwnerId, (nextOwnerId, previousOwnerId) => {
   if (!nextOwnerId || nextOwnerId === previousOwnerId || accountInitializing.value && !ownerId.value) return
   invalidateLoadedResult("当前账号已切换，请重新读取展柜。")
   void initializeAccountContext({ preserveNotice: true })
-})
+}, { flush: "sync" })
 
 watch(() => packetCaptureStore.lastImportCompletedSeq, (nextSeq, prevSeq) => {
   if (nextSeq && nextSeq !== prevSeq) {
@@ -1080,6 +1126,9 @@ onBeforeUnmount(() => {
       <span>，也可使用下方的单账号数据文件导入或导出。</span>
     </div>
     <NAlert v-if="staleResultNotice" type="warning" :title="staleResultNotice" />
+    <NAlert v-if="refreshPending" type="warning" :title="error">
+      <NButton data-testid="retry-import-refresh" secondary size="small" :loading="retryingRefresh" @click="retryImportRefresh">重新加载</NButton>
+    </NAlert>
     <NAlert v-if="statusNotice" type="info" :title="statusNotice" />
 
     <!-- ② 主卡一：展柜数据导入（UID） -->
@@ -1149,7 +1198,7 @@ onBeforeUnmount(() => {
         class="block"
         :title="`Enka 服务暂时不可用，请在 ${cooldownSeconds} 秒后重试。`"
       />
-      <NAlert v-if="error" type="error" :title="error" class="block" />
+      <NAlert v-if="error && !refreshPending" type="error" :title="error" class="block" />
       <NAlert
         v-for="(item, index) in blockingErrors"
         :key="`blocking-${index}-${blockingErrorText(item)}`"
@@ -1284,9 +1333,9 @@ onBeforeUnmount(() => {
       <div v-if="hasGenericUndo" class="undo-slot-row" data-testid="generic-undo-slot">
         <span class="undo-slot-copy">
           <RotateCcw :size="15" aria-hidden="true" />
-          <span>{{ genericUndoSourceText }}</span>
+          <span>{{ undoRefreshPending ? "上次导入已撤销" : genericUndoSourceText }}</span>
         </span>
-        <DriveDiscImportUndo describe-source @undone="handleGenericUndone" />
+        <DriveDiscImportUndo describe-source @refresh-pending="value => undoRefreshPending = value" @undone="handleGenericUndone" />
       </div>
     </div>
 
@@ -1408,7 +1457,7 @@ onBeforeUnmount(() => {
                 <li v-if="previewPlan.rebind.cleanedReferenceAgentIds?.length">清理 {{ previewPlan.rebind.cleanedReferenceAgentIds.length }} 个角色中的失效盘引用</li>
               </ul>
             </div>
-            <NAlert v-if="error" type="error" title="导入未完成">{{ error }}</NAlert>
+            <NAlert v-if="error && !refreshPending" type="error" title="导入未完成">{{ error }}</NAlert>
             <NAlert
               v-for="(item, index) in planBlockingErrors(previewPlan)"
               :key="`preview-blocking-${index}-${blockingErrorText(item)}`"

@@ -58,7 +58,7 @@
 
 | 改动 | 同步修改 |
 | --- | --- |
-| 新增场地 Buff | `tests/field-buffs.test.js`（ID 表、`fieldBuffs` 总数、数值与作用范围断言）；新增了技能目标时更新 `tests/skill-targets.test.js` 的 `expectedTargetCount`；`webapp/src/components/BuffPickerModal.test.ts` 中真实目录的默认期断言 |
+| 新增场地 Buff | `tests/field-buffs.test.js`（ID 表、`fieldBuffs` 总数、数值与作用范围断言）；调整技能目标时只更新 `tests/fixtures/skill-target-baseline.json` 中对应的场地记录；`webapp/src/components/BuffPickerModal.test.ts` 中真实目录的默认期断言 |
 | 新增或修改 Boss/敌情 | `tests/boss-catalog.test.js`（Boss 数、敌情数、该期 Boss 清单、目标数值）；头像文件 |
 | 任何新增的 `/assets/...` 引用 | `npm run test:repository-integrity` |
 | 收尾 | [变更日志](changelog.md)新增条目：问题、变化、边界（含未建模机制和待核实项）、验证；写明来源 URL 与版本 |

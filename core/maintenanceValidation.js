@@ -15,6 +15,9 @@ import {
     ELEMENT_CRIT_DMG_STATS,
     ELEMENT_DEF_IGNORE_STATS,
     ELEMENT_SHARP_DMG_STATS,
+    SHEER_DAMAGE_MODIFIER_KIND_VALUES,
+    SKILL_TARGET_STAT_KEYS,
+    isSkillTargetStat,
 } from "./effectRuleTargets.js"
 import { minimumCinemaLevelForReleaseProfile, validateAnomalyReleaseProfile, VELINA_RELEASE_SOURCES } from "./anomalyRelease.js"
 import { damageSkillRowsWithGeneratedTotals, skillMoveMinimumCinemaLevel } from "./skillMultiplierCandidates.js"
@@ -246,54 +249,11 @@ const CALCULATION_EVENT_KIND_VALUES = new Set([...DAMAGE_EVENT_KIND_VALUES, "ski
 const DISORDER_TYPE_VALUES = new Set(["normal", "polarized"])
 const ANOMALY_VARIANT_VALUES = new Set(["normal", "polarizedAssault"])
 const CALCULATION_MODE_VALUES = new Set(["single", "sheer", "sharp", "anomaly", "custom"])
-const SHEER_DAMAGE_MODIFIER_KIND_VALUES = ["sheerDmgBonus", "physicalSheerDmg", "fireSheerDmg", "iceSheerDmg", "electricSheerDmg", "etherSheerDmg", "windSheerDmg"]
 const DAMAGE_MODIFIER_KIND_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus", "sharpDmgBonus", "lacerationDmg", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
 const SKILL_TARGET_DAMAGE_MODIFIER_KIND_VALUES = new Set(["directDamageBonus", "skillMultiplierBonus", "skillMultiplierScaleBonus"])
 const DAMAGE_MODIFIER_VALUE_UNIT_VALUES = new Set(["decimal"])
 const RULE_TARGET_KIND_VALUES = new Set(["default", "skill", "anomaly"])
 const DEFAULT_EVENT_MODIFIER_STAT_VALUES = new Set(["imbuementDmgBonus", "finalDmgBonus", "enemyDamageTakenBonus", "anomalyDamageBonus", "turbulenceDamageBonus", "disorderDamageBonus", "alienationCoefficientBonus", "baseMultiplierBonus", "turbulenceBaseMultiplierBonus", "disorderBaseMultiplierBonus", "anomalyCritRate", "anomalyCritDmg", "anomalyCritRatePerInitialMasteryAbove100", "anomalyDurationBonusSeconds", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "sharpDmgBonus", ...ELEMENT_SHARP_DMG_STATS, ...SHEER_DAMAGE_MODIFIER_KIND_VALUES, ...ELEMENT_CRIT_DMG_STATS, ...ELEMENT_DEF_IGNORE_STATS])
-const SKILL_TARGET_STAT_VALUES = new Set([
-    "imbuementDmgBonus",
-    "finalDmgBonus",
-    "penRatio",
-    "allResIgnore",
-    "physicalResIgnore",
-    "fireResIgnore",
-    "iceResIgnore",
-    "electricResIgnore",
-    "etherResIgnore",
-    "windResIgnore",
-    "enemyDefReduction",
-    "enemyDefIgnore",
-    "enemyResReduction",
-    "enemyPhysicalResReduction",
-    "enemyFireResReduction",
-    "enemyIceResReduction",
-    "enemyElectricResReduction",
-    "enemyEtherResReduction",
-    "enemyWindResReduction",
-    "dmgBonus",
-    "physicalDmg",
-    "fireDmg",
-    "iceDmg",
-    "electricDmg",
-    "etherDmg",
-    "windDmg",
-    "sharpDmgBonus",
-    "lacerationDmg",
-    "critRate",
-    ...ELEMENT_SHARP_DMG_STATS,
-    "critDmg",
-    "disorderDamageBonus",
-    "stunDmgMultiplierBonus",
-    "stunDmgMultiplierBonusAlways",
-    "stunDmgMultiplierBonusCapAlways",
-    ...SHEER_DAMAGE_MODIFIER_KIND_VALUES,
-    ...ELEMENT_CRIT_DMG_STATS,
-    ...ELEMENT_DEF_IGNORE_STATS,
-    "skillMultiplierBonus",
-    "skillMultiplierScaleBonus",
-])
 const ANOMALY_TARGET_STAT_VALUES = new Set([
     "allResIgnore",
     "physicalResIgnore",
@@ -405,7 +365,7 @@ const IMPORTANT_PANEL_STAT_VALUES = new Set([
     "dmgBonus",
     "sheerForce",
 ])
-const RULE_STAT_VALUES = new Set([...STAT_VALUES, ...DEFAULT_EVENT_MODIFIER_STAT_VALUES, ...SKILL_TARGET_STAT_VALUES])
+const RULE_STAT_VALUES = new Set([...STAT_VALUES, ...DEFAULT_EVENT_MODIFIER_STAT_VALUES, ...SKILL_TARGET_STAT_KEYS])
 const TARGET_STAT_VALUES = new Set([
     "enemyDefReduction",
     "enemyDefIgnore",
@@ -653,7 +613,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
     if (rule.requirement?.eventDamageKind !== undefined) {
         requireEnum(errors, rule.requirement.eventDamageKind, DAMAGE_EVENT_KIND_VALUES, `${path}.requirement.eventDamageKind`)
         if (effectiveScope !== "inCombat"
-            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !SKILL_TARGET_STAT_VALUES.has(rule.stat))) {
+            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !isSkillTargetStat(rule.stat))) {
             add(errors, `${path}.requirement.eventDamageKind`, "伤害类型条件仅适用于局内事件增幅。")
         }
     }
@@ -661,7 +621,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
         if (typeof rule.requirement.eventStunned !== "boolean") {
             add(errors, `${path}.requirement.eventStunned`, "失衡状态要求必须是布尔值。")
         } else if (effectiveScope !== "inCombat"
-            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !SKILL_TARGET_STAT_VALUES.has(rule.stat))) {
+            || (targetKind === "default" && !DEFAULT_EVENT_MODIFIER_STAT_VALUES.has(rule.stat) && !isSkillTargetStat(rule.stat))) {
             add(errors, `${path}.requirement.eventStunned`, "失衡状态要求仅适用于局内事件增幅。")
         }
     }
@@ -857,7 +817,7 @@ function validateEffectRule(errors, rule = {}, path, sourceType = "manual", scop
             target.skillTargets.forEach((skillTarget, index) => validateSkillTarget(errors, skillTarget, `${path}.target.skillTargets[${index}]`, context))
             validateSkillTargetModes(errors, target.skillTargets, `${path}.target.skillTargets`)
         }
-        if (!SKILL_TARGET_STAT_VALUES.has(rule.stat)) {
+        if (!isSkillTargetStat(rule.stat)) {
             add(errors, `${path}.stat`, "技能增幅对象不支持该增幅类型。")
         }
         if (effectiveScope !== "inCombat") {

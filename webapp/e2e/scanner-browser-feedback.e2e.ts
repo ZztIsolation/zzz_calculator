@@ -667,6 +667,43 @@ test("partial OCR completion automatically imports without destructive synchroni
   await expect(page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })).toBeVisible()
 })
 
+test("a successful scan at the configured limit keeps unseen discs after reload", async ({ page }) => {
+  const first = {
+    序号: 1, 名称: "流光咏叹", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
+    主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }],
+  }
+  const second = { ...first, 序号: 2, 槽位: 2, 主属性: { 攻击力: 316 } }
+  const commands = await mockScannerSession(page, (command, send) => {
+    if (command.cmd !== "scan_req") return false
+    const items = command.data.maxItems === 1 ? [first] : [first, second]
+    send("scan_complete", {
+      items, queued: items.length, completed: items.length, itemCount: items.length, failed: 0, partial: false,
+    })
+    return true
+  })
+  const rows = page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })
+  const open = page.getByRole("button", { name: "扫描", exact: true })
+  const start = page.getByRole("button", { name: "开始扫描", exact: true })
+  await page.goto("/discs")
+  await open.click()
+  await start.click()
+  await expect(rows).toHaveCount(2)
+  await page.reload()
+  await open.click()
+  await page.getByTestId("ocr-advanced-settings").locator("summary").click()
+  const limit = page.getByLabel("扫描数量上限", { exact: true }).locator("input")
+  await limit.fill("1")
+  await limit.blur()
+  await page.getByLabel("删除本次未扫到的旧盘", { exact: true }).check()
+  await start.click()
+  await page.getByRole("button", { name: "继续扫描", exact: true }).click()
+  await expect.poll(() => scanCommands(commands)[1]?.data.maxItems).toBe(1)
+  await expect(page.getByText("已导入已识别盘（未删旧盘）", { exact: true })).toBeVisible()
+  await expect(page.getByText("错误代码：scan_partial_failure")).toHaveCount(0)
+  await page.reload()
+  await expect(rows).toHaveCount(2)
+})
+
 test("configured non-level-15 stop completes without a partial-failure card", async ({ page }) => {
   await mockLoopbackPermission(page, ["granted"])
   await page.route("http://127.0.0.1:22355/**", async route => {
@@ -728,4 +765,37 @@ test("configured non-level-15 stop completes without a partial-failure card", as
   await expect(page.getByText("已导入已识别盘（未删旧盘）", { exact: true })).toBeVisible()
   await expect(page.getByText("错误代码：scan_partial_failure")).toHaveCount(0)
   await expect(page.locator(".inventory-table tbody tr").filter({ hasText: "流光咏叹" })).toBeVisible()
+})
+
+test("OCR refuses a target switched in another tab before starting or confirming", async ({ page }) => {
+  const commands = await mockScannerSession(page)
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await page.goto("/discs")
+  const other = await page.context().newPage()
+  await other.goto("/accounts")
+  await button("扫描").click()
+  await expect(page.locator(".ocr-target-row")).toContainText("默认用户")
+  await other.getByTestId("topbar-account-trigger").click()
+  await other.getByTestId("topbar-account-create").click()
+  const dialog = other.getByRole("dialog").filter({ hasText: "新建账号" })
+  await dialog.getByPlaceholder("账号名称").fill("Case B")
+  await dialog.getByRole("button", { name: "保存并切换" }).click()
+  await expect(other.getByTestId("topbar-account-trigger")).toContainText("Case B")
+  await page.bringToFront()
+  await expect(page.locator(".ocr-target-row")).toContainText("默认用户")
+  await button("开始扫描").click()
+  await expect(page.getByText("账号已变化，请重新加载后再扫描。")).toBeVisible()
+  await page.reload()
+  await button("扫描").click()
+  await expect(page.locator(".ocr-target-row")).toContainText("Case B")
+  await page.getByTestId("ocr-advanced-settings").locator("summary").click()
+  await page.getByLabel("删除本次未扫到的旧盘", { exact: true }).check()
+  await button("开始扫描").click()
+  await expect(page.getByText(/将从「Case B」删除/)).toBeVisible()
+  await other.getByRole("button", { name: "切换", exact: true }).first().click()
+  await expect(other.getByTestId("topbar-account-trigger")).toContainText("默认用户")
+  await page.bringToFront()
+  await button("继续扫描").click()
+  await expect(page.getByText("账号已变化，请重新加载后再扫描。")).toBeVisible()
+  expect(commands.filter(c => c.cmd === "scan_req")).toHaveLength(0)
 })

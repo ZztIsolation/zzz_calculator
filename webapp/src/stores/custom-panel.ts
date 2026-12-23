@@ -1,3 +1,4 @@
+import { configFingerprint, stableAnomalySnapshot } from "@/utils/anomalySnapshot"
 import { defineStore } from "pinia"
 import { createAnomalySourceSnapshot, normalizeAnomalySourceSnapshot } from "@core/anomalyRelease.js"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
@@ -37,16 +38,6 @@ export function loadCustomPanelCore(): Promise<CustomPanelCoreModule> {
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value ?? null))
-}
-
-function configFingerprint(value: unknown): string {
-  const text = JSON.stringify(value ?? {})
-  let hash = 2166136261
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, "0")}`
 }
 
 function hasOwn(obj: unknown, key: string): boolean {
@@ -127,20 +118,8 @@ function evaluateCustomPanelRecord(
     buffTotals: result?.inCombat?.buffTotals,
     sourceConfigHash: calcKey,
   })
-  let snapshotChanged = false
-  if (previousSnapshot && nextSnapshot) {
-    const { capturedAt: prevCapturedAt, ...prevBody } = previousSnapshot
-    const { capturedAt: _nextCapturedAt, ...nextBody } = nextSnapshot
-    if (JSON.stringify(prevBody) === JSON.stringify(nextBody)) {
-      if (prevCapturedAt) nextSnapshot.capturedAt = prevCapturedAt
-    } else {
-      snapshotChanged = true
-    }
-  } else if (Boolean(previousSnapshot) !== Boolean(nextSnapshot)) {
-    snapshotChanged = true
-  }
-
-  return { calculator, calcKey, result, nextSnapshot, snapshotChanged }
+  const stable = stableAnomalySnapshot(previousSnapshot, nextSnapshot)
+  return { calculator, calcKey, result, nextSnapshot: stable.snapshot, snapshotChanged: stable.changed }
 }
 
 function editableRecordFingerprint(record: CustomAgentPanelRecord | null): string {

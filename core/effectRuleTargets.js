@@ -65,6 +65,60 @@ export const ELEMENT_RES_REDUCTION_STAT_BY_ELEMENT = Object.freeze(Object.fromEn
 export const ELEMENT_CRIT_DMG_STATS = Object.freeze(Object.values(ELEMENT_CRIT_DMG_STAT_BY_ELEMENT))
 export const ELEMENT_DEF_IGNORE_STATS = Object.freeze(Object.values(ELEMENT_DEF_IGNORE_STAT_BY_ELEMENT))
 export const ELEMENT_SHARP_DMG_STATS = Object.freeze(Object.values(ELEMENT_SHARP_DMG_STAT_BY_ELEMENT))
+export const SHEER_DAMAGE_MODIFIER_KIND_VALUES = Object.freeze(["sheerDmgBonus", ...Object.values(ELEMENT_SHEER_DMG_STAT_BY_ELEMENT)])
+
+// Keep the public maintenance order independent of runtime-only modifiers.
+const sharedSkillTargetPrefix = [
+    "imbuementDmgBonus",
+    "finalDmgBonus",
+    "penRatio",
+    "allResIgnore",
+    "physicalResIgnore",
+    "fireResIgnore",
+    "iceResIgnore",
+    "electricResIgnore",
+    "etherResIgnore",
+    "windResIgnore",
+    "enemyDefReduction",
+]
+const sharedSkillTargetSuffix = [
+    "enemyResReduction",
+    "enemyPhysicalResReduction",
+    "enemyFireResReduction",
+    "enemyIceResReduction",
+    "enemyElectricResReduction",
+    "enemyEtherResReduction",
+    "enemyWindResReduction",
+    "dmgBonus",
+    "physicalDmg",
+    "fireDmg",
+    "iceDmg",
+    "electricDmg",
+    "etherDmg",
+    "windDmg",
+    "sharpDmgBonus",
+    "lacerationDmg",
+    "critRate",
+    ...ELEMENT_SHARP_DMG_STATS,
+    "critDmg",
+    "disorderDamageBonus",
+    "stunDmgMultiplierBonus",
+    "stunDmgMultiplierBonusAlways",
+    "stunDmgMultiplierBonusCapAlways",
+    ...SHEER_DAMAGE_MODIFIER_KIND_VALUES,
+    ...ELEMENT_CRIT_DMG_STATS,
+    ...ELEMENT_DEF_IGNORE_STATS,
+    "skillMultiplierBonus",
+    "skillMultiplierScaleBonus",
+]
+export const SHARED_SKILL_TARGET_STAT_KEYS = Object.freeze([...sharedSkillTargetPrefix, ...sharedSkillTargetSuffix])
+export const SKILL_TARGET_STAT_KEYS = Object.freeze([...sharedSkillTargetPrefix, "enemyDefIgnore", ...sharedSkillTargetSuffix])
+
+const skillTargetStats = new Set(SKILL_TARGET_STAT_KEYS)
+
+export function isSkillTargetStat(stat) {
+    return skillTargetStats.has(stat)
+}
 
 const ELEMENT_BY_INHERENT_STAT = new Map()
 for (const element of DAMAGE_ELEMENTS) {

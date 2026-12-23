@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from "vue"
+import { hasOpenNaiveDropdown, listenForTeamMenuEvents } from "./workbench/overlayInteractions"
+import { nextTick, ref, watch } from "vue"
 import { NButton } from "naive-ui"
 
 const props = withDefaults(defineProps<{
@@ -76,44 +77,6 @@ function handlePointerDown(event: PointerEvent) {
   close(false)
 }
 
-function isVisibleNaiveOverlay(el: Element): boolean {
-  let current: Element | null = el
-  while (current && current !== document.body && current !== document.documentElement) {
-    if (current instanceof HTMLElement) {
-      if (current.hidden || current.style.display === "none" || current.style.visibility === "hidden") {
-        return false
-      }
-    }
-    const className = typeof current.className === "string" ? current.className : ""
-    if (/(?:^|\s)\S*-leave-(?:active|to)(?:\s|$)/.test(className)) {
-      return false
-    }
-    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
-      const style = window.getComputedStyle(current)
-      if (style.display === "none" || style.visibility === "hidden") {
-        return false
-      }
-    }
-    current = current.parentElement
-  }
-  return true
-}
-
-function hasOpenNaiveDropdown(): boolean {
-  if (typeof document === "undefined") return false
-  const activeEl = document.activeElement
-  if (activeEl instanceof Element && activeEl.closest(".n-base-selection--active")) {
-    return true
-  }
-  const overlays = document.body.querySelectorAll(".n-select-menu, .n-base-select-menu, .n-popover:not(.n-tooltip)")
-  for (const overlay of overlays) {
-    if (isVisibleNaiveOverlay(overlay)) {
-      return true
-    }
-  }
-  return false
-}
-
 function handleKeydown(event: KeyboardEvent) {
   if (!props.open || event.key !== "Escape") return
   if (hasOpenNaiveDropdown()) return
@@ -129,31 +92,13 @@ function handleViewportChange(event?: Event) {
   updatePosition()
 }
 
-function attach() {
-  window.addEventListener("pointerdown", handlePointerDown, true)
-  window.addEventListener("keydown", handleKeydown, true)
-  window.addEventListener("resize", handleViewportChange, { passive: true })
-  window.addEventListener("scroll", handleViewportChange, true)
-}
-
-function detach() {
-  window.removeEventListener("pointerdown", handlePointerDown, true)
-  window.removeEventListener("keydown", handleKeydown, true)
-  window.removeEventListener("resize", handleViewportChange)
-  window.removeEventListener("scroll", handleViewportChange, true)
-}
-
-watch(() => props.open, async isOpen => {
+watch(() => props.open, async (isOpen, _, onCleanup) => {
   if (isOpen) {
-    attach()
+    onCleanup(listenForTeamMenuEvents(handlePointerDown, handleKeydown, handleViewportChange))
     await nextTick()
     updatePosition()
-  } else {
-    detach()
   }
 }, { immediate: true })
-
-onBeforeUnmount(() => detach())
 </script>
 
 <template>

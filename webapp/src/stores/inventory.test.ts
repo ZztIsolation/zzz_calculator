@@ -1,3 +1,5 @@
+import * as persistence from "@runtime/local-store.js"
+import { scanImportOptions } from "./inventory"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -258,6 +260,78 @@ describe("inventory store", () => {
     },
   )
 
+  it.each(["late", "late-error", "refresh-error"])("keeps a committed loadout after an overlapping read: %s", async scenario => {
+    const failed = scenario === "late-error"
+    const store = useInventoryStore()
+    await store.ensureLoaded("default")
+    const before = await persistence.loadCurrentUserDriveDiscStoreFresh()
+    let finish!: () => void
+    const spy = vi.spyOn(persistence, "loadCurrentUserDriveDiscStoreFresh")
+      .mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finish = () => failed ? reject(new Error("late read")) : resolve(before)
+      }))
+    try {
+      if (scenario === "refresh-error") spy.mockRejectedValueOnce(new Error("refresh failed"))
+      const pending = store.load()
+      await store.saveLoadout({ id: "saved", name: "saved", agentId: "agent_a", driveDiscIdsBySlot: {} }, { ownerId: "default" })
+      finish()
+      await pending
+      expect(store.loading).toBe(false)
+      expect(store.error).toBe(scenario === "refresh-error" ? "refresh failed" : "")
+      expect(store.loadouts.some((item: any) => item.id === "saved")).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("preserves the new warehouse if a pinned loadout save completes after an account switch", async () => {
+    const dataKey = "zzz-calculator.userStore.v1"
+    const selectionKey = "zzz-calculator.currentAccount.v1"
+    const data = JSON.parse(localStorage.getItem(dataKey)!)
+    data.owners.push({ id: "alt", label: "other" })
+    localStorage.setItem(dataKey, JSON.stringify(data))
+    localStorage.setItem(selectionKey, "default")
+    const store = useInventoryStore()
+    await store.load()
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks")
+    let releaseLock!: () => void
+    let entered!: () => void
+    const waiting = new Promise<void>(resolve => { entered = resolve })
+    const hold = new Promise<void>(resolve => { releaseLock = resolve })
+    try {
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: async (name: string, _options: LockOptions, callback: LockGrantedCallback) => {
+            entered()
+            await hold
+            return callback({ name, mode: "exclusive" })
+          },
+        },
+      })
+      const request = store.saveLoadout({
+        id: "loadout-real", name: "test", agentId: "agent-default", driveDiscIdsBySlot: {},
+      }, { ownerId: "default" })
+      await waiting
+      const switched = JSON.parse(localStorage.getItem(dataKey)!)
+      switched.currentOwnerId = "alt"
+      localStorage.setItem(dataKey, JSON.stringify(switched))
+      localStorage.setItem(selectionKey, "alt")
+      await store.load()
+      expect(store.store.currentOwnerId).toBe("alt")
+      releaseLock()
+      const saved = await request
+      const fresh = await persistence.loadCurrentUserDriveDiscStoreFresh()
+      expect(fresh.currentOwnerId).toBe("alt")
+      expect(saved.ownerId).toBe("default")
+      expect(store.loadouts.some((row: any) => row.id === saved.id)).toBe(false)
+      expect(store.store.currentOwnerId).toBe("alt")
+    } finally {
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks)
+      else Reflect.deleteProperty(navigator, "locks")
+    }
+  })
+
   it("re-evaluates the checkbox after each failure without downgrading an admin retry", async () => {
     const store = useInventoryStore()
     await store.openScannerPanel()
@@ -291,6 +365,7 @@ describe("inventory store", () => {
     let finish!: () => void
     scannerMockState.elevatedResults.push(new Promise<void>(resolve => { finish = resolve }))
     const retry = store.startScan()
+    await vi.waitFor(() => expect(helper.elevatedCalls).toBe(2))
     expect(store.scanShowConfig).toBe(true)
     expect(store.scanFailure).toBeNull()
     expect(store.scanPreparing).toBe(true)
@@ -538,6 +613,70 @@ describe("inventory store", () => {
     expect(helper.startScanPayloads).toHaveLength(1)
   })
 
+  it.each([false, true])("rejects a target changed before the first read, delete=%s", async remove => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.openScannerPanel()
+    store.scanRemoveMissing = remove
+    const key = "zzz-calculator.userStore.v1"
+    const persisted = JSON.parse(localStorage.getItem(key)!)
+    persisted.owners.push({ id: "other", label: "另一个账号" })
+    persisted.currentOwnerId = "other"
+    localStorage.setItem(key, JSON.stringify(persisted))
+    await store.startScan()
+    expect(store.scanDeleteConfirmation).toBeNull()
+    expect(scannerMockState.instances[0].startScanPayloads).toHaveLength(0)
+    expect(store.scanAccountWarning).toContain("账号已变化")
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(persisted)
+  })
+
+  it.each(["admin", "retry", "waiting"])("guards account changes during %s preparation", async phase => {
+    const store = useInventoryStore()
+    await store.openScannerPanel()
+    store.updateScanPreferences({ runAsAdmin: true })
+    const helper = scannerMockState.instances[0]
+    const switchOwner = () => {
+      const key = "zzz-calculator.userStore.v1"
+      const saved = JSON.parse(localStorage.getItem(key)!)
+      saved.owners.push({ id: "other", label: "另一个账号" })
+      localStorage.setItem(key, JSON.stringify({ ...saved, currentOwnerId: "other" }))
+    }
+    if (phase === "waiting") {
+      const restart = helper.restartScannerElevated.bind(helper)
+      helper.restartScannerElevated = async () => { await restart(); switchOwner() }
+    } else switchOwner()
+    if (phase === "retry") await store.retryScannerStartup()
+    else await store.startScan()
+    expect(helper.elevatedCalls).toBe(phase === "waiting" ? 1 : 0)
+    expect(helper.startScanPayloads).toHaveLength(0)
+    expect(store.scanAccountWarning).toContain("账号已变化")
+    expect(store.scanErrorVariant).not.toBe("prepare-failed")
+    expect(store.scanAdminRequestCompleted).toBe(false)
+  })
+
+  it.each([false, true])("retains the import retry after a stale start attempt (admin=%s)", async admin => {
+    const store = useInventoryStore()
+    await store.openScannerPanel()
+    const key = "zzz-calculator.userStore.v1"
+    const saved = JSON.parse(localStorage.getItem(key)!)
+    saved.owners.push({ id: "other", label: "另一个账号" })
+    const switchOwner = () => localStorage.setItem(key, JSON.stringify({ ...saved, currentOwnerId: "other" }))
+    if (admin) {
+      store.updateScanPreferences({ runAsAdmin: true })
+      scannerMockState.instances[0].restartScannerElevated = async () => switchOwner()
+    } else switchOwner()
+    store.scanSession = { ownerId: "default", payload: [{ id: 11 }] }
+    store.applyScannerFailure({
+      code: "import_failed", phase: "import", details: { importMessage: "读取失败", retained: 1 },
+    }, { phase: "import", context: "scan" })
+    await store.startScan()
+    expect(store.scanAccountWarning).toContain("账号已变化")
+    expect(store.scanFailure?.code).toBe("import_failed")
+    expect(store.scanErrorVariant).toBe("diagnostic-failure")
+    expect(store.scanSession.payload).toEqual([{ id: 11 }])
+    expect(scannerMockState.instances[0].startScanPayloads).toHaveLength(0)
+  })
+
   it("invalidates deletion confirmation when the persisted target account changes", async () => {
     const store = useInventoryStore()
     await store.openScannerPanel()
@@ -550,7 +689,7 @@ describe("inventory store", () => {
     await store.confirmScanStart()
     expect(scannerMockState.instances[0].startScanPayloads).toHaveLength(0)
     expect(store.scanDeleteConfirmation).toBeNull()
-    expect(store.scanMessage).toContain("已变化")
+    expect(store.scanAccountWarning).toContain("已变化")
   })
 
   it("imports into the frozen scan account and does not pick up later delete or stop options", async () => {
@@ -952,6 +1091,62 @@ describe("inventory store", () => {
     expect(removePreview.summary.skipped).toBe(1)
     expect(removePreview.summary.removed).toBe(0)
     expect(removePreview.removed.map((disc: any) => disc.id)).not.toContain("manual-disc")
+  })
+
+  it("discards late manual plans and requires the current deletion confirmation", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    const first = scannerDisc(1)
+    await store.importScannerJson(JSON.stringify([first, scannerDisc(2, { setName: "谶羽之誓" })]))
+    const commit = vi.spyOn(store, "commitFrozenImport").mockResolvedValue({})
+    const create = store.createFrozenImportPlan.bind(store)
+    let release!: () => void
+    const delay = new Promise<void>(resolve => { release = resolve })
+    vi.spyOn(store, "createFrozenImportPlan").mockImplementationOnce(async draft => {
+      await delay
+      return create(draft)
+    })
+    const late = store.previewImportPayload([first], true)
+    store.clearImportPreview()
+    const kept = await store.previewImportPayload([first], false)
+    release()
+    await late
+    expect(kept.summary.removed).toBe(0)
+    expect(store.importPlan.nextStore.driveDiscs).toHaveLength(2)
+    await store.previewImportPayload([first], true)
+    expect(store.importPreview.summary.removed).toBe(1)
+    const old = store.importPlan
+    await expect(store.confirmImportPreview()).rejects.toThrow(/确认/)
+    await store.previewImportPayload([first], true)
+    await expect(store.confirmImportPreview(old)).rejects.toThrow()
+    expect(commit).not.toHaveBeenCalled()
+    const confirmed = store.importPlan
+    const saving = store.confirmImportPreview(confirmed)
+    await expect(store.confirmImportPreview(confirmed)).rejects.toThrow()
+    await saving
+    expect(commit).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])("ignores obsolete conflict completion, failure=%s", async fail => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.previewImportPayload([scannerDisc(1)])
+    let release!: () => void
+    const delay = new Promise<void>(resolve => { release = resolve })
+    vi.spyOn(store, "createFrozenImportPlan").mockImplementationOnce(async () => {
+      await delay
+      if (fail) throw new Error("obsolete")
+      return { preview: { summary: {} } }
+    })
+    const stale = store.resolveImportConflict({ key: "a", action: "add" })
+    await expect(store.confirmImportPreview()).rejects.toThrow()
+    store.clearImportPreview()
+    await store.previewImportPayload([scannerDisc(2)])
+    const latest = store.importPlan
+    release()
+    await stale
+    expect(store.importPlan).toBe(latest)
+    expect(store.importResolving).toBe(false)
   })
 
   it("automatically imports a completed scan session", async () => {
@@ -1444,6 +1639,62 @@ describe("inventory store", () => {
     expect(store.scanPolling).toBe(false)
   })
 
+  it.each([
+    ...["legacy", "rc31", "rc32"].flatMap(version => [0, 1].flatMap(limit =>
+      [false, true].map(retry => ({ version, limit, retry })))),
+  ])("respects $version scan coverage for limit=$limit, retry=$retry", async ({ limit, retry, version }) => {
+    const store = useInventoryStore()
+    await store.load()
+    const first = scannerDisc(1)
+    const second = scannerDisc(2, { partition: 2, mainStat: { "攻击力": 316 } })
+    await store.importScannerPayload([first, second], false, "webapp-scan", null, "default")
+    expect(store.driveDiscs).toHaveLength(2)
+    await store.openScannerPanel()
+    store.scanMaxItems = limit
+    store.scanRemoveMissing = true
+    await store.startScan()
+    await store.confirmScanStart()
+    const helper = scannerMockState.instances[0]
+    expect(helper.startScanPayloads[0].maxItems).toBe(limit)
+    helper.scanning = false
+    if (retry) vi.spyOn(store, "importScannerPayload").mockRejectedValueOnce(new Error("busy"))
+    await helper.onComplete({ items: [first], itemCount: 1, completed: 1, queued: 1, visited: 1,
+      partial: version === "rc32" && !!limit, failed: 0, streamIncomplete: false,
+      terminationCode: version !== "legacy" && limit ? "item_limit_reached" : null,
+      ...(version === "legacy" ? {} : { taskComplete: true, traversalComplete: !limit, status: "completed" }),
+      ...(version === "rc32" ? { inventoryComplete: !limit, eligibleForRemoveMissing: !limit } : {}),
+    })
+    if (retry) {
+      store.scanMaxItems = limit ? 0 : 1
+      await store.handleScannerFailureAction("retry_import")
+    }
+    const persisted = JSON.parse(localStorage.getItem("zzz-calculator.userStore.v1")!)
+    expect(store.scanSession.imported).toBe(true)
+    expect(persisted.driveDiscs).toHaveLength(limit ? 2 : 1)
+    expect(store.scanSession.summary.removed).toBe(limit ? 0 : 1)
+    expect(store.scanStatus).toBe("complete")
+    expect(store.scanFailure).toBeNull()
+    if (limit) expect(store.scanMessage).toContain("未删除")
+  })
+
+  it("finishes a verified empty scan without a warning or deletion on retry", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.openScannerPanel()
+    store.scanRemoveMissing = true
+    await store.startScan()
+    await store.confirmScanStart()
+    const helper = scannerMockState.instances[0]
+    const spy = vi.spyOn(store, "importScannerPayload")
+    await helper.onComplete({ items: [], completed: 0, queued: 0, itemCount: 0, failed: 0,
+      partial: false, taskComplete: true, traversalComplete: true, inventoryComplete: true,
+      eligibleForRemoveMissing: false, status: "completed" })
+    expect(spy).not.toHaveBeenCalled()
+    expect(store.scanStatus).toBe("complete")
+    expect(store.scanFailure).toBeNull()
+    expect(scanImportOptions(store.scanSession, true)).toMatchObject({ partial: false, removeMissing: false })
+  })
+
   it("automatically imports partial OCR results without deleting missing discs", async () => {
     const store = useInventoryStore()
     await store.load()
@@ -1799,5 +2050,187 @@ describe("inventory store", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it.each(["manual", "auto", "conflict", "retry_import", "import_partial"])(
+    "commits %s once and survives repeated refresh failure and switching", async path => {
+      const store = useInventoryStore()
+      const { useAccountStore } = await import("./account")
+      const accounts = useAccountStore()
+      await store.load()
+      const payload = [scannerDisc(1)]
+      const raw = { items: payload, itemCount: 1, completed: 1, queued: 1 }
+      const draft = store.createImportDraft(payload, false, "webapp-scan")
+      const plan = await store.createFrozenImportPlan(draft)
+      store.scanSession = {
+        ownerId: "default", request: { ownerId: "default", removeMissing: false }, raw, payload,
+        partial: path === "import_partial", imported: false, plan: path === "conflict" ? plan : null,
+      }
+      const commit = vi.spyOn(store, "commitFrozenImport")
+      const load = vi.spyOn(store, "load").mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce("failed")
+      if (path === "manual") {
+        await store.previewImportPayload(payload, false, "webapp-paste")
+        await store.confirmImportPreview()
+      } else if (path === "auto") {
+        store.scanActiveRequest = { ownerId: "default", removeMissing: false } as any
+        await store.completeScanTerminal(raw)
+      } else if (path === "conflict") {
+        await store.confirmScanImport()
+      } else {
+        await store.handleScannerFailureAction(path)
+      }
+      expect(store.importRefreshOwner).toBe("default")
+      expect(await store.retryCommittedImportRefresh()).toBe("failed")
+      accounts.summary = { currentOwnerId: "other" }
+      expect(await store.retryCommittedImportRefresh()).toBe("switched")
+      expect(load).toHaveBeenCalledTimes(2)
+      accounts.summary = null
+      expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+      expect(store.driveDiscs).toHaveLength(1)
+      expect(commit).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it("preserves partial scan diagnostics when reading the committed import fails", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    await store.openScannerPanel()
+    await store.startScan()
+    vi.spyOn(store, "load").mockResolvedValueOnce("failed")
+    await scannerMockState.instances[0].onComplete?.({
+      items: [scannerDisc(1)], itemCount: 2, completed: 1, queued: 2, failed: 1,
+    })
+    expect(store.scanFailure?.code).toBe("scan_partial_failure")
+    expect(store.scanSession.refreshFailed).toBe(true)
+    const retry = vi.spyOn(store, "commitFrozenImport")
+    await store.handleScannerFailureAction("import_partial")
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(retry).not.toHaveBeenCalled()
+    expect(store.scanFailure?.code).toBe("scan_partial_failure")
+    expect(store.scanMessage).toContain("未删除")
+  })
+
+  it("handles readback failure and read-only retry across OCR auto-import, conflict confirm, and retained-session retry", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    await store.openScannerPanel()
+
+    // 1) Auto-import after scan completion fails readback -> no misleading success message, read-only retry recovers
+    await store.startScan()
+    const helper = scannerMockState.instances[0]
+    const loadSpy = vi.spyOn(store, "load").mockImplementationOnce(async () => {
+      store.error = "读取库存超时"
+      return "failed"
+    })
+    await helper.onComplete?.({ items: [scannerDisc(1)], itemCount: 1, completed: 1, queued: 1 })
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.imported).toBe(true)
+    expect(store.scanSession.refreshFailed).toBe(true)
+    expect(store.scanMessage).toContain("页面刷新失败")
+    expect(store.scanMessage).not.toContain("扫描导入完成")
+
+    // Retry fails once, keeps refreshOwner, then succeeds read-only without re-importing
+    loadSpy.mockImplementationOnce(async () => {
+      store.error = "仍然超时"
+      return "failed"
+    })
+    expect(await store.retryCommittedImportRefresh()).toBe("failed")
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.refreshFailed).toBe(true)
+
+    loadSpy.mockRestore()
+    await store.load()
+    expect(store.importRefreshOwner).toBe("default")
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(store.importRefreshOwner).toBe("")
+    expect(store.scanSession.refreshFailed).toBe(false)
+    expect(store.scanMessage).toBe("页面已重新加载。")
+    expect(store.driveDiscs).toHaveLength(1)
+
+    // 2) Conflict review confirmScanImport fails readback
+    const existing = store.driveDiscs[0]
+    const conflictDraft = store.createImportDraft([scannerDisc(2)], false, "webapp-scan")
+    const conflictPlan = await store.createFrozenImportPlan(conflictDraft)
+    store.scanSession = {
+      ...store.scanSession,
+      plan: conflictPlan,
+      importDraft: conflictDraft,
+      imported: false,
+      refreshFailed: false,
+      preview: conflictPlan.preview,
+    }
+    store.scanStatus = "review"
+    const confirmLoadSpy = vi.spyOn(store, "load").mockImplementationOnce(async () => {
+      store.error = "冲突确认后刷新失败"
+      return "failed"
+    })
+    await store.confirmScanImport()
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.refreshFailed).toBe(true)
+    expect(store.scanMessage).toContain("页面刷新失败")
+    confirmLoadSpy.mockRestore()
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(store.driveDiscs.some((d: any) => d.id === existing.id)).toBe(true)
+
+    // 3) Invoke the action used by the recovery button.
+    store.scanSession = {
+      payload: [scannerDisc(3)],
+      raw: { itemCount: 1, completed: 1, queued: 1 },
+      ownerId: "default",
+      request: { ownerId: "default", removeMissing: false, maxItems: 0, stopAtNonLevel15: false, client: "local", runAsAdmin: false },
+      partial: false,
+      requestedRemoveMissing: false,
+      imported: false,
+      plan: null,
+    }
+    const retrySessionLoadSpy = vi.spyOn(store, "load").mockImplementationOnce(async () => {
+      store.error = "重试导入后刷新失败"
+      return "failed"
+    })
+    await store.handleScannerFailureAction("retry_import")
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.refreshFailed).toBe(true)
+    expect(store.scanMessage).toContain("页面刷新失败")
+    retrySessionLoadSpy.mockRestore()
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(store.importRefreshOwner).toBe("")
+  })
+})
+
+describe("scan completion and retry deletion policy", () => {
+  const session = { payload: [scannerDisc(1)], request: { ownerId: "original", removeMissing: true }, ownerId: "original", requestedRemoveMissing: true, partial: false }
+  it.each([false, true])("requires every inventory guarantee for modern results, retry=%s", retry => {
+    const complete = {
+      completed: 1, itemCount: 1, queued: 1, partial: false, failed: 0,
+      taskComplete: true, traversalComplete: true, inventoryComplete: true, eligibleForRemoveMissing: true,
+    }
+    expect(scanImportOptions({ ...session, raw: complete }, retry).removeMissing).toBe(true)
+    for (const patch of [
+      { inventoryComplete: false }, { eligibleForRemoveMissing: false }, { eligibleForRemoveMissing: undefined },
+      { itemCount: 2 }, { queued: 2 }, { completed: 0 },
+    ]) {
+      expect(scanImportOptions({ ...session, raw: { ...complete, ...patch } }, retry)).toMatchObject({
+        removeMissing: false, partial: true, rarities: null,
+      })
+    }
+  })
+
+  it.each([false, true])("limits deletion to complete authorized S scans, retry=%s", retry => {
+    expect(scanImportOptions(session, retry)).toEqual({
+      ownerId: "original", partial: false, removeMissing: true, rarities: ["S"], sourcePath: retry ? "webapp-scan-retry" : "webapp-scan",
+    })
+    for (const patch of [{ partial: true }, { partial: undefined }, { raw: { streamIncomplete: true } },
+      { terminalCode: "non_level_15_stop" }, { terminalCode: "item_limit_reached" },
+      { raw: { failed: 1 } }, { raw: { inventoryComplete: true } }, { raw: { eligibleForRemoveMissing: false } },
+      { raw: { traversalComplete: false } }, { raw: { taskComplete: false } }, { raw: { completed: 2 } },
+      { raw: { status: "failed" } }, { raw: { terminationCode: "unexpected" } }, { requestedRemoveMissing: false },
+      { request: { ...session.request, removeMissing: false } }]) {
+      expect(scanImportOptions({ ...session, ...patch }, retry)).toMatchObject({ ownerId: "original", removeMissing: false, rarities: null })
+    }
+    expect(scanImportOptions(session, retry, true).removeMissing).toBe(false)
+    expect(scanImportOptions({ ...session, payload: [] }, retry).removeMissing).toBe(false)
+    expect(() => scanImportOptions({ ...session, ownerId: "other" }, retry)).toThrow()
   })
 })

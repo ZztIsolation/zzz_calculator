@@ -55,6 +55,7 @@ import {
 import {
   commitDriveDiscImportPlan,
   freezeDriveDiscInventoryImportPlan,
+  freezeAccountSnapshotImportPlan,
   recoverPendingDriveDiscImport,
   previewLastDriveDiscImportUndo,
 } from "@runtime/drive-disc-import-transaction"
@@ -147,6 +148,25 @@ describe("drive disc import runtime transaction", () => {
       normalized: { importRecord: { type: "zzz-calculator-drive-disc-export" } } })
     await commitDriveDiscImportPlan(plan)
   }
+
+  it.each(["inventory", "snapshot"])("isolates preview and prepared undo metadata for %s", async kind => {
+    const next = clone(memory.store)
+    next.driveDiscs[0].level = 15
+    const input = {
+      currentStore: clone(memory.store), nextStore: next, ownerId,
+      currentBuildSelection: memory.buildSelection, nextBuildSelection: memory.buildSelection,
+      currentLegacySelection: memory.legacySelection, nextLegacySelection: memory.legacySelection,
+      preview: { warnings: ["original"] },
+    }
+    const freeze = kind === "inventory" ? freezeDriveDiscInventoryImportPlan : freezeAccountSnapshotImportPlan
+    const plan = await freeze(input, { transactionId: "fixed" })
+    const pending = plan.preparedStore.driveDiscImportState.byOwner[ownerId].pendingJournal
+    expect(pending.metadata.undoContext).toBeTruthy()
+    expect(pending).toEqual(plan.journal)
+    expect(pending.metadata.undoContext).not.toBe(plan.journal.metadata.undoContext)
+    plan.preview.warnings.push("preview only")
+    expect(input.preview.warnings).toEqual(["original"])
+  })
 
   it("undoes only the latest successful import and preserves unrelated new discs", async () => {
     await importForUndo()

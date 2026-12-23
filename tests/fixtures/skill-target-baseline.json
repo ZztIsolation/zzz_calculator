@@ -1,0 +1,970 @@
+{
+  "skills": {
+    "ye_shunguang": {
+      "basic/quick_sword": { "rows": 4, "tags": [] },
+      "basic/cloud_sword_intent": { "rows": 1, "tags": [] },
+      "basic/clarity_parting_water": { "rows": 3, "tags": [] },
+      "basic/clarity_soaring": { "rows": 1, "tags": [] },
+      "basic/clarity_cut_light_extreme": { "rows": 1, "tags": [] },
+      "basic/clarity_cut_light": { "rows": 2, "tags": [] },
+      "basic/clarity_cut_light_annihilation": { "rows": 2, "tags": [] },
+      "dodge/dash_shadow_rush": { "rows": 1, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_swallow": { "rows": 1, "tags": ["dodgeCounter"] },
+      "assist/entry_shadow": { "rows": 1, "tags": [] },
+      "assist/quick_assist_guard": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/assist_followup_stop_war": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/clarity_quick_assist_response": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/clarity_assist_followup_unity": { "rows": 1, "tags": ["assistAttack"] },
+      "special/draw_blue_waves": { "rows": 2, "tags": [] },
+      "special/ex_calm_waves": { "rows": 1, "tags": ["exSpecial"] },
+      "special/clarity_brush_sleeve": { "rows": 1, "tags": [] },
+      "special/ex_clarity_flying_light": { "rows": 2, "tags": ["exSpecial"] },
+      "special/ex_clarity_return_dust": { "rows": 1, "tags": ["exSpecial"] },
+      "chain/chain_cut_evil": { "rows": 1, "tags": [] },
+      "chain/ultimate_chase_cloud_thunder": { "rows": 1, "tags": [] },
+      "chain/chain_clarity_pull_thunder": { "rows": 1, "tags": [] },
+      "chain/ultimate_cut_delusion_open_heaven": { "rows": 1, "tags": [] }
+    },
+    "hoshimi_miyabi": {
+      "basic/windflower_opening": { "rows": 2, "tags": [] },
+      "basic/windflower_frost": { "rows": 3, "tags": [] },
+      "basic/frost_moon": { "rows": 3, "tags": [] },
+      "dodge/dash_winter_bee": { "rows": 1, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_cold_sparrow": { "rows": 1, "tags": ["dodgeCounter"] },
+      "assist/quick_support_flower_wind": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/assist_followup_flower_parting": { "rows": 1, "tags": ["assistAttack"] },
+      "special/deep_snow": { "rows": 1, "tags": [] },
+      "special/ex_flying_snow": { "rows": 2, "tags": ["exSpecial"] },
+      "chain/chain_spring_arrival": { "rows": 1, "tags": [] },
+      "chain/ultimate_lingering_snow": { "rows": 1, "tags": [] },
+      "core_skill/frostburn_break": { "rows": 1, "tags": [] }
+    },
+    "yixuan": {
+      "basic/basic_xiaoyun_force": { "rows": 10, "tags": [] },
+      "basic/ink_shadow_condensing_cloud": { "rows": 2, "tags": [] },
+      "basic/xuanmo_formation": { "rows": 2, "tags": [] },
+      "basic/qingming_shock": { "rows": 2, "tags": [] },
+      "dodge/dash_lingyun_break": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_exorcising_strike": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_flowing_cloud_shadow": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_clear_sky_force": { "rows": 3, "tags": [] },
+      "assist/assist_xiaoyun_swift_strike": { "rows": 2, "tags": ["assistAttack"] },
+      "special/ember_shadow_art": { "rows": 2, "tags": [] },
+      "special/ink_trace_transform": { "rows": 9, "tags": ["exSpecial"] },
+      "special/cloud_condensing_art": { "rows": 5, "tags": ["exSpecial"] },
+      "special/ink_ember_shadow_dispel": { "rows": 2, "tags": ["exSpecial"] },
+      "special/thousand_talismans_break": { "rows": 1, "tags": ["exSpecial"] },
+      "chain/chain_xuanmo_swift_strike": { "rows": 2, "tags": [] },
+      "chain/ultimate_qingming_cloud_shadow": { "rows": 2, "tags": [] },
+      "chain/ultimate_thousand_talismans": { "rows": 2, "tags": [] },
+      "additional_ability/xuanmo_dark_surge_falling_thunder": { "rows": 1, "tags": [] },
+      "cinema/cinema_1_clear_spirit_dao_heart_falling_thunder": { "rows": 1, "tags": [] }
+    },
+    "alice_thymefield": {
+      "basic/star_rite_overture": { "rows": 6, "tags": [] },
+      "basic/star_waltz": { "rows": 3, "tags": [] },
+      "dodge/dash_sword_dance_wind": { "rows": 1, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_sword_flash_rite": { "rows": 1, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_alternate_pierce": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/assist_followup_cross_counter": { "rows": 1, "tags": ["assistAttack"] },
+      "special/dawn_pierce": { "rows": 1, "tags": [] },
+      "special/ex_aurora_pierce_north_cross": { "rows": 1, "tags": ["exSpecial"] },
+      "special/ex_aurora_pierce_south_cross": { "rows": 1, "tags": ["exSpecial"] },
+      "chain/chain_starfall_interlude": { "rows": 1, "tags": [] },
+      "chain/ultimate_starlight_finale": { "rows": 1, "tags": [] },
+      "cinema/winning_state_followup": { "rows": 1, "tags": [] }
+    },
+    "aria": {
+      "basic/sweetheart_rhythm": { "rows": 4, "tags": [] },
+      "basic/absolute_pitch": { "rows": 6, "tags": [] },
+      "dodge/smooth_combo": { "rows": 1, "tags": ["dashAttack"] },
+      "dodge/sliding_variation": { "rows": 1, "tags": ["dodgeCounter"] },
+      "assist/broken_dream": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/encore_track": { "rows": 1, "tags": ["assistAttack"] },
+      "special/full_sugar_electro": { "rows": 1, "tags": [] },
+      "special/full_sugar_no_ice": { "rows": 1, "tags": [] },
+      "special/ex_fall_into_delusion": { "rows": 2, "tags": ["exSpecial"] },
+      "special/ex_lightspeed_fandom": { "rows": 2, "tags": ["exSpecial"] },
+      "chain/chain_dream_collaboration": { "rows": 1, "tags": [] },
+      "chain/ultimate_full_vitality": { "rows": 1, "tags": [] }
+    },
+    "remielle_dan": {
+      "basic/basic_vertical_rainbow": { "rows": 2, "tags": [] },
+      "basic/basic_startled_swan": { "rows": 2, "tags": [] },
+      "assist/assist_flower_feather_round_dance": { "rows": 2, "tags": [] },
+      "chain/ultimate_chaotic_finale": { "rows": 2, "tags": [] }
+    },
+    "sigrid": {
+      "basic/basic_chilling_spearpoint": { "rows": 8, "tags": [] },
+      "basic/basic_sheathed_spear": { "rows": 6, "tags": [] },
+      "dodge/dash_attack_chasing_wind": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_returning_spear": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_sky_patrol_guard": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_unyielding": { "rows": 3, "tags": [] },
+      "assist/assist_followup_ice_glutton": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_ice_bloom": { "rows": 2, "tags": [] },
+      "special/ex_special_scattered_jade": { "rows": 3, "tags": ["exSpecial"] },
+      "special/ex_special_shattered_jade": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_ice_sweeps_the_earth": { "rows": 2, "tags": [] },
+      "chain/ultimate_frost_sky": { "rows": 2, "tags": [] }
+    },
+    "soldier_11": {
+      "basic/warmup_sparks": { "rows": 8, "tags": [] },
+      "basic/fire_suppression": { "rows": 8, "tags": ["fireSuppression"] },
+      "basic/potential_empowered_fire_suppression_fifth": { "rows": 3, "tags": ["fireSuppression"] },
+      "basic/potential_firepower_burst": { "rows": 2, "tags": [] },
+      "dodge/dash_attack_blazing_fire": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dash_attack_fire_suppression": { "rows": 2, "tags": ["dashAttack", "fireSuppression"] },
+      "dodge/dodge_counter_backfire": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_fire_cover": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_hold_the_line": { "rows": 3, "tags": [] },
+      "assist/assist_followup_reignite": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_raging_fire": { "rows": 2, "tags": [] },
+      "special/ex_special_fervent_fire": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_uplifting_flame": { "rows": 2, "tags": [] },
+      "chain/ultimate_roaring_flame": { "rows": 2, "tags": [] }
+    },
+    "claret": {
+      "basic/basic_blood_forge": { "rows": 8, "tags": [] },
+      "basic/basic_crimson_forge": { "rows": 8, "tags": [] },
+      "basic/basic_crimson_fall": { "rows": 2, "tags": [] },
+      "dodge/dodge_night_watch": { "rows": 1, "tags": [] },
+      "dodge/dash_quench": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_return": { "rows": 2, "tags": ["dodgeCounter"] },
+      "dodge/dodge_counter_crimson_return": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_moonfall": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_crimson_moonfall": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_unyielding_core": { "rows": 3, "tags": [] },
+      "assist/assist_pure_melt": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_counter_iron": { "rows": 2, "tags": [] },
+      "assist/assist_carve_form": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_first_light": { "rows": 2, "tags": [] },
+      "special/special_forge_secret": { "rows": 2, "tags": ["exSpecial"] },
+      "special/special_slash_gold": { "rows": 5, "tags": [] },
+      "special/special_blood_assault": { "rows": 2, "tags": [] },
+      "chain/chain_blood_contract": { "rows": 2, "tags": [] },
+      "chain/ultimate_hundred_hammers": { "rows": 2, "tags": [] }
+    },
+    "pyrois": {
+      "basic/basic_afterglow": { "rows": 6, "tags": [] },
+      "basic/basic_celestial_light": { "rows": 8, "tags": [] },
+      "dodge/dash_sunrise": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_first_light": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_duskguard": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_iron_guard": { "rows": 3, "tags": [] },
+      "assist/assist_followup_daybreak": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_fading_rays": { "rows": 2, "tags": [] },
+      "special/ex_special_suns_halo": { "rows": 2, "tags": ["exSpecial"] },
+      "special/special_assault_directive": { "rows": 1, "tags": [] },
+      "chain/chain_marching_regalia": { "rows": 2, "tags": [] },
+      "chain/ultimate_total_annihilation": { "rows": 2, "tags": [] },
+      "chain/ultimate_triumphant_return": { "rows": 2, "tags": [] },
+      "chain/ultimate_unbound_swordstorm": { "rows": 2, "tags": [] },
+      "chain/ultimate_eternal_imprisonment": { "rows": 2, "tags": [] }
+    },
+    "velina": {
+      "basic/fan_dance": { "rows": 5, "tags": [] },
+      "dodge/dash_attack": { "rows": 1, "tags": ["dashAttack"] },
+      "dodge/dodge_counter": { "rows": 1, "tags": ["dodgeCounter"] },
+      "assist/quick_support": { "rows": 1, "tags": ["assistAttack"] },
+      "assist/assist_assault": { "rows": 1, "tags": ["assistAttack"] },
+      "special/wind_cut_clear": { "rows": 1, "tags": [] },
+      "special/wind_cut_purify": { "rows": 1, "tags": ["exSpecial"] },
+      "special/wind_cut_triple": { "rows": 1, "tags": ["exSpecial"] },
+      "special/windstorm_eye": { "rows": 1, "tags": ["exSpecial"] },
+      "special/micro_vortex": { "rows": 1, "tags": [] },
+      "chain/chain_attack": { "rows": 1, "tags": [] },
+      "chain/ultimate": { "rows": 1, "tags": [] }
+    },
+    "jane_doe": {
+      "basic/basic_step_blade_dance": { "rows": 12, "tags": [] },
+      "basic/basic_sahoff_jump": { "rows": 4, "tags": [] },
+      "basic/basic_sahoff_jump_potential": { "rows": 4, "tags": [] },
+      "basic/basic_sixth_dash_potential": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dash_blade_jump": { "rows": 4, "tags": ["dashAttack"] },
+      "dodge/dash_illusory_thrust": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_shadow": { "rows": 4, "tags": ["dodgeCounter"] },
+      "dodge/dodge_counter_shadow_frenzy": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_outrage": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/quick_assist_hook_jump": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_last_line": { "rows": 3, "tags": [] },
+      "assist/assist_followup_gale_sweep": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_air_sweep": { "rows": 2, "tags": [] },
+      "special/ex_special_air_sweep": { "rows": 3, "tags": ["exSpecial"] },
+      "special/ex_special_air_assault": { "rows": 3, "tags": ["dashAttack", "exSpecial"] },
+      "special/ex_special_air_sweep_potential": { "rows": 3, "tags": ["dashAttack", "exSpecial"] },
+      "chain/chain_sin_flower": { "rows": 2, "tags": [] },
+      "chain/ultimate_finale": { "rows": 2, "tags": [] }
+    },
+    "ellen_joe": {
+      "basic/basic_trimming": { "rows": 6, "tags": [] },
+      "basic/flash_freeze_trimming": { "rows": 6, "tags": [] },
+      "basic/icy_waves": { "rows": 4, "tags": [] },
+      "basic/frost_edge_small": { "rows": 2, "tags": [] },
+      "basic/frost_edge_medium": { "rows": 2, "tags": [] },
+      "basic/frost_edge_large": { "rows": 2, "tags": [] },
+      "dodge/arctic_ambush": { "rows": 6, "tags": ["dashAttack"] },
+      "dodge/dash_monster_wave": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dash_cold_snap": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_reef": { "rows": 2, "tags": ["dodgeCounter"] },
+      "special/special_tail": { "rows": 2, "tags": [] },
+      "special/ex_tail_swipe": { "rows": 3, "tags": ["exSpecial"] },
+      "special/ex_sharknami": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_avalanche": { "rows": 2, "tags": [] },
+      "chain/ultimate_endless_winter": { "rows": 2, "tags": [] },
+      "assist/quick_assist": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist": { "rows": 3, "tags": [] },
+      "assist/assist_followup": { "rows": 2, "tags": ["assistAttack"] }
+    },
+    "nangongyu": {
+      "basic/meteor_steps": { "rows": 6, "tags": [] },
+      "basic/cute_landmine": { "rows": 6, "tags": [] },
+      "basic/cute_landmine_coordinated": { "rows": 2, "tags": [] },
+      "dodge/dash_meteor": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_waltz": { "rows": 2, "tags": ["dodgeCounter"] },
+      "special/heavy_love": { "rows": 2, "tags": [] },
+      "special/ex_heavy_love": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_comet_gravity": { "rows": 2, "tags": [] },
+      "chain/ultimate_falling_stars": { "rows": 2, "tags": [] },
+      "assist/quick_assist": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist": { "rows": 3, "tags": [] },
+      "assist/assist_followup": { "rows": 2, "tags": ["assistAttack"] }
+    },
+    "fioni": {
+      "basic/basic_sever_life": { "rows": 8, "tags": [] },
+      "basic/basic_purifying_flame": { "rows": 3, "tags": [] },
+      "basic/basic_meltdown": { "rows": 2, "tags": [] },
+      "dodge/dodge_lunge": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_twin_passage": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_emergency_aid": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_defensive_aid": { "rows": 3, "tags": [] },
+      "assist/assist_regeneration": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_fire_sweep": { "rows": 2, "tags": [] },
+      "special/special_blazing_slash": { "rows": 2, "tags": ["exSpecial"] },
+      "special/special_dazzling_flare": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_falling_sun": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_last_minute_salvation": { "rows": 2, "tags": [] },
+      "chain/chain_perpetual_resurrection": { "rows": 2, "tags": [] },
+      "chain/chain_soul_searching_blaze": { "rows": 3, "tags": [] },
+      "core_skill/core_sear_tick": { "rows": 1, "tags": ["exSpecial"] }
+    },
+    "nekomata": {
+      "basic/basic_claw": { "rows": 10, "tags": [] },
+      "basic/crimson_blade": { "rows": 2, "tags": [] },
+      "dodge/dash_attack": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter": { "rows": 2, "tags": ["dodgeCounter"] },
+      "dodge/potential_dodge_counter": { "rows": 2, "tags": ["dodgeCounter"] },
+      "special/special_ambush": { "rows": 2, "tags": [] },
+      "special/ex_ambush": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_claw": { "rows": 2, "tags": [] },
+      "chain/ultimate_claw": { "rows": 2, "tags": [] },
+      "assist/quick_assist": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist": { "rows": 3, "tags": [] },
+      "assist/assist_followup": { "rows": 2, "tags": ["assistAttack"] },
+      "core_skill/claw_mark": { "rows": 1, "tags": [] }
+    },
+    "asaba_harumasa": {
+      "basic/basic_cloud_physical": { "rows": 6, "tags": [] },
+      "basic/basic_cloud_electric": { "rows": 4, "tags": [] },
+      "basic/basic_cloud_shift": { "rows": 2, "tags": [] },
+      "basic/basic_falling_feather": { "rows": 2, "tags": [] },
+      "basic/basic_ha_oto_arrow": { "rows": 2, "tags": [] },
+      "dodge/dash_flying_string": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dash_flying_string_slash": { "rows": 6, "tags": ["dashAttack"] },
+      "dodge/dodge_thunder_pursuit": { "rows": 1, "tags": [] },
+      "dodge/dodge_counter": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_quick": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_defensive": { "rows": 3, "tags": [] },
+      "assist/assist_follow_up": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_sky_net": { "rows": 2, "tags": [] },
+      "special/ex_ground_net": { "rows": 3, "tags": ["exSpecial"] },
+      "special/ex_patrol": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_hui_li": { "rows": 2, "tags": [] },
+      "chain/ultimate_zanshin": { "rows": 2, "tags": [] },
+      "chain/ultimate_bloom": { "rows": 2, "tags": [] },
+      "cinema/cinema_6_electromagnetic_explosion": { "rows": 1, "tags": [] }
+    },
+    "evelyn_chevalier": {
+      "basic/basic_cut": { "rows": 10, "tags": [] },
+      "basic/basic_strangle_i": { "rows": 2, "tags": [] },
+      "basic/basic_strangle_ii": { "rows": 2, "tags": [] },
+      "dodge/dash_attack": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist": { "rows": 3, "tags": [] },
+      "assist/assist_followup": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_bind": { "rows": 2, "tags": [] },
+      "special/special_burst": { "rows": 4, "tags": [] },
+      "special/ex_final": { "rows": 5, "tags": ["exSpecial"] },
+      "chain/chain_moonlight_bond": { "rows": 2, "tags": [] },
+      "chain/ultimate_nocturne": { "rows": 2, "tags": [] },
+      "chain/ultimate_shadow": { "rows": 2, "tags": [] }
+    },
+    "severian_lowell": {
+      "basic/basic_move_1": { "rows": 8, "tags": [] },
+      "basic/basic_gale_edge_dodge_fourth": { "rows": 2, "tags": [] },
+      "basic/basic_move_2": { "rows": 2, "tags": [] },
+      "basic/basic_move_3": { "rows": 2, "tags": [] },
+      "dodge/dodge_move_2": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_move_3": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_move_1": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_move_2": { "rows": 3, "tags": [] },
+      "assist/assist_move_3": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_move_4": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_entrance_cinema_1": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_move_1": { "rows": 2, "tags": [] },
+      "special/special_move_2": { "rows": 6, "tags": ["exSpecial"] },
+      "chain/chain_move_1": { "rows": 2, "tags": [] },
+      "chain/chain_move_2": { "rows": 2, "tags": [] }
+    },
+    "burnice_white": {
+      "basic/basic_heat_straight": { "rows": 10, "tags": [] },
+      "basic/basic_heat_stir": { "rows": 4, "tags": [] },
+      "basic/basic_heat_stir_potential": { "rows": 4, "tags": ["assistAttack"] },
+      "dodge/dash_ferment": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_sway": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_quick_refresh": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_parry_smoke": { "rows": 3, "tags": [] },
+      "assist/assist_followup_ambrosia": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_scorch_brew": { "rows": 4, "tags": [] },
+      "special/ex_scorch_shake": { "rows": 4, "tags": ["exSpecial"] },
+      "special/ex_scorch_shake_double": { "rows": 4, "tags": ["exSpecial"] },
+      "chain/chain_fuel_flame": { "rows": 2, "tags": [] },
+      "chain/ultimate_blaze": { "rows": 2, "tags": [] },
+      "core_skill/core_afterburn": { "rows": 1, "tags": ["assistAttack"] },
+      "cinema/cinema_6_special_afterburn": { "rows": 1, "tags": [] }
+    },
+    "sunbringer": {
+      "basic/move_1601001": { "rows": 9, "tags": [] },
+      "basic/move_1601002": { "rows": 9, "tags": [] },
+      "basic/move_1601004": { "rows": 2, "tags": [] },
+      "basic/move_1601003": { "rows": 2, "tags": [] },
+      "dodge/move_1601013": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/move_1601016": { "rows": 2, "tags": ["dodgeCounter"] },
+      "dodge/move_1601014": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/move_1601017": { "rows": 2, "tags": ["dodgeCounter"] },
+      "dodge/move_1601015": { "rows": 2, "tags": ["dashAttack"] },
+      "assist/move_1601022": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/move_1601025": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/move_1601023": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/move_1601026": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/move_1601024": { "rows": 3, "tags": [] },
+      "assist/move_1601027": { "rows": 2, "tags": [] },
+      "assist/move_1601028": { "rows": 2, "tags": ["assistAttack"] },
+      "special/move_1601005": { "rows": 2, "tags": [] },
+      "special/move_1601007": { "rows": 3, "tags": ["exSpecial"] },
+      "special/move_1601008": { "rows": 3, "tags": ["exSpecial"] },
+      "special/move_1601009": { "rows": 2, "tags": ["exSpecial"] },
+      "special/move_1601006": { "rows": 2, "tags": [] },
+      "special/move_1601010": { "rows": 3, "tags": ["exSpecial"] },
+      "special/move_1601011": { "rows": 3, "tags": ["exSpecial"] },
+      "special/move_1601012": { "rows": 2, "tags": ["exSpecial"] },
+      "chain/move_1601018": { "rows": 2, "tags": [] },
+      "chain/move_1601020": { "rows": 2, "tags": [] },
+      "chain/move_1601019": { "rows": 2, "tags": [] },
+      "chain/move_1601021": { "rows": 2, "tags": [] }
+    },
+    "promeia": {
+      "basic/basic_blade_edge": { "rows": 11, "tags": [] },
+      "basic/basic_whirling_blade": { "rows": 2, "tags": [] },
+      "dodge/dodge_reaping_dash": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_bat_leap": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_ambush": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_interdict": { "rows": 3, "tags": [] },
+      "assist/assist_intercept": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_flash_edge": { "rows": 2, "tags": [] },
+      "special/special_frost_throat_path": { "rows": 2, "tags": ["exSpecial"] },
+      "special/special_falling_frost": { "rows": 2, "tags": [] },
+      "special/special_layered_frost": { "rows": 3, "tags": [] },
+      "special/special_merciless_judgment": { "rows": 2, "tags": ["exSpecial"] },
+      "chain/chain_hanging_judgment": { "rows": 2, "tags": [] },
+      "chain/ultimate_glaciating_impalement": { "rows": 2, "tags": [] }
+    },
+    "tsukishiro_yanagi": {
+      "basic/basic_stance_jougen": { "rows": 10, "tags": [] },
+      "basic/basic_stance_kagen": { "rows": 10, "tags": [] },
+      "dodge/dodge_fleeting_slash": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_swift_counter": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_blade_bloom": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_radiant_parry": { "rows": 3, "tags": [] },
+      "assist/assist_flying_petal": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_ruten": { "rows": 2, "tags": [] },
+      "special/special_lunar_eclipse": { "rows": 6, "tags": ["exSpecial"] },
+      "chain/chain_celestial_reconciliation": { "rows": 2, "tags": [] },
+      "chain/ultimate_raiei_tenge": { "rows": 3, "tags": [] }
+    },
+    "starlight_billy": {
+      "basic/basic_knight_combat": { "rows": 8, "tags": [] },
+      "basic/basic_max_horsepower_starlight": { "rows": 3, "tags": [] },
+      "dodge/dodge_starlight_chastisement": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_king_of_duels": { "rows": 2, "tags": ["dodgeCounter"] },
+      "dodge/dodge_exhaust_spin": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_bond_power": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_hero_debut": { "rows": 3, "tags": [] },
+      "assist/assist_villain_exit": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_power_suppression": { "rows": 2, "tags": [] },
+      "special/special_unbridled": { "rows": 2, "tags": [] },
+      "special/special_wheelie_stunt": { "rows": 2, "tags": ["exSpecial"] },
+      "special/special_grip_hub": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_swaying_steps": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_knight_stride": { "rows": 2, "tags": [] },
+      "chain/ultimate_knight_kick": { "rows": 2, "tags": [] }
+    },
+    "yidhari": {
+      "basic/basic_shattered_grief": { "rows": 8, "tags": [] },
+      "basic/basic_frost_embrace": { "rows": 8, "tags": [] },
+      "basic/basic_frost_poise": { "rows": 2, "tags": [] },
+      "dodge/dodge_frostbloom_rush": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_glacier_reverb": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_frostquake_aid": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_shimmer_parry": { "rows": 3, "tags": [] },
+      "assist/assist_glacial_smite": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_severed_thought": { "rows": 2, "tags": [] },
+      "special/special_coiling_frost": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_frost_pursuit": { "rows": 2, "tags": [] },
+      "special/special_arctic_crush": { "rows": 4, "tags": ["exSpecial"] },
+      "chain/chain_frostbound_oath": { "rows": 4, "tags": [] },
+      "chain/ultimate_oblivion_crossing": { "rows": 2, "tags": [] }
+    },
+    "banyue": {
+      "basic/basic_lofty_peaks": { "rows": 8, "tags": [] },
+      "basic/basic_towering_cliff": { "rows": 8, "tags": [] },
+      "basic/basic_immolation": { "rows": 2, "tags": [] },
+      "basic/basic_mountain_collapse": { "rows": 2, "tags": [] },
+      "basic/basic_topple_peak": { "rows": 2, "tags": [] },
+      "dodge/dodge_immovable_mountain": { "rows": 1, "tags": [] },
+      "dodge/dodge_flying_sand": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_gravel_burst": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_bedrock": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_iron_wall": { "rows": 3, "tags": [] },
+      "assist/assist_soaring_sky": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_piercing_sky": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_earth_tremor": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_mountain_quiver": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_discourse": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_lions_roar": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_mountain_quiver_wrath": { "rows": 3, "tags": ["exSpecial"] },
+      "special/special_lions_roar_wrath": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_wrathful_flames": { "rows": 2, "tags": [] },
+      "chain/ultimate_earthshaker": { "rows": 2, "tags": [] }
+    },
+    "seed": {
+      "basic/basic_chrysanthemum_wheel_dance_physical": { "rows": 4, "tags": [] },
+      "basic/basic_chrysanthemum_wheel_dance_electric": { "rows": 4, "tags": [] },
+      "basic/basic_falling_petal_slaughter": { "rows": 3, "tags": [] },
+      "basic/basic_falling_petal_downfall_first": { "rows": 2, "tags": [] },
+      "basic/basic_falling_petal_downfall_second": { "rows": 2, "tags": [] },
+      "dodge/dodge_magnetic_wheel_dance": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_petal_burst": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_quick_petal_volley": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_defensive_bud_barrier": { "rows": 3, "tags": [] },
+      "assist/assist_followup_crimson_core_burst": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_frost_fall": { "rows": 2, "tags": [] },
+      "special/ex_special_iron_calyx_rain": { "rows": 4, "tags": ["exSpecial"] },
+      "special/ex_special_iron_calyx_rain_break": { "rows": 2, "tags": ["exSpecial"] },
+      "chain/chain_hail_storm": { "rows": 2, "tags": [] },
+      "chain/ultimate_clockwork_garden_bloom": { "rows": 2, "tags": [] },
+      "cinema/cinema_6_heart_theory_laser": { "rows": 2, "tags": [] }
+    },
+    "zhu_yuan": {
+      "basic/basic_dont_move_physical": { "rows": 4, "tags": [] },
+      "basic/basic_dont_move_ether": { "rows": 6, "tags": [] },
+      "basic/basic_please_do_not_resist_physical": { "rows": 6, "tags": [] },
+      "basic/basic_please_do_not_resist_enhanced": { "rows": 6, "tags": [] },
+      "dodge/dodge_firepower_surprise": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_firepower_offensive_physical": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_firepower_offensive_enhanced": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_fire_blast": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/assist_quick_covering_shot": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_followup_defensive_counter": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_buckshot_blast": { "rows": 2, "tags": [] },
+      "special/ex_special_full_barrage": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_eradication_mode": { "rows": 2, "tags": [] },
+      "chain/ultimate_eradication_mode_max": { "rows": 2, "tags": [] },
+      "cinema/cinema_6_ether_afterglow_buckshot": { "rows": 2, "tags": [] }
+    },
+    "vivian": {
+      "basic/basic_feathered_strike": { "rows": 8, "tags": [] },
+      "basic/basic_noblewoman_waltz": { "rows": 2, "tags": [] },
+      "basic/basic_fluttering_frock_suspension": { "rows": 2, "tags": [] },
+      "basic/basic_featherbloom": { "rows": 2, "tags": [] },
+      "dodge/dash_silver_thorn_melody": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_featherblade_rebound": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_frosty_feather_guard": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_silver_umbrella_formation": { "rows": 3, "tags": [] },
+      "assist/assist_followup_verdict_featherblade": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_silver_feather_aria": { "rows": 2, "tags": [] },
+      "special/ex_special_violet_requiem": { "rows": 3, "tags": ["exSpecial"] },
+      "special/ex_special_fluttering_frock_plunge": { "rows": 3, "tags": ["exSpecial"] },
+      "special/ex_special_noblewoman_twirl": { "rows": 3, "tags": ["exSpecial"] },
+      "chain/chain_starlight_feather_harmony": { "rows": 2, "tags": [] },
+      "chain/ultimate_soaring_birds_song": { "rows": 2, "tags": [] }
+    },
+    "orphie_magusa": {
+      "basic/basic_high_pressure_flamethrower": { "rows": 10, "tags": [] },
+      "basic/basic_flame_blade": { "rows": 2, "tags": ["followUp"] },
+      "dodge/dash_assault_order": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_opportune_strike": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_scorch_slash": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_blazing_gunblade": { "rows": 3, "tags": [] },
+      "assist/assist_followup_boiling_pierce": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_hot_blooded_chamber": { "rows": 2, "tags": [] },
+      "special/special_flash_eclipse": { "rows": 2, "tags": ["followUp"] },
+      "special/ex_watch_your_step": { "rows": 3, "tags": ["exSpecial", "followUp"] },
+      "special/ex_crimson_vortex": { "rows": 3, "tags": ["exSpecial", "followUp"] },
+      "special/ex_heat_charge": { "rows": 2, "tags": ["exSpecial", "followUp"] },
+      "special/ex_searing_burst": { "rows": 2, "tags": ["exSpecial", "followUp"] },
+      "special/cinema6_laser_extra_hit": { "rows": 1, "tags": ["exSpecial", "followUp"] },
+      "chain/chain_overheated_barrel": { "rows": 2, "tags": ["followUp"] },
+      "chain/ultimate_dance_with_fire": { "rows": 4, "tags": ["followUp"] }
+    },
+    "xixifu": {
+      "basic/basic_flicker_tongue": { "rows": 8, "tags": [] },
+      "basic/basic_snake_kiss": { "rows": 2, "tags": [] },
+      "basic/basic_bone_erosion": { "rows": 2, "tags": [] },
+      "dodge/dash_bite_mark": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_bite_back": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_alarm": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_prison_meal": { "rows": 3, "tags": [] },
+      "assist/assist_followup_accomplice": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_fangs": { "rows": 2, "tags": [] },
+      "special/ex_venom_fang": { "rows": 5, "tags": ["exSpecial"] },
+      "chain/chain_gang_up": { "rows": 2, "tags": [] },
+      "chain/ultimate_creeping_dread": { "rows": 2, "tags": [] }
+    },
+    "soldier_0_anby": {
+      "basic/basic_electro_pierce": { "rows": 14, "tags": [] },
+      "dodge/dash_torrent": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_ground_flash": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_cloud_flash": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/defensive_assist_reverse_polarity": { "rows": 3, "tags": [] },
+      "assist/assist_followup_direct_lead": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_star_thunder": { "rows": 2, "tags": [] },
+      "special/special_azure_flash": { "rows": 2, "tags": [] },
+      "special/special_white_thunder": { "rows": 2, "tags": ["followUp"] },
+      "special/special_thunder_smite": { "rows": 2, "tags": ["followUp"] },
+      "special/special_azure_flash_critical": { "rows": 2, "tags": ["followUp"] },
+      "special/ex_sundering_bolt": { "rows": 2, "tags": ["exSpecial"] },
+      "chain/chain_leaping_thunder": { "rows": 2, "tags": [] },
+      "chain/ultimate_sky_sunder": { "rows": 2, "tags": [] },
+      "cinema/cinema6_electromagnetic_vortex": { "rows": 1, "tags": ["followUp"] }
+    },
+    "grace_howard": {
+      "basic/basic_high_pressure_spike": { "rows": 10, "tags": [] },
+      "dodge/dash_quick_inspection": { "rows": 2, "tags": ["dashAttack"] },
+      "dodge/dodge_counter_violation_penalty": { "rows": 2, "tags": ["dodgeCounter"] },
+      "assist/quick_assist_incident_response": { "rows": 2, "tags": ["assistAttack"] },
+      "assist/assist_followup_counter_needle": { "rows": 2, "tags": ["assistAttack"] },
+      "special/special_obstruction_removal": { "rows": 2, "tags": [] },
+      "special/ex_super_obstruction_removal": { "rows": 4, "tags": ["exSpecial"] },
+      "special/ex_vortex_cluster_grenade": { "rows": 1, "tags": ["exSpecial"] },
+      "special/special_obstruction_removal_loop": { "rows": 2, "tags": [] },
+      "special/special_pulse_grenade": { "rows": 1, "tags": [] },
+      "chain/chain_cooperative_construction": { "rows": 2, "tags": [] },
+      "chain/ultimate_demolition_warning": { "rows": 2, "tags": [] }
+    }
+  },
+  "targets": {
+    "data/agents.json": {
+      "ye_shunguang": [
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=ye_shunguang/categoryId=chain/kind=specific/moveId=ultimate_cut_delusion_open_heaven/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=ye_shunguang/categoryId=special/kind=specific/moveId=ex_clarity_flying_light/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[cut-delusion-final-hit].target -> agentSkillId=ye_shunguang/categoryId=chain/kind=specific/moveId=ultimate_cut_delusion_open_heaven/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c6].effects[return-dust-final-hit].target -> agentSkillId=ye_shunguang/categoryId=special/kind=specific/moveId=ex_clarity_return_dust/skillType=special",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=assist/kind=specific/moveId=clarity_assist_followup_unity/skillType=assist",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=assist/kind=specific/moveId=clarity_quick_assist_response/skillType=assist",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=basic/kind=specific/moveId=clarity_cut_light/skillType=basic",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=basic/kind=specific/moveId=clarity_cut_light_annihilation/skillType=basic",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=basic/kind=specific/moveId=clarity_cut_light_extreme/skillType=basic",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=basic/kind=specific/moveId=clarity_parting_water/skillType=basic",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=basic/kind=specific/moveId=clarity_soaring/skillType=basic",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=chain/kind=specific/moveId=chain_clarity_pull_thunder/skillType=chain",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=chain/kind=specific/moveId=ultimate_cut_delusion_open_heaven/skillType=ultimate",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=special/kind=specific/moveId=clarity_brush_sleeve/skillType=special",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=special/kind=specific/moveId=ex_clarity_flying_light/skillType=special",
+        "combatBuffs.corePassive.effects[curtain-vulnerability-cap].target -> agentSkillId=ye_shunguang/categoryId=special/kind=specific/moveId=ex_clarity_return_dust/skillType=special"
+      ],
+      "hoshimi_miyabi": [
+        "combatBuffs.additionalAbility.effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=frost_moon/skillType=basic",
+        "combatBuffs.additionalAbility.effects[effect-2].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=frost_moon/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=frost_moon/rowId=charge_1/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[effect-2].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=frost_moon/rowId=charge_2/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[effect-3].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=frost_moon/rowId=charge_3/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=windflower_frost/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=windflower_opening/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=dodge/kind=specific/moveId=dodge_counter_cold_sparrow/skillType=dodge",
+        "combatBuffs.cinemaBuffs[c4].effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=core_skill/kind=specific/moveId=frostburn_break/skillType=core_skill",
+        "combatBuffs.cinemaBuffs[c6].effects[effect-1].target -> agentSkillId=hoshimi_miyabi/categoryId=basic/kind=specific/moveId=frost_moon/skillType=basic"
+      ],
+      "yixuan": [
+        "combatBuffs.additionalAbility.effects[effect-2].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=cloud_condensing_art/skillType=special",
+        "combatBuffs.additionalAbility.effects[effect-2].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=ink_ember_shadow_dispel/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=yixuan/categoryId=chain/kind=specific/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=cloud_condensing_art/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=ink_ember_shadow_dispel/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=ink_trace_transform/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=thousand_talismans_break/skillType=special",
+        "combatBuffs.cinemaBuffs[c4].effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=cloud_condensing_art/skillType=special",
+        "combatBuffs.cinemaBuffs[c4].effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=ink_ember_shadow_dispel/skillType=special",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=assist/kind=specific/moveId=assist_xiaoyun_swift_strike/skillType=assist",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=basic/kind=specific/moveId=qingming_shock/skillType=basic",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=basic/kind=specific/moveId=xuanmo_formation/skillType=basic",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=chain/kind=specific/skillType=chain",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=chain/kind=specific/skillType=ultimate",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=cloud_condensing_art/skillType=special",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=ink_ember_shadow_dispel/skillType=special",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=ink_trace_transform/skillType=special",
+        "combatBuffs.corePassive.effects[effect-1].target -> agentSkillId=yixuan/categoryId=special/kind=specific/moveId=thousand_talismans_break/skillType=special"
+      ],
+      "sigrid": [
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=assist/kind=specific/moveId=assist_followup_ice_glutton/skillType=assist",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=basic/kind=specific/moveId=basic_chilling_spearpoint/rowId=hit_4/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=basic/kind=specific/moveId=basic_sheathed_spear/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=chain/kind=specific/moveId=chain_ice_sweeps_the_earth/skillType=chain",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=chain/kind=specific/moveId=ultimate_frost_sky/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=dodge/kind=specific/moveId=dodge_counter_returning_spear/skillType=dodge",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=special/kind=specific/moveId=ex_special_scattered_jade/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[cinema-2-spear-form-pen-ratio].target -> agentSkillId=sigrid/categoryId=special/kind=specific/moveId=ex_special_shattered_jade/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[cinema-6-sheathed-spear-stage-1-multiplier].target -> agentSkillId=sigrid/categoryId=basic/kind=specific/moveId=basic_sheathed_spear/rowId=stage_1/skillType=basic",
+        "combatBuffs.cinemaBuffs[c6].effects[cinema-6-sheathed-spear-stage-2-multiplier].target -> agentSkillId=sigrid/categoryId=basic/kind=specific/moveId=basic_sheathed_spear/rowId=stage_2/skillType=basic",
+        "combatBuffs.cinemaBuffs[c6].effects[cinema-6-sheathed-spear-stage-3-multiplier].target -> agentSkillId=sigrid/categoryId=basic/kind=specific/moveId=basic_sheathed_spear/rowId=stage_3/skillType=basic",
+        "combatBuffs.skillBuffs[tempering].effects[tempering-sheathed-spear-damage].target -> agentSkillId=sigrid/categoryId=basic/kind=specific/moveId=basic_sheathed_spear/skillType=basic"
+      ],
+      "soldier_11": [
+        "combatBuffs.cinemaBuffs[c2].effects[high-temperature-convergence-damage].target -> kind=skillType/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[high-temperature-convergence-damage].target -> kind=skillType/skillType=dodge",
+        "combatBuffs.cinemaBuffs[c6].effects[fiery-flow-fire-res-ignore].target -> kind=skillTag/skillTag=fireSuppression",
+        "combatBuffs.corePassive.effects[heat-wave-fire-suppression-damage].target -> kind=skillTag/skillTag=fireSuppression"
+      ],
+      "vivian": [
+        "combatBuffs.cinemaBuffs[c4].effects[vivian-cinema-4-guaranteed-crit].target -> agentSkillId=vivian/categoryId=basic/kind=specific/moveId=basic_featherbloom/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[vivian-cinema-4-guaranteed-crit].target -> agentSkillId=vivian/categoryId=basic/kind=specific/moveId=basic_fluttering_frock_suspension/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[vivian-cinema-4-guaranteed-crit].target -> agentSkillId=vivian/categoryId=special/kind=specific/moveId=ex_special_fluttering_frock_plunge/skillType=special"
+      ],
+      "claret": [
+        "combatBuffs.cinemaBuffs[c4].effects[claret-c4-selected-damage].target -> agentSkillId=claret/categoryId=basic/kind=specific/moveId=basic_crimson_forge/rowId=hit_3/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[claret-c4-selected-damage].target -> agentSkillId=claret/categoryId=basic/kind=specific/moveId=basic_crimson_forge/rowId=hit_4/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[claret-c4-selected-damage].target -> agentSkillId=claret/categoryId=chain/kind=specific/moveId=chain_blood_contract/skillType=chain",
+        "combatBuffs.cinemaBuffs[c4].effects[claret-c4-selected-damage].target -> agentSkillId=claret/categoryId=chain/kind=specific/moveId=ultimate_hundred_hammers/skillType=ultimate"
+      ],
+      "pyrois": [
+        "combatBuffs.corePassive.effects[contamination-multiplier].target -> agentSkillId=pyrois/categoryId=chain/kind=specific/moveId=ultimate_unbound_swordstorm/rowId=damage/skillType=ultimate",
+        "combatBuffs.corePassive.effects[mirage-ultimate-crit-dmg].target -> agentSkillId=pyrois/categoryId=chain/kind=specific/skillType=ultimate",
+        "combatBuffs.corePassive.effects[totalize].target -> agentSkillId=pyrois/categoryId=chain/kind=specific/moveId=ultimate_eternal_imprisonment/rowId=damage/skillType=ultimate"
+      ],
+      "ellen_joe": [
+        "combatBuffs.cinemaBuffs[c2].effects[c2-ex-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=special/kind=specific/moveId=ex_sharknami/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[c2-ex-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=special/kind=specific/moveId=ex_tail_swipe/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[c6-charged-cut-damage].target -> agentSkillId=ellen_joe/categoryId=dodge/kind=specific/moveId=arctic_ambush/rowId=charged_cut/skillType=dodge",
+        "combatBuffs.corePassive.effects[core-frozen-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=basic/kind=specific/moveId=flash_freeze_trimming/skillType=basic",
+        "combatBuffs.corePassive.effects[core-frozen-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=dodge/kind=specific/moveId=arctic_ambush/rowId=charged_cut/skillType=dodge",
+        "combatBuffs.corePassive.effects[core-potential-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=basic/kind=specific/moveId=frost_edge_large/skillType=basic",
+        "combatBuffs.corePassive.effects[core-potential-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=basic/kind=specific/moveId=frost_edge_medium/skillType=basic",
+        "combatBuffs.corePassive.effects[core-potential-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=basic/kind=specific/moveId=frost_edge_small/skillType=basic",
+        "combatBuffs.corePassive.effects[core-potential-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=basic/kind=specific/moveId=icy_waves/skillType=basic",
+        "combatBuffs.corePassive.effects[core-potential-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=chain/kind=specific/moveId=chain_avalanche/skillType=chain",
+        "combatBuffs.corePassive.effects[core-potential-attacks-crit-dmg].target -> agentSkillId=ellen_joe/categoryId=chain/kind=specific/moveId=ultimate_endless_winter/skillType=ultimate"
+      ],
+      "nekomata": [
+        "combatBuffs.additionalAbility.effects[nekomata-catwalk-original].target -> kind=skillTag/skillTag=exSpecial",
+        "combatBuffs.additionalAbility.effects[nekomata-catwalk-potential].target -> kind=skillTag/skillTag=dodgeCounter",
+        "combatBuffs.additionalAbility.effects[nekomata-catwalk-potential].target -> kind=skillTag/skillTag=exSpecial"
+      ],
+      "asaba_harumasa": [
+        "combatBuffs.cinemaBuffs[c2].effects[harumasa-c2-dash-dmg].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dash_flying_string_slash/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-core-slash-crit].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dash_flying_string_slash/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-core-ultimate-crit].target -> agentSkillId=asaba_harumasa/categoryId=chain/kind=specific/moveId=ultimate_bloom/skillType=ultimate",
+        "combatBuffs.corePassive.effects[harumasa-core-ultimate-crit].target -> agentSkillId=asaba_harumasa/categoryId=chain/kind=specific/moveId=ultimate_zanshin/skillType=ultimate",
+        "combatBuffs.corePassive.effects[harumasa-core-ultimate-crit].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dash_flying_string_slash/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-core-ultimate-crit].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dodge_thunder_pursuit/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-edge-slash-crit-dmg].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dash_flying_string_slash/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-edge-ultimate-crit-dmg].target -> agentSkillId=asaba_harumasa/categoryId=chain/kind=specific/moveId=ultimate_bloom/skillType=ultimate",
+        "combatBuffs.corePassive.effects[harumasa-edge-ultimate-crit-dmg].target -> agentSkillId=asaba_harumasa/categoryId=chain/kind=specific/moveId=ultimate_zanshin/skillType=ultimate",
+        "combatBuffs.corePassive.effects[harumasa-edge-ultimate-crit-dmg].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dash_flying_string_slash/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-edge-ultimate-crit-dmg].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dodge_thunder_pursuit/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-potential-dash-res-ignore].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dash_flying_string_slash/skillType=dodge",
+        "combatBuffs.corePassive.effects[harumasa-potential-dash-res-ignore].target -> agentSkillId=asaba_harumasa/categoryId=dodge/kind=specific/moveId=dodge_thunder_pursuit/skillType=dodge"
+      ],
+      "evelyn_chevalier": [
+        "combatBuffs.additionalAbility.effects[evelyn-crit-threshold-multiplier].target -> agentSkillId=evelyn_chevalier/categoryId=chain/kind=specific/moveId=chain_moonlight_bond/skillType=chain",
+        "combatBuffs.additionalAbility.effects[evelyn-crit-threshold-multiplier].target -> agentSkillId=evelyn_chevalier/categoryId=chain/kind=specific/moveId=ultimate_nocturne/skillType=ultimate",
+        "combatBuffs.additionalAbility.effects[evelyn-crit-threshold-multiplier].target -> agentSkillId=evelyn_chevalier/categoryId=chain/kind=specific/moveId=ultimate_shadow/skillType=ultimate",
+        "combatBuffs.additionalAbility.effects[evelyn-ultimate-damage].target -> kind=skillType/skillType=chain",
+        "combatBuffs.additionalAbility.effects[evelyn-ultimate-damage].target -> kind=skillType/skillType=ultimate"
+      ],
+      "severian_lowell": [
+        "combatBuffs.cinemaBuffs[c6].effects[severian-c6-shadow-hunt-final-hit].target -> agentSkillId=severian_lowell/categoryId=basic/kind=specific/moveId=basic_move_3/rowId=row_1/skillType=basic"
+      ],
+      "burnice_white": [
+        "combatBuffs.cinemaBuffs[c1].effects[burnice-c1-afterburn-multiplier].target -> agentSkillId=burnice_white/categoryId=core_skill/kind=specific/moveId=core_afterburn/rowId=damage/skillType=core_skill",
+        "combatBuffs.cinemaBuffs[c4].effects[burnice-c4-ex-assist-crit].target -> kind=skillTag/skillTag=assistAttack",
+        "combatBuffs.cinemaBuffs[c4].effects[burnice-c4-ex-assist-crit].target -> kind=skillTag/skillTag=exSpecial",
+        "combatBuffs.cinemaBuffs[c6].effects[burnice-c6-fire-res-ignore-skill].target -> agentSkillId=burnice_white/categoryId=cinema/kind=specific/moveId=cinema_6_special_afterburn/rowId=damage/skillType=cinema",
+        "combatBuffs.cinemaBuffs[c6].effects[burnice-c6-fire-res-ignore-skill].target -> agentSkillId=burnice_white/categoryId=special/kind=specific/moveId=ex_scorch_shake_double/skillType=special",
+        "combatBuffs.corePassive.effects[burnice-afterburn-proficiency].target -> agentSkillId=burnice_white/categoryId=core_skill/kind=specific/moveId=core_afterburn/rowId=damage/skillType=core_skill"
+      ],
+      "sunbringer": [
+        "combatBuffs.corePassive.effects[sunbringer-assist-damage].target -> agentSkillId=sunbringer/categoryId=assist/kind=specific/moveId=move_1601025/skillType=assist",
+        "combatBuffs.corePassive.effects[sunbringer-assist-damage].target -> agentSkillId=sunbringer/categoryId=assist/kind=specific/moveId=move_1601026/skillType=assist"
+      ],
+      "tsukishiro_yanagi": [
+        "combatBuffs.cinemaBuffs[c6].effects[yanagi_cinema_6_ex_special_dmg].target -> kind=skillTag/skillTag=exSpecial"
+      ],
+      "starlight_billy": [
+        "combatBuffs.additionalAbility.effects[starlight-billy-additional-starlight-dmg].target -> agentSkillId=starlight_billy/categoryId=basic/kind=specific/moveId=basic_max_horsepower_starlight/skillType=basic",
+        "combatBuffs.additionalAbility.effects[starlight-billy-additional-starlight-dmg].target -> agentSkillId=starlight_billy/categoryId=chain/kind=specific/moveId=chain_knight_stride/skillType=chain",
+        "combatBuffs.additionalAbility.effects[starlight-billy-additional-starlight-dmg].target -> agentSkillId=starlight_billy/categoryId=chain/kind=specific/moveId=ultimate_knight_kick/skillType=ultimate",
+        "combatBuffs.additionalAbility.effects[starlight-billy-additional-starlight-dmg].target -> agentSkillId=starlight_billy/categoryId=special/kind=specific/moveId=special_grip_hub/skillType=special",
+        "combatBuffs.additionalAbility.effects[starlight-billy-additional-starlight-dmg].target -> agentSkillId=starlight_billy/categoryId=special/kind=specific/moveId=special_swaying_steps/skillType=special",
+        "combatBuffs.additionalAbility.effects[starlight-billy-additional-starlight-dmg].target -> agentSkillId=starlight_billy/categoryId=special/kind=specific/moveId=special_wheelie_stunt/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[starlight-billy-c2-selected-dmg].target -> agentSkillId=starlight_billy/categoryId=basic/kind=specific/moveId=basic_max_horsepower_starlight/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[starlight-billy-c2-selected-dmg].target -> agentSkillId=starlight_billy/categoryId=chain/kind=specific/moveId=ultimate_knight_kick/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c2].effects[starlight-billy-c2-selected-dmg].target -> agentSkillId=starlight_billy/categoryId=special/kind=specific/moveId=special_wheelie_stunt/skillType=special",
+        "combatBuffs.cinemaBuffs[c2].effects[starlight-billy-c2-turbo-wheelie-crit-dmg].target -> agentSkillId=starlight_billy/categoryId=special/kind=specific/moveId=special_wheelie_stunt/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[starlight-billy-c6-sheer-dmg].target -> agentSkillId=starlight_billy/categoryId=basic/kind=specific/moveId=basic_max_horsepower_starlight/skillType=basic",
+        "combatBuffs.cinemaBuffs[c6].effects[starlight-billy-c6-sheer-dmg].target -> agentSkillId=starlight_billy/categoryId=chain/kind=specific/moveId=ultimate_knight_kick/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c6].effects[starlight-billy-c6-starlight-radiant-starlight].target -> agentSkillId=starlight_billy/categoryId=basic/kind=specific/moveId=basic_max_horsepower_starlight/rowId=damage/skillType=basic",
+        "combatBuffs.cinemaBuffs[c6].effects[starlight-billy-c6-ultimate-radiant-starlight].target -> agentSkillId=starlight_billy/categoryId=chain/kind=specific/moveId=ultimate_knight_kick/rowId=damage/skillType=ultimate"
+      ],
+      "yidhari": [
+        "combatBuffs.cinemaBuffs[c1].effects[yidhari-c1-ice-res-ignore].target -> agentSkillId=yidhari/categoryId=basic/kind=specific/moveId=basic_frost_embrace/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[yidhari-c1-ice-res-ignore].target -> agentSkillId=yidhari/categoryId=basic/kind=specific/moveId=basic_frost_poise/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[yidhari-c1-ice-res-ignore].target -> agentSkillId=yidhari/categoryId=basic/kind=specific/moveId=basic_shattered_grief/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[yidhari-c1-ice-res-ignore].target -> agentSkillId=yidhari/categoryId=special/kind=specific/moveId=special_arctic_crush/skillType=special",
+        "combatBuffs.cinemaBuffs[c1].effects[yidhari-c1-ice-res-ignore].target -> agentSkillId=yidhari/categoryId=special/kind=specific/moveId=special_coiling_frost/skillType=special",
+        "combatBuffs.skillBuffs[frost_embrace_derived_hit3].effects[yidhari-skill-derived-hit3-dmg].target -> agentSkillId=yidhari/categoryId=basic/kind=specific/moveId=basic_shattered_grief/rowId=hit_3/skillType=basic"
+      ],
+      "banyue": [
+        "combatBuffs.cinemaBuffs[c1].effects[banyue-c1-tremor-selected-sheer-dmg].target -> agentSkillId=banyue/categoryId=basic/kind=specific/moveId=basic_mountain_collapse/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[banyue-c1-tremor-selected-sheer-dmg].target -> agentSkillId=banyue/categoryId=basic/kind=specific/moveId=basic_topple_peak/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[banyue-c1-tremor-selected-sheer-dmg].target -> agentSkillId=banyue/categoryId=special/kind=specific/moveId=special_lions_roar/skillType=special",
+        "combatBuffs.cinemaBuffs[c1].effects[banyue-c1-tremor-selected-sheer-dmg].target -> agentSkillId=banyue/categoryId=special/kind=specific/moveId=special_lions_roar_wrath/skillType=special",
+        "combatBuffs.cinemaBuffs[c1].effects[banyue-c1-tremor-selected-sheer-dmg].target -> agentSkillId=banyue/categoryId=special/kind=specific/moveId=special_mountain_quiver/skillType=special",
+        "combatBuffs.cinemaBuffs[c1].effects[banyue-c1-tremor-selected-sheer-dmg].target -> agentSkillId=banyue/categoryId=special/kind=specific/moveId=special_mountain_quiver_wrath/skillType=special",
+        "combatBuffs.cinemaBuffs[c4].effects[banyue-c4-selected-dmg].target -> agentSkillId=banyue/categoryId=basic/kind=specific/moveId=basic_mountain_collapse/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[banyue-c4-selected-dmg].target -> agentSkillId=banyue/categoryId=basic/kind=specific/moveId=basic_topple_peak/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[banyue-c4-selected-dmg].target -> agentSkillId=banyue/categoryId=special/kind=specific/moveId=special_lions_roar_wrath/skillType=special",
+        "combatBuffs.cinemaBuffs[c4].effects[banyue-c4-selected-dmg].target -> agentSkillId=banyue/categoryId=special/kind=specific/moveId=special_mountain_quiver_wrath/skillType=special",
+        "combatBuffs.cinemaBuffs[c6].effects[banyue-c6-topple-peak-multiplier].target -> agentSkillId=banyue/categoryId=basic/kind=specific/moveId=basic_topple_peak/rowId=damage/skillType=basic"
+      ],
+      "seed": [
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-dmg].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_downfall_first/skillType=basic",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-dmg].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_downfall_second/skillType=basic",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-dmg].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_slaughter/skillType=basic",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-dmg].target -> agentSkillId=seed/categoryId=chain/kind=specific/moveId=ultimate_clockwork_garden_bloom/skillType=ultimate",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-electric-res-ignore].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_downfall_first/skillType=basic",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-electric-res-ignore].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_downfall_second/skillType=basic",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-electric-res-ignore].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_slaughter/skillType=basic",
+        "combatBuffs.additionalAbility.effects[seed-additional-signature-moves-electric-res-ignore].target -> agentSkillId=seed/categoryId=chain/kind=specific/moveId=ultimate_clockwork_garden_bloom/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[c1].effects[seed-c1-downfall-crit-dmg].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_downfall_first/skillType=basic",
+        "combatBuffs.cinemaBuffs[c1].effects[seed-c1-downfall-crit-dmg].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_downfall_second/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[seed-c2-ex-chained-slaughter-dmg].target -> agentSkillId=seed/categoryId=basic/kind=specific/moveId=basic_falling_petal_slaughter/rowId=ex_chained_damage/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[seed-c4-ultimate-dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "zhu_yuan": [
+        "combatBuffs.cinemaBuffs[c2].effects[zhu-yuan-c2-ether-ember-dmg].target -> agentSkillId=zhu_yuan/categoryId=basic/kind=specific/moveId=basic_please_do_not_resist_enhanced/skillType=basic",
+        "combatBuffs.cinemaBuffs[c2].effects[zhu-yuan-c2-ether-ember-dmg].target -> agentSkillId=zhu_yuan/categoryId=dodge/kind=specific/moveId=dodge_firepower_offensive_enhanced/skillType=dodge",
+        "combatBuffs.cinemaBuffs[c4].effects[zhu-yuan-c4-ether-res-ignore].target -> agentSkillId=zhu_yuan/categoryId=basic/kind=specific/moveId=basic_please_do_not_resist_enhanced/skillType=basic",
+        "combatBuffs.cinemaBuffs[c4].effects[zhu-yuan-c4-ether-res-ignore].target -> agentSkillId=zhu_yuan/categoryId=dodge/kind=specific/moveId=dodge_firepower_offensive_enhanced/skillType=dodge",
+        "combatBuffs.corePassive.effects[zhu-yuan-core-enhanced-shotshell-dmg].target -> agentSkillId=zhu_yuan/categoryId=basic/kind=specific/moveId=basic_please_do_not_resist_enhanced/skillType=basic",
+        "combatBuffs.corePassive.effects[zhu-yuan-core-enhanced-shotshell-dmg].target -> agentSkillId=zhu_yuan/categoryId=dodge/kind=specific/moveId=dodge_firepower_offensive_enhanced/skillType=dodge",
+        "combatBuffs.corePassive.effects[zhu-yuan-core-enhanced-shotshell-stunned-dmg].target -> agentSkillId=zhu_yuan/categoryId=basic/kind=specific/moveId=basic_please_do_not_resist_enhanced/skillType=basic",
+        "combatBuffs.corePassive.effects[zhu-yuan-core-enhanced-shotshell-stunned-dmg].target -> agentSkillId=zhu_yuan/categoryId=dodge/kind=specific/moveId=dodge_firepower_offensive_enhanced/skillType=dodge"
+      ],
+      "orphie_magusa": [
+        "combatBuffs.additionalAbility.effects[orphie_additional_followup_def_ignore].target -> kind=skillTag/skillTag=followUp",
+        "combatBuffs.cinemaBuffs[1].effects[orphie_c1_fire_res_ignore].target -> agentSkillId=orphie_magusa/categoryId=special/kind=specific/moveId=ex_crimson_vortex/skillType=special",
+        "combatBuffs.cinemaBuffs[1].effects[orphie_c1_fire_res_ignore].target -> agentSkillId=orphie_magusa/categoryId=special/kind=specific/moveId=ex_heat_charge/skillType=special",
+        "combatBuffs.cinemaBuffs[1].effects[orphie_c1_fire_res_ignore].target -> agentSkillId=orphie_magusa/categoryId=special/kind=specific/moveId=ex_searing_burst/skillType=special",
+        "combatBuffs.cinemaBuffs[1].effects[orphie_c1_fire_res_ignore].target -> agentSkillId=orphie_magusa/categoryId=special/kind=specific/moveId=special_flash_eclipse/skillType=special",
+        "combatBuffs.cinemaBuffs[4].effects[orphie_c4_charge_ult_dmg].target -> agentSkillId=orphie_magusa/categoryId=chain/kind=specific/moveId=ultimate_dance_with_fire/skillType=ultimate",
+        "combatBuffs.cinemaBuffs[4].effects[orphie_c4_charge_ult_dmg].target -> agentSkillId=orphie_magusa/categoryId=special/kind=specific/moveId=ex_heat_charge/skillType=special",
+        "combatBuffs.corePassive.effects[orphie_core_followup_dmg].target -> kind=skillTag/skillTag=followUp"
+      ],
+      "xixifu": [
+        "combatBuffs.cinemaBuffs[1].effects[xixifu_c1_erode_electric_res_ignore].target -> agentSkillId=xixifu/categoryId=basic/kind=specific/moveId=basic_bone_erosion/skillType=basic",
+        "combatBuffs.cinemaBuffs[2].effects[xixifu_c2_snake_kiss_dmg].target -> agentSkillId=xixifu/categoryId=basic/kind=specific/moveId=basic_snake_kiss/skillType=basic",
+        "combatBuffs.corePassive.effects[xixifu_core_erode_extra_mult].target -> agentSkillId=xixifu/categoryId=basic/kind=specific/moveId=basic_bone_erosion/skillType=basic"
+      ],
+      "soldier_0_anby": [
+        "combatBuffs.additionalAbility.effects[s0anby_additional_followup_dmg].target -> kind=skillTag/skillTag=followUp",
+        "combatBuffs.corePassive.effects[s0anby_core_followup_crit_dmg].target -> kind=skillTag/skillTag=followUp"
+      ],
+      "grace_howard": [
+        "combatBuffs.cinemaBuffs[6].effects[grace_c6_grenade_mult_double].target -> agentSkillId=grace_howard/categoryId=special/kind=specific/moveId=ex_super_obstruction_removal/skillType=special",
+        "combatBuffs.cinemaBuffs[6].effects[grace_c6_grenade_mult_double].target -> agentSkillId=grace_howard/categoryId=special/kind=specific/moveId=special_obstruction_removal/skillType=special"
+      ]
+    },
+    "data/combat_buffs.json": {
+      "koleda": [
+        "buffs[koleda.additional_ability.chain_damage].effects[koleda_additional_chain_damage].target -> kind=skillType/skillType=chain"
+      ],
+      "juhufu": [
+        "buffs[juhufu.core_tiger_roar_crit_dmg].effects[juhufu_core_tiger_roar_chain_dmg].target -> kind=skillType/skillType=chain",
+        "buffs[juhufu.core_tiger_roar_crit_dmg].effects[juhufu_core_tiger_roar_ultimate_dmg].target -> kind=skillType/skillType=ultimate",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_chain_final_dmg_p2].target -> kind=skillType/skillType=chain",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_chain_final_dmg_p3].target -> kind=skillType/skillType=chain",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_chain_final_dmg_p4].target -> kind=skillType/skillType=chain",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_chain_final_dmg_p5].target -> kind=skillType/skillType=chain",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_chain_final_dmg_p6].target -> kind=skillType/skillType=chain",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_ultimate_final_dmg_p2].target -> kind=skillType/skillType=ultimate",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_ultimate_final_dmg_p3].target -> kind=skillType/skillType=ultimate",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_ultimate_final_dmg_p4].target -> kind=skillType/skillType=ultimate",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_ultimate_final_dmg_p5].target -> kind=skillType/skillType=ultimate",
+        "buffs[juhufu.potential.fierce_tiger].effects[juhufu_potential_ultimate_final_dmg_p6].target -> kind=skillType/skillType=ultimate"
+      ],
+      "orphie_magusa": [
+        "buffs[orphie.additional_followup_def_ignore].effects[orphie_team_additional_followup_def_ignore].target -> kind=skillTag/skillTag=followUp"
+      ],
+      "soldier_0_anby": [
+        "buffs[soldier_0_anby.additional_followup_dmg].effects[s0anby_team_additional_followup_dmg].target -> kind=skillTag/skillTag=followUp",
+        "buffs[soldier_0_anby.core_followup_crit_dmg].effects[s0anby_team_followup_crit_dmg].target -> kind=skillTag/skillTag=followUp"
+      ],
+      "field.defense_v5.v3_1.p1.zhongmu_xiezou": [
+        "effects[field_defense_v5_v3_1_p1_zhongmu_chain_ultimate_dmg].target -> kind=skillType/skillType=chain",
+        "effects[field_defense_v5_v3_1_p1_zhongmu_chain_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.critical_assault.v3_1.p1.cuixin": [
+        "effects[field_critical_assault_v3_1_p1_cuixin_attack_basic_def_ignore].target -> kind=skillType/skillType=basic",
+        "effects[field_critical_assault_v3_1_p1_cuixin_attack_basic_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "field.defense_v5.v3_0.p2.zhongmu_xiezou": [
+        "effects[field_defense_v5_v3_0_p2_zhongmu_chain_ultimate_dmg].target -> kind=skillType/skillType=chain",
+        "effects[field_defense_v5_v3_0_p2_zhongmu_chain_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.defense_v5.v3_0.p3.zhongmu_xiezou": [
+        "effects[field_defense_v5_v3_0_p3_zhongmu_chain_ultimate_dmg].target -> kind=skillType/skillType=chain",
+        "effects[field_defense_v5_v3_0_p3_zhongmu_chain_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.defense_v5.v3_0.p3.lingdu_xingdong": [
+        "effects[field_defense_v5_v3_0_p3_lingdu_basic_chain_crit_dmg].target -> kind=skillType/skillType=basic",
+        "effects[field_defense_v5_v3_0_p3_lingdu_basic_chain_crit_dmg].target -> kind=skillType/skillType=chain",
+        "effects[field_defense_v5_v3_0_p3_lingdu_basic_chain_dmg].target -> kind=skillType/skillType=basic",
+        "effects[field_defense_v5_v3_0_p3_lingdu_basic_chain_dmg].target -> kind=skillType/skillType=chain"
+      ],
+      "field.critical_assault.v3_0.p3.yanwang": [
+        "effects[field_critical_assault_v3_0_p3_yanwang_all_res_ignore].target -> kind=skillType/skillType=chain",
+        "effects[field_critical_assault_v3_0_p3_yanwang_all_res_ignore].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.defense_v5.v3_1.p2.guanche_shuanghan": [
+        "effects[field_defense_v5_v3_1_p2_guanche_attack_basic_ice_res_ignore].target -> kind=skillType/skillType=basic"
+      ],
+      "field.critical_assault.v3_1.p2.zhishuang": [
+        "effects[field_critical_assault_v3_1_p2_zhishuang_attack_ether_res_ignore].target -> kind=skillTag/skillTag=exSpecial",
+        "effects[field_critical_assault_v3_1_p2_zhishuang_attack_ether_res_ignore].target -> kind=skillType/skillType=basic",
+        "effects[field_critical_assault_v3_1_p2_zhishuang_attack_ether_res_ignore].target -> kind=skillType/skillType=chain",
+        "effects[field_critical_assault_v3_1_p2_zhishuang_attack_ice_res_ignore].target -> kind=skillTag/skillTag=exSpecial",
+        "effects[field_critical_assault_v3_1_p2_zhishuang_attack_ice_res_ignore].target -> kind=skillType/skillType=basic",
+        "effects[field_critical_assault_v3_1_p2_zhishuang_attack_ice_res_ignore].target -> kind=skillType/skillType=chain"
+      ],
+      "field.critical_assault.v3_1.p3.cuixin": [
+        "effects[field_critical_assault_v3_1_p3_cuixin_attack_basic_def_ignore].target -> kind=skillType/skillType=basic",
+        "effects[field_critical_assault_v3_1_p3_cuixin_attack_basic_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "field.critical_assault.v3_1.p3.bingxi": [
+        "effects[field_critical_assault_v3_1_p3_bingxi_basic_ultimate_dmg].target -> kind=skillType/skillType=basic",
+        "effects[field_critical_assault_v3_1_p3_bingxi_basic_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.defense_v5.v3_2.p3.mingfeng_cidian": [
+        "effects[field_defense_v5_v3_2_p3_mingfeng_skill_electric_res_ignore].target -> kind=skillType/skillType=basic",
+        "effects[field_defense_v5_v3_2_p3_mingfeng_skill_electric_res_ignore].target -> kind=skillType/skillType=special",
+        "effects[field_defense_v5_v3_2_p3_mingfeng_skill_electric_res_ignore].target -> kind=skillType/skillType=ultimate",
+        "effects[field_defense_v5_v3_2_p3_mingfeng_skill_pen_ratio].target -> kind=skillType/skillType=basic",
+        "effects[field_defense_v5_v3_2_p3_mingfeng_skill_pen_ratio].target -> kind=skillType/skillType=special",
+        "effects[field_defense_v5_v3_2_p3_mingfeng_skill_pen_ratio].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.defense_v5.v3_2.p3.shana_rongguang": [
+        "effects[field_defense_v5_v3_2_p3_shana_ultimate_all_res_ignore].target -> kind=skillType/skillType=ultimate",
+        "effects[field_defense_v5_v3_2_p3_shana_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "field.critical_assault.v3_3.p2.lanjie": [
+        "effects[field_critical_assault_v3_3_p2_lanjie_basic_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "field.critical_assault.v3_3.p2.fengshi": [
+        "effects[field_critical_assault_v3_3_p2_fengshi_special_dmg_armorer].target -> kind=skillType/skillType=special",
+        "effects[field_critical_assault_v3_3_p2_fengshi_special_dmg_attack].target -> kind=skillType/skillType=special"
+      ],
+      "field.critical_assault.v3_3.p3.lueshuang": [
+        "effects[field_critical_assault_v3_3_p3_lueshuang_basic_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "field.defense_v5.v3_4.p1.gangfeng_pozhen": [
+        "effects[field_defense_v5_v3_4_p1_gangfeng_pozhen_basic_dmg].target -> kind=skillType/skillType=basic"
+      ]
+    }
+  },
+  "equipment": {
+    "data/w_engines.json": {
+      "zzz_wiki_1342": [
+        "effect.selfBuff.effects[effect_wiki_1342_self_ether_sheer].target -> kind=skillType/skillType=special",
+        "effect.selfBuff.effects[effect_wiki_1342_self_ether_sheer].target -> kind=skillType/skillType=ultimate"
+      ],
+      "zzz_wiki_1343": [
+        "effect.selfBuff.effects[effect_wiki_1343_self_ex_special_dmg].target -> kind=skillTag/skillTag=exSpecial"
+      ],
+      "zzz_wiki_118": [
+        "effect.selfBuff.effects[effect_wiki_118_self_basic_dodge_dmg].target -> kind=skillTag/skillTag=dashAttack",
+        "effect.selfBuff.effects[effect_wiki_118_self_basic_dodge_dmg].target -> kind=skillTag/skillTag=dodgeCounter",
+        "effect.selfBuff.effects[effect_wiki_118_self_basic_dodge_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "zzz_wiki_211": [
+        "effect.selfBuff.effects[effect_wiki_211_self_charged_ether_dmg].target -> kind=skillTag/skillTag=dashAttack",
+        "effect.selfBuff.effects[effect_wiki_211_self_charged_ether_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "zzz_wiki_222": [
+        "effect.selfBuff.effects[effect_wiki_222_self_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "zzz_wiki_265": [
+        "effect.selfBuff.effects[effect_wiki_265_self_basic_dash_electric_dmg].target -> kind=skillTag/skillTag=dashAttack",
+        "effect.selfBuff.effects[effect_wiki_265_self_basic_dash_electric_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "zzz_wiki_744": [
+        "effect.selfBuff.effects[effect_wiki_744_self_ex_special_dmg].target -> kind=skillTag/skillTag=exSpecial"
+      ],
+      "zzz_wiki_991": [
+        "effect.selfBuff.effects[effect_wiki_991_self_dash_electric_dmg].target -> kind=skillTag/skillTag=dashAttack"
+      ],
+      "zzz_wiki_1159": [
+        "effect.selfBuff.effects[effect_wiki_1159_self_chain_ultimate_fire_res_ignore].target -> kind=skillType/skillType=chain",
+        "effect.selfBuff.effects[effect_wiki_1159_self_chain_ultimate_fire_res_ignore].target -> kind=skillType/skillType=ultimate"
+      ],
+      "zzz_wiki_1553": [
+        "effect.selfBuff.effects[effect_wiki_1553_self_basic_ultimate_def_ignore].target -> kind=skillType/skillType=basic",
+        "effect.selfBuff.effects[effect_wiki_1553_self_basic_ultimate_def_ignore].target -> kind=skillType/skillType=ultimate"
+      ],
+      "zzz_wiki_2190": [
+        "effect.selfBuff.effects[moon-basic-damage].target -> kind=skillType/skillType=basic"
+      ],
+      "zzz_wiki_219": [
+        "effect.selfBuff.effects[effect_wiki_219_basic_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "zzz_wiki_1345": [
+        "effect.selfBuff.effects[effect_wiki_1345_skill_dmg].target -> kind=skillType/skillType=special",
+        "effect.selfBuff.effects[effect_wiki_1345_skill_dmg].target -> kind=skillType/skillType=ultimate"
+      ]
+    },
+    "data/drive_disc_sets.json": {
+      "zzz_wiki_1552": [
+        "fourPiece.selfBuff.effects[effect_wiki_1552_4pc_basic_dmg].target -> kind=skillType/skillType=basic",
+        "fourPiece.selfBuff.effects[effect_wiki_1552_4pc_triggered_basic_dmg].target -> kind=skillType/skillType=basic",
+        "twoPiece.effects[effect_wiki_1552_2pc_basic_dmg].target -> kind=skillType/skillType=basic"
+      ],
+      "shadow_harmony": [
+        "twoPiece.effects[effect_shadow_harmony_2pc_followup_dash_dmg].target -> kind=skillTag/skillTag=dashAttack",
+        "twoPiece.effects[effect_shadow_harmony_2pc_followup_dash_dmg].target -> kind=skillTag/skillTag=followUp"
+      ],
+      "chaos_jazz": [
+        "fourPiece.selfBuff.effects[effect_chaos_jazz_4pc_skill_dmg].target -> kind=skillTag/skillTag=assistAttack",
+        "fourPiece.selfBuff.effects[effect_chaos_jazz_4pc_skill_dmg].target -> kind=skillTag/skillTag=exSpecial"
+      ],
+      "puffer_electro": [
+        "fourPiece.selfBuff.effects[effect_puffer_electro_4pc_ultimate_dmg].target -> kind=skillType/skillType=ultimate"
+      ],
+      "polar_metal": [
+        "fourPiece.selfBuff.effects[effect_wiki_189_4pc_basic_dash_dmg].target -> kind=skillTag/skillTag=dashAttack",
+        "fourPiece.selfBuff.effects[effect_wiki_189_4pc_basic_dash_dmg].target -> kind=skillType/skillType=basic",
+        "fourPiece.selfBuff.effects[effect_wiki_189_4pc_frozen_shatter_dmg].target -> kind=skillTag/skillTag=dashAttack",
+        "fourPiece.selfBuff.effects[effect_wiki_189_4pc_frozen_shatter_dmg].target -> kind=skillType/skillType=basic"
+      ]
+    }
+  }
+}

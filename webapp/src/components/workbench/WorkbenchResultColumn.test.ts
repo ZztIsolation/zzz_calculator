@@ -19,6 +19,10 @@ function mountColumn(overrides: Record<string, any> = {}) {
   return mount(WorkbenchResultColumn, {
     props: {
       summaryContextKey: "context",
+      calculationContext: {
+        result: buildStore.result, outOfCombat: buildStore.outOfCombat,
+        error: buildStore.error, whiteBoxContextKey: "owner|normal|agent",
+      },
       isLuminescenceScore: false,
       selectedAgent: { specialty: "attack", importantPanelStats: [] },
       selectedSkillCatalog: null,
@@ -64,7 +68,23 @@ describe("WorkbenchResultColumn", () => {
     wrapper.unmount()
   })
 
-  it("shows panel values from the build store without deriving deltas", () => {
+  it("never borrows a normal panel when a custom calculation is empty or fails", async () => {
+    const wrapper = mountColumn()
+    const normal = wrapper.props("calculationContext")
+    expect(wrapper.text()).toContain("200")
+    for (const error of ["", "自定义计算失败"]) {
+      await wrapper.setProps({ calculationContext: {
+        result: null, outOfCombat: null, error, whiteBoxContextKey: "owner|custom|agent",
+      } })
+      expect(wrapper.text()).not.toContain("200")
+      if (error) expect(wrapper.text()).toContain(error)
+    }
+    await wrapper.setProps({ calculationContext: normal })
+    expect(wrapper.text()).toContain("200")
+    wrapper.unmount()
+  })
+
+  it("shows supplied panel values without deriving deltas", () => {
     const wrapper = mountColumn()
     const rows = wrapper.findAll(".damage-panel-card tbody tr")
     const atkRow = rows.find(row => row.find("th").text() === "攻击力")

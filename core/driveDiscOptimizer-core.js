@@ -1,3 +1,5 @@
+import { RESULT_LIMIT, SCORE_TIE_EPSILON, scoreTieEpsilon, sourceOrder, stableDiscSignature, compareSignature, compareStableDiscs, compareTopResult } from "./optimizer-ranking.js"
+import { fixedScoreCapabilities } from "./fixed-score-capabilities.js"
 import { isPercentPanelStat } from "./panelStats.js"
 import { createInCombatPanelCalculator } from "./calculator-core.js"
 import { toCalculatorDriveDisc } from "./drive-disc-core.js"
@@ -15,27 +17,14 @@ const DEFAULT_OPTIMIZER_RUNTIME = Object.freeze({
 })
 
 const SLOT_NUMBERS = [1, 2, 3, 4, 5, 6]
-const RESULT_LIMIT = 10
 const UPPER_BOUND_PRUNE_DEPTH = 3
 const SUPER_BOUND_CHUNK_SIZE = 8
 const DEFAULT_SEED_CUTOFF_ATTEMPTS = 768
 const SUFFIX_TOPK_BOUND_MAX_LEAVES = 64
 const FREE_TWO_PIECE_INSUFFICIENT_REASON = "已有驱动盘太少，无法组成 4+2 或 6 件同套。"
-const SCORE_TIE_EPSILON = 1e-8
-const SCORE_TIE_RELATIVE_EPSILON = 1e-12
 const SUFFIX_TOPK_PRUNE_EPSILON = SCORE_TIE_EPSILON
 const SUFFIX_TOPK_SCORE_SAFETY_EPSILON = 1e-6
 
-function scoreTieEpsilon(left = 0, right = 0) {
-    const leftNum = Number(left)
-    const rightNum = Number(right)
-    const scale = Math.max(
-        1,
-        Number.isFinite(leftNum) ? Math.abs(leftNum) : 0,
-        Number.isFinite(rightNum) ? Math.abs(rightNum) : 0,
-    )
-    return Math.max(SCORE_TIE_EPSILON, scale * SCORE_TIE_RELATIVE_EPSILON)
-}
 const COMPLEXITY_LEVELS = [
     { level: "low", max: 100_000, label: "较快" },
     { level: "medium", max: 1_000_000, label: "中等" },
@@ -166,26 +155,6 @@ function nameOf(item) {
     return item?.name?.zhCN ?? item?.name?.en ?? item?.setName ?? item?.id ?? "-"
 }
 
-function sourceOrder(disc) {
-    return Number.isFinite(Number(disc?.source?.sequence))
-        ? Number(disc.source.sequence)
-        : Number.MAX_SAFE_INTEGER
-}
-
-function stableDiscSignature(discs) {
-    return discs
-        .map(disc => `${String(sourceOrder(disc)).padStart(8, "0")}:${disc.id}`)
-        .join("|")
-}
-
-function compareStable(left, right) {
-    return stableDiscSignature(left.driveDiscs).localeCompare(stableDiscSignature(right.driveDiscs))
-}
-
-function compareStableDiscs(left, right) {
-    return stableDiscSignature([left]).localeCompare(stableDiscSignature([right]))
-}
-
 function hotMetricSample(metrics, key, callCount) {
     const count = Number(callCount ?? 0)
     if (count > 64 && count % 256 !== 0) {
@@ -204,14 +173,6 @@ function finishHotMetricSample(metrics, key, sample) {
     }
     metrics[key] = Number(metrics[key] ?? 0) + elapsedMsSince(sample.startedAt) * sample.weight
     metrics[sample.samplesKey] = Number(metrics[sample.samplesKey] ?? 0) + 1
-}
-
-function compareTopResult(left, right) {
-    const scoreDelta = Number(right.score) - Number(left.score)
-    if (Math.abs(scoreDelta) > scoreTieEpsilon(left.score, right.score)) {
-        return scoreDelta
-    }
-    return compareStable(left, right)
 }
 
 function preferredDriveDiscDefaultSetIds(agent = {}) {
@@ -1010,52 +971,6 @@ function groupCandidatesBySlot(store, settings, relevantStatIds = null, restrict
     }))
 }
 
-function estimateCombinationCount(candidatesBySlot, settings) {
-    let total = 0
-    const slots = SLOT_NUMBERS.map(String)
-    const twoPieceSetIds = limitedTwoPieceSetIds(settings)
-    const requiredCount = twoPieceSetIds.length === 1 && twoPieceSetIds[0] === settings.fourPieceSetId ? 6 : 4
-    const optionalCount = twoPieceSetIds.some(setId => setId !== settings.fourPieceSetId) ? 2 : 0
-
-    function walk(index, fourCount, twoCounts, product) {
-        if (index >= slots.length) {
-            const hasAllowedExtra = optionalCount === 0 || allowedExtraTwoPieceSetIds(settings).some(setId => (twoCounts.get(setId) ?? 0) >= 2)
-            if (fourCount >= requiredCount && hasAllowedExtra) {
-                total += product
-            }
-            return
-        }
-
-        const remaining = slots.length - index
-        const bestExtraCount = Math.max(0, ...allowedExtraTwoPieceSetIds(settings).map(setId => twoCounts.get(setId) ?? 0))
-        if (fourCount + remaining < requiredCount || bestExtraCount + remaining < optionalCount) {
-            return
-        }
-
-        const groups = new Map()
-        for (const disc of candidatesBySlot[slots[index]] ?? []) {
-            const key = disc.setId
-            groups.set(key, (groups.get(key) ?? 0) + 1)
-        }
-
-        for (const [setId, count] of groups.entries()) {
-            const nextTwoCounts = new Map(twoCounts)
-            if (isAllowedExtraSet(settings, setId) && setId !== settings.fourPieceSetId) {
-                nextTwoCounts.set(setId, (nextTwoCounts.get(setId) ?? 0) + 1)
-            }
-            walk(
-                index + 1,
-                fourCount + (setId === settings.fourPieceSetId ? 1 : 0),
-                nextTwoCounts,
-                product * count,
-            )
-        }
-    }
-
-    walk(0, 0, new Map(), 1)
-    return total
-}
-
 function bitCount(value) {
     let count = 0
     let cursor = Number(value) >>> 0
@@ -1274,20 +1189,7 @@ function shouldKeepTopCandidate(results, score, driveDiscs, limit = RESULT_LIMIT
         return false
     }
 
-    return compareStable({ driveDiscs }, cutoff) < 0
-}
-
-function canStillSatisfy(index, fourCount, twoCount, settings) {
-    const remaining = 6 - index
-    const requiredCount = allowsSixPieceSameSet(settings) && !allowedExtraTwoPieceSetIds(settings).length ? 6 : 4
-    const optionalCount = allowedExtraTwoPieceSetIds(settings).length ? 2 : 0
-    return fourCount + remaining >= requiredCount && twoCount + remaining >= optionalCount
-}
-
-function isCompleteSetMatch(fourCount, twoCount, settings) {
-    const requiredCount = allowsSixPieceSameSet(settings) && !allowedExtraTwoPieceSetIds(settings).length ? 6 : 4
-    const optionalCount = allowedExtraTwoPieceSetIds(settings).length ? 2 : 0
-    return fourCount >= requiredCount && twoCount >= optionalCount
+    return compareTopResult({ score, driveDiscs }, cutoff) < 0
 }
 
 function defaultYieldControl() {
@@ -1927,9 +1829,11 @@ function suffixCandidateProducts(orderedSlots) {
     return suffix
 }
 
-function compileSpecializedPlanScoreKernel(state, setCountValues, orderedSlots) {
+export function compileSpecializedPlanScoreKernel(state, setCountValues, orderedSlots) {
     const target = state.densePanelScoreTarget
+    const requiresReleaseBound = state.optimizerStatMetadata?.requiresReleaseIntervalBound
     if (!state.settings.enableSpecializedScoreKernel || !state.useCompiledDenseScore || typeof target?.compileForSetCounts !== "function") {
+        if (requiresReleaseBound) state.metrics.releaseBoundFallbackReason ??= "fixed-kernel-unavailable"
         return null
     }
     const cacheKey = Array.from(setCountValues ?? [])
@@ -1944,52 +1848,20 @@ function compileSpecializedPlanScoreKernel(state, setCountValues, orderedSlots) 
         }
         return cached
     }
+    function rejectKernel(reason, probeFailure = null) {
+        if (probeFailure !== null) {
+            state.metrics.specializedScoreFallbacks += 1
+            state.metrics.specializedScoreFallbackReason = probeFailure
+        }
+        if (requiresReleaseBound) state.metrics.releaseBoundFallbackReason ??= reason
+        state.specializedScoreKernelCache?.set(cacheKey, null)
+        return null
+    }
     try {
         const baseCompiled = target.compileForSetCounts(setCountValues)
-        if (typeof baseCompiled?.scoreScalar !== "function") {
-            if (state.optimizerStatMetadata?.requiresReleaseIntervalBound) {
-                state.metrics.releaseIntervalBoundEnabled = false
-                state.metrics.releaseBoundFallbackReason = baseCompiled?.releaseIntervalBoundReason ?? "fixed-kernel-unavailable"
-            }
-            state.specializedScoreKernelCache?.set(cacheKey, null)
-            return null
-        }
-        const useObjectiveScalar = state.settings.enableObjectiveScalarKernel
-            && state.minimumPanelChecks?.length === 0
-            && typeof baseCompiled.scoreObjectiveScalar === "function"
-        const useMinimumAwareCombinedBound = !useObjectiveScalar
-            && state.settings.enableObjectiveScalarKernel
-            && state.minimumPanelChecks?.length > 0
-            && typeof baseCompiled.scoreCombinedScalar === "function"
-            && typeof baseCompiled.outOfCombatPanelValue === "function"
-        const compiled = useObjectiveScalar
-            ? {
-                ...baseCompiled,
-                scoreKernel: "objective-scalar",
-                scoreScalar: baseCompiled.scoreObjectiveScalar,
-                scoreCombinedScalar: baseCompiled.scoreCombinedScalar,
-            }
-            : useMinimumAwareCombinedBound
-                ? {
-                    ...baseCompiled,
-                    releaseIntervalBound: baseCompiled.releaseIntervalBound === true,
-                    releaseIntervalBoundReason: baseCompiled.releaseIntervalBound === true
-                        ? null
-                        : (baseCompiled?.releaseIntervalBoundReason ?? "fixed-kernel-unavailable"),
-                    scoreCombinedScalar: baseCompiled.scoreCombinedScalar,
-                }
-                : {
-                    ...baseCompiled,
-                    releaseIntervalBound: false,
-                    releaseIntervalBoundReason: state.minimumPanelChecks?.length
-                        ? "minimum-panel"
-                        : (baseCompiled?.releaseIntervalBoundReason ?? "fixed-kernel-unavailable"),
-                    scoreCombinedScalar: null,
-                }
-        if (state.optimizerStatMetadata?.requiresReleaseIntervalBound) {
-            state.metrics.releaseIntervalBoundEnabled = compiled.releaseIntervalBound === true
-            state.metrics.releaseBoundFallbackReason = compiled.releaseIntervalBoundReason ?? null
-        }
+        const capabilities = fixedScoreCapabilities(baseCompiled, state.settings.enableObjectiveScalarKernel, state.minimumPanelChecks?.length)
+        if (!capabilities) return rejectKernel(baseCompiled?.releaseIntervalBoundReason ?? "fixed-kernel-unavailable")
+        const { compiled, useObjectiveScalar } = capabilities
         if (state.settings.enableObjectiveScalarKernel && !useObjectiveScalar) {
             state.metrics.objectiveScalarFallbacks += 1
             state.metrics.objectiveScalarFallbackReason = state.minimumPanelChecks?.length
@@ -2014,18 +1886,12 @@ function compileSpecializedPlanScoreKernel(state, setCountValues, orderedSlots) 
                 target.panelStatIds ?? [],
                 state.minimumPanelChecks?.length > 0,
             )) {
-                state.metrics.specializedScoreFallbacks += 1
-                state.metrics.specializedScoreFallbackReason = "mismatch"
-                state.specializedScoreKernelCache?.set(cacheKey, null)
-                return null
+                return rejectKernel("mismatch", "mismatch")
             }
             if (typeof compiled.scoreCombinedScalar === "function" && compiled.scoreCombinedScalar !== compiled.scoreScalar) {
                 const combinedSummary = compiled.scoreCombinedScalar(statValues, null, null, null)
                 if (!scoreOnlySummariesMatch(genericSummary, combinedSummary, target.panelStatIds ?? [], false)) {
-                    state.metrics.specializedScoreFallbacks += 1
-                    state.metrics.specializedScoreFallbackReason = "combined-mismatch"
-                    state.specializedScoreKernelCache?.set(cacheKey, null)
-                    return null
+                    return rejectKernel("combined-mismatch", "combined-mismatch")
                 }
             }
             if (state.minimumPanelChecks?.length > 0 && typeof compiled.outOfCombatPanelValue === "function") {
@@ -2037,13 +1903,16 @@ function compileSpecializedPlanScoreKernel(state, setCountValues, orderedSlots) 
                     const actual = Number(compiled.outOfCombatPanelValue(stat, statValues, null, null, null))
                     const tol = 1e-8 * Math.max(1, Math.abs(expected), Math.abs(actual))
                     if (!Number.isFinite(actual) || Math.abs(actual - expected) > tol) {
-                        state.metrics.specializedScoreFallbacks += 1
-                        state.metrics.specializedScoreFallbackReason = "minimum-panel-mismatch"
-                        state.specializedScoreKernelCache?.set(cacheKey, null)
-                        return null
+                        return rejectKernel("minimum-panel-mismatch", "minimum-panel-mismatch")
                     }
                 }
             }
+        }
+        // Match worker aggregation: any verified plan can enable bounds, while
+        // a fallback on another set combination must remain visible.
+        if (requiresReleaseBound) {
+            if (compiled.releaseIntervalBound === true) state.metrics.releaseIntervalBoundEnabled = true
+            else state.metrics.releaseBoundFallbackReason ??= compiled.releaseIntervalBoundReason ?? "fixed-kernel-unavailable"
         }
         state.metrics.specializedScorePlanCount += 1
         state.metrics.specializedScoreKernelCount += 1
@@ -2053,10 +1922,7 @@ function compileSpecializedPlanScoreKernel(state, setCountValues, orderedSlots) 
         state.specializedScoreKernelCache?.set(cacheKey, compiled)
         return compiled
     } catch (error) {
-        state.metrics.specializedScoreFallbacks += 1
-        state.metrics.specializedScoreFallbackReason = error?.message || "error"
-        state.specializedScoreKernelCache?.set(cacheKey, null)
-        return null
+        return rejectKernel("fixed-kernel-error", error?.message || "error")
     }
 }
 
@@ -2961,10 +2827,6 @@ function refreshGlobalCutoffScore(state, options = {}) {
     }
 }
 
-function shouldPruneBySuperBound(state, superPlan, nextOrderIndex, branchSuperVector, prunedLeafCount) {
-    return checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVector, prunedLeafCount).pruned
-}
-
 function recordBoundCheckKind(state, kind, beforeChecks) {
     const afterChecks = Number(state.metrics.superBoundChecks ?? 0)
     if (afterChecks <= beforeChecks) {
@@ -3037,6 +2899,29 @@ function checkSuperBoundPrune(state, superPlan, nextOrderIndex, branchSuperVecto
         return { pruned: true, upperBound }
     }
     return { pruned: false, upperBound }
+}
+
+// Both traversals call this after pushing the candidate. They still own
+// recursion, cancellation, yielding and restoring the selection stack.
+function pruneSelectedDisc(state, superPlan, nextOrderIndex, chunkSize, remainingProduct, branchUpperBound) {
+    const skipDiscBoundCheck = chunkSize === 1
+    if (skipDiscBoundCheck) {
+        state.metrics.skippedDiscBoundChecks += 1
+    }
+    const allowSuffixTopKBound = remainingProduct >= 4
+        && remainingProduct <= SUFFIX_TOPK_BOUND_MAX_LEAVES
+        && state.useDenseSearchState
+        && state.settings.enableSuffixFrontierCache
+        && state.settings.enableSuffixFrontierDominance
+        && state.optimizerStatMetadata?.strictMonotonic === true
+    const skipDiscBoundCheckByPolicy = !skipDiscBoundCheck
+        && !allowSuffixTopKBound
+        && !shouldRunDiscBoundCheck(state, branchUpperBound, remainingProduct)
+    if (skipDiscBoundCheckByPolicy) {
+        state.metrics.skippedDiscBoundChecksByPolicy += 1
+    }
+    return !skipDiscBoundCheck && !skipDiscBoundCheckByPolicy
+        && checkSuperBoundPrune(state, superPlan, nextOrderIndex, null, remainingProduct, "disc").pruned
 }
 
 function shouldRunDiscBoundCheck(state, groupUpperBound, remainingProduct) {
@@ -3914,7 +3799,7 @@ function seedTopKCutoffForSuperBound(state, maxAttempts = DEFAULT_SEED_CUTOFF_AT
             }
             expanded.sort((left, right) =>
                 right.potential - left.potential
-                || stableDiscSignature(left.discs).localeCompare(stableDiscSignature(right.discs))
+                || compareSignature(stableDiscSignature(left.discs), stableDiscSignature(right.discs))
             )
             beam = expanded.slice(0, beamWidth)
             if (!beam.length) {
@@ -4016,27 +3901,7 @@ function optimizeDriveDiscsSuperBoundExact(catalog, store, input = {}) {
 
                 for (const disc of chunk.discs) {
                     pushSelectedDisc(state, disc)
-                    const skipDiscBoundCheck = chunk.discs.length === 1
-                    if (skipDiscBoundCheck) {
-                        state.metrics.skippedDiscBoundChecks += 1
-                    }
-                    const allowSuffixTopKBound = remainingProduct >= 4
-                        && remainingProduct <= SUFFIX_TOPK_BOUND_MAX_LEAVES
-                        && state.useDenseSearchState
-                        && state.settings.enableSuffixFrontierCache
-                        && state.settings.enableSuffixFrontierDominance
-                        && state.optimizerStatMetadata?.strictMonotonic === true
-                    const skipDiscBoundCheckByPolicy = !skipDiscBoundCheck
-                        && !allowSuffixTopKBound
-                        && !shouldRunDiscBoundCheck(state, branchUpperBound, remainingProduct)
-                    if (skipDiscBoundCheckByPolicy) {
-                        state.metrics.skippedDiscBoundChecksByPolicy += 1
-                    }
-                    if (
-                        skipDiscBoundCheck
-                        || skipDiscBoundCheckByPolicy
-                        || !checkSuperBoundPrune(state, superPlan, orderIndex + 1, null, remainingProduct, "disc").pruned
-                    ) {
+                    if (!pruneSelectedDisc(state, superPlan, orderIndex + 1, chunk.discs.length, remainingProduct, branchUpperBound)) {
                         walkPlan(superPlan, orderIndex + 1)
                     }
                     popSelectedDisc(state)
@@ -4106,6 +3971,15 @@ const MULTI_SET_SUM_METRIC_KEYS = [
     "superBoundChecks",
 ]
 
+function mergeReleaseBoundDiagnostics(target, source) {
+    if (source?.releaseBoundFallbackReason && !target.releaseBoundFallbackReason) {
+        target.releaseBoundFallbackReason = source.releaseBoundFallbackReason
+    }
+    if (source?.releaseIntervalBoundEnabled === true) {
+        target.releaseIntervalBoundEnabled = true
+    }
+}
+
 function combineFourPieceSetResults(branches = [], fourPieceSetIds = [], startedAtMs = Date.now(), status = "complete") {
     const results = []
     const metrics = {
@@ -4117,6 +3991,7 @@ function combineFourPieceSetResults(branches = [], fourPieceSetIds = [], started
     for (const key of MULTI_SET_SUM_METRIC_KEYS) metrics[key] = 0
     for (const branch of branches) {
         const branchMetrics = branch.result?.metrics ?? {}
+        mergeReleaseBoundDiagnostics(metrics, branchMetrics)
         for (const key of MULTI_SET_SUM_METRIC_KEYS) {
             metrics[key] += Number(branchMetrics[key] ?? 0)
         }
@@ -4381,27 +4256,7 @@ async function optimizeDriveDiscsSuperBoundExactAsync(catalog, store, input = {}
 
                 for (const disc of chunk.discs) {
                     pushSelectedDisc(state, disc)
-                    const skipDiscBoundCheck = chunk.discs.length === 1
-                    if (skipDiscBoundCheck) {
-                        state.metrics.skippedDiscBoundChecks += 1
-                    }
-                    const allowSuffixTopKBound = remainingProduct >= 4
-                        && remainingProduct <= SUFFIX_TOPK_BOUND_MAX_LEAVES
-                        && state.useDenseSearchState
-                        && state.settings.enableSuffixFrontierCache
-                        && state.settings.enableSuffixFrontierDominance
-                        && state.optimizerStatMetadata?.strictMonotonic === true
-                    const skipDiscBoundCheckByPolicy = !skipDiscBoundCheck
-                        && !allowSuffixTopKBound
-                        && !shouldRunDiscBoundCheck(state, branchUpperBound, remainingProduct)
-                    if (skipDiscBoundCheckByPolicy) {
-                        state.metrics.skippedDiscBoundChecksByPolicy += 1
-                    }
-                    if (
-                        !skipDiscBoundCheck
-                        && !skipDiscBoundCheckByPolicy
-                        && checkSuperBoundPrune(state, superPlan, orderIndex + 1, null, remainingProduct, "disc").pruned
-                    ) {
+                    if (pruneSelectedDisc(state, superPlan, orderIndex + 1, chunk.discs.length, remainingProduct, branchUpperBound)) {
                         popSelectedDisc(state)
                         await maybeYield()
                         continue
@@ -4519,12 +4374,7 @@ function addParallelMetricSnapshot(target, source) {
     for (const key of PARALLEL_SUM_METRIC_KEYS) {
         target[key] = Number(target[key] ?? 0) + Number(source?.[key] ?? 0)
     }
-    if (source?.releaseBoundFallbackReason && !target.releaseBoundFallbackReason) {
-        target.releaseBoundFallbackReason = source.releaseBoundFallbackReason
-    }
-    if (source?.releaseIntervalBoundEnabled === true) {
-        target.releaseIntervalBoundEnabled = true
-    }
+    mergeReleaseBoundDiagnostics(target, source)
     return target
 }
 
@@ -4636,6 +4486,14 @@ function combineParallelMetrics(baseMetrics = {}, workerMetricsList = [], starte
     return metrics
 }
 
+export function mergeCompletedTask(results, taskResult, globalCutoffScore = Number.NEGATIVE_INFINITY) {
+    const cutoff = finiteScoreOrNegativeInfinity(globalCutoffScore)
+    const before = results.length >= RESULT_LIMIT ? Number(results.at(-1)?.score ?? -Infinity) : -Infinity
+    for (const item of taskResult?.results ?? []) insertTopResult(results, item)
+    const after = results.length >= RESULT_LIMIT ? Number(results.at(-1)?.score ?? -Infinity) : -Infinity
+    return Number.isFinite(after) && after > Math.max(before, cutoff) ? after : null
+}
+
 function mergeParallelResults(workerResults = [], settings, metrics, baseState = null, catalog = null) {
     const merged = []
     const startedAt = nowMs()
@@ -4707,14 +4565,13 @@ async function optimizeDriveDiscsSuperBoundParallelExactAsync(catalog, store, in
         workerCount,
         parallelPrewarmMs,
         parallelPrewarmCutoffScore,
-        resultLimit: RESULT_LIMIT,
         hooks: {
             OptimizerCancelledError,
             addParallelMetricSnapshot,
             combineParallelMetrics,
             elapsedMsSince,
             finiteScoreOrNegativeInfinity,
-            insertTopResult,
+            mergeCompletedTask,
             mergeParallelMetricSnapshots,
             mergeParallelResults,
             nowMs,
@@ -4946,6 +4803,8 @@ function createDriveDiscOptimizationJobWithRuntime(runtime, catalog, store, inpu
                 }
                 completedBranches.push({ fourPieceSetId, result })
             }
+            // The final branch can request cancellation in its last progress callback.
+            if (combinedOptions.shouldCancel?.()) throw new OptimizerCancelledError()
             const combined = combineFourPieceSetResults(completedBranches, fourPieceSetIds, startedAtMs)
             combinedOptions.onProgress?.({
                 status: "complete",

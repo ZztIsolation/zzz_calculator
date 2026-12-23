@@ -351,3 +351,19 @@ const referencedConfig = {
 }
 
 console.log("drive disc import transaction tests passed")
+
+{
+    const { ownerSelection, withOwnerSelection } = await import("../core/ownerSelection.js")
+    const { writeOwnerAgentConfigs } = await import("../core/account-import/agent-config-merge.js")
+    const old = { version: 1, future: "root", currentAgentId: "same", byAgent: { same: { level: 43 } } }
+    const changes = { same: { level: 51 } }
+    for (const doc of [
+        withOwnerSelection(old, "alt", { currentAgentId: "same", byAgent: changes }),
+        writeOwnerAgentConfigs(old, "alt", changes),
+    ]) {
+        assert.equal(doc.future, "root")
+        assert.deepEqual(ownerSelection(doc, "default").byAgent, old.byAgent)
+        assert.deepEqual(ownerSelection(doc, "alt").byAgent, changes)
+        assert.equal(old.byOwner, undefined)
+    }
+}

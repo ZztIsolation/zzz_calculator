@@ -71,3 +71,26 @@ export function parseAgentBaseline(text: unknown, agentId: string) {
     return object(value) && value.id === agentId ? value : null
   } catch { return null }
 }
+
+// Check the deletion and baseline before asking the UI to normalize remote data.
+export function rebaseAgentDraft(
+  baseline: any, local: any, latest: any, revision: string | null,
+  prepare: (value: any) => any,
+  pending: readonly AgentDraftConflict[] = [],
+) {
+  if (!latest) return { block: "deleted" as const }
+  if (!baseline || baseline.id !== local.id) return { block: "baseline" as const }
+  if (!revision) return { block: "version" as const }
+  const remote = prepare(latest)
+  // When a later revision only changes other fields, unresolved paths
+  // still need their original base to remain a three-way conflict.
+  let base = baseline
+  for (const conflict of pending) {
+    if (!conflict.choice) base = applyDraftValue(base, conflict.path, conflict.base)
+  }
+  const result = mergeAgentDraft(base, local, remote)
+  return {
+    block: "" as const, ...result, remote, revision,
+    baselineText: JSON.stringify(remote),
+  }
+}

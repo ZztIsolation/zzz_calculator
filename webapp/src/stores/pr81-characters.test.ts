@@ -1,3 +1,4 @@
+import { submitBuffDraft } from "./buff-test-fixture"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -25,7 +26,7 @@ describe("PR81 character defaults and saved overrides", () => {
       agentSkills: allSkills.filter((a: any) => a.id === id),
       combatBuffs: [],
     }
-    it(`${id} initializes defaults, preserves a manual event and disabled buffs after reload`, () => {
+    it(`${id} initializes defaults, preserves a manual event and disabled buffs after reload`, async () => {
       expect(agent.hidden).toBe(false)
       const store = useBuildStore()
       store.initialize({}, meta)
@@ -40,7 +41,7 @@ describe("PR81 character defaults and saved overrides", () => {
       expect(store.activeBuffIds(meta)).toContain(extra)
       const events = [{ ...store.damageConfig.events[0], count: 3, stunned: false }]
       store.setDamageConfig({ ...store.damageConfig, mode: "custom", events, selectedEventId: events[0].id }, agent)
-      store.applyBuffState({ selectedBuffIds: [], runtimeInputs: {} }, meta)
+      await submitBuffDraft(store, { selectedBuffIds: [], runtimeInputs: {} }, meta)
       setActivePinia(createPinia())
       const restored = useBuildStore()
       restored.initialize({}, meta)

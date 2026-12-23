@@ -1,3 +1,4 @@
+import { maintenanceSandbox } from "./maintenance-sandbox"
 import { expect, test } from "@playwright/test"
 import { APPLIED_DEFAULT_AGENT_STORAGE_KEY, appliedDefaultAgentDocument } from "./default-agent-helper"
 import { readdirSync } from "node:fs"
@@ -39,7 +40,12 @@ test("Jane P6 default, explicit P0, C6 selection and single Assault survive relo
   await expect(core).not.toContainText("600")
   await expect(frenzy.getByRole("checkbox").first()).toBeChecked()
   await frenzy.getByRole("checkbox").first().click()
+  await expect(frenzy.getByRole("checkbox").first()).not.toBeChecked()
   await page.getByRole("button", { name: "应用选择", exact: true }).click()
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("zzz-calculator.webapp.build.v1")!)
+    return saved.byOwner.default.byAgent.jane_doe.combat?.manuallyUncheckedDefaultBuffIds
+  })).toContain("agent:jane_doe.skill.frenzy")
   await page.reload()
   await page.getByTestId("open-character-config").click()
   await expect(frenzy.getByRole("checkbox").first()).not.toBeChecked()
@@ -52,8 +58,8 @@ test("Jane P6 default, explicit P0, C6 selection and single Assault survive relo
   expect(catalog.data.combatBuffs.teammates.find((g: any) => g.id === "jane_doe").buffs).toHaveLength(3)
 })
 
-test("Jane maintenance roundtrip preserves dynamic targets and follows edited Core parameters", async ({ page, request }, testInfo) => {
-  test.skip(!path.basename(path.dirname(process.env.ZZZ_CALCULATOR_DATA_DIR || "")).startsWith("zzz-agent-browser-"), "Requires a disposable maintenance catalog")
+test("Jane maintenance roundtrip preserves dynamic targets and follows edited Core parameters", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
+  test.skip(!maintenanceSandbox, "Requires a disposable maintenance catalog")
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await read()).agents.agents.find((a: any) => a.id === "jane_doe")
@@ -78,7 +84,10 @@ test("Jane maintenance roundtrip preserves dynamic targets and follows edited Co
     await expect(name).toHaveValue("单次物理异常")
     await name.fill("单次物理异常测试")
     await page.getByRole("button", { name: "应用", exact: true }).click()
+    await expect(name).toBeHidden()
     const coefficient = page.locator(".core-scaling-table tr").first().locator("label").filter({ hasText: "每点异常精通增加强击暴击率%" }).locator("input")
+    await coefficient.click()
+    await expect(coefficient).toBeFocused()
     await coefficient.fill("0.09")
     await coefficient.press("Enter")
     await coefficient.blur()

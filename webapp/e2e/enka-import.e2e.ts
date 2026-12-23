@@ -761,3 +761,48 @@ test("startup recovery rolls back a prepared transaction with partial configs", 
   expect(Object.keys(inventory.enkaImportState.byOwner.default.history?.byAgent ?? {})).toHaveLength(0)
   expect(inventory.driveDiscs).toHaveLength(0)
 })
+
+test("a committed showcase with failed inventory refresh retries without resubmission", async ({ page }) => {
+  await mockAppConfig(page, true)
+  await mockShowcase(page)
+  await page.goto("/import")
+  await page.getByLabel("游戏 UID").fill(uid)
+  await page.getByRole("button", { name: "读取展柜" }).click()
+  await expect(page.getByLabel(/^选择导入 /)).toHaveCount(5)
+  const failNextRefresh = () => page.evaluate(() => {
+    const inventory = (document.querySelector("#app") as any).__vue_app__.config.globalProperties.$pinia._s.get("inventory")
+    const unsubscribe = inventory.$onAction(({ name }: { name: string }) => {
+      if (name !== "load") return
+      unsubscribe()
+      const read = IDBObjectStore.prototype.get
+      IDBObjectStore.prototype.get = function (key) {
+        if (key === "userDriveDiscStore") {
+          IDBObjectStore.prototype.get = read
+          throw new DOMException("Simulated read failure", "AbortError")
+        }
+        return read.call(this, key)
+      }
+    })
+  })
+  await failNextRefresh()
+  await page.getByRole("button", { name: "直接导入", exact: true }).first().click()
+  await expect(page.getByText(/导入已提交，但页面刷新失败/).first()).toBeVisible()
+  await expect(page.getByText(/库存与配置已同步/)).toHaveCount(0)
+  const stored = await readInventoryStore(page)
+  expect(stored.driveDiscs).toHaveLength(1)
+  await page.getByTestId("retry-import-refresh").click()
+  await expect(page.getByTestId("retry-import-refresh")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: /已同步 5 名角色/ })).toBeVisible()
+  expect(await readInventoryStore(page)).toEqual(stored)
+
+  await failNextRefresh()
+  await confirmUndoShowcaseImport(page)
+  await expect(page.getByText(/导入已撤销，但页面刷新失败/).first()).toBeVisible()
+  const undone = await readInventoryStore(page)
+  expect(undone.driveDiscs).toHaveLength(0)
+  expect(undone.enkaImportState.byOwner.default.undoJournal).toBeNull()
+  await page.getByTestId("retry-import-refresh").click()
+  await expect(page.getByTestId("retry-import-refresh")).toHaveCount(0)
+  await expect(page.getByLabel("游戏 UID")).toHaveValue("")
+  expect(await readInventoryStore(page)).toEqual(undone)
+})

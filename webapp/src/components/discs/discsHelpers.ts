@@ -259,7 +259,7 @@ export function discOptionLabel(disc: any, meta: any): string {
   return `${disc.setName || disc.setId} · ${disc.partition}号位 · ${formatDiscMainStat(disc, meta)}${displayId ? ` · ${displayId}` : ""}`
 }
 
-export function defaultMainStatForSlot(slot: number | string, meta: any): string {
+export function defaultMainStatForSlot(slot: number | string | undefined, meta: any): string {
   const pool = meta?.statRules?.driveDisc?.mainStatPools?.[String(slot)] ?? []
   return pool[0] ?? "hpFlat"
 }

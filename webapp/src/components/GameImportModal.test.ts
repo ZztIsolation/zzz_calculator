@@ -392,9 +392,7 @@ describe("GameImportModal", () => {
       previewRefreshNotice: "仓库数据刚发生变化，已重新计算变更，请再次核对后导入。",
       pendingSnapshot: { wEngines: [], agents: [] },
       previewPlan: {
-        deletedDriveDiscIds: ["manual-1"],
-        currentStore: {
-          driveDiscs: [{
+        removedDiscs: [{
             id: "manual-1",
             setId: "woodpecker_electro",
             setName: "啄木鸟电音",
@@ -403,7 +401,6 @@ describe("GameImportModal", () => {
             mainStat: { stat: "critRate", value: 24 },
             provenance: { manual: { createdAt: "2026-12-01" } },
           }],
-        },
         preview: {
           driveDiscs: { currentCount: 1, nextCount: 0, summary: { added: 0, updated: 0, skipped: 0, removed: 1 } },
           agents: [],
@@ -631,7 +628,7 @@ describe("GameImportModal", () => {
         { id: "alt", label: "小号", driveDiscCount: 0 },
       ],
     }
-    const reconcileSpy = vi.spyOn(captureStore, "reconcileDeletedTargetOwner").mockResolvedValue(undefined)
+    const reconcileSpy = vi.spyOn(captureStore, "reconcileDeletedTargetOwner")
     captureStore.$patch({
       connected: true,
       helperVersion: "1.4.0",
@@ -669,6 +666,10 @@ describe("GameImportModal", () => {
     }
     await flushPromises()
     expect(reconcileSpy).toHaveBeenCalledOnce()
+    expect(captureStore.targetOwnerId).toBe("")
+    expect(wrapper.get('[data-testid="preview-owner-select"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="preview-replan-error"]').text()).toContain("重新选择")
+    expect((wrapper.get('[data-testid="capture-confirm-import-btn"]').element as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("hides undo hint on noop/idempotent done, resets on recapture, passes options on repair, and refreshes account counts on open", async () => {
@@ -849,6 +850,62 @@ describe("GameImportModal", () => {
     const errorState = wrapper.get('[data-testid="capture-connect-error-state"]')
     expect(errorState.text()).toContain("浏览器已阻止连接扫描助手")
     expect(wrapper.find('[data-testid="capture-disconnected-card"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("shows live refresh warning and live write error simultaneously without masking, and shows OCR refresh recovery inside the modal", async () => {
+    const { wrapper, captureStore, inventoryStore } = mountModal()
+    captureStore.$patch({
+      isWindowsPlatform: true,
+      status: "live",
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture", "ocr-scan"],
+      targetOwnerId: "default",
+      refreshOwner: "default",
+      liveSyncCount: 1,
+      liveLastError: "第二次同步未写入",
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="capture-live-refresh-alert"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="capture-live-error-alert"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="capture-live-error-alert"]').text()).toContain("第二次同步未写入")
+
+    const retrySpy = vi.spyOn(captureStore, "retryImportRefresh")
+      .mockResolvedValueOnce("failed")
+      .mockResolvedValueOnce("loaded")
+    await wrapper.get('[data-testid="capture-retry-refresh-btn"]').trigger("click")
+    await flushPromises()
+    expect(messageMock.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+
+    await wrapper.get('[data-testid="capture-retry-refresh-btn"]').trigger("click")
+    await flushPromises()
+    expect(retrySpy).toHaveBeenCalledTimes(2)
+    expect(messageMock.success).toHaveBeenCalledWith("页面已重新加载。")
+
+    // Switch to OCR tab and verify OCR refresh-failed alert and hidden green imported tag
+    await wrapper.get('[data-testid="tab-ocr-scan"]').trigger("click")
+    await flushPromises()
+    inventoryStore.$patch({
+      importRefreshOwner: "default",
+      scanStatus: "complete",
+      scanSession: {
+        imported: true,
+        refreshFailed: true,
+        preview: { summary: { added: 1, updated: 0, skipped: 0, removed: 0, conflicts: 0 }, added: [], updated: [], removed: [] },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ocr-import-refresh-alert"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("已导入仓库")
+    const ocrRetry = vi.spyOn(inventoryStore, "retryCommittedImportRefresh").mockResolvedValueOnce("failed").mockResolvedValueOnce("loaded")
+    await wrapper.get('[data-testid="ocr-retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(messageMock.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+    await wrapper.get('[data-testid="ocr-retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(ocrRetry).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 })

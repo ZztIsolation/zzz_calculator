@@ -1,3 +1,11 @@
+import { normalizedOptimizerDiscId, sixSlotDiscMap } from "@/utils/optimizerDisc"
+import { cloneWorkerPayload } from "@/utils/optimizerPayload"
+import { optimizerSession } from "@/workers/optimizerSession"
+import {
+  classifyWorkerReply,
+  type CalculationRequest,
+  type WorkerRequest,
+} from "@/workers/optimizerProtocol"
 import { defineStore } from "pinia"
 import { cleanMinimumExtras, minimumStats } from "@/utils/optimizerMinimums"
 import { toRaw } from "vue"
@@ -11,7 +19,6 @@ const SETTINGS_KEY = "zzz-calculator.webapp.optimizer.v1"
 const SETTINGS_VERSION = 4
 const SUPPORTED_SETTINGS_VERSIONS = new Set([2, 3, 4])
 const FALLBACK_AGENT_SETTINGS_ID = "__default__"
-const OPTIMIZER_WORKER_STALL_TIMEOUT_MS = 45_000
 const MINIMUM_STAT_KEYS = minimumStats.map(item => item.key)
 const MINIMUM_DEFAULTS_VERSION = 2
 const TWO_PIECE_DEFAULTS_VERSION = 1
@@ -30,24 +37,6 @@ const LEGACY_MINIMUM_DEFAULTS: Partial<Record<typeof MINIMUM_STAT_KEYS[number], 
   critDmg: 160,
 }
 
-let activeWorker: Worker | null = null
-let activeRunId = ""
-let activeRunResolve: (() => void) | null = null
-let activeWatchdogTimer: ReturnType<typeof setInterval> | null = null
-let lastWorkerMessageAt = 0
-let activeWorkerCatalog: any = null
-let activeWorkerCatalogFingerprint = ""
-
-function clearActiveRun() {
-  if (activeWatchdogTimer) {
-    clearInterval(activeWatchdogTimer)
-    activeWatchdogTimer = null
-  }
-  activeRunId = ""
-  activeRunResolve = null
-  lastWorkerMessageAt = 0
-}
-
 // Provisional (in-progress) results are display-only. Cancellation, failure,
 // reset and worker termination must drop them so they can never be saved.
 function clearPartialResultState(store: any) {
@@ -58,40 +47,6 @@ function clearPartialResultState(store: any) {
   store.completedSettingsFingerprint = ""
   store.completedInventoryFingerprint = ""
   store.completedCalculationInputFingerprint = ""
-}
-
-function disposeWorker() {
-  const resolve = activeRunResolve
-  clearActiveRun()
-  activeWorker?.terminate()
-  activeWorker = null
-  activeWorkerCatalog = null
-  activeWorkerCatalogFingerprint = ""
-  resolve?.()
-}
-
-function reusableWorker() {
-  if (!activeWorker) {
-    activeWorker = new Worker(new URL("../workers/optimizer.worker.ts", import.meta.url), { type: "module" })
-    activeWorkerCatalog = null
-  }
-  return activeWorker
-}
-
-function catalogForWorker(catalog: any) {
-  const rawCatalog = toRaw(catalog)
-  const fingerprint = JSON.stringify(rawCatalog, (_key, value) => value instanceof Map
-    ? { mapEntries: [...value] } : value instanceof Set ? { setValues: [...value] } : value)
-  if (rawCatalog === activeWorkerCatalog && fingerprint === activeWorkerCatalogFingerprint) {
-    return undefined
-  }
-  activeWorkerCatalog = rawCatalog
-  activeWorkerCatalogFingerprint = fingerprint
-  return cloneWorkerPayload(catalog)
-}
-
-function runId() {
-  return `opt-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 function readSettings() {
@@ -109,11 +64,23 @@ function savedResultsKey(ownerId: string, agentId: string) {
   return `${ownerId}::${agentId}`
 }
 
+const savedResultTextFields = [
+  "savedAt", "catalogFingerprint", "completedSettingsFingerprint",
+  "completedInventoryFingerprint", "completedCalculationInputFingerprint",
+] as const
+
 function readSavedResults(): Record<string, any> {
   try {
     const raw = localStorage.getItem(RESULTS_KEY)
     const value = raw ? JSON.parse(raw) : null
-    return value?.version === RESULTS_VERSION && value.entries && typeof value.entries === "object" ? value.entries : {}
+    if (value?.version !== RESULTS_VERSION || !value.entries
+      || typeof value.entries !== "object" || Array.isArray(value.entries)) return {}
+    // Validate before updating the store or sorting entries during the next save.
+    const entries: Record<string, any> = value.entries
+    return Object.fromEntries(Object.entries(entries).filter(([, entry]) =>
+      Array.isArray(entry?.resultSchemes)
+      && savedResultTextFields.every(key => entry[key] == null || typeof entry[key] === "string"),
+    ))
   } catch {
     return {}
   }
@@ -128,6 +95,48 @@ function writeSavedResults(entries: Record<string, any>) {
   } catch {
     // 存储已满或不可用时放弃保存上次结果，本次结果仍在内存中可用
   }
+}
+
+function buildLiveDiscContentMap(discs: any[] = [], needed?: ReadonlySet<string>): Map<string, string> {
+  const liveContent = new Map<string, string>()
+  for (const disc of discs) {
+    const id = normalizedOptimizerDiscId(disc?.id)
+    if (!id || (needed && !needed.has(id))) continue
+    try {
+      liveContent.set(id, discContent(disc))
+    } catch {
+      // Ignore only the unusable disc, like a missing inventory entry.
+      liveContent.delete(id)
+    }
+  }
+  return liveContent
+}
+
+function filterValidSchemes(schemes: any[], liveContent: ReadonlyMap<string, string>, ownerId?: string) {
+  // A repeated rank has no unique selection target. Discard both occurrences,
+  // keeping original ranks for all unrelated rows.
+  const ranks = new Map<number, number>()
+  for (const row of schemes) {
+    if (Number.isSafeInteger(row?.rank)) ranks.set(row.rank, (ranks.get(row.rank) ?? 0) + 1)
+  }
+  const normalizedSchemes: any[] = []
+  for (const scheme of schemes) {
+    if (!scheme || !Number.isSafeInteger(scheme.rank) || scheme.rank <= 0 || ranks.get(scheme.rank) !== 1
+      || !Number.isFinite(scheme.score)
+      || !sixSlotDiscMap(scheme.driveDiscs, scheme.driveDiscIdsBySlot)) continue
+    try {
+      const discs = scheme.driveDiscs.map((disc: any) =>
+        typeof disc.partition === "number" ? disc : { ...disc, partition: Number(disc.partition) })
+      if (discs.some((disc: any) =>
+        (ownerId && disc.ownerId != null && disc.ownerId !== ownerId)
+        || liveContent.get(normalizedOptimizerDiscId(disc.id)) !== discContent(disc))) continue
+      normalizedSchemes.push({ ...scheme, driveDiscs: discs })
+    } catch {
+      // Malformed stored stats must not invalidate other completed schemes.
+      continue
+    }
+  }
+  return normalizedSchemes
 }
 
 function discContent(disc: any) {
@@ -519,7 +528,32 @@ function mergeProgress(previous: any = null, progress: any = {}) {
   }
 }
 
-function cloneOptimizerDriveDisc(disc: any = {}, ownerId = "default") {
+interface OptimizerDisc {
+  id: string | number
+  ownerId?: string
+  setId?: string
+  setName?: string
+  partition?: number
+  rarity?: string
+  level?: number
+  maxLevel?: number
+  locked?: boolean
+  equippedBy?: string | null
+  reservedForAgentId?: string | null
+  excludedForAgentIds?: string[]
+  mainStat?: object | null
+  subStats?: object[]
+  source?: { type?: string; sequence?: number; rawIndex?: number }
+}
+
+interface OptimizerInventory {
+  version?: number
+  currentOwnerId?: string
+  owners?: { id: string; label?: string; name?: string }[]
+  driveDiscs?: OptimizerDisc[]
+}
+
+function cloneOptimizerDriveDisc(disc: Partial<OptimizerDisc> = {}, ownerId = "default") {
   return {
     id: disc.id,
     ownerId: disc.ownerId ?? ownerId,
@@ -534,7 +568,7 @@ function cloneOptimizerDriveDisc(disc: any = {}, ownerId = "default") {
     reservedForAgentId: disc.reservedForAgentId ?? null,
     excludedForAgentIds: Array.isArray(disc.excludedForAgentIds) ? [...disc.excludedForAgentIds] : [],
     mainStat: disc.mainStat ? { ...disc.mainStat } : null,
-    subStats: Array.isArray(disc.subStats) ? disc.subStats.map((stat: any) => ({ ...stat })) : [],
+    subStats: Array.isArray(disc.subStats) ? disc.subStats.map(stat => ({ ...stat })) : [],
     source: disc.source
       ? {
           type: disc.source.type,
@@ -545,59 +579,10 @@ function cloneOptimizerDriveDisc(disc: any = {}, ownerId = "default") {
   }
 }
 
-function cloneWorkerPayload(value: any, seen = new WeakMap<object, any>()): any {
-  const raw = toRaw(value)
-  if (raw === null || typeof raw !== "object") {
-    return raw
-  }
-  if (seen.has(raw)) {
-    return seen.get(raw)
-  }
-  if (raw instanceof Date) {
-    return new Date(raw)
-  }
-  if (raw instanceof Map) {
-    const output = new Map()
-    seen.set(raw, output)
-    for (const [key, item] of raw.entries()) {
-      output.set(cloneWorkerPayload(key, seen), cloneWorkerPayload(item, seen))
-    }
-    return output
-  }
-  if (raw instanceof Set) {
-    const output = new Set()
-    seen.set(raw, output)
-    for (const item of raw.values()) {
-      output.add(cloneWorkerPayload(item, seen))
-    }
-    return output
-  }
-  if (Array.isArray(raw)) {
-    const output: any[] = []
-    seen.set(raw, output)
-    for (const item of raw) {
-      output.push(cloneWorkerPayload(item, seen))
-    }
-    return output
-  }
-  const prototype = Object.getPrototypeOf(raw)
-  if (prototype !== Object.prototype && prototype !== null) {
-    return raw
-  }
-  const output: Record<string, any> = {}
-  seen.set(raw, output)
-  for (const [key, item] of Object.entries(raw)) {
-    if (typeof item === "function" || typeof item === "symbol") {
-      continue
-    }
-    output[key] = cloneWorkerPayload(item, seen)
-  }
-  return output
-}
 
-function optimizerStorePayload(sourceStore: any = {}, ownerId = "default") {
+function optimizerStorePayload(sourceStore: OptimizerInventory = {}, ownerId = "default") {
   const normalizedOwnerId = String(ownerId || sourceStore?.currentOwnerId || "default")
-  const owner = (sourceStore?.owners ?? []).find((item: any) => item.id === normalizedOwnerId)
+  const owner = (sourceStore?.owners ?? []).find(item => item.id === normalizedOwnerId)
   const ownerPayload = owner
     ? {
         id: String(owner.id ?? normalizedOwnerId),
@@ -611,8 +596,8 @@ function optimizerStorePayload(sourceStore: any = {}, ownerId = "default") {
     imports: [],
     driveDiscLoadouts: [],
     driveDiscs: (sourceStore?.driveDiscs ?? [])
-      .filter((disc: any) => (disc.ownerId ?? "default") === normalizedOwnerId)
-      .map((disc: any) => cloneOptimizerDriveDisc(disc, normalizedOwnerId)),
+      .filter(disc => (disc.ownerId ?? "default") === normalizedOwnerId)
+      .map(disc => cloneOptimizerDriveDisc(disc, normalizedOwnerId)),
   }
 }
 
@@ -737,17 +722,20 @@ export const useOptimizerStore = defineStore("optimizer", {
     setFourPieceSet(id: string) {
       this.setFourPieceSets(id ? [id] : [])
     },
-    setFourPieceSets(ids: string[]) {
+    setFourPieceSets(ids: string[], expectedAgent?: string) {
+      if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       this.fourPieceSetIds = [...new Set(normalizeArray(ids))]
       this.fourPieceSetSource = "manual"
       this.persistSettings()
     },
-    setTwoPieceSetIds(ids: string[]) {
+    setTwoPieceSetIds(ids: string[], expectedAgent?: string) {
+      if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       this.twoPieceSetIds = [...new Set(normalizeArray(ids))]
       this.twoPieceSetSource = "manual"
       this.persistSettings()
     },
-    applyAdvancedSettings(settings: any = {}) {
+    applyAdvancedSettings(settings: any = {}, expectedAgent?: string) {
+      if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       const next = {
         algorithm: BROWSER_ALGORITHM,
         fourPieceBuffMode: normalizeFourPieceBuffMode(settings.fourPieceBuffMode),
@@ -815,7 +803,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.persistSettings()
     },
     reset() {
-      disposeWorker()
+      optimizerSession(this).finish()
       this.resultsAreProvisional = false
       this.status = "idle"
       this.metrics = null
@@ -870,16 +858,21 @@ export const useOptimizerStore = defineStore("optimizer", {
     restoreSavedResults(ownerId: string, agentId: string, inventoryDiscs: any[] = [], catalogFingerprint = "") {
       this.ensureResultContext(ownerId, agentId, catalogFingerprint)
       if (this.isBusy || !ownerId || !agentId) return false
+      let liveContent: Map<string, string> | undefined
+      const validSchemes = (schemes: any[]) => {
+        liveContent ??= buildLiveDiscContentMap(inventoryDiscs)
+        return filterValidSchemes(schemes, liveContent)
+      }
       if (this.resultSchemes.length) {
         if (!this.completedOwnerId) return false
-        const liveContent = new Map<string, string>(inventoryDiscs.map((disc: any) => [String(disc?.id ?? ""), discContent(disc)]))
-        const validInMemory = this.resultSchemes.filter((scheme: any) => {
-          const discs = Array.isArray(scheme?.driveDiscs) ? scheme.driveDiscs : []
-          return discs.length > 0 && discs.every((disc: any) => liveContent.get(String(disc?.id ?? "")) === discContent(disc))
-        })
+        const validInMemory = validSchemes(this.resultSchemes)
         if (validInMemory.length === this.resultSchemes.length) return false
         if (validInMemory.length > 0) {
           this.resultSchemes = validInMemory
+          if (this.results.length) {
+            const survivingRanks = new Set(validInMemory.map((item: any) => Number(item.rank)))
+            this.results = this.results.filter((item: any) => survivingRanks.has(Number(item?.rank)))
+          }
           return true
         }
         this.reset()
@@ -889,15 +882,11 @@ export const useOptimizerStore = defineStore("optimizer", {
       // Calculation semantics changes (e.g. out-of-combat rounding / Sheer Force split)
       // invalidate cached schemes even when catalog and inventory are unchanged.
       if (entry.calculationSemanticsVersion !== CALCULATION_SEMANTICS_VERSION) return false
-      if (entry.completedSettings?.algorithm && entry.completedSettings.algorithm !== BROWSER_ALGORITHM) return false
+      if (entry.completedSettings?.algorithm !== BROWSER_ALGORITHM) return false
       // Catalog changes can alter scoring without touching the inventory; a
       // result saved under another catalog must not be shown as usable.
       if (catalogFingerprint && entry.catalogFingerprint !== catalogFingerprint) return false
-      const liveContent = new Map<string, string>(inventoryDiscs.map((disc: any) => [String(disc?.id ?? ""), discContent(disc)]))
-      const schemes = entry.resultSchemes.filter((scheme: any) => {
-        const discs = Array.isArray(scheme?.driveDiscs) ? scheme.driveDiscs : []
-        return discs.length > 0 && discs.every((disc: any) => liveContent.get(String(disc?.id ?? "")) === discContent(disc))
-      })
+      const schemes = validSchemes(entry.resultSchemes)
       if (!schemes.length) return false
       this.resultSchemes = schemes
       this.results = []
@@ -915,11 +904,12 @@ export const useOptimizerStore = defineStore("optimizer", {
       return true
     },
     disposeRuntime() {
-      disposeWorker()
+      if (this.isBusy) this.cancel()
+      else optimizerSession(this).finish()
     },
     failBeforeRun(message: string, settings: any = null) {
       this.resultsAreProvisional = false
-      disposeWorker()
+      optimizerSession(this).finish()
       this.status = "error"
       this.error = message
       this.results = []
@@ -946,7 +936,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         elapsedMs: 0,
       })
     },
-    inputWithSettings(input: any, sourceStore: any = null) {
+    inputWithSettings(input: CalculationRequest, sourceStore: OptimizerInventory | null = null) {
       const ownerId = String(input?.ownerId ?? sourceStore?.currentOwnerId ?? "default")
       return {
         ...input,
@@ -963,25 +953,49 @@ export const useOptimizerStore = defineStore("optimizer", {
       this.metrics = this.progress.metrics
       this.progressMetrics = this.progress
     },
-    preview(catalog: any, store: any, input: any) {
+    preview(catalog: object, store: OptimizerInventory, input: CalculationRequest) {
+      if (this.resultsAreProvisional) clearPartialResultState(this)
+      this.cancelRequested = false
       this.status = "estimating"
       this.error = ""
-      if (activeRunResolve) {
-        disposeWorker()
+      const prepare = () => {
+        const runtime = optimizerSession(this)
+        const session = runtime.start()
+        const { worker, id } = session
+        const workerInput = this.inputWithSettings(input, store)
+        const workerStore = optimizerStorePayload(store, workerInput.ownerId)
+        const workerCatalog = runtime.catalogForWorker(catalog)
+        return { session, worker, id, workerInput, workerStore, workerCatalog }
       }
-      const worker = reusableWorker()
-      const id = runId()
-      activeRunId = id
-      const workerInput = this.inputWithSettings(input, store)
-      const workerStore = optimizerStorePayload(store, workerInput.ownerId)
-      const workerCatalog = catalogForWorker(catalog)
+      let prepared: ReturnType<typeof prepare>
+      try {
+        prepared = prepare()
+      } catch (error) {
+        optimizerSession(this).finish()
+        this.error = error instanceof Error ? error.message : String(error)
+        this.status = "error"
+        return Promise.resolve(null)
+      }
+      const { session, worker, id, workerInput, workerStore, workerCatalog } = prepared
       return new Promise(resolve => {
-        activeRunResolve = () => resolve(null)
+        session.begin(resolve, () => {
+          this.error = "预估长时间未响应，已停止，请重试。"
+          this.status = "error"
+          session.finish(true)
+        })
         worker.onmessage = event => {
-          const message = event.data ?? {}
-          if (message.runId !== id || activeRunId !== id || activeWorker !== worker) {
+          if (!session.currentTask()) return
+          const classified = classifyWorkerReply(event.data, id, "preview")
+          if (classified.kind === "ignore" || classified.kind === "invalid-progress") {
             return
           }
+          if (classified.kind === "invalid-terminal") {
+            this.error = classified.error
+            this.status = "error"
+            session.finish(true)
+            return
+          }
+          const message = classified.message
           if (message.type === "preview") {
             this.applyProgress({
               status: "preview",
@@ -992,21 +1006,18 @@ export const useOptimizerStore = defineStore("optimizer", {
               percent: 0,
             })
             this.status = "idle"
-            clearActiveRun()
-            resolve(message.preview)
+            session.finish(false, message.preview)
           } else {
-            this.error = message.error ?? "预估失败"
+            this.error = message.type === "error" ? message.error : "预估失败"
             this.status = "error"
-            disposeWorker()
-            resolve(null)
+            session.finish(true)
           }
         }
         worker.onerror = event => {
-          if (activeRunId !== id || activeWorker !== worker) return
+          if (!session.currentTask()) return
           this.error = event.message
           this.status = "error"
-          disposeWorker()
-          resolve(null)
+          session.finish(true)
         }
         try {
           worker.postMessage({
@@ -1015,19 +1026,15 @@ export const useOptimizerStore = defineStore("optimizer", {
             ...(workerCatalog ? { catalog: workerCatalog } : {}),
             store: workerStore,
             input: cloneWorkerPayload(workerInput),
-          })
+          } satisfies WorkerRequest)
         } catch (error) {
           this.error = error instanceof Error ? error.message : String(error)
           this.status = "error"
-          disposeWorker()
-          resolve(null)
+          session.finish(true)
         }
       })
     },
-    async run(catalog: any, store: any, input: any) {
-      if (activeRunResolve) {
-        disposeWorker()
-      }
+    async run(catalog: object, store: OptimizerInventory, input: CalculationRequest) {
       this.status = "preparing"
       this.resultsAreProvisional = false
       this.restoredResultsSavedAt = ""
@@ -1050,34 +1057,36 @@ export const useOptimizerStore = defineStore("optimizer", {
         percent: 0,
         elapsedMs: 0,
       })
-      const id = runId()
-      activeRunId = id
-      lastWorkerMessageAt = Date.now()
-      const worker = reusableWorker()
-      const workerInput = this.inputWithSettings(input, store)
-      const submittedSettingsFingerprint = optimizerSettingsFingerprint(workerInput.settings)
-      const submittedCalculationInputFingerprint = optimizerCalculationInputFingerprint(workerInput)
-      const inventoryFingerprint = driveDiscOptimizationInventoryFingerprint(store, {
-        ownerId: workerInput.ownerId,
-        agentId: workerInput.agentId,
-      })
-      const workerStore = optimizerStorePayload(store, workerInput.ownerId)
-      const workerCatalog = catalogForWorker(catalog)
-      const workerRequestInput = cloneWorkerPayload(workerInput)
+      const prepare = () => {
+        const runtime = optimizerSession(this)
+        const session = runtime.start()
+        const { worker, id } = session
+        const workerInput = this.inputWithSettings(input, store)
+        const submittedSettingsFingerprint = optimizerSettingsFingerprint(workerInput.settings)
+        const submittedCalculationInputFingerprint = optimizerCalculationInputFingerprint(workerInput)
+        const inventoryFingerprint = driveDiscOptimizationInventoryFingerprint(store, {
+          ownerId: workerInput.ownerId,
+          agentId: workerInput.agentId,
+        })
+        const workerStore = optimizerStorePayload(store, workerInput.ownerId)
+        const workerCatalog = runtime.catalogForWorker(catalog)
+        const workerRequestInput = cloneWorkerPayload(workerInput)
+        return { session, worker, id, workerInput, workerStore, workerCatalog, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput }
+      }
+      let prepared: ReturnType<typeof prepare>
+      try {
+        prepared = prepare()
+      } catch (error) {
+        optimizerSession(this).finish()
+        this.error = error instanceof Error ? error.message : String(error)
+        this.status = "error"
+        return
+      }
+      const { session, worker, id, workerInput, workerStore, workerCatalog, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput } = prepared
       await new Promise<void>(resolve => {
-        activeRunResolve = resolve
-        const finishRun = (terminateWorker = false) => {
-          if (activeRunResolve === resolve) {
-            if (terminateWorker) {
-              disposeWorker()
-            } else {
-              clearActiveRun()
-            }
-          }
-          resolve()
-        }
-        const failStalledRun = () => {
-          this.error = "优化 Worker 长时间没有返回进度，已自动停止。通常是候选数据准备或剪枝计划构建过重，请先限定 2 件套或 4/5/6 号位主词条后重试。"
+        const finishRun = (terminate = false) => session.finish(terminate)
+        const failRunWithError = (errorText: string) => {
+          this.error = errorText
           this.status = "error"
           clearPartialResultState(this)
           this.applyProgress({
@@ -1087,21 +1096,23 @@ export const useOptimizerStore = defineStore("optimizer", {
           })
           finishRun(true)
         }
-        activeWatchdogTimer = setInterval(() => {
-          if (!activeRunResolve || activeRunResolve !== resolve) {
-            return
-          }
-          if (Date.now() - lastWorkerMessageAt >= OPTIMIZER_WORKER_STALL_TIMEOUT_MS) {
-            failStalledRun()
-          }
-        }, 1000)
+        const failStalledRun = () => {
+          failRunWithError("优化 Worker 长时间没有返回进度，已自动停止。通常是候选数据准备或剪枝计划构建过重，请先限定 2 件套或 4/5/6 号位主词条后重试。")
+        }
+        session.begin(() => resolve(), failStalledRun)
 
         worker.onmessage = event => {
-          const message = event.data ?? {}
-          if (message.runId !== id || activeRunId !== id || activeWorker !== worker) {
+          if (!session.currentTask()) return
+          const classified = classifyWorkerReply(event.data, id)
+          if (classified.kind === "ignore" || classified.kind === "invalid-progress") {
             return
           }
-          lastWorkerMessageAt = Date.now()
+          if (classified.kind === "invalid-terminal") {
+            failRunWithError(classified.error)
+            return
+          }
+          const message = classified.message
+          session.touch()
           if (message.type === "started") {
             if (this.status !== "cancelling" && this.status !== "cancelled") {
               this.status = "preparing"
@@ -1144,7 +1155,21 @@ export const useOptimizerStore = defineStore("optimizer", {
             this.resultsAreProvisional = false
             const result = message.result ?? message.job?.result ?? {}
             const metrics = result.metrics ?? {}
-            const results = result.results ?? []
+            const rawResults = result.results ?? []
+            // Final rows refer to at most 60 discs. Fingerprint only those IDs
+            // from the submitted snapshot, never the mutable current inventory.
+            const needed = new Set<string>()
+            for (const row of rawResults) {
+              for (const disc of row.driveDiscs) needed.add(normalizedOptimizerDiscId(disc.id))
+            }
+            const validatedResults = rawResults.length
+              ? filterValidSchemes(rawResults, buildLiveDiscContentMap(workerStore.driveDiscs, needed), workerInput.ownerId)
+              : []
+            if (rawResults.length > 0 && validatedResults.length !== rawResults.length) {
+              failRunWithError("优化返回了不完整或与当前库存不一致的结果，已停止，请重新优化。")
+              return
+            }
+            const results = validatedResults
             const hasResults = results.length > 0
             const completedSettings = result.settings ?? workerInput.settings
             this.applyProgress({
@@ -1204,7 +1229,7 @@ export const useOptimizerStore = defineStore("optimizer", {
           }
         }
         worker.onerror = event => {
-          if (activeRunId !== id || activeWorker !== worker) return
+          if (!session.currentTask()) return
           this.error = event.message
           this.status = "error"
           clearPartialResultState(this)
@@ -1218,7 +1243,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         try {
           worker.postMessage({
             type: "start",
-            runId: activeRunId,
+            runId: id,
             ...(workerCatalog ? { catalog: workerCatalog } : {}),
             store: workerStore,
             input: workerRequestInput,
@@ -1226,7 +1251,7 @@ export const useOptimizerStore = defineStore("optimizer", {
               progressIntervalMs: 200,
               yieldIntervalMs: 50,
             },
-          })
+          } satisfies WorkerRequest)
         } catch (error) {
           this.error = error instanceof Error ? error.message : String(error)
           this.status = "error"
@@ -1244,7 +1269,11 @@ export const useOptimizerStore = defineStore("optimizer", {
       if (!["estimating", "preparing", "running", "cancelling"].includes(this.status)) {
         return
       }
-      const resolve = activeRunResolve
+      if (this.status === "estimating") {
+        this.status = "idle"
+        optimizerSession(this).finish()
+        return
+      }
       this.cancelRequested = true
       this.status = "cancelled"
       clearPartialResultState(this)
@@ -1253,10 +1282,7 @@ export const useOptimizerStore = defineStore("optimizer", {
         percent: this.progress?.percent ?? 0,
         elapsedMs: this.progress?.elapsedMs ?? 0,
       })
-      disposeWorker()
-      if (resolve) {
-        resolve()
-      }
+      optimizerSession(this).finish()
     },
   },
 })

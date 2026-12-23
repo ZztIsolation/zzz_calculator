@@ -1,9 +1,13 @@
+import type { FrozenInventoryPlan } from "@runtime/drive-disc-import-transaction"
 import {
   driveDiscDisplayId,
   driveDiscSourceDescriptors,
 } from "@/utils/driveDiscProvenance"
 import { driveDiscAdditionalRolls } from "@/utils/driveDiscSubstats"
 import { defineStore, getActivePinia } from "pinia"
+import { accountSelectionNeedsRepair, isAccountSwitchInFlight, readExplicitCurrentAccountId } from "@runtime/selection-storage.js"
+import { refreshCommittedImport, trackOwner } from "@/utils/importRefresh"
+import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
 import { labelOf } from "@/utils/format"
@@ -273,9 +277,92 @@ export function helperVersionAtLeast(actual = "", required = REQUIRED_HELPER_VER
   return releaseVersionAtLeast(actual, required)
 }
 
-const inventoryViews = new WeakMap<object, { revision: number, store: any }>()
-const inventoryLoads = new WeakMap<object, number>()
-const inventoryLoadedOwners = new WeakMap<object, string>()
+const inventoryReads = new WeakMap<object, InventoryReadState>()
+
+class InventoryReadState {
+  private generation = 0
+  private revision = -1
+  private cached: unknown
+  ownerId = ""
+
+  invalidate() {
+    this.generation++
+    this.cached = undefined
+    this.revision = -1
+  }
+
+  begin() {
+    this.invalidate()
+    return { generation: this.generation, revision: currentInventoryWriteRevision() }
+  }
+
+  current(request: { generation: number }) {
+    return request.generation === this.generation
+  }
+
+  accept(request: { generation: number; revision: number }, store: any) {
+    if (!this.current(request)) return
+    if (store?.currentOwnerId) this.ownerId = store.currentOwnerId
+    if (request.revision === currentInventoryWriteRevision()) {
+      this.revision = request.revision
+      this.cached = store
+    }
+  }
+
+  reusable(store: any, ownerId: string | null) {
+    return this.cached === store && this.revision === currentInventoryWriteRevision()
+      && store?.currentOwnerId === ownerId
+  }
+}
+
+function inventoryReadState(instance: object) {
+  let state = inventoryReads.get(instance)
+  if (!state) {
+    state = new InventoryReadState()
+    inventoryReads.set(instance, state)
+  }
+  return state
+}
+
+// The scanner can report a successful terminal even when it stopped at maxItems.
+function reachedScanLimit(request: ScanRequestSnapshot | null, raw: any, count: number) {
+  const limit = request?.maxItems ?? 0
+  return limit > 0 && [count, raw?.queued, raw?.completed, raw?.itemCount].some(value => Number(value) >= limit)
+}
+
+// Older scanners omit coverage flags. Once either inventory flag is present,
+// a destructive import requires the complete set and matching item counts.
+function incompleteScanResult(raw: any, code: string, count: number) {
+  if (code && code !== "scan_complete") return true
+  if (!raw) return false
+  if (raw.partial || raw.streamIncomplete || Number(raw.failed) > 0
+    || raw.taskComplete === false || raw.traversalComplete === false
+    || (raw.status != null && raw.status !== "completed")) return true
+  if ([raw.itemCount, raw.completed, raw.queued].some(n => n != null && Number(n) !== count)) return true
+  if ("inventoryComplete" in raw || "eligibleForRemoveMissing" in raw) {
+    return raw.inventoryComplete !== true || (count > 0 && raw.eligibleForRemoveMissing !== true)
+      || raw.taskComplete !== true || raw.traversalComplete !== true || raw.partial !== false
+      || raw.failed !== 0 || raw.itemCount !== count || raw.completed !== count || raw.queued !== count
+  }
+  return false
+}
+
+// Only the confirmed request captured before scanning can authorize deletion.
+// A retained session may narrow that authorization, never expand it.
+export function scanImportOptions(session: any, retry = false, forcePartial = false) {
+  const request = session?.request
+  const ownerId = String(request?.ownerId ?? "").trim()
+  if (!ownerId || ownerId !== session.ownerId) throw new Error("扫描账号不一致，请重新扫描。")
+  const count = session.payload?.length ?? 0
+  const partial = forcePartial || session.partial !== false || reachedScanLimit(request, session.raw, count)
+    || incompleteScanResult(session.raw, session.terminalCode || session.raw?.terminationCode, count)
+  const removeMissing = count > 0 && !partial && request.removeMissing === true && session.requestedRemoveMissing === true
+  return {
+    ownerId, removeMissing, partial,
+    sourcePath: partial ? "webapp-scan-partial" : retry ? "webapp-scan-retry" : "webapp-scan",
+    rarities: removeMissing ? ["S"] : null,
+  }
+}
 
 export const useInventoryStore = defineStore("inventory", {
   state: () => ({
@@ -294,12 +381,17 @@ export const useInventoryStore = defineStore("inventory", {
     restrictionAgentFilter: "",
     search: "",
     importPreview: null as any,
-    importPlan: null as any,
+    importPlan: null as FrozenInventoryPlan | null,
+    importRequest: 0,
+    manualResolving: false,
     importDraft: null as any,
     importResolutions: {} as Record<string, any>,
     importApplying: false,
-    importResolving: false,
+    scanResolving: false,
     importSummary: null as any,
+    importRefreshOwner: "",
+    importTransactionId: "",
+    importRefreshBusy: false,
     scanStatus: "idle" as ScanStatus,
     scanMessage: "",
     scanProgress: null as any,
@@ -316,6 +408,7 @@ export const useInventoryStore = defineStore("inventory", {
     scanRunAsAdmin: false,
     scanPreferencesLoaded: false,
     scanPreferencesWarning: "",
+    scanAccountWarning: "",
     scanConfigAvailable: false,
     scanStartPending: false,
     scanFinalizing: false,
@@ -340,6 +433,11 @@ export const useInventoryStore = defineStore("inventory", {
     scanLastProgressAt: 0,
   }),
   getters: {
+    hasPendingImportRefresh: state => {
+      const owner = useAccountStore().currentOwnerId ?? state.store?.currentOwnerId
+      return Boolean(state.importRefreshOwner && (!owner || state.importRefreshOwner === owner))
+    },
+    importResolving: state => state.manualResolving || state.scanResolving,
     driveDiscs: state => state.store?.driveDiscs ?? [],
     loadouts: state => state.store?.driveDiscLoadouts ?? [],
     loadoutsForAgent: state => (agentId: string) => {
@@ -635,6 +733,28 @@ export const useInventoryStore = defineStore("inventory", {
         runAsAdmin: this.scanRunAsAdmin,
       }
     },
+    scanTargetMatches(ownerId: string, persistedOwnerId: string) {
+      const account = useAccountStore()
+      const selection = readExplicitCurrentAccountId()
+      return Boolean(ownerId) && ownerId === persistedOwnerId
+        && (!this.store || ownerId === this.store.currentOwnerId)
+        && (account.currentOwnerId ?? "default") === ownerId
+        && account.loadState !== "error" && !account.operation
+        && !accountSelectionNeedsRepair() && !isAccountSwitchInFlight()
+        && (!selection || selection === ownerId)
+    },
+    rejectChangedScanTarget() {
+      this.cancelScanStartConfirmation()
+      this.clearAdminRequest()
+      if (this.scanStatus === "preparing") {
+        this.scanStatus = "ready"
+        this.scanProgressText = ""
+        this.scanProgressPercent = null
+        this.scanMessage = ""
+      }
+      this.scanConfigAvailable = true
+      this.scanAccountWarning = "账号已变化，请重新加载后再扫描。"
+    },
     async captureScanRequest(): Promise<ScanRequestSnapshot> {
       const store = await loadUserDriveDiscStoreFresh()
       return Object.freeze({
@@ -695,41 +815,34 @@ export const useInventoryStore = defineStore("inventory", {
       this.restrictionStatusFilter = ""
       this.restrictionAgentFilter = ""
     },
-    async load() {
-      const request = (inventoryLoads.get(this) ?? 0) + 1
-      inventoryLoads.set(this, request)
-      const previousOwnerId = String(this.store?.currentOwnerId ?? inventoryLoadedOwners.get(this) ?? "").trim()
-      const revision = currentInventoryWriteRevision()
-      inventoryViews.delete(this)
+    async load(valid: () => boolean = () => true) {
+      const reads = inventoryReadState(this)
+      const request = reads.begin()
+      const previousOwnerId = String(this.store?.currentOwnerId ?? reads.ownerId).trim()
       this.loading = true
-      this.error = ""
       try {
         const store = await loadCurrentUserDriveDiscStoreFresh()
-        if (inventoryLoads.get(this) !== request) return
+        if (!reads.current(request) || !valid()) return "superseded" as const
         const nextOwnerId = String(store?.currentOwnerId ?? "").trim()
         if (previousOwnerId && nextOwnerId && previousOwnerId !== nextOwnerId) {
           this.resetFilters()
         }
-        if (nextOwnerId) {
-          inventoryLoadedOwners.set(this, nextOwnerId)
-        }
+        this.error = ""
         this.store = store
-        if (revision === currentInventoryWriteRevision()) {
-          inventoryViews.set(this, { revision, store: this.store })
-        }
+        reads.accept(request, this.store)
+        return "loaded" as const
       } catch (error) {
-        if (inventoryLoads.get(this) !== request) return
+        if (!reads.current(request) || !valid()) return "superseded" as const
         this.error = error instanceof Error ? error.message : String(error)
+        return "failed" as const
       } finally {
-        if (inventoryLoads.get(this) === request) this.loading = false
+        if (reads.current(request)) this.loading = false
       }
     },
     async ensureLoaded(ownerId: string | null) {
-      const cached = inventoryViews.get(this)
-      if (!this.loading && !this.error && cached?.store === this.store
-        && cached?.revision === currentInventoryWriteRevision()
-        && this.store?.currentOwnerId === ownerId) return
-      const previousOwnerId = String(this.store?.currentOwnerId ?? inventoryLoadedOwners.get(this) ?? "").trim()
+      const reads = inventoryReadState(this)
+      if (!this.loading && !this.error && reads.reusable(this.store, ownerId)) return
+      const previousOwnerId = String(this.store?.currentOwnerId ?? reads.ownerId).trim()
       if (this.store?.currentOwnerId !== ownerId) {
         this.store = null
         if (previousOwnerId && ownerId && previousOwnerId !== ownerId) {
@@ -796,16 +909,20 @@ export const useInventoryStore = defineStore("inventory", {
       return this.driveDiscs.filter((disc: any) => Number(disc.partition) === slotNumber)
     },
     async saveDisc(driveDisc: any) {
-      this.store = await upsertUserDriveDisc(normalizeDiscDraft(driveDisc))
+      const expectedOwnerId = this.store?.currentOwnerId
+      if (driveDisc?.ownerId && expectedOwnerId && driveDisc.ownerId !== expectedOwnerId) {
+        throw new Error("当前账号已变化，请重新打开驱动盘。")
+      }
+      this.store = await upsertUserDriveDisc(normalizeDiscDraft(driveDisc), { expectedOwnerId })
       await this.load()
     },
     async removeDisc(id: string) {
-      const result = await deleteUserDriveDisc(id)
+      const result = await deleteUserDriveDisc(id, { expectedOwnerId: this.store?.currentOwnerId })
       this.store = result.store
       await this.load()
     },
     async clearCurrentStore() {
-      const result = await clearUserDriveDiscStore()
+      const result = await clearUserDriveDiscStore(null, { expectedOwnerId: this.store?.currentOwnerId })
       this.store = result.store
       return result.previous
     },
@@ -832,10 +949,17 @@ export const useInventoryStore = defineStore("inventory", {
       })
       const result = await upsertDriveDiscLoadout(draft, {
         ...options,
+        // A workbench save dialog explicitly pins its owner when it opens.
+        expectedOwnerId: options.ownerId == null ? this.store?.currentOwnerId : undefined,
         ownerId,
       })
-      if (ownerId === activeOwnerId) {
+      if (ownerId === activeOwnerId && this.store?.currentOwnerId === ownerId) {
+        // A read started before this commit may still return a pre-save snapshot.
+        // Refresh only on overlap, so an in-flight account switch also wins.
+        // Keep the committed snapshot available even when the overlap refresh
+        // fails. A newer successful read can still replace it.
         this.store = result.store
+        if (this.loading) await this.load()
       }
       return result.loadout
     },
@@ -859,7 +983,7 @@ export const useInventoryStore = defineStore("inventory", {
         allowTransfer,
         allowExclusionOverride,
         expectedReservedForAgentId: options.expectedReservedForAgentId,
-      })
+      }, { expectedOwnerId: ownerId })
       if (String(this.store?.currentOwnerId ?? "default") !== ownerId) {
         await this.load()
         return result
@@ -882,7 +1006,7 @@ export const useInventoryStore = defineStore("inventory", {
         excludedForAgentId,
         excluded,
         allowReservationRelease,
-      })
+      }, { expectedOwnerId: this.store?.currentOwnerId })
       this.store = result.store
       if (result.applied) {
         await this.load()
@@ -890,7 +1014,7 @@ export const useInventoryStore = defineStore("inventory", {
       return result
     },
     async removeLoadout(id: string) {
-      const result = await deleteDriveDiscLoadout(id)
+      const result = await deleteDriveDiscLoadout(id, { expectedOwnerId: this.store?.currentOwnerId })
       this.store = result.store
       await this.load()
     },
@@ -923,64 +1047,131 @@ export const useInventoryStore = defineStore("inventory", {
         transactionId: globalThis.crypto?.randomUUID?.(),
       })
     },
-    async previewImportPayload(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null) {
-      const draft = this.createImportDraft(payload, removeMissing, sourcePath, removeMissingRarities)
-      const plan = await this.createFrozenImportPlan(draft)
-      this.importDraft = draft
-      this.importResolutions = {}
-      this.importPlan = plan
-      this.importPreview = plan.preview
-      return this.importPreview
-    },
-    async previewImportText(text: string, removeMissing = false) {
-      const payload = JSON.parse(text)
-      return this.previewImportPayload(payload, removeMissing, "webapp-paste")
-    },
     clearImportPreview() {
+      // Invalidates file reads as well as plans, including outstanding conflict decisions.
+      this.importRequest++
+      this.manualResolving = false
       this.importPreview = null
       this.importPlan = null
       this.importDraft = null
       this.importResolutions = {}
+      return this.importRequest
+    },
+    async rebuildManualPlan(draft: any, request: number) {
+      try {
+        const plan = await this.createFrozenImportPlan(draft)
+        if (request !== this.importRequest) return null
+        if (this.store && (this.store.currentOwnerId !== plan.ownerId
+          || !this.store.owners.some((owner: any) => owner.id === plan.ownerId))) {
+          throw new Error("账号已变化，请重新预览。")
+        }
+        this.importDraft = draft
+        this.importResolutions = draft.resolutions
+        this.importPlan = plan
+        this.importPreview = plan.preview
+        return this.importPreview
+      } catch (error) {
+        if (request === this.importRequest) throw error
+        return null
+      }
+    },
+    async previewImportPayload(payload: any, removeMissing = false, sourcePath = "webapp-paste", removeMissingRarities: string[] | null = null) {
+      const request = this.clearImportPreview()
+      const draft = this.createImportDraft(payload, removeMissing, sourcePath, removeMissingRarities, this.store?.currentOwnerId)
+      return this.rebuildManualPlan(draft, request)
+    },
+    async previewImportText(text: string, removeMissing = false) {
+      const request = this.clearImportPreview()
+      const draft = this.createImportDraft(JSON.parse(text), removeMissing, "webapp-paste", null, this.store?.currentOwnerId)
+      return this.rebuildManualPlan(draft, request)
     },
     async resolveImportConflict(resolution: any) {
       if (!this.importDraft || this.importApplying || this.importResolving) return
-      this.importResolving = true
+      const request = ++this.importRequest
+      this.manualResolving = true
       try {
         const resolutions = {
-          ...(this.importDraft.resolutions ?? {}),
+          ...this.importDraft.resolutions,
           [resolution.key]: resolution.action === "update"
             ? { action: "update", existingId: resolution.existingId }
             : { action: "add" },
         }
-        const draft = { ...this.importDraft, resolutions }
-        const plan = await this.createFrozenImportPlan(draft)
-        this.importDraft = draft
-        this.importResolutions = resolutions
-        this.importPlan = plan
-        this.importPreview = plan.preview
+        await this.rebuildManualPlan({ ...this.importDraft, resolutions }, request)
       } finally {
-        this.importResolving = false
+        if (request === this.importRequest) this.manualResolving = false
       }
     },
-    async commitFrozenImport(plan: any) {
+    async commitFrozenImport(plan: FrozenInventoryPlan) {
       await commitDriveDiscImportPlan(plan)
-      this.importSummary = clone(plan.summary)
-      await this.load()
-      const ownerId = String(plan?.ownerId ?? this.store?.currentOwnerId ?? "").trim()
-      const pinia = getActivePinia() as any
-      const mountedBuildStore = pinia?._s?.get?.("build") ?? null
-      mountedBuildStore?.refreshMountedBaselines?.(ownerId || undefined)
-      broadcastAppDataSync("import-committed", { ownerId: ownerId || undefined })
-      return this.importSummary
+      const owner = plan.ownerId
+      const summary: { added?: number; updated?: number; skipped?: number; removed?: number; reviewRequired?: false } | null = clone(plan.summary)
+      this.importSummary = summary
+      this.importTransactionId = plan.transactionId
+      this.importRefreshOwner = ""
+      const accounts = useAccountStore()
+      const { unchanged, stop } = trackOwner(accounts)
+      const valid = () => unchanged() && this.importTransactionId === plan.transactionId
+        && (!accounts.currentOwnerId || accounts.currentOwnerId === owner)
+      broadcastAppDataSync("import-committed", { ownerId: owner })
+      const result = await this.load(valid).catch(() => "failed").finally(stop)
+      if (!valid()) return summary
+      if (result !== "loaded" || this.error || !this.store) {
+        this.importRefreshOwner = owner
+      } else if (this.store.currentOwnerId === owner) {
+        const mounted = (getActivePinia() as any)?._s?.get("build")
+        mounted?.refreshMountedBaselines?.(owner)
+      }
+      return summary
     },
-    async confirmImportPreview() {
-      if (!this.importPlan) throw new Error("请先预览驱动盘导入。")
-      if (this.importPlan.hasUnresolvedConflicts) throw new Error("仍有疑似同盘需要确认。")
+    async retryCommittedImportRefresh(): Promise<"loaded" | "switched" | "failed"> {
+      const owner = this.importRefreshOwner
+      const transaction = this.importTransactionId
+      if (!owner || this.importRefreshBusy) return "switched"
+      const accounts = useAccountStore()
+      const catalog = useCatalogStore()
+      const valid = () => transaction === this.importTransactionId && this.importRefreshOwner === owner
+      const mounted = (getActivePinia() as any)?._s?.get("build")
+      this.importRefreshBusy = true
+      try {
+        if (accounts.currentOwnerId && accounts.currentOwnerId !== owner) return "switched"
+        const outcome = accounts.currentOwnerId
+          ? await refreshCommittedImport(owner, this, accounts, catalog, () => {
+              mounted?.initialize?.(catalog.catalog, catalog.meta, { preserveSavedSelection: true, ownerId: owner })
+              mounted?.refreshMountedBaselines?.(owner)
+            }, valid)
+          : await this.load(valid).catch(() => "failed")
+        if (!valid() || outcome === "switched" || (accounts.currentOwnerId && accounts.currentOwnerId !== owner)) return "switched"
+        if (outcome !== "loaded" || this.error || this.store?.currentOwnerId !== owner) return "failed"
+        this.importRefreshOwner = ""
+        if (this.scanSession?.refreshFailed && this.scanSession.transactionId === transaction) {
+          this.scanSession = { ...this.scanSession, refreshFailed: false }
+          if (!this.scanSession.partial) {
+            this.scanMessage = "页面已重新加载。"
+            this.scanProgressText = this.scanMessage
+          }
+        }
+        return "loaded"
+      } finally {
+        this.importRefreshBusy = false
+      }
+    },
+    async confirmImportPreview(confirmedRemovalPlan?: object) {
+      const plan = this.importPlan
+      if (this.importResolving) throw new Error("正在重新预览，请稍候。")
+      if (plan && this.store && (this.store.currentOwnerId !== plan.ownerId
+        || !this.store.owners.some((owner: any) => owner.id === plan.ownerId))) {
+        throw new Error("账号已变化，请重新预览。")
+      }
+      if (confirmedRemovalPlan || this.importDraft?.options.removeMissing || plan?.summary?.removed) {
+        if (!plan || confirmedRemovalPlan !== plan) throw new Error("请重新确认本次删除范围。")
+      }
+      if (!plan) throw new Error("请先预览驱动盘导入。")
+      if (plan.hasUnresolvedConflicts) throw new Error("仍有疑似同盘需要确认。")
       if (this.importApplying) throw new Error("驱动盘导入正在提交，请稍候。")
       this.importApplying = true
       try {
-        const summary = await this.commitFrozenImport(this.importPlan)
-        this.clearImportPreview()
+        const summary = await this.commitFrozenImport({ ...plan, requireCurrentOwner: true })
+        if (this.importPlan === plan) this.clearImportPreview()
         return summary
       } finally {
         this.importApplying = false
@@ -991,49 +1182,24 @@ export const useInventoryStore = defineStore("inventory", {
       const plan = await this.createFrozenImportPlan(draft)
       this.importPreview = plan.preview
       if (plan.hasUnresolvedConflicts) {
-        return { ...clone(plan.summary), reviewRequired: true, plan, draft }
+        return { ...clone(plan.summary), reviewRequired: true as const, plan, draft }
       }
       return this.commitFrozenImport(plan)
     },
     async importScannerJson(text: string, removeMissing = false) {
-      const payload = JSON.parse(text)
-      await this.previewImportPayload(payload, removeMissing, "webapp-paste")
+      const preview = await this.previewImportText(text, removeMissing)
+      if (!preview || preview !== this.importPreview) throw new Error("请重新预览驱动盘导入。")
       return this.confirmImportPreview()
     },
     async importScannerFile(file: File, removeMissing = false) {
+      const request = this.clearImportPreview()
       const text = await file.text()
-      await this.importScannerJson(text, removeMissing)
-    },
-    async importScanSession(removeMissing = false) {
-      if (!this.scanSession?.payload) {
-        throw new Error("没有可导入的扫描结果。")
-      }
-      if (this.scanSession.plan) return this.confirmScanImport()
-      const summary = await this.importScannerPayload(this.scanSession.payload, removeMissing, "webapp-scan", null, this.scanSession.ownerId)
-      if (summary?.reviewRequired) {
-        this.scanSession = {
-          ...this.scanSession,
-          plan: summary.plan,
-          importDraft: summary.draft,
-          resolutions: {},
-          preview: summary.plan.preview,
-        }
-        this.scanStatus = "review"
-        return summary
-      }
-      this.scanSession = {
-        ...this.scanSession,
-        imported: true,
-        importedAt: new Date().toISOString(),
-        summary,
-      }
-      this.scanMessage = "扫描结果已导入仓库"
-      return summary
+      if (request === this.importRequest) await this.importScannerJson(text, removeMissing)
     },
     async resolveScanConflict(resolution: any) {
       const currentDraft = this.scanSession?.importDraft
       if (!currentDraft || this.importApplying || this.importResolving) return
-      this.importResolving = true
+      this.scanResolving = true
       try {
         const resolutions = {
           ...(currentDraft.resolutions ?? {}),
@@ -1051,7 +1217,7 @@ export const useInventoryStore = defineStore("inventory", {
           preview: plan.preview,
         }
       } finally {
-        this.importResolving = false
+        this.scanResolving = false
       }
     },
     async confirmScanImport() {
@@ -1062,17 +1228,24 @@ export const useInventoryStore = defineStore("inventory", {
       this.importApplying = true
       try {
         const summary = await this.commitFrozenImport(plan)
+        const refreshFailed = Boolean(this.importRefreshOwner && this.importRefreshOwner === String(plan.ownerId ?? ""))
         this.scanSession = {
           ...this.scanSession,
           plan: null,
           importDraft: null,
           imported: true,
+          transactionId: this.importTransactionId,
+          refreshFailed,
           importedAt: new Date().toISOString(),
           summary,
         }
         this.scanStatus = "complete"
-        this.scanMessage = `扫描导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，未变 ${summary?.skipped ?? 0}`
-        this.scanProgressText = "扫描完成，已导入"
+        this.scanFailure = null
+        this.scanErrorContext = ""
+        this.scanMessage = refreshFailed
+          ? "驱动盘已导入，但页面刷新失败，请点击重新加载。"
+          : `扫描导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，未变 ${summary?.skipped ?? 0}`
+        this.scanProgressText = refreshFailed ? this.scanMessage : "扫描完成，已导入"
         return summary
       } finally {
         this.importApplying = false
@@ -1261,20 +1434,17 @@ export const useInventoryStore = defineStore("inventory", {
         this.applyScannerFailure({ ...terminalError, ...envelope, code: terminalCode, phase: "prepare" }, { phase: "prepare", context: "prepare" })
         return
       }
-      const expectedNonLevel15Stop = Boolean(
-        !terminalError
-        && terminalCode === "non_level_15_stop"
+      const cleanStop = !terminalError && !failedCount && !streamIncomplete
+        && envelope.taskComplete !== false && (envelope.status == null || envelope.status === "completed")
+        && [envelope.completed, envelope.itemCount].every(n => n == null || Number(n) === retainedItems.length)
+      const expectedNonLevel15Stop = cleanStop && terminalCode === "non_level_15_stop"
         && (request?.stopAtNonLevel15 ?? this.scanStopAtNonLevel15)
-        && failedCount === 0
-        && !streamIncomplete,
-      )
-      const partial = Boolean(
-        terminalError
-        || envelope.partial
-        || failedCount > 0
-        || streamIncomplete
-        || terminalCode === "non_level_15_stop",
-      )
+      const limitReached = reachedScanLimit(request, envelope, retainedItems.length)
+      const expectedLimitStop = cleanStop && limitReached && retainedItems.length === request?.maxItems
+        && (envelope.queued == null || Number(envelope.queued) === retainedItems.length)
+        && (terminalCode === "item_limit_reached" || (!terminalCode && !envelope.partial))
+      const partial = Boolean(limitReached || terminalError
+        || incompleteScanResult(envelope, terminalCode, retainedItems.length))
       const requestedRemoveMissing = request?.removeMissing ?? false
       this.scanRemoveMissing = false
 
@@ -1334,17 +1504,17 @@ export const useInventoryStore = defineStore("inventory", {
         return
       }
 
-      this.scanStatus = partial && !expectedNonLevel15Stop ? "warning" : "complete"
+      this.scanStatus = partial && !expectedNonLevel15Stop && !expectedLimitStop ? "warning" : "complete"
       this.scanFailure = null
       this.scanErrorContext = ""
       this.scanMessage = expectedNonLevel15Stop
         ? "检测到非 15 级驱动盘，扫描已按设置停止，正在安全导入已识别结果"
-        : partial ? "扫描未完整结束，正在安全导入已识别结果" : "扫描完成，正在导入仓库"
+        : expectedLimitStop ? "已达到扫描数量上限，正在导入已识别结果"
+          : partial ? "扫描未完整结束，正在安全导入已识别结果" : "扫描完成，正在导入仓库"
       this.scanProgressText = this.scanMessage
       try {
-        const removeMissing = partial ? false : requestedRemoveMissing
-        const sourcePath = partial ? "webapp-scan-partial" : "webapp-scan"
-        const summary = await this.importScannerPayload(retainedItems, removeMissing, sourcePath, removeMissing ? ["S"] : null, request?.ownerId)
+        const { removeMissing, sourcePath, rarities, ownerId } = scanImportOptions(this.scanSession)
+        const summary = await this.importScannerPayload(retainedItems, removeMissing, sourcePath, rarities, ownerId)
         if (summary?.reviewRequired) {
           this.scanSession = {
             ...this.scanSession,
@@ -1368,20 +1538,39 @@ export const useInventoryStore = defineStore("inventory", {
           })
           return
         }
+        const refreshFailed = Boolean(this.importRefreshOwner && this.importRefreshOwner === ownerId)
         this.scanSession = {
           ...this.scanSession,
           preview: this.importPreview,
           imported: true,
+          transactionId: this.importTransactionId,
+          refreshFailed,
           importedAt: new Date().toISOString(),
           summary,
         }
         this.scanRemoveMissing = false
 
-        if (expectedNonLevel15Stop) {
+        if (refreshFailed && !partial) {
           this.scanStatus = "complete"
           this.scanFailure = null
           this.scanErrorContext = ""
-          this.scanMessage = `检测到非 15 级驱动盘，已按设置停止并安全导入 ${retainedItems.length} 件，未删除缺失`
+          this.scanMessage = "驱动盘已导入，但页面刷新失败，请点击重新加载。"
+          this.scanProgressText = this.scanMessage
+          finishActiveScanTelemetry("completed", {
+            counters: envelope,
+            versions: currentScannerVersions(scanner, this.scanHelperVersion, this.scanHelperProtocolVersion, envelope),
+            diagnostics: envelope?.diagnostics,
+          })
+          return
+        }
+
+        if (expectedNonLevel15Stop || expectedLimitStop) {
+          this.scanStatus = "complete"
+          this.scanFailure = null
+          this.scanErrorContext = ""
+          this.scanMessage = expectedLimitStop
+            ? `已达到扫描数量上限，已导入 ${retainedItems.length} 件，未删除旧盘`
+            : `检测到非 15 级驱动盘，已按设置停止并安全导入 ${retainedItems.length} 件，未删除缺失`
           this.scanProgressText = this.scanMessage
           finishActiveScanTelemetry("completed", {
             counters: envelope,
@@ -1769,6 +1958,7 @@ export const useInventoryStore = defineStore("inventory", {
       await this.connectScanner()
     },
     closeScannerPanel() {
+      this.scanAccountWarning = ""
       this.stopScannerPolling()
       const preserveReview = this.scanStatus === "review"
       const preserveHelperUpgrade = this.scanHelperUpdating || isHelperUpdateActiveForBridge(scanner)
@@ -1841,6 +2031,21 @@ export const useInventoryStore = defineStore("inventory", {
       const actionNonce = ++this.scanActionNonce
       this.scanStartPending = true
       this.cancelScanStartConfirmation()
+      const expectedOwner = useAccountStore().currentOwnerId ?? "default"
+      // Preparation can clear diagnostics while a retained import still has a retry.
+      const retained = this.scanFailure?.code === "import_failed" && this.scanSession
+        ? { session: this.scanSession, failure: this.scanFailure, message: this.scanMessage }
+        : null
+      const rejectChangedTarget = () => {
+        this.rejectChangedScanTarget()
+        if (retained && this.scanSession === retained.session) {
+          this.scanStatus = "error"
+          this.scanErrorContext = "scan"
+          this.scanFailure = retained.failure
+          this.scanMessage = retained.message
+        }
+      }
+      this.scanAccountWarning = ""
       if (kind !== "retry") this.clearAdminRequest()
       if (kind === "repair") this.scanRequiresElevation = false
       if (kind === "restart_elevated") this.scanRequiresElevation = true
@@ -1852,6 +2057,13 @@ export const useInventoryStore = defineStore("inventory", {
           if (actionNonce !== this.scanActionNonce || scanner !== activeScanner || !activeScanner.connected || this.scanStatus !== "ready") return
         }
         connectionEpoch = activeScanner.connectionEpoch
+        const obsolete = () => actionNonce !== this.scanActionNonce || scanner !== activeScanner
+          || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch
+        if (kind !== "repair") {
+          const request = await this.captureScanRequest()
+          if (obsolete()) return
+          if (!this.scanTargetMatches(expectedOwner, request.ownerId)) return rejectChangedTarget()
+        }
         this.scanStatus = "preparing"
         this.scanFailure = null
         this.scanErrorContext = ""
@@ -1864,6 +2076,11 @@ export const useInventoryStore = defineStore("inventory", {
         else await activeScanner.ensureScanner()
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
           || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
+        if (kind !== "repair") {
+          const request = await this.captureScanRequest()
+          if (obsolete()) return
+          if (!this.scanTargetMatches(expectedOwner, request.ownerId)) return rejectChangedTarget()
+        }
         if (kind === "restart_elevated") {
           this.scanAdminRequestCompleted = true
           this.scanAdminRequestEpoch = connectionEpoch
@@ -1915,6 +2132,10 @@ export const useInventoryStore = defineStore("inventory", {
         await this.prepareScannerAction("restart_elevated")
         return
       }
+      // Bind the account before connecting. A second tab can change the persisted
+      // selection while this modal deliberately keeps the visible account.
+      this.scanAccountWarning = ""
+      const expectedOwner = confirmedRequest?.ownerId ?? useAccountStore().currentOwnerId ?? "default"
       const actionNonce = ++this.scanActionNonce
       this.scanStartPending = true
       const activeScanner = this.ensureScannerBridge()
@@ -1923,16 +2144,21 @@ export const useInventoryStore = defineStore("inventory", {
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner || !activeScanner.connected || this.scanHelperOutdated) return
         const connectionEpoch = activeScanner.connectionEpoch
         const request = await this.captureScanRequest()
+        if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
+          || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
+        if (!this.scanTargetMatches(expectedOwner, request.ownerId)) return this.rejectChangedScanTarget()
         if (!this.hasPreparedAdminRequest()) await activeScanner.ensureScanner()
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
           || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
         const currentRequest = await this.captureScanRequest()
         if (actionNonce !== this.scanActionNonce || scanner !== activeScanner
           || !activeScanner.connected || connectionEpoch !== activeScanner.connectionEpoch) return
+        if (!this.scanTargetMatches(expectedOwner, currentRequest.ownerId)) return this.rejectChangedScanTarget()
         if (JSON.stringify(currentRequest) !== JSON.stringify(request)
           || (confirmedRequest && JSON.stringify(confirmedRequest) !== JSON.stringify(request))) {
           this.cancelScanStartConfirmation()
-          this.scanStatus = "ready"
+          this.scanStatus = "warning"
+          this.scanConfigAvailable = true
           this.scanMessage = "扫描设置或目标账号已变化，请检查设置后重新开始。"
           return
         }
@@ -2015,6 +2241,7 @@ export const useInventoryStore = defineStore("inventory", {
     async importRetainedScan(partial = false) {
       if (this.scanFinalizing || this.scanStartPending || this.scanActiveRequest) return
       const session = this.scanSession
+      if (session?.imported || this.importApplying) return
       const payload = session?.payload
       if (!Array.isArray(payload)) {
         this.applyScannerFailure({ code: "scan_result_invalid", phase: "scan" }, { phase: "scan" })
@@ -2022,15 +2249,8 @@ export const useInventoryStore = defineStore("inventory", {
       }
       this.scanFinalizing = true
       try {
-        const safePartial = partial || Boolean(session?.partial)
-        const removeMissing = safePartial ? false : Boolean(session?.requestedRemoveMissing)
-        const summary = await this.importScannerPayload(
-          payload,
-          removeMissing,
-          safePartial ? "webapp-scan-partial" : "webapp-scan-retry",
-          removeMissing ? ["S"] : null,
-          session.ownerId,
-        )
+        const { removeMissing, sourcePath, rarities, ownerId, partial: safePartial } = scanImportOptions(session, true, partial)
+        const summary = await this.importScannerPayload(payload, removeMissing, sourcePath, rarities, ownerId)
         if (this.scanSession !== session) return
         if (summary?.reviewRequired) {
           this.scanSession = {
@@ -2051,10 +2271,14 @@ export const useInventoryStore = defineStore("inventory", {
           this.scanMessage = this.scanProgressText
           return
         }
+        const refreshFailed = this.importRefreshOwner === ownerId
         this.scanSession = {
           ...this.scanSession,
           preview: this.importPreview,
           imported: true,
+          partial: safePartial,
+          refreshFailed,
+          transactionId: this.importTransactionId,
           importedAt: new Date().toISOString(),
           summary,
           error: "",
@@ -2063,6 +2287,11 @@ export const useInventoryStore = defineStore("inventory", {
         this.scanFailure = null
         this.scanErrorContext = ""
         this.scanProgressPercent = 100
+        if (refreshFailed && !safePartial) {
+          this.scanMessage = "驱动盘已导入，但页面刷新失败，请点击重新加载。"
+          this.scanProgressText = this.scanMessage
+          return
+        }
         this.scanProgressText = safePartial ? "已导入可识别结果，未删除缺失" : "扫描完成，已导入"
         this.scanMessage = safePartial
           ? `已安全导入可识别结果：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，未删除缺失`

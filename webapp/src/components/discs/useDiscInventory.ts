@@ -27,6 +27,34 @@ import {
   type SlotTab,
 } from "./discsHelpers"
 
+type CatalogName = string | Record<string, string>
+
+interface InventoryDisc {
+  id: string
+  setId?: string
+  setName?: string
+  partition?: number
+  excludedForAgentIds?: string[]
+  reservedForAgentId?: string | null
+}
+
+interface ReservationAction {
+  kind: "reservation"
+  discIds: string[]
+  agentId: string | null
+  successMessage: string
+}
+
+interface ExclusionAction {
+  kind?: "exclusion"
+  discIds: string[]
+  agentId: string
+  excluded: boolean
+  successMessage?: string
+}
+
+type PendingAction = ReservationAction | (ExclusionAction & { kind: "exclusion" })
+
 export interface UseDiscInventoryOptions {
   reservationUiEnabled: ComputedRef<boolean>
   exclusionUiEnabled: ComputedRef<boolean>
@@ -63,21 +91,33 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     filterResetKey,
   )
 
-  const selectedDisc = ref<any | null>(null)
+  const selectedDisc = ref<InventoryDisc | null>(null)
   const showDiscEditor = ref(false)
-  const discDraft = ref<any>({ mainStat: {}, subStats: [] })
+  const discDraft = ref<{
+    id?: string
+    setName?: string
+    canonicalSetName?: CatalogName
+    setId?: string
+    partition?: number
+    rarity?: string
+    level?: number
+    maxLevel?: number
+    mainStat: { stat?: string; value?: number }
+    subStats: { stat?: string; rolls?: number | null; value?: number }[]
+    locked?: boolean
+  }>({ mainStat: {}, subStats: [] })
   const discSaving = ref(false)
   const confirmDelete = ref(false)
 
   const showDiscReservation = ref(false)
-  const reservationDisc = ref<any | null>(null)
+  const reservationDisc = ref<InventoryDisc | null>(null)
   const reservationAgentId = ref("")
   const reservationSaving = ref(false)
   const showReservationConflict = ref(false)
-  const reservationConflicts = ref<any[]>([])
-  const pendingReservationAction = ref<any | null>(null)
+  const reservationConflicts = ref<{ kind?: string }[]>([])
+  const pendingReservationAction = ref<PendingAction | null>(null)
   const showDiscExclusions = ref(false)
-  const exclusionDisc = ref<any | null>(null)
+  const exclusionDisc = ref<InventoryDisc | null>(null)
   const exclusionAgentIds = ref<string[]>([])
 
   const agentName = (agentId: string | null | undefined) =>
@@ -93,7 +133,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   ])
 
   const setOptions = computed<SelectOption[]>(() =>
-    catalogStore.driveDiscSets.map((set: any) => ({ label: labelOf(set), value: set.id, set })),
+    catalogStore.driveDiscSets.map((set: { id: string; name?: CatalogName }) => ({ label: labelOf(set), value: set.id, set })),
   )
 
   const inventorySetFilterOptions = computed<SelectOption[]>(() => {
@@ -134,13 +174,13 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     })),
   )
 
-  const agentOptions = computed(() => catalogStore.displayKnownAgents.map((agent: any) => ({
+  const agentOptions = computed(() => catalogStore.displayKnownAgents.map((agent: { id: string; name?: CatalogName; teammateOnly?: boolean }) => ({
     label: agent.teammateOnly ? `${labelOf(agent)}（队友）` : labelOf(agent),
     value: agent.id,
   })))
 
   const restrictionAgentOptions = computed(() => {
-    const ids = new Set<string>(catalogStore.displayKnownAgents.map((agent: any) => String(agent.id)).filter(Boolean))
+    const ids = new Set<string>(catalogStore.displayKnownAgents.map((agent: { id: string; name?: CatalogName; teammateOnly?: boolean }) => String(agent.id)).filter(Boolean))
     for (const disc of inventoryStore.driveDiscs) {
       const reservedForAgentId = String(disc.reservedForAgentId ?? "").trim()
       if (reservedForAgentId) ids.add(reservedForAgentId)
@@ -164,7 +204,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
       { label: "公共驱动盘", value: "public" },
     ]
     const ids = [...new Set<string>(inventoryStore.driveDiscs
-      .map((disc: any) => String(disc.reservedForAgentId ?? "").trim())
+      .map((disc: InventoryDisc) => String(disc.reservedForAgentId ?? "").trim())
       .filter(Boolean))]
     for (const id of ids) {
       opts.push({ label: agentName(id), value: id })
@@ -205,7 +245,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     return pool.filter((stat: string) => Number(subStatSteps.value[stat]) > 0 && SUB_STAT_LABELS[stat])
   })
 
-  const mainStatOptions = computed(() => {
+  const mainStatOptions = computed<{ label: string; value: string }[]>(() => {
     const slot = String(discDraft.value.partition ?? 1)
     const pool = catalogStore.meta?.statRules?.driveDisc?.mainStatPools?.[slot] ?? statOptions.value.map(item => item.value)
     return pool.map((value: string) => ({ label: statLabel(value, catalogStore.meta), value }))
@@ -232,7 +272,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     showDiscEditor.value = true
   }
 
-  function openEditDisc(disc: any) {
+  function openEditDisc(disc: InventoryDisc) {
     selectedDisc.value = disc
     discDraft.value = JSON.parse(JSON.stringify(disc))
     discDraft.value.subStats = fixedEditorSubStats(discDraft.value.subStats ?? [], subStatSteps.value)
@@ -248,8 +288,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     }
     discSaving.value = true
     try {
-      const draft = JSON.parse(JSON.stringify(discDraft.value))
-      const set = catalogStore.driveDiscSets.find((item: any) => item.id === draft.setId)
+      const draft: typeof discDraft.value = JSON.parse(JSON.stringify(discDraft.value))
+      const set = catalogStore.driveDiscSets.find((item: { id: string; name?: CatalogName }) => item.id === draft.setId)
       const setChanged = Boolean(selectedDisc.value)
         && String(selectedDisc.value?.setId ?? "") !== String(draft.setId ?? "")
       if (setChanged && set?.name) {
@@ -260,7 +300,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
         rarity: "S",
         maxLevel: 15,
         setName: setChanged ? labelOf(set) || draft.setName : draft.setName || labelOf(set),
-        subStats: (draft.subStats ?? []).map((item: any) => storedSubStat(item, subStatSteps.value)),
+        subStats: (draft.subStats ?? []).map(item => storedSubStat(item, subStatSteps.value)),
       })
       showDiscEditor.value = false
       selectedDisc.value = null
@@ -274,7 +314,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
 
   watch(() => discDraft.value.partition, slot => {
     if (!showDiscEditor.value) return
-    const pool = mainStatOptions.value.map((item: any) => item.value)
+    const pool: (string | undefined)[] = mainStatOptions.value.map(item => item.value)
     if (!pool.includes(discDraft.value.mainStat?.stat)) {
       const stat = defaultMainStatForSlot(slot, catalogStore.meta)
       discDraft.value.mainStat = {
@@ -286,7 +326,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
 
   watch(() => discDraft.value.mainStat?.stat, stat => {
     if (!showDiscEditor.value || !stat) return
-    discDraft.value.subStats = (discDraft.value.subStats ?? []).map((item: any) =>
+    discDraft.value.subStats = (discDraft.value.subStats ?? []).map(item =>
       item?.stat === stat ? emptyEditorSubStat() : item,
     )
   })
@@ -300,19 +340,19 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     confirmDelete.value = false
   }
 
-  function openDiscReservation(disc: any) {
+  function openDiscReservation(disc: InventoryDisc) {
     reservationDisc.value = disc
     reservationAgentId.value = String(disc?.reservedForAgentId ?? "")
     showDiscReservation.value = true
   }
 
-  function openDiscExclusions(disc: any) {
+  function openDiscExclusions(disc: InventoryDisc) {
     exclusionDisc.value = disc
     exclusionAgentIds.value = explicitExclusionIds(disc)
     showDiscExclusions.value = true
   }
 
-  async function commitReservation(action: any, opts: any = {}) {
+  async function commitReservation(action: ReservationAction, opts: { allowTransfer?: boolean; allowExclusionOverride?: boolean } = {}) {
     reservationSaving.value = true
     try {
       const result = await inventoryStore.reserveDiscs(
@@ -339,7 +379,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     }
   }
 
-  async function commitExclusion(action: any, allowReservationRelease = false) {
+  async function commitExclusion(action: ExclusionAction, allowReservationRelease = false) {
     reservationSaving.value = true
     try {
       const result = await inventoryStore.excludeDiscs(
@@ -406,8 +446,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     })
   }
 
-  async function togglePresetDiscReservation(disc: any, loadout: any) {
-    const inventoryDisc = inventoryStore.driveDiscs.find((item: any) => item.id === disc?.id)
+  async function togglePresetDiscReservation(disc: Pick<InventoryDisc, "id">, loadout: { agentId?: string }) {
+    const inventoryDisc = inventoryStore.driveDiscs.find((item: InventoryDisc) => item.id === disc?.id)
     const targetAgentId = String(loadout?.agentId ?? "").trim()
     if (!inventoryDisc?.id || !targetAgentId) return
     const currentAgentId = String(inventoryDisc.reservedForAgentId ?? "").trim()
@@ -420,8 +460,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     })
   }
 
-  async function togglePresetDiscExclusion(disc: any, loadout: any) {
-    const inventoryDisc = inventoryStore.driveDiscs.find((item: any) => item.id === disc?.id)
+  async function togglePresetDiscExclusion(disc: Pick<InventoryDisc, "id">, loadout: { agentId?: string }) {
+    const inventoryDisc = inventoryStore.driveDiscs.find((item: InventoryDisc) => item.id === disc?.id)
     const targetAgentId = String(loadout?.agentId ?? "").trim()
     if (!inventoryDisc?.id || !targetAgentId) return
     const usage = driveDiscUsageStateForAgent(inventoryDisc, targetAgentId)
@@ -530,7 +570,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
       })
     }
     if (reservationUiEnabled.value && !exclusionUiEnabled.value && inventoryStore.reservationFilter) {
-      const option = reservationFilterOptions.value.find((item: any) => item.value === inventoryStore.reservationFilter)
+      const option = reservationFilterOptions.value.find((item) => item.value === inventoryStore.reservationFilter)
       chips.push({
         key: "reservation",
         label: String(option?.label ?? inventoryStore.reservationFilter),
@@ -546,7 +586,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
       })
     }
     if (exclusionUiEnabled.value && inventoryStore.restrictionAgentFilter) {
-      const option = restrictionAgentOptions.value.find((item: any) => item.value === inventoryStore.restrictionAgentFilter)
+      const option = restrictionAgentOptions.value.find((item) => item.value === inventoryStore.restrictionAgentFilter)
       chips.push({
         key: "restrictionAgent",
         label: String(option?.label ?? inventoryStore.restrictionAgentFilter),
@@ -562,29 +602,44 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
 
   const showImport = ref(false)
   const importText = ref("")
+  const importFileName = ref("")
+  const readingFile = ref(false)
   const removeMissing = ref(false)
   const importError = ref("")
   const confirmRemoveMissingImport = ref(false)
-  const pendingDangerImport = ref<"paste" | "">("")
+  let pendingRemoval: object | undefined
   const showAccountSnapshot = ref(false)
   const accountSnapshotInitialText = ref("")
 
-  watch(showImport, visible => {
-    inventoryStore.clearImportPreview()
-    if (visible) importError.value = ""
-  })
+  function invalidatePreview() {
+    confirmRemoveMissingImport.value = false
+    pendingRemoval = undefined
+    importError.value = ""
+    return inventoryStore.clearImportPreview()
+  }
 
-  watch(importText, () => {
-    inventoryStore.clearImportPreview()
-  })
-
+  watch(confirmRemoveMissingImport, visible => {
+    if (!visible) pendingRemoval = undefined
+  }, { flush: "sync" })
+  function resetFileSource() {
+    readingFile.value = false
+    importFileName.value = ""
+    invalidatePreview()
+  }
+  watch(showImport, resetFileSource, { flush: "sync" })
+  watch(importText, resetFileSource, { flush: "sync" })
+  watch(() => {
+    const store = inventoryStore.store
+    return store?.owners?.some((owner: { id: string }) => owner.id === store.currentOwnerId) ? store.currentOwnerId : null
+  }, () => {
+    if (showImport.value) resetFileSource()
+  }, { flush: "sync" })
   watch(removeMissing, () => {
-    if (inventoryStore.importPreview && importText.value.trim()) {
-      void previewImport()
-      return
-    }
-    inventoryStore.clearImportPreview()
-  })
+    if (readingFile.value) return // The new preview will use the latest option.
+    const refresh = inventoryStore.importPlan && importText.value.trim()
+    invalidatePreview()
+    if (refresh) void previewImport()
+  }, { flush: "sync" })
 
   const nativeImportPreview = computed(() => {
     if (inventoryStore.importPreview?.importType === "zzz-calculator-drive-disc-export") return true
@@ -595,9 +650,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     }
   })
 
-  const removeMissingImportMessage = computed(() => nativeImportPreview.value
-    ? "本次导入会按此 Calculator 驱动盘导出文件同步当前账号库存，并清理相关套装预设槽位。"
-    : "本次导入会删除当前账号中未出现在扫描结果里的驱动盘，并清理相关套装预设槽位。")
+  const removeMissingImportMessage = computed(() =>
+    `本次同步将删除当前账号的 ${inventoryStore.importPlan?.summary?.removed ?? 0} 张驱动盘，并清理相关套装预设槽位。`)
 
   function openAccountSnapshot(initialText = "") {
     accountSnapshotInitialText.value = initialText
@@ -643,12 +697,15 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   }
 
   async function previewImport() {
-    importError.value = ""
+    if (readingFile.value) return
+    invalidatePreview()
     if (redirectOrBlockWrongJsonIfDetected(importText.value)) return
+    const preview = inventoryStore.previewImportText(importText.value, removeMissing.value)
+    const request = inventoryStore.importRequest
     try {
-      await inventoryStore.previewImportText(importText.value, removeMissing.value)
+      await preview
     } catch (error) {
-      importError.value = error instanceof Error ? error.message : String(error)
+      if (request === inventoryStore.importRequest) importError.value = error instanceof Error ? error.message : String(error)
     }
   }
 
@@ -657,34 +714,47 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     const input = isFile ? null : ((payload as Event).target as HTMLInputElement | null)
     const file = isFile ? (payload as File) : input?.files?.[0]
     if (!file) return
-    importError.value = ""
+    const request = invalidatePreview()
+    readingFile.value = true
+    importFileName.value = ""
+    if (input) input.value = ""
     try {
       const text = await file.text()
+      if (request !== inventoryStore.importRequest) return
+      // The synchronous input watcher finishes before we start the new preview.
+      readingFile.value = false
       if (redirectOrBlockWrongJsonIfDetected(text)) return
       importText.value = text
-      await inventoryStore.previewImportText(importText.value, removeMissing.value)
+      importFileName.value = file.name
+      await previewImport()
     } catch (error) {
-      importError.value = error instanceof Error ? error.message : String(error)
+      if (request === inventoryStore.importRequest) importError.value = error instanceof Error ? error.message : String(error)
     } finally {
-      if (input) input.value = ""
+      if (request === inventoryStore.importRequest) readingFile.value = false
     }
   }
 
   function requestImportScannerJson() {
-    if (removeMissing.value) {
-      pendingDangerImport.value = "paste"
+    const plan = inventoryStore.importPlan
+    if (!showImport.value || !plan || inventoryStore.importResolving || inventoryStore.importApplying) return
+    if (inventoryStore.importDraft?.options.removeMissing !== removeMissing.value) return
+    if (removeMissing.value || plan.summary?.removed) {
+      pendingRemoval = plan
       confirmRemoveMissingImport.value = true
       return
     }
     void importScannerJson()
   }
 
-  async function importScannerJson(forceRemoveMissing = false) {
+  async function importScannerJson(confirmedPlan?: object) {
     importError.value = ""
     try {
-      void forceRemoveMissing
-      const summary = await inventoryStore.confirmImportPreview()
-      message.success(`导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，移除 ${summary?.removed ?? 0}`)
+      const summary = await inventoryStore.confirmImportPreview(confirmedPlan)
+      if (inventoryStore.importRefreshOwner) {
+        message.warning("驱动盘已导入，但页面刷新失败，请点击重新加载。")
+      } else {
+        message.success(`导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，移除 ${summary?.removed ?? 0}`)
+      }
       showImport.value = false
       importText.value = ""
       removeMissing.value = false
@@ -694,13 +764,15 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
   }
 
   function confirmDangerImport() {
-    if (pendingDangerImport.value === "paste") {
-      void importScannerJson(true)
-    }
-    pendingDangerImport.value = ""
+    const plan = pendingRemoval
+    confirmRemoveMissingImport.value = false
+    if (plan && plan === inventoryStore.importPlan && showImport.value) void importScannerJson(plan)
   }
 
-  async function resolveJsonImportConflict(resolution: any) {
+  async function resolveJsonImportConflict(resolution:
+    | { key: string; action: "update"; existingId: string }
+    | { key: string; action: "add" }
+  ) {
     importError.value = ""
     try {
       await inventoryStore.resolveImportConflict(resolution)
@@ -795,6 +867,8 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     togglePresetDiscExclusion,
     showImport,
     importText,
+    readingFile,
+    importFileName,
     removeMissing,
     importError,
     confirmRemoveMissingImport,

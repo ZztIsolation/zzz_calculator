@@ -8,6 +8,7 @@ export const useCatalogStore = defineStore("catalog", {
     catalog: null as any,
     meta: null as any,
     loading: false,
+    generation: 0,
     error: "",
   }),
   getters: {
@@ -78,6 +79,8 @@ export const useCatalogStore = defineStore("catalog", {
   },
   actions: {
     invalidate() {
+      this.generation++
+      this.loading = false
       invalidateCatalogCache()
       this.catalog = null
       this.meta = null
@@ -87,16 +90,19 @@ export const useCatalogStore = defineStore("catalog", {
       if (this.catalog && this.meta) {
         return
       }
+      const generation = this.generation
       this.loading = true
       this.error = ""
       try {
         const [catalog, meta] = await Promise.all([loadCatalog(), loadMeta()])
+        if (generation !== this.generation) return
         this.catalog = markRaw(catalog)
         this.meta = markRaw(meta)
       } catch (error) {
+        if (generation !== this.generation) return
         this.error = error instanceof Error ? error.message : String(error)
       } finally {
-        this.loading = false
+        if (generation === this.generation) this.loading = false
       }
     },
   },

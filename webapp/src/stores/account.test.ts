@@ -1,5 +1,7 @@
 import { createPinia, setActivePinia } from "pinia"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
+import { DEFAULT_DRIVE_DISC_STORE_LOCK_TIMEOUT_MS, DRIVE_DISC_STORE_BUSY } from "@runtime/drive-disc-import-lock"
 import { useAccountStore } from "@/stores/account"
 import {
   readBuildSelectionDocument,
@@ -7,25 +9,22 @@ import {
   WEBAPP_BUILD_STORAGE_KEY,
 } from "@runtime/build-storage"
 import { loadUserDriveDiscStoreFresh } from "@runtime/local-store.js"
-import { CURRENT_ACCOUNT_STORAGE_KEY, HOME_SELECTION_STORAGE_KEY } from "@runtime/selection-storage.js"
+import { accountSelectionNeedsRepair, CURRENT_ACCOUNT_STORAGE_KEY, HOME_SELECTION_STORAGE_KEY } from "@runtime/selection-storage.js"
+
+vi.mock("@runtime/cross-tab-sync", async importOriginal => ({
+  ...await importOriginal<typeof import("@runtime/cross-tab-sync")>(),
+  broadcastAppDataSync: vi.fn(),
+}))
 
 const runtimeMocks = vi.hoisted(() => ({
   accountSummary: vi.fn(),
   actualAccountSummary: null as null | (() => Promise<any>),
-  setCurrentAccountId: vi.fn(),
-  actualSetCurrentAccountId: null as null | ((ownerId: string) => void),
 }))
 
 vi.mock("@runtime/local-store.js", async importOriginal => {
   const actual = await importOriginal<any>()
   runtimeMocks.actualAccountSummary = actual.accountSummary
   return { ...actual, accountSummary: runtimeMocks.accountSummary }
-})
-
-vi.mock("@runtime/selection-storage.js", async importOriginal => {
-  const actual = await importOriginal<any>()
-  runtimeMocks.actualSetCurrentAccountId = actual.setCurrentAccountId
-  return { ...actual, setCurrentAccountId: runtimeMocks.setCurrentAccountId }
 })
 
 function selectionDocument() {
@@ -42,10 +41,9 @@ function selectionDocument() {
 describe("account store transactions", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.mocked(broadcastAppDataSync).mockClear()
     runtimeMocks.accountSummary.mockReset()
     runtimeMocks.accountSummary.mockImplementation(() => runtimeMocks.actualAccountSummary!())
-    runtimeMocks.setCurrentAccountId.mockReset()
-    runtimeMocks.setCurrentAccountId.mockImplementation(ownerId => runtimeMocks.actualSetCurrentAccountId!(ownerId))
     localStorage.clear()
     localStorage.setItem("zzz-calculator.userStore.v1", JSON.stringify({
       version: 1,
@@ -129,17 +127,14 @@ describe("account store transactions", () => {
   })
 
   it("fails closed when synchronizing the current account selection is unavailable", async () => {
-    runtimeMocks.accountSummary.mockResolvedValueOnce({
-      currentOwnerId: "internal-owner-id",
-      owners: [{ id: "internal-owner-id", label: "myself" }],
-    })
-    runtimeMocks.setCurrentAccountId.mockImplementationOnce(() => {
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
       throw new DOMException("Storage access denied", "SecurityError")
     })
     const accountStore = useAccountStore()
 
     await expect(accountStore.ensureLoaded()).rejects.toThrow("Storage access denied")
     expect(accountStore.loadState).toBe("error")
+    set.mockRestore()
     expect(accountStore.error).toBe("Storage access denied")
     expect(accountStore.currentOwnerId).toBeNull()
     expect(accountStore.currentOwnerLabel).toBeNull()
@@ -161,17 +156,152 @@ describe("account store transactions", () => {
   it("stays locked after a mutation cannot synchronize selection and recovers on retry", async () => {
     const accountStore = useAccountStore()
     await accountStore.ensureLoaded()
-    runtimeMocks.setCurrentAccountId.mockImplementationOnce(() => {
-      throw new DOMException("Storage access denied", "SecurityError")
+    const original = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === CURRENT_ACCOUNT_STORAGE_KEY) throw new DOMException("Storage access denied", "SecurityError")
+      original.call(this, key, value)
     })
-
-    await expect(accountStore.rename("default", "myself")).rejects.toThrow("Storage access denied")
-    expect(accountStore.loadState).toBe("error")
-    expect(accountStore.currentOwnerLabel).toBe("默认账号")
-
+    try {
+      await expect(accountStore.switchTo("alt")).rejects.toThrow("Storage access denied")
+      expect(broadcastAppDataSync).not.toHaveBeenCalled()
+      expect(accountSelectionNeedsRepair()).toBe(true)
+      expect(accountStore.loadState).toBe("error")
+      expect(accountStore.currentOwnerId).toBe("default")
+      expect((await loadUserDriveDiscStoreFresh()).currentOwnerId).toBe("alt")
+    } finally {
+      spy.mockRestore()
+    }
     await accountStore.ensureLoaded({ force: true })
     expect(accountStore.loadState).toBe("ready")
-    expect(accountStore.currentOwnerLabel).toBe("myself")
+    expect(accountSelectionNeedsRepair()).toBe(false)
+    expect(accountStore.currentOwnerId).toBe("alt")
+    expect(localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY)).toBe("alt")
+  })
+
+  it("keeps the original owner and sends no success event when the switch lock times out", async () => {
+    const accounts = useAccountStore()
+    await accounts.load()
+    const original = Object.getOwnPropertyDescriptor(navigator, "locks")
+    vi.useFakeTimers()
+    try {
+      Object.defineProperty(navigator, "locks", { configurable: true, value: {
+        request: (_name: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+      } })
+      const failed = expect(accounts.switchTo("alt")).rejects.toMatchObject({ code: DRIVE_DISC_STORE_BUSY })
+      await vi.advanceTimersByTimeAsync(DEFAULT_DRIVE_DISC_STORE_LOCK_TIMEOUT_MS + 1)
+      await failed
+      expect(broadcastAppDataSync).not.toHaveBeenCalled()
+      expect(accounts.currentOwnerId).toBe("default")
+      expect(localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY)).toBe("default")
+    } finally {
+      vi.useRealTimers()
+      if (original) Object.defineProperty(navigator, "locks", original)
+      else Reflect.deleteProperty(navigator, "locks")
+    }
+    await accounts.switchTo("alt")
+    expect(broadcastAppDataSync).toHaveBeenCalledWith("account-switched", "alt")
+  })
+
+  it("rejects inventory writes until a failed account switch is repaired", async () => {
+    const { useInventoryStore } = await import("@/stores/inventory")
+    const accounts = useAccountStore()
+    const inventory = useInventoryStore()
+    await accounts.load()
+    await inventory.ensureLoaded(accounts.currentOwnerId)
+    const draft = { id: "draft-disc", setId: "woodpecker_electro", partition: 1, mainStat: { stat: "hpFlat", value: 2200 } }
+    const original = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === CURRENT_ACCOUNT_STORAGE_KEY) throw new DOMException("blocked")
+      original.call(this, key, value)
+    })
+    try {
+      await expect(accounts.switchTo("alt")).rejects.toThrow("blocked")
+      expect(accounts.currentOwnerId).toBe("default")
+      const before = await loadUserDriveDiscStoreFresh()
+      expect(before.currentOwnerId).toBe("alt")
+      await expect(inventory.saveDisc(draft)).rejects.toThrow("账号")
+      await expect(inventory.removeDisc("disc-alt")).rejects.toThrow("账号")
+      await expect(inventory.clearCurrentStore()).rejects.toThrow("账号")
+      await expect(inventory.removeLoadout("loadout-alt")).rejects.toThrow("账号")
+      expect(await loadUserDriveDiscStoreFresh()).toEqual(before)
+    } finally {
+      spy.mockRestore()
+      await accounts.load()
+    }
+    // A corrected key must not authorize a draft from the still-mounted old warehouse.
+    await expect(inventory.saveDisc(draft)).rejects.toThrow("账号")
+    await inventory.ensureLoaded(accounts.currentOwnerId)
+    await inventory.saveDisc(draft)
+    expect((await loadUserDriveDiscStoreFresh()).driveDiscs).toContainEqual(expect.objectContaining({
+      id: draft.id, ownerId: "alt",
+    }))
+  })
+
+  it("keeps an explicit loadout owner across an external switch but rejects a deleted owner", async () => {
+    const { useInventoryStore } = await import("@/stores/inventory")
+    const { switchAccount, deleteAccount } = await import("@runtime/local-store.js")
+    const inventory = useInventoryStore()
+    await useAccountStore().load()
+    await inventory.load()
+    const draft = { id: "pinned", name: "原账号套装", agentId: "agent-a", driveDiscIdsBySlot: {} }
+    await switchAccount("alt")
+    await expect(inventory.saveLoadout(draft)).rejects.toThrow("账号")
+    await expect(inventory.saveLoadout(draft, { ownerId: "default" })).resolves.toMatchObject({ ownerId: "default" })
+    await deleteAccount("default")
+    await expect(inventory.saveLoadout(draft, { ownerId: "default" })).rejects.toThrow("账号已不存在")
+    expect((await loadUserDriveDiscStoreFresh()).driveDiscLoadouts.some((row: any) => row.id === draft.id)).toBe(false)
+  })
+
+  it("invalidates loads started during a switch if selection synchronization fails", async () => {
+    const accounts = useAccountStore()
+    await accounts.load()
+    const previous = accounts.summary
+    let resume!: (value: any) => void
+    runtimeMocks.accountSummary.mockReturnValueOnce(new Promise(resolve => { resume = resolve }))
+    const original = Storage.prototype.setItem
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === CURRENT_ACCOUNT_STORAGE_KEY) throw new DOMException("blocked")
+      original.call(this, key, value)
+    })
+    try {
+      const failed = expect(accounts.switchTo("alt")).rejects.toThrow("blocked")
+      const delayed = accounts.load()
+      await failed
+      resume(previous)
+      await delayed
+      expect(accounts.loadState).toBe("error")
+      await expect(accounts.ensureLoaded()).rejects.toThrow("blocked")
+      expect(broadcastAppDataSync).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+      await accounts.ensureLoaded()
+    }
+    expect(accounts.currentOwnerId).toBe("alt")
+    expect(accounts.loadState).toBe("ready")
+  })
+
+  it("never writes a delayed summary over a second tab's switch", async () => {
+    const accounts = useAccountStore()
+    await accounts.load()
+    const old = accounts.summary
+    let resume!: (value: any) => void
+    runtimeMocks.accountSummary.mockReturnValueOnce(new Promise(resolve => { resume = resolve }))
+    const pending = accounts.load()
+    const { switchAccount } = await import("@runtime/local-store.js")
+    await switchAccount("alt")
+    const write = vi.spyOn(Storage.prototype, "setItem")
+    try {
+      resume(old)
+      await pending
+      expect(write.mock.calls.some(([key]) => key === CURRENT_ACCOUNT_STORAGE_KEY)).toBe(false)
+    } finally {
+      write.mockRestore()
+    }
+    expect(accounts.currentOwnerId).toBe("alt")
+    expect(localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY)).toBe("alt")
+    await accounts.load()
+    expect(accounts.currentOwnerId).toBe("alt")
   })
 
   it("does not let a stale load overwrite a newer account mutation", async () => {
@@ -196,7 +326,9 @@ describe("account store transactions", () => {
   it("deletes inventory, Enka binding, and both configuration documents atomically", async () => {
     const accountStore = useAccountStore()
     await accountStore.load()
+    await expect(accountStore.remove("default")).rejects.toThrow("Cannot delete the current account")
     await accountStore.remove("alt")
+    expect(localStorage.getItem(CURRENT_ACCOUNT_STORAGE_KEY)).toBe("default")
 
     const persisted = await loadUserDriveDiscStoreFresh()
     expect(persisted.owners.map((owner: any) => owner.id)).toEqual(["default"])
@@ -212,11 +344,12 @@ describe("account store transactions", () => {
   it("supports readFreshSummaryReadOnly without mutating shared selection keys and switches cleanly", async () => {
     const accountStore = useAccountStore()
     await accountStore.ensureLoaded()
-    runtimeMocks.setCurrentAccountId.mockClear()
+    const write = vi.spyOn(Storage.prototype, "setItem")
 
     const fresh = await accountStore.readFreshSummaryReadOnly()
     expect(fresh.currentOwnerId).toBe("default")
-    expect(runtimeMocks.setCurrentAccountId).not.toHaveBeenCalled()
+    expect(write.mock.calls.some(([key]) => key === CURRENT_ACCOUNT_STORAGE_KEY)).toBe(false)
+    write.mockRestore()
 
     await accountStore.switchTo("alt")
     expect(accountStore.currentOwnerId).toBe("alt")

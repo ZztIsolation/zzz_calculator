@@ -1,3 +1,4 @@
+import { withOwnerSelection } from "../ownerSelection.js"
 function clone(value) {
   if (value === null || value === undefined || typeof value !== "object") {
     return value ?? null
@@ -231,41 +232,9 @@ export function readOwnerSelection(document, ownerId) {
 export function writeOwnerAgentConfigs(document, ownerId, updatedByAgent) {
   const hasUpdates = Object.keys(updatedByAgent ?? {}).length > 0
   if (!hasUpdates) return clone(document)
-  const base = document && typeof document === "object" && !Array.isArray(document)
-    ? clone(document)
-    : { version: 2, currentOwnerId: ownerId, byOwner: {} }
-
-  if (base.byOwner && typeof base.byOwner === "object") {
-    const currentOwner = base.byOwner[ownerId] && typeof base.byOwner[ownerId] === "object"
-      ? base.byOwner[ownerId]
-      : { currentAgentId: null, byAgent: {} }
-    base.byOwner[ownerId] = {
-      ...currentOwner,
-      byAgent: {
-        ...(currentOwner.byAgent ?? {}),
-        ...clone(updatedByAgent),
-      },
-    }
-    return base
-  }
-  if (ownerId === "default") {
-    return {
-      ...base,
-      byAgent: {
-        ...(base.byAgent ?? {}),
-        ...clone(updatedByAgent),
-      },
-    }
-  }
-  return {
-    version: 2,
-    currentOwnerId: base.currentOwnerId ?? ownerId,
-    byOwner: {
-      default: base,
-      [ownerId]: {
-        currentAgentId: null,
-        byAgent: clone(updatedByAgent),
-      },
-    },
-  }
+  const current = readOwnerSelection(document, ownerId)
+  return withOwnerSelection(document, ownerId, {
+    ...current,
+    byAgent: { ...current.byAgent, ...updatedByAgent },
+  }, !document || typeof document !== "object" || Array.isArray(document))
 }
