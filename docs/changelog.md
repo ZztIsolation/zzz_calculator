@@ -4,6 +4,11 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-23 — 网站重构正式发布
+
+- **正式发布**　[PR #174](https://github.com/ZztIsolation/zzz_calculator/pull/174) 已随[网站版本 `256b15a` 上线](https://github.com/ZztIsolation/zzz_calculator/actions/runs/51369419141)。新旧正式包之间的升级、回退、再次升级和备用存储验证通过。公网五个主要页面及浏览器配置回读正常，详见[生产交付记录](refactoring-plan.md#log-0260)。
+- **已知限制**　切换角色后，如果保存还在排队，立即刷新可能回到上次保存的角色。新旧版本都能在写入锁被占用时复现，详见[本地数据说明](local-data.md#账号与优化任务隔离)。
+
 ## 2026-12-23 — 工作台切号、扫描恢复与优化结果复核（F16–F21）
 
 - 库存读取失败时隐藏旧角色伤害并暂停优化条件编辑。同一角色重试保留输入。
@@ -15,12 +20,23 @@
 
 - 问题：① 手动驱动盘导入、OCR 扫描、抓包、展柜、单账号快照与撤销在跨标签页切号、写入后页面回读失败及旧预览失效场景下存在误删、跨账号写入或误报成功隐患；② 工作台初始化将目录/角色与驱动盘库存硬串联，库存读取失败会连带阻断自定义面板且驱动盘区重试无法恢复工作台；③ 优化器快捷路径与工作台完整计算间的极小浮点尾差会导致完全相同的背包第 1 套在保存为套装或自选后误标「达最优 99.9%」；④ 优化器 Worker 异常终态消息曾静默丢弃拖成 45 秒超时，维护页冲突操作在未确认写入锁定态下存在漏锁与目录待刷新重试死循环，目录加载器存在 `Promise.all` 快速失败立即重试竞态，计算核心与规则模块存在职责不同的同名技能属性常量。
 - 变化：
-  - **数据与导入安全收口（[local-store.js](../webapp/src/runtime/local-store.js)、[storage-keys.js](../webapp/src/runtime/storage-keys.js)、[ownerSelection.js](../core/ownerSelection.js)、[buildPersistence.ts](../webapp/src/runtime/buildPersistence.ts)、[inventory.ts](../webapp/src/stores/inventory.ts)、[packet-capture.ts](../webapp/src/stores/packet-capture.ts)、[OcrScannerPanel.vue](../webapp/src/components/OcrScannerPanel.vue)、[GameImportModal.vue](../webapp/src/components/GameImportModal.vue)、[DiscsView.vue](../webapp/src/views/DiscsView.vue)、[ImportView.vue](../webapp/src/views/ImportView.vue)、[AccountSnapshotImportPanel.vue](../webapp/src/components/AccountSnapshotImportPanel.vue)、[DriveDiscImportUndo.vue](../webapp/src/components/DriveDiscImportUndo.vue)）**：统一本地存储键分类与备份清理边界，老版单账号文档按需无损升级且双配置原子回滚；保持严格扫描完整性与跨账号删盘保护（L05/F01）；补齐手动导入、OCR 三条提交路径、抓包单次/实时同步、展柜换绑/撤销、单账号快照与普通撤销的提交后只读恢复与二次失败反馈，抓包旧刷新告警与后续实时写入错误（`liveLastError`）独立隔离互不遮盖；保存落盘后重置并发读合并 Promise 防止写后脏读。
+  - **数据与导入安全收口（[local-store.js](../webapp/src/runtime/local-store.js)、[storage-keys.js](../webapp/src/runtime/storage-keys.js)、[ownerSelection.js](../core/ownerSelection.js)、[buildPersistence.ts](../webapp/src/runtime/buildPersistence.ts)、[inventory.ts](../webapp/src/stores/inventory.ts)、[packet-capture.ts](../webapp/src/stores/packet-capture.ts)、[OcrScannerPanel.vue](../webapp/src/components/OcrScannerPanel.vue)、[GameImportModal.vue](../webapp/src/components/GameImportModal.vue)、[DiscsView.vue](../webapp/src/views/DiscsView.vue)、[ImportView.vue](../webapp/src/views/ImportView.vue)、[AccountSnapshotImportPanel.vue](../webapp/src/components/AccountSnapshotImportPanel.vue)、[DriveDiscImportUndo.vue](../webapp/src/components/DriveDiscImportUndo.vue)）**：统一本地存储键分类与备份清理边界，按需迁移旧版单账号配装并保留默认账号。第二份配置写入失败时尝试恢复第一份，恢复失败时报告错误。保持严格扫描完整性与跨账号删盘保护（L05/F01）；补齐手动导入、OCR 三条提交路径、抓包单次/实时同步、展柜换绑/撤销、单账号快照与普通撤销的提交后只读恢复与二次失败反馈，抓包旧刷新告警与后续实时写入错误（`liveLastError`）独立隔离互不遮盖；保存落盘后重置并发读合并 Promise 防止写后脏读。
   - **工作台初始化拆分与方案 C 最优对比（[workbenchLifecycle.ts](../webapp/src/components/workbench/workbenchLifecycle.ts)、[optimalComparison.ts](../webapp/src/utils/optimalComparison.ts)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)、[OptimizerResultSelector.vue](../webapp/src/components/OptimizerResultSelector.vue)）**：拆分目录/角色与驱动盘库存加载，库存读取失败时允许自定义面板独立运行、严格隔离上一账号库存并禁止未完成配置写回，驱动盘区与队伍区重试统一走完整工作台恢复；最优对比改为“同六盘身份 + 浮点误差窗口”联合判定（消除叶瞬光等同六盘浮点尾差误显 99.9%，保留不同盘 99.95%～99.99% 不冒充 100%，并在同盘显著分差时隐藏判断避免掩盖异常）。
   - **计算核心、优化器与维护页可靠性（[panelNumbers.js](../core/panelNumbers.js)、[directDamageWhiteBox.js](../core/directDamageWhiteBox.js)、[fixed-score-capabilities.js](../core/fixed-score-capabilities.js)、[calculator-core.js](../core/calculator-core.js)、[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js)、[optimizerProtocol.ts](../webapp/src/workers/optimizerProtocol.ts)、[optimizerSession.ts](../webapp/src/workers/optimizerSession.ts)、[optimizer.ts](../webapp/src/stores/optimizer.ts)、[server.js](../backend/server.js)、[routes.js](../backend/maintenance/routes.js)、[MaintenanceView.vue](../webapp/src/views/MaintenanceView.vue)、[catalog-loader.js](../webapp/src/runtime/catalog-loader.js)）**：等价拆分面板取整/贯穿力、直伤白盒、固定评分能力判定、维护路由与清洗器，理清运行时事件属性与维护页技能目标属性边界；优化器 Worker 按实例隔离并区分旧任务忽略、异常进度忽略与当前任务异常终态快速失败（含非法请求报错、正式六槽及提交库存内容核验），缓存恢复兼容规范化历史合法字符串槽位 `"1"`～`"6"`；维护页冲突面板全操作受 `editorLocked` 约束并保留草稿导出，待刷新目录时「加载最新资料」自动先重建运行目录；修复 `catalog-loader.js` 的 `Promise.all` 快速失败立即重试竞态。
   - **工程与测试收尾（[ci-test-manifest.js](../scripts/ci-test-manifest.js)、[ci-contracts.test.js](../tests/ci-contracts.test.js)、[maintenance-sandbox.ts](../webapp/e2e/maintenance-sandbox.ts)、[isolated-webapp.js](../tests/isolated-webapp.js)、[import-claret-official-data.mjs](../scripts/import-claret-official-data.mjs)）**：收敛单一测试清单与用例级 Playwright 矩阵校验，隔离生产服务与维护页写入构建副本，使用 `realpathSync` 归一化维护沙箱路径并校验所有 `maintenanceSandbox` 用例登记，停用旧版克拉蕾导入器，清理 19 组无引用工作台旧样式。
-- 关键边界：不调整伤害公式、优化器搜索算法、人工维护目录数据、IndexedDB/备份存储格式、扫描器 1.0.53 清单与生产部署工作流；真实游戏扫描、Windows 系统提权、真实扫描助手和线上部署需另行验证，见 [refactoring-plan.md](refactoring-plan.md)。
-- 验证：详见 `refactor/closeout-20261222-l05` 分支本地全量回归、类型检查、数值性能对照与实际发布包验收记录（[refactoring-plan.md](refactoring-plan.md)）。
+- 关键边界：不调整伤害公式、优化器搜索算法、人工维护目录数据、IndexedDB/备份存储格式、扫描器 1.0.53 清单与生产部署工作流；真实游戏扫描、Windows 系统提权、实机助手和在线展柜导入未实测。
+- 验证：见[本地全量回归与数值对照](refactoring-plan.md#log-0259)和[正式包与生产验收](refactoring-plan.md#log-0260)。
+
+## 2026-12-21 — 驱动盘优化条件与面板临界值
+
+- 主词条、局外面板最低值和四件套效果集中在同一窗口。可单独添加面板属性，留空的项目不参与筛选。
+- 修复了刚好达标的方案因浮点尾差被过滤的问题。筛选仍按实际面板值判断，显示取整不改变门槛。从自动切换到手动设置时，旧的未生效参数不参与计算。
+- [PR #172](https://github.com/ZztIsolation/zzz_calculator/pull/172) 随 [`070c9a4` 发布](https://github.com/ZztIsolation/zzz_calculator/actions/runs/50708110334)。旧设置的读取规则见[驱动盘优化条件](local-data.md#驱动盘优化条件)。
+
+## 2026-12-20 — 零号·安比与格莉丝的额外二件套
+
+- 移除两名角色的默认二件套限制，用户仍可在优化器中自行指定套装。此项调整只改动角色推荐配置。
+- [PR #171](https://github.com/ZztIsolation/zzz_calculator/pull/171) 随 [`074a1f7` 发布](https://github.com/ZztIsolation/zzz_calculator/actions/runs/50631453027)。
 
 ## 2026-12-20 — 第四阶段建模（方案 A）：`agents.json` 紧凑序列化扩容、局内暴伤定向转化与零号·安比 / 格莉丝主控
 
@@ -310,7 +326,7 @@
 - 问题：工作台右下角伤害白盒此前仅展示乘区数值与公式文本，用户无法直接核对每个乘区中角色、音擎、核心技、驱动盘、队友 Buff、敌方配置与手动修正的实际贡献；同时伤害汇总常驻显示绿色“即时刷新”标签，白盒标题保留了冗余的“随当前驱动盘方案实时刷新”副标题与手动“刷新”按钮。
 - 变化：
   - 在 [core/damageWhiteBox.js](../core/damageWhiteBox.js) 与 [core/calculator-core.js](../core/calculator-core.js) 为 `includeWhiteBox: true` 路径增加白盒行装饰器（`WHITE_BOX_ROW_META`、`decorateWhiteBoxEvent`），产出稳定 `key / group / details / sources / sourceGroups` 元数据并覆盖 `最终伤害乘区`（`finalDmgBonus`）、`浸染乘区`（`imbuementDmgBonus`）、`skillMultiplierScaleBonus`、`enemyDefIgnore`（防重）、锐暴定向 `critRate`、异放失衡修正/异放公式稳定 `key`、配置项中文 `statLabel` 以及烬痕/烬灭等 3.4 新机制；按原异常（含外部冻结快照）与异放触发者双口径隔离 `release` 事件来源与修饰器；分离 `stunDmgMultiplierBonusCapAlways`（帷幕易伤上限）与加算失衡易伤并修正未失衡基数；显式溯源局内百分比面板转换与异常掌控超 140 转精通，减少面板残差；分段直伤/锐化/贯穿按稳定 `key` 聚合差异并清空已标“分段”父行的误导性来源；来源按属性维度分块汇总（区分异常暴击率/异常暴击伤害，按总值提示暴击率有效上限，非连续核心技显示 `A/C/E`）并按核对顺序排序，统一来源大类徽标与主体命名（音擎显式带本体名如「蜃炎梦火（灼息）」，套装强制标明 2/4 件套，核心技与同源多档固定规则自动合并且防 ID 碰撞），仅保留单条规则自身 `condition`；驱动盘主词条按 1–6 号位单列、副词条跨盘跨套装合并并按 `sRankSubStatBaseStep` 折算基础 roll 数；保留原始 `formula` 字段兼容下游测试，同时用空 `formulaLines` 避免弹窗与 `details` 重复渲染。
-  - 在工作台右下角采用轻量融合方案：保留 [DamageWhiteBox.vue](../webapp/src/components/DamageWhiteBox.vue) 默认折叠式列表（仅最终结果行默认展开），展开乘区后在推导区呈现公式、明细与紧凑来源按钮（[DamageWhiteBoxSourcesPopover.vue](../webapp/src/components/DamageWhiteBoxSourcesPopover.vue)，配合共享 [useWhiteBoxSourcePopover.ts](../webapp/src/composables/useWhiteBoxSourcePopover.ts) 解决点击/外部点击竞态、点击固定不劫持、`Escape` 仅关弹层不穿透弹窗、`Tab` 失焦收起与 320/390px 窄屏折行），并在工具栏提供“查看详情”入口打开双主题适配的扁平七组详情弹窗（[DamageWhiteBoxDetailsModal.vue](../webapp/src/components/DamageWhiteBoxDetailsModal.vue)，支持弹窗内直接切换事件与视口 flex 限高）；所有样式统一使用 [tokens.css](../webapp/src/styles/tokens.css) 明暗双主题语义变量。
+  - 在工作台右下角采用轻量融合方案：保留 [DamageWhiteBox.vue](../webapp/src/components/DamageWhiteBox.vue) 默认折叠式列表（仅最终结果行默认展开），展开乘区后在推导区呈现公式、明细与紧凑来源按钮（[当时的 DamageWhiteBoxSourcesPopover.vue](https://github.com/ZztIsolation/zzz_calculator/blob/649b8b1378486a3b3927c0540603fbac6c99943c/webapp/src/components/DamageWhiteBoxSourcesPopover.vue)，配合共享 [useWhiteBoxSourcePopover.ts](../webapp/src/composables/useWhiteBoxSourcePopover.ts) 解决点击/外部点击竞态、点击固定不劫持、`Escape` 仅关弹层不穿透弹窗、`Tab` 失焦收起与 320/390px 窄屏折行），并在工具栏提供“查看详情”入口打开双主题适配的扁平七组详情弹窗（[DamageWhiteBoxDetailsModal.vue](../webapp/src/components/DamageWhiteBoxDetailsModal.vue)，支持弹窗内直接切换事件与视口 flex 限高）；所有样式统一使用 [tokens.css](../webapp/src/styles/tokens.css) 明暗双主题语义变量。
   - 精简 [DamageSummaryBar.vue](../webapp/src/components/DamageSummaryBar.vue)（普通目标标题改为“当前总伤害”，正常态隐藏“即时刷新”常驻标签，保留骨架屏、防抖涨跌提示与完整离场过渡）与 [WorkbenchResultColumn.vue](../webapp/src/components/workbench/WorkbenchResultColumn.vue)（移除冗余白盒副标题和手动刷新按钮）。同步[布局契约](frontend-layout-contract.md#工作台)与[回归契约](regression-contract.md#计算与-buff)。
 - 关键边界：来源溯源与 roll 计数仅用于白盒展示与审计，只在 `includeWhiteBox: true` 时执行，不改变伤害公式、精度、持久化、compiled/dense、优化器或浏览器 Worker 路径。
 - 验证：本地运行 `npm run test:ci-group-calculation`、`npm run test:ci-group-optimizer`、`npm run test:repository-integrity`、`npm run test:webapp`（82 文件 / 1071 项）、`npm run build:webapp`（缩略图检查、`vue-tsc --noEmit`、Vite 构建）以及 Playwright `e2e/layout.e2e.ts` 与 `e2e/theme.e2e.ts`（覆盖 5 视口档位、真实二次点击收起、teleport 弹层无溢出与 `Escape` 分层关闭）。均为本地验证，不代表远端 CI 或生产验收。
@@ -320,7 +336,7 @@
 - 问题：驱动盘分析弹窗此前仅展示“每加一条副词条”的边际提升，难以对比当前配装已投入的“最后一条”与继续堆叠“新增一条”的边际衰减；同时副词条条形图仅最佳项常驻数值，主词条卡片与收益曲线页存在冗余列和重复柱状图，百分比与固定值成对属性标签在不同页签不够统一。
 - 变化：
   - 在 [core/driveDiscAnalysis-core.js](../core/driveDiscAnalysis-core.js) 扩展副词条分析同时输出“当前最后一条”与“新增一条”两套边际收益指标及对应测试（[tests/drive-disc-analysis.test.js](../tests/drive-disc-analysis.test.js)）。
-  - 在 [DriveDiscAnalysisModal.vue](../webapp/src/components/DriveDiscAnalysisModal.vue)（及 [DriveDiscAnalysisModal.test.ts](../webapp/src/components/DriveDiscAnalysisModal.test.ts)、[webapp/e2e/theme.e2e.ts](../webapp/e2e/theme.e2e.ts)）为边际收益条形图增加“当前最后一条 / 新增一条”切换并常驻右侧对齐百分比，精简副词条差异表为「候选副词条 / 当前词条数 / 当前最后一条 / 新增一条」（百分比为主、绝对差值为次级灰字），替换参考表仅保留正收益降序，主词条差异卡片去除内部来源标签与固定满级数值列，收益曲线页去除重复柱状图，全页签统一攻击/防御/生命成对属性的 `%` 与「（固定）」标注；同步[布局契约](frontend-layout-contract.md#驱动盘分析弹窗)。
+  - 在 [DriveDiscAnalysisModal.vue](../webapp/src/components/DriveDiscAnalysisModal.vue)（及 [DriveDiscAnalysisModal.test.ts](../webapp/src/components/DriveDiscAnalysisModal.test.ts)、[webapp/e2e/theme.e2e.ts](../webapp/e2e/theme.e2e.ts)）为边际收益条形图增加“当前最后一条 / 新增一条”切换并常驻右侧对齐百分比，精简副词条差异表为「候选副词条 / 当前词条数 / 当前最后一条 / 新增一条」（百分比为主、绝对差值为次级灰字），替换参考表仅保留正收益降序，主词条差异卡片去除内部来源标签与固定满级数值列，收益曲线页去除重复柱状图，全页签统一攻击/防御/生命成对属性的 `%` 与「（固定）」标注；同步[工作台布局契约](frontend-layout-contract.md#工作台)中的「驱动盘分析弹窗」说明。
 - 关键边界：仅调整驱动盘词条分析输出与分析弹窗呈现，不改变伤害核心公式、目录数据或驱动盘持久化结构。
 - 验证：PR #139 合并前通过对应单测与主题 E2E 校验。
 
