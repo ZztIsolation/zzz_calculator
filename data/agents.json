@@ -23626,6 +23626,786 @@
     "https://static.nanoka.cc/zzz/3.4/zh/character/1411.json"
    ],
    "verification": { "officialEntryPageId": 1386, "officialEntryVersion": "1796214506", "officialEntrySha256": "b09d73399e51ef1c5b01358c91bacdd71100105f1ce5804faf9216cef539f055", "nanokaVersion": "3.4", "nanokaSha256": "ba0e1140f95443b7bcfdcedc5d1af2ee5032d294c5cbfd58510ed5d1d6427124", "level60Stats": "Computed from Nanoka 3.4 (1411) base + floor(growth*59/10000) + ascension6: HP 8829, ATK 683, DEF 612, Impact 86, AP 93, AM 88, CRIT 5%/50%, ER 120. Core A/C/E add +12 anomalyMasteryFlat (base panel addition, total +36 -> 124); Core B/D/F add +25 atkBase (total +75 -> 758).", "defaultObjective": "0影单次失衡终结技（ultimate_surrender_or_prank.damage, L12 2886.4%）；不预设队友与技能组，不编循环。", "unsupportedMechanics": "甜度点资源循环、甜蜜惊吓持续时间与每秒彩糖花火触发、异常积蓄效率提升（核心额外能力、2影、4影、彩糖花火）、1影入场回能30点、2影强制连携技与硬糖射击冷却缩减、4影触发快速支援、6影额外招架甜度点与蓄能300%攻击力追加炮弹及触发彩糖花火·极均未建模；额外能力暂按局外异常掌控读取（计算器不支持局内面板公式输出异常/紊乱增伤，专武局内+30异常掌控暂未计入额外能力上限）。", "acquiredAt": "2026-12-19" }
+  },
+  {
+   "id": "rina",
+   "name": { "zhCN": "丽娜" },
+   "rarity": "S",
+   "attribute": "electric",
+   "damageElement": "electric",
+   "specialty": "support",
+   "attackTypes": [
+    "strike"
+   ],
+   "faction": "维多利亚家政",
+   "hidden": false,
+   "images": { "portrait": "/assets/agents/rina-8810b18a.webp", "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/29/141353238/9a978a559ee6822481b7d4143170affe_464856154643405893.png" },
+   "level60": { "hpBase": 8609, "atkBase": 642, "defBase": 600, "critRate": 5, "critDmg": 50, "impact": 83, "anomalyProficiency": 92, "anomalyMastery": 93, "penRatio": 0, "energyRegen": 120 },
+   "coreSkill": {
+    "name": { "zhCN": "核心被动：迷你毁灭拍档" },
+    "defaultLevel": "F",
+    "maxLevel": "F",
+    "levels": [
+     {
+      "level": "A",
+      "label": "强化A",
+      "stats": [
+       { "stat": "penRatio", "value": 4.8, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "B",
+      "label": "强化B",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "C",
+      "label": "强化C",
+      "stats": [
+       { "stat": "penRatio", "value": 4.8, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "D",
+      "label": "强化D",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "E",
+      "label": "强化E",
+      "stats": [
+       { "stat": "penRatio", "value": 4.8, "mode": "flat", "target": "panel" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "F",
+      "label": "强化F",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     }
+    ],
+    "corePassiveScaling": {
+     "name": { "zhCN": "核心被动：迷你毁灭拍档" },
+     "defaultLevelAtCoreSkill": "F",
+     "levels": [
+      { "level": 1, "teamPenRatioBasePct": 6 },
+      { "level": 2, "teamPenRatioBasePct": 7.5 },
+      { "level": 3, "teamPenRatioBasePct": 9 },
+      { "level": 4, "teamPenRatioBasePct": 10.2 },
+      { "level": 5, "teamPenRatioBasePct": 10.8 },
+      { "level": 6, "teamPenRatioBasePct": 11.4 },
+      { "level": 7, "teamPenRatioBasePct": 12 }
+     ]
+    },
+    "sources": [
+     "https://baike.mihoyo.com/zzz/wiki/content/316/detail?mhy_presentation_style=fullscreen",
+     "https://static.nanoka.cc/zzz/3.4/zh/character/1211.json"
+    ]
+   },
+   "potentialVision": {
+    "name": { "zhCN": "潜能觉醒：完美侍奉" },
+    "defaultLevel": 6,
+    "maxLevel": 6,
+    "mechanicUnlockLevel": 1,
+    "scaling": {
+     "name": { "zhCN": "潜能觉醒：完美侍奉" },
+     "levels": [
+      { "level": 0, "potentialAtkPerPenPct": 0, "potentialDefPerPenPct": 0 },
+      { "level": 1, "potentialAtkPerPenPct": 0, "potentialDefPerPenPct": 0 },
+      { "level": 2, "potentialAtkPerPenPct": 3, "potentialDefPerPenPct": 2.5 },
+      { "level": 3, "potentialAtkPerPenPct": 4.2, "potentialDefPerPenPct": 3.5 },
+      { "level": 4, "potentialAtkPerPenPct": 5.5, "potentialDefPerPenPct": 4.5 },
+      { "level": 5, "potentialAtkPerPenPct": 6.7, "potentialDefPerPenPct": 5.5 },
+      { "level": 6, "potentialAtkPerPenPct": 8, "potentialDefPerPenPct": 6.5 }
+     ]
+    },
+    "mechanics": { "levelOneUnlocksPotentialEnhancedMoves": true, "penRatioBonusPct": 1.6, "maxAtkBonus": 576, "maxDefBonus": 468 },
+    "sources": [
+     "https://baike.mihoyo.com/zzz/wiki/content/316/detail?mhy_presentation_style=fullscreen",
+     "https://static.nanoka.cc/zzz/3.4/zh/character/1211.json"
+    ]
+   },
+   "combatBuffs": {
+    "corePassive": {
+     "scope": "inCombat",
+     "name": { "zhCN": "核心被动：迷你毁灭拍档" },
+     "description": { "zhCN": "指派杜苏拉或安娜塔莎进行攻击时，队伍中其他角色的穿透率随丽娜自身的穿透率提升，提升效果等同于丽娜25%穿透率+6%/7.5%/9%/10.2%/10.8%/11.4%/12%，最高提升30%，杜苏拉和安娜塔莎均返回丽娜身边后，对应增益效果结束。\n潜能觉醒：完美侍奉（P2-P6）：穿透率提升1.6%；[核心被动：迷你毁灭拍档]中获得的增益效果存在期间，基于丽娜自身穿透率每1%，全队角色攻击力和防御力分别提升3/4.2/5.5/6.7/8点和2.5/3.5/4.5/5.5/6.5点，至多提升576点攻击力和468点防御力。" },
+     "effects": [
+      {
+       "id": "rina-potential-pen-ratio",
+       "type": "fixed",
+       "target": { "kind": "default" },
+       "stat": "penRatio",
+       "mode": "flat",
+       "value": 1.6,
+       "requirement": { "minPotentialLevel": 2 },
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "rina-potential-atk",
+       "type": "formula",
+       "target": { "kind": "default" },
+       "stat": "atkFlat",
+       "mode": "flat",
+       "requirement": { "minPotentialLevel": 2 },
+       "source": {
+        "kind": "outOfCombatStat",
+        "stat": "penRatio",
+        "unit": "storedPercent",
+        "variable": "x",
+        "label": { "zhCN": "丽娜初始穿透率" }
+       },
+       "formula": {
+        "expression": "clamp(max(x + 1.6, 0) * rate, 0, 576)",
+        "valueUnit": "storedValue",
+        "parameters": { "rate": 0 },
+        "parameterSources": {
+         "rate": { "kind": "potentialVisionScaling", "field": "potentialAtkPerPenPct" }
+        }
+       },
+       "condition": "[核心被动：迷你毁灭拍档]的增益效果存在期间",
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "rina-potential-def",
+       "type": "formula",
+       "target": { "kind": "default" },
+       "stat": "defFlat",
+       "mode": "flat",
+       "requirement": { "minPotentialLevel": 2 },
+       "source": {
+        "kind": "outOfCombatStat",
+        "stat": "penRatio",
+        "unit": "storedPercent",
+        "variable": "x",
+        "label": { "zhCN": "丽娜初始穿透率" }
+       },
+       "formula": {
+        "expression": "clamp(max(x + 1.6, 0) * rate, 0, 468)",
+        "valueUnit": "storedValue",
+        "parameters": { "rate": 0 },
+        "parameterSources": {
+         "rate": { "kind": "potentialVisionScaling", "field": "potentialDefPerPenPct" }
+        }
+       },
+       "condition": "[核心被动：迷你毁灭拍档]的增益效果存在期间",
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "additionalAbility": {
+     "scope": "inCombat",
+     "name": { "zhCN": "额外能力：完美舞会" },
+     "description": { "zhCN": "队伍中存在与自身属性或阵营相同的角色时触发：队伍中任意角色对敌人施加[感电]效果时，该效果的持续时间提升3秒；场上存在处于[感电]状态下的敌人时，全队角色造成的电属性伤害提升10%。" },
+     "effects": [
+      {
+       "id": "rina-additional-electric-dmg",
+       "type": "fixed",
+       "target": { "kind": "default" },
+       "stat": "electricDmg",
+       "mode": "flat",
+       "value": 10,
+       "condition": "场上存在处于[感电]状态下的敌人",
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "rina-additional-shock-duration-attribute",
+       "type": "fixed",
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "attribute",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "stat": "anomalyDurationBonusSeconds",
+       "mode": "flat",
+       "value": 3,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "rina-additional-shock-duration-disorder",
+       "type": "fixed",
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "disorder",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "stat": "anomalyDurationBonusSeconds",
+       "mode": "flat",
+       "value": 3,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "rina-additional-shock-duration-turbulence",
+       "type": "fixed",
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "turbulence",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "stat": "anomalyDurationBonusSeconds",
+       "mode": "flat",
+       "value": 3,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "skillBuffs": [],
+    "cinemaBuffs": [
+     {
+      "cinemaLevel": 2,
+      "cinemaName": { "zhCN": "主人的典范" },
+      "scope": "inCombat",
+      "defaultChecked": false,
+      "name": { "zhCN": "影画二：主人的典范" },
+      "description": { "zhCN": "成为接战状态下的当前操作角色时，丽娜造成的伤害提升15%，持续12秒，18秒内最多触发一次。" },
+      "effects": [
+       {
+        "id": "rina-c2-dmg-bonus",
+        "type": "fixed",
+        "target": { "kind": "default" },
+        "stat": "dmgBonus",
+        "mode": "flat",
+        "value": 15,
+        "condition": "成为接战状态下的当前操作角色",
+        "durationSeconds": 12,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "cinemaLevel": 6,
+      "cinemaName": { "zhCN": "雷雨夜惊魂" },
+      "scope": "inCombat",
+      "defaultChecked": false,
+      "name": { "zhCN": "影画六：雷雨夜惊魂" },
+      "description": { "zhCN": "[强化特殊技]、[连携技]或[终结技]命中敌人时，全队角色造成的电属性伤害提升15%，持续8秒。" },
+      "effects": [
+       {
+        "id": "rina-c6-electric-dmg",
+        "type": "fixed",
+        "target": { "kind": "default" },
+        "stat": "electricDmg",
+        "mode": "flat",
+        "value": 15,
+        "condition": "[强化特殊技]、[连携技]或[终结技]命中敌人",
+        "durationSeconds": 8,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     }
+    ]
+   },
+   "cinemaDescriptions": [
+    {
+     "cinemaLevel": 1,
+     "name": { "zhCN": "双人领舞" },
+     "description": { "zhCN": "被指派并发动攻击后，返回丽娜身边前，杜苏拉和安娜塔莎会在原处额外逗留5.5秒；在杜苏拉或安娜塔莎附近10米范围内的角色，从[核心被动：迷你毁灭拍档]中获得的增益效果提升至原本的130%。\n（[核心被动]的穿透率增益只给其他角色，由队友条目承载，丽娜自己当主控时不生效）" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 2,
+     "name": { "zhCN": "主人的典范" },
+     "description": { "zhCN": "成为接战状态下的当前操作角色时，丽娜造成的伤害提升15%，持续12秒，18秒内最多触发一次。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 3,
+     "name": { "zhCN": "女仆长的专长" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 4,
+     "name": { "zhCN": "针与锤" },
+     "description": { "zhCN": "杜苏拉和安娜塔莎均被指派在外时，丽娜的能量自动回复速度提升0.5点/秒；杜苏拉或安娜塔莎返回丽娜身边时，对应增益效果结束。" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 5,
+     "name": { "zhCN": "完美主义女仆长" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 6,
+     "name": { "zhCN": "雷雨夜惊魂" },
+     "description": { "zhCN": "[强化特殊技]、[连携技]或[终结技]命中敌人时，全队角色造成的电属性伤害提升15%，持续8秒。" },
+     "modeled": true
+    }
+   ],
+   "preferredDriveDiscs": {
+    "defaultSetIds": [
+     "moonlight_lullaby",
+     "swing_jazz"
+    ],
+    "mainStatLimits": {
+     "4": [
+      "atkPct",
+      "critRate",
+      "critDmg",
+      "anomalyProficiency"
+     ],
+     "5": [
+      "penRatio",
+      "electricDmg"
+     ],
+     "6": [
+      "energyRegen",
+      "atkPct"
+     ]
+    }
+   },
+   "importantSubStats": [
+    "atkPct",
+    "anomalyProficiency",
+    "critRate",
+    "critDmg"
+   ],
+   "importantPanelStats": [
+    "atk",
+    "penRatio",
+    "energyRegen",
+    "anomalyProficiency"
+   ],
+   "defaultCalculationConfig": {
+    "mode": "single",
+    "cinemaLevel": 0,
+    "name": { "zhCN": "0影单次失衡终结技" },
+    "selectedEventId": "default_ultimate_queens_attendants",
+    "events": [
+     {
+      "id": "default_ultimate_queens_attendants",
+      "kind": "direct",
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "rina", "categoryId": "chain", "moveId": "ultimate_queens_attendants", "rowId": "damage" }
+     }
+    ]
+   },
+   "sources": [
+    "https://baike.mihoyo.com/zzz/wiki/content/316/detail?mhy_presentation_style=fullscreen",
+    "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=316&lang=zh-cn&app_sn=zzz_wiki",
+    "https://static.nanoka.cc/zzz/3.4/zh/character/1211.json"
+   ],
+   "verification": { "officialEntryPageId": 316, "officialEntryVersion": "1785926836", "officialEntrySha256": "ec84d2771e635212a3317e31045ee8a25183acef0fb02bc520ffd49a09316361", "nanokaVersion": "3.4", "nanokaSha256": "6c522482db4160984e018e38d3366bcb3ad1c45eb6ec47f510bfc55cf023ee3c", "level60Stats": "Computed from Nanoka 3.4 (1211): HP 8609, ATK 642, DEF 600, Impact 83, AP 92, AM 93, CRIT 5%/50%, ER 120. Core A/C/E add +4.8% penRatio each (+14.4%); Core B/D/F add +25 atkBase each (717).", "defaultObjective": "0影单次失衡终结技（L12 4234.2%）；不预设队友与技能组，不编循环。", "potential": "P2-P6 的攻防系数两源一致；+1.6% 穿透率不随等级累加（576 ÷ 8 = 468 ÷ 6.5 = 72%，恰为核心 14.4% + 专武 24% + 5 号位 24% + 河豚电音 8% + 1.6%）。潜能1解锁[普通攻击：晨间清扫]与[普通攻击：午夜清扫]。", "unsupportedMechanics": "杜苏拉与安娜塔莎的在场时间、一尘不染与惊吓层数循环、终结技为队友回能、1影逗留时间、4影与专武的能量自动回复提升均未建模；核心被动穿透率增益与1影放大只对其他角色生效，由队友条目承载。", "acquiredAt": "2026-12-19" }
+  },
+  {
+   "id": "kafka",
+   "name": { "zhCN": "卡芙卡" },
+   "rarity": "S",
+   "attribute": "electric",
+   "damageElement": "electric",
+   "specialty": "anomaly",
+   "attackTypes": [
+    "slash"
+   ],
+   "faction": "未明界域",
+   "hidden": false,
+   "images": { "portrait": "/assets/agents/kafka.webp", "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/10/24/7519560/db80d916a11b530aeaff76646a1e38ec_8367852698325223127.png" },
+   "level60": { "hpBase": 7788, "atkBase": 797, "defBase": 612, "critRate": 5, "critDmg": 50, "impact": 86, "anomalyProficiency": 114, "anomalyMastery": 112, "penRatio": 0, "energyRegen": 120 },
+   "coreSkill": {
+    "name": { "zhCN": "核心被动：终焉奏鸣" },
+    "defaultLevel": "F",
+    "maxLevel": "F",
+    "levels": [
+     {
+      "level": "A",
+      "label": "强化A",
+      "stats": [
+       { "stat": "anomalyProficiency", "value": 18, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "B",
+      "label": "强化B",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "C",
+      "label": "强化C",
+      "stats": [
+       { "stat": "anomalyProficiency", "value": 18, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "D",
+      "label": "强化D",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "E",
+      "label": "强化E",
+      "stats": [
+       { "stat": "anomalyProficiency", "value": 18, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     },
+     {
+      "level": "F",
+      "label": "强化F",
+      "stats": [
+       { "stat": "atkBase", "value": 25, "mode": "flat", "target": "base" }
+      ],
+      "skillLevelBonuses": [
+       { "skill": "corePassive", "value": 1 }
+      ]
+     }
+    ],
+    "corePassiveScaling": {
+     "name": { "zhCN": "核心被动：终焉奏鸣" },
+     "defaultLevelAtCoreSkill": "F",
+     "levels": [
+      { "level": 1, "anomalyProficiencyFlat": 45, "dischargeProficiencyPct": 232, "disorderStunVulnerabilityPct": 18 },
+      { "level": 2, "anomalyProficiencyFlat": 53, "dischargeProficiencyPct": 270, "disorderStunVulnerabilityPct": 20 },
+      { "level": 3, "anomalyProficiencyFlat": 60, "dischargeProficiencyPct": 308, "disorderStunVulnerabilityPct": 23 },
+      { "level": 4, "anomalyProficiencyFlat": 68, "dischargeProficiencyPct": 346, "disorderStunVulnerabilityPct": 26 },
+      { "level": 5, "anomalyProficiencyFlat": 75, "dischargeProficiencyPct": 384, "disorderStunVulnerabilityPct": 29 },
+      { "level": 6, "anomalyProficiencyFlat": 83, "dischargeProficiencyPct": 422, "disorderStunVulnerabilityPct": 32 },
+      { "level": 7, "anomalyProficiencyFlat": 90, "dischargeProficiencyPct": 460, "disorderStunVulnerabilityPct": 35 }
+     ]
+    },
+    "sources": [
+     "https://baike.mihoyo.com/zzz/wiki/content/2296/detail?mhy_presentation_style=fullscreen",
+     "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json"
+    ]
+   },
+   "combatBuffs": {
+    "corePassive": {
+     "scope": "inCombat",
+     "name": { "zhCN": "核心被动：终焉奏鸣" },
+     "description": { "zhCN": "卡芙卡的异常精通提升45/53/60/68/75/83/90点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点[即兴宣奏]，[即兴宣奏]上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次[掣电]，造成原本[紊乱]效果3%的伤害，并额外附加卡芙卡232%/270%/308%/346%/384%/422%/460%异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡[掣电]造成的伤害均视为[紊乱]伤害，[掣电]触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的[紊乱]伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算18%/20%/23%/26%/29%/32%/35%的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于118%/120%/123%/126%/129%/132%/135%，此次[紊乱]伤害的失衡易伤倍率视为118%/120%/123%/126%/129%/132%/135%。" },
+     "effects": [
+      {
+       "id": "kafka-core-anomaly-proficiency",
+       "type": "fixed",
+       "target": { "kind": "default" },
+       "stat": "anomalyProficiency",
+       "mode": "flat",
+       "value": 45,
+       "valueSource": { "kind": "corePassiveScaling", "field": "anomalyProficiencyFlat" },
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "kafka-core-disorder-stun-vulnerability",
+       "type": "fixed",
+       "target": { "kind": "anomaly", "settlementType": "disorder" },
+       "stat": "stunDmgMultiplierBonusFloorAlways",
+       "mode": "flat",
+       "value": 18,
+       "valueSource": { "kind": "corePassiveScaling", "field": "disorderStunVulnerabilityPct" },
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "additionalAbility": {
+     "scope": "inCombat",
+     "name": { "zhCN": "额外能力：宽恕无关慈悲" },
+     "description": { "zhCN": "队伍中存在[支援]角色或其他[异常]角色时触发：卡芙卡对敌人施加[感电]效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长电属性异常状态持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。" },
+     "effects": [
+      {
+       "id": "kafka-additional-shock-duration-attribute",
+       "type": "fixed",
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "attribute",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "stat": "anomalyDurationBonusSeconds",
+       "mode": "flat",
+       "value": 3,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "kafka-additional-shock-duration-disorder",
+       "type": "fixed",
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "disorder",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "stat": "anomalyDurationBonusSeconds",
+       "mode": "flat",
+       "value": 3,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "kafka-additional-shock-duration-turbulence",
+       "type": "fixed",
+       "target": {
+        "kind": "anomaly",
+        "settlementType": "turbulence",
+        "anomalyEffects": [
+         "shock"
+        ]
+       },
+       "stat": "anomalyDurationBonusSeconds",
+       "mode": "flat",
+       "value": 3,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      },
+      {
+       "id": "kafka-additional-anomaly-mastery",
+       "type": "formula",
+       "target": { "kind": "default" },
+       "stat": "anomalyMasteryFlat",
+       "mode": "flat",
+       "source": {
+        "kind": "outOfCombatStat",
+        "stat": "energyRegen",
+        "unit": "storedValue",
+        "variable": "x",
+        "label": { "zhCN": "卡芙卡初始能量自动回复" }
+       },
+       "formula": { "expression": "clamp(floor(max(x - 1.2, 0) / 0.12 + 0.0001) * 10, 0, 140)", "valueUnit": "storedValue" },
+       "condition": "进入接战状态时或队伍中其他角色对敌人施加属性异常效果时",
+       "durationSeconds": 30,
+       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+      }
+     ],
+     "buffModifiers": []
+    },
+    "skillBuffs": [],
+    "cinemaBuffs": [
+     {
+      "cinemaLevel": 1,
+      "cinemaName": { "zhCN": "绮梦华服的狂想" },
+      "scope": "inCombat",
+      "defaultChecked": false,
+      "name": { "zhCN": "影画一：绮梦华服的狂想" },
+      "description": { "zhCN": "全队角色造成的[紊乱]伤害提升25%；卡芙卡[掣电]造成的伤害无视目标15%的全属性伤害抗性；卡芙卡发动[终结技]时，回复10点能量。" },
+      "effects": [
+       {
+        "id": "kafka-c1-disorder-dmg",
+        "type": "fixed",
+        "target": { "kind": "anomaly", "settlementType": "disorder" },
+        "stat": "disorderDamageBonus",
+        "mode": "flat",
+        "value": 25,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "cinemaLevel": 2,
+      "cinemaName": { "zhCN": "雾霭深处的梦魇" },
+      "scope": "inCombat",
+      "defaultChecked": false,
+      "name": { "zhCN": "影画二：雾霭深处的梦魇" },
+      "description": { "zhCN": "[狩猎序曲]期间，卡芙卡的异常精通提升35点，自身造成的伤害提升25%，退出[狩猎序曲]后，该效果继续生效20秒。" },
+      "effects": [
+       {
+        "id": "kafka-c2-anomaly-proficiency",
+        "type": "fixed",
+        "target": { "kind": "default" },
+        "stat": "anomalyProficiency",
+        "mode": "flat",
+        "value": 35,
+        "condition": "[狩猎序曲]期间及退出后20秒",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       },
+       {
+        "id": "kafka-c2-dmg-bonus",
+        "type": "fixed",
+        "target": { "kind": "default" },
+        "stat": "dmgBonus",
+        "mode": "flat",
+        "value": 25,
+        "condition": "[狩猎序曲]期间及退出后20秒",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "cinemaLevel": 6,
+      "cinemaName": { "zhCN": "命运交叉的城堡" },
+      "scope": "inCombat",
+      "defaultChecked": false,
+      "name": { "zhCN": "影画六：命运交叉的城堡" },
+      "description": { "zhCN": "同一次[狩猎序曲]期间，卡芙卡最多可以连续发动6次[强化特殊技]；[强化特殊技：暮夜猎曲·宣叙]及其触发[掣电]的伤害无视目标30%的防御力；卡芙卡发动[终结技]后，接下来发动的6次[强化特殊技]的能量消耗降低至原本的50%，其中，[强化特殊技：暮夜猎曲·宣叙]的异常积蓄效率额外提升45%，重复触发时刷新可生效次数。" },
+      "effects": [
+       {
+        "id": "kafka-c6-recitative-def-ignore",
+        "type": "fixed",
+        "target": {
+         "kind": "skill",
+         "skillTargets": [
+          { "kind": "specific", "agentSkillId": "kafka", "categoryId": "special", "skillType": "special", "moveId": "ex_special_nocturne_hunt_recitative" }
+         ]
+        },
+        "stat": "enemyDefIgnore",
+        "mode": "flat",
+        "value": 30,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     }
+    ]
+   },
+   "cinemaDescriptions": [
+    {
+     "cinemaLevel": 1,
+     "name": { "zhCN": "绮梦华服的狂想" },
+     "description": { "zhCN": "全队角色造成的[紊乱]伤害提升25%；卡芙卡[掣电]造成的伤害无视目标15%的全属性伤害抗性；卡芙卡发动[终结技]时，回复10点能量。\n（[掣电]无视15%全属性抗性未建模：现有紊乱规则不能只作用于[掣电]）" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 2,
+     "name": { "zhCN": "雾霭深处的梦魇" },
+     "description": { "zhCN": "[狩猎序曲]期间，卡芙卡的异常精通提升35点，自身造成的伤害提升25%，退出[狩猎序曲]后，该效果继续生效20秒。" },
+     "modeled": true
+    },
+    {
+     "cinemaLevel": 3,
+     "name": { "zhCN": "悲剧尽头的颤音" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 4,
+     "name": { "zhCN": "月影之下的狩猎" },
+     "description": { "zhCN": "全队角色[连携技]重击命中同时处于属性异常和失衡状态下的敌人时，卡芙卡会对敌人触发[掣电]，对目标造成原本[紊乱]效果60%的伤害，敌人在同一失衡期间仅能触发一次该效果。\n（可手动添加极性比例60%、无附加倍率的极性紊乱事件）" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 5,
+     "name": { "zhCN": "献予终末的旅途" },
+     "description": { "zhCN": "[普通攻击]、[闪避]、[支援技]、[特殊技]、[连携技] 技能等级+2" },
+     "modeled": false
+    },
+    {
+     "cinemaLevel": 6,
+     "name": { "zhCN": "命运交叉的城堡" },
+     "description": { "zhCN": "同一次[狩猎序曲]期间，卡芙卡最多可以连续发动6次[强化特殊技]；[强化特殊技：暮夜猎曲·宣叙]及其触发[掣电]的伤害无视目标30%的防御力；卡芙卡发动[终结技]后，接下来发动的6次[强化特殊技]的能量消耗降低至原本的50%，其中，[强化特殊技：暮夜猎曲·宣叙]的异常积蓄效率额外提升45%，重复触发时刷新可生效次数。\n（[强化特殊技：暮夜猎曲·宣叙]直接伤害的无视防御已建模；其触发[掣电]的无视防御未建模）" },
+     "modeled": true
+    }
+   ],
+   "preferredDriveDiscs": {
+    "defaultSetIds": [
+     "chaos_jazz",
+     "freedom_blues",
+     "zzz_wiki_2116"
+    ],
+    "mainStatLimits": {
+     "4": [
+      "anomalyProficiency",
+      "atkPct"
+     ],
+     "5": [
+      "electricDmg",
+      "penRatio",
+      "atkPct"
+     ],
+     "6": [
+      "energyRegen",
+      "anomalyMastery",
+      "atkPct"
+     ]
+    }
+   },
+   "importantSubStats": [
+    "anomalyProficiency",
+    "atkPct"
+   ],
+   "importantPanelStats": [
+    "atk",
+    "anomalyProficiency",
+    "anomalyMastery",
+    "energyRegen"
+   ],
+   "defaultCalculationConfig": {
+    "mode": "custom",
+    "cinemaLevel": 0,
+    "name": { "zhCN": "0影单次失衡终结技（含极性紊乱）" },
+    "selectedEventId": "default_ultimate_polarized_disorder",
+    "events": [
+     {
+      "id": "default_ultimate_requiem_for_yesterday",
+      "kind": "direct",
+      "count": 1,
+      "stunned": true,
+      "critMode": "expected",
+      "skillRef": { "agentSkillId": "kafka", "categoryId": "chain", "moveId": "ultimate_requiem_for_yesterday", "rowId": "damage" }
+     },
+     {
+      "id": "default_ultimate_polarized_disorder",
+      "kind": "anomaly",
+      "settlementType": "disorder",
+      "anomalyEffect": "shock",
+      "disorderType": "polarized",
+      "polarizedRatioPct": 25,
+      "additionalProficiencySkillRef": { "agentSkillId": "kafka", "categoryId": "chain", "moveId": "ultimate_requiem_for_yesterday", "rowId": "polarized_ap_bonus" },
+      "elapsedSeconds": 0,
+      "count": 1,
+      "stunned": true
+     }
+    ]
+   },
+   "sources": [
+    "https://baike.mihoyo.com/zzz/wiki/content/2296/detail?mhy_presentation_style=fullscreen",
+    "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2296&lang=zh-cn&app_sn=zzz_wiki",
+    "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json"
+   ],
+   "verification": { "officialEntryPageId": 2296, "officialEntryVersion": "1796535871", "officialEntrySha256": "13938c5c0010de4c792e3317257ccfb290f5618a9f174d24449320f038620195", "nanokaVersion": "3.4", "nanokaSha256": "e6aa12deb1b8c97c21a5c1a64da60b35073fa843e75584ed0c514dfb249fdc84", "level60Stats": "Computed from Nanoka 3.4 (1651): HP 7788, ATK 797, DEF 612, Impact 86, AP 114, AM 112, CRIT 5%/50%, ER 120. Core A/C/E add +18 anomalyProficiency each (168); Core B/D/F add +25 atkBase each (872).", "defaultObjective": "0影单次失衡终结技：直接伤害与它自己触发的一次[极性紊乱]（以[感电]为前置异常、已流逝0秒）；不预设队友与技能组，不编循环。", "unsupportedMechanics": "[掣电]按极性紊乱事件手动添加，弹射到周围敌人的伤害、触发间隔与自动次数未建模；1影[掣电]无视15%抗性、4影连携技触发的[掣电]、6影[掣电]无视30%防御、即兴宣奏与能量循环、异常积蓄效率均未建模。", "acquiredAt": "2026-12-19" }
   }
  ]
 }

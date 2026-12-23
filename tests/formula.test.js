@@ -330,7 +330,7 @@ approx(
 
 const rinaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "rina")
 assert.ok(rinaGroup, "Rina teammate Buff group should exist")
-assert.equal(rinaGroup.images?.icon, "/assets/agents/rina.png")
+assert.equal(rinaGroup.images?.icon, "/assets/agents/rina-8810b18a.webp")
 const rinaPotentialBuffs = rinaGroup.buffs.filter(buff => buff.id === "rina.potential.perfect_service")
 assert.equal(rinaPotentialBuffs.length, 1, "Rina potential teammate Buffs should be one combined Buff")
 const rinaPotentialBuff = rinaPotentialBuffs[0]

@@ -3767,6 +3767,7 @@
       },
       "rarity": "S",
       "specialty": "support",
+      "relatedAgentId": "rina",
       "images": {
         "icon": "/assets/w-engines/zzz_wiki_218.png",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/11536806/ef3bdba96582ab932e00f488d9d84241_1480526923675603443.png"
@@ -10406,6 +10407,7 @@
       },
       "rarity": "S",
       "specialty": "anomaly",
+      "relatedAgentId": "kafka",
       "attribute": "electric",
       "hidden": false,
       "images": {

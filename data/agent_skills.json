@@ -20217,6 +20217,873 @@
     "https://static.nanoka.cc/zzz/3.4/zh/character/1411.json"
    ],
    "verification": { "officialEntryPageId": "1386", "officialEntryVersion": "1796214506", "officialEntrySha256": "b09d73399e51ef1c5b01358c91bacdd71100105f1ce5804faf9216cef539f055", "nanokaId": 1411, "nanokaVersion": "3.4", "nanokaSha256": "ba0e1140f95443b7bcfdcedc5d1af2ee5032d294c5cbfd58510ed5d1d6427124", "acquiredAt": "2026-12-19", "notes": "17 moves / 42 rows / levels 1-16 computed from Nanoka 3.4 linear params; compared 576 cells vs HoYoWiki 1386 (rev 1796214506): 572 exact, 4 diffs/typos, 0 display truncations/roundings. Semantic move IDs assigned; followUp tag added on basic_hard_candy_shot; {CAL:...} placeholders replaced with readable ranges." }
+  },
+  {
+   "id": "rina",
+   "agentId": "rina",
+   "name": { "zhCN": "丽娜技能倍率" },
+   "categories": [
+    {
+     "id": "basic",
+     "name": { "zhCN": "普通攻击" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "basic_whack_the_dimwit_physical",
+       "name": { "zhCN": "普通攻击：痛打呆子（一、二段·物理）" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "physical",
+       "description": { "zhCN": "点按 发动：\n指派杜苏拉和安娜塔莎发动至多四段的攻击，造成物理伤害和电属性伤害；\n在杜苏拉和安娜塔莎攻击期间，丽娜执行其他行动，不会打断[普通攻击]的连击段数。\n一段与二段按物理伤害计算（客户端数据中这两段不累积电属性异常）。" },
+       "rows": [
+        {
+         "id": "hit_1",
+         "label": { "zhCN": "一段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104]
+        },
+        {
+         "id": "hit_2",
+         "label": { "zhCN": "二段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [111.4, 121.6, 131.8, 142, 152.2, 162.4, 172.6, 182.8, 193, 203.2, 213.4, 223.6, 233.8, 244, 254.2, 264.4]
+        },
+        {
+         "id": "daze_1",
+         "label": { "zhCN": "一段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [24.5, 25.7, 26.9, 28.1, 29.3, 30.5, 31.7, 32.9, 34.1, 35.3, 36.5, 37.7, 38.9, 40.1, 41.3, 42.5]
+        },
+        {
+         "id": "daze_2",
+         "label": { "zhCN": "二段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [88.4, 92.5, 96.6, 100.7, 104.8, 108.9, 113, 117.1, 121.2, 125.3, 129.4, 133.5, 137.6, 141.7, 145.8, 149.9]
+        }
+       ]
+      },
+      {
+       "id": "basic_whack_the_dimwit_electric",
+       "name": { "zhCN": "普通攻击：痛打呆子（三、四段·电）" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "点按 发动：\n指派杜苏拉和安娜塔莎发动至多四段的攻击，造成物理伤害和电属性伤害；\n在杜苏拉和安娜塔莎攻击期间，丽娜执行其他行动，不会打断[普通攻击]的连击段数。\n三段与四段按电属性伤害计算（客户端数据中这两段累积电属性异常）。" },
+       "rows": [
+        {
+         "id": "hit_3",
+         "label": { "zhCN": "三段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [117.1, 127.8, 138.5, 149.2, 159.9, 170.6, 181.3, 192, 202.7, 213.4, 224.1, 234.8, 245.5, 256.2, 266.9, 277.6]
+        },
+        {
+         "id": "hit_4",
+         "label": { "zhCN": "四段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [183.9, 200.7, 217.5, 234.3, 251.1, 267.9, 284.7, 301.5, 318.3, 335.1, 351.9, 368.7, 385.5, 402.3, 419.1, 435.9]
+        },
+        {
+         "id": "daze_3",
+         "label": { "zhCN": "三段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [96.6, 101, 105.4, 109.8, 114.2, 118.6, 123, 127.4, 131.8, 136.2, 140.6, 145, 149.4, 153.8, 158.2, 162.6]
+        },
+        {
+         "id": "daze_4",
+         "label": { "zhCN": "四段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [146.8, 153.5, 160.2, 166.9, 173.6, 180.3, 187, 193.7, 200.4, 207.1, 213.8, 220.5, 227.2, 233.9, 240.6, 247.3]
+        }
+       ]
+      },
+      {
+       "id": "basic_shoo_the_fool",
+       "name": { "zhCN": "普通攻击：赶走傻瓜" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "长按 或 发动：\n召回杜苏拉和安娜塔莎，在身边回旋后进行范围攻击，造成电属性伤害；\n招式发动期间抗打断等级提升。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [315.1, 343.8, 372.5, 401.2, 429.9, 458.6, 487.3, 516, 544.7, 573.4, 602.1, 630.8, 659.5, 688.2, 716.9, 745.6]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [315.1, 329.5, 343.9, 358.3, 372.7, 387.1, 401.5, 415.9, 430.3, 444.7, 459.1, 473.5, 487.9, 502.3, 516.7, 531.1]
+        }
+       ]
+      },
+      {
+       "id": "basic_morning_cleanup",
+       "name": { "zhCN": "普通攻击：晨间清扫" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "当丽娜发动[强化特殊技]、[连携技]或[终结技]后，进入[一尘不染]状态，持续13秒，期间杜苏拉或安娜塔莎会每间隔2.5秒，攻击敌人1次，造成物理伤害和电属性伤害，并获得1层[惊吓]，至多获得6层[惊吓]；招式发动后重置杜苏拉和安娜塔莎离场倒计时。" },
+       "rows": [
+        {
+         "id": "hit_1",
+         "label": { "zhCN": "一段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [52.5, 57.3, 62.1, 66.9, 71.7, 76.5, 81.3, 86.1, 90.9, 95.7, 100.5, 105.3, 110.1, 114.9, 119.7, 124.5]
+        },
+        {
+         "id": "hit_2",
+         "label": { "zhCN": "二段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [52.5, 57.3, 62.1, 66.9, 71.7, 76.5, 81.3, 86.1, 90.9, 95.7, 100.5, 105.3, 110.1, 114.9, 119.7, 124.5]
+        },
+        {
+         "id": "hit_3",
+         "label": { "zhCN": "三段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [52.5, 57.3, 62.1, 66.9, 71.7, 76.5, 81.3, 86.1, 90.9, 95.7, 100.5, 105.3, 110.1, 114.9, 119.7, 124.5]
+        }
+       ]
+      },
+      {
+       "id": "basic_midnight_cleanup",
+       "name": { "zhCN": "普通攻击：午夜清扫" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "当[惊吓]达到6层时，杜苏拉或安娜塔莎下一次发动[普通攻击：晨间清扫]会消耗全部[惊吓]，改为发动[普通攻击：午夜清扫]，造成电属性伤害；招式发动后重置杜苏拉和安娜塔莎离场倒计时。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [210, 229.1, 248.2, 267.3, 286.4, 305.5, 324.6, 343.7, 362.8, 381.9, 401, 420.1, 439.2, 458.3, 477.4, 496.5]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "dodge",
+     "name": { "zhCN": "闪避" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "dodge_sudden_surprise",
+       "name": { "zhCN": "冲刺攻击：突然惊吓" },
+       "skillType": "dodge",
+       "skillTags": [
+        "dashAttack"
+       ],
+       "damageElement": "physical",
+       "description": { "zhCN": "闪避时，点按 发动：\n指派杜苏拉和安娜塔莎发动穿透攻击，造成物理伤害。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [105, 114.6, 124.2, 133.8, 143.4, 153, 162.6, 172.2, 181.8, 191.4, 201, 210.6, 220.2, 229.8, 239.4, 249]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [52.5, 54.9, 57.3, 59.7, 62.1, 64.5, 66.9, 69.3, 71.7, 74.1, 76.5, 78.9, 81.3, 83.7, 86.1, 88.5]
+        }
+       ]
+      },
+      {
+       "id": "dodge_counter_bangboo_callback",
+       "name": { "zhCN": "闪避反击：邦布回魂" },
+       "skillType": "dodge",
+       "skillTags": [
+        "dodgeCounter"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "触发[极限闪避]后，点按 发动：\n指派杜苏拉和安娜塔莎，向前方旋转飞出并触发爆炸，造成电属性伤害；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [227.6, 248.3, 269, 289.7, 310.4, 331.1, 351.8, 372.5, 393.2, 413.9, 434.6, 455.3, 476, 496.7, 517.4, 538.1]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [227.6, 238, 248.4, 258.8, 269.2, 279.6, 290, 300.4, 310.8, 321.2, 331.6, 342, 352.4, 362.8, 373.2, 383.6]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "assist",
+     "name": { "zhCN": "支援技" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "assist_quick_duple_meter_allemande",
+       "name": { "zhCN": "快速支援：二拍的阿勒芒德" },
+       "skillType": "assist",
+       "skillTags": [
+        "assistAttack"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "当前操作中的角色被击飞时，点按 发动：\n指派杜苏拉和安娜塔莎，向前方旋转飞出并触发爆炸，造成电属性伤害；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [122.6, 133.8, 145, 156.2, 167.4, 178.6, 189.8, 201, 212.2, 223.4, 234.6, 245.8, 257, 268.2, 279.4, 290.6]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [122.6, 128.2, 133.8, 139.4, 145, 150.6, 156.2, 161.8, 167.4, 173, 178.6, 184.2, 189.8, 195.4, 201, 206.6]
+        }
+       ]
+      },
+      {
+       "id": "assist_followup_quadruple_meter_gavotte",
+       "name": { "zhCN": "支援突击：四拍的加沃特" },
+       "skillType": "assist",
+       "skillTags": [
+        "assistAttack"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "发动[回避支援]后，点按 发动：\n指派杜苏拉和安娜塔莎，向前方持续推进并生成涡旋电场，造成电属性伤害；\n招式发动期间，可以快速衔接[强化特殊技：笨蛋消失魔法]；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [349.4, 381.2, 413, 444.8, 476.6, 508.4, 540.2, 572, 603.8, 635.6, 667.4, 699.2, 731, 762.8, 794.6, 826.4]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [303.6, 317.4, 331.2, 345, 358.8, 372.6, 386.4, 400.2, 414, 427.8, 441.6, 455.4, 469.2, 483, 496.8, 510.6]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "special",
+     "name": { "zhCN": "特殊技" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "special_beat_the_blockhead",
+       "name": { "zhCN": "特殊技：砸扁笨蛋" },
+       "skillType": "special",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "点按 发动：\n指派安娜塔莎发动下砸攻击，造成电属性伤害；\n招式发动期间抗打断等级提升。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [61.3, 66.9, 72.5, 78.1, 83.7, 89.3, 94.9, 100.5, 106.1, 111.7, 117.3, 122.9, 128.5, 134.1, 139.7, 145.3]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [61.3, 64.1, 66.9, 69.7, 72.5, 75.3, 78.1, 80.9, 83.7, 86.5, 89.3, 92.1, 94.9, 97.7, 100.5, 103.3]
+        }
+       ]
+      },
+      {
+       "id": "ex_special_dimwit_disappearing_trick",
+       "name": { "zhCN": "强化特殊技：笨蛋消失魔法" },
+       "skillType": "special",
+       "skillTags": [
+        "exSpecial"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "能量足够时，点按 发动：\n指派杜苏拉和安娜塔莎发动持续下砸攻击，造成大量电属性伤害；\n招式发动期间拥有无敌效果；\n招式发动后，将触发[快速支援]。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [546, 595.7, 645.4, 695.1, 744.8, 794.5, 844.2, 893.9, 943.6, 993.3, 1043, 1092.7, 1142.4, 1192.1, 1241.8, 1291.5]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [444.5, 464.8, 485.1, 505.4, 525.7, 546, 566.3, 586.6, 606.9, 627.2, 647.5, 667.8, 688.1, 708.4, 728.7, 749]
+        },
+        {
+         "id": "energy_cost",
+         "label": { "zhCN": "能量消耗" },
+         "kind": "energyCost",
+         "values": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "chain",
+     "name": { "zhCN": "连携技" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "chain_code_of_conduct",
+       "name": { "zhCN": "连携技：侍者守则" },
+       "skillType": "chain",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "触发[连携技]时，选择对应角色发动：\n指派杜苏拉和安娜塔莎，向前方持续推进并生成球形电场，造成大量电属性伤害；\n杜苏拉和安娜塔莎在推进期间无法响应[普通攻击]、[冲刺攻击]、[特殊技]或[强化特殊技]的指令，但可以通过发动[普通攻击：赶走傻瓜]将其召回丽娜身边；\n招式发动期间拥有无敌效果；\n招式命中敌人时，将触发[快速支援]。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [1013, 1105.1, 1197.2, 1289.3, 1381.4, 1473.5, 1565.6, 1657.7, 1749.8, 1841.9, 1934, 2026.1, 2118.2, 2210.3, 2302.4, 2394.5]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [175.1, 183.1, 191.1, 199.1, 207.1, 215.1, 223.1, 231.1, 239.1, 247.1, 255.1, 263.1, 271.1, 279.1, 287.1, 295.1]
+        }
+       ]
+      },
+      {
+       "id": "ultimate_queens_attendants",
+       "name": { "zhCN": "终结技：女王的侍从们" },
+       "skillType": "ultimate",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "喧响等级达到[极]时，点按 发动：\n指派杜苏拉和安娜塔莎，向前方持续推进并发动高速回旋，造成大量电属性伤害；\n杜苏拉和安娜塔莎在推进期间无法响应[普通攻击]、[冲刺攻击]、[特殊技]或[强化特殊技]的指令，但可以通过发动[普通攻击：赶走傻瓜]将其召回丽娜身边；\n招式发动时，队伍中其他角色回复10点能量，下一名换入前场的角色额外回复20点能量；\n招式发动期间拥有无敌效果；\n招式发动后，将触发[快速支援]。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [2116.7, 2309.2, 2501.7, 2694.2, 2886.7, 3079.2, 3271.7, 3464.2, 3656.7, 3849.2, 4041.7, 4234.2, 4426.7, 4619.2, 4811.7, 5004.2]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [113.8, 119, 124.2, 129.4, 134.6, 139.8, 145, 150.2, 155.4, 160.6, 165.8, 171, 176.2, 181.4, 186.6, 191.8]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "sources": [
+    "https://baike.mihoyo.com/zzz/wiki/content/316/detail?mhy_presentation_style=fullscreen",
+    "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=316&lang=zh-cn&app_sn=zzz_wiki",
+    "https://static.nanoka.cc/zzz/3.4/zh/character/1211.json"
+   ],
+   "verification": { "officialEntryPageId": "316", "officialEntryVersion": "1785926836", "officialEntrySha256": "ec84d2771e635212a3317e31045ee8a25183acef0fb02bc520ffd49a09316361", "nanokaId": 1211, "nanokaVersion": "3.4", "nanokaSha256": "6c522482db4160984e018e38d3366bcb3ad1c45eb6ec47f510bfc55cf023ee3c", "acquiredAt": "2026-12-19", "notes": "13 moves / 31 rows (basic_whack_the_dimwit split into physical hits 1-2 and electric hits 3-4 by Nanoka attribute_infliction; all-zero daze rows of the two potential moves omitted); levels 1-16 computed from Nanoka 3.4 linear params; compared 416 cells vs HoYoWiki 316 (rev 1785926836): 411 exact, 5 wiki typos." }
+  },
+  {
+   "id": "kafka",
+   "agentId": "kafka",
+   "name": { "zhCN": "卡芙卡技能倍率" },
+   "categories": [
+    {
+     "id": "basic",
+     "name": { "zhCN": "普通攻击" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "basic_torture",
+       "name": { "zhCN": "普通攻击：折磨" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "点按 发动：\n向前方进行至多四段攻击，造成电属性伤害；\n第四段攻击的最后一击命中处于属性异常状态下的敌人时，触发1次[掣电]，造成原本[紊乱]效果1%的伤害，并额外附加卡芙卡120%–270%（随普通攻击等级提升，12级为230%）异常精通的伤害；\n第三、四段攻击期间抗打断等级提升。" },
+       "rows": [
+        {
+         "id": "hit_1",
+         "label": { "zhCN": "一段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [70.1, 76.5, 82.9, 89.3, 95.7, 102.1, 108.5, 114.9, 121.3, 127.7, 134.1, 140.5, 146.9, 153.3, 159.7, 166.1]
+        },
+        {
+         "id": "hit_2",
+         "label": { "zhCN": "二段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [86.8, 94.7, 102.6, 110.5, 118.4, 126.3, 134.2, 142.1, 150, 157.9, 165.8, 173.7, 181.6, 189.5, 197.4, 205.3]
+        },
+        {
+         "id": "hit_3",
+         "label": { "zhCN": "三段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [156.9, 171.2, 185.5, 199.8, 214.1, 228.4, 242.7, 257, 271.3, 285.6, 299.9, 314.2, 328.5, 342.8, 357.1, 371.4]
+        },
+        {
+         "id": "hit_4",
+         "label": { "zhCN": "四段伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [408.3, 445.5, 482.7, 519.9, 557.1, 594.3, 631.5, 668.7, 705.9, 743.1, 780.3, 817.5, 854.7, 891.9, 929.1, 966.3]
+        },
+        {
+         "id": "daze_1",
+         "label": { "zhCN": "一段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [38.6, 40.4, 42.2, 44, 45.8, 47.6, 49.4, 51.2, 53, 54.8, 56.6, 58.4, 60.2, 62, 63.8, 65.6]
+        },
+        {
+         "id": "daze_2",
+         "label": { "zhCN": "二段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [53.9, 56.4, 58.9, 61.4, 63.9, 66.4, 68.9, 71.4, 73.9, 76.4, 78.9, 81.4, 83.9, 86.4, 88.9, 91.4]
+        },
+        {
+         "id": "daze_3",
+         "label": { "zhCN": "三段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [92.5, 96.8, 101.1, 105.4, 109.7, 114, 118.3, 122.6, 126.9, 131.2, 135.5, 139.8, 144.1, 148.4, 152.7, 157]
+        },
+        {
+         "id": "daze_4",
+         "label": { "zhCN": "四段失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [251.5, 263, 274.5, 286, 297.5, 309, 320.5, 332, 343.5, 355, 366.5, 378, 389.5, 401, 412.5, 424]
+        },
+        {
+         "id": "discharge_ap_bonus",
+         "label": { "zhCN": "[掣电]额外附加伤害倍率" },
+         "kind": "polarizedDisorderMultiplier",
+         "values": [120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270]
+        }
+       ]
+      },
+      {
+       "id": "basic_discordant_echo",
+       "name": { "zhCN": "普通攻击：失序回响" },
+       "skillType": "basic",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "[即兴宣奏]不少于90点时，消耗90点[即兴宣奏]，长按 发动：\n对前方范围的敌人造成大量电属性伤害；\n招式的最后一击命中处于电属性异常状态下的敌人时不会触发属性异常，延长电属性异常状态3秒，最多延长至10秒；\n招式的最后一击命中处于属性异常状态下的敌人时，触发特殊的[紊乱]效果[极性紊乱]，对目标造成原本[紊乱]效果25%的伤害，并额外附加卡芙卡1535%–3260%（随普通攻击等级提升，12级为2800%）异常精通的伤害，[极性紊乱]不会清除目标所处的属性异常状态；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [1073.4, 1171, 1268.6, 1366.2, 1463.8, 1561.4, 1659, 1756.6, 1854.2, 1951.8, 2049.4, 2147, 2244.6, 2342.2, 2439.8, 2537.4]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [293.4, 306.8, 320.2, 333.6, 347, 360.4, 373.8, 387.2, 400.6, 414, 427.4, 440.8, 454.2, 467.6, 481, 494.4]
+        },
+        {
+         "id": "polarized_ap_bonus",
+         "label": { "zhCN": "[极性紊乱]额外附加伤害倍率" },
+         "kind": "polarizedDisorderMultiplier",
+         "values": [1535, 1650, 1765, 1880, 1995, 2110, 2225, 2340, 2455, 2570, 2685, 2800, 2915, 3030, 3145, 3260]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "dodge",
+     "name": { "zhCN": "闪避" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "dodge_plunder",
+       "name": { "zhCN": "冲刺攻击：掠夺" },
+       "skillType": "dodge",
+       "skillTags": [
+        "dashAttack"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "闪避时，点按 发动：\n向前方进行攻击，造成电属性伤害。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [100.4, 109.6, 118.8, 128, 137.2, 146.4, 155.6, 164.8, 174, 183.2, 192.4, 201.6, 210.8, 220, 229.2, 238.4]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [39.5, 41.3, 43.1, 44.9, 46.7, 48.5, 50.3, 52.1, 53.9, 55.7, 57.5, 59.3, 61.1, 62.9, 64.7, 66.5]
+        }
+       ]
+      },
+      {
+       "id": "dodge_counter_ephemeral",
+       "name": { "zhCN": "闪避反击：倏逝" },
+       "skillType": "dodge",
+       "skillTags": [
+        "dodgeCounter"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "触发[极限闪避]时，点按 发动：\n向前方发动快速斩击，造成电属性伤害；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [325.1, 354.7, 384.3, 413.9, 443.5, 473.1, 502.7, 532.3, 561.9, 591.5, 621.1, 650.7, 680.3, 709.9, 739.5, 769.1]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [221.9, 232, 242.1, 252.2, 262.3, 272.4, 282.5, 292.6, 302.7, 312.8, 322.9, 333, 343.1, 353.2, 363.3, 373.4]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "assist",
+     "name": { "zhCN": "支援技" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "assist_quick_caress",
+       "name": { "zhCN": "快速支援：摩挲" },
+       "skillType": "assist",
+       "skillTags": [
+        "assistAttack"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "当前操作中的角色被击飞时，点按 发动：\n向前方发动快速斩击，造成电属性伤害；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [71.2, 77.7, 84.2, 90.7, 97.2, 103.7, 110.2, 116.7, 123.2, 129.7, 136.2, 142.7, 149.2, 155.7, 162.2, 168.7]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [56, 58.6, 61.2, 63.8, 66.4, 69, 71.6, 74.2, 76.8, 79.4, 82, 84.6, 87.2, 89.8, 92.4, 95]
+        }
+       ]
+      },
+      {
+       "id": "assist_defensive_dominance",
+       "name": { "zhCN": "招架支援：支配" },
+       "skillType": "assist",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "前场角色即将被攻击时，点按 发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "daze_light",
+         "label": { "zhCN": "轻招架失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [247.6, 258.9, 270.2, 281.5, 292.8, 304.1, 315.4, 326.7, 338, 349.3, 360.6, 371.9, 383.2, 394.5, 405.8, 417.1]
+        },
+        {
+         "id": "daze_heavy",
+         "label": { "zhCN": "重招架失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [295.2, 308.7, 322.2, 335.7, 349.2, 362.7, 376.2, 389.7, 403.2, 416.7, 430.2, 443.7, 457.2, 470.7, 484.2, 497.7]
+        },
+        {
+         "id": "daze_chain",
+         "label": { "zhCN": "连续招架失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [119.2, 124.7, 130.2, 135.7, 141.2, 146.7, 152.2, 157.7, 163.2, 168.7, 174.2, 179.7, 185.2, 190.7, 196.2, 201.7]
+        }
+       ]
+      },
+      {
+       "id": "assist_followup_monologue",
+       "name": { "zhCN": "支援突击：独白" },
+       "skillType": "assist",
+       "skillTags": [
+        "assistAttack"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "发动[招架支援]后，点按 发动：\n围绕敌人射击后，进行终结斩击，造成电属性伤害；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [433.2, 472.6, 512, 551.4, 590.8, 630.2, 669.6, 709, 748.4, 787.8, 827.2, 866.6, 906, 945.4, 984.8, 1024.2]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [294.3, 307.7, 321.1, 334.5, 347.9, 361.3, 374.7, 388.1, 401.5, 414.9, 428.3, 441.7, 455.1, 468.5, 481.9, 495.3]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "special",
+     "name": { "zhCN": "特殊技" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "special_nocturne_hunt",
+       "name": { "zhCN": "特殊技：暮夜猎曲" },
+       "skillType": "special",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "点按 发动：\n向前方发动斩击，造成电属性伤害；\n招式发动期间抗打断等级提升。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [32.7, 35.7, 38.7, 41.7, 44.7, 47.7, 50.7, 53.7, 56.7, 59.7, 62.7, 65.7, 68.7, 71.7, 74.7, 77.7]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [25.7, 26.9, 28.1, 29.3, 30.5, 31.7, 32.9, 34.1, 35.3, 36.5, 37.7, 38.9, 40.1, 41.3, 42.5, 43.7]
+        }
+       ]
+      },
+      {
+       "id": "special_nocturne_hunt_delirium",
+       "name": { "zhCN": "特殊技：暮夜猎曲·狂想" },
+       "skillType": "special",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "能量足够时，点按 发动：\n向前方发动斩击，造成电属性伤害；\n进入[狩猎序曲]，在[狩猎序曲]下可以连续发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]；\n在[狩猎序曲]下点按 或停留一段时间，会退出[狩猎序曲]；若通过这种方式退出[狩猎序曲]，且本轮未发动任何[强化特殊技]，则消耗20点能量；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [102.7, 112.1, 121.5, 130.9, 140.3, 149.7, 159.1, 168.5, 177.9, 187.3, 196.7, 206.1, 215.5, 224.9, 234.3, 243.7]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [56.5, 59.1, 61.7, 64.3, 66.9, 69.5, 72.1, 74.7, 77.3, 79.9, 82.5, 85.1, 87.7, 90.3, 92.9, 95.5]
+        }
+       ]
+      },
+      {
+       "id": "ex_special_nocturne_hunt_recitative",
+       "name": { "zhCN": "强化特殊技：暮夜猎曲·宣叙" },
+       "skillType": "special",
+       "skillTags": [
+        "exSpecial"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "[狩猎序曲]下，点按 发动：\n消耗能量并向前方发动斩击，造成电属性伤害；\n每轮[狩猎序曲]最多连续发动3轮[强化特殊技]，保持长按时，提前发动末轮[强化特殊技：暮夜猎曲·宣叙]；\n招式的最后一击命中处于属性异常状态下的敌人时，触发1次[掣电]，造成原本[紊乱]效果15%的伤害，并额外附加卡芙卡1120%–2320%（随特殊技等级提升，12级为2000%）异常精通的伤害；\n招式的最后一击命中处于电属性异常状态下的敌人时，不会触发属性异常；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [419, 457.1, 495.2, 533.3, 571.4, 609.5, 647.6, 685.7, 723.8, 761.9, 800, 838.1, 876.2, 914.3, 952.4, 990.5]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [179.9, 188.1, 196.3, 204.5, 212.7, 220.9, 229.1, 237.3, 245.5, 253.7, 261.9, 270.1, 278.3, 286.5, 294.7, 302.9]
+        },
+        {
+         "id": "final_round_damage",
+         "label": { "zhCN": "末轮伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [561.9, 613, 664.1, 715.2, 766.3, 817.4, 868.5, 919.6, 970.7, 1021.8, 1072.9, 1124, 1175.1, 1226.2, 1277.3, 1328.4]
+        },
+        {
+         "id": "final_round_daze",
+         "label": { "zhCN": "末轮失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [265.7, 277.8, 289.9, 302, 314.1, 326.2, 338.3, 350.4, 362.5, 374.6, 386.7, 398.8, 410.9, 423, 435.1, 447.2]
+        },
+        {
+         "id": "energy_cost",
+         "label": { "zhCN": "[暮夜猎曲·宣叙]能量消耗" },
+         "kind": "energyCost",
+         "values": [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+        },
+        {
+         "id": "discharge_ap_bonus",
+         "label": { "zhCN": "[掣电]额外附加伤害倍率" },
+         "kind": "polarizedDisorderMultiplier",
+         "values": [1120, 1200, 1280, 1360, 1440, 1520, 1600, 1680, 1760, 1840, 1920, 2000, 2080, 2160, 2240, 2320]
+        }
+       ]
+      },
+      {
+       "id": "ex_special_nocturne_hunt_aria",
+       "name": { "zhCN": "强化特殊技：暮夜猎曲·咏叹" },
+       "skillType": "special",
+       "skillTags": [
+        "exSpecial"
+       ],
+       "damageElement": "electric",
+       "description": { "zhCN": "[狩猎序曲]下，点按 发动：\n消耗能量并向前方发动射击，造成电属性伤害；\n每轮[狩猎序曲]最多连续发动3轮[强化特殊技]，保持长按时，提前发动末轮[强化特殊技：暮夜猎曲·咏叹]；\n招式命中未处于电属性异常状态下的敌人时，异常积蓄效率提升50%；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [238.1, 259.8, 281.5, 303.2, 324.9, 346.6, 368.3, 390, 411.7, 433.4, 455.1, 476.8, 498.5, 520.2, 541.9, 563.6]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [187.1, 195.7, 204.3, 212.9, 221.5, 230.1, 238.7, 247.3, 255.9, 264.5, 273.1, 281.7, 290.3, 298.9, 307.5, 316.1]
+        },
+        {
+         "id": "final_round_damage",
+         "label": { "zhCN": "末轮伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [377.5, 411.9, 446.3, 480.7, 515.1, 549.5, 583.9, 618.3, 652.7, 687.1, 721.5, 755.9, 790.3, 824.7, 859.1, 893.5]
+        },
+        {
+         "id": "final_round_daze",
+         "label": { "zhCN": "末轮失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [296.6, 310.2, 323.8, 337.4, 351, 364.6, 378.2, 391.8, 405.4, 419, 432.6, 446.2, 459.8, 473.4, 487, 500.6]
+        },
+        {
+         "id": "energy_cost",
+         "label": { "zhCN": "[暮夜猎曲·咏叹]能量消耗" },
+         "kind": "energyCost",
+         "values": [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "chain",
+     "name": { "zhCN": "连携技" },
+     "levelScale": "skill",
+     "levelRange": { "min": 1, "max": 16, "default": 12 },
+     "moves": [
+      {
+       "id": "chain_moonlight_concerto",
+       "name": { "zhCN": "连携技：月色协奏" },
+       "skillType": "chain",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "触发[连携技]时，选择对应角色发动：\n向前方发动多段攻击，造成大量电属性伤害；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [1069.5, 1166.8, 1264.1, 1361.4, 1458.7, 1556, 1653.3, 1750.6, 1847.9, 1945.2, 2042.5, 2139.8, 2237.1, 2334.4, 2431.7, 2529]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [328.3, 343.3, 358.3, 373.3, 388.3, 403.3, 418.3, 433.3, 448.3, 463.3, 478.3, 493.3, 508.3, 523.3, 538.3, 553.3]
+        }
+       ]
+      },
+      {
+       "id": "ultimate_requiem_for_yesterday",
+       "name": { "zhCN": "终结技：致昨日的挽歌" },
+       "skillType": "ultimate",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "喧响等级达到[极]时，点按 发动：\n在前方制造大范围爆炸，造成大量电属性伤害；\n招式的最后一击命中处于属性异常状态下的敌人时，触发特殊的[紊乱]效果[极性紊乱]，对目标造成原本[紊乱]效果25%的伤害，并额外附加卡芙卡1535%–3260%（随连携技等级提升，12级为2800%）异常精通的伤害，[极性紊乱]不会清除目标所处的属性异常状态；\n招式发动期间拥有无敌效果。" },
+       "rows": [
+        {
+         "id": "damage",
+         "label": { "zhCN": "伤害倍率" },
+         "kind": "damageMultiplier",
+         "values": [1995.1, 2176.5, 2357.9, 2539.3, 2720.7, 2902.1, 3083.5, 3264.9, 3446.3, 3627.7, 3809.1, 3990.5, 4171.9, 4353.3, 4534.7, 4716.1]
+        },
+        {
+         "id": "daze",
+         "label": { "zhCN": "失衡倍率" },
+         "kind": "dazeMultiplier",
+         "values": [154.1, 161.2, 168.3, 175.4, 182.5, 189.6, 196.7, 203.8, 210.9, 218, 225.1, 232.2, 239.3, 246.4, 253.5, 260.6]
+        },
+        {
+         "id": "polarized_ap_bonus",
+         "label": { "zhCN": "[极性紊乱]额外附加伤害倍率" },
+         "kind": "polarizedDisorderMultiplier",
+         "values": [1535, 1650, 1765, 1880, 1995, 2110, 2225, 2340, 2455, 2570, 2685, 2800, 2915, 3030, 3145, 3260]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "core_skill",
+     "name": { "zhCN": "核心技" },
+     "levelScale": "coreSkill",
+     "levelRange": {
+      "levels": [
+       "0",
+       "A",
+       "B",
+       "C",
+       "D",
+       "E",
+       "F"
+      ],
+      "default": "F"
+     },
+     "moves": [
+      {
+       "id": "core_discharge",
+       "name": { "zhCN": "核心被动：掣电" },
+       "skillType": "core_skill",
+       "skillTags": [],
+       "damageElement": "electric",
+       "description": { "zhCN": "处于属性异常状态下的敌人发动攻击时，将触发1次[掣电]，造成原本[紊乱]效果3%的伤害，并额外附加卡芙卡232%/270%/308%/346%/384%/422%/460%异常精通的伤害，每名敌人10秒内最多触发1次；卡芙卡[掣电]造成的伤害均视为[紊乱]伤害。\n计算时添加“极性紊乱”事件，极性比例填 3%，附加倍率来源选本行。" },
+       "rows": [
+        {
+         "id": "discharge_ap_bonus",
+         "label": { "zhCN": "[掣电]额外附加伤害倍率" },
+         "kind": "polarizedDisorderMultiplier",
+         "values": [232, 270, 308, 346, 384, 422, 460]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "sources": [
+    "https://baike.mihoyo.com/zzz/wiki/content/2296/detail?mhy_presentation_style=fullscreen",
+    "https://act-api-takumi-static.mihoyo.com/hoyowiki/zzz/wapi/entry_page?entry_page_id=2296&lang=zh-cn&app_sn=zzz_wiki",
+    "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json"
+   ],
+   "verification": { "officialEntryPageId": "2296", "officialEntryVersion": "1796535871", "officialEntrySha256": "13938c5c0010de4c792e3317257ccfb290f5618a9f174d24449320f038620195", "nanokaId": 1651, "nanokaVersion": "3.4", "nanokaSha256": "e6aa12deb1b8c97c21a5c1a64da60b35073fa843e75584ed0c514dfb249fdc84", "acquiredAt": "2026-12-19", "notes": "14 moves / 44 rows; levels 1-16 computed from Nanoka 3.4 linear params. HoYoWiki 2296 (rev 1796535871) only publishes level-10 tables: all 37 published cells match, the other levels have no wiki value. The five polarizedDisorderMultiplier rows come from the client formulas in the move/core text; their level-10 values (210% / 2570% / 1840% / 2570%) and the core F value (460%) match the wiki." }
   }
  ]
 }

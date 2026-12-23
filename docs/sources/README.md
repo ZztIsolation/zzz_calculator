@@ -6,7 +6,7 @@
 
 ## 读取规则
 
-- **不要整体读取**：80 个文件共约 9.6 MB，单个最大约 380 KB，整目录读完会占满上下文。
+- **不要整体读取**：83 个文件共约 9.9 MB，单个最大约 380 KB，整目录读完会占满上下文。
 - 改动涉及某个角色时，先读[对应角色文档](../characters/README.md)的“资料来源”，需要核对具体数值再用 `grep` 或 `node -e` 取字段，例如 `node -e "const j=require('./docs/sources/<文件>');console.log(j.<字段>)"`。
 - 不要为了“补全”而手工编辑快照；来源更新时新增一份带新版本号的文件，旧文件在对应角色文档不再引用后删除。
 - 抓取脚本和中间产物放在被忽略的 `tmp/`，不提交。
@@ -61,8 +61,8 @@
 | `sunbringer-nanoka-3.4.json` | 挽昼 | Nanoka 角色 1601 | `3.4`（正式服） | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
 | `dragonfire-mirage-nanoka-3.4.json` | 蜃炎梦火 | Nanoka 音擎 14160 | `3.4`（正式服） | 2026-12-03 | 无（原始响应） | [sunbringer](../characters/sunbringer.md) |
 | `juhufu-nanoka-3.4.json` | 橘福福 | Nanoka 角色 1391 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
-| `kafka-nanoka-3.4.json` | 卡芙卡 | Nanoka 角色 1651 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [teammates](../characters/teammates.md) |
-| `kafka-official-1796535871.json` | 卡芙卡 | 官方百科词条 2296 | 修订 `1796535871` | 2026-12-19 | 无（原始响应） | [teammates](../characters/teammates.md) |
+| `kafka-nanoka-3.4.json` | 卡芙卡 | Nanoka 角色 1651 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [kafka](../characters/kafka.md)、[teammates](../characters/teammates.md) |
+| `kafka-official-1796535871.json` | 卡芙卡 | 官方百科词条 2296 | 修订 `1796535871` | 2026-12-19 | 无（原始响应） | [kafka](../characters/kafka.md)、[teammates](../characters/teammates.md) |
 | `robin-nanoka-3.4.json` | 知更鸟 | Nanoka 角色 1661 | `3.4`（正式服） | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-1796356867.json` | 知更鸟 | 官方百科词条 2293 | 修订 `1796356867` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
 | `robin-official-weapon-1796178526.json` | 星韵流彩（知更鸟专武） | 官方百科词条 2333 | 修订 `1796178526` | 2026-12-05 | 无（原始响应） | [teammates](../characters/teammates.md) |
@@ -125,6 +125,9 @@
 | `youye-official-1796214506.json` | 浮波柚叶 | 官方百科词条 1386 | 修订 `1796214506` | 2026-12-19 | 无（原始响应） | [youye](../characters/youye.md) |
 | `youye-official-weapon-1795614250.json` | 狸法七变化（浮波柚叶专武） | 官方百科词条 1463 | 修订 `1795614250` | 2026-12-19 | 无（原始响应） | [youye](../characters/youye.md) |
 | `youye-nanoka-3.4.json` | 浮波柚叶 | Nanoka 角色 1411 | `3.4`（正式服） | 2026-12-19 | 无（原始响应） | [youye](../characters/youye.md) |
+| `rina-official-1785926836.json` | 丽娜 | 官方百科词条 316 | 修订 `1785926836` | 2026-12-20 | 无（原始响应） | [rina](../characters/rina.md) |
+| `rina-official-weapon-1749173959.json` | 啜泣摇篮（丽娜专武） | 官方百科词条 218 | 修订 `1749173959` | 2026-12-20 | 无（原始响应） | [rina](../characters/rina.md) |
+| `rina-nanoka-3.4.json` | 丽娜 | Nanoka 角色 1211 | `3.4`（正式服） | 2026-12-20 | 无（原始响应） | [rina](../characters/rina.md) |
 | `riot-suppressor-mark-vi-nanoka-3.4.json` | 防暴者Ⅵ型 | Nanoka 音擎 14124 | `3.4`（正式服） | 2026-12-17 | 无（原始响应） | [zhu_yuan](../characters/zhu_yuan.md) |
 
 其余角色（简、佩洛伊斯等）没有保存快照；它们的来源见各自角色文档。

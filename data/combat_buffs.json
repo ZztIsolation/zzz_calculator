@@ -1471,6 +1471,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             }
           ]
@@ -1499,6 +1504,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             },
             {
@@ -1520,6 +1530,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             },
             {
@@ -1541,6 +1556,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             },
             {
@@ -1562,6 +1582,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             }
           ]
@@ -1617,6 +1642,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             }
           ]
@@ -1668,7 +1698,10 @@
                   "oneOf": [
                     "P2"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1697,7 +1730,10 @@
                   "oneOf": [
                     "P2"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1726,7 +1762,10 @@
                   "oneOf": [
                     "P3"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1755,7 +1794,10 @@
                   "oneOf": [
                     "P3"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1784,7 +1826,10 @@
                   "oneOf": [
                     "P4"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1813,7 +1858,10 @@
                   "oneOf": [
                     "P4"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1842,7 +1890,10 @@
                   "oneOf": [
                     "P5"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1871,7 +1922,10 @@
                   "oneOf": [
                     "P5"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1900,7 +1954,10 @@
                   "oneOf": [
                     "P6"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1929,7 +1986,10 @@
                   "oneOf": [
                     "P6"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1942,8 +2002,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/rina.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/8/8b/9y0kt391kj33gzaifu4uh8v2ljwguhw.png"
+        "icon": "/assets/agents/rina-8810b18a.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/29/141353238/9a978a559ee6822481b7d4143170affe_464856154643405893.png"
       }
     },
     {
@@ -6806,6 +6866,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
               }
             }
           ],
@@ -6840,6 +6905,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
               }
             },
             {
@@ -6861,6 +6931,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
               }
             }
           ],
@@ -6891,6 +6966,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
               }
             }
           ],

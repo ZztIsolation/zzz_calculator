@@ -4,23 +4,24 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
-## 2026-12-23 — 十一位支援 / 防护角色开放为可选主控，新增卡芙卡（`kafka`）队友
+## 2026-12-23 — 十三位队友角色开放为可选主控，新增卡芙卡（`kafka`）
 
 - 问题：
-  - 妮可（`1031`）、苍角（`1131`）、露西（`1151`）、潘引壶（`1421`）、照（`1341`）、凯撒（`1071`）、知更鸟（`1661`）、卢西娅（`1451`）、千夏（`1491`）、耀嘉音（`1311`）、浮波柚叶（`1411`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
-  - 卡芙卡（`1651`）尚未收录为队友，其“紊乱特殊失衡易伤”（未失衡加算、已失衡保底）没有对应字段。
+  - 妮可（`1031`）、苍角（`1131`）、露西（`1151`）、潘引壶（`1421`）、照（`1341`）、凯撒（`1071`）、知更鸟（`1661`）、卢西娅（`1451`）、千夏（`1491`）、耀嘉音（`1311`）、浮波柚叶（`1411`）、丽娜（`1211`）此前只有队友条目，不能作为主控计算伤害或优化驱动盘。
+  - 卡芙卡（`1651`）尚未收录，其“紊乱特殊失衡易伤”（未失衡加算、已失衡保底）没有对应字段。
   - 凯撒核心节点“冲击力 `+6`”（Nanoka 属性 `12201`）是基础值，没有对应写法；潘引壶专武「震元奇枢」（`zzz_wiki_1345`）原文只提升 **[强化特殊技]** 与 **[终结技]**，数据却覆盖了全部特殊技。
 - 变化：
-  - **十一位主控（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)）**：补齐面板、技能表、核心与影画效果、专武关联、头像和 Enka 映射，默认各算一次失衡终结技，规则与来源见[角色文档](characters/README.md)。
+  - **十三位主控（[data/agents.json](../data/agents.json)、[data/agent_skills.json](../data/agent_skills.json)、[data/w_engines.json](../data/w_engines.json)）**：补齐面板、技能表、核心与影画效果、专武关联、头像和 Enka 映射，默认各算一次失衡终结技，规则与来源见[角色文档](characters/README.md)。卡芙卡的默认目标另含终结技自带的一次 `[极性紊乱]`；她的 `[掣电]` 用现有极性紊乱事件手动计算，附加异常精通倍率写成 5 条 `polarizedDisorderMultiplier` 行。丽娜含 3.4 潜能觉醒 P0–P6（默认 P6）。
   - **队友条目（[data/combat_buffs.json](../data/combat_buffs.json)）**：保留原有 Buff ID，每条效果加 `excludedAgentIds`，本人作主控时不重复计入。露西 `[加油！]` 改为按初始攻击力计算的公式，默认值仍得 `+600`。知更鸟、卢西娅、耀嘉音沿用按队友影画取档的写法。
   - **卡芙卡队友**：核心被动、额外能力与影画一，新增字段 `stunDmgMultiplierBonusFloorAlways`，语义见[建模说明](modeling.md)，边界见[队友角色说明](characters/teammates.md#卡芙卡kafka)。
   - **核心节点（[calculator-core.js](../core/calculator-core.js)、[CoreSkillEditor.vue](../webapp/src/components/maintenance/CoreSkillEditor.vue)）**：支持基础冲击力，先加到基础值再乘冲击力%；维护页下拉增加基础冲击力、生命值%、攻击力%。核心技摘要中的基础能量自动回复与基础冲击力改为按实际单位显示。
-  - **`agent_skills.json` 紧凑序列化（[data-file-serializer.js](../backend/data-file-serializer.js)）**：沿用 `agents.json` 的 1 空格缩进与叶子对象单行格式。加入十一人后原格式为 `1.08 MiB`，会超过生产单文件 `1 MiB` 上限；改后约 `0.82 MiB`，部署控制面不变。该文件因此整体重排，除新增条目外数值不变。
+  - **`agent_skills.json` 紧凑序列化（[data-file-serializer.js](../backend/data-file-serializer.js)）**：沿用 `agents.json` 的 1 空格缩进与叶子对象单行格式。加入前十一人后原格式为 `1.08 MiB`，会超过生产单文件 `1 MiB` 上限；改后含十三人约 `0.85 MiB`，部署控制面不变。该文件因此整体重排，除新增条目外数值不变。
 - 关键边界：
   - 护盾、回复、回能、喧响值等非伤害机制不建模。默认终结技假设自身前置增益已生效。
   - 露西 `[加油！]` 固定按 16 级参数计算；主控知更鸟、卢西娅、耀嘉音的自身招式增益固定按 12 级计算，不随所选技能等级变化。
+  - 卡芙卡 1 影、6 影只对 `[掣电]` 生效的无视抗性 / 防御未建模；丽娜与卡芙卡的 `[感电]` 延长只改变感电紊乱与乱流，属性异常 `[感电]` 因目录缺少时长字段而不变（现有限制）。
   - 未确认事项与实机核对方法见各角色文档的“待核实”。
-- 验证：本地 Windows / Node 26 运行 `npm test` 清单中的全部 96 个脚本（95 个 Node 脚本并行执行，另含前端 105 个文件 1424 项）通过，`npm run build:webapp`、`ci-test-groups --check` 与 `validate-deployment-config` 通过。`test:layout` 因本机缺少 Playwright 浏览器未运行。
+- 验证：本地 Windows / Node 26 运行 `npm test` 清单中的全部 98 个脚本（97 个 Node 脚本并行执行，另含前端 105 个文件 1426 项）通过，`npm run build:webapp`、`ci-test-groups --check` 与 `validate-deployment-config` 通过。`test:layout` 因本机缺少 Playwright 浏览器未运行。
 
 ## 2026-12-20 — 第四阶段建模（方案 A）：`agents.json` 紧凑序列化扩容、局内暴伤定向转化与零号·安比 / 格莉丝主控
 

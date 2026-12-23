@@ -482,7 +482,7 @@ approx(total(run("pyrois", direct, [CLARET.additional])) / total(run("pyrois", d
         c1: "kafka.cinema_1.disorder_damage",
     }
     const kafkaIds = Object.values(KAFKA)
-    assert.equal(catalog.agentsMap.has("kafka"), false, "Kafka is a teammate-only entry")
+    assert.ok(catalog.agentsMap.has("kafka"), "Kafka is selectable as a main agent and as a teammate")
     const kafkaGroup = catalog.teammateCombatBuffGroups.find(item => item.id === "kafka")
     assert.ok(kafkaGroup, "Kafka teammate group must exist")
     assert.equal(kafkaGroup.attribute, "electric")
