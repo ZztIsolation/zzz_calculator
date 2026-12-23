@@ -3,8 +3,11 @@ import {
     ANOMALY_SETTLEMENT_TYPES,
     anomalySettlementTypes,
     hasLegacyEffectAppliesTo,
+    isSkillTargetStat,
     normalizeLegacyEffectAppliesToInValue,
+    SKILL_TARGET_STAT_KEYS,
 } from "../core/effectRuleTargets.js"
+import { COMBAT_BUFF_GOVERNED_STATS } from "../core/calculator-core.js"
 
 function clone(value) {
     return structuredClone(value)
@@ -285,5 +288,16 @@ assert.deepEqual(anomalyDamageTargetNormalization.effects[3].target, {
     kind: "skill",
     skillTargets: [{ kind: "skillType", skillType: "ultimate" }],
 }, "Legacy skill-targeted payloads must remain readable instead of being widened")
+
+// Contract guard for maintenance skill-target stats vs runtime governed event stats
+const governedSet = new Set(COMBAT_BUFF_GOVERNED_STATS)
+for (const stat of SKILL_TARGET_STAT_KEYS) {
+    assert.ok(governedSet.has(stat), `Every maintenance skill-target stat (${stat}) must be governed by calculator-core`)
+}
+assert.equal(isSkillTargetStat("enemyDefIgnore"), true)
+assert.equal(isSkillTargetStat("anomalyDamageBonus"), false)
+assert.equal(isSkillTargetStat("turbulenceDamageBonus"), false)
+assert.equal(governedSet.has("anomalyDamageBonus"), true)
+assert.equal(governedSet.has("turbulenceDamageBonus"), true)
 
 console.log("effect rule target migration tests passed")

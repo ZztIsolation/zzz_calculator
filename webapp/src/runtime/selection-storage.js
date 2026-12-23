@@ -66,6 +66,10 @@ export function accountSelectionNeedsRepair() {
     return selectionNeedsRepair
 }
 
+export function clearAccountSelectionRepair() {
+    selectionNeedsRepair = false
+}
+
 // Call under the inventory lock, after reading the persisted owner. Recovery and
 // account selection repair must remain possible when a previous switch failed.
 export function assertAccountSelectionReady(currentOwnerId, expectedOwnerId) {

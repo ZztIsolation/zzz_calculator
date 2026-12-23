@@ -99,6 +99,17 @@ async function resolveScanImportConflict(resolution: any) {
   }
 }
 
+
+
+async function retryOcrImportRefresh() {
+  const result = await inventoryStore.retryCommittedImportRefresh()
+  if (result === "loaded") {
+    message.success("页面已重新加载。")
+  } else if (result === "failed") {
+    message.warning("驱动盘已导入，但页面刷新仍失败，请稍后重试。")
+  }
+}
+
 async function confirmScanImportReview() {
   try {
     await inventoryStore.confirmScanImport()
@@ -184,6 +195,20 @@ const scannerErrorSecondaryLabel = computed(() => {
 
 <template>
   <div class="section-band ocr-panel-root">
+    <NAlert
+      v-if="inventoryStore.hasPendingImportRefresh"
+      type="warning"
+      title="驱动盘已导入，页面刷新失败。"
+      data-testid="ocr-import-refresh-alert"
+    >
+      <NButton
+        size="small"
+        secondary
+        data-testid="ocr-retry-import-refresh"
+        :loading="inventoryStore.importRefreshBusy || inventoryStore.loading"
+        @click="retryOcrImportRefresh"
+      >重新加载</NButton>
+    </NAlert>
     <NAlert v-if="props.captureBusy" type="warning" title="抓包尚未结束">
       <span>停止抓包后即可开始屏幕扫描。</span>
       <div class="ocr-mutex-actions">
@@ -354,7 +379,7 @@ const scannerErrorSecondaryLabel = computed(() => {
           <NTag round>未变 {{ inventoryStore.scanSession.preview.summary.skipped }}</NTag>
           <NTag v-if="inventoryStore.scanSession.preview.summary.removed" type="error" round>将删除 {{ inventoryStore.scanSession.preview.summary.removed }}</NTag>
           <NTag v-if="inventoryStore.scanSession.preview.summary.conflicts" type="warning" round>待确认 {{ inventoryStore.scanSession.preview.summary.conflicts }}</NTag>
-          <NTag v-if="inventoryStore.scanSession.imported" type="success" round>
+          <NTag v-if="inventoryStore.scanSession.imported && !inventoryStore.scanSession.refreshFailed && !inventoryStore.hasPendingImportRefresh" type="success" round>
             {{ inventoryStore.scanSession.partial ? "已导入已识别盘（未删旧盘）" : "已导入仓库" }}
           </NTag>
         </div>

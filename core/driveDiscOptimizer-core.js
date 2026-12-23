@@ -1,3 +1,4 @@
+import { RESULT_LIMIT, SCORE_TIE_EPSILON, scoreTieEpsilon, sourceOrder, stableDiscSignature, compareSignature, compareStableDiscs, compareTopResult } from "./optimizer-ranking.js"
 import { fixedScoreCapabilities } from "./fixed-score-capabilities.js"
 import { isPercentPanelStat } from "./panelStats.js"
 import { createInCombatPanelCalculator } from "./calculator-core.js"
@@ -16,27 +17,14 @@ const DEFAULT_OPTIMIZER_RUNTIME = Object.freeze({
 })
 
 const SLOT_NUMBERS = [1, 2, 3, 4, 5, 6]
-const RESULT_LIMIT = 10
 const UPPER_BOUND_PRUNE_DEPTH = 3
 const SUPER_BOUND_CHUNK_SIZE = 8
 const DEFAULT_SEED_CUTOFF_ATTEMPTS = 768
 const SUFFIX_TOPK_BOUND_MAX_LEAVES = 64
 const FREE_TWO_PIECE_INSUFFICIENT_REASON = "已有驱动盘太少，无法组成 4+2 或 6 件同套。"
-const SCORE_TIE_EPSILON = 1e-8
-const SCORE_TIE_RELATIVE_EPSILON = 1e-12
 const SUFFIX_TOPK_PRUNE_EPSILON = SCORE_TIE_EPSILON
 const SUFFIX_TOPK_SCORE_SAFETY_EPSILON = 1e-6
 
-function scoreTieEpsilon(left = 0, right = 0) {
-    const leftNum = Number(left)
-    const rightNum = Number(right)
-    const scale = Math.max(
-        1,
-        Number.isFinite(leftNum) ? Math.abs(leftNum) : 0,
-        Number.isFinite(rightNum) ? Math.abs(rightNum) : 0,
-    )
-    return Math.max(SCORE_TIE_EPSILON, scale * SCORE_TIE_RELATIVE_EPSILON)
-}
 const COMPLEXITY_LEVELS = [
     { level: "low", max: 100_000, label: "较快" },
     { level: "medium", max: 1_000_000, label: "中等" },
@@ -167,40 +155,6 @@ function nameOf(item) {
     return item?.name?.zhCN ?? item?.name?.en ?? item?.setName ?? item?.id ?? "-"
 }
 
-function sourceOrder(disc) {
-    return Number.isFinite(Number(disc?.source?.sequence))
-        ? Number(disc.source.sequence)
-        : Number.MAX_SAFE_INTEGER
-}
-
-function stableDiscSignature(discs) {
-    return discs
-        .map(disc => `${String(sourceOrder(disc)).padStart(8, "0")}:${disc.id}`)
-        .join("|")
-}
-
-// Distinct instance IDs can collate equally (e.g. composed vs decomposed Unicode).
-// Preserve the established collation and make those rare ties deterministic.
-function compareSignature(a, b) {
-    return a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0)
-}
-
-function compareStable(left, right) {
-    const order = compareSignature(stableDiscSignature(left.driveDiscs), stableDiscSignature(right.driveDiscs))
-    if (order) return order
-    // A legacy disc ID may contain the delimiter itself. Only compare per-slot
-    // keys when the joined keys collide, preserving the normal ordering.
-    for (let i = 0; i < Math.min(left.driveDiscs.length, right.driveDiscs.length); i++) {
-        const slotOrder = compareStableDiscs(left.driveDiscs[i], right.driveDiscs[i])
-        if (slotOrder) return slotOrder
-    }
-    return left.driveDiscs.length - right.driveDiscs.length
-}
-
-function compareStableDiscs(left, right) {
-    return compareSignature(stableDiscSignature([left]), stableDiscSignature([right]))
-}
-
 function hotMetricSample(metrics, key, callCount) {
     const count = Number(callCount ?? 0)
     if (count > 64 && count % 256 !== 0) {
@@ -219,22 +173,6 @@ function finishHotMetricSample(metrics, key, sample) {
     }
     metrics[key] = Number(metrics[key] ?? 0) + elapsedMsSince(sample.startedAt) * sample.weight
     metrics[sample.samplesKey] = Number(metrics[sample.samplesKey] ?? 0) + 1
-}
-
-// Pairwise approximate equality is not transitive. Assign each score a fixed
-// bucket narrower than the pruning margin, retaining the original reported score.
-function rankingScore(value) {
-    const magnitude = Math.abs(value)
-    if (magnitude < 10000) return Math.round(value * 1e8) / 1e8
-    return Number(value.toPrecision(13))
-}
-
-function compareTopResult(left, right) {
-    const a = Number(left.score)
-    const b = Number(right.score)
-    if (a === b) return compareStable(left, right)
-    if (Math.abs(b - a) > scoreTieEpsilon(a, b)) return b - a
-    return rankingScore(b) - rankingScore(a) || compareStable(left, right)
 }
 
 function preferredDriveDiscDefaultSetIds(agent = {}) {
@@ -4548,11 +4486,12 @@ function combineParallelMetrics(baseMetrics = {}, workerMetricsList = [], starte
     return metrics
 }
 
-export function mergeCompletedTask(results, taskResult, globalCutoffScore) {
+export function mergeCompletedTask(results, taskResult, globalCutoffScore = Number.NEGATIVE_INFINITY) {
+    const cutoff = finiteScoreOrNegativeInfinity(globalCutoffScore)
     const before = results.length >= RESULT_LIMIT ? Number(results.at(-1)?.score ?? -Infinity) : -Infinity
     for (const item of taskResult?.results ?? []) insertTopResult(results, item)
     const after = results.length >= RESULT_LIMIT ? Number(results.at(-1)?.score ?? -Infinity) : -Infinity
-    return Number.isFinite(after) && after > Math.max(before, globalCutoffScore) ? after : null
+    return Number.isFinite(after) && after > Math.max(before, cutoff) ? after : null
 }
 
 function mergeParallelResults(workerResults = [], settings, metrics, baseState = null, catalog = null) {

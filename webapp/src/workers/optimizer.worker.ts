@@ -33,7 +33,15 @@ function normalizeWorkerInput(input: CalculationRequest = {}) {
 
 self.onmessage = async event => {
   const message: unknown = event.data
-  if (!isWorkerRequest(message)) return
+  if (!isWorkerRequest(message)) {
+    if (message && typeof message === "object" && !Array.isArray(message)) {
+      const raw = message as Record<string, unknown>
+      if ((raw.type === "start" || raw.type === "preview") && typeof raw.runId === "string" && raw.runId) {
+        post("error", { runId: raw.runId, error: "优化请求参数格式无效，请重试。" })
+      }
+    }
+    return
+  }
   if (message.type === "init-catalog") {
     cachedCatalog = message.catalog
     cachedCatalogKey = String(message.catalogKey ?? "")

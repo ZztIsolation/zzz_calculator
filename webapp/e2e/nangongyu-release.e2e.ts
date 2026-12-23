@@ -36,7 +36,7 @@ test("Nangongyu C2 release preview survives save and reload", async ({ page }) =
   await expect(page.locator('[data-layout-field="event-multiplier"]')).toContainText("765%")
 })
 
-test("Nangongyu cinema table saves and reloads within its maintenance container", async ({ page, request }, testInfo) => {
+test("Nangongyu cinema table saves and reloads within its maintenance container", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
   test.skip(!maintenanceSandbox, "Requires a disposable maintenance catalog")
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data

@@ -80,3 +80,11 @@ it("only cancels the matching run and clears cancellation for the next job", asy
   await send("start", "b")
   expect(messages().at(-1)).toMatchObject({ type: "complete", result: { cancelled: false } })
 })
+
+it("returns an explicit error reply for malformed start/preview requests with a valid runId", async () => {
+  const { send, messages } = await harness()
+  await send("start", "bad-req", { input: { agentId: 123 } })
+  expect(messages().at(-1)).toMatchObject({ type: "error", runId: "bad-req", error: expect.stringContaining("无效") })
+  await send("preview", "bad-prev", { input: [] })
+  expect(messages().at(-1)).toMatchObject({ type: "error", runId: "bad-prev", error: expect.stringContaining("无效") })
+})

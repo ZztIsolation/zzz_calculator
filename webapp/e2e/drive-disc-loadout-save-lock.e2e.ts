@@ -149,7 +149,7 @@ async function readInventoryStore(page: Page): Promise<any> {
   })
 }
 
-async function seedBrowserState(page: Page): Promise<void> {
+async function seedBrowserState(page: Page, store = seededStore): Promise<void> {
   // Seed from a same-origin inert page so an already-mounted app cannot race
   // the fixture with its own startup persistence.
   const seedPath = "/__drive_disc_loadout_save_seed__"
@@ -160,7 +160,7 @@ async function seedBrowserState(page: Page): Promise<void> {
   }))
   await page.goto(seedPath)
   await openDatabase(page)
-  await writeInventoryStore(page, seededStore)
+  await writeInventoryStore(page, store)
   await page.evaluate(({ buildSelection, optimizerSettings, defaultAppliedKey, defaultAppliedDoc }) => {
     localStorage.setItem("zzz-calculator.currentAccount.v1", "default")
     localStorage.setItem("zzz-calculator.webapp.build.v1", JSON.stringify(buildSelection))
@@ -376,6 +376,7 @@ test("workbench times out behind another page lock without a late write, then sa
   await saveButton.click()
   await expect(modal).toBeHidden({ timeout: 10_000 })
   await expect(page.locator(".n-message").filter({ hasText: "套装已保存" })).toBeVisible()
+  await expect(page.locator(".optimizer-result-optimal-pill")).toContainText("背包最优 100%")
   persisted = await readInventoryStore(page)
   expect(persisted.driveDiscLoadouts).toHaveLength(1)
   expect(persisted.driveDiscLoadouts[0]).toMatchObject({
@@ -413,4 +414,65 @@ test("a surviving second place is never labelled inventory best until a new run"
   await expect(optimal).toHaveCount(0)
   await expect(page.getByTestId("optimizer-result-rank-input").locator("input")).toHaveValue("2")
   await run()
+})
+
+test("a failed account inventory read hides old damage and preserves edits on retry", async ({ page }) => {
+  await seedBrowserState(page, { ...seededStore, owners: [...seededStore.owners, { id: "other", label: "备用账号" }] })
+  const nav = page.getByRole("navigation", { name: "主导航" })
+  const settings = () => page.evaluate(() => localStorage.getItem("zzz-calculator.webapp.optimizer.v1"))
+  const previous = await settings()
+  const oldDamage = await page.locator(".workbench-summary-section").innerText()
+  await nav.getByRole("link", { name: "账号", exact: true }).click()
+  await page.getByTestId("account-action-switch").click()
+  await expect.poll(async () => (await readInventoryStore(page)).currentOwnerId).toBe("other")
+  await page.evaluate(key => {
+    const get = IDBObjectStore.prototype.get
+    IDBObjectStore.prototype.get = function (target) {
+      if (target === key && this.name === "state") {
+        IDBObjectStore.prototype.get = get
+        throw new Error("模拟库存读取失败")
+      }
+      return get.call(this, target)
+    }
+  }, STORE_KEY)
+  await nav.getByRole("link", { name: "计算", exact: true }).click()
+  const retry = page.getByTestId("workbench-retry-inventory-btn")
+  await expect(retry).toBeVisible()
+  await expect(page.getByTestId("open-optimizer-config")).toBeDisabled()
+  await expect(page.getByTestId("start-optimization-btn")).toBeDisabled()
+  await expect(page.locator(".optimizer-set-select-button").first()).toBeDisabled()
+  await expect(page.locator(".workbench-summary-section")).not.toHaveText(oldDamage)
+  expect(await settings()).toBe(previous)
+  const engine = page.getByRole("textbox", { name: "等级", exact: true }).nth(1)
+  await engine.fill("42")
+  await engine.press("Tab")
+  await retry.click()
+  await expect(retry).toBeHidden()
+  await expect(engine).toHaveValue("42")
+  await expect(page.getByTestId("open-optimizer-config")).toBeEnabled()
+  await expect(page.locator(".workbench-summary-section")).not.toContainText("较上次")
+  await page.reload()
+  await expect(engine).toHaveValue("42")
+  expect((await readInventoryStore(page)).driveDiscs).toEqual(seededDiscs.map(d => expect.objectContaining({ id: d.id })))
+})
+
+test("Ye Shunguang best set survives rounding, save and reload", async ({ page }) => {
+  const values = [[9.6,9.6,6,9],[14.4,4.8,6,18],[9.6,7.2,6,18],[14.4,19.2,3,9],[19.2,2.4,6,18],[14.4,4.8,6,18]]
+  const driveDiscs = seededDiscs.map((disc, i) => ({
+    ...disc,
+    subStats: ["critDmg", i === 3 ? "defPct" : "critRate", i === 5 ? "hpPct" : "atkPct", "anomalyProficiency"]
+      .map((stat, j) => ({ stat, value: values[i]![j]!, mode: j === 3 ? "flat" : "pct", label: stat })),
+  }))
+  await seedBrowserState(page, { ...seededStore, driveDiscs })
+  await page.getByTestId("start-optimization-btn").click()
+  await page.getByTestId("empty-team-continue").click()
+  const best = page.locator(".optimizer-result-optimal-pill")
+  await expect(best).toContainText("背包最优 100%")
+  const modal = await openSaveOptimizedLoadout(page, "浮点回归")
+  await modal.getByTestId("confirm-save-loadout").click()
+  await expect(page.getByRole("radio", { name: "已有套装" })).toBeChecked()
+  await expect(best).toContainText("背包最优 100%")
+  await page.reload()
+  await expect(page.getByRole("radio", { name: "已有套装" })).toBeChecked()
+  await expect(best).toContainText("背包最优 100%")
 })

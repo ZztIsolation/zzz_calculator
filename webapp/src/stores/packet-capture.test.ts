@@ -290,6 +290,10 @@ describe("usePacketCaptureStore", () => {
     expect(capture.statusMessage).toContain("刷新失败")
     expect(initialize).not.toHaveBeenCalled()
     const record = clone(memory.store)
+    vi.mocked(inventory.load).mockRejectedValueOnce(new Error("read timeout"))
+    expect(await capture.retryImportRefresh()).toBe("failed")
+    expect(capture.refreshOwner).toBe("default")
+    expect(initialize).not.toHaveBeenCalled()
     inventory.error = ""
     vi.mocked(inventory.load).mockResolvedValueOnce("loaded")
     await capture.retryImportRefresh()
@@ -1635,5 +1639,96 @@ describe("usePacketCaptureStore", () => {
     expect(launchSpy).not.toHaveBeenCalled()
     expect(captureStore.helperWaitMode).toBe("")
     expect(captureStore.failure?.code).toBe("helper_origin_rejected")
+  })
+
+  it.each(["reset", "switch", "newer"])("discards a late capture read before notifying or initializing on %s", async trigger => {
+    const store = usePacketCaptureStore()
+    const inventory = useInventoryStore()
+    const account = useAccountStore()
+    vi.spyOn(account, "load").mockResolvedValue(account.summary)
+    vi.spyOn(useCatalogStore(), "load").mockResolvedValue(undefined)
+    const { useBuildStore } = await import("@/stores/build")
+    const init = vi.spyOn(useBuildStore(), "initialize")
+    const notify = vi.spyOn(account, "notifyExternalReload")
+    inventory.store = clone(memory.store)
+    let finish!: (value: "loaded") => void
+    let ready!: () => void
+    const started = new Promise<void>(resolve => { ready = resolve })
+    vi.spyOn(inventory, "load").mockImplementationOnce(() => new Promise(resolve => {
+      finish = resolve
+      ready()
+    }))
+    store.$patch({ status: "done", refreshOwner: "default", refreshTaskId: "old", refreshCommitSeq: 1 })
+    const pending = store.retryImportRefresh()
+    await started
+    if (trigger === "reset") store.resetCompletedOrFailedState()
+    if (trigger === "switch") {
+      account.summary = { currentOwnerId: "alt" }
+      account.summary = { currentOwnerId: "default" }
+    }
+    if (trigger === "newer") {
+      vi.mocked(inventory.load).mockResolvedValueOnce("failed")
+      await store.refreshStoresAfterCommit("default", "new-task")
+    }
+    finish("loaded")
+    expect(await pending).toBe("switched")
+    expect(init).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+    expect(store.lastImportCompletedSeq).toBe(0)
+    expect(store.refreshingImport).toBe(false)
+    if (trigger === "newer") expect(store.refreshTaskId).toBe("new-task")
+  })
+
+  it("isolates capture refresh failure from later live write errors and clears stale refreshOwner on reset/stop", async () => {
+    const accountStore = useAccountStore()
+    const inventoryStore = useInventoryStore()
+    const catalogStore = useCatalogStore()
+    accountStore.$patch({
+      loadState: "ready",
+      summary: { currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }] },
+    })
+    catalogStore.$patch({ loaded: true, catalog: {}, meta: {}, error: "" })
+    vi.spyOn(catalogStore, "load").mockResolvedValue(undefined as any)
+    vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary as any)
+    const captureStore = usePacketCaptureStore()
+    captureStore.$patch({ status: "live", targetOwnerId: "default", taskId: "task-live-1" })
+
+    // 1. First sync committed, refresh fails -> refreshOwner is set
+    const invLoad = vi.spyOn(inventoryStore, "load").mockImplementationOnce(async () => {
+      inventoryStore.error = "读库失败"
+      return "failed"
+    })
+    expect(await captureStore.refreshStoresAfterCommit("default", "task-live-1")).toBe("failed")
+    expect(captureStore.refreshOwner).toBe("default")
+    expect(captureStore.refreshTaskId).toBe("task-live-1")
+
+    // 2. Later live sync fails to write -> liveLastError recorded alongside refreshOwner
+    captureStore.liveLastError = "第二次同步写入失败：数据库忙"
+
+    // 3. Read-only retry recovers first sync readback, but MUST preserve liveLastError
+    invLoad.mockImplementationOnce(async () => {
+      inventoryStore.error = ""
+      inventoryStore.store = { currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }], driveDiscs: [], driveDiscLoadouts: [] } as any
+      return "loaded"
+    })
+    expect(await captureStore.retryImportRefresh()).toBe("loaded")
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.liveLastError).toBe("第二次同步写入失败：数据库忙")
+
+    // 4. Resetting completed/new capture or stopping clears stale refreshOwner so next run never inherits old warning
+    captureStore.$patch({ status: "done", refreshOwner: "default", refreshTaskId: "old-task" })
+    captureStore.resetCompletedOrFailedState()
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.refreshTaskId).toBe("")
+
+    captureStore.$patch({ status: "done", refreshOwner: "default", refreshTaskId: "old-task-2" })
+    captureStore.resetForNewCapture()
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.refreshTaskId).toBe("")
+
+    captureStore.$patch({ status: "live", refreshOwner: "default", refreshTaskId: "old-task-3" })
+    await captureStore.stopCapture()
+    expect(captureStore.refreshOwner).toBe("")
+    expect(captureStore.refreshTaskId).toBe("")
   })
 })

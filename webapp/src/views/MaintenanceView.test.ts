@@ -1621,4 +1621,59 @@ describe("MaintenanceView structured editor", () => {
     await field(modCard, "追加数值").find("input").setValue("15")
     expect(field(modCard, "追加数值").find("input").element.value).toBe("15")
   })
+
+  it("locks conflict panel actions during unconfirmed write while keeping draft export available", async () => {
+    const { wrapper, updateAgent, fetchMock } = await mountView()
+    await field(wrapper, "中文名称").find("input").setValue("角色甲本机修改")
+    updateAgent(agent => { agent.name.zhCN = "角色甲服务端修改" })
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("资料存在冲突"))
+    await button(wrapper, "保留我的修改").trigger("click")
+    expect(button(wrapper, "保存").attributes("disabled")).toBeUndefined()
+
+    // Trigger an unconfirmed write (network failure on save)
+    const prevImpl = fetchMock.getMockImplementation()
+    fetchMock.mockImplementationOnce(async () => { throw new Error("network reset") })
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("写入结果待核对"))
+    if (prevImpl) fetchMock.mockImplementation(prevImpl)
+
+    // Conflict actions must all be locked while unconfirmedWrite is active; draft export remains enabled
+    expect(button(wrapper, "加载最新资料").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "保留我的修改").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "采用最新资料").attributes("disabled")).toBeDefined()
+    expect(button(wrapper, "导出草稿").attributes("disabled")).toBeUndefined()
+  })
+
+  it("rebuilds runtime catalog automatically when loadLatestAgent hits catalogRefreshRequired", async () => {
+    const { wrapper, updateAgent, fetchMock } = await mountView()
+    await field(wrapper, "中文名称").find("input").setValue("角色甲本地改")
+    updateAgent(agent => { agent.name.zhCN = "角色甲远端最新" })
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("资料存在冲突"))
+
+    const baseImpl = fetchMock.getMockImplementation()!
+    let requireRefresh = true
+    let refreshCalls = 0
+    fetchMock.mockImplementation(async (input: any, init?: any) => {
+      const url = String(input)
+      if (url === "/api/maintenance/refresh-catalog" && init?.method === "POST") {
+        refreshCalls += 1
+        requireRefresh = false
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } })
+      }
+      if (url === "/api/maintenance/catalog" && requireRefresh) {
+        return new Response(JSON.stringify({ ok: true, catalogRefreshRequired: true, data: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+      return baseImpl(input, init)
+    })
+
+    await button(wrapper, "加载最新资料").trigger("click")
+    await vi.waitFor(() => expect(refreshCalls).toBe(1))
+    // Discard confirmation opens after fetching latest agent cleanly
+    await vi.waitFor(() => expect(wrapper.text()).toContain("放弃未保存修改"))
+  })
 })

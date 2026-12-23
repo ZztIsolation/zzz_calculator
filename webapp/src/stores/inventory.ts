@@ -6,6 +6,7 @@ import {
 import { driveDiscAdditionalRolls } from "@/utils/driveDiscSubstats"
 import { defineStore, getActivePinia } from "pinia"
 import { accountSelectionNeedsRepair, isAccountSwitchInFlight, readExplicitCurrentAccountId } from "@runtime/selection-storage.js"
+import { refreshCommittedImport, trackOwner } from "@/utils/importRefresh"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { broadcastAppDataSync } from "@runtime/cross-tab-sync"
@@ -389,6 +390,8 @@ export const useInventoryStore = defineStore("inventory", {
     scanResolving: false,
     importSummary: null as any,
     importRefreshOwner: "",
+    importTransactionId: "",
+    importRefreshBusy: false,
     scanStatus: "idle" as ScanStatus,
     scanMessage: "",
     scanProgress: null as any,
@@ -430,6 +433,10 @@ export const useInventoryStore = defineStore("inventory", {
     scanLastProgressAt: 0,
   }),
   getters: {
+    hasPendingImportRefresh: state => {
+      const owner = useAccountStore().currentOwnerId ?? state.store?.currentOwnerId
+      return Boolean(state.importRefreshOwner && (!owner || state.importRefreshOwner === owner))
+    },
     importResolving: state => state.manualResolving || state.scanResolving,
     driveDiscs: state => state.store?.driveDiscs ?? [],
     loadouts: state => state.store?.driveDiscLoadouts ?? [],
@@ -808,25 +815,24 @@ export const useInventoryStore = defineStore("inventory", {
       this.restrictionStatusFilter = ""
       this.restrictionAgentFilter = ""
     },
-    async load() {
+    async load(valid: () => boolean = () => true) {
       const reads = inventoryReadState(this)
       const request = reads.begin()
       const previousOwnerId = String(this.store?.currentOwnerId ?? reads.ownerId).trim()
       this.loading = true
-      this.error = ""
       try {
         const store = await loadCurrentUserDriveDiscStoreFresh()
-        if (!reads.current(request)) return "superseded" as const
+        if (!reads.current(request) || !valid()) return "superseded" as const
         const nextOwnerId = String(store?.currentOwnerId ?? "").trim()
         if (previousOwnerId && nextOwnerId && previousOwnerId !== nextOwnerId) {
           this.resetFilters()
         }
+        this.error = ""
         this.store = store
-        this.importRefreshOwner = ""
         reads.accept(request, this.store)
         return "loaded" as const
       } catch (error) {
-        if (!reads.current(request)) return "superseded" as const
+        if (!reads.current(request) || !valid()) return "superseded" as const
         this.error = error instanceof Error ? error.message : String(error)
         return "failed" as const
       } finally {
@@ -1097,20 +1103,57 @@ export const useInventoryStore = defineStore("inventory", {
     },
     async commitFrozenImport(plan: FrozenInventoryPlan) {
       await commitDriveDiscImportPlan(plan)
-      this.importSummary = clone(plan.summary)
-      const owner = String(plan.ownerId ?? "")
-      try {
-        const result = await this.load()
-        this.importRefreshOwner = result !== "loaded" || this.error ? owner : ""
-      } catch {
+      const owner = plan.ownerId
+      const summary: { added?: number; updated?: number; skipped?: number; removed?: number; reviewRequired?: false } | null = clone(plan.summary)
+      this.importSummary = summary
+      this.importTransactionId = plan.transactionId
+      this.importRefreshOwner = ""
+      const accounts = useAccountStore()
+      const { unchanged, stop } = trackOwner(accounts)
+      const valid = () => unchanged() && this.importTransactionId === plan.transactionId
+        && (!accounts.currentOwnerId || accounts.currentOwnerId === owner)
+      broadcastAppDataSync("import-committed", { ownerId: owner })
+      const result = await this.load(valid).catch(() => "failed").finally(stop)
+      if (!valid()) return summary
+      if (result !== "loaded" || this.error || !this.store) {
         this.importRefreshOwner = owner
+      } else if (this.store.currentOwnerId === owner) {
+        const mounted = (getActivePinia() as any)?._s?.get("build")
+        mounted?.refreshMountedBaselines?.(owner)
       }
-      const ownerId = String(plan?.ownerId ?? this.store?.currentOwnerId ?? "").trim()
-      const pinia = getActivePinia() as any
-      const mountedBuildStore = pinia?._s?.get?.("build") ?? null
-      mountedBuildStore?.refreshMountedBaselines?.(ownerId || undefined)
-      broadcastAppDataSync("import-committed", { ownerId: ownerId || undefined })
-      return this.importSummary
+      return summary
+    },
+    async retryCommittedImportRefresh(): Promise<"loaded" | "switched" | "failed"> {
+      const owner = this.importRefreshOwner
+      const transaction = this.importTransactionId
+      if (!owner || this.importRefreshBusy) return "switched"
+      const accounts = useAccountStore()
+      const catalog = useCatalogStore()
+      const valid = () => transaction === this.importTransactionId && this.importRefreshOwner === owner
+      const mounted = (getActivePinia() as any)?._s?.get("build")
+      this.importRefreshBusy = true
+      try {
+        if (accounts.currentOwnerId && accounts.currentOwnerId !== owner) return "switched"
+        const outcome = accounts.currentOwnerId
+          ? await refreshCommittedImport(owner, this, accounts, catalog, () => {
+              mounted?.initialize?.(catalog.catalog, catalog.meta, { preserveSavedSelection: true, ownerId: owner })
+              mounted?.refreshMountedBaselines?.(owner)
+            }, valid)
+          : await this.load(valid).catch(() => "failed")
+        if (!valid() || outcome === "switched" || (accounts.currentOwnerId && accounts.currentOwnerId !== owner)) return "switched"
+        if (outcome !== "loaded" || this.error || this.store?.currentOwnerId !== owner) return "failed"
+        this.importRefreshOwner = ""
+        if (this.scanSession?.refreshFailed && this.scanSession.transactionId === transaction) {
+          this.scanSession = { ...this.scanSession, refreshFailed: false }
+          if (!this.scanSession.partial) {
+            this.scanMessage = "页面已重新加载。"
+            this.scanProgressText = this.scanMessage
+          }
+        }
+        return "loaded"
+      } finally {
+        this.importRefreshBusy = false
+      }
     },
     async confirmImportPreview(confirmedRemovalPlan?: object) {
       const plan = this.importPlan
@@ -1139,7 +1182,7 @@ export const useInventoryStore = defineStore("inventory", {
       const plan = await this.createFrozenImportPlan(draft)
       this.importPreview = plan.preview
       if (plan.hasUnresolvedConflicts) {
-        return { ...clone(plan.summary), reviewRequired: true, plan, draft }
+        return { ...clone(plan.summary), reviewRequired: true as const, plan, draft }
       }
       return this.commitFrozenImport(plan)
     },
@@ -1152,35 +1195,6 @@ export const useInventoryStore = defineStore("inventory", {
       const request = this.clearImportPreview()
       const text = await file.text()
       if (request === this.importRequest) await this.importScannerJson(text, removeMissing)
-    },
-    async importScanSession(removeMissing = false) {
-      if (!this.scanSession?.payload) {
-        throw new Error("没有可导入的扫描结果。")
-      }
-      if (this.scanSession.plan) return this.confirmScanImport()
-      const policy = scanImportOptions(this.scanSession)
-      const allowRemoval = removeMissing && policy.removeMissing
-      const summary = await this.importScannerPayload(this.scanSession.payload, allowRemoval,
-        policy.sourcePath, allowRemoval ? policy.rarities : null, policy.ownerId)
-      if (summary?.reviewRequired) {
-        this.scanSession = {
-          ...this.scanSession,
-          plan: summary.plan,
-          importDraft: summary.draft,
-          resolutions: {},
-          preview: summary.plan.preview,
-        }
-        this.scanStatus = "review"
-        return summary
-      }
-      this.scanSession = {
-        ...this.scanSession,
-        imported: true,
-        importedAt: new Date().toISOString(),
-        summary,
-      }
-      this.scanMessage = "扫描结果已导入仓库"
-      return summary
     },
     async resolveScanConflict(resolution: any) {
       const currentDraft = this.scanSession?.importDraft
@@ -1214,17 +1228,24 @@ export const useInventoryStore = defineStore("inventory", {
       this.importApplying = true
       try {
         const summary = await this.commitFrozenImport(plan)
+        const refreshFailed = Boolean(this.importRefreshOwner && this.importRefreshOwner === String(plan.ownerId ?? ""))
         this.scanSession = {
           ...this.scanSession,
           plan: null,
           importDraft: null,
           imported: true,
+          transactionId: this.importTransactionId,
+          refreshFailed,
           importedAt: new Date().toISOString(),
           summary,
         }
         this.scanStatus = "complete"
-        this.scanMessage = `扫描导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，未变 ${summary?.skipped ?? 0}`
-        this.scanProgressText = "扫描完成，已导入"
+        this.scanFailure = null
+        this.scanErrorContext = ""
+        this.scanMessage = refreshFailed
+          ? "驱动盘已导入，但页面刷新失败，请点击重新加载。"
+          : `扫描导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，未变 ${summary?.skipped ?? 0}`
+        this.scanProgressText = refreshFailed ? this.scanMessage : "扫描完成，已导入"
         return summary
       } finally {
         this.importApplying = false
@@ -1517,14 +1538,31 @@ export const useInventoryStore = defineStore("inventory", {
           })
           return
         }
+        const refreshFailed = Boolean(this.importRefreshOwner && this.importRefreshOwner === ownerId)
         this.scanSession = {
           ...this.scanSession,
           preview: this.importPreview,
           imported: true,
+          transactionId: this.importTransactionId,
+          refreshFailed,
           importedAt: new Date().toISOString(),
           summary,
         }
         this.scanRemoveMissing = false
+
+        if (refreshFailed && !partial) {
+          this.scanStatus = "complete"
+          this.scanFailure = null
+          this.scanErrorContext = ""
+          this.scanMessage = "驱动盘已导入，但页面刷新失败，请点击重新加载。"
+          this.scanProgressText = this.scanMessage
+          finishActiveScanTelemetry("completed", {
+            counters: envelope,
+            versions: currentScannerVersions(scanner, this.scanHelperVersion, this.scanHelperProtocolVersion, envelope),
+            diagnostics: envelope?.diagnostics,
+          })
+          return
+        }
 
         if (expectedNonLevel15Stop || expectedLimitStop) {
           this.scanStatus = "complete"
@@ -2203,6 +2241,7 @@ export const useInventoryStore = defineStore("inventory", {
     async importRetainedScan(partial = false) {
       if (this.scanFinalizing || this.scanStartPending || this.scanActiveRequest) return
       const session = this.scanSession
+      if (session?.imported || this.importApplying) return
       const payload = session?.payload
       if (!Array.isArray(payload)) {
         this.applyScannerFailure({ code: "scan_result_invalid", phase: "scan" }, { phase: "scan" })
@@ -2232,10 +2271,14 @@ export const useInventoryStore = defineStore("inventory", {
           this.scanMessage = this.scanProgressText
           return
         }
+        const refreshFailed = this.importRefreshOwner === ownerId
         this.scanSession = {
           ...this.scanSession,
           preview: this.importPreview,
           imported: true,
+          partial: safePartial,
+          refreshFailed,
+          transactionId: this.importTransactionId,
           importedAt: new Date().toISOString(),
           summary,
           error: "",
@@ -2244,6 +2287,11 @@ export const useInventoryStore = defineStore("inventory", {
         this.scanFailure = null
         this.scanErrorContext = ""
         this.scanProgressPercent = 100
+        if (refreshFailed && !safePartial) {
+          this.scanMessage = "驱动盘已导入，但页面刷新失败，请点击重新加载。"
+          this.scanProgressText = this.scanMessage
+          return
+        }
         this.scanProgressText = safePartial ? "已导入可识别结果，未删除缺失" : "扫描完成，已导入"
         this.scanMessage = safePartial
           ? `已安全导入可识别结果：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，未删除缺失`

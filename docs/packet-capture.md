@@ -35,6 +35,7 @@
 - **卸光驱动盘清理**：若完整快照（显式 `driveDiscRefs: {}` 或抓包省略空 `equipped`）表明角色已卸光全部驱动盘，[plan-import.js](../core/account-import/plan-import.js) 必须清理原盘 `equippedBy`、删除陈旧的 `snapshot-loadout:<ownerId>:<agentId>` 预设并解除失效选中（不干扰用户自定义预设或 Enka 展柜预设）。
 - **幂等收据与防倒灌**：[drive-disc-import-transaction.ts](../webapp/src/runtime/drive-disc-import-transaction.ts) 按 `(captureTaskId, snapshotSeq)` 记录 `captureReceipts` 与 `snapshotSha256`；同收据同摘要重复提交幂等跳过，同收据不同摘要必须拦截（`CAPTURE_RECEIPT_DIGEST_MISMATCH`）。覆盖模式（「与游戏背包保持一致」）下，[plan-import.js](../core/account-import/plan-import.js) 拒绝空驱动盘快照清空库存（`PACKET_CAPTURE_EMPTY_OVERWRITE_REJECTED`），并按 `packetCaptureWatermark` 拒绝早于已入库抓包时间的旧快照覆盖（`PACKET_CAPTURE_STALE_SNAPSHOT`）。
 - **来源标记与范围选择**：抓包驱动盘写入 `provenance.accountSnapshot`（`sourceKind: "packet-capture"`、`instanceUid`），列表展示游戏实例序号 `#<uid>` 与「抓包」标签。预览支持实时切换「驱动盘 + 音擎与角色 / 仅驱动盘」与「保留旧盘，只补新盘 / 与游戏背包保持一致」；「仅驱动盘」模式不得覆盖角色配置或清空既有队友历史。
+- **写入报错与提交后刷新状态分离**：抓包提交成功但页面回读失败时按「账号 + 任务 + 提交批次 + 请求序号」记录 `refreshOwner` 并提供只读「重新加载」入口；关窗重置、重新抓包、取消预览或停止抓包均清理陈旧 `refreshOwner`。实时同步下，旧同步的页面刷新告警与后续新同步的真实写入失败（`liveLastError`）独立并列呈现互不遮盖，且重试刷新成功绝不清空尚未解决的 `liveLastError`。回读更新库存、初始化工作台及发送页面完成通知前均需核对请求是否仍有效，切号后再切回也不接受旧回调。
 
 ## 队友联动与账号快照导出闭环
 

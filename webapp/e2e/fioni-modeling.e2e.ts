@@ -45,7 +45,7 @@ test("Fioni default release survives editing, save, and reload", async ({ page }
   await page.screenshot({ path: testInfo.outputPath("fioni-workbench.png"), fullPage: true })
 })
 
-test("Fioni maintenance roundtrip keeps the authored release binding", async ({ page, request }, testInfo) => {
+test("Fioni maintenance roundtrip keeps the authored release binding", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
   test.skip(!maintenanceSandbox, "Requires a disposable maintenance catalog")
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data

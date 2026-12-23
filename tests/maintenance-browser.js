@@ -15,9 +15,7 @@ await withIsolatedWebapp(async root => {
     run("@playwright/test/cli.js", [
         "test", "--workers=1", "--project=desktop-1920", "--retries=0", "--reporter=line",
         "--output", path.resolve("output/playwright/maintenance", path.basename(root)),
-        "--grep", "agent-maintenance[.]e2e|maintenance|disposable catalog",
-        ...["agent-maintenance", "layout", "ellen-integration", "jane-modeling", "fioni-modeling",
-            "nangongyu-release", "severian", "seed-zhu-yuan", "vivian-phase2"].map(name => `e2e/${name}.e2e.ts`),
+        "--grep", "agent-maintenance[.]e2e|@maintenance",
     ], {
         ZZZ_MAINTENANCE_BROWSER: "1", HOST: "127.0.0.1", PLAYWRIGHT_PORT: String(port),
         MAINTENANCE_ENABLED: "true", ZZZ_CALCULATOR_DATA_DIR: data,

@@ -815,3 +815,8 @@ declare module "@core/ownerSelection.js" {
     byOwner: Record<string, OwnerSelection>
   }
 }
+
+declare module "@core/optimizer-ranking.js" {
+  export const RESULT_LIMIT: number
+  export function compareTopResult(left: object, right: object): number
+}

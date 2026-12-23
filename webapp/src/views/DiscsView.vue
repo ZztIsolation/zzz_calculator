@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
 import { routeLocationKey, routerKey } from "vue-router"
-import { NButton, NDrawer, NDrawerContent, useMessage } from "naive-ui"
+import { NAlert, NButton, NDrawer, NDrawerContent, useMessage } from "naive-ui"
 import { Download, Plus, Radar, Upload } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import DriveDiscImportUndo from "@/components/DriveDiscImportUndo.vue"
@@ -196,6 +196,17 @@ onBeforeUnmount(() => {
   unbindVisibilityListener()
 })
 
+
+
+async function retryDiscsImportRefresh() {
+  const result = await inventoryStore.retryCommittedImportRefresh()
+  if (result === "loaded") {
+    message.success("页面已重新加载。")
+  } else if (result === "failed") {
+    message.warning("驱动盘已导入，但页面刷新仍失败，请稍后重试。")
+  }
+}
+
 watch(showScan, visible => {
   if (visible) {
     inventoryStore.openScannerPanel()
@@ -211,10 +222,20 @@ watch(showScan, visible => {
 
 <template>
   <section class="section-band ui-layout-scope" data-layout-surface="drive-discs-page">
-    <div v-if="inventoryStore.importRefreshOwner && inventoryStore.importRefreshOwner === inventoryStore.store?.currentOwnerId" role="status">
-      导入已提交，但页面刷新失败。
-      <NButton size="small" :loading="inventoryStore.loading" @click="inventoryStore.load()">重新加载</NButton>
-    </div>
+    <NAlert
+      v-if="inventoryStore.hasPendingImportRefresh && !showScan && !packetCaptureStore.modalOpen"
+      type="warning"
+      title="驱动盘已导入，页面刷新失败。"
+      data-testid="discs-import-refresh-alert"
+    >
+      <NButton
+        size="small"
+        secondary
+        data-testid="discs-retry-import-refresh"
+        :loading="inventoryStore.importRefreshBusy || inventoryStore.loading"
+        @click="retryDiscsImportRefresh"
+      >重新加载</NButton>
+    </NAlert>
     <div class="panel">
       <div class="panel-header inventory-toolbar-header">
         <div class="discs-header-left">

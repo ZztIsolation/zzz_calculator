@@ -31,6 +31,7 @@ import {
     assertAccountSelectionReady,
     synchronizeAccountSelection,
     accountSelectionNeedsRepair,
+    clearAccountSelectionRepair,
     CURRENT_ACCOUNT_STORAGE_KEY,
     clearAccountSwitchInFlight,
     isAccountSwitchInFlight,
@@ -508,10 +509,12 @@ async function readAndMigratePersistedStore(options = {}) {
 }
 
 export function loadUserDriveDiscStore(options = {}) {
-    pendingStoreLoad ??= readAndMigratePersistedStore(options).finally(() => {
-        pendingStoreLoad = null
+    if (pendingStoreLoad) return pendingStoreLoad
+    const pending = readAndMigratePersistedStore(options).finally(() => {
+        if (pendingStoreLoad === pending) pendingStoreLoad = null
     })
-    return pendingStoreLoad
+    pendingStoreLoad = pending
+    return pending
 }
 
 export function loadUserDriveDiscStoreFresh(options = {}) {
@@ -620,6 +623,7 @@ export async function clearAllBrowserData() {
         } catch {
         }
         notifyCustomPanelBrowserDataCleared()
+        clearAccountSelectionRepair()
         inventoryWriteRevision += 1
     }, { purpose: "清除网页数据" })
 }
@@ -660,10 +664,12 @@ export async function saveUserDriveDiscStoreUnlocked(store, options = {}) {
     }
     let savedStore = nextStore
     inventoryWriteRevision += 1
+    pendingStoreLoad = null
     try {
         savedStore = await writePersistedStore(nextStore, options)
     } finally {
         // Invalidate reads overlapping a write, including failed transactions.
+        pendingStoreLoad = null
         inventoryWriteRevision += 1
     }
     return savedStore

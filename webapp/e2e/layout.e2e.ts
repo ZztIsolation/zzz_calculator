@@ -637,13 +637,13 @@ test("drive-disc editor and analysis stay inside their modal surfaces", async ({
   await expect(page).toHaveURL(/\/discs$/)
 })
 
-test("maintenance forms reflow within the editor container", async ({ page }) => {
+test("maintenance forms reflow within the editor container", { tag: "@maintenance" }, async ({ page }) => {
   await openApp(page, "/maintenance")
   await expect(page.locator(".maintenance-field").first()).toBeVisible()
   await expectStableLayout(page, "maintenance-editor")
 })
 
-test("administrator default-loop events remain reachable inside the modal", async ({ page }) => {
+test("administrator default-loop events remain reachable inside the modal", { tag: "@maintenance" }, async ({ page }) => {
   const browserErrors: string[] = []
   page.on("console", message => {
     if (message.type() === "error") browserErrors.push(message.text())

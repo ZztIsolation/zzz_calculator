@@ -28,7 +28,7 @@
 | Enka 映射 | `data/enka_zzz_mapping.json` | 由脚本生成，规则见第八节 | `test:enka-import`、`test:enka-server` |
 | 头像和缩略图 | `webapp/public/assets/agents/`、`thumbs/` | `images.portrait` 指向本地文件，缩略图随之生成 | `test:repository-integrity`、`build:webapp` |
 | 来源快照与 fixture | `docs/sources/`、`tests/fixtures/` | 官方结构化数据的原始快照，第九节；快照必须登记到[来源快照索引](sources/README.md) | 无 |
-| 专属测试 | `tests/<角色>-damage.test.js`、`package.json` | 独立算例；脚本必须加入 `npm test` 链 | `npm test` |
+| 专属测试 | `tests/<角色>-damage.test.js`、`package.json`、`scripts/ci-test-manifest.js` | 独立算例；脚本须登记到 `scripts/ci-test-manifest.js` 并通过 `node scripts/ci-test-groups.js --check` 校验（`npm test` 统一按该清单执行） | `node scripts/ci-test-groups.js --check`、`npm test` |
 | 目录基线 | `tests/skill-targets.test.js` | 按角色核对招式、倍率行和标签，只更新 `tests/fixtures/skill-target-baseline.json` 中变更的记录。目标按目录与来源 ID 分组，音擎和套装另列 | `test:skill-targets` |
 | 角色文件 | `docs/characters/<角色ID>.md`、角色索引表 | 按[模板](characters/_template.md) | 无 |
 | 变更日志 | `docs/changelog.md` | 问题 / 变化 / 边界 / 验证 | 无 |

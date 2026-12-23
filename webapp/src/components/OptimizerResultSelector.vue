@@ -3,6 +3,7 @@ import { computed, watch } from "vue"
 import { NInputNumber, NSlider } from "naive-ui"
 import { formatNumber } from "@/utils/format"
 import type { EffectiveDriveDiscSubstatCounts } from "@/utils/driveDiscSubstats"
+import { evaluateScoreComparison } from "@/utils/optimalComparison"
 
 interface OptimizerResultOption {
   rank: number
@@ -14,6 +15,7 @@ const props = withDefaults(defineProps<{
   results: OptimizerResultOption[]
   currentScore?: number | null
   referenceScore?: number | null
+  sameAsReference?: boolean
   effectiveSubstatCounts?: EffectiveDriveDiscSubstatCounts | null
   stale?: boolean
   showRank?: boolean
@@ -76,32 +78,21 @@ const hasValidResults = computed(() => {
   }
   return normalizedResults.value.length > 0 && Number.isFinite(referenceScore.value) && referenceScore.value > 0
 })
-const scorePercentage = computed<number | null>(() => {
-  if (!showPercentage.value
-    || !Number.isFinite(referenceScore.value)
-    || referenceScore.value <= 0
-    || !Number.isFinite(selectedScore.value)) {
-    return null
+const scoreComparison = computed(() => {
+  if (!showPercentage.value) {
+    return evaluateScoreComparison(null, null)
   }
-  return Math.max(0, Math.min(100, (selectedScore.value / referenceScore.value) * 100))
+  return evaluateScoreComparison(selectedScore.value, referenceScore.value, {
+    sameLoadout: props.sameAsReference === true,
+  })
 })
-const percentageText = computed(() => {
-  if (scorePercentage.value === null) {
-    return "-"
-  }
-  const rounded = Math.round(scorePercentage.value * 10) / 10
-  return rounded === 100 ? (scorePercentage.value < 100 ? "99.9%" : "100%") : `${rounded.toFixed(1)}%`
-})
-const isOptimalReferenceMatch = computed(() => scorePercentage.value !== null && selectedScore.value >= referenceScore.value)
-const optimalRatioBadgeText = computed(() => {
-  if (scorePercentage.value === null) return ""
-  return isOptimalReferenceMatch.value ? "背包最优 100%" : `达最优 ${percentageText.value}`
-})
-const optimalRatioBadgeTitle = computed(() => {
-  if (scorePercentage.value === null) return ""
-  if (isOptimalReferenceMatch.value) return "当前方案已达到本次优化第 1 套（背包最优）输出"
-  return `当前方案输出达到本次优化第 1 套（背包最优）的 ${percentageText.value}`
-})
+const scorePercentage = computed<number | null>(() => (
+  scoreComparison.value.visible ? scoreComparison.value.percentage : null
+))
+const percentageText = computed(() => scoreComparison.value.percentageText)
+const isOptimalReferenceMatch = computed(() => scoreComparison.value.visible && scoreComparison.value.isOptimal)
+const optimalRatioBadgeText = computed(() => scoreComparison.value.badgeText)
+const optimalRatioBadgeTitle = computed(() => scoreComparison.value.badgeTitle)
 const scoreText = computed(() => {
   const score = selectedScore.value
   if (!Number.isFinite(score)) return "-"

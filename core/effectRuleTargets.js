@@ -67,7 +67,8 @@ export const ELEMENT_DEF_IGNORE_STATS = Object.freeze(Object.values(ELEMENT_DEF_
 export const ELEMENT_SHARP_DMG_STATS = Object.freeze(Object.values(ELEMENT_SHARP_DMG_STAT_BY_ELEMENT))
 export const SHEER_DAMAGE_MODIFIER_KIND_VALUES = Object.freeze(["sheerDmgBonus", ...Object.values(ELEMENT_SHEER_DMG_STAT_BY_ELEMENT)])
 
-export const SKILL_TARGET_STAT_KEYS = Object.freeze([
+// Keep the public maintenance order independent of runtime-only modifiers.
+const sharedSkillTargetPrefix = [
     "imbuementDmgBonus",
     "finalDmgBonus",
     "penRatio",
@@ -79,7 +80,8 @@ export const SKILL_TARGET_STAT_KEYS = Object.freeze([
     "etherResIgnore",
     "windResIgnore",
     "enemyDefReduction",
-    "enemyDefIgnore",
+]
+const sharedSkillTargetSuffix = [
     "enemyResReduction",
     "enemyPhysicalResReduction",
     "enemyFireResReduction",
@@ -108,7 +110,9 @@ export const SKILL_TARGET_STAT_KEYS = Object.freeze([
     ...ELEMENT_DEF_IGNORE_STATS,
     "skillMultiplierBonus",
     "skillMultiplierScaleBonus",
-])
+]
+export const SHARED_SKILL_TARGET_STAT_KEYS = Object.freeze([...sharedSkillTargetPrefix, ...sharedSkillTargetSuffix])
+export const SKILL_TARGET_STAT_KEYS = Object.freeze([...sharedSkillTargetPrefix, "enemyDefIgnore", ...sharedSkillTargetSuffix])
 
 const skillTargetStats = new Set(SKILL_TARGET_STAT_KEYS)
 

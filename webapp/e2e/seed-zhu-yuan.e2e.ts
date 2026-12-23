@@ -178,7 +178,7 @@ test("imports numeric-ID account snapshot for Seed (1461/14146) and Zhu Yuan (12
   })
 })
 
-test("Seed and Zhu Yuan survive maintenance edit, save, and reload in disposable catalog", async ({ page, request }) => {
+test("Seed and Zhu Yuan survive maintenance edit, save, and reload in disposable catalog", { tag: "@maintenance" }, async ({ page, request }) => {
   test.skip(!maintenanceSandbox, "Requires disposable maintenance catalog")
 
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data

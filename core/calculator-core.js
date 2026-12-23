@@ -59,6 +59,7 @@ import {
     ELEMENT_DEF_IGNORE_STATS,
     ELEMENT_SHARP_DMG_STAT_BY_ELEMENT,
     ELEMENT_SHARP_DMG_STATS,
+    SHARED_SKILL_TARGET_STAT_KEYS,
 } from "./effectRuleTargets.js"
 import {
     ARMORER_SHARP_PROFILE,
@@ -409,59 +410,18 @@ const EVENT_MODIFIER_STAT_KEYS = new Set([
     ...ELEMENT_CRIT_DMG_STATS,
     ...ELEMENT_DEF_IGNORE_STATS,
 ])
-const SKILL_TARGET_STAT_KEYS = new Set([
-    "imbuementDmgBonus",
-    "finalDmgBonus",
-    "penRatio",
-    "allResIgnore",
-    "physicalResIgnore",
-    "fireResIgnore",
-    "iceResIgnore",
-    "electricResIgnore",
-    "etherResIgnore",
-    "windResIgnore",
-    "enemyDefReduction",
-    "enemyResReduction",
-    "enemyPhysicalResReduction",
-    "enemyFireResReduction",
-    "enemyIceResReduction",
-    "enemyElectricResReduction",
-    "enemyEtherResReduction",
-    "enemyWindResReduction",
-    "dmgBonus",
-    "physicalDmg",
-    "fireDmg",
-    "iceDmg",
-    "electricDmg",
-    "etherDmg",
-    "windDmg",
-    "sharpDmgBonus",
-    ...ELEMENT_SHARP_DMG_STATS,
-    "lacerationDmg",
-    "critRate",
-    "critDmg",
+// Runtime event-modifier stats extend the shared skill-target baseline with
+// anomaly/turbulence damage bonuses while keeping `enemyDefIgnore` governed
+// separately in COMBAT_BUFF_GOVERNED_STATS below (never union blindly).
+const RUNTIME_EVENT_SKILL_TARGET_STAT_KEYS = new Set([
+    ...SHARED_SKILL_TARGET_STAT_KEYS,
     "anomalyDamageBonus",
     "turbulenceDamageBonus",
-    "disorderDamageBonus",
-    "stunDmgMultiplierBonus",
-    "stunDmgMultiplierBonusAlways",
-    "stunDmgMultiplierBonusCapAlways",
-    "sheerDmgBonus",
-    "physicalSheerDmg",
-    "fireSheerDmg",
-    "iceSheerDmg",
-    "electricSheerDmg",
-    "etherSheerDmg",
-    "windSheerDmg",
-    "skillMultiplierBonus",
-    "skillMultiplierScaleBonus",
-    ...ELEMENT_CRIT_DMG_STATS,
-    ...ELEMENT_DEF_IGNORE_STATS,
 ])
 const EVENT_MODIFIER_KIND_VALUES = new Set([
     ...DAMAGE_MODIFIER_KINDS,
     ...EVENT_MODIFIER_STAT_KEYS,
-    ...SKILL_TARGET_STAT_KEYS,
+    ...RUNTIME_EVENT_SKILL_TARGET_STAT_KEYS,
 ])
 export const COMBAT_BUFF_GOVERNED_STATS = Object.freeze([
     ...new Set([

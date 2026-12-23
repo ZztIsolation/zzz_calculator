@@ -106,16 +106,16 @@ describe("context and persistence safety", () => {
   it("drops another account's in-memory optimization results when returning to workbench on the same character", async () => {
     const store = useOptimizerStore()
     store.setCatalogFingerprint("cat-fp-1")
-    const discA = {
-      id: "disc-owner-a",
+    const discsA = Array.from({ length: 6 }, (_, index) => ({
+      id: `disc-owner-a-${index + 1}`,
       ownerId: "default",
       setId: "woodpecker_electro",
-      partition: 1,
+      partition: index + 1,
       rarity: "S",
       level: 15,
       mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
       subStats: [{ stat: "critRate", mode: "pct", value: 4.8 }],
-    }
+    }))
     const discB = {
       id: "disc-owner-b",
       ownerId: "alt",
@@ -126,7 +126,7 @@ describe("context and persistence safety", () => {
       mainStat: { stat: "hpFlat", mode: "flat", value: 2200 },
       subStats: [{ stat: "critDmg", mode: "pct", value: 9.6 }],
     }
-    const pending = store.run({}, { currentOwnerId: "default", owners: [{ id: "default" }], driveDiscs: [discA] }, {
+    const pending = store.run({}, { currentOwnerId: "default", owners: [{ id: "default" }], driveDiscs: discsA }, {
       ownerId: "default",
       agentId: "ellen_joe",
     })
@@ -136,7 +136,7 @@ describe("context and persistence safety", () => {
       data: {
         type: "complete",
         runId,
-        result: { results: [{ rank: 1, score: 12345, fourPieceSetId: "woodpecker_electro", driveDiscs: [discA] }] },
+        result: { results: [{ rank: 1, score: 12345, fourPieceSetId: "woodpecker_electro", driveDiscs: discsA }] },
       },
     })
     await pending

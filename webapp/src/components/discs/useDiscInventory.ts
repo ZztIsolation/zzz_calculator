@@ -723,6 +723,7 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
       if (request !== inventoryStore.importRequest) return
       // The synchronous input watcher finishes before we start the new preview.
       readingFile.value = false
+      if (redirectOrBlockWrongJsonIfDetected(text)) return
       importText.value = text
       importFileName.value = file.name
       await previewImport()
@@ -749,7 +750,11 @@ export function useDiscInventory(options: UseDiscInventoryOptions) {
     importError.value = ""
     try {
       const summary = await inventoryStore.confirmImportPreview(confirmedPlan)
-      if (!inventoryStore.importRefreshOwner) message.success(`导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，移除 ${summary?.removed ?? 0}`)
+      if (inventoryStore.importRefreshOwner) {
+        message.warning("驱动盘已导入，但页面刷新失败，请点击重新加载。")
+      } else {
+        message.success(`导入完成：新增 ${summary?.added ?? 0}，更新 ${summary?.updated ?? 0}，移除 ${summary?.removed ?? 0}`)
+      }
       showImport.value = false
       importText.value = ""
       removeMissing.value = false

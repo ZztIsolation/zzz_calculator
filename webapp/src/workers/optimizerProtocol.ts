@@ -1,3 +1,5 @@
+import { compareTopResult, RESULT_LIMIT } from "@core/optimizer-ranking.js"
+import { normalizedOptimizerDiscId, sixSlotDiscMap } from "@/utils/optimizerDisc"
 export interface CalculationRequest {
   agentId?: string
   settings?: { algorithm?: string; [key: string]: unknown }
@@ -17,7 +19,7 @@ export interface WorkerJob {
   [key: string]: unknown
 }
 interface WorkerResult {
-  results?: unknown[]
+  results?: Array<{ rank: number; score: number; driveDiscs: Array<{ id: string | number }> }>
   settings?: object
   metrics?: WorkerJob["metrics"]
   [key: string]: unknown
@@ -59,12 +61,12 @@ export function isWorkerRequest(value: unknown): value is WorkerRequest {
     && (value.store === undefined || record(value.store))
 }
 
-function validDisc(disc: unknown) {
+function validProvisionalDisc(disc: unknown) {
   if (!record(disc)) return false
-  return typeof disc.id === "string" ? disc.id.length > 0 : Number.isSafeInteger(disc.id)
+  return Boolean(normalizedOptimizerDiscId(disc.id))
 }
 
-function validRows(rows: unknown) {
+function validProvisionalRows(rows: unknown) {
   if (rows == null) return true
   if (!Array.isArray(rows)) return false
   // for..of sees holes too. Array.every skips them after structured cloning.
@@ -72,25 +74,85 @@ function validRows(rows: unknown) {
     if (!record(row) || !Number.isSafeInteger(row.rank) || Number(row.rank) <= 0
       || typeof row.score !== "number" || !Number.isFinite(row.score)
       || !Array.isArray(row.driveDiscs) || !row.driveDiscs.length) return false
-    for (const disc of row.driveDiscs) if (!validDisc(disc)) return false
+    for (const disc of row.driveDiscs) if (!validProvisionalDisc(disc)) return false
   }
   return true
 }
 
-export function isWorkerReply(value: unknown, runId: string, phase: "preview" | "start" = "start"): value is WorkerReply {
-  if (!record(value) || value.runId !== runId || !runId) return false
-  if (phase === "preview") return value.type === "preview" ? record(value.preview)
-    : value.type === "error" && typeof value.error === "string"
+export function validFinalRows(rows: unknown): boolean {
+  if (!Array.isArray(rows)) return false
+  if (rows.length > RESULT_LIMIT) return false
+  let rank = 0
+  let previous: object | undefined
+  for (const row of rows) {
+    if (!record(row) || row.rank !== ++rank
+      || typeof row.score !== "number" || !Number.isFinite(row.score)
+      || !sixSlotDiscMap(row.driveDiscs, row.driveDiscIdsBySlot)) return false
+    try {
+      if (previous && compareTopResult(previous, row) > 0) return false
+    } catch {
+      return false
+    }
+    previous = row
+  }
+  return true
+}
+
+export type WorkerReplyClassification =
+  | { kind: "ignore" }
+  | { kind: "reply"; message: WorkerReply }
+  | { kind: "invalid-progress" }
+  | { kind: "invalid-terminal"; error: string }
+
+export function classifyWorkerReply(
+  value: unknown,
+  runId: string,
+  phase: "preview" | "start" = "start",
+): WorkerReplyClassification {
+  if (!record(value) || !runId || value.runId !== runId) {
+    return { kind: "ignore" }
+  }
+  if (phase === "preview") {
+    if (value.type === "preview") {
+      return record(value.preview)
+        ? { kind: "reply", message: value as unknown as WorkerReply }
+        : { kind: "invalid-terminal", error: "优化预估返回了异常数据，请重试。" }
+    }
+    if (value.type === "error") {
+      return typeof value.error === "string"
+        ? { kind: "reply", message: value as unknown as WorkerReply }
+        : { kind: "invalid-terminal", error: "优化预估返回了异常错误，请重试。" }
+    }
+    return { kind: "invalid-terminal", error: "优化预估收到无效回复，请重试。" }
+  }
+
   switch (value.type) {
-    case "started": case "progress": return record(value.job)
-      && validRows(value.job.currentResults)
-    case "preview": return record(value.job)
+    case "started":
+    case "progress":
+      return record(value.job) && validProvisionalRows(value.job.currentResults)
+        ? { kind: "reply", message: value as unknown as WorkerReply }
+        : { kind: "invalid-progress" }
+    case "preview":
+      return record(value.job)
+        ? { kind: "reply", message: value as unknown as WorkerReply }
+        : { kind: "invalid-progress" }
     case "complete": {
       const result = value.result ?? (record(value.job) ? value.job.result : null)
-      return record(result) && Array.isArray(result.results) && validRows(result.results)
+      return record(result) && validFinalRows(result.results)
+        ? { kind: "reply", message: value as unknown as WorkerReply }
+        : { kind: "invalid-terminal", error: "优化返回了不完整或异常结果，已停止，请重新优化。" }
     }
-    case "cancelled": return true
-    case "error": return typeof value.error === "string"
-    default: return false
+    case "cancelled":
+      return { kind: "reply", message: value as unknown as WorkerReply }
+    case "error":
+      return typeof value.error === "string"
+        ? { kind: "reply", message: value as unknown as WorkerReply }
+        : { kind: "invalid-terminal", error: "优化返回了异常错误，请重新优化。" }
+    default:
+      return { kind: "invalid-terminal", error: "优化收到无法识别的响应，请重新优化。" }
   }
+}
+
+export function isWorkerReply(value: unknown, runId: string, phase: "preview" | "start" = "start"): value is WorkerReply {
+  return classifyWorkerReply(value, runId, phase).kind === "reply"
 }

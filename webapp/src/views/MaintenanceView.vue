@@ -480,6 +480,7 @@ function rebaseAgent(latest: any, revision: string | null) {
 }
 
 function chooseAgentConflict(conflict: AgentDraftConflict, choice: "local" | "remote") {
+  if (editorLocked.value) return
   draft.value = applyDraftValue(draft.value, conflict.path, conflict[choice])
   conflict.choice = choice
   saveState.value = agentConflicts.value.some(item => !item.choice) ? "资料存在冲突" : "冲突已处理"
@@ -508,15 +509,22 @@ function exportAgentDraft() {
 }
 
 async function loadLatestAgent() {
-  if (busy.value) return
+  if (busy.value || loading.value || unconfirmedWrite.value || Boolean(pendingCatalogRefresh.value)) return
   busy.value = true
   try {
-    await fetchCatalog()
-    const latest = catalog.value?.agents?.agents?.find((item: any) => item.id === draft.value.id)
+    if (needsRebuild.value) await rebuildCatalog()
+    try {
+      await fetchCatalog()
+    } catch (firstErr) {
+      if (!needsRebuild.value) throw firstErr
+      await rebuildCatalog()
+      await fetchCatalog()
+    }
+    const latest = catalog.value?.agents?.agents?.find((item: any) => item.id === draft.value?.id)
     if (!latest) rebaseAgent(null, null)
     else requestDiscard(() => setEditor(latest))
   } catch (err) {
-    saveState.value = "加载失败"
+    saveState.value = needsRebuild.value ? "目录刷新失败" : "加载失败"
     saveHint.value = err instanceof Error ? err.message : String(err)
   } finally { busy.value = false }
 }
@@ -651,6 +659,7 @@ function selectBuff(buff: any) {
 }
 
 function openCreate() {
+  if (editorLocked.value) return
   createName.value = ""
   createAgentId.value = catalog.value?.agents?.agents?.[0]?.id ?? ""
   createAnomalyType.value = "anomaly"
@@ -693,7 +702,7 @@ function confirmCreate() {
 }
 
 function cloneRecord() {
-  if (!draft.value) return
+  if (editorLocked.value || !draft.value) return
   if (resource.value === "teammate-buffs") {
     const copy = cloneForCreate(resource.value, currentBuff.value)
     draft.value.buffs.push(copy)
@@ -722,7 +731,7 @@ function cloneRecord() {
 }
 
 function addTeammateBuff() {
-  if (!draft.value) return
+  if (editorLocked.value || !draft.value) return
   if (resource.value === "boss-buffs") {
     requestDiscard(() => {
       const group = blankRecord("boss-buffs", catalog.value, { bossMode: "existing", bossId: draft.value.id })
@@ -1234,8 +1243,8 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
           <p v-if="agentBlock">{{ saveHint }}</p>
           <div class="toolbar">
             <NButton :disabled="busy" @click="exportAgentDraft">导出草稿</NButton>
-            <NButton :disabled="busy" @click="loadLatestAgent">加载最新资料</NButton>
-            <NButton v-if="agentBlock === 'deleted'" :disabled="busy" @click="cloneRecord">复制为新角色</NButton>
+            <NButton :disabled="editorLocked" @click="loadLatestAgent">加载最新资料</NButton>
+            <NButton v-if="agentBlock === 'deleted'" :disabled="editorLocked" @click="cloneRecord">复制为新角色</NButton>
           </div>
           <article v-for="conflict in agentConflicts" :key="JSON.stringify(conflict.path)" class="agent-conflict-item">
             <h3>{{ agentConflictLabel(conflict.path) }}</h3>
@@ -1245,8 +1254,8 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnBeforeUnloa
               <div><strong>最新资料</strong><pre>{{ agentConflictText(conflict.remote) }}</pre></div>
             </div>
             <div class="toolbar">
-              <NButton :disabled="busy" :type="conflict.choice === 'local' ? 'primary' : 'default'" :aria-pressed="conflict.choice === 'local'" @click="chooseAgentConflict(conflict, 'local')">保留我的修改</NButton>
-              <NButton :disabled="busy" :type="conflict.choice === 'remote' ? 'primary' : 'default'" :aria-pressed="conflict.choice === 'remote'" @click="chooseAgentConflict(conflict, 'remote')">采用最新资料</NButton>
+              <NButton :disabled="editorLocked" :type="conflict.choice === 'local' ? 'primary' : 'default'" :aria-pressed="conflict.choice === 'local'" @click="chooseAgentConflict(conflict, 'local')">保留我的修改</NButton>
+              <NButton :disabled="editorLocked" :type="conflict.choice === 'remote' ? 'primary' : 'default'" :aria-pressed="conflict.choice === 'remote'" @click="chooseAgentConflict(conflict, 'remote')">采用最新资料</NButton>
             </div>
           </article>
         </section>

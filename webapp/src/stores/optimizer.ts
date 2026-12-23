@@ -1,6 +1,11 @@
+import { normalizedOptimizerDiscId, sixSlotDiscMap } from "@/utils/optimizerDisc"
 import { cloneWorkerPayload } from "@/utils/optimizerPayload"
 import { optimizerSession } from "@/workers/optimizerSession"
-import { isWorkerReply, type CalculationRequest, type WorkerRequest } from "@/workers/optimizerProtocol"
+import {
+  classifyWorkerReply,
+  type CalculationRequest,
+  type WorkerRequest,
+} from "@/workers/optimizerProtocol"
 import { defineStore } from "pinia"
 import { cleanMinimumExtras, minimumStats } from "@/utils/optimizerMinimums"
 import { toRaw } from "vue"
@@ -92,43 +97,46 @@ function writeSavedResults(entries: Record<string, any>) {
   }
 }
 
-function normalizedDiscId(id: unknown): string {
-  if (typeof id === "string") return id.trim() ? id : ""
-  return Number.isSafeInteger(id) ? String(id) : ""
+function buildLiveDiscContentMap(discs: any[] = [], needed?: ReadonlySet<string>): Map<string, string> {
+  const liveContent = new Map<string, string>()
+  for (const disc of discs) {
+    const id = normalizedOptimizerDiscId(disc?.id)
+    if (!id || (needed && !needed.has(id))) continue
+    try {
+      liveContent.set(id, discContent(disc))
+    } catch {
+      // Ignore only the unusable disc, like a missing inventory entry.
+      liveContent.delete(id)
+    }
+  }
+  return liveContent
 }
 
-function filterValidSchemes(schemes: any[], liveContent: ReadonlyMap<string, string>) {
+function filterValidSchemes(schemes: any[], liveContent: ReadonlyMap<string, string>, ownerId?: string) {
   // A repeated rank has no unique selection target. Discard both occurrences,
   // keeping original ranks for all unrelated rows.
   const ranks = new Map<number, number>()
   for (const row of schemes) {
     if (Number.isSafeInteger(row?.rank)) ranks.set(row.rank, (ranks.get(row.rank) ?? 0) + 1)
   }
-  return schemes.filter(scheme => {
+  const normalizedSchemes: any[] = []
+  for (const scheme of schemes) {
     if (!scheme || !Number.isSafeInteger(scheme.rank) || scheme.rank <= 0 || ranks.get(scheme.rank) !== 1
       || !Number.isFinite(scheme.score)
-      || !Array.isArray(scheme.driveDiscs) || scheme.driveDiscs.length !== 6) return false
-    const mapping = scheme.driveDiscIdsBySlot
-    if (mapping !== undefined && (!mapping || typeof mapping !== "object"
-      || Array.isArray(mapping) || Object.keys(mapping).length !== 6)) return false
-    const slots = new Set<number>()
-    const ids = new Set<string>()
+      || !sixSlotDiscMap(scheme.driveDiscs, scheme.driveDiscIdsBySlot)) continue
     try {
-      for (const disc of scheme.driveDiscs) {
-        if (!disc || !Number.isInteger(disc.partition) || disc.partition < 1 || disc.partition > 6
-          || slots.has(disc.partition)) return false
-        const id = normalizedDiscId(disc.id)
-        if (!id || ids.has(id) || (mapping && normalizedDiscId(mapping[disc.partition]) !== id)
-          || liveContent.get(id) !== discContent(disc)) return false
-        slots.add(disc.partition)
-        ids.add(id)
-      }
-      return true
+      const discs = scheme.driveDiscs.map((disc: any) =>
+        typeof disc.partition === "number" ? disc : { ...disc, partition: Number(disc.partition) })
+      if (discs.some((disc: any) =>
+        (ownerId && disc.ownerId != null && disc.ownerId !== ownerId)
+        || liveContent.get(normalizedOptimizerDiscId(disc.id)) !== discContent(disc))) continue
+      normalizedSchemes.push({ ...scheme, driveDiscs: discs })
     } catch {
       // Malformed stored stats must not invalidate other completed schemes.
-      return false
+      continue
     }
-  })
+  }
+  return normalizedSchemes
 }
 
 function discContent(disc: any) {
@@ -714,17 +722,20 @@ export const useOptimizerStore = defineStore("optimizer", {
     setFourPieceSet(id: string) {
       this.setFourPieceSets(id ? [id] : [])
     },
-    setFourPieceSets(ids: string[]) {
+    setFourPieceSets(ids: string[], expectedAgent?: string) {
+      if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       this.fourPieceSetIds = [...new Set(normalizeArray(ids))]
       this.fourPieceSetSource = "manual"
       this.persistSettings()
     },
-    setTwoPieceSetIds(ids: string[]) {
+    setTwoPieceSetIds(ids: string[], expectedAgent?: string) {
+      if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       this.twoPieceSetIds = [...new Set(normalizeArray(ids))]
       this.twoPieceSetSource = "manual"
       this.persistSettings()
     },
-    applyAdvancedSettings(settings: any = {}) {
+    applyAdvancedSettings(settings: any = {}, expectedAgent?: string) {
+      if (expectedAgent !== undefined && expectedAgent !== this.activeAgentId) return
       const next = {
         algorithm: BROWSER_ALGORITHM,
         fourPieceBuffMode: normalizeFourPieceBuffMode(settings.fourPieceBuffMode),
@@ -849,19 +860,7 @@ export const useOptimizerStore = defineStore("optimizer", {
       if (this.isBusy || !ownerId || !agentId) return false
       let liveContent: Map<string, string> | undefined
       const validSchemes = (schemes: any[]) => {
-        if (!liveContent) {
-          liveContent = new Map()
-          for (const disc of inventoryDiscs) {
-            const id = normalizedDiscId(disc?.id)
-            if (!id) continue
-            try {
-              liveContent.set(id, discContent(disc))
-            } catch {
-              // Ignore only the unusable disc, like a missing inventory entry.
-              liveContent.delete(id)
-            }
-          }
-        }
+        liveContent ??= buildLiveDiscContentMap(inventoryDiscs)
         return filterValidSchemes(schemes, liveContent)
       }
       if (this.resultSchemes.length) {
@@ -870,6 +869,10 @@ export const useOptimizerStore = defineStore("optimizer", {
         if (validInMemory.length === this.resultSchemes.length) return false
         if (validInMemory.length > 0) {
           this.resultSchemes = validInMemory
+          if (this.results.length) {
+            const survivingRanks = new Set(validInMemory.map((item: any) => Number(item.rank)))
+            this.results = this.results.filter((item: any) => survivingRanks.has(Number(item?.rank)))
+          }
           return true
         }
         this.reset()
@@ -981,10 +984,18 @@ export const useOptimizerStore = defineStore("optimizer", {
           session.finish(true)
         })
         worker.onmessage = event => {
-          const message: unknown = event.data
-          if (!isWorkerReply(message, id, "preview") || !session.currentTask()) {
+          if (!session.currentTask()) return
+          const classified = classifyWorkerReply(event.data, id, "preview")
+          if (classified.kind === "ignore" || classified.kind === "invalid-progress") {
             return
           }
+          if (classified.kind === "invalid-terminal") {
+            this.error = classified.error
+            this.status = "error"
+            session.finish(true)
+            return
+          }
+          const message = classified.message
           if (message.type === "preview") {
             this.applyProgress({
               status: "preview",
@@ -1074,8 +1085,8 @@ export const useOptimizerStore = defineStore("optimizer", {
       const { session, worker, id, workerInput, workerStore, workerCatalog, submittedSettingsFingerprint, submittedCalculationInputFingerprint, inventoryFingerprint, workerRequestInput } = prepared
       await new Promise<void>(resolve => {
         const finishRun = (terminate = false) => session.finish(terminate)
-        const failStalledRun = () => {
-          this.error = "优化 Worker 长时间没有返回进度，已自动停止。通常是候选数据准备或剪枝计划构建过重，请先限定 2 件套或 4/5/6 号位主词条后重试。"
+        const failRunWithError = (errorText: string) => {
+          this.error = errorText
           this.status = "error"
           clearPartialResultState(this)
           this.applyProgress({
@@ -1085,13 +1096,22 @@ export const useOptimizerStore = defineStore("optimizer", {
           })
           finishRun(true)
         }
+        const failStalledRun = () => {
+          failRunWithError("优化 Worker 长时间没有返回进度，已自动停止。通常是候选数据准备或剪枝计划构建过重，请先限定 2 件套或 4/5/6 号位主词条后重试。")
+        }
         session.begin(() => resolve(), failStalledRun)
 
         worker.onmessage = event => {
-          const message: unknown = event.data
-          if (!isWorkerReply(message, id) || !session.currentTask()) {
+          if (!session.currentTask()) return
+          const classified = classifyWorkerReply(event.data, id)
+          if (classified.kind === "ignore" || classified.kind === "invalid-progress") {
             return
           }
+          if (classified.kind === "invalid-terminal") {
+            failRunWithError(classified.error)
+            return
+          }
+          const message = classified.message
           session.touch()
           if (message.type === "started") {
             if (this.status !== "cancelling" && this.status !== "cancelled") {
@@ -1135,7 +1155,21 @@ export const useOptimizerStore = defineStore("optimizer", {
             this.resultsAreProvisional = false
             const result = message.result ?? message.job?.result ?? {}
             const metrics = result.metrics ?? {}
-            const results = result.results ?? []
+            const rawResults = result.results ?? []
+            // Final rows refer to at most 60 discs. Fingerprint only those IDs
+            // from the submitted snapshot, never the mutable current inventory.
+            const needed = new Set<string>()
+            for (const row of rawResults) {
+              for (const disc of row.driveDiscs) needed.add(normalizedOptimizerDiscId(disc.id))
+            }
+            const validatedResults = rawResults.length
+              ? filterValidSchemes(rawResults, buildLiveDiscContentMap(workerStore.driveDiscs, needed), workerInput.ownerId)
+              : []
+            if (rawResults.length > 0 && validatedResults.length !== rawResults.length) {
+              failRunWithError("优化返回了不完整或与当前库存不一致的结果，已停止，请重新优化。")
+              return
+            }
+            const results = validatedResults
             const hasResults = results.length > 0
             const completedSettings = result.settings ?? workerInput.settings
             this.applyProgress({
@@ -1233,6 +1267,11 @@ export const useOptimizerStore = defineStore("optimizer", {
     },
     cancel() {
       if (!["estimating", "preparing", "running", "cancelling"].includes(this.status)) {
+        return
+      }
+      if (this.status === "estimating") {
+        this.status = "idle"
+        optimizerSession(this).finish()
         return
       }
       this.cancelRequested = true

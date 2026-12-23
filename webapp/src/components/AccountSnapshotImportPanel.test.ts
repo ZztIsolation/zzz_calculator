@@ -151,6 +151,41 @@ describe("AccountSnapshotImportPanel", () => {
     wrapper.unmount()
   })
 
+  it.each(["write failure", "switch", "unmount"])("ignores stale snapshot work on %s", async scenario => {
+    transactionMock.planAccountSnapshotImport.mockResolvedValueOnce({
+      ownerId: "default", hasChanges: true,
+      preview: { includeDriveDiscs: true, driveDiscs: { summary: { added: 1 } }, agents: [], hasChanges: true },
+    })
+    if (scenario === "write failure") transactionMock.applyAccountSnapshotImportPlan.mockRejectedValueOnce(new Error("写入中断"))
+    else transactionMock.applyAccountSnapshotImportPlan.mockResolvedValueOnce({ isNoop: false })
+    const { wrapper, accountStore } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [{ id: "d1" }], agents: [] }),
+    })
+    await flushPromises()
+    const { useBuildStore } = await import("@/stores/build")
+    const init = vi.spyOn(useBuildStore(), "initialize")
+    vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary)
+    let finish!: (value: "loaded") => void
+    const read = vi.spyOn(useInventoryStore(), "load").mockImplementationOnce(() => new Promise(done => { finish = done }))
+    await wrapper.get('[data-testid="snapshot-confirm-import-btn"]').trigger("click")
+    await flushPromises()
+    if (scenario === "write failure") {
+      expect(read).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain("写入中断")
+    } else {
+      if (scenario === "switch") {
+        accountStore.summary = { currentOwnerId: "alt" }
+        accountStore.summary = { currentOwnerId: "default" }
+      } else wrapper.unmount()
+      finish("loaded")
+      await flushPromises()
+    }
+    expect(init).not.toHaveBeenCalled()
+    expect(wrapper.emitted("imported")).toBeUndefined()
+    expect(transactionMock.applyAccountSnapshotImportPlan).toHaveBeenCalledOnce()
+    if (scenario !== "unmount") wrapper.unmount()
+  })
+
   it("warns after a committed snapshot if the fresh inventory read failed", async () => {
     transactionMock.planAccountSnapshotImport.mockResolvedValueOnce({
       ownerId: "default", hasChanges: true,
@@ -459,6 +494,62 @@ describe("AccountSnapshotImportPanel", () => {
 
     await wrapper.get('[data-testid="snapshot-wrong-entry-action"]').trigger("click")
     expect(onNavigateGuidance).toHaveBeenCalledWith("/discs")
+    wrapper.unmount()
+  })
+
+  it("guards snapshot readback retry against reentry and reports repeated refresh failures", async () => {
+    transactionMock.planAccountSnapshotImport.mockResolvedValue({
+      ownerId: "default",
+      hasChanges: true,
+      preview: {
+        includeDriveDiscs: true,
+        driveDiscs: { currentCount: 0, nextCount: 1, summary: { added: 1, updated: 0, skipped: 0, removed: 0 } },
+        allMappedAgents: [],
+        agents: [],
+        skippedAgents: [],
+        warnings: [],
+        hasChanges: true,
+      },
+    })
+    transactionMock.applyAccountSnapshotImportPlan.mockResolvedValue({ ownerId: "default" })
+    const { wrapper, accountStore } = mountPanel({
+      initialText: JSON.stringify({ format: "zzz-calculator-account-snapshot", version: 1, driveDiscs: [{ id: "d1" }], agents: [] }),
+    })
+    await flushPromises()
+    const inventoryStore = useInventoryStore()
+    const catalogStore = useCatalogStore()
+    catalogStore.$patch({ loaded: true, catalog: {}, meta: {}, error: "" })
+    vi.spyOn(catalogStore, "load").mockResolvedValue(undefined as any)
+    vi.spyOn(accountStore, "load").mockResolvedValue(accountStore.summary as any)
+    let resolvePendingLoad!: (value: "failed") => void
+    const loadSpy = vi.spyOn(inventoryStore, "load")
+      .mockResolvedValueOnce("failed")
+      .mockImplementationOnce(() => new Promise(resolve => { resolvePendingLoad = resolve }))
+      .mockImplementationOnce(async () => {
+        inventoryStore.error = ""
+        inventoryStore.store = { currentOwnerId: "default", owners: [{ id: "default", label: "主账号" }], driveDiscs: [], driveDiscLoadouts: [] } as any
+        return "loaded"
+      })
+
+    await wrapper.get('[data-testid="snapshot-confirm-import-btn"]').trigger("click")
+    await flushPromises()
+    expect(transactionMock.applyAccountSnapshotImportPlan).toHaveBeenCalledTimes(1)
+    const retryBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "重新加载")!
+    expect(retryBtn).toBeTruthy()
+
+    // Triggering twice concurrently only issues one readback load
+    await retryBtn.trigger("click")
+    await retryBtn.trigger("click")
+    expect(loadSpy).toHaveBeenCalledTimes(2)
+    resolvePendingLoad("failed")
+    await flushPromises()
+    expect(messageMock.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+
+    // Final retry succeeds read-only without replaying applyAccountSnapshotImportPlan
+    await retryBtn.trigger("click")
+    await flushPromises()
+    expect(transactionMock.applyAccountSnapshotImportPlan).toHaveBeenCalledTimes(1)
+    expect(messageMock.success).toHaveBeenCalledWith("页面已重新加载。")
     wrapper.unmount()
   })
 })

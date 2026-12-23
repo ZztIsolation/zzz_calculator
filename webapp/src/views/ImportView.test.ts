@@ -405,6 +405,11 @@ describe("ImportView", () => {
     expect(operation).toHaveBeenCalledOnce()
     expect(wrapper.text()).toContain("页面刷新失败")
     expect(mocks.buildInitialize).not.toHaveBeenCalled()
+    mocks.inventoryLoad.mockRejectedValueOnce(new Error("再次读取失败"))
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.buildInitialize).not.toHaveBeenCalled()
+    expect(operation).toHaveBeenCalledOnce()
     mocks.inventoryError = ""
     await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
     await flushPromises()
@@ -1469,5 +1474,68 @@ describe("ImportView", () => {
     expect(listText).toContain("展柜")
     expect(listText).toContain("耀嘉音")
     expect(listText).toContain("账号文件")
+  })
+
+  it("reports repeated Enka import readback failures and clears rebind state once retry succeeds", async () => {
+    mocks.binding = { uid: "1302309616", region: "cn", importedAt: "2026-12-01T00:00:00.000Z" }
+    mocks.currentEnkaBinding.mockImplementation(async () => ({
+      ownerId: "default",
+      binding: mocks.binding,
+      rebindEligibility: { allowed: true },
+      history: mocks.history,
+    }))
+    mocks.planEnkaRebind.mockResolvedValue({
+      kind: "enka-rebind",
+      ownerId: "default",
+      uid: "1302309999",
+      previousUid: "1302309616",
+      agents: [{ agentId: "hoshimi_miyabi", agentName: "星见雅", changes: [{ field: "agentLevel", label: "角色等级", before: "40", after: "60" }] }],
+      rebind: { removedDriveDiscIds: [], cleanedReferenceAgentIds: [] },
+      blockingErrors: [],
+      warnings: [],
+      hasChanges: true,
+    })
+    mocks.applyPlannedEnkaRebind.mockResolvedValue({ ownerId: "default", isNoop: false })
+    mocks.importEnkaShowcase.mockResolvedValue({
+      uid: "1302309999",
+      mappedAgents: [agents[0]],
+      skippedAgents: [],
+      warnings: [],
+      ttlSeconds: 45,
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await button(wrapper, "更换 UID").trigger("click")
+    await flushPromises()
+    await wrapper.get('input[aria-label="游戏 UID"]').setValue("1302309999")
+    await button(wrapper, "读取新展柜").trigger("click")
+    await flushPromises()
+    await button(wrapper, "预览并更换 UID").trigger("click")
+    await flushPromises()
+
+    mocks.inventoryLoad
+      .mockResolvedValueOnce("failed" as any)
+      .mockResolvedValueOnce("failed" as any)
+      .mockResolvedValueOnce("loaded" as any)
+    mocks.binding = { uid: "1302309999", region: "cn", importedAt: "2026-12-22T00:00:00.000Z" }
+
+    await buttonWithin(wrapper.get("[data-modal]"), "确认更换 UID").trigger("click")
+    await flushPromises()
+    expect(mocks.applyPlannedEnkaRebind).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="retry-import-refresh"]').exists()).toBe(true)
+
+    // Second readback failure reports warning and never replays write
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.applyPlannedEnkaRebind).toHaveBeenCalledTimes(1)
+    expect(mocks.message.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+
+    // Third attempt succeeds read-only and clears pending alert
+    await wrapper.get('[data-testid="retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(mocks.applyPlannedEnkaRebind).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="retry-import-refresh"]').exists()).toBe(false)
+    expect(mocks.message.success).toHaveBeenCalledWith("页面已重新加载。")
   })
 })

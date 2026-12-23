@@ -2101,4 +2101,27 @@ describe("DiscsView", () => {
       ;(catalogFixture.meta as any).displayTeammateCombatBuffGroups = prevDisplayTeammates
     }
   })
+
+  it("shows discs refresh alert even when inventoryStore.store is null and uses read-only retry", async () => {
+    seedInventory([driveDisc(1)])
+    const wrapper = await mountView(false, false)
+    const inventoryStore = useInventoryStore()
+    inventoryStore.$patch({
+      importRefreshOwner: "default",
+      store: null,
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="discs-import-refresh-alert"]').exists()).toBe(true)
+    const retrySpy = vi.spyOn(inventoryStore, "retryCommittedImportRefresh")
+      .mockResolvedValueOnce("failed")
+      .mockResolvedValueOnce("loaded")
+    await wrapper.get('[data-testid="discs-retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(messageFixture.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+    await wrapper.get('[data-testid="discs-retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(retrySpy).toHaveBeenCalledTimes(2)
+    expect(messageFixture.success).toHaveBeenCalledWith("页面已重新加载。")
+    wrapper.unmount()
+  })
 })

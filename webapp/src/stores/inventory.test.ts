@@ -2051,6 +2051,152 @@ describe("inventory store", () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it.each(["manual", "auto", "conflict", "retry_import", "import_partial"])(
+    "commits %s once and survives repeated refresh failure and switching", async path => {
+      const store = useInventoryStore()
+      const { useAccountStore } = await import("./account")
+      const accounts = useAccountStore()
+      await store.load()
+      const payload = [scannerDisc(1)]
+      const raw = { items: payload, itemCount: 1, completed: 1, queued: 1 }
+      const draft = store.createImportDraft(payload, false, "webapp-scan")
+      const plan = await store.createFrozenImportPlan(draft)
+      store.scanSession = {
+        ownerId: "default", request: { ownerId: "default", removeMissing: false }, raw, payload,
+        partial: path === "import_partial", imported: false, plan: path === "conflict" ? plan : null,
+      }
+      const commit = vi.spyOn(store, "commitFrozenImport")
+      const load = vi.spyOn(store, "load").mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce("failed")
+      if (path === "manual") {
+        await store.previewImportPayload(payload, false, "webapp-paste")
+        await store.confirmImportPreview()
+      } else if (path === "auto") {
+        store.scanActiveRequest = { ownerId: "default", removeMissing: false } as any
+        await store.completeScanTerminal(raw)
+      } else if (path === "conflict") {
+        await store.confirmScanImport()
+      } else {
+        await store.handleScannerFailureAction(path)
+      }
+      expect(store.importRefreshOwner).toBe("default")
+      expect(await store.retryCommittedImportRefresh()).toBe("failed")
+      accounts.summary = { currentOwnerId: "other" }
+      expect(await store.retryCommittedImportRefresh()).toBe("switched")
+      expect(load).toHaveBeenCalledTimes(2)
+      accounts.summary = null
+      expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+      expect(store.driveDiscs).toHaveLength(1)
+      expect(commit).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it("preserves partial scan diagnostics when reading the committed import fails", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    await store.openScannerPanel()
+    await store.startScan()
+    vi.spyOn(store, "load").mockResolvedValueOnce("failed")
+    await scannerMockState.instances[0].onComplete?.({
+      items: [scannerDisc(1)], itemCount: 2, completed: 1, queued: 2, failed: 1,
+    })
+    expect(store.scanFailure?.code).toBe("scan_partial_failure")
+    expect(store.scanSession.refreshFailed).toBe(true)
+    const retry = vi.spyOn(store, "commitFrozenImport")
+    await store.handleScannerFailureAction("import_partial")
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(retry).not.toHaveBeenCalled()
+    expect(store.scanFailure?.code).toBe("scan_partial_failure")
+    expect(store.scanMessage).toContain("未删除")
+  })
+
+  it("handles readback failure and read-only retry across OCR auto-import, conflict confirm, and retained-session retry", async () => {
+    const store = useInventoryStore()
+    await store.load()
+    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    await store.openScannerPanel()
+
+    // 1) Auto-import after scan completion fails readback -> no misleading success message, read-only retry recovers
+    await store.startScan()
+    const helper = scannerMockState.instances[0]
+    const loadSpy = vi.spyOn(store, "load").mockImplementationOnce(async () => {
+      store.error = "读取库存超时"
+      return "failed"
+    })
+    await helper.onComplete?.({ items: [scannerDisc(1)], itemCount: 1, completed: 1, queued: 1 })
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.imported).toBe(true)
+    expect(store.scanSession.refreshFailed).toBe(true)
+    expect(store.scanMessage).toContain("页面刷新失败")
+    expect(store.scanMessage).not.toContain("扫描导入完成")
+
+    // Retry fails once, keeps refreshOwner, then succeeds read-only without re-importing
+    loadSpy.mockImplementationOnce(async () => {
+      store.error = "仍然超时"
+      return "failed"
+    })
+    expect(await store.retryCommittedImportRefresh()).toBe("failed")
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.refreshFailed).toBe(true)
+
+    loadSpy.mockRestore()
+    await store.load()
+    expect(store.importRefreshOwner).toBe("default")
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(store.importRefreshOwner).toBe("")
+    expect(store.scanSession.refreshFailed).toBe(false)
+    expect(store.scanMessage).toBe("页面已重新加载。")
+    expect(store.driveDiscs).toHaveLength(1)
+
+    // 2) Conflict review confirmScanImport fails readback
+    const existing = store.driveDiscs[0]
+    const conflictDraft = store.createImportDraft([scannerDisc(2)], false, "webapp-scan")
+    const conflictPlan = await store.createFrozenImportPlan(conflictDraft)
+    store.scanSession = {
+      ...store.scanSession,
+      plan: conflictPlan,
+      importDraft: conflictDraft,
+      imported: false,
+      refreshFailed: false,
+      preview: conflictPlan.preview,
+    }
+    store.scanStatus = "review"
+    const confirmLoadSpy = vi.spyOn(store, "load").mockImplementationOnce(async () => {
+      store.error = "冲突确认后刷新失败"
+      return "failed"
+    })
+    await store.confirmScanImport()
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.refreshFailed).toBe(true)
+    expect(store.scanMessage).toContain("页面刷新失败")
+    confirmLoadSpy.mockRestore()
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(store.driveDiscs.some((d: any) => d.id === existing.id)).toBe(true)
+
+    // 3) Invoke the action used by the recovery button.
+    store.scanSession = {
+      payload: [scannerDisc(3)],
+      raw: { itemCount: 1, completed: 1, queued: 1 },
+      ownerId: "default",
+      request: { ownerId: "default", removeMissing: false, maxItems: 0, stopAtNonLevel15: false, client: "local", runAsAdmin: false },
+      partial: false,
+      requestedRemoveMissing: false,
+      imported: false,
+      plan: null,
+    }
+    const retrySessionLoadSpy = vi.spyOn(store, "load").mockImplementationOnce(async () => {
+      store.error = "重试导入后刷新失败"
+      return "failed"
+    })
+    await store.handleScannerFailureAction("retry_import")
+    expect(store.importRefreshOwner).toBe("default")
+    expect(store.scanSession.refreshFailed).toBe(true)
+    expect(store.scanMessage).toContain("页面刷新失败")
+    retrySessionLoadSpy.mockRestore()
+    expect(await store.retryCommittedImportRefresh()).toBe("loaded")
+    expect(store.importRefreshOwner).toBe("")
+  })
 })
 
 describe("scan completion and retry deletion policy", () => {

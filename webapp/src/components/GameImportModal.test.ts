@@ -852,4 +852,60 @@ describe("GameImportModal", () => {
     expect(wrapper.find('[data-testid="capture-disconnected-card"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it("shows live refresh warning and live write error simultaneously without masking, and shows OCR refresh recovery inside the modal", async () => {
+    const { wrapper, captureStore, inventoryStore } = mountModal()
+    captureStore.$patch({
+      isWindowsPlatform: true,
+      status: "live",
+      connected: true,
+      helperVersion: "1.4.0",
+      protocolVersion: 5,
+      capabilities: ["packet-capture", "ocr-scan"],
+      targetOwnerId: "default",
+      refreshOwner: "default",
+      liveSyncCount: 1,
+      liveLastError: "第二次同步未写入",
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="capture-live-refresh-alert"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="capture-live-error-alert"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="capture-live-error-alert"]').text()).toContain("第二次同步未写入")
+
+    const retrySpy = vi.spyOn(captureStore, "retryImportRefresh")
+      .mockResolvedValueOnce("failed")
+      .mockResolvedValueOnce("loaded")
+    await wrapper.get('[data-testid="capture-retry-refresh-btn"]').trigger("click")
+    await flushPromises()
+    expect(messageMock.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+
+    await wrapper.get('[data-testid="capture-retry-refresh-btn"]').trigger("click")
+    await flushPromises()
+    expect(retrySpy).toHaveBeenCalledTimes(2)
+    expect(messageMock.success).toHaveBeenCalledWith("页面已重新加载。")
+
+    // Switch to OCR tab and verify OCR refresh-failed alert and hidden green imported tag
+    await wrapper.get('[data-testid="tab-ocr-scan"]').trigger("click")
+    await flushPromises()
+    inventoryStore.$patch({
+      importRefreshOwner: "default",
+      scanStatus: "complete",
+      scanSession: {
+        imported: true,
+        refreshFailed: true,
+        preview: { summary: { added: 1, updated: 0, skipped: 0, removed: 0, conflicts: 0 }, added: [], updated: [], removed: [] },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ocr-import-refresh-alert"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("已导入仓库")
+    const ocrRetry = vi.spyOn(inventoryStore, "retryCommittedImportRefresh").mockResolvedValueOnce("failed").mockResolvedValueOnce("loaded")
+    await wrapper.get('[data-testid="ocr-retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(messageMock.warning).toHaveBeenCalledWith(expect.stringContaining("页面刷新仍失败"))
+    await wrapper.get('[data-testid="ocr-retry-import-refresh"]').trigger("click")
+    await flushPromises()
+    expect(ocrRetry).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
 })

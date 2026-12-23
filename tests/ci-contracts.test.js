@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -47,6 +47,31 @@ try {
     pkg.scripts["test:webapp"] = pkg.scripts["test:formula"]
     await savePackage()
     check(1, /frontend suite/)
+
+    // Maintenance browser runner must register every E2E spec referencing maintenanceSandbox
+    const e2eDir = path.join(root, "webapp", "e2e")
+    const e2eFiles = (await readdir(e2eDir)).filter(file => file.endsWith(".e2e.ts")).sort()
+    const runnerSource = await readFile(path.join(root, "tests", "maintenance-browser.js"), "utf8")
+    assert.ok(runnerSource.includes('"--grep", "agent-maintenance[.]e2e|@maintenance"'))
+    function checkMaintenanceTags(file, source) {
+        if (file === "agent-maintenance.e2e.ts") return
+        let declaration = ""
+        for (const line of source.split("\n")) {
+            if (/^\s*test\(/.test(line)) declaration = line
+            if (/test\.skip\(\s*!maintenanceSandbox|openApp\(page, "\/maintenance"/.test(line)) {
+                assert.ok(declaration.includes('tag: "@maintenance"'), file + " missing @maintenance on " + declaration)
+            }
+        }
+    }
+    for (const file of e2eFiles) {
+        checkMaintenanceTags(file, await readFile(path.join(e2eDir, file), "utf8"))
+    }
+    assert.throws(() => checkMaintenanceTags("new.e2e.ts", 'test("new", async () => {\n test.skip(!maintenanceSandbox)'), /missing @maintenance/)
+
+    // maintenance-sandbox.ts must normalize symlinks / realpath equivalents while rejecting non-isolated paths
+    const sandboxSource = await readFile(path.join(e2eDir, "maintenance-sandbox.ts"), "utf8")
+    assert.match(sandboxSource, /realpathSync/)
+    assert.match(sandboxSource, /canonicalSandboxPath/)
 } finally {
     if (linked) await unlink(link)
     await rm(temp, { recursive: true, force: true })

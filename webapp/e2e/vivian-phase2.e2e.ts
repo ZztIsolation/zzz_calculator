@@ -305,7 +305,7 @@ test("built Browser Worker matches strict Top 10 for Vivian C2 P6 and C6 P6 5-fe
   expect(results[1].results[0].score).toBeGreaterThan(results[0].results[0].score * 5)
 })
 
-test("Vivian survives maintenance save and reload in disposable catalog", async ({ page, request }) => {
+test("Vivian survives maintenance save and reload in disposable catalog", { tag: "@maintenance" }, async ({ page, request }) => {
   test.skip(!maintenanceSandbox, "Requires disposable maintenance catalog")
 
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data

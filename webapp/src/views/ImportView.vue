@@ -390,6 +390,7 @@ function handleGenericUndone() {
 async function initializeAccountContext(options: { preserveNotice?: boolean } = {}) {
   const generation = ++accountContextGeneration
   refreshPending.value = false
+  resetBindingAfterRefresh.value = false
   retryingRefresh.value = false
   showcaseRequestGeneration += 1
   accountInitializing.value = true
@@ -774,7 +775,7 @@ async function refreshAfterImport(expectedOwner: string, generation: number) {
   const active = () => generation === accountContextGeneration && expectedOwner === accountStore.currentOwnerId
   if (!active()) return false
   const [inventory, , bindingReady] = await Promise.all([
-    inventoryStore.load(), catalogStore.load(), refreshBindingAndUndo(expectedOwner),
+    inventoryStore.load(active), catalogStore.load(), refreshBindingAndUndo(expectedOwner),
   ])
   if (!active()) return false
   requireImportReadback(expectedOwner, inventoryStore, inventory, catalogStore)
@@ -799,12 +800,19 @@ async function retryImportRefresh() {
         loadedIsRebind.value = false
         loadedPreviousUid.value = ""
       }
+      resetBindingAfterRefresh.value = false
       refreshPending.value = false
       error.value = ""
       statusNotice.value = "页面已重新加载。"
+      message.success(statusNotice.value)
     }
-  } catch {
+  } catch (caught) {
     // Keep the committed notice and allow another read, never replay the write.
+    if (generation === accountContextGeneration) {
+      const reason = caught instanceof Error ? caught.message : String(caught)
+      error.value = `页面刷新仍失败：${reason}`
+      message.warning(error.value)
+    }
   } finally {
     if (generation === accountContextGeneration) retryingRefresh.value = false
   }
@@ -1051,7 +1059,7 @@ watch(() => accountStore.currentOwnerId, (nextOwnerId, previousOwnerId) => {
   if (!nextOwnerId || nextOwnerId === previousOwnerId || accountInitializing.value && !ownerId.value) return
   invalidateLoadedResult("当前账号已切换，请重新读取展柜。")
   void initializeAccountContext({ preserveNotice: true })
-})
+}, { flush: "sync" })
 
 watch(() => packetCaptureStore.lastImportCompletedSeq, (nextSeq, prevSeq) => {
   if (nextSeq && nextSeq !== prevSeq) {
@@ -1325,7 +1333,7 @@ onBeforeUnmount(() => {
       <div v-if="hasGenericUndo" class="undo-slot-row" data-testid="generic-undo-slot">
         <span class="undo-slot-copy">
           <RotateCcw :size="15" aria-hidden="true" />
-          <span>{{ genericUndoSourceText }}</span>
+          <span>{{ undoRefreshPending ? "上次导入已撤销" : genericUndoSourceText }}</span>
         </span>
         <DriveDiscImportUndo describe-source @refresh-pending="value => undoRefreshPending = value" @undone="handleGenericUndone" />
       </div>

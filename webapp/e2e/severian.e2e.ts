@@ -19,7 +19,7 @@ test("released Severian and its weapon appear in player selectors", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
 })
 
-test("Severian formula survives maintenance edit, save and reload", async ({ page, request }, testInfo) => {
+test("Severian formula survives maintenance edit, save and reload", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
   test.skip(!maintenanceSandbox, "Requires disposable maintenance catalog")
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await read()).agents.agents.find((a: any) => a.id === "severian_lowell")

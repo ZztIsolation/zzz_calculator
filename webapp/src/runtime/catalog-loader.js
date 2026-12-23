@@ -2,10 +2,12 @@ import { buildMeta, normalizeCatalog } from "../../../core/calculator-core.js"
 
 let catalogPromise = null
 let metaPromise = null
+let metaSourcePromise = null
 
 export function invalidateCatalogCache() {
     catalogPromise = null
     metaPromise = null
+    metaSourcePromise = null
 }
 
 function cloneJson(value) {
@@ -37,27 +39,32 @@ async function requestFirstJson(paths) {
     throw errors.at(-1) ?? new Error("Request failed")
 }
 
-export async function loadCatalog() {
+export function loadCatalog() {
     if (!catalogPromise) {
         const pending = requestFirstJson(["/api/catalog", "/static/catalog.json"]).then(normalizeCatalog)
         catalogPromise = pending
         pending.catch(() => {
             if (catalogPromise === pending) catalogPromise = null
+            if (metaSourcePromise === pending) {
+                metaPromise = null
+                metaSourcePromise = null
+            }
         })
     }
     return catalogPromise
 }
 
-export async function loadMeta() {
+export function loadMeta() {
     if (!metaPromise) {
         const source = loadCatalog()
-        const sourcePromise = catalogPromise
         const pending = source.then(catalog => buildMeta(catalog))
         metaPromise = pending
+        metaSourcePromise = source
         pending.catch(() => {
             if (metaPromise !== pending) return
             metaPromise = null
-            if (catalogPromise === sourcePromise) catalogPromise = null
+            metaSourcePromise = null
+            if (catalogPromise === source) catalogPromise = null
         })
     }
     return metaPromise

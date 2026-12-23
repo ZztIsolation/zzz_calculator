@@ -62,6 +62,19 @@ function optimizerInput(overrides: any = {}) {
   }
 }
 
+function sampleWorkerDiscs(prefix = "worker-disc") {
+  return Array.from({ length: 6 }, (_, index) => ({
+    id: `${prefix}-${index + 1}`,
+    ownerId: "default",
+    partition: index + 1,
+    setId: "woodpecker_electro",
+    rarity: "S",
+    level: 15,
+    mainStat: { stat: "hpFlat", value: 2200 },
+    subStats: [{ stat: "critRate", value: 2.4 }],
+  }))
+}
+
 function inventoryStore(overrides: any = {}) {
   return {
     version: 1,
@@ -69,7 +82,7 @@ function inventoryStore(overrides: any = {}) {
     owners: [{ id: "default", label: "默认用户" }],
     imports: [{ id: "import-a", ownerId: "default" }],
     driveDiscLoadouts: [{ id: "loadout-a", ownerId: "default" }],
-    driveDiscs: [],
+    driveDiscs: sampleWorkerDiscs(),
     ...overrides,
   }
 }
@@ -99,22 +112,58 @@ describe("optimizer store", () => {
     }
   })
 
-  it("rejects invalid results without overwriting cached ranks and accepts the next valid reply", async () => {
+  it("ignores pending settings for another agent without changing memory or storage", () => {
+    const store = useOptimizerStore()
+    store.loadAgentSettings(preferredAgentB, catalog)
+    const before = JSON.stringify(store.settings)
+    const key = "zzz-calculator.webapp.optimizer.v1"
+    const saved = localStorage.getItem(key)
+    store.setFourPieceSets(["woodpecker_electro"], "agent_a")
+    store.setTwoPieceSetIds(["swing_jazz"], "agent_a")
+    store.applyAdvancedSettings({ minimums: { atk: 9999 } }, "agent_a")
+    expect(JSON.stringify(store.settings)).toBe(before)
+    expect(localStorage.getItem(key)).toBe(saved)
+  })
+
+  it("fails fast on malformed terminal replies without overwriting cached ranks, ignores malformed progress, and accepts valid 6-slot replies", async () => {
     const store = useOptimizerStore()
     const key = "zzz-calculator.webapp.optimizer-results.v1"
     const cached = JSON.stringify({ version: 2, entries: {} })
     localStorage.setItem(key, cached)
-    const run = store.run(catalog, inventoryStore(), optimizerInput())
-    const worker = MockWorker.instances.at(-1)!
-    const { runId } = worker.messages[0]
-    for (const row of [{}, { rank: 1, score: 9 }, { rank: 1, score: 9, driveDiscs: [] }, { rank: 0, score: 5 }, { rank: 1, score: NaN }, { rank: 1, score: 8, driveDiscs: [null] }]) {
+
+    // 1. Malformed complete replies fail immediately (never hang 45s) and never overwrite cache
+    for (const row of [
+      {},
+      { rank: 1, score: 9 },
+      { rank: 1, score: 9, driveDiscs: [] },
+      { rank: 2, score: 5, driveDiscs: sampleWorkerDiscs() },
+      { rank: 0, score: 5, driveDiscs: sampleWorkerDiscs() },
+      { rank: 1, score: NaN, driveDiscs: sampleWorkerDiscs() },
+      { rank: 1, score: 8, driveDiscs: [null] },
+      { rank: 1, score: 8, driveDiscs: [sampleWorkerDiscs()[0]] },
+      { rank: 1, score: 8, driveDiscs: sampleWorkerDiscs("foreign-disc") },
+    ]) {
+      const run = store.run(catalog, inventoryStore(), optimizerInput())
+      const worker = MockWorker.instances.at(-1)!
+      const { runId } = worker.messages.at(-1)
       worker.emit({ type: "complete", runId, result: { results: [row] } })
-      expect(store.isBusy).toBe(true)
+      await run
+      expect(store.isBusy).toBe(false)
+      expect(store.status).toBe("error")
+      expect(worker.terminated).toBe(true)
       expect(localStorage.getItem(key)).toEqual(cached)
     }
-    worker.emit({ type: "complete", runId, result: { results: [{ rank: 1, score: 8, driveDiscs: [{ id: "worker-disc" }] }] } })
+
+    // 2. Malformed progress is ignored while the run stays alive and completes on a valid 6-slot reply
+    const run = store.run(catalog, inventoryStore(), optimizerInput())
+    const worker = MockWorker.instances.at(-1)!
+    const { runId } = worker.messages.at(-1)
+    worker.emit({ type: "progress", runId, job: { currentResults: [null] } })
+    expect(store.isBusy).toBe(true)
+    worker.emit({ type: "complete", runId, result: { results: [{ rank: 1, score: 8, driveDiscs: sampleWorkerDiscs() }] } })
     await run
     expect(store.status).toBe("done")
+    expect(store.resultSchemes).toHaveLength(1)
   })
 
   it("isolates sessions across stores and releases runtime timers and provisional ranks", async () => {
@@ -809,7 +858,7 @@ describe("optimizer store", () => {
         results: [{
           rank: 1,
           score: 12345,
-          driveDiscs: [{ id: "disc-a", partition: 1, setId: "woodpecker_electro" }],
+          driveDiscs: sampleWorkerDiscs(),
         }],
       },
     })
@@ -879,7 +928,7 @@ describe("optimizer store", () => {
       result: {
         settings: store.settings,
         metrics: {},
-        results: [{ rank: 1, score: 200, driveDiscs: [{ id: "worker-disc" }] }],
+        results: [{ rank: 1, score: 200, driveDiscs: sampleWorkerDiscs() }],
       },
     })
     await runPromise
@@ -933,7 +982,7 @@ describe("optimizer store", () => {
       result: {
         settings: startMessage.input.settings,
         metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
-        results: [{ rank: 1, score: 12345, driveDiscs: [{ id: "worker-disc" }] }],
+        results: [{ rank: 1, score: 12345, driveDiscs: sampleWorkerDiscs() }],
       },
     })
     await runPromise
@@ -992,7 +1041,7 @@ describe("optimizer store", () => {
       result: {
         settings: { ownerId: "default" },
         metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
-        results: [{ rank: 1, score: 1, driveDiscs: [{ id: "worker-disc" }] }],
+        results: [{ rank: 1, score: 1, driveDiscs: sampleWorkerDiscs() }],
       },
     })
     await firstRun
@@ -1007,7 +1056,7 @@ describe("optimizer store", () => {
       result: {
         settings: { ownerId: "default" },
         metrics: { estimatedCombinationCount: 1, processedCombinationCount: 1 },
-        results: [{ rank: 1, score: 1, driveDiscs: [{ id: "worker-disc" }] }],
+        results: [{ rank: 1, score: 1, driveDiscs: sampleWorkerDiscs() }],
       },
     })
     await secondRun
@@ -1281,7 +1330,13 @@ describe("optimizer store", () => {
     }
 
     async function completeRun(store: ReturnType<typeof useOptimizerStore>, input: any, results: any[]) {
-      const runPromise = store.run(catalog, inventoryStore(), input)
+      const discsById = new Map<string, any>()
+      for (const row of results) {
+        for (const item of row?.driveDiscs ?? []) {
+          if (item?.id) discsById.set(String(item.id), { ownerId: input?.ownerId ?? "default", ...item })
+        }
+      }
+      const runPromise = store.run(catalog, inventoryStore({ driveDiscs: [...discsById.values()] }), input)
       const worker = MockWorker.instances.at(-1)!
       const startMessage = worker.messages.at(-1)
       worker.emit({
@@ -1559,6 +1614,33 @@ describe("optimizer store", () => {
       delete parsedInputFp.calculationSemanticsVersion
       fresh.completedCalculationInputFingerprint = JSON.stringify(parsedInputFp)
       expect(fresh.calculationInputChanged(optimizerInput())).toBe(true)
+    })
+
+    it("normalizes legacy string slots 1..6 during cache restoration while rejecting invalid string slots", () => {
+      const liveDiscs = sixSlots(disc("s1", 1))
+      const stringSlotDiscs = liveDiscs.map(item => ({ ...item, partition: String(item.partition) }))
+      const badSlotDiscs = liveDiscs.map((item, idx) => (idx === 0 ? { ...item, partition: "1.5" } : item))
+      const key = "zzz-calculator.webapp.optimizer-results.v1"
+      localStorage.setItem(key, JSON.stringify({
+        version: 2,
+        entries: {
+          "default::agent_a": {
+            savedAt: "2026-12-22T00:00:00.000Z",
+            calculationSemanticsVersion: 4,
+            catalogFingerprint: "",
+            completedSettings: { algorithm: "exact-super-bound" },
+            resultSchemes: [
+              { rank: 1, score: 300, driveDiscs: stringSlotDiscs },
+              { rank: 2, score: 250, driveDiscs: badSlotDiscs },
+            ],
+          },
+        },
+      }))
+      setActivePinia(createPinia())
+      const store = useOptimizerStore()
+      expect(store.restoreSavedResults("default", "agent_a", liveDiscs)).toBe(true)
+      expect(store.resultSchemes.map(r => r.rank)).toEqual([1])
+      expect(store.resultSchemes[0].driveDiscs.every((d: any) => typeof d.partition === "number")).toBe(true)
     })
   })
 })

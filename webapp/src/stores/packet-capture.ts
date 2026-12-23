@@ -1,5 +1,5 @@
 import { defineStore, getActivePinia } from "pinia"
-import { refreshCommittedImport } from "@/utils/importRefresh"
+import { refreshCommittedImport, trackOwner } from "@/utils/importRefresh"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
 import { useInventoryStore } from "@/stores/inventory"
@@ -595,6 +595,9 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
     modalInitialScope: undefined as PacketCaptureScope | undefined,
     lastImportCompletedSeq: 0,
     refreshOwner: "",
+    refreshTaskId: "",
+    refreshRequestSeq: 0,
+    refreshCommitSeq: 0,
     refreshingImport: false,
 
     liveSyncCount: 0,
@@ -1402,6 +1405,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
 
       // Lock active capture state immediately before async storage reads / account switches
       // so concurrent clicks or OCR scan starts cannot interleave.
+      this.clearImportRefreshState()
       this.failure = null
       this.previewError = null
       this.pendingSnapshot = null
@@ -1558,6 +1562,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.listeningStartedAt = 0
       this.lastPhase = ""
       this.liveLastError = ""
+      this.clearImportRefreshState()
       this.statusMessage = bridge.connected ? "已停止抓包，可随时重新开始。" : "已停止抓包。"
       this.setStatus(bridge.connected && this.supportsPacketCapture ? "ready" : "idle")
     },
@@ -1794,6 +1799,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.targetOwnerManuallySelected = false
         this.failure = null
         this.statusMessage = ""
+        this.clearImportRefreshState()
         this.detectedRegion = ""
         this.lastCounts = null
         this.initialEngineDetail = ""
@@ -1822,6 +1828,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.lastImportSummary = null
       this.failure = null
       this.statusMessage = ""
+      this.clearImportRefreshState()
       this.detectedRegion = ""
       this.lastCounts = null
       this.initialEngineDetail = ""
@@ -2252,7 +2259,8 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         if (!isNoopOrIdempotent) {
           broadcastAppDataSync("import-committed", { ownerId: committedOwnerId || undefined })
         }
-        const refreshed = await this.refreshStoresAfterCommit(committedOwnerId)
+        const committedTaskId = String(receipt?.captureTaskId ?? this.taskId ?? this.lastTaskId ?? "").trim()
+        const refreshed = await this.refreshStoresAfterCommit(committedOwnerId, committedTaskId)
         this.statusMessage = refreshed === "failed" ? "抓包已导入，但页面刷新失败。"
           : refreshed === "switched" ? "账号已切换。"
           : committed?.idempotent
@@ -2296,6 +2304,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       this.targetOwnerLabel = ""
       this.targetOwnerManuallySelected = false
       this.failure = null
+      this.clearImportRefreshState()
       this.statusMessage = "已取消本次导入。"
       this.setStatus(this.connected && this.supportsPacketCapture ? "ready" : "idle")
     },
@@ -2322,11 +2331,14 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
         this.liveLastError = `当前账号已切换，实时同步已暂停写入目标账号「${this.targetOwnerLabel || this.targetOwnerId}」。请切回原账号或停止实时同步。`
         return
       }
+      const owner = this.targetOwnerId
+      const task = this.taskId
+      const { unchanged, stop } = trackOwner(useAccountStore())
+      const current = () => unchanged() && this.taskId === task && this.targetOwnerId === owner && !this.accountSwitchedAway
       const catalogStore = useCatalogStore()
-      if (!catalogStore.catalog) {
-        await catalogStore.load()
-      }
       try {
+        if (!catalogStore.catalog) await catalogStore.load()
+        if (!current()) return
         const allowLiveRemoveMissing = !isIntegrityIncomplete(entry.integrity) && this.overwriteMode === "overwrite"
         const plan = await planAccountSnapshotImport({
           input: entry.payload,
@@ -2338,10 +2350,15 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           requireCurrentOwner: true,
           captureReceipt: entry.receipt,
         })
+        if (!current()) return
         const committed = await applyAccountSnapshotImportPlan(plan, {
           requireCurrentOwner: true,
           captureReceipt: entry.receipt,
         })
+        if (!committed?.isNoop && !committed?.idempotent) {
+          broadcastAppDataSync("import-committed", { ownerId: owner || undefined })
+        }
+        if (!current()) return
         const discSummary = plan.preview?.driveDiscs?.summary ?? { added: 0, updated: 0, skipped: 0, removed: 0 }
         const agentPreviews = Array.isArray(plan.preview?.agents) ? plan.preview.agents : []
         this.liveLastError = ""
@@ -2360,45 +2377,81 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
           importedAt: entry.receivedAt,
         }
         if (!committed?.isNoop) {
-          if (!committed?.idempotent) {
-            broadcastAppDataSync("import-committed", { ownerId: this.targetOwnerId || undefined })
-          }
-          await this.refreshStoresAfterCommit(this.targetOwnerId)
+          await this.refreshStoresAfterCommit(this.targetOwnerId, String(entry.receipt?.captureTaskId ?? this.taskId ?? "").trim())
         }
       } catch (error) {
-        this.liveLastError = error instanceof Error ? error.message : String(error)
+        if (current()) this.liveLastError = error instanceof Error ? error.message : String(error)
+      } finally {
+        stop()
       }
     },
-    async refreshStoresAfterCommit(owner: string): Promise<"loaded" | "switched" | "failed"> {
-      this.refreshingImport = true
+    clearImportRefreshState() {
+      this.refreshRequestSeq += 1
+      this.refreshOwner = ""
+      this.refreshTaskId = ""
+      this.refreshCommitSeq = 0
+      this.refreshingImport = false
+    },
+    async refreshStoresAfterCommit(
+      owner: string,
+      taskId?: string,
+      commitSeq?: number,
+    ): Promise<"loaded" | "switched" | "failed"> {
+      const resolvedTaskId = String(taskId ?? (this.refreshTaskId || this.taskId || this.lastTaskId || "")).trim()
+      const expectedCommitSeq = commitSeq ?? (this.refreshCommitSeq + 1)
+      if (commitSeq === undefined) {
+        this.refreshCommitSeq = expectedCommitSeq
+      }
+      const request = ++this.refreshRequestSeq
       const accounts = useAccountStore()
+      const { unchanged, stop } = trackOwner(accounts)
+      const latest = () => request === this.refreshRequestSeq && expectedCommitSeq === this.refreshCommitSeq
+      const current = () => latest() && unchanged()
+      this.refreshingImport = true
       const catalog = useCatalogStore()
+      const inventory = useInventoryStore()
       try {
         const { useBuildStore } = await import("@/stores/build")
+        if (!current()) return "switched"
         const build = useBuildStore()
-        const result = await refreshCommittedImport(owner, useInventoryStore(), accounts, catalog, () => {
+        const result = await refreshCommittedImport(owner, inventory, accounts, catalog, () => {
           build.initialize(catalog.catalog, catalog.meta, { preserveSavedSelection: true, ownerId: owner })
-          accounts.notifyExternalReload?.()
-        })
+          if (current()) accounts.notifyExternalReload?.()
+        }, current)
+        if (!current()) return "switched"
         this.refreshOwner = result === "failed" ? owner : ""
+        this.refreshTaskId = result === "failed" ? resolvedTaskId : ""
         return result
       } catch {
-        this.refreshOwner = owner === accounts.currentOwnerId ? owner : ""
-        return this.refreshOwner ? "failed" : "switched"
+        if (!current() || owner !== accounts.currentOwnerId) return "switched"
+        this.refreshOwner = owner
+        this.refreshTaskId = resolvedTaskId
+        return "failed"
       } finally {
-        this.refreshingImport = false
+        stop()
+        if (latest()) this.refreshingImport = false
       }
     },
-    async retryImportRefresh() {
-      if (this.refreshingImport || !this.refreshOwner) return
-      const result = await this.refreshStoresAfterCommit(this.refreshOwner)
+    async retryImportRefresh(): Promise<"loaded" | "switched" | "failed"> {
+      if (this.refreshingImport || !this.refreshOwner) return "switched"
+      const owner = this.refreshOwner
+      const taskId = this.refreshTaskId
+      const commitSeq = this.refreshCommitSeq
+      const expectedRequest = this.refreshRequestSeq + 1
+      const result = await this.refreshStoresAfterCommit(owner, taskId, commitSeq)
+      if (expectedRequest !== this.refreshRequestSeq || commitSeq !== this.refreshCommitSeq) return "switched"
       if (result === "loaded") {
-        this.statusMessage = "页面已重新加载。"
-        this.liveLastError = ""
+        // Never wipe `liveLastError` here: a later live snapshot may have failed to write
+        // while the user is retrying readback for an earlier committed snapshot.
+        if (this.status === "done") {
+          this.statusMessage = "页面已重新加载。"
+        }
         this.lastImportCompletedSeq += 1
       }
+      return result
     },
     resetForTest() {
+      this.refreshRequestSeq += 1
       clearGuidanceTimer()
       clearFallbackTimeoutTimer()
       clearHelperUpgradeTimers()

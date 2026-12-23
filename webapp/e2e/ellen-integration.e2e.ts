@@ -102,7 +102,7 @@ test("Ellen defaults, potential changes and cleared team survive refresh", async
   expect(errors).toEqual([])
 })
 
-test("Ellen default teammates can be maintained and read back in a disposable catalog", async ({ page, request }, testInfo) => {
+test("Ellen default teammates can be maintained and read back in a disposable catalog", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
   test.skip(!maintenanceSandbox, "Requires disposable maintenance data")
   const readCatalog = async () => (await (await request.get("/api/maintenance/catalog")).json()).data
   const original = (await readCatalog()).agents.agents.find((agent: any) => agent.id === "ellen_joe")

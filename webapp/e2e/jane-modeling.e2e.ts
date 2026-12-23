@@ -58,7 +58,7 @@ test("Jane P6 default, explicit P0, C6 selection and single Assault survive relo
   expect(catalog.data.combatBuffs.teammates.find((g: any) => g.id === "jane_doe").buffs).toHaveLength(3)
 })
 
-test("Jane maintenance roundtrip preserves dynamic targets and follows edited Core parameters", async ({ page, request }, testInfo) => {
+test("Jane maintenance roundtrip preserves dynamic targets and follows edited Core parameters", { tag: "@maintenance" }, async ({ page, request }, testInfo) => {
   test.skip(!maintenanceSandbox, "Requires a disposable maintenance catalog")
   test.setTimeout(60_000)
   const read = async () => (await (await request.get("/api/maintenance/catalog")).json()).data

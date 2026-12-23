@@ -1,8 +1,26 @@
 # 当前变更日志
 
-状态：当前发布和实现摘要入口。核对日期：2026-12-20；基准提交：`2e9ecd9`。
+状态：当前发布和实现摘要入口。核对日期：2026-12-23；基准提交：`110a659`。
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
+
+## 2026-12-23 — 工作台切号、扫描恢复与优化结果复核（F16–F21）
+
+- 库存读取失败时隐藏旧角色伤害并暂停优化条件编辑。同一角色重试保留输入。
+- 扫描部分失败和提交后刷新失败可以分别恢复。抓包、快照和撤销会忽略已经失效的刷新请求。
+- 最优提示仅对相同六张盘容忍浮点尾差。新结果按原有排名规则校验，回包仅为候选涉及的盘计算指纹。历史方案仍逐套恢复。
+- 保留当前伤害公式、库存与备份格式、扫描删盘保护及扫描器 1.0.53。验证范围见[收尾记录](refactoring-plan.md#task-f21)。
+
+## 2026-12-23 — 六批结构重构与质量收尾（F01–F15）：数据与跨账号安全保护、工作台异常恢复、最优对比识别与工程测试收口
+
+- 问题：① 手动驱动盘导入、OCR 扫描、抓包、展柜、单账号快照与撤销在跨标签页切号、写入后页面回读失败及旧预览失效场景下存在误删、跨账号写入或误报成功隐患；② 工作台初始化将目录/角色与驱动盘库存硬串联，库存读取失败会连带阻断自定义面板且驱动盘区重试无法恢复工作台；③ 优化器快捷路径与工作台完整计算间的极小浮点尾差会导致完全相同的背包第 1 套在保存为套装或自选后误标「达最优 99.9%」；④ 优化器 Worker 异常终态消息曾静默丢弃拖成 45 秒超时，维护页冲突操作在未确认写入锁定态下存在漏锁与目录待刷新重试死循环，目录加载器存在 `Promise.all` 快速失败立即重试竞态，计算核心与规则模块存在职责不同的同名技能属性常量。
+- 变化：
+  - **数据与导入安全收口（[local-store.js](../webapp/src/runtime/local-store.js)、[storage-keys.js](../webapp/src/runtime/storage-keys.js)、[ownerSelection.js](../core/ownerSelection.js)、[buildPersistence.ts](../webapp/src/runtime/buildPersistence.ts)、[inventory.ts](../webapp/src/stores/inventory.ts)、[packet-capture.ts](../webapp/src/stores/packet-capture.ts)、[OcrScannerPanel.vue](../webapp/src/components/OcrScannerPanel.vue)、[GameImportModal.vue](../webapp/src/components/GameImportModal.vue)、[DiscsView.vue](../webapp/src/views/DiscsView.vue)、[ImportView.vue](../webapp/src/views/ImportView.vue)、[AccountSnapshotImportPanel.vue](../webapp/src/components/AccountSnapshotImportPanel.vue)、[DriveDiscImportUndo.vue](../webapp/src/components/DriveDiscImportUndo.vue)）**：统一本地存储键分类与备份清理边界，老版单账号文档按需无损升级且双配置原子回滚；保持严格扫描完整性与跨账号删盘保护（L05/F01）；补齐手动导入、OCR 三条提交路径、抓包单次/实时同步、展柜换绑/撤销、单账号快照与普通撤销的提交后只读恢复与二次失败反馈，抓包旧刷新告警与后续实时写入错误（`liveLastError`）独立隔离互不遮盖；保存落盘后重置并发读合并 Promise 防止写后脏读。
+  - **工作台初始化拆分与方案 C 最优对比（[workbenchLifecycle.ts](../webapp/src/components/workbench/workbenchLifecycle.ts)、[optimalComparison.ts](../webapp/src/utils/optimalComparison.ts)、[WorkbenchView.vue](../webapp/src/views/WorkbenchView.vue)、[OptimizerResultSelector.vue](../webapp/src/components/OptimizerResultSelector.vue)）**：拆分目录/角色与驱动盘库存加载，库存读取失败时允许自定义面板独立运行、严格隔离上一账号库存并禁止未完成配置写回，驱动盘区与队伍区重试统一走完整工作台恢复；最优对比改为“同六盘身份 + 浮点误差窗口”联合判定（消除叶瞬光等同六盘浮点尾差误显 99.9%，保留不同盘 99.95%～99.99% 不冒充 100%，并在同盘显著分差时隐藏判断避免掩盖异常）。
+  - **计算核心、优化器与维护页可靠性（[panelNumbers.js](../core/panelNumbers.js)、[directDamageWhiteBox.js](../core/directDamageWhiteBox.js)、[fixed-score-capabilities.js](../core/fixed-score-capabilities.js)、[calculator-core.js](../core/calculator-core.js)、[driveDiscOptimizer-core.js](../core/driveDiscOptimizer-core.js)、[optimizerProtocol.ts](../webapp/src/workers/optimizerProtocol.ts)、[optimizerSession.ts](../webapp/src/workers/optimizerSession.ts)、[optimizer.ts](../webapp/src/stores/optimizer.ts)、[server.js](../backend/server.js)、[routes.js](../backend/maintenance/routes.js)、[MaintenanceView.vue](../webapp/src/views/MaintenanceView.vue)、[catalog-loader.js](../webapp/src/runtime/catalog-loader.js)）**：等价拆分面板取整/贯穿力、直伤白盒、固定评分能力判定、维护路由与清洗器，理清运行时事件属性与维护页技能目标属性边界；优化器 Worker 按实例隔离并区分旧任务忽略、异常进度忽略与当前任务异常终态快速失败（含非法请求报错、正式六槽及提交库存内容核验），缓存恢复兼容规范化历史合法字符串槽位 `"1"`～`"6"`；维护页冲突面板全操作受 `editorLocked` 约束并保留草稿导出，待刷新目录时「加载最新资料」自动先重建运行目录；修复 `catalog-loader.js` 的 `Promise.all` 快速失败立即重试竞态。
+  - **工程与测试收尾（[ci-test-manifest.js](../scripts/ci-test-manifest.js)、[ci-contracts.test.js](../tests/ci-contracts.test.js)、[maintenance-sandbox.ts](../webapp/e2e/maintenance-sandbox.ts)、[isolated-webapp.js](../tests/isolated-webapp.js)、[import-claret-official-data.mjs](../scripts/import-claret-official-data.mjs)）**：收敛单一测试清单与用例级 Playwright 矩阵校验，隔离生产服务与维护页写入构建副本，使用 `realpathSync` 归一化维护沙箱路径并校验所有 `maintenanceSandbox` 用例登记，停用旧版克拉蕾导入器，清理 19 组无引用工作台旧样式。
+- 关键边界：不调整伤害公式、优化器搜索算法、人工维护目录数据、IndexedDB/备份存储格式、扫描器 1.0.53 清单与生产部署工作流；真实游戏扫描、Windows 系统提权、真实扫描助手和线上部署需另行验证，见 [refactoring-plan.md](refactoring-plan.md)。
+- 验证：详见 `refactor/closeout-20261222-l05` 分支本地全量回归、类型检查、数值性能对照与实际发布包验收记录（[refactoring-plan.md](refactoring-plan.md)）。
 
 ## 2026-12-20 — 第四阶段建模（方案 A）：`agents.json` 紧凑序列化扩容、局内暴伤定向转化与零号·安比 / 格莉丝主控
 
