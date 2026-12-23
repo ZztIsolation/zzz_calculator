@@ -235,7 +235,7 @@ function settlementTypesForRule(rule: any): string[] {
 function settlementOptionsForRule(rule: any) {
   if (rule.stat === "releaseProficiencyYieldBonus" || rule.stat === "releaseMultiplierBonus" || rule.stat === "anomalyCritRatePerInitialMasteryAbove100") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "release")
   if (["turbulenceDamageBonus", "turbulenceBaseMultiplierBonus"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "turbulence")
-  if (["disorderDamageBonus", "disorderBaseMultiplierBonus"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "disorder")
+  if (["disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(rule.stat)) return ANOMALY_SETTLEMENT_OPTIONS.filter(option => option.value === "disorder")
   if (rule.stat === "anomalyDurationBonusSeconds") return ANOMALY_SETTLEMENT_OPTIONS.filter(option => ["attribute", "turbulence", "disorder"].includes(String(option.value)))
   return ANOMALY_SETTLEMENT_OPTIONS
 }
@@ -258,7 +258,7 @@ function statOptionsForRule(rule: any) {
     }, "self"))
   }
   if (rule.target?.kind !== "anomaly" || settlementTypesForRule(rule).length === 1) return options
-  return options.filter(item => !["anomalyCritRatePerInitialMasteryAbove100", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "anomalyDurationBonusSeconds", "turbulenceDamageBonus", "turbulenceBaseMultiplierBonus", "disorderDamageBonus", "disorderBaseMultiplierBonus"].includes(String(item.value)))
+  return options.filter(item => !["anomalyCritRatePerInitialMasteryAbove100", "releaseProficiencyYieldBonus", "releaseMultiplierBonus", "anomalyDurationBonusSeconds", "turbulenceDamageBonus", "turbulenceBaseMultiplierBonus", "disorderDamageBonus", "disorderBaseMultiplierBonus", "stunDmgMultiplierBonusFloorAlways"].includes(String(item.value)))
 }
 
 function changeAnomalySettlements(rule: any, values: unknown) {

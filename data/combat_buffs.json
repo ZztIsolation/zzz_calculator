@@ -253,6 +253,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "qianxia"
+                ]
               }
             }
           ],
@@ -282,6 +287,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "qianxia"
+                ]
               }
             }
           ],
@@ -312,6 +322,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "qianxia"
+                ]
               }
             }
           ],
@@ -343,6 +358,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "qianxia"
+                ]
               }
             }
           ],
@@ -373,6 +393,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "qianxia"
+                ]
               }
             }
           ],
@@ -402,6 +427,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "qianxia"
+                ]
               }
             }
           ],
@@ -409,8 +439,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/qianxia.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/4/46/gidrjjm8ujx5v07rwaofdyjzhwzzfjk.png"
+        "icon": "/assets/agents/qianxia-ee254274.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/02/02/15559334/8fce0ceee85d57e5fda2b2db7d36204e_3586351240444152860.png"
       }
     },
     {
@@ -593,6 +623,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             },
             {
@@ -609,6 +644,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -656,6 +696,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -685,6 +730,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -715,6 +765,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "zhao"
+                ]
               }
             }
           ],
@@ -722,8 +777,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/zhao.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/a/a7/4x6ftmp0p7f3aiy07e2c05ramfc0gr7.png"
+        "icon": "/assets/agents/zhao-0a972729.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/12/25/15559334/5f737d17039cca6100258feb10db508f_5171486392907610568.png"
       }
     },
     {
@@ -922,6 +977,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             },
             {
@@ -938,6 +998,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             }
           ],
@@ -979,6 +1044,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             },
             {
@@ -1007,6 +1077,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             }
           ],
@@ -1036,6 +1111,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             }
           ],
@@ -1094,6 +1174,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             }
           ],
@@ -1125,6 +1210,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "youye"
+                ]
               }
             }
           ],
@@ -1132,8 +1222,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/youye.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/b/be/p6n16r8ky85he83f9dp2yzv0pi51xjv.png"
+        "icon": "/assets/agents/youye-17d6b3fb.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/07/10/76099754/f288f8b22deafa2493c389fc4465d77b_8800233381222281203.png"
       }
     },
     {
@@ -1173,6 +1263,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "yaojiayin"
+                ]
               }
             }
           ],
@@ -1208,6 +1303,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "yaojiayin"
+                ]
               }
             },
             {
@@ -1230,6 +1330,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "yaojiayin"
+                ]
               }
             }
           ]
@@ -1260,6 +1365,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "yaojiayin"
+                ]
               }
             }
           ],
@@ -1301,6 +1411,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "yaojiayin"
+                ]
               }
             }
           ],
@@ -1308,8 +1423,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/yaojiayin.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/d/da/322lo9l3y2krzkkwukc3om19aa76l7s.png"
+        "icon": "/assets/agents/yaojiayin-080b5fac.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/01/21/76099754/d1193bcbdf67de30128e8a1e288816bf_1810427348683629817.png"
       }
     },
     {
@@ -1356,6 +1471,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             }
           ]
@@ -1384,6 +1504,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             },
             {
@@ -1405,6 +1530,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             },
             {
@@ -1426,6 +1556,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             },
             {
@@ -1447,6 +1582,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             }
           ]
@@ -1502,6 +1642,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "rina"
+                ]
               }
             }
           ]
@@ -1553,7 +1698,10 @@
                   "oneOf": [
                     "P2"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1582,7 +1730,10 @@
                   "oneOf": [
                     "P2"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1611,7 +1762,10 @@
                   "oneOf": [
                     "P3"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1640,7 +1794,10 @@
                   "oneOf": [
                     "P3"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1669,7 +1826,10 @@
                   "oneOf": [
                     "P4"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1698,7 +1858,10 @@
                   "oneOf": [
                     "P4"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1727,7 +1890,10 @@
                   "oneOf": [
                     "P5"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1756,7 +1922,10 @@
                   "oneOf": [
                     "P5"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1785,7 +1954,10 @@
                   "oneOf": [
                     "P6"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1814,7 +1986,10 @@
                   "oneOf": [
                     "P6"
                   ]
-                }
+                },
+                "excludedAgentIds": [
+                  "rina"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -1827,8 +2002,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/rina.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/8/8b/9y0kt391kj33gzaifu4uh8v2ljwguhw.png"
+        "icon": "/assets/agents/rina-8810b18a.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/29/141353238/9a978a559ee6822481b7d4143170affe_464856154643405893.png"
       }
     },
     {
@@ -2230,13 +2405,30 @@
           "effects": [
             {
               "id": "lucy_ex_special_cheer_on_atk",
-              "type": "fixed",
+              "type": "formula",
               "target": {
                 "kind": "default"
               },
               "stat": "atkFlat",
               "mode": "flat",
-              "value": 600,
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucy"
+                ]
+              },
+              "source": {
+                "variable": "x",
+                "label": {
+                  "zhCN": "露西初始攻击力"
+                },
+                "defaultValue": 1923,
+                "min": 0,
+                "step": 50
+              },
+              "formula": {
+                "expression": "clamp(x * 0.258 + 104, 0, 600)",
+                "valueUnit": "storedValue"
+              },
               "coverage": {
                 "default": 1,
                 "min": 0,
@@ -2271,14 +2463,19 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucy"
+                ]
               }
             }
           ]
         }
       ],
       "images": {
-        "icon": "/assets/agents/lucy.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/4/4b/nun3urflupvt1lq85o81qxeoie6t9vk.png"
+        "icon": "/assets/agents/lucy-473f19b2.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/07/01/34600917/3fa01447d481351416ef664e21894c29_801262856017991825.png"
       }
     },
     {
@@ -2313,6 +2510,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "nicole"
+                ]
               }
             }
           ],
@@ -2342,6 +2544,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "nicole"
+                ]
               }
             }
           ]
@@ -2372,6 +2579,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "nicole"
+                ]
               }
             }
           ],
@@ -2379,8 +2591,8 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/nicole.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/a/ae/posa7yw93z9vnzep092rtnrqxksdx4k.png"
+        "icon": "/assets/agents/nicole-3c6e547b.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/25/76099754/1cb64706be3eca5400e7cc02b8a82e60_3042993825218318926.png"
       }
     },
     {
@@ -2420,6 +2632,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "soukaku"
+                ]
               }
             }
           ],
@@ -2449,6 +2666,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "soukaku"
+                ]
               }
             }
           ]
@@ -2477,14 +2699,19 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "soukaku"
+                ]
               }
             }
           ]
         }
       ],
       "images": {
-        "icon": "/assets/agents/soukaku.png",
-        "source": "https://patchwiki.biligame.com/images/zzz/1/17/co1tz6xt4fuspz27d1dp4a29mla8i8x.png"
+        "icon": "/assets/agents/soukaku-363517cf.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/05/27/339584194/5dbe373f3e54d4e3033e4dc7567fe9f8_2360629584131406565.png"
       }
     },
     {
@@ -3855,6 +4082,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "caesar_king"
+                ]
               }
             }
           ],
@@ -3884,6 +4116,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "caesar_king"
+                ]
               }
             }
           ],
@@ -3913,6 +4150,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "caesar_king"
+                ]
               }
             }
           ],
@@ -3947,7 +4189,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/caesar_king.png",
+        "icon": "/assets/agents/caesar_king-9f58cc82.webp",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2024/10/08/76099754/45788df6a0a15baf27d33f11a93e8c04_1410824794677572273.png",
         "officialPage": "https://baike.mihoyo.com/zzz/wiki/channel/map/2/43"
       }
@@ -4394,6 +4636,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucia_elowen"
+                ]
               }
             },
             {
@@ -4410,6 +4657,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucia_elowen"
+                ]
               }
             }
           ],
@@ -4467,6 +4719,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucia_elowen"
+                ]
               }
             }
           ],
@@ -4496,6 +4753,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucia_elowen"
+                ]
               }
             }
           ],
@@ -4525,6 +4787,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucia_elowen"
+                ]
               }
             }
           ],
@@ -4554,6 +4821,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "lucia_elowen"
+                ]
               }
             }
           ],
@@ -4561,7 +4833,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/lucia_elowen.png",
+        "icon": "/assets/agents/lucia_elowen-fdcb15bd.webp",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/10/10/76099754/59a4a2aca9680e8ddf9ebf8c2985007e_9204633087739368852.png",
         "officialPage": "https://baike.mihoyo.com/zzz/wiki/content/1533/detail?mhy_presentation_style=fullscreen"
       }
@@ -4603,6 +4875,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "pan_yinhu"
+                ]
               }
             }
           ],
@@ -4632,6 +4909,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "pan_yinhu"
+                ]
               }
             }
           ],
@@ -4661,6 +4943,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "pan_yinhu"
+                ]
               }
             }
           ],
@@ -4695,7 +4982,7 @@
         }
       ],
       "images": {
-        "icon": "/assets/agents/pan_yinhu.png",
+        "icon": "/assets/agents/pan_yinhu-863ff636.webp",
         "source": "https://act-upload.mihoyo.com/nap-obc-indep/2025/04/26/73751405/7151eee6ba7f9ad07176f604b37d8799_4441778457614666765.png",
         "officialPage": "https://baike.mihoyo.com/zzz/wiki/content/1300/detail?mhy_presentation_style=fullscreen"
       }
@@ -6027,6 +6314,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6084,6 +6376,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6136,7 +6433,10 @@
               "mode": "flat",
               "value": 800,
               "requirement": {
-                "specialty": "stun"
+                "specialty": "stun",
+                "excludedAgentIds": [
+                  "robin"
+                ]
               },
               "coverage": {
                 "default": 1,
@@ -6173,6 +6473,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6203,6 +6508,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6232,6 +6542,11 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "robin"
+                ]
               }
             }
           ],
@@ -6240,11 +6555,11 @@
       ],
       "verification": {
         "officialEntryPageId": "2293",
-        "officialEntryVersion": "1796356867",
+        "officialEntryVersion": "1796703224",
         "sourceVersion": "3.4",
         "sourceId": 1661,
         "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1661.json",
-        "acquiredAt": "2026-12-05",
+        "acquiredAt": "2026-12-19",
         "modelingAssumptions": "[守护咏叹]按特殊技升满计算，0～2、3～4、5～6影分别取12、14、16级。不模拟资源回复、护盾叠加时长与后台追加攻击频率。"
       }
     },
@@ -6512,6 +6827,164 @@
         "sourceVersion": "3.4",
         "acquiredAt": "2026-12-17",
         "modelingAssumptions": "影画1[战栗]对敌方施加10%火抗降低，队伍中其他火属性攻击角色亦可受益；影画1后半段10%贯穿增伤仅限般岳自身指定招式，不进入队友条目。"
+      }
+    },
+    {
+      "id": "kafka",
+      "name": {
+        "zhCN": "卡芙卡"
+      },
+      "attribute": "electric",
+      "specialty": "anomaly",
+      "images": {
+        "icon": "/assets/agents/kafka.webp",
+        "source": "https://act-upload.mihoyo.com/nap-obc-indep/2026/10/24/7519560/db80d916a11b530aeaff76646a1e38ec_8367852698325223127.png"
+      },
+      "buffs": [
+        {
+          "id": "kafka.core.finale_sonata",
+          "source": {
+            "zhCN": "核心被动：终焉奏鸣（F级）"
+          },
+          "description": {
+            "zhCN": "全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算35%的特殊失衡易伤倍率加成；若目标已处于失衡状态且此时失衡易伤倍率不高于135%，此次[紊乱]伤害的失衡易伤倍率视为135%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "kafka_core_disorder_stun_vulnerability",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "stunDmgMultiplierBonusFloorAlways",
+              "mode": "flat",
+              "value": 35,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "kafka.additional.forgiveness_not_mercy",
+          "source": {
+            "zhCN": "额外能力：宽恕无关慈悲"
+          },
+          "description": {
+            "zhCN": "队伍中存在[支援]角色或其他[异常]角色时触发：卡芙卡对敌人施加[感电]效果时，该效果的持续时间提升3秒。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "kafka_additional_shock_duration_disorder",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "被结算的[感电]由卡芙卡施加",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
+              }
+            },
+            {
+              "id": "kafka_additional_shock_duration_turbulence",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "turbulence",
+                "anomalyEffects": [
+                  "shock"
+                ]
+              },
+              "stat": "anomalyDurationBonusSeconds",
+              "mode": "flat",
+              "value": 3,
+              "condition": "被结算的[感电]由卡芙卡施加",
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
+              }
+            }
+          ],
+          "buffModifiers": []
+        },
+        {
+          "id": "kafka.cinema_1.disorder_damage",
+          "source": {
+            "zhCN": "影画一：绮梦华服的狂想"
+          },
+          "description": {
+            "zhCN": "全队角色造成的[紊乱]伤害提升25%。"
+          },
+          "scope": "inCombat",
+          "effects": [
+            {
+              "id": "kafka_cinema_1_disorder_damage",
+              "type": "fixed",
+              "target": {
+                "kind": "anomaly",
+                "settlementType": "disorder"
+              },
+              "stat": "disorderDamageBonus",
+              "mode": "flat",
+              "value": 25,
+              "coverage": {
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.1
+              },
+              "requirement": {
+                "excludedAgentIds": [
+                  "kafka"
+                ]
+              }
+            }
+          ],
+          "buffModifiers": []
+        }
+      ],
+      "verification": {
+        "officialEntryPageId": "2296",
+        "officialEntryVersion": "1796535871",
+        "sourceVersion": "3.4",
+        "sourceId": 1651,
+        "sourceUrl": "https://static.nanoka.cc/zzz/3.4/zh/character/1651.json",
+        "acquiredAt": "2026-12-19",
+        "modelingAssumptions": "核心按 F 级 35%/135% 建模（官方百科把这段标为“E级数据”，与 Nanoka 第 7 档=F 不一致，数值两源相同）；使用 stunDmgMultiplierBonusFloorAlways，未失衡加算、失衡保底 135%、与其他 Always 加成相加。额外能力触发条件由选中 Buff 表示已满足，[感电]+3 秒只作用于以[感电]为前置异常的紊乱和乱流，并假设被结算的[感电]由卡芙卡施加（若主控自己施加[感电]会高估，可手动取消勾选）。卡芙卡自身的[掣电]、[极性紊乱]、异常精通/掌控提升、影画一的抗性无视与回能、影画二/四/六、专武「蛛蜕遗歌」（仅装备者生效）均不进入队友条目。"
       }
     },
     {

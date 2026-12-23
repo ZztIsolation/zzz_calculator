@@ -1990,3 +1990,218 @@ assert.equal(cleared.store.imports.length, 0)
     assert.equal(monoMeta.strictMonotonic, false, "Monotonic manual outOfCombatStat.min must set strictMonotonic=false")
     assert.equal(monoMeta.safeForSuperBound, true, "Monotonic manual outOfCombatStat.min should keep safeForSuperBound=true")
 }
+
+// 6. Extended out-of-combat minimums (hp, penRatio, anomalyMastery, energyRegen, impact)
+//    must compare in actual panel units (no /100 bug on anomalyMastery/impact/energyRegen)
+//    and preserve existing 6-key behavior across exact-super-bound and exact-legacy.
+{
+    const extBase = optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+        settings: { algorithm: "exact-super-bound" },
+    }))
+    assert.equal(extBase.results.length, 1)
+    const extPanel = extBase.results[0].data.outOfCombat.panel
+    assert.ok(Number.isInteger(extPanel.hp) && extPanel.hp > 1000)
+    assert.ok(extPanel.impact > 1)
+    assert.ok(extPanel.def > 100)
+
+    for (const algorithm of ["exact-super-bound", "exact-legacy"]) {
+        // hp (integer points)
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { hp: extPanel.hp } },
+            })).results.length,
+            1,
+            `${algorithm} hp minimum at exact out-of-combat value should pass`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { hp: extPanel.hp + 1 } },
+            })).results.length,
+            0,
+            `${algorithm} hp minimum above out-of-combat value should reject`,
+        )
+
+        // impact (points, must NOT be divided by 100 when > 1)
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { impact: extPanel.impact } },
+            })).results.length,
+            1,
+            `${algorithm} impact minimum at exact out-of-combat value should pass`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { impact: extPanel.impact + 1 } },
+            })).results.length,
+            0,
+            `${algorithm} impact minimum above out-of-combat value should reject`,
+        )
+
+        // Existing def & lacerationDmg regression
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { def: extPanel.def } },
+            })).results.length,
+            1,
+            `${algorithm} def minimum at exact out-of-combat value should pass`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { def: extPanel.def + 1 } },
+            })).results.length,
+            0,
+            `${algorithm} def minimum above out-of-combat value should reject`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { lacerationDmg: 0 } },
+            })).results.length,
+            1,
+            `${algorithm} lacerationDmg minimum 0 should pass`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, panelConstraintStore, optimizerInput({
+                settings: { algorithm, minimums: { lacerationDmg: 10 } },
+            })).results.length,
+            0,
+            `${algorithm} lacerationDmg minimum above 0 should reject`,
+        )
+    }
+
+    // impact with 6-slot main stat (points with decimals)
+    const impactDiscStore = {
+        ...panelConstraintStore,
+        driveDiscs: panelConstraintStore.driveDiscs.map(item => Number(item.partition) === 6
+            ? disc("imp-f6", fourSet, 6, { stat: "impact", value: 18, mode: "pct" }, item.subStats)
+            : item),
+    }
+    const unrestrictedMains = { 4: [], 5: [], 6: [] }
+    const impactDiscBase = optimizeDriveDiscs(catalog, impactDiscStore, optimizerInput({
+        settings: { mainStatLimits: unrestrictedMains },
+    }))
+    const impactDiscVal = impactDiscBase.results[0].data.outOfCombat.panel.impact
+    assert.ok(impactDiscVal > extPanel.impact)
+    for (const algorithm of ["exact-super-bound", "exact-legacy"]) {
+        assert.equal(
+            optimizeDriveDiscs(catalog, impactDiscStore, optimizerInput({
+                settings: { algorithm, mainStatLimits: unrestrictedMains, minimums: { impact: Math.floor(impactDiscVal) } },
+            })).results.length,
+            1,
+            `${algorithm} impact minimum at floor should pass`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, impactDiscStore, optimizerInput({
+                settings: { algorithm, mainStatLimits: unrestrictedMains, minimums: { impact: Math.floor(impactDiscVal) + 1 } },
+            })).results.length,
+            0,
+            `${algorithm} impact minimum above value should reject`,
+        )
+    }
+
+    // energyRegen (points/sec, must NOT be divided by 100 when > 1, e.g. 1.56)
+    const energyMinStore = {
+        ...panelConstraintStore,
+        driveDiscs: panelConstraintStore.driveDiscs.map(item => Number(item.partition) === 6
+            ? disc("er-f6", fourSet, 6, { stat: "energyRegen", value: 30, mode: "pct" }, item.subStats)
+            : item),
+    }
+    const energyMinBase = optimizeDriveDiscs(catalog, energyMinStore, optimizerInput({
+        settings: { mainStatLimits: unrestrictedMains },
+    }))
+    const energyVal = energyMinBase.results[0].data.outOfCombat.panel.energyRegen
+    assert.ok(energyVal > 1 && Math.abs(energyVal - 1.56) < 1e-9, `Expected energyRegen 1.56, got ${energyVal}`)
+    for (const algorithm of ["exact-super-bound", "exact-legacy"]) {
+        assert.equal(
+            optimizeDriveDiscs(catalog, energyMinStore, optimizerInput({
+                settings: { algorithm, mainStatLimits: unrestrictedMains, minimums: { energyRegen: 1.56 } },
+            })).results.length,
+            1,
+            `${algorithm} energyRegen 1.56 should pass`,
+        )
+        assert.equal(
+            optimizeDriveDiscs(catalog, energyMinStore, optimizerInput({
+                settings: { algorithm, mainStatLimits: unrestrictedMains, minimums: { energyRegen: 1.57 } },
+            })).results.length,
+            0,
+            `${algorithm} energyRegen 1.57 should reject`,
+        )
+    }
+
+    // penRatio (decimal 0.72 and percent-point 72 must both normalize to 0.72)
+    const penMinStore = {
+        ...panelConstraintStore,
+        driveDiscs: panelConstraintStore.driveDiscs.map(item => Number(item.partition) === 5
+            ? disc("pen-f5", fourSet, 5, { stat: "penRatio", value: 72, mode: "pct" }, item.subStats)
+            : item),
+    }
+    const penMinBase = optimizeDriveDiscs(catalog, penMinStore, optimizerInput({
+        settings: { mainStatLimits: unrestrictedMains },
+    }))
+    const penVal = penMinBase.results[0].data.outOfCombat.panel.penRatio
+    assert.ok(Math.abs(penVal - 0.72) < 1e-9, `Expected penRatio 0.72, got ${penVal}`)
+    for (const algorithm of ["exact-super-bound", "exact-legacy"]) {
+        for (const [min, expected, label] of [
+            [0.72, 1, "decimal 0.72 pass"],
+            [0.73, 0, "decimal 0.73 reject"],
+            [72, 1, "percent 72 pass"],
+            [73, 0, "percent 73 reject"],
+        ]) {
+            assert.equal(
+                optimizeDriveDiscs(catalog, penMinStore, optimizerInput({
+                    settings: { algorithm, mainStatLimits: unrestrictedMains, minimums: { penRatio: min } },
+                })).results.length,
+                expected,
+                `${algorithm} penRatio ${label}`,
+            )
+        }
+    }
+
+    // anomalyMastery (points, must NOT be divided by 100 when > 1, e.g. 200)
+    for (const algorithm of ["exact-super-bound", "exact-legacy"]) {
+        const amPass = optimizeDriveDiscs(catalog, aliceStore, {
+            ...aliceOptimizerInput,
+            settings: { ...aliceOptimizerInput.settings, algorithm, minimums: { anomalyMastery: 195 } },
+        })
+        assert.ok(amPass.results.length > 0, `${algorithm} anomalyMastery 195 should pass for 195.96`)
+        assert.ok(amPass.results.every(row => row.data.outOfCombat.panel.anomalyMastery >= 195))
+        const amFail = optimizeDriveDiscs(catalog, aliceStore, {
+            ...aliceOptimizerInput,
+            settings: { ...aliceOptimizerInput.settings, algorithm, minimums: { anomalyMastery: 200 } },
+        })
+        assert.equal(amFail.results.length, 0, `${algorithm} anomalyMastery 200 should reject 195.96`)
+    }
+    const aliceHighMasteryCatalog = {
+        ...catalog,
+        agents: catalog.agents.map(agent => agent.id === "alice_thymefield"
+            ? {
+                ...agent,
+                level60: {
+                    ...agent.level60,
+                    anomalyMastery: Number(agent.level60.anomalyMastery ?? 0) + 10,
+                },
+            }
+            : agent),
+    }
+    aliceHighMasteryCatalog.agentsMap = new Map(aliceHighMasteryCatalog.agents.map(agent => [agent.id, agent]))
+    const highAmExact = optimizeDriveDiscs(aliceHighMasteryCatalog, aliceStore, {
+        ...aliceOptimizerInput,
+        settings: { ...aliceOptimizerInput.settings, algorithm: "exact-super-bound", minimums: { anomalyMastery: 200 } },
+    })
+    const highAmLegacy = optimizeDriveDiscs(aliceHighMasteryCatalog, aliceStore, {
+        ...aliceOptimizerInput,
+        settings: { ...aliceOptimizerInput.settings, algorithm: "exact-legacy", minimums: { anomalyMastery: 200 } },
+    })
+    assert.ok(highAmExact.results.length > 0, "anomalyMastery 200 should pass when panel >= 200")
+    assert.ok(highAmExact.results.every(row => row.data.outOfCombat.panel.anomalyMastery >= 200))
+    assert.deepEqual(resultIds(highAmExact), resultIds(highAmLegacy))
+    assert.deepEqual(resultScores(highAmExact), resultScores(highAmLegacy))
+    const highAmCeiling = Math.floor(highAmExact.results[0].data.outOfCombat.panel.anomalyMastery) + 1
+    assert.equal(
+        optimizeDriveDiscs(aliceHighMasteryCatalog, aliceStore, {
+            ...aliceOptimizerInput,
+            settings: { ...aliceOptimizerInput.settings, algorithm: "exact-super-bound", minimums: { anomalyMastery: highAmCeiling } },
+        }).results.length,
+        0,
+        `anomalyMastery ${highAmCeiling} should reject`,
+    )
+}

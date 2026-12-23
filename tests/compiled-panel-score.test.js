@@ -645,4 +645,184 @@ for (const [label, agentId, fourSetId] of [
     assert.equal(calc.optimizerStatMetadata().safeForSuperBound, false, "outOfCombatStat.max must disable safeForSuperBound")
 }
 
+const disorderStunFloorManualEffect = {
+    id: "disorder-stun-floor-35",
+    effects: [{
+        id: "disorder-stun-floor-rule",
+        type: "fixed",
+        target: { kind: "anomaly", settlementType: "disorder" },
+        stat: "stunDmgMultiplierBonusFloorAlways",
+        mode: "flat",
+        value: 35,
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+    }],
+}
+
+compareDense("disorder-stun-floor-unstunned", {
+    agentId: "burnice_white",
+    coreSkillLevel: "F",
+    wEngineId: catalog.agentsMap.get("burnice_white")?.recommendedWEngineId ?? catalog.wEngines[0].id,
+    wEngineModificationLevel: 1,
+    combatBuffs: {
+        activeBuffIds: [],
+        manualEffects: [disorderStunFloorManualEffect],
+    },
+    damage: {
+        events: [{
+            id: "floor-disorder-unstunned",
+            kind: "anomaly",
+            settlementType: "disorder",
+            anomalyEffect: "burn",
+            elapsedSeconds: 0,
+            count: 1,
+            stunned: false,
+            critMode: "expected",
+        }],
+        target: { stunMultiplierPercent: 150 },
+    },
+}, 24)
+
+compareDense("disorder-stun-floor-stunned-120", {
+    agentId: "burnice_white",
+    coreSkillLevel: "F",
+    wEngineId: catalog.agentsMap.get("burnice_white")?.recommendedWEngineId ?? catalog.wEngines[0].id,
+    wEngineModificationLevel: 1,
+    combatBuffs: {
+        activeBuffIds: [],
+        manualEffects: [disorderStunFloorManualEffect],
+    },
+    damage: {
+        events: [{
+            id: "floor-disorder-stunned-120",
+            kind: "anomaly",
+            settlementType: "disorder",
+            anomalyEffect: "burn",
+            elapsedSeconds: 0,
+            count: 1,
+            stunned: true,
+            critMode: "expected",
+        }],
+        target: { stunMultiplierPercent: 120 },
+    },
+}, 24)
+
+// Core-skill nodes that add a FLAT BASE Energy Regen ({ stat: "energyRegenBase", mode: "flat", target: "base" },
+// Nanoka prop 30501 "+0.12/s") must add to the base before Energy Regen % multiplies it:
+// panel ER = (1.20 + 0.12 * n) * (1 + ER%). Expected values below are hand-computed, never read back
+// from the calculator, and every calculation path must agree.
+{
+    const { calculateInCombatPanel, calculateOutOfCombatPanel } = await import("../backend/calculator.js")
+    const { resolvePreparedPanelBaseContext } = await import("../core/calculator-core.js")
+    const plainWEngineId = "zzz_wiki_841" // advanced stat is not Energy Regen
+    assert.notEqual(catalog.wEnginesMap.get(plainWEngineId)?.level60?.advancedStat?.stat, "energyRegen")
+
+    // Minimal fixture agent: level60 ER 120 (= 1.20/s); A/C/E +0.12/s base ER; B/D/F +25 base ATK.
+    const template = catalog.agentsMap.get("burnice_white")
+    const fixtureAgent = {
+        ...template,
+        id: "base_er_fixture",
+        level60: { ...template.level60, energyRegen: 120 },
+        coreSkill: {
+            defaultLevel: "F",
+            levels: ["A", "B", "C", "D", "E", "F"].map((level, index) => ({
+                level,
+                stats: [index % 2 === 0
+                    ? { stat: "energyRegenBase", value: 0.12, mode: "flat", target: "base" }
+                    : { stat: "atkBase", value: 25, mode: "flat", target: "base" }],
+            })),
+        },
+    }
+    const fixtureCatalog = {
+        ...catalog,
+        agents: [...catalog.agents, fixtureAgent],
+        agentsMap: new Map([...catalog.agentsMap, [fixtureAgent.id, fixtureAgent]]),
+    }
+    const fixtureInput = (coreSkillLevel, driveDiscs = []) => ({
+        agentId: fixtureAgent.id,
+        coreSkillLevel,
+        wEngineId: plainWEngineId,
+        wEngineModificationLevel: 1,
+        driveDiscs,
+    })
+    const erDisc = { id: "er6", setId: "none", partition: 6, rarity: "S", level: 15, mainStat: { stat: "energyRegen", value: 60 }, subStats: [] }
+
+    // none 1.20; A/B 1.20 + 0.12 = 1.32; C/D 1.20 + 0.24 = 1.44; E/F 1.20 + 0.36 = 1.56.
+    for (const [level, expected] of [["none", 1.2], ["A", 1.32], ["B", 1.32], ["C", 1.44], ["D", 1.44], ["E", 1.56], ["F", 1.56]]) {
+        const scalar = calculateOutOfCombatPanel(fixtureCatalog, fixtureInput(level))
+        approx(scalar.panel.energyRegen, expected, `base ER fixture ${level} panel`)
+        approx(resolvePreparedPanelBaseContext(fixtureCatalog, fixtureInput(level)).basePanelStats.energyRegen, expected, `base ER fixture ${level} custom-panel base`)
+    }
+    // Slot-6 60% ER disc at core F: (1.20 + 0.36) * (1 + 0.60) = 1.56 * 1.6 = 2.496 (pooling 30% + 60% would give 2.28).
+    const withDisc = calculateOutOfCombatPanel(fixtureCatalog, fixtureInput("F", [erDisc]))
+    approx(withDisc.panel.energyRegen, 2.496, "base ER fixture F + 60% ER disc")
+    // Core-node applied effects report the base addition in /s (0.12), not as a percent bonus.
+    const coreA = withDisc.appliedEffects.find(effect => effect.key === "base_er_fixture.coreSkill.A")
+    assert.deepEqual(coreA.stats, [{ stat: "energyRegenBase", value: 0.12, mode: "flat", target: "base" }])
+    // The legacy pct-on-panel form keeps its meaning: 10% of the 1.20 base, pooled with disc ER%.
+    const pctFixture = {
+        ...fixtureAgent,
+        id: "pct_er_fixture",
+        coreSkill: { defaultLevel: "A", levels: [{ level: "A", stats: [{ stat: "energyRegen", value: 10, mode: "pct", target: "panel" }] }] },
+    }
+    const pctCatalog = { ...fixtureCatalog, agents: [...fixtureCatalog.agents, pctFixture], agentsMap: new Map([...fixtureCatalog.agentsMap, [pctFixture.id, pctFixture]]) }
+    approx(calculateOutOfCombatPanel(pctCatalog, { ...fixtureInput("A", [erDisc]), agentId: pctFixture.id }).panel.energyRegen, 1.2 * (1 + 0.1 + 0.6), "legacy pct-on-panel core ER")
+
+    // Real catalog: every agent with base-ER core nodes reaches 1.56 at core F without ER% sources.
+    for (const agentId of ["burnice_white", "nicole", "soukaku", "lucy", "pan_yinhu", "lucia_elowen", "yaojiayin"]) {
+        if (!catalog.agentsMap.has(agentId)) continue
+        approx(calculateOutOfCombatPanel(catalog, { ...fixtureInput("F"), agentId }).panel.energyRegen, 1.56, `${agentId} core F ER`)
+    }
+
+    // Path parity where ER only reaches damage through the panel: Burnice P6 potential reads initial ER.
+    // ER 2.496 -> floor((2.496 - 1.8) * 10 + 0.0001) = 6 steps -> Mastery 118 + 6 * 2.5 = 133, DMG +6 * 2% = 12%.
+    const burnInput = {
+        agentId: "burnice_white",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        potentialLevel: 6,
+        wEngineId: plainWEngineId,
+        wEngineModificationLevel: 1,
+        driveDiscs: [erDisc],
+        combatBuffs: { activeBuffIds: ["agent:burnice_white.corePassive"] },
+        damage: {
+            mode: "single",
+            agentLevel: 60,
+            selectedEventId: "burn",
+            events: [{ id: "burn", kind: "anomaly", settlementType: "attribute", anomalyEffect: "burn", count: 1, stunned: true, critMode: "expected" }],
+        },
+        settings: {},
+    }
+    const full = calculateInCombatPanel(catalog, burnInput)
+    approx(full.outOfCombat.panel.energyRegen, 2.496, "scalar full ER")
+    approx(full.inCombat.panel.anomalyMastery, 133, "scalar full P6 Mastery")
+    approx(full.inCombat.panel.dmgBonus, 0.12, "scalar full P6 DMG")
+    const prepared = createInCombatPanelCalculator(catalog, { ...burnInput, driveDiscs: [] })
+    const preparedFull = prepared.calculate([erDisc])
+    approx(preparedFull.outOfCombat.panel.energyRegen, 2.496, "prepared calculate ER")
+    approx(preparedFull.damage.finalDamage, full.damage.finalDamage, "prepared calculate damage")
+    const erStatIds = ["energyRegen"]
+    const erSetIds = ["none"]
+    const erSetIndex = new Map([["none", 0]])
+    const erValues = Float64Array.from([60])
+    const erSetCounts = Int16Array.from([0])
+    for (const [label, score] of [
+        ["legacy summary", prepared.scoreOnlyFromSummaryLegacy(new Map([["energyRegen", 60]]), new Map())],
+        ["compiled summary", prepared.scoreOnlyFromSummary(new Map([["energyRegen", 60]]), new Map())],
+        ["indexed summary", prepared.scoreOnlyFromIndexedSummary(erValues, erStatIds, erSetCounts, erSetIds, erSetIndex)],
+    ]) {
+        approx(score.outOfCombatPanel.energyRegen, 2.496, `${label} ER`)
+        approx(score.panel.anomalyMastery, 133, `${label} Mastery`)
+        approx(score.finalDamage, full.damage.finalDamage, `${label} damage`)
+    }
+    const erDense = prepared.compileDensePanelScoreTarget({ statIds: erStatIds, setIds: erSetIds, setIndexById: erSetIndex })
+    const erPanelIndex = erDense.panelStatIds.indexOf("energyRegen")
+    const denseScore = erDense.scoreDense(erValues, erSetCounts)
+    approx(denseScore.outOfCombatPanelValues[erPanelIndex], 2.496, "dense ER")
+    approx(denseScore.finalDamage, full.damage.finalDamage, "dense damage")
+    const fixedScore = erDense.compileForSetCounts(erSetCounts).scoreObjectiveScalar(erValues)
+    approx(fixedScore.panelValues[erPanelIndex], 2.496, "fixed-set ER")
+    approx(fixedScore.panelValues[erDense.panelStatIds.indexOf("anomalyMastery")], 133, "fixed-set Mastery")
+    approx(fixedScore.finalDamage, full.damage.finalDamage, "fixed-set damage")
+}
+
 console.log("compiled panel score tests passed")

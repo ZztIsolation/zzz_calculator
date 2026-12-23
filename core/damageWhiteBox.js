@@ -68,6 +68,7 @@ export function stunWhiteBoxRow(targetBreakdown = {}) {
     const bonus = Number(targetBreakdown.stunDmgMultiplierBonus ?? 0)
     const alwaysBonus = Number(targetBreakdown.stunDmgMultiplierBonusAlways ?? 0)
     const alwaysBonusCap = Number(targetBreakdown.stunDmgMultiplierBonusCapAlways ?? 0)
+    const alwaysBonusFloor = Number(targetBreakdown.stunDmgMultiplierBonusFloorAlways ?? 0)
     const bonusText = [
         bonus ? `失衡易伤倍率加算 ${formatDamagePercent(bonus)}` : "",
         alwaysBonus ? `失衡易伤倍率加算（未失衡生效） ${formatDamagePercent(alwaysBonus)}` : "",
@@ -75,10 +76,12 @@ export function stunWhiteBoxRow(targetBreakdown = {}) {
     return {
         label: "失衡乘区",
         formula: alwaysBonusCap > 0
-            ? `捕获失衡倍率 ${formatDamagePercent(targetBreakdown.capturedStunMultiplier)}，帷幕易伤加成上限 ${formatDamagePercent(alwaysBonusCap)}，最终倍率不超过 ${formatDamagePercent(1 + alwaysBonusCap)}`
+            ? alwaysBonusFloor > 0
+                ? `捕获失衡倍率 ${formatDamagePercent(targetBreakdown.capturedStunMultiplier)}，先按紊乱特殊失衡易伤保底 ${formatDamagePercent(1 + alwaysBonusFloor)}（取较大值），再受帷幕易伤加成上限 ${formatDamagePercent(alwaysBonusCap)} 封顶，最终倍率不超过 ${formatDamagePercent(1 + alwaysBonusCap)}`
+                : `捕获失衡倍率 ${formatDamagePercent(targetBreakdown.capturedStunMultiplier)}，帷幕易伤加成上限 ${formatDamagePercent(alwaysBonusCap)}，最终倍率不超过 ${formatDamagePercent(1 + alwaysBonusCap)}`
             : targetBreakdown.stunned
-                ? `Boss 已失衡，使用失衡倍率 ${formatDamagePercent(targetBreakdown.stunMultiplier)}${bonusText ? ` + ${bonusText}` : ""}`
-                : `Boss 未失衡，配置倍率 ${formatDamagePercent(targetBreakdown.stunMultiplier)} 不生效${alwaysBonus ? ` + 失衡易伤倍率加算（未失衡生效） ${formatDamagePercent(alwaysBonus)}` : ""}`,
+                ? `Boss 已失衡，使用失衡倍率 ${formatDamagePercent(targetBreakdown.stunMultiplier)}${bonusText ? ` + ${bonusText}` : ""}${alwaysBonusFloor > 0 ? `，紊乱特殊失衡易伤保底 ${formatDamagePercent(1 + alwaysBonusFloor)}（取较大值）` : ""}`
+                : `Boss 未失衡，配置倍率 ${formatDamagePercent(targetBreakdown.stunMultiplier)} 不生效${alwaysBonus ? ` + 失衡易伤倍率加算（未失衡生效） ${formatDamagePercent(alwaysBonus)}` : ""}${alwaysBonusFloor > 0 ? ` + 紊乱特殊失衡易伤加成 ${formatDamagePercent(alwaysBonusFloor)}` : ""}`,
         value: targetBreakdown.activeStunMultiplier,
         displayValue: formatDamageNumber(targetBreakdown.activeStunMultiplier, 4),
     }
@@ -125,7 +128,7 @@ export const WHITE_BOX_ROW_META = Object.freeze({
     "异化乘区": { key: "bonus.alienation", group: "bonus", summary: true, modifierKinds: ["alienationCoefficientBonus"] },
     "防御乘区": { key: "target.defense", group: "target", summary: true, panelStats: ["penRatio", "penFlat"], modifierKinds: ["enemyDefReduction", "enemyDefIgnore", "enemyDefFlatReduction", "penRatio"] },
     "抗性乘区": { key: "target.resistance", group: "target", summary: true, panelStats: ["allResIgnore"], modifierKinds: ["enemyResReduction", "allResIgnore"] },
-    "失衡乘区": { key: "target.stun", group: "target", summary: true, modifierKinds: ["stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways"] },
+    "失衡乘区": { key: "target.stun", group: "target", summary: true, modifierKinds: ["stunDmgMultiplierBonus", "stunDmgMultiplierBonusAlways", "stunDmgMultiplierBonusCapAlways", "stunDmgMultiplierBonusFloorAlways"] },
     "异常精通区": { key: "target.anomalyProficiency", group: "target", summary: true, panelStats: ["anomalyProficiency"] },
     "等级区": { key: "target.level", group: "target", summary: true },
     "浸染乘区": { key: "extra.imbuement", group: "extra", summary: true, modifierKinds: ["imbuementDmgBonus"] },
@@ -858,6 +861,7 @@ function whiteBoxStatGroupInfo(stat, rowMeta, context = {}) {
     }
     if (key === "stunMultiplier") return { key: "stunBase", label: "敌方失衡倍率", order: 1, isPercent: false, showTotal: false }
     if (key === "stunDmgMultiplierBonusCapAlways") return { key: "stunCap", label: "帷幕易伤上限", order: 3, isPercent: true, showTotal: false }
+    if (key === "stunDmgMultiplierBonusFloorAlways") return { key: "stunFloor", label: "紊乱特殊失衡易伤（未失衡加算/失衡保底）（取最高）", order: 4, isPercent: true, showTotal: false }
     if (key.startsWith("stunDmgMultiplierBonus")) return { key: "stunBonus", label: "失衡易伤加成", order: 2, isPercent: true, showTotal: true }
     if (key === "skillMultiplier") return { key: "skillBase", label: "技能基础倍率", order: 1, isPercent: true, showTotal: false }
     if (key === "skillMultiplierScaleBonus") return { key: "skillScale", label: "倍率乘算加成", order: 2, isPercent: true, showTotal: true }
@@ -1163,6 +1167,7 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             "stunDmgMultiplierBonus",
             "stunDmgMultiplierBonusAlways",
             "stunDmgMultiplierBonusCapAlways",
+            "stunDmgMultiplierBonusFloorAlways",
         ]
         for (const statKey of frozenGlobalStats) {
             if (!modifierKinds.has(statKey)) continue
@@ -1220,9 +1225,12 @@ function whiteBoxRowSources(rowMeta, event, { activeEffects = [], bonusTotals = 
             .flatMap(kind => helpers.matchingDamageModifiers(totals, targetEvent, kind))
         const imbuementMax = Math.max(0, ...matched.filter(item => item.kind === "imbuementDmgBonus").map(item => item.value))
         const selectedImbuement = matched.find(item => item.kind === "imbuementDmgBonus" && item.value === imbuementMax)
+        const stunFloorMax = Math.max(0, ...matched.filter(item => item.kind === "stunDmgMultiplierBonusFloorAlways").map(item => item.value))
+        const selectedStunFloor = matched.find(item => item.kind === "stunDmgMultiplierBonusFloorAlways" && item.value === stunFloorMax)
         const modifierOccurrences = new Map()
         for (const modifier of matched) {
             if (modifier.kind === "imbuementDmgBonus" && modifier !== selectedImbuement) continue
+            if (modifier.kind === "stunDmgMultiplierBonusFloorAlways" && modifier !== selectedStunFloor) continue
             const source = lookupSourceByKey
                 ? sourceByKey.get(String(modifier.sourceKey ?? ""))
                 : {

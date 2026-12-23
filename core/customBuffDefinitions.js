@@ -943,6 +943,7 @@ export const CUSTOM_BUFF_STAT_GOVERNANCE = Object.freeze({
         "releaseMultiplierBonus",
         "anomalyDurationBonusSeconds",
         "stunDmgMultiplierBonusCapAlways",
+        "stunDmgMultiplierBonusFloorAlways",
         "anomalyProficiencyPerMasteryAbove140",
         "anomalyCritRatePerInitialMasteryAbove100",
         "directDamageBonus",

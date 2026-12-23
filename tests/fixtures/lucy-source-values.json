@@ -1,0 +1,553 @@
+{
+  "agentId": "lucy",
+  "gameId": "1151",
+  "officialEntryPageId": "493",
+  "officialEntryVersion": "1793770554",
+  "officialEntrySha256": "3da7dd2d3d9a917b5b73cb858287247220bc57b6fd2c26bb101b2441763c5ad0",
+  "weaponOfficialEntryPageId": "486",
+  "weaponOfficialEntryVersion": "1737351201",
+  "weaponOfficialEntrySha256": "bd518df7bb5df1b33f83393f34ccf852a2a7135420ac7a1221db36f7e553a371",
+  "weaponNanokaSha256": "c5fe25f8be30331f6415ce40c742b4f66714873394e8bd871f6b88a24fccfa8f",
+  "nanokaVersion": "3.4",
+  "nanokaSha256": "e190a637fb802fdc0a90e7cac9879b4c2ffb6f48df3b57eb1e10c45fe3a751d6",
+  "acquiredAt": "2026-12-19",
+  "level60BaseStats": {
+    "hpBase": 8025,
+    "atkBase": 583,
+    "defBase": 612,
+    "critRate": 5,
+    "critDmg": 50,
+    "impact": 86,
+    "anomalyProficiency": 93,
+    "anomalyMastery": 94,
+    "penRatio": 0,
+    "energyRegen": 120
+  },
+  "coreSkillFStats": {
+    "atkBase": 658,
+    "energyRegen": 156
+  },
+  "corePassiveScaling": [
+    {
+      "level": 1,
+      "guardBoarCheerOnMultiplierPct": 140
+    },
+    {
+      "level": 2,
+      "guardBoarCheerOnMultiplierPct": 150
+    },
+    {
+      "level": 3,
+      "guardBoarCheerOnMultiplierPct": 160
+    },
+    {
+      "level": 4,
+      "guardBoarCheerOnMultiplierPct": 170
+    },
+    {
+      "level": 5,
+      "guardBoarCheerOnMultiplierPct": 180
+    },
+    {
+      "level": 6,
+      "guardBoarCheerOnMultiplierPct": 190
+    },
+    {
+      "level": 7,
+      "guardBoarCheerOnMultiplierPct": 200
+    }
+  ],
+  "cheerOnFormula": {
+    "expression": "clamp(x * (13 + skillLevel * 0.8) / 100 + (40 + skillLevel * 4), 0, 600)",
+    "lv1": { "pct": 13.8, "flat": 44, "capAtk": 4030 },
+    "lv12": { "pct": 22.6, "flat": 88, "capAtk": 2266 },
+    "lv16": { "pct": 25.8, "flat": 104, "capAtk": 1923 },
+    "cap": 600
+  },
+  "hoYoWikiKnownTypos": [
+    {
+      "moveId": "basic_ladys_home_run_physical",
+      "rowId": "hit_1",
+      "sourceRow": "一段伤害倍率",
+      "level": 1,
+      "hoYoWiki": 55.6,
+      "nanokaClient": 56.6,
+      "note": "实质差异（百科 55.6% = 55.6% vs Nanoka 56.6%）"
+    },
+    {
+      "moveId": "basic_ladys_home_run_physical",
+      "rowId": "hit_3_derived",
+      "sourceRow": "三段（派生）伤害倍率",
+      "level": 16,
+      "hoYoWiki": 504,
+      "nanokaClient": 501,
+      "note": "实质差异（百科 504% = 504% vs Nanoka 501%）"
+    },
+    {
+      "moveId": "basic_guard_boars_to_arms",
+      "rowId": "gloves",
+      "sourceRow": "拳套伤害倍率",
+      "level": 4,
+      "hoYoWiki": 162,
+      "nanokaClient": 162.3,
+      "note": "实质差异（百科 162% = 162% vs Nanoka 162.3%）"
+    },
+    {
+      "moveId": "basic_guard_boars_to_arms",
+      "rowId": "daze_bat",
+      "sourceRow": "棒球棍失衡倍率",
+      "level": 13,
+      "hoYoWiki": 25,
+      "nanokaClient": 25.1,
+      "note": "实质差异（百科 25% = 25% vs Nanoka 25.1%）"
+    },
+    {
+      "moveId": "basic_guard_boars_to_arms",
+      "rowId": "daze_gloves",
+      "sourceRow": "拳套失衡倍率",
+      "level": 5,
+      "hoYoWiki": 25.2,
+      "nanokaClient": 25.3,
+      "note": "实质差异（百科 25.2% = 25.2% vs Nanoka 25.3%）"
+    },
+    {
+      "moveId": "basic_guard_boars_to_arms",
+      "rowId": "daze_slingshot",
+      "sourceRow": "弹弓失衡倍率",
+      "level": 16,
+      "hoYoWiki": 50.1,
+      "nanokaClient": 50.2,
+      "note": "实质差异（百科 50.1% = 50.1% vs Nanoka 50.2%）"
+    },
+    {
+      "moveId": "dodge_fearless_boar_rush",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 12,
+      "hoYoWiki": 159.6,
+      "nanokaClient": 157.6,
+      "note": "实质差异（百科 159.6% = 159.6% vs Nanoka 157.6%）"
+    },
+    {
+      "moveId": "dodge_counter_returning_fangs",
+      "rowId": "damage",
+      "sourceRow": "伤害倍率",
+      "level": 10,
+      "hoYoWiki": 586,
+      "nanokaClient": 560,
+      "note": "实质差异（百科 586% = 586% vs Nanoka 560%）"
+    },
+    {
+      "moveId": "assist_followup_scoring_a_run",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 8,
+      "hoYoWiki": 401.5,
+      "nanokaClient": 401.6,
+      "note": "实质差异（百科 401.5% = 401.5% vs Nanoka 401.6%）"
+    },
+    {
+      "moveId": "special_solid_hit",
+      "rowId": "daze_pop_fly",
+      "sourceRow": "高飞球失衡倍率",
+      "level": 11,
+      "hoYoWiki": 101.1,
+      "nanokaClient": 101.2,
+      "note": "实质差异（百科 101.1% = 101.1% vs Nanoka 101.2%）"
+    },
+    {
+      "moveId": "ultimate_walk_off_home_run",
+      "rowId": "daze",
+      "sourceRow": "失衡倍率",
+      "level": 16,
+      "hoYoWiki": 477.9,
+      "nanokaClient": 477,
+      "wikiRaw": "159.3%*3",
+      "note": "实质差异（百科 159.3%*3 = 477.9% vs Nanoka 477%）"
+    }
+  ],
+  "hoYoWikiDisplayTruncations": [
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 1, "hoYoWiki": 492.3, "nanokaClient": 492.4, "wikiRaw": "164.1%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 2, "hoYoWiki": 537, "nanokaClient": 537.2, "wikiRaw": "179%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 4, "hoYoWiki": 626.7, "nanokaClient": 626.8, "wikiRaw": "208.9%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 5, "hoYoWiki": 671.4, "nanokaClient": 671.6, "wikiRaw": "223.8%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 7, "hoYoWiki": 761.1, "nanokaClient": 761.2, "wikiRaw": "253.7%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 8, "hoYoWiki": 805.8, "nanokaClient": 806, "wikiRaw": "268.6%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 10, "hoYoWiki": 895.5, "nanokaClient": 895.6, "wikiRaw": "298.5%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 11, "hoYoWiki": 940.2, "nanokaClient": 940.4, "wikiRaw": "313.4%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 13, "hoYoWiki": 1029.9, "nanokaClient": 1030, "wikiRaw": "343.3%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 14, "hoYoWiki": 1074.6, "nanokaClient": 1074.8, "wikiRaw": "358.2%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "damage", "sourceRow": "伤害倍率", "level": 16, "hoYoWiki": 1164.3, "nanokaClient": 1164.4, "wikiRaw": "388.1%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 1, "hoYoWiki": 93.3, "nanokaClient": 93.4, "wikiRaw": "31.1%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 2, "hoYoWiki": 97.5, "nanokaClient": 97.7, "wikiRaw": "32.5%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 4, "hoYoWiki": 106.2, "nanokaClient": 106.3, "wikiRaw": "35.4%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 5, "hoYoWiki": 110.4, "nanokaClient": 110.6, "wikiRaw": "36.8%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 7, "hoYoWiki": 119.1, "nanokaClient": 119.2, "wikiRaw": "39.7%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 8, "hoYoWiki": 123.3, "nanokaClient": 123.5, "wikiRaw": "41.1%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 10, "hoYoWiki": 132, "nanokaClient": 132.1, "wikiRaw": "44%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 11, "hoYoWiki": 136.2, "nanokaClient": 136.4, "wikiRaw": "45.4%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 13, "hoYoWiki": 144.9, "nanokaClient": 145, "wikiRaw": "48.3%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 14, "hoYoWiki": 149.1, "nanokaClient": 149.3, "wikiRaw": "49.7%*3" },
+    { "moveId": "chain_grand_slam", "rowId": "daze", "sourceRow": "失衡倍率", "level": 16, "hoYoWiki": 157.8, "nanokaClient": 157.9, "wikiRaw": "52.6%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 1, "hoYoWiki": 1718.4, "nanokaClient": 1718.6, "wikiRaw": "572.8%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 2, "hoYoWiki": 1874.7, "nanokaClient": 1874.9, "wikiRaw": "624.9%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 3, "hoYoWiki": 2031, "nanokaClient": 2031.2, "wikiRaw": "677%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 4, "hoYoWiki": 2187.3, "nanokaClient": 2187.5, "wikiRaw": "729.1%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 5, "hoYoWiki": 2343.6, "nanokaClient": 2343.8, "wikiRaw": "781.2%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 6, "hoYoWiki": 2499.9, "nanokaClient": 2500.1, "wikiRaw": "833.3%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 7, "hoYoWiki": 2656.2, "nanokaClient": 2656.4, "wikiRaw": "885.4%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 8, "hoYoWiki": 2812.5, "nanokaClient": 2812.7, "wikiRaw": "937.5%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 9, "hoYoWiki": 2968.8, "nanokaClient": 2969, "wikiRaw": "989.6%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 10, "hoYoWiki": 3125.1, "nanokaClient": 3125.3, "wikiRaw": "1041.7%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 11, "hoYoWiki": 3281.4, "nanokaClient": 3281.6, "wikiRaw": "1093.8%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 12, "hoYoWiki": 3437.7, "nanokaClient": 3437.9, "wikiRaw": "1145.9%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 13, "hoYoWiki": 3594, "nanokaClient": 3594.2, "wikiRaw": "1198%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 14, "hoYoWiki": 3750.3, "nanokaClient": 3750.5, "wikiRaw": "1250.1%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 15, "hoYoWiki": 3906.6, "nanokaClient": 3906.8, "wikiRaw": "1302.2%*3" },
+    { "moveId": "ultimate_walk_off_home_run", "rowId": "damage", "sourceRow": "伤害倍率", "level": 16, "hoYoWiki": 4062.9, "nanokaClient": 4063.1, "wikiRaw": "1354.3%*3" }
+  ],
+  "skills": {
+    "basic_ladys_home_run_physical": {
+      "name": "普通攻击：淑女的球棍（一、二段、三段派生·物理）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "hit_1": {
+          "label": "一段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [56.6, 61.8, 67, 72.2, 77.4, 82.6, 87.8, 93, 98.2, 103.4, 108.6, 113.8, 119, 124.2, 129.4, 134.6]
+        },
+        "hit_2": {
+          "label": "二段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [77.8, 84.9, 92, 99.1, 106.2, 113.3, 120.4, 127.5, 134.6, 141.7, 148.8, 155.9, 163, 170.1, 177.2, 184.3]
+        },
+        "hit_3_derived": {
+          "label": "三段（派生）伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [211.5, 230.8, 250.1, 269.4, 288.7, 308, 327.3, 346.6, 365.9, 385.2, 404.5, 423.8, 443.1, 462.4, 481.7, 501]
+        },
+        "daze_1": {
+          "label": "一段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [28.3, 29.6, 30.9, 32.2, 33.5, 34.8, 36.1, 37.4, 38.7, 40, 41.3, 42.6, 43.9, 45.2, 46.5, 47.8]
+        },
+        "daze_2": {
+          "label": "二段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [65, 68, 71, 74, 77, 80, 83, 86, 89, 92, 95, 98, 101, 104, 107, 110]
+        },
+        "daze_3_derived": {
+          "label": "三段（派生）失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [162.3, 169.7, 177.1, 184.5, 191.9, 199.3, 206.7, 214.1, 221.5, 228.9, 236.3, 243.7, 251.1, 258.5, 265.9, 273.3]
+        }
+      }
+    },
+    "basic_ladys_home_run_fire": {
+      "name": "普通攻击：淑女的球棍（三、四段·火）",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "fire",
+      "rows": {
+        "hit_1": {
+          "label": "三段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [188.9, 206.1, 223.3, 240.5, 257.7, 274.9, 292.1, 309.3, 326.5, 343.7, 360.9, 378.1, 395.3, 412.5, 429.7, 446.9]
+        },
+        "hit_2": {
+          "label": "四段伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [272.6, 297.4, 322.2, 347, 371.8, 396.6, 421.4, 446.2, 471, 495.8, 520.6, 545.4, 570.2, 595, 619.8, 644.6]
+        },
+        "daze_1": {
+          "label": "三段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [157.4, 164.6, 171.8, 179, 186.2, 193.4, 200.6, 207.8, 215, 222.2, 229.4, 236.6, 243.8, 251, 258.2, 265.4]
+        },
+        "daze_2": {
+          "label": "四段失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [208, 217.5, 227, 236.5, 246, 255.5, 265, 274.5, 284, 293.5, 303, 312.5, 322, 331.5, 341, 350.5]
+        }
+      }
+    },
+    "basic_guard_boars_to_arms": {
+      "name": "亲卫队小猪：抄家伙！",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "bat": {
+          "label": "棒球棍伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [92.5, 101, 109.5, 118, 126.5, 135, 143.5, 152, 160.5, 169, 177.5, 186, 194.5, 203, 211.5, 220]
+        },
+        "gloves": {
+          "label": "拳套伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [127.5, 139.1, 150.7, 162.3, 173.9, 185.5, 197.1, 208.7, 220.3, 231.9, 243.5, 255.1, 266.7, 278.3, 289.9, 301.5]
+        },
+        "slingshot": {
+          "label": "弹弓伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [175, 191, 207, 223, 239, 255, 271, 287, 303, 319, 335, 351, 367, 383, 399, 415]
+        },
+        "daze_bat": {
+          "label": "棒球棍失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [15.5, 16.3, 17.1, 17.9, 18.7, 19.5, 20.3, 21.1, 21.9, 22.7, 23.5, 24.3, 25.1, 25.9, 26.7, 27.5]
+        },
+        "daze_gloves": {
+          "label": "拳套失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [21.3, 22.3, 23.3, 24.3, 25.3, 26.3, 27.3, 28.3, 29.3, 30.3, 31.3, 32.3, 33.3, 34.3, 35.3, 36.3]
+        },
+        "daze_slingshot": {
+          "label": "弹弓失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [29.2, 30.6, 32, 33.4, 34.8, 36.2, 37.6, 39, 40.4, 41.8, 43.2, 44.6, 46, 47.4, 48.8, 50.2]
+        }
+      }
+    },
+    "basic_guard_boars_spinning_swing": {
+      "name": "亲卫队小猪：回旋挥击！",
+      "categoryId": "basic",
+      "skillType": "basic",
+      "skillTags": [],
+      "damageElement": "physical",
+      "rows": {
+        "spin_swing": {
+          "label": "回旋挥击伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [250, 272.8, 295.6, 318.4, 341.2, 364, 386.8, 409.6, 432.4, 455.2, 478, 500.8, 523.6, 546.4, 569.2, 592]
+        },
+        "daze_spin_swing": {
+          "label": "回旋挥击失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+        }
+      }
+    },
+    "dodge_fearless_boar_rush": {
+      "name": "冲刺攻击：豪勇猪突！",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dashAttack"],
+      "damageElement": "physical",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [78.4, 85.6, 92.8, 100, 107.2, 114.4, 121.6, 128.8, 136, 143.2, 150.4, 157.6, 164.8, 172, 179.2, 186.4]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [39.2, 41, 42.8, 44.6, 46.4, 48.2, 50, 51.8, 53.6, 55.4, 57.2, 59, 60.8, 62.6, 64.4, 66.2]
+        }
+      }
+    },
+    "dodge_counter_returning_fangs": {
+      "name": "闪避反击：獠牙折转！",
+      "categoryId": "dodge",
+      "skillType": "dodge",
+      "skillTags": ["dodgeCounter"],
+      "damageElement": "fire",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [308, 336, 364, 392, 420, 448, 476, 504, 532, 560, 588, 616, 644, 672, 700, 728]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [260, 271.9, 283.8, 295.7, 307.6, 319.5, 331.4, 343.3, 355.2, 367.1, 379, 390.9, 402.8, 414.7, 426.6, 438.5]
+        }
+      }
+    },
+    "assist_quick_hit_by_pitch": {
+      "name": "快速支援：触身球！",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "fire",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [160, 174.6, 189.2, 203.8, 218.4, 233, 247.6, 262.2, 276.8, 291.4, 306, 320.6, 335.2, 349.8, 364.4, 379]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [160, 167.3, 174.6, 181.9, 189.2, 196.5, 203.8, 211.1, 218.4, 225.7, 233, 240.3, 247.6, 254.9, 262.2, 269.5]
+        }
+      }
+    },
+    "assist_defensive_safe_on_base": {
+      "name": "招架支援：安全上垒！",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": [],
+      "damageElement": "fire",
+      "rows": {
+        "daze_light": {
+          "label": "轻招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [207.7, 217.2, 226.7, 236.2, 245.7, 255.2, 264.7, 274.2, 283.7, 293.2, 302.7, 312.2, 321.7, 331.2, 340.7, 350.2]
+        },
+        "daze_heavy": {
+          "label": "重招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [229.4, 239.9, 250.4, 260.9, 271.4, 281.9, 292.4, 302.9, 313.4, 323.9, 334.4, 344.9, 355.4, 365.9, 376.4, 386.9]
+        },
+        "daze_chain": {
+          "label": "连续招架失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [69.4, 72.6, 75.8, 79, 82.2, 85.4, 88.6, 91.8, 95, 98.2, 101.4, 104.6, 107.8, 111, 114.2, 117.4]
+        }
+      }
+    },
+    "assist_followup_scoring_a_run": {
+      "name": "支援突击：触垒得分！",
+      "categoryId": "assist",
+      "skillType": "assist",
+      "skillTags": ["assistAttack"],
+      "damageElement": "fire",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [349.1, 380.9, 412.7, 444.5, 476.3, 508.1, 539.9, 571.7, 603.5, 635.3, 667.1, 698.9, 730.7, 762.5, 794.3, 826.1]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [304.3, 318.2, 332.1, 346, 359.9, 373.8, 387.7, 401.6, 415.5, 429.4, 443.3, 457.2, 471.1, 485, 498.9, 512.8]
+        }
+      }
+    },
+    "special_solid_hit": {
+      "name": "特殊技：安打！",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": [],
+      "damageElement": "fire",
+      "rows": {
+        "line_drive": {
+          "label": "平直球伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [61.7, 67.4, 73.1, 78.8, 84.5, 90.2, 95.9, 101.6, 107.3, 113, 118.7, 124.4, 130.1, 135.8, 141.5, 147.2]
+        },
+        "pop_fly": {
+          "label": "高飞球伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [69.2, 75.5, 81.8, 88.1, 94.4, 100.7, 107, 113.3, 119.6, 125.9, 132.2, 138.5, 144.8, 151.1, 157.4, 163.7]
+        },
+        "daze_line_drive": {
+          "label": "平直球失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [61.7, 64.6, 67.5, 70.4, 73.3, 76.2, 79.1, 82, 84.9, 87.8, 90.7, 93.6, 96.5, 99.4, 102.3, 105.2]
+        },
+        "daze_pop_fly": {
+          "label": "高飞球失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [69.2, 72.4, 75.6, 78.8, 82, 85.2, 88.4, 91.6, 94.8, 98, 101.2, 104.4, 107.6, 110.8, 114, 117.2]
+        }
+      }
+    },
+    "ex_special_home_run": {
+      "name": "强化特殊技：全垒打！",
+      "categoryId": "special",
+      "skillType": "special",
+      "skillTags": ["exSpecial"],
+      "damageElement": "fire",
+      "rows": {
+        "line_drive": {
+          "label": "平直球伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [508.4, 554.7, 601, 647.3, 693.6, 739.9, 786.2, 832.5, 878.8, 925.1, 971.4, 1017.7, 1064, 1110.3, 1156.6, 1202.9]
+        },
+        "pop_fly": {
+          "label": "高飞球伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [536.4, 585.2, 634, 682.8, 731.6, 780.4, 829.2, 878, 926.8, 975.6, 1024.4, 1073.2, 1122, 1170.8, 1219.6, 1268.4]
+        },
+        "daze_line_drive": {
+          "label": "平直球失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [364.6, 381.2, 397.8, 414.4, 431, 447.6, 464.2, 480.8, 497.4, 514, 530.6, 547.2, 563.8, 580.4, 597, 613.6]
+        },
+        "daze_pop_fly": {
+          "label": "高飞球失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [389.6, 407.4, 425.2, 443, 460.8, 478.6, 496.4, 514.2, 532, 549.8, 567.6, 585.4, 603.2, 621, 638.8, 656.6]
+        },
+        "energy_cost": {
+          "label": "能量消耗",
+          "kind": "energyCost",
+          "values": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+        }
+      }
+    },
+    "chain_grand_slam": {
+      "name": "连携技：大满贯！",
+      "categoryId": "chain",
+      "skillType": "chain",
+      "skillTags": [],
+      "damageElement": "fire",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [492.4, 537.2, 582, 626.8, 671.6, 716.4, 761.2, 806, 850.8, 895.6, 940.4, 985.2, 1030, 1074.8, 1119.6, 1164.4]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [93.4, 97.7, 102, 106.3, 110.6, 114.9, 119.2, 123.5, 127.8, 132.1, 136.4, 140.7, 145, 149.3, 153.6, 157.9]
+        }
+      }
+    },
+    "ultimate_walk_off_home_run": {
+      "name": "终结技：再见全垒打！",
+      "categoryId": "chain",
+      "skillType": "ultimate",
+      "skillTags": [],
+      "damageElement": "fire",
+      "rows": {
+        "damage": {
+          "label": "伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [1718.6, 1874.9, 2031.2, 2187.5, 2343.8, 2500.1, 2656.4, 2812.7, 2969, 3125.3, 3281.6, 3437.9, 3594.2, 3750.5, 3906.8, 4063.1]
+        },
+        "daze": {
+          "label": "失衡倍率",
+          "kind": "dazeMultiplier",
+          "values": [283.5, 296.4, 309.3, 322.2, 335.1, 348, 360.9, 373.8, 386.7, 399.6, 412.5, 425.4, 438.3, 451.2, 464.1, 477]
+        }
+      }
+    },
+    "cinema_6_fiery_tusks_explosion": {
+      "name": "影画六：獠牙堪烈火（小猪落地爆炸）",
+      "categoryId": "cinema",
+      "skillType": "cinema",
+      "skillTags": [],
+      "damageElement": "fire",
+      "minimumCinemaLevel": 6,
+      "rows": {
+        "damage": {
+          "label": "落地爆炸伤害倍率",
+          "kind": "damageMultiplier",
+          "values": [300]
+        }
+      }
+    }
+  }
+}

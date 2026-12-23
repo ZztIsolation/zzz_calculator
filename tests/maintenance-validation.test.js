@@ -1035,6 +1035,47 @@ assert.equal(cleanedCurtainCapBuff.effects[0].stat, "stunDmgMultiplierBonusCapAl
 assert.equal(cleanedCurtainCapBuff.effects[0].value, 110)
 assert.equal(cleanedCurtainCapBuff.buffModifiers[0].factor, 20 / 11)
 assert.deepEqual(cleanedCurtainCapBuff.buffModifiers[0].targetEffectIds, ["curtain-cap"])
+const disorderStunFloorBuff = {
+    ...validBuff,
+    effects: [{
+        id: "disorder-stun-floor",
+        type: "fixed",
+        stat: "stunDmgMultiplierBonusFloorAlways",
+        value: 35,
+        mode: "flat",
+        target: { kind: "anomaly", settlementType: "disorder" },
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+    }],
+}
+assertValid("combat-buffs", disorderStunFloorBuff)
+const cleanedDisorderStunFloorBuff = cleanMaintenanceItem("combat-buffs", disorderStunFloorBuff)
+assert.equal(cleanedDisorderStunFloorBuff.effects[0].stat, "stunDmgMultiplierBonusFloorAlways")
+assert.equal(cleanedDisorderStunFloorBuff.effects[0].value, 35)
+assert.deepEqual(cleanedDisorderStunFloorBuff.effects[0].target, { kind: "anomaly", settlementType: "disorder" })
+assertInvalid(
+    "combat-buffs",
+    {
+        ...disorderStunFloorBuff,
+        effects: [{ ...disorderStunFloorBuff.effects[0], target: { kind: "default" } }],
+    },
+    "只能用于紊乱结算",
+)
+assertInvalid(
+    "combat-buffs",
+    {
+        ...disorderStunFloorBuff,
+        effects: [{ ...disorderStunFloorBuff.effects[0], target: { kind: "skill", skillTargets: [{ kind: "skillType", skillType: "basic" }] } }],
+    },
+    "只能用于紊乱结算",
+)
+assertInvalid(
+    "combat-buffs",
+    {
+        ...disorderStunFloorBuff,
+        effects: [{ ...disorderStunFloorBuff.effects[0], target: { kind: "anomaly", settlementType: "attribute" } }],
+    },
+    "只能用于紊乱结算",
+)
 const cleanedElementScopedBuff = cleanMaintenanceItem("combat-buffs", {
     ...validBuff,
     effects: [

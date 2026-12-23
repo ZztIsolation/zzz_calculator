@@ -204,6 +204,17 @@ describe("maintenance structured model", () => {
     }, {})).toBe("异放精通收益提升% +30")
   })
 
+  it("offers disorder stun vulnerability floor only for anomaly disorder maintenance targets", () => {
+    const stat = "stunDmgMultiplierBonusFloorAlways"
+    expect(statOptions({}, "anomaly", "disorder").some(option => option.value === stat)).toBe(true)
+    expect(statOptions({}, "anomaly", "attribute").some(option => option.value === stat)).toBe(false)
+    expect(statOptions({}, "anomaly", "turbulence").some(option => option.value === stat)).toBe(false)
+    expect(statOptions({}, "anomaly", "release").some(option => option.value === stat)).toBe(false)
+    expect(statOptions({}, "anomaly", "luminescence").some(option => option.value === stat)).toBe(false)
+    expect(statOptions({}, "default").some(option => option.value === stat)).toBe(false)
+    expect(statOptions({}, "skill").some(option => option.value === stat)).toBe(false)
+  })
+
   it("materializes nested ids without inventing a top-level id", () => {
     const draft = prepareDraft("agent-skills", {
       name: { zhCN: "技能" },

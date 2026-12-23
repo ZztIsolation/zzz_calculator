@@ -1,0 +1,2262 @@
+{
+  "id": 1651,
+  "icon": "IconRole1651",
+  "name": "卡芙卡",
+  "code_name": "Kafka",
+  "rarity": 4,
+  "weapon_type": {
+    "3": "异常"
+  },
+  "element_type": {
+    "203": "电属性"
+  },
+  "special_element_type": {},
+  "hit_type": {
+    "101": "斩击"
+  },
+  "camp": {
+    "18": "未明界域"
+  },
+  "gender": 2,
+  "partner_info": {
+    "birthday": "",
+    "full_name": "卡芙卡",
+    "gender": "",
+    "icon_path": "UI/Sprite/A1DynamicLoad/IconRoleCircle/UnPacker/IconRoleCircle1651.png",
+    "inter_knot_icon": "Assets/NapResources/UI/Sprite/A1DynamicLoad/InterKnot/UnPacker/IconInterknotAvatar/IconInterKnotRole1651.png",
+    "impression_f": "真奇怪，邦布们遇到卡芙卡女士的时候，总是一边发抖、一边凑过去，想要得到她的摸摸…",
+    "impression_m": "咳…我想，或许这也是卡芙卡女士魅力的一环吧。",
+    "impressions": [],
+    "profile_desc": "卡芙卡，神秘的「猎手」，时常面带笑容的杀手丽人。\n\n善于使用种类纷繁的武器，熟练使用刀、剑与枪械，并擅长同时攻击多个敌人。据称，她还持有被称为「言灵术」的能力，能够操控人心，如蛛网般将猎物缚于指尖，鲜有人能逃出她的魔掌。\n\n神秘莫测，优雅冷酷，这些辞藻都仿佛为卡芙卡量身打造。哪怕只是初次相见，人们也能意识到她的危险之处。然而这些都无损于卡芙卡的魅力，所到之处，她总能轻而易举吸引所有的目光——有人称之为玩弄人心，也有人认为这正是「猎手」吸引人落网的手段。",
+    "role_icon": "IconRole/UnPacker/IconRole1651",
+    "stature": "",
+    "unlock_condition": [
+      "获得代理人",
+      "完成主线第三季第五章",
+      "完成委托「安比的困扰」"
+    ],
+    "trust_lv": {}
+  },
+  "skin": {
+    "3116510": {
+      "name": "卡芙卡·迷雾猎影",
+      "desc": "剪裁合度，用料考究，星核猎手总是穿着这套衣服行走于猎场之间。",
+      "obtain_desc": "",
+      "image": "IconRole1651"
+    }
+  },
+  "stats": {
+    "armor": 0,
+    "armor_growth": 0,
+    "attack": 126,
+    "attack_growth": 75860,
+    "avatar_piece_id": 5651,
+    "break_stun": 86,
+    "crit": 500,
+    "crit_damage": 5000,
+    "crit_dmg_res": 0,
+    "crit_res": 0,
+    "defence": 49,
+    "defence_growth": 66882,
+    "element_abnormal_power": 112,
+    "element_mystery": 114,
+    "endurance": 0,
+    "hp_growth": 849779,
+    "hp_max": 626,
+    "pen_delta": 0,
+    "pen_rate": 0,
+    "rbl": 1,
+    "rbl_correction_factor": 10000,
+    "rbl_probability": 0,
+    "shield": 0,
+    "shield_growth": 0,
+    "sp_bar_point": 120,
+    "sp_recover": 120,
+    "stun": 0,
+    "tags": [
+      "Kafka",
+      "Cut",
+      "Electric",
+      "Female",
+      "Camp18",
+      "Size3",
+      "AidTypeParry",
+      "Kafka",
+      "EtherEyesSize3"
+    ],
+    "rp_max": 0,
+    "rp_recover": 0,
+    "ep_max": 0,
+    "ep_recover": 0,
+    "sharp_critical_damage": 0
+  },
+  "level": {
+    "1": {
+      "hp_max": 0,
+      "attack": 0,
+      "defence": 0,
+      "level_max": 10,
+      "level_min": 0,
+      "materials": {
+        "10": 24000,
+        "100213": 4
+      }
+    },
+    "2": {
+      "hp_max": 430,
+      "attack": 45,
+      "defence": 34,
+      "level_max": 20,
+      "level_min": 10,
+      "materials": {
+        "10": 56000,
+        "100223": 12
+      }
+    },
+    "3": {
+      "hp_max": 859,
+      "attack": 90,
+      "defence": 68,
+      "level_max": 30,
+      "level_min": 20,
+      "materials": {
+        "10": 120000,
+        "100223": 20
+      }
+    },
+    "4": {
+      "hp_max": 1289,
+      "attack": 134,
+      "defence": 101,
+      "level_max": 40,
+      "level_min": 30,
+      "materials": {
+        "10": 200000,
+        "100233": 10
+      }
+    },
+    "5": {
+      "hp_max": 1719,
+      "attack": 179,
+      "defence": 135,
+      "level_max": 50,
+      "level_min": 40,
+      "materials": {
+        "10": 400000,
+        "100233": 20
+      }
+    },
+    "6": {
+      "hp_max": 2149,
+      "attack": 224,
+      "defence": 169,
+      "level_max": 60,
+      "level_min": 50,
+      "materials": {}
+    }
+  },
+  "extra_level": {
+    "1": {
+      "max_level": 15,
+      "extra": {
+        "31201": {
+          "prop": 31201,
+          "name": "异常精通",
+          "format": "{0:0}",
+          "value": 18
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 0
+        }
+      }
+    },
+    "2": {
+      "max_level": 25,
+      "extra": {
+        "31201": {
+          "prop": 31201,
+          "name": "异常精通",
+          "format": "{0:0}",
+          "value": 18
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 25
+        }
+      }
+    },
+    "3": {
+      "max_level": 35,
+      "extra": {
+        "31201": {
+          "prop": 31201,
+          "name": "异常精通",
+          "format": "{0:0}",
+          "value": 36
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 25
+        }
+      }
+    },
+    "4": {
+      "max_level": 45,
+      "extra": {
+        "31201": {
+          "prop": 31201,
+          "name": "异常精通",
+          "format": "{0:0}",
+          "value": 36
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 50
+        }
+      }
+    },
+    "5": {
+      "max_level": 55,
+      "extra": {
+        "31201": {
+          "prop": 31201,
+          "name": "异常精通",
+          "format": "{0:0}",
+          "value": 54
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 50
+        }
+      }
+    },
+    "6": {
+      "max_level": 60,
+      "extra": {
+        "31201": {
+          "prop": 31201,
+          "name": "异常精通",
+          "format": "{0:0}",
+          "value": 54
+        },
+        "12101": {
+          "prop": 12101,
+          "name": "基础攻击力",
+          "format": "{0:0.#}",
+          "value": 75
+        }
+      }
+    }
+  },
+  "level_exp": [
+    50,
+    150,
+    250,
+    400,
+    600,
+    800,
+    1000,
+    1250,
+    1500,
+    1800,
+    1935,
+    2065,
+    2200,
+    2335,
+    2465,
+    2600,
+    2735,
+    2865,
+    3000,
+    4680,
+    4975,
+    5265,
+    5560,
+    5855,
+    6145,
+    6440,
+    6735,
+    7025,
+    7320,
+    10800,
+    11400,
+    12000,
+    12600,
+    13200,
+    13800,
+    14400,
+    15000,
+    15600,
+    16200,
+    17100,
+    18300,
+    19500,
+    20700,
+    21900,
+    23100,
+    24300,
+    25500,
+    26700,
+    27900,
+    34200,
+    36600,
+    39000,
+    41400,
+    43800,
+    46200,
+    48600,
+    51000,
+    53400,
+    55800,
+    0
+  ],
+  "skill": {
+    "basic": {
+      "description": [
+        {
+          "name": "普通攻击：折磨",
+          "desc": "点按 <IconMap:Icon_Normal> 发动：\n向前方进行至多四段攻击，造成<color=#2EB6FF>电属性伤害</color>；\n第四段攻击的最后一击命中处于属性异常状态下的敌人时，触发1次<Term:1000050></Term>，造成原本<color=#FFFFFF>[紊乱]</color>效果1%的伤害，并额外附加卡芙卡<color=#2BAD00>{CAL:110+AvatarSkillLevel(0)*10,1,2}%</color>异常精通的伤害；\n第三、四段攻击期间抗打断等级提升。",
+          "potential": []
+        },
+        {
+          "name": "普通攻击：失序回响",
+          "desc": "<Term:1000044></Term>不少于90点时，消耗90点<color=#FFFFFF>[即兴宣奏]</color>，长按 <IconMap:Icon_Normal> 发动：\n对前方范围的敌人造成大量<color=#2EB6FF>电属性伤害</color>；\n招式的最后一击命中处于<color=#2EB6FF>电属性异常状态</color>下的敌人时不会触发属性异常，延长<color=#2EB6FF>电属性异常状态</color>3秒，最多延长至10秒；\n招式的最后一击命中处于属性异常状态下的敌人时，触发特殊的<color=#FFFFFF>[紊乱]</color>效果<color=#FFFFFF>[极性紊乱]</color>，对目标造成原本<color=#FFFFFF>[紊乱]</color>效果25%的伤害，并额外附加卡芙卡<color=#2BAD00>{CAL:14.2+AvatarSkillLevel(0)*1.15,100,2}%</color>异常精通的伤害，<color=#FFFFFF>[极性紊乱]</color>不会清除目标所处的属性异常状态；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "普通攻击：折磨",
+          "param": [
+            {
+              "name": "一段伤害倍率",
+              "desc": "{Skill:1651001, Prop:1001}",
+              "param": {
+                "1651001": {
+                  "main": 7010,
+                  "growth": 640,
+                  "format": "%",
+                  "damage_percentage": 7010,
+                  "damage_percentage_growth": 640,
+                  "stun_ratio": 3860,
+                  "stun_ratio_growth": 180,
+                  "sp_recovery": 18010,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 117150,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 3946,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 3501
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "二段伤害倍率",
+              "desc": "{Skill:1651002, Prop:1001}",
+              "param": {
+                "1651002": {
+                  "main": 8680,
+                  "growth": 790,
+                  "format": "%",
+                  "damage_percentage": 8680,
+                  "damage_percentage_growth": 790,
+                  "stun_ratio": 5390,
+                  "stun_ratio_growth": 250,
+                  "sp_recovery": 15590,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 127050,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5283,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 4898
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "三段伤害倍率",
+              "desc": "{Skill:1651003, Prop:1001}",
+              "param": {
+                "1651003": {
+                  "main": 15690,
+                  "growth": 1430,
+                  "format": "%",
+                  "damage_percentage": 15690,
+                  "damage_percentage_growth": 1430,
+                  "stun_ratio": 9250,
+                  "stun_ratio_growth": 430,
+                  "sp_recovery": 33620,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 243925,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 9236,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 8403
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "四段伤害倍率",
+              "desc": "{Skill:1651004, Prop:1001}",
+              "param": {
+                "1651004": {
+                  "main": 40830,
+                  "growth": 3720,
+                  "format": "%",
+                  "damage_percentage": 40830,
+                  "damage_percentage_growth": 3720,
+                  "stun_ratio": 25150,
+                  "stun_ratio_growth": 1150,
+                  "sp_recovery": 75590,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 603075,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 24738,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 22864
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "一段失衡倍率",
+              "desc": "{Skill:1651001, Prop:1002}",
+              "param": {
+                "1651001": {
+                  "main": 3860,
+                  "growth": 180,
+                  "format": "%",
+                  "damage_percentage": 7010,
+                  "damage_percentage_growth": 640,
+                  "stun_ratio": 3860,
+                  "stun_ratio_growth": 180,
+                  "sp_recovery": 18010,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 117150,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 3946,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 3501
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "二段失衡倍率",
+              "desc": "{Skill:1651002, Prop:1002}",
+              "param": {
+                "1651002": {
+                  "main": 5390,
+                  "growth": 250,
+                  "format": "%",
+                  "damage_percentage": 8680,
+                  "damage_percentage_growth": 790,
+                  "stun_ratio": 5390,
+                  "stun_ratio_growth": 250,
+                  "sp_recovery": 15590,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 127050,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5283,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 4898
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "三段失衡倍率",
+              "desc": "{Skill:1651003, Prop:1002}",
+              "param": {
+                "1651003": {
+                  "main": 9250,
+                  "growth": 430,
+                  "format": "%",
+                  "damage_percentage": 15690,
+                  "damage_percentage_growth": 1430,
+                  "stun_ratio": 9250,
+                  "stun_ratio_growth": 430,
+                  "sp_recovery": 33620,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 243925,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 9236,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 8403
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "四段失衡倍率",
+              "desc": "{Skill:1651004, Prop:1002}",
+              "param": {
+                "1651004": {
+                  "main": 25150,
+                  "growth": 1150,
+                  "format": "%",
+                  "damage_percentage": 40830,
+                  "damage_percentage_growth": 3720,
+                  "stun_ratio": 25150,
+                  "stun_ratio_growth": 1150,
+                  "sp_recovery": 75590,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 603075,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 24738,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 22864
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "额外附加伤害倍率",
+              "desc": "{CAL:110+AvatarSkillLevel(0)*10,1,2}%",
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "普通攻击：失序回响",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651005, Prop:1001}",
+              "param": {
+                "1651005": {
+                  "main": 107340,
+                  "growth": 9760,
+                  "format": "%",
+                  "damage_percentage": 107340,
+                  "damage_percentage_growth": 9760,
+                  "stun_ratio": 29340,
+                  "stun_ratio_growth": 1340,
+                  "sp_recovery": 96020,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 733700,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 39270,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 26671
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651005, Prop:1002}",
+              "param": {
+                "1651005": {
+                  "main": 29340,
+                  "growth": 1340,
+                  "format": "%",
+                  "damage_percentage": 107340,
+                  "damage_percentage_growth": 9760,
+                  "stun_ratio": 29340,
+                  "stun_ratio_growth": 1340,
+                  "sp_recovery": 96020,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 733700,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 39270,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 26671
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "额外附加伤害倍率",
+              "desc": "{CAL:14.2+AvatarSkillLevel(0)*1.15,100,2}%",
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100113": 2
+        },
+        "2": {
+          "10": 3000,
+          "100113": 3
+        },
+        "3": {
+          "10": 6000,
+          "100123": 2
+        },
+        "4": {
+          "10": 9000,
+          "100123": 3
+        },
+        "5": {
+          "10": 12000,
+          "100123": 4
+        },
+        "6": {
+          "10": 18000,
+          "100123": 6
+        },
+        "7": {
+          "10": 45000,
+          "100133": 5
+        },
+        "8": {
+          "10": 67500,
+          "100133": 8
+        },
+        "9": {
+          "10": 90000,
+          "100133": 10
+        },
+        "10": {
+          "10": 112500,
+          "100133": 12
+        },
+        "11": {
+          "10": 135000,
+          "100133": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "dodge": {
+      "description": [
+        {
+          "name": "闪避：逐影",
+          "desc": "点按 <IconMap:Icon_Evade> 发动：\n快速的冲刺闪避；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "冲刺攻击：掠夺",
+          "desc": "闪避时，点按 <IconMap:Icon_Normal> 发动：\n向前方进行攻击，造成<color=#2EB6FF>电属性伤害</color>。",
+          "potential": []
+        },
+        {
+          "name": "闪避反击：倏逝",
+          "desc": "触发<color=#FFFFFF>[极限闪避]</color>时，点按 <IconMap:Icon_Normal> 发动：\n向前方发动快速斩击，造成<color=#2EB6FF>电属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "冲刺攻击：掠夺",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651010, Prop:1001}",
+              "param": {
+                "1651010": {
+                  "main": 10040,
+                  "growth": 920,
+                  "format": "%",
+                  "damage_percentage": 10040,
+                  "damage_percentage_growth": 920,
+                  "stun_ratio": 3950,
+                  "stun_ratio_growth": 180,
+                  "sp_recovery": 12910,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 98725,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 3584,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 3585
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651010, Prop:1002}",
+              "param": {
+                "1651010": {
+                  "main": 3950,
+                  "growth": 180,
+                  "format": "%",
+                  "damage_percentage": 10040,
+                  "damage_percentage_growth": 920,
+                  "stun_ratio": 3950,
+                  "stun_ratio_growth": 180,
+                  "sp_recovery": 12910,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 98725,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 3584,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 3585
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "闪避反击：倏逝",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651011, Prop:1001}",
+              "param": {
+                "1651011": {
+                  "main": 32510,
+                  "growth": 2960,
+                  "format": "%",
+                  "damage_percentage": 32510,
+                  "damage_percentage_growth": 2960,
+                  "stun_ratio": 22190,
+                  "stun_ratio_growth": 1010,
+                  "sp_recovery": 36620,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 279950,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 10170,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 25171
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651011, Prop:1002}",
+              "param": {
+                "1651011": {
+                  "main": 22190,
+                  "growth": 1010,
+                  "format": "%",
+                  "damage_percentage": 32510,
+                  "damage_percentage_growth": 2960,
+                  "stun_ratio": 22190,
+                  "stun_ratio_growth": 1010,
+                  "sp_recovery": 36620,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 279950,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 10170,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 25171
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100113": 2
+        },
+        "2": {
+          "10": 3000,
+          "100113": 3
+        },
+        "3": {
+          "10": 6000,
+          "100123": 2
+        },
+        "4": {
+          "10": 9000,
+          "100123": 3
+        },
+        "5": {
+          "10": 12000,
+          "100123": 4
+        },
+        "6": {
+          "10": 18000,
+          "100123": 6
+        },
+        "7": {
+          "10": 45000,
+          "100133": 5
+        },
+        "8": {
+          "10": 67500,
+          "100133": 8
+        },
+        "9": {
+          "10": 90000,
+          "100133": 10
+        },
+        "10": {
+          "10": 112500,
+          "100133": 12
+        },
+        "11": {
+          "10": 135000,
+          "100133": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "special": {
+      "description": [
+        {
+          "name": "特殊技：暮夜猎曲",
+          "desc": "点按 <IconMap:Icon_Special> 发动：\n向前方发动斩击，造成<color=#2EB6FF>电属性伤害</color>；\n招式发动期间抗打断等级提升。",
+          "potential": []
+        },
+        {
+          "name": "特殊技：暮夜猎曲·狂想",
+          "desc": "能量足够时，点按 <IconMap:Icon_SpecialReady> 发动：\n向前方发动斩击，造成<color=#2EB6FF>电属性伤害</color>；\n进入[狩猎序曲]，在[狩猎序曲]下可以连续发动<color=#FFFFFF>[强化特殊技：暮夜猎曲·宣叙]</color>或<color=#FFFFFF>[强化特殊技：暮夜猎曲·咏叹]</color>；\n在[狩猎序曲]下点按 <IconMap:Icon_Evade> 或停留一段时间，会退出[狩猎序曲]；若通过这种方式退出[狩猎序曲]，且本轮未发动任何[强化特殊技]，则消耗20点能量；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "强化特殊技：暮夜猎曲·宣叙",
+          "desc": "<Term:1000045></Term>下，点按 <IconMap:Icon_Normal> 发动：\n消耗能量并向前方发动斩击，造成<color=#2EB6FF>电属性伤害</color>；\n每轮[狩猎序曲]最多连续发动3轮[强化特殊技]，保持长按时，提前发动末轮[强化特殊技：暮夜猎曲·宣叙]；\n招式的最后一击命中处于属性异常状态下的敌人时，触发1次<Term:1000050></Term>，造成原本<color=#FFFFFF>[紊乱]</color>效果15%的伤害，并额外附加卡芙卡<color=#2BAD00>{CAL:1040+AvatarSkillLevel(1)*80,1,2}%</color>异常精通的伤害；\n招式的最后一击命中处于<color=#2EB6FF>电属性异常状态</color>下的敌人时，不会触发属性异常；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "强化特殊技：暮夜猎曲·咏叹",
+          "desc": "<Term:1000045></Term>下，点按 <IconMap:Icon_SpecialReady> 发动：\n消耗能量并向前方发动射击，造成<color=#2EB6FF>电属性伤害</color>；\n每轮[狩猎序曲]最多连续发动3轮[强化特殊技]，保持长按时，提前发动末轮[强化特殊技：暮夜猎曲·咏叹]；\n招式命中未处于<color=#2EB6FF>电属性异常状态</color>下的敌人时，异常积蓄效率提升50%；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "特殊技：暮夜猎曲",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651006, Prop:1001}",
+              "param": {
+                "1651006": {
+                  "main": 3270,
+                  "growth": 300,
+                  "format": "%",
+                  "damage_percentage": 3270,
+                  "damage_percentage_growth": 300,
+                  "stun_ratio": 2570,
+                  "stun_ratio_growth": 120,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 64350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 2333,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 2334
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651006, Prop:1002}",
+              "param": {
+                "1651006": {
+                  "main": 2570,
+                  "growth": 120,
+                  "format": "%",
+                  "damage_percentage": 3270,
+                  "damage_percentage_growth": 300,
+                  "stun_ratio": 2570,
+                  "stun_ratio_growth": 120,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 64350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 2333,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 2334
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "特殊技：暮夜猎曲·狂想",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651007, Prop:1001}",
+              "param": {
+                "1651007": {
+                  "main": 10270,
+                  "growth": 940,
+                  "format": "%",
+                  "damage_percentage": 10270,
+                  "damage_percentage_growth": 940,
+                  "stun_ratio": 5650,
+                  "stun_ratio_growth": 260,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 171600,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5133,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 5134
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651007, Prop:1002}",
+              "param": {
+                "1651007": {
+                  "main": 5650,
+                  "growth": 260,
+                  "format": "%",
+                  "damage_percentage": 10270,
+                  "damage_percentage_growth": 940,
+                  "stun_ratio": 5650,
+                  "stun_ratio_growth": 260,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 171600,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5133,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 5134
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "强化特殊技：暮夜猎曲·宣叙",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651008, Prop:1001}",
+              "param": {
+                "1651008": {
+                  "main": 41900,
+                  "growth": 3810,
+                  "format": "%",
+                  "damage_percentage": 41900,
+                  "damage_percentage_growth": 3810,
+                  "stun_ratio": 17990,
+                  "stun_ratio_growth": 820,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 636350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 9713,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6164
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651008, Prop:1002}",
+              "param": {
+                "1651008": {
+                  "main": 17990,
+                  "growth": 820,
+                  "format": "%",
+                  "damage_percentage": 41900,
+                  "damage_percentage_growth": 3810,
+                  "stun_ratio": 17990,
+                  "stun_ratio_growth": 820,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 636350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 9713,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6164
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "末轮伤害倍率",
+              "desc": "{{Skill:1651008, Prop:1001} + {Skill:1651019, Prop:1001}}",
+              "param": {
+                "1651008": {
+                  "main": 41900,
+                  "growth": 3810,
+                  "format": "%",
+                  "damage_percentage": 41900,
+                  "damage_percentage_growth": 3810,
+                  "stun_ratio": 17990,
+                  "stun_ratio_growth": 820,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 636350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 9713,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6164
+                },
+                "1651019": {
+                  "main": 14290,
+                  "growth": 1300,
+                  "format": "%",
+                  "damage_percentage": 14290,
+                  "damage_percentage_growth": 1300,
+                  "stun_ratio": 8580,
+                  "stun_ratio_growth": 390,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 247775,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5406,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6006
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "末轮失衡倍率",
+              "desc": "{{Skill:1651008, Prop:1002} + {Skill:1651019, Prop:1002}}",
+              "param": {
+                "1651008": {
+                  "main": 17990,
+                  "growth": 820,
+                  "format": "%",
+                  "damage_percentage": 41900,
+                  "damage_percentage_growth": 3810,
+                  "stun_ratio": 17990,
+                  "stun_ratio_growth": 820,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 636350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 9713,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6164
+                },
+                "1651019": {
+                  "main": 8580,
+                  "growth": 390,
+                  "format": "%",
+                  "damage_percentage": 14290,
+                  "damage_percentage_growth": 1300,
+                  "stun_ratio": 8580,
+                  "stun_ratio_growth": 390,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 247775,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5406,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6006
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "[暮夜猎曲·宣叙]能量消耗",
+              "desc": "20点",
+              "potential": []
+            },
+            {
+              "name": "额外附加伤害倍率",
+              "desc": "{CAL:1040+AvatarSkillLevel(1)*80,1,2}%",
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "强化特殊技：暮夜猎曲·咏叹",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651009, Prop:1001}",
+              "param": {
+                "1651009": {
+                  "main": 23810,
+                  "growth": 2170,
+                  "format": "%",
+                  "damage_percentage": 23810,
+                  "damage_percentage_growth": 2170,
+                  "stun_ratio": 18710,
+                  "stun_ratio_growth": 860,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 657250,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 17920,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6670
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651009, Prop:1002}",
+              "param": {
+                "1651009": {
+                  "main": 18710,
+                  "growth": 860,
+                  "format": "%",
+                  "damage_percentage": 23810,
+                  "damage_percentage_growth": 2170,
+                  "stun_ratio": 18710,
+                  "stun_ratio_growth": 860,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 657250,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 17920,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6670
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "末轮伤害倍率",
+              "desc": "{{Skill:1651009, Prop:1001} + {Skill:1651020, Prop:1001}}",
+              "param": {
+                "1651009": {
+                  "main": 23810,
+                  "growth": 2170,
+                  "format": "%",
+                  "damage_percentage": 23810,
+                  "damage_percentage_growth": 2170,
+                  "stun_ratio": 18710,
+                  "stun_ratio_growth": 860,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 657250,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 17920,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6670
+                },
+                "1651020": {
+                  "main": 13940,
+                  "growth": 1270,
+                  "format": "%",
+                  "damage_percentage": 13940,
+                  "damage_percentage_growth": 1270,
+                  "stun_ratio": 10950,
+                  "stun_ratio_growth": 500,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 315975,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 8617,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 7660
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "末轮失衡倍率",
+              "desc": "{{Skill:1651009, Prop:1002} + {Skill:1651020, Prop:1002}}",
+              "param": {
+                "1651009": {
+                  "main": 18710,
+                  "growth": 860,
+                  "format": "%",
+                  "damage_percentage": 23810,
+                  "damage_percentage_growth": 2170,
+                  "stun_ratio": 18710,
+                  "stun_ratio_growth": 860,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 657250,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 17920,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 6670
+                },
+                "1651020": {
+                  "main": 10950,
+                  "growth": 500,
+                  "format": "%",
+                  "damage_percentage": 13940,
+                  "damage_percentage_growth": 1270,
+                  "stun_ratio": 10950,
+                  "stun_ratio_growth": 500,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 315975,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 8617,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 7660
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "[暮夜猎曲·咏叹]能量消耗",
+              "desc": "20点",
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100113": 2
+        },
+        "2": {
+          "10": 3000,
+          "100113": 3
+        },
+        "3": {
+          "10": 6000,
+          "100123": 2
+        },
+        "4": {
+          "10": 9000,
+          "100123": 3
+        },
+        "5": {
+          "10": 12000,
+          "100123": 4
+        },
+        "6": {
+          "10": 18000,
+          "100123": 6
+        },
+        "7": {
+          "10": 45000,
+          "100133": 5
+        },
+        "8": {
+          "10": 67500,
+          "100133": 8
+        },
+        "9": {
+          "10": 90000,
+          "100133": 10
+        },
+        "10": {
+          "10": 112500,
+          "100133": 12
+        },
+        "11": {
+          "10": 135000,
+          "100133": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "chain": {
+      "description": [
+        {
+          "name": "连携技：月色协奏",
+          "desc": "触发<color=#FFFFFF>[连携技]</color>时，选择对应角色发动：\n向前方发动多段攻击，造成大量<color=#2EB6FF>电属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "终结技：致昨日的挽歌",
+          "desc": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\n在前方制造大范围爆炸，造成大量<color=#2EB6FF>电属性伤害</color>；\n招式的最后一击命中处于属性异常状态下的敌人时，触发特殊的<color=#FFFFFF>[紊乱]</color>效果<color=#FFFFFF>[极性紊乱]</color>，对目标造成原本<color=#FFFFFF>[紊乱]</color>效果25%的伤害，并额外附加卡芙卡<color=#2BAD00>{CAL:14.2+AvatarSkillLevel(3)*1.15,100,2}%</color>异常精通的伤害，<color=#FFFFFF>[极性紊乱]</color>不会清除目标所处的属性异常状态；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "连携技：月色协奏",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651012, Prop:1001}",
+              "param": {
+                "1651012": {
+                  "main": 106950,
+                  "growth": 9730,
+                  "format": "%",
+                  "damage_percentage": 106950,
+                  "damage_percentage_growth": 9730,
+                  "stun_ratio": 32830,
+                  "stun_ratio_growth": 1500,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 2649350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 76386,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 29837
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651012, Prop:1002}",
+              "param": {
+                "1651012": {
+                  "main": 32830,
+                  "growth": 1500,
+                  "format": "%",
+                  "damage_percentage": 106950,
+                  "damage_percentage_growth": 9730,
+                  "stun_ratio": 32830,
+                  "stun_ratio_growth": 1500,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 2649350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 76386,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 29837
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "终结技：致昨日的挽歌",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651013, Prop:1001}",
+              "param": {
+                "1651013": {
+                  "main": 199510,
+                  "growth": 18140,
+                  "format": "%",
+                  "damage_percentage": 199510,
+                  "damage_percentage_growth": 18140,
+                  "stun_ratio": 15410,
+                  "stun_ratio_growth": 710,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 93600,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 64001
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651013, Prop:1002}",
+              "param": {
+                "1651013": {
+                  "main": 15410,
+                  "growth": 710,
+                  "format": "%",
+                  "damage_percentage": 199510,
+                  "damage_percentage_growth": 18140,
+                  "stun_ratio": 15410,
+                  "stun_ratio_growth": 710,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 93600,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 64001
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "额外附加伤害倍率",
+              "desc": "{CAL:14.2+AvatarSkillLevel(3)*1.15,100,2}%",
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100113": 2
+        },
+        "2": {
+          "10": 3000,
+          "100113": 3
+        },
+        "3": {
+          "10": 6000,
+          "100123": 2
+        },
+        "4": {
+          "10": 9000,
+          "100123": 3
+        },
+        "5": {
+          "10": 12000,
+          "100123": 4
+        },
+        "6": {
+          "10": 18000,
+          "100123": 6
+        },
+        "7": {
+          "10": 45000,
+          "100133": 5
+        },
+        "8": {
+          "10": 67500,
+          "100133": 8
+        },
+        "9": {
+          "10": 90000,
+          "100133": 10
+        },
+        "10": {
+          "10": 112500,
+          "100133": 12
+        },
+        "11": {
+          "10": 135000,
+          "100133": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    },
+    "assist": {
+      "description": [
+        {
+          "name": "快速支援：摩挲",
+          "desc": "当前操作中的角色被击飞时，点按 <IconMap:Icon_Switch> 发动：\n向前方发动快速斩击，造成<color=#2EB6FF>电属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "招架支援：支配",
+          "desc": "前场角色即将被攻击时，点按 <IconMap:Icon_Switch> 发动：\n招架敌人的攻击，累积大量失衡值；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "支援突击：独白",
+          "desc": "发动<color=#FFFFFF>[招架支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\n围绕敌人射击后，进行终结斩击，造成<color=#2EB6FF>电属性伤害</color>；\n招式发动期间拥有无敌效果。",
+          "potential": []
+        },
+        {
+          "name": "快速支援：摩挲",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651014, Prop:1001}",
+              "param": {
+                "1651014": {
+                  "main": 7120,
+                  "growth": 650,
+                  "format": "%",
+                  "damage_percentage": 7120,
+                  "damage_percentage_growth": 650,
+                  "stun_ratio": 5600,
+                  "stun_ratio_growth": 260,
+                  "sp_recovery": 18310,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 139975,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5085,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 5086
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651014, Prop:1002}",
+              "param": {
+                "1651014": {
+                  "main": 5600,
+                  "growth": 260,
+                  "format": "%",
+                  "damage_percentage": 7120,
+                  "damage_percentage_growth": 650,
+                  "stun_ratio": 5600,
+                  "stun_ratio_growth": 260,
+                  "sp_recovery": 18310,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 139975,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 5085,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 5086
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "招架支援：支配",
+          "param": [
+            {
+              "name": "轻招架失衡倍率",
+              "desc": "{Skill:1651015, Prop:1002}",
+              "param": {
+                "1651015": {
+                  "main": 24760,
+                  "growth": 1130,
+                  "format": "%",
+                  "damage_percentage": 0,
+                  "damage_percentage_growth": 0,
+                  "stun_ratio": 24760,
+                  "stun_ratio_growth": 1130,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 35004
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "重招架失衡倍率",
+              "desc": "{Skill:1651016, Prop:1002}",
+              "param": {
+                "1651016": {
+                  "main": 29520,
+                  "growth": 1350,
+                  "format": "%",
+                  "damage_percentage": 0,
+                  "damage_percentage_growth": 0,
+                  "stun_ratio": 29520,
+                  "stun_ratio_growth": 1350,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 38334
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "连续招架失衡倍率",
+              "desc": "{Skill:1651017, Prop:1002}",
+              "param": {
+                "1651017": {
+                  "main": 11920,
+                  "growth": 550,
+                  "format": "%",
+                  "damage_percentage": 0,
+                  "damage_percentage_growth": 0,
+                  "stun_ratio": 11920,
+                  "stun_ratio_growth": 550,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 0,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 0,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 8334
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        },
+        {
+          "name": "支援突击：独白",
+          "param": [
+            {
+              "name": "伤害倍率",
+              "desc": "{Skill:1651018, Prop:1001}",
+              "param": {
+                "1651018": {
+                  "main": 43320,
+                  "growth": 3940,
+                  "format": "%",
+                  "damage_percentage": 43320,
+                  "damage_percentage_growth": 3940,
+                  "stun_ratio": 29430,
+                  "stun_ratio_growth": 1340,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 966350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 28842,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 14164
+                }
+              },
+              "potential": []
+            },
+            {
+              "name": "失衡倍率",
+              "desc": "{Skill:1651018, Prop:1002}",
+              "param": {
+                "1651018": {
+                  "main": 29430,
+                  "growth": 1340,
+                  "format": "%",
+                  "damage_percentage": 43320,
+                  "damage_percentage_growth": 3940,
+                  "stun_ratio": 29430,
+                  "stun_ratio_growth": 1340,
+                  "sp_recovery": 0,
+                  "sp_recovery_growth": 0,
+                  "fever_recovery": 966350,
+                  "fever_recovery_growth": 0,
+                  "attribute_infliction": 28842,
+                  "sp_consume": 0,
+                  "attack_data": [
+                    0
+                  ],
+                  "rp_recovery": 0,
+                  "rp_recovery_growth": 0,
+                  "ether_purify": 14164
+                }
+              },
+              "potential": []
+            }
+          ],
+          "potential": []
+        }
+      ],
+      "material": {
+        "1": {
+          "10": 2000,
+          "100113": 2
+        },
+        "2": {
+          "10": 3000,
+          "100113": 3
+        },
+        "3": {
+          "10": 6000,
+          "100123": 2
+        },
+        "4": {
+          "10": 9000,
+          "100123": 3
+        },
+        "5": {
+          "10": 12000,
+          "100123": 4
+        },
+        "6": {
+          "10": 18000,
+          "100123": 6
+        },
+        "7": {
+          "10": 45000,
+          "100133": 5
+        },
+        "8": {
+          "10": 67500,
+          "100133": 8
+        },
+        "9": {
+          "10": 90000,
+          "100133": 10
+        },
+        "10": {
+          "10": 112500,
+          "100133": 12
+        },
+        "11": {
+          "10": 135000,
+          "100133": 15,
+          "100941": 1
+        },
+        "12": {}
+      }
+    }
+  },
+  "skill_priority": [
+    {
+      "id": 1651001,
+      "avatar_id": 1651,
+      "first_priority": [
+        5,
+        1
+      ],
+      "second_priority": [
+        0,
+        3
+      ],
+      "third_priority": [
+        6,
+        2
+      ],
+      "potential_levels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "skill_list": {
+    "1651001": {
+      "name": "普通攻击：折磨",
+      "desc": "<IconMap:Icon_Normal>",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651002": {
+      "name": "普通攻击：失序回响",
+      "desc": "<IconMap:Icon_Normal> （[即兴宣奏]不少于90点时长按）",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651003": {
+      "name": "特殊技：暮夜猎曲",
+      "desc": "<IconMap:Icon_Special>",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651004": {
+      "name": "特殊技：暮夜猎曲·狂想",
+      "desc": "<IconMap:Icon_SpecialReady> （能量足够且未处于[狩猎序曲]时）",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651005": {
+      "name": "强化特殊技：暮夜猎曲·宣叙",
+      "desc": "<IconMap:Icon_Normal> （[狩猎序曲]下点按）",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651006": {
+      "name": "强化特殊技：暮夜猎曲·咏叹",
+      "desc": "<IconMap:Icon_SpecialReady> （[狩猎序曲]下点按）",
+      "element_type": 203,
+      "hit_type": 103,
+      "potential": []
+    },
+    "1651007": {
+      "name": "强化特殊技：暮夜猎曲·宣叙（末轮）",
+      "desc": "<IconMap:Icon_Normal> （[狩猎序曲]下保持长按，提前发动末轮）",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651008": {
+      "name": "强化特殊技：暮夜猎曲·咏叹（末轮）",
+      "desc": "<IconMap:Icon_SpecialReady> （[狩猎序曲]下保持长按，提前发动末轮）",
+      "element_type": 203,
+      "hit_type": 103,
+      "potential": []
+    },
+    "1651009": {
+      "name": "闪避：逐影",
+      "desc": "<IconMap:Icon_Evade>",
+      "element_type": 0,
+      "hit_type": 0,
+      "potential": []
+    },
+    "1651010": {
+      "name": "冲刺攻击：掠夺",
+      "desc": "<IconMap:Icon_Evade> ; <IconMap:Icon_Normal>",
+      "element_type": 203,
+      "hit_type": 103,
+      "potential": []
+    },
+    "1651011": {
+      "name": "闪避反击：倏逝",
+      "desc": "<IconMap:Icon_Evade> （极限） ; <IconMap:Icon_Normal>",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651012": {
+      "name": "连携技：月色协奏",
+      "desc": "<IconMap:Icon_QTE>",
+      "element_type": 203,
+      "hit_type": 103,
+      "potential": []
+    },
+    "1651013": {
+      "name": "终结技：致昨日的挽歌",
+      "desc": "<IconMap:Icon_UltimateReady>",
+      "element_type": 203,
+      "hit_type": 102,
+      "potential": []
+    },
+    "1651014": {
+      "name": "快速支援：摩挲",
+      "desc": "<IconMap:Icon_Switch>（触发快速支援时）",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    },
+    "1651015": {
+      "name": "招架支援：支配",
+      "desc": "<IconMap:Icon_Switch>（触发招架支援时）",
+      "element_type": 0,
+      "hit_type": 0,
+      "potential": []
+    },
+    "1651016": {
+      "name": "支援突击：独白",
+      "desc": "<IconMap:Icon_Normal> （发动招架支援后）",
+      "element_type": 203,
+      "hit_type": 101,
+      "potential": []
+    }
+  },
+  "passive": {
+    "level": {
+      "1651501": {
+        "level": 1,
+        "id": 1651501,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>45</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>232%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>18%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.18+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.18+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1651502": {
+        "level": 2,
+        "id": 1651502,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>53</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>270%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>20%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.2+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.2+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1651503": {
+        "level": 3,
+        "id": 1651503,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>60</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>308%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>23%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.23+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.23+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1651504": {
+        "level": 4,
+        "id": 1651504,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>68</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>346%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>26%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.26+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.26+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1651505": {
+        "level": 5,
+        "id": 1651505,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>75</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>384%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>29%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.29+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.29+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1651506": {
+        "level": 6,
+        "id": 1651506,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>83</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>422%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>32%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.32+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.32+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      },
+      "1651507": {
+        "level": 7,
+        "id": 1651507,
+        "name": [
+          "核心被动：终焉奏鸣",
+          "额外能力：宽恕无关慈悲"
+        ],
+        "desc": [
+          "卡芙卡的异常精通提升<color=#2BAD00>90</color>点，发动[强化特殊技：暮夜猎曲·宣叙]或[强化特殊技：暮夜猎曲·咏叹]时，回复15点<color=#FFFFFF>[即兴宣奏]</color>，<color=#FFFFFF>[即兴宣奏]</color>上限为120点；\n处于属性异常状态下的敌人发动攻击时，将触发1次<color=#FFFFFF>[掣电]</color>，造成原本<color=#FFFFFF>[紊乱]</color>效果3%的伤害，并额外附加卡芙卡<color=#2BAD00>460%</color>异常精通的伤害，每名敌人10秒内最多触发1次；\n卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害均视为<color=#FFFFFF>[紊乱]</color>伤害，<color=#FFFFFF>[掣电]</color>触发时，会记录本次伤害，并向周围敌人弹射最多3次，每次弹射时，造成较前一次伤害衰减50%的<color=#FFFFFF>[紊乱]</color>伤害；\n全队角色造成[紊乱]伤害时，若目标未处于失衡状态，此次[紊乱]伤害额外计算<color=#2BAD00>35%</color>的特殊失衡易伤倍率加成；\n若目标已处于失衡状态且此时失衡易伤倍率不高于<color=#2BAD00>{CAL:0.35+1,100,2}%</color>，此次[紊乱]伤害的失衡易伤倍率视为<color=#2BAD00>{CAL:0.35+1,100,2}%</color>。",
+          "队伍中存在<color=#FFFFFF>[支援]</color>角色或其他<color=#FFFFFF>[异常]</color>角色时触发：\n卡芙卡对敌人施加<color=#2EB6FF>[感电]</color>效果时，该效果的持续时间提升3秒；[普通攻击：失序回响]可延长<color=#2EB6FF>电属性异常状态</color>持续时间上限增加至13秒；\n进入接战状态时或队伍中其他角色对敌人施加属性异常效果时，若卡芙卡初始能量自动回复大于1.2点，超过部分每超过0.12点，自身异常掌控提升10点，最多提升140点，持续30秒，重复触发时刷新持续时间。"
+        ],
+        "extra_property": {},
+        "potential": []
+      }
+    },
+    "materials": {
+      "1": {
+        "10": 5000
+      },
+      "2": {
+        "10": 12000,
+        "110511": 2
+      },
+      "3": {
+        "10": 28000,
+        "110511": 4
+      },
+      "4": {
+        "10": 60000,
+        "110511": 9,
+        "110009": 2
+      },
+      "5": {
+        "10": 100000,
+        "110511": 15,
+        "110009": 3
+      },
+      "6": {
+        "10": 200000,
+        "110511": 30,
+        "110009": 4
+      }
+    }
+  },
+  "talent": {
+    "1": {
+      "level": 1,
+      "name": "绮梦华服的狂想",
+      "desc": "全队角色造成的<color=#FFFFFF>[紊乱]</color>伤害提升25%；卡芙卡<color=#FFFFFF>[掣电]</color>造成的伤害无视目标15%的全属性伤害抗性；卡芙卡发动<color=#FFFFFF>[终结技]</color>时，回复10点能量。",
+      "desc2": "在某个阳光和煦的下午，你或许也曾与她擦肩而过——\n「戗驳领的大衣？好像没买过……」\n「初秋限定？那也来一件。」\n「这件，这件，还有这件，都试试吧。」\n「噢！衣帽间也该换个更大的了~」 "
+    },
+    "2": {
+      "level": 2,
+      "name": "雾霭深处的梦魇",
+      "desc": "<color=#FFFFFF>[狩猎序曲]</color>期间，卡芙卡的异常精通提升35点，自身造成的伤害提升25%，退出<color=#FFFFFF>[狩猎序曲]</color>后，该效果继续生效20秒。",
+      "desc2": "雾霭层层，迷雾重重；\n于无数个黑夜中，她撑伞独行，伞尖滴落鲜艳的色彩，一如噩梦本身。\n「我擅长制造『恐惧』，即便…我对『恐惧』一无所知。」"
+    },
+    "3": {
+      "level": 3,
+      "name": "悲剧尽头的颤音",
+      "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+      "desc2": "悲伤，孤独，支配。\n优雅，疯狂，冷酷。\n而她恍若未闻，指尖在琴弦上滑动，奏响一曲狂想的乐章。\n「这蛛网如此脆弱，一触即破…」\n「它能切碎的，只有更脆弱的东西。」\n「比如…」\n——蛛丝碎裂之时，乐章戛然而止。"
+    },
+    "4": {
+      "level": 4,
+      "name": "月影之下的狩猎",
+      "desc": "全队角色<color=#FFFFFF>[连携技]</color>重击命中同时处于属性异常和失衡状态下的敌人时，卡芙卡会对敌人触发<color=#FFFFFF>[掣电]</color>，对目标造成原本<color=#FFFFFF>[紊乱]</color>效果60%的伤害，敌人在同一失衡期间仅能触发一次该效果。",
+      "desc2": "惊动所有岑寂的，是长靴敲击地面的声响…\n然后，便是永恒的颤栗…与噩梦的降临。\n「当猎物的痕迹突然消失，猎手就该小心了——」\n「因为，那往往是追猎关系逆转的征兆。」"
+    },
+    "5": {
+      "level": 5,
+      "name": "献予终末的旅途",
+      "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+      "desc2": "他们自宇宙各处而来，怀抱着不同的过去与回忆；\n他们的脚步交汇于此，从此踏上银河最盛大的舞台，献上寰宇最壮烈的华章。\n「我们所行的这条路绝不平坦…它伴随着烈火，伤痕和恶意。」\n「我们会一同起舞，逆流而上——直到宇宙的『终末』」。"
+    },
+    "6": {
+      "level": 6,
+      "name": "命运交叉的城堡",
+      "desc": "同一次<color=#FFFFFF>[狩猎序曲]</color>期间，卡芙卡最多可以连续发动6次<color=#FFFFFF>[强化特殊技]</color>；<color=#FFFFFF>[强化特殊技：暮夜猎曲·宣叙]</color>及其触发<color=#FFFFFF>[掣电]</color>的伤害无视目标30%的防御力；卡芙卡发动<color=#FFFFFF>[终结技]</color>后，接下来发动的6次<color=#FFFFFF>[强化特殊技]</color>的能量消耗降低至原本的50%，其中，<color=#FFFFFF>[强化特殊技：暮夜猎曲·宣叙]</color>的异常积蓄效率额外提升45%，重复触发时刷新可生效次数。",
+      "desc2": "长路漫漫，而她行走其中，注视群星明灭不定，翻转朝夕之间；\n而名为「命运」的东西，既看不见，也摸不着；却又如此确凿无疑、不容变更；\n「艾利欧让我相信：在这世界上并不存在真正的自由意志，选择不过是可能性的穷举。」\n「命运固然有千层面相，却为何…只向我们展示一副面孔？」"
+    }
+  },
+  "fairy_recommend": {
+    "slot4": 31300,
+    "slot2": 33400,
+    "slot_sub": 31800,
+    "part_sub_list": [
+      31203,
+      12102
+    ],
+    "alt_build": [
+      {
+        "suit_list": [
+          31300,
+          33400
+        ],
+        "part_sub_list": [
+          31203
+        ]
+      },
+      {
+        "suit_list": [
+          31800,
+          31600
+        ],
+        "part_sub_list": [
+          31803,
+          12102
+        ]
+      },
+      {
+        "suit_list": [],
+        "part_sub_list": [
+          30502
+        ]
+      }
+    ],
+    "part4": {
+      "prop": 31203,
+      "name": "异常精通",
+      "format": "{0:0}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconAttribute/UnPacker/Role/IconElementMystery.png"
+    },
+    "part5": {
+      "prop": 30502,
+      "name": "能量自动回复",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconAttribute/UnPacker/Role/IconSpRecover.png"
+    },
+    "part6": {
+      "prop": 31803,
+      "name": "电属性伤害加成",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconGeneralBuff/Packer/IconThunder.png"
+    },
+    "part_sub": {
+      "prop": 12102,
+      "name": "攻击力",
+      "format": "{0:0.#%}",
+      "icon": "UI/Sprite/A1DynamicLoad/IconAttribute/UnPacker/Role/IconAttack.png"
+    }
+  },
+  "strategy": [
+    "03",
+    "<IconMap:Icon_GeneralBuff_Thunder>电属性，<IconMap:Icon_AvatarClass_Anomaly>异常站场输出",
+    "<Term:1000050></Term>弹射造成额外<Term:3000003></Term>伤害",
+    "[紊乱]伤害可在非失衡期享受失衡易伤效果"
+  ],
+  "potential": [],
+  "potential_detail": {},
+  "live2_d": "UISpineKafka"
+}

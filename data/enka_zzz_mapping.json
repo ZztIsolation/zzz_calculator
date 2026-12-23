@@ -13,6 +13,10 @@
       "id": "nekomata",
       "name": "猫又"
     },
+    "1031": {
+      "id": "nicole",
+      "name": "妮可"
+    },
     "1041": {
       "id": "soldier_11",
       "name": "11号"
@@ -21,9 +25,21 @@
       "id": "yidhari",
       "name": "伊德海莉"
     },
+    "1071": {
+      "id": "caesar_king",
+      "name": "凯撒"
+    },
     "1091": {
       "id": "hoshimi_miyabi",
       "name": "星见雅"
+    },
+    "1131": {
+      "id": "soukaku",
+      "name": "苍角"
+    },
+    "1151": {
+      "id": "lucy",
+      "name": "露西"
     },
     "1171": {
       "id": "burnice_white",
@@ -41,6 +57,10 @@
       "id": "asaba_harumasa",
       "name": "浅羽悠真"
     },
+    "1211": {
+      "id": "rina",
+      "name": "丽娜"
+    },
     "1221": {
       "id": "tsukishiro_yanagi",
       "name": "月城柳"
@@ -57,6 +77,10 @@
       "id": "orphie_magusa",
       "name": "奥菲丝&「鬼火」"
     },
+    "1311": {
+      "id": "yaojiayin",
+      "name": "耀嘉音"
+    },
     "1321": {
       "id": "evelyn_chevalier",
       "name": "伊芙琳"
@@ -64,6 +88,10 @@
     "1331": {
       "id": "vivian",
       "name": "薇薇安·班希"
+    },
+    "1341": {
+      "id": "zhao",
+      "name": "照"
     },
     "1371": {
       "id": "yixuan",
@@ -77,9 +105,21 @@
       "id": "alice_thymefield",
       "name": "爱丽丝"
     },
+    "1411": {
+      "id": "youye",
+      "name": "柚叶"
+    },
+    "1421": {
+      "id": "pan_yinhu",
+      "name": "潘引壶"
+    },
     "1431": {
       "id": "ye_shunguang",
       "name": "叶瞬光"
+    },
+    "1451": {
+      "id": "lucia_elowen",
+      "name": "卢西娅"
     },
     "1461": {
       "id": "seed",
@@ -88,6 +128,10 @@
     "1471": {
       "id": "banyue",
       "name": "般岳"
+    },
+    "1491": {
+      "id": "qianxia",
+      "name": "千夏"
     },
     "1501": {
       "id": "aria",
@@ -140,6 +184,14 @@
     "1641": {
       "id": "fioni",
       "name": "菲欧妮"
+    },
+    "1651": {
+      "id": "kafka",
+      "name": "卡芙卡"
+    },
+    "1661": {
+      "id": "robin",
+      "name": "知更鸟"
     }
   },
   "wEngines": {

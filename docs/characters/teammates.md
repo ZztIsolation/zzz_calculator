@@ -21,16 +21,19 @@
 
 ## 卢西娅·艾洛温（`lucia_elowen`）
 
+- 主控条目见 [lucia_elowen.md](lucia_elowen.md)；本节只描述队友效果，每条设 `excludedAgentIds: ["lucia_elowen"]`，本人作主控时不重复计入。
 - [官方百科 1533](https://baike.mihoyo.com/zzz/wiki/content/1533/detail)（修订 `1792244631`）和 [Nanoka 3.4 角色 1451](https://static.nanoka.cc/zzz/3.4/zh/character/1451.json) 的强化特殊技「死神协奏曲·破晓」一致。
 - 「破暗」按[队友技能成长](../modeling.md#效果来源与目标)取档。先加 12 点贯穿力，初始最大生命值每满 200 点再加 7.4 / 7.8 / 8.2 点。合计上限依次为 900 / 948 / 996 点，均在 24000 生命时达到。默认生命值 24000，可独立调整生命值和覆盖率。
 
 ## 耀嘉音（`yaojiayin`）
 
+- 主控条目见 [yaojiayin.md](yaojiayin.md)；本节只描述队友效果，每条设 `excludedAgentIds: ["yaojiayin"]`，本人作主控时不重复计入。
 - 「咏叹华彩」按[队友技能成长](../modeling.md#效果来源与目标)提供 20% / 22% / 24% 全队增伤和 25% / 28% / 31% 暴击伤害。两条覆盖率独立，核心被动仍读取耀嘉音初始攻击力。
 - **待实机核对**　[官方百科 1109](https://baike.mihoyo.com/zzz/wiki/content/1109/detail)（修订 `1793184239`）的 16 级增伤为 25%，与 [Nanoka 3.4 角色 1311](https://static.nanoka.cc/zzz/3.4/zh/character/1311.json) 的每级增加 1 个百分点不一致。按已确认方案保留 24%，与 [BWIKI 技能表](https://wiki.biligame.com/zzz/耀嘉音) 一致。
 
 ## 知更鸟（`robin`）
 
+- 主控条目见 [robin.md](robin.md)（2026-12-19 起可选主控，来源为官方百科修订 `1796703224`）；本节只描述她作为队友提供的效果，每条效果设 `excludedAgentIds: ["robin"]`，她自己作主控时不重复计入。
 - 资料来源：官方百科词条 `2293`（修订 `1796356867`，[robin-official-1796356867.json](../sources/robin-official-1796356867.json)）、Nanoka `3.4` 正式服 [robin-nanoka-3.4.json](../sources/robin-nanoka-3.4.json)（角色 `1661`）；专武「星韵流彩」（`zzz_wiki_2333`，游戏 ID `14166`）核对官方百科词条 `2333`（修订 `1796178526`，[robin-official-weapon-1796178526.json](../sources/robin-official-weapon-1796178526.json)）与 [starry-melody-nanoka-3.4.json](../sources/starry-melody-nanoka-3.4.json)。
 - 核心被动 `robin.core_polyphonic_resonance` 按满核心 F 级建模：全队获得 `[和鸣护盾]` 时进入 `[激昂咏叹]`，造成的伤害提升 20%，持续 20 秒。
 - 特殊技 `robin.special.guardian_aria` 按基础 12 级练满计算。影画三、五各提升 2 级，随知更鸟的队友影画自动生效，不单列开关。导入配置沿用这一假设，不模拟未练满的特殊技。
@@ -50,3 +53,21 @@
 ## 洛克茜（`roxy`）
 
 验收见 `npm run test:roxy-teammate-buffs`。
+
+## 卡芙卡（`kafka`）
+
+- 资料来源：官方百科词条 `2296`（修订 `1796535871`，[kafka-official-1796535871.json](../sources/kafka-official-1796535871.json)）、Nanoka `3.4` 正式服 [kafka-nanoka-3.4.json](../sources/kafka-nanoka-3.4.json)（角色 `1651`）。专武「蛛蜕遗歌」（`zzz_wiki_14165`，游戏 ID `14165`）已收录于 `data/w_engines.json` 且仅对装备者生效（`teamBuff: null`），不改动；官方百科暂未上线该音擎词条。
+- 核心被动 `kafka.core.finale_sonata`（`核心被动：终焉奏鸣（F级）`）按 Nanoka 第 7 级（F 级：`35% / 135%`）建模，使用新字段 `stunDmgMultiplierBonusFloorAlways: 35`（异常目标 `settlementType: "disorder"`，不设 `requirement.eventStunned`）：
+  - 未失衡紊乱：额外加算 `+35%` 特殊失衡易伤倍率（与其他 `stunDmgMultiplierBonusAlways` 来源相加）。
+  - 已失衡紊乱：若此时失衡易伤倍率不高于 `135%`，按 `135%` 保底（多来源取最大值；若同时存在上限则先保底再封顶；默认 `150%` 目标失衡倍率下不变）。
+- 额外能力 `kafka.additional.forgiveness_not_mercy`（`额外能力：宽恕无关慈悲`）：触发条件（队内存在 `[支援]` 或其他 `[异常]` 角色）由选中该 Buff 表示已满足；按普罗米娅 `[霜寒]` 先例，两条 `anomalyDurationBonusSeconds: 3` 规则分别作用于以 `[感电]` 为前置异常的紊乱（`disorder`）与乱流（`turbulence`），并在 `condition` 标注“被结算的[感电]由卡芙卡施加”。
+- 影画一 `kafka.cinema_1.disorder_damage`（`影画一：绮梦华服的狂想`）：`disorderDamageBonus: 25`（目标 `anomaly` + `disorder`），不写 `defaultChecked`，由 `source` 文本与 ID 识别影画档位。
+- 作为主控的规则见[卡芙卡](kafka.md)。不进入队友条目的自身效果：核心 `[掣电]` 与弹射、`+90` 异常精通、即兴宣奏、`[极性紊乱]`、`[普通攻击：失序回响]` 延长电异常上限至 13 秒、能量回复转异常掌控、影画一 `[掣电]` 无视 15% 全属性抗性与终结技回 10 能量、影画二/四/六（含四影连携触发的 `[掣电]`）及专武「蛛蜕遗歌」自身效果。
+- 验收入口：`npm run test:teammate-team-effects`（同时由 `test:formula`、`test:game-id-mapping`、`test:repository-integrity` 覆盖）。
+
+### 未建模与待核实
+
+1. **与扳机等“未失衡也生效”失衡易伤加成是否相加**：未失衡时卡芙卡 `+35%` 与扳机 `+35%` 当前按相加处理（`1.70`），待实测确认。
+2. **“此时失衡易伤倍率”口径**：已失衡判断是否包含其他失衡易伤加成，当前按包含处理（先加算再与 `135%` 取较大值），待实测确认。
+3. **额外能力 `+3` 秒归属与叠加**：紊乱结算的 `[感电]` 不一定是卡芙卡施加（主控自己挂 `[感电]` 时可能高估，可手动取消勾选）；与丽娜 `+3` 秒是否叠加（当前按相加 `T=16`），待实测确认。
+4. **等级标签差异**：官方百科将该段核心被动数据标为“E级数据”，与 Nanoka 第 7 档（F 级）不一致；两边数值相同（`35% / 135%`），当前按 F 级标注，待实机核对。

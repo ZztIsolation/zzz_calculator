@@ -78,6 +78,7 @@ assert.equal(driveDiscSetGameId(index, "zzz_wiki_2121"), 34200)
 // 4. Verify teammate numeric ID lookup
 assert.equal(resolveTeammateByGameId(index, 1031)?.id, "nicole")
 assert.equal(agentGameId(index, "nicole"), 1031)
+assert.equal(resolveTeammateByGameId(index, 1651)?.id, "kafka")
 
 // 5. Verify equipmentId parsing matches all 576 entries in enka_zzz_mapping.json
 for (const [equipmentId, entry] of Object.entries(enkaMapping.driveDiscEquipment)) {

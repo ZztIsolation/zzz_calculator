@@ -27,6 +27,7 @@ const expectedTeammateProfiles = {
     grace_howard: ["electric", "anomaly"],
     jane_doe: ["physical", "anomaly"],
     juhufu: ["fire", "stun"],
+    kafka: ["electric", "anomaly"],
     koleda: ["fire", "stun"],
     lighter: ["fire", "stun"],
     liuyin: ["physical", "stun"],
@@ -73,8 +74,8 @@ function countTeammateProfile(index) {
     }, {})
 }
 
-assert.deepEqual(countTeammateProfile(0), { electric: 9, ether: 6, fire: 10, ice: 5, lumiflux: 1, physical: 6, wind: 2 })
-assert.deepEqual(countTeammateProfile(1), { anomaly: 9, armorer: 2, attack: 4, defense: 4, rupture: 2, stun: 10, support: 8 })
+assert.deepEqual(countTeammateProfile(0), { electric: 10, ether: 6, fire: 10, ice: 5, lumiflux: 1, physical: 6, wind: 2 })
+assert.deepEqual(countTeammateProfile(1), { anomaly: 10, armorer: 2, attack: 4, defense: 4, rupture: 2, stun: 10, support: 8 })
 
 function clone(value) {
     return JSON.parse(JSON.stringify(value))
@@ -329,7 +330,7 @@ approx(
 
 const rinaGroup = catalog.teammateCombatBuffGroups.find(group => group.id === "rina")
 assert.ok(rinaGroup, "Rina teammate Buff group should exist")
-assert.equal(rinaGroup.images?.icon, "/assets/agents/rina.png")
+assert.equal(rinaGroup.images?.icon, "/assets/agents/rina-8810b18a.webp")
 const rinaPotentialBuffs = rinaGroup.buffs.filter(buff => buff.id === "rina.potential.perfect_service")
 assert.equal(rinaPotentialBuffs.length, 1, "Rina potential teammate Buffs should be one combined Buff")
 const rinaPotentialBuff = rinaPotentialBuffs[0]
