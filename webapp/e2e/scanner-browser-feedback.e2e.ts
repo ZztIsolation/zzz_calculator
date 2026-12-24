@@ -637,7 +637,7 @@ test("partial OCR completion automatically imports without destructive synchroni
             "等级": 15,
             "最大等级": 15,
             "主属性": { "生命值": 2200 },
-            "副属性": [{ "攻击力": "6%" }],
+            "副属性": [{ "攻击力": "6%" }, { "暴击率": "2.4%" }, { "暴击伤害": "4.8%" }, { "异常精通": 9 }],
           }],
           visited: 2,
           queued: 2,
@@ -670,7 +670,7 @@ test("partial OCR completion automatically imports without destructive synchroni
 test("a successful scan at the configured limit keeps unseen discs after reload", async ({ page }) => {
   const first = {
     序号: 1, 名称: "流光咏叹", 槽位: 1, 品质: "S", 等级: 15, 最大等级: 15,
-    主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }],
+    主属性: { 生命值: 2200 }, 副属性: [{ 攻击力: "6%" }, { 暴击率: "2.4%" }, { 暴击伤害: "4.8%" }, { 异常精通: 9 }],
   }
   const second = { ...first, 序号: 2, 槽位: 2, 主属性: { 攻击力: 316 } }
   const commands = await mockScannerSession(page, (command, send) => {
@@ -738,7 +738,7 @@ test("configured non-level-15 stop completes without a partial-failure card", as
             "等级": 15,
             "最大等级": 15,
             "主属性": { "生命值": 2200 },
-            "副属性": [{ "攻击力": "6%" }],
+            "副属性": [{ "攻击力": "6%" }, { "暴击率": "2.4%" }, { "暴击伤害": "4.8%" }, { "异常精通": 9 }],
           }],
           visited: 2,
           queued: 1,
