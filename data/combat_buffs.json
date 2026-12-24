@@ -2261,45 +2261,18 @@
             "zhCN": "强化特殊技"
           },
           "description": {
-            "zhCN": "发动[强化特殊技]后，亲卫队小猪引发爆炸时，将为全队角色、邦布和亲卫队小猪施加[加油！]状态。[加油！]状态下，友方单位的攻击力提升，提升数值等同于露西25.8%初始攻击力+104点，最高不超过600点。"
+            "zhCN": "发动[强化特殊技]后，亲卫队小猪引发爆炸时，将为全队角色、邦布和亲卫队小猪施加[加油！]状态。[加油！]状态下，友方单位的攻击力提升{rate}%初始攻击力+{bonus}点，最高不超过600点。按队友槽位影画档位取12/14/16级数值；新选默认初始攻击力2266使各档均吃满600，已有手填数值与覆盖率设置保持不变。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "lucy_ex_special_cheer_on_atk",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucy"
-                ]
-              },
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "露西初始攻击力"
-                },
-                "defaultValue": 1923,
-                "min": 0,
-                "step": 50
-              },
-              "formula": {
-                "expression": "clamp(x * 0.258 + 104, 0, 600)",
-                "valueUnit": "storedValue"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "lucy",
+            "mechanismId": "cheer_on"
+          },
+          "effectIds": {
+            "cheer_on_atk": "lucy_ex_special_cheer_on_atk"
+          }
         },
         {
           "id": "lucy.cinema_4.cheer_on_crit_dmg",
@@ -2307,32 +2280,18 @@
             "zhCN": "影画四"
           },
           "description": {
-            "zhCN": "处于「加油！」状态下的友方单位，暴击伤害额外提升10%。"
+            "zhCN": "处于「加油！」状态下的友方单位，暴击伤害额外提升10%。需露西「加油！」队友条目同时生效才提供加成，暴伤覆盖率随「加油！」覆盖率折算一次（「加油！」未勾选或其覆盖率为0时不提供加成）。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "lucy_cinema_4_crit_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "critDmg",
-              "mode": "flat",
-              "value": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucy"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "lucy",
+            "mechanismId": "cheer_on_crit_dmg"
+          },
+          "effectIds": {
+            "cheer_on_crit_dmg_bonus": "lucy_cinema_4_crit_dmg"
+          },
+          "buffModifiers": []
         }
       ],
       "images": {
@@ -4482,52 +4441,16 @@
             "zhCN": "进入[梦境]状态时开启[以太帷幕·涌泉]，使全队角色最大生命值提升5%，持续40秒；卢西娅发动招式升级或[追加攻击]时，为全队施加[巡梦童谣]，使角色造成的伤害提升20%，持续12秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "lucia_elowen_core_team_hp_pct",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "hpPct",
-              "mode": "pct",
-              "basis": "outOfCombatHp",
-              "value": 5,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucia_elowen"
-                ]
-              }
-            },
-            {
-              "id": "lucia_elowen_core_dream_song_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 20,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucia_elowen"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "lucia_elowen",
+            "mechanismId": "dream_song_veil"
+          },
+          "effectIds": {
+            "ether_veil_hp_pct": "lucia_elowen_core_team_hp_pct",
+            "dream_song_dmg_bonus": "lucia_elowen_core_dream_song_dmg"
+          }
         },
         {
           "id": "lucia_elowen.ex_special_darkbreaker_sheer_force",
@@ -4538,58 +4461,15 @@
             "zhCN": "卢西娅发动[合唱]时为全队施加[破暗]，持续20秒。贯穿力提升12点，卢西娅初始最大生命值每满200点额外提升{rate}点，合计最多提升{cap}点。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "lucia_elowen_ex_special_sheer_force",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "sheerForceFlat",
-              "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "卢西娅初始最大生命值"
-                },
-                "defaultValue": 24000,
-                "min": 0,
-                "max": 24000
-              },
-              "formula": {
-                "expression": "clamp(12 + floor(x / 200) * rate, 12, cap)",
-                "parameters": {
-                  "rate": 7.4,
-                  "cap": 900
-                },
-                "parameterSources": {
-                  "rate": {
-                    "kind": "teammateSkillScaling",
-                    "level14": 7.8,
-                    "level16": 8.2
-                  },
-                  "cap": {
-                    "kind": "teammateSkillScaling",
-                    "level14": 948,
-                    "level16": 996
-                  }
-                },
-                "valueUnit": "storedValue"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucia_elowen"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "lucia_elowen",
+            "mechanismId": "darkbreaker"
+          },
+          "effectIds": {
+            "darkbreaker_sheer_force": "lucia_elowen_ex_special_sheer_force"
+          }
         },
         {
           "id": "lucia_elowen.additional_long_night_crit_dmg",
@@ -4600,30 +4480,15 @@
             "zhCN": "队伍中存在[命破]角色或[击破]角色时，卢西娅施加[破暗]状态时，额外附加暴击伤害提升30%效果。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "lucia_elowen_additional_crit_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "critDmg",
-              "mode": "flat",
-              "value": 30,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucia_elowen"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "lucia_elowen",
+            "mechanismId": "long_night_poem"
+          },
+          "effectIds": {
+            "long_night_crit_dmg": "lucia_elowen_additional_crit_dmg"
+          }
         },
         {
           "id": "lucia_elowen.cinema_1_dream_song_res_ignore",
@@ -4634,30 +4499,15 @@
             "zhCN": "[巡梦童谣]额外附加造成伤害时无视敌人18%全属性伤害抗性和喧响值获取效率提升5%的效果；卢西娅还能通过[回音]延续[巡梦童谣]。喧响值获取效率仅保留在说明中。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "lucia_elowen_cinema_1_all_res_ignore",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "allResIgnore",
-              "mode": "flat",
-              "value": 18,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "lucia_elowen"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "lucia_elowen",
+            "mechanismId": "dream_song_c1"
+          },
+          "effectIds": {
+            "dream_song_all_res_ignore": "lucia_elowen_cinema_1_all_res_ignore"
+          }
         },
         {
           "id": "lucia_elowen.cinema_2_darkbreaker_sheer_dmg",

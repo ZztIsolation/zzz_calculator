@@ -13,6 +13,7 @@ import {
   runtimeStackGroups,
 } from "@core/shared-combat.js"
 import type { BuffEffectRow } from "./useBuffDraftSession"
+import type { FollowBuffCoverageStatus } from "@/utils/sharedMechanismUi"
 import {
   buffConditionText,
   hasCollapsibleLore,
@@ -35,6 +36,7 @@ const props = withDefaults(defineProps<{
   loreExpanded: boolean
   selectable?: boolean
   avatarSize?: number
+  coverageFollow?: FollowBuffCoverageStatus | null
   ruleCoveragePercent: (rule: any, buff: any) => number
   runtimeParameterValue: (buff: any, definition: any) => any
 }>(), {
@@ -51,6 +53,7 @@ const emit = defineEmits<{
   "update-rule-coverage": [row: BuffEffectRow, percent: number | null]
   "update-source-value": [group: any, value: number]
   "update-stacks": [group: any, value: number]
+  "enable-follow-target": [targetBuffId: string]
 }>()
 
 const displayName = computed(() => buffDisplayName(props.buff))
@@ -171,6 +174,22 @@ const independentRules = computed(() => hasIndependentRuleControls(props.buff))
         </label>
       </div>
       <span v-for="(line, index) in modifiers" :key="`modifier-${index}-${line}`">{{ line }}</span>
+      <div
+        v-if="selected && coverageFollow"
+        class="buff-follow-status"
+        :class="{ 'is-inactive': coverageFollow.inactive }"
+        role="status"
+        data-testid="buff-follow-coverage-status"
+      >
+        <span>{{ coverageFollow.message }}</span>
+        <button
+          v-if="!coverageFollow.targetActive"
+          type="button"
+          class="buff-follow-enable-btn"
+          data-testid="buff-follow-enable-target"
+          @click="emit('enable-follow-target', coverageFollow.targetBuffId)"
+        >启用「{{ coverageFollow.targetName }}」</button>
+      </div>
     </div>
 
     <div v-if="expanded" class="buff-detail-meta">
@@ -392,6 +411,49 @@ button.buff-row-toggle:focus-visible {
 .buff-effect-lines span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.buff-follow-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--app-blue-line);
+  border-radius: 7px;
+  background: var(--app-blue-soft);
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.buff-follow-status.is-inactive {
+  border-color: var(--app-amber-line);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+}
+
+.buff-follow-enable-btn {
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: var(--app-panel);
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.buff-follow-enable-btn:hover {
+  background: var(--app-panel-muted);
+}
+
+.buff-follow-enable-btn:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .buff-effect-row {

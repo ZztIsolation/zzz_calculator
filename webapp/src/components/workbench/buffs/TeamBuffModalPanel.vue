@@ -318,6 +318,7 @@ defineExpose({
                       :effect-rows="team.teamEffectRowsFor(buff)"
                       :modifier-lines="modifierLinesFor(buff)"
                       :applicability="team.teamBuffApplicabilityFor(buff)"
+                      :coverage-follow="session.followCoverageStatusFor(buff)"
                       :direct-lore="true"
                       :hide-source-label="true"
                       :coverage-percent="true"
@@ -326,6 +327,7 @@ defineExpose({
                       @source-value="(group, value) => session.setSourceValue(buff, group, value)"
                       @stacks="(group, value) => session.setStacks(buff, group, value)"
                       @parameter="(definition, value) => session.setRuntimeParameterValue(buff, definition, value)"
+                      @enable-follow-target="session.toggle($event, true)"
                     />
                   </template>
 
@@ -342,6 +344,7 @@ defineExpose({
                       :effect-rows="team.teamEffectRowsFor(buff)"
                       :modifier-lines="modifierLinesFor(buff)"
                       :applicability="team.teamBuffApplicabilityFor(buff)"
+                      :coverage-follow="session.followCoverageStatusFor(buff)"
                       :direct-lore="true"
                       :hide-source-label="true"
                       :coverage-percent="true"
@@ -350,6 +353,7 @@ defineExpose({
                       @source-value="(group, value) => session.setSourceValue(buff, group, value)"
                       @stacks="(group, value) => session.setStacks(buff, group, value)"
                       @parameter="(definition, value) => session.setRuntimeParameterValue(buff, definition, value)"
+                      @enable-follow-target="session.toggle($event, true)"
                     />
                   </template>
 

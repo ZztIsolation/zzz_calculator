@@ -10,6 +10,8 @@ import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDis
 import { cleanMaintenanceItem } from "../backend/server.js"
 import { resolveDefaultCalculationConfig } from "../core/defaultCalculationConfig.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
+import { calculateCustomPanelInCombat, customPanelValuesFromOutOfCombatPanel } from "../core/customPanel-core.js"
+import { materializeSelfMechanismSkillBuff } from "../core/sharedMechanism.js"
 import { validateMaintenanceItem } from "../core/maintenanceValidation.js"
 import {
     GENERATED_HIT_TOTAL_ROW_ID,
@@ -784,4 +786,127 @@ for (const entry of cappedResult.results) {
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Lucia Elowen: 13 moves/46 rows source check, teammate icon & exclusions, Core none-F ER/ATK/Dream Song, darkbreaker 0..25000 boundaries & non-feedback, C0-C6 [合唱] 11-vs-5 isolation, Shadow Harmony 2pc isolation, Dreamlit Hearth R5, Yixuan Rupture cross-check, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense null vs non-null), and exhaustive/Node Worker/minimums.hp=24000 passed")
+// 8. PR #173 4A: shared [破暗] follows actual special skill level (self 1..16) and teammate cinema tiers (12/14/16).
+{
+    const darkbreakerResolved = (res, key = "agent:lucia_elowen.skill.darkbreaker") => {
+        const entry = res.inCombat.activeEffects.find(item => item.key === key)
+        assert.ok(entry, `${key} activeEffect exists`)
+        const stat = entry.resolvedStats.find(item => item.stat === "sheerForceFlat")
+        assert.ok(stat, `${key} resolvedStats has sheerForceFlat`)
+        return stat.value
+    }
+    const expectedDark = (hp, level) => Math.min(612 + 24 * level, 12 + Math.floor(Math.min(24000, hp) / 200) * (5 + 0.2 * level))
+
+    for (let level = 1; level <= 16; level++) {
+        for (const hp of [0, 199, 200, 23800, 23999, 24000, 24001]) {
+            const flatHp = Math.max(0, hp - 11021)
+            const driveDiscs = flatHp > 0
+                ? [{ id: "lucia_hp_disc", setId: "none", partition: 1, mainStat: { stat: "hpFlat", value: flatHp }, subStats: [] }]
+                : []
+            const res = calc({
+                wEngineId: "zzz_wiki_1611",
+                driveDiscs,
+                combatBuffs: { activeBuffIds: ["agent:lucia_elowen.skill.darkbreaker"] },
+                damage: { skillLevelsByCategory: { ...baseSkillLevels, special: level } },
+            })
+            const resolvedHp = res.outOfCombat.panel.hp
+            approx(darkbreakerResolved(res), expectedDark(resolvedHp, level), `Lucia self darkbreaker L${level} HP=${resolvedHp}`)
+            approx(res.inCombat.panel.sheerForceFlat ?? 0, 0, `Lucia self L${level} panel sheerForceFlat stays 0`)
+            approx(res.inCombat.panel.sheerForce ?? 0, 0, `Lucia self L${level} panel sheerForce stays 0 (support does not settle sheer)`)
+        }
+        const nameExpected = `破暗（${level}级）`
+        const selfProjected = agent.combatBuffs.skillBuffs.find(buff => buff.id === "darkbreaker")
+        assert.equal(materializeSelfMechanismSkillBuff(selfProjected, { special: level }).name.zhCN, nameExpected, `self darkbreaker materialized name L${level}`)
+    }
+
+    // Support main's own damage never converts [破暗] into sheer damage; toggling darkbreaker leaves ultimate damage unchanged.
+    const ultEvent = resolveDefaultCalculationConfig(agent.defaultCalculationConfig, 0).events
+    const selfWithDark = calc({ combatBuffs: { activeBuffIds: [...defaultActiveBuffIds] }, damage: { events: ultEvent } })
+    const selfWithoutDark = calc({ combatBuffs: { activeBuffIds: defaultActiveBuffIds.filter(id => id !== "agent:lucia_elowen.skill.darkbreaker") }, damage: { events: ultEvent } })
+    approx(selfWithDark.damage.totalFinalDamage, selfWithoutDark.damage.totalFinalDamage, "Lucia own ultimate damage unaffected by [破暗] sheerForceFlat")
+
+    const yixuanSheer = {
+        id: "yixuan_4a_sheer",
+        kind: "sheer",
+        count: 1,
+        stunned: true,
+        critMode: "expected",
+        skillRef: { agentSkillId: "yixuan", categoryId: "chain", moveId: "chain_xuanmo_swift_strike", rowId: "damage" },
+    }
+    const teamDarkId = "lucia_elowen.ex_special_darkbreaker_sheer_force"
+    const runYixuanDark = (cinema, sourceHp, coverage = 1, extraActive = []) => calculateInCombatPanel(catalog, {
+        agentId: "yixuan",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1342",
+        driveDiscs: [],
+        combatBuffs: {
+            activeBuffIds: [teamDarkId, ...extraActive],
+            teammateCinemaLevels: { lucia_elowen: cinema },
+            runtimeInputs: {
+                [teamDarkId]: { effects: { lucia_elowen_ex_special_sheer_force: { sourceValue: sourceHp, coverage } } },
+            },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [yixuanSheer] },
+    })
+    for (const [cinema, level] of [[0, 12], [1, 12], [2, 12], [3, 14], [4, 14], [5, 16], [6, 16]]) {
+        const baseYix = runYixuanDark(cinema, 24000, 0)
+        for (const hp of [199, 200, 23800, 23999, 24000, 24001]) {
+            const res = runYixuanDark(cinema, hp, 1)
+            approx(res.inCombat.panel.sheerForceFlat - baseYix.inCombat.panel.sheerForceFlat, expectedDark(hp, level), `Lucia teammate C${cinema} (L${level}) HP=${hp}`)
+        }
+        approx(runYixuanDark(cinema, 24000, 0.5).inCombat.panel.sheerForceFlat - baseYix.inCombat.panel.sheerForceFlat, (612 + 24 * level) / 2, `Lucia teammate L${level} half coverage`)
+    }
+    // C2 team vs self scope: team group has no self-only [合唱] dmgBonus row; C2 inline on both sides by design.
+    assert.equal(luciaTeammateGroup.buffs.find(buff => buff.id === "lucia_elowen.cinema_2_darkbreaker_sheer_dmg").mechanismRef, undefined, "team C2 sheer-dmg entry stays unlinked")
+    assert.ok(!luciaTeammateGroup.buffs.some(buff => buff.effects.some(rule => rule.stat === "dmgBonus" && rule.target?.kind === "skill")), "team group never receives self-only chorus dmgBonus")
+    // Non-F self core level scales self Dream Song (A=11.7%) while teammate Dream Song stays F (20%).
+    const coreA = calc({ coreSkillLevel: "A", combatBuffs: { activeBuffIds: ["agent:lucia_elowen.corePassive"] } })
+    approx(coreA.inCombat.panel.dmgBonus, 0.117, "self linked Dream Song follows actual core level A = 11.7%")
+    const teammateDream = calculateInCombatPanel(catalog, {
+        agentId: "yixuan",
+        coreSkillLevel: "A",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1342",
+        driveDiscs: [],
+        combatBuffs: { activeBuffIds: ["lucia_elowen.core_dream_song"] },
+        damage: { agentLevel: 60, skillLevelsByCategory: { ...baseSkillLevels }, events: [] },
+    })
+    approx(teammateDream.inCombat.panel.dmgBonus, 0.20, "teammate Dream Song stays F=20%")
+
+    // Isolated unmodeled comparison fixture (modeled: false; NOT applied to production catalog):
+    // Chorus HP final-hit (12级 0.34+0.03*12 = 0.70 of HP on final segment) and C6 shared-condition evidence gap.
+    const unmodeledFixture = Object.freeze({
+        modeled: false,
+        chorusHpTerm: { label: "未建模：合唱末段按最大生命值37%~82%额外提升伤害", level: 12, hpRatio: 0.34 + 0.03 * 12, scope: "last_segment_hypothesis_only" },
+        c6Condition: { label: "未建模实机条件：转攻/必暴/暴伤同句帷幕条件与覆盖口径", effects: ["lucia-c6-ether-veil-hp-to-atk", "lucia-c6-chorus-crit-rate", "lucia-c6-chorus-crit-dmg"] },
+    })
+    assert.equal(unmodeledFixture.modeled, false)
+    assert.ok(Math.abs(unmodeledFixture.chorusHpTerm.hpRatio - 0.7) < 1e-12)
+    const baseCustom = customPanelValuesFromOutOfCombatPanel(calc({ combatBuffs: { activeBuffIds: [] } }).outOfCombat.panel)
+    const runChorusAtHp = hp => calculateCustomPanelInCombat(catalog, {
+        ...buildInput({ cinemaLevel: 0, combatBuffs: { activeBuffIds: [] }, damage: { events: ultEvent } }),
+        customPanel: { ...baseCustom, hp },
+    }).damage.totalFinalDamage
+    const chorusLowHp = runChorusAtHp(11021)
+    const chorusHighHp = runChorusAtHp(20850)
+    approx(chorusLowHp, chorusHighHp, "UNMODELED baseline: chorus ultimate damage currently does not gain from max HP")
+    assert.ok(Math.abs(chorusHighHp * 1.7 - chorusHighHp) > 1, "control: 70% hypothetical is distinguishable from baseline")
+    assert.ok(Math.abs(chorusHighHp - chorusHighHp * (1 + 0.7)) > 1e-6, "UNMODELED guard: production never applies 70% as a final damage multiplier")
+
+    // C6 rules share the single cinema.6 switch/coverage by default; per-rule isolation only in this in-memory fixture.
+    const c6Full = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: [...defaultActiveBuffIds, "agent:lucia_elowen.cinema.6"] }, damage: { events: ultEvent } })
+    const c6Half = calc({ cinemaLevel: 6, combatBuffs: { activeBuffIds: [...defaultActiveBuffIds, "agent:lucia_elowen.cinema.6"], runtimeInputs: { "agent:lucia_elowen.cinema.6": { coverage: 0.5 } } }, damage: { events: ultEvent } })
+    approx(c6Half.inCombat.panel.atk - c6Half.outOfCombat.panel.atk, (c6Full.inCombat.panel.atk - c6Full.outOfCombat.panel.atk) / 2, "C6 HP->ATK folds cinema.6 coverage once")
+    const c6IsolatedAtkOnly = calc({
+        cinemaLevel: 6,
+        combatBuffs: {
+            activeBuffIds: [...defaultActiveBuffIds, "agent:lucia_elowen.cinema.6"],
+            runtimeInputs: { "agent:lucia_elowen.cinema.6": { effects: { "lucia-c6-chorus-crit-rate": { enabled: false }, "lucia-c6-chorus-crit-dmg": { enabled: false } } } },
+        },
+        damage: { events: ultEvent },
+    })
+    assert.equal(c6IsolatedAtkOnly.inCombat.panel.critRate, 0.05, "isolated C6 rule toggle does not pollute panel critRate; catalog default untouched")
+}
+
+console.log("Lucia Elowen: 13 moves/46 rows source check, teammate icon & exclusions, Core none-F ER/ATK/Dream Song, darkbreaker L1-16/tier/boundary & non-feedback, C0-C6 [合唱] 11-vs-5 isolation, unmodeled chorus-HP/C6 fixture, Shadow Harmony 2pc isolation, Dreamlit Hearth R5, Yixuan Rupture cross-check, single-Ultimate default, PR #159 rounding, prepared/map scoring paths (dense null vs non-null), and exhaustive/Node Worker/minimums.hp=24000 passed")

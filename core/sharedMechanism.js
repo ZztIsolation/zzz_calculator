@@ -2,6 +2,7 @@ import { corePassiveScalingRow } from "./corePassiveScaling.js"
 
 export const SHARED_MECHANISM_SKILL_LEVEL_COUNT = 16
 export const ADD_FORMULA_PARAMETERS_OPERATION = "addFormulaParameters"
+export const FOLLOW_BUFF_COVERAGE_OPERATION = "followBuffCoverage"
 const SKILL_SCALING_BASE_INDEX = 11
 const SKILL_SCALING_TIER_14_INDEX = 13
 const SKILL_SCALING_TIER_16_INDEX = 15
@@ -427,47 +428,128 @@ function applyFormulaDeltasToEffects(effects, modifiers, key) {
     return changed ? nextEffects : effects
 }
 
-export function applySharedMechanismFormulaModifiers({ activeCatalogBuffs = [], activeAgentBuffs = [] } = {}) {
-    const parameterModifiers = []
-    for (const buff of activeCatalogBuffs) {
-        for (const modifier of buff?.buffModifiers ?? []) {
-            if (modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION) parameterModifiers.push(modifier)
-        }
-    }
-    for (const entry of activeAgentBuffs) {
-        for (const modifier of entry?.buff?.buffModifiers ?? []) {
-            if (modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION) parameterModifiers.push(modifier)
+function isPreprocessedBuffModifier(modifier) {
+    return modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION
+        || modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION
+}
+
+function readBuffCoverageValue(buffRuntime, rule, ruleId, buff) {
+    const entry = readEffectRuntimeRecord(buffRuntime, ruleId)
+    const raw = entry.coverage ?? buffRuntime?.coverage ?? rule?.coverage?.default ?? buff?.coverage?.default ?? 1
+    const numeric = Number(raw)
+    const value = Number.isFinite(numeric) ? numeric : 1
+    const min = Number(rule?.coverage?.min ?? buff?.coverage?.min)
+    const max = Number(rule?.coverage?.max ?? buff?.coverage?.max)
+    return clampCoverageValue(value, Number.isFinite(min) ? min : 0, Number.isFinite(max) ? max : 1)
+}
+
+function clampCoverageValue(value, min, max) {
+    return Math.min(max, Math.max(min, value))
+}
+
+function applyFollowBuffCoverageToRuntime(runtimeInputs, coverageLinks, activeBuffById) {
+    if (!coverageLinks.length || !isPlainRecord(runtimeInputs)) return runtimeInputs
+    const factorsByBuffId = new Map()
+    for (const { buffId, modifier } of coverageLinks) {
+        for (const targetBuffId of modifier.targetBuffIds ?? []) {
+            const targetBuff = activeBuffById.get(targetBuffId)
+            let targetCoverage = 0
+            if (targetBuff) {
+                const targetEffectIds = Array.isArray(modifier.targetEffectIds) ? modifier.targetEffectIds : []
+                const targetRule = (targetBuff.effects ?? []).find(rule => (rule?.id ?? rule?.stat) === targetEffectIds[0])
+                    ?? (targetBuff.effects ?? [])[0]
+                const targetRuleId = targetRule?.id ?? targetRule?.stat ?? targetEffectIds[0]
+                targetCoverage = readBuffCoverageValue(runtimeInputs[targetBuffId], targetRule, targetRuleId, targetBuff)
+            }
+            factorsByBuffId.set(buffId, (factorsByBuffId.get(buffId) ?? 1) * targetCoverage)
         }
     }
 
-    const stripParameterModifiers = buff => {
+    let next = runtimeInputs
+    for (const [buffId, factor] of factorsByBuffId) {
+        if (factor === 1) continue
+        const buff = activeBuffById.get(buffId)
+        const rules = Array.isArray(buff?.effects) ? buff.effects : []
+        if (!rules.length) continue
+        if (next === runtimeInputs) next = { ...runtimeInputs }
+        const currentBuffRuntime = isPlainRecord(next[buffId]) ? next[buffId] : {}
+        const nextBuffRuntime = {
+            ...currentBuffRuntime,
+            effects: isPlainRecord(currentBuffRuntime.effects) ? { ...currentBuffRuntime.effects } : {},
+        }
+        for (const rule of rules) {
+            const ruleId = rule?.id ?? rule?.stat
+            if (!nonEmptyString(ruleId)) continue
+            const ownCoverage = readBuffCoverageValue(runtimeInputs[buffId], rule, ruleId, buff)
+            const combined = ownCoverage * factor
+            nextBuffRuntime.coverage = combined
+            const currentEffectRuntime = isPlainRecord(nextBuffRuntime.effects[ruleId]) ? nextBuffRuntime.effects[ruleId] : {}
+            nextBuffRuntime.effects[ruleId] = { ...currentEffectRuntime, coverage: combined }
+            if (isPlainRecord(currentBuffRuntime[ruleId])) {
+                nextBuffRuntime[ruleId] = { ...currentBuffRuntime[ruleId], coverage: combined }
+            }
+        }
+        next[buffId] = nextBuffRuntime
+    }
+    return next
+}
+
+export function applySharedMechanismFormulaModifiers({ activeCatalogBuffs = [], activeAgentBuffs = [], runtimeInputs } = {}) {
+    const parameterModifiers = []
+    const coverageLinks = []
+    const activeBuffById = new Map()
+    const collect = (buff, buffId) => {
+        if (!buff) return
+        if (nonEmptyString(buffId)) activeBuffById.set(buffId, buff)
+        for (const modifier of buff.buffModifiers ?? []) {
+            if (modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION) parameterModifiers.push(modifier)
+            else if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION && nonEmptyString(buffId)) {
+                coverageLinks.push({ buffId, modifier })
+            }
+        }
+    }
+    for (const buff of activeCatalogBuffs) collect(buff, buff?.id)
+    for (const entry of activeAgentBuffs) collect(entry?.buff, entry?.id)
+
+    const stripPreprocessedModifiers = buff => {
         if (!Array.isArray(buff?.buffModifiers)
-            || !buff.buffModifiers.some(modifier => modifier?.operation === ADD_FORMULA_PARAMETERS_OPERATION)) {
+            || !buff.buffModifiers.some(isPreprocessedBuffModifier)) {
             return { buff, changed: false }
         }
         return {
-            buff: { ...buff, buffModifiers: buff.buffModifiers.filter(modifier => modifier?.operation !== ADD_FORMULA_PARAMETERS_OPERATION) },
+            buff: { ...buff, buffModifiers: buff.buffModifiers.filter(modifier => !isPreprocessedBuffModifier(modifier)) },
             changed: true,
         }
     }
 
-    if (!parameterModifiers.length) return { activeCatalogBuffs, activeAgentBuffs }
+    const nextRuntimeInputs = applyFollowBuffCoverageToRuntime(runtimeInputs, coverageLinks, activeBuffById)
+    if (!parameterModifiers.length && !coverageLinks.length) {
+        return {
+            activeCatalogBuffs,
+            activeAgentBuffs,
+            ...(runtimeInputs !== undefined ? { runtimeInputs: nextRuntimeInputs } : {}),
+        }
+    }
 
     const nextCatalogBuffs = activeCatalogBuffs.map(buff => {
         if (!buff) return buff
-        const stripped = stripParameterModifiers(buff)
+        const stripped = stripPreprocessedModifiers(buff)
         const effects = applyFormulaDeltasToEffects(stripped.buff.effects, parameterModifiers, buff.id)
         if (!stripped.changed && effects === stripped.buff.effects) return buff
         return { ...stripped.buff, effects }
     })
     const nextAgentBuffs = activeAgentBuffs.map(entry => {
         if (!entry?.buff) return entry
-        const stripped = stripParameterModifiers(entry.buff)
+        const stripped = stripPreprocessedModifiers(entry.buff)
         const effects = applyFormulaDeltasToEffects(stripped.buff.effects, parameterModifiers, entry.id)
         if (!stripped.changed && effects === stripped.buff.effects) return entry
         return { ...entry, buff: { ...stripped.buff, effects } }
     })
-    return { activeCatalogBuffs: nextCatalogBuffs, activeAgentBuffs: nextAgentBuffs }
+    return {
+        activeCatalogBuffs: nextCatalogBuffs,
+        activeAgentBuffs: nextAgentBuffs,
+        ...(runtimeInputs !== undefined ? { runtimeInputs: nextRuntimeInputs } : {}),
+    }
 }
 
 function readEffectRuntimeRecord(buffRuntime, effectId) {
@@ -667,6 +749,10 @@ export function sharedMechanismCatalogReferenceIssues(agents, teammateGroups) {
                             if (!Object.prototype.hasOwnProperty.call(targetRule.formula?.parameters ?? {}, param)) {
                                 issues.push(`${label} 的参数增量引用了目标公式未声明的参数：${param}。`)
                             }
+                        }
+                    } else if (modifier.operation === FOLLOW_BUFF_COVERAGE_OPERATION) {
+                        if (targetRule.coverage === undefined && target.coverage === undefined) {
+                            issues.push(`${label} 的 followBuffCoverage 目标规则未配置覆盖率：${targetEffectId}。`)
                         }
                     }
                 }

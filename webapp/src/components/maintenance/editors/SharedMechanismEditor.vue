@@ -24,6 +24,7 @@ const MODIFIER_OPERATION_OPTIONS = [
   { label: "乘算已解析效果", value: "multiplyResolvedValue" },
   { label: "加算基础数值", value: "addValue" },
   { label: "叠加公式参数", value: "addFormulaParameters" },
+  { label: "覆盖率随目标状态折算", value: "followBuffCoverage" },
 ]
 
 const mechanisms = computed<any[]>(() => Array.isArray(props.model.combatBuffs?.sharedMechanisms)
@@ -49,6 +50,13 @@ function referencingLabels(mechanismId: string): string[] {
       const level = Number(buff.cinemaLevel)
       const name = textOf(buff.cinemaName)
       labels.push(`主控 · ${Number.isInteger(level) ? `影画${level}` : "影画"}${name ? `（${name}）` : ""}`)
+    }
+  }
+  for (const other of mechanisms.value) {
+    if (other?.id === mechanismId) continue
+    const refsTarget = (other?.buffModifiers ?? []).some((modifier: any) => modifier?.targetMechanismId === mechanismId)
+    if (refsTarget) {
+      labels.push(`共享修饰 · ${textOf(other.name) || "共享机制"}`)
     }
   }
   const teammates = props.catalog?.combatBuffs?.teammates ?? []
@@ -201,9 +209,10 @@ function addModifier(mechanism: any) {
   changed()
 }
 
-function modifierOperation(modifier: any): "multiplyResolvedValue" | "addValue" | "addFormulaParameters" {
+function modifierOperation(modifier: any): "multiplyResolvedValue" | "addValue" | "addFormulaParameters" | "followBuffCoverage" {
   if (modifier?.operation === "addValue") return "addValue"
   if (modifier?.operation === "addFormulaParameters") return "addFormulaParameters"
+  if (modifier?.operation === "followBuffCoverage") return "followBuffCoverage"
   return "multiplyResolvedValue"
 }
 
@@ -212,7 +221,9 @@ function setModifierOperation(modifier: any, value: string) {
     ? "addValue"
     : value === "addFormulaParameters"
       ? "addFormulaParameters"
-      : "multiplyResolvedValue"
+      : value === "followBuffCoverage"
+        ? "followBuffCoverage"
+        : "multiplyResolvedValue"
   modifier.operation = op
   if (op === "addValue") {
     delete modifier.factor
@@ -222,6 +233,10 @@ function setModifierOperation(modifier: any, value: string) {
     delete modifier.factor
     delete modifier.value
     modifier.parameterDeltas ??= {}
+  } else if (op === "followBuffCoverage") {
+    delete modifier.factor
+    delete modifier.value
+    delete modifier.parameterDeltas
   } else {
     delete modifier.value
     delete modifier.parameterDeltas

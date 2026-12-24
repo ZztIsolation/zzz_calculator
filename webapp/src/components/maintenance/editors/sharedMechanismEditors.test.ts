@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils"
 import { describe, expect, it } from "vitest"
-import { NButton, NInput, NInputNumber } from "naive-ui"
+import { NButton, NInput, NInputNumber, NSelect } from "naive-ui"
+import BuffModifiersEditor from "../BuffModifiersEditor.vue"
 import EffectRulesEditor from "../EffectRulesEditor.vue"
 import AgentEditor from "./AgentEditor.vue"
 import BuffBodyEditor from "./BuffBodyEditor.vue"
@@ -413,5 +414,104 @@ describe("shared mechanism maintenance editors", () => {
     expect(zhaoTeamWrapper.find(".linked-mechanism-preview").text()).toContain("15%")
     expect(zhaoTeamWrapper.find(".linked-mechanism-preview").text()).not.toContain("20%")
     zhaoTeamWrapper.unmount()
+  })
+
+  it("supports Phase 4A Lucy followBuffCoverage & bonus label, Lucia 4 linked + C2/C6 editable, and BuffModifiersEditor followBuffCoverage", () => {
+    const lucy = structuredClone(agentsJson.agents.find(item => item.id === "lucy")!)
+    const lucyGroup = structuredClone(combatBuffsJson.teammates.find(item => item.id === "lucy")!)
+    const lucia = structuredClone(agentsJson.agents.find(item => item.id === "lucia_elowen")!)
+    const luciaGroup = structuredClone(combatBuffsJson.teammates.find(item => item.id === "lucia_elowen")!)
+
+    // Lucy SharedMechanismEditor: Chinese "固定加成", cross-mechanism ref tag on cheer_on, followBuffCoverage hides factor/value/deltas
+    const lucyMechWrapper = mount(SharedMechanismEditor, { props: { model: lucy, catalog } })
+    const lucyCards = lucyMechWrapper.findAll(".shared-mechanism-card")
+    expect(lucyCards).toHaveLength(2)
+    expect(lucyCards[0].text()).toContain("比例")
+    expect(lucyCards[0].text()).toContain("固定加成")
+    expect(lucyCards[0].find(".shared-mechanism-ref-tags").text()).toContain("共享修饰 · 无规则球赛")
+    expect(lucyCards[1].text()).toContain("覆盖率随目标状态折算")
+    expect(lucyCards[1].text()).not.toContain("倍率")
+    expect(lucyCards[1].text()).not.toContain("公式参数增量")
+
+    // Switching modifier operation to followBuffCoverage strips factor/value/parameterDeltas
+    const c4Mod = lucy.combatBuffs.sharedMechanisms[1].buffModifiers[0]
+    const opSelect = lucyCards[1].findAllComponents(NSelect).find(sel => sel.props("value") === "followBuffCoverage")!
+    opSelect.vm.$emit("update:value", "multiplyResolvedValue")
+    expect(c4Mod.operation).toBe("multiplyResolvedValue")
+    expect(c4Mod.factor).toBe(1.25)
+    opSelect.vm.$emit("update:value", "followBuffCoverage")
+    expect(c4Mod.operation).toBe("followBuffCoverage")
+    expect(c4Mod.factor).toBeUndefined()
+    expect(c4Mod.value).toBeUndefined()
+    expect(c4Mod.parameterDeltas).toBeUndefined()
+    lucyMechWrapper.unmount()
+
+    // Lucy AgentEditor raw & expanded previews
+    for (const draft of [structuredClone(lucy), projectAgentSelfMechanismBuffs(structuredClone(lucy))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      expect(w.get('[data-testid="linked-self-preview-skill-0"]').text()).toContain("固定加成=88")
+      expect(w.get('[data-testid="linked-self-preview-cinema-4"]').text()).toContain("10%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-4"]').text()).toContain("加油！")
+      w.unmount()
+    }
+
+    // Lucy BuffBodyEditor raw & expanded teammate previews
+    const expandedLucyGroup = projectTeammateGroupMechanismBuffs(structuredClone(lucyGroup), [lucy])
+    for (const group of [structuredClone(lucyGroup), expandedLucyGroup]) {
+      const cheer = group.buffs.find((b: any) => b.id === "lucy.ex_special_cheer_on")!
+      const c4 = group.buffs.find((b: any) => b.id === "lucy.cinema_4.cheer_on_crit_dmg")!
+      const w1 = mount(BuffBodyEditor, { props: { model: cheer, group, catalog } })
+      expect(w1.findComponent(EffectRulesEditor).exists()).toBe(false)
+      expect(w1.find(".linked-mechanism-preview").text()).toContain("600")
+      w1.unmount()
+      const w2 = mount(BuffBodyEditor, { props: { model: c4, group, catalog } })
+      expect(w2.findComponent(EffectRulesEditor).exists()).toBe(false)
+      expect(w2.find(".linked-mechanism-preview").text()).toContain("10%")
+      expect(w2.find(".linked-mechanism-preview").text()).toContain("加油！")
+      w2.unmount()
+    }
+
+    // Lucia AgentEditor: 4 linked read-only previews + C2/C6 remain inline editable
+    for (const draft of [structuredClone(lucia), projectAgentSelfMechanismBuffs(structuredClone(lucia))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      expect(w.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("20%")
+      expect(w.get('[data-testid="linked-self-preview-additionalAbility"]').text()).toContain("30%")
+      expect(w.get('[data-testid="linked-self-preview-skill-0"]').text()).toContain("上限=900")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("18%")
+      expect(w.find('[data-testid="linked-self-preview-cinema-2"]').exists()).toBe(false)
+      expect(w.find('[data-testid="linked-self-preview-cinema-6"]').exists()).toBe(false)
+      w.unmount()
+    }
+
+    // Lucia BuffBodyEditor: darkbreaker read-only, C2 standalone remains editable
+    const luciaTeamDarkbreaker = luciaGroup.buffs.find((b: any) => b.id === "lucia_elowen.ex_special_darkbreaker_sheer_force")!
+    const wDark = mount(BuffBodyEditor, { props: { model: luciaTeamDarkbreaker, group: luciaGroup, catalog } })
+    expect(wDark.findComponent(EffectRulesEditor).exists()).toBe(false)
+    expect(wDark.find(".linked-mechanism-preview").text()).toContain("900")
+    wDark.unmount()
+
+    const luciaTeamC2 = luciaGroup.buffs.find((b: any) => b.id === "lucia_elowen.cinema_2_darkbreaker_sheer_dmg")!
+    const wC2 = mount(BuffBodyEditor, { props: { model: luciaTeamC2, group: luciaGroup, catalog } })
+    expect(wC2.findComponent(EffectRulesEditor).exists()).toBe(true)
+    wC2.unmount()
+
+    // Standalone BuffModifiersEditor supports followBuffCoverage without factor/value/skillTag
+    const standaloneModel = {
+      buffModifiers: [{
+        id: "mod_1",
+        operation: "multiplyResolvedValue",
+        factor: 1.3,
+        targetBuffIds: ["lucy.ex_special_cheer_on"],
+        targetEffectIds: ["lucy_ex_special_cheer_on_atk"],
+        label: { zhCN: "随状态折算" },
+      }],
+    }
+    const modWrapper = mount(BuffModifiersEditor, { props: { model: standaloneModel, catalog } })
+    const modSelect = modWrapper.findAllComponents(NSelect)[0]
+    modSelect.vm.$emit("update:value", "followBuffCoverage")
+    expect(standaloneModel.buffModifiers[0].operation).toBe("followBuffCoverage")
+    expect((standaloneModel.buffModifiers[0] as any).factor).toBeUndefined()
+    expect((standaloneModel.buffModifiers[0] as any).value).toBeUndefined()
+    modWrapper.unmount()
   })
 })

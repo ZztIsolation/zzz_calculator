@@ -265,6 +265,19 @@ async function mountView(options: { initialField?: any, uncertain?: boolean, ini
       currentCatalog.combatBuffs.teammates[0].buffs = []
       return jsonResponse({ ok: true })
     }
+    if (url.startsWith("/api/maintenance/teammate-buffs/lucy/") && init?.method === "DELETE") {
+      const buffId = decodeURIComponent(url.slice("/api/maintenance/teammate-buffs/lucy/".length))
+      const { sharedMechanismCatalogReferenceIssues } = await import("@core/sharedMechanism.js")
+      const candidateTeammates = currentCatalog.combatBuffs.teammates.map((group: any) =>
+        group.id === "lucy" ? { ...group, buffs: (group.buffs ?? []).filter((b: any) => b.id !== buffId) } : group,
+      )
+      const issues = sharedMechanismCatalogReferenceIssues(currentCatalog.agents.agents, candidateTeammates)
+      if (issues.length) {
+        return jsonResponse({ ok: false, error: issues[0] }, 400)
+      }
+      currentCatalog.combatBuffs.teammates = candidateTeammates
+      return jsonResponse({ ok: true })
+    }
     if (url === "/api/maintenance/teammate-buffs/teammate_a" && init?.method === "DELETE") {
       currentCatalog.combatBuffs.teammates = []
       return jsonResponse({ ok: true, catalogRefreshRequired: options.refreshRequired })
@@ -928,6 +941,88 @@ describe("MaintenanceView structured editor", () => {
     expect(teamBody.buff.effects).toEqual([])
     expect(teamBody.buff.buffModifiers).toEqual([])
     expect(teamBody.buff.mechanismRef).toEqual({ agentId: "yaojiayin", mechanismId: "core_andante_c2" })
+  })
+
+  it("round-trips expanded 4A Lucy and Lucia entries without derived copies and blocks deleting reverse-referenced cheer_on teammate buff", async () => {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawLucy = structuredClone(agentsJson.agents.find((item: any) => item.id === "lucy")!)
+    const expandedLucy = projectAgentSelfMechanismBuffs(structuredClone(rawLucy))
+    const rawLucyGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "lucy")!)
+    const expandedLucyGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawLucyGroup), [rawLucy])
+    const lucySkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "lucy")!)
+
+    const rawLucia = structuredClone(agentsJson.agents.find((item: any) => item.id === "lucia_elowen")!)
+    const expandedLucia = projectAgentSelfMechanismBuffs(structuredClone(rawLucia))
+    const rawLuciaGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "lucia_elowen")!)
+    const expandedLuciaGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawLuciaGroup), [rawLucia])
+    const luciaSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "lucia_elowen")!)
+
+    const { wrapper, fetchMock } = await mountView({
+      initialAgent: expandedLucy,
+      extraAgents: [expandedLucia],
+      initialTeammates: [expandedLucyGroup, expandedLuciaGroup],
+      extraAgentSkills: [lucySkills, luciaSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+      expectedText: "露西",
+    })
+
+    // Save expanded Lucy -> linked skillBuff and cinema4 strip derived rules/modifiers cleanly
+    expect(wrapper.get('[data-testid="linked-self-preview-skill-0"]').text()).toContain("固定加成=88")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-4"]').text()).toContain("加油！")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const lucyAgentBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(lucyAgentBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    expect(lucyAgentBody.combatBuffs.skillBuffs[0].skillScaling).toBeUndefined()
+    expect(lucyAgentBody.combatBuffs.cinemaBuffs[0].effects).toEqual([])
+    expect(lucyAgentBody.combatBuffs.cinemaBuffs[0].buffModifiers).toEqual([])
+
+    // Select expanded Lucia -> save strips linked corePassive/additional/darkbreaker/C1 while keeping standalone C2/C6
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("卢西娅"))!.trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(2)
+    })
+    await flushPromises()
+    const luciaPost = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")[1]!
+    const luciaAgentBody = JSON.parse(String(luciaPost[1]?.body ?? "{}"))
+    expect(luciaAgentBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.additionalAbility.effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.skillBuffs[0].effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 1).effects).toEqual([])
+    expect(luciaAgentBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 2).effects.length).toBe(2)
+
+    // Switch to Teammate Buffs -> Lucy: save expanded C4 cleanly, and deleting reverse-referenced cheer_on is rejected
+    await switchResource(wrapper, "teammate-buffs")
+    const lucyC4Item = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画四"))!
+    await lucyC4Item.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const lucyTeamBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(lucyTeamBody.buff.effects).toEqual([])
+    expect(lucyTeamBody.buff.buffModifiers).toEqual([])
+
+    // Attempt to delete lucy.ex_special_cheer_on -> rejected with reverse-ref error, buff remains in list
+    const lucyCheerItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("强化特殊技"))!
+    await lucyCheerItem.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "删除当前 Buff").trigger("click")
+    await flushPromises()
+    const confirmDeleteBtn = wrapper.findAll("button").filter(b => b.text() === "删除").at(-1)!
+    await confirmDeleteBtn.trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("删除失败"))
+    expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("强化特殊技"))).toBe(true)
   })
 
   it("reorders teammate buffs with buttons and drag while preserving selection and saving the complete order", async () => {

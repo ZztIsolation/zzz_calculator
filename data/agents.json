@@ -20546,12 +20546,76 @@
       "id": "cheer_on",
       "name": { "zhCN": "加油！" },
       "sourceSkillRef": { "agentSkillId": "lucy", "categoryId": "special", "moveId": "ex_special_home_run" },
-      "description": { "zhCN": "发动[强化特殊技]后，亲卫队小猪引发爆炸时，将为全队角色、邦布和亲卫队小猪施加[加油！]状态。[加油！]状态下，友方单位攻击力提升（1–16级通式：(13%+0.8%×等级)×初始攻击力+(40+4×等级)，上限600）。本条自动读取露西自身的局外（初始）攻击力，固定按16级参数25.8%×初始攻击力+104计算，吃满600需1923初始攻击力；不随所选特殊技等级变化（12级应为22.6%+88，吃满需2266）。" },
+      "description": { "zhCN": "发动[强化特殊技]后，亲卫队小猪引发爆炸时，将为全队角色、邦布和亲卫队小猪施加[加油！]状态。[加油！]状态下，友方单位攻击力提升（{rate}%×初始攻击力+{bonus}，上限600）。本条自动读取露西自身的局外（初始）攻击力，随当前特殊技等级（{level}级）计算；12级吃满600需2266初始攻击，14级需2083，16级需1923。" },
       "scope": "inCombat",
       "defaultChecked": true,
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "cheer_on" },
+      "effectIds": { "cheer_on_atk": "lucy_self_cheer_on_atk" }
+     }
+    ],
+    "cinemaBuffs": [
+     {
+      "cinemaLevel": 4,
+      "cinemaName": { "zhCN": "无规则球赛" },
+      "name": { "zhCN": "影画四：无规则球赛" },
+      "description": { "zhCN": "处于[加油！]状态下的友方单位，暴击伤害额外提升10%。本加成依赖[加油！]状态，随[加油！]开关与覆盖率同步折算（关闭[加油！]或其覆盖率为0时不提供加成）。" },
+      "scope": "inCombat",
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "cheer_on_crit_dmg" },
+      "effectIds": { "cheer_on_crit_dmg_bonus": "lucy-c4-cheer-on-crit-dmg" }
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "cheer_on",
+      "name": { "zhCN": "加油！" },
+      "skillScaling": {
+       "categoryId": "special",
+       "parameters": {
+        "rate": [
+         13.8,
+         14.6,
+         15.4,
+         16.2,
+         17,
+         17.8,
+         18.6,
+         19.4,
+         20.2,
+         21,
+         21.8,
+         22.6,
+         23.4,
+         24.2,
+         25,
+         25.8
+        ],
+        "bonus": [
+         44,
+         48,
+         52,
+         56,
+         60,
+         64,
+         68,
+         72,
+         76,
+         80,
+         84,
+         88,
+         92,
+         96,
+         100,
+         104
+        ]
+       }
+      },
       "effects": [
        {
-        "id": "lucy_self_cheer_on_atk",
+        "id": "cheer_on_atk",
         "type": "formula",
         "target": { "kind": "default" },
         "stat": "atkFlat",
@@ -20561,25 +20625,27 @@
          "stat": "atk",
          "unit": "storedValue",
          "variable": "x",
-         "label": { "zhCN": "露西初始攻击力" }
+         "label": { "zhCN": "露西初始攻击力" },
+         "defaultValue": 2266,
+         "min": 0,
+         "step": 50
         },
-        "formula": { "expression": "clamp(x * 0.258 + 104, 0, 600)", "valueUnit": "storedValue" },
+        "formula": {
+         "expression": "clamp(x * rate / 100 + bonus, 0, 600)",
+         "parameters": { "rate": 22.6, "bonus": 88 },
+         "valueUnit": "storedValue"
+        },
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
       "buffModifiers": []
-     }
-    ],
-    "cinemaBuffs": [
+     },
      {
-      "cinemaLevel": 4,
-      "cinemaName": { "zhCN": "无规则球赛" },
-      "name": { "zhCN": "影画四：无规则球赛" },
-      "description": { "zhCN": "处于[加油！]状态下的友方单位，暴击伤害额外提升10%。" },
-      "scope": "inCombat",
+      "id": "cheer_on_crit_dmg",
+      "name": { "zhCN": "无规则球赛" },
       "effects": [
        {
-        "id": "lucy-c4-cheer-on-crit-dmg",
+        "id": "cheer_on_crit_dmg_bonus",
         "type": "fixed",
         "stat": "critDmg",
         "mode": "flat",
@@ -20589,7 +20655,17 @@
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
-      "buffModifiers": []
+      "buffModifiers": [
+       {
+        "id": "cheer_on_crit_dmg_follow",
+        "operation": "followBuffCoverage",
+        "targetMechanismId": "cheer_on",
+        "targetEffectIds": [
+         "cheer_on_atk"
+        ],
+        "label": { "zhCN": "处于[加油！]状态下才生效，覆盖率随[加油！]折算一次" }
+       }
+      ]
      }
     ]
    },
@@ -22235,82 +22311,32 @@
      "scope": "inCombat",
      "name": { "zhCN": "核心被动：迷途夜颂" },
      "description": { "zhCN": "核心被动：迷途夜颂\n进入战场时，卢西娅立刻获得60点[梦境值]，若在发动[随想]或[合唱]时，卢西娅的[梦境值]达到100点，会进入[梦境]状态；\n进入[梦境]状态时，将触发[快速支援]，并同时开启[以太帷幕·涌泉]，[以太帷幕·涌泉]生效期间，全队角色最大生命值提升5%，持续40秒，重复触发延长持续时间，最多延长至300秒；\n当卢西娅处于[梦境]状态中，发动任意[随想]时，会消耗25点[梦境值]将[随想]升级为[合唱]；其他操作中的角色攻击命中敌人时，会消耗25点[梦境值]发动[追加攻击]，[追加攻击]为[合唱]，卢西娅在发动招式升级或[追加攻击]后，8秒内不会触发[追加攻击]；\n卢西娅发动招式升级或[追加攻击]时，会为全队角色施加[巡梦童谣]状态，[巡梦童谣]状态下，角色造成的伤害提升10%/11.7%/13.3%/15%/16.7%/18.3%/20%，持续12秒，重复触发时刷新持续时间；\n[梦境值]不足或离开[以太帷幕]时，卢西娅退出[梦境]状态。" },
-     "effects": [
-      {
-       "id": "lucia-core-ether-veil-hp-pct",
-       "type": "fixed",
-       "stat": "hpPct",
-       "value": 5,
-       "mode": "pct",
-       "basis": "outOfCombatHp",
-       "target": { "kind": "default" },
-       "condition": "[以太帷幕·涌泉]生效期间",
-       "durationSeconds": 40,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      },
-      {
-       "id": "lucia-core-dream-song-dmg",
-       "type": "fixed",
-       "stat": "dmgBonus",
-       "value": 10,
-       "mode": "flat",
-       "valueSource": { "kind": "corePassiveScaling", "field": "dreamSongDmgBonusPct" },
-       "target": { "kind": "default" },
-       "condition": "[巡梦童谣]状态生效期间",
-       "durationSeconds": 12,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "dream_song_veil" },
+     "effectIds": { "ether_veil_hp_pct": "lucia-core-ether-veil-hp-pct", "dream_song_dmg_bonus": "lucia-core-dream-song-dmg" }
     },
     "additionalAbility": {
      "scope": "inCombat",
      "name": { "zhCN": "额外能力：长夜诗篇" },
      "description": { "zhCN": "额外能力：长夜诗篇\n队伍中存在[命破]角色或[击破]角色时触发：\n施加[破暗]状态时，额外附加暴击伤害提升30%效果。" },
-     "effects": [
-      {
-       "id": "lucia-additional-long-night-crit-dmg",
-       "type": "fixed",
-       "stat": "critDmg",
-       "value": 30,
-       "mode": "flat",
-       "target": { "kind": "default" },
-       "condition": "队伍中存在[命破]或[击破]角色且施加[破暗]状态时",
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "long_night_poem" },
+     "effectIds": { "long_night_crit_dmg": "lucia-additional-long-night-crit-dmg" }
     },
     "skillBuffs": [
      {
       "id": "darkbreaker",
-      "name": { "zhCN": "破暗（12级）" },
-      "description": { "zhCN": "卢西娅发动[合唱]时为全队角色施加[破暗]状态；按12级强化特殊技计算，贯穿力提升12点，卢西娅每拥有200点初始最大生命值额外提升7.4点，最多提升900点（24000点初始最大生命值吃满），持续20秒。卢西娅为支援角色，自身面板贯穿力不参与直伤结算，解析值仅作面板与机制核对。" },
+      "name": { "zhCN": "破暗（{level}级）" },
+      "description": { "zhCN": "卢西娅发动[合唱]时为全队角色施加[破暗]状态；按当前特殊技等级（{level}级）计算，贯穿力提升12点，卢西娅每拥有200点初始最大生命值额外提升{rate}点，最多提升{cap}点（24000点初始最大生命值吃满），持续20秒。卢西娅为支援角色，自身面板贯穿力不参与直伤结算，解析值仅作面板与机制核对。" },
       "sourceSkillRef": { "agentSkillId": "lucia_elowen", "categoryId": "special", "moveId": "ex_special_reaper_concerto_daybreak" },
       "scope": "inCombat",
       "defaultChecked": true,
-      "effects": [
-       {
-        "id": "lucia-skill-darkbreaker-sheer-force",
-        "type": "formula",
-        "stat": "sheerForceFlat",
-        "mode": "flat",
-        "target": { "kind": "default" },
-        "source": {
-         "kind": "outOfCombatStat",
-         "stat": "hp",
-         "unit": "storedValue",
-         "variable": "x",
-         "label": { "zhCN": "卢西娅初始最大生命值" },
-         "min": 0
-        },
-        "formula": { "expression": "clamp(12 + floor(x / 200) * 7.4, 12, 900)", "valueUnit": "storedValue" },
-        "condition": "发动[合唱]时施加[破暗]状态（12级）",
-        "durationSeconds": 20,
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "darkbreaker" },
+      "effectIds": { "darkbreaker_sheer_force": "lucia-skill-darkbreaker-sheer-force" }
      }
     ],
     "cinemaBuffs": [
@@ -22319,20 +22345,10 @@
       "cinemaName": { "zhCN": "秘密朋友" },
       "description": { "zhCN": "[巡梦童谣]状态额外附加造成伤害时无视敌人18%全属性伤害抗性和喧响值获取效率提升5%效果；且卢西娅发动招式升级时获得1层[回音]，最多叠加4层，当[巡梦童谣]状态结束时，若卢西娅持有[回音]，则会自动消耗1层并重新为全队角色施加[巡梦童谣]状态。" },
       "scope": "inCombat",
-      "effects": [
-       {
-        "id": "lucia-c1-dream-song-all-res-ignore",
-        "type": "fixed",
-        "stat": "allResIgnore",
-        "value": 18,
-        "mode": "flat",
-        "target": { "kind": "default" },
-        "condition": "[巡梦童谣]状态生效期间",
-        "durationSeconds": 12,
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "dream_song_c1" },
+      "effectIds": { "dream_song_all_res_ignore": "lucia-c1-dream-song-all-res-ignore" }
      },
      {
       "cinemaLevel": 2,
@@ -22449,6 +22465,147 @@
          ]
         },
         "condition": "[合唱]造成暴击时"
+       }
+      ],
+      "buffModifiers": []
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "dream_song_veil",
+      "name": { "zhCN": "迷途夜颂" },
+      "effects": [
+       {
+        "id": "ether_veil_hp_pct",
+        "type": "fixed",
+        "stat": "hpPct",
+        "value": 5,
+        "mode": "pct",
+        "basis": "outOfCombatHp",
+        "target": { "kind": "default" },
+        "condition": "[以太帷幕·涌泉]生效期间",
+        "durationSeconds": 40,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       },
+       {
+        "id": "dream_song_dmg_bonus",
+        "type": "fixed",
+        "stat": "dmgBonus",
+        "value": 10,
+        "mode": "flat",
+        "valueSource": { "kind": "corePassiveScaling", "field": "dreamSongDmgBonusPct" },
+        "target": { "kind": "default" },
+        "condition": "[巡梦童谣]状态生效期间",
+        "durationSeconds": 12,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "long_night_poem",
+      "name": { "zhCN": "长夜诗篇" },
+      "effects": [
+       {
+        "id": "long_night_crit_dmg",
+        "type": "fixed",
+        "stat": "critDmg",
+        "value": 30,
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "condition": "队伍中存在[命破]或[击破]角色且施加[破暗]状态时",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "darkbreaker",
+      "name": { "zhCN": "破暗" },
+      "skillScaling": {
+       "categoryId": "special",
+       "parameters": {
+        "rate": [
+         5.2,
+         5.4,
+         5.6,
+         5.8,
+         6,
+         6.2,
+         6.4,
+         6.6,
+         6.8,
+         7,
+         7.2,
+         7.4,
+         7.6,
+         7.8,
+         8,
+         8.2
+        ],
+        "cap": [
+         636,
+         660,
+         684,
+         708,
+         732,
+         756,
+         780,
+         804,
+         828,
+         852,
+         876,
+         900,
+         924,
+         948,
+         972,
+         996
+        ]
+       }
+      },
+      "effects": [
+       {
+        "id": "darkbreaker_sheer_force",
+        "type": "formula",
+        "stat": "sheerForceFlat",
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "source": {
+         "kind": "outOfCombatStat",
+         "stat": "hp",
+         "unit": "storedValue",
+         "variable": "x",
+         "label": { "zhCN": "卢西娅初始最大生命值" },
+         "defaultValue": 24000,
+         "min": 0,
+         "max": 24000
+        },
+        "formula": {
+         "expression": "clamp(12 + floor(x / 200) * rate, 12, cap)",
+         "parameters": { "rate": 7.4, "cap": 900 },
+         "valueUnit": "storedValue"
+        },
+        "condition": "发动[合唱]时施加[破暗]状态",
+        "durationSeconds": 20,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "dream_song_c1",
+      "name": { "zhCN": "秘密朋友" },
+      "effects": [
+       {
+        "id": "dream_song_all_res_ignore",
+        "type": "fixed",
+        "stat": "allResIgnore",
+        "value": 18,
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "condition": "[巡梦童谣]状态生效期间",
+        "durationSeconds": 12,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
       "buffModifiers": []

@@ -147,6 +147,7 @@ const panel = useCharacterBuffPanel(props.session)
                       :runtime="session.runtimeFor(buff)"
                       :effect-rows="session.effectRowsFor(buff)"
                       :lore-expanded="session.isLoreExpanded(buff)"
+                      :coverage-follow="session.followCoverageStatusFor(buff)"
                       :rule-coverage-percent="session.ruleCoveragePercent"
                       :runtime-parameter-value="session.runtimeParameterValue"
                       @toggle="session.toggle(buff.id, $event)"
@@ -157,6 +158,7 @@ const panel = useCharacterBuffPanel(props.session)
                       @update-rule-coverage="(row, percent) => session.setRuleCoveragePercent(buff, row, percent)"
                       @update-source-value="(group, value) => session.setSourceValue(buff, group, value)"
                       @update-stacks="(group, value) => session.setStacks(buff, group, value)"
+                      @enable-follow-target="session.toggle($event, true)"
                     />
                   </template>
                   <div v-if="!section.buffs.length" class="empty-state compact">暂无匹配的{{ section.label }}</div>

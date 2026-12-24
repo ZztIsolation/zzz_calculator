@@ -618,4 +618,292 @@ describe("shared mechanism workbench candidates", () => {
     expect(liveZhaoTeam.inCombat.panel.atk - liveZhaoTeam.outOfCombat.panel.atk)
       .toBeCloseTo(liveZhaoTeam.outOfCombat.panel.atk * 0.15, 2)
   })
+
+  it("verifies Phase 4A Lucy (memory fixture and live catalog): 1-16 special scaling, 2266/2083/1923 caps, legacy 1923/0 preservation, and C4 followBuffCoverage", () => {
+    const buildStore = useBuildStore()
+
+    // 0. Memory fixture check (cloned catalog with modified Lucy L12 rate/bonus & C4 critDmg) proves single-source projection drives both sides
+    const memAgentsRaw = structuredClone(agentsJson)
+    const memCombatRaw = structuredClone(combatBuffsJson)
+    const memLucy = memAgentsRaw.agents.find((a: any) => a.id === "lucy")!
+    const memCheerMech = memLucy.combatBuffs.sharedMechanisms.find((m: any) => m.id === "cheer_on")!
+    memCheerMech.skillScaling.parameters.rate[11] = 30
+    memCheerMech.effects[0].formula.parameters.rate = 30
+    const memC4Mech = memLucy.combatBuffs.sharedMechanisms.find((m: any) => m.id === "cheer_on_crit_dmg")!
+    memC4Mech.effects[0].value = 15
+    const memNorm = normalizeCatalogPayload({
+      agentsRaw: memAgentsRaw,
+      combatBuffsRaw: memCombatRaw,
+      agentSkillsRaw: agentSkillsJson,
+      wEnginesRaw: wEnginesJson,
+      driveDiscSetsRaw: driveDiscSetsJson,
+    })
+    const memCatalog = normalizeCatalog(toWireCatalog(memNorm))
+    const memMeta = buildMeta(memCatalog)
+    buildStore.applyAgentConfig("lucy", memMeta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 4,
+      wEngineId: "zzz_wiki_486",
+      wEngineModificationLevel: 1,
+      skillLevels: { special: 12 },
+      combat: { manuallyUncheckedDefaultBuffIds: ["wEngine:zzz_wiki_486.team"] },
+    })
+    const memSelf = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    // 1282 * 0.30 + 88 = 472.6, C4 critDmg = +15%
+    expect(memSelf.inCombat.panel.atk - 1282).toBeCloseTo(472.6, 2)
+    expect((memSelf.inCombat.panel.critDmg - memSelf.outOfCombat.panel.critDmg) * 100).toBeCloseTo(15, 2)
+
+    buildStore.applyAgentConfig("zhu_yuan", memMeta, {
+      selectedBuffIds: ["lucy.ex_special_cheer_on", "lucy.cinema_4.cheer_on_crit_dmg"],
+      runtimeInputs: { "lucy.ex_special_cheer_on": { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 1000, coverage: 0.5 } } } },
+      buffPickerState: { teammateSlots: [{ teammateId: "lucy", cinemaLevel: 0 }, null] },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(memMeta)
+    const memTeam = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    // (1000 * 0.30 + 88) * 0.5 = 194, C4 critDmg 15% * 0.5 = 7.5%
+    expect(memTeam.inCombat.panel.atk - memTeam.outOfCombat.panel.atk).toBeCloseTo(194, 2)
+    expect((memTeam.inCombat.panel.critDmg - memTeam.outOfCombat.panel.critDmg) * 100).toBeCloseTo(7.5, 2)
+
+    // 1. Live Lucy main agent: Lv12 at 1282 ATK -> +377.732; Lv14/Lv16 scaling & self+own teammate no double-dip
+    buildStore.applyAgentConfig("lucy", meta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 0,
+      wEngineId: "zzz_wiki_486",
+      wEngineModificationLevel: 1,
+      skillLevels: { special: 12 },
+      selectedBuffIds: ["lucy.ex_special_cheer_on", "lucy.cinema_4.cheer_on_crit_dmg"],
+      combat: {
+        manuallyUncheckedDefaultBuffIds: ["wEngine:zzz_wiki_486.team"],
+      },
+    })
+    const selfL12 = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+    expect(selfL12.outOfCombat.panel.atk).toBe(1282)
+    expect(selfL12.inCombat.panel.atk - 1282).toBeCloseTo(377.732, 3)
+
+    // Self candidate materialization across levels 12 / 14 / 16
+    for (const [level, rate, bonus] of [[12, 22.6, 88], [14, 24.2, 96], [16, 25.8, 104]] as const) {
+      const cand = currentAgentBuffCandidates(meta, "lucy", 4, "F", 0, { special: level })
+        .find(item => item.id === "agent:lucy.skill.cheer_on")!
+      expect(cand.effects[0].formula.parameters).toEqual({ rate, bonus })
+      expect(cand.description.zhCN).toContain(`${rate}%`)
+      expect(cand.description.zhCN).toContain(`+${bonus}`)
+      expect(cand.description.zhCN).toContain(`${level}级`)
+    }
+
+    // Custom panel boundary checks: L12 (2265/2266), L14 (2082/2083), L16 (1922/1923)
+    const customLucyCalc = (atk: number, specialLevel: number, opts: {
+      cinemaLevel?: number
+      cheerOnOff?: boolean
+      cheerOnCoverage?: number
+      c4Coverage?: number
+    } = {}) => {
+      buildStore.cinemaLevel = opts.cinemaLevel ?? 0
+      buildStore.skillLevels = { ...buildStore.skillLevels, special: specialLevel }
+      buildStore.manuallyUncheckedDefaultBuffIds = opts.cheerOnOff
+        ? ["wEngine:zzz_wiki_486.team", "agent:lucy.skill.cheer_on"]
+        : ["wEngine:zzz_wiki_486.team"]
+      const rt: Record<string, any> = {}
+      if (opts.cheerOnCoverage !== undefined) {
+        rt["agent:lucy.skill.cheer_on"] = { effects: { lucy_self_cheer_on_atk: { coverage: opts.cheerOnCoverage } } }
+      }
+      if (opts.c4Coverage !== undefined) {
+        rt["agent:lucy.cinema.4"] = { effects: { "lucy-c4-cheer-on-crit-dmg": { coverage: opts.c4Coverage } } }
+      }
+      buildStore.runtimeInputs = rt
+      const shared = buildStore.buildInput(browserCatalog, meta, [])
+      const calc = createCustomPanelCalculator(browserCatalog, {
+        ...shared,
+        customPanelConfig: {
+          panel: { hp: 8025, atk, def: 612, critRate: 5, critDmg: 50, impact: 86, anomalyMastery: 94, anomalyProficiency: 93, penRatio: 0, penFlat: 0, energyRegen: 2.34 },
+          fourPieceSetId: "",
+          twoPieceSetId: "",
+          mainStats: { "4": "", "5": "", "6": "" },
+          fourPieceRuntimeInputs: {},
+        },
+      })
+      const r = calc.calculate()
+      return {
+        atkDelta: r.inCombat.panel.atk - r.outOfCombat.panel.atk,
+        critDmgDelta: (r.inCombat.panel.critDmg - r.outOfCombat.panel.critDmg) * 100,
+      }
+    }
+
+    expect(customLucyCalc(2265, 12).atkDelta).toBeCloseTo(599.89, 2)
+    expect(customLucyCalc(2266, 12).atkDelta).toBeCloseTo(600, 3)
+    expect(customLucyCalc(2082, 14).atkDelta).toBeCloseTo(599.844, 3)
+    expect(customLucyCalc(2083, 14).atkDelta).toBeCloseTo(600, 3)
+    expect(customLucyCalc(1922, 16).atkDelta).toBeCloseTo(599.876, 3)
+    expect(customLucyCalc(1923, 16).atkDelta).toBeCloseTo(600, 3)
+
+    // C4 followBuffCoverage on Lucy self (no double-dip, single fold)
+    expect(customLucyCalc(2266, 12, { cinemaLevel: 4 }).critDmgDelta).toBeCloseTo(10, 3)
+    expect(customLucyCalc(2266, 12, { cinemaLevel: 4, cheerOnOff: true }).critDmgDelta).toBeCloseTo(0, 4)
+    expect(customLucyCalc(2266, 12, { cinemaLevel: 4, cheerOnCoverage: 0 }).critDmgDelta).toBeCloseTo(0, 4)
+    expect(customLucyCalc(2266, 12, { cinemaLevel: 4, cheerOnCoverage: 0.5 }).critDmgDelta).toBeCloseTo(5, 3)
+    expect(customLucyCalc(2266, 12, { cinemaLevel: 4, cheerOnCoverage: 0.5, c4Coverage: 0.5 }).critDmgDelta).toBeCloseTo(2.5, 3)
+    expect(customLucyCalc(2266, 12, { cinemaLevel: 4, c4Coverage: 0 }).critDmgDelta).toBeCloseTo(0, 4)
+
+    // 2. Live Lucy teammate: new default 2266 caps 600 at C0/C3/C5; legacy 1923 & coverage 0 preserved; C4 followBuffCoverage
+    const lucyTeamCheerOn = teammateBuffCandidates(meta).find(b => b.id === "lucy.ex_special_cheer_on")!
+    expect(runtimeSourceGroups(lucyTeamCheerOn)[0]?.defaultValue).toBe(2266)
+
+    const evalLucyTeammate = (opts: {
+      cinemaLevel: number
+      selectedBuffIds: string[]
+      runtimeInputs?: Record<string, any>
+    }) => {
+      const archiveSnapshot = JSON.stringify(opts.runtimeInputs ?? {})
+      buildStore.applyAgentConfig("zhu_yuan", meta, {
+        selectedBuffIds: opts.selectedBuffIds,
+        runtimeInputs: structuredClone(opts.runtimeInputs ?? {}),
+        buffPickerState: { teammateSlots: [{ teammateId: "lucy", cinemaLevel: opts.cinemaLevel }, null] },
+      })
+      buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      expect(JSON.stringify(buildStore.runtimeInputs)).toBe(archiveSnapshot)
+      return {
+        atkDelta: r.inCombat.panel.atk - r.outOfCombat.panel.atk,
+        critDmgDelta: (r.inCombat.panel.critDmg - r.outOfCombat.panel.critDmg) * 100,
+      }
+    }
+
+    // New selection default 2266 caps 600 across C0/C3/C5
+    for (const c of [0, 3, 5]) {
+      expect(evalLucyTeammate({ cinemaLevel: c, selectedBuffIds: ["lucy.ex_special_cheer_on"] }).atkDelta).toBeCloseTo(600, 3)
+    }
+    // Legacy hand-filled 1923 preserved across tiers: 522.598 / 561.366 / 600
+    const legacy1923 = { "lucy.ex_special_cheer_on": { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 1923, coverage: 1 } } } }
+    expect(evalLucyTeammate({ cinemaLevel: 0, selectedBuffIds: ["lucy.ex_special_cheer_on"], runtimeInputs: legacy1923 }).atkDelta).toBeCloseTo(522.598, 3)
+    expect(evalLucyTeammate({ cinemaLevel: 3, selectedBuffIds: ["lucy.ex_special_cheer_on"], runtimeInputs: legacy1923 }).atkDelta).toBeCloseTo(561.366, 3)
+    expect(evalLucyTeammate({ cinemaLevel: 5, selectedBuffIds: ["lucy.ex_special_cheer_on"], runtimeInputs: legacy1923 }).atkDelta).toBeCloseTo(600, 3)
+
+    // Teammate C4 followBuffCoverage: off -> 0, half -> 5%, 0.5*0.5 -> 2.5%, explicit C4 cov 0 -> 0
+    expect(evalLucyTeammate({ cinemaLevel: 4, selectedBuffIds: ["lucy.cinema_4.cheer_on_crit_dmg"] }).critDmgDelta).toBeCloseTo(0, 4)
+    expect(evalLucyTeammate({
+      cinemaLevel: 4,
+      selectedBuffIds: ["lucy.ex_special_cheer_on", "lucy.cinema_4.cheer_on_crit_dmg"],
+      runtimeInputs: { "lucy.ex_special_cheer_on": { effects: { lucy_ex_special_cheer_on_atk: { coverage: 0.5 } } } },
+    }).critDmgDelta).toBeCloseTo(5, 3)
+    expect(evalLucyTeammate({
+      cinemaLevel: 4,
+      selectedBuffIds: ["lucy.ex_special_cheer_on", "lucy.cinema_4.cheer_on_crit_dmg"],
+      runtimeInputs: {
+        "lucy.ex_special_cheer_on": { effects: { lucy_ex_special_cheer_on_atk: { coverage: 0.5 } } },
+        "lucy.cinema_4.cheer_on_crit_dmg": { effects: { lucy_cinema_4_crit_dmg: { coverage: 0.5 } } },
+      },
+    }).critDmgDelta).toBeCloseTo(2.5, 3)
+  })
+
+  it("verifies Phase 4A Lucia (live catalog): darkbreaker 12/14/16 & 23999/24000/24001, non-rupture self panel, unmodeled chorus HP boundary, and C2 separation", () => {
+    const buildStore = useBuildStore()
+
+    // 1. Lucia main agent: self darkbreaker resolves 900/948/996 in activeEffects.resolvedStats, panel sheerForce stays 0, Ult damage unaffected
+    buildStore.applyAgentConfig("lucia_elowen", meta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 0,
+      wEngineId: "zzz_wiki_1611",
+      wEngineModificationLevel: 1,
+      skillLevels: { special: 12 },
+      selectedBuffIds: [
+        "lucia_elowen.core_dream_song",
+        "lucia_elowen.ex_special_darkbreaker_sheer_force",
+        "lucia_elowen.additional_long_night_crit_dmg",
+        "lucia_elowen.cinema_1_dream_song_res_ignore",
+      ],
+    })
+    const evalLuciaCustom = (hp: number, specialLevel: number, disableDarkbreaker = false) => {
+      buildStore.skillLevels = { ...buildStore.skillLevels, special: specialLevel }
+      buildStore.manuallyUncheckedDefaultBuffIds = disableDarkbreaker
+        ? ["agent:lucia_elowen.skill.darkbreaker"]
+        : []
+      const shared = buildStore.buildInput(browserCatalog, meta, [])
+      const calc = createCustomPanelCalculator(browserCatalog, {
+        ...shared,
+        customPanelConfig: {
+          panel: { hp, atk: 1471, def: 594, critRate: 5, critDmg: 50, impact: 83, anomalyMastery: 96, anomalyProficiency: 95, penRatio: 0, penFlat: 0, energyRegen: 1.56 },
+          fourPieceSetId: "",
+          twoPieceSetId: "",
+          mainStats: { "4": "", "5": "", "6": "" },
+          fourPieceRuntimeInputs: {},
+        },
+      })
+      const r = calc.calculate()
+      const darkbreakerEntry = (r.inCombat.activeEffects ?? []).find((e: any) => e.key === "agent:lucia_elowen.skill.darkbreaker")
+      const resolvedSheer = darkbreakerEntry?.resolvedStats?.find((s: any) => s.stat === "sheerForceFlat")?.value ?? 0
+      return {
+        panelSheerForce: r.inCombat.panel.sheerForce ?? 0,
+        resolvedSheer,
+        finalDamage: r.damage.finalDamage,
+        name: darkbreakerEntry?.name?.zhCN ?? darkbreakerEntry?.name ?? "",
+      }
+    }
+
+    const lowHp = evalLuciaCustom(11021, 12)
+    const cap12 = evalLuciaCustom(24000, 12)
+    const cap12Off = evalLuciaCustom(24000, 12, true)
+    const cap14 = evalLuciaCustom(24000, 14)
+    const cap16 = evalLuciaCustom(24000, 16)
+    const belowCap12 = evalLuciaCustom(23999, 12)
+    const overCap12 = evalLuciaCustom(24001, 12)
+
+    expect(cap12.name).toBe("破暗（12级）")
+    expect(cap14.name).toBe("破暗（14级）")
+    expect(cap16.name).toBe("破暗（16级）")
+    expect(belowCap12.resolvedSheer).toBeCloseTo(892.6, 2)
+    expect(cap12.resolvedSheer).toBeCloseTo(900, 2)
+    expect(overCap12.resolvedSheer).toBeCloseTo(900, 2)
+    expect(cap14.resolvedSheer).toBeCloseTo(948, 2)
+    expect(cap16.resolvedSheer).toBeCloseTo(996, 2)
+    // Non-rupture main agent never settles by sheerForce, and unmodeled chorus HP scaling is NOT guessed as +70%
+    expect(cap12.panelSheerForce).toBe(0)
+    expect(cap16.panelSheerForce).toBe(0)
+    expect(cap12.finalDamage).toBeCloseTo(cap12Off.finalDamage, 4)
+    expect(cap12.finalDamage).toBeCloseTo(lowHp.finalDamage, 4)
+
+    // 2. Lucia teammate on Yixuan (Rupture): 12/14/16 tiers & 23999/24000/24001 + standalone C2 sheerDmgBonus
+    const evalLuciaTeamOnYixuan = (hp: number, cinemaLevel: number, extraIds: string[] = []) => {
+      buildStore.applyAgentConfig("yixuan", meta, {
+        selectedBuffIds: ["lucia_elowen.ex_special_darkbreaker_sheer_force", ...extraIds],
+        runtimeInputs: {
+          "lucia_elowen.ex_special_darkbreaker_sheer_force": {
+            effects: { lucia_elowen_ex_special_sheer_force: { sourceValue: hp, coverage: 1 } },
+          },
+        },
+        buffPickerState: { teammateSlots: [{ teammateId: "lucia_elowen", cinemaLevel }, null] },
+      })
+      buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      const c2Entry = (r.inCombat.activeEffects ?? []).find((e: any) => e.key === "lucia_elowen.cinema_2_darkbreaker_sheer_dmg")
+      const sheerMod = (c2Entry?.resolvedDamageModifiers ?? []).find((m: any) => m.kind === "sheerDmgBonus")
+      return {
+        sheerDelta: r.inCombat.panel.sheerForce - r.outOfCombat.panel.sheerForce,
+        sheerDmgBonus: sheerMod?.value ?? 0,
+        allResIgnore: r.inCombat.buffTotals.allResIgnore,
+        critDmgDelta: (r.inCombat.panel.critDmg - r.outOfCombat.panel.critDmg) * 100,
+        finalDamage: r.damage.finalDamage,
+      }
+    }
+
+    expect(evalLuciaTeamOnYixuan(23999, 0).sheerDelta).toBeCloseTo(892.6, 2)
+    expect(evalLuciaTeamOnYixuan(24000, 0).sheerDelta).toBeCloseTo(900, 2)
+    expect(evalLuciaTeamOnYixuan(24001, 0).sheerDelta).toBeCloseTo(900, 2)
+    expect(evalLuciaTeamOnYixuan(24000, 3).sheerDelta).toBeCloseTo(948, 2)
+    expect(evalLuciaTeamOnYixuan(23999, 5).sheerDelta).toBeCloseTo(987.8, 2)
+    expect(evalLuciaTeamOnYixuan(24000, 5).sheerDelta).toBeCloseTo(996, 2)
+    expect(evalLuciaTeamOnYixuan(24001, 5).sheerDelta).toBeCloseTo(996, 2)
+
+    const withoutC2 = evalLuciaTeamOnYixuan(24000, 2, [
+      "lucia_elowen.additional_long_night_crit_dmg",
+      "lucia_elowen.cinema_1_dream_song_res_ignore",
+    ])
+    const fullTeam = evalLuciaTeamOnYixuan(24000, 2, [
+      "lucia_elowen.additional_long_night_crit_dmg",
+      "lucia_elowen.cinema_1_dream_song_res_ignore",
+      "lucia_elowen.cinema_2_darkbreaker_sheer_dmg",
+    ])
+    expect(fullTeam.critDmgDelta).toBeCloseTo(30, 3)
+    expect(fullTeam.allResIgnore).toBeCloseTo(0.18, 4)
+    expect(fullTeam.sheerDmgBonus).toBeCloseTo(0.15, 4)
+    expect(fullTeam.finalDamage / withoutC2.finalDamage).toBeCloseTo(1.15, 4)
+  })
 })

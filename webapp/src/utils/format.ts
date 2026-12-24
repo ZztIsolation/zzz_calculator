@@ -28,8 +28,11 @@ export function buffDisplayName(buff: any): string {
 function formatFallbackModifierText(modifier: any): string {
   const label = localizedText(modifier?.label)
   if (label) return label
+  if (modifier?.operation === "followBuffCoverage") {
+    return "覆盖率随目标状态折算"
+  }
   if (modifier?.operation === "addFormulaParameters" && modifier?.parameterDeltas) {
-    const paramNames: Record<string, string> = { rate: "比例", cap: "上限", threshold: "门槛" }
+    const paramNames: Record<string, string> = { rate: "比例", bonus: "固定加成", cap: "上限", threshold: "门槛" }
     const parts = Object.entries(modifier.parameterDeltas)
       .filter(([, value]) => Number.isFinite(Number(value)) && Number(value) !== 0)
       .map(([key, value]) => `${paramNames[key] ?? key} ${Number(value) > 0 ? "+" : ""}${Number(value)}`)

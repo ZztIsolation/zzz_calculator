@@ -30,6 +30,7 @@ import {
 } from "./effectFormula.js"
 import {
     ADD_FORMULA_PARAMETERS_OPERATION,
+    FOLLOW_BUFF_COVERAGE_OPERATION,
     SHARED_MECHANISM_SKILL_LEVEL_COUNT,
     findSharedMechanism,
     inspectMechanismConsumerBindings,
@@ -247,7 +248,7 @@ const IMPLICIT_EFFECT_SCOPE_BY_SOURCE_TYPE = new Map([
 const EFFECT_TYPE_VALUES = new Set(["fixed", "derived", "formula", "stacked", "damageModifier"])
 const EFFECT_VALUE_SOURCE_KIND_VALUES = new Set(["corePassiveScaling", "potentialVisionScaling", "teammateSkillScaling"])
 const FORMULA_SOURCE_KIND_VALUES = new Set(["runtime", "inCombatStat", "outOfCombatStat"])
-const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag", ADD_FORMULA_PARAMETERS_OPERATION])
+const BUFF_MODIFIER_OPERATION_VALUES = new Set(["multiplyResolvedValue", "addValue", "addSkillTag", ADD_FORMULA_PARAMETERS_OPERATION, FOLLOW_BUFF_COVERAGE_OPERATION])
 const FORMULA_VALUE_UNIT_VALUES = new Set(["storedValue", "storedPercent"])
 const OUT_OF_COMBAT_EFFECT_SOURCE_KIND_VALUES = new Set(["outOfCombatStat"])
 const SKILL_ROW_KIND_VALUES = new Set(["damageMultiplier", "releaseMultiplier", "polarizedDisorderMultiplier", "dazeMultiplier", "energyCost", "statBonus"])
@@ -1393,6 +1394,10 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
         }
     } else if (operation === "addSkillTag") {
         requireEnum(errors, modifier.skillTag, SKILL_TAG_VALUES, `${path}.skillTag`)
+    } else if (operation === FOLLOW_BUFF_COVERAGE_OPERATION) {
+        if (modifier.factor !== undefined || modifier.value !== undefined || modifier.parameterDeltas !== undefined) {
+            add(errors, `${path}.operation`, "followBuffCoverage 不使用 factor、value 或 parameterDeltas。")
+        }
     } else {
         const factor = requireFinite(errors, modifier.factor, `${path}.factor`)
         if (Number.isFinite(factor) && factor <= 0) {
@@ -1401,7 +1406,7 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
     }
 
     validateRequiredStringList(errors, modifier.targetBuffIds, `${path}.targetBuffIds`, "目标 Buff ID")
-    if ((operation === "addValue" || operation === ADD_FORMULA_PARAMETERS_OPERATION) && Array.isArray(modifier.targetBuffIds)) {
+    if ((operation === "addValue" || operation === ADD_FORMULA_PARAMETERS_OPERATION || operation === FOLLOW_BUFF_COVERAGE_OPERATION) && Array.isArray(modifier.targetBuffIds)) {
         modifier.targetBuffIds.forEach((targetId, index) => {
             if (String(targetId ?? "").trim().startsWith("skill:")) {
                 add(
@@ -1409,7 +1414,9 @@ function validateBuffModifier(errors, modifier = {}, path, scope = "outOfCombat"
                     `${path}.targetBuffIds[${index}]`,
                     operation === "addValue"
                         ? "加算基础数值仅支持修饰 Buff 效果，不支持技能倍率行；技能倍率加算请改用技能倍率加算规则。"
-                        : "公式参数增量只能修饰 Buff 公式规则，不支持技能倍率行。",
+                        : operation === ADD_FORMULA_PARAMETERS_OPERATION
+                            ? "公式参数增量只能修饰 Buff 公式规则，不支持技能倍率行。"
+                            : "覆盖率联动只能修饰 Buff 效果，不支持技能倍率行。",
                 )
             }
         })
@@ -3048,6 +3055,9 @@ function validateSharedMechanisms(errors, item, context = {}) {
                             add(errors, `${modPath}.parameterDeltas.${paramName}`, `目标公式不存在参数：${paramName}。`)
                         }
                     }
+                } else if (modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION
+                    && targetRule.coverage === undefined && targetMechanism.coverage === undefined) {
+                    add(errors, `${modPath}.targetEffectIds`, `followBuffCoverage 的目标规则未配置覆盖率：${targetEffectId}。`)
                 }
             }
             if (mechanismModifiers.length && modifier.targetMechanismId) {

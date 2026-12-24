@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import {
   formatSharedMechanismPreview,
   formatSharedModifierText,
+  inspectFollowBuffCoverageStatus,
   isCoreSharedMechanismRuntimeMigrationAvailable,
   resolveSharedMechanismRuntimeInputs,
+  sharedParameterLabel,
 } from "@/utils/sharedMechanismUi"
 
 function makeAstraTeammateBuffs() {
@@ -178,14 +180,135 @@ describe("sharedMechanismUi runtime migration and conflict reporting", () => {
     expect(res3.conflicts[0]).toMatchObject({ adoptedSource: "legacy", adoptedValue: 2963, preservedValue: 2800, reason: "manualMarker" })
   })
 
-  it("formats addFormulaParameters modifiers and previews cleanly in Chinese", () => {
+  it("formats addFormulaParameters and followBuffCoverage modifiers and parameter labels in Chinese", () => {
+    expect(sharedParameterLabel("bonus")).toBe("固定加成")
     expect(formatSharedModifierText({
       operation: "addFormulaParameters",
       parameterDeltas: { rate: 19, cap: 400 },
     })).toBe("叠加公式参数：比例 +19，上限 +400")
 
+    expect(formatSharedModifierText({
+      operation: "followBuffCoverage",
+      targetBuffIds: ["lucy.ex_special_cheer_on"],
+      targetEffectIds: ["lucy_ex_special_cheer_on_atk"],
+    })).toBe("覆盖率随目标状态折算")
+
+    expect(formatSharedModifierText({
+      operation: "followBuffCoverage",
+      label: { zhCN: "处于[加油！]状态下才生效，覆盖率随[加油！]折算一次" },
+    })).toBe("处于[加油！]状态下才生效，覆盖率随[加油！]折算一次")
+
     const preview = formatSharedMechanismPreview(makeAstraTeammateBuffs()[1], { side: "team" })
     expect(preview.lines).toEqual([])
     expect(preview.modifiers).toEqual(["核心被动加攻比例 +19%，上限 +400"])
+  })
+
+  it("inspects followBuffCoverage status via core without mutating runtimeInputs", () => {
+    const cheerOn = {
+      id: "lucy.ex_special_cheer_on",
+      ownerName: { zhCN: "露西" },
+      source: { zhCN: "强化特殊技" },
+      effects: [{
+        id: "lucy_ex_special_cheer_on_atk",
+        type: "fixed",
+        stat: "atkFlat",
+        value: 600,
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+      }],
+      buffModifiers: [],
+    }
+    const c4 = {
+      id: "lucy.cinema_4.cheer_on_crit_dmg",
+      ownerName: { zhCN: "露西" },
+      source: { zhCN: "影画四" },
+      effects: [{
+        id: "lucy_cinema_4_crit_dmg",
+        type: "fixed",
+        stat: "critDmg",
+        value: 10,
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+      }],
+      buffModifiers: [{
+        id: "cheer_on_crit_dmg_follow",
+        operation: "followBuffCoverage",
+        targetBuffIds: ["lucy.ex_special_cheer_on"],
+        targetEffectIds: ["lucy_ex_special_cheer_on_atk"],
+        label: { zhCN: "处于[加油！]状态下才生效，覆盖率随[加油！]折算一次" },
+      }],
+    }
+    const candidates = [cheerOn, c4]
+
+    // Both active at 100% -> null (no extra status noise)
+    expect(inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [cheerOn.id, c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {},
+    })).toBeNull()
+
+    // Target unchecked -> inactive notice with targetBuffId
+    const rawInputs = {
+      [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 1 } } },
+    }
+    const snapshot = JSON.stringify(rawInputs)
+    const missing = inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: rawInputs,
+    })
+    expect(missing).toMatchObject({
+      targetBuffId: cheerOn.id,
+      targetName: "强化特殊技",
+      targetActive: false,
+      effectiveCoverage: 0,
+      effectivePercent: 0,
+      inactive: true,
+    })
+    expect(missing?.message).toContain("未启用")
+    expect(JSON.stringify(rawInputs)).toBe(snapshot)
+
+    // Target 50% + C4 100% -> effective 50%
+    const half = inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [cheerOn.id, c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {
+        [cheerOn.id]: { effects: { lucy_ex_special_cheer_on_atk: { coverage: 0.5 } } },
+        [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 1 } } },
+      },
+    })
+    expect(half).toMatchObject({ targetActive: true, effectiveCoverage: 0.5, effectivePercent: 50, inactive: false })
+    expect(half?.message).toContain("50%")
+
+    // Target 50% + C4 50% -> effective 25%
+    const quarter = inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [cheerOn.id, c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {
+        [cheerOn.id]: { effects: { lucy_ex_special_cheer_on_atk: { coverage: 0.5 } } },
+        [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 0.5 } } },
+      },
+    })
+    expect(quarter).toMatchObject({ targetActive: true, effectiveCoverage: 0.25, effectivePercent: 25, inactive: false })
+    expect(quarter?.message).toContain("25%")
+
+    // Target 0% -> inactive 0%
+    const zeroTarget = inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [cheerOn.id, c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {
+        [cheerOn.id]: { effects: { lucy_ex_special_cheer_on_atk: { coverage: 0 } } },
+        [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 1 } } },
+      },
+    })
+    expect(zeroTarget).toMatchObject({ targetActive: true, effectiveCoverage: 0, inactive: true })
+    expect(zeroTarget?.message).toContain("0%")
+
+    // Own C4 coverage explicitly 0% -> null (respects user explicit 0)
+    expect(inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {
+        [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 0 } } },
+      },
+    })).toBeNull()
   })
 })

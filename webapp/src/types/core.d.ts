@@ -387,6 +387,7 @@ declare module "@core/luminescence.js" {
 declare module "@core/sharedMechanism.js" {
   export const SHARED_MECHANISM_SKILL_LEVEL_COUNT: number
   export const ADD_FORMULA_PARAMETERS_OPERATION: "addFormulaParameters"
+  export const FOLLOW_BUFF_COVERAGE_OPERATION: "followBuffCoverage"
   export function usesSharedMechanism(buff?: any): boolean
   export function sharedMechanismsOf(agentOrCombatBuffs?: any): any[]
   export function findSharedMechanism(agent?: any, mechanismId?: string): any
@@ -397,7 +398,15 @@ declare module "@core/sharedMechanism.js" {
   export function projectTeammateMechanismBuff(group: any, buff: any, agents?: any[]): any
   export function projectTeammateGroupMechanismBuffs(group: any, agents?: any[]): any
   export function materializeSelfMechanismSkillBuff(buff: any, skillLevelsByCategory?: Record<string, number>): any
-  export function applySharedMechanismFormulaModifiers(input?: { activeCatalogBuffs?: any[], activeAgentBuffs?: any[] }): { activeCatalogBuffs: any[], activeAgentBuffs: any[] }
+  export function applySharedMechanismFormulaModifiers(input?: {
+    activeCatalogBuffs?: any[]
+    activeAgentBuffs?: any[]
+    runtimeInputs?: Record<string, any>
+  }): {
+    activeCatalogBuffs: any[]
+    activeAgentBuffs: any[]
+    runtimeInputs?: Record<string, any>
+  }
   export function inspectSharedMechanismRuntimeInputs(runtimeInputs?: Record<string, any>, buffs?: any[]): {
     runtimeInputs: Record<string, any>
     notices: Array<{

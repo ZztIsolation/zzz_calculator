@@ -75,6 +75,9 @@ export function maintenanceBuffCleaners(randomId) {
                 ? Object.fromEntries(Object.entries(deltas)
                     .map(([key, value]) => [String(key).trim(), Number(value)]))
                 : {}
+        } else if (operation === "followBuffCoverage") {
+            delete next.factor
+            delete next.value
         } else {
             delete next.value
         }
@@ -230,6 +233,9 @@ export function maintenanceBuffCleaners(randomId) {
                 ? Object.fromEntries(Object.entries(deltas)
                     .map(([key, value]) => [String(key).trim(), Number(value)]))
                 : {}
+        } else if (operation === "followBuffCoverage") {
+            delete next.factor
+            delete next.value
         } else {
             delete next.value
         }

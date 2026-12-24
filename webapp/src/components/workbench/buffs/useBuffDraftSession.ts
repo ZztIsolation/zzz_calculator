@@ -7,9 +7,15 @@ import {
 } from "@/utils/coveragePercent"
 import { buildCombatBuffGroups, type BuffCategory } from "@/utils/combatBuffs"
 import {
+  inspectFollowBuffCoverageStatus,
   resolveSharedMechanismRuntimeInputs,
+  type FollowBuffCoverageStatus,
   type SharedMechanismRuntimeConflict,
 } from "@/utils/sharedMechanismUi"
+import {
+  applySharedMechanismFormulaModifiers,
+  FOLLOW_BUFF_COVERAGE_OPERATION,
+} from "@core/sharedMechanism.js"
 import { buffSubtitle } from "@/utils/format"
 import {
   normalizeBuffPickerState,
@@ -101,6 +107,7 @@ export interface BuffDraftSession {
   setRuntimeParameterValue: (buff: any, definition: any, value: unknown) => void
   effectRowsFor: (buff: any) => BuffEffectRow[]
   effectSummaryFor: (buff: any) => string
+  followCoverageStatusFor: (buff: any) => FollowBuffCoverageStatus | null
   ruleCoveragePercent: (rule: any, buff: any) => number
   setRuleCoveragePercent: (buff: any, row: { rule: any, coverage: any }, rawPercent: number | null) => void
   setRuleCoverage: (buff: any, rule: any, value: number | null) => void
@@ -371,6 +378,40 @@ export function useBuffDraftSession(
     return buffEffectSummary(effectRowsFor(buff), modifierLinesFor(buff), buffSubtitle(buff))
   }
 
+  const followCoveragePreview = computed(() => {
+    const selfBuffs = groupedBuffs.value.self ?? []
+    const teammateBuffs = groupedBuffs.value.teammate ?? []
+    const activeSelf = selfBuffs.filter(buff => draft.value.has(buff.id))
+    const activeTeammate = teammateBuffs.filter(buff => draft.value.has(buff.id))
+    const hasFollow = [...activeSelf, ...activeTeammate].some(buff =>
+      Array.isArray(buff?.buffModifiers)
+      && buff.buffModifiers.some((modifier: any) => modifier?.operation === FOLLOW_BUFF_COVERAGE_OPERATION),
+    )
+    if (!hasFollow) return null
+    const candidateBuffs = [...selfBuffs, ...teammateBuffs]
+    const baseRuntime: Record<string, any> = {}
+    for (const buff of [...activeSelf, ...activeTeammate]) {
+      baseRuntime[buff.id] = runtimeFor(buff)
+    }
+    const effectiveRuntime = applySharedMechanismFormulaModifiers({
+      activeCatalogBuffs: activeTeammate,
+      activeAgentBuffs: activeSelf.map(buff => ({ id: buff.id, buff })),
+      runtimeInputs: baseRuntime,
+    }).runtimeInputs ?? null
+    return { candidateBuffs, baseRuntime, effectiveRuntime }
+  })
+
+  function followCoverageStatusFor(buff: any): FollowBuffCoverageStatus | null {
+    const preview = followCoveragePreview.value
+    if (!preview) return null
+    return inspectFollowBuffCoverageStatus(buff, {
+      activeBuffIds: draft.value,
+      candidateBuffs: preview.candidateBuffs,
+      runtimeInputs: preview.baseRuntime,
+      precomputedEffectiveRuntime: preview.effectiveRuntime,
+    })
+  }
+
   function ruleCoveragePercent(rule: any, buff: any): number {
     return coverageToPercent(runtimeCoverageForEffectRule(rule, buff, runtimeFor(buff)))
   }
@@ -619,6 +660,7 @@ export function useBuffDraftSession(
     setRuntimeParameterValue,
     effectRowsFor,
     effectSummaryFor,
+    followCoverageStatusFor,
     ruleCoveragePercent,
     setRuleCoveragePercent,
     setRuleCoverage,

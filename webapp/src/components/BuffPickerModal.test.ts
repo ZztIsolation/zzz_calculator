@@ -710,6 +710,8 @@ const meta = {
     structuredClone(agentsData.agents.find((agent: any) => agent.id === "robin")),
     structuredClone(agentsData.agents.find((agent: any) => agent.id === "yaojiayin")),
     structuredClone(agentsData.agents.find((agent: any) => agent.id === "zhao")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "lucy")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "lucia_elowen")),
   ],
   agentSkills: [{
     id: "agent_a",
@@ -3623,6 +3625,137 @@ describe("Teammate special skill tiers", () => {
       expect(card.get(".runtime-grid").text()).not.toContain("12级")
     }
     wrapper.unmount()
+  })
+
+  it("defaults new Lucy teammate to 2266 ATK, preserves legacy 1923 and 0% coverage, and surfaces C4 followBuffCoverage status without mutating archive", async () => {
+    const cheerId = "lucy.ex_special_cheer_on"
+    const c4Id = "lucy.cinema_4.cheer_on_crit_dmg"
+
+    // 1. New selection: default 2266 caps at +600 across 0/3/5 cinema tiers
+    const freshWrapper = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [cheerId],
+      buffPickerState: teammateSlotState("lucy", undefined, 0),
+    })
+    await openTeammateTab(freshWrapper)
+    const freshCheer = freshWrapper.get(`[data-buff-id="${cheerId}"]`)
+    expect((freshCheer.get(".runtime-grid input").element as HTMLInputElement).value).toBe("2266")
+    expect(freshCheer.text()).toContain("攻击力 +600")
+    await teammateCinema(freshWrapper, 0).setValue("3")
+    expect(freshCheer.get(".buff-row-toggle").text()).toBe("强化特殊技（14级）")
+    expect(freshCheer.text()).toContain("攻击力 +600")
+    await teammateCinema(freshWrapper, 0).setValue("5")
+    expect(freshCheer.get(".buff-row-toggle").text()).toBe("强化特殊技（16级）")
+    expect(freshCheer.text()).toContain("攻击力 +600")
+    freshWrapper.unmount()
+
+    // 2. Legacy hand-filled 1923 preserved across cinema tiers, and C4 followBuffCoverage status works without corrupting stored coverage
+    const legacyWrapper = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [cheerId, c4Id],
+      buffPickerState: teammateSlotState("lucy", undefined, 4),
+      runtimeInputs: {
+        [cheerId]: { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 1923, coverage: 1 } } },
+        [c4Id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 1 } } },
+      },
+    })
+    await openTeammateTab(legacyWrapper)
+    const cheerCard = legacyWrapper.get(`[data-buff-id="${cheerId}"]`)
+    const c4Card = legacyWrapper.get(`[data-buff-id="${c4Id}"]`)
+    expect((cheerCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("1923")
+    // C4 -> special Lv14: 1923 * 0.242 + 96 = 561.366
+    expect(cheerCard.text()).toContain("561.366")
+    // Both active at 100%: no follow-coverage warning
+    expect(c4Card.find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+
+    // Reduce cheer_on coverage to 50% -> C4 displays effective 50% while keeping its own input at 100%
+    await cheerCard.get(".rule-coverage-control input").setValue(50)
+    await nextTick()
+    expect(c4Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("50%")
+    expect((c4Card.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("100")
+
+    // Uncheck cheer_on -> C4 displays inactive notice + explicit enable button
+    await cheerCard.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    const status = c4Card.get('[data-testid="buff-follow-coverage-status"]')
+    expect(status.text()).toContain("未启用")
+    expect(status.text()).toContain("不生效")
+
+    // Click explicit enable button -> re-enables cheer_on
+    await c4Card.get('[data-testid="buff-follow-enable-target"]').trigger("click")
+    await nextTick()
+    expect(cheerCard.classes()).toContain("is-selected")
+    expect(c4Card.find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+
+    // Set cheer_on coverage explicitly to 0% -> C4 reports 0%, applying preserves 0% on cheer_on and 1 on C4
+    await cheerCard.get(".rule-coverage-control input").setValue(0)
+    await nextTick()
+    expect(c4Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("0%")
+    await buttonByText(legacyWrapper, "应用选择").trigger("click")
+    const applied = legacyWrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs[cheerId].effects.lucy_ex_special_cheer_on_atk.coverage).toBe(0)
+    expect(applied.runtimeInputs[c4Id].effects.lucy_cinema_4_crit_dmg.coverage).toBe(1)
+    legacyWrapper.unmount()
+  })
+
+  it("updates Lucy self cheer_on scaling & C4 followBuffCoverage status and Lucia self darkbreaker title in character modal", async () => {
+    const lucySkillControls = [
+      { id: "special", label: "特殊技", value: 12, options: [12, 14, 16].map(v => ({ label: `Lv.${v}`, value: v })) },
+    ]
+    const lucyWrapper = mountModal({
+      scope: "character",
+      meta: teamMeta,
+      agentId: "lucy",
+      cinemaLevel: 4,
+      coreSkillLevel: "F",
+      includeSkillsTab: true,
+      skillLevelControls: lucySkillControls,
+      selectedIds: ["agent:lucy.skill.cheer_on", "agent:lucy.cinema.4"],
+      outOfCombatPanel: { atk: 1282 },
+    })
+    await openModal(lucyWrapper)
+    const cheerRow = lucyWrapper.get('[data-buff-id="agent:lucy.skill.cheer_on"]')
+    const c4Row = lucyWrapper.get('[data-buff-id="agent:lucy.cinema.4"]')
+    expect(cheerRow.text()).toContain("377.732")
+    expect(c4Row.find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+
+    // Unchecking self cheer_on shows followBuffCoverage status on self C4 with one-click enable
+    await cheerRow.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(c4Row.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("未启用「加油！」")
+    await c4Row.get('[data-testid="buff-follow-enable-target"]').trigger("click")
+    await nextTick()
+    expect(cheerRow.classes()).toContain("is-selected")
+
+    // Upgrading special skill level to 16 updates self cheer_on live value (1282 * 0.258 + 104 = 434.756)
+    await lucyWrapper.get('[data-testid="character-skills-pane"] select').setValue("16")
+    await nextTick()
+    expect(cheerRow.text()).toContain("434.756")
+    lucyWrapper.unmount()
+
+    // Lucia self darkbreaker updates title & cap by special skill level (12 -> 16)
+    const luciaWrapper = mountModal({
+      scope: "character",
+      meta: teamMeta,
+      agentId: "lucia_elowen",
+      cinemaLevel: 0,
+      coreSkillLevel: "F",
+      includeSkillsTab: true,
+      skillLevelControls: lucySkillControls,
+      selectedIds: ["agent:lucia_elowen.skill.darkbreaker"],
+      outOfCombatPanel: { hp: 24000 },
+    })
+    await openModal(luciaWrapper)
+    const darkRow = luciaWrapper.get('[data-buff-id="agent:lucia_elowen.skill.darkbreaker"]')
+    expect(darkRow.text()).toContain("破暗（12级）")
+    expect(darkRow.text()).toContain("900")
+    await luciaWrapper.get('[data-testid="character-skills-pane"] select').setValue("16")
+    await nextTick()
+    expect(darkRow.text()).toContain("破暗（16级）")
+    expect(darkRow.text()).toContain("996")
+    luciaWrapper.unmount()
   })
 })
 

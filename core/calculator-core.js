@@ -981,6 +981,10 @@ function normalizeBuffModifier(modifier = {}, source = {}) {
         }
     }
 
+    if (operation === "followBuffCoverage") {
+        return null
+    }
+
     if (operation === "addSkillTag") {
         const skillTag = String(modifier.skillTag ?? "").trim()
         if (!skillTag) {
@@ -9756,14 +9760,18 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         ...(catalog.combatBuffs ?? []),
         ...allAgentBuffEntries.map(entry => ({ id: entry.id, buffModifiers: entry.buff?.buffModifiers })),
     ]
-    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(
-        allAgentBuffEntries,
-        normalizeSharedMechanismRuntimeInputs(rawRuntimeInputs, mechanismBuffsForRuntime),
-        { activeBuffIds },
-    )
-    const { activeCatalogBuffs, activeAgentBuffs } = applySharedMechanismFormulaModifiers({
+    const {
+        activeCatalogBuffs,
+        activeAgentBuffs,
+        runtimeInputs,
+    } = applySharedMechanismFormulaModifiers({
         activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput),
         activeAgentBuffs: allAgentBuffEntries.filter(entry => activeBuffIds.has(entry.id)),
+        runtimeInputs: synchronizeSharedStackGroupRuntimeInputs(
+            allAgentBuffEntries,
+            normalizeSharedMechanismRuntimeInputs(rawRuntimeInputs, mechanismBuffsForRuntime),
+            { activeBuffIds },
+        ),
     })
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
@@ -12573,14 +12581,18 @@ export function calculateInCombatPanel(catalog, input) {
         ...(catalog.combatBuffs ?? []),
         ...allAgentBuffEntries.map(entry => ({ id: entry.id, buffModifiers: entry.buff?.buffModifiers })),
     ]
-    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(
-        allAgentBuffEntries,
-        normalizeSharedMechanismRuntimeInputs(rawRuntimeInputs, mechanismBuffsForRuntime),
-        { activeBuffIds },
-    )
-    const { activeCatalogBuffs, activeAgentBuffs } = applySharedMechanismFormulaModifiers({
+    const {
+        activeCatalogBuffs,
+        activeAgentBuffs,
+        runtimeInputs,
+    } = applySharedMechanismFormulaModifiers({
         activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput),
         activeAgentBuffs: allAgentBuffEntries.filter(entry => activeBuffIds.has(entry.id)),
+        runtimeInputs: synchronizeSharedStackGroupRuntimeInputs(
+            allAgentBuffEntries,
+            normalizeSharedMechanismRuntimeInputs(rawRuntimeInputs, mechanismBuffsForRuntime),
+            { activeBuffIds },
+        ),
     })
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))

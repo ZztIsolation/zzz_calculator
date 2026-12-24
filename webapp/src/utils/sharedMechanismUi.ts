@@ -1,7 +1,9 @@
 import { materializeCorePassiveScalingEffect } from "@core/corePassiveScaling.js"
 import {
   defaultRuntimeForBuff,
+  effectRules,
   localizedText,
+  runtimeCoverageForEffectRule,
   storedBuffModifierTexts,
   storedEffectRuleText,
 } from "@core/shared-combat.js"
@@ -32,8 +34,21 @@ export interface SharedMechanismRuntimeResolution {
   usedCoreNormalizer: boolean
 }
 
+export interface FollowBuffCoverageStatus {
+  targetBuffId: string
+  targetName: string
+  targetActive: boolean
+  ownCoverage: number
+  effectiveCoverage: number
+  effectivePercent: number
+  inactive: boolean
+  reduced: boolean
+  message: string
+}
+
 const PARAMETER_LABELS: Record<string, string> = {
   rate: "比例",
+  bonus: "固定加成",
   cap: "上限",
   threshold: "门槛",
   damage: "伤害加成",
@@ -116,6 +131,9 @@ export function sharedParameterLabel(name: string): string {
 export function formatSharedModifierText(modifier: any): string {
   const explicitLabel = localizedText(modifier?.label)
   if (explicitLabel) return explicitLabel
+  if (modifier?.operation === "followBuffCoverage") {
+    return "覆盖率随目标状态折算"
+  }
   if (modifier?.operation === "addFormulaParameters") {
     const deltas = modifier?.parameterDeltas && typeof modifier.parameterDeltas === "object"
       ? Object.entries(modifier.parameterDeltas)
@@ -374,4 +392,113 @@ export function isExpandedLinkedBuff(buff: any): boolean {
   return sharedMechanismCore.usesSharedMechanism(buff)
     && ((Array.isArray(buff?.effects) && buff.effects.length > 0)
       || (Array.isArray(buff?.buffModifiers) && buff.buffModifiers.length > 0))
+}
+
+function shortTargetBuffName(buff: any, fallbackId: string): string {
+  if (!buff) return fallbackId
+  if (String(buff.id ?? "").startsWith("agent:")) {
+    return localizedText(buff.name) || localizedText(buff.source) || buffDisplayName(buff) || fallbackId
+  }
+  const full = buffDisplayName(buff)
+  const owner = localizedText(buff.ownerName ?? buff.teammateName)
+  const prefix = `${owner} | `
+  if (owner && full.startsWith(prefix)) return full.slice(prefix.length)
+  return localizedText(buff.source) || localizedText(buff.name) || full || fallbackId
+}
+
+export function inspectFollowBuffCoverageStatus(
+  buff: any,
+  options: {
+    activeBuffIds: Iterable<string>
+    candidateBuffs: any[]
+    runtimeInputs: Record<string, any>
+    precomputedEffectiveRuntime?: Record<string, any> | null
+  },
+): FollowBuffCoverageStatus | null {
+  const buffId = String(buff?.id ?? "").trim()
+  if (!buffId) return null
+  const modifiers = Array.isArray(buff?.buffModifiers) ? buff.buffModifiers : []
+  const followModifier = modifiers.find((modifier: any) =>
+    modifier?.operation === (sharedMechanismCore.FOLLOW_BUFF_COVERAGE_OPERATION ?? "followBuffCoverage")
+    && Array.isArray(modifier.targetBuffIds)
+    && modifier.targetBuffIds.length > 0,
+  )
+  if (!followModifier) return null
+
+  const activeSet = new Set(options.activeBuffIds)
+  if (!activeSet.has(buffId)) return null
+
+  const rules = effectRules(buff)
+  const firstRule = rules[0]
+  if (!firstRule) return null
+
+  const targetBuffId = String(followModifier.targetBuffIds[0] ?? "").trim()
+  if (!targetBuffId) return null
+
+  const candidates = Array.isArray(options.candidateBuffs) ? options.candidateBuffs.filter(Boolean) : []
+  const targetBuff = candidates.find(item => String(item?.id ?? "") === targetBuffId) ?? null
+  const targetName = shortTargetBuffName(targetBuff, targetBuffId)
+  const targetActive = activeSet.has(targetBuffId)
+
+  const ownCoverage = runtimeCoverageForEffectRule(firstRule, buff, options.runtimeInputs?.[buffId] ?? {})
+  if (ownCoverage <= 0) return null
+
+  let effectiveRuntime = options.precomputedEffectiveRuntime ?? null
+  if (!effectiveRuntime) {
+    const activeCatalogBuffs: any[] = []
+    const activeAgentBuffs: Array<{ id: string, buff: any }> = []
+    for (const candidate of candidates) {
+      const id = String(candidate?.id ?? "")
+      if (!id || !activeSet.has(id)) continue
+      if (id.startsWith("agent:")) activeAgentBuffs.push({ id, buff: candidate })
+      else activeCatalogBuffs.push(candidate)
+    }
+    if (!activeCatalogBuffs.some(item => item.id === buffId) && !activeAgentBuffs.some(item => item.id === buffId)) {
+      if (buffId.startsWith("agent:")) activeAgentBuffs.push({ id: buffId, buff })
+      else activeCatalogBuffs.push(buff)
+    }
+    effectiveRuntime = sharedMechanismCore.applySharedMechanismFormulaModifiers({
+      activeCatalogBuffs,
+      activeAgentBuffs,
+      runtimeInputs: options.runtimeInputs ?? {},
+    }).runtimeInputs ?? null
+  }
+
+  const effectiveCoverage = effectiveRuntime
+    ? runtimeCoverageForEffectRule(firstRule, buff, effectiveRuntime[buffId] ?? {})
+    : (targetActive ? ownCoverage : 0)
+  const effectivePercent = Number((Math.max(0, effectiveCoverage) * 100).toFixed(1))
+
+  if (!targetActive) {
+    return {
+      targetBuffId,
+      targetName,
+      targetActive: false,
+      ownCoverage,
+      effectiveCoverage: 0,
+      effectivePercent: 0,
+      inactive: true,
+      reduced: true,
+      message: `未启用「${targetName}」，当前不生效`,
+    }
+  }
+
+  if (Math.abs(effectiveCoverage - ownCoverage) <= 1e-6) {
+    return null
+  }
+
+  const inactive = effectiveCoverage <= 1e-6
+  return {
+    targetBuffId,
+    targetName,
+    targetActive: true,
+    ownCoverage,
+    effectiveCoverage,
+    effectivePercent,
+    inactive,
+    reduced: true,
+    message: inactive
+      ? `「${targetName}」覆盖率为 0%，当前不生效`
+      : `随「${targetName}」折算，实际覆盖率 ${effectivePercent}%`,
+  }
 }

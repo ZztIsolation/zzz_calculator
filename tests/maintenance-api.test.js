@@ -1003,6 +1003,60 @@ try {
         assert.deepEqual(savedAstraRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).effects, [])
     }
 
+    // 4A followBuffCoverage reverse-reference protection & expanded save round-trip (isolated temp dataDir).
+    {
+        const lucyGroupRaw = (await catalog()).combatBuffs.teammates.find(item => item.id === "lucy")
+        const lucyAgentRaw = structuredClone((await catalog()).agents.agents.find(item => item.id === "lucy"))
+        const cheerTeamId = "lucy.ex_special_cheer_on"
+        const lucyGroupOnDisk = async () => JSON.parse(await readFile(path.join(tempDataDir, "combat_buffs.json"), "utf8")).teammates
+            .find(item => item.id === "lucy")
+
+        // Expanded linked buffs from /api/catalog save back as pure refs on disk.
+        const expandedCatalog = await request("/api/catalog")
+        const expandedLucyCheer = expandedCatalog.combatBuffs.find(item => item.id === cheerTeamId)
+        assert.equal(expandedLucyCheer.effects.length, 1)
+        await save("teammate-buffs", { teammate: { ...lucyGroupRaw, buffs: lucyGroupRaw.buffs }, buff: expandedLucyCheer })
+        const persistedLucyCheer = (await catalog()).combatBuffs.teammates.find(item => item.id === "lucy").buffs
+            .find(item => item.id === cheerTeamId)
+        assert.deepEqual(persistedLucyCheer.effects, [])
+        assert.deepEqual(persistedLucyCheer.buffModifiers, [])
+        assert.deepEqual(persistedLucyCheer.effectIds, { cheer_on_atk: "lucy_ex_special_cheer_on_atk" })
+        const lucyGroupBeforeRejectedDelete = await lucyGroupOnDisk()
+
+        // C4 followBuffCoverage depends on cheer_on mechanism: deleting target team buff or removing mechanism rejected on disk.
+        await removeRejected(`/api/maintenance/teammate-buffs/lucy/${encodeURIComponent(cheerTeamId)}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await lucyGroupOnDisk(), lucyGroupBeforeRejectedDelete)
+
+        const lucyMechanismRemoved = structuredClone(lucyAgentRaw)
+        lucyMechanismRemoved.combatBuffs.sharedMechanisms = lucyMechanismRemoved.combatBuffs.sharedMechanisms
+            .filter(item => item.id !== "cheer_on")
+        await saveRejected("agents", lucyMechanismRemoved, "共享机制引用|反向引用|不存在|目标共享机制")
+
+        // Cleaner strips factor from followBuffCoverage templates before persistence (validation also rejects raw factor).
+        const lucyFactorDraft = structuredClone(lucyAgentRaw)
+        lucyFactorDraft.combatBuffs.sharedMechanisms
+            .find(item => item.id === "cheer_on_crit_dmg").buffModifiers[0].factor = 2
+        await save("agents", lucyFactorDraft)
+        const cleanedMod = (await catalog()).agents.agents.find(item => item.id === "lucy")
+            .combatBuffs.sharedMechanisms.find(item => item.id === "cheer_on_crit_dmg").buffModifiers[0]
+        assert.equal(cleanedMod.factor, undefined)
+        assert.equal(cleanedMod.operation, "followBuffCoverage")
+
+        // Expanded self linked C4 & darkbreaker save back without inline effects, preserving legacy effectIds.
+        const expandedLucyAgent = expandedCatalog.agents.find(item => item.id === "lucy")
+        assert.ok(expandedLucyAgent.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 4).effects.length > 0)
+        await save("agents", expandedLucyAgent)
+        const savedLucyRaw = (await catalog()).agents.agents.find(item => item.id === "lucy")
+        assert.deepEqual(savedLucyRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 4).effects, [])
+        assert.deepEqual(savedLucyRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 4).effectIds, { cheer_on_crit_dmg_bonus: "lucy-c4-cheer-on-crit-dmg" })
+
+        const expandedLuciaAgent = expandedCatalog.agents.find(item => item.id === "lucia_elowen")
+        await save("agents", expandedLuciaAgent)
+        const savedLuciaRaw = (await catalog()).agents.agents.find(item => item.id === "lucia_elowen")
+        assert.deepEqual(savedLuciaRaw.combatBuffs.corePassive.effects, [])
+        assert.deepEqual(savedLuciaRaw.combatBuffs.skillBuffs.find(item => item.id === "darkbreaker").effectIds, { darkbreaker_sheer_force: "lucia-skill-darkbreaker-sheer-force" })
+    }
+
     const { buffs: astraBuffs, ...astraBase } = teammateData.combatBuffs.teammates.find(item => item.id === "yaojiayin")
     const astraCopy = { ...astraBase, id: "yaojiayin__maintenance_api_copy" }
     const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.cinema_1.enemy_res_reduction"), "maintenance_api_copy")

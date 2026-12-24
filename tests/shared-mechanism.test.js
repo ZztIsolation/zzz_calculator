@@ -14,6 +14,8 @@ import { cleanMaintenanceItem } from "../backend/server.js"
 import { optimizeDriveDiscs, optimizeDriveDiscsAsync } from "../backend/driveDiscOptimizer.js"
 import { createDriveDiscOptimizerRuntime } from "../core/driveDiscOptimizer-core.js"
 import {
+    applySharedMechanismFormulaModifiers,
+    FOLLOW_BUFF_COVERAGE_OPERATION,
     inspectMechanismConsumerBindings,
     materializeSelfMechanismSkillBuff,
     normalizeSharedMechanismRuntimeInputs,
@@ -1113,7 +1115,7 @@ assertFullParity(catalog, { ...zyZhaoTeamInput({ hp: 25000, cohCov: 0.7, c2Cov: 
 assertFullParity(catalog, { ...zhaoSelfBuffInput({ c2: true, c2Cov: 0.5, coh: true }), driveDiscs: discs, damage: { ...zhaoSelfBuffInput().damage, events: [zhaoUltEvent] } }, { expectDense: false, checkFixedScalar: true, label: "Zhao self linked C2+cohesion" })
 
 // Exhaustive Top 5 parity (sync, browser runtime, Node Worker) for Astra C2 and Zhao linked mechanisms.
-async function assertExhaustiveShared(label, baseInput, { nodeWorker = false } = {}) {
+async function assertExhaustiveShared(label, baseInput, { nodeWorker = false, topN = 5 } = {}) {
     const baseSettings = {
         algorithm: "exact-super-bound",
         enableUpperBoundPruning: true,
@@ -1124,7 +1126,7 @@ async function assertExhaustiveShared(label, baseInput, { nodeWorker = false } =
             5: ["hpPct", "etherDmg"],
             6: ["energyRegen", "hpPct"],
         },
-        topN: 5,
+        topN,
     }
     const input = { ...baseInput, wEngineModificationLevel: 1, settings: baseSettings }
     const oracle = []
@@ -1137,8 +1139,8 @@ async function assertExhaustiveShared(label, baseInput, { nodeWorker = false } =
     }
     oracle.sort((a, b) => b.score - a.score || a.ids.join("|").localeCompare(b.ids.join("|")))
     const checkResult = (result, tag) => {
-        assert.ok(result.results.length > 0, `${tag} non-empty`)
-        result.results.forEach((entry, index) => {
+        assert.ok(result.results.length >= Math.min(topN, 10), `${tag} returns at least Top ${Math.min(topN, 10)}`)
+        result.results.slice(0, Math.min(topN, 10)).forEach((entry, index) => {
             assert.deepEqual(Object.values(entry.driveDiscIdsBySlot), oracle[index].ids, `${tag} rank ${index + 1} ids`)
             approx(entry.score, oracle[index].score, `${tag} rank ${index + 1} score`)
         })
@@ -1166,4 +1168,303 @@ await assertExhaustiveShared("Zhao linked optimizer", {
     damage: { ...zhaoSelfBuffInput().damage, events: [zhaoUltEvent] },
 }, { nodeWorker: false })
 
-console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives, cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling (self live core/skill/coverage vs team manual/cinema tiers), legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense/fixed-set parity (dense fallback reported where unsupported), exhaustive sync/browser/Node Worker optimizer parity")
+// 12. PR #173 batch 4A: Lucy & Lucia Elowen shared mechanisms and followBuffCoverage state link.
+const lucyRawAgent = agentsRaw.agents.find(agent => agent.id === "lucy")
+const lucyGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "lucy")
+const luciaRawAgent = agentsRaw.agents.find(agent => agent.id === "lucia_elowen")
+const luciaGroupRaw = combatBuffsRaw.teammates.find(group => group.id === "lucia_elowen")
+const LUCY_CHEER_SELF = "agent:lucy.skill.cheer_on"
+const LUCY_C4_SELF = "agent:lucy.cinema.4"
+const LUCY_CHEER_TEAM = "lucy.ex_special_cheer_on"
+const LUCY_C4_TEAM = "lucy.cinema_4.cheer_on_crit_dmg"
+const LUCIA_DARK_SELF = "agent:lucia_elowen.skill.darkbreaker"
+const LUCIA_DARK_TEAM = "lucia_elowen.ex_special_darkbreaker_sheer_force"
+
+// Single source on disk, preserved IDs and cinema slot 4 (not 2).
+assert.deepEqual(lucyRawAgent.combatBuffs.sharedMechanisms.map(item => item.id), ["cheer_on", "cheer_on_crit_dmg"])
+assert.equal(lucyRawAgent.combatBuffs.cinemaBuffs.some(buff => buff.cinemaLevel === 2), false, "Lucy has no C2 buff (C4 critDmg belongs to cinema 4)")
+const lucyCheerSelfRaw = lucyRawAgent.combatBuffs.skillBuffs.find(buff => buff.id === "cheer_on")
+const lucyC4SelfRaw = lucyRawAgent.combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 4)
+assert.deepEqual(lucyCheerSelfRaw.effects, [])
+assert.deepEqual(lucyC4SelfRaw.effects, [])
+assert.deepEqual(lucyCheerSelfRaw.effectIds, { cheer_on_atk: "lucy_self_cheer_on_atk" })
+assert.deepEqual(lucyC4SelfRaw.effectIds, { cheer_on_crit_dmg_bonus: "lucy-c4-cheer-on-crit-dmg" })
+for (const buffId of [LUCY_CHEER_TEAM, LUCY_C4_TEAM]) {
+    const rawBuff = lucyGroupRaw.buffs.find(buff => buff.id === buffId)
+    assert.deepEqual([rawBuff.effects, rawBuff.buffModifiers], [[], []])
+    assert.deepEqual(rawBuff.mechanismRef.agentId, "lucy")
+}
+for (const buffId of [
+    "lucia_elowen.core_dream_song",
+    LUCIA_DARK_TEAM,
+    "lucia_elowen.additional_long_night_crit_dmg",
+    "lucia_elowen.cinema_1_dream_song_res_ignore",
+]) {
+    const rawBuff = luciaGroupRaw.buffs.find(buff => buff.id === buffId)
+    assert.deepEqual([rawBuff.effects, rawBuff.buffModifiers], [[], []])
+    assert.deepEqual(rawBuff.mechanismRef.agentId, "lucia_elowen")
+}
+
+// Expanded catalogs expose legacy effect IDs and auto-exclusion; raw projection is idempotent.
+for (const [agentId, legacyEffectIds] of [
+    ["lucy", ["lucy_self_cheer_on_atk", "lucy-c4-cheer-on-crit-dmg"]],
+    ["lucia_elowen", ["lucia-core-ether-veil-hp-pct", "lucia-core-dream-song-dmg", "lucia-additional-long-night-crit-dmg", "lucia-skill-darkbreaker-sheer-force", "lucia-c1-dream-song-all-res-ignore"]],
+]) {
+    const rawAgent = agentsRaw.agents.find(agent => agent.id === agentId)
+    const projectedOnce = projectAgentSelfMechanismBuffs(rawAgent)
+    assert.deepEqual(projectAgentSelfMechanismBuffs(projectedOnce), projectedOnce, `${agentId} self projection idempotent`)
+    const expandedIds = [
+        projectedOnce.combatBuffs.corePassive,
+        projectedOnce.combatBuffs.additionalAbility,
+        ...(projectedOnce.combatBuffs.skillBuffs ?? []),
+        ...(projectedOnce.combatBuffs.cinemaBuffs ?? []),
+    ].filter(Boolean).flatMap(buff => (buff.effects ?? []).map(rule => rule.id))
+    for (const id of legacyEffectIds) assert.ok(expandedIds.includes(id), `${agentId} expanded preserves legacy effect ID ${id}`)
+    for (const buff of projectedOnce.combatBuffs.skillBuffs ?? []) {
+        if (buff.mechanismRef) assert.ok(!buff.effects[0].requirement?.excludedAgentIds?.includes(agentId), "self rule is not excluded for owner")
+    }
+}
+for (const group of [lucyGroupRaw, luciaGroupRaw]) {
+    const projectedOnce = projectTeammateGroupMechanismBuffs(group, agentsRaw.agents)
+    assert.deepEqual(projectTeammateGroupMechanismBuffs(projectedOnce, agentsRaw.agents), projectedOnce, `${group.id} team projection idempotent`)
+    for (const buff of projectedOnce.buffs.filter(item => item.mechanismRef)) {
+        for (const rule of buff.effects) assert.deepEqual(rule.requirement?.excludedAgentIds, [group.id], `${buff.id} auto-excludes owner`)
+    }
+}
+assert.equal(catalog.combatBuffsMap.get(LUCY_CHEER_TEAM).effects[0].id, "lucy_ex_special_cheer_on_atk")
+assert.equal(catalog.combatBuffsMap.get(LUCY_C4_TEAM).effects[0].id, "lucy_cinema_4_crit_dmg")
+assert.equal(catalog.combatBuffsMap.get(LUCIA_DARK_TEAM).effects[0].id, "lucia_elowen_ex_special_sheer_force")
+const lucyC4ProjectedSelf = catalog.agentsMap.get("lucy").combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 4)
+assert.equal(lucyC4ProjectedSelf.effects[0].id, "lucy-c4-cheer-on-crit-dmg")
+assert.equal(lucyC4ProjectedSelf.buffModifiers[0].operation, FOLLOW_BUFF_COVERAGE_OPERATION)
+assert.deepEqual(lucyC4ProjectedSelf.buffModifiers[0].targetBuffIds, [LUCY_CHEER_SELF])
+
+// Cleaner roundtrip and maintenance validation on raw & expanded shapes.
+for (const rawAgent of [lucyRawAgent, luciaRawAgent]) {
+    const cleaned = cleanMaintenanceItem("agents", structuredClone(rawAgent), {})
+    assert.deepEqual(cleanMaintenanceItem("agents", cleaned, {}), cleaned, `${rawAgent.id} cleaner idempotent`)
+    assert.deepEqual(cleaned.combatBuffs.sharedMechanisms, rawAgent.combatBuffs.sharedMechanisms, `${rawAgent.id} sharedMechanisms byte-shape roundtrip`)
+    const stripDefaults = buff => { const { defaultChecked, ...rest } = buff; return rest }
+    const rawLinkedSelf = [
+        rawAgent.combatBuffs.corePassive,
+        rawAgent.combatBuffs.additionalAbility,
+        ...rawAgent.combatBuffs.skillBuffs,
+        ...rawAgent.combatBuffs.cinemaBuffs,
+    ].filter(buff => buff?.mechanismRef).map(stripDefaults)
+    const cleanedLinkedSelf = [
+        cleaned.combatBuffs.corePassive,
+        cleaned.combatBuffs.additionalAbility,
+        ...cleaned.combatBuffs.skillBuffs,
+        ...cleaned.combatBuffs.cinemaBuffs,
+    ].filter(buff => buff?.mechanismRef).map(stripDefaults)
+    assert.deepEqual(cleanedLinkedSelf, rawLinkedSelf, `${rawAgent.id} linked self buffs roundtrip`)
+    assert.deepEqual(validateMaintenanceItem("agents", cleaned, agentValidationContext), { ok: true, errors: [] })
+}
+for (const group of [lucyGroupRaw, luciaGroupRaw]) {
+    for (const rawBuff of group.buffs) {
+        const cleaned = cleanMaintenanceItem("combat-buffs", structuredClone(rawBuff), {})
+        delete cleaned.sourceLabel
+        assert.deepEqual(cleaned, rawBuff, `${rawBuff.id} cleaner roundtrip`)
+        assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: group, buff: cleaned }, {
+            ...teammateValidationContext, currentBuffId: rawBuff.id,
+        }), { ok: true, errors: [] }, `${rawBuff.id} maintenance validation`)
+    }
+}
+
+// followBuffCoverage maintenance negatives & reverse-reference issues.
+{
+    const draft = structuredClone(lucyRawAgent)
+    draft.combatBuffs.sharedMechanisms[1].buffModifiers[0].factor = 1.5
+    assert.equal(validateMaintenanceItem("agents", draft, agentValidationContext).ok, false, "followBuffCoverage template rejects factor")
+
+    const badOpDraft = structuredClone(lucyRawAgent)
+    badOpDraft.combatBuffs.sharedMechanisms[1].buffModifiers[0].operation = "unknownCoverageOp"
+    assert.equal(validateMaintenanceItem("agents", badOpDraft, agentValidationContext).ok, false, "unknown modifier operation rejected")
+
+    const missingTargetRule = structuredClone(lucyRawAgent)
+    missingTargetRule.combatBuffs.sharedMechanisms[1].buffModifiers[0].targetEffectIds = ["nonexistent_rule"]
+    assert.equal(validateMaintenanceItem("agents", missingTargetRule, agentValidationContext).ok, false, "followBuffCoverage unknown target rule rejected")
+
+    const noTargetGroup = { ...structuredClone(lucyGroupRaw), buffs: lucyGroupRaw.buffs.filter(buff => buff.id !== LUCY_CHEER_TEAM) }
+    assert.ok(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, [...combatBuffsRaw.teammates.filter(group => group.id !== "lucy"), noTargetGroup]).length > 0,
+        "catalog reference check rejects removing cheer_on while C4 followBuffCoverage targets it")
+
+    // Direct helper: followBuffCoverage strips modifier and never touches user runtime object; non-active target -> 0.
+    const activeC4Only = applySharedMechanismFormulaModifiers({
+        activeAgentBuffs: [{ id: LUCY_C4_SELF, buff: lucyC4ProjectedSelf }],
+        activeCatalogBuffs: [],
+        runtimeInputs: Object.freeze({}),
+    })
+    assert.equal(activeC4Only.runtimeInputs[LUCY_C4_SELF].effects["lucy-c4-cheer-on-crit-dmg"].coverage, 0)
+    assert.deepEqual(activeC4Only.activeAgentBuffs[0].buff.buffModifiers, [])
+}
+
+// Editing a single shared template changes BOTH self and team projections (single source of truth).
+{
+    const editedLucy = structuredClone(lucyRawAgent)
+    const cheerTemplate = editedLucy.combatBuffs.sharedMechanisms.find(item => item.id === "cheer_on")
+    cheerTemplate.skillScaling.parameters.rate[11] = 30 // L12 rate 22.6 -> 30 for both sides after projection
+    cheerTemplate.effects[0].formula.parameters.rate = 30
+    editedLucy.combatBuffs.sharedMechanisms[1].effects[0].value = 12 // C4 critDmg 10 -> 12 on both sides
+    const editedGroup = structuredClone(lucyGroupRaw)
+    const selfProj = projectAgentSelfMechanismBuffs(editedLucy)
+    const teamProj = projectTeammateGroupMechanismBuffs(editedGroup, [editedLucy])
+    const selfL12 = selfProj.combatBuffs.skillBuffs.find(buff => buff.id === "cheer_on")
+    assert.equal(selfL12.effects[0].formula.parameters.rate, 30, "template edit flows into self projected L12 parameter")
+    const matSelf = materializeSelfMechanismSkillBuff(selfL12, { special: 12 })
+    assert.equal(matSelf.effects[0].formula.parameters.rate, 30)
+    assert.equal(matSelf.effects[0].formula.parameters.bonus, 88)
+    const teamCheer = teamProj.buffs.find(buff => buff.id === LUCY_CHEER_TEAM)
+    const teamC4 = teamProj.buffs.find(buff => buff.id === LUCY_C4_TEAM)
+    assert.equal(teamCheer.effects[0].formula.parameters.rate, 30)
+    assert.equal(teamC4.effects[0].value, 12)
+    assert.equal(selfProj.combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 4).effects[0].value, 12)
+}
+
+// Lucy self 1..16, team 12/14/16 tiers, cap boundaries, coverage, preserved manual inputs and C4 link across beneficiaries.
+{
+    const baseLucy = calculateInCombatPanel(catalog, {
+        agentId: "lucy", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: "zzz_wiki_486",
+        combatBuffs: { activeBuffIds: [] },
+        damage: { agentLevel: 60, skillLevelsByCategory: { special: 12 }, events: [] },
+    }).outOfCombat.panel.atk
+    assert.equal(baseLucy, 1282)
+    for (const [level, expected] of [[12, 377.732], [14, Math.min(600, 1282 * 0.242 + 96)], [16, Math.min(600, 1282 * 0.258 + 104)]]) {
+        const res = calculateInCombatPanel(catalog, {
+            agentId: "lucy", coreSkillLevel: "F", cinemaLevel: level === 16 ? 5 : 0, wEngineId: "zzz_wiki_486",
+            combatBuffs: { activeBuffIds: [LUCY_CHEER_SELF] },
+            damage: { agentLevel: 60, skillLevelsByCategory: { special: level }, events: [] },
+        })
+        approx(res.inCombat.panel.atk - res.outOfCombat.panel.atk, expected, `Lucy self L${level} 1282 atk -> ${expected}`)
+    }
+
+    // Lucy main with own C4 + own cheer_on + all Lucy team buffs: no double dip on ATK or critDmg; team C4 excluded for owner.
+    const lucySelfAll = calculateInCombatPanel(catalog, {
+        agentId: "lucy", coreSkillLevel: "F", cinemaLevel: 4, wEngineId: "zzz_wiki_486",
+        combatBuffs: { activeBuffIds: [LUCY_CHEER_SELF, LUCY_C4_SELF] },
+        damage: { agentLevel: 60, skillLevelsByCategory: { special: 12 }, events: [] },
+    })
+    const lucySelfPlusTeam = calculateInCombatPanel(catalog, {
+        agentId: "lucy", coreSkillLevel: "F", cinemaLevel: 4, wEngineId: "zzz_wiki_486",
+        combatBuffs: { activeBuffIds: [LUCY_CHEER_SELF, LUCY_C4_SELF, LUCY_CHEER_TEAM, LUCY_C4_TEAM] },
+        damage: { agentLevel: 60, skillLevelsByCategory: { special: 12 }, events: [] },
+    })
+    approx(lucySelfPlusTeam.inCombat.panel.atk, lucySelfAll.inCombat.panel.atk, "Lucy main does not double-dip ATK from own teammate cheer_on")
+    approx(lucySelfPlusTeam.inCombat.panel.critDmg, lucySelfAll.inCombat.panel.critDmg, "Lucy main does not double-dip critDmg from own teammate C4")
+
+    // Different beneficiaries of linked C4 + cheer_on: burnice_white and zhu_yuan get identical rates but own out-of-combat sources.
+    for (const beneficiary of ["burnice_white", "zhu_yuan"]) {
+        const runBen = (activeBuffIds, rt = {}, cin = 0) => calculateInCombatPanel(catalog, {
+            agentId: beneficiary, coreSkillLevel: "F", cinemaLevel: 0, wEngineId: catalog.wEngines.find(item => item.relatedAgentId === beneficiary)?.id,
+            combatBuffs: { activeBuffIds, runtimeInputs: rt, teammateCinemaLevels: { lucy: cin } },
+            damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [] },
+        })
+        const base = runBen([])
+        for (const [cin, cov, expectedAtkFactor] of [[0, 1, 1], [0, 0.5, 0.5], [0, 0, 0], [3, 1, 1], [5, 1, 1]]) {
+            const res = runBen([LUCY_CHEER_TEAM, LUCY_C4_TEAM], {
+                [LUCY_CHEER_TEAM]: { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 1923, coverage: cov } } },
+            }, cin)
+            const lvRate = cin >= 5 ? 0.258 : cin >= 3 ? 0.242 : 0.226
+            const lvFlat = cin >= 5 ? 104 : cin >= 3 ? 96 : 88
+            approx(res.inCombat.panel.atk - base.outOfCombat.panel.atk, Math.min(600, 1923 * lvRate + lvFlat) * expectedAtkFactor, `${beneficiary} team cheer C${cin} cov=${cov} with manual 1923`)
+            approx(res.inCombat.panel.critDmg - base.outOfCombat.panel.critDmg, 0.1 * cov, `${beneficiary} team C4 follows cheer coverage ${cov} once`)
+        }
+    }
+}
+
+// Full scoring parity & custom panel for 4A linked buffs (including followBuffCoverage active states).
+{
+    const yixEvent = {
+        id: "yixuan_4a_sheer",
+        kind: "sheer",
+        count: 1,
+        stunned: true,
+        critMode: "expected",
+        skillRef: { agentSkillId: "yixuan", categoryId: "chain", moveId: "chain_xuanmo_swift_strike", rowId: "damage" },
+    }
+    const lucyTeamParity = {
+        agentId: "yixuan",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1342",
+        wEngineModificationLevel: 1,
+        driveDiscs: discs,
+        combatBuffs: {
+            activeBuffIds: [LUCY_CHEER_TEAM, LUCY_C4_TEAM, LUCIA_DARK_TEAM, "lucia_elowen.core_dream_song", "lucia_elowen.additional_long_night_crit_dmg"],
+            teammateCinemaLevels: { lucy: 3, lucia_elowen: 5 },
+            runtimeInputs: {
+                [LUCY_CHEER_TEAM]: { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 2083, coverage: 0.5 } } },
+                [LUCIA_DARK_TEAM]: { effects: { lucia_elowen_ex_special_sheer_force: { sourceValue: 23999, coverage: 0.5 } } },
+            },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [yixEvent] },
+    }
+    const truthLinked = calculateInCombatPanel(catalog, lucyTeamParity).damage.totalFinalDamage
+    const truthNoC4 = calculateInCombatPanel(catalog, { ...lucyTeamParity, combatBuffs: { ...lucyTeamParity.combatBuffs, activeBuffIds: lucyTeamParity.combatBuffs.activeBuffIds.filter(id => id !== LUCY_C4_TEAM) } }).damage.totalFinalDamage
+    assert.ok(Math.abs(truthLinked - truthNoC4) > 1, "C4 linked coverage non-vacuously changes scored damage")
+    assertFullParity(catalog, lucyTeamParity, { expectDense: true, label: "4A Lucy+Lia team linked L14/L16 half coverage" })
+    assertFullParity(browserCatalog, lucyTeamParity, { expectDense: true, label: "4A wire-normalized team linked parity" })
+
+    const lucySelfParity = {
+        agentId: "lucy",
+        coreSkillLevel: "F",
+        cinemaLevel: 4,
+        wEngineId: "zzz_wiki_486",
+        wEngineModificationLevel: 1,
+        driveDiscs: discs,
+        combatBuffs: {
+            activeBuffIds: [LUCY_CHEER_SELF, LUCY_C4_SELF],
+            runtimeInputs: { [LUCY_CHEER_SELF]: { effects: { lucy_self_cheer_on_atk: { coverage: 0.5 } } } },
+        },
+        damage: {
+            agentLevel: 60,
+            skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 },
+            events: [{
+                id: "lucy_ult_4a", kind: "direct", count: 1, stunned: true, critMode: "expected",
+                skillRef: { agentSkillId: "lucy", categoryId: "chain", moveId: "ultimate_walk_off_home_run", rowId: "damage" },
+            }],
+        },
+    }
+    assertFullParity(catalog, lucySelfParity, { expectDense: false, label: "4A Lucy self linked L12 half cheer + C4" })
+
+    // Custom panel uses same shared mechanism materialization and coverage link.
+    const customInput = {
+        ...lucySelfParity,
+        customPanel: { ...customPanelValuesFromOutOfCombatPanel(calculateInCombatPanel(catalog, { ...lucySelfParity, combatBuffs: { activeBuffIds: [] } }).outOfCombat.panel), atk: 2083 },
+    }
+    const customCalc = createCustomPanelCalculator(catalog, customInput)
+    const customFull = customCalc.calculate({ round: false })
+    approx(customFull.inCombat.panel.atk - 2083, Math.min(600, 2083 * 0.226 + 88) * 0.5, "custom panel Lucy L12 cheer at 50% coverage")
+    approx(customCalc.scoreWithDelta(null).finalDamage, customFull.damage.totalFinalDamage, "custom panel compiled scoreWithDelta parity")
+    approx(customCalc.scoreWithDelta(null, { useCompiledDamage: false }).finalDamage, customFull.damage.totalFinalDamage, "custom panel legacy scoreWithDelta parity")
+    approx(calculateCustomPanelInCombat(catalog, customInput, { round: false }).damage.totalFinalDamage, customFull.damage.totalFinalDamage, "calculateCustomPanelInCombat parity")
+
+    // Exhaustive Top 10 + browser runtime + Node Worker for linked followBuffCoverage & team formulas in optimizer.
+    await assertExhaustiveShared("4A Lucy team cheer+C4 half coverage Top10", {
+        agentId: "yixuan",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1342",
+        combatBuffs: {
+            activeBuffIds: [LUCY_CHEER_TEAM, LUCY_C4_TEAM, "driveDisc4pc:zzz_wiki_1907.team"],
+            teammateCinemaLevels: { lucy: 3 },
+            runtimeInputs: { [LUCY_CHEER_TEAM]: { effects: { lucy_ex_special_cheer_on_atk: { sourceValue: 2083, coverage: 0.5 } } } },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [yixEvent] },
+    }, { nodeWorker: true, topN: 10 })
+
+    await assertExhaustiveShared("4A Lucia linked team buffs Top10", {
+        agentId: "yixuan",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: "zzz_wiki_1342",
+        combatBuffs: {
+            activeBuffIds: [LUCIA_DARK_TEAM, "lucia_elowen.core_dream_song", "lucia_elowen.cinema_1_dream_song_res_ignore", "driveDisc4pc:zzz_wiki_1907.team"],
+            teammateCinemaLevels: { lucia_elowen: 5 },
+            runtimeInputs: { [LUCIA_DARK_TEAM]: { effects: { lucia_elowen_ex_special_sheer_force: { sourceValue: 23999, coverage: 0.5 } } } },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [yixEvent] },
+    }, { nodeWorker: true, topN: 10 })
+}
+
+console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 followBuffCoverage (off/0/50/100% & cheer switch) and L1-16 cheer scaling, Lucia darkbreaker tiers & unlinked C2 scope, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense/fixed-set parity, exhaustive sync/browser/Node Worker Top 5/Top 10 optimizer parity")
