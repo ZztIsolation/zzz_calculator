@@ -18,6 +18,12 @@ import agentSkillsData from "../../../data/agent_skills.json"
 import wEnginesData from "../../../data/w_engines.json"
 import driveDiscSetsData from "../../../data/drive_disc_sets.json"
 import combatBuffCatalog from "../../../data/combat_buffs.json"
+import { projectTeammateGroupMechanismBuffs } from "@core/sharedMechanism.js"
+
+function projectedRobinTeammateGroup() {
+  const raw = combatBuffCatalog.teammates.find(group => group.id === "robin")!
+  return projectTeammateGroupMechanismBuffs(structuredClone(raw), agentsData.agents)
+}
 
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -1015,7 +1021,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
     const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
     const load = vi.spyOn(useCustomPanelStore(), "loadForContext").mockResolvedValue(undefined as any)
     try {
-      catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+      catalogStore.meta.teammateCombatBuffGroups = [projectedRobinTeammateGroup()]
       buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
       buildStore.buffPickerState = { teammateSlots: [null, { teammateId: "robin", cinemaLevel: 2 }] }
       setWorkbenchMode("customPanel", { broadcast: false })
@@ -1035,7 +1041,7 @@ describe("WorkbenchView runtime state & persistence guards", () => {
 
   it.each([0, 1])("recalculates only for enabled teammate skills in slot %i", async slot => {
     const { wrapper, buildStore, catalogStore } = await mountWorkbenchWithStores()
-    catalogStore.meta.teammateCombatBuffGroups = combatBuffCatalog.teammates.filter(group => group.id === "robin")
+    catalogStore.meta.teammateCombatBuffGroups = [projectedRobinTeammateGroup()]
     buildStore.selectedBuffIds = ["robin.special.guardian_aria"]
     buildStore.buffPickerState = { teammateSlots: [null, null] }
     buildStore.buffPickerState.teammateSlots[slot] = { teammateId: "robin", cinemaLevel: 2 }

@@ -75,6 +75,13 @@ defineExpose({
     <p v-if="session.saveError.value" class="buff-picker-error-notice" role="alert">{{ session.saveError.value }}</p>
     <p v-if="session.props.resetNotice" class="buff-picker-reset-notice" role="status" data-testid="buff-picker-reset-notice">{{ session.props.resetNotice }}</p>
     <p v-if="session.resyncNotice.value" class="buff-picker-resync-notice" role="status" data-testid="buff-picker-resync-notice">{{ session.resyncNotice.value }}</p>
+    <p
+      v-for="conflict in session.sharedMechanismConflicts.value.filter(item => !item.targetBuffId.startsWith('agent:'))"
+      :key="conflict.key"
+      class="buff-picker-conflict-notice"
+      role="status"
+      data-testid="shared-mechanism-conflict-notice"
+    >{{ conflict.message }}</p>
 
     <div
       class="ta-shell"
@@ -929,6 +936,18 @@ defineExpose({
   color: var(--app-text);
   font-size: 13px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.buff-picker-conflict-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 12.5px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 

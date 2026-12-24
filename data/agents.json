@@ -21094,27 +21094,10 @@
      "scope": "inCombat",
      "name": { "zhCN": "额外能力：凝聚力" },
      "description": { "zhCN": "额外能力：凝聚力\n队伍中存在[强攻]或[异常]或[支援]角色时触发：\n照处于任意[以太帷幕]中时，使全队造成的伤害提升10%，照的初始最大生命值高于15000点时，每超过400点初始最大生命值，可使增伤效果额外提升1%，初始效果与额外提升最大总共提升至40%，当初始最大生命值达到27000点时，上述增益效果达到最大值。" },
-     "effects": [
-      {
-       "id": "zhao-additional-cohesion-dmg",
-       "type": "formula",
-       "scope": "inCombat",
-       "stat": "dmgBonus",
-       "mode": "flat",
-       "target": { "kind": "default" },
-       "source": {
-        "kind": "outOfCombatStat",
-        "stat": "hp",
-        "unit": "storedValue",
-        "variable": "x",
-        "label": { "zhCN": "照初始最大生命值" }
-       },
-       "formula": { "expression": "clamp(floor((x - 15000) / 400) + 10, 10, 40)", "valueUnit": "storedPercent" },
-       "condition": "队伍含强攻/异常/支援，且照处于任意[以太帷幕]",
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "cohesion" },
+     "effectIds": { "cohesion_dmg": "zhao-additional-cohesion-dmg" }
     },
     "skillBuffs": [],
     "cinemaBuffs": [
@@ -21145,21 +21128,10 @@
       "name": { "zhCN": "影画二：黑枝前辈" },
       "description": { "zhCN": "影画二：黑枝前辈\n照的生命值回复时，提升20%攻击力，并使队伍中其他角色提升15%攻击力，持续50秒，重复触发时刷新持续时间。" },
       "scope": "inCombat",
-      "effects": [
-       {
-        "id": "zhao-c2-self-heal-atk-pct",
-        "type": "fixed",
-        "stat": "atkPct",
-        "mode": "pct",
-        "basis": "outOfCombatAtk",
-        "value": 20,
-        "target": { "kind": "default" },
-        "condition": "照的生命值回复时（自身20%，队伍其他角色15%）",
-        "durationSeconds": 50,
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "cinema2_heal_atk" },
+      "effectIds": { "c2_atk_pct": "zhao-c2-self-heal-atk-pct" }
      },
      {
       "cinemaLevel": 4,
@@ -21209,6 +21181,59 @@
         "label": { "zhCN": "核心被动生命值转暴击率提升至原本的125%" }
        }
       ]
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "cohesion",
+      "name": { "zhCN": "额外能力：凝聚力" },
+      "effects": [
+       {
+        "id": "cohesion_dmg",
+        "type": "formula",
+        "stat": "dmgBonus",
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "source": {
+         "kind": "outOfCombatStat",
+         "stat": "hp",
+         "unit": "storedValue",
+         "variable": "x",
+         "label": { "zhCN": "照的初始最大生命值" },
+         "defaultValue": 27000,
+         "min": 0,
+         "step": 500
+        },
+        "formula": {
+         "expression": "clamp(floor((x - 15000) / 400) + 10, 10, 40)",
+         "parameters": {},
+         "valueUnit": "storedPercent"
+        },
+        "condition": "队伍含强攻/异常/支援，且照处于任意[以太帷幕]",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "cinema2_heal_atk",
+      "name": { "zhCN": "影画二：黑枝前辈攻击力提升" },
+      "effects": [
+       {
+        "id": "c2_atk_pct",
+        "type": "fixed",
+        "stat": "atkPct",
+        "mode": "pct",
+        "basis": "outOfCombatAtk",
+        "value": 20,
+        "teamValue": 15,
+        "target": { "kind": "default" },
+        "condition": "照的生命值回复时（自身20%，队伍其他角色15%）",
+        "durationSeconds": 50,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
      }
     ]
    },
@@ -21800,33 +21825,15 @@
     "skillBuffs": [
      {
       "id": "guardian_aria",
-      "name": { "zhCN": "守护咏叹（12级）" },
-      "description": { "zhCN": "[幕后协奏]状态期间全队角色获得[守护咏叹]效果：知更鸟初始最大生命值大于16000点时，每多拥有1000点生命值获得80点防御力，最高不超过800点（初始最大生命值达到26000点时吃满），结束[幕后协奏]后仍保留15秒。" },
+      "name": { "zhCN": "守护咏叹（{level}级）" },
+      "description": { "zhCN": "[幕后协奏]状态期间全队角色获得[守护咏叹]效果：知更鸟初始最大生命值大于16000点时，每多拥有1000点生命值获得{rate}点防御力，最高不超过{cap}点（初始最大生命值达到26000点时吃满），结束[幕后协奏]后仍保留15秒。" },
       "sourceSkillRef": { "agentSkillId": "robin", "categoryId": "special", "moveId": "special_all_sing_with_me" },
       "scope": "inCombat",
       "defaultChecked": true,
-      "effects": [
-       {
-        "id": "robin-special-guardian-aria-def",
-        "type": "formula",
-        "stat": "defFlat",
-        "mode": "flat",
-        "target": { "kind": "default" },
-        "source": {
-         "kind": "outOfCombatStat",
-         "stat": "hp",
-         "unit": "storedValue",
-         "variable": "x",
-         "label": { "zhCN": "知更鸟初始最大生命值" },
-         "min": 0
-        },
-        "formula": { "expression": "clamp(floor((x - 16000) / 1000) * 80, 0, 800)", "valueUnit": "storedValue" },
-        "condition": "[幕后协奏]状态期间及结束后15秒内",
-        "durationSeconds": 15,
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "guardian_aria" },
+      "effectIds": { "guardian_aria_def": "robin-special-guardian-aria-def" }
      },
      {
       "id": "guardian_aria_beat",
@@ -21836,20 +21843,10 @@
       "scope": "inCombat",
       "defaultChecked": true,
       "effects": [],
-      "buffModifiers": [
-       {
-        "id": "robin-guardian-aria-beat-amplify",
-        "operation": "multiplyResolvedValue",
-        "factor": 1.25,
-        "targetBuffIds": [
-         "agent:robin.skill.guardian_aria"
-        ],
-        "targetEffectIds": [
-         "robin-special-guardian-aria-def"
-        ],
-        "label": { "zhCN": "[守护咏叹]防御力提升效果及上限额外提升25%。" }
-       }
-      ]
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "guardian_aria_beat" },
+      "effectIds": {},
+      "modifierIds": { "guardian_aria_beat_amplify": "robin-guardian-aria-beat-amplify" }
      }
     ],
     "cinemaBuffs": [
@@ -21943,6 +21940,98 @@
        }
       ],
       "buffModifiers": []
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "guardian_aria",
+      "name": { "zhCN": "守护咏叹" },
+      "skillScaling": {
+       "categoryId": "special",
+       "parameters": {
+        "rate": [
+         47,
+         50,
+         53,
+         56,
+         59,
+         62,
+         65,
+         68,
+         71,
+         74,
+         77,
+         80,
+         83,
+         86,
+         89,
+         92
+        ],
+        "cap": [
+         470,
+         500,
+         530,
+         560,
+         590,
+         620,
+         650,
+         680,
+         710,
+         740,
+         770,
+         800,
+         830,
+         860,
+         890,
+         920
+        ]
+       }
+      },
+      "effects": [
+       {
+        "id": "guardian_aria_def",
+        "type": "formula",
+        "stat": "defFlat",
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "source": {
+         "kind": "outOfCombatStat",
+         "stat": "hp",
+         "unit": "storedValue",
+         "variable": "x",
+         "label": { "zhCN": "知更鸟初始最大生命值" },
+         "min": 0,
+         "defaultValue": 26000,
+         "step": 500
+        },
+        "formula": {
+         "expression": "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
+         "parameters": { "rate": 80, "cap": 800 },
+         "valueUnit": "storedValue"
+        },
+        "condition": "[幕后协奏]状态期间及结束后15秒内",
+        "durationSeconds": 15,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "guardian_aria_beat",
+      "name": { "zhCN": "重音节拍" },
+      "effects": [],
+      "buffModifiers": [
+       {
+        "id": "guardian_aria_beat_amplify",
+        "operation": "multiplyResolvedValue",
+        "factor": 1.25,
+        "targetMechanismId": "guardian_aria",
+        "targetEffectIds": [
+         "guardian_aria_def"
+        ],
+        "label": { "zhCN": "[守护咏叹]防御力提升效果及上限额外提升25%。" }
+       }
+      ]
      }
     ]
    },
@@ -22941,34 +23030,10 @@
      "scope": "inCombat",
      "name": { "zhCN": "核心被动：《如歌的行板》" },
      "description": { "zhCN": "核心被动：《如歌的行板》\n[咏叹华彩]状态下，队伍中其他角色通过[快速支援]、[连携技]、[招架支援]或[回避支援]入场，耀嘉音消耗能量追加释放[震音]进行攻击时，耀嘉音和入场角色的攻击力提升，提升效果等同于耀嘉音初始攻击力的22%/24%/26%/28%/30%/32%/35%，最高不超过1200点，持续20秒，重复触发时延长持续时间，最多不超过30秒。" },
-     "effects": [
-      {
-       "id": "yaojiayin-core-andante-atk",
-       "type": "formula",
-       "stat": "atkFlat",
-       "mode": "flat",
-       "target": { "kind": "default" },
-       "source": {
-        "kind": "outOfCombatStat",
-        "stat": "atk",
-        "unit": "storedValue",
-        "variable": "x",
-        "label": { "zhCN": "耀嘉音初始攻击力" }
-       },
-       "formula": {
-        "expression": "clamp(x * rate / 100, 0, 1200)",
-        "valueUnit": "storedValue",
-        "parameters": { "rate": 22 },
-        "parameterSources": {
-         "rate": { "kind": "corePassiveScaling", "field": "andanteAtkRatioPct" }
-        }
-       },
-       "condition": "[咏叹华彩]状态下，队伍其他角色入场并消耗能量追加释放[震音]时（或发动[普通攻击：终曲]时）",
-       "durationSeconds": 20,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "core_andante_atk" },
+     "effectIds": { "core_andante_atk_flat": "yaojiayin-core-andante-atk" }
     },
     "additionalAbility": {
      "scope": "inCombat",
@@ -22980,34 +23045,15 @@
     "skillBuffs": [
      {
       "id": "aria_buff",
-      "name": { "zhCN": "咏叹华彩（12级）" },
+      "name": { "zhCN": "咏叹华彩（{level}级）" },
       "sourceSkillRef": { "agentSkillId": "yaojiayin", "categoryId": "special", "moveId": "special_wind_chime_old_vow" },
-      "description": { "zhCN": "耀嘉音进入[咏叹华彩]状态后，全队角色造成的伤害提升9%–24%（1–16级通式：8%+1%×特殊技等级，12级为20%），全队角色暴击伤害提升8.5%–31%（通式：7%+1.5%×特殊技等级，12级为25%）。本条固定按12级参数计算，不随工作台特殊技等级输入变化。" },
+      "description": { "zhCN": "耀嘉音进入[咏叹华彩]状态后，全队角色造成的伤害提升{damage}%（12级20%、14级22%、16级24%），全队角色暴击伤害提升{critDamage}%（12级25%、14级28%、16级31%）。" },
       "scope": "inCombat",
       "defaultChecked": true,
-      "effects": [
-       {
-        "id": "yaojiayin-special-aria-dmg-bonus",
-        "type": "fixed",
-        "stat": "dmgBonus",
-        "mode": "flat",
-        "value": 20,
-        "target": { "kind": "default" },
-        "condition": "处于[咏叹华彩]状态",
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       },
-       {
-        "id": "yaojiayin-special-aria-crit-dmg",
-        "type": "fixed",
-        "stat": "critDmg",
-        "mode": "flat",
-        "value": 25,
-        "target": { "kind": "default" },
-        "condition": "处于[咏叹华彩]状态",
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "aria_buff" },
+      "effectIds": { "aria_dmg_bonus": "yaojiayin-special-aria-dmg-bonus", "aria_crit_dmg": "yaojiayin-special-aria-crit-dmg" }
      }
     ],
     "cinemaBuffs": [
@@ -23042,26 +23088,11 @@
       "name": { "zhCN": "影画二：贪心艺术" },
       "description": { "zhCN": "影画二：贪心艺术\n[核心被动：《如歌的行板》]中的攻击力提升效果额外提升19%，上限额外提升400点；[咏叹华彩]状态下，队伍中其他角色通过[快速支援]、[连携技]、[招架支援]或[回避支援]入场时，耀嘉音将额外追加释放1道[震音]和3枚[音簇]进行攻击，3秒内最多触发一次。" },
       "scope": "inCombat",
-      "effects": [
-       {
-        "id": "yaojiayin-c2-core-andante-atk-delta",
-        "type": "formula",
-        "stat": "atkFlat",
-        "mode": "flat",
-        "target": { "kind": "default" },
-        "source": {
-         "kind": "outOfCombatStat",
-         "stat": "atk",
-         "unit": "storedValue",
-         "variable": "x",
-         "label": { "zhCN": "耀嘉音初始攻击力" }
-        },
-        "formula": { "expression": "clamp(x * 0.54, 0, 1600) - clamp(x * 0.35, 0, 1200)", "valueUnit": "storedValue" },
-        "condition": "按核心被动F级口径补足35%/1200→54%/1600的差值（2963初始攻击力吃满）",
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "core_andante_c2" },
+      "effectIds": {},
+      "modifierIds": { "core_andante_c2_parameter_boost": "yaojiayin-c2-core-andante-enhance-modifier" }
      },
      {
       "cinemaLevel": 6,
@@ -23121,6 +23152,132 @@
          ]
         },
         "condition": "触发[精准支援]自动追加的蓄力完成[普通攻击：《随想曲》]第三段攻击",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "core_andante_atk",
+      "name": { "zhCN": "《如歌的行板》核心加攻" },
+      "effects": [
+       {
+        "id": "core_andante_atk_flat",
+        "type": "formula",
+        "stat": "atkFlat",
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "source": {
+         "kind": "outOfCombatStat",
+         "stat": "atk",
+         "unit": "storedValue",
+         "variable": "x",
+         "label": { "zhCN": "耀嘉音初始攻击力" },
+         "defaultValue": 3429,
+         "min": 0,
+         "step": 100
+        },
+        "formula": {
+         "expression": "clamp(x * rate / 100, 0, cap)",
+         "parameters": { "rate": 22, "cap": 1200 },
+         "parameterSources": {
+          "rate": { "kind": "corePassiveScaling", "field": "andanteAtkRatioPct" }
+         },
+         "valueUnit": "storedValue"
+        },
+        "condition": "[咏叹华彩]状态下，队伍其他角色入场并消耗能量追加释放[震音]时（或发动[普通攻击：终曲]时）",
+        "durationSeconds": 20,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "core_andante_c2",
+      "name": { "zhCN": "影画二：贪心艺术核心加攻增强" },
+      "effects": [],
+      "buffModifiers": [
+       {
+        "id": "core_andante_c2_parameter_boost",
+        "operation": "addFormulaParameters",
+        "parameterDeltas": { "rate": 19, "cap": 400 },
+        "targetMechanismId": "core_andante_atk",
+        "targetEffectIds": [
+         "core_andante_atk_flat"
+        ],
+        "legacyEffectId": "yaojiayin-c2-core-andante-atk-delta",
+        "legacyTeamEffectId": "yaojiayin_cinema_2_core_atk_delta",
+        "label": { "zhCN": "核心被动攻击力提升效果额外提升19%，上限额外提升400点" }
+       }
+      ]
+     },
+     {
+      "id": "aria_buff",
+      "name": { "zhCN": "咏叹华彩" },
+      "skillScaling": {
+       "categoryId": "special",
+       "parameters": {
+        "damage": [
+         9,
+         10,
+         11,
+         12,
+         13,
+         14,
+         15,
+         16,
+         17,
+         18,
+         19,
+         20,
+         21,
+         22,
+         23,
+         24
+        ],
+        "critDamage": [
+         8.5,
+         10,
+         11.5,
+         13,
+         14.5,
+         16,
+         17.5,
+         19,
+         20.5,
+         22,
+         23.5,
+         25,
+         26.5,
+         28,
+         29.5,
+         31
+        ]
+       }
+      },
+      "effects": [
+       {
+        "id": "aria_dmg_bonus",
+        "type": "fixed",
+        "stat": "dmgBonus",
+        "mode": "flat",
+        "value": 20,
+        "skillScalingField": "damage",
+        "target": { "kind": "default" },
+        "condition": "处于[咏叹华彩]状态",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       },
+       {
+        "id": "aria_crit_dmg",
+        "type": "fixed",
+        "stat": "critDmg",
+        "mode": "flat",
+        "value": 25,
+        "skillScalingField": "critDamage",
+        "target": { "kind": "default" },
+        "condition": "处于[咏叹华彩]状态",
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],

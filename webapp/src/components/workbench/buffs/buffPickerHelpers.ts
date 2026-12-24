@@ -17,8 +17,8 @@ import {
   localizedText,
   runtimeSourceGroups,
   runtimeStackGroups,
-  storedBuffModifierTexts,
 } from "@core/shared-combat.js"
+import { formatSharedMechanismModifiers } from "@/utils/sharedMechanismUi"
 
 export type BuffPickerScope = "character" | "team" | "environment"
 
@@ -362,7 +362,7 @@ export function skillTargetParts(text: string) {
 }
 
 export function modifierLinesFor(buff: any) {
-  return storedBuffModifierTexts(buff)
+  return formatSharedMechanismModifiers(buff)
 }
 
 export function isTeammateOwnedBuff(buff: any): boolean {

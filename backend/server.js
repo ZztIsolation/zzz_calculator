@@ -58,6 +58,7 @@ import {
     normalizeLegacyEffectAppliesToInValue,
 } from "../core/effectRuleTargets.js"
 import { cleanOptionalZh, maintenanceBuffCleaners, zhOnly } from "./maintenance/buffCleaners.js"
+import { sharedMechanismCatalogReferenceIssues } from "../core/sharedMechanism.js"
 import { migrateLegacyBloodMarrowWEngine } from "../core/effectFormula.js"
 import { disorderElapsedStepSeconds, normalizeElapsedSeconds, turbulenceElapsedStepSeconds } from "../core/damageEventMultipliers.js"
 import { isReleaseSettlement, normalizeAnomalySourceSnapshot } from "../core/anomalyRelease.js"
@@ -688,7 +689,14 @@ function randomId(prefix) {
     return `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 10)}`
 }
 
-const { cleanEffectRule, cleanBuffModifier, cleanBuff, cleanFieldBuff } = maintenanceBuffCleaners(randomId)
+const { cleanEffectRule, cleanBuffModifier, cleanBuff, cleanFieldBuff, cleanSharedMechanism } = maintenanceBuffCleaners(randomId)
+
+function assertSharedMechanismCatalogIntegrity(agents, teammateGroups) {
+    const issues = sharedMechanismCatalogReferenceIssues(agents, teammateGroups)
+    if (issues.length) {
+        throw new Error(`共享机制引用或反向引用校验失败：\n${issues.join("\n")}`)
+    }
+}
 
 function cleanImages(images = {}, key = "icon") {
     const imagePath = String(images?.[key] ?? images?.icon ?? images?.portrait ?? "").trim()
@@ -783,12 +791,38 @@ function cleanDriveDiscFourPiece(fourPiece = {}) {
     }
 }
 
+function cleanStringIdMap(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value)
+        .map(([key, item]) => [String(key).trim(), String(item ?? "").trim()])
+        .filter(([key, item]) => key && item))
+}
+
+function cleanSharedMechanismRef(buff, next) {
+    const ref = buff.mechanismRef ?? {}
+    next.mechanismRef = {
+        ...(ref.agentId !== undefined && String(ref.agentId).trim()
+            ? { agentId: String(ref.agentId).trim() }
+            : {}),
+        mechanismId: String(ref.mechanismId ?? "").trim(),
+    }
+    next.effectIds = cleanStringIdMap(buff.effectIds)
+    if (buff.modifierIds !== undefined) {
+        next.modifierIds = cleanStringIdMap(buff.modifierIds)
+    } else {
+        delete next.modifierIds
+    }
+    next.effects = []
+    next.buffModifiers = []
+}
+
 function cleanAgentCombatBuff(buff) {
     if (!buff) {
         return buff
     }
 
     const next = cleanEffectSet(buff)
+    if (buff.mechanismRef) cleanSharedMechanismRef(buff, next)
     if (next.name) {
         next.name = zhOnly(next.name)
     }
@@ -1431,6 +1465,13 @@ function cleanAgent(item = {}, options = {}) {
                 cinemaBuffs: (item.combatBuffs.cinemaBuffs ?? [])
                     .map(cleanAgentCinemaBuff)
                     .filter(Boolean),
+                ...(item.combatBuffs.sharedMechanisms !== undefined
+                    ? {
+                        sharedMechanisms: Array.isArray(item.combatBuffs.sharedMechanisms)
+                            ? item.combatBuffs.sharedMechanisms.map(m => m && typeof m === "object" ? cleanSharedMechanism(m) : m)
+                            : item.combatBuffs.sharedMechanisms,
+                    }
+                    : {}),
             }
             : item.combatBuffs,
     }
@@ -1812,6 +1853,9 @@ function materializeAgentIds(item) {
     if (Array.isArray(combatBuffs.cinemaBuffs)) {
         combatBuffs.cinemaBuffs.forEach(materializeEffectSetIds)
     }
+    if (Array.isArray(combatBuffs.sharedMechanisms)) {
+        combatBuffs.sharedMechanisms.forEach(materializeEffectSetIds)
+    }
     if (Array.isArray(item.skillGroups)) {
         item.skillGroups = item.skillGroups.map(group => {
             ensureMaintenanceId(group, "skill_group")
@@ -2027,6 +2071,14 @@ async function saveMaintenanceItem(resource, item, headers = {}) {
                 : collection
         }
         assertValidMaintenanceItem(resource, itemForValidation, validationContext)
+        if (resource === "agents") {
+            const combatBuffsForRefCheck = validationContext.combatBuffs
+                ?? await readDataFile("combat_buffs.json")
+            assertSharedMechanismCatalogIntegrity(
+                validationContext.agents ?? [],
+                combatBuffsForRefCheck.teammates ?? [],
+            )
+        }
         const savedItem = itemForValidation
         const nextPayload = {
             ...payload,
@@ -2055,12 +2107,17 @@ async function deleteMaintenanceItem(resource, id, headers = {}) {
         throw new Error(`Unsupported maintenance resource: ${resource}`)
     }
 
-    return mutateDataFile(config.fileName, payload => {
+    return mutateDataFile(config.fileName, async payload => {
         const previousAgent = resource === "agents" ? (payload.agents ?? []).find(item => item.id === id) ?? null : null
         if (resource === "agents") assertAgentRevision(previousAgent, headers, true)
+        const nextItems = deleteById(payload[config.collectionKey] ?? [], id)
+        if (resource === "agents") {
+            const combatBuffsPayload = await readDataFile("combat_buffs.json")
+            assertSharedMechanismCatalogIntegrity(nextItems, combatBuffsPayload.teammates ?? [])
+        }
         const nextPayload = {
             ...payload,
-            [config.collectionKey]: deleteById(payload[config.collectionKey] ?? [], id),
+            [config.collectionKey]: nextItems,
         }
         return { payload: nextPayload, value: nextPayload, ...(resource === "agents" ? { agentChange: { before: previousAgent, after: null } } : {}) }
     })
@@ -2068,7 +2125,10 @@ async function deleteMaintenanceItem(resource, id, headers = {}) {
 
 async function saveTeammateBuff(input) {
     input = normalizeSkillTargetsInValue(materializeTeammateBuffInput(input))
-    const agentSkillsPayload = await readDataFile("agent_skills.json")
+    const [agentSkillsPayload, agentsPayload] = await Promise.all([
+        readDataFile("agent_skills.json"),
+        readDataFile("agents.json"),
+    ])
     return mutateDataFile("combat_buffs.json", payload => {
         const teammate = cleanTeammate(input?.teammate ?? {})
         const buff = cleanMaintenanceItem("combat-buffs", input?.buff ?? {})
@@ -2077,6 +2137,7 @@ async function saveTeammateBuff(input) {
             teammates: payload.teammates ?? [],
             currentBuffId: buff.id,
             agentSkills: agentSkillsPayload.agentSkills ?? [],
+            agents: agentsPayload.agents ?? [],
         })
         delete buff.sourceLabel
         const teammateId = requireId(teammate, "teammate")
@@ -2098,6 +2159,7 @@ async function saveTeammateBuff(input) {
             teammates.push(nextTeammate)
         }
 
+        assertSharedMechanismCatalogIntegrity(agentsPayload.agents ?? [], teammates)
         const nextPayload = { ...payload, teammates }
         return {
             payload: nextPayload,
@@ -2115,29 +2177,35 @@ async function saveTeammateBuff(input) {
 }
 
 async function deleteTeammateBuff(teammateId, buffId) {
-    return mutateDataFile("combat_buffs.json", payload => {
+    return mutateDataFile("combat_buffs.json", async payload => {
+        const nextTeammates = (payload.teammates ?? []).map(teammate => {
+            if (teammate.id !== teammateId) {
+                return teammate
+            }
+
+            return {
+                ...teammate,
+                buffs: deleteById(teammate.buffs ?? [], buffId),
+            }
+        })
+        const agentsPayload = await readDataFile("agents.json")
+        assertSharedMechanismCatalogIntegrity(agentsPayload.agents ?? [], nextTeammates)
         const nextPayload = {
             ...payload,
-            teammates: (payload.teammates ?? []).map(teammate => {
-                if (teammate.id !== teammateId) {
-                    return teammate
-                }
-
-                return {
-                    ...teammate,
-                    buffs: deleteById(teammate.buffs ?? [], buffId),
-                }
-            }),
+            teammates: nextTeammates,
         }
         return { payload: nextPayload, value: nextPayload }
     })
 }
 
 async function deleteTeammate(teammateId) {
-    return mutateDataFile("combat_buffs.json", payload => {
+    return mutateDataFile("combat_buffs.json", async payload => {
+        const nextTeammates = (payload.teammates ?? []).filter(teammate => teammate.id !== teammateId)
+        const agentsPayload = await readDataFile("agents.json")
+        assertSharedMechanismCatalogIntegrity(agentsPayload.agents ?? [], nextTeammates)
         const nextPayload = {
             ...payload,
-            teammates: (payload.teammates ?? []).filter(teammate => teammate.id !== teammateId),
+            teammates: nextTeammates,
         }
         return { payload: nextPayload, value: nextPayload }
     })

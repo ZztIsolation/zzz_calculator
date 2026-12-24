@@ -43,6 +43,7 @@ const loadOptimizerSetChoiceModal = createRetryableLoader(() => import("@/compon
 const CustomPanelWorkbenchColumn = defineAsyncComponent(() => import("@/components/custom-panel/CustomPanelWorkbenchColumn.vue"))
 import { thumbnailForAgent, thumbnailForBuff, thumbnailForDriveDiscSet } from "@/utils/assets"
 import { buildCombatBuffGroups, teammateBuffCandidates, type BuffCategory } from "@/utils/combatBuffs"
+import { resolveSharedMechanismRuntimeInputs } from "@/utils/sharedMechanismUi"
 import { inferBuffPickerState, normalizeBuffPickerState, selectedTeammateOwnerIds, type TeammateSlot } from "@/utils/teammateBuffPicker"
 import { sameTeammateValue, syncEnkaTeammates, type TeammateSources } from '@/utils/enkaTeammates'
 import { readTeammateSources } from '@runtime/enka-teammate-sources'
@@ -916,7 +917,19 @@ const combatBuffGroupsForWorkbench = computed(() => buildCombatBuffGroups({
   wEngineId: buildStore.wEngineId,
   wEngineModificationLevel: buildStore.wEngineModificationLevel,
   addedBuffs: buildStore.addedBuffs,
+  skillLevels: buildStore.skillLevels,
 }))
+const activeSharedMechanismConflicts = computed(() => resolveSharedMechanismRuntimeInputs(
+  buildStore.runtimeInputs,
+  [
+    ...(combatBuffGroupsForWorkbench.value.self ?? []),
+    ...(combatBuffGroupsForWorkbench.value.teammate ?? []),
+  ],
+  {
+    buffPickerState: buildStore.buffPickerState,
+    activeBuffIds: activeBuffIdsForPanel.value,
+  },
+).conflicts)
 function countActiveBuffsInCategory(category: BuffCategory): number {
   const active = activeBuffIdSet.value
   return (combatBuffGroupsForWorkbench.value[category] ?? []).filter((buff: any) => active.has(buff.id)).length
@@ -2233,6 +2246,13 @@ function formatPercentValue(value: any) {
             <span>{{ buffContextError }}</span>
             <NButton size="tiny" @click="retryWorkbench">重试</NButton>
           </p>
+          <p
+            v-for="conflict in activeSharedMechanismConflicts"
+            :key="conflict.key"
+            class="workbench-inline-notice"
+            role="status"
+            data-testid="workbench-shared-mechanism-conflict-notice"
+          >{{ conflict.message }}</p>
           <div class="team-slots">
             <button
               v-for="item in resolvedTeammateSlots"

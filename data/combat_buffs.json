@@ -666,45 +666,15 @@
             "zhCN": "队伍含强攻/异常/支援，且照处于任意以太帷幕"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "effect_zhao_hp_to_dmg",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "condition": {
-                "zhCN": "队伍含强攻/异常/支援，且照处于任意以太帷幕"
-              },
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "照的初始最大生命值"
-                },
-                "defaultValue": 27000,
-                "min": 15000,
-                "max": 27000
-              },
-              "formula": {
-                "expression": "clamp(floor((x - 15000) / 400) + 10, 10, 40)",
-                "valueUnit": "storedPercent"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "zhao"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "zhao",
+            "mechanismId": "cohesion"
+          },
+          "effectIds": {
+            "cohesion_dmg": "effect_zhao_hp_to_dmg"
+          }
         },
         {
           "id": "zhao.cinema_1.off_field_res_ignore",
@@ -749,31 +719,15 @@
             "zhCN": "照的生命值回复时，提升20%攻击力，并使队伍中其他角色提升15%攻击力，持续50秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "zhao_cinema_2_team_atk_pct",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkPct",
-              "mode": "pct",
-              "basis": "outOfCombatAtk",
-              "value": 15,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "zhao"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "zhao",
+            "mechanismId": "cinema2_heal_atk"
+          },
+          "effectIds": {
+            "c2_atk_pct": "zhao_cinema_2_team_atk_pct"
+          }
         }
       ],
       "images": {
@@ -1243,35 +1197,15 @@
             "zhCN": "[咏叹华彩]状态下，队伍中其他角色通过[快速支援]、[连携技]、[招架支援]或[回避支援]入场，耀嘉音消耗能量追加释放[震音]进行攻击时，耀嘉音和入场角色的攻击力提升，提升效果等同于耀嘉音初始攻击力的35%，最高不超过1200点。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "yaojiayin_core_andante_atk_flat",
-              "type": "derived",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "sourceLabel": {
-                "zhCN": "耀嘉音初始攻击力"
-              },
-              "defaultSourceValue": 3429,
-              "ratio": 35,
-              "cap": 1200,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "yaojiayin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "yaojiayin",
+            "mechanismId": "core_andante_atk"
+          },
+          "effectIds": {
+            "core_andante_atk_flat": "yaojiayin_core_andante_atk_flat"
+          }
         },
         {
           "id": "yaojiayin.special_aria_buff",
@@ -1282,62 +1216,16 @@
             "zhCN": "耀嘉音进入[咏叹华彩]状态后，全队角色造成的伤害提升{damage}%，暴击伤害提升{critDamage}%。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "yaojiayin_special_aria_dmg_bonus",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 20,
-              "valueSource": {
-                "kind": "teammateSkillScaling",
-                "field": "damage",
-                "level14": 22,
-                "level16": 24
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "yaojiayin"
-                ]
-              }
-            },
-            {
-              "id": "yaojiayin_special_aria_crit_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "critDmg",
-              "mode": "flat",
-              "value": 25,
-              "valueSource": {
-                "kind": "teammateSkillScaling",
-                "field": "critDamage",
-                "level14": 28,
-                "level16": 31
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "yaojiayin"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "yaojiayin",
+            "mechanismId": "aria_buff"
+          },
+          "effectIds": {
+            "aria_dmg_bonus": "yaojiayin_special_aria_dmg_bonus",
+            "aria_crit_dmg": "yaojiayin_special_aria_crit_dmg"
+          }
         },
         {
           "id": "yaojiayin.cinema_1.enemy_res_reduction",
@@ -1384,42 +1272,16 @@
             "zhCN": "[核心被动：《如歌的行板》]中的攻击力提升效果额外提升19%，上限额外提升400点。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "yaojiayin_cinema_2_core_atk_delta",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "耀嘉音初始攻击力"
-                },
-                "defaultValue": 3429,
-                "min": 0,
-                "max": 4000
-              },
-              "formula": {
-                "expression": "clamp(x * 0.54, 0, 1600) - clamp(x * 0.35, 0, 1200)",
-                "valueUnit": "storedValue"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "yaojiayin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "yaojiayin",
+            "mechanismId": "core_andante_c2"
+          },
+          "effectIds": {},
+          "modifierIds": {
+            "core_andante_c2_parameter_boost": "yaojiayin_cinema_2_core_andante_enhance_modifier"
+          }
         }
       ],
       "images": {
@@ -6333,58 +6195,15 @@
             "zhCN": "[幕后协奏]期间，全队获得[守护咏叹]。知更鸟初始最大生命值超过16000点的部分，每满1000点提升{rate}点防御力，最多提升{cap}点（26000点生命值时达到上限）。[幕后协奏]结束后仍保留15秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "robin_special_guardian_aria_def",
-              "type": "formula",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "defFlat",
-              "mode": "flat",
-              "source": {
-                "variable": "x",
-                "label": {
-                  "zhCN": "知更鸟初始最大生命值"
-                },
-                "defaultValue": 26000,
-                "min": 0,
-                "step": 500
-              },
-              "formula": {
-                "expression": "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
-                "parameters": {
-                  "rate": 80,
-                  "cap": 800
-                },
-                "parameterSources": {
-                  "rate": {
-                    "kind": "teammateSkillScaling",
-                    "level14": 86,
-                    "level16": 92
-                  },
-                  "cap": {
-                    "kind": "teammateSkillScaling",
-                    "level14": 860,
-                    "level16": 920
-                  }
-                },
-                "valueUnit": "storedValue"
-              },
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "robin"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "robin",
+            "mechanismId": "guardian_aria"
+          },
+          "effectIds": {
+            "guardian_aria_def": "robin_special_guardian_aria_def"
+          }
         },
         {
           "id": "robin.core_guardian_aria_beat",
@@ -6396,22 +6215,15 @@
           },
           "scope": "inCombat",
           "effects": [],
-          "buffModifiers": [
-            {
-              "id": "robin_core_guardian_aria_beat_amplify",
-              "operation": "multiplyResolvedValue",
-              "factor": 1.25,
-              "targetBuffIds": [
-                "robin.special.guardian_aria"
-              ],
-              "targetEffectIds": [
-                "robin_special_guardian_aria_def"
-              ],
-              "label": {
-                "zhCN": "[守护咏叹]防御力提升效果及上限额外提升25%。"
-              }
-            }
-          ]
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "robin",
+            "mechanismId": "guardian_aria_beat"
+          },
+          "effectIds": {},
+          "modifierIds": {
+            "guardian_aria_beat_amplify": "robin_core_guardian_aria_beat_amplify"
+          }
         },
         {
           "id": "robin.additional_accent_resonance",

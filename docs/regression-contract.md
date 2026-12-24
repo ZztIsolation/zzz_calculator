@@ -78,6 +78,7 @@
 **队友 Buff**
 
 - [队友技能成长](modeling.md#效果来源与目标)在 2→3、4→5 影及降档时，即使勾选项不变，也必须同步更新卡片、面板、白盒及优化评分。普通面板和自定义面板按相同的两个队友槽位读取影画，切换档位只触发当前面板重算。切换档位必须保留生命值和覆盖率，不得串用主控或另一队友的影画。验证见[队友计算](../tests/teammate-team-effects.test.js)、[队友弹窗](../webapp/src/components/BuffPickerModal.test.ts)和[浏览器优化](../tests/browser-local-compute.test.js)。
+- [共享辅助机制](modeling.md#效果来源与目标)的定义只录入一次，链接落盘不重复写入公式。保留旧开关和来源，验证主控实际等级、队友影画、受益人差异、来源冲突、显式零值、关闭与部分覆盖、同人排除、维护单条保存和无主控队友。修改一处定义必须影响两侧。入口见[共享机制测试](../tests/shared-mechanism.test.js)、[维护接口](../tests/maintenance-api.test.js)、[知更鸟](../tests/robin-damage.test.js)、[耀嘉音](../tests/yaojiayin-damage.test.js)和[照](../tests/zhao-damage.test.js)。
 - 影画决定等级的队友技能不得再显示手动等级输入。导入、刷新和显式重置均不得恢复旧等级，且必须保留独立覆盖率（含 0%）及队友面板输入。验证见[导入同步](../webapp/src/utils/enkaTeammates.test.ts)及[浏览器保存回读](../webapp/e2e/enka-teammate-sync.e2e.ts)。
 - 队友角色分组在角色层保存合法 `attribute` 与 `specialty`（新增或保存时必填，`/api/catalog` 与 `/api/meta` 完整保留）；队伍配置用两个不可重复的槽位，按特性筛选并保留中英文及拼音搜索；常规增益之后按等级直接列出全部可见影画增益并允许逐条勾选，新选队友默认勾选普通 Buff 与潜能 Buff（默认最高潜能等级，用户可手动取消或调档），切换影画档位累积切换对应影画 Buff；无有效导入资料时不显示来源标签。
 - 程序联动不新增 `enabled:*` 手动键，用户直接编辑槽位、影画、Buff 开关或参数才记录 `manualKeys`，显式批量添加/移除也属手动。旧配置 `legacyUser` 在未接入导入资料时普通刷新保持旧值，管理员默认可采用完整导入且已有手动覆盖优先；已绑定 Enka UID 或已有账号快照/抓包队友历史时均可显式点击「重置为导入配置」（仅在当前队友与导入资料存在差异时可点并带悬浮说明），只更新草稿并提示应用后生效，取消保留原配置和覆盖率等场景输入。

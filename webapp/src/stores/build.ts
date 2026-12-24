@@ -33,7 +33,8 @@ import {
   normalizeAnomalyReleaseEventForAgent,
   normalizeAnomalySourceSnapshot,
 } from "@core/anomalyRelease.js"
-import { buildCombatBuffGroups, teammateBuffCandidates, teammateDriveDiscSetIdsFromBuffIds, wEngineIdFromTeamBuffId } from "@/utils/combatBuffs"
+import { buildCombatBuffGroups, currentAgentBuffCandidates, teammateBuffCandidates, teammateDriveDiscSetIdsFromBuffIds, wEngineIdFromTeamBuffId } from "@/utils/combatBuffs"
+import { resolveSharedMechanismRuntimeInputs } from "@/utils/sharedMechanismUi"
 import {
   activeTeammateCinemaLevels,
   clearLegacyTeammateSkillLevels,
@@ -2151,20 +2152,49 @@ export const useBuildStore = defineStore("build", {
         ...this.addedBuffs,
       ].map((buff: any) => [buff.id, defaultRuntimeForBuff(buff)]))
       const addedRuntimeById = addedBuffRuntimeInputs(this.addedBuffs)
+      const activeBuffIds = this.activeBuffIds(meta, catalog, driveDiscs)
+      const expandedMechanismBuffs = [
+        ...teammateBuffCandidates(meta),
+        ...currentAgentBuffCandidates(
+          meta,
+          this.agentId,
+          this.cinemaLevel,
+          String(this.coreSkillLevel),
+          this.potentialLevel,
+          this.skillLevels,
+        ),
+      ]
+      const rawUserRuntimeInputs: Record<string, any> = {}
+      const rawRuntimeKeys = new Set([
+        ...Object.keys(addedRuntimeById),
+        ...Object.keys(this.runtimeInputs ?? {}),
+        ...Object.keys(options.runtimeInputs ?? {}),
+      ])
+      for (const id of rawRuntimeKeys) {
+        rawUserRuntimeInputs[id] = mergeBuffRuntimeInputs(
+          addedRuntimeById[id],
+          this.runtimeInputs?.[id],
+          options.runtimeInputs?.[id],
+        )
+      }
+      const migratedUserRuntimeInputs = resolveSharedMechanismRuntimeInputs(
+        rawUserRuntimeInputs,
+        expandedMechanismBuffs,
+        {
+          buffPickerState: this.buffPickerState,
+          activeBuffIds,
+        },
+      ).runtimeInputs
       const normalizedRuntimeInputs: Record<string, any> = {
         ...runtimeDefaults,
-        ...addedRuntimeById,
-        ...this.runtimeInputs,
-        ...(options.runtimeInputs ?? {}),
+        ...migratedUserRuntimeInputs,
       }
-      for (const buff of [...(meta?.combatBuffs ?? []), ...this.addedBuffs]) {
+      for (const buff of [...(meta?.combatBuffs ?? []), ...expandedMechanismBuffs, ...this.addedBuffs]) {
         if (buff?.id) {
-          const mergedRuntime = mergeBuffRuntimeInputs(
-            addedRuntimeById[buff.id],
-            this.runtimeInputs?.[buff.id],
-            options.runtimeInputs?.[buff.id],
+          normalizedRuntimeInputs[buff.id] = normalizeRuntimeForBuff(
+            buff,
+            migratedUserRuntimeInputs[buff.id] ?? {},
           )
-          normalizedRuntimeInputs[buff.id] = normalizeRuntimeForBuff(buff, mergedRuntime)
         }
       }
       const untouchedFallbackDamage = this.damageConfig?.mode === "single"
@@ -2188,7 +2218,6 @@ export const useBuildStore = defineStore("build", {
         strict: true,
         potentialLevel: this.potentialLevel,
       })
-      const activeBuffIds = this.activeBuffIds(meta, catalog, driveDiscs)
       const teammateCinemaLevels = this.teammateCinemaLevels(meta, activeBuffIds)
       const synchronizedRuntimeInputs = synchronizeAgentSharedStackRuntimeInputs(
         damageAgent ?? agent,

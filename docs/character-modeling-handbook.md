@@ -71,7 +71,7 @@
 | 影画 N 的效果 | `cinemaBuffs[]`，只为有建模效果的影画建条目；不写 `defaultChecked: true` | 见下 |
 | 属性异常、异放、乱流 | `target.kind: anomaly` 的规则；异放表达式写在 `anomalyReleaseProfiles`，影画门槛用 `minimumCinemaLevel`，影画成长用 `cinemaValues` | `nangongyu`、`fioni`，语义见[建模说明](modeling.md#伤害与评分域) |
 | 能量、喧响、动画时间、异常积蓄等资源 | 不建模：只留在描述，并写进 `verification.unsupportedMechanics` | 见 `sigrid` 的 `verification` |
-| 全队、队伍中任意角色获得的效果 | 除写进本角色 Buff 外，还必须在 `teammates` 建条目，只放对队友生效的部分 | `fioni`、`vivian`、`jane_doe`、`velina` 的队友条目 |
+| 全队、队伍中任意角色获得的效果 | 除写进本角色 Buff 外，还必须在 `teammates` 建条目；公式、来源与成长共享的机制用 `sharedMechanisms` + `mechanismRef` 引用投影（只建模队友侧且无共享机制的仍写内联 `effects`），队友侧只放对队友生效的语义 | `robin`（`guardian_aria` 共享机制）、`fioni`、`vivian`、`jane_doe`、`velina` 的队友条目 |
 | 依赖队友自身面板数值的效果（队友条目内） | `type: formula`，`source: { variable, label, defaultValue, min, max }`，默认取使效果达到上限的值，用户可改 | `jane_doe`（375）、`fioni`（255） |
 | 只对某类定位的主控生效 | 效果规则加 `requirement.specialty`（或 `excludedSpecialties`） | `claret` / `claret_additional_remnant_edge_laceration` |
 
@@ -98,9 +98,11 @@
 
 火力镇压（`fireSuppression`）、追加攻击（`followUp`）是人工标注的专属标签：没有原文依据不得添加，原文已说明才标。一个招式同时属于两种机制时标两个标签（例如简的强化特殊技同时是 `exSpecial` 和 `dashAttack`）。
 
-**队友条目**：`teammates[]` 的 `id` 与角色 ID 相同，同时带 `name`、`attribute`、`specialty`、`images`（`images.icon` 指向与角色立绘相同的本地文件）；队友影画 Buff 的档位由 `source` 文本“影画N”或 ID 里的 `cinema_N` 识别，二者至少写一个；描述只保留机制说明，不加“选中本 Buff 表示……已满足”一类冗余提示；`buffs[]` 只保留对队友生效的效果，每条有 `id`、`source`、`description`、`scope`、`effects`、`buffModifiers`。角色自身 Buff 与队友条目里的效果必须口径一致，修改一处要同步另一处。
+**队友条目**：`teammates[]` 的 `id` 与角色 ID 相同，同时带 `name`、`attribute`、`specialty`、`images`（`images.icon` 指向与角色立绘相同的本地文件）；队友影画 Buff 的档位由 `source` 文本“影画N”或 ID 里的 `cinema_N` 识别，二者至少写一个；描述只保留机制说明，不加“选中本 Buff 表示……已满足”一类冗余提示；`buffs[]` 只保留对队友生效的效果。每条常规 Buff 有 `id`、`source`、`description`、`scope`、`effects`、`buffModifiers`。主控与队友共享同一机制时**必须口径一致，且用[共享辅助机制](modeling.md#效果来源与目标) `combatBuffs.sharedMechanisms` 定义一次、两侧 `mechanismRef` 引用投影**，不再手工在两侧各录一遍公式；受益对象、来源输入方式、等级来源与 `excludedAgentIds` 防双吃由投影按 `self`/`team` 分别处理。只有不做共享的内联条目（如未迁移机制、仅队友或仅主控效果）才手工保持口径一致，修改一侧时同步核对另一侧。已保存的 Buff ID 与效果 ID 不随链接迁移改名。
 
-[队友技能成长](modeling.md#效果来源与目标)使用 `kind: "teammateSkillScaling"`，来源只写技能类别。固定值规则用 `value` 保存 12 级数值，`valueSource` 填写成长类型、`field`、`level14` 和 `level16`。依赖队友面板的公式用 `parameters` 保存 12 级数值，`parameterSources` 按参数名填写成长类型和两档高等级数值。每个名称在该 Buff 内唯一，中文说明可用 `{damage}` 或 `{rate}` 等引用当前值。参见[耀嘉音](characters/teammates.md#耀嘉音yaojiayin)和[知更鸟](characters/teammates.md#知更鸟robin)。
+共享定义中的效果和修饰器使用机制内的模板标识。用 `effectIds`、`modifierIds` 保留两侧旧标识，链接条目落盘时 `effects`、`buffModifiers` 都为空数组。固定值可用 `teamValue` 指定其他受益人的数值，或用 `skillScalingField` 关联本机制的技能成长表。成长表每个参数按 1–16 级填写，12 级与基础值一致。只修改目标公式参数的影画用 `addFormulaParameters`，增量单位沿用原参数，旧来源可通过 `legacyEffectId` 和 `legacyTeamEffectId` 对应回原配置。示例见[耀嘉音](characters/yaojiayin.md)和[照](characters/zhao.md)。
+
+[队友技能成长](modeling.md#效果来源与目标)在独立队友 Buff 上使用 `kind: "teammateSkillScaling"`，来源只写技能类别。固定值规则用 `value` 保存 12 级数值，`valueSource` 填写成长类型、`field`、`level14` 和 `level16`。依赖队友面板的公式用 `parameters` 保存 12 级数值，`parameterSources` 按参数名填写成长类型和两档高等级数值。每个名称在该 Buff 内唯一，中文说明可用 `{damage}` 或 `{rate}` 等引用当前值。链接共享机制的队友 Buff 不手写 `teammateSkillScaling`：投影会从机制 `skillScaling.parameters` 的 1–16 级表自动生成它，主控侧则用同一成长表按实际特殊技等级物化。参见[耀嘉音](characters/teammates.md#耀嘉音yaojiayin)和[知更鸟](characters/teammates.md#知更鸟robin)。
 
 ## 五、技能表
 

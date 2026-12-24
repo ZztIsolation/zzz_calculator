@@ -28,7 +28,7 @@
 ## 耀嘉音（`yaojiayin`）
 
 - 主控条目见 [yaojiayin.md](yaojiayin.md)；本节只描述队友效果，每条设 `excludedAgentIds: ["yaojiayin"]`，本人作主控时不重复计入。
-- 「咏叹华彩」按[队友技能成长](../modeling.md#效果来源与目标)提供 20% / 22% / 24% 全队增伤和 25% / 28% / 31% 暴击伤害。两条覆盖率独立，核心被动仍读取耀嘉音初始攻击力。
+- 「咏叹华彩」按[队友技能成长](../modeling.md#效果来源与目标)提供 20% / 22% / 24% 全队增伤和 25% / 28% / 31% 暴击伤害。两条覆盖率独立，核心和二影共用一份耀嘉音初始攻击力与核心覆盖率，关闭核心后二影无独立加攻。详见[角色专题](yaojiayin.md)。
 - **待实机核对**　[官方百科 1109](https://baike.mihoyo.com/zzz/wiki/content/1109/detail)（修订 `1793184239`）的 16 级增伤为 25%，与 [Nanoka 3.4 角色 1311](https://static.nanoka.cc/zzz/3.4/zh/character/1311.json) 的每级增加 1 个百分点不一致。按已确认方案保留 24%，与 [BWIKI 技能表](https://wiki.biligame.com/zzz/耀嘉音) 一致。
 
 ## 知更鸟（`robin`）
@@ -36,8 +36,8 @@
 - 主控条目见 [robin.md](robin.md)（2026-12-19 起可选主控，来源为官方百科修订 `1796703224`）；本节只描述她作为队友提供的效果，每条效果设 `excludedAgentIds: ["robin"]`，她自己作主控时不重复计入。
 - 资料来源：官方百科词条 `2293`（修订 `1796356867`，[robin-official-1796356867.json](../sources/robin-official-1796356867.json)）、Nanoka `3.4` 正式服 [robin-nanoka-3.4.json](../sources/robin-nanoka-3.4.json)（角色 `1661`）；专武「星韵流彩」（`zzz_wiki_2333`，游戏 ID `14166`）核对官方百科词条 `2333`（修订 `1796178526`，[robin-official-weapon-1796178526.json](../sources/robin-official-weapon-1796178526.json)）与 [starry-melody-nanoka-3.4.json](../sources/starry-melody-nanoka-3.4.json)。
 - 核心被动 `robin.core_polyphonic_resonance` 按满核心 F 级建模：全队获得 `[和鸣护盾]` 时进入 `[激昂咏叹]`，造成的伤害提升 20%，持续 20 秒。
-- 特殊技 `robin.special.guardian_aria` 按基础 12 级练满计算。影画三、五各提升 2 级，随知更鸟的队友影画自动生效，不单列开关。导入配置沿用这一假设，不模拟未练满的特殊技。
-- `[守护咏叹]` 只计算知更鸟初始最大生命值超过 16000 点的部分，每满 1000 点计一档，26000 点封顶。生命值默认 26000 点，步长 500。开启 `[重音节拍]`（`robin.core_guardian_aria_beat`）将增益与上限乘以 1.25，关闭特殊技时没有独立加成。
+- 特殊技 `robin.special.guardian_aria` 与 `[重音节拍]` `robin.core_guardian_aria_beat` 已改为通过 `mechanismRef` 引用主控 `sharedMechanisms` 中的 `guardian_aria` / `guardian_aria_beat`（公式与成长表只存一份），队友投影自动生成 `teammateSkillScaling` 参数来源：0～2、3～4、5～6 影分别按特殊技 12、14、16 级练满计算。影画三、五提升 2 级随知更鸟的队友槽位影画自动生效，不单列开关。导入配置沿用这一假设，不模拟未练满的特殊技。
+- `[守护咏叹]` 只计算知更鸟初始最大生命值超过 16000 点的部分，每满 1000 点计一档，上限 `cap = 10×rate`（26000 点吃满）。队友侧生命值默认 26000 点、步长 500，为独立手填/导入输入（不读主控生命值，也不受主控特殊技等级影响）。开启 `[重音节拍]`（`robin.core_guardian_aria_beat`）将解析后的增益乘以 1.25（含覆盖率缩放一次后乘算），关闭特殊技时没有独立加成。主控侧的等级成长与覆盖率独立语义见 [robin.md](robin.md)。
 
   | 知更鸟影画 | 特殊技等级 | 每档防御力 | 防御力上限 | 重音节拍下的上限 |
   | --- | --- | --- | --- | --- |

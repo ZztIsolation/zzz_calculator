@@ -68,6 +68,18 @@ const FIELD_LABELS: Record<string, string> = {
   energyRegen: "能量自动回复",
   penRatio: "穿透率",
   combatBuffs: "角色 Buff",
+  sharedMechanisms: "共享辅助机制",
+  mechanismRef: "共享机制引用",
+  mechanismId: "共享机制",
+  effectIds: "效果映射",
+  modifierIds: "修饰映射",
+  teamValue: "队友数值",
+  skillScaling: "技能等级成长",
+  skillScalingField: "技能成长字段",
+  parameterDeltas: "公式参数增量",
+  targetMechanismId: "目标共享机制",
+  legacyEffectId: "旧主控效果映射",
+  legacyTeamEffectId: "旧队友效果映射",
   corePassive: "核心被动",
   additionalAbility: "额外能力",
   skillBuffs: "技能来源 Buff",
@@ -229,7 +241,7 @@ const ENUM_OPTIONS: Record<string, SelectOption[]> = {
   modeId: options(["defense_v5", "式舆防卫战"], ["critical_assault", "危局强袭战"]),
   gameVersion: options(["3.0", "3.0 版本"], ["3.1", "3.1 版本"], ["3.2", "3.2 版本"], ["3.3", "3.3 版本"]),
   phaseNo: options([1, "第 1 期"], [2, "第 2 期"], [3, "第 3 期"], [4, "第 4 期"]),
-  operation: options(["multiplyResolvedValue", "乘算已解析效果"], ["addValue", "加算基础数值"]),
+  operation: options(["multiplyResolvedValue", "乘算已解析效果"], ["addValue", "加算基础数值"], ["addFormulaParameters", "叠加公式参数"]),
   valueUnit: options(["storedValue", "普通数值"], ["storedPercent", "百分比数值"]),
   attackTypes: options(["slash", "斩击"], ["pierce", "穿刺"], ["strike", "打击"]),
 }
@@ -447,6 +459,9 @@ export function prepareDraft(resource: ResourceValue, input: any): any {
     item.combatBuffs.cinemaBuffs ??= []
     ensureEffectIds(item.combatBuffs.corePassive)
     ensureEffectIds(item.combatBuffs.additionalAbility)
+    if (Array.isArray(item.combatBuffs.sharedMechanisms)) {
+      item.combatBuffs.sharedMechanisms.forEach(ensureEffectIds)
+    }
     item.combatBuffs.skillBuffs.forEach((buff: any) => {
       ensureId(buff, "skill_buff")
       buff.name ??= { zhCN: "" }
@@ -874,6 +889,7 @@ export function maskedPreview(value: any, driveDiscSets: any[] = []): any {
       && !key.endsWith("Id")
       && !key.endsWith("Ids")
       && key !== "moveIdPrefixes"
+      && key !== "mechanismRef"
       && key !== "stackGroup"
       && key !== "defaultCount"
       && key !== "minCount"

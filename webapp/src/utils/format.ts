@@ -25,12 +25,28 @@ export function buffDisplayName(buff: any): string {
   return sharedCombatBuffDisplayName(buff)
 }
 
+function formatFallbackModifierText(modifier: any): string {
+  const label = localizedText(modifier?.label)
+  if (label) return label
+  if (modifier?.operation === "addFormulaParameters" && modifier?.parameterDeltas) {
+    const paramNames: Record<string, string> = { rate: "比例", cap: "上限", threshold: "门槛" }
+    const parts = Object.entries(modifier.parameterDeltas)
+      .filter(([, value]) => Number.isFinite(Number(value)) && Number(value) !== 0)
+      .map(([key, value]) => `${paramNames[key] ?? key} ${Number(value) > 0 ? "+" : ""}${Number(value)}`)
+    return parts.length ? `叠加公式参数：${parts.join("，")}` : "叠加公式参数"
+  }
+  return ""
+}
+
 export function buffEffectLines(buff: any, runtime?: any, meta?: any): string[] {
   const normalText = sharedStoredEffectRulesText(buff, runtime, meta)
   const modifierTexts = sharedStoredBuffModifierTexts(buff)
+  const effectiveModifierTexts = Array.isArray(modifierTexts) && modifierTexts.length
+    ? modifierTexts
+    : (Array.isArray(buff?.buffModifiers) ? buff.buffModifiers.map(formatFallbackModifierText).filter(Boolean) : [])
   return [
     normalText,
-    ...(Array.isArray(modifierTexts) ? modifierTexts : []),
+    ...effectiveModifierTexts,
   ].filter(Boolean)
 }
 

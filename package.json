@@ -55,6 +55,7 @@
     "test:sharp-damage": "node tests/sharp-damage.test.js",
     "test:roxy-teammate-buffs": "node tests/roxy-teammate-buffs.test.js",
     "test:teammate-team-effects": "node tests/teammate-team-effects.test.js",
+    "test:shared-mechanism": "node tests/shared-mechanism.test.js",
     "test:remielle-teammate-buffs": "node tests/remielle-teammate-buffs.test.js",
     "test:luminescence": "node tests/luminescence-formula.test.js && node tests/luminescence-integration.test.js",
     "test:jane-damage": "node tests/jane-damage.test.js",

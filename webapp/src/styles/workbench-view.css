@@ -320,6 +320,18 @@
   font-size: 12px;
 }
 
+.workbench-inline-notice {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--app-amber-line);
+  border-radius: 7px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .team-slots {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

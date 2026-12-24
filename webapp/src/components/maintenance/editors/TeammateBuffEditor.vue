@@ -138,7 +138,7 @@ function dropBuff(event: DragEvent, targetBuffId: string) {
             </div>
           </div>
         </div>
-        <div class="teammate-current-buff"><BuffBodyEditor v-if="currentBuff" :model="currentBuff" :catalog="catalog" :disabled="disabled" @change="changed" /><div v-else class="maintenance-empty">暂无 Buff</div></div>
+        <div class="teammate-current-buff"><BuffBodyEditor v-if="currentBuff" :model="currentBuff" :group="model" :catalog="catalog" :disabled="disabled" @change="changed" /><div v-else class="maintenance-empty">暂无 Buff</div></div>
       </div>
     </MaintenanceSection>
   </div>

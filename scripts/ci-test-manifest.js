@@ -69,6 +69,7 @@ export const CI_TEST_GROUPS = Object.freeze({
         "test:remielle-teammate-buffs",
         "test:roxy-teammate-buffs",
         "test:teammate-team-effects",
+        "test:shared-mechanism",
         "test:luminescence",
         "test:jane-damage",
         "test:alice-damage",

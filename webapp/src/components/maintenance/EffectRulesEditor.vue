@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-vue-next"
 import { isAllowedInCombatFormulaOutput } from "@core/effectFormula.js"
 import { createSystemManagedCoverage } from "@core/maintenanceValidation.js"
 import { statLabel } from "@/utils/format"
+import { sharedParameterLabel } from "@/utils/sharedMechanismUi"
 import SkillTargetEditor from "./SkillTargetEditor.vue"
 import TeammateSkillFields from "./TeammateSkillFields.vue"
 import {
@@ -24,7 +25,9 @@ const props = withDefaults(defineProps<{
   potentialVisionScaling?: any
   runtimeParameters?: any[]
   sharedStackRules?: any[]
-}>(), { simple: false, allowCoverage: false, allowModificationValues: false, preferredSkillId: "", corePassiveScaling: null, potentialVisionScaling: null, runtimeParameters: () => [], sharedStackRules: () => [] })
+  sharedMechanismMode?: boolean
+  skillScalingParameters?: Record<string, number[]> | null
+}>(), { simple: false, allowCoverage: false, allowModificationValues: false, preferredSkillId: "", corePassiveScaling: null, potentialVisionScaling: null, runtimeParameters: () => [], sharedStackRules: () => [], sharedMechanismMode: false, skillScalingParameters: null })
 const emit = defineEmits<{ change: [] }>()
 
 function rules() {
@@ -852,6 +855,55 @@ function setRuleLabel(rule: any, value: string) {
   emit("change")
 }
 
+function showSharedTeamValueField(rule: any): boolean {
+  return (rule.type ?? "fixed") === "fixed"
+    && (props.sharedMechanismMode || Object.prototype.hasOwnProperty.call(rule, "teamValue"))
+}
+
+function setSharedTeamValue(rule: any, value: number | null) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    delete rule.teamValue
+  } else {
+    rule.teamValue = Number(value)
+  }
+  emit("change")
+}
+
+function sharedSkillScalingFieldOptions(rule: any) {
+  const keys = Object.keys(props.skillScalingParameters ?? {})
+  if (rule.skillScalingField && !keys.includes(rule.skillScalingField)) {
+    keys.push(String(rule.skillScalingField))
+  }
+  return [
+    option("", "不使用技能成长"),
+    ...keys.map(key => option(key, sharedParameterLabel(key))),
+  ]
+}
+
+function setSharedSkillScalingField(rule: any, field: string | null) {
+  const normalized = String(field ?? "").trim()
+  if (!normalized) {
+    delete rule.skillScalingField
+  } else {
+    rule.skillScalingField = normalized
+    const list = props.skillScalingParameters?.[normalized]
+    if (Array.isArray(list) && Number.isFinite(Number(list[11]))) {
+      rule.value = Number(list[11])
+    }
+  }
+  emit("change")
+}
+
+function setFormulaSourceNumber(rule: any, key: "defaultValue" | "min" | "max" | "step", value: number | null) {
+  rule.source ??= {}
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    delete rule.source[key]
+  } else {
+    rule.source[key] = Number(value)
+  }
+  emit("change")
+}
+
 </script>
 
 <template>
@@ -870,7 +922,9 @@ function setRuleLabel(rule: any, value: string) {
         <label v-if="valueSourceOptions().length > 1 && ['fixed', 'stacked'].includes(rule.type ?? 'fixed')" class="maintenance-field"><span>数值来源</span><NSelect :value="valueSourceOptionValue(rule)" :options="valueSourceOptions()" :disabled="disabled" @update:value="setValueSourceField(rule, $event ? String($event) : null)" /></label>
         <TeammateSkillFields v-if="rule.type === 'fixed' && rule.valueSource?.kind === 'teammateSkillScaling'"
           v-model="rule.value" :source="rule.valueSource" :disabled="disabled" @change="emit('change')" />
-        <label v-else-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
+        <label v-else-if="!['derived', 'formula'].includes(rule.type)" class="maintenance-field"><span>{{ stackedUsesActivationValue(rule) ? '激活数值' : rule.type === 'stacked' ? '每层数值' : sharedMechanismMode ? '本人数值' : '数值' }}</span><NInputNumber :value="rule[editableValueKey(rule)]" :disabled="disabled || Boolean(rule.valueSource) || Boolean(rule.skillScalingField)" :step="0.01" @update:value="rule[editableValueKey(rule)] = $event; emit('change')" /></label>
+        <label v-if="showSharedTeamValueField(rule)" class="maintenance-field"><span>队友数值（留空同本人）</span><NInputNumber :value="rule.teamValue ?? null" :disabled="disabled || Boolean(rule.skillScalingField)" :step="0.01" clearable placeholder="同本人数值" @update:value="setSharedTeamValue(rule, $event)" /></label>
+        <label v-if="(rule.type ?? 'fixed') === 'fixed' && (Object.keys(skillScalingParameters ?? {}).length > 0 || rule.skillScalingField)" class="maintenance-field"><span>技能成长字段</span><NSelect :value="rule.skillScalingField ?? ''" :options="sharedSkillScalingFieldOptions(rule)" :disabled="disabled" @update:value="setSharedSkillScalingField(rule, $event ? String($event) : null)" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>计算方式</span><NSelect v-model:value="rule.mode" :options="EFFECT_MODE_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label v-if="rule.target?.kind !== 'skill' && !EVENT_STAT_KEYS.has(rule.stat) && !isInCombatFormulaRule(rule)" class="maintenance-field"><span>基准</span><NSelect v-model:value="rule.basis" :options="BASIS_OPTIONS" :disabled="disabled" clearable @update:value="emit('change')" /></label>
       </div>
@@ -909,6 +963,12 @@ function setRuleLabel(rule: any, value: string) {
         <label v-if="formulaSourceKind(rule) === 'runtime'" class="maintenance-field"><span>默认来源数值</span><NInputNumber v-model:value="rule.source.defaultValue" :disabled="disabled" @update:value="emit('change')" /></label>
         <label v-if="formulaSourceKind(rule) === 'runtime'" class="maintenance-field"><span>来源下限</span><NInputNumber v-model:value="rule.source.min" :disabled="disabled" clearable @update:value="emit('change')" /></label>
         <label v-if="formulaSourceKind(rule) === 'runtime'" class="maintenance-field"><span>来源上限</span><NInputNumber v-model:value="rule.source.max" :disabled="disabled" clearable @update:value="emit('change')" /></label>
+        <template v-if="sharedMechanismMode && formulaSourceKind(rule) === 'outOfCombatStat'">
+          <label class="maintenance-field"><span>队友默认来源数值</span><NInputNumber :value="rule.source?.defaultValue ?? null" :disabled="disabled" clearable @update:value="setFormulaSourceNumber(rule, 'defaultValue', $event)" /></label>
+          <label class="maintenance-field"><span>队友输入步长</span><NInputNumber :value="rule.source?.step ?? null" :disabled="disabled" :min="0" clearable @update:value="setFormulaSourceNumber(rule, 'step', $event)" /></label>
+          <label class="maintenance-field"><span>队友输入下限</span><NInputNumber :value="rule.source?.min ?? null" :disabled="disabled" clearable @update:value="setFormulaSourceNumber(rule, 'min', $event)" /></label>
+          <label class="maintenance-field"><span>队友输入上限</span><NInputNumber :value="rule.source?.max ?? null" :disabled="disabled" clearable @update:value="setFormulaSourceNumber(rule, 'max', $event)" /></label>
+        </template>
         <label class="maintenance-field"><span>公式结果单位</span><NSelect v-model:value="rule.formula.valueUnit" :options="FORMULA_VALUE_UNIT_OPTIONS" :disabled="disabled" @update:value="emit('change')" /></label>
         <label class="maintenance-field maintenance-field-wide"><span>公式</span><NInput v-model:value="rule.formula.expression" :disabled="disabled" placeholder="clamp(floor((x - 15000) / 400) + 10, 10, 40)" @update:value="emit('change')" /></label>
         <template v-for="name in formulaParameterNames(rule)" :key="name">

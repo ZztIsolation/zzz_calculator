@@ -112,6 +112,15 @@ import {
     synchronizeSharedStackGroupRuntimeInputs,
     materializeWEngineForModificationLevel,
 } from "./shared-combat.js"
+import {
+    applySharedMechanismFormulaModifiers,
+    materializeSelfMechanismSkillBuff,
+    normalizeSharedMechanismRuntimeInputs,
+    projectAgentSelfMechanismBuffs,
+    projectTeammateGroupMechanismBuffs,
+    projectTeammateMechanismBuff,
+    usesSharedMechanism,
+} from "./sharedMechanism.js"
 export { materializeWEngineForModificationLevel }
 import {
     compileInitialEnergyFormula,
@@ -2027,10 +2036,16 @@ function damageModifierAppliesToCompiledEvent(modifier, event) {
 
 function activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput) {
     return (catalog.combatBuffs ?? []).filter(buff => activeBuffIds.has(buff.id)).map(buff => {
-        if (buff.sourceType !== "teammate") return buff
-        const cinema = combatInput.teammateCinemaLevels?.[buff.teammateId]
-        const resolved = materializeTeammateSkillBuff(buff, cinema)
-        return resolved === buff ? buff : { ...resolved, name: nameWithSource(buff.teammateName, resolved.source) }
+        let expanded = buff
+        if (usesSharedMechanism(buff) && !(buff.effects?.length || buff.buffModifiers?.length)) {
+            const groups = catalog.teammateCombatBuffGroups ?? []
+            const group = groups.find(item => item.id === (buff.teammateId ?? buff.ownerId ?? buff.mechanismRef.agentId))
+            if (group) expanded = projectTeammateMechanismBuff(group, buff, catalog.agents ?? [])
+        }
+        if (expanded.sourceType !== "teammate" && buff.sourceType !== "teammate" && !expanded.teammateId) return expanded
+        const cinema = combatInput.teammateCinemaLevels?.[expanded.teammateId ?? buff.teammateId]
+        const resolved = materializeTeammateSkillBuff(expanded, cinema)
+        return resolved === expanded ? expanded : { ...resolved, name: nameWithSource(expanded.teammateName ?? buff.teammateName, resolved.source) }
     })
 }
 
@@ -2448,7 +2463,8 @@ function cinemaBuffName(buff = {}) {
     return name
 }
 
-function agentCombatBuffEntries(agent, coreSkillLevel, potentialLevel) {
+function agentCombatBuffEntries(agent, coreSkillLevel, potentialLevel, skillLevelsByCategory) {
+    agent = projectAgentSelfMechanismBuffs(agent)
     const combatBuffs = agent?.combatBuffs ?? {}
     const fixedEntries = [
         ["corePassive", combatBuffs.corePassive],
@@ -2456,26 +2472,26 @@ function agentCombatBuffEntries(agent, coreSkillLevel, potentialLevel) {
     ]
         .filter(([, buff]) => buff)
         .map(([key, buff]) => {
-            const coreMaterializedBuff = key === "corePassive"
-                ? materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel)
-                : buff
+            const coreMaterializedBuff = materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel)
             const materializedBuff = materializePotentialVisionEffect(
                 coreMaterializedBuff,
                 agent,
                 potentialLevel,
             )
+            const skillMaterializedBuff = materializeSelfMechanismSkillBuff(materializedBuff, skillLevelsByCategory)
             return {
                 id: `agent:${agent.id}.${key}`,
                 key,
-                buff: materializedBuff,
-                name: materializedBuff.name,
-                conditionLabel: materializedBuff.conditionLabel,
+                buff: skillMaterializedBuff,
+                name: skillMaterializedBuff.name,
+                conditionLabel: skillMaterializedBuff.conditionLabel,
             }
         })
     const skillEntries = (Array.isArray(combatBuffs.skillBuffs) ? combatBuffs.skillBuffs : [])
         .filter(buff => buff)
         .map(buff => materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel))
         .map(buff => materializePotentialVisionEffect(buff, agent, potentialLevel))
+        .map(buff => materializeSelfMechanismSkillBuff(buff, skillLevelsByCategory))
         .map(buff => ({
             id: `agent:${agent.id}.skill.${buff.id}`,
             key: `skill.${buff.id}`,
@@ -2485,16 +2501,16 @@ function agentCombatBuffEntries(agent, coreSkillLevel, potentialLevel) {
         }))
     const cinemaEntries = (combatBuffs.cinemaBuffs ?? [])
         .filter(buff => buff)
-        .map(buff => {
-            const materializedBuff = materializePotentialVisionEffect(buff, agent, potentialLevel)
-            return {
-                id: `agent:${agent.id}.cinema.${buff.cinemaLevel}`,
-                key: `cinema.${buff.cinemaLevel}`,
-                buff: materializedBuff,
-                name: materializedBuff.name ?? cinemaBuffName(materializedBuff),
-                conditionLabel: materializedBuff.conditionLabel ?? materializedBuff.description ?? null,
-            }
-        })
+        .map(buff => materializeCorePassiveScalingEffect(buff, agent, coreSkillLevel))
+        .map(buff => materializePotentialVisionEffect(buff, agent, potentialLevel))
+        .map(buff => materializeSelfMechanismSkillBuff(buff, skillLevelsByCategory))
+        .map(buff => ({
+            id: `agent:${agent.id}.cinema.${buff.cinemaLevel}`,
+            key: `cinema.${buff.cinemaLevel}`,
+            buff,
+            name: buff.name ?? cinemaBuffName(buff),
+            conditionLabel: buff.conditionLabel ?? buff.description ?? null,
+        }))
     return [...fixedEntries, ...skillEntries, ...cinemaEntries]
 }
 
@@ -9350,7 +9366,10 @@ export function normalizeCatalogPayload({
         ...(combatBuffsRaw.systemBuffs ?? []),
         ...legacyCombatBuffs.systemBuffs,
     ]
-    const teammateCombatBuffs = flattenTeammateCombatBuffs(combatBuffsRaw.teammates ?? [])
+    const normalizedAgents = (agentsRaw.agents ?? []).map(agent => projectAgentSelfMechanismBuffs(agent))
+    const normalizedTeammateGroups = (combatBuffsRaw.teammates ?? [])
+        .map(group => projectTeammateGroupMechanismBuffs(group, normalizedAgents))
+    const teammateCombatBuffs = flattenTeammateCombatBuffs(normalizedTeammateGroups)
     const fieldCombatBuffs = flattenFieldCombatBuffs(rawFieldBuffs)
     const archivedBossCombatBuffs = flattenBossCatalog(bossesRaw.bosses ?? [])
     const allBossCombatBuffs = [...rawBossBuffs, ...archivedBossCombatBuffs]
@@ -9358,7 +9377,7 @@ export function normalizeCatalogPayload({
     const anomalyCatalog = normalizeAnomalyCatalogPayload(anomalyEffectsRaw)
     const catalog = {
         defaultAgentId: typeof agentsRaw.defaultAgentId === "string" ? agentsRaw.defaultAgentId.trim() || null : null,
-        agents: agentsRaw.agents ?? [],
+        agents: normalizedAgents,
         agentSkills: agentSkillsRaw.agentSkills ?? [],
         wEngines: (wEnginesRaw.wEngines ?? []).map(migrateLegacyBloodMarrowWEngine),
         driveDiscSets: driveDiscSetsRaw.sets ?? [],
@@ -9373,7 +9392,7 @@ export function normalizeCatalogPayload({
             ...bossCombatBuffs,
             ...rawSystemBuffs,
         ],
-        teammateCombatBuffGroups: visibleTeammateCombatBuffGroups(combatBuffsRaw.teammates ?? []),
+        teammateCombatBuffGroups: visibleTeammateCombatBuffGroups(normalizedTeammateGroups),
         bosses: bossesRaw.bosses ?? [],
         teammateCombatBuffs,
         fieldCombatBuffs: rawFieldBuffs,
@@ -9438,7 +9457,30 @@ export function toWireCatalog(catalog = {}) {
 
 export function normalizeCatalog(catalog = {}) {
     const migratedWEngines = (catalog.wEngines ?? []).map(migrateLegacyBloodMarrowWEngine)
-    catalog = { ...catalog, wEngines: migratedWEngines }
+    const agents = (catalog.agents ?? []).map(agent => projectAgentSelfMechanismBuffs(agent))
+    const projectedGroups = (catalog.teammateCombatBuffGroups ?? [])
+        .map(group => projectTeammateGroupMechanismBuffs(group, agents))
+    const projectedGroupBuffs = new Map(
+        projectedGroups.flatMap(group => group.buffs.map(buff => [buff.id, buff])),
+    )
+    const combatBuffs = (catalog.combatBuffs ?? []).map(buff => {
+        if (!usesSharedMechanism(buff)) return buff
+        const projected = projectedGroupBuffs.get(buff.id)
+        return projected ? { ...buff, effects: projected.effects, buffModifiers: projected.buffModifiers } : buff
+    })
+    const teammateCombatBuffs = (catalog.teammateCombatBuffs ?? []).map(buff => {
+        if (!usesSharedMechanism(buff)) return buff
+        const projected = projectedGroupBuffs.get(buff.id)
+        return projected ? { ...buff, effects: projected.effects, buffModifiers: projected.buffModifiers } : buff
+    })
+    catalog = {
+        ...catalog,
+        wEngines: migratedWEngines,
+        agents,
+        combatBuffs,
+        teammateCombatBuffs,
+        teammateCombatBuffGroups: projectedGroups,
+    }
     const maps = buildMaps(catalog)
     validateCatalogModeling(catalog)
     return attachGameIdIndex({
@@ -9449,7 +9491,13 @@ export function normalizeCatalog(catalog = {}) {
 }
 
 export function buildMeta(catalog) {
-    const agents = (catalog.agents ?? []).map(agent => ({
+    const projectedAgents = (catalog.agents ?? []).map(agent => projectAgentSelfMechanismBuffs(agent))
+    const projectedMetaGroups = (catalog.displayTeammateCombatBuffGroups ?? catalog.teammateCombatBuffGroups ?? [])
+        .map(group => projectTeammateGroupMechanismBuffs(group, projectedAgents))
+    const projectedMetaGroupBuffs = new Map(
+        projectedMetaGroups.flatMap(group => group.buffs.map(buff => [buff.id, buff])),
+    )
+    const agents = projectedAgents.map(agent => ({
         id: agent.id,
         name: agent.name,
         rarity: agent.rarity,
@@ -9530,32 +9578,36 @@ export function buildMeta(catalog) {
         displayDriveDiscSets: driveDiscSets.filter(item => visibleDriveDiscSetIds.has(item.id)),
         combatBuffs: (catalog.combatBuffs ?? [])
             .filter(item => !item.hidden)
-            .map(item => ({
-                id: item.id,
-                sourceType: item.sourceType,
-                sourceCategory: item.sourceCategory,
-                sourceKind: item.sourceKind,
-                ownerId: item.ownerId,
-                ownerName: item.ownerName,
-                teammateId: item.teammateId,
-                teammateName: item.teammateName,
-                teammateImages: item.teammateImages ?? null,
-                runtimeParameters: item.runtimeParameters ?? [],
-                source: item.source,
-                sourceLabel: item.sourceLabel,
-                sourcePeriod: item.sourcePeriod,
-                period: item.period ?? null,
-                bossName: item.bossName,
-                bossSource: item.bossSource,
-                name: item.name,
-                description: item.description,
-                conditionLabel: item.conditionLabel,
-                stats: item.stats ?? [],
-                effects: item.effects ?? null,
-                buffModifiers: item.buffModifiers ?? null,
-                coverage: item.coverage ?? null,
-            })),
-        teammateCombatBuffGroups: (catalog.displayTeammateCombatBuffGroups ?? catalog.teammateCombatBuffGroups ?? []).map(teammate => ({
+            .map(item => {
+                const projected = usesSharedMechanism(item) ? projectedMetaGroupBuffs.get(item.id) : null
+                const sourceItem = projected ? { ...item, effects: projected.effects, buffModifiers: projected.buffModifiers } : item
+                return {
+                    id: sourceItem.id,
+                    sourceType: sourceItem.sourceType,
+                    sourceCategory: sourceItem.sourceCategory,
+                    sourceKind: sourceItem.sourceKind,
+                    ownerId: sourceItem.ownerId,
+                    ownerName: sourceItem.ownerName,
+                    teammateId: sourceItem.teammateId,
+                    teammateName: sourceItem.teammateName,
+                    teammateImages: sourceItem.teammateImages ?? null,
+                    runtimeParameters: sourceItem.runtimeParameters ?? [],
+                    source: sourceItem.source,
+                    sourceLabel: sourceItem.sourceLabel,
+                    sourcePeriod: sourceItem.sourcePeriod,
+                    period: sourceItem.period ?? null,
+                    bossName: sourceItem.bossName,
+                    bossSource: sourceItem.bossSource,
+                    name: sourceItem.name,
+                    description: sourceItem.description,
+                    conditionLabel: sourceItem.conditionLabel,
+                    stats: sourceItem.stats ?? [],
+                    effects: sourceItem.effects ?? null,
+                    buffModifiers: sourceItem.buffModifiers ?? null,
+                    coverage: sourceItem.coverage ?? null,
+                }
+            }),
+        teammateCombatBuffGroups: projectedMetaGroups.map(teammate => ({
             id: teammate.id,
             name: teammate.name,
             attribute: teammate.attribute,
@@ -9697,12 +9749,22 @@ export function createInCombatPanelCalculator(catalog, input, calculatorOptions 
         driveDiscSets,
         coreSkillLevel: input.coreSkillLevel,
     })
-    const activeCatalogBuffs = activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput)
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
-    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
-    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
-    const activeAgentBuffs = allAgentBuffEntries
-        .filter(entry => activeBuffIds.has(entry.id))
+    const skillLevelsByCategory = input.damage?.skillLevelsByCategory ?? input.skillLevelsByCategory
+    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel, skillLevelsByCategory)
+    const mechanismBuffsForRuntime = [
+        ...(catalog.combatBuffs ?? []),
+        ...allAgentBuffEntries.map(entry => ({ id: entry.id, buffModifiers: entry.buff?.buffModifiers })),
+    ]
+    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(
+        allAgentBuffEntries,
+        normalizeSharedMechanismRuntimeInputs(rawRuntimeInputs, mechanismBuffsForRuntime),
+        { activeBuffIds },
+    )
+    const { activeCatalogBuffs, activeAgentBuffs } = applySharedMechanismFormulaModifiers({
+        activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput),
+        activeAgentBuffs: allAgentBuffEntries.filter(entry => activeBuffIds.has(entry.id)),
+    })
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
     const appliedCurrentWEngineKeys = new Set(activeCurrentWEngineEntries.map(entry => entry.key))
@@ -12504,12 +12566,22 @@ export function calculateInCombatPanel(catalog, input) {
     const activeEffects = []
     const ignoredEffects = []
     const exclusiveGroups = new Set()
-    const activeCatalogBuffs = activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput)
     const potentialLevel = normalizePotentialLevel(agent, input.potentialLevel)
-    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel)
-    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(allAgentBuffEntries, rawRuntimeInputs, { activeBuffIds })
-    const activeAgentBuffs = allAgentBuffEntries
-        .filter(entry => activeBuffIds.has(entry.id))
+    const skillLevelsByCategory = input.damage?.skillLevelsByCategory ?? input.skillLevelsByCategory
+    const allAgentBuffEntries = agentCombatBuffEntries(agent, input.coreSkillLevel, potentialLevel, skillLevelsByCategory)
+    const mechanismBuffsForRuntime = [
+        ...(catalog.combatBuffs ?? []),
+        ...allAgentBuffEntries.map(entry => ({ id: entry.id, buffModifiers: entry.buff?.buffModifiers })),
+    ]
+    const runtimeInputs = synchronizeSharedStackGroupRuntimeInputs(
+        allAgentBuffEntries,
+        normalizeSharedMechanismRuntimeInputs(rawRuntimeInputs, mechanismBuffsForRuntime),
+        { activeBuffIds },
+    )
+    const { activeCatalogBuffs, activeAgentBuffs } = applySharedMechanismFormulaModifiers({
+        activeCatalogBuffs: activeCatalogBuffsForInput(catalog, activeBuffIds, combatInput),
+        activeAgentBuffs: allAgentBuffEntries.filter(entry => activeBuffIds.has(entry.id)),
+    })
     const currentWEngineRequirement = wEngineEffectData(wEngine)?.requirement?.specialty ?? wEngine.specialty
     const activeCurrentWEngineEntries = wEngineCombatBuffEntries(wEngine).filter(entry => activeBuffIds.has(entry.key))
     const appliedWEngineKeys = new Set(activeCurrentWEngineEntries.map(entry => entry.key))

@@ -99,6 +99,20 @@ async function remove(pathname) {
     return request(pathname, { method: "DELETE", headers: { Origin: baseUrl, ...conditions } })
 }
 
+async function removeRejected(pathname, expectedText) {
+    const id = pathname.startsWith("/api/maintenance/agents/") ? decodeURIComponent(pathname.split("/").at(-1)) : null
+    const conditions = id ? await agentConditions("agents", { id }) : {}
+    const response = await fetch(`${baseUrl}${pathname}`, {
+        method: "DELETE",
+        headers: { Origin: baseUrl, ...conditions },
+    })
+    const body = await response.json().catch(() => ({}))
+    assert.equal(response.status, 400, `DELETE ${pathname} should be rejected`)
+    assert.equal(body.ok, false)
+    assert.match(String(body.error ?? ""), new RegExp(expectedText))
+    return body
+}
+
 async function agentConditions(resource, item) {
     if (resource !== "agents") return {}
     const revision = (await catalog()).agentRevisions[item.id]
@@ -836,25 +850,179 @@ try {
 
     const { buffs: robinBuffs, ...robinBase } = teammateData.combatBuffs.teammates.find(item => item.id === "robin")
     const robinCopy = { ...robinBase, id: "robin__maintenance_api_copy" }
-    const aria = cloneWithId(robinBuffs.find(item => item.id === "robin.special.guardian_aria"), "maintenance_api_copy")
+    const robinAriaTemplate = robinBuffs.find(item => item.id === "robin.special.guardian_aria")
+    const aria = {
+        ...cloneWithId(robinAriaTemplate, "maintenance_api_copy"),
+        effects: [{
+            id: "maintenance_api_guardian_aria_def",
+            type: "formula",
+            target: { kind: "default" },
+            stat: "defFlat",
+            mode: "flat",
+            source: { variable: "x", label: { zhCN: "知更鸟初始最大生命值" }, defaultValue: 26000, min: 0, step: 500 },
+            formula: {
+                expression: "clamp(floor((x - 16000) / 1000) * rate, 0, cap)",
+                parameters: { rate: 80, cap: 800 },
+                parameterSources: {
+                    rate: { kind: "teammateSkillScaling", level14: 86, level16: 92 },
+                    cap: { kind: "teammateSkillScaling", level14: 860, level16: 920 },
+                },
+                valueUnit: "storedValue",
+            },
+            coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        }],
+        buffModifiers: [],
+    }
+    delete aria.mechanismRef
+    delete aria.effectIds
     aria.effects[0].formula.parameterSources.rate.level14 = 87
     await save("teammate-buffs", { teammate: robinCopy, buff: aria })
-    const savedAria = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id).buffs[0]
+    const savedAria = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id).buffs.find(item => item.id === aria.id)
     assert.deepEqual(savedAria.effects[0].formula, aria.effects[0].formula)
     assert.deepEqual(savedAria.description, aria.description)
     await saveRejected("teammate-buffs", {
         teammate: robinCopy, buff: { ...aria, description: { zhCN: "提升{unknown}点防御力" } },
     }, "未定义队友技能成长参数")
+
+    const linkedAria = {
+        ...structuredClone(robinAriaTemplate),
+        id: "maintenance_api_linked_aria",
+    }
+    await save("teammate-buffs", { teammate: robinCopy, buff: linkedAria })
+    const rawLinkedAria = (await catalog()).combatBuffs.teammates
+        .find(item => item.id === robinCopy.id).buffs.find(item => item.id === linkedAria.id)
+    assert.deepEqual(rawLinkedAria.effects, [], "linked teammate buff stores no derived formula on disk")
+    assert.deepEqual(rawLinkedAria.mechanismRef, { agentId: "robin", mechanismId: "guardian_aria" })
+    const runtimeCatalog = await request("/api/catalog")
+    const runtimeLinkedAria = runtimeCatalog.combatBuffs.find(item => item.id === linkedAria.id)
+    assert.equal(runtimeLinkedAria.effects[0].formula.parameterSources.rate.level14, 86)
+    assert.deepEqual(runtimeLinkedAria.effects[0].formula.parameters, { rate: 80, cap: 800 })
+    await saveRejected("teammate-buffs", {
+        teammate: robinCopy,
+        buff: { ...linkedAria, id: "maintenance_api_missing_mechanism", mechanismRef: { agentId: "robin", mechanismId: "missing_mechanism" } },
+    }, "找不到共享机制")
+    await save("teammate-buffs", {
+        teammate: robinCopy,
+        buff: { ...linkedAria, id: "maintenance_api_inline_drift", effects: structuredClone(aria.effects) },
+    })
+    const cleanedDrift = (await catalog()).combatBuffs.teammates
+        .find(item => item.id === robinCopy.id).buffs.find(item => item.id === "maintenance_api_inline_drift")
+    assert.deepEqual(cleanedDrift.effects, [], "cleaner strips client-submitted derived rules on linked buffs")
+    await remove(`/api/maintenance/teammate-buffs/${robinCopy.id}/maintenance_api_inline_drift`)
+
+    const robinBeatTemplate = robinBuffs.find(item => item.id === "robin.core_guardian_aria_beat")
+    const linkedBeat = {
+        ...structuredClone(robinBeatTemplate),
+        id: "maintenance_api_linked_beat",
+        modifierIds: { guardian_aria_beat_amplify: "maintenance_api_linked_beat_mod" },
+        buffModifiers: [{ id: "client_inline_drift_mod", operation: "multiplyResolvedValue", factor: 99, targetBuffIds: ["wrong"], targetEffectIds: [] }],
+    }
+    const robinCopyBuffsBeforeBeat = (await catalog()).combatBuffs.teammates
+        .find(item => item.id === robinCopy.id).buffs
+    const beatBuffOrder = [...robinCopyBuffsBeforeBeat.map(item => item.id).filter(id => id !== linkedBeat.id), linkedBeat.id]
+    await save("teammate-buffs", { teammate: robinCopy, buff: linkedBeat, buffOrder: beatBuffOrder })
+    const robinCopyGroupAfterBeat = (await catalog()).combatBuffs.teammates.find(item => item.id === robinCopy.id)
+    const rawLinkedBeat = robinCopyGroupAfterBeat.buffs.find(item => item.id === linkedBeat.id)
+    assert.deepEqual(robinCopyGroupAfterBeat.buffs.map(item => item.id), beatBuffOrder)
+    assert.deepEqual(rawLinkedBeat.effects, [])
+    assert.deepEqual(rawLinkedBeat.buffModifiers, [], "linked modifier buff stores no inline modifiers on disk")
+    assert.deepEqual(rawLinkedBeat.mechanismRef, { agentId: "robin", mechanismId: "guardian_aria_beat" })
+    assert.deepEqual(rawLinkedBeat.modifierIds, { guardian_aria_beat_amplify: "maintenance_api_linked_beat_mod" })
+    const runtimeCatalogWithBeat = await request("/api/catalog")
+    const runtimeLinkedBeat = runtimeCatalogWithBeat.combatBuffs.find(item => item.id === linkedBeat.id)
+    assert.equal(runtimeLinkedBeat.buffModifiers[0].id, "maintenance_api_linked_beat_mod")
+    assert.deepEqual(runtimeLinkedBeat.buffModifiers[0].targetBuffIds, [linkedAria.id])
+    assert.deepEqual(runtimeLinkedBeat.buffModifiers[0].targetEffectIds, ["robin_special_guardian_aria_def"])
     await remove(`/api/maintenance/teammate-buffs/${robinCopy.id}`)
+
+    // Shared mechanism API round-trips and reverse-reference protection (runs in isolated temp dataDir).
+    {
+        const astraGroupRaw = (await catalog()).combatBuffs.teammates.find(item => item.id === "yaojiayin")
+        const astraRawBefore = JSON.stringify(await readFile(path.join(tempDataDir, "agents.json"), "utf8"))
+        const astraLinks = astraGroupRaw.buffs.filter(item => item.mechanismRef?.mechanismId)
+        assert.equal(astraLinks.length, 3, "yaojiayin has 3 linked teammate buffs")
+        for (const linked of astraLinks) {
+            assert.deepEqual(linked.effects, [], "linked teammate buff stores no derived effects on disk")
+            await save("teammate-buffs", { teammate: { ...astraGroupRaw, buffs: astraGroupRaw.buffs }, buff: linked })
+        }
+
+        // Saving an expanded (projected) linked buff from /api/catalog strips derived copies on disk and round-trips.
+        const expandedCatalog = await request("/api/catalog")
+        for (const expandedId of ["yaojiayin.core_andante_atk", "yaojiayin.cinema_2.core_andante_atk_bonus", "yaojiayin.special_aria_buff"]) {
+            const expandedBuff = expandedCatalog.combatBuffs.find(item => item.id === expandedId)
+            assert.ok(expandedBuff.effects.length || expandedBuff.buffModifiers.length, `expanded ${expandedId} has projected rules`)
+            await save("teammate-buffs", { teammate: { ...astraGroupRaw, buffs: astraGroupRaw.buffs }, buff: expandedBuff })
+            const persisted = (await catalog()).combatBuffs.teammates
+                .find(item => item.id === "yaojiayin").buffs.find(item => item.id === expandedId)
+            assert.deepEqual(persisted.effects, [])
+            assert.deepEqual(persisted.buffModifiers, [])
+        }
+        assert.equal(JSON.stringify(await readFile(path.join(tempDataDir, "agents.json"), "utf8")), astraRawBefore)
+
+        // Cross-character pair mismatch: zhao does not own robin's guardian_aria mechanism.
+        const robinGroupForMismatch = (await catalog()).combatBuffs.teammates.find(item => item.id === "robin")
+        await saveRejected("teammate-buffs", {
+            teammate: astraGroupRaw,
+            buff: {
+                ...structuredClone(robinGroupForMismatch.buffs.find(item => item.id === "robin.special.guardian_aria")),
+                id: "cross_role_mismatch_probe",
+                mechanismRef: { agentId: "zhao", mechanismId: "guardian_aria" },
+            },
+        }, "找不到共享机制")
+
+        // Same-side target ambiguity in candidate group: group already has a C2 modifier targeting
+        // core_andante_atk, so adding a second consumer of core_andante_atk must be rejected even
+        // though the submitted buff itself has no modifiers.
+        await saveRejected("teammate-buffs", {
+            teammate: astraGroupRaw,
+            buff: { ...structuredClone(astraLinks[0]), id: "duplicate_aria_consumer_probe" },
+        }, "共享机制引用|cannot resolve|反向引用")
+
+        // Delete a teammate target buff still modified by sibling C2 -> rejected and disk unchanged.
+        const coreTeamBuffId = "yaojiayin.core_andante_atk"
+        await removeRejected(`/api/maintenance/teammate-buffs/yaojiayin/${encodeURIComponent(coreTeamBuffId)}`, "共享机制引用|反向引用")
+        assert.ok((await catalog()).combatBuffs.teammates.find(item => item.id === "yaojiayin").buffs.some(item => item.id === coreTeamBuffId))
+
+        // Deleting an agent whose mechanisms are referenced by teammate buffs -> rejected and agent kept.
+        await removeRejected("/api/maintenance/agents/yaojiayin", "共享机制引用|反向引用")
+        assert.ok((await catalog()).agents.agents.some(item => item.id === "yaojiayin"))
+
+        // Removing a mechanism from the owner agent while linked team buffs still reference it -> rejected.
+        const astraAgentRaw = structuredClone((await catalog()).agents.agents.find(item => item.id === "yaojiayin"))
+        astraAgentRaw.combatBuffs.sharedMechanisms = astraAgentRaw.combatBuffs.sharedMechanisms
+            .filter(item => item.id !== "aria_buff")
+        await saveRejected("agents", astraAgentRaw, "共享机制引用|反向引用|不存在")
+        assert.equal((await catalog()).agents.agents.find(item => item.id === "yaojiayin").combatBuffs.sharedMechanisms.length, 3)
+
+        // Expanded self linked buff round-trip: effects populated from runtime catalog -> stripped on save.
+        const expandedAstra = expandedCatalog.agents.find(item => item.id === "yaojiayin")
+        assert.ok(expandedAstra.combatBuffs.corePassive.effects.length > 0)
+        await save("agents", expandedAstra)
+        const savedAstraRaw = (await catalog()).agents.agents.find(item => item.id === "yaojiayin")
+        assert.deepEqual(savedAstraRaw.combatBuffs.corePassive.effects, [])
+        assert.deepEqual(savedAstraRaw.combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 2).effects, [])
+    }
 
     const { buffs: astraBuffs, ...astraBase } = teammateData.combatBuffs.teammates.find(item => item.id === "yaojiayin")
     const astraCopy = { ...astraBase, id: "yaojiayin__maintenance_api_copy" }
-    const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.special_aria_buff"), "maintenance_api_copy")
+    const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.cinema_1.enemy_res_reduction"), "maintenance_api_copy")
+    astraSkill.effects = [{
+        id: "maintenance_api_inline_aria_damage",
+        type: "fixed",
+        stat: "dmgBonus",
+        mode: "flat",
+        value: 20,
+        target: { kind: "default" },
+        valueSource: { kind: "teammateSkillScaling", field: "damage", level14: 22, level16: 24 },
+        coverage: { default: 1, min: 0, max: 1, step: 0.1 },
+        requirement: { excludedAgentIds: ["yaojiayin"] },
+    }]
     astraSkill.effects[0].valueSource.level16 = 23
     await save("teammate-buffs", { teammate: astraCopy, buff: astraSkill })
     const savedSkill = (await catalog()).combatBuffs.teammates.find(item => item.id === astraCopy.id).buffs[0]
     assert.deepEqual(savedSkill.effects.map(rule => rule.valueSource), astraSkill.effects.map(rule => rule.valueSource))
-    delete astraSkill.effects[1].valueSource.level14
+    astraSkill.effects[0].valueSource.level14 = null
+    delete astraSkill.effects[0].valueSource.level14
     await saveRejected("teammate-buffs", { teammate: astraCopy, buff: astraSkill }, "12、14、16")
     await remove(`/api/maintenance/teammate-buffs/${astraCopy.id}`)
 

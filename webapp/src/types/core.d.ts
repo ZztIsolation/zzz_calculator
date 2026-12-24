@@ -8,6 +8,8 @@ declare module "@core/calculator-core.js" {
   export function resolveAnomalyCritForEvent(event: any, bonusTotals?: any, panel?: any, outOfCombatPanel?: any): any
   export function buildMeta(catalog: any): any
   export function normalizeCatalog(catalog: any): any
+  export function normalizeCatalogPayload(payload?: any): any
+  export function toWireCatalog(catalog: any): any
   export function calculateOutOfCombatPanel(catalog: any, input: any): any
   export function calculateInCombatPanel(catalog: any, input: any): any
   export function createInCombatPanelCalculator(catalog: any, input: any, options?: any): any
@@ -380,6 +382,49 @@ declare module "@core/luminescence.js" {
   export function compareLuminescenceTeamScoreModels(candidateEvents: LuminescenceEvaluationInput[], referenceEvent?: LuminescenceEvaluationInput): LuminescenceModelComparisonSet
   export function evaluateLuminescenceScore(event?: LuminescenceEvaluationInput): LuminescenceScoreResult
   export function evaluateLuminescence(event?: LuminescenceEvaluationInput): LuminescenceScoreResult
+}
+
+declare module "@core/sharedMechanism.js" {
+  export const SHARED_MECHANISM_SKILL_LEVEL_COUNT: number
+  export const ADD_FORMULA_PARAMETERS_OPERATION: "addFormulaParameters"
+  export function usesSharedMechanism(buff?: any): boolean
+  export function sharedMechanismsOf(agentOrCombatBuffs?: any): any[]
+  export function findSharedMechanism(agent?: any, mechanismId?: string): any
+  export function listSelfMechanismConsumers(agent?: any): Array<{ buff: any, buffId: string, slot: "corePassive" | "additionalAbility" | "cinemaBuffs" | "skillBuffs" }>
+  export function inspectMechanismConsumerBindings(mechanism?: any, consumer?: any): string[]
+  export function projectSelfMechanismBuff(agent: any, buff: any, mechanism: any, resolveConsumer?: (targetMechanismId: string) => any): any
+  export function projectAgentSelfMechanismBuffs(agent: any): any
+  export function projectTeammateMechanismBuff(group: any, buff: any, agents?: any[]): any
+  export function projectTeammateGroupMechanismBuffs(group: any, agents?: any[]): any
+  export function materializeSelfMechanismSkillBuff(buff: any, skillLevelsByCategory?: Record<string, number>): any
+  export function applySharedMechanismFormulaModifiers(input?: { activeCatalogBuffs?: any[], activeAgentBuffs?: any[] }): { activeCatalogBuffs: any[], activeAgentBuffs: any[] }
+  export function inspectSharedMechanismRuntimeInputs(runtimeInputs?: Record<string, any>, buffs?: any[]): {
+    runtimeInputs: Record<string, any>
+    notices: Array<{
+      type: string
+      adopted: string
+      adoptedSourceValue: number
+      legacySourceValue: number
+      targetBuffId: string
+      targetEffectId: string
+      legacyBuffId: string
+      legacyEffectId: string
+      message: string
+    }>
+  }
+  export function normalizeSharedMechanismRuntimeInputs(runtimeInputs?: Record<string, any>, buffs?: any[]): Record<string, any>
+  export function sharedMechanismRuntimeMigrationNotices(runtimeInputs?: Record<string, any>): Array<{
+    type: string
+    adopted: string
+    adoptedSourceValue: number
+    legacySourceValue: number
+    targetBuffId: string
+    targetEffectId: string
+    legacyBuffId: string
+    legacyEffectId: string
+    message: string
+  }>
+  export function sharedMechanismCatalogReferenceIssues(agents?: any[], teammateGroups?: any[]): string[]
 }
 
 declare module "@core/corePassiveScaling.js" {

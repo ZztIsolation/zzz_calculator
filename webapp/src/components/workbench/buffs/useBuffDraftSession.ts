@@ -6,6 +6,10 @@ import {
   stripTrailingCoverageText,
 } from "@/utils/coveragePercent"
 import { buildCombatBuffGroups, type BuffCategory } from "@/utils/combatBuffs"
+import {
+  resolveSharedMechanismRuntimeInputs,
+  type SharedMechanismRuntimeConflict,
+} from "@/utils/sharedMechanismUi"
 import { buffSubtitle } from "@/utils/format"
 import {
   normalizeBuffPickerState,
@@ -75,6 +79,7 @@ export interface BuffDraftSession {
   saving: Ref<boolean>
   saveError: Ref<string>
   resyncNotice: Ref<string>
+  sharedMechanismConflicts: ComputedRef<SharedMechanismRuntimeConflict[]>
   hasDraftChanges: ComputedRef<boolean>
   pinnedIds: Ref<Set<string>>
   expandedBuffs: Ref<Set<string>>
@@ -159,6 +164,7 @@ export function useBuffDraftSession(
       wEngineId: props.wEngineId,
       wEngineModificationLevel: props.wEngineModificationLevel,
       addedBuffs: draftAddedBuffs.value,
+      skillLevels: draftSkillLevels.value,
     })
     const existing = new Set(Object.values(groups).flat().map((buff: any) => buff?.id))
     for (const id of props.defaultIds ?? []) {
@@ -258,6 +264,22 @@ export function useBuffDraftSession(
     return index > 0 && !pinnedIds.value.has(buffs[index]?.id) && pinnedIds.value.has(buffs[index - 1]?.id)
   }
 
+  const sharedMechanismRuntimeResolution = computed(() => resolveSharedMechanismRuntimeInputs(
+    draftRuntimeInputs.value,
+    [
+      ...(groupedBuffs.value.self ?? []),
+      ...(groupedBuffs.value.teammate ?? []),
+    ],
+    {
+      buffPickerState: draftBuffPickerState.value,
+      activeBuffIds: draft.value,
+    },
+  ))
+
+  const sharedMechanismConflicts = computed<SharedMechanismRuntimeConflict[]>(() =>
+    sharedMechanismRuntimeResolution.value.conflicts,
+  )
+
   function synchronizedSelfRuntimeInputs(source: Record<string, any> = draftRuntimeInputs.value) {
     const selfBuffs = groupedBuffs.value.self ?? []
     if (!selfBuffs.length) return source
@@ -269,12 +291,13 @@ export function useBuffDraftSession(
   }
 
   function runtimeFor(buff: any) {
+    const resolvedRuntime = sharedMechanismRuntimeResolution.value.runtimeInputs
     const runtimeSource = String(buff?.id ?? "").startsWith("agent:")
-      ? synchronizedSelfRuntimeInputs(draftRuntimeInputs.value)
-      : draftRuntimeInputs.value
+      ? synchronizedSelfRuntimeInputs(resolvedRuntime)
+      : resolvedRuntime
     const ownRuntime = mergeLegacySplitBuffRuntimeInput(buff?.id, runtimeSource)
     const ownerId = teammateOwnerId(buff)
-    const legacyRuntime = ownerId ? draftRuntimeInputs.value[`teammate:${ownerId}`] ?? {} : {}
+    const legacyRuntime = ownerId ? resolvedRuntime[`teammate:${ownerId}`] ?? {} : {}
     return normalizeRuntimeForBuff(buff, {
       ...ownRuntime,
       parameters: {
@@ -393,6 +416,7 @@ export function useBuffDraftSession(
       effects[id] = {
         ...(effects[id] ?? {}),
         sourceValue: Number(value ?? 0),
+        sourceManual: true,
       }
     }
     updateRuntime(buff, { ...runtime, effects })
@@ -573,6 +597,7 @@ export function useBuffDraftSession(
     saving,
     saveError,
     resyncNotice,
+    sharedMechanismConflicts,
     hasDraftChanges,
     pinnedIds,
     expandedBuffs,

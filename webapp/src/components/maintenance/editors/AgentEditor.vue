@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue"
+import { computed, ref } from "vue"
 import { NButton, NInput, NInputNumber, NSelect, NSwitch, NTag } from "naive-ui"
 import { Plus, Settings2, Trash2 } from "lucide-vue-next"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
@@ -10,6 +10,12 @@ import DefaultCalculationConfigModal from "../DefaultCalculationConfigModal.vue"
 import CoreSkillEditor from "../CoreSkillEditor.vue"
 import AnomalyReleaseProfilesEditor from "../AnomalyReleaseProfilesEditor.vue"
 import BuffModifiersEditor from "../BuffModifiersEditor.vue"
+import SharedMechanismEditor from "./SharedMechanismEditor.vue"
+import {
+  projectAgentSelfMechanismBuffs,
+  usesSharedMechanism,
+} from "@core/sharedMechanism.js"
+import { formatSharedMechanismPreview, isExpandedLinkedBuff } from "@/utils/sharedMechanismUi"
 import SourceListEditor from "../SourceListEditor.vue"
 import {
   ATTACK_TYPE_OPTIONS, ATTRIBUTE_OPTIONS, CORE_SKILL_LEVELS, DIRECT_DAMAGE_ELEMENT_OPTIONS, RARITY_OPTIONS, SCOPE_OPTIONS, SPECIALTY_OPTIONS,
@@ -39,6 +45,89 @@ const MAIN_STAT_OPTIONS: Record<number, any[]> = {
 }
 
 function changed() { emit("change") }
+
+type LinkedSelfPreview = { lines: string[], modifiers: string[], error: string }
+
+function selfPreviewKey(slot: "corePassive" | "additionalAbility" | "skill" | "cinema", buff: any, index?: number): string {
+  if (slot === "corePassive" || slot === "additionalAbility") return slot
+  if (slot === "skill") return `skill:${buff?.id ?? index ?? ""}`
+  return `cinema:${buff?.cinemaLevel ?? index ?? ""}`
+}
+
+const linkedSelfPreviews = computed(() => {
+  const result: Record<string, LinkedSelfPreview> = {}
+  const cb = props.model.combatBuffs ?? {}
+  const targets: Array<{ key: string, slot: "corePassive" | "additionalAbility" | "skill" | "cinema", buff: any, index?: number }> = []
+  if (usesSharedMechanism(cb.corePassive)) {
+    targets.push({ key: selfPreviewKey("corePassive", cb.corePassive), slot: "corePassive", buff: cb.corePassive })
+  }
+  if (usesSharedMechanism(cb.additionalAbility)) {
+    targets.push({ key: selfPreviewKey("additionalAbility", cb.additionalAbility), slot: "additionalAbility", buff: cb.additionalAbility })
+  }
+  ;(cb.skillBuffs ?? []).forEach((buff: any, index: number) => {
+    if (usesSharedMechanism(buff)) {
+      targets.push({ key: selfPreviewKey("skill", buff, index), slot: "skill", buff, index })
+    }
+  })
+  ;(cb.cinemaBuffs ?? []).forEach((buff: any, index: number) => {
+    if (usesSharedMechanism(buff)) {
+      targets.push({ key: selfPreviewKey("cinema", buff, index), slot: "cinema", buff, index })
+    }
+  })
+  if (!targets.length) return result
+
+  let projectedAgent: any = null
+  let projectionError = ""
+  try {
+    projectedAgent = projectAgentSelfMechanismBuffs(props.model)
+  } catch (error: any) {
+    projectionError = error?.message ?? "共享机制投影失败。"
+  }
+
+  for (const target of targets) {
+    const projectedBuff = target.slot === "corePassive"
+      ? projectedAgent?.combatBuffs?.corePassive
+      : target.slot === "additionalAbility"
+        ? projectedAgent?.combatBuffs?.additionalAbility
+        : target.slot === "skill"
+          ? (projectedAgent?.combatBuffs?.skillBuffs ?? []).find((item: any) => item.id === target.buff.id)
+          : (projectedAgent?.combatBuffs?.cinemaBuffs ?? []).find((item: any) => Number(item.cinemaLevel) === Number(target.buff.cinemaLevel))
+
+    // Supports both raw (unexpanded) and already-expanded entries without duplicating core math.
+    const candidate = projectedBuff && ((projectedBuff.effects?.length ?? 0) > 0 || (projectedBuff.buffModifiers?.length ?? 0) > 0)
+      ? projectedBuff
+      : isExpandedLinkedBuff(target.buff)
+        ? target.buff
+        : projectedBuff
+
+    if (!candidate) {
+      result[target.key] = { lines: [], modifiers: [], error: projectionError || "未找到共享机制投影结果。" }
+      continue
+    }
+    const formatted = formatSharedMechanismPreview(candidate, {
+      side: "self",
+      meta: props.catalog?.meta,
+      agent: projectedAgent ?? props.model,
+    })
+    const emptyProjection = !formatted.lines.length && !formatted.modifiers.length && Boolean(projectionError)
+    result[target.key] = {
+      lines: formatted.lines,
+      modifiers: formatted.modifiers,
+      error: emptyProjection ? projectionError : "",
+    }
+  }
+  return result
+})
+
+function linkedMechanismName(buff: any): string {
+  const found = (props.model.combatBuffs?.sharedMechanisms ?? [])
+    .find((item: any) => item.id === buff?.mechanismRef?.mechanismId)
+  return textOf(found?.name) || "未命名共享机制"
+}
+
+function linkedPreviewFor(slot: "corePassive" | "additionalAbility" | "skill" | "cinema", buff: any, index?: number): LinkedSelfPreview {
+  return linkedSelfPreviews.value[selfPreviewKey(slot, buff, index)] ?? { lines: [], modifiers: [], error: "" }
+}
 
 function driveDiscOptions() {
   return (props.catalog?.driveDiscSets?.sets ?? []).map((item: any) => ({ label: textOf(item.name), value: item.id }))
@@ -490,10 +579,22 @@ function addDefaultTeammate() {
           <label class="maintenance-field"><span>生效范围</span><NSelect :value="model.combatBuffs[entry.key].scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setBuffScope(model.combatBuffs[entry.key], String($event))" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(model.combatBuffs[entry.key].description)" :disabled="disabled" @update:value="model.combatBuffs[entry.key].description = { zhCN: String($event) }; changed()" /></label>
         </div>
-        <EffectRulesEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" :allow-coverage="model.combatBuffs[entry.key].scope === 'inCombat'" :preferred-skill-id="catalog?.agentSkills?.agentSkills?.find((skill: any) => skill.agentId === model.id)?.id" :core-passive-scaling="entry.key === 'corePassive' ? model.coreSkill?.corePassiveScaling : null" :potential-vision-scaling="model.potentialVision?.scaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
-        <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
+        <template v-if="usesSharedMechanism(model.combatBuffs[entry.key])">
+          <p class="linked-mechanism-note">已链接共享机制「{{ linkedMechanismName(model.combatBuffs[entry.key]) }}」：公式与数值在下方共享辅助机制中统一编辑，主控按自身局外面板与{{ entry.key === 'corePassive' ? '核心技等级' : '当前配置' }}结算；自身开关与覆盖率保持独立。</p>
+          <div class="linked-mechanism-preview" :data-testid="`linked-self-preview-${entry.key}`">
+            <p v-for="line in linkedPreviewFor(entry.key as any, model.combatBuffs[entry.key]).lines" :key="line">{{ line }}</p>
+            <p v-for="line in linkedPreviewFor(entry.key as any, model.combatBuffs[entry.key]).modifiers" :key="line">修饰：{{ line }}</p>
+            <p v-if="linkedPreviewFor(entry.key as any, model.combatBuffs[entry.key]).error" class="linked-mechanism-error">{{ linkedPreviewFor(entry.key as any, model.combatBuffs[entry.key]).error }}</p>
+          </div>
+        </template>
+        <template v-else>
+          <EffectRulesEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" :allow-coverage="model.combatBuffs[entry.key].scope === 'inCombat'" :preferred-skill-id="catalog?.agentSkills?.agentSkills?.find((skill: any) => skill.agentId === model.id)?.id" :core-passive-scaling="entry.key === 'corePassive' ? model.coreSkill?.corePassiveScaling : null" :potential-vision-scaling="model.potentialVision?.scaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+          <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="model.combatBuffs[entry.key]" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
+        </template>
       </template>
     </MaintenanceSection>
+
+    <SharedMechanismEditor :model="model" :catalog="catalog" :disabled="disabled" @change="changed" />
 
     <MaintenanceSection title="技能来源 Buff" description="维护由当前角色技能目录或具体招式提供的独立 Buff；来源不选择倍率行。">
       <template #actions><NButton size="small" :disabled="disabled || !currentAgentSkill()" @click="addSkillBuff"><template #icon><Plus :size="15" /></template>添加技能 Buff</NButton></template>
@@ -509,8 +610,18 @@ function addDefaultTeammate() {
           <label class="maintenance-switch-field"><span>默认启用</span><NSwitch :value="buff.defaultChecked === true" :disabled="disabled" @update:value="buff.defaultChecked = Boolean($event); changed()" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(buff.description)" :disabled="disabled" @update:value="buff.description = { zhCN: String($event) }; changed()" /></label>
         </div>
-        <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :preferred-skill-id="buff.sourceSkillRef?.agentSkillId" :core-passive-scaling="model.coreSkill?.corePassiveScaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
-        <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
+        <template v-if="usesSharedMechanism(buff)">
+          <p class="linked-mechanism-note">已链接共享机制「{{ linkedMechanismName(buff) }}」：公式与成长在上方共享辅助机制中统一编辑，主控按实际技能等级结算；自身开关与覆盖率保持独立。</p>
+          <div class="linked-mechanism-preview" :data-testid="`linked-self-preview-skill-${index}`">
+            <p v-for="line in linkedPreviewFor('skill', buff, index).lines" :key="line">{{ line }}</p>
+            <p v-for="line in linkedPreviewFor('skill', buff, index).modifiers" :key="line">修饰：{{ line }}</p>
+            <p v-if="linkedPreviewFor('skill', buff, index).error" class="linked-mechanism-error">{{ linkedPreviewFor('skill', buff, index).error }}</p>
+          </div>
+        </template>
+        <template v-else>
+          <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :preferred-skill-id="buff.sourceSkillRef?.agentSkillId" :core-passive-scaling="model.coreSkill?.corePassiveScaling" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+          <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
+        </template>
       </article>
     </MaintenanceSection>
 
@@ -543,8 +654,18 @@ function addDefaultTeammate() {
           <label class="maintenance-field"><span>生效范围</span><NSelect :value="buff.scope" :options="SCOPE_OPTIONS" :disabled="disabled" @update:value="setBuffScope(buff, String($event))" /></label>
           <label class="maintenance-field maintenance-field-wide"><span>Buff 描述</span><NInput type="textarea" :value="textOf(buff.description)" :disabled="disabled" @update:value="buff.description = { zhCN: String($event) }; changed()" /></label>
         </div>
-        <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
-        <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
+        <template v-if="usesSharedMechanism(buff)">
+          <p class="linked-mechanism-note">已链接共享机制「{{ linkedMechanismName(buff) }}」：公式与数值在上方共享辅助机制中统一编辑，主控随影画启用；自身开关与覆盖率保持独立。</p>
+          <div class="linked-mechanism-preview" :data-testid="`linked-self-preview-cinema-${buff.cinemaLevel}`">
+            <p v-for="line in linkedPreviewFor('cinema', buff, index).lines" :key="line">{{ line }}</p>
+            <p v-for="line in linkedPreviewFor('cinema', buff, index).modifiers" :key="line">修饰：{{ line }}</p>
+            <p v-if="linkedPreviewFor('cinema', buff, index).error" class="linked-mechanism-error">{{ linkedPreviewFor('cinema', buff, index).error }}</p>
+          </div>
+        </template>
+        <template v-else>
+          <EffectRulesEditor :model="buff" :catalog="catalog" :disabled="disabled" :allow-coverage="buff.scope === 'inCombat'" :shared-stack-rules="allSelfStackedRules()" @change="changed" />
+          <div class="buff-modifier-block"><div class="maintenance-row-head"><strong>Buff 修饰</strong></div><BuffModifiersEditor :model="buff" :catalog="catalog" :disabled="disabled" @change="changed" /></div>
+        </template>
       </article>
     </MaintenanceSection>
 

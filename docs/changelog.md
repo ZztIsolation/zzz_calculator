@@ -4,6 +4,13 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-24 — 知更鸟、耀嘉音和照的共享增益（待发布）
+
+- **问题**　同一技能分两处维护，主控与队友的技能等级可能不同步。耀嘉音二影曾单独读取攻击，核心关闭后仍有加攻。
+- **变化**　[知更鸟](characters/robin.md)的守护咏叹和重音节拍、[耀嘉音](characters/yaojiayin.md)的核心、二影和咏叹华彩、[照](characters/zhao.md)的凝聚力和二影使用[共享定义](modeling.md#效果来源与目标)。耀嘉音二影沿用核心输入和覆盖率，照二影区分本人和其他受益者。
+- **边界**　仅迁移上述机制。其他队友仍可独立维护。辅助优先级和全队联合选盘未纳入这次变更。
+- **验证入口**　见[队友增益回归](regression-contract.md#队友-buff)和[浏览器回归](../webapp/e2e/shared-mechanism-phase3b.e2e.ts)。
+
 ## 2026-12-24 — Scanner 1.0.54 集成与两阶段接收端保护
 
 - **阶段一接收端加固**　[PR #176](https://github.com/ZztIsolation/zzz_calculator/pull/176)（`024cdaa`）上线旧扫描连接超时废弃、并发启动拦截、`1.0.54+` 覆盖标记与单件 S 级驱动盘字段/数值校验，以及按实际 `OCR_MIN_HELPER_VERSION` 动态判断的助手升级引导。

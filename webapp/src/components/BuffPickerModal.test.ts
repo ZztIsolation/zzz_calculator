@@ -706,7 +706,11 @@ const meta = {
         ],
       },
     },
-  }],
+  },
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "robin")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "yaojiayin")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "zhao")),
+  ],
   agentSkills: [{
     id: "agent_a",
     agentId: "agent_a",
@@ -3559,6 +3563,51 @@ describe("Teammate special skill tiers", () => {
     expect(payload.runtimeInputs[astra].effects.yaojiayin_special_aria_dmg_bonus.coverage).toBe(0.5)
     wrapper.unmount()
   })
+
+  it("renders Astra teammate core with a single ATK input & coverage, C2 as modifier-only switch, and surfaces legacy 3429/2963 conflict without overwriting archive", async () => {
+    const coreId = "yaojiayin.core_andante_atk"
+    const c2Id = "yaojiayin.cinema_2.core_andante_atk_bonus"
+    const legacyArchive = {
+      [coreId]: { effects: { yaojiayin_core_andante_atk_flat: { sourceValue: 2963, coverage: 1 } } },
+      [c2Id]: { effects: { yaojiayin_cinema_2_core_atk_delta: { sourceValue: 3429, coverage: 0.5 } } },
+    }
+    const wrapper = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [coreId, c2Id],
+      buffPickerState: { teammateSlots: [{ teammateId: "yaojiayin", cinemaLevel: 2 }, null] },
+      runtimeInputs: structuredClone(legacyArchive),
+    })
+    await openTeammateTab(wrapper)
+
+    // Core card has 1 ATK source input and 1 coverage input
+    const coreCard = wrapper.get(`[data-buff-id="${coreId}"]`)
+    const coreSourceInput = coreCard.find("input[aria-label='耀嘉音初始攻击力']")
+    expect(coreSourceInput.exists()).toBe(true)
+    expect((coreSourceInput.element as HTMLInputElement).value).toBe("2963")
+    expect(coreCard.find(".rule-coverage-control input").exists()).toBe(true)
+
+    // C2 card has NO attack input and NO coverage control, only modifier description + toggle checkbox
+    const c2Card = wrapper.get(`[data-buff-id="${c2Id}"]`)
+    expect(c2Card.find("input[aria-label='耀嘉音初始攻击力']").exists()).toBe(false)
+    expect(c2Card.find(".runtime-grid input").exists()).toBe(false)
+    expect(c2Card.find(".rule-coverage-control input").exists()).toBe(false)
+    expect(c2Card.text()).toContain("19%")
+    expect(c2Card.text()).toContain("400")
+
+    // Conflict notice explicitly tells the user which value was adopted and that legacy values are kept
+    const conflictBanner = wrapper.get('[data-testid="shared-mechanism-conflict-notice"]')
+    expect(conflictBanner.text()).toContain("2963")
+    expect(conflictBanner.text()).toContain("3429")
+    expect(conflictBanner.text()).toContain("保留")
+
+    // Applying without editing preserves the legacy archive entry untouched
+    await buttonByText(wrapper, "应用选择").trigger("click")
+    const applied = wrapper.emitted("apply")?.[0]?.[0] as any
+    expect(applied.runtimeInputs[coreId].effects.yaojiayin_core_andante_atk_flat.sourceValue).toBe(2963)
+    expect(applied.runtimeInputs[c2Id].effects.yaojiayin_cinema_2_core_atk_delta.sourceValue).toBe(3429)
+    wrapper.unmount()
+  })
   it("keeps Lucia's HP input and coverage on upgrade and downgrade", async () => {
     const id = "lucia_elowen.ex_special_darkbreaker_sheer_force"
     const wrapper = mountModal({ scope: "team", meta: teamMeta, selectedIds: [id], buffPickerState: teammateSlotState("lucia_elowen") })
@@ -4282,7 +4331,7 @@ describe("Robin teammate skill scaling and imported equipment", () => {
       agentId: "sunbringer",
       meta: {
         ...meta,
-        agents: [sunbringer],
+        agents: [sunbringer, structuredClone(agentsData.agents.find((agent: any) => agent.id === "robin"))],
         teammateCombatBuffGroups: [robin, roxy],
       },
       selectedIds: ["robin.core_polyphonic_resonance", "robin.additional_accent_resonance", "roxy.core_crit_damage"],
