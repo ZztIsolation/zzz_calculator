@@ -74,7 +74,7 @@ npm run build:pages
 
 ## 扫描器集成
 
-当前正式线为 ZZZ Scanner Next `1.0.53`、Helper `1.4.0`（协议 v5，支持原生 PktMon 抓包引擎 `1.0.3` 与屏幕扫描 OCR，OCR 最低兼容 Helper `1.3.1`），使用 schema-v3 扫描器清单与 schema-v1 助手/抓包清单。Scanner 1.0.53 在 1.0.52 滚轮前选中框基准确认的基础上新增 3.4 版本两套驱动盘（星之碑、赤翼夜曲）名称目录。网页数据保持本地；Helper负责 `zzz-scanner://` 桥接和包生命周期。当前支持、哈希、下载地址和兼容范围以 `config/scanner-manifest.json`、`config/helper-manifest.json`、`config/capture-manifest.json` 以及 [ZZZ-Scanner.Next 仓库](https://github.com/ZztIsolation/ZZZ-Scanner.Next)为准。[1.0.43验收证据](docs/archive/scanner-integration-1.0.43.md)只用于历史追溯。
+当前正式线为 ZZZ Scanner Next `1.0.54`、Helper `1.4.0`（协议 v5，支持原生 PktMon 抓包引擎 `1.0.3` 与屏幕扫描 OCR；OCR 与抓包均要求 Helper `1.4.0` 及以上，旧版 Helper `1.3.1` 保留协议 v4 升级路径），使用 schema-v3 扫描器清单与 schema-v1 助手/抓包清单。Scanner 1.0.54 强化了 OCR 数值/槽位/副属性校验、视口连续性、回顶与延迟详情确认、跨进程输入互斥保护，以及与计算器接收端配合的仓库覆盖与防误删校验。网页数据保持本地；Helper 负责 `zzz-scanner://` 桥接和包生命周期。当前支持、哈希、下载地址和兼容范围以 `config/scanner-manifest.json`、`config/helper-manifest.json`、`config/capture-manifest.json` 以及 [ZZZ-Scanner.Next 仓库](https://github.com/ZztIsolation/ZZZ-Scanner.Next)为准。[1.0.43验收证据](docs/archive/scanner-integration-1.0.43.md)只用于历史追溯。
 
 ## 第三方服务与致谢
 

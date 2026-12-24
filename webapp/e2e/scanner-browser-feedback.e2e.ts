@@ -76,7 +76,7 @@ async function mockScannerSession(
     const url = new URL(route.request().url())
     await fulfillHelperRoute(route, 200, url.pathname === "/token"
       ? { token: "scanner-preferences-token" }
-      : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } })
+      : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } })
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
     const send: MockScannerResponse = (cmd, data) => socket.send(JSON.stringify({ cmd, data }))
@@ -91,13 +91,13 @@ async function mockScannerSession(
       } else if (command.cmd === "get_diagnostics") {
         send("helper_diagnostics", {
           requestId: command.data.requestId,
-          helperVersion: "1.3.1", protocolVersion: 4,
+          helperVersion: "1.4.0", protocolVersion: 5,
           scanner: { version: "1.0.49", installed: true },
         })
       }
     })
     setTimeout(() => send("hello", {
-      service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true },
+      service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true },
     }), 0)
   })
   return commands
@@ -281,9 +281,9 @@ async function copyRecoveryFailure(page: Page, failure: ReturnType<typeof native
     message: failure.message, remedy: failure.remedy,
     actions: failure.actions, diagnosticId: failure.diagnosticId,
   })
-  expect(diagnostic.helperVersion).toBe("1.3.1")
+  expect(diagnostic.helperVersion).toBe("1.4.0")
   expect(diagnostic.scannerVersion ?? diagnostic.helper?.scanner?.version).toBe("1.0.49")
-  expect(diagnostic.helperProtocolVersion ?? diagnostic.helper?.protocolVersion).toBe(4)
+  expect(diagnostic.helperProtocolVersion ?? diagnostic.helper?.protocolVersion).toBe(5)
   return diagnostic
 }
 
@@ -345,7 +345,7 @@ for (const scenario of startupFailureScenarios) {
     await expect(details).toHaveJSProperty("open", false)
     const recoveryCard = page.getByRole(scenario.role).filter({ has: page.locator("details summary").filter({ hasText: "查看详情" }) })
     await expect(recoveryCard).toBeVisible()
-    await expect(page.getByTestId("ocr-runtime-pill")).toHaveAttribute("title", "扫描助手 v1.3.1 · 扫描器 v1.0.49")
+    await expect(page.getByTestId("ocr-runtime-pill")).toHaveAttribute("title", "扫描助手 v1.4.0 · 扫描器 v1.0.49")
     if (scenario.code === "uac_cancelled") {
       await expect(recoveryCard).toContainText("你取消了 Windows 授权，扫描尚未开始，设置已保留。")
     } else {
@@ -535,7 +535,7 @@ test("Helper token 403 is shown as an origin rejection instead of Helper missing
       url.pathname === "/token" ? 403 : 200,
       url.pathname === "/token"
         ? { error: "Bad Origin" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
 
@@ -556,7 +556,7 @@ test("a failed WebSocket after successful HTTP probe has its own recovery state"
       200,
       url.pathname === "/token"
         ? { token: "blocked-websocket" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
@@ -612,7 +612,7 @@ test("partial OCR completion automatically imports without destructive synchroni
       200,
       url.pathname === "/token"
         ? { token: "partial-token" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
@@ -648,7 +648,7 @@ test("partial OCR completion automatically imports without destructive synchroni
     })
     setTimeout(() => socket.send(JSON.stringify({
       cmd: "hello",
-      data: { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+      data: { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     })), 0)
   })
 
@@ -713,7 +713,7 @@ test("configured non-level-15 stop completes without a partial-failure card", as
       200,
       url.pathname === "/token"
         ? { token: "level-stop-token" }
-        : { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+        : { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     )
   })
   await page.routeWebSocket("ws://127.0.0.1:22355/**", socket => {
@@ -751,7 +751,7 @@ test("configured non-level-15 stop completes without a partial-failure card", as
     })
     setTimeout(() => socket.send(JSON.stringify({
       cmd: "hello",
-      data: { service: "zzz-scanner-helper", version: "1.3.1", protocolVersion: 4, scanner: { installed: true } },
+      data: { service: "zzz-scanner-helper", version: "1.4.0", protocolVersion: 5, capabilities: ["ocr-scan", "packet-capture"], scanner: { installed: true } },
     })), 0)
   })
 

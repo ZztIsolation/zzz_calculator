@@ -4,6 +4,11 @@
 
 这里记录近期已经进入当前仓库的变化，采用“问题 / 变化 / 关键边界 / 验证”格式。详细公式和长期不变量分别维护在[建模说明](modeling.md)、[角色指南](character-authoring-guide.md)和[回归契约](regression-contract.md)；2026年5月至9月的完整历史位于[归档日志](archive/changelog-2026-05-to-2026-09.md)，2026年10月1日至13日的条目位于[10月归档](archive/changelog-2026-10.md)。提交进入仓库不等于生产已部署，发布状态以实际 CI/CD evidence 为准。
 
+## 2026-12-24 — Scanner 1.0.54 集成与两阶段接收端保护
+
+- **阶段一接收端加固**　[PR #176](https://github.com/ZztIsolation/zzz_calculator/pull/176)（`024cdaa`）上线旧扫描连接超时废弃、并发启动拦截、`1.0.54+` 覆盖标记与单件 S 级驱动盘字段/数值校验，以及按实际 `OCR_MIN_HELPER_VERSION` 动态判断的助手升级引导。
+- **阶段二清单切换**　将 `config/scanner-manifest.json` 切换至由受控提交 `5bd9a9850ae77a1d6c7443c744a31f4c34d192bb` 构建发布的正式 Scanner `1.0.54`（`launcherMinVersion: 1.4.0`，Helper 保持冻结在 `1.4.0`、协议 v5，旧版 `1.3.1` 保留协议 v4 升级路径），同步更新仓库完整性/桥接测试、双语 README、本地数据文档与浏览器端到端夹具。
+
 ## 2026-12-23 — 网站重构正式发布
 
 - **正式发布**　[PR #174](https://github.com/ZztIsolation/zzz_calculator/pull/174) 已随[网站版本 `256b15a` 上线](https://github.com/ZztIsolation/zzz_calculator/actions/runs/51369419141)。新旧正式包之间的升级、回退、再次升级和备用存储验证通过。公网五个主要页面及浏览器配置回读正常，详见[生产交付记录](refactoring-plan.md#log-0260)。
