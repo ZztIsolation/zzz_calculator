@@ -677,6 +677,11 @@ declare module "@core/inventory-model.js" {
   export function migrateDriveDiscStatUnits(store?: any, options?: any): any
   export function normalizeInventoryStore(store?: any, options?: any): any
   export function ownerScopedStore(store: any, ownerId?: string, options?: any): any
+  export function hasUnknownDriveDiscStat(disc: unknown): boolean
+  type ScannerStat = { stat: string; mode: string; value: number }
+  export function normalizeScannerExport(input: unknown, options?: unknown): {
+    driveDiscs: { mainStat: ScannerStat; subStats: ScannerStat[] }[]
+  }
   export function buildScannerImportPlan(store: any, input: any, options?: any): any
   export function clearOwnerInventory(store: any, ownerId?: string | null): any
   export function upsertDriveDisc(store: any, driveDisc: any, options?: any): any

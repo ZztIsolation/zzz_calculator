@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import GameImportModal from "@/components/GameImportModal.vue"
 import { useAccountStore } from "@/stores/account"
-import { useInventoryStore } from "@/stores/inventory"
+import { helperVersionAtLeast, REQUIRED_HELPER_VERSION, useInventoryStore } from "@/stores/inventory"
 import {
   IMMEDIATE_TRAFFIC_GUIDANCE_DELAY_MS,
   NO_TRAFFIC_TIMEOUT_GUIDANCE_DELAY_MS,
@@ -197,12 +197,39 @@ describe("GameImportModal", () => {
     expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).toContain("正在更新扫描助手")
     expect(wrapper.find('[data-testid="capture-disclaimer-bar"]').exists()).toBe(false)
 
-    // Stop updating and verify OCR fallback works
+    // Stop updating and verify OCR fallback matches the actual OCR minimum Helper version
     captureStore.$patch({ connected: true, helperUpdating: false })
     await flushPromises()
-    await wrapper.get('[data-testid="upgrade-fallback-ocr-btn"]').trigger("click")
+    const canFallbackToOcr = helperVersionAtLeast("1.3.1", REQUIRED_HELPER_VERSION)
+    if (canFallbackToOcr) {
+      expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).toContain("更新前仍可使用屏幕扫描")
+      await wrapper.get('[data-testid="upgrade-fallback-ocr-btn"]').trigger("click")
+      await flushPromises()
+      expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
+    } else {
+      expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).toContain("请先更新扫描助手后再继续导入")
+      expect(wrapper.get('[data-testid="capture-helper-upgrade-card"]').text()).not.toContain("更新前仍可使用屏幕扫描")
+      expect(wrapper.find('[data-testid="upgrade-fallback-ocr-btn"]').exists()).toBe(false)
+    }
+  })
+
+  it("hides OCR fallback guidance and button when the connected Helper is below the OCR minimum version", async () => {
+    const { wrapper, captureStore } = mountModal()
+    captureStore.$patch({
+      connected: true,
+      helperVersion: "1.2.0",
+      protocolVersion: 3,
+      capabilities: [],
+      status: "idle",
+    })
     await flushPromises()
-    expect(wrapper.get('[data-testid="tab-ocr-scan"]').attributes("aria-selected")).toBe("true")
+
+    const upgradeCard = wrapper.get('[data-testid="capture-helper-upgrade-card"]')
+    expect(upgradeCard.text()).toContain("1.2.0")
+    expect(upgradeCard.text()).toContain("1.4.0")
+    expect(upgradeCard.text()).toContain("请先更新扫描助手后再继续导入")
+    expect(upgradeCard.text()).not.toContain("更新前仍可使用屏幕扫描")
+    expect(wrapper.find('[data-testid="upgrade-fallback-ocr-btn"]').exists()).toBe(false)
   })
 
   it("displays precise immediateTraffic=true (3.5s) vs immediateTraffic=false (15s timeout -> stop capture & switch OCR) guidance", async () => {

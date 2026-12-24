@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, normalize } from "node:path"
 import { fileURLToPath } from "node:url"
+import { switchScannerManifest, validateScanner1054Release } from "../scripts/switch-scanner-manifest.mjs"
 
 const originalWindow = globalThis.window
 const originalDocument = globalThis.document
@@ -164,6 +166,11 @@ try {
             panelMinAcceptFloorMs: 120,
             rowAdvanceMode: "wheel",
         },
+    })
+
+    assert.throws(() => bridge.startScan({ maxItems: 1 }), /已有扫描正在进行/)
+    HelperSocket.last.onmessage({
+        data: JSON.stringify({ Cmd: "scan_complete", Data: { items: [] } }),
     })
 
     bridge.startScan({
@@ -454,6 +461,156 @@ try {
     v5UpdatingBridge.disconnect()
 
     assertScannerPackageManifest()
+
+    // Verify Phase-2 official scanner manifest switch script in an isolated temp copy
+    // without mutating the repository's Phase-1 1.0.53 manifest.
+    {
+        const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+        const tempRoot = mkdtempSync(join(tmpdir(), "zzz-scanner-switch-"))
+        try {
+            mkdirSync(join(tempRoot, "config"), { recursive: true })
+            mkdirSync(join(tempRoot, "tests"), { recursive: true })
+            copyFileSync(join(repoRoot, "config", "helper-manifest.json"), join(tempRoot, "config", "helper-manifest.json"))
+            copyFileSync(join(repoRoot, "config", "scanner-manifest.json"), join(tempRoot, "config", "scanner-manifest.json"))
+            copyFileSync(join(repoRoot, "tests", "repository-integrity.test.js"), join(tempRoot, "tests", "repository-integrity.test.js"))
+            copyFileSync(join(repoRoot, "tests", "scanner-bridge.test.js"), join(tempRoot, "tests", "scanner-bridge.test.js"))
+
+            const artifactsDir = join(tempRoot, "artifacts")
+            mkdirSync(artifactsDir, { recursive: true })
+            const fddBytes = Buffer.from("official-fdd-zip-payload", "utf8")
+            const scBytes = Buffer.from("official-sc-zip-payload", "utf8")
+            writeFileSync(join(artifactsDir, "ZZZ-Scanner.Next-win-x64-fdd.zip"), fddBytes)
+            writeFileSync(join(artifactsDir, "ZZZ-Scanner.Next-win-x64-self-contained.zip"), scBytes)
+            const fddHash = createHash("sha256").update(fddBytes).digest("hex")
+            const scHash = createHash("sha256").update(scBytes).digest("hex")
+            const expectedCommit = "a".repeat(40)
+
+            const mkPkg = (id, mode, bytes, sha256) => ({
+                id,
+                mode,
+                ...(mode === "framework-dependent"
+                    ? { framework: { name: "Microsoft.WindowsDesktop.App", major: 8, minVersion: "8.0.0" } }
+                    : {}),
+                packageUrls: [
+                    `https://download.zzzcaculator.top/downloads/zzz-scanner/1.0.54/ZZZ-Scanner.Next-${id}.zip`,
+                    `https://zzzcaculator.top/downloads/zzz-scanner/1.0.54/ZZZ-Scanner.Next-${id}.zip`,
+                    `./1.0.54/ZZZ-Scanner.Next-${id}.zip`,
+                    `https://github.com/ZztIsolation/ZZZ-Scanner.Next/releases/download/scanner-1.0.54/ZZZ-Scanner.Next-${id}.zip`,
+                ],
+                sha256,
+                size: bytes.length,
+                expandedSize: bytes.length + 100,
+                entry: "ZZZ-Scanner.Next.exe",
+                files: [
+                    { path: "ZZZ-Scanner.Next.exe", size: 50, sha256: "c".repeat(64) },
+                    { path: "ZZZ-Scanner.Next.dll", size: bytes.length + 50, sha256: "d".repeat(64) },
+                ],
+            })
+            const official1054 = {
+                schemaVersion: 3,
+                launcherMinVersion: "1.4.0",
+                scannerVersion: "1.0.54",
+                support: { os: "windows", architectures: ["x64"], minWindowsBuild: 17763 },
+                packages: [
+                    mkPkg("win-x64-fdd", "framework-dependent", fddBytes, fddHash),
+                    mkPkg("win-x64-self-contained", "self-contained", scBytes, scHash),
+                ],
+            }
+            const officialReport = {
+                version: "1.0.54",
+                scannerSourceRevisionId: expectedCommit,
+                packages: official1054.packages.map(p => ({ id: p.id, size: p.size, sha256: p.sha256 })),
+            }
+            const helperManifest = JSON.parse(readFileSync(join(repoRoot, "config", "helper-manifest.json"), "utf8"))
+            assert.throws(
+                () => validateScanner1054Release({ manifest: { ...official1054, scannerVersion: "1.0.54-rc5" }, report: officialReport, helperManifest, artifactsDir, expectedCommit }),
+                /Expected scannerVersion 1\.0\.54/,
+            )
+            assert.throws(
+                () => validateScanner1054Release({ manifest: official1054, report: officialReport, helperManifest, artifactsDir, expectedCommit: "b".repeat(40) }),
+                /does not match --expected-commit/,
+            )
+            assert.throws(
+                () => validateScanner1054Release({ manifest: official1054, report: { ...officialReport, version: "1.0.53" }, helperManifest, artifactsDir, expectedCommit }),
+                /Publish report version/,
+            )
+            assert.throws(
+                () => validateScanner1054Release({
+                    manifest: {
+                        ...official1054,
+                        packages: [
+                            { ...official1054.packages[0], packageUrls: ["http://127.0.0.1:8787/scanner.zip"] },
+                            official1054.packages[1],
+                        ],
+                    },
+                    report: officialReport,
+                    helperManifest,
+                    artifactsDir,
+                    expectedCommit,
+                }),
+                /primary URL/,
+            )
+            assert.throws(
+                () => validateScanner1054Release({
+                    manifest: official1054,
+                    report: { ...officialReport, packages: [{ id: "win-x64-fdd", size: 1, sha256: fddHash }, officialReport.packages[1]] },
+                    helperManifest,
+                    artifactsDir,
+                    expectedCommit,
+                }),
+                /does not match manifest/,
+            )
+
+            const candidateManifestPath = join(tempRoot, "scanner-manifest-1.0.54.json")
+            const publishReportPath = join(tempRoot, "publish-report-1.0.54.json")
+            const candidateBytes = Buffer.from(JSON.stringify(official1054, null, 2) + "\n", "utf8")
+            const expectedManifestHash = createHash("sha256").update(candidateBytes).digest("hex")
+            writeFileSync(candidateManifestPath, candidateBytes)
+            writeFileSync(publishReportPath, JSON.stringify(officialReport))
+
+            const switched = switchScannerManifest({
+                repoRoot: tempRoot,
+                manifestPath: candidateManifestPath,
+                publishReportPath,
+                artifactsDir,
+                expectedCommit,
+            })
+            assert.equal(switched.scannerVersion, "1.0.54")
+            assert.equal(switched.launcherMinVersion, "1.4.0")
+            assert.equal(switched.expectedCommit, expectedCommit)
+            assert.equal(switched.manifestSha256, expectedManifestHash)
+            assert.equal(createHash("sha256").update(readFileSync(join(tempRoot, "config", "scanner-manifest.json"))).digest("hex"), expectedManifestHash)
+
+            // Tampering a ZIP must be rejected on subsequent verification.
+            writeFileSync(join(artifactsDir, "ZZZ-Scanner.Next-win-x64-fdd.zip"), "tampered")
+            assert.throws(
+                () => switchScannerManifest({
+                    repoRoot: tempRoot,
+                    manifestPath: candidateManifestPath,
+                    publishReportPath,
+                    artifactsDir,
+                    expectedCommit,
+                    dryRun: true,
+                }),
+                /Archive ZZZ-Scanner\.Next-win-x64-fdd\.zip mismatch/,
+            )
+
+            const updatedIntegrity = readFileSync(join(tempRoot, "tests", "repository-integrity.test.js"), "utf8")
+            assert.ok(updatedIntegrity.includes('assert.equal(scannerManifest.launcherMinVersion, "1.4.0")'))
+            assert.ok(updatedIntegrity.includes('assert.equal(scannerManifest.scannerVersion, "1.0.54")'))
+            assert.ok(updatedIntegrity.includes(`"${expectedManifestHash}"`))
+            assert.ok(updatedIntegrity.includes("zzz-scanner\\/1\\.0\\.54\\/"))
+
+            const updatedBridgeTest = readFileSync(join(tempRoot, "tests", "scanner-bridge.test.js"), "utf8")
+            assert.ok(updatedBridgeTest.includes('assert.equal(manifest.launcherMinVersion, "1.4.0")'))
+            assert.ok(updatedBridgeTest.includes('assert.equal(manifest.scannerVersion, "1.0.54")'))
+            // Historical rollback (1.0.43) and Helper 1.3.1 / protocol v4 cases must remain untouched.
+            assert.ok(updatedBridgeTest.includes('ReadySocket.scannerVersion = "1.0.43"'))
+            assert.ok(updatedBridgeTest.includes('version: "1.3.1", protocolVersion: 4'))
+        } finally {
+            rmSync(tempRoot, { recursive: true, force: true })
+        }
+    }
 } finally {
     globalThis.window = originalWindow
     globalThis.document = originalDocument

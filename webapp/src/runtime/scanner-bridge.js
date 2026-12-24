@@ -583,8 +583,11 @@ export class ScannerBridge {
         if (!this.connected) {
             throw new Error("Not connected")
         }
+        if (this._scanning) throw new Error("已有扫描正在进行。")
         this._scanning = true
         this._scanRunId += 1
+        this._scanVersions = new Set([this.scannerVersion].filter(Boolean))
+        this._scanIndexConflict = false
         this._scanItems.clear()
         this._scanTerminalDelivered = false
         this._lastHeartbeatAt = Date.now()
@@ -617,11 +620,10 @@ export class ScannerBridge {
         }
         this._send("scan_stop", {})
         if (this._stopTimer) clearTimeout(this._stopTimer)
+        const run = this._scanRunId
         this._stopTimer = setTimeout(() => {
-            if (!this._scanning) return
-            this._scanning = false
-            this._clearScanTimers()
-            this._deliverScanTerminal("error", {
+            if (!this._scanning || this._scanRunId !== run) return
+            this._expireScan({
                 code: "scan_stop_timeout",
                 phase: "scan",
                 title: "停止扫描超时",
@@ -633,11 +635,20 @@ export class ScannerBridge {
         }, SCAN_STOP_TIMEOUT_MS)
     }
 
+    // The wire protocol has no request id. Retire the old connection before
+    // invoking callbacks so a retry can never consume its remaining messages.
+    _expireScan(failure) {
+        this._disconnect(Object.assign(new Error(failure.message), failure))
+        this._deliverScanTerminal("error", failure)
+    }
+
     _startHeartbeatWatchdog() {
         if (this._mode !== "helper" || this.protocolVersion < 4) return
         if (this._heartbeatTimer) clearInterval(this._heartbeatTimer)
         this._scanWasHidden = typeof document !== "undefined" && document.visibilityState === "hidden"
+        const run = this._scanRunId
         this._heartbeatTimer = setInterval(() => {
+            if (run !== this._scanRunId) return
             if (!this._scanning) {
                 this._clearScanTimers()
                 return
@@ -653,7 +664,7 @@ export class ScannerBridge {
                 return
             }
             if (Date.now() - this._lastHeartbeatAt < SCAN_HEARTBEAT_TIMEOUT_MS) return
-            this._deliverScanTerminal("error", {
+            this._expireScan({
                 code: "scanner_heartbeat_lost",
                 phase: "scan",
                 title: "扫描器失去响应",
@@ -960,6 +971,10 @@ export class ScannerBridge {
                 break
             case "scanner_ready":
                 this._scannerReady = true
+                if (this._scanning) {
+                    const version = data?.version ?? data?.appVersion
+                    if (version) this._scanVersions?.add(String(version))
+                }
                 this._helloData = {
                     ...(this._helloData ?? {}),
                     scanner: data ?? this._helloData?.scanner ?? {},
@@ -1037,11 +1052,15 @@ export class ScannerBridge {
     }
 
     _retainScanItem(item) {
-        if (!item || typeof item !== "object" || Array.isArray(item)) return
+        if (!item || typeof item !== "object" || Array.isArray(item)) {
+            this._scanIndexConflict = true
+            return
+        }
         const rawIndex = Number(item["序号"] ?? item.index ?? item.Index)
         const index = Number.isInteger(rawIndex) && rawIndex > 0
             ? rawIndex
             : this._scanItems.size + 1
+        if (rawIndex !== index || this._scanItems.has(index)) this._scanIndexConflict = true
         this._scanItems.set(index, item)
     }
 
@@ -1054,18 +1073,24 @@ export class ScannerBridge {
     _scanPayload(data = {}) {
         const source = data && typeof data === "object" && !Array.isArray(data) ? data : {}
         const legacyItems = Array.isArray(source.items) ? source.items : null
-        const retainedItems = legacyItems ?? this._retainedScanItems()
+        const retainedItems = this._scanItems.size ? this._retainedScanItems() : legacyItems ?? []
         const expectedCount = Number(source.itemCount ?? source.completed)
-        const streamed = source.resultDelivery === "stream-items-v1"
-        const streamIncomplete = streamed
-            && Number.isFinite(expectedCount)
-            && expectedCount >= 0
-            && expectedCount !== retainedItems.length
+        const streamed = source.resultDelivery === "stream-items-v1" || this._scanItems.size > 0
+        const invalidPositions = this._scanIndexConflict
+            || Array.from(this._scanItems.keys()).some(index => index > this._scanItems.size)
+        const delivery = source.resultDelivery
+        const invalidDelivery = (delivery !== undefined && !["stream-items-v1", "legacy-items"].includes(delivery))
+            || (source.items != null && legacyItems === null)
+            || (legacyItems !== null && streamed)
+            || (delivery === "legacy-items" && this._scanItems.size > 0)
+        const streamIncomplete = source.streamIncomplete === true || invalidPositions || invalidDelivery
+            || (streamed && Number.isFinite(expectedCount) && expectedCount >= 0 && expectedCount !== retainedItems.length)
         return {
             ...source,
             items: retainedItems,
             retainedItems,
             scanRunId: this._scanRunId,
+            scanVersions: [...(this._scanVersions ?? [])],
             streamIncomplete,
         }
     }

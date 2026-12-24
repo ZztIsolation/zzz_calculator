@@ -1763,6 +1763,7 @@ export const usePacketCaptureStore = defineStore("packet-capture", {
       const normalized = normalizeScannerFailure(error, {
         phase: fallback.phase ?? "capture",
         code: fallback.code,
+        helperVersion: this.helperVersion,
       })
       this.failure = normalized
       this.statusMessage = normalized.message

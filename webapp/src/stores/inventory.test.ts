@@ -1,5 +1,5 @@
 import * as persistence from "@runtime/local-store.js"
-import { scanImportOptions } from "./inventory"
+import { helperVersionAtLeast, REQUIRED_HELPER_VERSION, scanImportOptions } from "./inventory"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -30,8 +30,8 @@ vi.mock("@runtime/scanner-bridge.js", () => {
     connectionEpoch = 0
     scanning = false
     mode = "helper"
-    helperVersion = "1.3.1"
-    protocolVersion = 4
+    helperVersion = "1.4.0"
+    protocolVersion = 5
     helperUpdate: any = null
     connectCalls = 0
     ensureCalls = 0
@@ -82,7 +82,7 @@ vi.mock("@runtime/scanner-bridge.js", () => {
       this.updateCalls += 1
       const result = scannerMockState.updateResults.shift()
       if (result instanceof Error) throw result
-      return await (result ?? { updateAvailable: true, availableVersion: "1.3.1", restarting: true })
+      return await (result ?? { updateAvailable: true, availableVersion: "1.4.0", restarting: true })
     }
 
     async repairScanner() {
@@ -417,7 +417,7 @@ describe("inventory store", () => {
     store.applyScannerFailure(nativeLaunchFailure("child_start_failed", "native-copy"))
     const diagnostic = JSON.parse(store.scannerDiagnosticText())
     expect(diagnostic).toMatchObject({
-      helperVersion: "1.3.1", helperProtocolVersion: 4, scannerVersion: "1.0.49",
+      helperVersion: "1.4.0", helperProtocolVersion: 5, scannerVersion: "1.0.49",
       failure: {
         code: "child_start_failed", diagnosticId: "native-copy",
         details: { nativeFailure: { phase: "launch", message: "拒绝访问。", diagnosticId: "native-copy" } },
@@ -771,7 +771,7 @@ describe("inventory store", () => {
     await vi.advanceTimersByTimeAsync(9000)
     expect(helper.connectCalls).toBe(callsBefore)
     store.closeScannerPanel()
-    finish({ version: "1.3.1", protocolVersion: 4 })
+    finish({ version: "1.4.0", protocolVersion: 5 })
     await vi.advanceTimersByTimeAsync(0)
     expect(store.scanStatus).toBe("idle")
     expect(store.scanConnected).toBe(false)
@@ -1152,7 +1152,7 @@ describe("inventory store", () => {
   it("automatically imports a completed scan session", async () => {
     const store = useInventoryStore()
     await store.load()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     await store.startScan()
 
@@ -1222,7 +1222,7 @@ describe("inventory store", () => {
     expect(store.scanErrorVariant).toBe("helper-missing")
     expect(store.scanHelperDownloadUrl).toBe("https://download.zzzcaculator.top/downloads/zzz-scanner/helper/1.4.0/ZZZ-Scanner-Helper.exe")
 
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await vi.advanceTimersByTimeAsync(3000)
 
     expect(helper.connectCalls).toBe(2)
@@ -1275,7 +1275,7 @@ describe("inventory store", () => {
 
   it("sends the stable local and cloud scanner payloads", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     const helper = scannerMockState.instances[0]
 
@@ -1365,7 +1365,7 @@ describe("inventory store", () => {
     })
     expect(store.scanErrorVariant).toBe("helper-outdated")
 
-    store.$patch({ scanHelperVersion: "1.3.1" })
+    store.$patch({ scanHelperVersion: "1.4.0" })
     expect(store.scanErrorVariant).toBe("prepare-failed")
   })
 
@@ -1396,10 +1396,31 @@ describe("inventory store", () => {
     expect(store.scanFailure?.code).toBe("helper_outdated")
   })
 
+  it("respects the active OCR minimum Helper version for protocol v4 Helper 1.3.1", async () => {
+    const store = useInventoryStore()
+    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.updateResults.push({ updateAvailable: true, availableVersion: "1.4.0", restarting: true })
+
+    await store.openScannerPanel()
+    const helper = scannerMockState.instances[0]
+
+    if (helperVersionAtLeast("1.3.1", REQUIRED_HELPER_VERSION)) {
+      expect(helper.ensureCalls).toBe(1)
+      expect(helper.updateCalls).toBe(0)
+      expect(store.scanHelperOutdated).toBe(false)
+      expect(store.scanStatus).toBe("ready")
+    } else {
+      expect(helper.ensureCalls).toBe(0)
+      expect(helper.updateCalls).toBe(1)
+      expect(store.scanHelperOutdated).toBe(true)
+      expect(store.scanHelperUpgradeMode).toBe("awaiting-restart")
+    }
+  })
+
   it("automatically self-updates a protocol v3 Helper before preparing Scanner", async () => {
     const store = useInventoryStore()
     scannerMockState.connectResults.push({ version: "1.2.0", protocolVersion: 3 })
-    scannerMockState.updateResults.push({ updateAvailable: true, availableVersion: "1.3.1", restarting: true })
+    scannerMockState.updateResults.push({ updateAvailable: true, availableVersion: "1.4.0", restarting: true })
 
     await store.openScannerPanel()
     const helper = scannerMockState.instances[0]
@@ -1418,8 +1439,8 @@ describe("inventory store", () => {
     scannerMockState.connectResults.push(
       { version: "1.2.0", protocolVersion: 3 },
       {
-        version: "1.3.1",
-        protocolVersion: 4,
+        version: "1.4.0",
+        protocolVersion: 5,
         helperUpdate: {
           state: "pending_confirmation",
           transactionId: "tx-upgrade-1",
@@ -1427,7 +1448,7 @@ describe("inventory store", () => {
         },
       },
     )
-    scannerMockState.updateResults.push({ updateAvailable: true, availableVersion: "1.3.1", restarting: true })
+    scannerMockState.updateResults.push({ updateAvailable: true, availableVersion: "1.4.0", restarting: true })
 
     await store.openScannerPanel()
     await vi.advanceTimersByTimeAsync(3000)
@@ -1437,7 +1458,7 @@ describe("inventory store", () => {
     expect(helper.diagnosticsCalls).toBe(1)
     expect(helper.confirmCalls).toBe(1)
     expect(helper.ensureCalls).toBe(1)
-    expect(store.scanHelperVersion).toBe("1.3.1")
+    expect(store.scanHelperVersion).toBe("1.4.0")
     expect(store.scanHelperUpgradeMode).toBe("")
     expect(store.scanStatus).toBe("ready")
   })
@@ -1448,8 +1469,8 @@ describe("inventory store", () => {
     scannerMockState.connectResults.push(
       { version: "1.2.1", protocolVersion: 3 },
       {
-        version: "1.3.1",
-        protocolVersion: 4,
+        version: "1.4.0",
+        protocolVersion: 5,
         helperUpdate: {
           state: "pending_confirmation",
           transactionId: "tx-upgrade-failed",
@@ -1493,7 +1514,7 @@ describe("inventory store", () => {
 
   it("preserves structured helper failures and executes repair actions", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     const helper = scannerMockState.instances[0]
 
@@ -1529,7 +1550,7 @@ describe("inventory store", () => {
 
   it("always sends S-rank even when persisted legacy rarity flags are disabled", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     store.$patch({ scanRarityS: false, scanRarityA: false })
     await store.startScan()
@@ -1615,10 +1636,10 @@ describe("inventory store", () => {
 
   it("records helper and Scanner versions at prepare time", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     scannerMockState.ensureResults.push({ version: "1.0.43" })
     await store.openScannerPanel()
-    expect(store.scanHelperVersion).toBe("1.3.1")
+    expect(store.scanHelperVersion).toBe("1.4.0")
     expect(store.scanScannerVersion).toBe("1.0.43")
   })
 
@@ -1677,6 +1698,28 @@ describe("inventory store", () => {
     if (limit) expect(store.scanMessage).toContain("未删除")
   })
 
+  it.each([
+    { 序号: 2 }, scannerDisc(2, { rarity: "A" }), scannerDisc(2, { partition: 7 }),
+    scannerDisc(2, { mainStat: {} }), scannerDisc(2, { subStats: [{}] }),
+    scannerDisc(2, { level: -1 }), scannerDisc(2, { maxLevel: 12 }),
+    scannerDisc(2, { level: 0 }),
+    scannerDisc(2, { subStats: [{ "暴击率": "2400%" }, { "攻击力": 19 }, { "异常精通": 9 }] }),
+  ])("isolates a malformed live record and retains the valid one %#", async bad => {
+    const store = useInventoryStore()
+    await store.load()
+    await store.openScannerPanel()
+    store.scanRemoveMissing = true
+    await store.startScan()
+    await store.confirmScanStart()
+    const good = scannerDisc(1)
+    await scannerMockState.instances[0].onComplete({ items: [good, bad] })
+    expect(store.scanSession.payload).toEqual([good])
+    expect(store.scanSession.imported).toBe(true)
+    for (const retry of [false, true]) {
+      expect(scanImportOptions(store.scanSession, retry)).toMatchObject({ partial: true, removeMissing: false })
+    }
+  })
+
   it("finishes a verified empty scan without a warning or deletion on retry", async () => {
     const store = useInventoryStore()
     await store.load()
@@ -1709,7 +1752,7 @@ describe("inventory store", () => {
       mainStat: { stat: "atkFlat", value: 316 },
       subStats: [],
     })
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     store.scanRemoveMissing = true
     await store.startScan()
@@ -1748,7 +1791,7 @@ describe("inventory store", () => {
       mainStat: { stat: "atkFlat", value: 316 },
       subStats: [],
     })
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     store.scanRemoveMissing = true
     await store.startScan()
@@ -1778,7 +1821,7 @@ describe("inventory store", () => {
 
   it("completes without an error card when the first scanned disc triggers the configured level stop", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     await store.startScan()
     const helper = scannerMockState.instances[0]
@@ -1802,7 +1845,7 @@ describe("inventory store", () => {
 
   it("rejects malformed completion payloads and retains disconnect failures", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     await store.startScan()
     const helper = scannerMockState.instances[0]
@@ -1820,7 +1863,7 @@ describe("inventory store", () => {
 
   it("waits for Scanner cancellation instead of immediately returning to ready", async () => {
     const store = useInventoryStore()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     await store.startScan()
     const helper = scannerMockState.instances[0]
@@ -1836,15 +1879,17 @@ describe("inventory store", () => {
   it("safely imports 549 retained items when the final item fails and ignores duplicate terminals", async () => {
     const store = useInventoryStore()
     await store.load()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     store.scanRemoveMissing = true
     await store.startScan()
     await store.confirmScanStart()
     const helper = scannerMockState.instances[0]
     const retainedItems = Array.from({ length: 549 }, (_, index) => scannerDisc(index + 1, {
+      setName: "测试套装" + index,
       partition: (index % 6) + 1,
-      mainStat: { "生命值": 2201 + index },
+      mainStat: [{ "生命值": 2200 }, { "攻击力": 316 }, { "防御力": 184 },
+        { "生命值": "30%" }, { "火属性伤害加成": "30%" }, { "冲击力": "18%" }][index % 6],
     }))
 
     await helper.onError?.({
@@ -1876,7 +1921,7 @@ describe("inventory store", () => {
     async (code) => {
       const store = useInventoryStore()
       await store.load()
-      scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+      scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
       await store.openScannerPanel()
       await store.startScan()
       const helper = scannerMockState.instances[0]
@@ -1910,7 +1955,7 @@ describe("inventory store", () => {
       mainStat: { stat: "critRate", value: 24 },
       subStats: [],
     })
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     store.scanRemoveMissing = true
     await store.startScan()
@@ -1946,7 +1991,7 @@ describe("inventory store", () => {
         subStats: [],
       })
     }
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     store.scanRemoveMissing = true
     await store.startScan()
@@ -1964,7 +2009,7 @@ describe("inventory store", () => {
   it("retains scan results when automatic import fails and retries them", async () => {
     const store = useInventoryStore()
     await store.load()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     await store.startScan()
     const helper = scannerMockState.instances[0]
@@ -2094,7 +2139,7 @@ describe("inventory store", () => {
   it("preserves partial scan diagnostics when reading the committed import fails", async () => {
     const store = useInventoryStore()
     await store.load()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
     await store.startScan()
     vi.spyOn(store, "load").mockResolvedValueOnce("failed")
@@ -2114,7 +2159,7 @@ describe("inventory store", () => {
   it("handles readback failure and read-only retry across OCR auto-import, conflict confirm, and retained-session retry", async () => {
     const store = useInventoryStore()
     await store.load()
-    scannerMockState.connectResults.push({ version: "1.3.1", protocolVersion: 4 })
+    scannerMockState.connectResults.push({ version: "1.4.0", protocolVersion: 5 })
     await store.openScannerPanel()
 
     // 1) Auto-import after scan completion fails readback -> no misleading success message, read-only retry recovers
@@ -2176,7 +2221,7 @@ describe("inventory store", () => {
 
     // 3) Invoke the action used by the recovery button.
     store.scanSession = {
-      payload: [scannerDisc(3)],
+      payload: [scannerDisc(1, { setName: "自由蓝调" })],
       raw: { itemCount: 1, completed: 1, queued: 1 },
       ownerId: "default",
       request: { ownerId: "default", removeMissing: false, maxItems: 0, stopAtNonLevel15: false, client: "local", runAsAdmin: false },
@@ -2218,6 +2263,17 @@ describe("scan completion and retry deletion policy", () => {
   })
 
   it.each([false, true])("limits deletion to complete authorized S scans, retry=%s", retry => {
+    const raw = { completed: 1, itemCount: 1, queued: 1, partial: false, taskComplete: true, traversalComplete: true, failed: 0 }
+    for (const appVersion of ["1.0.54", "1.0.54-rc3.2-e", "2.0.0", "bad"]) {
+      for (const flags of [{}, { inventoryComplete: true }, { eligibleForRemoveMissing: true }]) {
+        expect(scanImportOptions({ ...session, raw: { ...raw, scanner: { appVersion }, ...flags } }, retry).removeMissing).toBe(false)
+      }
+    }
+    expect(scanImportOptions({ ...session, raw: { ...raw, scanner: { appVersion: "1.0.53" } } }, retry).removeMissing).toBe(true)
+    expect(scanImportOptions({
+      ...session,
+      raw: { ...raw, scanner: { appVersion: "1.0.54" }, inventoryComplete: true, eligibleForRemoveMissing: true },
+    }, retry).removeMissing).toBe(true)
     expect(scanImportOptions(session, retry)).toEqual({
       ownerId: "original", partial: false, removeMissing: true, rarities: ["S"], sourcePath: retry ? "webapp-scan-retry" : "webapp-scan",
     })

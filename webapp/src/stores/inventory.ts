@@ -3,7 +3,7 @@ import {
   driveDiscDisplayId,
   driveDiscSourceDescriptors,
 } from "@/utils/driveDiscProvenance"
-import { driveDiscAdditionalRolls } from "@/utils/driveDiscSubstats"
+import { driveDiscAdditionalRolls, driveDiscSubStatRollCount } from "@/utils/driveDiscSubstats"
 import { defineStore, getActivePinia } from "pinia"
 import { accountSelectionNeedsRepair, isAccountSwitchInFlight, readExplicitCurrentAccountId } from "@runtime/selection-storage.js"
 import { refreshCommittedImport, trackOwner } from "@/utils/importRefresh"
@@ -31,8 +31,14 @@ import {
   freezeDriveDiscInventoryImportPlan,
 } from "@runtime/drive-disc-import-transaction"
 import { toCalculatorDriveDisc } from "@core/drive-disc-core.js"
-import { driveDiscUsageStateForAgent, resolveDriveDiscDisplaySetName } from "@core/inventory-model.js"
+import {
+  driveDiscUsageStateForAgent,
+  hasUnknownDriveDiscStat,
+  normalizeScannerExport,
+  resolveDriveDiscDisplaySetName,
+} from "@core/inventory-model.js"
 import { analyzeDriveDiscStatDiffs, analyzeDriveDiscStatGains, analyzeDriveDiscSubstats } from "@core/driveDiscAnalysis-core.js"
+import statRules from "../../../data/stat_rules.json"
 import { ScannerBridge } from "@runtime/scanner-bridge.js"
 import { isHelperUpdateActiveForBridge, isPacketCaptureActiveForBridge } from "@runtime/game-import-coordination"
 import { loadScannerPreferences, saveScannerPreferences, type ScannerPreferences } from "@runtime/scanner-preferences"
@@ -330,21 +336,73 @@ function reachedScanLimit(request: ScanRequestSnapshot | null, raw: any, count: 
   return limit > 0 && [count, raw?.queued, raw?.completed, raw?.itemCount].some(value => Number(value) >= limit)
 }
 
-// Older scanners omit coverage flags. Once either inventory flag is present,
-// a destructive import requires the complete set and matching item counts.
+// 1.0.54 introduced explicit coverage. Keep legacy unversioned payloads,
+// but never downgrade a known modern or malformed version to the old rules.
+function requiresScanCoverage(raw: any) {
+  if ("inventoryComplete" in raw || "eligibleForRemoveMissing" in raw) return true
+  const versions = [raw.scanner?.appVersion, raw.scanner?.version,
+    ...(Array.isArray(raw.scanVersions) ? raw.scanVersions : [])]
+  return versions.some(version => {
+    if (version === undefined) return false
+    const numeric = /^v?(\d+\.\d+\.\d+)(?:[-+.].*)?$/i.exec(String(version).trim())
+    return !numeric || releaseVersionAtLeast(numeric[1], "1.0.54")
+  })
+}
+
 function incompleteScanResult(raw: any, code: string, count: number) {
   if (code && code !== "scan_complete") return true
   if (!raw) return false
+  if (raw.visited !== undefined && (!Number.isSafeInteger(raw.visited) || raw.visited < count)) return true
   if (raw.partial || raw.streamIncomplete || Number(raw.failed) > 0
     || raw.taskComplete === false || raw.traversalComplete === false
     || (raw.status != null && raw.status !== "completed")) return true
   if ([raw.itemCount, raw.completed, raw.queued].some(n => n != null && Number(n) !== count)) return true
-  if ("inventoryComplete" in raw || "eligibleForRemoveMissing" in raw) {
+  if (requiresScanCoverage(raw)) {
     return raw.inventoryComplete !== true || (count > 0 && raw.eligibleForRemoveMissing !== true)
       || raw.taskComplete !== true || raw.traversalComplete !== true || raw.partial !== false
       || raw.failed !== 0 || raw.itemCount !== count || raw.completed !== count || raw.queued !== count
   }
   return false
+}
+
+// Live scans request S discs only. The manual importer tolerates missing
+// fields, so validate the wire record before it can become a replacement.
+function validScanStat(stat: any) {
+  if (!stat || typeof stat !== "object" || Array.isArray(stat)) return false
+  const keys = Object.keys(stat)
+  if (keys.length !== 1 || !keys[0].trim()) return false
+  const value = stat[keys[0]]
+  return typeof value === "number" ? Number.isSafeInteger(value) && value > 0
+    : typeof value === "string" && /^\d+(?:\.\d+)?%$/.test(value) && Number.isFinite(parseFloat(value)) && parseFloat(value) > 0
+}
+
+function validScanShape(item: any) {
+  return item?.品质 === "S" && typeof item.名称 === "string" && !!item.名称.trim()
+    && Number.isSafeInteger(item.序号) && item.序号 > 0
+    && Number.isInteger(item.槽位) && item.槽位 >= 1 && item.槽位 <= 6
+    && item.最大等级 === 15 && Number.isInteger(item.等级) && item.等级 >= 0 && item.等级 <= 15
+    && validScanStat(item.主属性) && Array.isArray(item.副属性)
+    && item.副属性.length >= 3 && item.副属性.length <= 4 && item.副属性.every(validScanStat)
+}
+
+function validScanDisc(item: any) {
+  if (!validScanShape(item)) return false
+  const [normalized] = normalizeScannerExport([item]).driveDiscs
+  const { mainStat, subStats } = normalized
+  const { mainStatPools, subStatPool, sRankMaxMainStat } = statRules.driveDisc
+  const pool = mainStatPools[String(item.槽位) as keyof typeof mainStatPools]
+  if (hasUnknownDriveDiscStat(normalized) || !pool.includes(mainStat.stat)) return false
+  const max = sRankMaxMainStat[mainStat.stat as keyof typeof sRankMaxMainStat]
+  // S main stats start at 25% of the final value and gain 5% per level.
+  // Scanner exports integer flat values and percentages with one decimal.
+  const scale = mainStat.mode === "flat" ? 1 : 10
+  const expected = Math.round(max * (5 + item.等级) * scale / 20) / scale
+  if (mainStat.value !== expected) return false
+  if (subStats.some(stat => driveDiscSubStatRollCount(stat.stat, stat.value, { statRules }) === null)) return false
+  const keys = subStats.map(stat => stat.stat)
+  if (new Set(keys).size !== keys.length || !keys.every(key => subStatPool.includes(key))) return false
+  return [mainStat, ...subStats].every(({ stat, mode }) =>
+    mode === (stat.endsWith("Flat") || stat === "anomalyProficiency" ? "flat" : "pct"))
 }
 
 // Only the confirmed request captured before scanning can authorize deletion.
@@ -356,6 +414,8 @@ export function scanImportOptions(session: any, retry = false, forcePartial = fa
   const count = session.payload?.length ?? 0
   const partial = forcePartial || session.partial !== false || reachedScanLimit(request, session.raw, count)
     || incompleteScanResult(session.raw, session.terminalCode || session.raw?.terminationCode, count)
+    || !Array.isArray(session.payload) || !session.payload.every((disc: any, i: number) =>
+      validScanDisc(disc) && disc.序号 === i + 1)
   const removeMissing = count > 0 && !partial && request.removeMissing === true && session.requestedRemoveMissing === true
   return {
     ownerId, removeMissing, partial,
@@ -1401,7 +1461,7 @@ export const useInventoryStore = defineStore("inventory", {
       if (this.scanRunNonce > 0 && this.scanTerminalHandledNonce === this.scanRunNonce) return
       this.scanTerminalHandledNonce = this.scanRunNonce
 
-      const envelope = Array.isArray(payload) ? { items: payload } : (payload ?? {})
+      const envelope = Array.isArray(payload) ? { items: payload } : { ...payload }
       const hasResultArray = Array.isArray(payload)
         || Array.isArray(envelope.items)
         || Array.isArray(envelope.retainedItems)
@@ -1416,9 +1476,13 @@ export const useInventoryStore = defineStore("inventory", {
         }, { phase: "scan", context: "scan" })
         return
       }
-      const retainedItems = Array.isArray(envelope.items)
+      const receivedItems = Array.isArray(envelope.items)
         ? envelope.items
         : Array.isArray(envelope.retainedItems) ? envelope.retainedItems : []
+      const retainedItems = receivedItems.filter(validScanDisc)
+      if (retainedItems.length !== receivedItems.length
+        || ((this.scanActiveRequest?.removeMissing || requiresScanCoverage(envelope))
+          && retainedItems.some((disc: any, index: number) => disc.序号 !== index + 1))) envelope.streamIncomplete = true
       const failedCount = Math.max(0, Number(envelope.failed) || 0)
       const streamIncomplete = Boolean(envelope.streamIncomplete)
       const terminalCode = String(terminalError?.code ?? envelope.terminationCode ?? "")
