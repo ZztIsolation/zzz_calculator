@@ -107,7 +107,20 @@
 
 **正式版本**　2026-12-23 网站发布时，公开下载清单仍为 Scanner 1.0.53 和 Helper 1.4.0（协议 v5）。OCR 最低兼容 Helper 1.3.1（协议 v4）。Scanner 1.0.53 延续 1.0.52 的滚轮前基准确认，新增 3.4 驱动盘（星之碑、赤翼夜曲）OCR 名称目录。
 
-**新版兼容**　网页兼容 Scanner 1.0.54 的限量结束提示。按设定数量正常结束时可以显示完成，仍按部分库存处理。收到新版仓库完整性标志时，只有任务、遍历、仓库完整性与清理资格全部确认，且入队数、完成数与实际条数一致，才允许按授权清理。
+**新版兼容**　网页兼容 Scanner 1.0.54 的限量结束提示、流式结果序号冲突拦截、旧连接超时废弃（防迟到消息串入下一轮），以及在线写入前的单件 S 级驱动盘字段与数值校验。按设定数量正常结束时可以显示完成，仍按部分库存处理。对于声明 `1.0.54` 及以上版本（或版本号异常）的扫描终态，即使缺失覆盖标记也不再降级走旧版删盘规则；只有任务、遍历、仓库完整性、清理资格、访问数与每件序号/字段校验全部通过时，才允许按授权清理。弹窗与错误提示中的「暂用屏幕扫描」引导会按实际 OCR 最低 Helper 版本门槛（`OCR_MIN_HELPER_VERSION`）动态判断，避免在 OCR 同样要求升级时误导用户。
+
+**阶段二清单切换（1.0.54）**　阶段一保留正式 `1.0.53` 清单与 `launcherMinVersion: 1.3.1`。待正式受控提交产出 `scanner-manifest-1.0.54.json`、`publish-report-1.0.54.json` 与两份正式 ZIP 后（禁止将本地试打包写入正式清单），执行：
+
+```bash
+node scripts/switch-scanner-manifest.mjs \
+  --manifest <正式 scanner-manifest-1.0.54.json> \
+  --publish-report <正式 publish-report-1.0.54.json> \
+  --artifacts-dir <含两份正式 ZIP 的目录> \
+  --expected-commit <已验收的 40 位 git SHA> \
+  [--repo-root <目录>] [--dry-run]
+```
+
+脚本固定目标 `1.0.54` 与最低 Helper `1.4.0`，强制校验 `report.version`、`report.scannerSourceRevisionId === --expected-commit`、两包在清单/报告/实际 ZIP 三方一致及非本地 URL，仅更新 `config/scanner-manifest.json`、`tests/repository-integrity.test.js` 与 `tests/scanner-bridge.test.js`（仅当前清单校验，保留 `1.0.43` 回滚与 `1.3.1/v4` 历史兼容用例）。切换完成后、提交前需同步更新 `README.md`、`README.zh-CN.md`（扫描器集成行改为 Scanner `1.0.54`、OCR 最低 Helper `1.4.0`）与本文「正式版本」段落，并重跑 `npm run test:repository-integrity`、`npm run test:scanner-bridge`、`npm run test:webapp` 与 `npm run build:webapp`。
 
 网页对本地客户端继续启用 fast-mode；云端暂时关闭高速模板，使用普通 PP-OCR、panel 稳定判定、safe 滚动接受和 recheck 重叠复核。2026-11-26 云端 1080p 实测中高速模板曾将“异常精通 +9”误认成“暴击伤害 9%”，普通模式 200 件与本地基准逐项一致；这是云端准确性保护，不代表已修复高速模板。服务器公开下载清单的切换独立于网站源码清单更新。
 

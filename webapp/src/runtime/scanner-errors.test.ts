@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  canFallbackToOcrDuringHelperUpgrade,
   isScannerStartupRecovery,
   normalizeScannerFailure,
   scannerFailureCatalogEntries,
@@ -178,5 +179,28 @@ describe("scanner error contract", () => {
     expect(result.message).toMatch(chinese)
     expect(result.remedy).toMatch(chinese)
     expect(result.actions.length).toBeGreaterThan(0)
+  })
+
+  it("gates OCR fallback guidance on the actual OCR minimum Helper version", () => {
+    expect(canFallbackToOcrDuringHelperUpgrade("1.3.1", "1.3.1", "1.4.0")).toBe(true)
+    expect(canFallbackToOcrDuringHelperUpgrade("1.2.1", "1.3.1", "1.4.0")).toBe(false)
+    expect(canFallbackToOcrDuringHelperUpgrade("1.3.1", "1.4.0", "1.4.0")).toBe(false)
+    expect(canFallbackToOcrDuringHelperUpgrade("1.4.0", "1.4.0", "1.4.0")).toBe(true)
+    expect(canFallbackToOcrDuringHelperUpgrade("", "1.3.1", "1.4.0")).toBe(true)
+    expect(canFallbackToOcrDuringHelperUpgrade("", "1.4.0", "1.4.0")).toBe(false)
+
+    const blocked = normalizeScannerFailure(
+      { code: "capture_unsupported" },
+      { phase: "helper", helperVersion: "1.3.1", ocrMinVersion: "1.4.0" },
+    )
+    expect(blocked.remedy).not.toContain("屏幕扫描")
+    expect(blocked.actions.map(action => action.kind)).toEqual(["update_helper"])
+
+    const blockedRequired = normalizeScannerFailure(
+      { code: "helper_update_required" },
+      { phase: "helper", helperVersion: "1.2.0", ocrMinVersion: "1.3.1" },
+    )
+    expect(blockedRequired.remedy).not.toContain("屏幕扫描")
+    expect(blockedRequired.actions.map(action => action.kind)).toEqual(["update_helper"])
   })
 })

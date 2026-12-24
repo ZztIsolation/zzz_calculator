@@ -19,7 +19,7 @@ import ScannerErrorState from "@/components/ScannerErrorState.vue"
 import { formatDiscMainStat, resolveDriveDiscName } from "@/components/discs/discsHelpers"
 import { useAccountStore } from "@/stores/account"
 import { useCatalogStore } from "@/stores/catalog"
-import { useInventoryStore } from "@/stores/inventory"
+import { helperVersionAtLeast, REQUIRED_HELPER_VERSION, useInventoryStore } from "@/stores/inventory"
 import { loadHelperManifest } from "@runtime/helper-manifest"
 import {
   CAPTURE_ENGINE_TIMEOUT_MS,
@@ -147,6 +147,11 @@ const helperConnectedAndReady = computed(() => (
   (captureStore.connected || inventoryStore.scanConnected)
   && captureStore.supportsPacketCapture
 ))
+
+const canFallbackToOcrBeforeUpgrade = computed(() => {
+  const currentVersion = String(captureStore.helperVersion || inventoryStore.scanHelperVersion || "").trim()
+  return Boolean(currentVersion) && helperVersionAtLeast(currentVersion, REQUIRED_HELPER_VERSION)
+})
 
 const helperHoverDetails = computed(() => {
   const helperVer = captureStore.helperVersion || inventoryStore.scanHelperVersion
@@ -648,7 +653,12 @@ async function handleRecaptureFromPreview() {
           <template v-else>
             <h3 class="capture-card-title">需要更新扫描助手</h3>
             <p class="capture-card-copy">
-              当前版本 {{ captureStore.helperVersion ? `v${captureStore.helperVersion}` : "旧版" }} → v{{ captureStore.targetHelperVersion }}，更新前仍可使用屏幕扫描。
+              <template v-if="canFallbackToOcrBeforeUpgrade">
+                当前版本 {{ captureStore.helperVersion ? `v${captureStore.helperVersion}` : "旧版" }} → v{{ captureStore.targetHelperVersion }}，更新前仍可使用屏幕扫描。
+              </template>
+              <template v-else>
+                当前版本 {{ captureStore.helperVersion ? `v${captureStore.helperVersion}` : "旧版" }} → v{{ captureStore.targetHelperVersion }}，请先更新扫描助手后再继续导入。
+              </template>
             </p>
             <NAlert v-if="captureStore.helperUpdateError" type="error" :title="captureStore.helperUpdateError" />
             <div class="capture-action-row">
@@ -659,7 +669,12 @@ async function handleRecaptureFromPreview() {
               >
                 更新助手
               </NButton>
-              <NButton secondary data-testid="upgrade-fallback-ocr-btn" @click="selectTab('ocr', true)">
+              <NButton
+                v-if="canFallbackToOcrBeforeUpgrade"
+                secondary
+                data-testid="upgrade-fallback-ocr-btn"
+                @click="selectTab('ocr', true)"
+              >
                 暂用屏幕扫描 (OCR)
               </NButton>
               <NButton quaternary size="small" @click="openHelperDownload">手动下载</NButton>
