@@ -59,7 +59,8 @@
 | 6 影：`[强化特殊技：超强力盾击]` 与 `[支援突击：支援之锋]` 必暴、招式增伤 `+50%`、对主要目标额外增伤 `+50%`；发动后 15 秒自身暴击率 `+30%`、暴击伤害 `+60%` | 影画六：霸主之志 | 影画 ≥ 6 | 前三条 `specific` 指向该两招；后两条全局 `default` | `critRate = 100`、`dmgBonus = 50`、`dmgBonus = 50`（`condition: "对主要目标"`）；全局 `critRate = 30`、`critDmg = 60` | 支持覆盖率调节（非主要目标可将主要目标条覆盖率设为 `0`） | 按影画启用（不设 `defaultChecked: true`） | 已支持；主要目标 `+50%` 暂按与前一条 `+50%` 加算录入（见“待核实”） |
 | 专武「奔袭獠牙」：护盾值 `+30%..60%`；任意角色触发破招或极限闪避时全队增伤 `+18%..36%`、失衡 `+12%..24%`（20 秒） | 专武 `zzz_wiki_799` | 防护装备者 | `teamBuff`（对凯撒自身亦生效） | `dmgBonus`（R1–R5：`18/22.5/27/31.5/36`） | 五档精炼，支持覆盖率 | 启用 `wEngine:zzz_wiki_799.team` 时生效 | 增伤已支持；护盾与失衡加成未建模 |
 
-- **既有队友条目与防双吃**：`data/combat_buffs.json` 保留 `caesar_king` 队友分组及其全部 4 个稳定 Buff ID（`caesar.core_radiant_aegis_atk`、`caesar.additional_battle_spirit_dmg`、`caesar.cinema_1_aegis_res_reduction`、`caesar.cinema_2_core_atk_amplify`）；队友头像同步为主控头像 `/assets/agents/caesar_king-9f58cc82.webp`。三条产生数值的队友效果均设 `requirement.excludedAgentIds: ["caesar_king"]`；2 影修正器仅通过 `targetBuffIds`/`targetEffectIds` 绑定该已被排除的队友效果（计算核心当前不对 `buffModifiers` 单独检查 `requirement`），不会作用于主控凯撒的 `agent:caesar_king.corePassive` / `caesar-core-radiant-aegis-atk`。凯撒主控即使同时勾选自身 Buff 与全部 4 条队友 Buff，结果也不变；朱鸢等其他主控仍能照常吃满 `+1000`（2 影 `+1500`）攻击力、`+25%` 增伤与 `-15%` 全属性抗性。
+- **主控与队友共享机制**：核心加攻、二影放大、额外能力增伤和一影全属性减抗分别复用 `sharedMechanisms` 定义并保留队友 Buff、效果及修饰器旧 ID。二影只乘算同侧核心值至 `150%`；一影减抗 `15%` 独立于核心加攻。六影定向效果未链接，保持主控事件范围，不向队友外溢。凯撒主控叠加自身队友条目不重复计算。
+- **主控与队友共享定义**：核心攻击、二影攻击增强、一影抗性降低和额外能力增伤收敛到四项 `sharedMechanisms`。二影修饰器经 `modifierIds` 保留原标识并只放大同侧核心；一影减抗保持独立，不随核心加攻开关关闭。六影定向效果仍只在主控建模。
 
 ## 验收边界
 

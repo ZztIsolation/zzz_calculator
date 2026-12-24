@@ -62,8 +62,10 @@
 | 6 影：[霜染刃旗]状态下，强化[普通攻击]和强化[冲刺攻击]可发动次数提升至 12 次，且招式造成的伤害提升 `45%` | 影画六：朔风侵袭 | 影画 ≥ 6 且处于[霜染刃旗]状态 | `specific`：`basic_making_rice_cakes_frosted_banner`、`dodge_50_50_split_frosted_banner` | `fixed` `dmgBonus = 45` | 固定 `45%`，支持覆盖率 | 随影画启用，覆盖率 100% | 伤害提升已支持（普通普攻/普通冲刺/闪避反击/特殊/连携/终结技不吃）；次数 `6→12` 未建模 |
 | 专武「含羞恶面」：冰伤 `+15%–24%`；发动[强化特殊技]全队攻击力 `+2%–3.2%`（最多 4 层，12 秒） | 专武 `zzz_wiki_215` | 支援装备者 | 自身 `selfBuff`（`iceDmg`）+ 全队 `teamBuff`（`atkPct`，按局外攻击力，`maxStacks: 4`） | 沿用 `data/w_engines.json` 既有条目 | 精 1–5 五档 | 默认启用 | 已支持；`wEngine:zzz_wiki_215.team` 对自身亦生效 |
 
-- **既有队友条目与防双吃**：`data/combat_buffs.json` 保留 `soukaku` 队友分组及三个稳定 Buff ID（`soukaku.core_fly_the_flag_atk`、`soukaku.additional_ice_damage`、`soukaku.cinema_4.fly_the_flag_ice_res_reduction`），三条效果均已加 `requirement: { excludedAgentIds: ["soukaku"] }`，队友头像同步为主控头像 `/assets/agents/soukaku-363517cf.webp`。苍角当主控时，即使同时勾选这三条，局内攻击力、冰伤与总伤都与只开自身 Buff 时相同；星见雅等其他冰属性主控照常获得 `+1000` 攻击力（队友条目手填苍角初始攻击力，默认 `2500`）、`+20%` 冰伤与 `-10%` 冰抗。
+- **主控与队友共享机制**：核心展旗攻击、额外冰伤和四影冰抗降低由 `soukaku.combatBuffs.sharedMechanisms` 单处维护，三个原队友 Buff ID 保留。队友攻击规则复用核心 F 比例 `0.4` 与独立攻击输入，默认 `2500` 达到 `+1000` 上限；冰伤 `+20%` 与四影冰抗 `-10%` 保持独立，不会因核心加攻覆盖率归零而消失。音擎效果没有并入共享角色机制。
 - **核心被动只读局外攻击力**：原文为“初始攻击力”，按局外取整后的整数攻击力计算，不读取局内 `atkPct`（含羞恶面满 4 层 `+8%` 不会反哺核心被动的 `1000` 点上限计算），与既有队友条目说明一致。
+
+- **主控与队友共享定义**：展旗加攻、额外能力冰伤、四影冰抗降低由 `sharedMechanisms` 单处定义（`fly_the_flag_atk`、`fly_the_flag_ice_dmg`、`fly_the_flag_c4_ice_res`），保留三个队友 Buff ID 和各自覆盖率。队友加攻沿用核心 F 档和独立攻击输入，默认 2500，旧手填值（包括 0）保持；加攻与冰伤并不共用状态覆盖。涡流消耗与冰伤/减抗仍是独立选择。
 
 ## 验收边界
 
