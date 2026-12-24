@@ -4,6 +4,7 @@ import { buildMeta, calculateInCombatPanel, normalizeCatalog, normalizeCatalogPa
 import { createCustomPanelCalculator } from "@core/customPanel-core.js"
 import { buildCombatBuffGroups, currentAgentBuffCandidates, teammateBuffCandidates } from "@/utils/combatBuffs"
 import { useBuildStore } from "@/stores/build"
+import { readBuildSelectionDocument } from "@runtime/build-storage"
 import { runtimeSourceGroups } from "@core/shared-combat.js"
 import agentsJson from "../../../data/agents.json"
 import combatBuffsJson from "../../../data/combat_buffs.json"
@@ -905,5 +906,508 @@ describe("shared mechanism workbench candidates", () => {
     expect(fullTeam.allResIgnore).toBeCloseTo(0.18, 4)
     expect(fullTeam.sheerDmgBonus).toBeCloseTo(0.15, 4)
     expect(fullTeam.finalDamage / withoutC2.finalDamage).toBeCloseTo(1.15, 4)
+  })
+
+  it("verifies Phase 4B memory fixture single-source edits propagate to both self and teammate sides for Soukaku, Pan Yinhu, and Caesar", () => {
+    const buildStore = useBuildStore()
+    const memAgentsRaw = structuredClone(agentsJson)
+    const memCombatRaw = structuredClone(combatBuffsJson)
+
+    // Mutate one shared mechanism on each of the 3 agents in memory
+    const memSoukaku = memAgentsRaw.agents.find((a: any) => a.id === "soukaku")!
+    memSoukaku.combatBuffs.sharedMechanisms.find((m: any) => m.id === "fly_the_flag_ice_dmg")!.effects[0].value = 25
+
+    const memPan = memAgentsRaw.agents.find((a: any) => a.id === "pan_yinhu")!
+    memPan.combatBuffs.sharedMechanisms.find((m: any) => m.id === "stupefaction_c1_dmg")!.effects[0].value = 16
+
+    const memCaesar = memAgentsRaw.agents.find((a: any) => a.id === "caesar_king")!
+    memCaesar.combatBuffs.sharedMechanisms.find((m: any) => m.id === "radiant_aegis_c2_amplify")!.buffModifiers[0].factor = 1.25
+
+    const memNorm = normalizeCatalogPayload({
+      agentsRaw: memAgentsRaw,
+      combatBuffsRaw: memCombatRaw,
+      agentSkillsRaw: agentSkillsJson,
+      wEnginesRaw: wEnginesJson,
+      driveDiscSetsRaw: driveDiscSetsJson,
+    })
+    const memCatalog = normalizeCatalog(toWireCatalog(memNorm))
+    const memMeta = buildMeta(memCatalog)
+
+    // Soukaku self + teammate iceDmg both reflect 25%
+    buildStore.applyAgentConfig("soukaku", memMeta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 0,
+      wEngineId: "zzz_wiki_215",
+      combat: { manuallyUncheckedDefaultBuffIds: ["wEngine:zzz_wiki_215.self", "wEngine:zzz_wiki_215.team", "agent:soukaku.corePassive"] },
+    })
+    const soukakuSelf = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    expect(soukakuSelf.inCombat.buffTotals.iceDmg * 100).toBeCloseTo(25, 3)
+
+    buildStore.applyAgentConfig("zhu_yuan", memMeta, {
+      selectedBuffIds: ["soukaku.additional_ice_damage"],
+      buffPickerState: { teammateSlots: [{ teammateId: "soukaku", cinemaLevel: 0 }, null] },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(memMeta)
+    const soukakuTeam = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    expect(soukakuTeam.inCombat.buffTotals.iceDmg * 100).toBeCloseTo(25, 3)
+
+    // Pan Yinhu self + teammate C1 (16% with 50% Stupefaction -> 20*0.5 + 16*0.5 = 18%)
+    buildStore.applyAgentConfig("pan_yinhu", memMeta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 1,
+      wEngineId: "zzz_wiki_1345",
+      selectedBuffIds: ["agent:pan_yinhu.cinema.1"],
+      runtimeInputs: { "agent:pan_yinhu.additionalAbility": { effects: { "pan-yinhu-additional-stupefaction-dmg": { coverage: 0.5 } } } },
+      combat: { manuallyUncheckedDefaultBuffIds: ["wEngine:zzz_wiki_1345.self", "wEngine:zzz_wiki_1345.team"] },
+    })
+    const panSelf = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    expect(panSelf.inCombat.buffTotals.dmgBonus * 100).toBeCloseTo(18, 3)
+
+    buildStore.applyAgentConfig("zhu_yuan", memMeta, {
+      selectedBuffIds: ["pan_yinhu.additional_stupefaction_dmg", "pan_yinhu.cinema_1_stupefaction_dmg"],
+      runtimeInputs: { "pan_yinhu.additional_stupefaction_dmg": { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } } },
+      buffPickerState: { teammateSlots: [{ teammateId: "pan_yinhu", cinemaLevel: 1 }, null] },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(memMeta)
+    const panTeam = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    expect(panTeam.inCombat.buffTotals.dmgBonus * 100).toBeCloseTo(18, 3)
+
+    // Caesar self + teammate C2 factor 1.25 -> 1000 * 1.25 = +1250
+    buildStore.applyAgentConfig("caesar_king", memMeta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 2,
+      wEngineId: "zzz_wiki_603",
+      selectedBuffIds: ["agent:caesar_king.cinema.2"],
+      combat: { manuallyUncheckedDefaultBuffIds: ["agent:caesar_king.additionalAbility", "wEngine:zzz_wiki_603.self", "wEngine:zzz_wiki_603.team"] },
+    })
+    const caesarSelf = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    expect(caesarSelf.inCombat.panel.atk - caesarSelf.outOfCombat.panel.atk).toBeCloseTo(1250, 2)
+
+    buildStore.applyAgentConfig("zhu_yuan", memMeta, {
+      selectedBuffIds: ["caesar.core_radiant_aegis_atk", "caesar.cinema_2_core_atk_amplify"],
+      buffPickerState: { teammateSlots: [{ teammateId: "caesar_king", cinemaLevel: 2 }, null] },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(memMeta)
+    const caesarTeam = calculateInCombatPanel(memCatalog, buildStore.buildInput(memCatalog, memMeta, []))
+    expect(caesarTeam.inCombat.panel.atk - caesarTeam.outOfCombat.panel.atk).toBeCloseTo(1250, 2)
+  })
+
+  it("verifies Phase 4B live Soukaku: 2499/2500/2501 & A/C/F scaling, independent vortex/ice/C4, signature W-Engine & C6 isolation, and teammate defaults/preservation", () => {
+    const buildStore = useBuildStore()
+    const soukakuTeamCore = teammateBuffCandidates(meta).find(b => b.id === "soukaku.core_fly_the_flag_atk")!
+    expect(runtimeSourceGroups(soukakuTeamCore)[0]?.defaultValue).toBe(2500)
+
+    // Custom panel on Soukaku main agent: A/C/F scaling, 2499/2500/2501 boundaries, half/0 coverage, self+own teammate no double-dip
+    buildStore.applyAgentConfig("soukaku", meta, {
+      coreSkillLevel: "F",
+      cinemaLevel: 4,
+      wEngineId: "zzz_wiki_215",
+      selectedBuffIds: [
+        "agent:soukaku.cinema.4",
+        "soukaku.core_fly_the_flag_atk",
+        "soukaku.additional_ice_damage",
+        "soukaku.cinema_4.fly_the_flag_ice_res_reduction",
+      ],
+      combat: { manuallyUncheckedDefaultBuffIds: ["wEngine:zzz_wiki_215.self", "wEngine:zzz_wiki_215.team"] },
+    })
+    const evalSoukakuCustom = (atk: number, coreLevel = "F", opts: { coreOff?: boolean, coreCov?: number } = {}) => {
+      buildStore.coreSkillLevel = coreLevel
+      buildStore.manuallyUncheckedDefaultBuffIds = opts.coreOff
+        ? ["wEngine:zzz_wiki_215.self", "wEngine:zzz_wiki_215.team", "agent:soukaku.corePassive"]
+        : ["wEngine:zzz_wiki_215.self", "wEngine:zzz_wiki_215.team"]
+      buildStore.runtimeInputs = opts.coreCov !== undefined
+        ? { "agent:soukaku.corePassive": { effects: { "soukaku-core-fly-the-flag-atk": { coverage: opts.coreCov } } } }
+        : {}
+      const shared = buildStore.buildInput(browserCatalog, meta, [])
+      const calc = createCustomPanelCalculator(browserCatalog, {
+        ...shared,
+        customPanelConfig: {
+          panel: { hp: 8000, atk, def: 600, critRate: 5, critDmg: 50, impact: 86, anomalyMastery: 94, anomalyProficiency: 93, penRatio: 0, penFlat: 0, energyRegen: 1.56 },
+          fourPieceSetId: "",
+          twoPieceSetId: "",
+          mainStats: { "4": "", "5": "", "6": "" },
+          fourPieceRuntimeInputs: {},
+        },
+      })
+      const r = calc.calculate()
+      return {
+        atkDelta: r.inCombat.panel.atk - r.outOfCombat.panel.atk,
+        iceDmgPct: r.inCombat.buffTotals.iceDmg * 100,
+        iceResRedPct: r.inCombat.buffTotals.enemyIceResReduction * 100,
+      }
+    }
+
+    expect(evalSoukakuCustom(2499, "F").atkDelta).toBeCloseTo(999.6, 2)
+    expect(evalSoukakuCustom(2500, "F").atkDelta).toBeCloseTo(1000, 2)
+    expect(evalSoukakuCustom(2501, "F").atkDelta).toBeCloseTo(1000, 2)
+    expect(evalSoukakuCustom(2500, "A").atkDelta).toBeCloseTo(625, 2) // 0.25 * 2500
+    expect(evalSoukakuCustom(2500, "C").atkDelta).toBeCloseTo(850, 2) // 0.34 * 2500
+    expect(evalSoukakuCustom(2500, "F", { coreCov: 0.5 }).atkDelta).toBeCloseTo(500, 2)
+    expect(evalSoukakuCustom(2500, "F", { coreCov: 0 }).atkDelta).toBeCloseTo(0, 4)
+
+    // Core off does NOT suppress independent additional iceDmg (+20%) or C4 iceResReduction (-10%)
+    const coreOffRes = evalSoukakuCustom(2500, "F", { coreOff: true })
+    expect(coreOffRes.atkDelta).toBeCloseTo(0, 4)
+    expect(coreOffRes.iceDmgPct).toBeCloseTo(20, 3)
+    expect(coreOffRes.iceResRedPct).toBeCloseTo(10, 3)
+
+    // Teammate Soukaku on Zhu Yuan: default 2500 -> +1000, legacy 2499 -> +999.6, explicit 0 & coverage 0 preserved; W-Engine team buff stays independent
+    const evalSoukakuTeam = (selectedBuffIds: string[], runtimeInputs: Record<string, any> = {}, addedBuffs: any[] = []) => {
+      const snap = JSON.stringify(runtimeInputs)
+      buildStore.applyAgentConfig("zhu_yuan", meta, {
+        selectedBuffIds,
+        runtimeInputs: structuredClone(runtimeInputs),
+        addedBuffs,
+        buffPickerState: { teammateSlots: [{ teammateId: "soukaku", cinemaLevel: 4 }, null] },
+      })
+      buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      expect(JSON.stringify(buildStore.runtimeInputs)).toBe(snap)
+      return {
+        atkDelta: r.inCombat.panel.atk - r.outOfCombat.panel.atk,
+        iceDmgPct: r.inCombat.buffTotals.iceDmg * 100,
+        iceResRedPct: r.inCombat.buffTotals.enemyIceResReduction * 100,
+        critRateDelta: (r.inCombat.panel.critRate - r.outOfCombat.panel.critRate) * 100,
+      }
+    }
+
+    expect(evalSoukakuTeam(["soukaku.core_fly_the_flag_atk"]).atkDelta).toBeCloseTo(1000, 2)
+    expect(evalSoukakuTeam(["soukaku.core_fly_the_flag_atk"], {
+      "soukaku.core_fly_the_flag_atk": { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2499, coverage: 1 } } },
+    }).atkDelta).toBeCloseTo(999.6, 2)
+    expect(evalSoukakuTeam(["soukaku.core_fly_the_flag_atk"], {
+      "soukaku.core_fly_the_flag_atk": { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 0, coverage: 1 } } },
+    }).atkDelta).toBeCloseTo(0, 4)
+    expect(evalSoukakuTeam(["soukaku.core_fly_the_flag_atk"], {
+      "soukaku.core_fly_the_flag_atk": { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2500, coverage: 0 } } },
+    }).atkDelta).toBeCloseTo(0, 4)
+
+    // Independent iceDmg / C4 without core, and no leak of self Oni Mask critRate or W-Engine self iceDmg
+    const independentTeam = evalSoukakuTeam(
+      ["soukaku.additional_ice_damage", "soukaku.cinema_4.fly_the_flag_ice_res_reduction", "wEngine:zzz_wiki_215.team"],
+      {},
+      [{ id: "wEngine:zzz_wiki_215.team", sourceCategory: "wEngine", sourceKind: "wEngineTeam", wEngineModificationLevel: 1 }],
+    )
+    expect(independentTeam.iceDmgPct).toBeCloseTo(20, 3) // Only Soukaku additional, NOT W-Engine self iceDmg
+    expect(independentTeam.iceResRedPct).toBeCloseTo(10, 3)
+    expect(independentTeam.critRateDelta).toBeCloseTo(0, 4)
+    expect(independentTeam.atkDelta).toBeGreaterThan(0) // W-Engine team atk% works independently
+  })
+
+  it("verifies Phase 4B live Pan Yinhu: teammate-only Open Meridians 3000->540/C6->720, self never gets sheerForce, and Stupefaction+C1 followBuffCoverage", () => {
+    const buildStore = useBuildStore()
+
+    // 1. Pan Yinhu main agent: stacking all self + own 4 teammate buffs NEVER adds sheerForce; Stupefaction+C1 folds once
+    const evalPanSelf = (opts: { additionalOff?: boolean, additionalCov?: number, c1On?: boolean, c1Cov?: number } = {}) => {
+      const selected = [
+        ...(opts.c1On ? ["agent:pan_yinhu.cinema.1"] : []),
+        "pan_yinhu.core_open_meridians_sheer_force",
+        "pan_yinhu.additional_stupefaction_dmg",
+        "pan_yinhu.cinema_1_stupefaction_dmg",
+        "pan_yinhu.cinema_6_open_meridians_amplify",
+      ]
+      const rt: Record<string, any> = {}
+      if (opts.additionalCov !== undefined) {
+        rt["agent:pan_yinhu.additionalAbility"] = { effects: { "pan-yinhu-additional-stupefaction-dmg": { coverage: opts.additionalCov } } }
+      }
+      if (opts.c1Cov !== undefined) {
+        rt["agent:pan_yinhu.cinema.1"] = { effects: { "pan-yinhu-c1-stupefaction-dmg": { coverage: opts.c1Cov } } }
+      }
+      const snap = JSON.stringify(rt)
+      buildStore.applyAgentConfig("pan_yinhu", meta, {
+        coreSkillLevel: "F",
+        cinemaLevel: 6,
+        wEngineId: "zzz_wiki_1345",
+        selectedBuffIds: selected,
+        runtimeInputs: structuredClone(rt),
+        combat: {
+          manuallyUncheckedDefaultBuffIds: [
+            "wEngine:zzz_wiki_1345.self",
+            "wEngine:zzz_wiki_1345.team",
+            ...(opts.additionalOff ? ["agent:pan_yinhu.additionalAbility"] : []),
+          ],
+        },
+      })
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      expect(JSON.stringify(buildStore.runtimeInputs)).toBe(snap)
+      return {
+        sheerForceFlat: r.inCombat.buffTotals.sheerForceFlat ?? 0,
+        dmgBonusPct: r.inCombat.buffTotals.dmgBonus * 100,
+      }
+    }
+
+    expect(evalPanSelf({ c1On: true })).toEqual({ sheerForceFlat: 0, dmgBonusPct: expect.closeTo(30, 3) })
+    expect(evalPanSelf({ c1On: true, additionalCov: 0.5 })).toEqual({ sheerForceFlat: 0, dmgBonusPct: expect.closeTo(15, 3) })
+    expect(evalPanSelf({ c1On: true, additionalOff: true })).toEqual({ sheerForceFlat: 0, dmgBonusPct: expect.closeTo(0, 4) })
+    expect(evalPanSelf({ c1On: true, additionalCov: 0 })).toEqual({ sheerForceFlat: 0, dmgBonusPct: expect.closeTo(0, 4) })
+    expect(evalPanSelf({ c1On: true, c1Cov: 0 })).toEqual({ sheerForceFlat: 0, dmgBonusPct: expect.closeTo(20, 3) })
+
+    // 2. Teammate Open Meridians on Yixuan (Rupture): 2999/3000/3001 -> 539.82/540/540, C6 -> 719.76/720/720, core off -> C6 yields 0
+    const evalPanSheerOnYixuan = (selectedBuffIds: string[], runtimeInputs: Record<string, any> = {}) => {
+      const snap = JSON.stringify(runtimeInputs)
+      buildStore.applyAgentConfig("yixuan", meta, {
+        selectedBuffIds,
+        runtimeInputs: structuredClone(runtimeInputs),
+        buffPickerState: { teammateSlots: [{ teammateId: "pan_yinhu", cinemaLevel: 6 }, null] },
+      })
+      buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      expect(JSON.stringify(buildStore.runtimeInputs)).toBe(snap)
+      return r.inCombat.panel.sheerForce - r.outOfCombat.panel.sheerForce
+    }
+
+    const coreId = "pan_yinhu.core_open_meridians_sheer_force"
+    const c6Id = "pan_yinhu.cinema_6_open_meridians_amplify"
+    const coreRt = (sourceValue: number, coverage = 1) => ({ [coreId]: { effects: { pan_yinhu_core_sheer_force: { sourceValue, coverage } } } })
+    expect(evalPanSheerOnYixuan([coreId], coreRt(2999))).toBeCloseTo(539.82, 2)
+    expect(evalPanSheerOnYixuan([coreId], coreRt(3000))).toBeCloseTo(540, 2)
+    expect(evalPanSheerOnYixuan([coreId], coreRt(3001))).toBeCloseTo(540, 2)
+    expect(evalPanSheerOnYixuan([coreId, c6Id], coreRt(2999))).toBeCloseTo(719.76, 2)
+    expect(evalPanSheerOnYixuan([coreId, c6Id], coreRt(3000))).toBeCloseTo(720, 2)
+    expect(evalPanSheerOnYixuan([coreId, c6Id], coreRt(3001))).toBeCloseTo(720, 2)
+    expect(evalPanSheerOnYixuan([coreId, c6Id], coreRt(3000, 0.5))).toBeCloseTo(360, 2)
+    expect(evalPanSheerOnYixuan([coreId, c6Id], coreRt(3000, 0))).toBeCloseTo(0, 4)
+    expect(evalPanSheerOnYixuan([coreId, c6Id], coreRt(0, 1))).toBeCloseTo(0, 4)
+    expect(evalPanSheerOnYixuan([c6Id])).toBeCloseTo(0, 4)
+
+    // 3. Teammate Stupefaction + C1 on Zhu Yuan: 30% / half 15% / base off 0% / legacy C1 cov 0 preserved
+    const addId = "pan_yinhu.additional_stupefaction_dmg"
+    const c1Id = "pan_yinhu.cinema_1_stupefaction_dmg"
+    const evalPanDmgOnZhuYuan = (selectedBuffIds: string[], runtimeInputs: Record<string, any> = {}) => {
+      const snap = JSON.stringify(runtimeInputs)
+      buildStore.applyAgentConfig("zhu_yuan", meta, {
+        selectedBuffIds,
+        runtimeInputs: structuredClone(runtimeInputs),
+        buffPickerState: { teammateSlots: [{ teammateId: "pan_yinhu", cinemaLevel: 1 }, null] },
+      })
+      buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      expect(JSON.stringify(buildStore.runtimeInputs)).toBe(snap)
+      return r.inCombat.buffTotals.dmgBonus * 100
+    }
+    expect(evalPanDmgOnZhuYuan([addId, c1Id])).toBeCloseTo(30, 3)
+    expect(evalPanDmgOnZhuYuan([addId, c1Id], {
+      [addId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } },
+    })).toBeCloseTo(15, 3)
+    expect(evalPanDmgOnZhuYuan([c1Id])).toBeCloseTo(0, 4)
+    expect(evalPanDmgOnZhuYuan([addId, c1Id], {
+      [addId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0 } } },
+    })).toBeCloseTo(0, 4)
+    expect(evalPanDmgOnZhuYuan([addId, c1Id], {
+      [addId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 1 } } },
+      [c1Id]: { effects: { pan_yinhu_cinema_1_stupefaction_dmg: { coverage: 0 } } },
+    })).toBeCloseTo(20, 3)
+  })
+
+  it("verifies Phase 4B live Caesar: core A/C/F 135/400/1000, C2 x1.5->1500 & 0 when core off, C1/additional, impact 123/174.66 no feedback, and C6 isolation", () => {
+    const buildStore = useBuildStore()
+
+    // 1. Caesar main agent: A/C/F fixed ATK, C2 x1.5, core off -> C2 yields 0, impact 123 & 174.66 unaffected by buffs
+    const evalCaesarSelf = (coreLevel: string, opts: {
+      c2On?: boolean
+      coreOff?: boolean
+      coreCov?: number
+      c1On?: boolean
+      withImpactGear?: boolean
+    } = {}) => {
+      const discs = opts.withImpactGear
+        ? [
+            { id: "d1", setId: "shockstar_disco", partition: 1, rarity: "S", level: 15, mainStat: { stat: "hpFlat", value: 2200 }, subStats: [] },
+            { id: "d6", setId: "shockstar_disco", partition: 6, rarity: "S", level: 15, mainStat: { stat: "impact", value: 18 }, subStats: [] },
+          ]
+        : []
+      buildStore.applyAgentConfig("caesar_king", meta, {
+        coreSkillLevel: coreLevel,
+        cinemaLevel: 2,
+        wEngineId: opts.withImpactGear ? "zzz_wiki_799" : "zzz_wiki_215", // Tusks of Fury 18% impact, 215 has no impact
+        wEngineModificationLevel: 1,
+        selectedBuffIds: [
+          ...(opts.coreOff ? [] : ["agent:caesar_king.corePassive"]),
+          "agent:caesar_king.additionalAbility",
+          ...(opts.c2On ? ["agent:caesar_king.cinema.2"] : []),
+          ...(opts.c1On ? ["agent:caesar_king.cinema.1"] : []),
+          // Selecting own teammate entries on main must stay excluded via excludedAgentIds
+          "caesar.core_radiant_aegis_atk",
+          "caesar.cinema_2_core_atk_amplify",
+          "caesar.cinema_1_aegis_res_reduction",
+          "caesar.additional_battle_spirit_dmg",
+        ],
+        runtimeInputs: opts.coreCov !== undefined
+          ? { "agent:caesar_king.corePassive": { effects: { "caesar-core-radiant-aegis-atk": { coverage: opts.coreCov } } } }
+          : {},
+        combat: {
+          manuallyUncheckedDefaultBuffIds: [
+            "agent:caesar_king.corePassive",
+            "agent:caesar_king.additionalAbility",
+            "agent:caesar_king.cinema.1",
+            "agent:caesar_king.cinema.2",
+            "wEngine:zzz_wiki_799.self",
+            "wEngine:zzz_wiki_799.team",
+            "wEngine:zzz_wiki_603.self",
+            "wEngine:zzz_wiki_603.team",
+            "wEngine:zzz_wiki_215.self",
+            "wEngine:zzz_wiki_215.team",
+          ],
+        },
+      })
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, discs))
+      return {
+        atkDelta: r.inCombat.panel.atk - r.outOfCombat.panel.atk,
+        outImpact: r.outOfCombat.panel.impact,
+        inImpact: r.inCombat.panel.impact,
+        dmgBonusPct: r.inCombat.buffTotals.dmgBonus * 100,
+        resRedPct: r.inCombat.buffTotals.enemyResReduction * 100,
+      }
+    }
+
+    expect(evalCaesarSelf("A").atkDelta).toBeCloseTo(135, 2)
+    expect(evalCaesarSelf("C").atkDelta).toBeCloseTo(400, 2)
+    expect(evalCaesarSelf("F").atkDelta).toBeCloseTo(1000, 2)
+    expect(evalCaesarSelf("F", { c2On: true }).atkDelta).toBeCloseTo(1500, 2)
+    expect(evalCaesarSelf("F", { c2On: true, coreCov: 0.5 }).atkDelta).toBeCloseTo(750, 2)
+    expect(evalCaesarSelf("F", { c2On: true, coreOff: true }).atkDelta).toBeCloseTo(0, 4)
+    expect(evalCaesarSelf("F", { c2On: true, coreCov: 0 }).atkDelta).toBeCloseTo(0, 4)
+
+    // Impact 123 bare and 174.66 with Fang + 6-slot impact + Shockstar 2pc never feeds back into ATK or changes from buffs
+    const bareF = evalCaesarSelf("F", { c1On: true, c2On: true })
+    expect(bareF.outImpact).toBeCloseTo(123, 2)
+    expect(bareF.inImpact).toBeCloseTo(123, 2)
+    expect(bareF.resRedPct).toBeCloseTo(15, 3)
+    expect(bareF.dmgBonusPct).toBeCloseTo(25, 3)
+
+    const gearedF = evalCaesarSelf("F", { c2On: true, withImpactGear: true })
+    expect(gearedF.outImpact).toBeCloseTo(174.66, 2)
+    expect(gearedF.inImpact).toBeCloseTo(174.66, 2)
+    expect(gearedF.atkDelta).toBeCloseTo(1500, 2)
+    expect(gearedF.inImpact * 1.2).toBeCloseTo(209.592, 3) // unmodeled in-combat +20% reference check
+
+    // 2. Teammate Caesar on Zhu Yuan: +1000 / C2 +1500 / half 750 / core off 0 / independent C1 -15% res & +25% dmg, no C6 crit leak
+    const evalCaesarTeam = (selectedBuffIds: string[], runtimeInputs: Record<string, any> = {}) => {
+      buildStore.applyAgentConfig("zhu_yuan", meta, {
+        selectedBuffIds,
+        runtimeInputs: structuredClone(runtimeInputs),
+        buffPickerState: { teammateSlots: [{ teammateId: "caesar_king", cinemaLevel: 2 }, null] },
+      })
+      buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+      const r = calculateInCombatPanel(browserCatalog, buildStore.buildInput(browserCatalog, meta, []))
+      return {
+        atkDelta: r.inCombat.panel.atk - r.outOfCombat.panel.atk,
+        dmgBonusPct: r.inCombat.buffTotals.dmgBonus * 100,
+        resRedPct: r.inCombat.buffTotals.enemyResReduction * 100,
+        critRateDelta: (r.inCombat.panel.critRate - r.outOfCombat.panel.critRate) * 100,
+      }
+    }
+
+    expect(evalCaesarTeam(["caesar.core_radiant_aegis_atk"]).atkDelta).toBeCloseTo(1000, 2)
+    expect(evalCaesarTeam(["caesar.core_radiant_aegis_atk", "caesar.cinema_2_core_atk_amplify"]).atkDelta).toBeCloseTo(1500, 2)
+    expect(evalCaesarTeam(["caesar.core_radiant_aegis_atk", "caesar.cinema_2_core_atk_amplify"], {
+      "caesar.core_radiant_aegis_atk": { effects: { caesar_core_radiant_aegis_atk: { coverage: 0.5 } } },
+    }).atkDelta).toBeCloseTo(750, 2)
+    expect(evalCaesarTeam(["caesar.cinema_2_core_atk_amplify"]).atkDelta).toBeCloseTo(0, 4)
+
+    const c1AndAdd = evalCaesarTeam(["caesar.cinema_1_aegis_res_reduction", "caesar.additional_battle_spirit_dmg"])
+    expect(c1AndAdd.atkDelta).toBeCloseTo(0, 4)
+    expect(c1AndAdd.resRedPct).toBeCloseTo(15, 3)
+    expect(c1AndAdd.dmgBonusPct).toBeCloseTo(25, 3)
+    expect(c1AndAdd.critRateDelta).toBeCloseTo(0, 4) // Caesar C6 never leaks to teammates
+  })
+
+  it("persists and reopens 4B legacy saves with explicit 0 coverage, manual C1 0, legacy flat runtimeInputs and manual selections intact", async () => {
+    const buildStore = useBuildStore()
+    const soukakuCoreId = "soukaku.core_fly_the_flag_atk"
+    const soukakuIceId = "soukaku.additional_ice_damage"
+    const panCoreId = "pan_yinhu.core_open_meridians_sheer_force"
+    const panAddId = "pan_yinhu.additional_stupefaction_dmg"
+    const panC1Id = "pan_yinhu.cinema_1_stupefaction_dmg"
+    const caesarCoreId = "caesar.core_radiant_aegis_atk"
+    const caesarC2Id = "caesar.cinema_2_core_atk_amplify"
+
+    // Legacy save 1: nested effects with explicit 0 coverage on Soukaku core and manual C1 0 while Stupefaction is 50%
+    const selected = [soukakuCoreId, soukakuIceId, panCoreId, panAddId, panC1Id]
+    const userRuntime = {
+      [soukakuCoreId]: { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2499, coverage: 0 } } },
+      [panCoreId]: { effects: { pan_yinhu_core_sheer_force: { sourceValue: 2800, coverage: 1 } } },
+      [panAddId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } },
+      [panC1Id]: { effects: { pan_yinhu_cinema_1_stupefaction_dmg: { coverage: 0 } } },
+    }
+    buildStore.applyAgentConfig("zhu_yuan", meta, {
+      selectedBuffIds: selected,
+      runtimeInputs: structuredClone(userRuntime),
+      buffPickerState: {
+        origin: "legacyUser",
+        teammateSlots: [{ teammateId: "soukaku", cinemaLevel: 4 }, { teammateId: "pan_yinhu", cinemaLevel: 6 }],
+      },
+      combat: { manuallyUncheckedDefaultBuffIds: buildStore.defaultBuffIds(meta) },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+    await buildStore.persist()
+
+    const savedEntry = readBuildSelectionDocument().byOwner.default.byAgent.zhu_yuan as any
+    const savedRuntime = savedEntry.combat?.runtimeInputs ?? savedEntry.runtimeInputs
+    const savedSelected = savedEntry.combat?.activeBuffIds ?? savedEntry.selectedBuffIds
+    // Persisted draft is never rewritten by followBuffCoverage or formula projection
+    expect(savedRuntime[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk).toMatchObject({ sourceValue: 2499, coverage: 0 })
+    expect(savedRuntime[panC1Id].effects.pan_yinhu_cinema_1_stupefaction_dmg.coverage).toBe(0)
+    expect(savedRuntime[panAddId].effects.pan_yinhu_additional_stupefaction_dmg.coverage).toBe(0.5)
+
+    // Reopen into a brand-new Pinia store exactly from persisted localStorage entry
+    setActivePinia(createPinia())
+    const reopened = useBuildStore()
+    reopened.applyAgentConfig("zhu_yuan", meta, structuredClone(savedEntry))
+    const r1 = calculateInCombatPanel(browserCatalog, reopened.buildInput(browserCatalog, meta, []))
+    const afterCalcRaw = reopened.runtimeInputs
+    expect(afterCalcRaw[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk.coverage).toBe(0)
+    expect(afterCalcRaw[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk.sourceValue).toBe(2499)
+    expect(afterCalcRaw[panC1Id].effects.pan_yinhu_cinema_1_stupefaction_dmg.coverage).toBe(0)
+    expect(r1.inCombat.buffTotals.iceDmg * 100).toBeCloseTo(20, 3) // independent ice buff unaffected by Soukaku core coverage 0
+    // Pan Stupefaction 50% -> 10%, C1 explicit 0 stays 0 -> total Pan dmgBonus = 10%
+    expect(r1.inCombat.buffTotals.dmgBonus * 100).toBeCloseTo(10, 3)
+
+    // Soukaku core coverage 0 contributes 0 ATK: same ATK delta as a run with only non-ATK Pan buffs
+    reopened.selectedBuffIds = [panAddId, panC1Id]
+    const rBase = calculateInCombatPanel(browserCatalog, reopened.buildInput(browserCatalog, meta, []))
+    expect(r1.inCombat.panel.atk - r1.outOfCombat.panel.atk).toBeCloseTo(
+      rBase.inCombat.panel.atk - rBase.outOfCombat.panel.atk,
+      4,
+    )
+
+    // Raising Stupefaction to 100% after reopen does NOT auto-reset manual C1 0
+    reopened.runtimeInputs = {
+      ...reopened.runtimeInputs,
+      [panAddId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 1 } } },
+    }
+    const r2 = calculateInCombatPanel(browserCatalog, reopened.buildInput(browserCatalog, meta, []))
+    expect(r2.inCombat.buffTotals.dmgBonus * 100).toBeCloseTo(20, 3)
+    expect(reopened.runtimeInputs[panC1Id].effects.pan_yinhu_cinema_1_stupefaction_dmg.coverage).toBe(0)
+
+    // Legacy save 2: UI-shaped runtimeInputs (sourceManual marker) with Caesar core 0 + C2 and Soukaku manual 2499/50%
+    buildStore.applyAgentConfig("zhu_yuan", meta, {
+      selectedBuffIds: [soukakuCoreId, caesarCoreId, caesarC2Id],
+      runtimeInputs: {
+        [soukakuCoreId]: { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2499, sourceManual: true, coverage: 0.5 } } },
+        [caesarCoreId]: { effects: { caesar_core_radiant_aegis_atk: { coverage: 0 } } },
+      },
+      buffPickerState: {
+        origin: "legacyUser",
+        teammateSlots: [{ teammateId: "soukaku", cinemaLevel: 0 }, { teammateId: "caesar_king", cinemaLevel: 2 }],
+      },
+    })
+    buildStore.manuallyUncheckedDefaultBuffIds = buildStore.defaultBuffIds(meta)
+    await buildStore.persist()
+    const legacySaved = readBuildSelectionDocument().byOwner.default.byAgent.zhu_yuan as any
+
+    setActivePinia(createPinia())
+    const reopenedLegacy = useBuildStore()
+    reopenedLegacy.applyAgentConfig("zhu_yuan", meta, structuredClone(legacySaved))
+    const activeIds = reopenedLegacy.activeBuffIds(meta)
+    const r3 = calculateInCombatPanel(browserCatalog, reopenedLegacy.buildInput(browserCatalog, meta, []))
+    expect(activeIds).toContain(soukakuCoreId)
+    expect(activeIds).toContain(caesarC2Id)
+    // Soukaku 2499*0.4*0.5 = 499.8 ATK; Caesar core 0 coverage means Caesar C2 adds 0 on top of 0
+    expect(r3.inCombat.panel.atk - r3.outOfCombat.panel.atk).toBeCloseTo(499.8, 1)
+    // Normalized runtime keeps explicit 0 and manual 2499 in canonical effect entry
+    const builtRt = reopenedLegacy.buildInput(browserCatalog, meta, []).combatBuffs.runtimeInputs
+    expect(builtRt[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk).toMatchObject({ sourceValue: 2499, sourceManual: true, coverage: 0.5 })
+    expect(builtRt[caesarCoreId].effects.caesar_core_radiant_aegis_atk.coverage).toBe(0)
   })
 })

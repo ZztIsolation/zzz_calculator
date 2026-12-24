@@ -302,11 +302,42 @@ describe("sharedMechanismUi runtime migration and conflict reporting", () => {
     expect(zeroTarget).toMatchObject({ targetActive: true, effectiveCoverage: 0, inactive: true })
     expect(zeroTarget?.message).toContain("0%")
 
-    // Own C4 coverage explicitly 0% -> null (respects user explicit 0)
+    // Own C4 coverage explicitly 0% while target is inactive -> null (respects user explicit 0)
     expect(inspectFollowBuffCoverageStatus(c4, {
       activeBuffIds: [c4.id],
       candidateBuffs: candidates,
       runtimeInputs: {
+        [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 0 } } },
+      },
+    })).toBeNull()
+
+    // Own coverage explicitly 0% while target is active (>0%): non-intrusive reminder preserving manual 0
+    const manualZeroWithActiveTarget = inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [cheerOn.id, c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {
+        [cheerOn.id]: { effects: { lucy_ex_special_cheer_on_atk: { coverage: 1 } } },
+        [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 0 } } },
+      },
+    })
+    expect(manualZeroWithActiveTarget).toMatchObject({
+      targetBuffId: cheerOn.id,
+      targetActive: true,
+      ownCoverage: 0,
+      effectiveCoverage: 0,
+      effectivePercent: 0,
+      inactive: true,
+      reduced: false,
+    })
+    expect(manualZeroWithActiveTarget?.message).toContain("0%")
+    expect(manualZeroWithActiveTarget?.message).toContain("保留手动设置")
+
+    // Own coverage 0% while target coverage is also 0% -> null
+    expect(inspectFollowBuffCoverageStatus(c4, {
+      activeBuffIds: [cheerOn.id, c4.id],
+      candidateBuffs: candidates,
+      runtimeInputs: {
+        [cheerOn.id]: { effects: { lucy_ex_special_cheer_on_atk: { coverage: 0 } } },
         [c4.id]: { effects: { lucy_cinema_4_crit_dmg: { coverage: 0 } } },
       },
     })).toBeNull()

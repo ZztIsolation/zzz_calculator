@@ -20212,54 +20212,19 @@
      "scope": "inCombat",
      "name": { "zhCN": "核心被动：刃旗助威" },
      "description": { "zhCN": "核心被动：刃旗助威\n苍角发动[展旗]时，自身攻击力提升，提升数值等同于苍角10%/12.5%/15%/17%/18%/19%/20%初始攻击力，最高不超过500点，持续22秒，发动[展旗]并消耗[涡流]时，该增益效果翻倍，最高不超过1000点。队伍中其他角色通过[展旗]所触发的[快速支援]或[连携技]入场时，该增益效果将传递给对应的角色，并刷新其持续时间。" },
-     "effects": [
-      {
-       "id": "soukaku-core-fly-the-flag-atk",
-       "type": "formula",
-       "scope": "inCombat",
-       "stat": "atkFlat",
-       "mode": "flat",
-       "target": { "kind": "default" },
-       "source": {
-        "kind": "outOfCombatStat",
-        "stat": "atk",
-        "unit": "storedValue",
-        "variable": "x",
-        "label": { "zhCN": "苍角初始攻击力" }
-       },
-       "formula": {
-        "expression": "clamp(max(x - threshold, 0) * rate, 0, cap)",
-        "valueUnit": "storedValue",
-        "parameters": { "threshold": 0, "rate": 0.2, "cap": 1000 },
-        "parameterSources": {
-         "rate": { "kind": "corePassiveScaling", "field": "flyTheFlagVortexAtkRatio" }
-        }
-       },
-       "condition": "消耗[涡流]发动[展旗]（未消耗[涡流]时减半且上限500点，可通过覆盖率下调至0.5）",
-       "durationSeconds": 22,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "fly_the_flag_atk" },
+     "effectIds": { "fly_the_flag_atk": "soukaku-core-fly-the-flag-atk" }
     },
     "additionalAbility": {
      "scope": "inCombat",
      "name": { "zhCN": "额外能力：团膳套餐" },
      "description": { "zhCN": "额外能力：团膳套餐\n队伍中存在与自身属性或阵营相同的角色时触发：\n苍角消耗[涡流]发动[展旗]时，全队角色造成的冰属性伤害提升20%，持续22秒。" },
-     "effects": [
-      {
-       "id": "soukaku-additional-ice-dmg",
-       "type": "fixed",
-       "stat": "iceDmg",
-       "mode": "flat",
-       "value": 20,
-       "target": { "kind": "default" },
-       "condition": "队伍中存在与自身属性或阵营相同的角色，且消耗[涡流]发动[展旗]",
-       "durationSeconds": 22,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "fly_the_flag_ice_dmg" },
+     "effectIds": { "fly_the_flag_ice_dmg": "soukaku-additional-ice-dmg" }
     },
     "skillBuffs": [
      {
@@ -20292,20 +20257,10 @@
       "name": { "zhCN": "影画四：失温症" },
       "description": { "zhCN": "影画四：失温症\n[展旗]攻击命中敌人时，目标的冰属性伤害抗性降低10%，持续8秒。" },
       "scope": "inCombat",
-      "effects": [
-       {
-        "id": "soukaku-c4-enemy-ice-res-reduction",
-        "type": "fixed",
-        "stat": "enemyIceResReduction",
-        "mode": "flat",
-        "value": 10,
-        "target": { "kind": "default" },
-        "condition": "[展旗]攻击命中敌人",
-        "durationSeconds": 8,
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "fly_the_flag_c4_ice_res" },
+      "effectIds": { "fly_the_flag_ice_res_reduction": "soukaku-c4-enemy-ice-res-reduction" }
      },
      {
       "cinemaLevel": 6,
@@ -20328,6 +20283,80 @@
          ]
         },
         "condition": "[霜染刃旗]状态下发动强化[普通攻击]或强化[冲刺攻击]",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "fly_the_flag_atk",
+      "name": { "zhCN": "刃旗助威：展旗加攻" },
+      "effects": [
+       {
+        "id": "fly_the_flag_atk",
+        "type": "formula",
+        "scope": "inCombat",
+        "stat": "atkFlat",
+        "mode": "flat",
+        "target": { "kind": "default" },
+        "source": {
+         "kind": "outOfCombatStat",
+         "stat": "atk",
+         "unit": "storedValue",
+         "variable": "x",
+         "label": { "zhCN": "苍角初始攻击力" },
+         "defaultValue": 2500,
+         "min": 0,
+         "step": 50
+        },
+        "formula": {
+         "expression": "clamp(max(x - threshold, 0) * rate, 0, cap)",
+         "valueUnit": "storedValue",
+         "parameters": { "threshold": 0, "rate": 0.2, "cap": 1000 },
+         "parameterSources": {
+          "rate": { "kind": "corePassiveScaling", "field": "flyTheFlagVortexAtkRatio" }
+         }
+        },
+        "condition": "消耗[涡流]发动[展旗]（未消耗[涡流]时减半且上限500点，可通过覆盖率下调至0.5）",
+        "durationSeconds": 22,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "fly_the_flag_ice_dmg",
+      "name": { "zhCN": "团膳套餐：冰属性增伤" },
+      "effects": [
+       {
+        "id": "fly_the_flag_ice_dmg",
+        "type": "fixed",
+        "stat": "iceDmg",
+        "mode": "flat",
+        "value": 20,
+        "target": { "kind": "default" },
+        "condition": "队伍中存在与自身属性或阵营相同的角色，且消耗[涡流]发动[展旗]",
+        "durationSeconds": 22,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "fly_the_flag_c4_ice_res",
+      "name": { "zhCN": "失温症：冰属性抗性降低" },
+      "effects": [
+       {
+        "id": "fly_the_flag_ice_res_reduction",
+        "type": "fixed",
+        "stat": "enemyIceResReduction",
+        "mode": "flat",
+        "value": 10,
+        "target": { "kind": "default" },
+        "condition": "[展旗]攻击命中敌人",
+        "durationSeconds": 8,
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
@@ -20875,20 +20904,10 @@
      "scope": "inCombat",
      "name": { "zhCN": "额外能力：食铁纳金" },
      "description": { "zhCN": "额外能力：食铁纳金\n队伍中存在[命破]角色或与自身阵营相同的角色时触发：\n潘引壶发动[特殊技：断脉破穴手]命中敌人时对敌人施加[气绝]效果，使所有单位对其造成的伤害提升20%，[特殊技：断脉破穴手]命中敌人时将分别对敌人造成10秒[气绝]效果。该效果不可叠加，招式重复命中相同敌人时，该效果时长可延长。" },
-     "effects": [
-      {
-       "id": "pan-yinhu-additional-stupefaction-dmg",
-       "type": "fixed",
-       "stat": "dmgBonus",
-       "mode": "flat",
-       "value": 20,
-       "target": { "kind": "default" },
-       "condition": "队伍中存在[命破]角色或与自身阵营相同的角色，且[特殊技：断脉破穴手]命中敌人施加[气绝]",
-       "durationSeconds": 10,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "stupefaction_dmg" },
+     "effectIds": { "stupefaction_dmg": "pan-yinhu-additional-stupefaction-dmg" }
     },
     "skillBuffs": [],
     "cinemaBuffs": [
@@ -20896,21 +20915,95 @@
       "cinemaLevel": 1,
       "cinemaName": { "zhCN": "气劲护体" },
       "name": { "zhCN": "影画一：气劲护体" },
-      "description": { "zhCN": "影画一：气劲护体\n所有单位对被施加[气绝]效果的敌人造成伤害时，造成的伤害额外提升10%。" },
+      "description": { "zhCN": "影画一：气劲护体\n所有单位对被施加[气绝]效果的敌人造成伤害时，造成的伤害额外提升10%。\n本加成依赖[气绝]状态，随[气绝]开关与覆盖率同步折算（关闭[气绝]或其覆盖率为0时不提供加成，不重复折算）。" },
       "scope": "inCombat",
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "stupefaction_c1_dmg" },
+      "effectIds": { "stupefaction_c1_dmg": "pan-yinhu-c1-stupefaction-dmg" }
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "open_meridians_sheer_force",
+      "name": { "zhCN": "脉中乾坤：[通窍]贯穿力（仅队友）" },
       "effects": [
        {
-        "id": "pan-yinhu-c1-stupefaction-dmg",
+        "id": "open_meridians_sheer_force",
+        "type": "derived",
+        "target": { "kind": "default" },
+        "stat": "sheerForceFlat",
+        "mode": "flat",
+        "sourceLabel": { "zhCN": "潘引壶初始攻击力" },
+        "defaultSourceValue": 3000,
+        "ratio": 18,
+        "cap": 540,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "open_meridians_c6_amplify",
+      "name": { "zhCN": "气穴论：[通窍]贯穿力增幅（仅队友）" },
+      "effects": [],
+      "buffModifiers": [
+       {
+        "id": "open_meridians_c6_amplify_modifier",
+        "operation": "multiplyResolvedValue",
+        "factor": 1.3333333333333333,
+        "targetMechanismId": "open_meridians_sheer_force",
+        "targetEffectIds": [
+         "open_meridians_sheer_force"
+        ],
+        "label": { "zhCN": "[通窍]贯穿力提升比例由18%提高至24%，上限由540点提高至720点。" }
+       }
+      ]
+     },
+     {
+      "id": "stupefaction_dmg",
+      "name": { "zhCN": "食铁纳金：[气绝]易伤" },
+      "effects": [
+       {
+        "id": "stupefaction_dmg",
+        "type": "fixed",
+        "stat": "dmgBonus",
+        "mode": "flat",
+        "value": 20,
+        "target": { "kind": "default" },
+        "condition": "队伍中存在[命破]角色或与自身阵营相同的角色，且[特殊技：断脉破穴手]命中敌人施加[气绝]",
+        "durationSeconds": 10,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "stupefaction_c1_dmg",
+      "name": { "zhCN": "气劲护体：[气绝]额外增伤" },
+      "effects": [
+       {
+        "id": "stupefaction_c1_dmg",
         "type": "fixed",
         "stat": "dmgBonus",
         "mode": "flat",
         "value": 10,
         "target": { "kind": "default" },
-        "condition": "敌人被施加[气绝]效果（依赖额外能力启用；若手动关闭额外能力请将覆盖率调为0）",
+        "condition": "敌人被施加[气绝]效果（随[气绝]开关与覆盖率同步折算一次）",
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],
-      "buffModifiers": []
+      "buffModifiers": [
+       {
+        "id": "stupefaction_c1_follow",
+        "operation": "followBuffCoverage",
+        "targetMechanismId": "stupefaction_dmg",
+        "targetEffectIds": [
+         "stupefaction_dmg"
+        ],
+        "label": { "zhCN": "处于[气绝]状态下才生效，覆盖率随[气绝]折算一次" }
+       }
+      ]
      }
     ]
    },
@@ -21512,40 +21605,19 @@
      "scope": "inCombat",
      "name": { "zhCN": "核心被动：坚韧之壁" },
      "description": { "zhCN": "核心被动：坚韧之壁\n凯撒发动[强化特殊技：招架反击]、[连携技]、[终结技]或以[防御反击]的方式发动[强化特殊技：超强力盾击]时，为全队提供等同于自身300%/500%/700%/900%/1100%/1300%/1400%初始冲击力+200/400/700/900/1100/1300/1400点的护盾[荣光之盾]，持续60秒，[荣光之盾]由当前操作中的角色持有，护盾值为全队共享，单次受到的伤害不会超过护盾值；\n[荣光之盾]存在期间，持有者的抗打断等级提升；\n[荣光之盾]存在期间，持有者的攻击力提升40/135/240/400/650/900/1000点，[荣光之盾]效果结束后，该增益效果仍然保留，持续5秒。" },
-     "effects": [
-      {
-       "id": "caesar-core-radiant-aegis-atk",
-       "type": "fixed",
-       "stat": "atkFlat",
-       "mode": "flat",
-       "value": 40,
-       "valueSource": { "kind": "corePassiveScaling", "field": "aegisAtkBonus" },
-       "target": { "kind": "default" },
-       "condition": "持有[荣光之盾]或盾破后5秒内",
-       "durationSeconds": 60,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "radiant_aegis_atk" },
+     "effectIds": { "radiant_aegis_atk": "caesar-core-radiant-aegis-atk" }
     },
     "additionalAbility": {
      "scope": "inCombat",
      "name": { "zhCN": "额外能力：战意激昂" },
      "description": { "zhCN": "额外能力：战意激昂\n队伍中存在其他可发动[招架支援]的角色或与自身阵营相同的角色时触发：\n凯撒触发[精准格挡]、[防御反击]、[招架支援]或发动[普通攻击：此路不通！]时，对自身附近7米范围内的敌人施加减益效果，使全队角色对其造成的伤害提升25%，持续30秒。" },
-     "effects": [
-      {
-       "id": "caesar-additional-battle-spirit-dmg",
-       "type": "fixed",
-       "stat": "dmgBonus",
-       "mode": "flat",
-       "value": 25,
-       "target": { "kind": "default" },
-       "condition": "队伍中存在其他可发动[招架支援]的角色或同阵营角色，且触发[精准格挡]、[防御反击]、[招架支援]或[普通攻击：此路不通！]",
-       "durationSeconds": 30,
-       "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-      }
-     ],
-     "buffModifiers": []
+     "effects": [],
+     "buffModifiers": [],
+     "mechanismRef": { "mechanismId": "battle_spirit_dmg" },
+     "effectIds": { "battle_spirit_dmg": "caesar-additional-battle-spirit-dmg" }
     },
     "skillBuffs": [],
     "cinemaBuffs": [
@@ -21555,19 +21627,10 @@
       "name": { "zhCN": "影画一：楔式进军" },
       "description": { "zhCN": "成为接战状态下的当前操作角色时，凯撒立即为全队提供[荣光之盾]，300秒内最多触发一次；[荣光之盾]存在期间，持有者附近5米范围内敌人的全属性伤害抗性降低15%。" },
       "scope": "inCombat",
-      "effects": [
-       {
-        "id": "caesar-c1-enemy-res-reduction",
-        "type": "fixed",
-        "stat": "enemyResReduction",
-        "mode": "flat",
-        "value": 15,
-        "target": { "kind": "default" },
-        "condition": "[荣光之盾]存在期间，持有者附近5米范围内敌人",
-        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
-       }
-      ],
-      "buffModifiers": []
+      "effects": [],
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "aegis_c1_res_reduction" },
+      "effectIds": { "aegis_res_reduction": "caesar-c1-enemy-res-reduction" }
      },
      {
       "cinemaLevel": 2,
@@ -21576,20 +21639,10 @@
       "description": { "zhCN": "[核心被动：坚韧之壁]中，[荣光之盾]存在期间，凯撒的能量获得效率提升10%，持有者的攻击力提升效果提升至原本的150%。" },
       "scope": "inCombat",
       "effects": [],
-      "buffModifiers": [
-       {
-        "id": "caesar-c2-amplify-core-atk",
-        "operation": "multiplyResolvedValue",
-        "factor": 1.5,
-        "targetBuffIds": [
-         "agent:caesar_king.corePassive"
-        ],
-        "targetEffectIds": [
-         "caesar-core-radiant-aegis-atk"
-        ],
-        "label": { "zhCN": "[荣光之盾]攻击力增益提升至原本的150%。" }
-       }
-      ]
+      "buffModifiers": [],
+      "mechanismRef": { "mechanismId": "radiant_aegis_c2_amplify" },
+      "effectIds": {},
+      "modifierIds": { "radiant_aegis_c2_amplify_modifier": "caesar-c2-amplify-core-atk" }
      },
      {
       "cinemaLevel": 6,
@@ -21666,6 +21719,79 @@
         "target": { "kind": "default" },
         "condition": "发动[强化特殊技：超强力盾击]或[支援突击：支援之锋]后15秒内",
         "durationSeconds": 15,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     }
+    ],
+    "sharedMechanisms": [
+     {
+      "id": "radiant_aegis_atk",
+      "name": { "zhCN": "坚韧之壁：[荣光之盾]加攻" },
+      "effects": [
+       {
+        "id": "radiant_aegis_atk",
+        "type": "fixed",
+        "stat": "atkFlat",
+        "mode": "flat",
+        "value": 40,
+        "valueSource": { "kind": "corePassiveScaling", "field": "aegisAtkBonus" },
+        "target": { "kind": "default" },
+        "condition": "持有[荣光之盾]或盾破后5秒内",
+        "durationSeconds": 60,
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "radiant_aegis_c2_amplify",
+      "name": { "zhCN": "异域传承：[荣光之盾]加攻提升150%" },
+      "effects": [],
+      "buffModifiers": [
+       {
+        "id": "radiant_aegis_c2_amplify_modifier",
+        "operation": "multiplyResolvedValue",
+        "factor": 1.5,
+        "targetMechanismId": "radiant_aegis_atk",
+        "targetEffectIds": [
+         "radiant_aegis_atk"
+        ],
+        "label": { "zhCN": "[荣光之盾]攻击力增益提升至原本的150%。" }
+       }
+      ]
+     },
+     {
+      "id": "aegis_c1_res_reduction",
+      "name": { "zhCN": "楔式进军：全属性抗性降低" },
+      "effects": [
+       {
+        "id": "aegis_res_reduction",
+        "type": "fixed",
+        "stat": "enemyResReduction",
+        "mode": "flat",
+        "value": 15,
+        "target": { "kind": "default" },
+        "condition": "[荣光之盾]存在期间，持有者附近5米范围内敌人",
+        "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
+       }
+      ],
+      "buffModifiers": []
+     },
+     {
+      "id": "battle_spirit_dmg",
+      "name": { "zhCN": "战意激昂：全队增伤" },
+      "effects": [
+       {
+        "id": "battle_spirit_dmg",
+        "type": "fixed",
+        "stat": "dmgBonus",
+        "mode": "flat",
+        "value": 25,
+        "target": { "kind": "default" },
+        "condition": "队伍中存在其他可发动[招架支援]的角色或同阵营角色，且触发[精准格挡]、[防御反击]、[招架支援]或[普通攻击：此路不通！]",
+        "durationSeconds": 30,
         "coverage": { "default": 1, "min": 0, "max": 1, "step": 0.1 }
        }
       ],

@@ -514,4 +514,121 @@ describe("shared mechanism maintenance editors", () => {
     expect((standaloneModel.buffModifiers[0] as any).value).toBeUndefined()
     modWrapper.unmount()
   })
+
+  it("supports Phase 4B Soukaku, Pan Yinhu, and Caesar shared mechanism editors, Chinese corePassiveScaling labels, and raw/expanded previews", () => {
+    const soukaku = structuredClone(agentsJson.agents.find(item => item.id === "soukaku")!)
+    const soukakuGroup = structuredClone(combatBuffsJson.teammates.find(item => item.id === "soukaku")!)
+    const pan = structuredClone(agentsJson.agents.find(item => item.id === "pan_yinhu")!)
+    const panGroup = structuredClone(combatBuffsJson.teammates.find(item => item.id === "pan_yinhu")!)
+    const caesar = structuredClone(agentsJson.agents.find(item => item.id === "caesar_king")!)
+    const caesarGroup = structuredClone(combatBuffsJson.teammates.find(item => item.id === "caesar_king")!)
+
+    // 1. Soukaku: 3 shared mechanisms, Chinese corePassiveScaling label (no raw flyTheFlagVortexAtkRatio), raw & expanded previews, skillBuffs & C6 inline
+    const soukakuMech = mount(SharedMechanismEditor, { props: { model: soukaku, catalog } })
+    const soukakuCards = soukakuMech.findAll(".shared-mechanism-card")
+    expect(soukakuCards).toHaveLength(3)
+    expect(soukakuCards[0].text()).toContain("涡流展旗加攻系数")
+    expect(soukakuCards[0].text()).not.toContain("flyTheFlagVortexAtkRatio")
+    for (const card of soukakuCards) {
+      const del = card.findAllComponents(NButton).find(btn => btn.attributes("title")?.includes("删除共享机制"))
+      expect(del?.props("disabled")).toBe(true)
+    }
+    soukakuMech.unmount()
+
+    for (const draft of [structuredClone(soukaku), projectAgentSelfMechanismBuffs(structuredClone(soukaku))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      expect(w.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("比例=0.4")
+      expect(w.get('[data-testid="linked-self-preview-additionalAbility"]').text()).toContain("20%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-4"]').text()).toContain("10%")
+      // Oni Mask skillBuff and C6 stay inline editable
+      expect(w.find('[data-testid="linked-self-preview-skill-0"]').exists()).toBe(false)
+      expect(w.find('[data-testid="linked-self-preview-cinema-6"]').exists()).toBe(false)
+      w.unmount()
+    }
+
+    const expandedSoukakuGroup = projectTeammateGroupMechanismBuffs(structuredClone(soukakuGroup), [soukaku])
+    for (const group of [structuredClone(soukakuGroup), expandedSoukakuGroup]) {
+      const coreBuff = group.buffs.find((b: any) => b.id === "soukaku.core_fly_the_flag_atk")!
+      const w = mount(BuffBodyEditor, { props: { model: coreBuff, group, catalog } })
+      expect(w.findComponent(EffectRulesEditor).exists()).toBe(false)
+      expect(w.find(".linked-mechanism-preview").text()).toContain("1000")
+      w.unmount()
+    }
+
+    // 2. Pan Yinhu: 4 shared mechanisms (teammate-only Open Meridians + C6 modifier, dual-side Stupefaction + C1 followBuffCoverage)
+    const panMech = mount(SharedMechanismEditor, { props: { model: pan, catalog } })
+    const panCards = panMech.findAll(".shared-mechanism-card")
+    expect(panCards).toHaveLength(4)
+    // Open Meridians: referenced by C6 modifier & teammate core, NOT by self corePassive
+    const openRefText = panCards[0].find(".shared-mechanism-ref-tags").text()
+    expect(openRefText).toContain("队友")
+    expect(openRefText).toContain("共享修饰")
+    expect(openRefText).not.toContain("主控")
+    // C6 amplify: referenced only by teammate C6
+    expect(panCards[1].find(".shared-mechanism-ref-tags").text()).toContain("队友")
+    expect(panCards[1].find(".shared-mechanism-ref-tags").text()).not.toContain("主控")
+    // Stupefaction: referenced by self additionalAbility, cross-mechanism C1 modifier, and teammate
+    const stupRefText = panCards[2].find(".shared-mechanism-ref-tags").text()
+    expect(stupRefText).toContain("主控")
+    expect(stupRefText).toContain("共享修饰")
+    expect(stupRefText).toContain("队友")
+    // C1 followBuffCoverage hides factor/deltas
+    expect(panCards[3].text()).toContain("覆盖率随目标状态折算")
+    expect(panCards[3].text()).not.toContain("倍率")
+    panMech.unmount()
+
+    for (const draft of [structuredClone(pan), projectAgentSelfMechanismBuffs(structuredClone(pan))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      // Self corePassive stays inline (not linked) so Pan Yinhu never gets Open Meridians sheerForce
+      expect(w.find('[data-testid="linked-self-preview-corePassive"]').exists()).toBe(false)
+      expect(w.get('[data-testid="linked-self-preview-additionalAbility"]').text()).toContain("20%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("10%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("气绝")
+      w.unmount()
+    }
+
+    const expandedPanGroup = projectTeammateGroupMechanismBuffs(structuredClone(panGroup), [pan])
+    for (const group of [structuredClone(panGroup), expandedPanGroup]) {
+      const c6Buff = group.buffs.find((b: any) => b.id === "pan_yinhu.cinema_6_open_meridians_amplify")!
+      const w6 = mount(BuffBodyEditor, { props: { model: c6Buff, group, catalog } })
+      expect(w6.findComponent(EffectRulesEditor).exists()).toBe(false)
+      expect(w6.find(".linked-mechanism-preview").text()).toContain("720")
+      w6.unmount()
+
+      const c1Buff = group.buffs.find((b: any) => b.id === "pan_yinhu.cinema_1_stupefaction_dmg")!
+      const w1 = mount(BuffBodyEditor, { props: { model: c1Buff, group, catalog } })
+      expect(w1.findComponent(EffectRulesEditor).exists()).toBe(false)
+      expect(w1.find(".linked-mechanism-preview").text()).toContain("10%")
+      expect(w1.find(".linked-mechanism-preview").text()).toContain("气绝")
+      w1.unmount()
+    }
+
+    // 3. Caesar: 4 shared mechanisms, Chinese aegisAtkBonus label, C6 inline editable, raw/expanded previews on both sides
+    const caesarMech = mount(SharedMechanismEditor, { props: { model: caesar, catalog } })
+    const caesarCards = caesarMech.findAll(".shared-mechanism-card")
+    expect(caesarCards).toHaveLength(4)
+    expect(caesarCards[0].text()).toContain("荣光之盾加攻")
+    expect(caesarCards[0].text()).not.toContain("aegisAtkBonus")
+    expect(caesarCards[0].find(".shared-mechanism-ref-tags").text()).toContain("共享修饰")
+    caesarMech.unmount()
+
+    for (const draft of [structuredClone(caesar), projectAgentSelfMechanismBuffs(structuredClone(caesar))]) {
+      const w = mount(AgentEditor, { props: { model: draft, catalog } })
+      expect(w.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("1000")
+      expect(w.get('[data-testid="linked-self-preview-additionalAbility"]').text()).toContain("25%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-1"]').text()).toContain("15%")
+      expect(w.get('[data-testid="linked-self-preview-cinema-2"]').text()).toContain("150%")
+      expect(w.find('[data-testid="linked-self-preview-cinema-6"]').exists()).toBe(false)
+      w.unmount()
+    }
+
+    const expandedCaesarGroup = projectTeammateGroupMechanismBuffs(structuredClone(caesarGroup), [caesar])
+    for (const group of [structuredClone(caesarGroup), expandedCaesarGroup]) {
+      const c2Buff = group.buffs.find((b: any) => b.id === "caesar.cinema_2_core_atk_amplify")!
+      const w2 = mount(BuffBodyEditor, { props: { model: c2Buff, group, catalog } })
+      expect(w2.findComponent(EffectRulesEditor).exists()).toBe(false)
+      expect(w2.find(".linked-mechanism-preview").text()).toContain("150%")
+      w2.unmount()
+    }
+  })
 })

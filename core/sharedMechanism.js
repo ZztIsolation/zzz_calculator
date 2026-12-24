@@ -139,7 +139,7 @@ function projectMechanismEffects(mechanism, consumer, beneficiary, ownerAgentOrI
         if (rule.type === "fixed") {
             projectFixedMechanismRule(rule, template, beneficiary, fCoreRow, skillScalingParameters)
         }
-        if (rule.type === "formula" || rule.type === "derived") {
+        if (rule.type === "formula" || (rule.type === "derived" && template.source !== undefined)) {
             rule.source = projectRuleSource(template.source, beneficiary)
         }
         if (rule.type === "formula" && template.formula) {

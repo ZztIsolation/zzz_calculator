@@ -1057,6 +1057,86 @@ try {
         assert.deepEqual(savedLuciaRaw.combatBuffs.skillBuffs.find(item => item.id === "darkbreaker").effectIds, { darkbreaker_sheer_force: "lucia-skill-darkbreaker-sheer-force" })
     }
 
+    // 4B soukaku / pan_yinhu / caesar_king shared mechanisms: expanded round-trip, template edit, reverse references.
+    {
+        const readDiskAgent = async id => JSON.parse(await readFile(path.join(tempDataDir, "agents.json"), "utf8")).agents.find(item => item.id === id)
+        const readDiskGroup = async id => JSON.parse(await readFile(path.join(tempDataDir, "combat_buffs.json"), "utf8")).teammates.find(item => item.id === id)
+        const expandedNow = async () => {
+            await request("/api/maintenance/refresh-catalog", { method: "POST", headers: { Origin: baseUrl } })
+            return request("/api/catalog")
+        }
+
+        // Saving expanded 4B consumers back to disk keeps pure refs and exact legacy effect/modifier IDs.
+        // (Strip cleaner-normalized defaultChecked:false on cinemaBuffs and sourceLabel on teammate buffs before comparing.)
+        const stripCinDefault = list => list.map(({ defaultChecked, ...rest }) => rest)
+        const stripSourceLabel = item => { const { sourceLabel, ...rest } = item; return rest }
+        const expanded0 = await expandedNow()
+        for (const agentId of ["soukaku", "pan_yinhu", "caesar_king"]) {
+            const beforeAgent = await readDiskAgent(agentId)
+            await save("agents", expanded0.agents.find(item => item.id === agentId))
+            const afterAgent = await readDiskAgent(agentId)
+            assert.deepEqual(afterAgent.combatBuffs.sharedMechanisms, beforeAgent.combatBuffs.sharedMechanisms, `${agentId} sharedMechanisms exact roundtrip`)
+            assert.deepEqual(
+                { ...afterAgent.combatBuffs, cinemaBuffs: stripCinDefault(afterAgent.combatBuffs.cinemaBuffs) },
+                { ...beforeAgent.combatBuffs, cinemaBuffs: stripCinDefault(beforeAgent.combatBuffs.cinemaBuffs) },
+                `${agentId} combatBuffs roundtrips with refs kept and effects cleared`,
+            )
+        }
+        for (const groupId of ["soukaku", "pan_yinhu", "caesar_king"]) {
+            const beforeGroup = await readDiskGroup(groupId)
+            const group = beforeGroup
+            for (const rawBuff of group.buffs) {
+                const expandedBuff = expanded0.combatBuffs.find(item => item.id === rawBuff.id)
+                assert.ok(expandedBuff && (expandedBuff.effects.length > 0 || expandedBuff.buffModifiers.length > 0))
+                const draft = { ...rawBuff, effects: expandedBuff.effects, buffModifiers: expandedBuff.buffModifiers }
+                await save("teammate-buffs", { teammate: group, buff: draft })
+            }
+            const savedGroup = await readDiskGroup(groupId)
+            assert.deepEqual(savedGroup.buffs.map(stripSourceLabel), beforeGroup.buffs.map(stripSourceLabel), `${groupId} teammate buffs save back as pure refs with identical IDs`)
+        }
+
+        // Editing a shared template once updates both self and team consumers after real catalog refresh.
+        const soukakuDraft = structuredClone(await readDiskAgent("soukaku"))
+        soukakuDraft.combatBuffs.sharedMechanisms.find(item => item.id === "fly_the_flag_ice_dmg").effects[0].value = 24
+        await save("agents", soukakuDraft)
+        const panDraft = structuredClone(await readDiskAgent("pan_yinhu"))
+        panDraft.combatBuffs.sharedMechanisms.find(item => item.id === "stupefaction_c1_dmg").effects[0].value = 12
+        await save("agents", panDraft)
+        const afterEdit = await expandedNow()
+        assert.equal(afterEdit.agents.find(item => item.id === "soukaku").combatBuffs.additionalAbility.effects[0].value, 24)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "soukaku.additional_ice_damage").effects[0].value, 24)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "soukaku.additional_ice_damage").effects[0].id, "soukaku_additional_ice_damage")
+        assert.equal(afterEdit.agents.find(item => item.id === "pan_yinhu").combatBuffs.cinemaBuffs.find(item => item.cinemaLevel === 1).effects[0].value, 12)
+        assert.equal(afterEdit.combatBuffs.find(item => item.id === "pan_yinhu.cinema_1_stupefaction_dmg").effects[0].value, 12)
+
+        // Reverse-reference protection: dependent modifiers/buffs block deleting or unlinking target consumers/mechanisms.
+        const panGroupBefore = await readDiskGroup("pan_yinhu")
+        await removeRejected(`/api/maintenance/teammate-buffs/pan_yinhu/${encodeURIComponent("pan_yinhu.additional_stupefaction_dmg")}`, "共享机制引用|反向引用|cannot resolve")
+        await removeRejected(`/api/maintenance/teammate-buffs/pan_yinhu/${encodeURIComponent("pan_yinhu.core_open_meridians_sheer_force")}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await readDiskGroup("pan_yinhu"), panGroupBefore)
+
+        const panAgentBefore = await readDiskAgent("pan_yinhu")
+        for (const mechanismId of ["stupefaction_dmg", "open_meridians_sheer_force"]) {
+            const broken = structuredClone(panAgentBefore)
+            broken.combatBuffs.sharedMechanisms = broken.combatBuffs.sharedMechanisms.filter(item => item.id !== mechanismId)
+            await saveRejected("agents", broken, "共享机制引用|反向引用|不存在|目标共享机制")
+        }
+        assert.deepEqual(await readDiskAgent("pan_yinhu"), panAgentBefore)
+
+        const caesarGroupBefore = await readDiskGroup("caesar_king")
+        await removeRejected(`/api/maintenance/teammate-buffs/caesar_king/${encodeURIComponent("caesar.core_radiant_aegis_atk")}`, "共享机制引用|反向引用|cannot resolve")
+        assert.deepEqual(await readDiskGroup("caesar_king"), caesarGroupBefore)
+        const caesarAgentBefore = await readDiskAgent("caesar_king")
+        const caesarBroken = structuredClone(caesarAgentBefore)
+        caesarBroken.combatBuffs.sharedMechanisms = caesarBroken.combatBuffs.sharedMechanisms.filter(item => item.id !== "radiant_aegis_atk")
+        await saveRejected("agents", caesarBroken, "共享机制引用|反向引用|不存在|目标共享机制")
+        assert.deepEqual(await readDiskAgent("caesar_king"), caesarAgentBefore)
+
+        // Deleting the dependent C6 itself is allowed and does not get falsely rejected.
+        await remove(`/api/maintenance/teammate-buffs/pan_yinhu/${encodeURIComponent("pan_yinhu.cinema_6_open_meridians_amplify")}`)
+        await save("teammate-buffs", { teammate: panGroupBefore, buff: panGroupBefore.buffs.find(item => item.id === "pan_yinhu.cinema_6_open_meridians_amplify") })
+    }
+
     const { buffs: astraBuffs, ...astraBase } = teammateData.combatBuffs.teammates.find(item => item.id === "yaojiayin")
     const astraCopy = { ...astraBase, id: "yaojiayin__maintenance_api_copy" }
     const astraSkill = cloneWithId(astraBuffs.find(item => item.id === "yaojiayin.cinema_1.enemy_res_reduction"), "maintenance_api_copy")

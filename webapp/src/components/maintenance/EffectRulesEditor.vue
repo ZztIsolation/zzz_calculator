@@ -354,7 +354,23 @@ function corePassiveScalingFieldOptions() {
   return [
     option("", "固定值"),
     ...fields.map(field => {
-      return option(field, `核心被动倍率 · ${({ critDmgPct: "核心暴击伤害%", dmgBonusPct: "核心伤害加成%", windTeammateDmgBonusPct: "同风队友条件伤害加成%", searAnomalyCritDmgPct: "灼蚀异常暴伤%", anomalyProficiencyFlat: "异常精通", assaultCritRatePct: "强击基础暴击率%", assaultCritRatePerAnomalyProficiencyPct: "每点精通增加强击暴击率%" } as Record<string, string>)[field] ?? statLabel(field, props.catalog?.meta)}`)
+      return option(field, `核心被动倍率 · ${({
+        critDmgPct: "核心暴击伤害%",
+        dmgBonusPct: "核心伤害加成%",
+        windTeammateDmgBonusPct: "同风队友条件伤害加成%",
+        searAnomalyCritDmgPct: "灼蚀异常暴伤%",
+        anomalyProficiencyFlat: "异常精通",
+        assaultCritRatePct: "强击基础暴击率%",
+        assaultCritRatePerAnomalyProficiencyPct: "每点精通增加强击暴击率%",
+        andanteAtkRatioPct: "如歌的行板加攻比例%",
+        flyTheFlagAtkRatioPct: "展旗加攻比例%",
+        flyTheFlagVortexAtkRatio: "涡流展旗加攻系数",
+        flyTheFlagVortexAtkRatioPct: "涡流展旗加攻比例%",
+        openMeridiansSheerForceRatioPct: "通窍贯穿力比例%",
+        shieldImpactRatioPct: "护盾冲击力倍率%",
+        shieldFlat: "护盾基础值",
+        aegisAtkBonus: "荣光之盾加攻",
+      } as Record<string, string>)[field] ?? statLabel(field, props.catalog?.meta)}`)
     }),
   ]
 }

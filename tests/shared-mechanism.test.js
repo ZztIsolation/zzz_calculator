@@ -1467,4 +1467,344 @@ for (const group of [lucyGroupRaw, luciaGroupRaw]) {
     }, { nodeWorker: true, topN: 10 })
 }
 
-console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 followBuffCoverage (off/0/50/100% & cheer switch) and L1-16 cheer scaling, Lucia darkbreaker tiers & unlinked C2 scope, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense/fixed-set parity, exhaustive sync/browser/Node Worker Top 5/Top 10 optimizer parity")
+// 13. PR #173 batch 4B: Soukaku, Pan Yinhu, Caesar King shared mechanisms & C1 [气绝] linkage.
+{
+    const sids = ["soukaku", "pan_yinhu", "caesar_king"]
+    const sAgentsRaw = sids.map(id => agentsRaw.agents.find(agent => agent.id === id))
+    const sGroupsRaw = sids.map(id => combatBuffsRaw.teammates.find(group => group.id === id))
+    const panRaw = sAgentsRaw[1]
+    const panGroupRaw = sGroupsRaw[1]
+
+    assert.deepEqual(sAgentsRaw[0].combatBuffs.sharedMechanisms.map(item => item.id), ["fly_the_flag_atk", "fly_the_flag_ice_dmg", "fly_the_flag_c4_ice_res"])
+    assert.deepEqual(panRaw.combatBuffs.sharedMechanisms.map(item => item.id), ["open_meridians_sheer_force", "open_meridians_c6_amplify", "stupefaction_dmg", "stupefaction_c1_dmg"])
+    assert.deepEqual(sAgentsRaw[2].combatBuffs.sharedMechanisms.map(item => item.id), ["radiant_aegis_atk", "radiant_aegis_c2_amplify", "aegis_c1_res_reduction", "battle_spirit_dmg"])
+
+    // Pan Yinhu himself never receives [通窍] sheer force; self corePassive stays inline empty and unlinked.
+    assert.equal(usesSharedMechanism(panRaw.combatBuffs.corePassive), false)
+    assert.deepEqual(panRaw.combatBuffs.corePassive.effects, [])
+    assert.equal(panRaw.combatBuffs.cinemaBuffs.some(buff => buff.cinemaLevel === 6), false, "Pan C6 has no self cinemaBuff entry")
+
+    // Single-source on disk for linked rules; Buff/effect/modifier IDs and switch IDs preserved after projection.
+    const soukakuText = JSON.stringify(sAgentsRaw[0].combatBuffs.sharedMechanisms)
+    assert.equal(soukakuText.split("clamp(max(x - threshold, 0) * rate, 0, cap)").length - 1, 1, "Soukaku fly-the-flag expression stored once")
+
+    const expectedSelfEffectIds = {
+        soukaku: ["soukaku-core-fly-the-flag-atk", "soukaku-additional-ice-dmg", "soukaku-c4-enemy-ice-res-reduction"],
+        pan_yinhu: ["pan-yinhu-additional-stupefaction-dmg", "pan-yinhu-c1-stupefaction-dmg"],
+        caesar_king: ["caesar-core-radiant-aegis-atk", "caesar-additional-battle-spirit-dmg", "caesar-c1-enemy-res-reduction"],
+    }
+    const expectedTeamEffectIds = {
+        "soukaku.core_fly_the_flag_atk": "soukaku_core_fly_the_flag_atk",
+        "soukaku.additional_ice_damage": "soukaku_additional_ice_damage",
+        "soukaku.cinema_4.fly_the_flag_ice_res_reduction": "soukaku_cinema_4_enemy_ice_res_reduction",
+        "pan_yinhu.core_open_meridians_sheer_force": "pan_yinhu_core_sheer_force",
+        "pan_yinhu.additional_stupefaction_dmg": "pan_yinhu_additional_stupefaction_dmg",
+        "pan_yinhu.cinema_1_stupefaction_dmg": "pan_yinhu_cinema_1_stupefaction_dmg",
+        "caesar.core_radiant_aegis_atk": "caesar_core_radiant_aegis_atk",
+        "caesar.additional_battle_spirit_dmg": "caesar_additional_battle_spirit_dmg",
+        "caesar.cinema_1_aegis_res_reduction": "caesar_cinema_1_enemy_res_reduction",
+    }
+    assert.deepEqual(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, combatBuffsRaw.teammates), [])
+    assert.equal(sGroupsRaw.reduce((sum, group) => sum + group.buffs.length, 0), 11)
+
+    for (const [index, rawAgent] of sAgentsRaw.entries()) {
+        const ownerId = sids[index]
+        const projectedOnce = projectAgentSelfMechanismBuffs(rawAgent)
+        assert.deepEqual(projectAgentSelfMechanismBuffs(projectedOnce), projectedOnce, `${ownerId} self projection idempotent`)
+        const expandedSelfIds = [
+            projectedOnce.combatBuffs.corePassive,
+            projectedOnce.combatBuffs.additionalAbility,
+            ...projectedOnce.combatBuffs.cinemaBuffs,
+        ].filter(Boolean).flatMap(buff => buff.effects.map(rule => rule.id))
+        for (const effectId of expectedSelfEffectIds[ownerId]) assert.ok(expandedSelfIds.includes(effectId), `${ownerId} self keeps ${effectId}`)
+        for (const buff of projectedOnce.combatBuffs.cinemaBuffs) assert.notEqual(buff.defaultChecked, true, `${ownerId} cinema defaultChecked not true`)
+
+        const cleaned = cleanMaintenanceItem("agents", structuredClone(rawAgent), {})
+        assert.deepEqual(cleanMaintenanceItem("agents", cleaned, {}), cleaned, `${ownerId} cleaner idempotent`)
+        assert.deepEqual(cleaned.combatBuffs.sharedMechanisms, rawAgent.combatBuffs.sharedMechanisms, `${ownerId} sharedMechanisms roundtrip`)
+        const stripDefaults = buff => { const { defaultChecked, ...rest } = buff; return rest }
+        const linkedRaw = [rawAgent.combatBuffs.corePassive, rawAgent.combatBuffs.additionalAbility, ...rawAgent.combatBuffs.cinemaBuffs].filter(buff => buff?.mechanismRef)
+        const linkedClean = [cleaned.combatBuffs.corePassive, cleaned.combatBuffs.additionalAbility, ...cleaned.combatBuffs.cinemaBuffs].filter(buff => buff?.mechanismRef)
+        assert.deepEqual(linkedClean.map(stripDefaults), linkedRaw.map(stripDefaults), `${ownerId} linked self buffs cleaner roundtrip`)
+        assert.deepEqual(validateMaintenanceItem("agents", cleaned, agentValidationContext), { ok: true, errors: [] }, `${ownerId} maintenance validation`)
+    }
+
+    const preservedModifiers = {
+        "pan_yinhu.cinema_6_open_meridians_amplify": "pan_yinhu_cinema_6_amplify_core_sheer_force",
+        "caesar.cinema_2_core_atk_amplify": "caesar_cinema_2_amplify_core_atk",
+    }
+    for (const group of sGroupsRaw) {
+        const projectedOnce = projectTeammateGroupMechanismBuffs(group, agentsRaw.agents)
+        assert.deepEqual(projectTeammateGroupMechanismBuffs(projectedOnce, agentsRaw.agents), projectedOnce, `${group.id} team projection idempotent`)
+        for (const rawBuff of group.buffs) {
+            assert.ok(usesSharedMechanism(rawBuff), `${rawBuff.id} linked`)
+            assert.deepEqual([rawBuff.effects, rawBuff.buffModifiers], [[], []], `${rawBuff.id} raw linked arrays empty`)
+            assert.equal(rawBuff.mechanismRef.agentId, group.id)
+            const projectedBuff = catalog.combatBuffsMap.get(rawBuff.id)
+            assert.ok(projectedBuff.effects.length > 0 || projectedBuff.buffModifiers.length > 0, `${rawBuff.id} projected non-empty`)
+            for (const rule of projectedBuff.effects) assert.deepEqual(rule.requirement?.excludedAgentIds, [group.id], `${rawBuff.id} excludes owner`)
+            if (expectedTeamEffectIds[rawBuff.id]) {
+                assert.deepEqual(projectedBuff.effects.map(rule => rule.id), [expectedTeamEffectIds[rawBuff.id]], `${rawBuff.id} preserves legacy effect ID`)
+            }
+            if (preservedModifiers[rawBuff.id]) {
+                assert.equal(projectedBuff.buffModifiers[0].id, preservedModifiers[rawBuff.id], `${rawBuff.id} preserves legacy modifier ID`)
+            }
+
+            const cleaned = cleanMaintenanceItem("combat-buffs", structuredClone(rawBuff), {})
+            delete cleaned.sourceLabel
+            assert.deepEqual(cleaned, rawBuff, `${rawBuff.id} cleaner roundtrip`)
+            assert.deepEqual(validateMaintenanceItem("teammate-buffs", { teammate: group, buff: cleaned }, {
+                ...teammateValidationContext, currentBuffId: rawBuff.id,
+            }), { ok: true, errors: [] }, `${rawBuff.id} maintenance validation`)
+        }
+    }
+    assert.equal(catalog.agentsMap.get("caesar_king").combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 2).buffModifiers[0].id, "caesar-c2-amplify-core-atk")
+
+    // Maintenance / cross-catalog negative cases.
+    {
+        const badPan = structuredClone(panRaw)
+        badPan.combatBuffs.sharedMechanisms.find(item => item.id === "stupefaction_c1_dmg").buffModifiers[0].factor = 0.5
+        assert.equal(validateMaintenanceItem("agents", badPan, agentValidationContext).ok, false, "Pan C1 followBuffCoverage template rejects factor")
+
+        const missingStupTeam = { ...structuredClone(panGroupRaw), buffs: panGroupRaw.buffs.filter(buff => buff.id !== "pan_yinhu.additional_stupefaction_dmg") }
+        assert.ok(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, [...combatBuffsRaw.teammates.filter(group => group.id !== "pan_yinhu"), missingStupTeam]).length > 0,
+            "removing team 气绝 while team C1 links it is rejected")
+        const missingCoreTeam = { ...structuredClone(panGroupRaw), buffs: panGroupRaw.buffs.filter(buff => buff.id !== "pan_yinhu.core_open_meridians_sheer_force") }
+        assert.ok(sharedMechanismCatalogReferenceIssues(agentsRaw.agents, [...combatBuffsRaw.teammates.filter(group => group.id !== "pan_yinhu"), missingCoreTeam]).length > 0,
+            "removing team open-meridians while team C6 modifies it is rejected")
+
+        // Single-source template edit flows to self & team projections together.
+        const editedPan = structuredClone(panRaw)
+        editedPan.combatBuffs.sharedMechanisms.find(item => item.id === "stupefaction_c1_dmg").effects[0].value = 16
+        const editedPanGroup = structuredClone(panGroupRaw)
+        assert.equal(projectAgentSelfMechanismBuffs(editedPan).combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 1).effects[0].value, 16)
+        assert.equal(projectTeammateGroupMechanismBuffs(editedPanGroup, [editedPan]).buffs.find(buff => buff.id === "pan_yinhu.cinema_1_stupefaction_dmg").effects[0].value, 16)
+        const editedCaesar = structuredClone(sAgentsRaw[2])
+        editedCaesar.combatBuffs.sharedMechanisms.find(item => item.id === "radiant_aegis_c2_amplify").buffModifiers[0].factor = 1.25
+        assert.equal(projectAgentSelfMechanismBuffs(editedCaesar).combatBuffs.cinemaBuffs.find(buff => buff.cinemaLevel === 2).buffModifiers[0].factor, 1.25)
+        assert.equal(projectTeammateGroupMechanismBuffs(structuredClone(sGroupsRaw[2]), [editedCaesar]).buffs.find(buff => buff.id === "caesar.cinema_2_core_atk_amplify").buffModifiers[0].factor, 1.25)
+    }
+
+    const SK_CORE = "agent:soukaku.corePassive", SK_ICE = "agent:soukaku.additionalAbility", SK_C4 = "agent:soukaku.cinema.4"
+    const SK_T_CORE = "soukaku.core_fly_the_flag_atk", SK_T_ICE = "soukaku.additional_ice_damage", SK_T_C4 = "soukaku.cinema_4.fly_the_flag_ice_res_reduction"
+    const PAN_ADD = "agent:pan_yinhu.additionalAbility", PAN_C1 = "agent:pan_yinhu.cinema.1"
+    const PAN_T_CORE = "pan_yinhu.core_open_meridians_sheer_force", PAN_T_ADD = "pan_yinhu.additional_stupefaction_dmg"
+    const PAN_T_C1 = "pan_yinhu.cinema_1_stupefaction_dmg", PAN_T_C6 = "pan_yinhu.cinema_6_open_meridians_amplify"
+    const CS_CORE = "agent:caesar_king.corePassive", CS_ADD = "agent:caesar_king.additionalAbility"
+    const CS_C1 = "agent:caesar_king.cinema.1", CS_C2 = "agent:caesar_king.cinema.2"
+    const CS_T_CORE = "caesar.core_radiant_aegis_atk", CS_T_ADD = "caesar.additional_battle_spirit_dmg"
+    const CS_T_C1 = "caesar.cinema_1_aegis_res_reduction", CS_T_C2 = "caesar.cinema_2_core_atk_amplify"
+
+    const panelRun = (agentId, activeBuffIds, { rt = {}, core = "F", cin = 0, discs: useDiscs = [], targetOutAtk, ev, tl = {}, noW = false } = {}) => {
+        const wEngineId = catalog.wEngines.find(w => w.relatedAgentId === agentId)?.id
+        const damage = { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: ev ? [ev] : [] }
+        let driveDiscs = [...useDiscs]
+        const wField = noW ? { wEngineId: "zzz_wiki_216" } : { wEngineId }
+        if (targetOutAtk !== undefined) {
+            const probe = calculateInCombatPanel(catalog, { agentId, coreSkillLevel: core, cinemaLevel: cin, ...wField, combatBuffs: { activeBuffIds: [] }, damage })
+            const need = targetOutAtk - probe.outOfCombat.panel.atk
+            if (need > 0) driveDiscs.push({ setId: "none", partition: 2, mainStat: { stat: "atkFlat", value: need }, subStats: [] })
+        }
+        return calculateInCombatPanel(catalog, { agentId, coreSkillLevel: core, cinemaLevel: cin, ...wField, driveDiscs, combatBuffs: { activeBuffIds, runtimeInputs: rt, teammateCinemaLevels: tl }, damage })
+    }
+
+    // Soukaku self core A/C/F ratios (corePassiveScaling rows: none=0.2, A=0.25, C=0.34, F=0.4) and 2499/2500/2501 boundaries.
+    for (const [core, ratio] of [["A", 0.25], ["C", 0.34], ["F", 0.4]]) {
+        for (const [atk, expected] of [[2499, Math.min(1000, 2499 * ratio)], [2500, Math.min(1000, 2500 * ratio)], [2501, Math.min(1000, 2501 * ratio)]]) {
+            const res = panelRun("soukaku", [SK_CORE], { core, targetOutAtk: atk })
+            assert.equal(res.outOfCombat.panel.atk, atk)
+            approx(res.inCombat.panel.atk - res.outOfCombat.panel.atk, expected, `Soukaku self core ${core} atk=${atk}`)
+        }
+    }
+    for (const [cov, expected] of [[0, 0], [0.5, 500], [1, 1000]]) {
+        const rt = { [SK_CORE]: { effects: { "soukaku-core-fly-the-flag-atk": { coverage: cov } } } }
+        approx(panelRun("soukaku", [SK_CORE], { rt, targetOutAtk: 2500 }).inCombat.panel.atk - panelRun("soukaku", [], { targetOutAtk: 2500 }).inCombat.panel.atk, expected, `Soukaku self coverage ${cov}`)
+    }
+    {
+        const baseIce = panelRun("soukaku", [SK_ICE], { targetOutAtk: 2500 })
+        const baseIceNoCore = panelRun("soukaku", [SK_ICE], { targetOutAtk: 2500, rt: { [SK_CORE]: { effects: { "soukaku-core-fly-the-flag-atk": { coverage: 0 } } } } })
+        approx(baseIce.inCombat.panel.iceDmg - panelRun("soukaku", [], {}).outOfCombat.panel.iceDmg, 0.2, "Soukaku ice dmg +20% active")
+        assert.equal(baseIceNoCore.inCombat.panel.iceDmg, baseIce.inCombat.panel.iceDmg, "Ice dmg switch independent of core atk coverage")
+    }
+
+    // Soukaku team core manual source preserved, team exclusions & independent buffs.
+    {
+        const base = panelRun("zhu_yuan", [])
+        for (const [sourceValue, cov, expected] of [[2499, 1, 999.6], [2500, 1, 1000], [2501, 1, 1000], [2500, 0.5, 500], [2500, 0, 0], [0, 1, 0]]) {
+            const rt = { [SK_T_CORE]: { effects: { soukaku_core_fly_the_flag_atk: { sourceValue, coverage: cov } } } }
+            const snapshot = JSON.stringify(rt)
+            const res = panelRun("zhu_yuan", [SK_T_CORE], { rt })
+            approx(res.inCombat.panel.atk - base.outOfCombat.panel.atk, expected, `Soukaku team core x=${sourceValue} cov=${cov}`)
+            assert.equal(JSON.stringify(rt), snapshot, "Soukaku team runtimeInputs not mutated")
+        }
+        const skSelfOnly = panelRun("soukaku", [SK_CORE, SK_ICE, SK_C4], { cin: 4 })
+        const skPlusTeam = panelRun("soukaku", [SK_CORE, SK_ICE, SK_C4, SK_T_CORE, SK_T_ICE, SK_T_C4], { cin: 4 })
+        approx(skPlusTeam.inCombat.panel.atk, skSelfOnly.inCombat.panel.atk, "Soukaku owner not double-dipping team core ATK")
+        approx(skPlusTeam.damage.events[0]?.finalDamage ?? 0, skSelfOnly.damage.events[0]?.finalDamage ?? 0, "Soukaku owner damage unchanged with team buffs")
+    }
+
+    // Pan Yinhu team open-meridians + C6 amplify (540/720) and C6 zero when base off/0/explicit source 0.
+    {
+        const yxBase = panelRun("yixuan", [])
+        for (const [sourceValue, cov, c6On, expected] of [
+            [2999, 1, false, 539.82], [2999, 1, true, 2999 * 0.24], [3000, 1, false, 540], [3000, 1, true, 720],
+            [3001, 1, false, 540], [3001, 1, true, 720], [3000, 0.5, false, 270], [3000, 0.5, true, 360],
+            [3000, 0, true, 0], [0, 1, true, 0],
+        ]) {
+            const rt = { [PAN_T_CORE]: { effects: { pan_yinhu_core_sheer_force: { sourceValue, coverage: cov } } } }
+            const active = c6On ? [PAN_T_CORE, PAN_T_C6] : [PAN_T_CORE]
+            const res = panelRun("yixuan", active, { rt })
+            approx(res.inCombat.panel.sheerForceFlat - yxBase.outOfCombat.panel.sheerForceFlat, expected, `Pan team sheer x=${sourceValue} cov=${cov} c6=${c6On}`)
+        }
+        approx(panelRun("yixuan", [PAN_T_C6]).inCombat.panel.sheerForceFlat - yxBase.outOfCombat.panel.sheerForceFlat, 0, "Pan C6 alone gives 0 sheer")
+
+        // Pan Yinhu main never gets sheer force even with core+C6 self/team combinations.
+        const panSelf = panelRun("pan_yinhu", [PAN_ADD, PAN_C1], { cin: 6 })
+        const panWithAll = panelRun("pan_yinhu", [PAN_ADD, PAN_C1, PAN_T_CORE, PAN_T_ADD, PAN_T_C1, PAN_T_C6], { cin: 6 })
+        approx(panSelf.inCombat.panel.sheerForceFlat ?? 0, 0)
+        approx(panWithAll.inCombat.panel.sheerForceFlat ?? 0, 0, "Pan main still has 0 sheerForceFlat with all team buffs")
+        assert.equal(panWithAll.inCombat.panel.sheerForce, panSelf.inCombat.panel.sheerForce, "Pan main sheerForce unchanged")
+    }
+
+    // Pan Yinhu C1 [气绝] followBuffCoverage on both self & team: off / 0 / 0.5 / 1, explicit 0, non-persistence of derived 0.
+    for (const side of ["self", "team"]) {
+        const agentId = side === "self" ? "pan_yinhu" : "zhu_yuan"
+        const addId = side === "self" ? PAN_ADD : PAN_T_ADD
+        const c1Id = side === "self" ? PAN_C1 : PAN_T_C1
+        const addEff = side === "self" ? "pan-yinhu-additional-stupefaction-dmg" : "pan_yinhu_additional_stupefaction_dmg"
+        const c1Eff = side === "self" ? "pan-yinhu-c1-stupefaction-dmg" : "pan_yinhu_cinema_1_stupefaction_dmg"
+        const ev = agentId === "pan_yinhu"
+            ? { id: "pan_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "pan_yinhu", categoryId: "chain", moveId: "ultimate_feast_fit_for_an_emperor", rowId: "damage" } }
+            : { id: "zy_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }
+        const baseDmg = panelRun(agentId, [], { cin: 1, ev }).damage.events[0].multipliers.dmg
+        const dmgDelta = (active, rt) => panelRun(agentId, active, { cin: 1, ev, rt }).damage.events[0].multipliers.dmg - baseDmg
+
+        approx(dmgDelta([addId, c1Id], {}), 0.30, `${side} full 气绝 + C1`)
+        approx(dmgDelta([addId, c1Id], { [addId]: { effects: { [addEff]: { coverage: 0.5 } } } }), 0.15, `${side} 50% 气绝 -> total 15%`)
+        approx(dmgDelta([addId, c1Id], { [addId]: { effects: { [addEff]: { coverage: 0 } } } }), 0, `${side} 0% 气绝 -> C1 0`)
+        approx(dmgDelta([c1Id], {}), 0, `${side} 气绝 switch off -> C1 0`)
+        approx(dmgDelta([addId], {}), 0.20, `${side} C1 off -> 20%`)
+        approx(dmgDelta([addId, c1Id], { [c1Id]: { effects: { [c1Eff]: { coverage: 0 } } } }), 0.20, `${side} explicit C1 coverage 0`)
+
+        // Same user runtimeInputs object reused across target off and back on: derived 0 was never written back.
+        const userRt = { [c1Id]: { effects: { [c1Eff]: { coverage: 0.8 } } } }
+        const frozenRt = structuredClone(userRt)
+        assert.equal(dmgDelta([c1Id], userRt), 0, `${side} target off yields 0 even with C1 manual cov 0.8`)
+        assert.deepEqual(userRt, frozenRt, `${side} userRt untouched after off calculation`)
+        approx(dmgDelta([addId, c1Id], userRt), 0.2 + 0.1 * 0.8, `${side} target re-enabled restores C1 manual cov 0.8 without persistence`)
+    }
+
+    // Caesar core / C2 amplify / C1 res / additional & impact non-feedback.
+    {
+        const caesarAtkDelta = (active, opts = {}) => {
+            const r = panelRun("caesar_king", active, opts)
+            return r.inCombat.panel.atk - r.outOfCombat.panel.atk
+        }
+        approx(caesarAtkDelta([CS_CORE], { core: "A" }), 135)
+        approx(caesarAtkDelta([CS_CORE], { core: "C" }), 400)
+        approx(caesarAtkDelta([CS_CORE]), 1000)
+        approx(caesarAtkDelta([CS_CORE, CS_C2]), 1500)
+        approx(caesarAtkDelta([CS_C2]), 0, "Caesar C2 alone without core buff gives 0")
+        approx(caesarAtkDelta([CS_CORE, CS_C2], { rt: { [CS_CORE]: { effects: { "caesar-core-radiant-aegis-atk": { coverage: 0 } } } } }), 0)
+        approx(caesarAtkDelta([CS_CORE, CS_C2], { rt: { [CS_CORE]: { effects: { "caesar-core-radiant-aegis-atk": { coverage: 0.5 } } } } }), 750)
+
+        const zyBaseAtk = panelRun("zhu_yuan", []).outOfCombat.panel.atk
+        approx(panelRun("zhu_yuan", [CS_T_CORE]).inCombat.panel.atk - zyBaseAtk, 1000)
+        approx(panelRun("zhu_yuan", [CS_T_CORE, CS_T_C2]).inCombat.panel.atk - zyBaseAtk, 1500)
+        approx(panelRun("zhu_yuan", [CS_T_C2]).inCombat.panel.atk - zyBaseAtk, 0, "Caesar team C2 alone gives 0")
+        approx(panelRun("zhu_yuan", [CS_T_CORE, CS_T_C2], { rt: { [CS_T_CORE]: { effects: { caesar_core_radiant_aegis_atk: { coverage: 0.5 } } } } }).inCombat.panel.atk - zyBaseAtk, 750)
+
+        // C1 -15% all RES independent of core atk switch; works via resistance multiplier.
+        const csEv = { id: "cs_u", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "caesar_king", categoryId: "chain", moveId: "ultimate_tyrant_smash", rowId: "damage" } }
+        const resNoC1 = panelRun("caesar_king", [CS_ADD], { ev: csEv }).damage.events[0].multipliers.resistance
+        const resWithC1 = panelRun("caesar_king", [CS_ADD, CS_C1], { ev: csEv }).damage.events[0].multipliers.resistance
+        approx(resWithC1 - resNoC1, 0.15, "Caesar self C1 reduces enemy RES by 15%")
+        const zyResEv = { ...csEv, id: "zy_p", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }
+        const zyResNoC1 = panelRun("zhu_yuan", [], { ev: zyResEv }).damage.events[0].multipliers.resistance
+        approx(panelRun("zhu_yuan", [CS_T_C1], { ev: zyResEv }).damage.events[0].multipliers.resistance - zyResNoC1, 0.15, "Caesar team C1 reduces enemy RES by 15%")
+
+        // Impact 123 bare & 174.66 with 42% Impact% never feed back from atkFlat buffs, nor get modified by them.
+        const impactDisc = { setId: "none", partition: 6, mainStat: { stat: "impactPct", value: 18 }, subStats: [] }
+        const bareImpact = panelRun("caesar_king", [], { noW: true }).inCombat.panel.impact
+        const highImpactDiscs = [impactDisc, { setId: "shockstar_disco", partition: 1, mainStat: { stat: "hpFlat", value: 2200 } }, { setId: "shockstar_disco", partition: 2, mainStat: { stat: "atkFlat", value: 316 } }]
+        const csImpactBase = calculateInCombatPanel(catalog, {
+            agentId: "caesar_king", coreSkillLevel: "F", wEngineId: "zzz_wiki_799", driveDiscs: highImpactDiscs,
+            combatBuffs: { activeBuffIds: [] }, damage: { events: [] },
+        }).inCombat.panel.impact
+        approx(csImpactBase, 174.66, "Caesar F + signature 18% + slot6 18% + Shockstar 2pc 6% = 174.66")
+        approx(174.66 * 1.2, 209.592, "arithmetic 174.66 * 1.2 = 209.592 (unmodeled in-combat +20% impact source not fed back)")
+        for (const active of [[CS_CORE, CS_C2], [CS_ADD, CS_C1], [CS_CORE, CS_C2, CS_ADD, CS_C1, CS_T_CORE, CS_T_C2]]) {
+            const r = calculateInCombatPanel(catalog, {
+                agentId: "caesar_king", coreSkillLevel: "F", wEngineId: "zzz_wiki_799", driveDiscs: highImpactDiscs,
+                combatBuffs: { activeBuffIds: active }, damage: { events: [] },
+            })
+            approx(r.inCombat.panel.impact, 174.66, `Impact unchanged by atk buffs ${active.join(",")}`)
+            approx(r.inCombat.panel.atk - r.outOfCombat.panel.atk, active.includes(CS_C2) ? 1500 : active.includes(CS_CORE) ? 1000 : 0, "atkFlat bonus independent of impact")
+        }
+        approx(bareImpact, 123, "Caesar F bare impact 123")
+    }
+
+    // Non-vacuous full scoring parity (incl. followBuffCoverage on self/team C1) and custom panel.
+    const zyUlt4B = { id: "zy_ult_4b", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "zhu_yuan", categoryId: "chain", moveId: "ultimate_eradication_mode_max", rowId: "damage" } }
+    const skUlt4B = { id: "sk_ult_4b", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "soukaku", categoryId: "chain", moveId: "ultimate_jumbo_geese_and_duck", rowId: "damage" } }
+
+    const soukakuSelf4B = {
+        agentId: "soukaku", coreSkillLevel: "F", cinemaLevel: 4, wEngineId: "zzz_wiki_215", wEngineModificationLevel: 1, driveDiscs: discs,
+        combatBuffs: { activeBuffIds: [SK_CORE, SK_ICE, SK_C4], runtimeInputs: { [SK_CORE]: { effects: { "soukaku-core-fly-the-flag-atk": { coverage: 0.5 } } } } },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [skUlt4B] },
+    }
+    assertFullParity(catalog, soukakuSelf4B, { expectDense: true, label: "4B Soukaku self half core + ice + C4" })
+    assertFullParity(browserCatalog, soukakuSelf4B, { expectDense: true, label: "4B wire Soukaku self half core" })
+
+    const panTeam4B = {
+        agentId: "zhu_yuan", coreSkillLevel: "F", cinemaLevel: 0, wEngineId: catalog.wEngines.find(w => w.relatedAgentId === "zhu_yuan")?.id, wEngineModificationLevel: 1, driveDiscs: discs,
+        combatBuffs: {
+            activeBuffIds: [PAN_T_ADD, PAN_T_C1, CS_T_CORE, CS_T_C2, CS_T_C1, SK_T_ICE],
+            runtimeInputs: { [PAN_T_ADD]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } } },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [zyUlt4B] },
+    }
+    const withC1Total = calculateInCombatPanel(catalog, panTeam4B).damage.totalFinalDamage
+    const withoutC1Total = calculateInCombatPanel(catalog, { ...panTeam4B, combatBuffs: { ...panTeam4B.combatBuffs, activeBuffIds: panTeam4B.combatBuffs.activeBuffIds.filter(id => id !== PAN_T_C1) } }).damage.totalFinalDamage
+    assert.ok(Math.abs(withC1Total - withoutC1Total) > 1, "4B Pan team C1 half coverage non-vacuously changes damage")
+    assertFullParity(catalog, panTeam4B, { expectDense: true, label: "4B Pan team C1 half + Caesar team core half + Soukaku ice" })
+    assertFullParity(browserCatalog, panTeam4B, { expectDense: true, label: "4B wire Pan team C1 half linked parity" })
+
+    const panSelf4B = {
+        agentId: "pan_yinhu", coreSkillLevel: "F", cinemaLevel: 1, wEngineId: "zzz_wiki_1345", wEngineModificationLevel: 1, driveDiscs: discs,
+        combatBuffs: { activeBuffIds: [PAN_ADD, PAN_C1], runtimeInputs: { [PAN_ADD]: { effects: { "pan-yinhu-additional-stupefaction-dmg": { coverage: 0.5 } } } } },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [{ id: "pan_u_4b", kind: "direct", count: 1, stunned: true, critMode: "expected", skillRef: { agentSkillId: "pan_yinhu", categoryId: "chain", moveId: "ultimate_feast_fit_for_an_emperor", rowId: "damage" } }] },
+    }
+    assertFullParity(catalog, panSelf4B, { expectDense: true, label: "4B Pan self 气绝 half + C1 link" })
+
+    // Custom panel uses same soukaku self formula projection.
+    const skCustomBase = calculateInCombatPanel(catalog, { ...soukakuSelf4B, combatBuffs: { activeBuffIds: [] } }).outOfCombat.panel
+    const skCustomInput = {
+        ...soukakuSelf4B,
+        customPanel: { ...customPanelValuesFromOutOfCombatPanel(skCustomBase), atk: 2500 },
+        combatBuffs: { activeBuffIds: [SK_CORE], runtimeInputs: {} },
+    }
+    const skCustomCalc = createCustomPanelCalculator(catalog, skCustomInput)
+    const skCustomFull = skCustomCalc.calculate({ round: false })
+    const skCustomOff = createCustomPanelCalculator(catalog, { ...skCustomInput, combatBuffs: { activeBuffIds: [] } }).calculate({ round: false })
+    approx(skCustomFull.inCombat.panel.atk - skCustomOff.inCombat.panel.atk, 1000, "custom panel Soukaku core F full at 2500 ATK")
+    approx(skCustomCalc.scoreWithDelta(null).finalDamage, skCustomFull.damage.totalFinalDamage, "custom panel Soukaku compiled scoreWithDelta parity")
+
+    // Exhaustive Top 10 sync + browser runtime + Node Worker with linked followBuffCoverage and modifiers.
+    await assertExhaustiveShared("4B Pan team C1 linked half + Caesar C2 Top10", {
+        agentId: "zhu_yuan",
+        coreSkillLevel: "F",
+        cinemaLevel: 0,
+        wEngineId: catalog.wEngines.find(w => w.relatedAgentId === "zhu_yuan")?.id,
+        combatBuffs: {
+            activeBuffIds: [PAN_T_ADD, PAN_T_C1, CS_T_CORE, CS_T_C2, "driveDisc4pc:zzz_wiki_1907.team"],
+            runtimeInputs: { [PAN_T_ADD]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } } },
+        },
+        damage: { agentLevel: 60, skillLevelsByCategory: { basic: 12, dodge: 12, assist: 12, special: 12, chain: 12 }, events: [zyUlt4B] },
+    }, { nodeWorker: true, topN: 10 })
+}
+
+const agentsFileBytes = Buffer.byteLength(readFileSync(new URL("../data/agents.json", import.meta.url)))
+assert.ok(agentsFileBytes < 1024 * 1024 - 32 * 1024, `agents.json keeps >32 KiB margin below 1 MiB (actual ${agentsFileBytes})`)
+
+console.log("Shared mechanism tests passed: Robin/yaojiayin/zhao + 4A Lucy/Lucia + 4B Soukaku/Pan/Caesar single-source & ID preservation, raw/expanded idempotent projection, cleaners & maintenance validation negatives (incl. followBuffCoverage), cross-catalog reverse-reference issues, Robin beat & Astra C2 parameter-modifier & Aria scaling, legacy dual-input conflict/zero/derived migration, Zhao C2 teamValue/cohesion & inline ether veil split, Lucy C4 & Pan C1 followBuffCoverage (off/0/50/100% & explicit zero & non-persistence), Soukaku/Pan/Caesar core scaling & boundaries & impact non-feedback, custom panel/whitebox/scalar/prepared/legacy/compiled/indexed/dense/fixed-set parity, exhaustive sync/browser/Node Worker Top 5/Top 10 optimizer parity")

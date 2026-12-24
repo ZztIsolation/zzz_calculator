@@ -552,4 +552,4 @@ for (const entry of cappedResult.results) {
     assert.equal(expectedRes.damage.displayTotalDamage, undefined, "Expected mode must not attach deterministic displayTotalDamage")
 }
 
-console.log("Soukaku: 13 moves/44 rows source check, teammate icon & exclusions, Core none-F ATK/ER (flat base x ER%) & 2500 ATK cap, Ice/Physical & C4/C6 & Oni Mask & Bashful Demon R1/R5 matrix, teammate entry ignored for Soukaku but applied to Miyabi, single-Ultimate default, PR #159 rounding, map scoring paths (dense returns null), and exhaustive/Node Worker/minimums.atk=2500 passed")
+console.log("Soukaku: 13 moves/44 rows source check, teammate icon & exclusions, Core none-F ATK/ER (flat base x ER%) & 2500 ATK cap, Ice/Physical & C4/C6 & Oni Mask & Bashful Demon R1/R5 matrix, teammate entry ignored for Soukaku but applied to Miyabi, single-Ultimate default, PR #159 rounding, map scoring paths (dense compiled and consistent), and exhaustive/Node Worker/minimums.atk=2500 passed")

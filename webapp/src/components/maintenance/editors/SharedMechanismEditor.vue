@@ -379,11 +379,33 @@ function addParameterDeltaKey(modifier: any) {
 </template>
 
 <style scoped>
+.shared-mechanism-card > .maintenance-section-head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.shared-mechanism-card > .maintenance-section-head > div {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
 .shared-mechanism-ref-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
+}
+
+.shared-mechanism-ref-tags :deep(.n-tag) {
+  height: auto;
+  min-height: 24px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.shared-mechanism-ref-tags :deep(.n-tag__content) {
+  white-space: normal;
+  word-break: break-word;
 }
 
 .shared-mechanism-param-add {

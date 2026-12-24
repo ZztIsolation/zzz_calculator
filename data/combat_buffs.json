@@ -2433,35 +2433,15 @@
             "zhCN": "苍角发动[展旗]时，自身攻击力提升，提升数值等同于苍角20%初始攻击力，最高不超过500点。发动[展旗]并消耗[涡流]时，该增益效果翻倍，最高不超过1000点。队伍中其他角色通过[展旗]所触发的[快速支援]或[连携技]入场时，该增益效果将传递给对应的角色。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "soukaku_core_fly_the_flag_atk",
-              "type": "derived",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "sourceLabel": {
-                "zhCN": "苍角初始攻击力"
-              },
-              "defaultSourceValue": 2500,
-              "ratio": 40,
-              "cap": 1000,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "soukaku"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "soukaku",
+            "mechanismId": "fly_the_flag_atk"
+          },
+          "effectIds": {
+            "fly_the_flag_atk": "soukaku_core_fly_the_flag_atk"
+          }
         },
         {
           "id": "soukaku.additional_ice_damage",
@@ -2472,29 +2452,15 @@
             "zhCN": "队伍中存在与自身属性或阵营相同的角色时触发：苍角消耗[涡流]发动[展旗]时，全队角色造成的冰属性伤害提升20%，持续22秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "soukaku_additional_ice_damage",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "iceDmg",
-              "mode": "flat",
-              "value": 20,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "soukaku"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "soukaku",
+            "mechanismId": "fly_the_flag_ice_dmg"
+          },
+          "effectIds": {
+            "fly_the_flag_ice_dmg": "soukaku_additional_ice_damage"
+          },
+          "buffModifiers": []
         },
         {
           "id": "soukaku.cinema_4.fly_the_flag_ice_res_reduction",
@@ -2505,29 +2471,15 @@
             "zhCN": "「展旗」攻击命中敌人时，目标的冰属性伤害抗性降低10%，持续8秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "soukaku_cinema_4_enemy_ice_res_reduction",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyIceResReduction",
-              "mode": "flat",
-              "value": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "soukaku"
-                ]
-              }
-            }
-          ]
+          "effects": [],
+          "mechanismRef": {
+            "agentId": "soukaku",
+            "mechanismId": "fly_the_flag_c4_ice_res"
+          },
+          "effectIds": {
+            "fly_the_flag_ice_res_reduction": "soukaku_cinema_4_enemy_ice_res_reduction"
+          },
+          "buffModifiers": []
         }
       ],
       "images": {
@@ -3888,30 +3840,15 @@
             "zhCN": "凯撒为队友提供[荣光之盾]时，护盾持有者的攻击力提升1000点。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "caesar_core_radiant_aegis_atk",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "atkFlat",
-              "mode": "flat",
-              "value": 1000,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "caesar_king"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "caesar_king",
+            "mechanismId": "radiant_aegis_atk"
+          },
+          "effectIds": {
+            "radiant_aegis_atk": "caesar_core_radiant_aegis_atk"
+          }
         },
         {
           "id": "caesar.additional_battle_spirit_dmg",
@@ -3922,30 +3859,15 @@
             "zhCN": "凯撒触发指定招式或格挡反击时，可使附近全队角色对目标造成的伤害提升25%，持续30秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "caesar_additional_battle_spirit_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 25,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "caesar_king"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "caesar_king",
+            "mechanismId": "battle_spirit_dmg"
+          },
+          "effectIds": {
+            "battle_spirit_dmg": "caesar_additional_battle_spirit_dmg"
+          }
         },
         {
           "id": "caesar.cinema_1_aegis_res_reduction",
@@ -3956,30 +3878,15 @@
             "zhCN": "[荣光之盾]持有者附近一定范围内的敌人全属性伤害抗性降低15%。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "caesar_cinema_1_enemy_res_reduction",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "enemyResReduction",
-              "mode": "flat",
-              "value": 15,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "caesar_king"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "caesar_king",
+            "mechanismId": "aegis_c1_res_reduction"
+          },
+          "effectIds": {
+            "aegis_res_reduction": "caesar_cinema_1_enemy_res_reduction"
+          }
         },
         {
           "id": "caesar.cinema_2_core_atk_amplify",
@@ -3991,22 +3898,15 @@
           },
           "scope": "inCombat",
           "effects": [],
-          "buffModifiers": [
-            {
-              "id": "caesar_cinema_2_amplify_core_atk",
-              "operation": "multiplyResolvedValue",
-              "factor": 1.5,
-              "targetBuffIds": [
-                "caesar.core_radiant_aegis_atk"
-              ],
-              "targetEffectIds": [
-                "caesar_core_radiant_aegis_atk"
-              ],
-              "label": {
-                "zhCN": "[荣光之盾]攻击力增益提升至原本的150%。"
-              }
-            }
-          ]
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "caesar_king",
+            "mechanismId": "radiant_aegis_c2_amplify"
+          },
+          "effectIds": {},
+          "modifierIds": {
+            "radiant_aegis_c2_amplify_modifier": "caesar_cinema_2_amplify_core_atk"
+          }
         }
       ],
       "images": {
@@ -4567,35 +4467,15 @@
             "zhCN": "通过潘引壶触发的[快速支援]或[连携技]入场的代理人获得[通窍]，贯穿力提升潘引壶初始攻击力的18%，最多提升540点，持续25秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "pan_yinhu_core_sheer_force",
-              "type": "derived",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "sheerForceFlat",
-              "mode": "flat",
-              "sourceLabel": {
-                "zhCN": "潘引壶初始攻击力"
-              },
-              "defaultSourceValue": 3000,
-              "ratio": 18,
-              "cap": 540,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "pan_yinhu"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "pan_yinhu",
+            "mechanismId": "open_meridians_sheer_force"
+          },
+          "effectIds": {
+            "open_meridians_sheer_force": "pan_yinhu_core_sheer_force"
+          }
         },
         {
           "id": "pan_yinhu.additional_stupefaction_dmg",
@@ -4606,30 +4486,15 @@
             "zhCN": "队伍中存在[命破]角色或与自身阵营相同的角色时，潘引壶通过[特殊技：断脉破穴手]对敌人施加[气绝]，使所有单位对其造成的伤害提升20%，持续10秒。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "pan_yinhu_additional_stupefaction_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 20,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "pan_yinhu"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "pan_yinhu",
+            "mechanismId": "stupefaction_dmg"
+          },
+          "effectIds": {
+            "stupefaction_dmg": "pan_yinhu_additional_stupefaction_dmg"
+          }
         },
         {
           "id": "pan_yinhu.cinema_1_stupefaction_dmg",
@@ -4637,33 +4502,18 @@
             "zhCN": "影画一"
           },
           "description": {
-            "zhCN": "所有单位对被施加[气绝]效果的敌人造成伤害时，造成的伤害额外提升10%。"
+            "zhCN": "所有单位对被施加[气绝]效果的敌人造成伤害时，造成的伤害额外提升10%。本加成依赖[气绝]状态，随[气绝]开关与覆盖率同步折算（关闭[气绝]或其覆盖率为0时不提供加成，不重复折算）。"
           },
           "scope": "inCombat",
-          "effects": [
-            {
-              "id": "pan_yinhu_cinema_1_stupefaction_dmg",
-              "type": "fixed",
-              "target": {
-                "kind": "default"
-              },
-              "stat": "dmgBonus",
-              "mode": "flat",
-              "value": 10,
-              "coverage": {
-                "default": 1,
-                "min": 0,
-                "max": 1,
-                "step": 0.1
-              },
-              "requirement": {
-                "excludedAgentIds": [
-                  "pan_yinhu"
-                ]
-              }
-            }
-          ],
-          "buffModifiers": []
+          "effects": [],
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "pan_yinhu",
+            "mechanismId": "stupefaction_c1_dmg"
+          },
+          "effectIds": {
+            "stupefaction_c1_dmg": "pan_yinhu_cinema_1_stupefaction_dmg"
+          }
         },
         {
           "id": "pan_yinhu.cinema_6_open_meridians_amplify",
@@ -4675,22 +4525,15 @@
           },
           "scope": "inCombat",
           "effects": [],
-          "buffModifiers": [
-            {
-              "id": "pan_yinhu_cinema_6_amplify_core_sheer_force",
-              "operation": "multiplyResolvedValue",
-              "factor": 1.3333333333333333,
-              "targetBuffIds": [
-                "pan_yinhu.core_open_meridians_sheer_force"
-              ],
-              "targetEffectIds": [
-                "pan_yinhu_core_sheer_force"
-              ],
-              "label": {
-                "zhCN": "[通窍]贯穿力提升比例由18%提高至24%，上限由540点提高至720点。"
-              }
-            }
-          ]
+          "buffModifiers": [],
+          "mechanismRef": {
+            "agentId": "pan_yinhu",
+            "mechanismId": "open_meridians_c6_amplify"
+          },
+          "effectIds": {},
+          "modifierIds": {
+            "open_meridians_c6_amplify_modifier": "pan_yinhu_cinema_6_amplify_core_sheer_force"
+          }
         }
       ],
       "images": {

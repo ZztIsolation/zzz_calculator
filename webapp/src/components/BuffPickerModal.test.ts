@@ -712,6 +712,9 @@ const meta = {
     structuredClone(agentsData.agents.find((agent: any) => agent.id === "zhao")),
     structuredClone(agentsData.agents.find((agent: any) => agent.id === "lucy")),
     structuredClone(agentsData.agents.find((agent: any) => agent.id === "lucia_elowen")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "soukaku")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "pan_yinhu")),
+    structuredClone(agentsData.agents.find((agent: any) => agent.id === "caesar_king")),
   ],
   agentSkills: [{
     id: "agent_a",
@@ -3756,6 +3759,140 @@ describe("Teammate special skill tiers", () => {
     expect(darkRow.text()).toContain("破暗（16级）")
     expect(darkRow.text()).toContain("996")
     luciaWrapper.unmount()
+  })
+
+  it("handles Phase 4B Soukaku, Pan Yinhu, and Caesar teammate/character modals with legacy inputs and followBuffCoverage notices", async () => {
+    // 1. Soukaku teammate: default 2500 (+1000), legacy 2499 (+999.6) & 0% coverage preserved, independent iceDmg & C4
+    const soukakuCoreId = "soukaku.core_fly_the_flag_atk"
+    const soukakuIceId = "soukaku.additional_ice_damage"
+    const soukakuC4Id = "soukaku.cinema_4.fly_the_flag_ice_res_reduction"
+    const soukakuFresh = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [soukakuCoreId, soukakuIceId, soukakuC4Id],
+      buffPickerState: teammateSlotState("soukaku", undefined, 4),
+    })
+    await openTeammateTab(soukakuFresh)
+    const soukakuCoreCard = soukakuFresh.get(`[data-buff-id="${soukakuCoreId}"]`)
+    expect((soukakuCoreCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("2500")
+    expect(soukakuCoreCard.text()).toContain("攻击力 +1000")
+    // Unchecking core does NOT show follow-coverage warning on independent iceDmg or C4
+    await soukakuCoreCard.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(soukakuFresh.get(`[data-buff-id="${soukakuIceId}"]`).find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+    expect(soukakuFresh.get(`[data-buff-id="${soukakuC4Id}"]`).find('[data-testid="buff-follow-coverage-status"]').exists()).toBe(false)
+    soukakuFresh.unmount()
+
+    const soukakuLegacy = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [soukakuCoreId],
+      buffPickerState: teammateSlotState("soukaku", undefined, 0),
+      runtimeInputs: { [soukakuCoreId]: { effects: { soukaku_core_fly_the_flag_atk: { sourceValue: 2499, coverage: 0 } } } },
+    })
+    await openTeammateTab(soukakuLegacy)
+    const legacyCoreCard = soukakuLegacy.get(`[data-buff-id="${soukakuCoreId}"]`)
+    expect((legacyCoreCard.get(".runtime-grid input").element as HTMLInputElement).value).toBe("2499")
+    expect((legacyCoreCard.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("0")
+    await buttonByText(soukakuLegacy, "应用选择").trigger("click")
+    const soukakuApplied = soukakuLegacy.emitted("apply")?.[0]?.[0] as any
+    expect(soukakuApplied.runtimeInputs[soukakuCoreId].effects.soukaku_core_fly_the_flag_atk).toMatchObject({ sourceValue: 2499, coverage: 0 })
+    soukakuLegacy.unmount()
+
+    // 2. Pan Yinhu teammate: core 3000 + C6 modifier, Stupefaction+C1 followBuffCoverage, legacy C1 0% preserved with non-intrusive reminder
+    const panCoreId = "pan_yinhu.core_open_meridians_sheer_force"
+    const panAddId = "pan_yinhu.additional_stupefaction_dmg"
+    const panC1Id = "pan_yinhu.cinema_1_stupefaction_dmg"
+    const panC6Id = "pan_yinhu.cinema_6_open_meridians_amplify"
+    const panTeam = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [panCoreId, panAddId, panC1Id, panC6Id],
+      buffPickerState: teammateSlotState("pan_yinhu", undefined, 6),
+      runtimeInputs: {
+        [panCoreId]: { effects: { pan_yinhu_core_sheer_force: { sourceValue: 3000, coverage: 1 } } },
+        [panAddId]: { effects: { pan_yinhu_additional_stupefaction_dmg: { coverage: 0.5 } } },
+        [panC1Id]: { effects: { pan_yinhu_cinema_1_stupefaction_dmg: { coverage: 1 } } },
+      },
+    })
+    await openTeammateTab(panTeam)
+    const panAddCard = panTeam.get(`[data-buff-id="${panAddId}"]`)
+    const panC1Card = panTeam.get(`[data-buff-id="${panC1Id}"]`)
+    expect(panTeam.get(`[data-buff-id="${panCoreId}"]`).text()).toContain("540")
+    expect(panTeam.get(`[data-buff-id="${panC6Id}"]`).text()).toContain("720")
+    // Stupefaction 50% -> C1 displays effective 50% while keeping its own input at 100
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("50%")
+    expect((panC1Card.get(".rule-coverage-control input").element as HTMLInputElement).value).toBe("100")
+
+    // Unchecking Stupefaction -> C1 shows inactive notice + explicit enable button
+    await panAddCard.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("未启用")
+    await panC1Card.get('[data-testid="buff-follow-enable-target"]').trigger("click")
+    await nextTick()
+    expect(panAddCard.classes()).toContain("is-selected")
+
+    // Legacy user had explicitly set C1 coverage to 0% while Stupefaction is active -> preserved as 0% with reminder
+    await panC1Card.get(".rule-coverage-control input").setValue(0)
+    await nextTick()
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("0%")
+    expect(panC1Card.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("保留手动设置")
+    expect(panC1Card.find('[data-testid="buff-follow-enable-target"]').exists()).toBe(false)
+    await buttonByText(panTeam, "应用选择").trigger("click")
+    const panApplied = panTeam.emitted("apply")?.[0]?.[0] as any
+    expect(panApplied.runtimeInputs[panC1Id].effects.pan_yinhu_cinema_1_stupefaction_dmg.coverage).toBe(0)
+    panTeam.unmount()
+
+    // 3. Pan Yinhu self character modal: corePassive has no sheerForce rule, C1 follows additionalAbility
+    const panSelfModal = mountModal({
+      scope: "character",
+      meta: teamMeta,
+      agentId: "pan_yinhu",
+      cinemaLevel: 1,
+      coreSkillLevel: "F",
+      selectedIds: ["agent:pan_yinhu.corePassive", "agent:pan_yinhu.additionalAbility", "agent:pan_yinhu.cinema.1"],
+    })
+    await openModal(panSelfModal)
+    const panSelfAdd = panSelfModal.get('[data-buff-id="agent:pan_yinhu.additionalAbility"]')
+    const panSelfC1 = panSelfModal.get('[data-buff-id="agent:pan_yinhu.cinema.1"]')
+    await panSelfAdd.get(".buff-row-toggle").trigger("click")
+    await nextTick()
+    expect(panSelfC1.get('[data-testid="buff-follow-coverage-status"]').text()).toContain("未启用")
+    panSelfModal.unmount()
+
+    // 4. Caesar self character modal (core A/C/F scaling) & teammate modal (core + C2 + C1 + additional)
+    for (const [coreLevel, expectedAtk] of [["A", "135"], ["C", "400"], ["F", "1000"]] as const) {
+      const caesarSelf = mountModal({
+        scope: "character",
+        meta: teamMeta,
+        agentId: "caesar_king",
+        cinemaLevel: 2,
+        coreSkillLevel: coreLevel,
+        selectedIds: ["agent:caesar_king.corePassive", "agent:caesar_king.cinema.2"],
+      })
+      await openModal(caesarSelf)
+      expect(caesarSelf.get('[data-buff-id="agent:caesar_king.corePassive"]').text()).toContain(`攻击力 +${expectedAtk}`)
+      expect(caesarSelf.get('[data-buff-id="agent:caesar_king.cinema.2"]').text()).toContain("150%")
+      caesarSelf.unmount()
+    }
+
+    const caesarTeam = mountModal({
+      scope: "team",
+      meta: teamMeta,
+      selectedIds: [
+        "caesar.core_radiant_aegis_atk",
+        "caesar.cinema_2_core_atk_amplify",
+        "caesar.cinema_1_aegis_res_reduction",
+        "caesar.additional_battle_spirit_dmg",
+      ],
+      buffPickerState: teammateSlotState("caesar_king", undefined, 2),
+    })
+    await openTeammateTab(caesarTeam)
+    expect(caesarTeam.get('[data-buff-id="caesar.core_radiant_aegis_atk"]').text()).toContain("1000")
+    expect(caesarTeam.get('[data-buff-id="caesar.cinema_2_core_atk_amplify"]').text()).toContain("150%")
+    expect(caesarTeam.get('[data-buff-id="caesar.cinema_1_aegis_res_reduction"]').text()).toContain("15%")
+    expect(caesarTeam.get('[data-buff-id="caesar.additional_battle_spirit_dmg"]').text()).toContain("25%")
+    caesarTeam.unmount()
   })
 })
 

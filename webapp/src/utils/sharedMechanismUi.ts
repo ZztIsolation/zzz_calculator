@@ -441,7 +441,25 @@ export function inspectFollowBuffCoverageStatus(
   const targetActive = activeSet.has(targetBuffId)
 
   const ownCoverage = runtimeCoverageForEffectRule(firstRule, buff, options.runtimeInputs?.[buffId] ?? {})
-  if (ownCoverage <= 0) return null
+  if (ownCoverage <= 0) {
+    if (!targetActive) return null
+    const targetRule = targetBuff ? effectRules(targetBuff)[0] : null
+    const targetCoverage = targetRule
+      ? runtimeCoverageForEffectRule(targetRule, targetBuff, options.runtimeInputs?.[targetBuffId] ?? {})
+      : 1
+    if (targetCoverage <= 1e-6) return null
+    return {
+      targetBuffId,
+      targetName,
+      targetActive: true,
+      ownCoverage: 0,
+      effectiveCoverage: 0,
+      effectivePercent: 0,
+      inactive: true,
+      reduced: false,
+      message: "自身覆盖率为 0%，当前不生效（已保留手动设置）",
+    }
+  }
 
   let effectiveRuntime = options.precomputedEffectiveRuntime ?? null
   if (!effectiveRuntime) {

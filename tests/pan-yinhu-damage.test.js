@@ -354,20 +354,47 @@ for (const [coreLevel, agentAtkBase, erNodes] of coreExpected) {
     })
     approx(r5Res.damage.events[0].multipliers.dmg, 1 + 0.2 + 0.1 + 0.4, "R5 signature + additional + C1 = +70% DMG bonus")
 
-    // Half coverage scales additionalAbility (20% -> 10%) and C1 (10% -> 5%)
-    const halfCov = calc({
-        cinemaLevel: 1,
-        target,
-        combatBuffs: {
-            activeBuffIds: [...defaultActiveBuffIds, "agent:pan_yinhu.cinema.1"],
-            runtimeInputs: {
-                "agent:pan_yinhu.additionalAbility": { effects: { "pan-yinhu-additional-stupefaction-dmg": { coverage: 0.5 } } },
-                "agent:pan_yinhu.cinema.1": { effects: { "pan-yinhu-c1-stupefaction-dmg": { coverage: 0.5 } } },
-            },
-        },
-        damage: { target, events: [matrixEvents[0]] },
-    })
-    approx(halfCov.damage.events[0].multipliers.dmg, 1 + 0.1 + 0.05 + 0.25, "coverage=0.5 halves additionalAbility and C1")
+    // C1 (10%) shares the [气绝] state of additionalAbility (20%): both follow the same switch and coverage once.
+    const stupRun = ({ additionalOn = true, baseCov, c1On = true, c1Cov, frozen = false } = {}) => {
+        let active = [...defaultActiveBuffIds]
+        if (!additionalOn) active = active.filter(id => id !== "agent:pan_yinhu.additionalAbility")
+        if (c1On && !active.includes("agent:pan_yinhu.cinema.1")) active.push("agent:pan_yinhu.cinema.1")
+        if (!c1On) active = active.filter(id => id !== "agent:pan_yinhu.cinema.1")
+        const runtimeInputs = {}
+        if (baseCov !== undefined) {
+            runtimeInputs["agent:pan_yinhu.additionalAbility"] = { effects: { "pan-yinhu-additional-stupefaction-dmg": { coverage: baseCov } } }
+        }
+        if (c1Cov !== undefined) {
+            runtimeInputs["agent:pan_yinhu.cinema.1"] = { effects: { "pan-yinhu-c1-stupefaction-dmg": { coverage: c1Cov } } }
+        }
+        if (frozen) {
+            Object.freeze(runtimeInputs["agent:pan_yinhu.additionalAbility"]?.effects ?? {})
+            Object.freeze(runtimeInputs["agent:pan_yinhu.additionalAbility"] ?? {})
+            Object.freeze(runtimeInputs["agent:pan_yinhu.cinema.1"]?.effects ?? {})
+            Object.freeze(runtimeInputs["agent:pan_yinhu.cinema.1"] ?? {})
+            Object.freeze(runtimeInputs)
+        }
+        const snapshot = JSON.stringify(runtimeInputs)
+        const res = calc({
+            cinemaLevel: 1,
+            target,
+            combatBuffs: { activeBuffIds: active, runtimeInputs },
+            damage: { target, events: [matrixEvents[0]] },
+        })
+        assert.equal(JSON.stringify(runtimeInputs), snapshot, "calculation must not mutate user runtimeInputs")
+        return res
+    }
+    const noStupDmg = stupRun({ additionalOn: false, c1On: false }).damage.events[0].multipliers.dmg
+    const stupDelta = opts => stupRun(opts).damage.events[0].multipliers.dmg - noStupDmg
+    approx(stupDelta({}), 0.30, "气绝 full + C1 default = +30%")
+    approx(stupDelta({ baseCov: 0.5 }), 0.15, "气绝 50% + C1 default = +15% (10% + 5%,折算一次)")
+    approx(stupDelta({ baseCov: 0 }), 0, "气绝 coverage 0 -> C1 0")
+    approx(stupDelta({ additionalOn: false }), 0, "气绝 switch off -> C1 0")
+    approx(stupDelta({ c1On: false }), 0.20, "C1 off -> 气绝 still gives 20%")
+    approx(stupDelta({ baseCov: 0.5, c1On: false }), 0.10, "C1 off + 气绝 50% -> 10%")
+    approx(stupDelta({ baseCov: 1, c1Cov: 0, frozen: true }), 0.20, "explicit C1 coverage 0 preserved on frozen inputs")
+    approx(stupDelta({ baseCov: 0.5, c1Cov: 0, frozen: true }), 0.10, "explicit C1 coverage 0 stays 0 even at 气绝 50%")
+    approx(stupDelta({ baseCov: 0.5, c1Cov: 0.5 }), 0.125, "explicit C1 coverage 0.5 with 气绝 0.5: base 10% + C1 2.5% = 12.5%")
 }
 
 // 5. Coexistence & anti-double-dip with Pan Yinhu's existing teammate entry

@@ -1025,6 +1025,100 @@ describe("MaintenanceView structured editor", () => {
     expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("强化特殊技"))).toBe(true)
   })
 
+  it("round-trips expanded 4B Soukaku, Pan Yinhu, and Caesar entries preserving modifierIds and blocking reverse-referenced teammate deletes", async () => {
+    const { projectAgentSelfMechanismBuffs, projectTeammateGroupMechanismBuffs } = await import("@core/sharedMechanism.js")
+    const rawSoukaku = structuredClone(agentsJson.agents.find((item: any) => item.id === "soukaku")!)
+    const expandedSoukaku = projectAgentSelfMechanismBuffs(structuredClone(rawSoukaku))
+    const rawSoukakuGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "soukaku")!)
+    const expandedSoukakuGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawSoukakuGroup), [rawSoukaku])
+    const soukakuSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "soukaku")!)
+
+    const rawPan = structuredClone(agentsJson.agents.find((item: any) => item.id === "pan_yinhu")!)
+    const expandedPan = projectAgentSelfMechanismBuffs(structuredClone(rawPan))
+    const rawPanGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "pan_yinhu")!)
+    const expandedPanGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawPanGroup), [rawPan])
+    const panSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "pan_yinhu")!)
+
+    const rawCaesar = structuredClone(agentsJson.agents.find((item: any) => item.id === "caesar_king")!)
+    const expandedCaesar = projectAgentSelfMechanismBuffs(structuredClone(rawCaesar))
+    const rawCaesarGroup = structuredClone(combatBuffsJson.teammates.find((item: any) => item.id === "caesar_king")!)
+    const expandedCaesarGroup = projectTeammateGroupMechanismBuffs(structuredClone(rawCaesarGroup), [rawCaesar])
+    const caesarSkills = structuredClone(agentSkillsJson.agentSkills.find((item: any) => item.agentId === "caesar_king")!)
+
+    const { wrapper, fetchMock } = await mountView({
+      initialAgent: expandedCaesar,
+      extraAgents: [expandedPan, expandedSoukaku],
+      initialTeammates: [expandedCaesarGroup, expandedPanGroup, expandedSoukakuGroup],
+      extraAgentSkills: [caesarSkills, panSkills, soukakuSkills],
+      extraDriveDiscSets: structuredClone(driveDiscSetsJson.sets),
+      expectedText: "凯撒",
+    })
+
+    // Save expanded Caesar -> linked core/additional/C1/C2 strip derived arrays, keep modifierIds & inline C6 (5 rules)
+    expect(wrapper.get('[data-testid="linked-self-preview-corePassive"]').text()).toContain("1000")
+    expect(wrapper.get('[data-testid="linked-self-preview-cinema-2"]').text()).toContain("150%")
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const caesarBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(caesarBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(caesarBody.combatBuffs.additionalAbility.effects).toEqual([])
+    const caesarC2 = caesarBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 2)
+    expect(caesarC2.effects).toEqual([])
+    expect(caesarC2.buffModifiers).toEqual([])
+    expect(caesarC2.modifierIds).toEqual({ radiant_aegis_c2_amplify_modifier: "caesar-c2-amplify-core-atk" })
+    expect(caesarBody.combatBuffs.cinemaBuffs.find((b: any) => Number(b.cinemaLevel) === 6).effects.length).toBe(5)
+
+    // Save expanded Pan Yinhu -> corePassive stays inline empty, linked additional & C1 strip derived arrays
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("潘引壶"))!.trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")
+      expect(posts.length).toBe(2)
+    })
+    await flushPromises()
+    const panPost = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/agents" && init?.method === "POST")[1]!
+    const panBody = JSON.parse(String(panPost[1]?.body ?? "{}"))
+    expect(panBody.combatBuffs.corePassive.mechanismRef).toBeUndefined()
+    expect(panBody.combatBuffs.corePassive.effects).toEqual([])
+    expect(panBody.combatBuffs.additionalAbility.effects).toEqual([])
+    expect(panBody.combatBuffs.cinemaBuffs[0].effects).toEqual([])
+    expect(panBody.combatBuffs.cinemaBuffs[0].buffModifiers).toEqual([])
+
+    // Switch to Teammate Buffs -> Pan Yinhu: save expanded C6 preserving modifierIds, and block deleting reverse-referenced core & additional
+    await switchResource(wrapper, "teammate-buffs")
+    await wrapper.findAll(".record-option").find((item: any) => item.text().includes("潘引壶"))!.trigger("click")
+    await flushPromises()
+    const panC6Item = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("影画六"))!
+    await panC6Item.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "保存").trigger("click")
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")
+      expect(posts.length).toBe(1)
+    })
+    await flushPromises()
+    const panTeamBody = JSON.parse(String(fetchMock.mock.calls.find(([url, init]) => url === "/api/maintenance/teammate-buffs" && init?.method === "POST")![1]?.body ?? "{}"))
+    expect(panTeamBody.buff.effects).toEqual([])
+    expect(panTeamBody.buff.buffModifiers).toEqual([])
+    expect(panTeamBody.buff.modifierIds).toEqual({ open_meridians_c6_amplify_modifier: "pan_yinhu_cinema_6_amplify_core_sheer_force" })
+
+    // Deleting pan_yinhu.additional_stupefaction_dmg while C1 still references it -> blocked with error and retained
+    const panAddItem = wrapper.findAll(".teammate-buff-item").find((item: any) => item.text().includes("额外能力"))!
+    await panAddItem.find("button.teammate-buff-select").trigger("click")
+    await flushPromises()
+    await button(wrapper, "删除当前 Buff").trigger("click")
+    await flushPromises()
+    const confirmDel = wrapper.findAll("button").filter(b => b.text() === "删除").at(-1)!
+    await confirmDel.trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("删除失败"))
+    expect(wrapper.findAll(".teammate-buff-item").some((item: any) => item.text().includes("额外能力"))).toBe(true)
+  })
+
   it("reorders teammate buffs with buttons and drag while preserving selection and saving the complete order", async () => {
     const { wrapper, fetchMock } = await mountView()
     await switchResource(wrapper, "teammate-buffs")

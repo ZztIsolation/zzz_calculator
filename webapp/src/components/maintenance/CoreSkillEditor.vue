@@ -33,6 +33,10 @@ const PARAM_LABELS: Record<string, string> = {
   disorderMultiplierBonusCapPct: "紊乱倍率加算上限%", polarizedAssaultBaseAssaultDamagePct: "极性强击基础伤害%",
   disorderBaseMultiplierBonusPct: "紊乱倍率加算%", electricDmgPct: "电属性伤害加成%",
   assaultCritRatePct: "强击基础暴击率%", assaultCritRatePerAnomalyProficiencyPct: "每点异常精通增加强击暴击率%",
+  andanteAtkRatioPct: "如歌的行板加攻比例%",
+  flyTheFlagAtkRatioPct: "展旗加攻比例%", flyTheFlagVortexAtkRatio: "涡流展旗加攻系数", flyTheFlagVortexAtkRatioPct: "涡流展旗加攻比例%",
+  openMeridiansSheerForceRatioPct: "通窍贯穿力比例%",
+  shieldImpactRatioPct: "护盾冲击力倍率%", shieldFlat: "护盾基础值", aegisAtkBonus: "荣光之盾加攻",
   swordMeterMax: "剑意上限", ruptureDamage: "命破伤害说明",
 }
 
@@ -140,3 +144,11 @@ function setScalar(parent: any, key: string, value: string | number | null) {
     </article>
   </div>
 </template>
+
+<style scoped>
+.core-scaling-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+</style>
